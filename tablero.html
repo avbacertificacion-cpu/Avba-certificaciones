@@ -434,19 +434,19 @@
       };
     },
     top: function (d, ancho) {
-      var t = (d.top_personas || []).filter(function (x) { return x.minutos > 0; });
-      if (!t.length) return { vacio: 'Sin visitas completas (entrada y salida) en este periodo.' };
+      var t = (d.top_personas || []).filter(function (x) { return x.horas_hombre_min > 0; });
+      if (!t.length) return { vacio: 'Nadie estuvo dentro de la planta en este periodo.' };
       var largo = ancho < 450 ? 11 : ancho < 600 ? 18 : 30;         // en el teléfono (y el PDF), nombres cortos: si no, se cortan
       var nombre = function (x) { var n = x.nombre || 'Sin nombre leído'; return x.id + ' · ' + (n.length > largo ? n.slice(0, largo - 1) + '…' : n); };
       return {
-        sub: 'Suma de sus visitas en el periodo',
-        cfg: { type: 'bar', data: { labels: t.map(nombre), datasets: [barra('Horas', t.map(function (x) { return Math.round(x.minutos / 6) / 10; }), C.s1, { maxBarThickness: 18 })] },
+        sub: 'Horas hombre en el periodo',
+        cfg: { type: 'bar', data: { labels: t.map(nombre), datasets: [barra('Horas', t.map(function (x) { return Math.round(x.horas_hombre_min / 6) / 10; }), C.s1, { maxBarThickness: 18 })] },
                options: opciones({ indexAxis: 'y', interaction: { mode: 'index', intersect: false, axis: 'y' }, plugins: { legend: { display: false }, tooltip: { callbacks: {
-                   label: function (c) { var x = t[c.dataIndex]; return ' ' + hm(x.minutos) + ' en ' + x.visitas + (x.visitas === 1 ? ' visita' : ' visitas') + ' (' + x.dias + (x.dias === 1 ? ' día)' : ' días)'); } } } },
+                   label: function (c) { var x = t[c.dataIndex]; return ' ' + hm(x.horas_hombre_min) + (x.visitas ? ' · ' + x.visitas + (x.visitas === 1 ? ' visita' : ' visitas') + ' (' + x.dias + (x.dias === 1 ? ' día)' : ' días)') : ''); } } } },
                  scales: { x: { beginAtZero: true, grid: { color: C.rejilla }, border: { display: false }, ticks: { color: C.tinta, callback: function (v) { return v + ' h'; } } },
                            y: { grid: { display: false }, border: { color: C.eje }, ticks: { color: C.texto, autoSkip: false, font: { size: ancho < 450 ? 11 : 12 } } } } }) },
         tabla: { cols: ['ID', 'Nombre', 'Visitas', 'Días', 'Horas'], num: [2, 3, 4], id: 0,
-                 filas: t.map(function (x) { return [x.id, x.nombre || 'Sin nombre leído', num(x.visitas), num(x.dias), (Math.round(x.minutos / 6) / 10).toFixed(1)]; }) }
+                 filas: t.map(function (x) { return [x.id, x.nombre || 'Sin nombre leído', num(x.visitas), num(x.dias), (Math.round(x.horas_hombre_min / 6) / 10).toFixed(1)]; }) }
       };
     },
 
@@ -559,14 +559,14 @@
   function horasTexto(min) { min = min || 0; return min < 6000 ? NUM1.format(min / 60) : NUM.format(Math.round(min / 60)); }   // menos de 100 h, con un decimal
   function textoHorasHombre(d) {
     var k = d.kpis, ahora = d.corte.slice(0, 16) >= d.generado.slice(0, 16), de = [];
-    if (k.hh_dentro_n) de.push(horasTexto(k.hh_dentro_min) + ' h de ' + num(k.hh_dentro_n) + ' dentro');
+    if (k.hh_dentro_n) de.push(horasTexto(k.hh_dentro_min) + ' h de ' + num(k.hh_dentro_n) + (ahora ? ' dentro' : ' dentro al corte'));
     if (k.hh_sin_salida_n) de.push(horasTexto(k.hh_sin_salida_min) + ' h de ' + num(k.hh_sin_salida_n) + ' sin salida');
     return [esc('Horas hombre ' + (ahora ? 'hasta ahora (' + d.corte.slice(11, 16) + ')' : 'hasta el ' + fechaHora(d.corte))),
             de.length ? esc(de.join(' · ')) : '', k.visitas ? esc('Promedio por visita: ' + hm(k.promedio_min)) : ''].filter(Boolean).join('<br>');
   }
   function ayudaHorasHombre(d) {
-    var k = d.kpis, r = (d.cuadre && d.cuadre.reinicio) || '05:30';
-    return 'El tiempo dentro de la planta de cada persona en el periodo, sumado: con su salida; quien sigue dentro, hasta ahora' +
+    var k = d.kpis, r = (d.cuadre && d.cuadre.reinicio) || '05:30', ahora = d.corte.slice(0, 16) >= d.generado.slice(0, 16);
+    return 'El tiempo dentro de la planta de cada persona en el periodo, sumado: con su salida; quien ' + (ahora ? 'sigue dentro, hasta ahora' : 'estaba dentro al corte, hasta el corte') +
       (k.hh_dentro_n ? ' (' + num(k.hh_dentro_n) + ': ' + horasTexto(k.hh_dentro_min) + ' h)' : '') +
       '; quien no registró su salida, hasta el reinicio de las ' + r + ' o su siguiente entrada' +
       (k.hh_sin_salida_n ? ' (' + num(k.hh_sin_salida_n) + ': ' + horasTexto(k.hh_sin_salida_min) + ' h)' : '') + '.';

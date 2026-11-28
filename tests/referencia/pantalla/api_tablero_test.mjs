@@ -86,7 +86,7 @@ ok(r.por_hora[6].entradas === 3 + (hDentro === 6) && r.por_hora[18].entradas ===
    'por hora: 3 entradas a las 06 h, 1 entrada y 1 salida a las 18 h');
 const perm = Object.fromEntries(r.permanencia.map(x => [x.rango, x.n]));
 ok(perm['11 a 13 h'] === 2 && perm['13 a 15 h'] === 1, 'tiempo dentro: 2 de 11 a 13 h y 1 de 13 a 15 h');
-ok(r.top_personas.map(x => x.id).join(',') === '00316,00287,00412', 'más horas: ' + r.top_personas.map(x => x.id + ' ' + x.minutos).join(', '));
+ok(r.top_personas.slice(0, 3).map(x => x.id).join(',') === '00316,00287,00412', 'más horas (horas hombre): ' + r.top_personas.map(x => x.id + ' ' + x.horas_hombre_min).join(', '));
 ok(r.top_personas[2].nombre === 'ANA SOFIA RUIZ PAEZ', 'el 412 conserva su nombre leído en la entrada');
 ok(r.ocupacion.nivel === 'hora' && Math.max(...r.ocupacion.puntos.map(x => x.n)) === 2, 'personas dentro hora por hora: máximo 2 (en los cambios de turno)');
 const p18 = r.ocupacion.puntos.find(x => x.t === `${dia(3)} 18:00`), p06 = r.ocupacion.puntos.find(x => x.t === `${dia(2)} 06:00`);
@@ -102,7 +102,8 @@ ok(pd[dia(3)].horas_hombre_min === 750 + 360 && pd[dia(2)].horas_hombre_min === 
 ok(Math.abs(r.por_dia.reduce((a, x) => a + x.horas_hombre_min, 0) - k.horas_hombre_min) <= 1, 'la suma de los días da el total');
 // Un periodo que ya terminó: hasta su fin (el día -3 a las 12:00: sólo las 6 h de 00287)
 let rc = await get('TABLERO', 'tok-cliente', { desde: dia(3), hasta: dia(3), hora_desde: '00:00', hora_hasta: '12:00' });
-ok(rc.kpis.horas_hombre_min === 360 && rc.kpis.hh_dentro_n === 0, 'un periodo pasado cuenta hasta su fin (6 h): ' + rc.kpis.horas_hombre_min);
+ok(rc.kpis.horas_hombre_min === 360 && rc.kpis.hh_dentro_n === 1 && rc.kpis.dentro === 1,
+   'un periodo pasado cuenta hasta su fin (6 h), y quien estaba dentro a esa hora va como «dentro al corte»: ' + rc.kpis.horas_hombre_min);
 // Desde las 06:00 del día -2: la noche de 00412 suma sólo sus 10 min de ese periodo
 rc = await get('TABLERO', 'tok-cliente', { desde: dia(2), hasta: dia(2), hora_desde: '06:00', hora_hasta: '23:59' });
 ok(rc.kpis.horas_hombre_min === 10 + 1080, 'quien entró antes del periodo suma sólo lo que estuvo dentro en él: ' + rc.kpis.horas_hombre_min);

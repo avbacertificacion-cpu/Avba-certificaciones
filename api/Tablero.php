@@ -186,21 +186,28 @@ class Tablero {
         // Horas hombre: el tiempo dentro de cada quien en el periodo, hasta el corte (el fin, o ahora). Es el área bajo
         // «personas dentro»: con su salida; quien sigue dentro, hasta el corte; sin salida registrada, hasta el reinicio
         // de las 05:30 o su siguiente entrada (la misma regla que «En planta»).
+        // Los periodos omitidos (días u horas de prueba) no suman horas.
         $intervalos = $this->intervalos($filas, $ahora);
+        $omitidos = array_map(fn($o) => [strtotime((string)$o[0]), strtotime((string)$o[1]) + 1], Omitidos::rangos($this->pdo));
         $hh = ['S' => 0, 'D' => 0, 'R' => 0]; $hhN = ['S' => 0, 'D' => 0, 'R' => 0]; $hhPor = [];
         foreach ($intervalos as [$a1, $b1, $clave, $como, $codigo, $nombre]) {
-            $x1 = max($a1, $tIni); $y1 = min($b1, $corte);
-            if ($y1 <= $x1) continue;
-            $hh[$como] += $y1 - $x1; $hhN[$como]++;
-            $hhPor[$clave] = ($hhPor[$clave] ?? 0) + ($y1 - $x1);
+            // Quien seguía dentro al corte (en un periodo pasado, aunque haya salido después) cuenta como «dentro»
+            $grupo = $como === 'D' || $b1 > $corte ? 'D' : $como;
+            $suma = 0;
+            foreach (self::sinOmitidos(max($a1, $tIni), min($b1, $corte), $omitidos) as [$x1, $y1]) {
+                $suma += $y1 - $x1;
+                for ($t1 = $x1; $t1 < $y1; ) {                             // en cada día
+                    $d1 = date('Y-m-d', $t1);
+                    $fin1 = min($y1, strtotime($d1 . ' 00:00:00 +1 day'));
+                    if (isset($dias[$d1])) $dias[$d1]['hh_seg'] += $fin1 - $t1;
+                    $t1 = $fin1;
+                }
+            }
+            if ($suma <= 0) continue;
+            $hh[$grupo] += $suma; $hhN[$grupo]++;
+            $hhPor[$clave] = ($hhPor[$clave] ?? 0) + $suma;
             if (!isset($personas[$clave])) {                               // entró antes del periodo
                 $personas[$clave] = ['id' => $codigo, 'nombre' => $nombre, 'visitas' => 0, 'dias' => [], 'minutos' => 0, 'completas' => 0, 'ultima' => ''];
-            }
-            for ($t1 = $x1; $t1 < $y1; ) {                                 // en cada día
-                $d1 = date('Y-m-d', $t1);
-                $fin1 = min($y1, strtotime($d1 . ' 00:00:00 +1 day'));
-                if (isset($dias[$d1])) $dias[$d1]['hh_seg'] += $fin1 - $t1;
-                $t1 = $fin1;
             }
         }
         foreach ($personas as $clave => &$p) {
@@ -211,7 +218,7 @@ class Tablero {
         foreach ($dias as &$d1) { $d1['horas_hombre_min'] = (int)round($d1['hh_seg'] / 60); unset($d1['hh_seg']); }
         unset($d1);
         $personas = array_values($personas);
-        usort($personas, fn($x, $y) => [$y['minutos'], $y['visitas'], $x['nombre']] <=> [$x['minutos'], $x['visitas'], $y['nombre']]);
+        usort($personas, fn($x, $y) => [$y['horas_hombre_min'], $y['minutos'], $y['visitas'], $x['nombre']] <=> [$x['horas_hombre_min'], $x['minutos'], $x['visitas'], $y['nombre']]);
 
         // Gente dentro a lo largo del periodo
         $tHasta = min($tFin + 1, $ahora);
@@ -359,6 +366,19 @@ class Tablero {
         return [$c, $lista, $cuenta];
     }
 
+    /** [desde, hasta) sin los periodos omitidos ([inicio, fin) cada uno): los pedazos que quedan. */
+    private static function sinOmitidos(int $x, int $y, array $omitidos): array {
+        $out = [];
+        foreach ($omitidos as [$a, $b]) {
+            if ($y <= $x) break;
+            if ($b <= $x || $a >= $y) continue;
+            if ($a > $x) $out[] = [$x, $a];
+            $x = max($x, $b);
+        }
+        if ($y > $x) $out[] = [$x, $y];
+        return $out;
+    }
+
     /** ¿Esa entrada es la última lectura de esa persona? (entonces sigue dentro) */
     private function esUltimaEntrada(array $filas, string $clave, string $entrada): bool {
         for ($i = count($filas) - 1; $i >= 0; $i--) {
@@ -371,8 +391,9 @@ class Tablero {
 
     /**
      * Cuánto tiempo estuvo dentro cada quien: [inicio, fin, clave, cómo terminó, ID, nombre] por cada entrada. Cómo
-     * terminó: «S» con su salida; «D» sigue dentro (hasta ahora); «R» sin salida registrada: hasta el reinicio de
-     * las 05:30 (como «En planta») o hasta su siguiente entrada si es antes.
+     * terminó: «S» con su salida (si fue en las 24 h siguientes, como las visitas: quien dobla turno cuenta hasta que
+     * sale); «D» sigue dentro (hasta ahora); «R» sin salida registrada: hasta el reinicio de las 05:30 (como «En
+     * planta») o hasta su siguiente entrada si es antes. De varias entradas seguidas sin salida cuenta la última.
      * @return array<int,array{0:int,1:int,2:string,3:string,4:string,5:string}>
      */
     private function intervalos(array $filas, int $ahora): array {
@@ -381,19 +402,18 @@ class Tablero {
             if ((string)$f['codigo'] === '') continue;
             $porId[ControlAccesos::claveId((string)$f['codigo'])][] = $f;
         }
-        $jornada = ControlAccesos::HORAS_JORNADA_MAX * 3600;
         $out = [];
         foreach ($porId as $clave => $regs) {
             $n = count($regs);
             for ($i = 0; $i < $n; $i++) {
                 if ($regs[$i]['tipo'] !== 'entrada') continue;
                 $ini = strtotime((string)$regs[$i]['capturado']);
-                // Hasta su salida (si fue en las 16 h siguientes); si no, hasta su siguiente entrada o el reinicio de las 05:30
+                // Hasta su salida (si fue en las 24 h siguientes); si no, hasta su siguiente entrada o el reinicio de las 05:30
                 $reinicio = ControlAccesos::reinicioDespues($ini);
                 if ($i + 1 < $n) {
                     $sig = strtotime((string)$regs[$i + 1]['capturado']);
                     if ($regs[$i + 1]['tipo'] === 'entrada' && $sig < $reinicio) continue;   // entró otra vez sin salida: cuenta la última
-                    $conSalida = $regs[$i + 1]['tipo'] === 'salida' && $sig - $ini <= $jornada;
+                    $conSalida = $regs[$i + 1]['tipo'] === 'salida' && $sig - $ini <= self::MAX_MIN_VISITA * 60;
                     $fin = $conSalida ? $sig : min($sig, $reinicio);
                     $como = $conSalida ? 'S' : 'R';
                 } else {
@@ -436,7 +456,8 @@ class Tablero {
         $k = $c['kpis'];
         $h = fn(int $min): string => number_format($min / 60, $min < 6000 ? 1 : 0);   // menos de 100 h, con un decimal
         $partes = ['Horas hombre hasta el ' . self::fechaHora($c['corte'])];
-        if ($k['hh_dentro_n']) $partes[] = $h($k['hh_dentro_min']) . ' h de ' . number_format($k['hh_dentro_n']) . ' que siguen dentro';
+        $esAhora = substr($c['corte'], 0, 16) >= substr($c['generado'], 0, 16);
+        if ($k['hh_dentro_n']) $partes[] = $h($k['hh_dentro_min']) . ' h de ' . number_format($k['hh_dentro_n']) . ($esAhora ? ' que siguen dentro' : ' dentro al corte');
         if ($k['hh_sin_salida_n']) $partes[] = $h($k['hh_sin_salida_min']) . ' h de ' . number_format($k['hh_sin_salida_n'])
             . ($k['hh_sin_salida_n'] === 1 ? ' entrada' : ' entradas') . ' sin salida registrada (hasta el reinicio de las ' . ControlAccesos::hora(ControlAccesos::REINICIO) . ')';
         if ($k['visitas']) $partes[] = 'Promedio por visita: ' . self::hm($k['promedio_min']);
@@ -451,7 +472,7 @@ class Tablero {
         if (is_string($per)) return ['status' => 'error', 'message' => $per];
         $c = $this->calcular($per[0], $per[1], $usr, $per[2], $per[3]);
         return ['status' => 'success',
-                'top_personas' => array_slice(array_values(array_filter($c['personas'], fn($q) => $q['minutos'] > 0)), 0, 10),
+                'top_personas' => array_slice(array_values(array_filter($c['personas'], fn($q) => $q['horas_hombre_min'] > 0)), 0, 10),
                 'incidencias' => array_slice($c['incidencias'], 0, 100),
                 'movimientos_total' => count($c['movimientos']),
                 'dias_max' => self::DIAS_MAX]
@@ -491,7 +512,7 @@ class Tablero {
             ['Personas distintas (por ID)', $k['personas'], 'entero'],
             ['Visitas completas (entrada y salida)', $k['visitas'], 'entero'],
             ['Horas hombre en planta (hasta el ' . self::fechaHora($c['corte']) . ')', round($k['horas_hombre_min'] / 60, 1), 'decimal'],
-            ['   de quienes siguen dentro (' . $k['hh_dentro_n'] . ')', round($k['hh_dentro_min'] / 60, 1), 'decimal'],
+            ['   de quienes estaban dentro al corte (' . $k['hh_dentro_n'] . ')', round($k['hh_dentro_min'] / 60, 1), 'decimal'],
             ['   de entradas sin salida registrada (' . $k['hh_sin_salida_n'] . '; hasta el reinicio de las ' . ControlAccesos::hora(ControlAccesos::REINICIO) . ' o su siguiente entrada)',
              round($k['hh_sin_salida_min'] / 60, 1), 'decimal'],
             ['Horas de las visitas completas', round($k['minutos'] / 60, 1), 'decimal'],
@@ -667,13 +688,13 @@ class Tablero {
                . ControlAccesos::hora(ControlAccesos::REINICIO) . ').</p>';
 
         // Personas con más horas
-        $top = array_slice(array_filter($c['personas'], fn($q) => $q['minutos'] > 0), 0, 25);
+        $top = array_slice(array_values(array_filter($c['personas'], fn($q) => $q['horas_hombre_min'] > 0)), 0, 25);
         if ($top) {
             $html .= '<h2>Personas con más horas en planta</h2><table class="t" repeat_header="1"><thead><tr><th>#</th><th>ID</th><th>Nombre</th>'
-                   . '<th class="n">Visitas</th><th class="n">Días</th><th class="n">Horas</th><th class="n">Promedio por visita</th></tr></thead><tbody>';
+                   . '<th class="n">Visitas</th><th class="n">Días</th><th class="n">Horas hombre</th><th class="n">Promedio por visita</th></tr></thead><tbody>';
             foreach ($top as $i => $q) {
                 $html .= '<tr><td style="color:#5a6072">' . ($i + 1) . '</td><td><b>' . $h($q['id']) . '</b></td><td>' . $h($q['nombre'] !== '' ? $q['nombre'] : 'Sin nombre leído') . '</td>'
-                       . '<td class="n">' . $n($q['visitas']) . '</td><td class="n">' . $n($q['dias']) . '</td><td class="n">' . number_format($q['minutos'] / 60, 1) . '</td>'
+                       . '<td class="n">' . $n($q['visitas']) . '</td><td class="n">' . $n($q['dias']) . '</td><td class="n">' . number_format($q['horas_hombre_min'] / 60, 1) . '</td>'
                        . '<td class="n">' . $h($q['completas'] ? self::hm((int)round($q['minutos'] / $q['completas'])) : '') . '</td></tr>';
             }
             $html .= '</tbody></table>';
