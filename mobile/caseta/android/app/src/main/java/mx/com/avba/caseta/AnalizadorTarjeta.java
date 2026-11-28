@@ -594,7 +594,7 @@ public final class AnalizadorTarjeta {
     static String sinIL(String tira) { return tira.replaceAll("[IL]", ""); }
 
     /** Distancia entre dos nombres (tiras): la menor letra por letra o sin las letras I y L, que la raya de la
-     *  impresora mete o borra al cruzar el nombre («JONATHAN» partido en «JONATHAII»). */
+     *  impresora mete o borra al cruzar el nombre («JUAN» partido en «JUAII»). */
     static int distanciaNombre(String a, String b, int tope) {
         int d = distancia(a, b, tope);
         return d == 0 ? 0 : Math.min(d, distancia(sinIL(a), sinIL(b), tope));
