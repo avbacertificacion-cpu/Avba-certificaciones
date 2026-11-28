@@ -438,7 +438,7 @@
     <button class="btn verde ancho" id="btn-pdf-datos" type="button">Descargar PDF de entradas y salidas</button>
     <div id="pdf-datos-res"></div>
     <h3 class="sub-pdf">Fotos de las credenciales (evidencia)</h3>
-    <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:10px">Las fotos de entradas y de salidas de un turno, cada una con su etiqueta (ENTRADA 001 · 24/11 06:15:32) y el ID y el nombre leídos. Con más de 150 fotos se divide en partes, para que cada archivo quepa en lo que Claude analiza (100 hojas, 30 MB).</p>
+    <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:10px">Las fotos de entradas y de salidas de un turno, cada una con su etiqueta (ENTRADA 001 · 24/11 06:15:32), el ID leído y el nombre de la base (o el leído, si el ID no está en la base). Con más de 150 fotos se divide en partes, para que cada archivo quepa en lo que Claude analiza (100 hojas, 30 MB).</p>
     <span class="lbl">Incluir</span>
     <div class="seg" id="incluir" role="radiogroup" aria-label="Incluir en el PDF">
       <button type="button" data-v="ambos" aria-pressed="true">Entradas y salidas</button><button type="button" data-v="entrada" aria-pressed="false">Sólo entradas</button><button type="button" data-v="salida" aria-pressed="false">Sólo salidas</button>
@@ -1183,6 +1183,7 @@
     $('inc-tit').textContent = incActual.capturado.slice(11, 16) + ' · ' + nombrePunto(normaLugar($('lugar').value));
     $('inc-id').value = String(d.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     $('inc-nombre').value = String(d.persona || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+    $('inc-nombre').dataset.auto = d.persona ? '1' : '';         // lo puso la página: se cambia si corrigen el ID
     $('inc-detalle').value = ''; $('inc-err').hidden = true;
     $('inc-tipos').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
     $('inc-detalle-lbl').textContent = 'Qué pasó (opcional)';
@@ -1212,6 +1213,8 @@
     var tipo = tipoInc(), detalle = $('inc-detalle').value.trim();
     var codigo = $('inc-id').value.replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     var persona = $('inc-nombre').value.replace(/\s+/g, ' ').trim().slice(0, 150);
+    var deBase = codigo && enPadron(codigo);
+    if (deBase) persona = deBase.nombre;                            // el ID es la llave: el nombre es el de la base
     if (!codigo && !persona && !incActual.blob) { errorInc('Falta saber quién es: escribe su ID o su nombre.'); $('inc-id').focus(); return; }
     if (!tipo) { errorInc('Elige qué pasó.'); return; }
     if (tipo === 'OTRO' && !detalle) { errorInc('Describe qué pasó.'); $('inc-detalle').focus(); return; }
@@ -1394,6 +1397,7 @@
     }).catch(function (e) { $('perm-guardar').disabled = false; err('No se pudo guardar: ' + (e.message || e)); });
   };
   // En la ventana de incidencia, el nombre sale de la base al escribir el ID
+  $('inc-nombre').addEventListener('input', function () { this.dataset.auto = ''; });   // lo escribió el guardia
   $('inc-id').addEventListener('input', function () {
     var p = enPadron($('inc-id').value);
     if (p && (!$('inc-nombre').value || $('inc-nombre').dataset.auto === '1')) { $('inc-nombre').value = p.nombre; $('inc-nombre').dataset.auto = '1'; }

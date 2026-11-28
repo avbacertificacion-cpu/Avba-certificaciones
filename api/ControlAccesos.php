@@ -1315,7 +1315,7 @@ class ControlAccesos {
            . '<td style="background:#f3f6fa;padding:2mm 3mm"><b>Salidas:</b> ' . number_format($info['salidas']) . '</td>'
            . '<td style="background:#f3f6fa;padding:2mm 3mm"><b>Sin salida:</b> ' . number_format($info['sin_salida']) . '</td>'
            . '<td style="background:#f3f6fa;padding:2mm 3mm"><b>Generado:</b> ' . date('d/m/Y H:i') . '</td></tr>'
-           . '<tr><td colspan="6" style="padding:2mm 3mm;color:#5a6072;font-size:8.5pt">Nombre e ID leídos de la credencial de acceso en el teléfono de la caseta. '
+           . '<tr><td colspan="6" style="padding:2mm 3mm;color:#5a6072;font-size:8.5pt">El ID se leyó de la credencial de acceso en el teléfono de la caseta; el nombre es el de la base del personal para ese ID (si el ID no está en la base, el que leyó la cámara). '
            . 'La entrada y la salida de cada persona se juntan por su ID (el número del recuadro azul). Entradas − salidas = sin salida. '
            . 'Si a alguien se le leyó la entrada varias veces sin salida, cuenta sólo la última; las salidas sin entrada se listan pero no se cuentan. '
            . 'Generado por ' . self::h($usr['nombre'] ?? $usr['usuario'] ?? '') . '.</td></tr></table>';

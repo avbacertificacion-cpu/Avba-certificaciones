@@ -142,6 +142,19 @@ const tarjetaInc = p => p.$$eval('#lista-inc li', l => l.map(x => x.innerText.re
   ok(sql("SELECT CONCAT(codigo,'|',origen,'|',(foto<>'')) FROM accesos_incidencias WHERE tipo='PERSONA'") === '287|manual|0', 'guardada con el ID escrito (la foto se queda en el equipo)');
   ok(!N.p.errores.length, 'sin errores de JavaScript (navegador)' + (N.p.errores.length ? ': ' + N.p.errores.join(' | ') : ''));
 
+  // ── 4) La cámara leyó mal el ID (por una raya) y el guardia lo corrige: el nombre es el de la base, no el leído ──
+  await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00316', nombre: 'Pedro Vega Cruz', empresa: 'Montajes del Golfo' });
+  const M = await equipo(b, ses('punto2'), true);
+  await M.p.evaluate(f => window.__lecturas.push({ codigo: '01316', nombre: 'PEDR0 VEGA CRU', foto: f, ms: 900 }), foto);
+  await M.p.click('.cap.inc'); await M.p.waitForTimeout(800);
+  ok((await M.p.inputValue('#inc-nombre')) === 'PEDR0 VEGA CRU', 'con el ID que no está en la base, la ventana trae lo que leyó la cámara');
+  await M.p.fill('#inc-id', '00316'); await M.p.dispatchEvent('#inc-id', 'input');
+  ok((await M.p.inputValue('#inc-nombre')) === 'PEDRO VEGA CRUZ', 'al corregir el ID, el nombre cambia al de la base');
+  await M.p.click('#inc-tipos [data-v="CONDUCTA"]');
+  await M.p.click('#inc-guardar'); await M.p.waitForTimeout(3000);
+  ok(sql("SELECT CONCAT(codigo,'|',nombre) FROM accesos_incidencias WHERE tipo='CONDUCTA' AND usuario='punto2'") === '00316|PEDRO VEGA CRUZ', 'se guarda con el nombre de la base');
+  ok(!M.p.errores.length, 'sin errores de JavaScript (corrección del ID)' + (M.p.errores.length ? ': ' + M.p.errores.join(' | ') : ''));
+
   await b.close();
   console.log(fallas ? fallas + ' FALLAS' : 'TODO BIEN');
   process.exit(fallas ? 1 : 0);

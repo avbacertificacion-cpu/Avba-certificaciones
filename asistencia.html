@@ -467,13 +467,25 @@
     if (cambio) guardarCola();
     if (enviando || !COLA.length || !enLinea() || !window.CA_PENDIENTES) { pintarSenal(); return Promise.resolve(); }
     enviando = true;
-    var antes = {}; COLA.forEach(function (m) { antes[m.uid] = 1; });
+    var antes = {}; COLA.forEach(function (m) { antes[m.uid] = m; });
     return CA_PENDIENTES.subirAsistencia({ token: ses.token, usuario: ses.usuario }).then(function (n) {
-      enviando = false; COLA = leer(CLAVE_COLA, []); pintarSenal();
+      enviando = false; COLA = leer(CLAVE_COLA, []);
+      // Lo que ya llegó al servidor queda también en la lista guardada: sin señal después, no regresa a «Sin marcar»
+      var siguen = {}; COLA.forEach(function (m) { siguen[m.uid] = 1; });
+      Object.keys(antes).forEach(function (u) { if (!siguen[u] && !antes[u].error) enCache(antes[u]); });
+      guardarCache();
+      pintarSenal();
       if (COLA.some(function (m) { return !antes[m.uid] && !m.error; })) programarEnvio();   // llegaron más mientras tanto (si no, cada 20 s)
       if (n) return Promise.all([cargarLista(), cargarInicio()]);
       pintarLista();
     }, function () { enviando = false; pintarSenal(); });
+  }
+  /** Pone una marca ya enviada en la lista guardada de su planta y día (si esa marca es la más reciente). */
+  function enCache(m) {
+    var c = CACHE.listas[m.planta_id + '|' + m.fecha];
+    var f = c && c.colaboradores.filter(function (x) { return x.id === m.colaborador_id; })[0];
+    if (!f || (f.capturado && f.capturado > m.capturado)) return;
+    f.estado = m.estado; f.capturado = m.capturado; f.hora = m.capturado.slice(11, 16); f.por = m.por;
   }
   function pintarSenal() {
     var mias = COLA.filter(function (m) { return m.usuario === ses.usuario; }), otras = COLA.length - mias.length;

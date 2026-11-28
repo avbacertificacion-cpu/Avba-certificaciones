@@ -149,7 +149,7 @@
     if (!pend.length) return Promise.resolve(0);
     var grupos = {}, SESION = '#sesion';
     pend.forEach(function (m) { var g = op.token && m.usuario === op.usuario ? SESION : m.llave; (grupos[g] = grupos[g] || []).push(m); });
-    var n = 0;
+    var n = 0, conLlave = false;
     return Object.keys(grupos).reduce(function (p, g) {
       return p.then(function (seguir) {
         if (!seguir) return false;
@@ -161,7 +161,7 @@
           .then(function (r) { return r.status >= 500 ? null : r.json(); })
           .then(function (j) {
             if (!j) return false;
-            if (g === SESION && j.codigo === 'SIN_SESION') return true;      // su sesión venció: se manda con la llave después
+            if (g === SESION && j.codigo === 'SIN_SESION') { conLlave = true; return true; }   // su sesión venció: va con la llave
             var res = (j.status === 'success' && j.resultados) || {}, error = j.status !== 'success' ? (j.message || 'No se pudo guardar.') : '';
             // Se vuelve a leer la cola (la pantalla pudo agregar otra mientras tanto)
             var cola = (leerJSON(COLA_ASIS, []) || []).filter(function (m) {
@@ -174,7 +174,9 @@
             return true;
           }, function () { return false; });
       });
-    }, Promise.resolve(true)).then(function () { return n; });
+    }, Promise.resolve(true)).then(function () {
+      return conLlave ? subirAsistencia({}).then(function (k) { return n + k; }) : n;
+    });
   }
 
   /** Sube lo pendiente; regresa cuántos subió. */
@@ -184,7 +186,12 @@
     var total = 0;
     return (op.caseta ? subirCaseta() : Promise.resolve(0))
       .then(function (n) { total += n; return op.medico ? subirMedico() : 0; })
-      .then(function (n) { total += n; return op.asistencia ? subirAsistencia() : 0; })
+      .then(function (n) {
+        total += n;
+        if (!op.asistencia) return 0;
+        var s = leerJSON('ca_sesion', {}) || {};          // lo de la cuenta en sesión, con su sesión (puede corregir días pasados)
+        return subirAsistencia(s.token ? { token: s.token, usuario: s.usuario } : {});
+      })
       .then(function (n) { total += n; corriendo = false; if (total && op.alSubir) op.alSubir(total); return total; },
             function () { corriendo = false; return total; });
   }

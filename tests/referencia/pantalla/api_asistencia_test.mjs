@@ -182,7 +182,7 @@ const marca = (colaborador_id, estado, capturado, fecha = hoy) => ({ uid: uid(),
   x = await fetch(`${D}?tipo=personal&f=x.xlsx&token=tok-nomina`);
   ok(x.status === 403, 'nómina no descarga nada más');
   const xml = execSync(`python3 -c "import zipfile,sys,io; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); print(z.read('xl/worksheets/sheet1.xml').decode()); print(z.read('xl/worksheets/sheet2.xml').decode())"`, { input: bytes }).toString();
-  ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(xml) && /LUCIA MENDEZ RIOS \(BAJA\)/.test(xml) && /No asistió/.test(xml) && /LISTA TODAS/.test(xml), 'el Excel trae la semana y el historial de marcas');
+  ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(xml) && /LUCIA MENDEZ RIOS \(BAJA\)/.test(xml) && /No asistió/.test(xml) && /LISTA TODAS/.test(xml) && />Llegó</.test(xml), 'el Excel trae la semana y el historial de marcas (con cuándo llegó cada una)');
 
   // ── Con la llave (sin sesión) nadie reescribe días pasados: tampoco nómina ──
   const mLN = marca(S1, 'F', `${hoy} 11:30:00`, ANTIER);
@@ -201,7 +201,7 @@ const marca = (colaborador_id, estado, capturado, fecha = hoy) => ({ uid: uid(),
   r = await post('ASIS_MARCAR', 'tok-lista1', { marcas: [b1, b2] }, `${hoy} 12:30:00`);
   ok(r.resultados[b1.uid].ok && /dada de baja/.test(r.resultados[b2.uid].error || ''), 'de baja: llega lo de antes de la baja, no lo de después');
 
-  // Lo cambiaron de planta mientras el teléfono estaba sin señal: la marca va a la planta donde se pasó la lista
+  // Lo cambiaron de planta mientras el teléfono estaba sin señal: la marca va a la planta donde estaba a esa hora
   const N4 = await alta('104', 'JULIAN ANDRES CASTANEDA OROZCO', NORTE);
   await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N4, planta_id: SUR }, `${hoy} 12:00:00`);
   const p1 = { ...marca(N4, 'A', `${hoy} 11:50:00`), planta_id: NORTE }, p2 = { ...marca(N4, 'F', `${hoy} 12:20:00`), planta_id: NORTE };
@@ -210,7 +210,23 @@ const marca = (colaborador_id, estado, capturado, fecha = hoy) => ({ uid: uid(),
   ok(/no pasa lista/.test(r.resultados[p2.uid].error || ''), 'marcado después del cambio: ya no es de su planta');
   const p3 = { ...marca(N4, 'A', `${hoy} 11:55:00`), planta_id: 99999 };
   r = await post('ASIS_MARCAR', 'tok-lista2', { marcas: [p3] }, `${hoy} 12:30:00`);
-  ok(r.resultados[p3.uid].ok && sql(`SELECT planta_id FROM asis_marcas WHERE uid = '${p3.uid}'`) === String(SUR), 'una planta inventada no se guarda: queda la suya');
+  ok(r.resultados[p3.uid].ok && sql(`SELECT planta_id FROM asis_marcas WHERE uid = '${p3.uid}'`) === String(NORTE), 'la planta que diga el teléfono no cuenta: queda la que tenía a esa hora');
+  // Editar a alguien de otra planta (sin cambiarlo de planta) no le abre la puerta a quien pasa lista en otra
+  await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: S1, puesto: 'Montador' }, `${hoy} 12:00:00`);
+  const p4 = { ...marca(S1, 'F', `${hoy} 11:00:00`), planta_id: NORTE };
+  r = await post('ASIS_MARCAR', 'tok-lista1', { marcas: [p4] }, `${hoy} 12:30:00`);
+  ok(/no pasa lista/.test(r.resultados[p4.uid].error || ''), 'una hora atrasada y otra planta en la marca no sirven para marcar a gente de otra planta');
+  // Cada quien sale en una sola lista: el que se cambió hoy, en la de ahora (con la marca que trae)
+  r = await get('ASIS_LISTA', 'tok-nomina', { planta_id: NORTE });
+  const enNorte = r.colaboradores.some(c => c.id === N4);
+  r = await get('ASIS_LISTA', 'tok-nomina', { planta_id: SUR });
+  const n4Sur = r.colaboradores.find(c => c.id === N4);
+  ok(!enNorte && n4Sur && n4Sur.estado === 'A', 'quien se cambió de planta hoy sale sólo en la de ahora, con su marca');
+  r = await get('ASIS_INICIO', 'tok-nomina');
+  const cuenta = Object.fromEntries(r.plantas.map(p => [p.id, p.total]));
+  r = await get('ASIS_LISTA', 'tok-nomina', { planta_id: NORTE });
+  const largoNorte = r.colaboradores.length;
+  ok(cuenta[NORTE] === 3 && largoNorte === 3 && cuenta[SUR] === 2, `el inicio cuenta lo mismo que las listas: norte ${cuenta[NORTE]} (2 activos + 1 de baja con marca hoy), sur ${cuenta[SUR]}`);
 
   // Plantas de una cuenta: una que no existe no se guarda como «todas»
   r = await post('ASIS_CUENTA_EDITAR', 'tok-nomina', { id: id1, plantas: [99999] });
@@ -222,11 +238,22 @@ const marca = (colaborador_id, estado, capturado, fecha = hoy) => ({ uid: uid(),
   sql(`UPDATE asis_colaboradores SET creado = '${ANTIER} 08:00:00' WHERE id = ${N2}`);
   const N5 = await alta('105', 'MARIO ALBERTO SOTO PINEDA', NORTE);
   sql(`UPDATE asis_colaboradores SET creado = '${ANTIER} 08:00:00' WHERE id = ${N5}`);
-  await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N5, activo: false });
+  await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N5, activo: false }, `${AYER} 12:00:00`);      // baja ayer
+  await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N5, nombre: 'MARIO ALBERTO SOTO PINEDA JR' });   // hoy le corrigen el nombre
+  ok(sql(`SELECT DATE(actualizado) FROM asis_colaboradores WHERE id = ${N5}`) === AYER, 'corregir a alguien de baja no le mueve la fecha de baja');
   r = await get('ASIS_SEMANA', 'tok-nomina', { desde: ANTIER });
   const s2 = r.colaboradores.find(c => c.id === N2), s5 = r.colaboradores.find(c => c.id === N5);
   ok(s2 && s2.sin_marcar === 2 && s2.marcas[hoy] === 'A', `de baja hoy con alta antier: antier y ayer sin marcar (${s2 && s2.sin_marcar}); hoy su última marca`);
-  ok(s5 && s5.sin_marcar === 2 && s5.baja === hoy, 'dado de baja sin ninguna marca: sale con sus días sin marcar');
+  ok(s5 && s5.sin_marcar === 1 && s5.baja === AYER, `dado de baja ayer sin ninguna marca: sólo antier sin marcar (${s5 && s5.sin_marcar})`);
+  // Quien administra lo ve en la lista de antier para corregirlo; quien pasa lista, no (ya está de baja)
+  r = await get('ASIS_LISTA', 'tok-nomina', { planta_id: NORTE, fecha: ANTIER });
+  ok(r.colaboradores.some(c => c.id === N5 && c.activo === false), 'nómina ve en la lista de antier a quien se dio de baja después, para corregir');
+  r = await get('ASIS_LISTA', 'tok-lista1', { planta_id: NORTE, fecha: AYER });
+  ok(!r.colaboradores.some(c => c.id === N5), 'quien pasa lista no lo ve');
+  const c5 = marca(N5, 'A', `${hoy} 11:30:00`, ANTIER);
+  r = await post('ASIS_MARCAR', 'tok-nomina', { marcas: [c5] });
+  r = await get('ASIS_SEMANA', 'tok-nomina', { desde: ANTIER });
+  ok(r.colaboradores.find(c => c.id === N5).sin_marcar === 0, 'nómina le corrige antier y ya no queda sin marcar');
   r = await get('ASIS_SEMANA', 'tok-nomina', { desde: dia(-14) });
   ok(!r.colaboradores.some(c => c.id === N5), '…pero no en una semana anterior a su alta');
 
@@ -242,6 +269,10 @@ const marca = (colaborador_id, estado, capturado, fecha = hoy) => ({ uid: uid(),
   ok(r.status === 'error' && /cerrada/.test(r.message), 'una planta cerrada no se abre para pasar lista: ' + r.message);
   r = await get('ASIS_LISTA', 'tok-nomina', { planta_id: NORTE });
   ok(r.status === 'success', '…nómina sí la consulta (su historial)');
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N2, activo: true });
+  ok(r.status === 'error' && /cerrada/.test(r.message), 'no se reactiva a alguien en una planta cerrada: ' + r.message);
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N2, activo: true, planta_id: SUR });
+  ok(r.status === 'success', '…sí cambiándolo a una planta abierta');
 
   console.log(fallas ? fallas + ' FALLAS' : 'TODO BIEN');
   process.exit(fallas ? 1 : 0);

@@ -142,8 +142,17 @@ const fila = (p, nombre) => p.locator('#lista .col', { hasText: nombre });
   // ══ Administración AVBA: el mosaico del menú, la flecha y el perfil de la cuenta ══
   const c3 = await b.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/Mexico_City' });
   await c3.addInitScript(sesion({ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }));
+  // Una corrección de hace 5 días que quedó en el teléfono se sube desde el menú con su sesión (con la llave no se podría)
+  const hace5 = new Date(new Date(hoy + 'T12:00:00Z').getTime() - 5 * 86400e3).toISOString().slice(0, 10);
+  await c3.addInitScript(([id, f, ll]) => {
+    if (sessionStorage.getItem('cola')) return; sessionStorage.setItem('cola', '1');
+    localStorage.setItem('ca_asis_cola', JSON.stringify([{ uid: 'asis-admin-corr-0001', colaborador_id: id, fecha: f, estado: 'A', capturado: new Date().toLocaleString('sv-SE', { timeZone: 'America/Mexico_City' }),
+      planta_id: 0, nombre: 'X', usuario: 'admin', por: 'ADMINISTRACION', llave: ll }]));
+  }, [N1, hace5, llave('admin')]);
   const r = await c3.newPage(); r.on('pageerror', e => errores.push(e.message));
-  await r.goto(B + 'index.html'); await r.waitForTimeout(900);
+  await r.goto(B + 'index.html'); await r.waitForTimeout(3500);
+  ok(sql(`SELECT CONCAT(fecha, ' ', estado, ' ', usuario) FROM asis_marcas WHERE uid = 'asis-admin-corr-0001'`) === `${hace5} A admin`,
+     'la corrección de Administración de hace 5 días se sube desde el menú con su sesión');
   ok(await r.isVisible('#m-asistencia'), 'Administración ve «Control de asistencia» en el menú');
   await r.click('#m-asistencia'); await r.waitForTimeout(1200);
   ok(await r.isVisible('#b-atras'), 'con flecha de regreso al menú');

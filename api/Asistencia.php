@@ -86,6 +86,18 @@ final class Asistencia {
                PRIMARY KEY (usuario_id, planta_id)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
+        // Cada cambio de planta de un colaborador (para saber en qué planta estaba a la hora de una marca sin señal)
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS asis_cambios_planta (
+               id              INT AUTO_INCREMENT PRIMARY KEY,
+               colaborador_id  INT          NOT NULL,
+               planta_anterior INT          NOT NULL,
+               planta_nueva    INT          NOT NULL,
+               cuando          DATETIME     NOT NULL,
+               usuario         VARCHAR(50)  NOT NULL DEFAULT '',
+               KEY idx_colaborador (colaborador_id, cuando)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
         $hecho[$k] = true;
     }
 
@@ -143,7 +155,7 @@ final class Asistencia {
         foreach ($col as $c) {
             $m = $marcas[(int)$c['id']][$fecha] ?? null;
             if (!(int)$c['activo'] && !$m) continue;
-            $pid = $m ? $m['planta_id'] : (int)$c['planta_id'];
+            $pid = (int)$c['activo'] ? (int)$c['planta_id'] : $m['planta_id'];   // activo: su planta de ahora; de baja: la de su marca
             $cifras[$pid] ??= ['A' => 0, 'F' => 0, 'total' => 0];
             $cifras[$pid]['total']++;
             if ($m) $cifras[$pid][$m['estado']]++;
@@ -207,17 +219,22 @@ final class Asistencia {
         if (!self::puedeAdministrar($usr) && $fecha !== $hoy && $fecha !== self::masDias($hoy, -1))
             return ['status' => 'error', 'message' => 'Sólo puedes pasar lista de hoy o de ayer.'];
 
-        // Los activos de la planta y quien ya no está pero tiene marca ese día en esta planta
+        // Los activos de la planta, quien ya no está pero tiene marca ese día en esta planta y, para quien administra,
+        // quien se dio de baja después de ese día (para corregir sus días sin marcar)
+        $admin = self::puedeAdministrar($usr);
+        $sig = self::masDias($fecha, 1) . ' 00:00:00';
         $st = $this->pdo->prepare("SELECT c.* FROM asis_colaboradores c WHERE (c.planta_id = ? AND c.activo = 1)
-                                      OR c.id IN (SELECT m.colaborador_id FROM asis_marcas m WHERE m.fecha = ? AND m.planta_id = ?)");
-        $st->execute([$pid, $fecha, $pid]);
+                                      OR c.id IN (SELECT m.colaborador_id FROM asis_marcas m WHERE m.fecha = ? AND m.planta_id = ?)"
+                                  . ($admin ? " OR (c.planta_id = ? AND c.activo = 0 AND c.creado < ? AND c.actualizado >= ?)" : ''));
+        $st->execute($admin ? [$pid, $fecha, $pid, $pid, $sig, $sig] : [$pid, $fecha, $pid]);
         $col = $st->fetchAll(PDO::FETCH_ASSOC);
         $marcas = $this->ultimasMarcas($fecha, $fecha, array_map(fn($c) => (int)$c['id'], $col));
         $filas = [];
         foreach ($col as $c) {
             $m = $marcas[(int)$c['id']][$fecha] ?? null;
-            // Quien se cambió de planta: su marca de ese día en otra planta no se ve aquí
-            if ($m && $m['planta_id'] !== $pid && !((int)$c['planta_id'] === $pid && (int)$c['activo'])) continue;
+            // Cada quien sale en una sola lista (la misma regla que el inicio y la semana): el activo, en su planta de
+            // ahora; el de baja, en la planta de su marca de ese día
+            if ((int)$c['activo'] ? (int)$c['planta_id'] !== $pid : ($m && $m['planta_id'] !== $pid)) continue;
             $filas[] = ['id' => (int)$c['id'], 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
                         'activo' => (bool)$c['activo'], 'estado' => $m['estado'] ?? '', 'hora' => $m['hora'] ?? '', 'por' => $m['por'] ?? '',
                         'capturado' => $m['capturado'] ?? ''];
@@ -243,8 +260,10 @@ final class Asistencia {
      * Cada una: {uid, colaborador_id, fecha, estado 'A'|'F', capturado, planta_id (donde se pasó la lista)}.
      * Una que ya llegó no se repite. Responde por uid: {ok: true} o {error: '…'} (las que fallan se quedan
      * marcadas en el teléfono).
-     * Quien pasa lista, y cualquier marca que llega con la llave de subida (sin sesión: un teléfono perdido
-     * no reescribe semanas pasadas), sólo marca el día de la captura o el anterior.
+     * Quien pasa lista, y cualquier marca que llega con la llave de subida (sin sesión), sólo marca el día de la
+     * captura o el anterior; la captura se acepta hasta 7 días atrás (la cola sin señal), así que con una llave o
+     * una cuenta de pase de lista se alcanza a lo más esa semana: el Excel dice cuándo llegó cada marca.
+     * La planta de la marca es la que tenía el colaborador a la hora de la captura (asis_cambios_planta).
      */
     public function marcar(array $p, array $usr): array {
         if (!self::puedeMarcar($usr)) return self::sinAcceso();
@@ -259,7 +278,8 @@ final class Asistencia {
         $guardadas = 0;
         $ya = $this->pdo->prepare("SELECT 1 FROM asis_marcas WHERE uid = ?");
         $buscar = $this->pdo->prepare("SELECT id, planta_id, nombre, activo, actualizado FROM asis_colaboradores WHERE id = ?");
-        $plantaActiva = $this->pdo->prepare("SELECT activo FROM asis_plantas WHERE id = ?");
+        // La planta a una hora: la «anterior» del primer cambio después de esa hora; sin cambios después, la de ahora
+        $plantaEn = $this->pdo->prepare("SELECT planta_anterior FROM asis_cambios_planta WHERE colaborador_id = ? AND cuando > ? ORDER BY cuando, id LIMIT 1");
         $insertar = $this->pdo->prepare("INSERT INTO asis_marcas (uid, fecha, colaborador_id, planta_id, estado, capturado, recibido, usuario, usuario_nombre)
                                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
         foreach ($lista as $m) {
@@ -279,14 +299,11 @@ final class Asistencia {
             $buscar->execute([(int)($m['colaborador_id'] ?? 0)]);
             $c = $buscar->fetch(PDO::FETCH_ASSOC);
             if (!$c) { $res[$uid] = ['error' => 'Ese colaborador ya no existe.']; continue; }
-            // La planta donde se pasó la lista: la que manda el teléfono si es la suya o si lo cambiaron de planta
-            // después de marcarlo (sin señal); si no, la de ahora.
+            // La planta donde estaba a la hora de la marca: si lo cambiaron de planta después (la marca llegó tarde,
+            // sin señal), la de antes del cambio; si no, la de ahora. No se cree la que diga el teléfono.
             $pid = (int)$c['planta_id'];
-            $enviada = (int)($m['planta_id'] ?? 0);
-            if ($enviada && $enviada !== $pid && (string)$c['actualizado'] >= $cap) {
-                $plantaActiva->execute([$enviada]);
-                if ($plantaActiva->fetchColumn() !== false) $pid = $enviada;
-            }
+            $plantaEn->execute([(int)$c['id'], $cap]);
+            if (($antes = $plantaEn->fetchColumn()) !== false) $pid = (int)$antes;
             if ($asig && !in_array($pid, $asig, true)) { $res[$uid] = ['error' => 'Tu cuenta no pasa lista en la planta de esa persona.']; continue; }
             // Dado de baja: sólo lo que se marcó antes de la baja (la cola sin señal); Administración, siempre
             if (!(int)$c['activo'] && !$admin && $cap > (string)$c['actualizado']) { $res[$uid] = ['error' => 'Esa persona ya está dada de baja.']; continue; }
@@ -372,7 +389,8 @@ final class Asistencia {
         $st->execute([$pid]);
         $pl = $st->fetch(PDO::FETCH_ASSOC);
         if (!$pl) return ['status' => 'error', 'message' => 'Elige la planta donde trabaja.'];
-        if (!(int)$pl['activo'] && $activo && (!$c || (int)$c['planta_id'] !== $pid)) return ['status' => 'error', 'message' => "La planta «{$pl['nombre']}» está cerrada."];
+        if (!(int)$pl['activo'] && $activo && (!$c || !(int)$c['activo'] || (int)$c['planta_id'] !== $pid))
+            return ['status' => 'error', 'message' => "La planta «{$pl['nombre']}» está cerrada: elige una planta abierta" . ($c && !(int)$c['activo'] ? ' para reactivarlo.' : '.')];
         if ($numero !== '') {
             $st = $this->pdo->prepare("SELECT nombre FROM asis_colaboradores WHERE numero = ? AND id <> ?");
             $st->execute([$numero, $id]);
@@ -384,8 +402,20 @@ final class Asistencia {
                       ->execute([$numero !== '' ? $numero : null, $nombre, $pid, $puesto, $ahora, $ahora]);
             return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(), 'message' => "{$nombre} agregado a {$pl['nombre']}."];
         }
-        $this->pdo->prepare("UPDATE asis_colaboradores SET numero = ?, nombre = ?, planta_id = ?, puesto = ?, activo = ?, actualizado = ? WHERE id = ?")
-                  ->execute([$numero !== '' ? $numero : null, $nombre, $pid, $puesto, $activo, $ahora, $id]);
+        // De quien sigue de baja no se mueve «actualizado»: es la fecha de su baja (la semana y las marcas sin señal la usan)
+        $act = !(int)$c['activo'] && !$activo ? (string)$c['actualizado'] : $ahora;
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare("UPDATE asis_colaboradores SET numero = ?, nombre = ?, planta_id = ?, puesto = ?, activo = ?, actualizado = ? WHERE id = ?")
+                      ->execute([$numero !== '' ? $numero : null, $nombre, $pid, $puesto, $activo, $act, $id]);
+            if ((int)$c['planta_id'] !== $pid)
+                $this->pdo->prepare("INSERT INTO asis_cambios_planta (colaborador_id, planta_anterior, planta_nueva, cuando, usuario) VALUES (?, ?, ?, ?, ?)")
+                          ->execute([$id, (int)$c['planta_id'], $pid, $ahora, (string)($usr['usuario'] ?? '')]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $e;
+        }
         return ['status' => 'success', 'id' => $id, 'message' => $activo ? "{$nombre} guardado." : "{$nombre} dado de baja (ya no aparece en la lista; su historial se queda)."];
     }
 
@@ -576,17 +606,18 @@ final class Asistencia {
         $ids = array_column($s['colaboradores'], 'id');
         $marcas = [];
         if ($ids) {
-            $st = $this->pdo->prepare("SELECT m.fecha, m.capturado, m.estado, m.usuario_nombre, c.numero, c.nombre, p.nombre AS planta
+            $st = $this->pdo->prepare("SELECT m.fecha, m.capturado, m.recibido, m.estado, m.usuario_nombre, c.numero, c.nombre, p.nombre AS planta
                                          FROM asis_marcas m JOIN asis_colaboradores c ON c.id = m.colaborador_id LEFT JOIN asis_plantas p ON p.id = m.planta_id
                                         WHERE m.fecha BETWEEN ? AND ? AND m.colaborador_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")
                                         ORDER BY m.fecha, m.capturado, m.id");
             $st->execute(array_merge([$s['desde'], $s['hasta']], $ids));
             $marcas = $st->fetchAll(PDO::FETCH_ASSOC);
         }
-        $x->hoja('Marcas', ['Fecha de la lista', 'Hora de la marca', 'N.º', 'Nombre', 'Planta donde se marcó', 'Marca', 'Marcó'],
-                 array_map(fn($m) => [$m['fecha'], $m['capturado'], (string)($m['numero'] ?? ''), $m['nombre'], (string)($m['planta'] ?? ''), self::ESTADOS[$m['estado']] ?? $m['estado'], $m['usuario_nombre']],
+        // «Llegó»: cuándo la recibió el servidor (una marca que llega días después de su hora se nota aquí)
+        $x->hoja('Marcas', ['Fecha de la lista', 'Hora de la marca', 'Llegó', 'N.º', 'Nombre', 'Planta donde se marcó', 'Marca', 'Marcó'],
+                 array_map(fn($m) => [$m['fecha'], $m['capturado'], $m['recibido'], (string)($m['numero'] ?? ''), $m['nombre'], (string)($m['planta'] ?? ''), self::ESTADOS[$m['estado']] ?? $m['estado'], $m['usuario_nombre']],
                            $marcas),
-                 [13, 17, 9, 36, 22, 12, 28], ['fecha', 'fechahora', 'texto', 'texto', 'texto', 'texto', 'texto'], $titulo);
+                 [13, 17, 17, 9, 36, 22, 12, 28], ['fecha', 'fechahora', 'fechahora', 'texto', 'texto', 'texto', 'texto', 'texto'], $titulo);
         $archivo = 'ASISTENCIA_' . $s['desde'] . '_' . bin2hex(random_bytes(6)) . '.xlsx';
         if (!$x->guardar(Tablero::carpetaReportes() . $archivo)) return ['status' => 'error', 'message' => 'No se pudo guardar el Excel en el servidor.'];
         return ['status' => 'success', 'archivo' => $archivo, 'url' => 'descargar.php?tipo=asistencia&f=' . rawurlencode($archivo)];
