@@ -42,6 +42,14 @@ const dia = n => new Date(new Date(hoy + 'T12:00:00Z').getTime() - n * 86400e3).
   ok(!g.some(x => x.g === 'dia') && /1 día/.test(await p.textContent('#periodo-txt')), 'hoy: sin la gráfica por día (la cuenta la de por hora)');
   const eHoy = +(await p.textContent('.kpi:nth-child(2) .v')).replace(/\D/g, '');
   ok(e30 > eHoy && eHoy > 0, `las entradas cambian con el periodo (30 días ${e30}, hoy ${eHoy})`);
+  // «Turno de hoy (desde 05:30)»: la pantalla pide las horas del turno (y el Excel y el PDF también)
+  const pedidas = [];
+  p.on('request', q => { if (/api\/index\.php/.test(q.url())) pedidas.push(q.url() + ' ' + (q.postData() || '')); });
+  await p.click('[data-p="turno"]'); await p.waitForTimeout(1500);
+  const pTurno = pedidas.filter(u => /action=TABLERO(&|$)/.test(u)).pop() || '';
+  ok(/hora_desde=05%3A30|hora_desde=05:30/.test(pTurno) && /de las 05:30/.test(await p.textContent('#periodo-txt')),
+     'turno de hoy: pide desde las 05:30 → ' + (pTurno.match(/hora_desde=[^&\s]*/) || ['(sin hora)'])[0] + ' · ' + (await p.textContent('#periodo-txt')).trim());
+  await p.click('[data-p="hoy"]'); await p.waitForTimeout(1200);
   await p.click('[data-p="otro"]');
   ok(await p.isVisible('#fechas'), '«Otras fechas» muestra desde y hasta');
   await p.fill('#desde', dia(70)); await p.fill('#hasta', dia(60)); await p.click('#fechas button[type=submit]'); await p.waitForTimeout(1200);
