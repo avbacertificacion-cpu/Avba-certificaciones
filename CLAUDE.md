@@ -97,8 +97,12 @@ rechaza todo lo demás y `descargar.php` no le da nada). Cada guardia tiene su *
    abajo «CREDENCIAL DE ACCESO». El lector ya está ajustado a ese formato.
    **Credenciales con rayas de la impresora** (rayas blancas verticales que cruzan el recuadro
    del ID y parten etiquetas: «N OMBRE», «N SS»). Las rayas están siempre en el mismo lugar de la
-   credencial, pero los números no (letra proporcional: el «1» es más angosto), así que en cada ID
-   la raya cae en otro lado: entre dos números, pegada a uno o atravesándolo. Con la regla
+   credencial y, como los números del ID son de ancho fijo (todos miden lo mismo, también el «1»), caen en
+   las mismas celdas en todas: en dos fotos de credenciales reales, la 1.ª raya en la celda 2 (a 43 % de
+   su ancho: atraviesa el «0» o queda pegada al tallo del «1») y la 2.ª en la celda 5 (a 54–57 %: cruza el
+   último número); medido desde la «I» de «ID:», la 1.ª celda empieza a ~2.5 alturas de la letra y cada
+   celda mide ~0.66. Todavía no se usa esa posición para decidir (falta saber qué tan exactas son las
+   cajas que da el teléfono); hoy se decide por la forma, el texto, la base y el nombre. Con la regla
    `digitosId` (5) el lector junta los pedazos del número («0 0287», «0028 7») y quita lo que
    sobra: **1) por su forma**: la app manda la caja de cada carácter (`Text.Symbol` →
    `AnalizadorTarjeta.Simbolo`, en `Linea.simbolos`); la raya es mucho más delgada que cualquier
@@ -157,7 +161,8 @@ rechaza todo lo demás y `descargar.php` no le da nada). Cada guardia tiene su *
    orden de la credencial (`nombresAlt`) y la coma impresa no estorba (`renglonDeNombre`). **Con la forma**, una raya delgada
    nunca se queda como número (`quitar`): si además se perdió un número, no se adivina. En la foto de una credencial real
    los números midieron lo mismo (letra de ancho fijo) y las rayas cruzaban siempre las celdas 2 y 5: falta confirmarlo con
-   más fotos antes de usarlo. Si el ID se escribe a
+   más fotos antes de usarlo (con una segunda foto coincidió). Las rayas también cruzan el nombre y parten letras en
+   trazos delgados («JUAN» → «JUAII»): el nombre se compara también sin las letras I y L (`distanciaNombre`). Si el ID se escribe a
    mano, el registro guarda en su nota, tal cual (`textoLibre`, con las rayas «|», «¢»…), qué veía la cámara («ID
    escrito a mano · la cámara leía «…»»: `leido` del plugin). `RayasSimulacionTest` lo mide con nombres inventados y
    la base 1–1253, como la del cliente: por credencial (hasta 12 imágenes), sin la forma de cada carácter y con la

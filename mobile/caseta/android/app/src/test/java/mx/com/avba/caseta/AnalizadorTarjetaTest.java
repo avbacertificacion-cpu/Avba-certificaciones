@@ -692,6 +692,14 @@ public class AnalizadorTarjetaTest {
         assertEquals(3, n);
     }
 
+    /** La raya también cruza el nombre y parte una letra en trazos delgados («JUAN» → «JUAII»): el nombre se compara
+     *  también sin las letras I y L, así sigue diciendo cuál de las dos opciones es. */
+    @Test public void elNombrePartidoPorLaRayaEnTrazos() {
+        AnalizadorTarjeta.Reglas r = baseCliente("01204", "JUAN SOTO RUIZ", "00204", "PEDRO VEGA CRUZ");
+        assertEquals("01204", AnalizadorTarjeta.porNombre(java.util.Arrays.asList("01204", "00204"), "JUAII SOTO RUIZ", r, false));
+        assertEquals("00204", AnalizadorTarjeta.porNombre(java.util.Arrays.asList("01204", "00204"), "PEDRO VEGA CIRUZ", r, false));
+    }
+
     /** Dos personas con el mismo nombre en la base: el nombre no decide entre opciones si el otro (aunque no esté entre
      *  ellas) se llama igual. Y una persona nueva con el número limpio no se cambia por quien se llama igual. */
     @Test public void homonimos() {

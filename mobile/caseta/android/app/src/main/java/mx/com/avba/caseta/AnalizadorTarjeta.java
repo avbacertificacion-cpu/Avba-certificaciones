@@ -564,7 +564,7 @@ public final class AnalizadorTarjeta {
             List<String> bs = r.tirasDe(sinCeros(o));
             if (bs.isEmpty()) continue;
             int d = Integer.MAX_VALUE;
-            for (String b : bs) d = Math.min(d, distancia(t, b, tol + 3));
+            for (String b : bs) d = Math.min(d, distanciaNombre(t, b, tol + 3));
             if (d < d1) { d2 = d1; d1 = d; mejor = o; }
             else if (d < d2) d2 = d;
         }
@@ -573,11 +573,12 @@ public final class AnalizadorTarjeta {
         // verdadera podría ser ésa si la raya dejó su número fuera de las opciones (homónimos)
         String suya = sinCeros(mejor);
         for (Map.Entry<String, String> e : r.nombres.entrySet())
-            if (!e.getKey().equals(suya) && distancia(t, e.getValue(), d1) <= d1) return null;
+            if (!e.getKey().equals(suya) && distanciaNombre(t, e.getValue(), d1) <= d1) return null;
         for (Map.Entry<String, String> e : r.nombresAlt.entrySet())
-            if (!e.getKey().equals(suya) && distancia(t, e.getValue(), d1) <= d1) return null;
-        if (estricto) {
+            if (!e.getKey().equals(suya) && distanciaNombre(t, e.getValue(), d1) <= d1) return null;
+        if (estricto) {                                                    // igual letra por letra (o sin I ni L)
             List<String> mismos = r.porTira.get(t);
+            if (mismos == null) mismos = r.porTiraSinIL.get(sinIL(t));
             if (mismos == null || mismos.size() != 1) return null;           // dos personas con ese nombre: no se sabe
         }
         return mejor;
@@ -591,6 +592,13 @@ public final class AnalizadorTarjeta {
     }
 
     static String sinIL(String tira) { return tira.replaceAll("[IL]", ""); }
+
+    /** Distancia entre dos nombres (tiras): la menor letra por letra o sin las letras I y L, que la raya de la
+     *  impresora mete o borra al cruzar el nombre («JONATHAN» partido en «JONATHAII»). */
+    static int distanciaNombre(String a, String b, int tope) {
+        int d = distancia(a, b, tope);
+        return d == 0 ? 0 : Math.min(d, distancia(sinIL(a), sinIL(b), tope));
+    }
 
     /** Quién de la base se llama así: exactamente, o igual sin las letras I y L (que la raya mete o borra), si es uno
      *  solo en toda la base. Sólo con el nombre completo de 3 palabras o más (no un primer renglón suelto). */
