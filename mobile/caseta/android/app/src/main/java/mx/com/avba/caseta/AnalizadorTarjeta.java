@@ -159,11 +159,14 @@ public final class AnalizadorTarjeta {
          *  nombre que se leyó en la credencial. */
         public Map<String, String> nombres = new HashMap<>();
         Map<String, List<String>> porTira = new HashMap<>();
+        /** Lo mismo con la tira sin las letras I y L: la raya, al cruzar el nombre, mete o borra letras delgadas. */
+        Map<String, List<String>> porTiraSinIL = new HashMap<>();
 
         /** «ids» y «noms» van en el mismo orden (el nombre de cada ID). */
         public void ponerNombres(String[] ids, String[] noms) {
             nombres.clear();
             porTira.clear();
+            porTiraSinIL.clear();
             if (ids == null || noms == null) return;
             for (int i = 0; i < Math.min(ids.length, noms.length); i++) {
                 if (ids[i] == null || !ids[i].trim().matches("\\d+")) continue;
@@ -172,6 +175,8 @@ public final class AnalizadorTarjeta {
                 nombres.put(k, t);
                 List<String> l = porTira.computeIfAbsent(t, x -> new ArrayList<>());
                 if (!l.contains(k)) l.add(k);
+                List<String> l2 = porTiraSinIL.computeIfAbsent(sinIL(t), x -> new ArrayList<>());
+                if (!l2.contains(k)) l2.add(k);
             }
         }
         boolean enBase(String codigo) { return !ids.isEmpty() && ids.contains(sinCeros(codigo)); }
@@ -221,7 +226,7 @@ public final class AnalizadorTarjeta {
     private static final String PARECE_DIGITO = "IliOoQDCSsBZzAGbTgqØøßΦφθΘ";
     /* «ID:», también con la raya pegada a la I o a la D («I|D:», «|ID:», «IID:», «ID|:») */
     private static final Pattern ETIQUETA_ID = Pattern.compile(
-            "(?<![\\p{L}\\d])[I1l|!]{1,3}\\s?D(?!\\p{L})[|!]?\\s*[:;.,]?", Pattern.CASE_INSENSITIVE);
+            "(?<![\\p{L}\\d])[I1l|!]{1,3}\\s?(?:D(?!\\p{L})[|!]?\\s*[:;.,]?|[0OQ]\\s?[:;])", Pattern.CASE_INSENSITIVE);
 
     /* Lo que cuesta quitar cada carácter del número (0: es un número, no se quita). Por lo que se leyó: «|» o
        «!» 2; «I», «l» o «i» 4; un «1» 6; pegado a otro «1» o al final, a lo más 4. Por su forma: delgado 1 (es
@@ -530,6 +535,74 @@ public final class AnalizadorTarjeta {
         if (r.nombres.isEmpty() || !nombreCompleto(nombre, r)) return null;
         List<String> l = r.porTira.get(tira(nombre));
         return l != null && l.size() == 1 ? l.get(0) : null;
+    }
+
+    static String sinIL(String tira) { return tira.replaceAll("[IL]", ""); }
+
+    /** Quién de la base se llama así: exactamente, o igual sin las letras I y L (que la raya mete o borra), si es uno
+     *  solo en toda la base. Sólo con el nombre completo de 3 palabras o más (no un primer renglón suelto). */
+    static String quienSeLlamaCasi(String nombre, Reglas r) {
+        if (r.nombres.isEmpty() || !nombreCompleto(nombre, r) || palabrasDeNombre(nombre, r).size() < 3) return null;
+        String t = tira(nombre);
+        List<String> l = r.porTira.get(t);
+        if (l != null) return l.size() == 1 ? l.get(0) : null;
+        String k = sinIL(t);
+        if (k.length() < 8) return null;
+        List<String> m = r.porTiraSinIL.get(k);
+        return m != null && m.size() == 1 ? m.get(0) : null;
+    }
+
+    /**
+     * ¿Lo leído en el recuadro puede ser ese ID? Quitando caracteres que pueden ser la raya («1», «|», «I», «l») y, a
+     * lo más, poniendo un dígito que no se leyó (un reflejo) o cambiando uno leído como letra o como raya («Z» por
+     * el «4» cruzado). Un número bien leído distinto no es compatible.
+     */
+    static boolean compatible(String resto, String id) {
+        StringBuilder dig = new StringBuilder();
+        List<Boolean> rayaPosible = new ArrayList<>(), comoLetra = new ArrayList<>();
+        for (String tok : resto.trim().split("\\s+")) {
+            if (tok.isEmpty()) continue;
+            if (!tok.matches(".*\\d.*") && tok.replaceAll("[^\\p{L}]", "").length() > 2) { if (dig.length() > 0) break; continue; }
+            for (char ch : tok.toCharArray()) {
+                char d; boolean raya = false, letra = false;
+                if (ch >= '0' && ch <= '9') { d = ch; raya = ch == '1'; }
+                else switch (ch) {
+                    case '|': case '!': case 'I': case 'l': case 'i': d = '1'; raya = true; break;
+                    case 'O': case 'o': case 'Q': case 'D': case 'C': case 'Ø': case 'ø': case '¢': d = '0'; letra = true; break;
+                    case 'S': case 's': case '$': d = '5'; letra = true; break;
+                    case 'B': case 'ß': d = '8'; letra = true; break;
+                    case 'Z': case 'z': d = '2'; letra = true; break;
+                    case 'A': d = '4'; letra = true; break;
+                    case 'G': case 'b': d = '6'; letra = true; break;
+                    case 'T': d = '7'; letra = true; break;
+                    case 'g': case 'q': d = '9'; letra = true; break;
+                    default: continue;
+                }
+                dig.append(d); rayaPosible.add(raya); comoLetra.add(letra);
+            }
+        }
+        String s = dig.toString();
+        if (s.length() > 9) return false;
+        List<Integer> q = new ArrayList<>();
+        for (int k = 0; k < s.length(); k++) if (rayaPosible.get(k)) q.add(k);
+        for (int m = 0; m < (1 << q.size()); m++) {
+            StringBuilder t = new StringBuilder(); List<Integer> orig = new ArrayList<>();
+            for (int k = 0; k < s.length(); k++) {
+                int j = q.indexOf(k);
+                if (j >= 0 && (m & (1 << j)) != 0) continue;
+                t.append(s.charAt(k)); orig.add(k);
+            }
+            String x = t.toString();
+            if (x.equals(id)) return true;
+            if (x.length() == id.length() - 1)
+                for (int k = 0; k < id.length(); k++) if ((id.substring(0, k) + id.substring(k + 1)).equals(x)) return true;
+            if (x.length() == id.length()) {
+                int dif = 0, en = -1;
+                for (int k = 0; k < x.length(); k++) if (x.charAt(k) != id.charAt(k)) { dif++; en = k; }
+                if (dif == 1 && (comoLetra.get(orig.get(en)) || rayaPosible.get(orig.get(en)))) return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -904,6 +977,22 @@ public final class AnalizadorTarjeta {
             if ((a.texto + b.texto).equals((a.texto + b.texto).toUpperCase(Locale.ROOT))) p += 6;
             if (p > mejorN) { mejorN = p; mejorNombre = limpio; }
         }
+        // El nombre completo es exactamente el de una sola persona de la base (las credenciales se imprimen desde ella):
+        // si lo leído en el recuadro puede ser su ID, es ella; si lo leído es el ID de otra persona, no se adivina.
+        if (!r.nombres.isEmpty() && objetivo > 0 && enRecuadro != null && mejorNombre != null) {
+            String q = quienSeLlamaCasi(mejorNombre, r);
+            if (q != null && q.length() <= objetivo) {
+                StringBuilder qid = new StringBuilder(q);
+                while (qid.length() < objetivo) qid.insert(0, '0');
+                Dudas dd = mejorCodigo != null && porLaBase.get(mejorCodigo) != null ? porLaBase.get(mejorCodigo) : opcionesId;
+                if (compatible(enRecuadro, qid.toString()))
+                    return new Lectura(qid.toString(), mejorNombre, qid.toString().equals(mejorCodigo) ? mejorPuntaje : 60, enRecuadro, dd);
+                // Lo leído es el ID de otra persona de la base: no se adivina. (Si no está en la base, puede ser alguien
+                // nuevo que se llama igual: se queda como se leyó y la caseta avisa que no está en la base.)
+                if (mejorCodigo != null && !sinCeros(mejorCodigo).equals(q) && r.enBase(mejorCodigo))
+                    return new Lectura(null, mejorNombre, 0, enRecuadro, dd);
+            }
+        }
         // La base decidió entre varios números: el nombre leído completo lo confirma, lo cambia por otra opción
         // o, si es exactamente el de otra persona de la base, lo rechaza. Sin nombre en esta imagen, el código va
         // con sus opciones para que el Estabilizador lo revise con el nombre de las otras imágenes.
@@ -920,7 +1009,7 @@ public final class AnalizadorTarjeta {
         // intenta con el que se haya leído en otras)
         if (mejorCodigo == null && opcionesId != null) {
             String c = porNombre(opcionesId.opciones, mejorNombre, r, opcionesId.estricto);
-            if (c != null) return new Lectura(c, mejorNombre, 60, enRecuadro);
+            if (c != null) return new Lectura(c, mejorNombre, 60, enRecuadro, opcionesId);   // con su duda: la huella
             return new Lectura(null, mejorNombre, 0, enRecuadro, opcionesId);
         }
         return new Lectura(mejorCodigo, mejorNombre, mejorCodigo == null ? 0 : mejorPuntaje, enRecuadro);
@@ -1043,7 +1132,7 @@ public final class AnalizadorTarjeta {
                 if (!x[0].isEmpty() && !h.isEmpty() && x[1].equals(h)) recientes.put(x[0], recientes.getOrDefault(x[0], 0) + 1);
             // ID en duda (o decidido por la base) sin nombre en esta imagen: lo revisa el nombre leído en las imágenes
             // recientes, con las mismas reglas que en una sola imagen (conElNombre)
-            if (l != null && reglas != null && l.nombre == null && !l.opciones.isEmpty() && !recientes.isEmpty()) {
+            if (l != null && reglas != null && (l.nombre == null || l.codigo == null) && !l.opciones.isEmpty() && !recientes.isEmpty()) {
                 String n = masVotado(recientes);
                 String c = conElNombre(l.codigo, l.dudas(), n, reglas);
                 if (c != null && !c.equals(l.codigo)) l = new Lectura(c, n, 60, l.enRecuadro);

@@ -2,6 +2,7 @@ package mx.com.avba.caseta;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -613,6 +614,43 @@ public class AnalizadorTarjetaTest {
         r2.ponerIds(new String[] { "1204", "1205", "C-1204" });
         r2.ponerNombres(new String[] { "1204", "1205", "C-1204" }, new String[] { "LUIS MORA DIAZ", "ANA SOFIA RUIZ PAEZ", RAMIRO });
         assertEquals("LUISMORADIAZ", r2.nombres.get("1204"));
+    }
+
+    /** «ID:» leído con la D como cero («I0:», «10:»): ese 0 no entra al número (saldría otra persona). */
+    @Test public void etiquetaConLaDComoCero() {
+        AnalizadorTarjeta.Reglas r = baseCliente("01204", RAMIRO);
+        for (String t : new String[] { "I0: 012041", "10: 012041", "I0: 01204l", "1O: 01204", "IO: 012041" })
+            assertEquals(t, "01204", AnalizadorTarjeta.analizar(conNombre(t, "N OMBRE: RAMIRO ESTEBAN", "VILLARREAL DUARTE"), r).codigo);
+        assertEquals("01204", AnalizadorTarjeta.analizar(conNombre("I0: 01204", null, null), r).codigo);
+    }
+
+    /** El ID se lee «limpio» pero equivocado (el reflejo borró el 4 y la raya se leyó como «1»): el nombre completo,
+     *  exacto y de una sola persona de la base dice quién es si lo leído puede ser su ID; si lo leído es el ID de
+     *  otra persona y no puede ser el suyo, no se adivina. */
+    @Test public void elNombreExactoCorrigeUnIdLimpioEquivocado() {
+        AnalizadorTarjeta.Reglas r = baseCliente("01204", RAMIRO, "02006", "JULIAN ANDRES CASTANEDA OROZCO");
+        assertEquals("01204", AnalizadorTarjeta.analizar(conNombre("ID: 0120 1", "N OMBRE: RAMIRO ESTEBAN", "VILLARREAL DUARTE"), r).codigo);
+        assertEquals("01204", AnalizadorTarjeta.analizar(conNombre("ID: 01120", "N OMBRE: RAMIRO ESTEBAN", "VILLARREAL DUARTE"), r).codigo);
+        assertEquals("02006", AnalizadorTarjeta.analizar(conNombre("ID: 0200C", "N OMBRE: JULIAN ANDRES", "CASTANEDA OROZCO"), r).codigo);
+        // La raya también mete «I» y «L» en el nombre: igual es él
+        assertEquals("01204", AnalizadorTarjeta.analizar(conNombre("ID: 0120 1", "N OMBRE: RAMIRO ESTlEBAN", "VILLIARREAL DUAIRTE"), r).codigo);
+        // Lo leído es el ID limpio de otra persona (00777) y no puede ser 01204: no se adivina
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 00777", "N OMBRE: RAMIRO ESTEBAN", "VILLARREAL DUARTE"), r).codigo);
+        // Dos personas con ese nombre en la base: el nombre no decide (sale lo que dice el ID, como antes)
+        AnalizadorTarjeta.Reglas r2 = baseCliente("01204", RAMIRO, "00777", RAMIRO);
+        assertEquals("00777", AnalizadorTarjeta.analizar(conNombre("ID: 00777", "N OMBRE: RAMIRO ESTEBAN", "VILLARREAL DUARTE"), r2).codigo);
+        // Sólo el primer renglón (2 palabras): no basta para cambiar el ID
+        assertNotEquals("01204", AnalizadorTarjeta.analizar(conNombre("ID: 0120 1", "N OMBRE: RAMIRO ESTEBAN", null), r).codigo);
+    }
+
+    /** El nombre completo en una sola imagen y el mismo número en duda en las demás: la credencial se confirma. */
+    @Test public void elNombreDeUnaImagenConfirmaLasDemas() {
+        AnalizadorTarjeta.Reglas r = baseCliente("01204", RAMIRO);
+        AnalizadorTarjeta.Estabilizador e = new AnalizadorTarjeta.Estabilizador(3, 10, r);
+        AnalizadorTarjeta.Lectura ok = e.agregar(AnalizadorTarjeta.analizar(conNombre("ID: 012041", "N OMBRE: RAMIRO ESTEBAN", "VILLARREAL DUARTE"), r));
+        for (int k = 0; k < 6 && ok == null; k++) ok = e.agregar(AnalizadorTarjeta.analizar(conNombre("ID: 012041", null, null), r));
+        assertNotNull(ok);
+        assertEquals("01204", ok.codigo);
     }
 
     /** Un reflejo tapó un dígito: con los otros cuatro y el nombre, sale el de la base que tiene ese nombre. */
