@@ -289,19 +289,38 @@
   // Lo que el servidor rechazó hace más de una semana ya no se va a poder mandar: se quita
   var semanaAtras = masDias(hoy(), -7);
   if (COLA.some(function (m) { return m.error && m.capturado.slice(0, 10) < semanaAtras; })) {
-    COLA = COLA.filter(function (m) { return !(m.error && m.capturado.slice(0, 10) < semanaAtras); }); guardar(CLAVE_COLA, COLA);
+    COLA = COLA.filter(function (m) { return !(m.error && m.capturado.slice(0, 10) < semanaAtras); }); guardarCola();
   }
   function plantas() { return (CACHE.inicio && CACHE.inicio.plantas) || []; }
+  /** Guarda la cola en el teléfono. Con la memoria llena suelta primero las listas guardadas (se vuelven a bajar). */
+  function guardarCola() {
+    try { localStorage.setItem(CLAVE_COLA, JSON.stringify(COLA)); return true; } catch (e) {}
+    var actual = CACHE.listas[claveLista()];
+    CACHE.listas = {}; if (actual) CACHE.listas[claveLista()] = actual;
+    try { localStorage.setItem(CLAVE_CACHE, JSON.stringify(CACHE)); } catch (e) { try { localStorage.removeItem(CLAVE_CACHE); } catch (e2) {} }
+    try { localStorage.setItem(CLAVE_COLA, JSON.stringify(COLA)); return true; } catch (e) { return false; }
+  }
 
   /* ══ Pase de lista ══ */
   var PLANTA = +leer(CLAVE_PLANTA, 0) || 0, FECHA = hoy(), FILTRO = '', ERROR_LISTA = '';
+  var DIA_REL = 0, HOY_VISTO = hoy(), FECHA_SERVIDOR = '';    // quien pasa lista: 0 hoy, -1 ayer
   if (ADMINISTRA) { $('campo-fecha').hidden = false; $('fecha').value = FECHA; $('fecha').max = FECHA; }
   else $('campo-dias').hidden = false;
+  /** Pasó la medianoche con la pantalla abierta: «Hoy» vuelve a ser hoy. Regresa true si cambió. */
+  function revisarDia() {
+    var h = hoy();
+    if (h === HOY_VISTO) return false;
+    var antes = HOY_VISTO; HOY_VISTO = h;
+    if (!ADMINISTRA) FECHA = masDias(h, DIA_REL);
+    else { $('fecha').max = h; if (FECHA === antes) { FECHA = h; $('fecha').value = h; } }
+    ERROR_LISTA = ''; pintarPlantas(); cargarInicio().then(cargarLista);
+    return true;
+  }
 
   function cargarInicio() {
     if (!enLinea()) { pintarPlantas(); return Promise.resolve(); }
     return api('ASIS_INICIO', { fecha: FECHA }, 'GET').then(function (r) {
-      if (r && r.status === 'success') { CACHE.inicio = r; guardarCache(); }
+      if (r && r.status === 'success') { CACHE.inicio = r; guardarCache(); FECHA_SERVIDOR = r.hoy !== hoy() ? r.hoy : ''; }
       else if (r && r.message) toast(r.message, true);
       pintarPlantas();
     }).catch(function () { pintarPlantas(); });
@@ -343,19 +362,22 @@
     return { de: mejor.split('|')[1], filas: CACHE.listas[mejor].colaboradores.filter(function (x) { return x.activo !== false; })
       .map(function (x) { return { id: x.id, numero: x.numero, nombre: x.nombre, puesto: x.puesto, activo: true, estado: '', hora: '', por: '', capturado: '' }; }) };
   }
-  /** La marca que cuenta: la última entre la del servidor y las que esperan en el teléfono. */
+  /** La marca que cuenta: la última entre la del servidor y las que esperan en el teléfono. Las que el servidor
+   *  rechazó no cuentan (sólo se avisa, si eran las más recientes de esta cuenta). */
   function efectiva(col) {
-    var e = { estado: col.estado || '', capturado: col.capturado || '', hora: col.hora || '', por: col.por || '', pendiente: false, error: '' };
+    var e = { estado: col.estado || '', capturado: col.capturado || '', hora: col.hora || '', por: col.por || '', pendiente: false, error: '' }, mal = null;
     COLA.forEach(function (m) {
-      if (m.colaborador_id === col.id && m.fecha === FECHA && m.capturado >= e.capturado)
-        e = { estado: m.estado, capturado: m.capturado, hora: m.capturado.slice(11, 16), por: m.por, pendiente: true, error: m.error || '' };
+      if (m.colaborador_id !== col.id || m.fecha !== FECHA) return;
+      if (m.error) { if (m.usuario === ses.usuario && (!mal || m.capturado >= mal.capturado)) mal = m; return; }
+      if (m.capturado >= e.capturado) e = { estado: m.estado, capturado: m.capturado, hora: m.capturado.slice(11, 16), por: m.por, pendiente: true, error: '' };
     });
+    if (mal && mal.capturado >= e.capturado) e.error = mal.error;
     return e;
   }
   function htmlFila(col) {
     var e = efectiva(col);
-    var estado = e.estado ? (e.pendiente ? (e.error ? '<span class="etq no">No se guardó: ' + esc(e.error) + '</span>' : '<span class="etq">Por enviar · ' + esc(e.hora) + '</span>')
-                                         : 'marcó ' + esc(e.por) + ' a las ' + esc(e.hora)) : 'Sin marcar';
+    var estado = (e.estado ? (e.pendiente ? '<span class="etq">Por enviar · ' + esc(e.hora) + '</span>' : 'marcó ' + esc(e.por) + ' a las ' + esc(e.hora)) : 'Sin marcar') +
+      (e.error ? ' · <span class="etq no">No se guardó tu última marca: ' + esc(e.error) + '</span>' : '');
     return '<div class="col' + (e.estado ? ' ' + e.estado : '') + '" data-id="' + col.id + '"><div class="cd"><b>' + esc(col.nombre) + '</b>' +
       '<div class="m">' + (col.numero ? 'N.º ' + esc(col.numero) + ' · ' : '') + (col.puesto ? esc(col.puesto) + ' · ' : '') + estado +
       (col.activo === false ? ' · <span class="etq gris">De baja</span>' : '') + '</div></div>' +
@@ -371,6 +393,7 @@
     var d = datosLista(), av = $('aviso-lista');
     var msgs = [];
     if (ERROR_LISTA) msgs.push(ERROR_LISTA);
+    if (FECHA_SERVIDOR) msgs.push('⚠ La fecha de este teléfono (' + fechaCorta(hoy()) + ') no es la de hoy (' + fechaCorta(FECHA_SERVIDOR) + '): corrige la fecha y la hora del teléfono antes de pasar lista.');
     if (d.de) msgs.push('Sin señal: es la lista de ' + fechaCorta(d.de) + ' (sin sus marcas). Lo que marques se guarda en este equipo y se manda al volver la señal.');
     av.hidden = !msgs.length; av.textContent = msgs.join(' ');
     if (!plantas().length) {
@@ -396,7 +419,7 @@
   });
   document.querySelector('.dias').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-d]'); if (!b) return;
-    FECHA = masDias(hoy(), +b.dataset.d); ERROR_LISTA = '';
+    DIA_REL = +b.dataset.d; HOY_VISTO = hoy(); FECHA = masDias(HOY_VISTO, DIA_REL); ERROR_LISTA = '';
     document.querySelectorAll('.dias button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
     pintarPlantas(); cargarLista(); cargarInicio();
   });
@@ -412,6 +435,7 @@
   $('lista').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-e]'); if (!b) return;
     var fila = b.closest('.col'), id = +fila.dataset.id;
+    if (revisarDia()) { toast('Cambió el día: ahora es la lista de ' + fechaCorta(FECHA) + '.', true); return; }
     var col = (datosLista().filas || []).filter(function (x) { return x.id === id; })[0]; if (!col) return;
     COLA = leer(CLAVE_COLA, []);
     var e = efectiva(col);
@@ -424,7 +448,11 @@
                 capturado: cap, planta_id: PLANTA, nombre: col.nombre, usuario: ses.usuario, por: ses.nombre || ses.usuario,
                 // llave de subida: se sube a nombre de quien marcó aunque cierre su sesión o entre otra cuenta
                 llave: llave() });
-    guardar(CLAVE_COLA, COLA);
+    if (!guardarCola()) {
+      COLA = leer(CLAVE_COLA, []);
+      toast('No se pudo guardar la marca: la memoria del navegador de este teléfono está llena.', true);
+      return;
+    }
     fila.outerHTML = htmlFila(col);
     pintarCifras(datosLista().filas);
     pintarSenal();
@@ -436,12 +464,13 @@
     COLA = leer(CLAVE_COLA, []);
     var ll = llave(), cambio = false;
     COLA.forEach(function (m) { if (!m.llave && m.usuario === ses.usuario && ll) { m.llave = ll; cambio = true; } });
-    if (cambio) guardar(CLAVE_COLA, COLA);
+    if (cambio) guardarCola();
     if (enviando || !COLA.length || !enLinea() || !window.CA_PENDIENTES) { pintarSenal(); return Promise.resolve(); }
     enviando = true;
-    return CA_PENDIENTES.subirAsistencia().then(function (n) {
+    var antes = {}; COLA.forEach(function (m) { antes[m.uid] = 1; });
+    return CA_PENDIENTES.subirAsistencia({ token: ses.token, usuario: ses.usuario }).then(function (n) {
       enviando = false; COLA = leer(CLAVE_COLA, []); pintarSenal();
-      if (COLA.some(function (m) { return m.usuario === ses.usuario && !m.error; })) programarEnvio();   // llegaron más mientras tanto
+      if (COLA.some(function (m) { return !antes[m.uid] && !m.error; })) programarEnvio();   // llegaron más mientras tanto (si no, cada 20 s)
       if (n) return Promise.all([cargarLista(), cargarInicio()]);
       pintarLista();
     }, function () { enviando = false; pintarSenal(); });
@@ -507,7 +536,7 @@
     r.colaboradores.forEach(function (c) {
       if (!r.planta_id && c.planta !== planta) { planta = c.planta; h += '<tr class="planta"><td colspan="' + ncol + '">' + esc(planta) + '</td></tr>'; }
       h += '<tr><td class="num">' + esc(c.numero) + '</td><td class="n">' + esc(c.nombre) + (c.activo ? '' : ' <span class="etq gris">De baja</span>') + (c.puesto ? '<div class="nota" style="margin:0">' + esc(c.puesto) + '</div>' : '') + '</td>' +
-        r.dias.map(function (d) { var e = c.marcas[d.fecha]; return e === 'A' ? '<td class="A" title="Asistió">✓</td>' : e === 'F' ? '<td class="F" title="No asistió">✗</td>' : d.futuro || d.fecha < c.alta || !c.activo ? '<td></td>' : '<td class="S" title="Sin marcar">·</td>'; }).join('') +
+        r.dias.map(function (d) { var e = c.marcas[d.fecha]; return e === 'A' ? '<td class="A" title="Asistió">✓</td>' : e === 'F' ? '<td class="F" title="No asistió">✗</td>' : d.futuro || d.fecha < c.alta || (!c.activo && d.fecha >= c.baja) ? '<td></td>' : '<td class="S" title="Sin marcar">·</td>'; }).join('') +
         '<td class="num">' + c.asistencias + '</td><td class="num">' + c.faltas + '</td><td class="num">' + c.sin_marcar + '</td></tr>';
     });
     h += '</tbody><tfoot><tr><td></td><td class="n">Asistieron</td>' + r.dias.map(function (d) { return '<td class="num">' + (d.futuro ? '' : d.asistieron) + '</td>'; }).join('') +
@@ -687,7 +716,7 @@
     var b = ev.target.closest('button[data-u]'); if (!b) return;
     var c = CUENTAS.filter(function (x) { return String(x.id) === b.dataset.u; })[0]; if (!c) return;
     if (b.dataset.a === 'editar') { abrirCuenta(c); $('f-cuenta').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    if (c.activo && !confirm('¿Desactivar la cuenta «' + c.usuario + '»? Ya no podrá entrar y se cierran sus sesiones abiertas. Sus marcas se conservan.')) return;
+    if (c.activo && !confirm('¿Desactivar la cuenta «' + c.usuario + '»? Ya no podrá entrar y se cierran sus sesiones abiertas. Sus marcas se conservan, pero si su teléfono tiene marcas sin enviar ya no se podrán subir.')) return;
     b.disabled = true;
     api('ASIS_CUENTA_EDITAR', { id: c.id, activo: !c.activo }).then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo cambiar.');
@@ -720,6 +749,8 @@
   window.addEventListener('online', function () { enviar(); cargarInicio().then(cargarLista); });
   window.addEventListener('offline', function () { pintarSenal(); pintarLista(); });
   setInterval(function () { if (leer(CLAVE_COLA, []).length) enviar(); }, 20000);
+  setInterval(revisarDia, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) revisarDia(); });
   setInterval(function () { if (!document.hidden && VISTA === 'lista' && !enviando) cargarLista(); }, 60000);
   pintarSenal(); pintarPlantas();
   verVista(ADMINISTRA ? (leer(CLAVE_VISTA, 'lista') || 'lista') : 'lista');

@@ -153,6 +153,19 @@ const fila = (p, nombre) => p.locator('#lista .col', { hasText: nombre });
   ok((await r.locator('#c-rol option[value=NOMINA], #c-rol option[value=ASISTENCIA]').count()) === 2 && /Asistencia · pase de lista/.test(await r.textContent('#lista')),
      'en Cuentas están los dos perfiles nuevos');
 
+  // ══ Pasa la medianoche con la pantalla abierta: «Hoy» vuelve a ser hoy (y avisa si la fecha del teléfono no es la del servidor) ══
+  const c4 = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
+  await c4.addInitScript(sesion({ token: 'tok-lista1', rol: 'ASISTENCIA', usuario: 'lista1', nombre: 'LISTA PLANTA NORTE', llave_envio: llave('lista1') }));
+  const s = await c4.newPage(); s.on('pageerror', e => errores.push(e.message));
+  const pedidas = []; s.on('request', q => { const u = new URL(q.url()); if (u.searchParams.get('action') === 'ASIS_LISTA') pedidas.push(u.searchParams.get('fecha')); });
+  await s.clock.install({ time: new Date(`${hoy}T23:59:30-06:00`) });
+  await s.goto(B + 'asistencia.html'); await s.waitForTimeout(1500);
+  ok(pedidas.includes(hoy) && await s.isHidden('#aviso-lista'), 'a las 23:59 la lista es la de hoy, sin avisos');
+  await s.clock.runFor(65000); await s.waitForTimeout(1500);
+  const manana = new Date(new Date(hoy + 'T12:00:00Z').getTime() + 86400e3).toISOString().slice(0, 10);
+  ok(pedidas.includes(manana), 'pasada la medianoche, «Hoy» pide la lista del día nuevo');
+  ok(/no es la de hoy/.test(await s.textContent('#aviso-lista')), 'y como el servidor sigue en otro día, avisa que la fecha del teléfono no coincide');
+
   ok(!errores.length, 'sin errores en las pantallas' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await b.close();
   console.log(fallas ? fallas + ' FALLAS' : 'TODO BIEN');

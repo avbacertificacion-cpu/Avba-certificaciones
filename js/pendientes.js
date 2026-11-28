@@ -138,30 +138,36 @@
     }, Promise.resolve(true)).then(function () { return n; });
   }
 
-  /* ── Pase de lista (localStorage): varias marcas por envío, agrupadas por la llave de quien las marcó ── */
+  /* ── Pase de lista (localStorage): varias marcas por envío, agrupadas por la llave de quien las marcó.
+     Con { token, usuario } (asistencia.html), lo de la cuenta en pantalla va con su sesión: así quien
+     administra puede corregir días pasados (con la llave sólo se marca el día de la captura o el anterior). ── */
   var COLA_ASIS = 'ca_asis_cola';
-  var CAMPOS_ASIS = ['uid', 'colaborador_id', 'fecha', 'estado', 'capturado'];
-  function subirAsistencia() {
-    var pend = (leerJSON(COLA_ASIS, []) || []).filter(function (m) { return m.llave && !m.error; });
+  var CAMPOS_ASIS = ['uid', 'colaborador_id', 'fecha', 'estado', 'capturado', 'planta_id'];
+  function subirAsistencia(op) {
+    op = op || {};
+    var pend = (leerJSON(COLA_ASIS, []) || []).filter(function (m) { return !m.error && (m.llave || (op.token && m.usuario === op.usuario)); });
     if (!pend.length) return Promise.resolve(0);
-    var grupos = {};
-    pend.forEach(function (m) { (grupos[m.llave] = grupos[m.llave] || []).push(m); });
+    var grupos = {}, SESION = '#sesion';
+    pend.forEach(function (m) { var g = op.token && m.usuario === op.usuario ? SESION : m.llave; (grupos[g] = grupos[g] || []).push(m); });
     var n = 0;
-    return Object.keys(grupos).reduce(function (p, llave) {
+    return Object.keys(grupos).reduce(function (p, g) {
       return p.then(function (seguir) {
         if (!seguir) return false;
-        var lote = grupos[llave].slice(0, 400).map(function (m) { var d = {}; CAMPOS_ASIS.forEach(function (k) { d[k] = m[k]; }); return d; });
-        return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ action: 'ASIS_MARCAR', payload: { marcas: lote, llave_envio: llave } }) })
+        var lote = grupos[g].slice(0, 400), uids = {};
+        var datos = lote.map(function (m) { uids[m.uid] = 1; var d = {}; CAMPOS_ASIS.forEach(function (k) { d[k] = m[k]; }); return d; });
+        var h = { 'Content-Type': 'application/json' }, payload = { marcas: datos };
+        if (g === SESION) h.Authorization = 'Bearer ' + op.token; else payload.llave_envio = g;
+        return fetch(API, { method: 'POST', headers: h, body: JSON.stringify({ action: 'ASIS_MARCAR', payload: payload }) })
           .then(function (r) { return r.status >= 500 ? null : r.json(); })
           .then(function (j) {
             if (!j) return false;
+            if (g === SESION && j.codigo === 'SIN_SESION') return true;      // su sesión venció: se manda con la llave después
             var res = (j.status === 'success' && j.resultados) || {}, error = j.status !== 'success' ? (j.message || 'No se pudo guardar.') : '';
             // Se vuelve a leer la cola (la pantalla pudo agregar otra mientras tanto)
             var cola = (leerJSON(COLA_ASIS, []) || []).filter(function (m) {
               var r = res[m.uid];
               if (r && r.ok) { n++; return false; }
-              if (m.llave === llave && (error || (r && r.error))) m.error = error || r.error;
+              if (uids[m.uid] && (error || (r && r.error))) m.error = error || r.error;
               return true;
             });
             try { localStorage.setItem(COLA_ASIS, JSON.stringify(cola)); } catch (e) {}
