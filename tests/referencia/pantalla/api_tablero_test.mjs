@@ -92,6 +92,20 @@ ok(r.ocupacion.nivel === 'hora' && Math.max(...r.ocupacion.puntos.map(x => x.n))
 const p18 = r.ocupacion.puntos.find(x => x.t === `${dia(3)} 18:00`), p06 = r.ocupacion.puntos.find(x => x.t === `${dia(2)} 06:00`);
 ok(p18 && p18.n === 2 && p06 && p06.n === 2, 'a las 18 h del día -3 y a las 06 h del día -2 hubo 2 dentro');
 ok(r.movimientos_total === 5, 'movimientos del periodo: ' + r.movimientos_total);
+// Horas hombre hasta ahora: las 3 visitas completas (750 + 730 + 865 min), la entrada de 00316 sin salida hasta el reinicio
+// de las 05:30 del día siguiente (23 h 30 min) y el minuto (o dos) del 00500, que sigue dentro
+const hhFijas = 750 + 730 + 865 + 1410;
+ok(k.horas_hombre_min >= hhFijas && k.horas_hombre_min <= hhFijas + 3 && k.hh_sin_salida_n === 1 && k.hh_sin_salida_min === 1410
+   && k.hh_dentro_n === 1 && k.hh_dentro_min <= 3, `horas hombre: ${k.horas_hombre_min} min (sin salida ${k.hh_sin_salida_min}, dentro ${k.hh_dentro_min})`);
+ok(pd[dia(3)].horas_hombre_min === 750 + 360 && pd[dia(2)].horas_hombre_min === 370 + 1080 && pd[dia(1)].horas_hombre_min === 330 + 865,
+   'horas hombre por día (la noche que cruza la medianoche se reparte): ' + r.por_dia.map(x => x.fecha.slice(5) + ' ' + x.horas_hombre_min).join(', '));
+ok(Math.abs(r.por_dia.reduce((a, x) => a + x.horas_hombre_min, 0) - k.horas_hombre_min) <= 1, 'la suma de los días da el total');
+// Un periodo que ya terminó: hasta su fin (el día -3 a las 12:00: sólo las 6 h de 00287)
+let rc = await get('TABLERO', 'tok-cliente', { desde: dia(3), hasta: dia(3), hora_desde: '00:00', hora_hasta: '12:00' });
+ok(rc.kpis.horas_hombre_min === 360 && rc.kpis.hh_dentro_n === 0, 'un periodo pasado cuenta hasta su fin (6 h): ' + rc.kpis.horas_hombre_min);
+// Desde las 06:00 del día -2: la noche de 00412 suma sólo sus 10 min de ese periodo
+rc = await get('TABLERO', 'tok-cliente', { desde: dia(2), hasta: dia(2), hora_desde: '06:00', hora_hasta: '23:59' });
+ok(rc.kpis.horas_hombre_min === 10 + 1080, 'quien entró antes del periodo suma sólo lo que estuvo dentro en él: ' + rc.kpis.horas_hombre_min);
 
 // Periodos
 r = await get('TABLERO', 'tok-cliente', { desde: dia(200), hasta: hoy });
@@ -122,6 +136,9 @@ filas = [r for r in m.iter_rows(min_row=6, values_only=True)]
 print(json.dumps({'hojas': wb.sheetnames, 'movs': len(filas), 'id': filas[0][0], 'tipoId': type(filas[0][0]).__name__,
                   'entrada': str(filas[0][2]), 'horas': filas[0][5], 'obs': sorted(set(str(f[6]) for f in filas)),
                   'resumen': [[str(c) for c in r] for r in wb['Resumen'].iter_rows(min_row=5, max_row=7, values_only=True)],
+                  'hh': [[str(c) for c in r] for r in wb['Resumen'].iter_rows(min_row=5, values_only=True) if str(r[0]).startswith('Horas hombre en planta')],
+                  'diaCols': [str(c) for c in next(wb['Por día'].iter_rows(min_row=5, max_row=5, values_only=True))],
+                  'perCols': [str(c) for c in next(wb['Por persona'].iter_rows(min_row=5, max_row=5, values_only=True))],
                   'personas': wb['Por persona'].max_row - 5, 'inc': wb['Incidencias'].max_row - 5}))
 EOF`).toString();
 const x = JSON.parse(py);
@@ -131,6 +148,8 @@ ok(x.entrada === `${dia(3)} 06:00:00` && x.horas === 12.5, `fecha y hora de Exce
 ok(x.obs.includes('Sin salida registrada') && x.obs.includes('Dentro de la planta'), 'observaciones: ' + x.obs.join(' | '));
 ok(/^Dentro de la planta al corte \(/.test(x.resumen[0][0]) && x.resumen[0][1] === '1', 'resumen: ' + JSON.stringify(x.resumen[0]));
 ok(x.personas === 4 && x.inc === 1, `por persona ${x.personas}, incidencias ${x.inc}`);
+ok(x.hh.length === 1 && Math.abs(parseFloat(x.hh[0][1]) - hhFijas / 60) < 0.2 && x.diaCols.includes('Horas hombre') && x.perCols.includes('Horas hombre (hasta el corte)'),
+   'Excel: horas hombre en el resumen (' + (x.hh[0] || []).join(' = ') + '), por día y por persona');
 
 // ── 4) PDF ──
 const png = execSync(`python3 -c "
@@ -151,6 +170,8 @@ ok(d.status === 200 && pdf.slice(0, 4).toString() === '%PDF' && /application\/pd
 const txt = execSync(`pdftotext -layout - - `, { input: pdf }).toString().replace(/\ufb01/g, 'fi');   // el PDF une «fi» en una letra
 ok(/CONTROL DE ACCESOS/.test(txt) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(txt) && /Gráfica de prueba/.test(txt) && /Prueba positiva 0.4/.test(txt) && /LUIS MORA DIAZ/.test(txt),
    'el PDF trae cifras, gráfica, personas, incidencias y quién está dentro');
+ok(/Horas hombre hasta el/.test(txt) && /sin\s+salida\s+registrada\s+\(hasta\s+el\s+reinicio/.test(txt) && /Horas\s+hombre:\s+el tiempo dentro/.test(txt),
+   'el PDF dice las horas hombre (y de dónde salen) y las trae por día');
 ok(!/tmp-/.test(execSync(`ls uploads/accesos/reportes/ 2>/dev/null || ls tests/referencia/php/uploads/accesos/reportes/ 2>/dev/null || true`).toString()), 'no quedan carpetas temporales');
 
 // ── 5) Descargas: cada quien lo suyo ──

@@ -258,6 +258,7 @@
   var C = { s1: tok('--s1'), s2: tok('--s2'), orden: [tok('--o1'), tok('--o2'), tok('--o3'), tok('--o4'), tok('--o5')],
             rejilla: tok('--rejilla'), eje: tok('--eje'), tinta: tok('--sub'), texto: tok('--texto') };
   var NUM = new Intl.NumberFormat('es-MX');
+  var NUM1 = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   function num(v) { return NUM.format(v || 0); }
   function dos(n) { return (n < 10 ? '0' : '') + n; }
@@ -391,8 +392,8 @@
                options: opciones({ plugins: { legend: LEYENDA, tooltip: { callbacks: { title: function (it) { return fechaLarga(it[0].label); } } } },
                  scales: ejes({ x: { ticks: { color: C.tinta, maxRotation: 0, autoSkip: true, maxTicksLimit: 10,
                    callback: function (v) { return diaCorto(this.getLabelForValue(v)); } } } }) }) },
-        tabla: { cols: ['Día', 'Entradas', 'Salidas', 'Personas', 'Máx. dentro'], num: [1, 2, 3, 4],
-                 filas: p.map(function (x) { return [fechaLarga(x.fecha), num(x.entradas), num(x.salidas), num(x.personas), num(x.max_dentro)]; }) }
+        tabla: { cols: ['Día', 'Entradas', 'Salidas', 'Personas', 'Máx. dentro', 'Horas hombre'], num: [1, 2, 3, 4, 5],
+                 filas: p.map(function (x) { return [fechaLarga(x.fecha), num(x.entradas), num(x.salidas), num(x.personas), num(x.max_dentro), horas(x.horas_hombre_min)]; }) }
       };
     },
     hora: function (d) {
@@ -538,7 +539,7 @@
   /* ══ Cifras y listas ══ */
   function cifras(d) {
     var k = d.kpis;
-    var caja = function (l, v, s, hero) { return '<div class="kpi' + (hero ? ' hero' : '') + '"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; };
+    var caja = function (l, v, s, hero, ayuda) { return '<div class="kpi' + (hero ? ' hero' : '') + '"' + (ayuda ? ' title="' + esc(ayuda) + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; };
     $('kpis').innerHTML =
       caja(d.corte.slice(0, 16) >= d.generado.slice(0, 16) ? 'Dentro de la planta ahora' : 'Dentro de la planta a las ' + d.corte.slice(11, 16), num(k.dentro),
            k.dentro_limite || k.dentro_aviso ? '<span class="estado">' + ICO_AVISO + [k.dentro_limite ? num(k.dentro_limite) + ' con ' + d.horas_limite + ' h o más' : '',
@@ -549,9 +550,26 @@
         ? num(d.cuadre.salidas_sin_entrada + d.cuadre.salidas_turno_anterior) + ' sin entrada en el periodo: van aparte (ver el cuadre)'
         : k.sin_salida ? num(k.sin_salida) + (k.sin_salida === 1 ? ' entrada sin salida registrada' : ' entradas sin salida registrada') : 'Todas las entradas con su salida') +
       caja('Personas distintas', num(k.personas), 'Por el ID de su credencial') +
-      caja('Horas en planta', num(Math.round(k.minutos / 60)), k.visitas ? 'Promedio por visita: ' + hm(k.promedio_min) : 'Sin visitas completas') +
+      caja('Horas en planta', horas(k.horas_hombre_min), textoHorasHombre(d), false, ayudaHorasHombre(d)) +
       caja('Incidencias', num(k.incidencias), 'Reportadas en la caseta');
     pintarCuadre(d);
+  }
+  /* Horas hombre: el tiempo dentro de cada quien en el periodo, hasta el corte (quien sigue dentro suma hasta ahora;
+     sin salida registrada, hasta el reinicio de las 05:30). Debajo, de dónde salen (lo mismo dice el PDF). */
+  function horas(min) { min = min || 0; return min < 6000 ? NUM1.format(min / 60) : NUM.format(Math.round(min / 60)); }   // menos de 100 h, con un decimal
+  function textoHorasHombre(d) {
+    var k = d.kpis, ahora = d.corte.slice(0, 16) >= d.generado.slice(0, 16), de = [];
+    if (k.hh_dentro_n) de.push(horas(k.hh_dentro_min) + ' h de ' + num(k.hh_dentro_n) + ' dentro');
+    if (k.hh_sin_salida_n) de.push(horas(k.hh_sin_salida_min) + ' h de ' + num(k.hh_sin_salida_n) + ' sin salida');
+    return [esc('Horas hombre ' + (ahora ? 'hasta ahora (' + d.corte.slice(11, 16) + ')' : 'hasta el ' + fechaHora(d.corte))),
+            de.length ? esc(de.join(' · ')) : '', k.visitas ? esc('Promedio por visita: ' + hm(k.promedio_min)) : ''].filter(Boolean).join('<br>');
+  }
+  function ayudaHorasHombre(d) {
+    var k = d.kpis, r = (d.cuadre && d.cuadre.reinicio) || '05:30';
+    return 'El tiempo dentro de la planta de cada persona en el periodo, sumado: con su salida; quien sigue dentro, hasta ahora' +
+      (k.hh_dentro_n ? ' (' + num(k.hh_dentro_n) + ': ' + horas(k.hh_dentro_min) + ' h)' : '') +
+      '; quien no registró su salida, hasta el reinicio de las ' + r + ' o su siguiente entrada' +
+      (k.hh_sin_salida_n ? ' (' + num(k.hh_sin_salida_n) + ': ' + horas(k.hh_sin_salida_min) + ' h)' : '') + '.';
   }
   /* El cuadre: dentro al inicio + entradas − salidas − sin salida al reinicio de las 05:30 = dentro al corte */
   function pintarCuadre(d) {
