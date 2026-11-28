@@ -239,6 +239,7 @@
     o.titulo = 'SERVICIO MÉDICO'; o.subtitulo = 'Acomoda la credencial dentro del recuadro, sin reflejos.';
     o.simular = false; o.foto = false; o.esperaNombre = PADRON.total ? 0 : 1500;
     o.ids = Object.keys(PADRON.personas || {}).slice(0, 30000);
+    o.nombres = o.ids.map(function (k) { var x = PADRON.personas[k]; return (x && x[1]) || ''; });   // desempatan un ID dudoso
     return o;
   }
   $('b-escanear').addEventListener('click', function () {

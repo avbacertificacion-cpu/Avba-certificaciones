@@ -117,8 +117,10 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             EXTRA_CONTINUO = "continuo", EXTRA_TIPO = "tipo", EXTRA_ESPERA_NOMBRE = "esperaNombre",
             EXTRA_DIGITOS_ID = "digitosId";
 
-    /** Los IDs de la base del personal que mandó la página (el plugin los deja aquí antes de abrir el lector). */
+    /** Los IDs de la base del personal que mandó la página (el plugin los deja aquí antes de abrir el lector) y el
+     *  nombre de cada uno, en el mismo orden: con ellos se desempata un ID que una raya dejó en duda. */
     static volatile String[] idsDeLaBase = new String[0];
+    static volatile String[] nombresDeLaBase = new String[0];
 
     private static final int VERDE = Color.rgb(76, 175, 80), AMARILLO = Color.rgb(255, 202, 40), BLANCO = Color.WHITE;
 
@@ -143,6 +145,9 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     private AnalizadorTarjeta.Estabilizador estab;
     private volatile boolean entregado = false, pausado = false;
     private String ultimoTexto = "";
+    /* Lo que se ha leído en el recuadro del ID (los últimos distintos): si el guardia termina escribiéndolo a mano,
+       va con el registro para saber qué vio la cámara (y ajustar el lector). */
+    private final java.util.LinkedList<String> leidoRecuadro = new java.util.LinkedList<>();
     private AnalizadorTarjeta.Lectura confirmado = null;   // código ya seguro; se espera un momento por el nombre
     private long confirmadoEn = 0;
     private long esperaNombreMs = 1500;     // tras confirmar el ID, cuánto se espera por el nombre (0 con la base del personal)
@@ -208,6 +213,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         reglas.longitud = Math.max(0, i.getIntExtra(EXTRA_LONGITUD, 0));
         reglas.digitosId = Math.max(0, Math.min(12, i.getIntExtra(EXTRA_DIGITOS_ID, 0)));
         reglas.ponerIds(idsDeLaBase);
+        reglas.ponerNombres(idsDeLaBase, nombresDeLaBase);
         reglas.ponerPatron(i.getStringExtra(EXTRA_PATRON));
         String[] claves = i.getStringArrayExtra(EXTRA_CLAVES);
         if (claves != null && claves.length > 0) reglas.claves.addAll(AnalizadorTarjeta.Reglas.conjunto(claves));
@@ -224,7 +230,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         String elegida = camaraPedida.equals(sp.getString(PREF_PEDIDA, "")) ? sp.getString(PREF_ELEGIDA, camaraPedida) : camaraPedida;
         frontal = "frontal".equals(elegida);
         int confirmar = Math.max(1, Math.min(6, i.getIntExtra(EXTRA_CONFIRMAR, 3)));
-        estab = new AnalizadorTarjeta.Estabilizador(confirmar, Math.max(10, confirmar * 3));   // tolera imágenes borrosas entre las buenas
+        estab = new AnalizadorTarjeta.Estabilizador(confirmar, Math.max(10, confirmar * 3), reglas);   // tolera imágenes borrosas; desempata con el nombre
     }
 
     /* ── Pantalla: cámara a todo lo alto, recuadro de la tarjeta, textos y botones ── */
@@ -472,6 +478,12 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         }
         if (!lineas.isEmpty()) ultimoTexto = AnalizadorTarjeta.unir(lineas);
         AnalizadorTarjeta.Lectura l = AnalizadorTarjeta.analizar(lineas, reglas);
+        if (l.enRecuadro != null && !l.enRecuadro.isEmpty()) {
+            String x = l.enRecuadro.length() > 30 ? l.enRecuadro.substring(0, 30) : l.enRecuadro;
+            leidoRecuadro.remove(x);
+            leidoRecuadro.addLast(x);
+            while (leidoRecuadro.size() > 4) leidoRecuadro.removeFirst();
+        }
         if (foto != null && l.codigo != null) {                              // la credencial a la vista, con su ID legible
             boolean conNombre = l.nombre != null;
             if (!fotoPorId.containsKey(l.codigo) || (conNombre && !fotoConNombre.contains(l.codigo))) {
@@ -503,6 +515,12 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             tEstado.setText("ID " + l.codigo + (l.nombre != null ? " · " + l.nombre : "") + " — confirmando…");
             tEstado.setTextColor(AMARILLO);
             marco.color(AMARILLO);
+        } else if (!l.opciones.isEmpty() && l.opciones.size() <= 3) {
+            // Una raya deja el número en duda: el nombre de la credencial dice cuál es
+            tEstado.setText("Puede ser el ID " + TextUtils.join(" o ", l.opciones) + ": deja ver también el NOMBRE de la credencial"
+                    + (frontal ? ", quieta y sin reflejos." : "."));
+            tEstado.setTextColor(AMARILLO);
+            marco.color(BLANCO);
         } else if (l.enRecuadro != null) {
             // Se ve el recuadro del ID pero el número no es seguro: se dice qué se lee (ayuda a saber qué pasa)
             tEstado.setText("En el recuadro leo «" + l.enRecuadro + "»: no se distingue el ID. "
@@ -537,7 +555,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
                 .setPositiveButton("Aceptar", (dlg, w) -> {
                     String c = e.getText().toString().replaceAll("\\D", "");
                     if (c.isEmpty()) pausado = false;
-                    else if (continuo) { pausado = false; entregarContinuo(c, null, true); }   // la cámara sigue abierta
+                    else if (continuo) { pausado = false; entregarContinuo(c, null, true); leidoRecuadro.clear(); }   // la cámara sigue abierta
                     else entregar(c, null, true, false);
                 })
                 .setNegativeButton("Cancelar", (dlg, w) -> pausado = false)
@@ -559,6 +577,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         datos.putExtra("lecturas", lecturas);
         datos.putExtra("ms", SystemClock.elapsedRealtime() - inicio);
         datos.putExtra("camara", frontal ? "frontal" : "trasera");
+        if (manual && !leidoRecuadro.isEmpty()) datos.putExtra("leido", TextUtils.join(" · ", leidoRecuadro));   // qué veía la cámara
         if (conFoto && !simulado) {
             String ruta = guardarFoto(fotoDe(codigo));
             if (ruta != null) datos.putExtra("foto", ruta);
@@ -667,6 +686,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         d.put("lecturas", lecturas);
         d.put("ms", ahora - inicio);
         d.put("camara", frontal ? "frontal" : "trasera");
+        if (manual && !leidoRecuadro.isEmpty()) d.put("leido", TextUtils.join(" · ", leidoRecuadro));   // qué veía la cámara
         if (conFoto) {
             byte[] f = fotoDe(codigo);
             if (f != null && f.length > 0) d.put("foto", Base64.encodeToString(f, Base64.NO_WRAP));
@@ -689,7 +709,8 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     private void reiniciarLectura() {
         confirmado = null;
         int confirmar = Math.max(1, Math.min(6, getIntent().getIntExtra(EXTRA_CONFIRMAR, 3)));
-        estab = new AnalizadorTarjeta.Estabilizador(confirmar, Math.max(10, confirmar * 3));   // tolera imágenes borrosas entre las buenas
+        estab = new AnalizadorTarjeta.Estabilizador(confirmar, Math.max(10, confirmar * 3), reglas);   // tolera imágenes borrosas; desempata con el nombre
+        leidoRecuadro.clear();
         fotoPorId.clear();
         fotoConNombre.clear();
         fotoReciente = null;

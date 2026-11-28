@@ -21,7 +21,7 @@ function api(estado) {
       const campo = (n) => { const m = new RegExp('name="' + n + '"\\r\\n\\r\\n([^\\r]*)').exec(cuerpo); return m ? m[1] : null; };
       const uid = campo('uid');
       (estado.cuerpos = estado.cuerpos || []).push(cuerpo);
-      estado.registrados.push({ uid, tipo: campo('tipo'), codigo: campo('codigo'), persona: campo('persona'), origen: campo('origen'), lugar: campo('lugar'), conFoto: /name="foto"/.test(cuerpo) });
+      estado.registrados.push({ uid, tipo: campo('tipo'), codigo: campo('codigo'), persona: campo('persona'), origen: campo('origen'), lugar: campo('lugar'), nota: campo('nota'), conFoto: /name="foto"/.test(cuerpo) });
       estado.ids[uid] = 100 + estado.registrados.length;
       return json({ status: 'success', id: estado.ids[uid] });
     }
@@ -108,14 +108,17 @@ async function pantalla(b, rol, conLector, reglas, camaraNavegador) {
     ok(rs.orientacion === 'vertical' && rs.noNombre.includes('SOLUCIONES') && rs.noNombre.includes('AYUDANTE') && rs.noNombre.includes('THE'), 'el servidor entrega las reglas de la credencial (vertical; empresa, oficios y logotipos no son nombre)'); }
   ok(op && /ENTRADA · PUNTO DE CONTROL 1/.test(op.titulo) && op.simular === false && op.minDigitos === 5 && op.digitosId === 5, 'opciones del lector (ID de 5 dígitos): ' + op.titulo);
   ok(op && op.camara === 'frontal', 'el lector se abre con la cámara frontal (camara: ' + (op && op.camara) + ')');
-  // Salida con código escrito a mano
-  await p.evaluate(() => window.__lecturas.push({ codigo: '004512', nombre: '', manual: true, ms: 5000 }));
+  ok(op && Array.isArray(op.ids) && Array.isArray(op.nombres) && op.nombres.length === op.ids.length,
+     'el lector recibe los IDs de la base y el nombre de cada uno (para desempatar un ID dudoso)');
+  // Salida con código escrito a mano: va con lo que leía la cámara en el recuadro
+  await p.evaluate(() => window.__lecturas.push({ codigo: '004512', nombre: '', manual: true, ms: 5000, leido: '0045121 · 00 4512' }));
   await p.click('.cap.sal'); await p.waitForTimeout(400);
   const hecho2 = await p.$eval('#hecho', e => e.innerText.replace(/\s+/g, ' '));
   ok(/SALIDA REGISTRADA Nombre no leído ID 004512/.test(hecho2), 'salida con código a mano: ' + hecho2);
   await p.waitForTimeout(2600);
   const r2 = estado.registrados[1];
   ok(r2 && r2.tipo === 'salida' && r2.origen === 'manual', 'salida enviada como «manual»');
+  ok(r2 && /ID ESCRITO A MANO · LA CÁMARA LEÍA «0045121 · 00 4512»/i.test(r2.nota || ''), 'el registro dice qué veía la cámara: ' + (r2 && r2.nota));
   // Cancelar el lector no registra nada
   await p.evaluate(() => window.__lecturas.push({ cancelado: true }));
   await p.click('.cap.ent'); await p.waitForTimeout(800);

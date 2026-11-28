@@ -44,8 +44,10 @@ import java.lang.ref.WeakReference;
  *   LectorTarjeta.mostrar({ titulo, nombre, lineas: [], color, segundos, sonido })   el resultado en grande
  *   LectorTarjeta.detener()
  * disponible() responde continuo: true en las versiones que lo traen, rayas: true en las que leen
- * credenciales con rayas de la impresora (reglas digitosId e ids: los IDs de la base del personal) y
- * version (el número de versión de la app; la página pide actualizar si es menor que la regla appMinima).
+ * credenciales con rayas de la impresora (reglas digitosId e ids: los IDs de la base del personal), nombres:
+ * true en las que desempatan el ID con el nombre de la base (regla nombres: el nombre de cada ID, en el mismo
+ * orden que ids) y version (el número de versión de la app; la página pide actualizar si es menor que la
+ * regla appMinima). Si el ID se escribe a mano, el resultado trae «leido»: lo que veía la cámara en el recuadro.
  */
 @CapacitorPlugin(
     name = "LectorTarjeta",
@@ -73,6 +75,7 @@ public class LectorTarjetaPlugin extends Plugin {
         r.put("local", true);
         r.put("continuo", true);
         r.put("rayas", true);            // lee credenciales con rayas de la impresora (digitosId, ids de la base)
+        r.put("nombres", true);          // desempata el ID con el nombre de la base (nombres)
         long version = 0;                // la página avisa si hay una más nueva (regla appMinima)
         try {
             android.content.pm.PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
@@ -175,6 +178,7 @@ public class LectorTarjetaPlugin extends Plugin {
         i.putExtra(LectorTarjetaActivity.EXTRA_DIGITOS_ID, entero(call, "digitosId", 0));         // 5: corrige las rayas de la impresora
         // Los IDs de la base (para decidir una lectura dudosa) pueden ser miles: no viajan en el Intent
         LectorTarjetaActivity.idsDeLaBase = textos(call.getArray("ids"));
+        LectorTarjetaActivity.nombresDeLaBase = textos(call.getArray("nombres"));
         return i;
     }
 
@@ -192,6 +196,7 @@ public class LectorTarjetaPlugin extends Plugin {
             r.put("lecturas", d.getIntExtra("lecturas", 0));
             r.put("ms", d.getLongExtra("ms", 0));
             r.put("camara", texto(d.getStringExtra("camara")));
+            if (d.getStringExtra("leido") != null) r.put("leido", d.getStringExtra("leido"));   // ID escrito a mano: qué veía la cámara
             r.put("local", true);
             String foto = fotoEnBase64(d.getStringExtra("foto"));             // foto de la credencial (evidencia)
             if (foto != null) r.put("foto", foto);

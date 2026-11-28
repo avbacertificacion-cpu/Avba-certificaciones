@@ -121,6 +121,18 @@ rechaza todo lo demás y `descargar.php` no le da nada). Cada guardia tiene su *
    escala de la cámara frontal dañaba el «3» y no se usa. «N SS» partida no se toma como «N.»
    de número. La página además corrige con la base una lectura de la app anterior con un dígito
    de más (`corregirConBase`). La app nueva responde `rayas: true` en `disponible()`.
+   **El nombre desempata el ID** (app 116+, `nombres: true` en `disponible()`): la base del cliente tiene casi
+   todos los números seguidos, así que si una raya deja dos opciones (p. ej. la raya del último dígito leída como
+   «1»), las dos están en la base y la base sola no decide. La página manda al lector `ids` y `nombres` (el nombre
+   de cada ID, mismo orden; `Reglas.ponerNombres`) y `porNombre` se queda con la opción cuyo nombre en la base es el
+   que se leyó en la credencial: todas sus palabras (con 4 o más, puede faltar una mal leída) y la siguiente opción
+   con 2 palabras menos (o 1 menos si coincide completo: hermanos). También completa un dígito que no se leyó (un
+   reflejo) con los IDs de la base que tienen los demás, y **rechaza** lo que decidió la base si el nombre leído no
+   es el de ese ID (alguien que aún no está en la base). Entre imágenes (`Estabilizador` con `Reglas`) sólo cuenta
+   el nombre de las imágenes recientes (en la lectura continua, el de la persona anterior no decide). Si el ID se
+   escribe a mano, el registro lleva en su nota qué veía la cámara («ID escrito a mano · la cámara leía «…»»:
+   `leido` del plugin). `RayasSimulacionTest` lo mide con nombres inventados: con la base continua y sin la forma
+   de cada carácter sube de ~82 % a ~93 % por imagen, sin confundir a nadie de la base.
 4. **Turnos por cuenta:** lo que registra un guardia va a **su** turno (el de su cuenta), a
    cualquier hora (`turnoDeGuardia`; en la pantalla `turnoGuardia`): el de día con la fecha
    del día; el de noche con la fecha en que empezó su noche (antes del mediodía es la noche

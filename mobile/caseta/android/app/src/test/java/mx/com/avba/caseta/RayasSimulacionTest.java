@@ -255,4 +255,88 @@ public class RayasSimulacionTest {
                 assertTrue("con la base sale casi todo: " + r, r.bien >= (base.equals("unos") ? 0.95 : 0.8) * r.total());
             }
     }
+
+    /* ── Con los nombres de la base ── La base del cliente tiene casi todos los números seguidos: sin la forma de
+       cada carácter, una raya deja dos números posibles y los dos están en la base. El nombre leído en la credencial
+       desempata. Nombres inventados para cada ID, con muchos apellidos repetidos (como familias), y el nombre leído
+       como lo daría el teléfono: completo, sólo el primer renglón, con una letra mal leída o nada. */
+    private static final String[] NOMBRES = { "JUAN", "PEDRO", "LUIS", "JOSE", "CARLOS", "MIGUEL", "JORGE", "RAUL", "MARIO",
+            "HUGO", "ANA", "MARIA", "LAURA", "SOFIA", "IRMA", "ELENA", "ROSA", "DIANA", "PABLO", "OSCAR", "RAMON", "SERGIO",
+            "VICTOR", "ADRIAN" };
+    private static final String[] APELLIDOS = { "GARCIA", "LOPEZ", "PEREZ", "RUIZ", "MORA", "DIAZ", "VEGA", "CRUZ", "IBARRA",
+            "GARZA", "SOTO", "RIOS", "LEAL", "PAEZ", "NAVA", "LUNA", "VERA", "ROJAS", "SALAS", "MEJIA", "ORTIZ", "TORRES",
+            "FLORES", "REYES" };
+
+    /** El nombre inventado de un ID: uno o dos nombres y dos apellidos, revueltos (dos IDs pueden compartir
+     *  apellidos, como una familia, pero no por un patrón fijo). */
+    static String nombreDe(int k) {
+        Random g = new Random(k * 7919L + 13);
+        String n = NOMBRES[g.nextInt(NOMBRES.length)] + (g.nextBoolean() ? " " + NOMBRES[g.nextInt(NOMBRES.length)] : "");
+        return n + " " + APELLIDOS[g.nextInt(APELLIDOS.length)] + " " + APELLIDOS[g.nextInt(APELLIDOS.length)];
+    }
+
+    /** Los renglones del nombre como los leería el teléfono (o ninguno). */
+    private static void renglonesDelNombre(List<AnalizadorTarjeta.Linea> l, String nombre, Random rnd) {
+        int p = rnd.nextInt(100);
+        if (p < 20) return;                                                // no se leyó
+        String[] w = nombre.split(" ");
+        if (p < 30) {                                                      // una letra mal leída en un apellido
+            int k = w.length - 1 - rnd.nextInt(2);
+            char[] c = w[k].toCharArray();
+            c[1 + rnd.nextInt(c.length - 2)] = 'X';
+            w[k] = new String(c);
+        }
+        int mitad = w.length - 2;                                          // los apellidos van en el segundo renglón
+        StringBuilder uno = new StringBuilder(rnd.nextBoolean() ? "NOMBRE:" : "N OMBRE:");
+        for (int k = 0; k < mitad; k++) uno.append(' ').append(w[k]);
+        l.add(new AnalizadorTarjeta.Linea(uno.toString(), 970, 190, 42, 860));
+        if (p < 45) return;                                                // sólo el primer renglón
+        l.add(new AnalizadorTarjeta.Linea(w[mitad] + " " + w[mitad + 1], 1025, 510, 42, 580));
+    }
+
+    private static Resultado correrConNombres(Cajas modo, boolean impresora, int lecturas, long semilla) {
+        Random rnd = new Random(semilla);
+        List<String> ids = ids(rnd, 400);
+        String[] base = new String[2500], noms = new String[2500];
+        for (int k = 1; k <= 2500; k++) { base[k - 1] = id5(k); noms[k - 1] = nombreDe(k); }
+        Set<String> enBase = new HashSet<>(java.util.Arrays.asList(base));   // los IDs de más de 2500 todavía no están
+        AnalizadorTarjeta.Reglas r = reglas(enBase);
+        r.ponerNombres(base, noms);
+        Resultado res = new Resultado();
+        for (int i = 0; i < lecturas; i++) {
+            String id = ids.get(rnd.nextInt(ids.size()));
+            List<AnalizadorTarjeta.Linea> l = new ArrayList<>();
+            l.add(renglon(leer(id, rayas(rnd, impresora), rnd), modo, rnd));
+            renglonesDelNombre(l, nombreDe(Integer.parseInt(id)), rnd);
+            l.add(new AnalizadorTarjeta.Linea("N SS: 12345678901", 1325, 190, 40, 480));
+            String c = AnalizadorTarjeta.analizar(l, r).codigo;
+            if (c == null) res.nulo++;
+            else if (c.equals(id)) res.bien++;
+            else {
+                res.mal++;
+                if (enBase.contains(id)) res.malEnBase++;
+                if (res.ejemplosMal.size() < 8) res.ejemplosMal.add(id + (enBase.contains(id) ? "" : " (no está en la base)") + " leído «" + l.get(0).texto + "» → " + c);
+            }
+        }
+        return res;
+    }
+
+    /** Sin la forma y con la base continua (como la del cliente): con los nombres casi todas salen, y nunca otra persona. */
+    @Test public void conLosNombresDeLaBaseNuncaOtraPersona() {
+        for (Cajas modo : new Cajas[] { Cajas.IGUALES, Cajas.SIN })
+            for (boolean impresora : new boolean[] { true, false }) {
+                Resultado sin = correr(modo, "continua", impresora, 3000, 21 + modo.ordinal() + (impresora ? 100 : 0));
+                Resultado con = ver(modo + ", " + (impresora ? "rayas de la impresora" : "rayas en cualquier lugar") + ", base continua CON NOMBRES",
+                                    correrConNombres(modo, impresora, 3000, 21 + modo.ordinal() + (impresora ? 100 : 0)));
+                System.out.println("   (sin los nombres: " + sin + ")");
+                assertEquals("a quien está en la base nunca se le confunde: " + con.ejemplosMal, 0, con.malEnBase);
+                assertTrue("con los nombres, alguien que no está en la base casi nunca se toma por otro: " + con,
+                        con.mal <= 0.001 * con.total());
+                assertTrue("con los nombres salen más que sin ellos: " + con + " / " + sin, con.bien >= sin.bien + 0.05 * con.total());
+            }
+        // Con la forma de cada carácter, los nombres tampoco estorban
+        Resultado f = ver("forma, rayas de la impresora, base continua CON NOMBRES", correrConNombres(Cajas.FORMA, true, 3000, 77));
+        assertEquals(0, f.mal);
+        assertTrue(f.bien >= 0.99 * f.total());
+    }
 }

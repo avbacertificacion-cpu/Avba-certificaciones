@@ -71,13 +71,17 @@ public final class AnalizadorTarjeta {
         int ancho() { return Math.max(0, derecha - izquierda); }
     }
 
-    /** Lo que se encontró en una lectura. «enRecuadro»: el texto que se leyó junto a «ID:» (para decirle al guardia qué ve). */
+    /** Lo que se encontró en una lectura. «enRecuadro»: el texto que se leyó junto a «ID:» (para decirle al guardia qué ve).
+     *  «opciones»: si el ID quedó en duda, los números que puede ser (los desempata el nombre, ver porNombre). */
     public static final class Lectura {
         public final String codigo, nombre, enRecuadro;
         public final int puntaje;
+        public final List<String> opciones;
         public Lectura(String codigo, String nombre, int puntaje) { this(codigo, nombre, puntaje, null); }
-        public Lectura(String codigo, String nombre, int puntaje, String enRecuadro) {
+        public Lectura(String codigo, String nombre, int puntaje, String enRecuadro) { this(codigo, nombre, puntaje, enRecuadro, null); }
+        public Lectura(String codigo, String nombre, int puntaje, String enRecuadro, List<String> opciones) {
             this.codigo = codigo; this.nombre = nombre; this.puntaje = puntaje; this.enRecuadro = enRecuadro;
+            this.opciones = opciones == null ? Collections.<String>emptyList() : opciones;
         }
         @Override public String toString() { return "codigo=" + codigo + " nombre=" + nombre + " puntaje=" + puntaje; }
     }
@@ -130,6 +134,20 @@ public final class AnalizadorTarjeta {
         public void ponerIds(String[] lista) {
             ids.clear();
             if (lista != null) for (String x : lista) { String k = sinCeros(x); if (!k.isEmpty()) ids.add(k); }
+        }
+        /** Los nombres de la base (ID sin ceros → palabras del nombre). Con ellos se desempata una lectura dudosa
+         *  del ID: de los números posibles, el que en la base tiene el nombre que se leyó en la credencial. */
+        public Map<String, List<String>> nombres = new HashMap<>();
+
+        /** «ids» y «noms» van en el mismo orden (el nombre de cada ID). */
+        public void ponerNombres(String[] ids, String[] noms) {
+            nombres.clear();
+            if (ids == null || noms == null) return;
+            for (int i = 0; i < Math.min(ids.length, noms.length); i++) {
+                String k = sinCeros(ids[i]);
+                List<String> w = palabrasDeNombre(noms[i], this);
+                if (!k.isEmpty() && w.size() >= 2) nombres.put(k, w);
+            }
         }
         boolean enBase(String codigo) { return !ids.isEmpty() && ids.contains(sinCeros(codigo)); }
 
@@ -187,14 +205,17 @@ public final class AnalizadorTarjeta {
     /** Una opción gana sola si cuesta al menos DUDA menos que las demás; si no, decide la base (ver elegirOpcion). */
     private static final int DUDA = 3;
 
-    static String codigoDelId(String resto, int objetivo, Reglas r) { return codigoDelId(resto, null, objetivo, r); }
+    static String codigoDelId(String resto, int objetivo, Reglas r) { return codigoDelId(resto, null, objetivo, r, null); }
+    static String codigoDelId(String resto, List<Simbolo> cajas, int objetivo, Reglas r) { return codigoDelId(resto, cajas, objetivo, r, null); }
 
     /**
      * El ID que trae «resto» (lo leído a la derecha de «ID:»), o null si no se puede saber. «cajas»: la caja de
      * cada carácter de «resto», en su misma posición (null donde no se sabe). Con «objetivo» (los dígitos del
-     * ID) quita lo que sobra.
+     * ID) quita lo que sobra. Si queda en duda (null), en «dudas» (si se da) quedan los números que puede ser,
+     * para desempatarlos con el nombre (porNombre): los dudosos; el número completo si una raya ocupa el lugar
+     * de un dígito; y, si falta un dígito (un reflejo lo tapó), los de la base que tienen los demás.
      */
-    static String codigoDelId(String resto, List<Simbolo> cajas, int objetivo, Reglas r) {
+    static String codigoDelId(String resto, List<Simbolo> cajas, int objetivo, Reglas r, List<String> dudas) {
         StringBuilder dig = new StringBuilder();
         List<Integer> costo = new ArrayList<>();               // lo que cuesta quitar cada dígito (0 = no se quita)
         List<Simbolo> caja = new ArrayList<>();
@@ -251,12 +272,23 @@ public final class AnalizadorTarjeta {
         boolean porForma = false;                               // se vio al menos una raya por su forma
         for (boolean x : raya) porForma |= x;
         int sobran = s.length() - objetivo;
+        if (sobran == -1 && dudas != null && !r.nombres.isEmpty()) {
+            // Falta un dígito (un reflejo o la raya lo tapó): los de la base que tienen los demás en orden. Sólo
+            // sirven si el nombre leído es el de uno de ellos (porNombre).
+            for (int k = 0; k <= s.length(); k++)
+                for (char d = '0'; d <= '9'; d++) {
+                    String x = s.substring(0, k) + d + s.substring(k);
+                    if (r.enBase(x) && !dudas.contains(x)) dudas.add(x);
+                }
+        }
         if (sobran < 0 || sobran > (porForma ? 3 : 2)) return null;    // falta un dígito o es otro número (NSS, teléfono)
         if (sobran == 0) {
             // Una raya que completa los dígitos ocupa el lugar de un número que no se leyó: no es el ID.
-            // Un «|» puede ser eso: sólo vale si está en la base.
-            if (porForma) return null;
-            return palo.contains(true) && !r.enBase(s) ? null : s;
+            // Un «|» puede ser eso: sólo vale si está en la base. En los dos casos el nombre puede confirmarlo.
+            boolean duda = porForma || (palo.contains(true) && !r.enBase(s));
+            // Con «|» en lugar de un número decide la base; el nombre lo puede rechazar (ver analizar)
+            if ((duda || palo.contains(true)) && dudas != null && !dudas.contains(s)) dudas.add(s);
+            return duda ? null : s;
         }
         for (int k = 0; k < s.length(); k++) {
             if (costo.get(k) == 0) continue;
@@ -270,7 +302,7 @@ public final class AnalizadorTarjeta {
         for (int k = 0; k < s.length(); k++) if (costo.get(k) > 0) quitables.add(k);
         Map<String, Integer> opciones = new HashMap<>();        // número posible → lo menos que cuesta llegar a él
         quitar(s, costo, raya, quitables, 0, sobran, new ArrayList<>(), opciones);
-        return elegirOpcion(opciones, r);
+        return elegirOpcion(opciones, r, dudas);
     }
 
     /**
@@ -323,9 +355,10 @@ public final class AnalizadorTarjeta {
      * cuestan menos de DUDA más que la más barata) decide la base del personal, pero sólo si una sola está en la
      * base y es de las más baratas: si la más probable no está en la base y otra sí, puede ser alguien que
      * todavía no está en la base, y no se le confunde con otra persona. Si no: null (no se adivina; se vuelve
-     * a leer o se escribe el ID).
+     * a leer o se escribe el ID). Cuando no se sabe, las dudosas quedan en «dudas» (de la más a la menos
+     * probable) para desempatarlas con el nombre.
      */
-    private static String elegirOpcion(Map<String, Integer> opciones, Reglas r) {
+    private static String elegirOpcion(Map<String, Integer> opciones, Reglas r, List<String> dudas) {
         if (opciones.isEmpty()) return null;
         int min = Integer.MAX_VALUE;
         for (int v : opciones.values()) min = Math.min(min, v);
@@ -333,12 +366,68 @@ public final class AnalizadorTarjeta {
         for (Map.Entry<String, Integer> e : opciones.entrySet()) if (e.getValue() < min + DUDA) dudosas.add(e.getKey());
         if (dudosas.size() == 1) return dudosas.get(0);
         String enBase = null;
+        boolean dos = false;
         for (String x : dudosas) {
             if (!r.enBase(x)) continue;
-            if (enBase != null) return null;                    // dos personas de la base: no se sabe cuál
+            if (enBase != null) { dos = true; break; }          // dos personas de la base: no se sabe cuál
             enBase = x;
         }
-        return enBase != null && opciones.get(enBase) == min ? enBase : null;
+        // Decidió la base o no se sabe: las dudosas quedan en «dudas» (de la más a la menos probable). Si decidió la
+        // base, el nombre leído puede rechazarlo: alguien que todavía no está en la base no se confunde con otro.
+        if (dudas != null) {
+            dudosas.sort((a, b) -> opciones.get(a) != opciones.get(b).intValue() ? Integer.compare(opciones.get(a), opciones.get(b)) : a.compareTo(b));
+            for (String x : dudosas) if (!dudas.contains(x)) dudas.add(x);
+        }
+        return !dos && enBase != null && opciones.get(enBase) == min ? enBase : null;
+    }
+
+    /* ── El nombre desempata el ID ──
+       La base del personal es la del cliente, con casi todos los números seguidos: si una raya deja dos números
+       posibles, los dos suelen estar en la base y la base sola no decide. Pero en la credencial también se lee el
+       NOMBRE: de los números posibles, el bueno es el que en la base tiene ese nombre. Así nunca se le confunde
+       con otra persona: el nombre de la otra opción no coincide. */
+
+    /** Las palabras de un nombre para compararlo: sin acentos, en mayúsculas, sin partículas («DE», «LA»…). */
+    static List<String> palabrasDeNombre(String t, Reglas r) {
+        List<String> out = new ArrayList<>();
+        if (t == null) return out;
+        for (String w : sinAcentos(t).toUpperCase(Locale.ROOT).split("[^A-Z]+")) {
+            if (w.length() < 2 || r.particulas.contains(w) || out.contains(w)) continue;
+            out.add(w);
+        }
+        return out;
+    }
+
+    /** Cuántas palabras del nombre leído están en el de la base (igual, o con una letra distinta si es larga). */
+    static int coinciden(List<String> leido, List<String> base) {
+        int n = 0;
+        for (String w : leido)
+            for (String b : base)
+                if (w.equals(b) || (w.length() >= 5 && b.length() >= 5 && casiIgual(w, b))) { n++; break; }
+        return n;
+    }
+
+    /**
+     * De los números posibles del ID, el que en la base tiene el nombre que se leyó, o null si no se puede saber.
+     * El nombre leído debe estar casi completo en el de esa opción (todas sus palabras; con 4 o más, puede faltar
+     * una mal leída) y ninguna otra opción puede parecerse tanto: la siguiente tiene al menos 2 palabras menos,
+     * o 1 menos si el nombre leído coincide completo (dos hermanos: mismos apellidos, otro nombre).
+     */
+    static String porNombre(List<String> opciones, String nombre, Reglas r) {
+        if (opciones == null || opciones.isEmpty() || nombre == null || r.nombres.isEmpty()) return null;
+        List<String> leido = palabrasDeNombre(nombre, r);
+        if (leido.size() < 2) return null;
+        String mejor = null; int m1 = -1, m2 = -1;
+        for (String o : opciones) {
+            List<String> b = r.nombres.get(sinCeros(o));
+            int c = b == null ? 0 : coinciden(leido, b);
+            if (c > m1) { m2 = m1; m1 = c; mejor = o; }
+            else if (c > m2) m2 = c;
+        }
+        int necesarias = Math.max(2, leido.size() - (leido.size() >= 4 ? 1 : 0));
+        if (m1 < necesarias) return null;
+        boolean completo = m1 == leido.size();
+        return m2 <= m1 - 2 || (completo && m2 < m1) ? mejor : null;
     }
 
     /** Las letras de la etiqueta de un renglón, sin espacios ni signos: «N SS: 123…» → «NSS». */
@@ -572,6 +661,8 @@ public final class AnalizadorTarjeta {
         // 1) El renglón del ID: «ID:» y todo lo leído a su derecha en esa fila (el número puede venir en pedazos)
         Set<Linea> filaDelId = new HashSet<>();
         String enRecuadro = null;
+        List<String> opcionesId = new ArrayList<>();          // si el ID quedó en duda: los números que puede ser
+        Map<String, List<String>> porLaBase = new HashMap<>(); // ID que decidió la base entre varios → esas opciones
         if (r.patron == null) {
             for (Linea l : orden) {
                 if (filaDelId.contains(l)) continue;
@@ -590,8 +681,10 @@ public final class AnalizadorTarjeta {
                 filaDelId.add(l);
                 filaDelId.addAll(derecha);
                 if (enRecuadro == null && resto.toString().matches(".*\\d.*")) enRecuadro = resto.toString().trim();
-                String c = codigoDelId(resto.toString(), cajas, objetivo, r);
-                if (c == null) continue;
+                List<String> dudas = new ArrayList<>();
+                String c = codigoDelId(resto.toString(), cajas, objetivo, r, dudas);
+                if (c == null) { if (opcionesId.isEmpty()) opcionesId = dudas; continue; }
+                if (!dudas.isEmpty()) porLaBase.put(c, dudas);
                 int n = c.length();
                 if (objetivo > 0 ? n != objetivo : (n < r.minDigitos || n > r.maxDigitos)) continue;
                 int p = 52 + Math.round(10f * l.alto / altoMax) + (objetivo > 0 ? 10 : 0) + (r.enBase(c) ? 15 : 0);
@@ -692,6 +785,26 @@ public final class AnalizadorTarjeta {
             if ((a.texto + b.texto).equals((a.texto + b.texto).toUpperCase(Locale.ROOT))) p += 6;
             if (p > mejorN) { mejorN = p; mejorNombre = limpio; }
         }
+        // La base decidió entre varios números: si se leyó el nombre, manda el nombre. Si el nombre es el de otra
+        // opción, es esa; si no es el de ninguna (alguien que todavía no está en la base), no se adivina.
+        List<String> decidio = mejorCodigo == null ? null : porLaBase.get(mejorCodigo);
+        if (decidio != null && mejorNombre != null && !r.nombres.isEmpty()) {
+            String c = porNombre(decidio, mejorNombre, r);
+            if (c != null) return new Lectura(c, mejorNombre, 60, enRecuadro);
+            List<String> b = r.nombres.get(sinCeros(mejorCodigo));
+            if (b != null && coinciden(palabrasDeNombre(mejorNombre, r), b) < 2) return new Lectura(null, mejorNombre, 0, enRecuadro, decidio);
+        }
+        // Sin nombre en esta imagen: el código va con las opciones entre las que decidió la base, para que el
+        // Estabilizador lo revise con el nombre leído en otras imágenes
+        if (decidio != null && mejorNombre == null && !r.nombres.isEmpty())
+            return new Lectura(mejorCodigo, null, mejorPuntaje, enRecuadro, decidio);
+        // El ID quedó en duda: lo desempata el nombre de esta misma imagen (si no se leyó, el Estabilizador lo
+        // intenta con el que se haya leído en otras)
+        if (mejorCodigo == null && !opcionesId.isEmpty()) {
+            String c = porNombre(opcionesId, mejorNombre, r);
+            if (c != null) return new Lectura(c, mejorNombre, 60, enRecuadro);
+            return new Lectura(null, mejorNombre, 0, enRecuadro, opcionesId);
+        }
         return new Lectura(mejorCodigo, mejorNombre, mejorCodigo == null ? 0 : mejorPuntaje, enRecuadro);
     }
 
@@ -784,12 +897,34 @@ public final class AnalizadorTarjeta {
         private final Deque<String> ultimas = new ArrayDeque<>();
         private final Map<String, Map<String, Integer>> nombres = new HashMap<>();
         private final Map<String, Integer> nombresSueltos = new HashMap<>();   // nombres leídos aunque no saliera el código
-        public Estabilizador(int necesarias, int ventana) { this.necesarias = Math.max(1, necesarias); this.ventana = Math.max(this.necesarias, ventana); }
+        private final Reglas reglas;                                            // con los nombres de la base: desempata el ID
+        /* Los nombres de las últimas imágenes (null si no se leyó): para desempatar el ID sólo cuenta el nombre
+           reciente; así, en la lectura continua, el de la persona anterior no decide el ID de la siguiente. */
+        private final Deque<String> nombresRecientes = new ArrayDeque<>();
+        public Estabilizador(int necesarias, int ventana) { this(necesarias, ventana, null); }
+        public Estabilizador(int necesarias, int ventana, Reglas reglas) {
+            this.necesarias = Math.max(1, necesarias); this.ventana = Math.max(this.necesarias, ventana); this.reglas = reglas;
+        }
 
         /** Agrega una lectura; regresa la confirmada o null si todavía no hay suficientes. */
         public Lectura agregar(Lectura l) {
-            String c = l == null ? null : l.codigo;
             if (l != null && l.nombre != null) nombresSueltos.put(l.nombre, nombresSueltos.getOrDefault(l.nombre, 0) + 1);
+            nombresRecientes.addLast(l == null || l.nombre == null ? "" : l.nombre);
+            while (nombresRecientes.size() > ventana) nombresRecientes.removeFirst();
+            Map<String, Integer> recientes = new HashMap<>();
+            for (String x : nombresRecientes) if (!x.isEmpty()) recientes.put(x, recientes.getOrDefault(x, 0) + 1);
+            // ID en duda y sin nombre en esta imagen: lo desempata el nombre leído en las imágenes recientes. Si lo
+            // decidió la base (trae código y opciones), el nombre lo confirma, lo cambia por otra opción o lo rechaza.
+            if (l != null && reglas != null && !l.opciones.isEmpty() && !recientes.isEmpty()) {
+                String n = l.nombre != null ? l.nombre : masVotado(recientes);
+                String c = porNombre(l.opciones, n, reglas);
+                if (c != null) l = new Lectura(c, n, 60, l.enRecuadro);
+                else if (l.codigo != null) {
+                    List<String> b = reglas.nombres.get(sinCeros(l.codigo));
+                    if (b != null && coinciden(palabrasDeNombre(n, reglas), b) < 2) l = new Lectura(null, l.nombre, 0, l.enRecuadro, l.opciones);
+                }
+            }
+            String c = l == null ? null : l.codigo;
             ultimas.addLast(c == null ? "" : c);
             while (ultimas.size() > ventana) ultimas.removeFirst();
             if (c == null) return null;

@@ -1078,8 +1078,10 @@
     o.subtitulo = 'Acomoda la credencial dentro del recuadro, sin reflejos. Se lee en este teléfono, sin internet.';
     o.simular = false;
     o.esperaNombre = typeof REGLAS_TARJETA.esperaNombre === 'number' ? REGLAS_TARJETA.esperaNombre : (PADRON.total ? 0 : 1500);
-    // Los IDs de la base: si una raya de la impresora deja dudas en el número, el lector se queda con el que existe
+    // Los IDs de la base y el nombre de cada uno: si una raya de la impresora deja dudas en el número, el lector
+    // se queda con el que en la base tiene el nombre leído en la credencial
     o.ids = Object.keys(PADRON.personas || {}).slice(0, 30000);
+    o.nombres = o.ids.map(function (k) { var x = PADRON.personas[k]; return (x && x[1]) || ''; });
     return o;
   }
   function leerTarjeta(tipo) {
@@ -1112,7 +1114,9 @@
     if (!codigo) { toast('No se leyó el ID de la credencial. Inténtalo de nuevo o escríbelo.', true); return; }
     var capturado = ahoraLocal();
     var it = { uid: nuevoUid(), tipo: tipo, capturado: capturado, turno: turnoLectura(tipo, codigo, capturado), lugar: normaLugar($('lugar').value),
-               nota: '', mini: '', codigo: codigo, persona: String(r.nombre || '').replace(/\s+/g, ' ').trim().slice(0, 150),
+               // ID escrito a mano: qué veía la cámara en el recuadro (para saber qué credenciales no se leen)
+               nota: r.manual && r.leido ? ('ID escrito a mano · la cámara leía «' + String(r.leido).slice(0, 120) + '»') : '',
+               mini: '', codigo: codigo, persona: String(r.nombre || '').replace(/\s+/g, ' ').trim().slice(0, 150),
                origen: r.manual ? 'manual' : 'tarjeta', creado: Date.now() };
     // Si el ID está en la base del personal, su nombre correcto (no el que leyó la cámara)
     var enBase = enPadron(codigo);
