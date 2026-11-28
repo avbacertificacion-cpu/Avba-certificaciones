@@ -199,6 +199,22 @@ final class Medico {
 
     /* ── Consultas del servicio médico ──────────────────────────────────── */
 
+    /** Nombre, compañía y cargo de la base por ID (también en tomas de antes de que la persona estuviera en la base). */
+    private function conBase(array $filas): array {
+        $base = Personal::datosDeBase($this->pdo, array_column($filas, 'codigo'));
+        if (!$base) return $filas;
+        foreach ($filas as &$f) {
+            $k = ControlAccesos::claveId(Personal::limpiarId($f['codigo'] ?? ''));
+            if ($k === '' || !isset($base[$k])) continue;
+            $b = $base[$k];
+            $f['nombre'] = (string)$b['nombre']; $f['en_base'] = 1;
+            if (trim((string)$b['empresa']) !== '') $f['empresa'] = (string)$b['empresa'];
+            if (trim((string)$b['cargo']) !== '') $f['cargo'] = (string)$b['cargo'];
+        }
+        unset($f);
+        return $filas;
+    }
+
     private static function fila(array $f): array {
         return ['id' => (int)$f['id'], 'uid' => (string)$f['uid'], 'capturado' => (string)$f['capturado'], 'codigo' => (string)$f['codigo'],
                 'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa'], 'cargo' => (string)$f['cargo'], 'en_base' => (bool)$f['en_base'],
@@ -216,7 +232,7 @@ final class Medico {
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $f)) $f = date('Y-m-d');
         $st = $this->pdo->prepare("SELECT * FROM medico_tomas WHERE fecha = ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado DESC, id DESC LIMIT 500");
         $st->execute([$f]);
-        $tomas = array_map([self::class, 'fila'], $st->fetchAll(PDO::FETCH_ASSOC));
+        $tomas = array_map([self::class, 'fila'], $this->conBase($st->fetchAll(PDO::FETCH_ASSOC)));
         $resp = ['status' => 'success', 'fecha' => $f, 'tomas' => $tomas, 'reglas' => self::reglas()];
         $resp['firma'] = substr(md5(json_encode($resp)), 0, 16);          // sin cambios: sólo se dice (pocos datos)
         if ((string)($p['firma'] ?? '') === $resp['firma']) return ['status' => 'success', 'sin_cambios' => true, 'fecha' => $f, 'firma' => $resp['firma']];
@@ -231,7 +247,7 @@ final class Medico {
         if ($clave === '') return ['status' => 'error', 'message' => 'Escribe el ID.'];
         $st = $this->pdo->prepare("SELECT * FROM medico_tomas WHERE clave = ? AND fecha >= ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado DESC, id DESC LIMIT 60");
         $st->execute([$clave, date('Y-m-d', strtotime('-30 days'))]);
-        return ['status' => 'success', 'tomas' => array_map([self::class, 'fila'], $st->fetchAll(PDO::FETCH_ASSOC))];
+        return ['status' => 'success', 'tomas' => array_map([self::class, 'fila'], $this->conBase($st->fetchAll(PDO::FETCH_ASSOC)))];
     }
 
     /* ── Tablero ─────────────────────────────────────────────────────────── */
@@ -241,7 +257,7 @@ final class Medico {
         self::asegurar($this->pdo);
         $st = $this->pdo->prepare("SELECT * FROM medico_tomas WHERE fecha BETWEEN ? AND ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado, id");
         $st->execute([$desde, $hasta]);
-        $filas = array_map([self::class, 'fila'], $st->fetchAll(PDO::FETCH_ASSOC));
+        $filas = array_map([self::class, 'fila'], $this->conBase($st->fetchAll(PDO::FETCH_ASSOC)));
         $persona = fn($f) => $f['codigo'] !== '' ? 'I' . ControlAccesos::claveId($f['codigo']) : 'N' . mb_strtoupper($f['nombre']);
 
         $dias = [];

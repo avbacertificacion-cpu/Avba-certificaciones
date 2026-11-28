@@ -107,7 +107,7 @@ class Tablero {
               WHERE fecha BETWEEN ? AND ? AND capturado BETWEEN ? AND ? AND " . Omitidos::fuera($this->pdo) . "
               ORDER BY capturado, id");
         $st->execute([substr($a, 0, 10), substr($b, 0, 10), $a, $b]);
-        $filas = $st->fetchAll(PDO::FETCH_ASSOC);
+        $filas = Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC));   // el nombre de la base, por ID (no el que leyó la cámara)
 
         // Por día y por hora
         $dias = [];
@@ -247,7 +247,7 @@ class Tablero {
         $st->execute([$desde, $hasta, $ini, $fin]);
         $incidencias = [];
         $porTipo = array_fill_keys(array_keys(ControlAccesos::INCIDENCIAS), 0);
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) {
+        foreach (Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)) as $f) {
             $tipo = isset(ControlAccesos::INCIDENCIAS[$f['tipo']]) ? (string)$f['tipo'] : 'OTRO';
             $porTipo[$tipo]++;
             $d = substr((string)$f['capturado'], 0, 10);

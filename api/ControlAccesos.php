@@ -501,7 +501,7 @@ class ControlAccesos {
         if ($lugar !== '') { $sql .= " AND lugar = ?"; $args[] = $lugar; }
         $st = $this->pdo->prepare($sql . " ORDER BY capturado, id");
         $st->execute($args);
-        $filas = $st->fetchAll(PDO::FETCH_ASSOC);
+        $filas = Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC));   // el nombre de la base, por ID
         // Numeración por tipo en orden de hora: la misma del PDF
         $num = ['entrada' => 0, 'salida' => 0];
         foreach ($filas as &$f) { $f['num'] = ++$num[$f['tipo']]; }
@@ -605,7 +605,7 @@ class ControlAccesos {
               ORDER BY a.capturado DESC, a.id DESC LIMIT " . ($limite + 1)
         );
         $st->execute($argsPag);
-        $filas = $st->fetchAll(PDO::FETCH_ASSOC);
+        $filas = Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC), 'codigo', 'persona');   // el nombre de la base, por ID
         $hayMas = count($filas) > $limite;
         $filas = array_slice($filas, 0, $limite);
 
@@ -827,7 +827,7 @@ class ControlAccesos {
         if (self::esCaseta($usr)) { $sql .= " AND usuario = ?"; $args[] = (string)$usr['usuario']; }
         $st = $this->pdo->prepare($sql . " ORDER BY capturado DESC, id DESC LIMIT 200");
         $st->execute($args);
-        return array_map(fn($f) => $this->filaIncidencia($f, $usr), $st->fetchAll(PDO::FETCH_ASSOC));
+        return array_map(fn($f) => $this->filaIncidencia($f, $usr), Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     public function eliminarIncidencia(int $id, array $usr): array {
@@ -1157,7 +1157,7 @@ class ControlAccesos {
         );
         $st->execute([substr($desde, 0, 10), $desde]);
         $porId = [];
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) $porId[self::claveId((string)$f['codigo'])][] = $f;
+        foreach (Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)) as $f) $porId[self::claveId((string)$f['codigo'])][] = $f;
         $out = [];
         foreach ($porId as $regs) {
             $ult = $regs[count($regs) - 1];
@@ -1193,7 +1193,7 @@ class ControlAccesos {
               ORDER BY capturado DESC, id DESC LIMIT 100");
         $st->execute([date('Y-m-d', time() - $dias * 86400), $raw, $clave]);
         $incidencias = array_values(array_map(fn($f) => $this->filaIncidencia($f, $usr),
-            array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($f) => self::claveId((string)$f['codigo']) === $clave)));
+            array_filter(Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)), fn($f) => self::claveId((string)$f['codigo']) === $clave)));
         $base = ['status' => 'success', 'id' => $raw, 'nombre' => '', 'movimientos' => [], 'en_planta' => false,
                  'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias];
         if (!self::conTarjeta($this->pdo)) return $base;
@@ -1205,8 +1205,8 @@ class ControlAccesos {
               ORDER BY capturado, id"
         );
         $st->execute([date('Y-m-d', time() - $dias * 86400), $raw, $clave]);
-        $filas = array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($f) => self::claveId((string)$f['codigo']) === $clave));
-        if (!$filas) return ['nombre' => (string)($incidencias[0]['persona'] ?? '')] + $base;   // sólo incidencias
+        $filas = array_values(array_filter(Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)), fn($f) => self::claveId((string)$f['codigo']) === $clave));
+        if (!$filas) return ['nombre' => Personal::nombreDe($this->pdo, $raw) ?: (string)($incidencias[0]['persona'] ?? '')] + $base;   // sólo incidencias
         $movs = self::emparejar($filas);
         usort($movs, fn($a, $b) => strcmp(($b['entrada'] ?: $b['salida']), ($a['entrada'] ?: $a['salida'])));   // lo más reciente primero
         $ult = $filas[count($filas) - 1];

@@ -124,6 +124,48 @@ class Personal {
         return ctype_digit($id) && strlen($id) < 5 ? str_pad($id, 5, '0', STR_PAD_LEFT) : $id;
     }
 
+    /**
+     * Los datos de la base de varios IDs a la vez: [clave => ['nombre', 'empresa', 'cargo']], sólo los que están.
+     * Para los reportes y pantallas: el ID es la llave, así que el nombre que se muestra es el de la base, no el que
+     * leyó la cámara (lo leído se queda guardado tal cual en el registro).
+     */
+    public static function datosDeBase(PDO $pdo, array $codigos): array {
+        $claves = [];
+        foreach ($codigos as $c) { $k = ControlAccesos::claveId(self::limpiarId($c)); if ($k !== '') $claves[$k] = true; }
+        if (!$claves) return [];
+        $r = [];
+        try {
+            self::asegurarTablas($pdo);
+            foreach (array_chunk(array_map('strval', array_keys($claves)), 500) as $lote) {
+                $st = $pdo->prepare("SELECT clave, nombre, empresa, cargo FROM personal WHERE clave IN (" . implode(',', array_fill(0, count($lote), '?')) . ")");
+                $st->execute($lote);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) if (trim((string)$f['nombre']) !== '') $r[(string)$f['clave']] = $f;
+            }
+        } catch (\Throwable $e) {
+            error_log('[Personal] datosDeBase: ' . $e->getMessage());
+            return [];
+        }
+        return $r;
+    }
+
+    /**
+     * Pone el nombre de la base en cada renglón cuyo ID está en ella (en $colNombre); los que no están se quedan
+     * con lo que se leyó. $extra: otras columnas que también salen de la base, p. ej. ['empresa' => 'empresa'].
+     */
+    public static function conNombresDeBase(PDO $pdo, array $filas, string $colCodigo = 'codigo', string $colNombre = 'nombre', array $extra = []): array {
+        if (!$filas) return $filas;
+        $base = self::datosDeBase($pdo, array_column($filas, $colCodigo));
+        if (!$base) return $filas;
+        foreach ($filas as &$f) {
+            $k = ControlAccesos::claveId(self::limpiarId($f[$colCodigo] ?? ''));
+            if ($k === '' || !isset($base[$k])) continue;
+            $f[$colNombre] = (string)$base[$k]['nombre'];
+            foreach ($extra as $col => $deBase) if (trim((string)($base[$k][$deBase] ?? '')) !== '') $f[$col] = (string)$base[$k][$deBase];
+        }
+        unset($f);
+        return $filas;
+    }
+
     private static array $nombres = [];
     /** El nombre de un ID en la base del personal, o '' si no está. */
     public static function nombreDe(PDO $pdo, string $codigo): string {
