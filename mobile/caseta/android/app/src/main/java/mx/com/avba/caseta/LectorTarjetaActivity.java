@@ -517,7 +517,15 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             return;
         }
         // Lo que se va leyendo, para que el guardia sepa que sí está viendo la tarjeta
-        if (l.codigo != null) {
+        String espera = estab.faltaNombre();
+        if (espera != null) {
+            // El ID ya se juntó, pero se confirma sólo si también se lee su nombre (una raya puede dejar limpio el
+            // número de otra persona)
+            tEstado.setText("ID " + espera + " — falta leer el NOMBRE de la credencial para confirmarlo"
+                    + (frontal ? ": déjalo ver, quieta y sin reflejos" : ": déjalo ver") + ", o toca «Escribir ID».");
+            tEstado.setTextColor(AMARILLO);
+            marco.color(AMARILLO);
+        } else if (l.codigo != null) {
             tEstado.setText("ID " + l.codigo + (l.nombre != null ? " · " + l.nombre : "") + " — confirmando…");
             tEstado.setTextColor(AMARILLO);
             marco.color(AMARILLO);

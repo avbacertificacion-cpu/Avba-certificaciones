@@ -144,7 +144,20 @@ rechaza todo lo demás y `descargar.php` no le da nada). Cada guardia tiene su *
    ser su ID (quitando la raya, poniendo un dígito que tapó el reflejo o cambiando uno leído como letra: «0120 1»,
    «0120Z» → 01204), es ella; si lo leído es el ID de **otra persona de la base**, no se adivina (si no está en la
    base, se queda: puede ser alguien nuevo que se llama igual). La etiqueta también se reconoce con la D leída como
-   cero («I0:», «10:», «1O:»): antes ese 0 entraba al número y salía otra persona. Si el ID se escribe a
+   cero («I0:», «10:», «1O:»): antes ese 0 entraba al número y salía otra persona. **El nombre confirma el ID**
+   (`Estabilizador`, app 119+): una raya puede dejar LIMPIO el número de otra persona («00283» leído «00128»); un ID de la
+   base se confirma con 3 lecturas si junto con él se leyó su nombre (`esSuNombre`: completo, cabe en el suyo y trae 60 % de
+   sus letras), nunca si se leyó un nombre completo que no es el suyo (y ninguno que sí: `faltaNombre`, la cámara pide «deja
+   ver el NOMBRE o toca Escribir ID»), y sin un nombre que diga nada, con 2 lecturas más (`SIN_NOMBRE_EXTRA`). Medido con la
+   base real del cliente (sólo en la carpeta de trabajo, nunca en el repositorio), en el patrón de la foto sin la forma de
+   cada carácter: personas de la base leídas como otra, de 5,004 a 112 de 74,910. **Homónimos**: `porNombre` no decide si
+   alguien más de toda la base se llama igual o casi igual (la base del cliente trae 27 pares con el mismo nombre). Un número
+   leído limpio (sus 5 dígitos, sin raya ni letras) que no está en la base no se cambia por el de quien se llama igual (puede
+   ser alguien nuevo). **Nombres «APELLIDOS, NOMBRE»** (así vienen 106 en la base del cliente): se comparan también en el
+   orden de la credencial (`nombresAlt`) y la coma impresa no estorba (`renglonDeNombre`). **Con la forma**, una raya delgada
+   nunca se queda como número (`quitar`): si además se perdió un número, no se adivina. En la foto de una credencial real
+   los números midieron lo mismo (letra de ancho fijo) y las rayas cruzaban siempre las celdas 2 y 5: falta confirmarlo con
+   más fotos antes de usarlo. Si el ID se escribe a
    mano, el registro guarda en su nota, tal cual (`textoLibre`, con las rayas «|», «¢»…), qué veía la cámara («ID
    escrito a mano · la cámara leía «…»»: `leido` del plugin). `RayasSimulacionTest` lo mide con nombres inventados y
    la base 1–1253, como la del cliente: por credencial (hasta 12 imágenes), sin la forma de cada carácter y con la
