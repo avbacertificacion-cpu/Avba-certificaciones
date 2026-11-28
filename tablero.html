@@ -149,6 +149,7 @@
   <p class="periodo-txt" id="periodo-txt"></p>
 
   <div id="v-accesos" role="tabpanel">
+  <p class="aviso info" id="aviso-base" hidden></p>
   <div class="kpis" id="kpis"></div>
   <section class="cuadre" id="cuadre" hidden aria-label="Cuadre del periodo"></section>
 
@@ -190,7 +191,7 @@
   <div class="listas">
     <section class="card" id="c-planta">
       <div class="lista-cab"><h2>Dentro de la planta ahora</h2><span class="etq gris" id="n-planta"></span>
-        <input type="search" id="buscar-planta" placeholder="Buscar por ID o nombre" aria-label="Buscar en quién está dentro"></div>
+        <input type="search" id="buscar-planta" placeholder="Buscar por ID, nombre o empresa" aria-label="Buscar en quién está dentro"></div>
       <div class="tabla-env" id="t-planta"></div>
     </section>
     <section class="card" id="c-incs">
@@ -445,8 +446,8 @@
                    label: function (c) { var x = t[c.dataIndex]; return ' ' + hm(x.horas_hombre_min) + (x.visitas ? ' · ' + x.visitas + (x.visitas === 1 ? ' visita' : ' visitas') + ' (' + x.dias + (x.dias === 1 ? ' día)' : ' días)') : ''); } } } },
                  scales: { x: { beginAtZero: true, grid: { color: C.rejilla }, border: { display: false }, ticks: { color: C.tinta, callback: function (v) { return v + ' h'; } } },
                            y: { grid: { display: false }, border: { color: C.eje }, ticks: { color: C.texto, autoSkip: false, font: { size: ancho < 450 ? 11 : 12 } } } } }) },
-        tabla: { cols: ['ID', 'Nombre', 'Visitas', 'Días', 'Horas'], num: [2, 3, 4], id: 0,
-                 filas: t.map(function (x) { return [x.id, x.nombre || 'Sin nombre leído', num(x.visitas), num(x.dias), (Math.round(x.horas_hombre_min / 6) / 10).toFixed(1)]; }) }
+        tabla: { cols: ['ID', 'Nombre', 'Empresa', 'Visitas', 'Días', 'Horas'], num: [3, 4, 5], id: 0,
+                 filas: t.map(function (x) { return [x.id, x.nombre || 'Sin nombre leído', empresa(x), num(x.visitas), num(x.dias), (Math.round(x.horas_hombre_min / 6) / 10).toFixed(1)]; }) }
       };
     },
 
@@ -537,8 +538,16 @@
   });
 
   /* ══ Cifras y listas ══ */
+  /** La empresa de la base (o que el ID no está en ella: su nombre es el que leyó la cámara). */
+  function empresa(x) { return x.en_base === false ? 'No está en la base' : (x.empresa || (x.en_base ? 'Sin empresa en la base' : '')); }
+  function celdaEmpresa(x) { return '<td' + (x.en_base === false ? ' style="color:#8b91a0"' : '') + '>' + esc(empresa(x)) + '</td>'; }
   function cifras(d) {
     var k = d.kpis;
+    var ab = $('aviso-base');
+    ab.textContent = k.base_vacia && k.personas ? '⚠ La base del personal está vacía: los nombres son los que leyó la cámara y no hay empresas. Cárgala en «Personal y permisos» (Cargar Excel).'
+      : k.fuera_base ? '⚠ ' + num(k.fuera_base) + ' de ' + num(k.personas) + (k.personas === 1 ? ' persona' : ' personas') + ' del periodo no ' + (k.fuera_base === 1 ? 'está' : 'están') +
+        ' en la base del personal: su nombre es el que leyó la cámara. Revísalas en «Personal y permisos».' : '';
+    ab.hidden = !ab.textContent;
     var caja = function (l, v, s, hero, ayuda) { return '<div class="kpi' + (hero ? ' hero' : '') + '"' + (ayuda ? ' title="' + esc(ayuda) + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; };
     $('kpis').innerHTML =
       caja(d.corte.slice(0, 16) >= d.generado.slice(0, 16) ? 'Dentro de la planta ahora' : 'Dentro de la planta a las ' + d.corte.slice(11, 16), num(k.dentro),
@@ -591,13 +600,13 @@
   var DENTRO = [];
   function pintarPlanta() {
     var q = $('buscar-planta').value.trim().toUpperCase(), qId = q.replace(/^0+/, '');
-    var l = DENTRO.filter(function (x) { return !q || (x.nombre || '').toUpperCase().indexOf(q) >= 0 || String(x.id).replace(/^0+/, '').indexOf(qId) === 0; });
+    var l = DENTRO.filter(function (x) { return !q || (x.nombre || '').toUpperCase().indexOf(q) >= 0 || (x.empresa || '').toUpperCase().indexOf(q) >= 0 || String(x.id).replace(/^0+/, '').indexOf(qId) === 0; });
     $('n-planta').textContent = num(DENTRO.length) + (DENTRO.length === 1 ? ' persona' : ' personas');
     $('t-planta').innerHTML = !DENTRO.length ? '<p class="pie">Nadie aparece dentro de la planta en este momento.</p>' : !l.length ? '<p class="pie">Nadie coincide con «' + esc(q) + '».</p>' :
-      '<table class="t"><thead><tr><th>ID</th><th>Nombre</th><th>Entrada</th><th class="n">Dentro</th><th>Cumple ' + ((DATOS && DATOS.horas_limite) || 16) + ' h</th></tr></thead><tbody>' +
+      '<table class="t"><thead><tr><th>ID</th><th>Nombre</th><th>Empresa</th><th>Entrada</th><th class="n">Dentro</th><th>Cumple ' + ((DATOS && DATOS.horas_limite) || 16) + ' h</th></tr></thead><tbody>' +
       l.map(function (x) {
         var hoy = x.entrada.slice(0, 10) === iso(new Date());
-        return '<tr><td class="id">' + esc(x.id) + '</td><td>' + esc(x.nombre || 'Sin nombre leído') + '</td><td style="white-space:nowrap">' +
+        return '<tr><td class="id">' + esc(x.id) + '</td><td>' + esc(x.nombre || 'Sin nombre leído') + '</td>' + celdaEmpresa(x) + '<td style="white-space:nowrap">' +
           esc(hoy ? x.entrada.slice(11, 16) : fechaHora(x.entrada)) + '</td><td class="n">' +
           (x.revisar ? '<span class="estado" title="Más de 13 h dentro: ¿salió sin registrar?">' + ICO_AVISO + esc(hm(x.minutos)) + '</span>' : esc(hm(x.minutos))) + '</td><td>' +
           (x.alerta === 'limite' ? '<span class="lim limite">Ya cumplió (' + esc(fechaHora(x.limite)) + ')</span>'
@@ -609,10 +618,10 @@
     var l = d.incidencias || [];
     $('n-incs').textContent = num(d.kpis.incidencias);
     $('t-incs').innerHTML = !l.length ? '<p class="pie">No se reportaron incidencias en este periodo.</p>' :
-      '<table class="t"><thead><tr><th>Fecha</th><th>Tipo</th><th>ID</th><th>Nombre</th><th>Qué pasó</th></tr></thead><tbody>' +
+      '<table class="t"><thead><tr><th>Fecha</th><th>Tipo</th><th>ID</th><th>Nombre</th><th>Empresa</th><th>Qué pasó</th></tr></thead><tbody>' +
       l.map(function (x) {
         return '<tr><td style="white-space:nowrap">' + esc(fechaHora(x.capturado)) + '</td><td><span class="etq inc">' + esc(x.nombre_tipo) + '</span></td><td class="id">' + esc(x.id) +
-          '</td><td>' + esc(x.nombre) + '</td><td>' + esc(x.detalle) + '</td></tr>';
+          '</td><td>' + esc(x.nombre) + '</td>' + (x.id ? celdaEmpresa(x) : '<td></td>') + '<td>' + esc(x.detalle) + '</td></tr>';
       }).join('') + '</tbody></table>' + (d.kpis.incidencias > l.length ? '<p class="pie">Se muestran las ' + l.length + ' más recientes; todas vienen en el Excel.</p>' : '');
   }
 

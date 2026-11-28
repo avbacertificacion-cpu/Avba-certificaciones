@@ -135,7 +135,7 @@ wb = openpyxl.load_workbook(sys.argv[1])
 m = wb['Movimientos']
 filas = [r for r in m.iter_rows(min_row=6, values_only=True)]
 print(json.dumps({'hojas': wb.sheetnames, 'movs': len(filas), 'id': filas[0][0], 'tipoId': type(filas[0][0]).__name__,
-                  'entrada': str(filas[0][2]), 'horas': filas[0][5], 'obs': sorted(set(str(f[6]) for f in filas)),
+                  'entrada': str(filas[0][3]), 'horas': filas[0][6], 'obs': sorted(set(str(f[7]) for f in filas)), 'empresa': str(filas[0][2]),
                   'resumen': [[str(c) for c in r] for r in wb['Resumen'].iter_rows(min_row=5, max_row=7, values_only=True)],
                   'hh': [[str(c) for c in r] for r in wb['Resumen'].iter_rows(min_row=5, values_only=True) if str(r[0]).startswith('Horas hombre en planta')],
                   'diaCols': [str(c) for c in next(wb['Por día'].iter_rows(min_row=5, max_row=5, values_only=True))],
@@ -169,7 +169,7 @@ d = await fetch(B + r.url + '&token=tok-cliente');
 const pdf = Buffer.from(await d.arrayBuffer());
 ok(d.status === 200 && pdf.slice(0, 4).toString() === '%PDF' && /application\/pdf/.test(d.headers.get('content-type')), 'el PDF se descarga');
 const txt = execSync(`pdftotext -layout - - `, { input: pdf }).toString().replace(/\ufb01/g, 'fi');   // el PDF une «fi» en una letra
-ok(/CONTROL DE ACCESOS/.test(txt) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(txt) && /Gráfica de prueba/.test(txt) && /Prueba positiva 0.4/.test(txt) && /LUIS MORA DIAZ/.test(txt),
+ok(/CONTROL DE ACCESOS/.test(txt) && /RAMIRO ESTEBAN VILLARREAL/.test(txt) && /Gráfica de prueba/.test(txt) && /Prueba positiva 0.4/.test(txt) && /LUIS MORA DIAZ/.test(txt.replace(/\s+/g, ' ')),
    'el PDF trae cifras, gráfica, personas, incidencias y quién está dentro');
 ok(/Horas hombre hasta el/.test(txt) && /sin\s+salida\s+registrada\s+\(hasta\s+el\s+reinicio/.test(txt) && /Horas\s+hombre:\s+el tiempo dentro/.test(txt),
    'el PDF dice las horas hombre (y de dónde salen) y las trae por día');

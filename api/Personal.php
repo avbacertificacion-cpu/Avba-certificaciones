@@ -166,6 +166,12 @@ class Personal {
         return $filas;
     }
 
+    /** ¿Ya hay alguien en la base del personal? (para avisar en los reportes que falta cargarla) */
+    public static function hayBase(PDO $pdo): bool {
+        try { self::asegurarTablas($pdo); return (bool)$pdo->query("SELECT 1 FROM personal LIMIT 1")->fetchColumn(); }
+        catch (\Throwable $e) { return false; }
+    }
+
     private static array $nombres = [];
     /** El nombre de un ID en la base del personal, o '' si no está. */
     public static function nombreDe(PDO $pdo, string $codigo): string {

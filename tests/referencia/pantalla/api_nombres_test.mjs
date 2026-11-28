@@ -30,6 +30,11 @@ const BASE_287 = 'RAMIRO ESTEBAN VILLARREAL DUARTE', BASE_412 = 'ANA SOFIA RUIZ 
   reg('entrada', '06:30:00', '00999', LEIDO_999);                    // no está en la base: se queda lo leído
   sql(`INSERT INTO accesos_incidencias (uid,tipo,detalle,fecha,capturado,recibido,turno_fecha,turno,codigo,nombre,usuario,usuario_nombre)
        VALUES ('nom-inc1','CONDUCTA','Prueba','${hoy}','${hoy} 08:00:00',NOW(),'${hoy}','D','00412','${LEIDO_412}','punto1','CASETA PUNTO 1')`);
+  // Sin la base cargada, el tablero y el PDF lo avisan
+  let r0 = await get('TABLERO', 'tok-cliente', { desde: hoy, hasta: hoy });
+  ok(r0.kpis.base_vacia === true && r0.kpis.fuera_base === 3, 'sin la base: el tablero avisa que la base está vacía');
+  r0 = await post('TABLERO_PDF', 'tok-cliente', { desde: hoy, hasta: hoy, graficas: [] });
+  ok(/La base del personal está vacía/.test(textoPdf(await bajar(r0.url)).replace(/\s+/g, ' ')), '…y el PDF también');
   // Después se carga la base (o se agregan a mano en Personal y permisos)
   await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: BASE_287, empresa: 'Montajes del Golfo', cargo: 'Soldador' });
   await post('PADRON_GUARDAR', 'tok-admin', { codigo: '412', nombre: BASE_412, empresa: 'Servicios Industriales' });
@@ -56,16 +61,23 @@ const BASE_287 = 'RAMIRO ESTEBAN VILLARREAL DUARTE', BASE_412 = 'ANA SOFIA RUIZ 
   r = await get('TABLERO', 'tok-cliente', { desde: hoy, hasta: hoy });
   const enTablero = JSON.stringify(r);
   ok(enTablero.includes(BASE_287) && enTablero.includes(BASE_412) && !enTablero.includes(LEIDO_287) && !enTablero.includes(LEIDO_412), 'tablero: sólo nombres de la base');
+  const p287 = r.top_personas.find(x => x.id === '00287'), p999 = r.top_personas.find(x => x.id === '00999') || r.en_planta.find(x => x.id === '00999'), d412 = r.en_planta.find(x => x.id === '00412');
+  ok(p287.empresa === 'MONTAJES DEL GOLFO' && p287.en_base === true && d412.empresa === 'SERVICIOS INDUSTRIALES' && p999.en_base === false && p999.empresa === '',
+     'tablero: la empresa de la base (y quien no está en la base, marcado)');
+  ok(r.kpis.base_vacia === false && r.kpis.fuera_base === 1 && r.incidencias[0].empresa === 'SERVICIOS INDUSTRIALES', 'tablero: 1 persona fuera de la base; las incidencias también traen la empresa');
   r = await post('TABLERO_EXCEL', 'tok-cliente', { desde: hoy, hasta: hoy });
   let t = textoXlsx(await bajar(r.url));
   ok(t.includes(BASE_287) && t.includes(BASE_412) && !t.includes(LEIDO_287) && !t.includes(LEIDO_412), 'Excel del tablero: sólo nombres de la base');
+  ok(t.includes('>Empresa<') && t.includes('MONTAJES DEL GOLFO') && t.includes('No está en la base'), 'Excel del tablero: columna Empresa (y «No está en la base»)');
   r = await post('TABLERO_PDF', 'tok-cliente', { desde: hoy, hasta: hoy, graficas: [] });
   t = textoPdf(await bajar(r.url)).replace(/\s+/g, ' ');
   ok(/RAMIRO ESTEBAN/.test(t) && !/RAMRO/.test(t) && !/SOFA RUZ/.test(t), 'PDF del tablero: sólo nombres de la base');
+  ok(/Empresa/.test(t) && /MONTAJES DEL GOLFO/.test(t) && /1 de 3 personas del periodo no está en la base/.test(t), 'PDF del tablero: la empresa y el aviso de quien no está en la base');
   // ── PDF de datos del turno ──
   r = await post('ACCESOS_PDF_DATOS', 'tok-admin', { turno: `${hoy}-D` });
   t = textoPdf(await bajar(r.url)).replace(/\s+/g, ' ');
   ok(r.status === 'success' && /RAMIRO ESTEBAN/.test(t) && /ANA SOFIA RUIZ/.test(t) && !/RAMRO/.test(t) && !/SOFA RUZ/.test(t), 'PDF de datos del turno: sólo nombres de la base');
+  ok(/Empresa/.test(t) && /MONTAJES DEL GOLFO/.test(t) && /SERVICIOS/.test(t) && /INDUSTRIALES/.test(t) && /No está en la base/.test(t) && /1 de 3 personas del turno no están en la base/.test(t), 'PDF de datos del turno: con la empresa de la base y el aviso');
   // ── Servicio médico ──
   r = await get('MEDICO_LISTAR', 'tok-medico', { fecha: hoy });
   const tm = r.tomas.find(x => x.uid === 'nom-med1');

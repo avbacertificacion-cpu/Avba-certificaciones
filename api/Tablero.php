@@ -257,6 +257,22 @@ class Tablero {
                               'reporto' => (string)$f['usuario_nombre']];
         }
 
+        // La empresa de cada quien y si está en la base del personal (si no está, su nombre es el que leyó la cámara)
+        $base = Personal::datosDeBase($this->pdo, array_merge(array_column($personas, 'id'), array_column($movs, 'id'),
+                                                              array_column($incidencias, 'id'), array_column($dentro, 'id')));
+        $conBase = function (array $l) use ($base): array {
+            foreach ($l as &$x) {
+                $b = $base[ControlAccesos::claveId(Personal::limpiarId($x['id'] ?? ''))] ?? null;
+                $x['empresa'] = $b ? trim((string)$b['empresa']) : '';
+                $x['en_base'] = $b !== null;
+            }
+            unset($x);
+            return $l;
+        };
+        $personas = $conBase($personas); $movs = $conBase($movs); $incidencias = $conBase($incidencias); $dentro = $conBase($dentro);
+        $fueraBase = count(array_filter($personas, fn($q) => !$q['en_base']));
+        $baseVacia = !$base && !Personal::hayBase($this->pdo);
+
         return [
             'desde' => $desde, 'hasta' => $hasta, 'hora_desde' => $hIni, 'hora_hasta' => $hFin, 'corte' => date('Y-m-d H:i:s', $corte),
             'dias' => $nDias, 'generado' => date('Y-m-d H:i:s', $ahora), 'cuadre' => $cuadre,
@@ -274,6 +290,8 @@ class Tablero {
                 'hh_sin_salida_min' => (int)round($hh['R'] / 60), 'hh_sin_salida_n' => $hhN['R'],
                 'sin_salida' => $sinSalida, 'largas' => $largas, 'sin_id' => $k['sin_id'],
                 'incidencias' => count($incidencias),
+                // Personas del periodo que no están en la base del personal (su nombre es el que leyó la cámara)
+                'fuera_base' => $fueraBase, 'base_vacia' => $baseVacia,
             ],
             'por_dia' => array_values($dias),
             'por_hora' => array_map(fn($h, $x) => ['hora' => $h] + $x, array_keys($porHora), $porHora),
@@ -525,30 +543,30 @@ class Tablero {
             array_map(fn($d) => [$d['fecha'], self::DIAS_CORTOS[(int)date('w', strtotime($d['fecha'] . ' 12:00:00'))], $d['entradas'], $d['salidas'], $d['personas'],
                                  $d['ent_dia'], $d['ent_noche'], $d['max_dentro'], round($d['horas_hombre_min'] / 60, 1), $d['incidencias']], $c['por_dia']),
             [12, 6, 10, 10, 10, 12, 12, 14, 11, 11], ['fecha', 'texto', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'decimal', 'entero'], $titulo);
-        $x->hoja('Movimientos', ['ID', 'Nombre', 'Entrada', 'Salida', 'Tiempo dentro', 'Horas', 'Observación'],
-            array_map(fn($m) => [$m['id'], $m['nombre'] !== '' ? $m['nombre'] : 'Sin nombre leído', $m['entrada'], $m['salida'],
+        $x->hoja('Movimientos', ['ID', 'Nombre', 'Empresa', 'Entrada', 'Salida', 'Tiempo dentro', 'Horas', 'Observación'],
+            array_map(fn($m) => [$m['id'], self::nombreReporte($m), self::empresaReporte($m), $m['entrada'], $m['salida'],
                                  $m['minutos'] !== null ? self::hm($m['minutos']) : '', $m['minutos'] !== null ? round($m['minutos'] / 60, 2) : '',
                                  $m['observacion']], $c['movimientos']),
-            [9, 38, 17, 17, 14, 8, 30], ['texto', 'texto', 'fechahora', 'fechahora', 'texto', 'decimal', 'texto'], $titulo);
-        $x->hoja('Por persona', ['ID', 'Nombre', 'Visitas', 'Días con entrada', 'Horas en visitas completas', 'Horas hombre (hasta el corte)', 'Promedio por visita', 'Última lectura'],
-            array_map(fn($q) => [$q['id'], $q['nombre'] !== '' ? $q['nombre'] : 'Sin nombre leído', $q['visitas'], $q['dias'],
+            [9, 38, 28, 17, 17, 14, 8, 30], ['texto', 'texto', 'texto', 'fechahora', 'fechahora', 'texto', 'decimal', 'texto'], $titulo);
+        $x->hoja('Por persona', ['ID', 'Nombre', 'Empresa', 'Visitas', 'Días con entrada', 'Horas en visitas completas', 'Horas hombre (hasta el corte)', 'Promedio por visita', 'Última lectura'],
+            array_map(fn($q) => [$q['id'], self::nombreReporte($q), self::empresaReporte($q), $q['visitas'], $q['dias'],
                                  round($q['minutos'] / 60, 1), round($q['horas_hombre_min'] / 60, 1),
                                  $q['completas'] ? self::hm((int)round($q['minutos'] / $q['completas'])) : '',
                                  $q['ultima']], $c['personas']),
-            [9, 38, 9, 10, 12, 13, 13, 17], ['texto', 'texto', 'entero', 'entero', 'decimal', 'decimal', 'texto', 'fechahora'], $titulo);
+            [9, 38, 28, 9, 10, 12, 13, 13, 17], ['texto', 'texto', 'texto', 'entero', 'entero', 'decimal', 'decimal', 'texto', 'fechahora'], $titulo);
         $x->hoja('Por hora', ['Hora', 'Entradas', 'Salidas'],
             array_map(fn($h) => [sprintf('%02d:00 a %02d:59', $h['hora'], $h['hora']), $h['entradas'], $h['salidas']], $c['por_hora']),
             [16, 10, 10], ['texto', 'entero', 'entero'], $titulo);
         $x->hoja('Tiempo dentro', ['Tiempo dentro por visita', 'Visitas'],
             array_map(fn($r) => [$r['rango'], $r['n']], $c['permanencia']), [24, 10], ['texto', 'entero'], $titulo);
-        $x->hoja('Incidencias', ['Fecha y hora', 'Tipo', 'ID', 'Nombre', 'Qué pasó', 'Reportó'],
-            array_map(fn($i) => [$i['capturado'], $i['nombre_tipo'], $i['id'], $i['nombre'], $i['detalle'], $i['reporto']], $c['incidencias']),
-            [17, 24, 9, 34, 50, 22], ['fechahora', 'texto', 'texto', 'texto', 'texto', 'texto'], $titulo);
-        $x->hoja('En planta al corte', ['ID', 'Nombre', 'Entrada', 'Tiempo dentro', 'Cumple ' . ControlAccesos::HORAS_LIMITE . ' h', 'Aviso'],
-            array_map(fn($d) => [$d['id'], $d['nombre'] !== '' ? $d['nombre'] : 'Sin nombre leído', $d['entrada'], self::hm((int)$d['minutos']), $d['limite'],
+        $x->hoja('Incidencias', ['Fecha y hora', 'Tipo', 'ID', 'Nombre', 'Empresa', 'Qué pasó', 'Reportó'],
+            array_map(fn($i) => [$i['capturado'], $i['nombre_tipo'], $i['id'], self::nombreReporte($i), $i['id'] !== '' ? self::empresaReporte($i) : '', $i['detalle'], $i['reporto']], $c['incidencias']),
+            [17, 24, 9, 34, 28, 50, 22], ['fechahora', 'texto', 'texto', 'texto', 'texto', 'texto', 'texto'], $titulo);
+        $x->hoja('En planta al corte', ['ID', 'Nombre', 'Empresa', 'Entrada', 'Tiempo dentro', 'Cumple ' . ControlAccesos::HORAS_LIMITE . ' h', 'Aviso'],
+            array_map(fn($d) => [$d['id'], self::nombreReporte($d), self::empresaReporte($d), $d['entrada'], self::hm((int)$d['minutos']), $d['limite'],
                                  $d['alerta'] === 'limite' ? 'Ya cumplió ' . ControlAccesos::HORAS_LIMITE . ' h' : ($d['alerta'] === 'aviso' ? 'Cumple ' . ControlAccesos::HORAS_LIMITE . ' h en menos de ' . ControlAccesos::HORAS_AVISO . ' h'
                                  : ($d['revisar'] ? 'Más de 13 h: ¿salió sin registrar?' : ''))], $c['en_planta']),
-            [9, 38, 17, 14, 17, 34], ['texto', 'texto', 'fechahora', 'texto', 'fechahora', 'texto'], $titulo);
+            [9, 38, 28, 17, 14, 17, 34], ['texto', 'texto', 'texto', 'fechahora', 'texto', 'fechahora', 'texto'], $titulo);
 
         $archivo = self::nombreArchivo($c, 'xlsx');
         if (!$x->guardar(self::carpetaReportes() . $archivo)) return ['status' => 'error', 'message' => 'No se pudo guardar el Excel en el servidor.'];
@@ -606,6 +624,7 @@ class Tablero {
     private function htmlPdf(array $c, array $graficas, array $usr): string {
         $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         $n = fn($v) => number_format((float)$v, 0, '.', ',');
+        $empresa = fn(array $x) => '<td' . (empty($x['en_base']) ? ' style="color:#8b91a0"' : '') . '>' . $h(self::empresaReporte($x)) . '</td>';
         $k = $c['kpis'];
         $logo = realpath(__DIR__ . '/../assets/logos/avba.png');
         $html = '<style>body{font-family:sans-serif;color:#1a1a2e;font-size:9.5pt}'
@@ -639,6 +658,7 @@ class Tablero {
                . $caja('Horas en planta', number_format($k['horas_hombre_min'] / 60, $k['horas_hombre_min'] < 6000 ? 1 : 0), self::textoHorasHombre($c))
                . $caja('Incidencias', $n($k['incidencias']), 'Reportadas en la caseta')
                . '</tr></table>';
+        if ($aviso = self::avisoBase($c)) $html .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">' . $h($aviso) . '</p>';
 
         // El cuadre: dentro al inicio + entradas − salidas − sin salida al reinicio de las 05:30 = dentro al corte
         $q = $c['cuadre'];
@@ -690,10 +710,10 @@ class Tablero {
         // Personas con más horas
         $top = array_slice(array_values(array_filter($c['personas'], fn($q) => $q['horas_hombre_min'] > 0)), 0, 25);
         if ($top) {
-            $html .= '<h2>Personas con más horas en planta</h2><table class="t" repeat_header="1"><thead><tr><th>#</th><th>ID</th><th>Nombre</th>'
+            $html .= '<h2>Personas con más horas en planta</h2><table class="t" repeat_header="1"><thead><tr><th>#</th><th>ID</th><th>Nombre</th><th>Empresa</th>'
                    . '<th class="n">Visitas</th><th class="n">Días</th><th class="n">Horas hombre</th><th class="n">Promedio por visita</th></tr></thead><tbody>';
             foreach ($top as $i => $q) {
-                $html .= '<tr><td style="color:#5a6072">' . ($i + 1) . '</td><td><b>' . $h($q['id']) . '</b></td><td>' . $h($q['nombre'] !== '' ? $q['nombre'] : 'Sin nombre leído') . '</td>'
+                $html .= '<tr><td style="color:#5a6072">' . ($i + 1) . '</td><td><b>' . $h($q['id']) . '</b></td><td>' . $h(self::nombreReporte($q)) . '</td>' . $empresa($q)
                        . '<td class="n">' . $n($q['visitas']) . '</td><td class="n">' . $n($q['dias']) . '</td><td class="n">' . number_format($q['horas_hombre_min'] / 60, 1) . '</td>'
                        . '<td class="n">' . $h($q['completas'] ? self::hm((int)round($q['minutos'] / $q['completas'])) : '') . '</td></tr>';
             }
@@ -705,10 +725,10 @@ class Tablero {
         if (!$c['incidencias']) {
             $html .= '<p class="nota">No se reportaron incidencias en el periodo.</p>';
         } else {
-            $html .= '<table class="t" repeat_header="1"><thead><tr><th>Fecha</th><th>Tipo</th><th>ID</th><th>Nombre</th><th>Qué pasó</th></tr></thead><tbody>';
+            $html .= '<table class="t" repeat_header="1"><thead><tr><th>Fecha</th><th>Tipo</th><th>ID</th><th>Nombre</th><th>Empresa</th><th>Qué pasó</th></tr></thead><tbody>';
             foreach (array_slice($c['incidencias'], 0, 300) as $i) {
                 $html .= '<tr><td>' . $h(self::fechaHora($i['capturado'])) . '</td><td>' . $h($i['nombre_tipo']) . '</td><td><b>' . $h($i['id']) . '</b></td>'
-                       . '<td>' . $h($i['nombre']) . '</td><td>' . $h($i['detalle']) . '</td></tr>';
+                       . '<td>' . $h($i['nombre']) . '</td>' . ($i['id'] !== '' ? $empresa($i) : '<td></td>') . '<td>' . $h($i['detalle']) . '</td></tr>';
             }
             $html .= '</tbody></table>';
         }
@@ -718,10 +738,10 @@ class Tablero {
         if (!$c['en_planta']) {
             $html .= '<p class="nota">Nadie aparece dentro de la planta al ' . $h(self::fechaHora($c['corte'])) . '.</p>';
         } else {
-            $html .= '<table class="t" repeat_header="1"><thead><tr><th>ID</th><th>Nombre</th><th>Entrada</th><th class="n">Tiempo dentro</th><th>Cumple ' . ControlAccesos::HORAS_LIMITE . ' h</th></tr></thead><tbody>';
+            $html .= '<table class="t" repeat_header="1"><thead><tr><th>ID</th><th>Nombre</th><th>Empresa</th><th>Entrada</th><th class="n">Tiempo dentro</th><th>Cumple ' . ControlAccesos::HORAS_LIMITE . ' h</th></tr></thead><tbody>';
             foreach ($c['en_planta'] as $d) {
                 $rojo = $d['alerta'] === 'limite' || $d['revisar'];
-                $html .= '<tr><td><b>' . $h($d['id']) . '</b></td><td>' . $h($d['nombre'] !== '' ? $d['nombre'] : 'Sin nombre leído') . '</td>'
+                $html .= '<tr><td><b>' . $h($d['id']) . '</b></td><td>' . $h(self::nombreReporte($d)) . '</td>' . $empresa($d)
                        . '<td>' . $h(self::fechaHora($d['entrada'])) . '</td><td class="n"' . ($rojo ? ' style="color:#A32D2D;font-weight:bold"' : '') . '>'
                        . $h(self::hm((int)$d['minutos'])) . '</td><td' . ($d['alerta'] !== '' ? ' style="color:' . ($d['alerta'] === 'limite' ? '#A32D2D' : '#8A5300') . ';font-weight:bold"' : '') . '>'
                        . $h(self::fechaHora($d['limite']) . ($d['alerta'] === 'limite' ? ' (ya cumplió)' : ($d['alerta'] === 'aviso' ? ' (en menos de ' . ControlAccesos::HORAS_AVISO . ' h)' : ''))) . '</td></tr>';
@@ -737,16 +757,16 @@ class Tablero {
         } elseif ($total > self::MOVS_PDF) {
             $html .= '<p class="nota">El periodo tiene ' . $n($total) . ' movimientos (entrada y salida de cada persona): el detalle completo está en el Excel.</p>';
         } else {
-            $html .= '<table class="t" repeat_header="1"><thead><tr><th>ID</th><th>Nombre</th><th>Entrada</th><th>Salida</th><th class="n">Tiempo dentro</th></tr></thead><tbody>';
+            $html .= '<table class="t" repeat_header="1"><thead><tr><th>ID</th><th>Nombre</th><th>Empresa</th><th>Entrada</th><th>Salida</th><th class="n">Tiempo dentro</th></tr></thead><tbody>';
             foreach ($c['movimientos'] as $m) {
-                $html .= '<tr><td><b>' . $h($m['id']) . '</b></td><td>' . $h($m['nombre'] !== '' ? $m['nombre'] : 'Sin nombre leído') . '</td>'
+                $html .= '<tr><td><b>' . $h($m['id']) . '</b></td><td>' . $h(self::nombreReporte($m)) . '</td>' . $empresa($m)
                        . '<td>' . ($m['entrada'] !== '' ? $h(self::fechaHora($m['entrada'])) : '<span style="color:#A32D2D">Sin entrada</span>') . '</td>'
                        . '<td>' . ($m['salida'] !== '' ? $h(self::fechaHora($m['salida'])) : '<span style="color:#8A5A00">' . $h($m['observacion'] === 'Dentro de la planta' ? 'Dentro' : 'Sin salida') . '</span>') . '</td>'
                        . '<td class="n">' . ($m['minutos'] !== null ? $h(self::hm($m['minutos'])) : '') . '</td></tr>';
             }
             $html .= '</tbody></table>';
         }
-        $html .= '<p class="nota" style="margin-top:4mm">Cada persona se identifica por el ID de su credencial (el número del recuadro azul). '
+        $html .= '<p class="nota" style="margin-top:4mm">Cada persona se identifica por el ID de su credencial (el número del recuadro azul); el nombre y la empresa son los de la base del personal para ese ID (si el ID no está en la base, el nombre es el que leyó la cámara). '
                . 'Una visita es la entrada de una persona junto con su salida. Las visitas de más de 24 h no cuentan en las horas: son salidas que no se registraron.</p>';
         return $html;
     }
@@ -788,6 +808,27 @@ class Tablero {
     }
 
     /* ── Textos ──────────────────────────────────────────────────────────── */
+    /** Aviso para los reportes cuando hay personas que no están en la base del personal (o la base está vacía). */
+    public static function avisoBase(array $c): string {
+        $k = $c['kpis'];
+        if (!empty($k['base_vacia']) && $k['personas'])
+            return '⚠ La base del personal está vacía: los nombres son los que leyó la cámara y no hay empresas. Cárgala en «Personal y permisos» (Cargar Excel) y vuelve a generar el reporte.';
+        if (!empty($k['fuera_base']))
+            return '⚠ ' . $k['fuera_base'] . ' de ' . $k['personas'] . ($k['personas'] === 1 ? ' persona' : ' personas') . ' del periodo no ' . ($k['fuera_base'] === 1 ? 'está' : 'están')
+                 . ' en la base del personal: su nombre es el que leyó la cámara y no tienen empresa («No está en la base»). Revísalas en «Personal y permisos».';
+        return '';
+    }
+
+    /** El nombre para un reporte: el de la base (ya viene puesto) o, si el ID no está en ella, el leído. */
+    private static function nombreReporte(array $x): string {
+        return (string)($x['nombre'] ?? '') !== '' ? (string)$x['nombre'] : 'Sin nombre leído';
+    }
+    /** La empresa de la base, o el aviso de que el ID no está en ella. */
+    private static function empresaReporte(array $x): string {
+        if (empty($x['en_base'])) return 'No está en la base';
+        return (string)($x['empresa'] ?? '') !== '' ? (string)$x['empresa'] : 'Sin empresa en la base';
+    }
+
     public static function fecha(string $f): string { return substr($f, 8, 2) . '/' . substr($f, 5, 2) . '/' . substr($f, 0, 4); }
     public static function fechaHora(string $f): string { return $f === '' ? '' : self::fecha($f) . ' ' . substr($f, 11, 5); }
     private static function periodoTexto(array $c): string {
