@@ -7,6 +7,8 @@ window.CA_DESTINOS = {
   ACCESOS: 'accesos.html',   // Guardia de caseta: directo a registrar entradas y salidas
   CLIENTE: 'tablero.html',   // Cliente: directo al tablero (gráficas, Excel y PDF)
   MEDICO:  'medico.html',    // Servicio médico: directo a la toma de tensión arterial
+  NOMINA:     'asistencia.html',   // Control de asistencia AVBA (administra): plantas, colaboradores, semana
+  ASISTENCIA: 'asistencia.html',   // Control de asistencia AVBA (pasa lista): asistió / no asistió
 };
 /* Clave de la sesión en este navegador. Con prefijo ca_: la plataforma
    comparte dominio con el Sistema de Gestión (que usa avba_session). */

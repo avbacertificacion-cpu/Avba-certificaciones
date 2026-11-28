@@ -14,6 +14,10 @@
               salidas): lee las credenciales sin botones y va por el turno del reloj.
      CLIENTE  El cliente (la planta): sólo consulta el tablero con gráficas y
               descarga el Excel y el PDF. No registra ni cambia nada.
+     MEDICO   Servicio médico: sólo toma la tensión arterial (Medico.php).
+     NOMINA   Control de asistencia AVBA, administración: plantas, colaboradores,
+              cuentas de pase de lista y resumen de la semana (Asistencia.php).
+     ASISTENCIA  Control de asistencia AVBA, pase de lista: asistió / no asistió.
 
    Tomado del Sistema de Gestión (api/Auth.php de la rama principal):
    contraseña con password_hash, una sesión por equipo (sesiones_usuario) y
@@ -23,13 +27,15 @@
 class Auth {
     private PDO $pdo;
 
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO'];
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA'];
     public const NOMBRES_ROL = [
         'ADMIN'   => 'Administración AVBA',
         'PLANTA'  => 'Administrador de accesos de la planta',
         'ACCESOS' => 'Guardia de caseta',
         'CLIENTE' => 'Cliente (tablero y reportes)',
         'MEDICO'  => 'Servicio médico',
+        'NOMINA'     => 'Control de asistencia AVBA · administración',
+        'ASISTENCIA' => 'Control de asistencia AVBA · pase de lista',
     ];
     private const MIN_CONTRASENA = 8;
     private const MAX_INTENTOS = 5;
@@ -282,7 +288,7 @@ class Auth {
         $conModo = ControlAccesos::asegurarModoCuentas($this->pdo);
         $filas = $this->pdo->query(
             "SELECT id, usuario, rol, nombre, activo, fecha_alta, ultimo_acceso" . ($conTurno ? ", turno" : ", NULL AS turno") . ($conModo ? ", modo" : ", NULL AS modo") . "
-               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'MEDICO', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
+               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
         )->fetchAll(PDO::FETCH_ASSOC);
         $sesiones = [];
         foreach ($this->pdo->query("SELECT usuario_id, COUNT(*) n FROM sesiones_usuario WHERE expira > NOW() GROUP BY usuario_id")->fetchAll(PDO::FETCH_ASSOC) as $f) {

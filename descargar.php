@@ -11,6 +11,7 @@
      descargar.php?tipo=reporte&f=<archivo>&token=<sesión>      (Excel y PDF del tablero)
      descargar.php?tipo=permiso_foto&id=<permiso>[&m=1]&token=<sesión>   (pase o resguardo)
      descargar.php?tipo=personal&f=<archivo>&token=<sesión>     (Excel de la base del personal)
+     descargar.php?tipo=asistencia&f=<archivo>&token=<sesión>   (Excel de la semana de asistencia)
 
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
@@ -34,6 +35,7 @@ require_once __DIR__ . '/api/helpers.php';
 require_once __DIR__ . '/api/ControlAccesos.php';
 require_once __DIR__ . '/api/Tablero.php';
 require_once __DIR__ . '/api/Personal.php';
+require_once __DIR__ . '/api/Asistencia.php';
 
 $tipo = (string)($_GET['tipo'] ?? '');
 $pdo = Database::conexion();
@@ -42,6 +44,8 @@ if (!$usr || !ControlAccesos::permitido($usr)) fallo(401, 'Tu sesión venció. V
 
 if (ControlAccesos::esCliente($usr) && $tipo !== 'reporte') fallo(403, 'Esta cuenta sólo descarga los reportes del tablero.');
 if (Medico::esMedico($usr)) fallo(403, 'Esta cuenta sólo registra tomas del servicio médico.');
+// Control de asistencia: quien pasa lista no descarga nada; quien administra, sólo el Excel de la semana
+if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && $tipo !== 'asistencia')) fallo(403, 'Esta cuenta sólo maneja el control de asistencia.');
 
 if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     $ca = new ControlAccesos($pdo);
@@ -70,6 +74,14 @@ if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     if (!Personal::puedeAdministrar($usr)) fallo(403, 'Sólo Administración y el administrador de la planta.');
     $archivo = basename((string)($_GET['f'] ?? ''));
     $abs = Personal::rutaExcel($archivo);
+    if (!$abs) fallo(404, 'El archivo ya no está disponible. Vuelve a generarlo.');
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $archivo . '"');
+    header('Cache-Control: no-store');
+} elseif ($tipo === 'asistencia') {
+    if (!Asistencia::puedeAdministrar($usr)) fallo(403, 'Sólo quien administra el control de asistencia.');
+    $archivo = basename((string)($_GET['f'] ?? ''));
+    $abs = Asistencia::rutaExcel($archivo);
     if (!$abs) fallo(404, 'El archivo ya no está disponible. Vuelve a generarlo.');
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     header('Content-Disposition: attachment; filename="' . $archivo . '"');

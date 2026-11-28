@@ -27,6 +27,11 @@ INSERT IGNORE INTO usuarios (usuario, password_hash, rol, nombre) VALUES
 INSERT IGNORE INTO usuarios (usuario, password_hash, rol, nombre) VALUES
   ('medico',  '$2y$10$2ubHb4pnvaQ5SBPhqcp3QueSIXFPTcuECuANuPGZAFXyEwZY8UfE6', 'MEDICO', 'ENF. LAURA MEDINA'),
   ('medico2', '$2y$10$2ubHb4pnvaQ5SBPhqcp3QueSIXFPTcuECuANuPGZAFXyEwZY8UfE6', 'MEDICO', 'DR. HUGO SALAS');
+-- Control de asistencia: quien administra (nómina) y dos cuentas que pasan lista.
+INSERT IGNORE INTO usuarios (usuario, password_hash, rol, nombre) VALUES
+  ('nomina', '$2y$10$2ubHb4pnvaQ5SBPhqcp3QueSIXFPTcuECuANuPGZAFXyEwZY8UfE6', 'NOMINA',     'NOMINA DE PRUEBA'),
+  ('lista1', '$2y$10$2ubHb4pnvaQ5SBPhqcp3QueSIXFPTcuECuANuPGZAFXyEwZY8UfE6', 'ASISTENCIA', 'LISTA PLANTA NORTE'),
+  ('lista2', '$2y$10$2ubHb4pnvaQ5SBPhqcp3QueSIXFPTcuECuANuPGZAFXyEwZY8UfE6', 'ASISTENCIA', 'LISTA TODAS');
 UPDATE usuarios SET modo = 'E' WHERE usuario = 'fijo.entrada';
 UPDATE usuarios SET modo = 'S' WHERE usuario = 'fijo.salida';
 UPDATE usuarios SET turno = 'D' WHERE usuario IN ('punto1', 'punto2', 'punto3', 'punto4');

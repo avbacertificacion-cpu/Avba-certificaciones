@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Control de asistencia · AVBA</title>
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Control de asistencia AVBA (mismo inicio de sesión que el control de accesos).
+  · Pase de lista (perfil ASISTENCIA; también NOMINA y ADMIN): elige la planta y el día y marca a
+    cada colaborador «Asistió» o «No asistió». Funciona sin señal: las marcas esperan en el
+    teléfono (ca_asis_cola) y se mandan solas; la lista de cada planta se guarda en ca_asis_cache.
+    Quien pasa lista sólo marca hoy o ayer, y sólo en sus plantas.
+  · Administración (NOMINA y ADMIN): Semana (resumen y Excel), Colaboradores, Plantas y Cuentas
+    (las de pase de lista y en qué plantas). ADMIN también crea cuentas de NOMINA.
+  Servidor: api/Asistencia.php. La nómina (pagos e Infonavit) se agrega con el Excel del cliente.
+-->
+<style>
+  header.barra{gap:10px}
+  header.barra .tit{min-width:0;flex:1}
+  header.barra .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header.barra .salir{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  main.ancho{max-width:900px}
+  .senal{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin:0 2px 10px}
+  .senal .punto{width:9px;height:9px;border-radius:50%;background:var(--verde);display:inline-block}
+  .senal.sin .punto{background:var(--ambar)}
+  .senal b{color:var(--texto)}
+  .pestanas{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .pestanas button{flex:none;border:1.5px solid var(--borde);background:#fff;color:var(--sub);border-radius:20px;padding:8px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  .pestanas button[aria-selected=true]{background:var(--azul);border-color:var(--azul);color:#fff}
+  .elegir{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+  .elegir .campo{flex:1 1 220px;margin-bottom:0}
+  .elegir .campo.fecha{flex:0 1 190px}
+  .dias{display:flex;gap:6px}
+  .dias button{flex:1;border:1.5px solid var(--borde);background:#fff;color:var(--sub);border-radius:10px;padding:10px 14px;font:inherit;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .dias button[aria-pressed=true]{border-color:var(--azul);background:#E6F1FB;color:var(--azul-dark)}
+  .planta-fija{font-size:18px;font-weight:800;color:var(--azul-dark)}
+  .cifras{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px}
+  .cifras div{border-radius:12px;padding:10px 8px;text-align:center;background:#eef2f7;color:var(--sub);font-size:12.5px;font-weight:700;line-height:1.25}
+  .cifras b{display:block;font-size:24px;color:var(--texto);font-variant-numeric:tabular-nums}
+  .cifras .A{background:var(--verde-claro);color:var(--verde)} .cifras .A b{color:var(--verde)}
+  .cifras .F{background:var(--rojo-claro);color:var(--rojo)} .cifras .F b{color:var(--rojo)}
+  .filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 4px}
+  .filtros input[type=search]{flex:1 1 200px;min-width:0;padding:10px 12px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:15px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chips button{border:1.5px solid var(--borde);background:#fff;color:var(--sub);border-radius:18px;padding:6px 11px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  .chips button[aria-pressed=true]{border-color:var(--azul-dark);background:var(--azul-dark);color:#fff}
+  .col{border-top:1px solid var(--borde);padding:11px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .col:first-child{border-top:0}
+  .col .cd{flex:1 1 220px;min-width:0}
+  .col .cd b{font-size:15.5px;overflow-wrap:anywhere}
+  .col .m{font-size:12.5px;color:var(--sub);margin-top:3px;line-height:1.4;overflow-wrap:anywhere}
+  .col .bt{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:1 1 230px;max-width:320px}
+  .col .bt button{border:2px solid var(--borde);background:#fff;border-radius:12px;padding:12px 6px;font:inherit;font-size:15px;font-weight:800;cursor:pointer;color:var(--sub);min-height:50px}
+  .col .bt button[data-e=A][aria-pressed=true]{border-color:var(--verde);background:var(--verde);color:#fff}
+  .col .bt button[data-e=F][aria-pressed=true]{border-color:var(--rojo);background:var(--rojo);color:#fff}
+  @media (max-width:520px){ .col .bt{max-width:none;flex-basis:100%} }
+  .col.A .cd b{color:var(--verde)} .col.F .cd b{color:var(--rojo)}
+  .etq.no{background:var(--rojo-claro);color:var(--rojo)}
+  .etq.si{background:var(--verde-claro);color:var(--verde)}
+  .nota{font-size:12.5px;color:var(--sub);margin-top:10px;line-height:1.45}
+  /* Semana */
+  .tabla{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:12px;border:1px solid var(--borde);border-radius:10px}
+  .tabla table{border-collapse:collapse;width:100%;font-size:13px;min-width:640px}
+  .tabla th,.tabla td{padding:7px 8px;border-bottom:1px solid var(--borde);text-align:center;white-space:nowrap}
+  .tabla th{background:#f6f8fb;color:var(--sub);font-size:12px;position:sticky;top:0}
+  .tabla td.n,.tabla th.n{text-align:left;white-space:normal;min-width:170px}
+  .tabla td.A{color:var(--verde);font-weight:900} .tabla td.F{color:var(--rojo);font-weight:900} .tabla td.S{color:#b6bdc9}
+  .tabla tr.planta td{background:#eef4fb;color:var(--azul-dark);font-weight:800;text-align:left}
+  .tabla tfoot td{font-weight:800;background:#f6f8fb}
+  .tabla .num{font-variant-numeric:tabular-nums}
+  .resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:12px}
+  .resumen div{background:#f6f8fb;border-radius:10px;padding:10px;font-size:12.5px;color:var(--sub);font-weight:700}
+  .resumen b{display:block;font-size:22px;color:var(--texto)}
+  /* Listas de administración */
+  .reng{border-top:1px solid var(--borde);padding:10px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .reng:first-child{border-top:0}
+  .reng .cd{flex:1 1 220px;min-width:0}
+  .reng .cd b{overflow-wrap:anywhere}
+  .reng .acc{display:flex;gap:6px;flex-wrap:wrap}
+  .reng.baja .cd b{color:var(--sub);text-decoration:line-through}
+  .marcas-plantas{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;margin-top:6px}
+  .marcas-plantas label{display:flex;gap:8px;align-items:center;font-size:14px;border:1.5px solid var(--borde);border-radius:10px;padding:8px 10px;cursor:pointer}
+  .barra-h{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  .barra-h h2{margin:0}
+  .mi-pass{text-align:center;margin:6px 0 20px}
+  .link{background:none;border:0;color:var(--azul);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px 0}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" aria-label="Menú" id="b-atras" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div class="tit"><h1>Control de asistencia</h1><div class="sub" id="sub">AVBA</div></div>
+  <button class="salir" type="button" id="b-salir">Salir</button>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Esta pantalla es del control de asistencia.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <div class="senal" id="senal"><span class="punto"></span><span id="senal-tx">Con señal</span></div>
+    <nav class="pestanas" id="pestanas" role="tablist" hidden>
+      <button type="button" role="tab" data-v="lista" aria-selected="true">Pase de lista</button>
+      <button type="button" role="tab" data-v="semana" aria-selected="false">Semana</button>
+      <button type="button" role="tab" data-v="colab" aria-selected="false">Colaboradores</button>
+      <button type="button" role="tab" data-v="plantas" aria-selected="false">Plantas</button>
+      <button type="button" role="tab" data-v="cuentas" aria-selected="false">Cuentas</button>
+    </nav>
+
+    <!-- ═══ Pase de lista ═══ -->
+    <section id="v-lista">
+      <div class="card">
+        <div class="elegir">
+          <div class="campo" id="campo-planta"><label for="planta">Planta</label><select id="planta"></select></div>
+          <div id="planta-fija" hidden><div class="campo" style="margin:0"><label>Planta</label><div class="planta-fija" id="planta-nombre"></div></div></div>
+          <div class="campo fecha" id="campo-fecha" hidden><label for="fecha">Día de la lista</label><input type="date" id="fecha"></div>
+          <div class="campo" id="campo-dias" hidden style="flex:0 1 240px"><label>Día de la lista</label>
+            <div class="dias"><button type="button" data-d="0" aria-pressed="true">Hoy</button><button type="button" data-d="-1" aria-pressed="false">Ayer</button></div></div>
+        </div>
+        <div class="cifras" id="cifras"></div>
+        <div class="filtros">
+          <input type="search" id="q" placeholder="Buscar por nombre o número" aria-label="Buscar colaborador">
+          <div class="chips" id="filtro">
+            <button type="button" data-f="" aria-pressed="true">Todos</button>
+            <button type="button" data-f="S" aria-pressed="false">Sin marcar</button>
+            <button type="button" data-f="A" aria-pressed="false">Asistió</button>
+            <button type="button" data-f="F" aria-pressed="false">No asistió</button>
+          </div>
+        </div>
+        <p class="aviso info" id="aviso-lista" hidden></p>
+      </div>
+      <div class="card"><div id="lista"><p>Cargando…</p></div></div>
+    </section>
+
+    <!-- ═══ Semana ═══ -->
+    <section id="v-semana" hidden>
+      <div class="card">
+        <div class="barra-h"><h2>Resumen de la semana</h2><button class="btn chico" type="button" id="s-excel">Descargar Excel</button></div>
+        <div class="elegir" style="margin-top:10px">
+          <div class="campo fecha"><label for="s-desde">Desde</label><input type="date" id="s-desde"></div>
+          <div class="campo"><label for="s-planta">Planta</label><select id="s-planta"></select></div>
+          <div class="fila" style="gap:6px"><button class="btn sec chico" type="button" id="s-ant">‹ Anterior</button><button class="btn sec chico" type="button" id="s-sig">Siguiente ›</button></div>
+        </div>
+        <div class="resumen" id="s-resumen"></div>
+        <div id="s-tabla"><p class="nota">Cargando…</p></div>
+        <p class="nota">✓ asistió · ✗ no asistió · · sin marcar (desde que se dio de alta). Cuenta la última marca de cada día. El pago de nómina y los descuentos de Infonavit se agregan con las fórmulas de su Excel.</p>
+      </div>
+    </section>
+
+    <!-- ═══ Colaboradores ═══ -->
+    <section id="v-colab" hidden>
+      <div class="card">
+        <div class="barra-h"><h2>Colaboradores</h2><button class="btn chico" type="button" id="c-nuevo">+ Agregar colaborador</button></div>
+        <form id="f-colab" hidden autocomplete="off" style="margin-top:12px">
+          <h2 id="fc-tit">Nuevo colaborador</h2>
+          <div class="aviso mal" id="fc-err" hidden role="alert"></div>
+          <div class="fila">
+            <div class="campo" style="flex:0 1 160px"><label for="fc-numero">N.º de empleado</label><input id="fc-numero" maxlength="20" autocapitalize="characters" placeholder="Opcional"></div>
+            <div class="campo"><label for="fc-nombre">Nombre completo</label><input id="fc-nombre" maxlength="150" autocapitalize="characters" required></div>
+          </div>
+          <div class="fila">
+            <div class="campo"><label for="fc-planta">Planta donde trabaja</label><select id="fc-planta" required></select></div>
+            <div class="campo"><label for="fc-puesto">Puesto</label><input id="fc-puesto" maxlength="100" autocapitalize="characters" placeholder="Opcional"></div>
+          </div>
+          <div class="fila"><button class="btn" type="submit" id="fc-guardar">Guardar</button><button class="btn sec" type="button" id="fc-cancelar">Cancelar</button>
+            <button class="btn peligro" type="button" id="fc-baja" hidden>Dar de baja</button></div>
+        </form>
+        <div class="filtros" style="margin-top:12px">
+          <input type="search" id="c-q" placeholder="Buscar por nombre o número" aria-label="Buscar colaborador">
+          <select id="c-planta" aria-label="Planta" style="padding:10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit"></select>
+          <label style="font-size:13.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="c-bajas"> Ver dados de baja</label>
+        </div>
+        <p class="nota" id="c-n"></p>
+        <div id="c-lista"><p class="nota">Cargando…</p></div>
+      </div>
+    </section>
+
+    <!-- ═══ Plantas ═══ -->
+    <section id="v-plantas" hidden>
+      <div class="card">
+        <h2>Plantas</h2>
+        <p>Los lugares donde trabajan los colaboradores. Cada colaborador está en una planta y cada lista se pasa por planta.</p>
+        <form class="buscar fila" id="f-planta" autocomplete="off" style="margin-top:12px;align-items:flex-end">
+          <div class="campo" style="margin:0"><label for="fp-nombre" id="fp-tit">Nueva planta</label><input id="fp-nombre" maxlength="120" autocapitalize="characters" placeholder="Nombre de la planta"></div>
+          <button class="btn" type="submit" id="fp-guardar">Agregar</button>
+          <button class="btn sec" type="button" id="fp-cancelar" hidden>Cancelar</button>
+        </form>
+        <div class="aviso mal" id="fp-err" hidden role="alert" style="margin-top:10px"></div>
+        <div id="p-lista" style="margin-top:8px"><p class="nota">Cargando…</p></div>
+      </div>
+    </section>
+
+    <!-- ═══ Cuentas ═══ -->
+    <section id="v-cuentas" hidden>
+      <div class="card">
+        <div class="barra-h"><h2>Cuentas de pase de lista</h2><button class="btn chico" type="button" id="u-nueva">+ Nueva cuenta</button></div>
+        <p style="margin-top:6px">Una cuenta por persona que pasa lista. Elige en qué plantas pasa lista (sin ninguna marcada, en todas).</p>
+        <form id="f-cuenta" hidden autocomplete="off" style="margin-top:12px">
+          <h2 id="fu-tit">Nueva cuenta</h2>
+          <div class="aviso mal" id="fu-err" hidden role="alert"></div>
+          <div class="fila">
+            <div class="campo"><label for="fu-nombre">Nombre</label><input id="fu-nombre" maxlength="150" required placeholder="Ej. Ana López (Planta Norte)"></div>
+            <div class="campo"><label for="fu-usuario">Usuario</label><input id="fu-usuario" maxlength="50" autocapitalize="none" spellcheck="false" placeholder="Ej. lista.norte">
+              <small>Minúsculas, números, punto o guion; sin espacios. No se cambia después.</small></div>
+          </div>
+          <div class="fila">
+            <div class="campo" id="fu-campo-rol" hidden><label for="fu-rol">Perfil</label>
+              <select id="fu-rol"><option value="ASISTENCIA">Pase de lista (asistió / no asistió)</option><option value="NOMINA">Administración de asistencia (plantas, colaboradores, semana, cuentas)</option></select></div>
+            <div class="campo"><label for="fu-pass" id="fu-l-pass">Contraseña</label><input id="fu-pass" type="text" autocomplete="new-password" minlength="8">
+              <small id="fu-s-pass">Al menos 8 caracteres. Dísela a la persona en persona, no por mensaje.</small></div>
+          </div>
+          <div id="fu-plantas-c"><label style="font-size:12.5px;font-weight:700;color:var(--sub)">Plantas donde pasa lista</label><div class="marcas-plantas" id="fu-plantas"></div>
+            <small class="nota" style="display:block">Sin ninguna marcada: puede pasar lista en todas las plantas.</small></div>
+          <div class="fila" style="margin-top:12px"><button class="btn" type="submit" id="fu-guardar">Guardar</button><button class="btn sec" type="button" id="fu-cancelar">Cancelar</button></div>
+        </form>
+        <div id="u-lista" style="margin-top:10px"><p class="nota">Cargando…</p></div>
+      </div>
+    </section>
+
+    <div class="mi-pass"><button class="link" type="button" id="b-pass">Cambiar mi contraseña</button></div>
+    <form class="card" id="f-pass" hidden>
+      <h2>Cambiar mi contraseña</h2>
+      <div class="aviso" id="msg-pass" hidden role="status"></div>
+      <div class="campo"><label for="p-actual">Contraseña actual</label><input id="p-actual" type="password" autocomplete="current-password" required></div>
+      <div class="campo"><label for="p-nueva">Contraseña nueva</label><input id="p-nueva" type="password" autocomplete="new-password" minlength="8" required><small>Al menos 8 caracteres.</small></div>
+      <div class="campo"><label for="p-nueva2">Repite la nueva</label><input id="p-nueva2" type="password" autocomplete="new-password" required></div>
+      <div class="fila"><button class="btn" type="submit" id="p-guardar">Guardar</button><button class="btn sec" type="button" id="p-cancelar">Cancelar</button></div>
+    </form>
+  </div>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/destinos.js"></script>
+<script src="js/pendientes.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var CLAVE_COLA = 'ca_asis_cola', CLAVE_CACHE = 'ca_asis_cache', CLAVE_PLANTA = 'ca_asis_planta', CLAVE_VISTA = 'ca_asis_vista';
+  function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
+  function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var ses = leer(CLAVE, null);
+  if (!ses || !ses.token) { location.replace('login.html?volver=asistencia.html'); return; }
+  if (['ASISTENCIA', 'NOMINA', 'ADMIN'].indexOf(ses.rol) < 0) { $('sin-permiso').hidden = false; return; }
+  var ADMINISTRA = ses.rol !== 'ASISTENCIA', ES_ADMIN = ses.rol === 'ADMIN';
+  $('todo').hidden = false;
+  $('b-atras').hidden = !ES_ADMIN;                      // las cuentas de asistencia no tienen otro menú
+  $('sub').textContent = (ses.nombre || ses.usuario) + ' · ' + (ADMINISTRA ? 'Administración' : 'Pase de lista');
+  $('pestanas').hidden = !ADMINISTRA;
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function dos(n) { return (n < 10 ? '0' : '') + n; }
+  function texto(d) { return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds()); }
+  function ahora() { return texto(new Date()); }
+  function hoy() { return ahora().slice(0, 10); }
+  function masDias(f, n) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return texto(d).slice(0, 10); }
+  function unSegundoDespues(t) { var d = new Date(t.replace(' ', 'T')); d.setSeconds(d.getSeconds() + 1); return texto(d); }
+  var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  function fechaCorta(f) { var d = new Date(f + 'T12:00:00'); return DIAS[d.getDay()] + ' ' + f.slice(8, 10) + '/' + f.slice(5, 7); }
+  function fechaHora(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' ' + t.slice(11, 16) : 'nunca'; }
+  function mayus(t) { return String(t || '').replace(/\s+/g, ' ').trim().toUpperCase(); }
+  function sinAcentos(t) { return mayus(t).normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  function enLinea() { return navigator.onLine !== false; }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 3500); }
+  function api(accion, payload, metodo) {
+    var h = { Authorization: 'Bearer ' + ses.token };
+    var p = metodo === 'GET'
+      ? fetch(API + '?action=' + accion + (payload ? '&' + new URLSearchParams(payload) : ''), { headers: h })
+      : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
+    return p.then(function (r) { return r.json(); }).then(function (r) {
+      if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); throw new Error(r.message); }
+      return r;
+    });
+  }
+  function llave() { return (leer(CLAVE, {}) || {}).llave_envio || ''; }
+
+  /* ── Lo guardado en el teléfono (por cuenta: otra cuenta en el mismo teléfono no ve lo de esta) ── */
+  var CACHE = leer(CLAVE_CACHE, null);
+  if (!CACHE || CACHE.usuario !== ses.usuario) CACHE = { usuario: ses.usuario, inicio: null, listas: {} };
+  function guardarCache() {
+    var ks = Object.keys(CACHE.listas);
+    if (ks.length > 30) ks.sort(function (a, b) { return (CACHE.listas[a].t || 0) - (CACHE.listas[b].t || 0); }).slice(0, ks.length - 30).forEach(function (k) { delete CACHE.listas[k]; });
+    guardar(CLAVE_CACHE, CACHE);
+  }
+  var COLA = leer(CLAVE_COLA, []);
+  // Lo que el servidor rechazó hace más de una semana ya no se va a poder mandar: se quita
+  var semanaAtras = masDias(hoy(), -7);
+  if (COLA.some(function (m) { return m.error && m.capturado.slice(0, 10) < semanaAtras; })) {
+    COLA = COLA.filter(function (m) { return !(m.error && m.capturado.slice(0, 10) < semanaAtras); }); guardar(CLAVE_COLA, COLA);
+  }
+  function plantas() { return (CACHE.inicio && CACHE.inicio.plantas) || []; }
+
+  /* ══ Pase de lista ══ */
+  var PLANTA = +leer(CLAVE_PLANTA, 0) || 0, FECHA = hoy(), FILTRO = '', ERROR_LISTA = '';
+  if (ADMINISTRA) { $('campo-fecha').hidden = false; $('fecha').value = FECHA; $('fecha').max = FECHA; }
+  else $('campo-dias').hidden = false;
+
+  function cargarInicio() {
+    if (!enLinea()) { pintarPlantas(); return Promise.resolve(); }
+    return api('ASIS_INICIO', { fecha: FECHA }, 'GET').then(function (r) {
+      if (r && r.status === 'success') { CACHE.inicio = r; guardarCache(); }
+      else if (r && r.message) toast(r.message, true);
+      pintarPlantas();
+    }).catch(function () { pintarPlantas(); });
+  }
+  function pintarPlantas() {
+    var pl = plantas();
+    if (pl.length && !pl.some(function (p) { return p.id === PLANTA; })) { PLANTA = pl[0].id; guardar(CLAVE_PLANTA, PLANTA); }
+    var unica = pl.length === 1 && !ADMINISTRA;
+    $('campo-planta').hidden = unica; $('planta-fija').hidden = !unica;
+    if (unica) $('planta-nombre').textContent = pl[0].nombre;
+    $('planta').innerHTML = pl.map(function (p) {
+      var cif = p.total ? ' · ' + (p.asistieron + p.faltaron) + ' de ' + p.total + ' marcados' : '';
+      return '<option value="' + p.id + '"' + (p.id === PLANTA ? ' selected' : '') + '>' + esc(p.nombre) + (CACHE.inicio && CACHE.inicio.fecha === FECHA ? cif : '') + '</option>';
+    }).join('');
+    if (!pl.length) PLANTA = 0;
+    pintarLista();
+  }
+  function claveLista() { return PLANTA + '|' + FECHA; }
+  function cargarLista() {
+    if (!PLANTA || !enLinea()) { pintarLista(); return Promise.resolve(); }
+    var pl = PLANTA, fe = FECHA, c = CACHE.listas[pl + '|' + fe];
+    return api('ASIS_LISTA', { planta_id: pl, fecha: fe, firma: (c && c.firma) || '' }, 'GET').then(function (r) {
+      if (pl !== PLANTA || fe !== FECHA) return;
+      if (r && r.status === 'success') {
+        if (!r.sin_cambios) CACHE.listas[pl + '|' + fe] = { colaboradores: r.colaboradores, firma: r.firma, t: Date.now() };
+        else if (c) c.t = Date.now();
+        guardarCache(); ERROR_LISTA = '';
+      } else ERROR_LISTA = (r && r.message) || 'No se pudo leer la lista.';
+      pintarLista();
+    }).catch(function () { pintarLista(); });
+  }
+  /** La lista de la planta y el día; sin señal y sin esa lista guardada, la última de la misma planta (sin sus marcas). */
+  function datosLista() {
+    var c = CACHE.listas[claveLista()];
+    if (c) return { filas: c.colaboradores, de: '' };
+    var mejor = '';
+    Object.keys(CACHE.listas).forEach(function (k) { if (k.split('|')[0] === String(PLANTA) && (!mejor || CACHE.listas[k].t > CACHE.listas[mejor].t)) mejor = k; });
+    if (!mejor) return { filas: null, de: '' };
+    return { de: mejor.split('|')[1], filas: CACHE.listas[mejor].colaboradores.filter(function (x) { return x.activo !== false; })
+      .map(function (x) { return { id: x.id, numero: x.numero, nombre: x.nombre, puesto: x.puesto, activo: true, estado: '', hora: '', por: '', capturado: '' }; }) };
+  }
+  /** La marca que cuenta: la última entre la del servidor y las que esperan en el teléfono. */
+  function efectiva(col) {
+    var e = { estado: col.estado || '', capturado: col.capturado || '', hora: col.hora || '', por: col.por || '', pendiente: false, error: '' };
+    COLA.forEach(function (m) {
+      if (m.colaborador_id === col.id && m.fecha === FECHA && m.capturado >= e.capturado)
+        e = { estado: m.estado, capturado: m.capturado, hora: m.capturado.slice(11, 16), por: m.por, pendiente: true, error: m.error || '' };
+    });
+    return e;
+  }
+  function htmlFila(col) {
+    var e = efectiva(col);
+    var estado = e.estado ? (e.pendiente ? (e.error ? '<span class="etq no">No se guardó: ' + esc(e.error) + '</span>' : '<span class="etq">Por enviar · ' + esc(e.hora) + '</span>')
+                                         : 'marcó ' + esc(e.por) + ' a las ' + esc(e.hora)) : 'Sin marcar';
+    return '<div class="col' + (e.estado ? ' ' + e.estado : '') + '" data-id="' + col.id + '"><div class="cd"><b>' + esc(col.nombre) + '</b>' +
+      '<div class="m">' + (col.numero ? 'N.º ' + esc(col.numero) + ' · ' : '') + (col.puesto ? esc(col.puesto) + ' · ' : '') + estado +
+      (col.activo === false ? ' · <span class="etq gris">De baja</span>' : '') + '</div></div>' +
+      '<div class="bt"><button type="button" data-e="A" aria-pressed="' + (e.estado === 'A') + '">Asistió</button>' +
+      '<button type="button" data-e="F" aria-pressed="' + (e.estado === 'F') + '">No asistió</button></div></div>';
+  }
+  function pintarCifras(filas) {
+    var n = { A: 0, F: 0, S: 0 };
+    (filas || []).forEach(function (c) { var e = efectiva(c).estado; n[e || 'S']++; });
+    $('cifras').innerHTML = '<div class="A"><b>' + n.A + '</b>Asistieron</div><div class="F"><b>' + n.F + '</b>No asistieron</div><div><b>' + n.S + '</b>Sin marcar</div>';
+  }
+  function pintarLista() {
+    var d = datosLista(), av = $('aviso-lista');
+    var msgs = [];
+    if (ERROR_LISTA) msgs.push(ERROR_LISTA);
+    if (d.de) msgs.push('Sin señal: es la lista de ' + fechaCorta(d.de) + ' (sin sus marcas). Lo que marques se guarda en este equipo y se manda al volver la señal.');
+    av.hidden = !msgs.length; av.textContent = msgs.join(' ');
+    if (!plantas().length) {
+      $('cifras').innerHTML = '';
+      $('lista').innerHTML = '<p>' + (CACHE.inicio ? (ADMINISTRA ? 'Todavía no hay plantas: agrégalas en la pestaña «Plantas».' : 'Tu cuenta todavía no tiene plantas para pasar lista.') : enLinea() ? 'Cargando…' : 'Sin señal y sin la lista guardada en este equipo.') + '</p>';
+      return;
+    }
+    if (!d.filas) { pintarCifras([]); $('lista').innerHTML = '<p>' + (enLinea() ? 'Cargando…' : 'Sin señal y sin la lista de esta planta guardada en este equipo.') + '</p>'; return; }
+    pintarCifras(d.filas);
+    var q = sinAcentos($('q').value);
+    var v = d.filas.filter(function (c) {
+      if (q && sinAcentos(c.nombre).indexOf(q) < 0 && String(c.numero || '').toUpperCase().indexOf(q) !== 0) return false;
+      if (FILTRO) { var e = efectiva(c).estado || 'S'; if (e !== FILTRO) return false; }
+      return true;
+    });
+    $('lista').innerHTML = !d.filas.length ? '<p>Esta planta todavía no tiene colaboradores.' + (ADMINISTRA ? ' Agrégalos en la pestaña «Colaboradores».' : '') + '</p>'
+      : !v.length ? '<p>Nadie coincide.</p>' : v.map(htmlFila).join('');
+  }
+  $('planta').addEventListener('change', function () { PLANTA = +this.value; guardar(CLAVE_PLANTA, PLANTA); ERROR_LISTA = ''; pintarLista(); cargarLista(); });
+  $('fecha').addEventListener('change', function () {
+    if (!this.value || this.value > hoy()) { this.value = FECHA; return; }
+    FECHA = this.value; ERROR_LISTA = ''; pintarPlantas(); cargarLista(); cargarInicio();
+  });
+  document.querySelector('.dias').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-d]'); if (!b) return;
+    FECHA = masDias(hoy(), +b.dataset.d); ERROR_LISTA = '';
+    document.querySelectorAll('.dias button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    pintarPlantas(); cargarLista(); cargarInicio();
+  });
+  $('q').addEventListener('input', pintarLista);
+  $('filtro').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-f]'); if (!b) return;
+    FILTRO = b.dataset.f;
+    this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    pintarLista();
+  });
+
+  /* Marcar: se guarda en el teléfono al instante y se manda en cuanto se puede */
+  $('lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-e]'); if (!b) return;
+    var fila = b.closest('.col'), id = +fila.dataset.id;
+    var col = (datosLista().filas || []).filter(function (x) { return x.id === id; })[0]; if (!col) return;
+    COLA = leer(CLAVE_COLA, []);
+    var e = efectiva(col);
+    if (e.estado === b.dataset.e && !e.error) return;
+    var cap = ahora();
+    if (e.capturado && cap <= e.capturado) cap = unSegundoDespues(e.capturado);   // el último toque es el que cuenta
+    // Lo que esta cuenta marcó antes a esa persona ese día y todavía no se manda: lo reemplaza
+    COLA = COLA.filter(function (m) { return !(m.colaborador_id === id && m.fecha === FECHA && m.usuario === ses.usuario); });
+    COLA.push({ uid: 'asis-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), colaborador_id: id, fecha: FECHA, estado: b.dataset.e,
+                capturado: cap, planta_id: PLANTA, nombre: col.nombre, usuario: ses.usuario, por: ses.nombre || ses.usuario,
+                // llave de subida: se sube a nombre de quien marcó aunque cierre su sesión o entre otra cuenta
+                llave: llave() });
+    guardar(CLAVE_COLA, COLA);
+    fila.outerHTML = htmlFila(col);
+    pintarCifras(datosLista().filas);
+    pintarSenal();
+    programarEnvio();
+  });
+  var tEnvio, enviando = false;
+  function programarEnvio() { clearTimeout(tEnvio); tEnvio = setTimeout(enviar, 700); }
+  function enviar() {
+    COLA = leer(CLAVE_COLA, []);
+    var ll = llave(), cambio = false;
+    COLA.forEach(function (m) { if (!m.llave && m.usuario === ses.usuario && ll) { m.llave = ll; cambio = true; } });
+    if (cambio) guardar(CLAVE_COLA, COLA);
+    if (enviando || !COLA.length || !enLinea() || !window.CA_PENDIENTES) { pintarSenal(); return Promise.resolve(); }
+    enviando = true;
+    return CA_PENDIENTES.subirAsistencia().then(function (n) {
+      enviando = false; COLA = leer(CLAVE_COLA, []); pintarSenal();
+      if (COLA.some(function (m) { return m.usuario === ses.usuario && !m.error; })) programarEnvio();   // llegaron más mientras tanto
+      if (n) return Promise.all([cargarLista(), cargarInicio()]);
+      pintarLista();
+    }, function () { enviando = false; pintarSenal(); });
+  }
+  function pintarSenal() {
+    var mias = COLA.filter(function (m) { return m.usuario === ses.usuario; }), otras = COLA.length - mias.length;
+    var err = mias.filter(function (m) { return m.error; }).length, pend = mias.length - err, sin = !enLinea();
+    $('senal').className = 'senal' + (sin || pend || err ? ' sin' : '');
+    $('senal-tx').innerHTML = (sin ? 'Sin señal: las marcas se guardan en este equipo' : 'Con señal') +
+      (pend ? ' · <b>' + pend + (pend === 1 ? ' marca por enviar' : ' marcas por enviar') + '</b>' : sin ? '' : ' · todo enviado') +
+      (err ? ' · <b>' + err + ' no se guardaron</b> (vuelve a marcarlas)' : '') +
+      (otras ? ' · ' + otras + ' de otra cuenta' : '');
+  }
+
+  /* ══ Pestañas de administración ══ */
+  var VISTA = 'lista';
+  function verVista(v) {
+    if (!ADMINISTRA) v = 'lista';
+    VISTA = v; guardar(CLAVE_VISTA, v);
+    ['lista', 'semana', 'colab', 'plantas', 'cuentas'].forEach(function (k) { $('v-' + k).hidden = k !== v; });
+    document.querySelectorAll('#pestanas button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.v === v ? 'true' : 'false'); });
+    if (v === 'lista') { cargarInicio().then(cargarLista); }
+    if (v === 'semana') cargarSemana();
+    if (v === 'colab') cargarColaboradores();
+    if (v === 'plantas') cargarPlantasAdmin();
+    if (v === 'cuentas') cargarCuentas();
+  }
+  $('pestanas').addEventListener('click', function (ev) { var b = ev.target.closest('button[data-v]'); if (b) verVista(b.dataset.v); });
+  var TODAS_PLANTAS = [];         // con las cerradas (administración)
+  function opcionesPlantas(sel, conTodas, soloActivas, elegida) {
+    sel.innerHTML = (conTodas ? '<option value="0">Todas las plantas</option>' : '') + TODAS_PLANTAS.filter(function (p) { return !soloActivas || p.activo || p.id === elegida; })
+      .map(function (p) { return '<option value="' + p.id + '"' + (p.id === elegida ? ' selected' : '') + '>' + esc(p.nombre) + (p.activo ? '' : ' (cerrada)') + '</option>'; }).join('');
+  }
+  function traerPlantas() {
+    return api('ASIS_PLANTAS', null, 'GET').then(function (r) { if (r && r.status === 'success') TODAS_PLANTAS = r.plantas; return TODAS_PLANTAS; });
+  }
+
+  /* ── Semana ── */
+  function inicioSemana(f) {
+    var ini = (CACHE.inicio && CACHE.inicio.inicio_semana) || 1, n = new Date(f + 'T12:00:00').getDay() || 7;
+    return masDias(f, -(((n - ini) % 7 + 7) % 7));
+  }
+  var SEM = { desde: inicioSemana(hoy()), planta: 0 };
+  $('s-desde').value = SEM.desde;
+  function cargarSemana() {
+    $('s-tabla').innerHTML = '<p class="nota">Cargando…</p>';
+    return traerPlantas().then(function () {
+      opcionesPlantas($('s-planta'), true, false, SEM.planta);
+      return api('ASIS_SEMANA', { desde: SEM.desde, planta_id: SEM.planta }, 'GET');
+    }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo leer la semana.');
+      pintarSemana(r);
+    }).catch(function (e) { $('s-tabla').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+  }
+  function pintarSemana(r) {
+    var t = r.totales;
+    $('s-resumen').innerHTML = '<div><b>' + t.personas + '</b>Colaboradores</div><div><b style="color:var(--verde)">' + t.asistencias + '</b>Asistencias</div>' +
+      '<div><b style="color:var(--rojo)">' + t.faltas + '</b>Faltas</div><div><b>' + t.sin_marcar + '</b>Sin marcar</div>';
+    if (!r.colaboradores.length) { $('s-tabla').innerHTML = '<p class="nota">No hay colaboradores en ' + esc(r.planta) + '.</p>'; return; }
+    var h = '<div class="tabla"><table><thead><tr><th>N.º</th><th class="n">Nombre</th>' +
+      r.dias.map(function (d) { return '<th>' + esc(d.nombre) + '</th>'; }).join('') + '<th>Asist.</th><th>Faltas</th><th>Sin marcar</th></tr></thead><tbody>';
+    var planta = null, ncol = 12;
+    r.colaboradores.forEach(function (c) {
+      if (!r.planta_id && c.planta !== planta) { planta = c.planta; h += '<tr class="planta"><td colspan="' + ncol + '">' + esc(planta) + '</td></tr>'; }
+      h += '<tr><td class="num">' + esc(c.numero) + '</td><td class="n">' + esc(c.nombre) + (c.activo ? '' : ' <span class="etq gris">De baja</span>') + (c.puesto ? '<div class="nota" style="margin:0">' + esc(c.puesto) + '</div>' : '') + '</td>' +
+        r.dias.map(function (d) { var e = c.marcas[d.fecha]; return e === 'A' ? '<td class="A" title="Asistió">✓</td>' : e === 'F' ? '<td class="F" title="No asistió">✗</td>' : d.futuro || d.fecha < c.alta || !c.activo ? '<td></td>' : '<td class="S" title="Sin marcar">·</td>'; }).join('') +
+        '<td class="num">' + c.asistencias + '</td><td class="num">' + c.faltas + '</td><td class="num">' + c.sin_marcar + '</td></tr>';
+    });
+    h += '</tbody><tfoot><tr><td></td><td class="n">Asistieron</td>' + r.dias.map(function (d) { return '<td class="num">' + (d.futuro ? '' : d.asistieron) + '</td>'; }).join('') +
+      '<td class="num">' + t.asistencias + '</td><td class="num">' + t.faltas + '</td><td class="num">' + t.sin_marcar + '</td></tr></tfoot></table></div>';
+    $('s-tabla').innerHTML = h;
+  }
+  $('s-desde').addEventListener('change', function () { if (this.value) { SEM.desde = this.value; cargarSemana(); } });
+  $('s-planta').addEventListener('change', function () { SEM.planta = +this.value; cargarSemana(); });
+  $('s-ant').addEventListener('click', function () { SEM.desde = masDias(SEM.desde, -7); $('s-desde').value = SEM.desde; cargarSemana(); });
+  $('s-sig').addEventListener('click', function () { SEM.desde = masDias(SEM.desde, 7); $('s-desde').value = SEM.desde; cargarSemana(); });
+  $('s-excel').addEventListener('click', function () {
+    var b = this, antes = b.textContent; b.disabled = true; b.textContent = 'Preparando…';
+    api('ASIS_SEMANA_EXCEL', { desde: SEM.desde, planta_id: SEM.planta }).then(function (r) {
+      b.disabled = false; b.textContent = antes;
+      if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo preparar el Excel.', true); return; }
+      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(ses.token); a.download = r.archivo;
+      document.body.appendChild(a); a.click(); a.remove();
+    }).catch(function () { b.disabled = false; b.textContent = antes; toast('No se pudo conectar con el servidor.', true); });
+  });
+
+  /* ── Colaboradores ── */
+  var COLABS = [], editColab = null;
+  function cargarColaboradores() {
+    return Promise.all([traerPlantas(), api('ASIS_COLABORADORES', null, 'GET')]).then(function (x) {
+      var r = x[1];
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer los colaboradores.');
+      COLABS = r.colaboradores;
+      var sel = +$('c-planta').value || 0;
+      opcionesPlantas($('c-planta'), true, false, sel);
+      pintarColaboradores();
+    }).catch(function (e) { $('c-lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+  }
+  function pintarColaboradores() {
+    var q = sinAcentos($('c-q').value), pl = +$('c-planta').value || 0, bajas = $('c-bajas').checked;
+    var v = COLABS.filter(function (c) {
+      if (!bajas && !c.activo) return false;
+      if (pl && c.planta_id !== pl) return false;
+      return !q || sinAcentos(c.nombre).indexOf(q) >= 0 || String(c.numero).toUpperCase().indexOf(q) === 0;
+    });
+    var activos = COLABS.filter(function (c) { return c.activo; }).length;
+    $('c-n').textContent = activos + (activos === 1 ? ' colaborador activo' : ' colaboradores activos') + (v.length !== activos ? ' · ' + v.length + ' en la lista' : '');
+    $('c-lista').innerHTML = !COLABS.length ? '<p class="nota">Todavía no hay colaboradores. Agrégalos con «+ Agregar colaborador».</p>' : !v.length ? '<p class="nota">Nadie coincide.</p>' : v.map(function (c) {
+      return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' +
+        (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.activo ? '' : ' · <span class="etq gris">De baja</span>') + '</div></div>' +
+        '<div class="acc"><button class="btn sec chico" type="button" data-c="' + c.id + '">Editar</button></div></div>';
+    }).join('');
+  }
+  ['c-q', 'c-planta', 'c-bajas'].forEach(function (k) { $(k).addEventListener(k === 'c-q' ? 'input' : 'change', pintarColaboradores); });
+  function abrirColab(c) {
+    editColab = c || null;
+    $('f-colab').reset(); $('fc-err').hidden = true; $('f-colab').hidden = false;
+    $('fc-tit').textContent = c ? 'Editar colaborador' : 'Nuevo colaborador';
+    opcionesPlantas($('fc-planta'), false, true, c ? c.planta_id : (+$('c-planta').value || 0));
+    if (c) { $('fc-numero').value = c.numero; $('fc-nombre').value = c.nombre; $('fc-puesto').value = c.puesto; }
+    $('fc-baja').hidden = !c; $('fc-baja').textContent = c && !c.activo ? 'Reactivar' : 'Dar de baja';
+    $('fc-baja').className = 'btn ' + (c && !c.activo ? 'sec' : 'peligro');
+    $('fc-nombre').focus();
+  }
+  $('c-nuevo').addEventListener('click', function () { if (!TODAS_PLANTAS.some(function (p) { return p.activo; })) { toast('Primero agrega una planta.', true); verVista('plantas'); return; } abrirColab(null); });
+  $('fc-cancelar').addEventListener('click', function () { $('f-colab').hidden = true; editColab = null; });
+  $('c-lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-c]'); if (!b) return;
+    abrirColab(COLABS.filter(function (c) { return String(c.id) === b.dataset.c; })[0]);
+    $('f-colab').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  function guardarColab(datos, boton) {
+    boton.disabled = true;
+    return api('ASIS_COLABORADOR_GUARDAR', datos).then(function (r) {
+      boton.disabled = false;
+      if (!r || r.status !== 'success') { $('fc-err').textContent = (r && r.message) || 'No se pudo guardar.'; $('fc-err').hidden = false; return; }
+      toast(r.message); $('f-colab').hidden = true; editColab = null; cargarColaboradores();
+    }).catch(function () { boton.disabled = false; $('fc-err').textContent = 'No se pudo conectar con el servidor.'; $('fc-err').hidden = false; });
+  }
+  $('f-colab').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var datos = { numero: $('fc-numero').value, nombre: $('fc-nombre').value, planta_id: +$('fc-planta').value, puesto: $('fc-puesto').value };
+    if (editColab) datos.id = editColab.id;
+    guardarColab(datos, $('fc-guardar'));
+  });
+  $('fc-baja').addEventListener('click', function () {
+    if (!editColab) return;
+    if (editColab.activo && !confirm('¿Dar de baja a ' + editColab.nombre + '? Ya no aparece en el pase de lista; su historial se queda.')) return;
+    guardarColab({ id: editColab.id, activo: !editColab.activo }, this);
+  });
+
+  /* ── Plantas ── */
+  var editPlanta = null;
+  function cargarPlantasAdmin() {
+    return traerPlantas().then(function (pl) {
+      $('p-lista').innerHTML = !pl.length ? '<p class="nota">Todavía no hay plantas.</p>' : pl.map(function (p) {
+        return '<div class="reng' + (p.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(p.nombre) + '</b><div class="nota" style="margin:2px 0 0">' +
+          p.colaboradores + (p.colaboradores === 1 ? ' colaborador activo' : ' colaboradores activos') + (p.activo ? '' : ' · <span class="etq gris">Cerrada</span>') + '</div></div>' +
+          '<div class="acc"><button class="btn sec chico" type="button" data-p="' + p.id + '" data-a="nombre">Cambiar nombre</button>' +
+          '<button class="btn ' + (p.activo ? 'peligro' : 'sec') + ' chico" type="button" data-p="' + p.id + '" data-a="activo">' + (p.activo ? 'Cerrar' : 'Abrir') + '</button></div></div>';
+      }).join('');
+    }).catch(function () { $('p-lista').innerHTML = '<p class="aviso mal">No se pudo conectar con el servidor.</p>'; });
+  }
+  function cancelarPlanta() { editPlanta = null; $('fp-nombre').value = ''; $('fp-tit').textContent = 'Nueva planta'; $('fp-guardar').textContent = 'Agregar'; $('fp-cancelar').hidden = true; }
+  $('fp-cancelar').addEventListener('click', cancelarPlanta);
+  function guardarPlanta(datos, boton) {
+    $('fp-err').hidden = true; boton.disabled = true;
+    return api('ASIS_PLANTA_GUARDAR', datos).then(function (r) {
+      boton.disabled = false;
+      if (!r || r.status !== 'success') { $('fp-err').textContent = (r && r.message) || 'No se pudo guardar.'; $('fp-err').hidden = false; return; }
+      toast(r.message); cancelarPlanta(); cargarPlantasAdmin(); cargarInicio();
+    }).catch(function () { boton.disabled = false; $('fp-err').textContent = 'No se pudo conectar con el servidor.'; $('fp-err').hidden = false; });
+  }
+  $('f-planta').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var n = $('fp-nombre').value.trim(); if (!n) { $('fp-nombre').focus(); return; }
+    guardarPlanta(editPlanta ? { id: editPlanta.id, nombre: n } : { nombre: n }, $('fp-guardar'));
+  });
+  $('p-lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-p]'); if (!b) return;
+    var p = TODAS_PLANTAS.filter(function (x) { return String(x.id) === b.dataset.p; })[0]; if (!p) return;
+    if (b.dataset.a === 'nombre') { editPlanta = p; $('fp-nombre').value = p.nombre; $('fp-tit').textContent = 'Nuevo nombre de «' + p.nombre + '»'; $('fp-guardar').textContent = 'Guardar'; $('fp-cancelar').hidden = false; $('fp-nombre').focus(); return; }
+    if (p.activo && !confirm('¿Cerrar la planta «' + p.nombre + '»? Ya no aparece para pasar lista; su historial se queda.')) return;
+    guardarPlanta({ id: p.id, activo: !p.activo }, b);
+  });
+
+  /* ── Cuentas de pase de lista ── */
+  var CUENTAS = [], editCuenta = null;
+  function cargarCuentas() {
+    return Promise.all([traerPlantas(), api('ASIS_CUENTAS', null, 'GET')]).then(function (x) {
+      var r = x[1];
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer las cuentas.');
+      CUENTAS = r.cuentas; pintarCuentas();
+    }).catch(function (e) { $('u-lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+  }
+  function nombrePlanta(id) { var p = TODAS_PLANTAS.filter(function (x) { return x.id === id; })[0]; return p ? p.nombre : '?'; }
+  function pintarCuentas() {
+    $('u-lista').innerHTML = !CUENTAS.length ? '<p class="nota">Todavía no hay cuentas de pase de lista.</p>' : CUENTAS.map(function (c) {
+      var donde = c.rol === 'NOMINA' ? '<span class="etq azul">Administración de asistencia</span>'
+        : (c.plantas.length ? 'Pasa lista en: ' + c.plantas.map(function (id) { return esc(nombrePlanta(id)); }).join(', ') : 'Pasa lista en todas las plantas');
+      return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b> <span class="nota" style="font-family:ui-monospace,Consolas,monospace">' + esc(c.usuario) + '</span>' +
+        '<div class="nota" style="margin:2px 0 0">' + donde + (c.activo ? '' : ' · <span class="etq gris">Desactivada</span>') + ' · último acceso: ' + esc(fechaHora(c.ultimo_acceso)) + '</div></div>' +
+        '<div class="acc"><button class="btn sec chico" type="button" data-u="' + c.id + '" data-a="editar">Editar</button>' +
+        '<button class="btn ' + (c.activo ? 'peligro' : 'sec') + ' chico" type="button" data-u="' + c.id + '" data-a="activo">' + (c.activo ? 'Desactivar' : 'Activar') + '</button></div></div>';
+    }).join('');
+  }
+  function plantasDelForm() { return Array.prototype.map.call(document.querySelectorAll('#fu-plantas input:checked'), function (i) { return +i.value; }); }
+  function abrirCuenta(c) {
+    editCuenta = c || null;
+    $('f-cuenta').reset(); $('fu-err').hidden = true; $('f-cuenta').hidden = false;
+    $('fu-tit').textContent = c ? 'Editar «' + c.usuario + '»' : 'Nueva cuenta';
+    $('fu-usuario').disabled = !!c;
+    $('fu-l-pass').textContent = c ? 'Contraseña nueva (opcional)' : 'Contraseña';
+    $('fu-s-pass').textContent = c ? 'Déjala vacía para no cambiarla. Si la cambias, se cierran sus sesiones abiertas.' : 'Al menos 8 caracteres. Dísela a la persona en persona, no por mensaje.';
+    $('fu-campo-rol').hidden = !(CACHE.inicio && CACHE.inicio.crea_nomina);
+    if (c) { $('fu-nombre').value = c.nombre; $('fu-usuario').value = c.usuario; $('fu-rol').value = c.rol; }
+    var marcadas = c ? c.plantas : [];
+    $('fu-plantas').innerHTML = TODAS_PLANTAS.filter(function (p) { return p.activo || marcadas.indexOf(p.id) >= 0; }).map(function (p) {
+      return '<label><input type="checkbox" value="' + p.id + '"' + (marcadas.indexOf(p.id) >= 0 ? ' checked' : '') + '> ' + esc(p.nombre) + '</label>';
+    }).join('') || '<p class="nota">Todavía no hay plantas.</p>';
+    plantasVisibles();
+    $('fu-nombre').focus();
+  }
+  function plantasVisibles() { $('fu-plantas-c').hidden = $('fu-rol').value !== 'ASISTENCIA'; }
+  $('fu-rol').addEventListener('change', plantasVisibles);
+  $('u-nueva').addEventListener('click', function () { abrirCuenta(null); });
+  $('fu-cancelar').addEventListener('click', function () { $('f-cuenta').hidden = true; editCuenta = null; });
+  $('f-cuenta').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var datos = { nombre: $('fu-nombre').value, plantas: plantasDelForm() }, accion = 'ASIS_CUENTA_CREAR';
+    if (!$('fu-campo-rol').hidden) datos.rol = $('fu-rol').value;
+    if ($('fu-pass').value) datos.password = $('fu-pass').value;
+    if (editCuenta) { accion = 'ASIS_CUENTA_EDITAR'; datos.id = editCuenta.id; }
+    else datos.usuario = $('fu-usuario').value.trim().toLowerCase();
+    $('fu-guardar').disabled = true;
+    api(accion, datos).then(function (r) {
+      $('fu-guardar').disabled = false;
+      if (!r || r.status !== 'success') { $('fu-err').textContent = (r && r.message) || 'No se pudo guardar.'; $('fu-err').hidden = false; return; }
+      toast(r.message); $('f-cuenta').hidden = true; editCuenta = null; cargarCuentas();
+    }).catch(function () { $('fu-guardar').disabled = false; $('fu-err').textContent = 'No se pudo conectar con el servidor.'; $('fu-err').hidden = false; });
+  });
+  $('u-lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-u]'); if (!b) return;
+    var c = CUENTAS.filter(function (x) { return String(x.id) === b.dataset.u; })[0]; if (!c) return;
+    if (b.dataset.a === 'editar') { abrirCuenta(c); $('f-cuenta').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (c.activo && !confirm('¿Desactivar la cuenta «' + c.usuario + '»? Ya no podrá entrar y se cierran sus sesiones abiertas. Sus marcas se conservan.')) return;
+    b.disabled = true;
+    api('ASIS_CUENTA_EDITAR', { id: c.id, activo: !c.activo }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo cambiar.');
+      toast(c.activo ? 'Cuenta «' + c.usuario + '» desactivada.' : 'Cuenta «' + c.usuario + '» activada.'); cargarCuentas();
+    }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+  });
+
+  /* ── Mi contraseña y salir ── */
+  $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); $('f-pass').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+  $('p-cancelar').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
+  $('f-pass').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var m = $('msg-pass');
+    function msg(t, bien) { m.textContent = t; m.className = 'aviso ' + (bien ? 'bien' : 'mal'); m.hidden = false; }
+    if ($('p-nueva').value !== $('p-nueva2').value) { msg('Las dos contraseñas nuevas no coinciden.'); return; }
+    $('p-guardar').disabled = true;
+    api('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
+      $('p-guardar').disabled = false;
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); } else msg((r && r.message) || 'No se pudo cambiar.');
+    }).catch(function () { $('p-guardar').disabled = false; msg('No se pudo conectar con el servidor.'); });
+  });
+  $('b-salir').addEventListener('click', function () {
+    var mias = leer(CLAVE_COLA, []).filter(function (m) { return m.usuario === ses.usuario && !m.error; }).length;
+    if (mias && !confirm('Hay ' + mias + ' marca(s) por enviar en este equipo. Si sales ahora se quedan aquí y se mandan solas en cuanto haya señal. ¿Salir?')) return;
+    var fuera = function () { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); };
+    api('LOGOUT', {}).then(fuera, fuera);
+  });
+
+  /* ── Arranque ── */
+  window.addEventListener('online', function () { enviar(); cargarInicio().then(cargarLista); });
+  window.addEventListener('offline', function () { pintarSenal(); pintarLista(); });
+  setInterval(function () { if (leer(CLAVE_COLA, []).length) enviar(); }, 20000);
+  setInterval(function () { if (!document.hidden && VISTA === 'lista' && !enviando) cargarLista(); }, 60000);
+  pintarSenal(); pintarPlantas();
+  verVista(ADMINISTRA ? (leer(CLAVE_VISTA, 'lista') || 'lista') : 'lista');
+  enviar();
+})();
+  // Lo guardado en este equipo sin señal en la caseta o en el servicio médico (de cualquier cuenta) se sube en cuanto hay internet
+  if (window.CA_PENDIENTES) CA_PENDIENTES.vigilar({ caseta: true, medico: true });
+</script>
+</body>
+</html>

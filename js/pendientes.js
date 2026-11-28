@@ -9,8 +9,10 @@
      almacén «cola». accesos.html los sube con lo suyo; aquí, en las demás pantallas.
    - Tomas del servicio médico: localStorage «ca_medico_cola». medico.html las sube con lo suyo;
      aquí, en las demás pantallas.
+   - Marcas del pase de lista (control de asistencia): localStorage «ca_asis_cola». asistencia.html
+     las sube con lo suyo; aquí, en las demás pantallas (CA_PENDIENTES.subirAsistencia también la usa).
 
-   Uso: CA_PENDIENTES.vigilar({ caseta: true, medico: true }). Lo que el servidor no acepta se
+   Uso: CA_PENDIENTES.vigilar({ caseta: true, medico: true, asistencia: true }). Lo que el servidor no acepta se
    queda marcado con su error (lo ve quien lo capturó al volver a entrar); sin señal, se reintenta. */
 (function () {
   var API = 'api/index.php';
@@ -136,6 +138,39 @@
     }, Promise.resolve(true)).then(function () { return n; });
   }
 
+  /* ── Pase de lista (localStorage): varias marcas por envío, agrupadas por la llave de quien las marcó ── */
+  var COLA_ASIS = 'ca_asis_cola';
+  var CAMPOS_ASIS = ['uid', 'colaborador_id', 'fecha', 'estado', 'capturado'];
+  function subirAsistencia() {
+    var pend = (leerJSON(COLA_ASIS, []) || []).filter(function (m) { return m.llave && !m.error; });
+    if (!pend.length) return Promise.resolve(0);
+    var grupos = {};
+    pend.forEach(function (m) { (grupos[m.llave] = grupos[m.llave] || []).push(m); });
+    var n = 0;
+    return Object.keys(grupos).reduce(function (p, llave) {
+      return p.then(function (seguir) {
+        if (!seguir) return false;
+        var lote = grupos[llave].slice(0, 400).map(function (m) { var d = {}; CAMPOS_ASIS.forEach(function (k) { d[k] = m[k]; }); return d; });
+        return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'ASIS_MARCAR', payload: { marcas: lote, llave_envio: llave } }) })
+          .then(function (r) { return r.status >= 500 ? null : r.json(); })
+          .then(function (j) {
+            if (!j) return false;
+            var res = (j.status === 'success' && j.resultados) || {}, error = j.status !== 'success' ? (j.message || 'No se pudo guardar.') : '';
+            // Se vuelve a leer la cola (la pantalla pudo agregar otra mientras tanto)
+            var cola = (leerJSON(COLA_ASIS, []) || []).filter(function (m) {
+              var r = res[m.uid];
+              if (r && r.ok) { n++; return false; }
+              if (m.llave === llave && (error || (r && r.error))) m.error = error || r.error;
+              return true;
+            });
+            try { localStorage.setItem(COLA_ASIS, JSON.stringify(cola)); } catch (e) {}
+            return true;
+          }, function () { return false; });
+      });
+    }, Promise.resolve(true)).then(function () { return n; });
+  }
+
   /** Sube lo pendiente; regresa cuántos subió. */
   function subir(op) {
     if (corriendo || (navigator.onLine === false)) return Promise.resolve(0);
@@ -143,6 +178,7 @@
     var total = 0;
     return (op.caseta ? subirCaseta() : Promise.resolve(0))
       .then(function (n) { total += n; return op.medico ? subirMedico() : 0; })
+      .then(function (n) { total += n; return op.asistencia ? subirAsistencia() : 0; })
       .then(function (n) { total += n; corriendo = false; if (total && op.alSubir) op.alSubir(total); return total; },
             function () { corriendo = false; return total; });
   }
@@ -169,5 +205,5 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) ir(); });
     setInterval(ir, 30000);
   }
-  window.CA_PENDIENTES = { subir: subir, vigilar: vigilar };
+  window.CA_PENDIENTES = { subir: subir, vigilar: vigilar, subirAsistencia: subirAsistencia };
 })();

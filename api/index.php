@@ -27,6 +27,7 @@ require_once __DIR__ . '/Auth.php';
 require_once __DIR__ . '/ControlAccesos.php';
 require_once __DIR__ . '/Tablero.php';
 require_once __DIR__ . '/Personal.php';
+require_once __DIR__ . '/Asistencia.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -78,7 +79,7 @@ try {
     // (Auth::usuarioDeLlave): se sube a nombre de esa cuenta aunque su sesión se haya cerrado o
     // vencido, o aunque ahora haya entrado otra. La llave sólo sirve para estas acciones.
     $llave = (string)($datos['llave_envio'] ?? '');
-    if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'PERMISO_AGREGAR', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN'], true)) {
+    if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'PERMISO_AGREGAR', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'ASIS_MARCAR'], true)) {
         $usr = Auth::usuarioDeLlave($pdo, $llave);
         if (!$usr) respuesta(['status' => 'error', 'codigo' => 'LLAVE', 'message' => 'No se pudo identificar la cuenta que capturó este registro (la llave venció o la cuenta se desactivó).'], 401);
         $usr['por_llave'] = true;
@@ -108,6 +109,19 @@ try {
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo registra tomas del servicio médico.'], 403);
     }
+    // Control de asistencia AVBA: quien pasa lista sólo marca asistió / no asistió en sus plantas;
+    // quien administra, además plantas, colaboradores, cuentas de pase de lista y el resumen de la semana.
+    // Nada del control de accesos para ninguno de los dos.
+    $asisLista = ['SESION', 'CAMBIAR_MI_CONTRASENA', 'LLAVE_ENVIO', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_MARCAR'];
+    if (Asistencia::esLista($usr) && !in_array($accion, $asisLista, true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo pasa lista de asistencia.'], 403);
+    }
+    if (Asistencia::esNomina($usr) && !in_array($accion, array_merge($asisLista, [
+            'ASIS_PLANTAS', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADORES', 'ASIS_COLABORADOR_GUARDAR',
+            'ASIS_CUENTAS', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL',
+        ]), true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo maneja el control de asistencia.'], 403);
+    }
     // El cliente sólo consulta el tablero y descarga sus reportes (también los del servicio médico)
     if (ControlAccesos::esCliente($usr) && !in_array($accion, [
             'SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF',
@@ -120,7 +134,8 @@ try {
                  'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR',
                  'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
-                 'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF'];
+                 'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
+                 'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL'];
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
     $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
@@ -195,6 +210,20 @@ try {
             if ($accion === 'MEDICO_TABLERO') respuesta($md->tablero($datos, $usr));
             if ($accion === 'MEDICO_EXCEL') respuesta($md->excel($datos, $usr));
             respuesta($md->pdf($datos, $usr));
+
+        // ── Control de asistencia AVBA (Asistencia.php): plantas, colaboradores y pase de lista ──
+        case 'ASIS_INICIO':              respuesta((new Asistencia($pdo))->inicio($datos, $usr));
+        case 'ASIS_LISTA':               respuesta((new Asistencia($pdo))->lista($datos, $usr));
+        case 'ASIS_MARCAR':              respuesta((new Asistencia($pdo))->marcar($datos, $usr));
+        case 'ASIS_PLANTAS':             respuesta((new Asistencia($pdo))->plantas($datos, $usr));
+        case 'ASIS_PLANTA_GUARDAR':      respuesta((new Asistencia($pdo))->plantaGuardar($datos, $usr));
+        case 'ASIS_COLABORADORES':       respuesta((new Asistencia($pdo))->colaboradores($datos, $usr));
+        case 'ASIS_COLABORADOR_GUARDAR': respuesta((new Asistencia($pdo))->colaboradorGuardar($datos, $usr));
+        case 'ASIS_CUENTAS':             respuesta((new Asistencia($pdo))->cuentas($usr));
+        case 'ASIS_CUENTA_CREAR':        respuesta((new Asistencia($pdo))->cuentaCrear($datos, $usr, $auth));
+        case 'ASIS_CUENTA_EDITAR':       respuesta((new Asistencia($pdo))->cuentaEditar($datos, $usr, $auth));
+        case 'ASIS_SEMANA':              respuesta((new Asistencia($pdo))->semana($datos, $usr));
+        case 'ASIS_SEMANA_EXCEL':        respuesta((new Asistencia($pdo))->semanaExcel($datos, $usr));
 
         // ── Tablero (Tablero.php): gráficas, Excel y PDF. Cliente, planta y Administración ──
         case 'TABLERO':
