@@ -47,6 +47,12 @@ class Admin {
            checklist. Su plantilla no está entre las de prueba de carga de la
            pantalla del inspector, así que ese paso no se le pide. */
         'excavadora' => ['EXCAVADORA', 'dictamen_excavadora.html'],
+
+        /* Kit de sandblast: olla (recipiente sujeto a presión), filtros y
+           mangueras. Tampoco es equipo de izaje: se revisa como recipiente a
+           presión y se prueba funcionando y hermético a la presión de trabajo;
+           no lleva prueba de carga. */
+        'sandblast' => ['KIT DE SANDBLAST', 'dictamen_sandblast.html'],
     ];
 
     /**
@@ -740,6 +746,75 @@ class Admin {
                 ['ISO 20474-5',            'referencia'],
             ],
         ],
+
+        /* Kit de sandblast (chorro abrasivo): la olla es un recipiente sujeto a
+           presión, así que se revisa su cuerpo, placa, manómetro y válvula de
+           alivio; después válvulas, filtros, mangueras, coples, boquilla y el
+           control remoto de hombre muerto. Las pruebas son funcionales y de
+           hermeticidad a la presión de trabajo, nunca por encima de la placa.
+           Lo que el kit no traiga va N/A. */
+        'sandblast' => [
+            'secciones' => [
+                ['A', 'Olla (recipiente sujeto a presión)'],
+                ['B', 'Válvulas y accesorios de la olla'],
+                ['C', 'Filtros y separador de humedad'],
+                ['D', 'Mangueras, coples y boquilla'],
+                ['E', 'Control remoto y dispositivos de seguridad'],
+                ['F', 'Pruebas funcionales y de hermeticidad'],
+                ['G', 'Documentación'],
+            ],
+            'items' => [
+                ['A', 'A-01', 'Placa del fabricante legible: presión máxima de trabajo, año, número de serie y capacidad'],
+                ['A', 'A-02', 'Cuerpo de la olla sin corrosión severa, abolladuras, deformaciones ni fisuras'],
+                ['A', 'A-03', 'Soldaduras sin fisuras, porosidad visible ni reparaciones no autorizadas'],
+                ['A', 'A-04', 'Tapa de llenado, válvula pop-up y empaque en buen estado y asentando'],
+                ['A', 'A-05', 'Tapa de inspección (registro de mano) y su empaque en buen estado'],
+                ['A', 'A-06', 'Patas, base y ruedas firmes; la olla queda estable'],
+                ['A', 'A-07', 'Criba o malla del abrasivo completa'],
+                ['B', 'B-01', 'Manómetro legible, en rango y sin daños'],
+                ['B', 'B-02', 'Válvula de alivio de presión presente, sin obstruir ni anular, con su calibración'],
+                ['B', 'B-03', 'Válvula dosificadora de abrasivo sin desgaste excesivo ni fugas'],
+                ['B', 'B-04', 'Válvula de entrada de aire y válvula de escape (despresurización) operan'],
+                ['B', 'B-05', 'Silenciador del escape completo'],
+                ['B', 'B-06', 'Tubería y conexiones de la olla sin fugas, corrosión ni desgaste'],
+                ['C', 'C-01', 'Filtro de aire con elemento limpio y carcasa sin daños'],
+                ['C', 'C-02', 'Separador de humedad con purga automática o manual funcionando'],
+                ['C', 'C-03', 'Filtro de aire respirable (casco), cuando lo incluye, con elemento vigente'],
+                ['C', 'C-04', 'Soportes y conexiones de los filtros firmes y sin fugas'],
+                ['D', 'D-01', 'Manguera de aire sin cortes, abultamientos, desgaste ni fugas'],
+                ['D', 'D-02', 'Manguera de granalla (abrasivo) sin cortes, adelgazamiento ni zonas blandas'],
+                ['D', 'D-03', 'Coples de garra con empaque, pasadores de seguridad colocados'],
+                ['D', 'D-04', 'Cables de seguridad (whip checks) en todas las uniones'],
+                ['D', 'D-05', 'Portaboquilla y boquilla sin desgaste excesivo ni fisuras; diámetro de orificio adecuado'],
+                ['D', 'D-06', 'Mangueras de control del remoto completas y sin daños'],
+                ['E', 'E-01', 'Control remoto de hombre muerto con palanca y seguro antiaccionamiento'],
+                ['E', 'E-02', 'Válvulas del control remoto (entrada y salida) sin fugas'],
+                ['E', 'E-03', 'Conexión a tierra de la olla y de la boquilla (cable o manguera conductiva)'],
+                ['E', 'E-04', 'Etiquetas de advertencia y de presión máxima legibles'],
+                ['E', 'E-05', 'Equipo de protección del operador disponible: casco con suministro de aire, guantes y peto'],
+                ['F', 'F-01', 'Presurización de la olla hasta la presión de trabajo sin rebasar la de la placa'],
+                ['F', 'F-02', 'Hermeticidad: olla, tapa, válvulas y coples sin fugas a la presión de trabajo'],
+                ['F', 'F-03', 'Control remoto: al soltar la palanca se detiene el chorro y la olla se despresuriza'],
+                ['F', 'F-04', 'Válvula dosificadora: regula el flujo de abrasivo de forma estable'],
+                ['F', 'F-05', 'Válvula de alivio: accionamiento manual o comprobación de que no está obstruida'],
+                ['F', 'F-06', 'Manómetro indica la presión correctamente durante la prueba'],
+                ['F', 'F-07', 'Purga de filtros y separador de humedad funcionando'],
+                ['F', 'F-08', 'Despresurización completa antes de abrir la olla'],
+                ['G', 'G-01', 'Expediente del recipiente sujeto a presión (NOM-020-STPS): datos de placa y número de control'],
+                ['G', 'G-02', 'Constancia de prueba hidrostática vigente'],
+                ['G', 'G-03', 'Manual del fabricante y procedimiento de operación'],
+                ['G', 'G-04', 'Bitácora de mantenimiento y constancia de capacitación del operador'],
+            ],
+            // No es grúa: ampara sólo la 17020. La NOM-020 (recipientes a
+            // presión) y las de EPP y contaminantes se citan como referencia.
+            'normas' => [
+                ['NMX-EC-17020-IMNC-2014', 'acreditada'],
+                ['NOM-020-STPS-2011',      'referencia'],
+                ['NOM-017-STPS-2008',      'referencia'],
+                ['NOM-010-STPS-2014',      'referencia'],
+                ['NOM-004-STPS-1999',      'referencia'],
+            ],
+        ],
     ];
 
     /**
@@ -988,6 +1063,7 @@ class Admin {
     private const SEED_CATALOGO_V2    = 'catalogo_normas_v2';
     private const SEED_CATALOGO_V3    = 'catalogo_normas_v3_torre';
     private const SEED_CATALOGO_V4    = 'catalogo_normas_v4_excavadora';
+    private const SEED_CATALOGO_V5    = 'catalogo_normas_v5_sandblast';
 
     /**
      * Topes por grupo. Son de espacio, no de criterio: con siete normas
@@ -1042,6 +1118,13 @@ class Admin {
      * se usa junto con ella.
      */
     /** Cuarta tanda: maquinaria de movimiento de tierras (excavadoras). */
+    /** Quinta tanda: recipientes sujetos a presión (kit de sandblast). */
+    private const CATALOGO_NORMAS_V5 = [
+        ['NOM-020-STPS-2011', 'Recipientes sujetos a presión, recipientes criogénicos y generadores de vapor o calderas'],
+        ['NOM-017-STPS-2008', 'Equipo de protección personal — selección, uso y manejo'],
+        ['NOM-010-STPS-2014', 'Agentes químicos contaminantes del ambiente laboral'],
+    ];
+
     private const CATALOGO_NORMAS_V4 = [
         ['ISO 20474-1', 'Maquinaria para movimiento de tierras — Seguridad — Parte 1: Requisitos generales'],
         ['ISO 20474-5', 'Maquinaria para movimiento de tierras — Seguridad — Parte 5: Excavadoras hidráulicas'],
@@ -1114,6 +1197,7 @@ class Admin {
         $this->agregarAlCatalogo(self::SEED_CATALOGO_V2, self::CATALOGO_NORMAS_V2);
         $this->agregarAlCatalogo(self::SEED_CATALOGO_V3, self::CATALOGO_NORMAS_V3);
         $this->agregarAlCatalogo(self::SEED_CATALOGO_V4, self::CATALOGO_NORMAS_V4);
+        $this->agregarAlCatalogo(self::SEED_CATALOGO_V5, self::CATALOGO_NORMAS_V5);
     }
 
     /**
@@ -2412,7 +2496,7 @@ class Admin {
             // Faltaban: la siembra se las asigna a sus tipos, pero si Calidad
             // cambiaba la plantilla ya no podía regresarla.
             'dictamen_canastilla.html', 'dictamen_canastilla_sin_puerta.html',
-            'dictamen_oreja_carga.html', 'dictamen_excavadora.html',
+            'dictamen_oreja_carga.html', 'dictamen_excavadora.html', 'dictamen_sandblast.html',
         ];
         if (!in_array($html, $allowed, true)) {
             return ['status' => 'error', 'message' => 'Plantilla HTML no válida.'];

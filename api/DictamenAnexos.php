@@ -35,6 +35,7 @@ class DictamenAnexos {
         'dictamen_canastilla_sin_puerta.html' => 'canastilla_sp',
         'dictamen_oreja_carga.html'           => 'oreja',
         'dictamen_excavadora.html'            => 'excavadora',
+        'dictamen_sandblast.html'             => 'sandblast',
     ];
 
     /** Inserta las páginas en el HTML ya rellenado del dictamen. */
@@ -331,6 +332,9 @@ class DictamenAnexos {
             'NMX-GR-9927-1' => 'Grúas — Inspecciones — Parte 1: Generalidades (ISO 9927-1).',
             'ISO 9927-1'   => 'Grúas — Inspecciones — Parte 1: Generalidades.',
             'ISO 9927-3'   => 'Grúas — Inspecciones — Parte 3: Grúas torre.',
+            'NOM-020-STPS' => 'Recipientes sujetos a presión, recipientes criogénicos y generadores de vapor o calderas — Funcionamiento — Condiciones de seguridad.',
+            'NOM-017-STPS' => 'Equipo de protección personal — Selección, uso y manejo en los centros de trabajo.',
+            'NOM-010-STPS' => 'Agentes químicos contaminantes del ambiente laboral — Reconocimiento, evaluación y control.',
             'ISO 20474-1'  => 'Maquinaria para movimiento de tierras — Seguridad — Parte 1: Requisitos generales.',
             'ISO 20474-5'  => 'Maquinaria para movimiento de tierras — Seguridad — Parte 5: Excavadoras hidráulicas.',
             'EN 14439'     => 'Grúas — Grúas torre — Requisitos de seguridad.',
@@ -686,6 +690,52 @@ class DictamenAnexos {
                 ['Deriva', 'Descenso lento de un cilindro con los mandos en neutral; indica una fuga interna.'],
                 ['Palanca de bloqueo', 'Deshabilita los mandos hidráulicos para subir o bajar de la cabina con seguridad.'],
                 ['Mando final', 'Reductor que transmite el giro del motor de traslación a la rueda motriz de la oruga.'],
+            ],
+        ];
+
+        /* Kit de sandblast: la olla es un recipiente sujeto a presión. Se
+           prueba funcionando y hermético a la presión de trabajo; no lleva
+           prueba de carga. */
+        $p['sandblast'] = [
+            'descripcion' => 'Kit de limpieza con chorro abrasivo (sandblast) formado por una olla presurizada —recipiente sujeto a presión— '
+                . 'que mezcla el abrasivo con aire comprimido en la válvula dosificadora, filtros y separador de humedad para el aire, '
+                . 'mangueras de aire y de granalla con sus coples y boquilla, y un control remoto de hombre muerto que detiene el chorro al '
+                . 'soltarlo. Su inspección se basa en la revisión del recipiente y sus accesorios y en pruebas funcionales y de hermeticidad '
+                . 'a la presión de trabajo, sin prueba de carga.',
+            'refs' => [
+                ['NOM-020-STPS-2011', 'Recipientes sujetos a presión, recipientes criogénicos y generadores de vapor o calderas.'],
+                ['ASME BPVC Sección VIII, Div. 1', 'Reglas para la construcción de recipientes a presión.'],
+                ['NOM-017-STPS-2008', 'Equipo de protección personal — Selección, uso y manejo.'],
+                ['OSHA 29 CFR 1910.94(a)', 'Ventilación — Operaciones de limpieza con chorro abrasivo.'],
+            ],
+            'criterios' => [
+                ['Olla', 'Cuerpo, soldaduras, placa, tapa de llenado, válvula pop-up y registro.', 'Corrosión severa, abolladura, fisura, placa ilegible o tapa que no sella.'],
+                ['Manómetro y alivio', 'Manómetro y válvula de alivio de presión.', 'Manómetro dañado o fuera de rango; válvula de alivio ausente, obstruida o anulada.'],
+                ['Válvulas', 'Dosificadora, de entrada de aire y de escape.', 'Fuga, desgaste que impide regular el abrasivo o escape que no despresuriza.'],
+                ['Filtros', 'Filtro de aire, separador de humedad y purgas.', 'Elemento saturado, carcasa dañada o purga inoperante.'],
+                ['Mangueras y coples', 'Mangueras de aire y de granalla, coples, pasadores y cables de seguridad.', 'Corte, abultamiento, zona blanda, cople sin pasador o sin whip check.'],
+                ['Control remoto', 'Palanca de hombre muerto, seguro y sus mangueras.', 'El chorro no se detiene al soltar la palanca o falta el seguro.'],
+            ],
+            'riesgos' => [
+                ['Estallido o liberación de presión', 'No rebasar la presión de la placa; válvula de alivio sin anular; despresurizar antes de abrir.'],
+                ['Latigazo de manguera', 'Pasadores en los coples y cables de seguridad (whip checks) en todas las uniones.'],
+                ['Proyección de abrasivo', 'Nunca apuntar la boquilla a personas; delimitar la zona de trabajo.'],
+                ['Polvo respirable (sílice)', 'Casco con suministro de aire respirable filtrado; abrasivo sin sílice libre.'],
+                ['Ruido', 'Protección auditiva para el operador y el personal cercano.'],
+                ['Electricidad estática', 'Aterrizar la olla y usar manguera conductiva o cable a tierra en la boquilla.'],
+            ],
+            'preuso' => ['Placa y presión máxima de la olla.', 'Manómetro y válvula de alivio.', 'Tapa de llenado y empaques.', 'Purga de filtros y separador.',
+                'Mangueras sin cortes ni abultamientos.', 'Pasadores y whip checks en coples.', 'Control remoto de hombre muerto.', 'Casco con aire respirable y EPP.'],
+            'paro' => ['Fuga en la olla, la tapa o los coples.', 'Válvula de alivio ausente, obstruida o anulada.', 'El control remoto no detiene el chorro.',
+                'Manguera con corte o abultamiento.', 'Presión por encima de la de la placa.'],
+            'epp' => ['Casco con suministro de aire', 'Peto o traje de sandblast', 'Guantes de piel', 'Protección auditiva', 'Calzado de seguridad'],
+            'glosario' => [
+                ['Olla', 'Recipiente sujeto a presión que contiene el abrasivo y lo entrega mezclado con aire comprimido.'],
+                ['Válvula dosificadora', 'Regula la cantidad de abrasivo que pasa a la corriente de aire.'],
+                ['Hombre muerto', 'Control remoto que detiene el chorro y despresuriza al soltar la palanca.'],
+                ['Whip check', 'Cable de seguridad que une los extremos de un cople para evitar el latigazo de la manguera.'],
+                ['Válvula pop-up', 'Cierra la boca de llenado de la olla al presurizarla.'],
+                ['Separador de humedad', 'Retira el agua del aire comprimido para que el abrasivo no se apelmace.'],
             ],
         ];
 
