@@ -177,6 +177,8 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     private volatile boolean leyoId = false, faltaFoto = false;
     private volatile long fotoEn = 0;
     private final Map<String, byte[]> fotoPorId = new HashMap<>();      // sólo en el hilo principal
+    private byte[] fotoDudosa = null;                                    // la última con el ID en duda (sus opciones)
+    private List<String> opcionesFotoDudosa = new ArrayList<>();
     private final Set<String> fotoConNombre = new HashSet<>();
     private static final long CADA_FOTO_MS = 1000, FOTO_ID_MS = 250;
 
@@ -492,8 +494,12 @@ public class LectorTarjetaActivity extends AppCompatActivity {
                 if (conNombre) fotoConNombre.add(l.codigo);
             }
         }
-        leyoId = l.codigo != null;
-        faltaFoto = l.codigo != null && !fotoConNombre.contains(l.codigo);
+        if (foto != null && l.codigo == null && !l.opciones.isEmpty()) {   // ID en duda: puede resolverlo otra imagen
+            fotoDudosa = foto;
+            opcionesFotoDudosa = new ArrayList<>(l.opciones);
+        }
+        leyoId = l.codigo != null || !l.opciones.isEmpty();
+        faltaFoto = l.codigo != null ? !fotoConNombre.contains(l.codigo) : !l.opciones.isEmpty();
         AnalizadorTarjeta.Lectura ok = estab.agregar(l);
         if (confirmado == null && ok != null) { confirmado = ok; confirmadoEn = SystemClock.elapsedRealtime(); }
         if (confirmado != null) {
@@ -515,10 +521,12 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             tEstado.setText("ID " + l.codigo + (l.nombre != null ? " · " + l.nombre : "") + " — confirmando…");
             tEstado.setTextColor(AMARILLO);
             marco.color(AMARILLO);
-        } else if (!l.opciones.isEmpty() && l.opciones.size() <= 3) {
-            // Una raya deja el número en duda: el nombre de la credencial dice cuál es
-            tEstado.setText("Puede ser el ID " + TextUtils.join(" o ", l.opciones) + ": deja ver también el NOMBRE de la credencial"
-                    + (frontal ? ", quieta y sin reflejos." : "."));
+        } else if (!l.opciones.isEmpty() && l.nombre == null && !reglas.nombres.isEmpty()) {
+            // Una raya deja el número en duda y el nombre (que dice cuál es) todavía no se lee
+            tEstado.setText((l.opciones.size() <= 3 ? "Puede ser el ID " + TextUtils.join(" o ", l.opciones)
+                                                    : "Una raya tapa un número del ID")
+                    + ": deja ver también el NOMBRE de la credencial" + (frontal ? ", quieta y sin reflejos" : "")
+                    + ", o toca «Escribir ID».");
             tEstado.setTextColor(AMARILLO);
             marco.color(BLANCO);
         } else if (l.enRecuadro != null) {
@@ -612,6 +620,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             if (f != null) return f;
             String k = sinCeros(codigo);
             for (Map.Entry<String, byte[]> e : fotoPorId.entrySet()) if (sinCeros(e.getKey()).equals(k)) return e.getValue();
+            if (fotoDudosa != null) for (String o : opcionesFotoDudosa) if (sinCeros(o).equals(k)) return fotoDudosa;
         }
         return fotoReciente;
     }
@@ -714,10 +723,24 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         fotoPorId.clear();
         fotoConNombre.clear();
         fotoReciente = null;
+        fotoDudosa = null;
+        opcionesFotoDudosa = new ArrayList<>();
+        fotoEn = 0;                                                  // la siguiente persona: foto desde su primera imagen
         leyoId = false;
         faltaFoto = false;
         inicio = SystemClock.elapsedRealtime();
         lecturas = 0;
+    }
+
+    /** La base nueva del personal (desde LectorTarjetaPlugin.base): la lectura continua abierta la usa desde la
+     *  siguiente imagen (el análisis corre en el hilo principal, igual que esto). */
+    static boolean cambiarBase(String[] ids, String[] nombres) {
+        idsDeLaBase = ids;
+        nombresDeLaBase = nombres;
+        LectorTarjetaActivity a = actual.get();
+        if (a == null || a.isFinishing()) return false;
+        a.runOnUiThread(() -> { a.reglas.ponerIds(ids); a.reglas.ponerNombres(ids, nombres); });
+        return true;
     }
 
     /** La página dice qué mostrar de la lectura (desde LectorTarjetaPlugin.mostrar). */

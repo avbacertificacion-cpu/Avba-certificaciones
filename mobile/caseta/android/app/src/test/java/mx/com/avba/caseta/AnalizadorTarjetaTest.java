@@ -488,15 +488,131 @@ public class AnalizadorTarjetaTest {
                 AnalizadorTarjeta.analizar(l, baseContinua("01204", "Ramiro Estéban Villareal Duarte", "02041", "LUIS MORA DIAZ")).codigo);
     }
 
-    /** Sólo se leyó el primer renglón del nombre: basta si ninguna otra opción lo tiene. */
-    @Test public void nombreParcialDesempata() {
+    private static List<AnalizadorTarjeta.Linea> conNombre(String id, String renglon1, String renglon2) {
         List<AnalizadorTarjeta.Linea> l = new ArrayList<>();
-        l.add(ln("ID: 012041", 825, 560, 70, 370));
-        l.add(ln("N OMBRE: RAMIRO ESTEBAN", 970, 190, 42, 860));
+        l.add(ln(id, 825, 560, 70, 370));
+        if (renglon1 != null) l.add(ln(renglon1, 970, 190, 42, 37 * renglon1.length()));      // ancho según el texto
+        if (renglon2 != null) l.add(ln(renglon2, 1025, 510, 42, 37 * renglon2.length()));
         l.add(ln("N SS: 12345678901", 1325, 190, 40, 480));
-        assertEquals("01204", AnalizadorTarjeta.analizar(l, baseContinua("01204", RAMIRO, "02041", "LUIS MORA DIAZ")).codigo);
-        assertNull("la otra opción también se llama Ramiro Esteban: no se sabe",
-                AnalizadorTarjeta.analizar(l, baseContinua("01204", RAMIRO, "02041", "RAMIRO ESTEBAN PAEZ CRUZ")).codigo);
+        return l;
+    }
+    /** Base del cliente: 00001 a 01253 (los de más todavía no están), con nombres de relleno y los que se pidan. */
+    private static AnalizadorTarjeta.Reglas baseCliente(String... idsYNombres) {
+        AnalizadorTarjeta.Reglas r = credencial();
+        String[] ids = new String[1253];
+        java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+        for (int k = 1; k <= 1253; k++) { ids[k - 1] = String.format("%05d", k); m.put(String.valueOf(k), "PERSONA DE RELLENO " + relleno(k)); }
+        for (int k = 0; k < idsYNombres.length / 2; k++) m.put(AnalizadorTarjeta.sinCeros(idsYNombres[2 * k]), idsYNombres[2 * k + 1]);
+        r.ponerIds(ids);
+        r.ponerNombres(m.keySet().toArray(new String[0]), m.values().toArray(new String[0]));
+        return r;
+    }
+    private static String relleno(int k) { String a = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"; return "" + a.charAt(k % 26) + a.charAt((k / 26) % 26) + a.charAt((k / 676) % 26) + "EZ"; }
+
+    /** Un nombre a medias (sólo el primer renglón) no decide: podría ser de otra persona. Completo, sí. */
+    @Test public void nombreParcialNoDecide() {
+        AnalizadorTarjeta.Reglas r = baseContinua("01204", RAMIRO, "02041", "LUIS MORA DIAZ");
+        assertNull("sólo el primer renglón", AnalizadorTarjeta.analizar(conNombre("ID: 012041", "N OMBRE: RAMIRO ESTEBAN", null), r).codigo);
+        assertEquals("completo", "01204", AnalizadorTarjeta.analizar(conNombre("ID: 012041", "N OMBRE: RAMIRO ESTEBAN", "VILLARREAL DUARTE"), r).codigo);
+    }
+
+    /** La raya también parte las palabras del nombre («JO RGE», «VILLA RREAL»): el nombre se compara como una
+     *  tira de letras, así que sigue sirviendo; y nunca se rechaza un ID por un nombre partido. */
+    @Test public void nombrePartidoPorLaRaya() {
+        AnalizadorTarjeta.Reglas r = baseCliente("01167", "JORGE SOTO ORTIZ", "01204", RAMIRO);
+        // Lo decidía la base (01671 no está): el nombre partido lo confirma, no lo rechaza
+        assertEquals("01167", AnalizadorTarjeta.analizar(conNombre("ID: 0116|7", "N OMBRE: JO RGE", "SOTO OR TIZ"), r).codigo);
+        assertEquals("01204", AnalizadorTarjeta.analizar(conNombre("ID: 012041", "N OMBRE: RAMIRO ESTE BAN", "VILLA RREAL DUARTE"), r).codigo);
+        // Un apellido repetido bien leído no rechaza nada
+        AnalizadorTarjeta.Reglas r2 = baseCliente("01130", "SOFIA LOPEZ LOPEZ");
+        assertEquals("01130", AnalizadorTarjeta.analizar(conNombre("ID: 01130l", null, "LOPEZ LOPEZ"), r2).codigo);
+    }
+
+    /** Lo que encontró la revisión: casos en que la persona verdadera podría no estar entre las opciones. Ahí el
+     *  nombre debe ser exactamente el de una sola persona de la base; si no, no se adivina. */
+    @Test public void nuncaOtraPersona() {
+        // Falta un dígito y quien pasa es nuevo (01262, no está en la base): un parecido no basta
+        assertNull("sólo «JOSE LUIS»", AnalizadorTarjeta.analizar(conNombre("ID: 0126", "N OMBRE: JOSE LUIS", null),
+                baseCliente("01226", "JOSE LUIS RAMIREZ SOTO")).codigo);
+        assertNull("otro segundo apellido", AnalizadorTarjeta.analizar(conNombre("ID: 0126", "N OMBRE: JOSE LUIS", "HERNANDEZ GARCIA"),
+                baseCliente("01226", "JOSE LUIS HERNANDEZ LOPEZ")).codigo);
+        assertNull("MARIA no es MARIO", AnalizadorTarjeta.analizar(conNombre("ID: 0126", "N OMBRE: MARIA", "PEREZ LOPEZ"),
+                baseCliente("01226", "MARIO PEREZ LOPEZ")).codigo);
+        assertNull("apellidos al revés", AnalizadorTarjeta.analizar(conNombre("ID: 0126", "N OMBRE: JUAN", "LOPEZ PEREZ"),
+                baseCliente("01226", "JUAN PEREZ LOPEZ")).codigo);
+        // Pero si el nombre completo es exactamente el de uno de ellos (y de nadie más), ése es
+        assertEquals("01226", AnalizadorTarjeta.analizar(conNombre("ID: 0126", "N OMBRE: JUAN", "PEREZ LOPEZ"),
+                baseCliente("01226", "JUAN PEREZ LOPEZ")).codigo);
+        assertNull("dos con ese nombre en la base", AnalizadorTarjeta.analizar(conNombre("ID: 0126", "N OMBRE: JUAN", "PEREZ LOPEZ"),
+                baseCliente("01226", "JUAN PEREZ LOPEZ", "00777", "JUAN PEREZ LOPEZ")).codigo);
+        // Dos opciones y la más probable no está en la base (alguien nuevo): MARIA no se confunde con MARIO
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 01|271", "N OMBRE: MARIA", "PEREZ LOPEZ"),
+                baseCliente("01127", "MARIO PEREZ LOPEZ")).codigo);
+        // Nombre abreviado en la base («MA.») y sólo el primer renglón leído: no se decide
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 001231", "N OMBRE: MARIA GUADALUPE", null),
+                baseCliente("00123", "MA. GUADALUPE HERNANDEZ GARCIA", "00231", "MARIA GUADALUPE RUIZ PAEZ")).codigo);
+    }
+
+    /** La raya delgada (por su forma) ocupa el lugar de un número: puede ser cualquier dígito; decide el nombre exacto. */
+    @Test public void rayaEnLugarDeUnNumeroYElNombre() {
+        List<AnalizadorTarjeta.Simbolo> cajas = new ArrayList<>();
+        String t = "ID: 0|204";
+        int x = 560;
+        for (char c : t.toCharArray()) {
+            if (c == ' ') { x += 20; continue; }
+            int w = c == '|' ? 4 : 40;
+            cajas.add(new AnalizadorTarjeta.Simbolo(c, x, 825, x + w, 895));
+            x += w + 6;
+        }
+        List<AnalizadorTarjeta.Linea> l = new ArrayList<>();
+        l.add(new AnalizadorTarjeta.Linea(t, 825, 560, 70, x - 560, cajas));
+        l.add(ln("N OMBRE: JOSE LUIS", 970, 190, 42, 37 * 18));
+        l.add(ln("HERNANDEZ GARCIA", 1025, 510, 42, 37 * 16));
+        AnalizadorTarjeta.Reglas r = baseCliente("00204", "JOSE LUIS HERNANDEZ GARCIA", "01204", "JOSE LUIS HERNANDEZ LOPEZ");
+        assertEquals("el dígito bajo la raya era 0 y el nombre es el del 00204", "00204", AnalizadorTarjeta.analizar(l, r).codigo);
+        assertNull("sin los nombres no se adivina", AnalizadorTarjeta.analizar(l, credencial()).codigo);
+    }
+
+    /** La base decidió, pero el nombre completo es exactamente el de otra persona: no es ese ID. */
+    @Test public void elNombreDeOtraPersonaRechaza() {
+        // «0|204»: con la base decide 01204. Si el nombre leído es el de 00204, es 00204 (está entre las opciones)
+        AnalizadorTarjeta.Reglas r = baseCliente("00204", "JOSE LUIS HERNANDEZ GARCIA", "01204", "ANA SOFIA RUIZ PAEZ");
+        assertEquals("00204", AnalizadorTarjeta.analizar(conNombre("ID: 0|204", "N OMBRE: JOSE LUIS", "HERNANDEZ GARCIA"), r).codigo);
+        // Si el nombre es el de alguien de la base que no está entre las opciones: no se adivina
+        AnalizadorTarjeta.Reglas r2 = baseCliente("00999", "JOSE LUIS HERNANDEZ GARCIA", "01204", "ANA SOFIA RUIZ PAEZ");
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 0|204", "N OMBRE: JOSE LUIS", "HERNANDEZ GARCIA"), r2).codigo);
+        // Un nombre completo que no cabe en el de 01204 es de alguien que todavía no está en la base: no se adivina
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 0|204", "N OMBRE: PEDRO", "NAVA LUNA"), r2).codigo);
+        // El «|» ocupa el lugar de un número: puede ser 00204 o 01204 (los dos en la base). Con parte del nombre (el
+        // primer renglón o los apellidos), o sin él, no se sabe cuál: no se adivina. Con su nombre completo, sí.
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 0|204", "N OMBRE: ANA SOFIA", null), r2).codigo);
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 0|204", null, "RUIZ PAEZ"), r2).codigo);
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 0|204", null, null), r2).codigo);
+        assertEquals("01204", AnalizadorTarjeta.analizar(conNombre("ID: 0|204", "N OMBRE: ANA SOFIA", "RUIZ PAEZ"), r2).codigo);
+        // Sin los nombres de la base (la página de antes), como antes: decide la base
+        AnalizadorTarjeta.Reglas sinNombres = credencial();
+        String[] ids = new String[1253];
+        for (int k = 1; k <= 1253; k++) ids[k - 1] = String.format("%05d", k);
+        sinNombres.ponerIds(ids);
+        assertEquals("01204", AnalizadorTarjeta.analizar(conNombre("ID: 0|204", null, null), sinNombres).codigo);
+    }
+
+    /** «ID: 0028|»: la raya tapa el último número y en la base están del 00280 al 00289. Sin el nombre, no se da por
+     *  bueno el 00281 (sería otra persona si era el 00287); con el nombre, es quien se llama así. Ni con varias
+     *  imágenes sin nombre se confirma. */
+    @Test public void rayaTapaUnNumeroYSinNombreNoSeAdivina() {
+        AnalizadorTarjeta.Reglas r = baseCliente("00287", "JACINTO ROSENDO JARAMILLO OCHOA", "00286", "ISIDRO QUIRINO JARAMILLO NAVARRETE");
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 0028|", null, null), r).codigo);
+        AnalizadorTarjeta.Lectura l = AnalizadorTarjeta.analizar(conNombre("ID: 0028|", null, null), r);
+        assertTrue("trae las opciones para desempatar con el nombre", l.opciones.contains("00287") && l.opciones.contains("00281"));
+        assertEquals("00287", AnalizadorTarjeta.analizar(conNombre("ID: 0028|", "N OMBRE: JACINTO ROSENDO", "JARAMILLO OCHOA"), r).codigo);
+        AnalizadorTarjeta.Estabilizador e = new AnalizadorTarjeta.Estabilizador(3, 10, r);
+        for (int k = 0; k < 6; k++) assertNull(e.agregar(AnalizadorTarjeta.analizar(conNombre("ID: 0028|", null, null), r)));
+        // Un ID con letras en la base no pisa al de números con los mismos dígitos
+        AnalizadorTarjeta.Reglas r2 = credencial();
+        r2.ponerIds(new String[] { "1204", "1205", "C-1204" });
+        r2.ponerNombres(new String[] { "1204", "1205", "C-1204" }, new String[] { "LUIS MORA DIAZ", "ANA SOFIA RUIZ PAEZ", RAMIRO });
+        assertEquals("LUISMORADIAZ", r2.nombres.get("1204"));
     }
 
     /** Un reflejo tapó un dígito: con los otros cuatro y el nombre, sale el de la base que tiene ese nombre. */
@@ -506,11 +622,6 @@ public class AnalizadorTarjetaTest {
         assertEquals("01204", AnalizadorTarjeta.analizar(l, baseContinua("01204", RAMIRO, "01205", "LUIS MORA DIAZ")).codigo);
         assertNull("el nombre no es de ninguno con esos dígitos",
                 AnalizadorTarjeta.analizar(l, baseContinua("00287", RAMIRO, "01205", "LUIS MORA DIAZ")).codigo);
-        // Con la raya leída como «|» que ocupa el lugar de un número: el nombre lo confirma
-        List<AnalizadorTarjeta.Linea> l2 = conRayas(ln("ID: 0|204", 825, 560, 70, 370));
-        AnalizadorTarjeta.Reglas sinBase = credencial();
-        sinBase.ponerNombres(new String[] { "01204" }, new String[] { RAMIRO });
-        assertNull("sin la base no vale", AnalizadorTarjeta.analizar(l2, credencial()).codigo);
     }
 
     /** El ID en duda en una imagen y el nombre leído en otras: el estabilizador los junta. */
@@ -520,17 +631,25 @@ public class AnalizadorTarjetaTest {
         soloId.add(ln("ID: 012041", 825, 560, 70, 370));
         AnalizadorTarjeta.Estabilizador e = new AnalizadorTarjeta.Estabilizador(3, 10, r);
         assertNull("todavía sin nombre", e.agregar(AnalizadorTarjeta.analizar(soloId, r)));
-        assertNull(e.agregar(new AnalizadorTarjeta.Lectura(null, NOMBRE_CRED, 0)));      // una imagen con sólo el nombre
+        // Una imagen de la misma credencial (el mismo número en duda) en la que también se leyó el nombre completo,
+        // pero de lejos (el nombre no se juntó con el ID en esa imagen): la siguiente sin nombre ya se decide
+        AnalizadorTarjeta.Lectura conSuNombre = AnalizadorTarjeta.analizar(soloId, r);
+        assertNull(e.agregar(new AnalizadorTarjeta.Lectura(null, NOMBRE_CRED, 0, null, conSuNombre.dudas())));
         AnalizadorTarjeta.Lectura ok = null;
         for (int k = 0; k < 4 && ok == null; k++) ok = e.agregar(AnalizadorTarjeta.analizar(soloId, r));
         assertNotNull(ok);
         assertEquals("01204", ok.codigo);
         assertEquals(NOMBRE_CRED, ok.nombre);
-        // El nombre de hace muchas imágenes (otra persona, en la lectura continua) ya no decide
+        // El nombre de otra credencial (la persona anterior, en la lectura continua: otra lectura del ID) no decide
         AnalizadorTarjeta.Estabilizador e2 = new AnalizadorTarjeta.Estabilizador(3, 10, r);
+        e2.agregar(new AnalizadorTarjeta.Lectura("01204", NOMBRE_CRED, 70));
         e2.agregar(new AnalizadorTarjeta.Lectura(null, NOMBRE_CRED, 0));
-        for (int k = 0; k < 12; k++) e2.agregar(new AnalizadorTarjeta.Lectura(null, null, 0));
-        for (int k = 0; k < 5; k++) assertNull("nombre viejo", e2.agregar(AnalizadorTarjeta.analizar(soloId, r)));
+        for (int k = 0; k < 5; k++) assertNull("nombre de otra credencial", e2.agregar(AnalizadorTarjeta.analizar(soloId, r)));
+        // Y el de hace muchas imágenes, tampoco
+        AnalizadorTarjeta.Estabilizador e3 = new AnalizadorTarjeta.Estabilizador(3, 10, r);
+        e3.agregar(new AnalizadorTarjeta.Lectura(null, NOMBRE_CRED, 0, null, conSuNombre.dudas()));
+        for (int k = 0; k < 12; k++) e3.agregar(new AnalizadorTarjeta.Lectura(null, null, 0));
+        for (int k = 0; k < 3; k++) assertNull("nombre viejo", e3.agregar(AnalizadorTarjeta.analizar(soloId, r)));
         // Sin las reglas (la app de antes) no se desempata
         AnalizadorTarjeta.Estabilizador viejo = new AnalizadorTarjeta.Estabilizador(3, 10);
         viejo.agregar(new AnalizadorTarjeta.Lectura(null, NOMBRE_CRED, 0));

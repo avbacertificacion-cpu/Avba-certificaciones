@@ -102,6 +102,14 @@ function tokenDePeticion(array $cuerpo = []): ?string {
  * Texto estándar: mayúsculas, sin acentos (la Ñ se queda), sin símbolos raros.
  * strtoupper() no sirve: trabaja byte por byte y dejaba «ZúñIGA».
  */
+/** El texto tal cual, sin caracteres de control ni espacios de más (hasta «max» caracteres): para lo que no debe
+ *  cambiar, como lo que leía la cámara cuando el guardia escribió el ID a mano (las rayas se leen «|», «¢»…). */
+function textoLibre($v, int $max = 255): string {
+    $s = preg_replace('/[\x{0000}-\x{001F}\x{007F}-\x{009F}]+/u', ' ', (string)($v ?? ''));
+    $s = preg_replace('/\s+/u', ' ', (string)$s);
+    return mb_substr(trim((string)$s), 0, $max);
+}
+
 function textoEstandar($v): string {
     $s = mb_strtoupper(trim((string)($v ?? '')), 'UTF-8');
     if ($s === '') return '';

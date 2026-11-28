@@ -397,10 +397,15 @@ class ControlAccesos {
                     [$turnoFecha, $turno] = $ab;
                 }
             }
+            // ID escrito a mano: la nota dice qué leía la cámara y se guarda tal cual (las rayas se leen «|», «¢»…:
+            // justo eso sirve para saber qué credenciales no se leen)
+            $nota = (string)($p['nota'] ?? '');
+            $nota = $origen === 'manual' && strncmp($nota, 'ID escrito a mano', 17) === 0 ? textoLibre($nota, 255)
+                  : mb_substr(textoEstandar($nota), 0, 255);
             $valores = [
                 $uid, $tipo, $fecha, $cap, date('Y-m-d H:i:s'),
                 mb_substr($eq['punto'] ?: (textoEstandar($p['lugar'] ?? '') ?: 'SIN PUNTO DE CONTROL'), 0, 120),
-                mb_substr(textoEstandar($p['nota'] ?? ''), 0, 255),
+                $nota,
                 $foto, $mini,
                 mb_substr((string)($usr['usuario'] ?? ''), 0, 50), mb_substr((string)($usr['nombre'] ?? ''), 0, 150),
                 $turnoFecha, $turno,

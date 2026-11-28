@@ -46,8 +46,10 @@ import java.lang.ref.WeakReference;
  * disponible() responde continuo: true en las versiones que lo traen, rayas: true en las que leen
  * credenciales con rayas de la impresora (reglas digitosId e ids: los IDs de la base del personal), nombres:
  * true en las que desempatan el ID con el nombre de la base (regla nombres: el nombre de cada ID, en el mismo
- * orden que ids) y version (el número de versión de la app; la página pide actualizar si es menor que la
- * regla appMinima). Si el ID se escribe a mano, el resultado trae «leido»: lo que veía la cámara en el recuadro.
+ * orden que ids), base: true en las que reciben la base nueva con la lectura continua abierta
+ * (LectorTarjeta.base({ ids, nombres })) y version (el número de versión de la app; la página pide actualizar
+ * si es menor que la regla appMinima). Si el ID se escribe a mano, el resultado trae «leido»: lo que veía la
+ * cámara en el recuadro.
  */
 @CapacitorPlugin(
     name = "LectorTarjeta",
@@ -76,6 +78,7 @@ public class LectorTarjetaPlugin extends Plugin {
         r.put("continuo", true);
         r.put("rayas", true);            // lee credenciales con rayas de la impresora (digitosId, ids de la base)
         r.put("nombres", true);          // desempata el ID con el nombre de la base (nombres)
+        r.put("base", true);             // la lectura continua recibe la base nueva con la cámara abierta (base)
         long version = 0;                // la página avisa si hay una más nueva (regla appMinima)
         try {
             android.content.pm.PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
@@ -114,6 +117,14 @@ public class LectorTarjetaPlugin extends Plugin {
     public void mostrar(PluginCall call) {
         JSObject r = new JSObject();
         r.put("mostrado", LectorTarjetaActivity.mostrarEnPantalla(call.getData()));
+        call.resolve(r);
+    }
+
+    /** La base del personal cambió (o llegó después) con la lectura continua abierta: la usa desde la siguiente imagen. */
+    @PluginMethod
+    public void base(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("cambiada", LectorTarjetaActivity.cambiarBase(textos(call.getArray("ids")), textos(call.getArray("nombres"))));
         call.resolve(r);
     }
 

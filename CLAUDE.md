@@ -121,18 +121,28 @@ rechaza todo lo demás y `descargar.php` no le da nada). Cada guardia tiene su *
    escala de la cámara frontal dañaba el «3» y no se usa. «N SS» partida no se toma como «N.»
    de número. La página además corrige con la base una lectura de la app anterior con un dígito
    de más (`corregirConBase`). La app nueva responde `rayas: true` en `disponible()`.
-   **El nombre desempata el ID** (app 116+, `nombres: true` en `disponible()`): la base del cliente tiene casi
-   todos los números seguidos, así que si una raya deja dos opciones (p. ej. la raya del último dígito leída como
-   «1»), las dos están en la base y la base sola no decide. La página manda al lector `ids` y `nombres` (el nombre
-   de cada ID, mismo orden; `Reglas.ponerNombres`) y `porNombre` se queda con la opción cuyo nombre en la base es el
-   que se leyó en la credencial: todas sus palabras (con 4 o más, puede faltar una mal leída) y la siguiente opción
-   con 2 palabras menos (o 1 menos si coincide completo: hermanos). También completa un dígito que no se leyó (un
-   reflejo) con los IDs de la base que tienen los demás, y **rechaza** lo que decidió la base si el nombre leído no
-   es el de ese ID (alguien que aún no está en la base). Entre imágenes (`Estabilizador` con `Reglas`) sólo cuenta
-   el nombre de las imágenes recientes (en la lectura continua, el de la persona anterior no decide). Si el ID se
-   escribe a mano, el registro lleva en su nota qué veía la cámara («ID escrito a mano · la cámara leía «…»»:
-   `leido` del plugin). `RayasSimulacionTest` lo mide con nombres inventados: con la base continua y sin la forma
-   de cada carácter sube de ~82 % a ~93 % por imagen, sin confundir a nadie de la base.
+   **El nombre desempata el ID** (app 117+, `nombres: true` y `base: true` en `disponible()`): la base del cliente
+   tiene casi todos los números seguidos, así que si una raya deja dos opciones (p. ej. la raya del último dígito
+   leída como «1»), las dos están en la base y la base sola no decide. La página manda al lector `ids` (sólo los de
+   números) y `nombres` (el de cada ID, mismo orden; `Reglas.ponerNombres`); en la lectura continua, si la base cambia
+   con la cámara abierta, se la vuelve a mandar (`LectorTarjeta.base`, `baseAlLector`). El nombre se compara
+   **completo y letra por letra** (`tira`: sin espacios ni acentos, así que «JO RGE» o «VILLA RREAL», partidos por la
+   raya, no importan; un nombre a medias, como sólo el primer renglón, no decide). `porNombre` se queda con la opción
+   cuyo nombre en la base es casi igual (1 letra distinta; 2 desde 16 letras) si la siguiente difiere al menos 2 más.
+   **Estricto** (`Dudas.estricto`: la persona verdadera podría no estar entre las opciones —falta un dígito por un
+   reflejo y se prueban los de la base con los demás, o una opción dudosa no está en la base—): el nombre debe ser
+   exactamente el de esa opción y el de nadie más de la base. **La raya tapa un número** (`cualquierDigito`: una raya
+   delgada o un «|» en el lugar de un número): puede ser cualquier dígito; con los nombres de la base ya no se supone
+   «1», sólo el nombre lo dice y sin él no se adivina (sin nombres, como antes). Lo que decidió la base se **rechaza**
+   si el nombre leído completo es exactamente el de otra persona de la base o no cabe en el de ese ID (`cabeEn`: hasta
+   2 letras distintas, o una de cada 4, porque las rayas también meten o quitan letras). Entre imágenes
+   (`Estabilizador` con `Reglas`) el nombre de otra imagen sólo cuenta si esa imagen leyó el mismo número en duda
+   (`huella`): en la lectura continua, el de la persona anterior no decide el de la siguiente. Si el ID se escribe a
+   mano, el registro guarda en su nota, tal cual (`textoLibre`, con las rayas «|», «¢»…), qué veía la cámara («ID
+   escrito a mano · la cámara leía «…»»: `leido` del plugin). `RayasSimulacionTest` lo mide con nombres inventados y
+   la base 1–1253, como la del cliente: por credencial (hasta 12 imágenes), sin la forma de cada carácter y con la
+   raya siempre en el mismo lugar, de 474 a 518 de 600 bien y de ~10 a 0–1 mal (sólo personas que aún no están en la
+   base); al azar, de 578 a 590–594 y de 10 a 0.
 4. **Turnos por cuenta:** lo que registra un guardia va a **su** turno (el de su cuenta), a
    cualquier hora (`turnoDeGuardia`; en la pantalla `turnoGuardia`): el de día con la fecha
    del día; el de noche con la fecha en que empezó su noche (antes del mediodía es la noche

@@ -1080,9 +1080,17 @@
     o.esperaNombre = typeof REGLAS_TARJETA.esperaNombre === 'number' ? REGLAS_TARJETA.esperaNombre : (PADRON.total ? 0 : 1500);
     // Los IDs de la base y el nombre de cada uno: si una raya de la impresora deja dudas en el número, el lector
     // se queda con el que en la base tiene el nombre leído en la credencial
-    o.ids = Object.keys(PADRON.personas || {}).slice(0, 30000);
+    // (sólo los IDs de números: el de la credencial lo es)
+    o.ids = Object.keys(PADRON.personas || {}).filter(function (k) { return /^\d+$/.test(k); }).slice(0, 30000);
     o.nombres = o.ids.map(function (k) { var x = PADRON.personas[k]; return (x && x[1]) || ''; });
     return o;
+  }
+  /* La lectura continua recibe la base al abrir la cámara; si la base cambia (o llega después) con la cámara abierta,
+     se le manda la nueva (app que lo permite: disponible().base) */
+  function baseAlLector() {
+    if (!LECTOR || !LECTOR.base || !CONTINUO.activo || !CONTINUO.base) return;
+    var o = opcionesLector('entrada');
+    Promise.resolve(LECTOR.base({ ids: o.ids, nombres: o.nombres })).catch(function () {});
   }
   function leerTarjeta(tipo) {
     if (leyendoTarjeta) return;
@@ -1115,7 +1123,7 @@
     var capturado = ahoraLocal();
     var it = { uid: nuevoUid(), tipo: tipo, capturado: capturado, turno: turnoLectura(tipo, codigo, capturado), lugar: normaLugar($('lugar').value),
                // ID escrito a mano: qué veía la cámara en el recuadro (para saber qué credenciales no se leen)
-               nota: r.manual && r.leido ? ('ID escrito a mano · la cámara leía «' + String(r.leido).slice(0, 120) + '»') : '',
+               nota: r.manual && r.leido ? ('ID escrito a mano · la cámara leía «' + String(r.leido).slice(-150) + '»') : '',
                mini: '', codigo: codigo, persona: String(r.nombre || '').replace(/\s+/g, ' ').trim().slice(0, 150),
                origen: r.manual ? 'manual' : 'tarjeta', creado: Date.now() };
     // Si el ID está en la base del personal, su nombre correcto (no el que leyó la cámara)
@@ -1243,6 +1251,7 @@
       PADRON = r.solo_permisos ? { version: String(r.version || ''), total: PADRON.total, personas: PADRON.personas, permisos: r.permisos || {} }
                                : { version: String(r.version || ''), total: r.total || 0, personas: r.personas || {}, permisos: r.permisos || {} };
       try { localStorage.setItem(CLAVE_PADRON, JSON.stringify(PADRON)); } catch (e) {}
+      if (!r.solo_permisos) baseAlLector();
       pintarUltima();
     }).catch(function () { pidiendoPadron = null; });
     return pidiendoPadron;
@@ -2296,7 +2305,7 @@
      Cuentas) no elige: siempre es lo suyo. Aquí se registra (misma cola sin señal), se ignora
      a la misma persona si ya se registró hace poco (regla repetirSeg, 2 min) y se le dice a
      la app qué mostrar en grande: nombre de la base, permisos o avisos. */
-  var CONTINUO = { soportado: null, rayas: null, version: 0, activo: false, escuchando: false, auto: true };
+  var CONTINUO = { soportado: null, rayas: null, base: false, version: 0, activo: false, escuchando: false, auto: true };
   var CLAVE_CARRIL = 'ca_accesos_carril', CARRIL = '';   // lo que eligió el guardia en este equipo
   var LEIDAS_FIJO = {};                            // clave|tipo → hora del último registro en este equipo
   function carril() { return MODO_FIJO || CARRIL; }
@@ -2359,6 +2368,7 @@
     if (!LECTOR || !LECTOR.disponible || !LECTOR.continuo) return Promise.resolve(CONTINUO.soportado = false);
     return Promise.resolve(LECTOR.disponible()).then(function (r) {
       CONTINUO.rayas = !!(r && r.rayas);           // la versión que lee credenciales con rayas de la impresora
+      CONTINUO.base = !!(r && r.base);             // a la que se le puede mandar la base con la cámara abierta
       CONTINUO.version = (r && +r.version) || 0;   // su número de versión (las de antes no lo dicen: 0)
       return (CONTINUO.soportado = !!(r && r.continuo));
     }, function () { return (CONTINUO.soportado = false); });

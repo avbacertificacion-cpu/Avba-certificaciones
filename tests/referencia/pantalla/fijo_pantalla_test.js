@@ -22,11 +22,12 @@ const ses = (u, modo) => ({ token: 'tok-' + u, rol: 'ACCESOS', usuario: u, nombr
 
 // La app simulada: lectura continua con eventos, y lo que la página le pide mostrar
 function app(conContinuo) {
-    window.__ev = {}; window.__mostrados = []; window.__continuo = []; window.__leer = [];
+    window.__ev = {}; window.__mostrados = []; window.__continuo = []; window.__leer = []; window.__base = [];
     window.__emitir = (ev, d) => (window.__ev[ev] || []).forEach(f => f(d));
     const L = {
       disponible: () => Promise.resolve(conContinuo ? Object.assign({ disponible: true, local: true, continuo: true, rayas: conContinuo === 'rayas' },
-                                                                    conContinuo === 'rayas' ? { version: 115 } : {}) : { disponible: true, local: true }),
+                                                                    conContinuo === 'rayas' ? { version: 115, nombres: true, base: true } : {}) : { disponible: true, local: true }),
+      base: o => { window.__base.push(o); return Promise.resolve({ cambiada: true }); },
       mostrar: d => { window.__mostrados.push(d); return Promise.resolve({ mostrado: true }); },
       detener: () => Promise.resolve(),
       addListener: (ev, fn) => { (window.__ev[ev] = window.__ev[ev] || []).push(fn); return Promise.resolve({ remove() {} }); },
@@ -66,6 +67,8 @@ const cuenta = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHERE 
   ok(op[0] && op[0].esperaNombre === 0 && op[0].camara === 'frontal', 'con la base del personal, el lector sólo espera el ID (esperaNombre 0) y usa la cámara frontal');
   ok(op[0] && op[0].digitosId === 5 && op[0].minDigitos === 5 && ['287', '412', '316', '230'].every(k => (op[0].ids || []).includes(k)),
      'el lector recibe los 5 dígitos del ID y los IDs de la base (para las credenciales con rayas): ' + (op[0] && (op[0].ids || []).join(',')));
+  ok(op[0] && (op[0].nombres || []).length === op[0].ids.length && op[0].nombres[op[0].ids.indexOf('287')] === 'RAMIRO ESTEBAN VILLARREAL DUARTE'
+     && op[0].nombres[op[0].ids.indexOf('412')] === 'ANA SOFIA RUIZ PAEZ', 'y el nombre de cada ID, en el mismo orden (desempata el ID con el nombre leído)');
   ok(await p.isVisible('.nota-app') && /versión nueva de la app/.test(await p.textContent('.nota-app')), 'con la app de antes de las rayas: avisa que hay una versión nueva');
   ok(/Equipo fijo de ENTRADA/.test(await p.textContent('#fijo-tit')) && /Leyendo credenciales/.test(await p.textContent('#fijo-estado')), 'la pantalla dice «Equipo fijo de ENTRADA · Leyendo credenciales»');
   ok(await p.isVisible('.cap.ent') && await p.isHidden('.cap.sal') && await p.isHidden('.cap.inc'), 'sólo queda el botón de ENTRADA (sin SALIDA ni INCIDENCIA)');
@@ -124,10 +127,18 @@ const cuenta = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHERE 
   m = await ultimo(p);
   ok(m && m.titulo === 'SALIDA REGISTRADA' && m.color === 'azul' && cuenta('287', 'salida') === '1', 'salida registrada (en azul)');
   // Credencial muy dañada: el guardia escribe el ID en la cámara («Escribir ID») y la cámara sigue abierta
-  await p.evaluate(() => window.__emitir('lectura', { codigo: '00412', nombre: '', manual: true, continuo: true, ms: 9000 })); await p.waitForTimeout(1500);
+  await p.evaluate(() => window.__emitir('lectura', { codigo: '00412', nombre: '', manual: true, continuo: true, ms: 9000, leido: '00|412 · ¢0412 · 0Ø412' })); await p.waitForTimeout(1500);
   m = await ultimo(p);
   ok(m && m.titulo === 'SALIDA REGISTRADA' && m.nombre === 'ANA SOFIA RUIZ PAEZ' && sql("SELECT origen FROM accesos_registros WHERE tipo='salida' AND codigo='00412'") === 'manual',
      'ID escrito a mano en la lectura continua: se registra (origen manual) con el nombre de la base');
+  const nota = sql("SELECT nota FROM accesos_registros WHERE tipo='salida' AND codigo='00412'");
+  ok(nota === 'ID escrito a mano · la cámara leía «00|412 · ¢0412 · 0Ø412»', 'y guarda tal cual lo que leía la cámara (con las rayas): ' + nota);
+  // La base cambia con la cámara abierta: el lector recibe la nueva (sin cerrar la cámara)
+  await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00777', nombre: 'Teodoro Saucedo Ibarra' });
+  await p.evaluate(() => window.dispatchEvent(new Event('online'))); await p.waitForTimeout(2500);
+  const nb = await p.evaluate(() => window.__base[window.__base.length - 1] || null);
+  ok(nb && nb.ids.includes('777') && nb.nombres[nb.ids.indexOf('777')] === 'TEODORO SAUCEDO IBARRA' && (await p.evaluate(() => window.__continuo.length)) === 1,
+     'una persona nueva en la base llega al lector abierto (con su nombre), sin volver a abrir la cámara');
   ok(!p.errores.length, 'sin errores de JavaScript (salida)' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
   await ctx.close();
 

@@ -280,28 +280,41 @@ public class RayasSimulacionTest {
         int p = rnd.nextInt(100);
         if (p < 20) return;                                                // no se leyó
         String[] w = nombre.split(" ");
+        if (p >= 85) {                                                     // la raya parte una palabra («VILLA RREAL»)
+            int k = rnd.nextInt(w.length);
+            if (w[k].length() >= 4) { int c = 2 + rnd.nextInt(w[k].length() - 3); w[k] = w[k].substring(0, c) + " " + w[k].substring(c); }
+        }
         if (p < 30) {                                                      // una letra mal leída en un apellido
             int k = w.length - 1 - rnd.nextInt(2);
             char[] c = w[k].toCharArray();
             c[1 + rnd.nextInt(c.length - 2)] = 'X';
             w[k] = new String(c);
         }
-        int mitad = w.length - 2;                                          // los apellidos van en el segundo renglón
-        StringBuilder uno = new StringBuilder(rnd.nextBoolean() ? "NOMBRE:" : "N OMBRE:");
-        for (int k = 0; k < mitad; k++) uno.append(' ').append(w[k]);
-        l.add(new AnalizadorTarjeta.Linea(uno.toString(), 970, 190, 42, 860));
+        String[] ap = nombre.split(" ");
+        int mitad = w.length - (ap[ap.length - 1].length() + ap[ap.length - 2].length() >= 0 ? 2 : 2);
+        // Los apellidos (las dos últimas palabras del nombre, quizá partidas) van en el segundo renglón
+        String t = String.join(" ", w), dos = "";
+        int corte = t.length();
+        for (int n = 0; n < 2; n++) corte = t.lastIndexOf(' ', corte - 1);
+        String uno = (rnd.nextBoolean() ? "NOMBRE: " : "N OMBRE: ") + t.substring(0, Math.max(0, corte)).trim();
+        dos = t.substring(Math.max(0, corte)).trim();
+        l.add(new AnalizadorTarjeta.Linea(uno, 970, 190, 42, 37 * uno.length()));
         if (p < 45) return;                                                // sólo el primer renglón
-        l.add(new AnalizadorTarjeta.Linea(w[mitad] + " " + w[mitad + 1], 1025, 510, 42, 580));
+        l.add(new AnalizadorTarjeta.Linea(dos, 1025, 510, 42, 37 * dos.length()));
     }
 
-    private static Resultado correrConNombres(Cajas modo, boolean impresora, int lecturas, long semilla) {
+    /** La base del cliente: del 00001 al 01253; los IDs de más son personas que todavía no están en la base. */
+    private static final int TOPE = 1253;
+
+    private static Resultado correrConNombres(Cajas modo, boolean impresora, int lecturas, long semilla) { return correrConNombres(modo, impresora, lecturas, semilla, true); }
+    private static Resultado correrConNombres(Cajas modo, boolean impresora, int lecturas, long semilla, boolean conNombres) {
         Random rnd = new Random(semilla);
         List<String> ids = ids(rnd, 400);
-        String[] base = new String[2500], noms = new String[2500];
-        for (int k = 1; k <= 2500; k++) { base[k - 1] = id5(k); noms[k - 1] = nombreDe(k); }
-        Set<String> enBase = new HashSet<>(java.util.Arrays.asList(base));   // los IDs de más de 2500 todavía no están
+        String[] base = new String[TOPE], noms = new String[TOPE];
+        for (int k = 1; k <= TOPE; k++) { base[k - 1] = id5(k); noms[k - 1] = nombreDe(k); }
+        Set<String> enBase = new HashSet<>(java.util.Arrays.asList(base));   // los IDs de más de TOPE todavía no están
         AnalizadorTarjeta.Reglas r = reglas(enBase);
-        r.ponerNombres(base, noms);
+        if (conNombres) r.ponerNombres(base, noms);
         Resultado res = new Resultado();
         for (int i = 0; i < lecturas; i++) {
             String id = ids.get(rnd.nextInt(ids.size()));
@@ -321,22 +334,72 @@ public class RayasSimulacionTest {
         return res;
     }
 
-    /** Sin la forma y con la base continua (como la del cliente): con los nombres casi todas salen, y nunca otra persona. */
+    /** Una imagen sola, sin la forma y con la base del cliente: con los nombres nunca peor, y nunca otra persona de la base. */
     @Test public void conLosNombresDeLaBaseNuncaOtraPersona() {
         for (Cajas modo : new Cajas[] { Cajas.IGUALES, Cajas.SIN })
             for (boolean impresora : new boolean[] { true, false }) {
-                Resultado sin = correr(modo, "continua", impresora, 3000, 21 + modo.ordinal() + (impresora ? 100 : 0));
-                Resultado con = ver(modo + ", " + (impresora ? "rayas de la impresora" : "rayas en cualquier lugar") + ", base continua CON NOMBRES",
-                                    correrConNombres(modo, impresora, 3000, 21 + modo.ordinal() + (impresora ? 100 : 0)));
+                long semilla = 21 + modo.ordinal() + (impresora ? 100 : 0);
+                Resultado sin = correrConNombres(modo, impresora, 3000, semilla, false);
+                Resultado con = ver(modo + ", " + (impresora ? "rayas de la impresora" : "rayas en cualquier lugar") + ", base 1-1253 CON NOMBRES (1 imagen)",
+                                    correrConNombres(modo, impresora, 3000, semilla));
                 System.out.println("   (sin los nombres: " + sin + ")");
                 assertEquals("a quien está en la base nunca se le confunde: " + con.ejemplosMal, 0, con.malEnBase);
-                assertTrue("con los nombres, alguien que no está en la base casi nunca se toma por otro: " + con,
-                        con.mal <= 0.001 * con.total());
-                assertTrue("con los nombres salen más que sin ellos: " + con + " / " + sin, con.bien >= sin.bien + 0.05 * con.total());
+                // Con alguien que todavía no está en la base, una imagen sin su nombre completo puede decidirla la base
+                // (como antes); con su nombre, no. Entre varias imágenes, ver credencialCompletaConLosNombres.
+                assertTrue("con los nombres, menos errores con personas nuevas: " + con + " / " + sin, con.mal < sin.mal || con.mal == 0);
             }
-        // Con la forma de cada carácter, los nombres tampoco estorban
-        Resultado f = ver("forma, rayas de la impresora, base continua CON NOMBRES", correrConNombres(Cajas.FORMA, true, 3000, 77));
+        Resultado f = ver("forma, rayas de la impresora, base 1-1253 CON NOMBRES", correrConNombres(Cajas.FORMA, true, 3000, 77));
         assertEquals(0, f.mal);
         assertTrue(f.bien >= 0.99 * f.total());
+    }
+
+    /**
+     * La credencial completa, como en la caseta: varias imágenes seguidas (la credencial se mueve un poco y cada una
+     * se lee distinto; el nombre se lee completo en unas, a medias o nada en otras) hasta que el Estabilizador confirma
+     * 3 iguales. Con los nombres de la base salen muchas más, y nunca otra persona de la base.
+     */
+    @Test public void credencialCompletaConLosNombres() {
+        for (Cajas modo : new Cajas[] { Cajas.IGUALES, Cajas.SIN })
+            for (boolean sistematico : new boolean[] { false, true }) {
+                long semilla = 31 + modo.ordinal() + (sistematico ? 50 : 0);
+                int[] sin = credenciales(modo, false, sistematico, 600, semilla), con = credenciales(modo, true, sistematico, 600, semilla);
+                System.out.printf(Locale.ROOT, "%s, credencial completa (hasta 12 imágenes%s), base 1-1253: sin nombres %d bien, %d sin leer, %d mal (%d en la base) · CON NOMBRES %d bien, %d sin leer, %d mal (%d en la base)%n",
+                        modo, sistematico ? ", el número se lee igual en todas" : "", sin[0], sin[1], sin[2], sin[3], con[0], con[1], con[2], con[3]);
+                assertEquals("con los nombres, nunca otra persona de la base", 0, con[3]);
+                assertTrue("con los nombres, menos errores con personas nuevas", con[2] <= sin[2] && con[2] <= 2);
+                assertTrue("con los nombres no salen menos credenciales", con[0] >= sin[0]);
+                if (sistematico) assertTrue("cuando la raya se lee igual en todas las imágenes, el nombre rescata muchas: " + con[0] + " / " + sin[0],
+                                            con[0] >= sin[0] + 0.05 * 600);
+            }
+    }
+
+    /** [bien, sin leer, mal, mal de alguien en la base] de «n» credenciales leídas con hasta 12 imágenes cada una. */
+    private static int[] credenciales(Cajas modo, boolean conNombres, boolean sistematico, int n, long semilla) {
+        Random rnd = new Random(semilla);
+        List<String> ids = ids(rnd, 400);
+        String[] base = new String[TOPE], noms = new String[TOPE];
+        for (int k = 1; k <= TOPE; k++) { base[k - 1] = id5(k); noms[k - 1] = nombreDe(k); }
+        Set<String> enBase = new HashSet<>(java.util.Arrays.asList(base));
+        AnalizadorTarjeta.Reglas r = reglas(enBase);
+        if (conNombres) r.ponerNombres(base, noms);
+        int[] out = new int[4];
+        for (int i = 0; i < n; i++) {
+            String id = ids.get(rnd.nextInt(ids.size()));
+            double[] rayas = rayas(rnd, true);                                 // las rayas no cambian de lugar en la credencial
+            List<Caracter> fija = leer(id, rayas, rnd);                        // sistemático: el número se lee igual siempre
+            AnalizadorTarjeta.Estabilizador e = conNombres ? new AnalizadorTarjeta.Estabilizador(3, 10, r) : new AnalizadorTarjeta.Estabilizador(3, 10);
+            AnalizadorTarjeta.Lectura ok = null;
+            for (int k = 0; k < 12 && ok == null; k++) {
+                List<AnalizadorTarjeta.Linea> l = new ArrayList<>();
+                l.add(renglon(sistematico ? fija : leer(id, rayas, rnd), modo, rnd));
+                renglonesDelNombre(l, nombreDe(Integer.parseInt(id)), rnd);
+                l.add(new AnalizadorTarjeta.Linea("N SS: 12345678901", 1325, 190, 40, 480));
+                ok = e.agregar(AnalizadorTarjeta.analizar(l, r));
+            }
+            if (ok == null) out[1]++;
+            else if (ok.codigo.equals(id)) out[0]++;
+            else { out[2]++; if (enBase.contains(id)) out[3]++; }
+        }
+        return out;
     }
 }
