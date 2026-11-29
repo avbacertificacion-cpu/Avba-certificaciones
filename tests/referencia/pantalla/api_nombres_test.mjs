@@ -13,7 +13,8 @@ const get = async (accion, tok, q = {}) => (await fetch(A + '?' + new URLSearchP
 const post = async (accion, tok, payload = {}) => (await fetch(A, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
                                                                     body: JSON.stringify({ action: accion, payload }) })).json();
 const bajar = async url => Buffer.from(await (await fetch(B + url + '&token=tok-admin')).arrayBuffer());
-const textoPdf = buf => execSync('pdftotext -layout - -', { input: buf }).toString();
+// En orden de lectura (los nombres largos se parten en dos renglones de la celda) y con «fi» en dos letras
+const textoPdf = buf => execSync('pdftotext -raw - -', { input: buf }).toString().replace(/\ufb01/g, 'fi');
 const textoXlsx = buf => execSync(`python3 -c "import zipfile,sys,io; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); print(' '.join(z.read(n).decode() for n in z.namelist() if n.startswith('xl/worksheets/')))"`, { input: buf }).toString();
 let n = 0;
 const reg = (tipo, hora, codigo, nombre) => sql(`INSERT INTO accesos_registros (uid,tipo,fecha,capturado,recibido,lugar,usuario,usuario_nombre,turno_fecha,turno,nombre,codigo,origen)
@@ -72,7 +73,7 @@ const BASE_287 = 'RAMIRO ESTEBAN VILLARREAL DUARTE', BASE_412 = 'ANA SOFIA RUIZ 
   r = await post('TABLERO_PDF', 'tok-cliente', { desde: hoy, hasta: hoy, graficas: [] });
   t = textoPdf(await bajar(r.url)).replace(/\s+/g, ' ');
   ok(/RAMIRO ESTEBAN/.test(t) && !/RAMRO/.test(t) && !/SOFA RUZ/.test(t), 'PDF del tablero: sólo nombres de la base');
-  ok(/Empresa/.test(t) && /MONTAJES DEL GOLFO/.test(t) && /1 de 3 personas del periodo no está en la base/.test(t), 'PDF del tablero: la empresa y el aviso de quien no está en la base');
+  ok(/Empresa/.test(t) && /MONTAJES DEL GOLFO/.test(t) && /De las 3 personas del periodo, 1 no está en la base del personal/.test(t) && /PERSONA NO ESTA EN BASE \(leído por la cámara\)/.test(t), 'PDF del tablero: la empresa y el aviso de quien no está en la base');
   // ── PDF de datos del turno ──
   r = await post('ACCESOS_PDF_DATOS', 'tok-admin', { turno: `${hoy}-D` });
   t = textoPdf(await bajar(r.url)).replace(/\s+/g, ' ');
@@ -85,6 +86,41 @@ const BASE_287 = 'RAMIRO ESTEBAN VILLARREAL DUARTE', BASE_412 = 'ANA SOFIA RUIZ 
   r = await post('MEDICO_EXCEL', 'tok-cliente', { desde: hoy, hasta: hoy });
   t = textoXlsx(await bajar(r.url));
   ok(t.includes(BASE_287) && !t.includes(LEIDO_287), 'Excel del servicio médico: el nombre de la base');
+
+  // ── Lo leído, limpio; IDs mal leídos identificados por número y nombre; aviso por tipo ──
+  await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00500', nombre: 'Mario Alberto Soto Pineda', empresa: 'Gruas del Norte' });
+  await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00501', nombre: 'Mario Alberto Soto Pineda', empresa: 'Gruas del Norte' });
+  reg('entrada', '07:00:00', '00500', 'MARIO SOTO'); reg('entrada', '07:01:00', '00501', 'MARIO SOTO');    // el mismo nombre con dos IDs
+  reg('entrada', '07:10:00', '04412', 'NONBRE ANA SOFIA RUIZ PAEZ');                   // el 00412 con un dígito mal leído
+  reg('entrada', '07:20:00', '00550', 'NOMIBRE JULIAN ANDRES CASTANEDA OROZCO');       // alguien nuevo: ID más alto que la base
+  reg('entrada', '07:30:00', '00100', 'LUCIA MENDEZ RIOS');                            // un ID que falta en la base
+  reg('entrada', '07:40:00', '21100', 'ALER GIAS NEGADAS');                            // un ID que no existe; lo «leído» es el renglón de alergias
+  r = await get('TABLERO', 'tok-cliente', { desde: hoy, hasta: hoy });
+  const k2 = r.kpis, dd = Object.fromEntries(r.en_planta.map(x => [x.id, x]));
+  ok(k2.fuera_base === 4 && k2.fuera_nuevos === 1 && k2.fuera_huecos === 1 && k2.fuera_mal === 2 && k2.corregidos === 1 && k2.max_id_base === 501,
+     `por tipo: ${k2.fuera_nuevos} nuevo, ${k2.fuera_huecos} que falta en la base, ${k2.fuera_mal} mal leídos, ${k2.corregidos} identificado`);
+  ok(dd['04412'].nombre === BASE_412 + ' (ID mal leído: es el 00412, que ya aparece en la lista)' && dd['04412'].empresa === 'SERVICIOS INDUSTRIALES',
+     'el ID mal leído se identifica por el número y el nombre: ' + dd['04412'].nombre);
+  ok(dd['00550'].nombre === 'JULIAN ANDRES CASTANEDA OROZCO' && dd['21100'].nombre === '' && dd['00550'].en_base === false,
+     'lo leído sin la etiqueta «NOMBRE»; el renglón de alergias no es un nombre');
+  ok(k2.dobles.length === 1 && k2.dobles[0] === '00500 y 00501', 'el mismo nombre y empresa con dos IDs: ' + k2.dobles.join(', '));
+  const av = (r.aviso_base || []).join(' ');
+  ok(/De las 9 personas del periodo, 4 no están/.test(av) && /falta dar de alta/.test(av) && /revisa el Excel/.test(av) && /no existe/.test(av)
+     && /se identificó por el número y el nombre/.test(av) && /00500 y 00501/.test(av), 'el aviso de la pantalla: ' + av.slice(0, 120) + '…');
+  r = await post('TABLERO_PDF', 'tok-cliente', { desde: hoy, hasta: hoy, graficas: [] });
+  t = textoPdf(await bajar(r.url)).replace(/\s+/g, ' ');
+  ok(/ID mal leído: es el 00412/.test(t) && /CASTANEDA OROZCO \(leído por la cámara\)/.test(t) && !/NONBRE|NOMIBRE|ALER GIAS/.test(t) && /falta dar de alta/.test(t),
+     'PDF del tablero: el ID mal leído, lo leído marcado y limpio, y el aviso por tipo');
+  r = await post('TABLERO_EXCEL', 'tok-cliente', { desde: hoy, hasta: hoy });
+  t = textoXlsx(await bajar(r.url));
+  ok(t.includes('falta dar de alta') && t.includes('(leído por la cámara)') && !t.includes('ALER GIAS'), 'Excel del tablero: el aviso en el Resumen y lo leído marcado');
+  r = await post('ACCESOS_PDF_DATOS', 'tok-admin', { turno: `${hoy}-D` });
+  t = textoPdf(await bajar(r.url)).replace(/\s+/g, ' ');
+  ok(/ID mal leído: es el 00412/.test(t) && /\(leído por la cámara\)/.test(t) && !/NONBRE|NOMIBRE|ALER GIAS/.test(t) && /se identificaron por el número y el nombre/.test(t),
+     'PDF de datos del turno: lo mismo');
+  r = await get('LISTAR_ACCESOS', 'tok-admin', { turnos: `${hoy}-D`, limite: 100 });
+  ok(r.registros.find(x => x.codigo === '21100').persona === '' && r.registros.find(x => x.codigo === '00550').persona === 'JULIAN ANDRES CASTANEDA OROZCO',
+     'la lista del turno también muestra lo leído limpio');
 
   // Lo que se guardó no se toca: lo que leyó la cámara se queda en el registro
   ok(sql("SELECT COUNT(*) FROM accesos_registros WHERE nombre LIKE 'RAMRO%'") === '2', 'en la base de datos se conserva lo que leyó la cámara (no se reescribe)');

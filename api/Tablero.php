@@ -270,8 +270,26 @@ class Tablero {
             return $l;
         };
         $personas = $conBase($personas); $movs = $conBase($movs); $incidencias = $conBase($incidencias); $dentro = $conBase($dentro);
-        $fueraBase = count(array_filter($personas, fn($q) => !$q['en_base']));
+        // Quien no está en la base pero su ID está a un dígito del de una persona de la base con el mismo nombre: ID mal leído
+        $personas = Personal::identificarMalLeidos($this->pdo, $personas);
+        $movs = Personal::identificarMalLeidos($this->pdo, $movs);
+        $dentro = Personal::identificarMalLeidos($this->pdo, $dentro);
         $baseVacia = !$base && !Personal::hayBase($this->pdo);
+        // Los que no están en la base, por tipo: IDs más altos que los de la base (personas nuevas), IDs que faltan en el Excel
+        // (dentro de sus números) e IDs que no existen (la cámara los leyó mal)
+        $maxBase = $baseVacia ? 0 : Personal::maxIdBase($this->pdo);
+        $tipos = ['nuevos' => 0, 'huecos' => 0, 'mal' => 0];
+        foreach ($personas as $q) {
+            if ($q['en_base']) continue;
+            $num = ctype_digit((string)$q['id']) ? (int)$q['id'] : -1;
+            $tipos[$num > $maxBase && $num <= $maxBase + self::MARGEN_NUEVOS && strlen((string)$q['id']) <= 5 ? 'nuevos' : ($num >= 1 && $num <= $maxBase ? 'huecos' : 'mal')]++;
+        }
+        $fueraBase = array_sum($tipos);
+        $corregidos = count(array_filter($personas, fn($q) => !empty($q['corregido'])));
+        // En la base, el mismo nombre con dos IDs (y los dos en el periodo): ¿una persona con dos credenciales?
+        $porNombre = [];
+        foreach ($personas as $q) if ($q['en_base'] && empty($q['corregido'])) $porNombre[$q['nombre'] . '|' . $q['empresa']][$q['id']] = true;
+        $dobles = array_values(array_map(fn($ids) => implode(' y ', array_keys($ids)), array_filter($porNombre, fn($ids) => count($ids) > 1)));
 
         return [
             'desde' => $desde, 'hasta' => $hasta, 'hora_desde' => $hIni, 'hora_hasta' => $hFin, 'corte' => date('Y-m-d H:i:s', $corte),
@@ -290,8 +308,10 @@ class Tablero {
                 'hh_sin_salida_min' => (int)round($hh['R'] / 60), 'hh_sin_salida_n' => $hhN['R'],
                 'sin_salida' => $sinSalida, 'largas' => $largas, 'sin_id' => $k['sin_id'],
                 'incidencias' => count($incidencias),
-                // Personas del periodo que no están en la base del personal (su nombre es el que leyó la cámara)
-                'fuera_base' => $fueraBase, 'base_vacia' => $baseVacia,
+                // Personas del periodo que no están en la base del personal (su nombre es el que leyó la cámara), por tipo;
+                // las identificadas por número y nombre (ID mal leído) y los nombres con dos IDs
+                'fuera_base' => $fueraBase, 'base_vacia' => $baseVacia, 'fuera_nuevos' => $tipos['nuevos'], 'fuera_huecos' => $tipos['huecos'],
+                'fuera_mal' => $tipos['mal'], 'corregidos' => $corregidos, 'dobles' => $dobles, 'max_id_base' => $maxBase,
             ],
             'por_dia' => array_values($dias),
             'por_hora' => array_map(fn($h, $x) => ['hora' => $h] + $x, array_keys($porHora), $porHora),
@@ -493,6 +513,7 @@ class Tablero {
                 'top_personas' => array_slice(array_values(array_filter($c['personas'], fn($q) => $q['horas_hombre_min'] > 0)), 0, 10),
                 'incidencias' => array_slice($c['incidencias'], 0, 100),
                 'movimientos_total' => count($c['movimientos']),
+                'aviso_base' => self::avisoBase($c),
                 'dias_max' => self::DIAS_MAX]
              + array_diff_key($c, ['personas' => 1, 'movimientos' => 1, 'incidencias' => 1]);
     }
@@ -508,7 +529,7 @@ class Tablero {
 
         $x = new XlsxSimple();
         $q = $c['cuadre'];
-        $x->resumen('Resumen', $titulo, [
+        $x->resumen('Resumen', array_merge($titulo, self::avisoBase($c)), [
             ['Dentro de la planta al corte (' . self::fechaHora($c['corte']) . ')', $k['dentro'], 'entero'],
             ['   de ellos, con ' . ControlAccesos::HORAS_LIMITE . ' h o más dentro', $k['dentro_limite'], 'entero'],
             ['   de ellos, cumplen ' . ControlAccesos::HORAS_LIMITE . ' h en menos de ' . ControlAccesos::HORAS_AVISO . ' h', $k['dentro_aviso'], 'entero'],
@@ -658,7 +679,8 @@ class Tablero {
                . $caja('Horas en planta', number_format($k['horas_hombre_min'] / 60, $k['horas_hombre_min'] < 6000 ? 1 : 0), self::textoHorasHombre($c))
                . $caja('Incidencias', $n($k['incidencias']), 'Reportadas en la caseta')
                . '</tr></table>';
-        if ($aviso = self::avisoBase($c)) $html .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">' . $h($aviso) . '</p>';
+        if ($aviso = self::avisoBase($c)) $html .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:8.8pt;line-height:1.45">'
+            . implode('<br>', array_map(fn($x, $i) => $i === 0 ? '<b>' . $h($x) . '</b>' : $h($x), $aviso, array_keys($aviso))) . '</p>';
 
         // El cuadre: dentro al inicio + entradas − salidas − sin salida al reinicio de las 05:30 = dentro al corte
         $q = $c['cuadre'];
@@ -808,20 +830,36 @@ class Tablero {
     }
 
     /* ── Textos ──────────────────────────────────────────────────────────── */
-    /** Aviso para los reportes cuando hay personas que no están en la base del personal (o la base está vacía). */
-    public static function avisoBase(array $c): string {
+    /** Más arriba del ID más alto de la base, hasta este margen, son personas nuevas; más lejos, un ID mal leído. */
+    public const MARGEN_NUEVOS = 300;
+
+    /** Aviso para los reportes (renglones): personas que no están en la base del personal, por tipo, o que la base está vacía. */
+    public static function avisoBase(array $c): array {
         $k = $c['kpis'];
+        $n = fn($v) => number_format((float)$v);
         if (!empty($k['base_vacia']) && $k['personas'])
-            return '⚠ La base del personal está vacía: los nombres son los que leyó la cámara y no hay empresas. Cárgala en «Personal y permisos» (Cargar Excel) y vuelve a generar el reporte.';
-        if (!empty($k['fuera_base']))
-            return '⚠ ' . $k['fuera_base'] . ' de ' . $k['personas'] . ($k['personas'] === 1 ? ' persona' : ' personas') . ' del periodo no ' . ($k['fuera_base'] === 1 ? 'está' : 'están')
-                 . ' en la base del personal: su nombre es el que leyó la cámara y no tienen empresa («No está en la base»). Revísalas en «Personal y permisos».';
-        return '';
+            return ['⚠ La base del personal está vacía: los nombres son los que leyó la cámara y no hay empresas. Cárgala en «Personal y permisos» (Cargar Excel) y vuelve a generar el reporte.'];
+        $l = [];
+        if (!empty($k['fuera_base'])) {
+            $l[] = '⚠ De las ' . $n($k['personas']) . ' personas del periodo, ' . $n($k['fuera_base']) . ($k['fuera_base'] === 1 ? ' no está' : ' no están')
+                 . ' en la base del personal (su nombre es el que leyó la cámara y su empresa dice «No está en la base»):';
+            if (!empty($k['fuera_nuevos'])) $l[] = '· ' . $n($k['fuera_nuevos']) . ($k['fuera_nuevos'] === 1 ? ' tiene un ID más alto' : ' tienen IDs más altos') . ' que los de la base (el más alto es el '
+                 . Personal::idMostrado((string)$k['max_id_base']) . '): son personas que falta dar de alta con su nombre y empresa en «Personal y permisos».';
+            if (!empty($k['fuera_huecos'])) $l[] = '· ' . $n($k['fuera_huecos']) . ($k['fuera_huecos'] === 1 ? ' tiene un ID que falta' : ' tienen IDs que faltan') . ' en la base: revisa el Excel (renglones sin nombre o con el ID mal escrito).';
+            if (!empty($k['fuera_mal'])) $l[] = '· ' . $n($k['fuera_mal']) . ($k['fuera_mal'] === 1 ? ' tiene un ID que no existe' : ' tienen un ID que no existe') . ' (la cámara lo leyó mal): revísalos en la caseta.';
+        }
+        if (!empty($k['corregidos'])) $l[] = ($l ? 'Además: ' : '⚠ ') . $n($k['corregidos']) . ($k['corregidos'] === 1 ? ' persona se identificó' : ' personas se identificaron')
+             . ' por el número y el nombre leído (ID mal leído): se indica en su renglón.';
+        if (!empty($k['dobles'])) $l[] = ($l ? 'En la base, ' : '⚠ En la base, ') . (count($k['dobles']) === 1 ? 'los IDs ' . $k['dobles'][0] . ' tienen' : 'los IDs ' . implode('; ', array_slice($k['dobles'], 0, 5)) . (count($k['dobles']) > 5 ? '…' : '') . ' tienen, cada par,')
+             . ' el mismo nombre y los dos aparecen en el periodo: revisa si es una persona con dos credenciales.';
+        return $l;
     }
 
-    /** El nombre para un reporte: el de la base (ya viene puesto) o, si el ID no está en ella, el leído. */
+    /** El nombre para un reporte: el de la base (ya viene puesto) o, si el ID no está en ella, el leído (así se dice). */
     private static function nombreReporte(array $x): string {
-        return (string)($x['nombre'] ?? '') !== '' ? (string)$x['nombre'] : 'Sin nombre leído';
+        $n = (string)($x['nombre'] ?? '');
+        if ($n === '') return 'Sin nombre leído';
+        return isset($x['en_base']) && !$x['en_base'] ? $n . ' (leído por la cámara)' : $n;
     }
     /** La empresa de la base, o el aviso de que el ID no está en ella. */
     private static function empresaReporte(array $x): string {

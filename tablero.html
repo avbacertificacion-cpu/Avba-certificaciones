@@ -543,11 +543,9 @@
   function celdaEmpresa(x) { return '<td' + (x.en_base === false ? ' style="color:#8b91a0"' : '') + '>' + esc(empresa(x)) + '</td>'; }
   function cifras(d) {
     var k = d.kpis;
-    var ab = $('aviso-base');
-    ab.textContent = k.base_vacia && k.personas ? '⚠ La base del personal está vacía: los nombres son los que leyó la cámara y no hay empresas. Cárgala en «Personal y permisos» (Cargar Excel).'
-      : k.fuera_base ? '⚠ ' + num(k.fuera_base) + ' de ' + num(k.personas) + (k.personas === 1 ? ' persona' : ' personas') + ' del periodo no ' + (k.fuera_base === 1 ? 'está' : 'están') +
-        ' en la base del personal: su nombre es el que leyó la cámara. Revísalas en «Personal y permisos».' : '';
-    ab.hidden = !ab.textContent;
+    var ab = $('aviso-base'), av = d.aviso_base || [];          // el mismo aviso del PDF y del Excel (lo arma el servidor)
+    ab.innerHTML = av.map(function (x, i) { return i === 0 ? '<b>' + esc(x) + '</b>' : esc(x); }).join('<br>');
+    ab.hidden = !av.length;
     var caja = function (l, v, s, hero, ayuda) { return '<div class="kpi' + (hero ? ' hero' : '') + '"' + (ayuda ? ' title="' + esc(ayuda) + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; };
     $('kpis').innerHTML =
       caja(d.corte.slice(0, 16) >= d.generado.slice(0, 16) ? 'Dentro de la planta ahora' : 'Dentro de la planta a las ' + d.corte.slice(11, 16), num(k.dentro),

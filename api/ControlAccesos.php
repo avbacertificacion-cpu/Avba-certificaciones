@@ -1264,13 +1264,15 @@ class ControlAccesos {
         @mkdir(self::carpeta() . 'pdf', 0755, true);
 
         $conFotoSinCodigo = $sinCodigo;
-        // La empresa de la base y si el ID está en ella (si no, el nombre es el que leyó la cámara)
+        // La empresa de la base y si el ID está en ella (si no, el nombre es el que leyó la cámara); quien tiene el ID a un
+        // dígito del de una persona de la base con el mismo nombre leído, es ella (ID mal leído)
         $base = Personal::datosDeBase($this->pdo, array_column($renglones, 'codigo'));
         foreach ($renglones as &$r) {
             $b = $base[self::claveId(Personal::limpiarId($r['codigo']))] ?? null;
             $r['en_base'] = $b !== null; $r['empresa'] = $b ? trim((string)$b['empresa']) : '';
         }
         unset($r);
+        $renglones = Personal::identificarMalLeidos($this->pdo, $renglones, 'codigo');
         $personas = count(array_unique(array_map(fn($r) => $r['codigo'], $renglones)));
         $info = [
             'turno' => $t, 'personas' => $personas,
@@ -1283,6 +1285,7 @@ class ControlAccesos {
             'sin_codigo' => $conFotoSinCodigo,
             'fuera_base' => count(array_unique(array_map(fn($r) => self::claveId($r['codigo']), array_filter($renglones, fn($r) => !$r['en_base'])))),
             'base_vacia' => !$base && !Personal::hayBase($this->pdo),
+            'corregidos' => count(array_filter($renglones, fn($r) => !empty($r['corregido']))),
         ];
         $mpdf = new \Mpdf\Mpdf([
             'mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'P',
@@ -1331,7 +1334,8 @@ class ControlAccesos {
         if (!empty($info['base_vacia']))
             $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ La base del personal está vacía: los nombres son los que leyó la cámara y no hay empresas. Cárgala en «Personal y permisos» (Cargar Excel) y vuelve a generar el PDF.</p>';
         elseif (!empty($info['fuera_base']))
-            $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ ' . $info['fuera_base'] . ' de ' . $info['personas'] . ' personas del turno no están en la base del personal: su nombre es el que leyó la cámara («No está en la base»). Revísalas en «Personal y permisos».</p>';
+            $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ ' . $info['fuera_base'] . ' de ' . $info['personas'] . ' personas del turno no están en la base del personal: su nombre es el que leyó la cámara («No está en la base»). Dalas de alta en «Personal y permisos» o revisa si su ID se leyó mal.'
+                . (!empty($info['corregidos']) ? ' ' . $info['corregidos'] . ' se identificaron por el número y el nombre leído (ID mal leído): se indica en su renglón.' : '') . '</p>';
         $th = 'background:#0C447C;color:#fff;font-weight:bold;padding:2mm 2mm;text-align:left;font-size:9pt';
         $h .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:4mm;font-size:9.5pt" repeat_header="1">'
             . '<thead><tr><th style="' . $th . ';width:7mm">#</th><th style="' . $th . '">Nombre</th><th style="' . $th . '">ID</th><th style="' . $th . '">Empresa</th>'
@@ -1342,7 +1346,7 @@ class ControlAccesos {
             $td = 'padding:1.8mm 2mm;border-bottom:0.2mm solid #dfe5ef;background:' . $fondo;
             $tiempo = $r['minutos'] !== null ? intdiv(max(0, $r['minutos']), 60) . ' h ' . str_pad((string)(max(0, $r['minutos']) % 60), 2, '0', STR_PAD_LEFT) . ' min' : '';
             $h .= '<tr><td style="' . $td . ';color:#5a6072">' . ($i + 1) . '</td>'
-                . '<td style="' . $td . '">' . ($r['nombre'] !== '' ? self::h($r['nombre']) : '<span style="color:#8b91a0">Sin nombre leído</span>') . '</td>'
+                . '<td style="' . $td . '">' . ($r['nombre'] !== '' ? self::h($r['nombre'] . ($r['en_base'] ? '' : ' (leído por la cámara)')) : '<span style="color:#8b91a0">Sin nombre leído</span>') . '</td>'
                 . '<td style="' . $td . ';font-weight:bold">' . self::h($r['codigo']) . '</td>'
                 . '<td style="' . $td . ($r['en_base'] ? '' : ';color:#8b91a0') . '">' . self::h($r['en_base'] ? ($r['empresa'] !== '' ? $r['empresa'] : 'Sin empresa en la base') : 'No está en la base') . '</td>'
                 . '<td style="' . $td . '">' . ($r['entrada'] !== '' ? self::horaCorta($r['entrada'], $fecha) : '<span style="color:#A32D2D">Sin entrada</span>') . '</td>'

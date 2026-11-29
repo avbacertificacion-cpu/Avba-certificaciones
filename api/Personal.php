@@ -155,15 +155,89 @@ class Personal {
     public static function conNombresDeBase(PDO $pdo, array $filas, string $colCodigo = 'codigo', string $colNombre = 'nombre', array $extra = []): array {
         if (!$filas) return $filas;
         $base = self::datosDeBase($pdo, array_column($filas, $colCodigo));
-        if (!$base) return $filas;
         foreach ($filas as &$f) {
             $k = ControlAccesos::claveId(self::limpiarId($f[$colCodigo] ?? ''));
-            if ($k === '' || !isset($base[$k])) continue;
+            if ($k === '') continue;
+            if (!isset($base[$k])) {                               // no está en la base: lo leído, sin lo que no es un nombre
+                if (isset($f[$colNombre])) $f[$colNombre] = self::nombreLeidoLimpio((string)$f[$colNombre]);
+                continue;
+            }
             $f[$colNombre] = (string)$base[$k]['nombre'];
             foreach ($extra as $col => $deBase) if (trim((string)($base[$k][$deBase] ?? '')) !== '') $f[$col] = (string)$base[$k][$deBase];
         }
         unset($f);
         return $filas;
+    }
+
+    /**
+     * Lo que leyó la cámara como nombre, sin la etiqueta «NOMBRE» partida por la raya («NONBRE», «NOMIBRE», «NON BRE»…);
+     * '' si en realidad es otro renglón de la credencial (alergias, tipo de sangre, empresa, NSS…) o no llega a dos palabras.
+     */
+    public static function nombreLeidoLimpio(string $s): string {
+        $s = trim((string)preg_replace('/\s+/u', ' ', $s));
+        if ($s === '') return '';
+        $s = trim((string)preg_replace('/^N\s*O\s*[MN]\s*I?\s*[BD]\s*R\s*E\b[\s:.]*/iu', '', $s));
+        if (preg_match('/^(A\s*L\s*E\s*R|T\s*I\s*P\s*O\b|S\s*A\s*N\s*G\s*R|[ES]\s*M\s*P\s*R\s*E\s*S|C\s*A\s*R\s*G\s*O\b|N\s*\.?\s*S\s*S\b|I\s*M\s*S\s*S\b|O\s*C\s*U\s*P|C\s*R\s*E\s*D\s*E\s*N|I\s*D\s*:)/iu', $s)) return '';
+        return count(preg_split('/\s+/', $s)) >= 2 ? $s : '';
+    }
+    /** Las letras de un nombre, sin acentos ni espacios (para comparar lo leído con la base). */
+    private static function letras(string $s): string {
+        $s = mb_strtoupper(trim($s), 'UTF-8');
+        $s = strtr($s, ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'Ñ' => 'N']);
+        return (string)preg_replace('/[^A-Z]/', '', $s);
+    }
+    /** ¿Lo leído es este nombre de la base? Casi igual completo, o (si sólo se leyó el principio) casi igual a su principio. */
+    public static function nombreParecido(string $leido, string $deBase): bool {
+        $a = self::letras(self::nombreLeidoLimpio($leido)); $b = self::letras($deBase);
+        if (strlen($a) < 8 || $b === '') return false;
+        if (1 - levenshtein($a, $b) / max(strlen($a), strlen($b)) >= 0.85) return true;
+        return strlen($a) >= 10 && strlen($a) < strlen($b) && levenshtein($a, substr($b, 0, strlen($a))) <= (int)floor(strlen($a) / 10);
+    }
+    /** Los IDs a un dígito de distancia: uno distinto (5 dígitos) o uno de más (6: la raya leída como número). */
+    private static function vecinosId(string $id): array {
+        $r = [];
+        if (!ctype_digit($id)) return $r;
+        if (strlen($id) === 6) for ($i = 0; $i < 6; $i++) $r[] = ControlAccesos::claveId(substr($id, 0, $i) . substr($id, $i + 1));
+        if (strlen($id) === 5) for ($i = 0; $i < 5; $i++) for ($d = 0; $d <= 9; $d++) {
+            $c = substr($id, 0, $i) . $d . substr($id, $i + 1);
+            if ($c !== $id) $r[] = ControlAccesos::claveId($c);
+        }
+        return array_values(array_unique($r));
+    }
+    /**
+     * En una lista de un reporte (renglones con id, nombre, empresa, en_base): quien no está en la base pero su ID está a un
+     * dígito del de una persona de la base cuyo nombre coincide con el leído, es esa persona con el ID mal leído. Se le pone su
+     * nombre y empresa con la nota (y 'corregido' = su ID). Sin el nombre no se adivina: sólo con número y nombre juntos.
+     */
+    public static function identificarMalLeidos(PDO $pdo, array $l, string $colId = 'id'): array {
+        $cand = [];
+        foreach ($l as $i => $x) {
+            if (!empty($x['en_base']) || trim((string)($x['nombre'] ?? '')) === '') continue;
+            $v = self::vecinosId((string)($x[$colId] ?? ''));
+            if ($v) $cand[$i] = $v;
+        }
+        if (!$cand) return $l;
+        $base = self::datosDeBase($pdo, array_merge(...array_values($cand)));
+        if (!$base) return $l;
+        $presentes = [];
+        foreach ($l as $x) if (!empty($x['en_base'])) $presentes[ControlAccesos::claveId(self::limpiarId($x[$colId] ?? ''))] = true;
+        foreach ($cand as $i => $cs) {
+            $quien = array_values(array_filter($cs, fn($c) => isset($base[$c]) && self::nombreParecido((string)$l[$i]['nombre'], (string)$base[$c]['nombre'])));
+            if (count($quien) !== 1) continue;
+            $b = $base[$quien[0]];
+            $idB = self::idMostrado((string)$quien[0]);
+            $l[$i]['nombre'] = (string)$b['nombre'] . (isset($presentes[$quien[0]]) ? ' (ID mal leído: es el ' . $idB . ', que ya aparece en la lista)'
+                                                                                    : ' (ID mal leído: por el número y el nombre es el ' . $idB . ')');
+            $l[$i]['empresa'] = trim((string)$b['empresa']);
+            $l[$i]['en_base'] = true;
+            $l[$i]['corregido'] = $idB;
+        }
+        return $l;
+    }
+    /** El ID (número) más alto de la base: más arriba, con un margen, son personas nuevas que falta dar de alta. */
+    public static function maxIdBase(PDO $pdo): int {
+        try { self::asegurarTablas($pdo); return (int)$pdo->query("SELECT MAX(CAST(clave AS UNSIGNED)) FROM personal WHERE clave REGEXP '^[0-9]+$'")->fetchColumn(); }
+        catch (\Throwable $e) { return 0; }
     }
 
     /** ¿Ya hay alguien en la base del personal? (para avisar en los reportes que falta cargarla) */
