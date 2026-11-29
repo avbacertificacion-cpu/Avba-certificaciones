@@ -47,6 +47,7 @@
   .permiso{border:1px solid var(--borde);border-radius:12px;padding:10px;display:flex;gap:10px;margin-bottom:8px;align-items:flex-start}
   .permiso.quitado{opacity:.6}
   .permiso img{width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--borde);cursor:zoom-in;flex-shrink:0;background:#eef1f6}
+  .permiso .fotos-pm{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
   .permiso .datos{flex:1;min-width:0;font-size:13.5px}
   .permiso .det{margin-top:4px;overflow-wrap:anywhere}
   .permiso .m{font-size:12px;color:var(--sub);margin-top:4px}
@@ -139,11 +140,13 @@
           <label><input type="checkbox" value="COMPUTADORA"> Computadora</label>
           <label><input type="checkbox" value="OTRO"> Otro</label>
         </div>
-        <div class="campo"><label for="pm-foto">Foto del pase o del resguardo</label>
-          <input type="file" id="pm-foto" accept="image/*"><img class="previa" id="pm-previa" alt="Foto del pase" hidden></div>
+        <div class="campo"><label for="pm-foto">Foto del permiso (pase o resguardo)</label>
+          <input type="file" id="pm-foto" accept="image/*"><img class="previa" id="pm-previa" alt="Foto del permiso" hidden></div>
+        <div class="campo"><label for="pm-foto-equipo">Foto del equipo (herramienta, celular, laptop…)</label>
+          <input type="file" id="pm-foto-equipo" accept="image/*"><img class="previa" id="pm-previa-equipo" alt="Foto del equipo" hidden></div>
         <div class="campo"><label for="pm-detalle">Datos del equipo o de la herramienta</label>
           <textarea id="pm-detalle" maxlength="500" placeholder="Ej. Celular Samsung A54, IMEI 3512…; Laptop Dell Latitude, serie 8H2K…; taladro Makita y juego de llaves"></textarea>
-          <small>Con la foto o con estos datos basta; mejor ambos.</small></div>
+          <small>Con una foto o con estos datos basta; mejor todo: la caseta ve la foto del equipo en grande al leer la credencial.</small></div>
         <div class="campo" style="max-width:220px"><label for="pm-vigencia">Vigente hasta (opcional)</label><input type="date" id="pm-vigencia"></div>
         <div class="fila"><button class="btn" type="submit" id="pm-guardar">Guardar permiso</button><button class="btn sec" type="button" id="pm-cancelar">Cancelar</button></div>
       </form>
@@ -229,7 +232,7 @@
   function postForm(fd) {
     return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(json);
   }
-  function urlFoto(id, mini) { return 'descargar.php?tipo=permiso_foto&id=' + id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(ses.token); }
+  function urlFoto(id, mini, equipo) { return 'descargar.php?tipo=permiso_foto&id=' + id + (mini ? '&m=1' : '') + (equipo ? '&que=equipo' : '') + '&token=' + encodeURIComponent(ses.token); }
   function etiquetas(permisos) {
     var vistos = {};
     return (permisos || []).map(function (p) {
@@ -347,7 +350,9 @@
   }
   function htmlPermiso(x) {
     return '<div class="permiso' + (x.activo ? '' : ' quitado') + '">' +
-      (x.con_foto ? '<img alt="Foto del pase" loading="lazy" src="' + esc(urlFoto(x.id, true)) + '" data-foto="' + x.id + '">' : '') +
+      (x.con_foto || x.con_foto_equipo ? '<div class="fotos-pm">' +
+        (x.con_foto ? '<img alt="Foto del permiso" title="Foto del permiso" loading="lazy" src="' + esc(urlFoto(x.id, true)) + '" data-foto="' + x.id + '">' : '') +
+        (x.con_foto_equipo ? '<img alt="Foto del equipo" title="Foto del equipo" loading="lazy" src="' + esc(urlFoto(x.id, true, true)) + '" data-foto="' + x.id + '" data-equipo="1">' : '') + '</div>' : '') +
       '<div class="datos"><div>' + x.tipos.map(function (t) { return '<span class="pm' + (x.vencido ? ' venc' : '') + '">' + ICONO[t] + ' ' + esc(TIPOS[t]) + '</span>'; }).join('') + '</div>' +
       (x.detalle ? '<div class="det">' + esc(x.detalle) + '</div>' : '') +
       (x.vigencia ? '<div class="m" style="' + (x.vencido ? 'color:var(--rojo);font-weight:700' : '') + '">' + (x.vencido ? 'Venció el ' : 'Vigente hasta el ') + esc(fecha(x.vigencia)) + '</div>' : '') +
@@ -357,7 +362,7 @@
   }
   $('sec-permisos').addEventListener('click', function (ev) {
     var t;
-    if ((t = ev.target.closest('[data-foto]'))) { $('foto-grande').src = urlFoto(t.dataset.foto, false); abrirV('v-foto'); return; }
+    if ((t = ev.target.closest('[data-foto]'))) { $('foto-grande').src = urlFoto(t.dataset.foto, false, !!t.dataset.equipo); abrirV('v-foto'); return; }
     if ((t = ev.target.closest('[data-quitar]'))) {
       if (!confirm('¿Quitar este permiso? La caseta dejará de verlo. Queda en el historial.')) return;
       t.disabled = true;
@@ -396,9 +401,9 @@
   };
 
   /* ══ Agregar permiso ══ */
-  var fotoPermiso = null;
+  var fotoPermiso = null, fotoEquipo = null;
   $('b-nuevo-permiso').onclick = function () {
-    $('f-permiso').reset(); $('pm-err').hidden = true; $('pm-previa').hidden = true; fotoPermiso = null;
+    $('f-permiso').reset(); $('pm-err').hidden = true; $('pm-previa').hidden = true; $('pm-previa-equipo').hidden = true; fotoPermiso = null; fotoEquipo = null;
     $('f-permiso').hidden = false; $('b-nuevo-permiso').hidden = true;
     $('f-permiso').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
@@ -424,18 +429,25 @@
     achicar(f).then(function (b) { fotoPermiso = b; $('pm-previa').src = URL.createObjectURL(b); $('pm-previa').hidden = false; })
       .catch(function (e) { $('pm-err').textContent = e.message; $('pm-err').hidden = false; });
   });
+  $('pm-foto-equipo').addEventListener('change', function () {
+    var f = $('pm-foto-equipo').files[0]; fotoEquipo = null; $('pm-previa-equipo').hidden = true;
+    if (!f) return;
+    achicar(f).then(function (b) { fotoEquipo = b; $('pm-previa-equipo').src = URL.createObjectURL(b); $('pm-previa-equipo').hidden = false; })
+      .catch(function (e) { $('pm-err').textContent = 'Foto del equipo: ' + e.message; $('pm-err').hidden = false; });
+  });
   $('f-permiso').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var tipos = Array.prototype.map.call($('pm-tipos').querySelectorAll('input:checked'), function (x) { return x.value; });
     var err = function (m) { $('pm-err').textContent = m; $('pm-err').hidden = false; };
     if (!tipos.length) return err('Marca qué permiso es.');
-    if (!fotoPermiso && !$('pm-detalle').value.trim()) return err('Sube la foto del pase o escribe los datos del equipo o de la herramienta.');
+    if (!fotoPermiso && !fotoEquipo && !$('pm-detalle').value.trim()) return err('Sube la foto del permiso o del equipo, o escribe los datos del equipo o de la herramienta.');
     if (tipos.indexOf('OTRO') >= 0 && !$('pm-detalle').value.trim()) return err('Para «Otro» escribe de qué es el permiso.');
     var fd = new FormData();
     fd.append('action', 'PERMISO_AGREGAR'); fd.append('codigo', actual.codigo); fd.append('tipos', tipos.join(','));
     fd.append('detalle', $('pm-detalle').value.trim()); fd.append('vigencia', $('pm-vigencia').value);
     fd.append('uid', 'adm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
     if (fotoPermiso) fd.append('foto', fotoPermiso, 'pase.jpg');
+    if (fotoEquipo) fd.append('foto_equipo', fotoEquipo, 'equipo.jpg');
     $('pm-guardar').disabled = true;
     postForm(fd).then(function (r) {
       $('pm-guardar').disabled = false;

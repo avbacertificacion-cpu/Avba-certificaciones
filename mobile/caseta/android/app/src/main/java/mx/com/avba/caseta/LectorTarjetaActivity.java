@@ -103,10 +103,16 @@ import org.json.JSONArray;
  * Lectura continua (equipo fijo de entrada o de salida): la pantalla no se
  * cierra. Cada credencial leída se avisa a la página (evento «lectura» del
  * plugin), que la registra y responde qué mostrar (mostrarResultado: nombre,
- * permisos, avisos) en grande sobre la cámara, con un tono. Si la página no
+ * permisos, observaciones, avisos) en grande sobre la cámara. Si la página no
  * responde a tiempo, se muestra «Leída» de todos modos. La misma credencial
  * frente a la cámara no se vuelve a mandar hasta que se retire unos segundos.
  * Para salir hay que mantener presionado «Salir» 3 segundos.
+ *
+ * Pitido: cada credencial leída (con los botones o en la lectura continua) suena
+ * al momento, por el volumen de MEDIOS (el de notificaciones suele estar bajo o
+ * en silencio en los teléfonos de la caseta); si la página dice que hay algo que
+ * ver (sonido «aviso»: una observación, un permiso vencido, alguien fuera de la
+ * base), suena otro tono al mostrarlo.
  */
 public class LectorTarjetaActivity extends AppCompatActivity {
 
@@ -163,7 +169,9 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     private final Handler mano = new Handler(Looper.getMainLooper());
     private LinearLayout panel;
     private TextView pTitulo, pNombre, pLineas, pGrande, pGrandeTexto;
-    private ToneGenerator tono;
+    private LinearLayout pObs;                                // la observación de la persona, en su recuadro ámbar
+    private TextView pObsTitulo, pObsIconos, pObsTexto, pObsDetalle;
+    private ToneGenerator pito;                               // el pitido al leer (volumen de medios)
     private Runnable ocultarPanel, avisoPropio;
     private long inicio;
     private int lecturas = 0;
@@ -191,9 +199,9 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         if (viejas != null) for (File f : viejas) if (System.currentTimeMillis() - f.lastModified() > 3600_000L) f.delete();
         leerReglas(getIntent());
         armarPantalla();
+        try { pito = new ToneGenerator(AudioManager.STREAM_MUSIC, 100); } catch (Exception e) { pito = null; }
         if (continuo) {
             actual = new WeakReference<>(this);
-            try { tono = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90); } catch (Exception e) { tono = null; }
             getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
                 @Override public void handleOnBackPressed() {
                     Toast.makeText(LectorTarjetaActivity.this, "Para salir, mantén presionado «Mantén para salir» 3 segundos.", Toast.LENGTH_SHORT).show();
@@ -600,6 +608,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         }
         setResult(RESULT_OK, datos);
         if (simulado) { finish(); return; }
+        pitar(false);                                                  // «ya se leyó»
         marco.color(VERDE);
         tEstado.setTextColor(VERDE);
         tEstado.setText("Leída: " + (nombre != null && !nombre.isEmpty() ? nombre + " · " : "") + "ID " + codigo);
@@ -676,9 +685,9 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         if (continuo) {
             mano.removeCallbacksAndMessages(null);
             if (actual.get() == this) actual = new WeakReference<>(null);
-            if (tono != null) tono.release();
             avisarCerrado();
         }
+        if (pito != null) { pito.release(); pito = null; }
     }
 
     /* ══ Lectura continua (equipo fijo de entrada o de salida) ══════════════ */
@@ -712,6 +721,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             if (f != null && f.length > 0) d.put("foto", Base64.encodeToString(f, Base64.NO_WRAP));
         }
         LectorTarjetaPlugin.emitir("lectura", d);
+        pitar(false);                                                  // «ya se leyó», al momento
         marco.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS);
         // Si la página no contesta a tiempo (sin señal no importa: registra en el teléfono), se avisa aquí
         final String cod = codigo, nom = nombre == null ? "" : nombre;
@@ -771,11 +781,16 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         JSONArray l = d.optJSONArray("lineas");
         if (l != null) for (int i = 0; i < l.length(); i++) { if (lineas.length() > 0) lineas.append('\n'); lineas.append(l.optString(i, "")); }
         long ms = (long) Math.max(800, Math.min(8000, d.optDouble("segundos", 2.5) * 1000));
-        // «grande»: los permisos de la persona como iconos MUY a la vista (herramienta, celular, computadora…), con su letrero
+        // «grande»: los permisos de la persona como iconos MUY a la vista (herramienta, celular, computadora…), con su letrero.
+        // «obs…»: su observación (lo que se le pidió quitarse: cadena, reloj…), en un recuadro ámbar
         pintarPanel(d.optString("titulo", ""), d.optString("nombre", ""), lineas.toString(), d.optString("color", "verde"), ms, d.optString("sonido", "ok"),
-                d.optString("grande", ""), d.optString("grandeTexto", ""));
+                d.optString("grande", ""), d.optString("grandeTexto", ""),
+                new String[] { d.optString("obsTitulo", ""), d.optString("obsIconos", ""), d.optString("obsTexto", ""), d.optString("obsDetalle", "") });
     }
     private void pintarPanel(String titulo, String nombre, String lineas, String color, long ms, String sonido, String grande, String grandeTexto) {
+        pintarPanel(titulo, nombre, lineas, color, ms, sonido, grande, grandeTexto, new String[] { "", "", "", "" });
+    }
+    private void pintarPanel(String titulo, String nombre, String lineas, String color, long ms, String sonido, String grande, String grandeTexto, String[] obs) {
         if (panel == null) return;
         GradientDrawable g = new GradientDrawable();
         g.setColor(colorDe(color, 242));
@@ -790,10 +805,17 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         pGrande.setVisibility(grande.isEmpty() ? View.GONE : View.VISIBLE);
         pGrandeTexto.setText(grandeTexto);
         pGrandeTexto.setVisibility(grandeTexto.isEmpty() ? View.GONE : View.VISIBLE);
-        panel.setVisibility(View.VISIBLE);
-        if (tono != null) {
-            try { tono.startTone("aviso".equals(sonido) ? ToneGenerator.TONE_PROP_NACK : ToneGenerator.TONE_PROP_ACK, 220); } catch (Exception ignorada) { }
+        TextView[] po = { pObsTitulo, pObsIconos, pObsTexto, pObsDetalle };
+        boolean hayObs = false;
+        for (int i = 0; i < po.length; i++) {
+            String t = obs != null && i < obs.length && obs[i] != null ? obs[i] : "";
+            po[i].setText(t);
+            po[i].setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
+            if (!t.isEmpty() && i >= 2) hayObs = true;
         }
+        pObs.setVisibility(hayObs ? View.VISIBLE : View.GONE);
+        panel.setVisibility(View.VISIBLE);
+        if ("aviso".equals(sonido)) pitar(true);                        // el pitido normal ya sonó al leer
         if (ocultarPanel != null) mano.removeCallbacks(ocultarPanel);
         ocultarPanel = () -> {
             panel.setVisibility(View.GONE);
@@ -802,6 +824,11 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             marco.color(BLANCO);
         };
         mano.postDelayed(ocultarPanel, ms);
+    }
+    /** El pitido: uno corto al leer una credencial; el de «hay algo que ver» (aviso) es otro tono, más largo. */
+    private void pitar(boolean aviso) {
+        if (pito == null) return;
+        try { pito.startTone(aviso ? ToneGenerator.TONE_PROP_NACK : ToneGenerator.TONE_PROP_BEEP, aviso ? 400 : 150); } catch (Exception ignorada) { }
     }
     private static int colorDe(String c, int alfa) {
         switch (c == null ? "" : c) {
@@ -822,7 +849,28 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         pLineas = texto("", 18, false, BLANCO);
         pGrande = texto("", 64, false, BLANCO);          // los iconos de los permisos, en grande
         pGrandeTexto = texto("", 20, true, BLANCO);      // y su letrero (HERRAMIENTA · CELULAR…)
-        for (TextView t : new TextView[] { pTitulo, pNombre, pGrande, pGrandeTexto, pLineas }) { t.setGravity(Gravity.CENTER_HORIZONTAL); panel.addView(t); }
+        // La observación: recuadro ámbar claro, muy a la vista sobre el color del panel
+        pObs = new LinearLayout(this);
+        pObs.setOrientation(LinearLayout.VERTICAL);
+        pObs.setGravity(Gravity.CENTER_HORIZONTAL);
+        pObs.setPadding(dp(14), dp(8), dp(14), dp(10));
+        GradientDrawable fo = new GradientDrawable();
+        fo.setColor(Color.rgb(255, 244, 219));
+        fo.setStroke(dp(3), Color.rgb(240, 168, 37));
+        fo.setCornerRadius(dp(16));
+        pObs.setBackground(fo);
+        int cafe = Color.rgb(92, 58, 0);
+        pObsTitulo = texto("", 20, true, Color.rgb(138, 75, 0));      // ⚠ OBSERVACIÓN
+        pObsIconos = texto("", 44, false, cafe);                       // 📿 ⌚
+        pObsTexto = texto("", 22, true, cafe);                         // CADENA O COLLAR · RELOJ
+        pObsDetalle = texto("", 16, false, cafe);                      // «comentario» · anotada hoy 06:10 · quién
+        for (TextView t : new TextView[] { pObsTitulo, pObsIconos, pObsTexto, pObsDetalle }) { t.setGravity(Gravity.CENTER_HORIZONTAL); pObs.addView(t); }
+        pObs.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lo = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lo.setMargins(0, dp(8), 0, dp(6));
+        for (TextView t : new TextView[] { pTitulo, pNombre }) { t.setGravity(Gravity.CENTER_HORIZONTAL); panel.addView(t); }
+        panel.addView(pObs, lo);
+        for (TextView t : new TextView[] { pGrande, pGrandeTexto, pLineas }) { t.setGravity(Gravity.CENTER_HORIZONTAL); panel.addView(t); }
         pGrande.setPadding(0, dp(6), 0, 0);
         pGrande.setVisibility(View.GONE);
         pGrandeTexto.setVisibility(View.GONE);

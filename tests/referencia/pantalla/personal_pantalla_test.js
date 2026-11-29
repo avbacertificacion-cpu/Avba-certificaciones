@@ -68,12 +68,14 @@ EOF`);
   ok(/Marca qué permiso/.test(await p.textContent('#pm-err')), 'sin marcar el tipo: lo pide');
   await p.check('#pm-tipos input[value=CELULAR]'); await p.check('#pm-tipos input[value=COMPUTADORA]');
   await p.setInputFiles('#pm-foto', D + 'pase_prueba.jpg'); await p.waitForTimeout(500);
+  await p.setInputFiles('#pm-foto-equipo', D + 'pase_prueba.jpg'); await p.waitForTimeout(500);
   await p.fill('#pm-detalle', 'Celular Samsung A54, IMEI 351234567890123; laptop Dell 5420');
   await p.fill('#pm-vigencia', '2099-12-31');
   await p.click('#pm-guardar'); await p.waitForTimeout(1300);
   const perm = (await p.textContent('#permisos')).replace(/\s+/g, ' ');
   ok(/Permiso de celular/.test(perm) && /Permiso de computadora/.test(perm) && /IMEI/.test(perm) && /Vigente hasta el 31\/12\/2099/.test(perm) && await p.isVisible('#permisos img'),
      'permiso guardado con foto, datos y vigencia');
+  ok((await p.$$eval('#permisos .fotos-pm img', l => l.map(i => i.alt))).join() === 'Foto del permiso,Foto del equipo', 'con sus dos fotos: la del permiso y la del equipo');
   await p.screenshot({ path: D + 'per_ficha.png', fullPage: true });
 
   // Cambiar el nombre
@@ -108,14 +110,16 @@ EOF`);
   await g.evaluate(() => window.__lecturas.push({ codigo: '00287', nombre: 'RAMRO ESTEBAN VILARREAL', ms: 500 }));
   await g.click('.cap.ent'); await g.waitForTimeout(450);
   let hecho = (await g.textContent('#hecho')).replace(/\s+/g, ' ');
-  ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(hecho) && /Permiso de celular/.test(hecho) && /Permiso de computadora/.test(hecho), 'confirmación: nombre de la base y sus permisos: ' + hecho);
-  // Los permisos, MUY a la vista: un cuadro por permiso con su icono grande (celular, computadora…)
-  const grandes = await g.$$eval('#hecho .pm', l => l.map(x => { const i = x.querySelector('svg'), r = i ? i.getBoundingClientRect() : { width: 0, height: 0 };
-    return { clase: x.dataset.permiso, ancho: Math.round(r.width), alto: Math.round(r.height), vencido: x.classList.contains('venc'), txt: x.innerText.replace(/\s+/g, ' ') }; }));
-  ok(grandes.length === 2 && grandes[0].clase === 'CELULAR' && grandes[1].clase === 'COMPUTADORA' && grandes.every(x => x.ancho >= 64 && x.alto >= 64 && !x.vencido),
-     'en la confirmación, cada permiso con su icono GRANDE (celular y computadora): ' + JSON.stringify(grandes));
+  ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(hecho) && /Permiso de celular/i.test(hecho) && /Permiso de computadora/i.test(hecho), 'confirmación: nombre de la base y sus permisos: ' + hecho);
+  // Los permisos, MUY a la vista: un renglón por permiso con la foto del equipo o, si no tiene, su icono grande
+  await g.waitForTimeout(500);                       // (la foto del equipo se carga del servidor)
+  const grandes = await g.$$eval('#hecho .pm2', l => l.map(x => { const i = x.querySelector('.ft img') || x.querySelector('.ft svg'), r = i ? i.getBoundingClientRect() : { width: 0, height: 0 };
+    return { clase: x.dataset.permiso, foto: i && i.tagName === 'IMG', ancho: Math.round(r.width), alto: Math.round(r.height), vencido: x.classList.contains('venc'), txt: x.innerText.replace(/\s+/g, ' ') }; }));
+  ok(grandes.length === 1 && grandes[0].clase === 'CELULAR' && /PERMISO DE CELULAR · PERMISO DE COMPUTADORA/.test(grandes[0].txt) && /IMEI/.test(grandes[0].txt)
+     && grandes[0].foto && grandes[0].ancho >= 96 && grandes[0].alto >= 96 && !grandes[0].vencido,
+     'en la confirmación, el permiso (celular y computadora) con la foto del equipo en GRANDE y sus datos: ' + JSON.stringify(grandes));
   await g.screenshot({ path: D + 'per_caseta_hecho.png' });
-  await g.waitForTimeout(3800);
+  await g.waitForTimeout(5000);
   ok(await g.isHidden('#hecho'), 'con permisos la confirmación dura más, y luego se quita');
   let ult = (await g.textContent('#tarjeta-ultima')).replace(/\s+/g, ' ');
   ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(ult) && /IMEI/.test(ult) && /Vigente hasta el 31\/12\/2099/.test(ult), '«Última credencial leída» con los datos del permiso');
@@ -143,6 +147,9 @@ EOF`);
   await g.click('#perm-guardar');
   ok(/Toma la foto/.test(await g.textContent('#perm-err')), 'sin foto del pase: la pide');
   await g.setInputFiles('#perm-archivo', D + 'pase_prueba.jpg'); await g.waitForTimeout(700);
+  await g.click('#perm-guardar');
+  ok(/Toma la foto del equipo/.test(await g.textContent('#perm-err')), 'y también la del equipo');
+  await g.setInputFiles('#perm-archivo-equipo', D + 'pase_prueba.jpg'); await g.waitForTimeout(700);
   await g.fill('#perm-detalle', 'Pulidora y extensión');
   await g.screenshot({ path: D + 'per_caseta_ventana.png' });
   await g.click('#perm-guardar'); await g.waitForTimeout(900);
@@ -151,7 +158,8 @@ EOF`);
   ok(sql("SELECT COUNT(*) FROM personal_permisos WHERE clave='316'") === '0', 'todavía no llega al servidor');
   await cg.setOffline(false);
   await g.evaluate(() => window.dispatchEvent(new Event('online'))); await g.waitForTimeout(5000);
-  ok(sql("SELECT CONCAT(tipos,'|',detalle,'|',origen,'|',foto<>'') FROM personal_permisos WHERE clave='316'") === 'HERRAMIENTA|Pulidora y extensión|caseta|1', 'al volver la señal se envía con su foto');
+  ok(sql("SELECT CONCAT(tipos,'|',detalle,'|',origen,'|',foto<>'') FROM personal_permisos WHERE clave='316'") === 'HERRAMIENTA|Pulidora y extensión|caseta|1'
+     && sql("SELECT COUNT(*) FROM personal_permisos_fotos f JOIN personal_permisos p ON p.id = f.permiso_id WHERE p.clave='316' AND f.clase='E'") === '1', 'al volver la señal se envía con sus dos fotos');
   ult = (await g.textContent('#tarjeta-ultima')).replace(/\s+/g, ' ');
   ok(/Resguardo de herramienta/.test(ult) && !/Por enviar/.test(ult) && /CASETA PUNTO 1/.test(ult), 'y la tarjeta ya lo muestra guardado');
   ok((await g.$$eval('#lista li.reg', l => l.filter(x => /permiso/i.test(x.textContent)).length)) === 0, 'el permiso no aparece como entrada o salida en la lista');
@@ -159,7 +167,7 @@ EOF`);
   // La próxima vez que se lee a Pedro, la caseta dice que trae herramienta
   await g.evaluate(() => window.__lecturas.push({ codigo: '00316', nombre: 'PEDRO VEGA CRUZ', ms: 500 }));
   await g.click('.cap.sal'); await g.waitForTimeout(450);
-  ok(/Resguardo de herramienta/.test(await g.textContent('#hecho')), 'en la siguiente lectura dice que tiene resguardo de herramienta');
+  ok(/Resguardo de herramienta/i.test(await g.textContent('#hecho')), 'en la siguiente lectura dice que tiene resguardo de herramienta');
   await g.waitForTimeout(3800);
   await g.screenshot({ path: D + 'per_caseta_ultima.png', fullPage: true });
   ok(!errG.length, 'sin errores de JavaScript (caseta)' + (errG.length ? ': ' + errG.join(' | ') : ''));

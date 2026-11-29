@@ -162,6 +162,17 @@ CREATE TABLE IF NOT EXISTS personal_permisos (
   KEY idx_clave (clave, activo)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- ── La foto del EQUIPO de un permiso (herramienta, celular, computadora…); la del pase va en personal_permisos.foto ──
+CREATE TABLE IF NOT EXISTS personal_permisos_fotos (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  permiso_id INT          NOT NULL,
+  clase      CHAR(1)      NOT NULL,
+  foto       VARCHAR(255) NOT NULL DEFAULT '',
+  foto_mini  VARCHAR(255) NOT NULL DEFAULT '',
+  creado     DATETIME     NOT NULL,
+  UNIQUE KEY uk_permiso (permiso_id, clase)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- ── Ajustes (padron_version: sube con cada cambio en la base o en los permisos) ──
 CREATE TABLE IF NOT EXISTS ca_ajustes (
   clave       VARCHAR(50)  NOT NULL PRIMARY KEY,

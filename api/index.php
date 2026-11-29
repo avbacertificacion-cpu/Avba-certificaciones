@@ -192,7 +192,7 @@ try {
 
         // ── Base del personal y permisos (Personal.php). La caseta consulta su copia y agrega permisos ──
         case 'PADRON_CAJA':       respuesta((new Personal($pdo))->caja($datos, $usr));
-        case 'PERMISO_AGREGAR':   respuesta((new Personal($pdo))->permisoAgregar($datos, $_FILES['foto'] ?? [], $usr));
+        case 'PERMISO_AGREGAR':   respuesta((new Personal($pdo))->permisoAgregar($datos, $_FILES['foto'] ?? [], $usr, $_FILES['foto_equipo'] ?? []));
         case 'PERMISO_QUITAR':    respuesta((new Personal($pdo))->permisoQuitar($datos, $usr));
         case 'PADRON_LISTAR':     respuesta((new Personal($pdo))->listar($datos, $usr));
         case 'PADRON_FICHA':      respuesta((new Personal($pdo))->ficha($datos, $usr));

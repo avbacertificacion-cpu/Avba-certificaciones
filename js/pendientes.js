@@ -51,7 +51,8 @@
   function esInc(x) { return x && x.clase === 'incidencia'; }
   function esObs(x) { return x && x.clase === 'observacion'; }   // botón OBSERVACIÓN (cadena, reloj…: se revisa a la salida)
   function esRev(x) { return x && x.clase === 'revision'; }      // su revisión a la salida: cumplió / no cumplió
-  /* Igual que accesos.html: la foto de una credencial NUNCA se sube (se queda en el equipo); sólo la del pase de un permiso. */
+  /* Igual que accesos.html: la foto de una credencial NUNCA se sube (se queda en el equipo); sólo las de un permiso (la del
+     pase y la del equipo). */
   function subeFoto(it) { return esPermiso(it); }
 
   function formulario(it) {
@@ -64,6 +65,7 @@
     if (eq) fd.append('dispositivo', eq);
     fd.append('llave_envio', it.llave);
     if (it.datos && subeFoto(it)) fd.append('foto', new Blob([it.datos], { type: it.mime || 'image/jpeg' }), it.uid + '.jpg');
+    if (it.datos2 && esPermiso(it)) fd.append('foto_equipo', new Blob([it.datos2], { type: it.mime2 || 'image/jpeg' }), it.uid + '-equipo.jpg');   // la foto del equipo
     if (esInc(it)) { fd.append('incidencia', it.incidencia); fd.append('detalle', it.detalle || ''); if (!it.codigo) fd.append('persona', it.persona || ''); }
     if (esPermiso(it)) { fd.append('tipos', it.tipos); fd.append('detalle', it.detalle || ''); fd.append('vigencia', it.vigencia || ''); }
     if (esObs(it)) { fd.append('articulos', it.articulos || ''); fd.append('comentario', it.comentario || ''); }

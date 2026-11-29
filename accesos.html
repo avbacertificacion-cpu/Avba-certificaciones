@@ -97,42 +97,62 @@
   .inc-tipos button[aria-pressed=true]{border-color:#b45309;background:#FDEBD3;color:#7A3A00}
   .btn.naranja{background:#b45309;color:#fff}
   .btn.naranja:disabled{opacity:.55;cursor:default}
-  /* Botón OBSERVACIÓN: a lo ancho, debajo de INCIDENCIA (morado). Lo que se revisa a la salida */
+  /* Botón OBSERVACIÓN: a lo ancho, debajo de INCIDENCIA (morado). Informativa y permanente: se ve en cada lectura */
   .cap.obs{grid-column:1/-1;min-height:70px;flex-direction:row;gap:12px;background:linear-gradient(160deg,#7c5bd9,#4b2e9c)}
   .cap.obs svg{width:30px;height:30px}
   .cap.obs .t{display:flex;flex-direction:column;align-items:flex-start;text-align:left}
   .badge.observacion{background:#ECE6FB;color:#4B2E9C}
-  .badge.cumplio{background:var(--verde-light);color:var(--verde)}
-  .badge.nocumplio{background:var(--rojo-light);color:var(--rojo)}
+  .badge.conobs{background:#FFF1D6;color:#8a4b00}
   .hecho.observacion{background:#4b2e9c}
   .hecho .t-obs{font-size:19px;font-weight:800;margin-top:6px;background:rgba(0,0,0,.2);border-radius:10px;padding:4px 12px}
+  .obs-tipos button{display:flex;align-items:center;justify-content:center;gap:6px}
+  .obs-tipos button svg{width:24px;height:24px;flex-shrink:0;stroke:currentColor}
   .obs-tipos button[aria-pressed=true]{border-color:#4b2e9c;background:#ECE6FB;color:#35206f}
   .btn.morado{background:#4b2e9c;color:#fff}
   .btn.morado:disabled{opacity:.55;cursor:default}
   .obs-quien{font-size:14px;margin:-4px 0 10px;overflow-wrap:anywhere}
   .obs-quien .fuera{color:var(--rojo);font-weight:700}
-  .obs-previas{font-size:13px;background:#F5F2FD;color:#35206f;border-radius:10px;padding:8px 10px;margin-bottom:10px;line-height:1.45}
-  /* Revisar a la salida: ¿cumplió? */
-  .rev-tit{background:#b45309;color:#fff;font-weight:900;font-size:19px;letter-spacing:.3px;text-align:center;border-radius:12px;padding:12px;margin-bottom:12px}
-  .rev-obs{border-left:5px solid #7c5bd9;background:#F5F2FD;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
-  .rev-obs .que{display:block;font-size:19px;font-weight:900;color:#35206f}
-  .rev-obs .m{font-size:12.5px;color:var(--texto-sub);margin-top:4px}
-  .rev-preg{font-weight:800;font-size:16px;margin-top:12px;text-align:center}
-  .rev-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-  .rev-btns button{min-height:78px;border:0;border-radius:14px;color:#fff;font-family:inherit;font-size:18px;font-weight:900;cursor:pointer;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
-  .rev-btns button small{font-size:12px;font-weight:700;opacity:.92}
-  .rev-btns .si{background:var(--verde)} .rev-btns .no{background:var(--rojo)}
-  /* Tarjeta de observaciones */
+  .obs-previas{font-size:13px;background:#FFF4DB;color:#6b4200;border-radius:10px;padding:8px 10px;margin-bottom:10px;line-height:1.45}
+  /* La observación de una persona, MUY a la vista: en la confirmación grande y en «Última credencial leída» */
+  .obs-caja{background:#FFF4DB;color:#5c3a00;border:3px solid #F0A825;border-radius:18px;padding:12px 14px;margin-top:16px;width:100%;max-width:520px;text-align:left}
+  .obs-caja .cab{display:flex;align-items:center;gap:8px;font-weight:900;font-size:18px;letter-spacing:.4px;color:#8a4b00}
+  .obs-caja .cab svg{width:26px;height:26px;stroke:#b45309;flex-shrink:0}
+  .obs-caja .art{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .obs-caja .art span{display:inline-flex;align-items:center;gap:6px;background:#fff;border:2px solid #F0A825;border-radius:12px;padding:5px 11px 5px 6px;font-size:17px;font-weight:800;color:#5c3a00}
+  .obs-caja .art svg{width:36px;height:36px;stroke:#b45309;flex-shrink:0}
+  .obs-caja .com{font-size:15.5px;font-weight:700;margin-top:8px;overflow-wrap:anywhere}
+  .obs-caja .m{font-size:12.5px;margin-top:6px;color:#7a5a20}
+  .obs-caja.mas{font-size:14px;font-weight:800;padding:8px 14px}
+  .hecho .obs-caja + .obs-caja{margin-top:8px}
+  .ultima .obs-caja{margin-top:10px;max-width:none;padding:10px 12px}
+  .ultima .obs-caja .art svg{width:28px;height:28px}
+  .ultima .obs-caja .art span{font-size:15px}
+  /* Tarjeta de observaciones del turno */
   #tarjeta-obs{border:2px solid #CDBFF3}
   #tarjeta-obs h2{color:#4B2E9C;display:flex;align-items:center;gap:8px}
   #tarjeta-obs h2 em{font-style:normal;background:#4b2e9c;color:#fff;border-radius:999px;font-size:12px;padding:2px 9px}
   .obs-fila .tarj{background:#ECE6FB;color:#4B2E9C}
-  .obs-fila .res{font-size:12.5px;margin-top:3px;overflow-wrap:anywhere}
-  .obs-ult{border-left:4px solid #7c5bd9;background:#F5F2FD;border-radius:8px;padding:8px 10px;margin-top:10px;font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
-  .obs-ult button{margin-top:6px}
   .per-obs h3{color:#4B2E9C!important}
   .per-obs li{border-left-color:#7c5bd9!important;background:#F5F2FD!important}
+  /* Permisos en la confirmación grande: uno por renglón, con la foto del equipo (o su icono) y lo que dice el permiso */
+  .pms2{display:flex;flex-direction:column;gap:10px;margin-top:16px;width:100%;max-width:520px}
+  .pm2{display:flex;gap:12px;align-items:center;background:#fff;color:#0b2545;border-radius:18px;padding:10px;text-align:left}
+  .pm2 .ft{width:104px;height:104px;flex-shrink:0;border-radius:12px;background:#e8eef6;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .pm2 .ft img{width:100%;height:100%;object-fit:cover}
+  .pm2 .ft img + svg{display:none}
+  .pm2 .ft svg{width:72px;height:72px;stroke:currentColor}
+  .pm2 .tx{flex:1;min-width:0}
+  .pm2 .tx b{display:block;font-size:17px;font-weight:900;letter-spacing:.2px;margin:0}
+  .pm2 .tx span{display:block;font-size:15px;margin-top:3px;overflow-wrap:anywhere}
+  .pm2 .tx small{display:block;font-size:12.5px;margin-top:3px;color:#475569}
+  .pm2 .tx em{display:inline-block;font-style:normal;background:#8f1f1f;color:#fff;border-radius:8px;padding:2px 9px;font-size:13px;margin-top:5px}
+  .pm2.venc{background:#ffe1e1;color:#8f1f1f}
+  /* Las dos fotos de un permiso: la del pase y la del equipo */
+  .perm-fotos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .perm-fotos .btn{min-height:64px;font-size:14px;line-height:1.25;padding:8px;flex-direction:column;gap:2px}
+  .perm-fotos .btn small{font-size:11.5px;font-weight:600;opacity:.92}
+  .perm-fotos img.prev{margin-top:6px}
+  .pmc .fotos{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
   /* Tarjeta de incidencias del turno */
   #tarjeta-inc{border:2px solid #F5C58A}
   #tarjeta-inc h2{color:#9A4A00;display:flex;align-items:center;gap:8px}
@@ -434,7 +454,7 @@
         <span class="t"><b>INCIDENCIA</b><span id="lbl-inc">Alcoholímetro, mala conducta o un problema con la persona</span></span></button>
       <button class="cap obs" type="button" data-tipo="observacion">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1z"/><path d="M16 5h2a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h2"/><path d="M8 12h8M8 16h5"/></svg>
-        <span class="t"><b>OBSERVACIÓN</b><span id="lbl-obs">Trae cadena, pulsera, reloj… se revisa a la salida</span></span></button>
+        <span class="t"><b>OBSERVACIÓN</b><span id="lbl-obs">Trae cadena, pulsera, reloj… todos los guardias lo verán</span></span></button>
     </div>
   </div>
   <input type="file" id="archivo" accept="image/*" capture="environment" hidden>
@@ -447,6 +467,7 @@
     <button class="btn sec ancho" type="button" id="btn-obs-ultima" style="margin-top:8px;color:#4b2e9c;border-color:#4b2e9c">+ Agregar observación (cadena, pulsera, reloj…)</button>
   </div>
   <input type="file" id="perm-archivo" accept="image/*" capture="environment" hidden>
+  <input type="file" id="perm-archivo-equipo" accept="image/*" capture="environment" hidden>
 
   <div class="tarjeta nav-turno" id="nav-turno">
     <button type="button" class="flecha" id="t-ant" aria-label="Turno anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -461,8 +482,8 @@
   </div>
 
   <div class="tarjeta" id="tarjeta-obs" hidden>
-    <h2 id="tit-obs">Observaciones</h2>
-    <small class="ayuda" style="margin-top:0">Lo que se le pidió quitarse y guardar a cada persona (cadena, pulsera, reloj…). A su salida se revisa si cumplió. Las pendientes llegan a todos los teléfonos de la caseta.</small>
+    <h2 id="tit-obs">Observaciones del turno</h2>
+    <small class="ayuda" style="margin-top:0">Lo que se le pidió quitarse y guardar a cada persona (cadena, pulsera, reloj…). Quedan para siempre: salen en grande cada vez que esa persona pasa su credencial, en todos los teléfonos de la caseta. Si se lo vuelve a poner dentro, levanta una INCIDENCIA.</small>
     <ul class="lista" id="lista-obs"></ul>
   </div>
 
@@ -580,7 +601,7 @@
     <div class="obs-previas" id="obs-previas" hidden></div>
     <span class="lbl">¿Qué trae? (puedes marcar varios)</span>
     <div class="inc-tipos obs-tipos" id="obs-tipos" role="group" aria-label="Qué trae"></div>
-    <small class="ayuda" style="margin:-4px 0 10px">Se le pide quitárselo y guardarlo. A su salida, el guardia revisa que no lo traiga puesto.</small>
+    <small class="ayuda" style="margin:-4px 0 10px">Se le pide quitárselo y guardarlo. Queda anotado para siempre: saldrá en grande cada vez que pase su credencial, en todos los teléfonos. Si se lo vuelve a poner dentro de planta, levanta una INCIDENCIA.</small>
     <div class="campo"><label for="obs-comentario" id="obs-comentario-lbl">Comentario (opcional)</label>
       <textarea id="obs-comentario" maxlength="500" placeholder="Ej. Se quitó la cadena y el reloj y los guardó en su mochila"></textarea></div>
     <p class="nota mal" id="obs-err" hidden></p>
@@ -591,25 +612,7 @@
   </div>
 </div>
 
-<!-- A la SALIDA de alguien con una observación abierta: ¿cumplió? -->
-<div class="fondo" id="v-rev" hidden>
-  <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="rev-tit">
-    <div class="rev-tit" id="rev-tit">⚠ REVISAR ANTES DE QUE SALGA</div>
-    <div class="per-cab"><span class="id-azul" id="rev-id"></span><div style="min-width:0"><b id="rev-nombre"></b><span id="rev-sub" style="font-size:12.5px;color:var(--texto-sub)"></span></div></div>
-    <div id="rev-lista"></div>
-    <p class="rev-preg">¿Cumplió? ¿Ya no lo trae puesto?</p>
-    <div class="rev-btns">
-      <button class="si" type="button" id="rev-si">✓ Cumplió<small>No lo trae puesto</small></button>
-      <button class="no" type="button" id="rev-no">✗ No cumplió<small>Lo trae puesto</small></button>
-    </div>
-    <div class="campo" style="margin-top:10px"><label for="rev-nota">Comentario (opcional)</label>
-      <input type="text" id="rev-nota" maxlength="300" autocomplete="off" placeholder="Ej. Traía el reloj puesto; se le pidió quitárselo"></div>
-    <button class="btn" type="button" id="rev-despues" style="width:100%;margin-top:4px;color:var(--texto-sub);background:none">Revisar después</button>
-    <small class="ayuda" id="rev-espera" hidden style="text-align:center"></small>
-  </div>
-</div>
-
-<!-- Agregar un permiso (resguardo de herramienta, celular, computadora) con la foto del pase -->
+<!-- Agregar un permiso (resguardo de herramienta, celular, computadora) con la foto del pase y la del equipo -->
 <div class="fondo" id="v-perm" hidden>
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="perm-tit">
     <h2 id="perm-tit" style="font-size:17px">Agregar permiso o resguardo</h2>
@@ -622,8 +625,12 @@
       <button type="button" data-v="COMPUTADORA" aria-pressed="false">💻 Computadora</button>
       <button type="button" data-v="OTRO" aria-pressed="false">📄 Otro</button>
     </div>
-    <button class="btn prim ancho" type="button" id="perm-foto-btn">📷 Tomar foto del pase o del resguardo</button>
-    <img class="prev" id="perm-img" alt="Foto del pase" hidden style="margin-top:10px">
+    <div class="perm-fotos">
+      <div><button class="btn prim ancho" type="button" id="perm-foto-btn">📷 Foto del permiso<small>pase o resguardo</small></button>
+        <img class="prev" id="perm-img" alt="Foto del permiso" hidden></div>
+      <div><button class="btn prim ancho" type="button" id="perm-equipo-btn">📷 Foto del equipo<small>herramienta, celular, laptop…</small></button>
+        <img class="prev" id="perm-img-equipo" alt="Foto del equipo" hidden></div>
+    </div>
     <div class="campo" style="margin-top:10px"><label for="perm-detalle" id="perm-detalle-lbl">Qué es (opcional)</label>
       <textarea id="perm-detalle" maxlength="500" placeholder="Ej. Taladro y extensión; celular Samsung negro; laptop Dell"></textarea></div>
     <div class="campo"><label for="perm-vigencia">Vigente hasta (si el pase lo dice)</label><input type="date" id="perm-vigencia"></div>
@@ -697,20 +704,27 @@
      instante, sin foto. En el navegador sigue la foto de la identificación. */
   var LECTOR = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta) || null;
   var REGLAS_TARJETA = { minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, patron: '', claves: [], noNombre: ['QUANTUM', 'ENERGY'], noCodigo: [], confirmar: 3, orientacion: 'vertical', foto: true, camara: 'frontal', repetirSeg: 120, appMinima: 0, diasFotosLocales: 7 };
-  /* Observaciones (botón OBSERVACIÓN): las opciones de «¿Qué trae?», cuántas horas sigue abierta una sin revisar y si el
-     equipo fijo de salida se detiene a revisar (regla observaciones de api/accesos-tarjeta.json; no va al lector) */
+  /* Observaciones (botón OBSERVACIÓN): las opciones de «¿Qué trae?» (regla observaciones de api/accesos-tarjeta.json; no va al
+     lector). Cada una con su icono: en la página (SVG) y en el panel de la app (emoji) */
   var REGLAS_OBS = { articulos: [{ clave: 'CADENA', texto: 'Cadena o collar' }, { clave: 'PULSERA', texto: 'Pulsera' }, { clave: 'RELOJ', texto: 'Reloj' },
-                                 { clave: 'ANILLO', texto: 'Anillo' }, { clave: 'ARETES', texto: 'Aretes o piercing' }, { clave: 'OTRO', texto: 'Otro' }],
-                     horas: 16, pausarContinuo: true, esperaSeg: 90 };
+                                 { clave: 'ANILLO', texto: 'Anillo' }, { clave: 'ARETES', texto: 'Aretes o piercing' }, { clave: 'OTRO', texto: 'Otro' }] };
   function mezclarObs(o) {
     if (!o || typeof o !== 'object') return;
     var a = (Array.isArray(o.articulos) ? o.articulos : []).filter(function (x) { return x && /^[A-Z_]{2,20}$/.test(String(x.clave || '')); })
       .map(function (x) { return { clave: String(x.clave), texto: String(x.texto || x.clave).slice(0, 60) }; });
     if (a.length) REGLAS_OBS.articulos = a;
-    if (+o.horas >= 1 && +o.horas <= 72) REGLAS_OBS.horas = +o.horas;
-    if (typeof o.pausarContinuo === 'boolean') REGLAS_OBS.pausarContinuo = o.pausarContinuo;
-    if (+o.esperaSeg >= 15 && +o.esperaSeg <= 600) REGLAS_OBS.esperaSeg = +o.esperaSeg;
   }
+  var SVG_ATR_OBS = ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var SVG_ART = {
+    CADENA: '<svg' + SVG_ATR_OBS + '<path d="M4 3.5c0 7.5 3.6 11.5 8 11.5s8-4 8-11.5"/><path d="M12 15v1.6"/><path d="M12 16.6l2.6 2.9-2.6 2.9-2.6-2.9z"/></svg>',
+    PULSERA: '<svg' + SVG_ATR_OBS + '<circle cx="12" cy="12" r="6.6"/><circle cx="12" cy="5.4" r="1.7"/><circle cx="18.6" cy="12" r="1.7"/><circle cx="12" cy="18.6" r="1.7"/><circle cx="5.4" cy="12" r="1.7"/></svg>',
+    RELOJ: '<svg' + SVG_ATR_OBS + '<rect x="6.5" y="6" width="11" height="12" rx="3"/><path d="M9 6l.8-3.5h4.4L15 6M9 18l.8 3.5h4.4L15 18M12 9.3V12l1.8 1.3"/></svg>',
+    ANILLO: '<svg' + SVG_ATR_OBS + '<circle cx="12" cy="14.6" r="6.4"/><path d="M9.4 6.6L12 3l2.6 3.6L12 8.4z"/></svg>',
+    ARETES: '<svg' + SVG_ATR_OBS + '<circle cx="8" cy="5" r="1.6"/><path d="M8 6.6v2.2"/><circle cx="8" cy="14" r="4.4"/><circle cx="17" cy="5" r="1.6"/><path d="M17 6.6v5.4"/><path d="M17 12l2 3.2-2 3.2-2-3.2z"/></svg>',
+    OTRO: '<svg' + SVG_ATR_OBS + '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>'
+  };
+  var EMOJI_ART = { CADENA: '📿', PULSERA: '📿', RELOJ: '⌚', ANILLO: '💍', ARETES: '💎', OTRO: '⚠️' };
+  var SVG_ALERTA = '<svg' + SVG_ATR_OBS + '<path d="M12 3.2l9.6 16.8H2.4z"/><path d="M12 10v4.4M12 17.3h.01"/></svg>';
   /** «Cadena o collar · Reloj» (una clave que ya no está en la regla se muestra tal cual). */
   function textoArticulos(claves) {
     var m = {};
@@ -1063,7 +1077,7 @@
      nombre que leyó la cámara: sólo si es un nombre); la foto de la credencial de cada entrada,
      salida o incidencia se queda en el teléfono (diasFotosLocales días, luego se borra sola) para
      consultarla aquí. No hay regla que las suba y el servidor tampoco las guarda. Lo único que se
-     sube es la foto del pase de un permiso (no es una credencial: los demás guardias deben verla). */
+     sube son las fotos de un permiso, la del pase y la del equipo (no son credenciales: los demás guardias deben verlas). */
   function subeFoto(it) { return esPermiso(it); }
   var fotosLocales = {};                           // uid → miniatura
   function guardarFotoLocal(it) {
@@ -1126,6 +1140,7 @@
     fd.append('dispositivo', EQUIPO.id); fd.append('dispositivo_desc', EQUIPO.desc);
     if (it.llave) fd.append('llave_envio', it.llave);      // a nombre de quien lo capturó
     if (it.datos && subeFoto(it)) fd.append('foto', new Blob([it.datos], { type: it.mime || 'image/jpeg' }), it.uid + '.jpg');
+    if (it.datos2 && esPermiso(it)) fd.append('foto_equipo', new Blob([it.datos2], { type: it.mime2 || 'image/jpeg' }), it.uid + '-equipo.jpg');   // la foto del equipo
     if (esInc(it)) {                               // botón INCIDENCIA: misma cola, su propia acción
       fd.append('incidencia', it.incidencia); fd.append('detalle', it.detalle || '');
       if (!it.codigo) fd.append('persona', it.persona || '');
@@ -1134,7 +1149,7 @@
       fd.append('tipos', it.tipos); fd.append('detalle', it.detalle || ''); fd.append('vigencia', it.vigencia || '');
     }
     if (esObs(it)) { fd.append('articulos', it.articulos || ''); fd.append('comentario', it.comentario || ''); }   // botón OBSERVACIÓN
-    if (esRev(it)) {                               // la revisión a la salida: cumplió / no cumplió
+    if (esRev(it)) {                               // la revisión a la salida de la primera versión (sólo lo que quedó en la cola)
       fd.append('observacion_uid', it.observacion_uid); fd.append('resultado', it.resultado); fd.append('nota', it.nota || ''); fd.append('registro_uid', it.registro_uid || '');
     }
     fd.append('action', accionDe(it)); fd.append('token', token());
@@ -1253,7 +1268,7 @@
     var deshacer = function () { deshacerUno(it); };
     var txt = esPermiso(it) ? 'Permiso guardado para el ID ' + it.codigo
             : esInc(it) ? 'Incidencia ' + it.capturado.slice(11, 16) + ' guardada (' + TIPOS_INC[it.incidencia] + ')'
-            : esObs(it) ? 'Observación guardada: ' + (textoArticulos(it.articulos) || 'comentario') + ' · se revisa a su salida'
+            : esObs(it) ? 'Observación guardada: ' + (textoArticulos(it.articulos) || 'comentario') + ' · todos los guardias la verán'
             : esRev(it) ? 'Revisión guardada: ' + (it.resultado === 'C' ? 'cumplió' : 'no cumplió')
             : (it.tipo === 'entrada' ? 'Entrada' : 'Salida') + ' ' + it.capturado.slice(11, 16) + ' guardada' + (it.persona ? ': ' + it.persona : '');
     it.cuenta = cuentaActual();
@@ -1286,10 +1301,9 @@
   function deshacerUno(it, callado) {
     var limpiar = function () {
       if (esObs(it)) { OBS.mias = OBS.mias.filter(function (x) { return x.uid !== it.uid; }); OBS.lista = OBS.lista.filter(function (x) { return x.uid !== it.uid; }); guardarObs(); }
-      if (esRev(it)) { delete OBS.revisadas[it.observacion_uid]; guardarObs(); }
       pintarObs(); pintarUltima();
     };
-    var traerAbiertas = function () { if (esRev(it)) setTimeout(revisar16, 300); };   // la revisión quitada: vuelve a estar abierta
+    var refrescarObs = function () { if (esObs(it)) setTimeout(revisar16, 300); };   // los teléfonos dejan de verla
     if (cola.some(function (x) { return x.uid === it.uid; })) {
       return quitarDeCola(it.uid).then(function () { limpiar(); pintarLista(); if (!callado) toast('Registro descartado.'); });
     }
@@ -1297,7 +1311,7 @@
     if (!id) { toast('Ya no se puede deshacer desde aquí: búscalo en la lista.', true); return Promise.resolve(); }
     var accion = esPermiso(it) ? 'PERMISO_QUITAR' : esInc(it) ? 'INCIDENCIA_ELIMINAR' : esObs(it) ? 'OBSERVACION_ELIMINAR' : esRev(it) ? 'REVISION_ELIMINAR' : 'ACCESO_ELIMINAR';
     return api(accion, { id: id }).then(function (r) {
-      if (r.status === 'success') { limpiar(); traerAbiertas(); }
+      if (r.status === 'success') { limpiar(); refrescarObs(); }
       if (!callado || r.status !== 'success') toast(r.message || 'Eliminado.', r.status !== 'success');
       cargar(true); if (esPermiso(it)) actualizarPadron();
     }).catch(function (e) { toast((e && e.message) || 'No se pudo deshacer.', true); });
@@ -1343,6 +1357,7 @@
         else if (tipo === 'observacion') abrirObservacion({});
         return;
       }
+      pitidoLectura(r.codigo);                        // «ya se leyó» (dos tonos si hay algo que ver)
       registrarTarjeta(tipo, r);
     }, function (e) {
       leyendoTarjeta = false;
@@ -1383,10 +1398,6 @@
     var enBase = enPadron(codigo);
     if (enBase) it.persona = enBase.nombre;
     it.previo = textoPrevio(tipo, r.__previo !== undefined ? r.__previo : previo(codigo));
-    // A la SALIDA de alguien con una observación abierta (trae cadena, reloj…): se revisa si cumplió. En la lectura
-    // continua lo hace alLeerContinuo (detiene la cámara un momento)
-    var obsSal = tipo === 'salida' && !r.continuo ? observacionesDe(codigo) : [];
-    r.__item = it;
     marcarMov(it);
     ponerUltima(codigo, it.nombre_leido, v);
     // La foto de la credencial que tomó el lector va con el registro como evidencia (también sin señal:
@@ -1398,7 +1409,7 @@
     }).then(function (ab) { it.datos = ab; it.mime = 'image/jpeg'; })
       .catch(function () { delete it.mini; delete it.datos; });            // sin la foto, el registro se guarda igual
     return listo.then(function () {
-      if (obsSal.length) abrirRevision(obsSal, it); else mostrarHecho(it);
+      mostrarHecho(it);
       return guardarRegistro(it);
     }).catch(function (e) { toast('No se pudo guardar: ' + (e.message || e), true); });
   }
@@ -1424,12 +1435,13 @@
       '<div class="c">' + (it.codigo ? 'ID ' + esc(it.codigo) + ' · ' : '') + esc(it.capturado.slice(11, 16)) + '</div>' +
       (avisoIt ? '<div class="prev' + (avisoIt.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(avisoIt) + '</div>' : '') +
       (it.previo ? '<div class="prev' + (it.previo.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(it.previo) + '</div>' : '') +
-      (obs ? (it.comentario ? '<div class="prev">«' + esc(it.comentario) + '»</div>' : '') + '<div class="prev">Se revisa a su salida</div>' : avisosPersona(it.codigo)) +
+      (obs ? (it.comentario ? '<div class="prev">«' + esc(it.comentario) + '»</div>' : '') + '<div class="prev">Todos los guardias la verán cada vez que pase su credencial</div>' : avisosPersona(it.codigo)) +
       (it.mini ? '<img class="foto" alt="Foto de la credencial" src="' + esc(it.mini) + '"><div class="ev">Foto guardada sólo en este equipo</div>' : '');
     el.hidden = false;
     if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
-    // Con permisos o fuera de la base, se queda más tiempo para leerlo
-    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, obs ? 2500 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500);
+    // Con observaciones o permisos se queda más tiempo para verlo (se quita antes tocándola); con otro aviso, un poco más
+    var mucho = !obs && !inc && it.codigo && (observacionesDe(it.codigo).length || permisosDe(it.codigo).length);
+    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, obs ? 2500 : mucho ? 5500 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500);
   }
   $('hecho').onclick = function () { clearTimeout(tHecho); $('hecho').hidden = true; };
 
@@ -1505,10 +1517,11 @@
     }).catch(function (e) { $('inc-guardar').disabled = false; errorInc('No se pudo guardar: ' + (e.message || e)); });
   };
   /* ══ Observaciones (botón OBSERVACIÓN) ════════════════════════════════
-     La persona trae algo prohibido (cadena, pulsera, reloj…) y se le pide quitárselo y guardarlo. Se lee su
-     credencial (o se escribe su ID) y el guardia marca qué trae y escribe un comentario. No es una entrada ni una
-     salida: va por la misma cola sin señal. A la SALIDA de esa persona, en cualquier teléfono de la caseta, aparece
-     y el guardia dice si cumplió (ya no lo trae puesto) o no: la revisión. */
+     INFORMATIVAS y PERMANENTES. La persona trae algo que no se permite dentro (cadena, pulsera, reloj…) y se le pide
+     quitárselo y guardarlo. Se lee su credencial (o se escribe su ID) y el guardia marca qué trae y escribe un comentario.
+     No es una entrada ni una salida: va por la misma cola sin señal. Desde entonces, cada vez que esa persona pasa su
+     credencial, en cualquier teléfono de la caseta, se ve en grande: así todos saben quién podría volver a ponérselo dentro
+     de planta. No se «cierra»; si no cumple, el guardia levanta una INCIDENCIA (es otro proceso). */
   var obsActual = null;
   function limpiarId(t) { return String(t || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32); }
   function abrirObservacion(d) {
@@ -1519,7 +1532,7 @@
     $('obs-tit').textContent = obsActual.capturado.slice(11, 16) + ' · ' + nombrePunto(normaLugar($('lugar').value));
     $('obs-id').value = obsActual.codigoAuto;
     $('obs-tipos').innerHTML = REGLAS_OBS.articulos.map(function (a) {
-      return '<button type="button" data-v="' + esc(a.clave) + '" aria-pressed="false">' + esc(a.texto) + '</button>';
+      return '<button type="button" data-v="' + esc(a.clave) + '" aria-pressed="false">' + (SVG_ART[a.clave] || '') + esc(a.texto) + '</button>';
     }).join('');
     $('obs-comentario').value = ''; $('obs-comentario-lbl').textContent = 'Comentario (opcional)';
     $('obs-err').hidden = true; $('obs-guardar').disabled = false;
@@ -1535,8 +1548,9 @@
       : (leido ? esc(leido) + '<small>' + NOTA_LEIDO + '</small><br>' : '') + (PADRON.total ? '<span class="fuera">⚠ Este ID no está en la base del personal</span>' : '');
     var pv = $('obs-previas');
     pv.hidden = !prev.length;
-    pv.innerHTML = prev.length ? 'Ya tiene ' + (prev.length === 1 ? 'una observación pendiente' : prev.length + ' observaciones pendientes') + ': ' +
-      prev.map(function (x) { return '<b>' + esc(textoObs(x)) + '</b> (' + esc(cuando(x.capturado)) + ')'; }).join('; ') + '.' : '';
+    pv.innerHTML = prev.length ? 'Ya tiene ' + (prev.length === 1 ? 'una observación' : prev.length + ' observaciones') + ': ' +
+      prev.slice(0, 3).map(function (x) { return '<b>' + esc(textoObs(x)) + '</b> (' + esc(cuandoObs(x.capturado)) + ')'; }).join('; ') +
+      (prev.length > 3 ? '…' : '') + '. Puedes agregar otra.' : '';
   }
   function articulosObs() { return Array.prototype.map.call($('obs-tipos').querySelectorAll('button[aria-pressed=true]'), function (b) { return b.dataset.v; }); }
   $('obs-tipos').addEventListener('click', function (ev) {
@@ -1574,182 +1588,163 @@
     Promise.resolve(guardarRegistro(it)).then(function () { pintarObs(); pintarUltima(); });
   };
 
-  /* ── La revisión a la salida: ¿cumplió? ── */
-  var revActual = null, tRev = null;
-  function abrirRevision(lista, salida, alCerrar, esperaSeg) {
-    if (!lista || !lista.length) { if (alCerrar) alCerrar(null); return; }
-    if (revActual) cerrarRevision(null);
-    revActual = { lista: lista, salida: salida || null, alCerrar: alCerrar || null };
-    var x = lista[0], p = enPadron(x.codigo);
-    $('rev-tit').textContent = salida ? '⚠ REVISAR ANTES DE QUE SALGA' : '⚠ REVISAR SI CUMPLIÓ';
-    $('rev-id').textContent = p ? p.codigo : x.codigo;
-    $('rev-nombre').textContent = p ? p.nombre : x.persona ? x.persona + notaLeido(x, x.persona) : 'No está en la base';
-    $('rev-sub').textContent = (p && p.empresa ? p.empresa + ' · ' : '') + (salida ? 'Salida registrada a las ' + salida.capturado.slice(11, 16) : 'Observación pendiente');
-    $('rev-lista').innerHTML = lista.map(function (o) {
-      return '<div class="rev-obs"><span class="que">' + esc(textoObs(o)) + '</span>' + (o.comentario ? '«' + esc(o.comentario) + '»' : '') +
-        '<div class="m">Se le pidió quitárselo y guardarlo · ' + esc(cuando(o.capturado)) + (o.nombre ? ' · observó ' + esc(o.nombre) : '') +
-        (o.salio ? ' · ya había salido ' + esc(cuando(o.salio)) + ' sin que se revisara' : '') + '</div></div>';
-    }).join('');
-    $('rev-nota').value = '';
-    var e = $('rev-espera');
-    clearInterval(tRev);
-    e.hidden = !esperaSeg;
-    if (esperaSeg) {                                 // cuenta por segundos (no por el reloj del teléfono, que puede cambiar)
-      var s = Math.round(esperaSeg);
-      var tic = function () {
-        e.textContent = 'Si nadie contesta, el equipo vuelve a leer credenciales en ' + s + ' s (la observación queda pendiente).';
-        if (s-- <= 0) cerrarRevision(null);
-      };
-      tic(); tRev = setInterval(tic, 1000);
-    }
-    $('hecho').hidden = true;
-    $('v-rev').hidden = false;
-    if (navigator.vibrate) try { navigator.vibrate([220, 100, 220, 100, 220]); } catch (er) {}
-  }
-  function cerrarRevision(resultado) {
-    var r = revActual;
-    if (!r) return;
-    revActual = null; clearInterval(tRev);
-    $('v-rev').hidden = true;
-    var listo = resultado ? guardarRevision(r.lista, resultado, $('rev-nota').value.replace(/\s+/g, ' ').trim().slice(0, 300), r.salida) : Promise.resolve();
-    listo.then(function () { if (r.alCerrar) r.alCerrar(resultado); }, function () { if (r.alCerrar) r.alCerrar(resultado); });
-  }
-  $('rev-si').onclick = function () { cerrarRevision('C'); };
-  $('rev-no').onclick = function () { cerrarRevision('N'); };
-  $('rev-despues').onclick = function () { cerrarRevision(null); };
-  /** Una revisión por cada observación (todas con lo mismo), a la cola; un solo aviso con «Deshacer». */
-  function guardarRevision(lista, resultado, nota, salida) {
-    var cap = ahoraLocal(), items = lista.map(function (x) {
-      return { uid: nuevoUid(), clase: 'revision', tipo: 'revision', observacion_uid: x.uid, resultado: resultado, nota: nota, capturado: cap,
-               registro_uid: salida ? salida.uid : '', codigo: x.codigo, persona: (enPadron(x.codigo) || {}).nombre || '', lugar: normaLugar($('lugar').value),
-               turno: TURNO_CUENTA ? turnoGuardia(cap) : turnoReloj(cap), creado: Date.now() };
-    });
-    return items.reduce(function (p, it) { return p.then(function () { return guardarRegistro(it, { sinToast: true }); }); }, Promise.resolve()).then(function () {
-      toast(resultado === 'C' ? 'Revisión guardada: cumplió.' : 'Revisión guardada: NO cumplió.', resultado === 'N', function () {
-        Promise.all(items.map(function (it) { return deshacerUno(it, true); })).then(function () { toast('Revisión deshecha: la observación vuelve a quedar pendiente.'); });
-      });
-      pintarObs(); pintarUltima();
-    });
-  }
-
-  /* ── Las observaciones abiertas ──
-     Cada teléfono guarda las abiertas de todas las casetas (llegan con la consulta de cada minuto, sólo si cambiaron:
-     obs_firma) para avisar a la salida aunque no haya señal. A eso se suma lo de este teléfono que el servidor todavía
-     no refleja: lo que espera en la cola y lo que ya se subió pero la lista aún no trae (mias, revisadas). */
+  /* ── Todas las observaciones, en el teléfono ──
+     Llegan con la consulta de cada minuto (sólo lo que falta: obs_v es la versión que tiene el teléfono) y se guardan aquí
+     para avisar aunque no haya señal. A eso se suma lo de este teléfono que el servidor todavía no refleja: lo que espera en
+     la cola y lo que ya se subió pero la lista aún no trae (mias, con un contador: el reloj del teléfono puede cambiar). */
   var CLAVE_OBS = 'ca_accesos_obs';
   var OBS = leer(CLAVE_OBS, null) || {};
-  OBS = { firma: OBS.firma || '', lista: OBS.lista || [], horas: +OBS.horas || 0, mias: OBS.mias || [], revisadas: OBS.revisadas || {}, n: +OBS.n || 0 };
+  // (la primera versión guardaba sólo las «abiertas», con su firma: se vuelven a pedir todas)
+  OBS = { v: OBS.v || '', lista: OBS.v ? (OBS.lista || []) : [], mias: OBS.mias || [], n: +OBS.n || 0 };
   function guardarObs() { guardar(CLAVE_OBS, OBS); }
   function obsDeCola(x) {
     var arts = String(x.articulos || '').split(',').filter(Boolean), pb = enPadron(x.codigo);
-    return { uid: x.uid, codigo: x.codigo, clave: claveId(x.codigo), persona: pb ? pb.nombre : (x.persona || ''), articulos: arts, texto: textoArticulos(arts),
-             comentario: x.comentario || '', capturado: x.capturado, nombre: x.por || '', salio: '', local: true, error: x.error || '' };
+    return { uid: x.uid, codigo: x.codigo, persona: pb ? pb.nombre : (x.persona || ''), articulos: arts,
+             comentario: x.comentario || '', capturado: x.capturado, nombre: x.por || '', local: true, error: x.error || '' };
   }
-  function anotarSubidaObs(it) {                    // n: un contador (no la hora: el reloj del teléfono puede cambiar)
+  function anotarSubidaObs(it) {
+    if (!esObs(it)) return;
     OBS.n++;
-    if (esObs(it)) OBS.mias.push(Object.assign(obsDeCola(it), { subida: OBS.n, local: false, error: '' }));
-    if (esRev(it)) OBS.revisadas[it.observacion_uid] = OBS.n;
+    OBS.mias.push(Object.assign(obsDeCola(it), { subida: OBS.n, local: false, error: '' }));
     guardarObs(); pintarObs();
   }
-  /** Las abiertas (sin revisión, de las últimas horas), de todas las casetas; las de este teléfono primero. */
-  function observacionesAbiertas() {
-    var limite = Date.now() - (OBS.horas || REGLAS_OBS.horas || 16) * 3600000, vistas = {}, rev = {}, l = [];
-    colaTodo.forEach(function (x) { if (esRev(x)) rev[x.observacion_uid] = 1; });
-    Object.keys(OBS.revisadas).forEach(function (u) { rev[u] = 1; });
-    colaTodo.filter(esObs).map(obsDeCola).concat(OBS.mias, OBS.lista).forEach(function (x) {
-      if (!x || !x.uid || vistas[x.uid] || rev[x.uid] || !x.capturado || horaMs(x.capturado) < limite) return;
+  /** Todas (de todas las casetas), las más nuevas primero. */
+  function observacionesTodas() {
+    var vistas = {}, l = [];
+    colaTodo.filter(esObs).map(obsDeCola).concat(OBS.mias, OBS.lista.slice().reverse()).forEach(function (x) {
+      if (!x || !x.uid || vistas[x.uid] || !x.capturado) return;
       vistas[x.uid] = 1; l.push(x);
     });
-    return l;
+    return l.sort(function (a, b) { return a.capturado < b.capturado ? 1 : a.capturado > b.capturado ? -1 : 0; });
   }
-  function observacionesDe(codigo) { var k = claveId(codigo); return k ? observacionesAbiertas().filter(function (x) { return claveId(x.codigo) === k; }) : []; }
-  function textoObs(x) { return x.texto || textoArticulos(x.articulos) || 'Observación'; }
-  /** El aviso corto de una persona con observación abierta (confirmación de ENTRADA). */
-  function avisoObs(codigo) {
-    var l = observacionesDe(codigo);
-    return l.length ? '⚠ Observación: ' + l.map(function (x) { return textoObs(x) + ' (' + x.capturado.slice(11, 16) + ')'; }).join('; ') + ' · se revisa a su salida' : '';
+  function observacionesDe(codigo) { var k = claveId(codigo); return k ? observacionesTodas().filter(function (x) { return claveId(x.codigo) === k; }) : []; }
+  /** Todas, por ID (para listas largas como «En planta»: se arma una vez). */
+  function indiceObs() {
+    var m = {};
+    observacionesTodas().forEach(function (x) { var k = claveId(x.codigo); (m[k] = m[k] || []).push(x); });
+    return m;
   }
+  function artsDe(x) { return Array.isArray(x.articulos) ? x.articulos : String(x.articulos || '').split(',').filter(Boolean); }
+  function textoObs(x) { return textoArticulos(artsDe(x)) || 'Observación'; }
+  function cuandoObs(c) { var x = cuando(c); return /^\d\d:\d\d$/.test(x) ? 'hoy ' + x : 'el ' + x; }
+  /** Para el panel de la app (lectura continua): sus iconos (emoji) */
+  function emojisObs(x) { return artsDe(x).map(function (a) { return EMOJI_ART[a] || EMOJI_ART.OTRO; }).join(' '); }
+  /** La(s) observación(es) de una persona, MUY a la vista (confirmación grande y «Última credencial leída»). */
+  function htmlObservaciones(codigo) {
+    var l = observacionesDe(codigo), max = 3;
+    if (!l.length) return '';
+    return l.slice(0, max).map(function (x) {
+      var arts = artsDe(x);
+      return '<div class="obs-caja" role="note" data-obs="' + esc(x.uid) + '"><div class="cab">' + SVG_ALERTA + 'OBSERVACIÓN</div>' +
+        (arts.length ? '<div class="art">' + arts.map(function (a) { return '<span>' + (SVG_ART[a] || SVG_ART.OTRO) + esc(textoArticulos([a])) + '</span>'; }).join('') + '</div>' : '') +
+        (x.comentario ? '<div class="com">«' + esc(x.comentario) + '»</div>' : '') +
+        '<div class="m">Anotada ' + esc(cuandoObs(x.capturado)) + (x.nombre ? ' · ' + esc(x.nombre) : '') + (x.local ? ' · por enviar' : '') + '</div></div>';
+    }).join('') + (l.length > max ? '<div class="obs-caja mas">… y ' + (l.length - max) + (l.length - max === 1 ? ' observación más' : ' observaciones más') + '</div>' : '');
+  }
+  /** La respuesta de la consulta de cada minuto: todas, sólo las nuevas o nada (sin cambios). */
   function aplicarObs(r, n0) {
-    if (!r.observaciones && !r.obs_sin_cambios) return;     // no llegaron (un servidor anterior o un error): se queda lo que hay
-    if (r.observaciones) { OBS.lista = r.observaciones; OBS.firma = r.obs_firma || ''; OBS.horas = +r.obs_horas || OBS.horas; }
+    if (r.observaciones && r.obs_v) OBS.lista = r.observaciones;
+    else if (r.obs_nuevas) OBS.lista = OBS.lista.concat(r.obs_nuevas);
+    else if (!r.obs_sin_cambios || !r.obs_v) return;  // no llegaron (un servidor anterior o un error): se queda lo que hay
+    OBS.v = r.obs_v;
     // Lo que este teléfono subió antes de esta consulta (n0) ya lo refleja la lista del servidor
     OBS.mias = OBS.mias.filter(function (x) { return x.subida > n0; });
-    Object.keys(OBS.revisadas).forEach(function (u) { if (OBS.revisadas[u] <= n0) delete OBS.revisadas[u]; });
     guardarObs();
     pintarObs(); pintarUltima();
   }
-  function obsPorUid(uid) {
-    return observacionesAbiertas().filter(function (x) { return x.uid === uid; })[0]
-        || ((datos && datos.observaciones) || []).filter(function (x) { return x.uid === uid; })[0] || null;
-  }
-  function revisarObs(uid) { var x = obsPorUid(uid); if (x) abrirRevision([x], null); else toast('Esa observación ya no está pendiente.', true); }
+  function ultimoIdObs() { return OBS.lista.reduce(function (m, x) { return Math.max(m, +x.id || 0); }, 0); }
 
-  /* ── Tarjeta «Observaciones»: las pendientes de revisar (de todas las casetas) y las del turno con su revisión ── */
+  /* ── Tarjeta «Observaciones del turno»: las hechas en el turno (de todos los guardias) y las de este teléfono por enviar ── */
   var SVG_OBS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1z"/><path d="M16 5h2a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h2"/><path d="M8 12h8M8 16h5"/></svg>';
-  function badgeRes(res) { return '<span class="badge ' + (res === 'C' ? 'cumplio">✓ CUMPLIÓ' : 'nocumplio">✗ NO CUMPLIÓ') + '</span>'; }
-  function filaObs(x, revQ) {
-    var v = x.revision, pend = !revQ && !v, res;
-    if (revQ) res = badgeRes(revQ.resultado) + ' <span class="badge ' + (revQ.error ? 'rech">No se aceptó' : 'cola">Por enviar') + '</span>' + (revQ.error ? ' ' + esc(revQ.error) : '');
-    else if (v) res = badgeRes(v.resultado) + ' ' + esc('Revisó ' + v.nombre + ' · ' + cuando(v.capturado)) + (v.nota ? ' · «' + esc(v.nota) + '»' : '');
-    else res = '<span class="badge pend">PENDIENTE DE REVISAR</span>' + (x.salio ? ' <b style="color:var(--rojo)">salió ' + esc(cuando(x.salio)) + ' sin que se revisara</b>' : '');
+  function filaObs(x) {
     var id = !x.codigo ? '' : CASETA ? ' · <span>' + esc(x.codigo) + '</span>'
            : ' · <button type="button" class="ver-id" data-persona="' + esc(x.codigo) + '" title="Ver sus entradas, salidas y observaciones">' + esc(x.codigo) + '</button>';
-    var envio = x.local ? (x.error ? ' <span class="badge rech">No se aceptó</span>' : ' <span class="badge cola">Por enviar</span>') : '';
+    var envio = x.local ? (x.error ? ' <span class="badge rech">No se aceptó</span>' : enviando === x.uid ? ' <span class="badge pend">Enviando…</span>' : ' <span class="badge cola">Por enviar</span>') : '';
+    var quien = x.persona ? esc(x.persona) + (notaLeido(x, x.persona) ? ' <small>' + NOTA_LEIDO.trim() + '</small>' : '') : esc(sinNombre(x));
     return '<li class="reg obs-fila"><div class="tarj">' + SVG_OBS + '</div><div class="info">' +
       '<div class="l1"><span class="badge observacion">' + esc(textoObs(x).toUpperCase()) + '</span>' + esc(cuando(x.capturado)) + envio + '</div>' +
-      '<div class="persona' + (x.persona && x.en_base !== false ? '' : ' sin') + '">' + esc(x.persona || sinNombre(x)) +
-        (notaLeido(x, x.persona) ? ' <small>' + NOTA_LEIDO.trim() + '</small>' : '') + id + '</div>' +
+      '<div class="persona' + (x.persona && x.en_base !== false ? '' : ' sin') + '">' + quien + id + '</div>' +
       (x.comentario ? '<div class="det">«' + esc(x.comentario) + '»</div>' : '') +
-      '<div class="l2">Observó ' + esc(x.nombre || 'este equipo') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
-      '<div class="res">' + res + '</div>' +
-      '<div class="mini-acc">' + (x.local && x.error ? '<button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button>'
-        : revQ && revQ.error ? '<button type="button" data-reintentar="' + esc(revQ.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(revQ.uid) + '">Descartar la revisión</button>'
-        : '<button type="button" data-revisar-obs="' + esc(x.uid) + '">' + (pend ? 'Revisar si cumplió' : 'Revisar otra vez') + '</button>') + '</div>' +
+      '<div class="l2">Anotó ' + esc(x.nombre || 'este equipo') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
+      (x.local && x.error ? '<div class="mini-acc"><button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button></div>' : '') +
       '</div>' + (x.puede_borrar && x.id ? '<button class="borrar" type="button" data-borrar-obs="' + x.id + '" aria-label="Eliminar observación"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' : '') +
       '</li>';
   }
   function pintarObs() {
     var t = $('tarjeta-obs');
     if (!t || typeof datos === 'undefined') return;
-    var srv = (datos && datos.observaciones) || [], porUid = {}, revQ = {}, filas = [];
+    var srv = (datos && datos.observaciones) || [], porUid = {}, filas = [];
     srv.forEach(function (x) { porUid[x.uid] = 1; });
-    colaTodo.forEach(function (x) { if (esRev(x)) revQ[x.observacion_uid] = x; });
-    // las que esperan en la cola de este teléfono y las abiertas de otros turnos (o que todavía no trae la lista)
-    if (!vista) observacionesAbiertas().forEach(function (x) { if (!porUid[x.uid]) { filas.push(x); porUid[x.uid] = 1; } });
-    colaTodo.filter(function (x) { return esObs(x) && x.error; }).map(obsDeCola).forEach(function (x) { if (!porUid[x.uid]) { filas.push(x); porUid[x.uid] = 1; } });
+    // las de este teléfono que el servidor todavía no tiene (o no aceptó) van arriba
+    colaTodo.filter(esObs).map(obsDeCola).forEach(function (x) { if (!porUid[x.uid]) { filas.push(x); porUid[x.uid] = 1; } });
     filas = filas.concat(srv);
-    var pendiente = function (x) { return !revQ[x.uid] && !x.revision; };
-    filas.sort(function (a, b) { return (pendiente(b) - pendiente(a)) || (a.capturado < b.capturado ? 1 : -1); });
-    var n = filas.filter(pendiente).length;
     t.hidden = !filas.length || modoPlanta;
-    $('tit-obs').innerHTML = 'Observaciones' + (n ? ' <em>' + n + (n === 1 ? ' por revisar' : ' por revisar') + '</em>' : '');
-    $('lista-obs').innerHTML = filas.map(function (x) { return filaObs(x, revQ[x.uid] || null); }).join('');
+    $('tit-obs').innerHTML = 'Observaciones del turno' + (filas.length ? ' <em>' + filas.length + '</em>' : '');
+    $('lista-obs').innerHTML = filas.map(filaObs).join('');
   }
   $('lista-obs').addEventListener('click', function (ev) {
     var t;
     if ((t = ev.target.closest('[data-persona]'))) { abrirPersona(t.dataset.persona); return; }
-    if ((t = ev.target.closest('[data-revisar-obs]'))) { revisarObs(t.dataset.revisarObs); return; }
     if ((t = ev.target.closest('[data-reintentar]'))) {
       var it = cola.filter(function (x) { return x.uid === t.dataset.reintentar; })[0];
       if (it) { delete it.error; ponerEnCola(it).then(function () { espera = 0; enviarCola(); }); }
       return;
     }
     if ((t = ev.target.closest('[data-descartar]'))) {
-      var q = colaTodo.filter(function (x) { return x.uid === t.dataset.descartar; })[0];
-      if (confirm('¿Descartar ' + (esRev(q) ? 'esta revisión' : 'esta observación') + '? No se guardó en el servidor.')) quitarDeCola(t.dataset.descartar).then(pintarLista);
+      if (confirm('¿Descartar esta observación? No se guardó en el servidor.')) quitarDeCola(t.dataset.descartar).then(pintarLista);
       return;
     }
     if ((t = ev.target.closest('[data-borrar-obs]'))) {
       if (!enLinea()) { toast('Para eliminar se necesita señal.', true); return; }
-      if (!confirm('¿Eliminar esta observación? También se quita su revisión.')) return;
+      if (!confirm('¿Eliminar esta observación? Sólo si se anotó por error: dejará de verse en todos los teléfonos.')) return;
       api('OBSERVACION_ELIMINAR', { id: +t.dataset.borrarObs }).then(function (r) {
         if (r.status !== 'success') throw new Error(r.message);
         var x = ((datos && datos.observaciones) || []).filter(function (o) { return String(o.id) === t.dataset.borrarObs; })[0];
-        if (x) { OBS.lista = OBS.lista.filter(function (o) { return o.uid !== x.uid; }); guardarObs(); }
-        toast(r.message); cargar(true);
+        if (x) { OBS.lista = OBS.lista.filter(function (o) { return o.uid !== x.uid; }); OBS.mias = OBS.mias.filter(function (o) { return o.uid !== x.uid; }); guardarObs(); }
+        toast(r.message); cargar(true); setTimeout(revisar16, 300);
       }).catch(function (e) { toast(e.message || 'No se pudo eliminar.', true); });
     }
   });
+
+  /* ── Pitido al leer una credencial: «ya se leyó» (dos tonos si hay algo que ver: observación, permiso vencido o fuera
+     de la base). La app nueva pita ella misma al leer (disponible().pitido); la anterior y el navegador, aquí. ── */
+  var AUDIO = null;
+  function audio() {
+    try {
+      var C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return null;
+      AUDIO = AUDIO || new C();
+      if (AUDIO.state === 'suspended') AUDIO.resume();
+      return AUDIO;
+    } catch (e) { return null; }
+  }
+  // Algunos navegadores sólo dejan sonar después de que la persona toca la pantalla: se prepara con el primer toque
+  document.addEventListener('pointerdown', function preparar() { audio(); document.removeEventListener('pointerdown', preparar); });
+  function pitido(atencion) {
+    var a = audio();
+    if (!a) return;
+    try {
+      var t = a.currentTime + 0.01, tonos = atencion ? [[1100, 0, 0.13], [740, 0.17, 0.2]] : [[1650, 0, 0.12]];
+      tonos.forEach(function (x) {
+        var o = a.createOscillator(), g = a.createGain();
+        o.type = 'square'; o.frequency.value = x[0];
+        g.gain.setValueAtTime(0.0001, t + x[1]);
+        g.gain.exponentialRampToValueAtTime(0.3, t + x[1] + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + x[1] + x[2]);
+        o.connect(g); g.connect(a.destination);
+        o.start(t + x[1]); o.stop(t + x[1] + x[2] + 0.03);
+      });
+    } catch (e) {}
+  }
+  /** ¿Hay algo que ver de esta persona? (observación, permiso vencido o fuera de la base) */
+  function hayQueVer(codigo) {
+    return !!codigo && (observacionesDe(codigo).length > 0 || clasesDePermiso(codigo).some(function (x) { return x.vencido; }) || (PADRON.total > 0 && !enPadron(codigo)));
+  }
+  /** Al leer una credencial (botones o la cámara del navegador): un pitido; dos si hay algo que ver. */
+  function pitidoLectura(codigo) {
+    var ver = hayQueVer(codigo);
+    if (ver || !CONTINUO.pitido) pitido(ver);       // la app que pita al leer ya dio el pitido normal
+  }
 
   /* ══ Base del personal y permisos ═══════════════════════════════════
      El teléfono guarda una copia de la base (IDs, nombres y permisos) para
@@ -1835,21 +1830,41 @@
     if (!k) return [];
     var pend = (typeof cola !== 'undefined' ? cola : []).filter(function (x) { return esPermiso(x) && claveId(x.codigo) === k; }).map(function (x) {
       return { tipos: String(x.tipos).split(','), detalle: x.detalle, vigencia: x.vigencia, vencido: !!x.vigencia && x.vigencia < hoyTxt(),
-               pendiente: true, mini: x.mini, creado: x.capturado, por: 'Tú', error: x.error };
+               pendiente: true, mini: x.mini, mini_equipo: x.mini_equipo || '', creado: x.capturado, por: 'Tú', error: x.error };
     });
     var srv = (PADRON.permisos[k] || []).map(function (x) {
       return Object.assign({}, x, { vencido: !!x.vigencia && x.vigencia < hoyTxt() });
     });
     return pend.concat(srv);
   }
-  /** Lo que la confirmación grande dice de la persona: sus permisos y si no está en la base. */
+  /** Lo que la confirmación grande dice de la persona: sus observaciones, sus permisos (con la foto del equipo) y si no
+      está en la base. */
   function avisosPersona(codigo) {
     if (!codigo) return '';
-    var h = htmlPermisosGrandes(codigo);
+    var h = htmlObservaciones(codigo) + htmlPermisosHecho(codigo);
     if (PADRON.total && !enPadron(codigo)) h += '<div class="fuera">⚠ Este ID no está en la base del personal</div>';
-    var ao = avisoObs(codigo);
-    if (ao) h += '<div class="prev alerta">' + esc(ao) + '</div>';
     return h;
+  }
+  /** La clase de un permiso para su icono (una tablet se distingue por lo que dice el permiso). */
+  function clasePermiso(p) {
+    var t = (p.tipos || [])[0] || 'OTRO';
+    return (t === 'COMPUTADORA' || t === 'OTRO') && /\b(TABLET|TABLETA|IPAD)\b/i.test(p.detalle || '') ? 'TABLET' : (SVG_PERM[t] ? t : 'OTRO');
+  }
+  function fechaCorta(f) { return f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : ''; }
+  /** Sus permisos en la confirmación grande: uno por renglón, con la foto del EQUIPO (o su icono, si no tiene o no hay señal). */
+  function htmlPermisosHecho(codigo) {
+    var l = permisosDe(codigo);
+    if (!l.length) return '';
+    return '<div class="pms2" role="list" aria-label="Permisos de la persona">' + l.slice(0, 6).map(function (p) {
+      var cl = clasePermiso(p);
+      var img = p.mini_equipo ? '<img alt="Foto del equipo" src="' + esc(p.mini_equipo) + '">'
+              : p.con_foto_equipo && p.id ? '<img alt="Foto del equipo" src="' + esc(urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
+      return '<div class="pm2' + (p.vencido ? ' venc' : '') + '" role="listitem" data-permiso="' + cl + '"><div class="ft">' + img + SVG_PERM[cl] + '</div>' +
+        '<div class="tx"><b>' + esc((p.tipos || []).map(function (t) { return LETRERO_PERM[t] || TIPOS_PERM[t] || t; }).join(' · ').toUpperCase()) + '</b>' +
+        (p.detalle ? '<span>' + esc(p.detalle) + '</span>' : '') +
+        (p.vencido ? '<em>VENCIDO' + (p.vigencia ? ' el ' + esc(fechaCorta(p.vigencia)) : '') + '</em>' : p.vigencia ? '<small>Vigente hasta el ' + esc(fechaCorta(p.vigencia)) + '</small>' : '') +
+        (p.pendiente ? '<small>Por enviar</small>' : '') + '</div></div>';
+    }).join('') + (l.length > 6 ? '<div class="pm2"><div class="tx"><b>… y ' + (l.length - 6) + ' permiso(s) más</b></div></div>' : '') + '</div>';
   }
   /* Tarjeta «Última credencial leída» */
   var ULTIMA = null;
@@ -1861,11 +1876,13 @@
                aviso: avisoLectura({ val: v.resultado, codigo_leido: v.codigo_leido && claveId(v.codigo_leido) !== claveId(codigo) ? v.codigo_leido : '', codigo: codigo, sugerido: v.sugerido }) };
     pintarUltima();
   }
-  function urlFotoPermiso(id, mini) { return 'descargar.php?tipo=permiso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
+  function urlFotoPermiso(id, mini, equipo) { return 'descargar.php?tipo=permiso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + (equipo ? '&que=equipo' : '') + '&token=' + encodeURIComponent(token()); }
   function htmlPermisoCaseta(p) {
-    var foto = p.mini ? '<img alt="Foto del pase" src="' + esc(p.mini) + '">'
-             : p.con_foto ? '<img alt="Foto del pase" loading="lazy" data-foto-permiso="' + p.id + '" src="' + esc(urlFotoPermiso(p.id, true)) + '" onerror="this.remove()">' : '';
-    return '<div class="pmc' + (p.vencido ? ' venc' : '') + '">' + foto + '<div style="flex:1;min-width:0">' +
+    var foto = p.mini ? '<img alt="Foto del permiso" src="' + esc(p.mini) + '">'
+             : p.con_foto ? '<img alt="Foto del permiso" loading="lazy" data-foto-permiso="' + p.id + '" src="' + esc(urlFotoPermiso(p.id, true)) + '" onerror="this.remove()">' : '';
+    var equipo = p.mini_equipo ? '<img alt="Foto del equipo" src="' + esc(p.mini_equipo) + '">'
+               : p.con_foto_equipo ? '<img alt="Foto del equipo" loading="lazy" data-foto-equipo="' + p.id + '" src="' + esc(urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
+    return '<div class="pmc' + (p.vencido ? ' venc' : '') + '">' + (foto || equipo ? '<div class="fotos">' + foto + equipo + '</div>' : '') + '<div style="flex:1;min-width:0">' +
       '<div class="t">' + p.tipos.map(function (t) { return (ICONO_PERM[t] || '') + ' ' + esc(TIPOS_PERM[t] || t); }).join(' · ') + '</div>' +
       (p.detalle ? '<div class="d">' + esc(p.detalle) + '</div>' : '') +
       (p.vigencia ? '<div class="m"' + (p.vencido ? ' style="color:var(--rojo);font-weight:800"' : '') + '>' + (p.vencido ? 'VENCIÓ el ' : 'Vigente hasta el ') +
@@ -1884,30 +1901,27 @@
       (!p && ULTIMA.leido ? '<div class="m">leído por la cámara</div>' : '') + '</div></div>' +
       (ULTIMA.aviso ? '<div class="' + (ULTIMA.aviso.charAt(0) === '⚠' ? 'fuera-base' : 'm') + '">' + esc(ULTIMA.aviso) + '</div>' : '') +
       (PADRON.total && !p ? '<div class="fuera-base">⚠ Este ID no está en la base del personal. Revisa que el número sea correcto; avisa a Administración si es alguien nuevo.</div>' : '') +
-      (pms.length ? htmlPermisosGrandes(ULTIMA.codigo) + pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular, computadora o tablet).</p>') +
-      observacionesDe(ULTIMA.codigo).map(function (x) {
-        return '<div class="obs-ult"><b>⚠ Observación: ' + esc(textoObs(x)) + '</b>' + (x.comentario ? '<br>«' + esc(x.comentario) + '»' : '') +
-          '<br><small>' + esc(cuando(x.capturado)) + (x.nombre ? ' · ' + esc(x.nombre) : '') + ' · se revisa a su salida</small>' +
-          '<br><button type="button" class="btn sec" data-revisar-obs="' + esc(x.uid) + '">Revisar si cumplió</button></div>';
-      }).join('');
+      htmlObservaciones(ULTIMA.codigo) +
+      (pms.length ? htmlPermisosGrandes(ULTIMA.codigo) + pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular, computadora o tablet).</p>');
     t.hidden = false;
   }
   $('tarjeta-ultima').addEventListener('click', function (ev) {
-    var ro = ev.target.closest('[data-revisar-obs]');
-    if (ro) { revisarObs(ro.dataset.revisarObs); return; }
-    var im = ev.target.closest('[data-foto-permiso]');
-    if (im) { $('foto-grande').src = urlFotoPermiso(im.dataset.fotoPermiso, false); $('foto-pie').textContent = 'Pase o resguardo'; $('v-foto').hidden = false; }
+    var im = ev.target.closest('[data-foto-permiso]'), eq = ev.target.closest('[data-foto-equipo]');
+    if (im) { $('foto-grande').src = urlFotoPermiso(im.dataset.fotoPermiso, false); $('foto-pie').textContent = 'Foto del permiso (pase o resguardo)'; $('v-foto').hidden = false; }
+    if (eq) { $('foto-grande').src = urlFotoPermiso(eq.dataset.fotoEquipo, false, true); $('foto-pie').textContent = 'Foto del equipo'; $('v-foto').hidden = false; }
   });
 
-  /* Ventana «Agregar permiso o resguardo»: el guardia toma la foto del pase físico */
+  /* Ventana «Agregar permiso o resguardo»: el guardia toma la foto del pase físico y la del equipo (las dos) */
   var permActual = null;
   function abrirPermiso(codigo) {
-    permActual = { blob: null, mini: '' };
+    permActual = { blob: null, mini: '', blobEquipo: null, miniEquipo: '' };
     $('perm-id').value = codigo || '';
     $('perm-tipos').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
     $('perm-detalle').value = ''; $('perm-vigencia').value = ''; $('perm-err').hidden = true;
     $('perm-img').hidden = true; $('perm-img').removeAttribute('src');
-    $('perm-foto-btn').textContent = '📷 Tomar foto del pase o del resguardo';
+    $('perm-img-equipo').hidden = true; $('perm-img-equipo').removeAttribute('src');
+    $('perm-foto-btn').innerHTML = '📷 Foto del permiso<small>pase o resguardo</small>';
+    $('perm-equipo-btn').innerHTML = '📷 Foto del equipo<small>herramienta, celular, laptop…</small>';
     $('perm-detalle-lbl').textContent = 'Qué es (opcional)';
     $('perm-guardar').disabled = false;
     quienPermiso();
@@ -1931,18 +1945,22 @@
     $('perm-err').hidden = true;
   });
   $('perm-foto-btn').onclick = function () { $('perm-archivo').value = ''; $('perm-archivo').click(); };
-  $('perm-archivo').addEventListener('change', function () {
-    var f = $('perm-archivo').files[0]; if (!f || !permActual) return;
+  $('perm-equipo-btn').onclick = function () { $('perm-archivo-equipo').value = ''; $('perm-archivo-equipo').click(); };
+  /** Una de las dos fotos del permiso: la del pase (equipo false) o la del equipo. */
+  function fotoPermiso(entrada, img, boton, equipo) {
+    var f = $(entrada).files[0]; if (!f || !permActual) return;
     canvasDeArchivo(f).then(function (c) {
       return aBlob(c, 0.8).then(function (b) {
-        permActual.blob = b; permActual.mini = miniatura(c);
-        var img = $('perm-img'); if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
-        img.dataset.url = URL.createObjectURL(b); img.src = img.dataset.url; img.hidden = false;
-        $('perm-foto-btn').textContent = '📷 Tomar otra foto';
+        if (equipo) { permActual.blobEquipo = b; permActual.miniEquipo = miniatura(c); } else { permActual.blob = b; permActual.mini = miniatura(c); }
+        var im = $(img); if (im.dataset.url) URL.revokeObjectURL(im.dataset.url);
+        im.dataset.url = URL.createObjectURL(b); im.src = im.dataset.url; im.hidden = false;
+        $(boton).innerHTML = '📷 Tomar otra<small>' + (equipo ? 'foto del equipo' : 'foto del permiso') + '</small>';
         $('perm-err').hidden = true;
       });
     }).catch(function (e) { $('perm-err').textContent = e.message || 'No se pudo leer la foto.'; $('perm-err').hidden = false; });
-  });
+  }
+  $('perm-archivo').addEventListener('change', function () { fotoPermiso('perm-archivo', 'perm-img', 'perm-foto-btn', false); });
+  $('perm-archivo-equipo').addEventListener('change', function () { fotoPermiso('perm-archivo-equipo', 'perm-img-equipo', 'perm-equipo-btn', true); });
   $('perm-cancelar').onclick = function () { $('v-perm').hidden = true; permActual = null; };
   $('perm-guardar').onclick = function () {
     if (!permActual) return;
@@ -1953,13 +1971,17 @@
     if (!codigo) { err('Escribe el ID de la credencial.'); $('perm-id').focus(); return; }
     if (!tipos.length) { err('Marca qué trae: herramienta, celular, computadora u otro.'); return; }
     if (tipos.indexOf('OTRO') >= 0 && !detalle) { err('Para «Otro» escribe qué es.'); $('perm-detalle').focus(); return; }
-    if (!permActual.blob && (CASETA || !detalle)) { err('Toma la foto del pase o del resguardo.'); return; }
+    // En la caseta, las dos fotos: la del permiso (pase o resguardo) y la del equipo
+    if (CASETA && !permActual.blob) { err('Toma la foto del permiso (el pase o el resguardo).'); return; }
+    if (CASETA && !permActual.blobEquipo) { err('Toma la foto del equipo (la herramienta, el celular o la computadora).'); return; }
+    if (!permActual.blob && !permActual.blobEquipo && !detalle) { err('Toma la foto del permiso o del equipo, o escribe qué es.'); return; }
     $('perm-guardar').disabled = true;
     var it = { uid: nuevoUid(), clase: 'permiso', tipo: 'permiso', codigo: codigo, tipos: tipos.join(','), detalle: detalle,
                vigencia: $('perm-vigencia').value || '', capturado: ahoraLocal(), turno: '-', lugar: normaLugar($('lugar').value), nota: '',
-               mini: permActual.mini || '', persona: (enPadron(codigo) || {}).nombre || '', creado: Date.now() };
-    var b = permActual.blob;
-    (b ? b.arrayBuffer().then(function (ab) { it.datos = ab; it.mime = 'image/jpeg'; }) : Promise.resolve()).then(function () {
+               mini: permActual.mini || '', mini_equipo: permActual.miniEquipo || '', persona: (enPadron(codigo) || {}).nombre || '', creado: Date.now() };
+    var b = permActual.blob, be = permActual.blobEquipo;
+    Promise.all([b ? b.arrayBuffer().then(function (ab) { it.datos = ab; it.mime = 'image/jpeg'; }) : null,
+                 be ? be.arrayBuffer().then(function (ab) { it.datos2 = ab; it.mime2 = 'image/jpeg'; }) : null]).then(function () {
       $('v-perm').hidden = true; permActual = null;
       if (!ULTIMA || claveId(ULTIMA.codigo) !== claveId(codigo)) ponerUltima(codigo, '');
       return guardarRegistro(it).then(pintarUltima);
@@ -2290,6 +2312,7 @@
     if (!id) { toast('Escribe el ID de la credencial: el registro es el ID (la foto se queda en este equipo).', true); $('prev-id').focus(); return; }
     var f = fotoActual, seguir = !$('prev-seguir-c').hidden && $('prev-seguir').checked;
     $('v-prev').hidden = true; fotoActual = null;
+    pitidoLectura(id);
     Promise.resolve(registrar(tipoActual, f.blob, f.capturado, $('prev-nota').value.trim(), id)).then(function () {
       if (seguir) setTimeout(function () { capturar(tipoActual); }, 300);
     });
@@ -2545,7 +2568,7 @@
     if (!enLinea()) return;
     var viejo = !MOVS.sinc || Date.now() - MOVS.sinc > 6 * 3600000;     // cada 6 h, la foto completa
     var n0 = OBS.n;                                  // lo subido hasta aquí ya va en la respuesta
-    api('ACCESOS_ALERTAS_16H', { movs_desde: viejo ? 0 : MOVS.ultimo || 0, obs_firma: OBS.firma || '' }, 'GET').then(function (r) {
+    api('ACCESOS_ALERTAS_16H', { movs_desde: viejo ? 0 : MOVS.ultimo || 0, obs_v: OBS.v || '', obs_desde: ultimoIdObs() }, 'GET').then(function (r) {
       if (!r || r.status !== 'success') return;
       if (r.movs) aplicarMovs(r.movs);
       aplicarObs(r, n0);
@@ -2609,13 +2632,15 @@
       (planta.lugar ? ' (entraron por ' + nombrePunto(planta.lugar) + ')' : '') +
       (q && planta.cargado ? ' · ' + numero(lista.length) + ' con «' + q + '»' : '');
     $('err-lista').hidden = !planta.err; $('err-lista').textContent = planta.err;
-    var rango = { limite: 0, aviso: 1 };
+    var rango = { limite: 0, aviso: 1 }, conObs = indiceObs();
     lista = lista.slice().sort(function (a, b) { return (rango[a.alerta] !== undefined ? rango[a.alerta] : 2) - (rango[b.alerta] !== undefined ? rango[b.alerta] : 2); });
     var html = lista.map(function (x) {
+      var obsX = conObs[claveId(x.id)] || [];
       return '<li class="reg planta" data-persona="' + esc(x.id) + '" tabindex="0" role="button" aria-label="Ver entradas y salidas de ' + esc(x.nombre || 'ID ' + x.id) + '">' +
         '<span class="id-azul">' + esc(x.id) + '</span>' +
         '<div class="info"><div class="l1 nom' + (x.nombre ? '' : ' sin') + '">' + esc(x.nombre || sinNombre(x)) + '<small>' + notaLeido(x, x.nombre) + '</small></div>' +
         '<div class="l2">Entró ' + esc(cuando(x.entrada)) + ' · ' + esc(nombrePunto(x.lugar)) + ' · <b>' + duracion(x.minutos + extra) + '</b> dentro</div>' +
+        (obsX.length ? '<div><span class="badge conobs">⚠ Observación: ' + esc(obsX.map(textoObs).join(' · ')) + '</span></div>' : '') +
         (x.alerta === 'limite' ? '<div class="aviso-16 rojo">Ya cumplió ' + HORAS_LIMITE + ' h en planta (a las ' + esc(cuando(x.limite)) + ')</div>'
          : x.alerta === 'aviso' ? '<div class="aviso-16">Cumple ' + HORAS_LIMITE + ' h en planta a las ' + esc(cuando(x.limite)) + '</div>'
          : x.revisar ? '<div class="aviso-13">Más de 13 h dentro: ¿salió sin pasar su credencial?</div>' : '') +
@@ -2706,12 +2731,8 @@
       var ob = r.observaciones || [];
       $('per-obs').hidden = !ob.length;
       $('per-obs').innerHTML = ob.length ? '<h3>Observaciones (' + ob.length + ')</h3><ul>' + ob.map(function (x) {
-        var v = x.revision;
         return '<li><span class="badge observacion">' + esc(textoObs(x).toUpperCase()) + '</span> ' + esc(cuando(x.capturado)) +
-          (x.comentario ? '<br>«' + esc(x.comentario) + '»' : '') + '<br><small style="color:var(--texto-sub)">Observó: ' + esc(x.nombre) + '</small><br>' +
-          (v ? '<span class="badge ' + (v.resultado === 'C' ? 'cumplio">✓ CUMPLIÓ' : 'nocumplio">✗ NO CUMPLIÓ') + '</span> <small>' + esc(cuando(v.capturado) + ' · ' + v.nombre) +
-               (v.nota ? ' · «' + esc(v.nota) + '»' : '') + '</small>'
-             : '<span class="badge pend">SIN REVISAR</span>' + (x.salio ? ' <small>salió ' + esc(cuando(x.salio)) + ' sin que se revisara</small>' : '')) + '</li>';
+          (x.comentario ? '<br>«' + esc(x.comentario) + '»' : '') + '<br><small style="color:var(--texto-sub)">Anotó: ' + esc(x.nombre) + '</small></li>';
       }).join('') + '</ul>' : '';
     }).catch(function (e) {
       if (personaAbierta !== String(id)) return;
@@ -2981,9 +3002,8 @@
     t.hidden = !(MODO_FIJO || (CASETA && LECTOR));   // el guardia con la app puede dejar el equipo leyendo
     if (t.hidden) return;
     var activo = CONTINUO.activo && !!c, e = $('fijo-estado'), b = $('btn-fijo'), el = $('fijo-elegir');
-    var pausa = !!(CONTINUO.pausa && c);             // la cámara se detuvo para revisar una observación a la salida
-    t.className = 'tarjeta fijo ' + (MODO_FIJO || activo || pausa ? c : 'neutro');
-    $('fijo-tit').textContent = MODO_FIJO ? 'Equipo fijo de ' + MODO_FIJO.toUpperCase() : activo || pausa ? 'Leyendo ' + c.toUpperCase() + 'S' : 'Lectura continua';
+    t.className = 'tarjeta fijo ' + (MODO_FIJO || activo ? c : 'neutro');
+    $('fijo-tit').textContent = MODO_FIJO ? 'Equipo fijo de ' + MODO_FIJO.toUpperCase() : activo ? 'Leyendo ' + c.toUpperCase() + 'S' : 'Lectura continua';
     b.hidden = true; el.hidden = true;
     if (!LECTOR) {
       e.innerHTML = 'El equipo fijo necesita la app <b>AVBA Control de Accesos</b> para leer las credenciales solo. Desde el navegador usa el botón de abajo.';
@@ -2992,8 +3012,6 @@
     } else if (activo) {
       e.innerHTML = '<b>Leyendo credenciales.</b> Cada ' + c + ' se registra sola al acercar la credencial.' +
         (MODO_FIJO ? '' : ' Para cambiar a ' + (c === 'entrada' ? 'salida' : 'entrada') + ', sal de la cámara (mantén presionado «Mantén para salir» 3 segundos) y elige aquí.');
-    } else if (pausa) {
-      e.innerHTML = '<b>Revisando una observación.</b> Al contestar (o si nadie contesta), el equipo vuelve a leer las ' + c + 's solo.';
     } else if (MODO_FIJO) {
       e.innerHTML = 'La lectura continua está detenida. Toca el botón para que el equipo vuelva a leer solo.';
       b.hidden = false;
@@ -3013,6 +3031,8 @@
       CONTINUO.base = !!(r && r.base);             // a la que se le puede mandar la base con la cámara abierta
       CONTINUO.grande = !!(r && r.grande);         // la que pinta en grande los iconos de los permisos (mostrar: grande)
       CONTINUO.version = (r && +r.version) || 0;   // su número de versión (las de antes no lo dicen: 0)
+      CONTINUO.pitido = !!(r && r.pitido);         // la que pita sola al leer cada credencial (botones y lectura continua)
+      CONTINUO.obsApp = !!(r && r.observaciones);  // la que pinta la observación en su propio recuadro (mostrar: obsTexto…)
       return (CONTINUO.soportado = !!(r && r.continuo));
     }, function () { return (CONTINUO.soportado = false); });
   }
@@ -3028,8 +3048,6 @@
         LECTOR.addListener('lectura', alLeerContinuo);
         LECTOR.addListener('cerrado', function () {
           CONTINUO.activo = false;
-          // La cerró la página para revisar una observación a la salida: sigue en el mismo carril y vuelve a leer sola
-          if (CONTINUO.esperaCerrado) { CONTINUO.esperaCerrado = false; pintarFijo(); return; }
           if (!MODO_FIJO) { CARRIL = ''; guardar(CLAVE_CARRIL, ''); }   // salió a propósito: se vuelve a elegir
           pintarFijo();
         });
@@ -3079,10 +3097,19 @@
     LEIDAS_FIJO[claveId(codigo) + '|' + tipo] = ahoraLocal();
     r.__previo = previo(codigo);                    // antes de anotar esta lectura
     var txtPrevio = textoPrevio(tipo, r.__previo);
-    var obsC = observacionesDe(codigo);             // ¿se le pidió quitarse algo (cadena, reloj…)? Se revisa a la salida
+    var obsC = observacionesDe(codigo);             // ¿se le pidió quitarse algo (cadena, reloj…)? Todos deben verlo
     registrarTarjeta(tipo, r);
-    var lineas = ['ID ' + (pb ? pb.codigo : codigo) + ' · ' + ahoraLocal().slice(11, 16)], aviso = false;
-    if (obsC.length) { lineas.unshift((tipo === 'salida' ? '⚠ REVISAR: ' : '⚠ Observación: ') + obsC.map(textoObs).join(' · ')); aviso = true; }
+    var lineas = ['ID ' + (pb ? pb.codigo : codigo) + ' · ' + ahoraLocal().slice(11, 16)], aviso = false, obsApp = {};
+    if (obsC.length && CONTINUO.obsApp) {           // la app nueva la pinta en su propio recuadro, en grande
+      obsApp = { obsTitulo: '⚠ OBSERVACIÓN' + (obsC.length > 1 ? 'ES (' + obsC.length + ')' : ''),
+                 obsIconos: obsC.slice(0, 2).map(emojisObs).join('   '),
+                 obsTexto: obsC.slice(0, 2).map(function (x) { return textoObs(x).toUpperCase(); }).join('\n'),
+                 obsDetalle: obsC.slice(0, 2).map(function (x) { return (x.comentario ? '«' + x.comentario + '» · ' : '') + 'Anotada ' + cuandoObs(x.capturado) + (x.nombre ? ' · ' + x.nombre : ''); }).join('\n') };
+    } else if (obsC.length) {                       // la anterior: arriba de todo, en renglones, con el panel en amarillo
+      lineas = ['⚠ OBSERVACIÓN: ' + obsC.slice(0, 2).map(function (x) { return emojisObs(x) + ' ' + textoObs(x); }).join(' · ')]
+        .concat(obsC[0].comentario ? ['«' + obsC[0].comentario + '»'] : [], lineas);
+    }
+    if (obsC.length) aviso = true;
     if (!pb && soloLeido && PADRON.total) lineas.push('La cámara leyó: ' + soloLeido);
     if (txtPrevio) lineas.push(txtPrevio);
     // Sus permisos, MUY a la vista: iconos grandes en el panel de la app (grande, grandeTexto). La app anterior no los
@@ -3094,37 +3121,18 @@
     var avisoV = avisoLectura({ val: v.resultado, codigo_leido: v.codigo_leido && claveId(v.codigo_leido) !== claveId(codigo) ? v.codigo_leido : '', codigo: pb ? pb.codigo : codigo, sugerido: v.sugerido });
     if (avisoV) { lineas.push(avisoV); if (avisoV.charAt(0) === '⚠') aviso = true; }
     if (PADRON.total && !pb) { lineas.push('⚠ No está en la base del personal: pasa con el guardia'); aviso = true; }
-    var revisar = obsC.length && tipo === 'salida';
-    mostrarEnApp({ titulo: revisar ? 'SALIDA · REVISAR' : T + ' REGISTRADA', nombre: nombre, lineas: lineas,
+    // Con observación o permisos, el panel se queda más tiempo (la siguiente credencial lo reemplaza). Con la app que pinta la
+    // observación en su recuadro, el panel queda de su color (verde o azul) y el recuadro se ve en ámbar
+    var amarillo = aviso && !(CONTINUO.obsApp && obsC.length && !avisoOtro(lineas, clases, pb));
+    mostrarEnApp(Object.assign({ titulo: T + ' REGISTRADA', nombre: nombre, lineas: lineas,
                    grande: iconos, grandeTexto: letreros,
-                   color: aviso ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'), segundos: revisar ? 5 : aviso || clases.length ? 3.5 : 2.5, sonido: aviso ? 'aviso' : 'ok', codigo: codigo });
-    if (revisar) pausarParaRevisar(obsC, r.__item);
+                   color: amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'), segundos: obsC.length || clases.length ? 6 : aviso ? 3.5 : 2.5,
+                   sonido: aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp));
   }
-  /* A la salida de alguien con una observación abierta, el equipo fijo se detiene: la página pregunta si cumplió y,
-     al contestar (o si nadie contesta en esperaSeg segundos), vuelve a leer sola, en el mismo carril. La salida ya
-     quedó registrada. Con la regla pausarContinuo en false sólo se avisa en el panel de la app. */
-  function pausarParaRevisar(lista, salida) {
-    if (REGLAS_OBS.pausarContinuo === false || !LECTOR || typeof LECTOR.detener !== 'function') return;
-    // otra persona con observación se leyó antes de que la cámara se cerrara: se le pregunta después de la primera
-    if (CONTINUO.pausa) { (CONTINUO.porRevisar = CONTINUO.porRevisar || []).push({ lista: lista, salida: salida }); return; }
-    CONTINUO.pausa = true; CONTINUO.esperaCerrado = true; CONTINUO.porRevisar = [];
-    setTimeout(function () {                        // primero se ve el aviso en el panel de la app
-      Promise.resolve(LECTOR.detener()).catch(function () {}).then(function () {
-        abrirRevision(lista, salida, reanudarContinuo, REGLAS_OBS.esperaSeg || 90);
-      });
-    }, 1800);
+  /** ¿Hay otro aviso (además de la observación) que pinte el panel de amarillo? Permiso vencido, fuera de la base o un ⚠. */
+  function avisoOtro(lineas, clases, pb) {
+    return clases.some(function (x) { return x.vencido; }) || (PADRON.total && !pb) || lineas.some(function (l) { return l.charAt(0) === '⚠'; });
   }
-  function reanudarContinuo() {
-    var sig = (CONTINUO.porRevisar || []).shift();
-    if (sig) { abrirRevision(sig.lista, sig.salida, reanudarContinuo, REGLAS_OBS.esperaSeg || 90); return; }
-    var n = 0, t = setInterval(function () {        // la app ya avisó que cerró la cámara (si no, se espera un poco)
-      if (CONTINUO.esperaCerrado && ++n <= 15) return;
-      clearInterval(t);
-      CONTINUO.esperaCerrado = false; CONTINUO.pausa = false; CONTINUO.activo = false;
-      iniciarContinuo();
-    }, 200);
-  }
-
   /* ── Cuenta de caseta: registra en el acceso, en su turno ──
      Ya no hay punto que asignar ni teléfono ligado: varios guardias registran a la vez,
      cada uno con su cuenta. Lo registrado se ve igual al salir y volver a entrar (la

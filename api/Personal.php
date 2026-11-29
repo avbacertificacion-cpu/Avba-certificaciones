@@ -88,6 +88,18 @@ class Personal {
                UNIQUE KEY uk_uid (uid),
                KEY idx_clave (clave, activo)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        // La foto del EQUIPO de un permiso (la herramienta, el celular, la computadora…), aparte de la del pase (que va en
+        // personal_permisos.foto): tabla propia porque el hosting no permite ALTER. clase E = el equipo.
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS personal_permisos_fotos (
+               id         INT AUTO_INCREMENT PRIMARY KEY,
+               permiso_id INT          NOT NULL,
+               clase      CHAR(1)      NOT NULL,
+               foto       VARCHAR(255) NOT NULL DEFAULT '',
+               foto_mini  VARCHAR(255) NOT NULL DEFAULT '',
+               creado     DATETIME     NOT NULL,
+               UNIQUE KEY uk_permiso (permiso_id, clase)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS ca_ajustes (
                clave       VARCHAR(50)  NOT NULL PRIMARY KEY,
@@ -569,11 +581,23 @@ class Personal {
             'tipos' => $tipos, 'nombres' => array_map(fn($t) => self::TIPOS[$t], $tipos),
             'detalle' => (string)$f['detalle'], 'vigencia' => $f['vigencia'] ? (string)$f['vigencia'] : '',
             'vencido' => $f['vigencia'] && (string)$f['vigencia'] < date('Y-m-d'),
-            'con_foto' => (string)$f['foto'] !== '', 'origen' => (string)$f['origen'],
+            'con_foto' => (string)$f['foto'] !== '', 'con_foto_equipo' => !empty($f['foto_equipo']), 'origen' => (string)$f['origen'],
             'creado' => (string)$f['creado'], 'por' => (string)$f['usuario_nombre'],
             'activo' => (bool)$f['activo'], 'quitado_por' => (string)($f['quitado_por'] ?? ''),
             'puede_quitar' => (bool)$f['activo'] && (self::puedeAdministrar($usr) || $propio),
         ];
+    }
+    /** A cada permiso (filas de personal_permisos) le pone 'foto_equipo': la foto del equipo, si tiene. */
+    private function conFotoEquipo(array $filas): array {
+        $ids = array_values(array_unique(array_map(fn($f) => (int)$f['id'], $filas)));
+        $fotos = [];
+        foreach (array_chunk($ids, 500) as $parte) {
+            $st = $this->pdo->prepare("SELECT permiso_id, foto FROM personal_permisos_fotos WHERE clase = 'E' AND permiso_id IN (" . implode(',', array_fill(0, count($parte), '?')) . ")");
+            $st->execute($parte);
+            $fotos += $st->fetchAll(PDO::FETCH_KEY_PAIR);
+        }
+        foreach ($filas as &$f) $f['foto_equipo'] = (string)($fotos[(int)$f['id']] ?? '');
+        return $filas;
     }
     /** Los permisos vigentes (activos) de varias claves: [clave => [permisos]]. */
     private function permisosDe(array $claves, ?array $usr): array {
@@ -583,7 +607,7 @@ class Personal {
         foreach (array_chunk($claves, 500) as $parte) {
             $st = $this->pdo->prepare("SELECT * FROM personal_permisos WHERE activo = 1 AND clave IN (" . implode(',', array_fill(0, count($parte), '?')) . ") ORDER BY creado DESC, id DESC");
             $st->execute($parte);
-            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) $out[$f['clave']][] = $this->filaPermiso($f, $usr);
+            foreach ($this->conFotoEquipo($st->fetchAll(PDO::FETCH_ASSOC)) as $f) $out[$f['clave']][] = $this->filaPermiso($f, $usr);
         }
         return $out;
     }
@@ -643,7 +667,7 @@ class Personal {
         $st = $this->pdo->prepare("SELECT * FROM personal_permisos WHERE clave = ? ORDER BY activo DESC, creado DESC, id DESC LIMIT 100");
         $st->execute([$clave]);
         return ['status' => 'success', 'en_base' => (bool)$f, 'persona' => $f ? self::filaPersona($f) : null, 'clave' => $clave,
-                'permisos' => array_map(fn($x) => $this->filaPermiso($x, $usr), $st->fetchAll(PDO::FETCH_ASSOC)), 'tipos' => self::TIPOS];
+                'permisos' => array_map(fn($x) => $this->filaPermiso($x, $usr), $this->conFotoEquipo($st->fetchAll(PDO::FETCH_ASSOC))), 'tipos' => self::TIPOS];
     }
 
     /**
@@ -655,7 +679,7 @@ class Personal {
         $tiene = (string)($p['version'] ?? '');
         if ($tiene === $v && $v !== '0.0') return ['status' => 'success', 'version' => $v, 'sin_cambios' => true];
         $permisos = [];
-        foreach ($this->pdo->query("SELECT * FROM personal_permisos WHERE activo = 1 ORDER BY creado DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC) as $f) {
+        foreach ($this->conFotoEquipo($this->pdo->query("SELECT * FROM personal_permisos WHERE activo = 1 ORDER BY creado DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC)) as $f) {
             $x = $this->filaPermiso($f, $usr);
             unset($x['clave'], $x['activo'], $x['quitado_por'], $x['nombres']);
             $permisos[$f['clave']][] = $x;
@@ -784,10 +808,12 @@ class Personal {
     }
 
     /**
-     * Agregar un permiso a un ID: desde la caseta (con la foto del pase o del resguardo; llega por la cola del
-     * teléfono, un reenvío no lo duplica) o desde personal.html (foto y/o datos del equipo).
+     * Agregar un permiso a un ID: desde la caseta (con la foto del pase o del resguardo y la del equipo; llega por la cola
+     * del teléfono, un reenvío no lo duplica) o desde personal.html (fotos y/o datos del equipo). $equipo: la foto del
+     * equipo (la herramienta, el celular, la computadora…). La pantalla de la caseta la pide; aquí no es obligatoria para
+     * que lo que espera en la cola de un teléfono con la página anterior (sólo con la del pase) no se atore.
      */
-    public function permisoAgregar(array $p, array $archivo, array $usr): array {
+    public function permisoAgregar(array $p, array $archivo, array $usr, array $equipo = []): array {
         $caseta = ControlAccesos::esCaseta($usr);
         if (!$caseta && !self::puedeAdministrar($usr)) return self::sinPermiso();
         $uid = (string)($p['uid'] ?? '');
@@ -806,14 +832,20 @@ class Personal {
         $vigencia = self::fechaValida($p['vigencia'] ?? '');
         if (trim((string)($p['vigencia'] ?? '')) !== '' && !$vigencia) return ['status' => 'error', 'message' => 'La fecha de vigencia no es válida.'];
         $conFoto = !empty($archivo['tmp_name']) && (int)($archivo['error'] ?? 1) === UPLOAD_ERR_OK;
+        $conEquipo = !empty($equipo['tmp_name']) && (int)($equipo['error'] ?? 1) === UPLOAD_ERR_OK;
         if ($caseta && !$conFoto) return ['status' => 'error', 'message' => 'Toma la foto del pase o del resguardo.'];
-        if (!$conFoto && $detalle === '') return ['status' => 'error', 'message' => 'Sube la foto del pase o escribe los datos del equipo o de la herramienta.'];
+        if (!$conFoto && !$conEquipo && $detalle === '') return ['status' => 'error', 'message' => 'Sube la foto del pase o del equipo, o escribe los datos del equipo o de la herramienta.'];
         if ($conFoto && ($mal = ControlAccesos::fotoInvalida($archivo))) return ['status' => 'error', 'message' => $mal];
-        $foto = ''; $mini = '';
+        if ($conEquipo && ($mal = ControlAccesos::fotoInvalida($equipo))) return ['status' => 'error', 'message' => 'Foto del equipo: ' . $mal];
+        $foto = ''; $mini = ''; $fe = null;
         if ($conFoto) {
             $g = ControlAccesos::guardarFoto($archivo, $uid, date('Y-m-d'), 'permisos');
             if (!$g) return ['status' => 'error', 'message' => 'No se pudo guardar la foto en el servidor.'];
             [$foto, $mini] = $g;
+        }
+        if ($conEquipo) {
+            $fe = ControlAccesos::guardarFoto($equipo, $uid . '-equipo', date('Y-m-d'), 'permisos');
+            if (!$fe) return ['status' => 'error', 'message' => 'No se pudo guardar la foto del equipo en el servidor.'];
         }
         try {
             $this->pdo->prepare(
@@ -829,6 +861,8 @@ class Personal {
             throw $e;
         }
         $id = (int)$this->pdo->lastInsertId();
+        if ($fe) $this->pdo->prepare("INSERT INTO personal_permisos_fotos (permiso_id, clase, foto, foto_mini, creado) VALUES (?, 'E', ?, ?, NOW())")
+                           ->execute([$id, $fe[0], $fe[1]]);
         $this->tocarVersion('permisos_version');
         $nombres = implode(' y ', array_map(fn($t) => mb_strtolower(self::TIPOS[$t]), $tipos));
         return ['status' => 'success', 'id' => $id, 'message' => ucfirst($nombres) . (count($tipos) > 1 ? ' guardados' : ' guardado') . ' para el ID ' . self::idMostrado($codigo) . '.'];
@@ -849,10 +883,11 @@ class Personal {
         return ['status' => 'success', 'message' => 'Se quitó el permiso.'];
     }
 
-    /** La foto del pase o resguardo (la ven Administración, la planta y los guardias; el cliente no). */
-    public function rutaFotoPermiso(int $id, bool $mini, ?array $usr): ?string {
+    /** La foto del pase o resguardo, o la del equipo ($equipo) (la ven Administración, la planta y los guardias; el cliente no). */
+    public function rutaFotoPermiso(int $id, bool $mini, ?array $usr, bool $equipo = false): ?string {
         if (!$usr || ControlAccesos::esCliente($usr)) return null;
-        $st = $this->pdo->prepare("SELECT foto, foto_mini FROM personal_permisos WHERE id = ?");
+        $st = $this->pdo->prepare($equipo ? "SELECT foto, foto_mini FROM personal_permisos_fotos WHERE permiso_id = ? AND clase = 'E'"
+                                          : "SELECT foto, foto_mini FROM personal_permisos WHERE id = ?");
         $st->execute([$id]);
         $f = $st->fetch(PDO::FETCH_ASSOC);
         if (!$f) return null;

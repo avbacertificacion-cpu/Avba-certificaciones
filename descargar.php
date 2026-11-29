@@ -9,7 +9,7 @@
      descargar.php?tipo=incidencia_foto&id=<incidencia>[&m=1]&token=<sesión>
      descargar.php?tipo=accesos_pdf&f=<archivo>&token=<sesión>
      descargar.php?tipo=reporte&f=<archivo>&token=<sesión>      (Excel y PDF del tablero)
-     descargar.php?tipo=permiso_foto&id=<permiso>[&m=1]&token=<sesión>   (pase o resguardo)
+     descargar.php?tipo=permiso_foto&id=<permiso>[&m=1][&que=equipo]&token=<sesión>   (pase o resguardo; o el equipo)
      descargar.php?tipo=personal&f=<archivo>&token=<sesión>     (Excel de la base del personal)
      descargar.php?tipo=asistencia&f=<archivo>&token=<sesión>   (Excel de la semana de asistencia)
 
@@ -65,7 +65,7 @@ if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     header('Content-Disposition: inline; filename="' . $archivo . '"');
     header('Cache-Control: no-store');
 } elseif ($tipo === 'permiso_foto') {
-    $abs = (new Personal($pdo))->rutaFotoPermiso((int)($_GET['id'] ?? 0), !empty($_GET['m']), $usr);
+    $abs = (new Personal($pdo))->rutaFotoPermiso((int)($_GET['id'] ?? 0), !empty($_GET['m']), $usr, ($_GET['que'] ?? '') === 'equipo');
     if (!$abs) fallo(404, 'La foto ya no está disponible.');
     $mime = (@getimagesize($abs)['mime'] ?? '') ?: 'image/jpeg';
     header('Content-Type: ' . (in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true) ? $mime : 'image/jpeg'));

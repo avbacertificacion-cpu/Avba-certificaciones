@@ -70,7 +70,7 @@ r = await post('PERMISO_AGREGAR', 'tok-admin', { codigo: '287', tipos: ['CELULAR
 ok(r.status === 'success' && /guardados/.test(r.message), 'Administración: permiso de celular y computadora con los datos del equipo: ' + r.message);
 const idPermCel = r.id;
 r = await post('PERMISO_AGREGAR', 'tok-admin', { codigo: '287', tipos: ['HERRAMIENTA'] });
-ok(r.status === 'error' && /foto del pase o escribe/.test(r.message), 'sin foto ni datos no se guarda');
+ok(r.status === 'error' && /foto del pase o del equipo, o escribe/.test(r.message), 'sin foto ni datos no se guarda');
 r = await post('PERMISO_AGREGAR', 'tok-admin', { codigo: '287', tipos: [] });
 ok(r.status === 'error' && /Marca qué permiso/.test(r.message), 'sin tipo no se guarda');
 r = await post('PERMISO_AGREGAR', 'tok-admin', { codigo: '287', tipos: ['OTRO'] });
@@ -95,6 +95,18 @@ r = await form('tok-punto1', { action: 'PERMISO_AGREGAR', codigo: '00999', tipos
 ok(r.status === 'success', 'el guardia puede dar un permiso a un ID que todavía no está en la base');
 r = await form('tok-punto1', { action: 'PERMISO_AGREGAR', codigo: '287', tipos: 'CELULAR', uid: 'caseta-perm-0003' }, { foto: [Buffer.from('no es foto'), 'p.jpg', 'image/jpeg'] });
 ok(r.status === 'error' && /no es una foto/.test(r.message), 'un archivo que no es foto se rechaza');
+// La foto del EQUIPO (la herramienta, el celular, la laptop), además de la del pase
+r = await form('tok-punto1', { action: 'PERMISO_AGREGAR', codigo: '412', tipos: 'COMPUTADORA', detalle: 'Laptop Lenovo gris', uid: 'caseta-perm-0004' },
+               { foto: [jpg, 'p.jpg', 'image/jpeg'], foto_equipo: [jpg, 'e.jpg', 'image/jpeg'] });
+ok(r.status === 'success', 'el guardia agrega un permiso con la foto del pase y la del equipo');
+const idPermEquipo = r.id;
+ok(sql(`SELECT CONCAT(clase,'|',foto<>'',foto_mini<>'') FROM personal_permisos_fotos WHERE permiso_id=${idPermEquipo}`) === 'E|11', 'la foto del equipo se guarda aparte (con su miniatura)');
+r = await form('tok-punto1', { action: 'PERMISO_AGREGAR', codigo: '412', tipos: 'CELULAR', uid: 'caseta-perm-0005' },
+               { foto: [jpg, 'p.jpg', 'image/jpeg'], foto_equipo: [Buffer.from('no es foto'), 'e.jpg', 'image/jpeg'] });
+ok(r.status === 'error' && /^Foto del equipo: .*no es una foto/.test(r.message) && sql("SELECT COUNT(*) FROM personal_permisos WHERE uid='caseta-perm-0005'") === '0', 'una foto del equipo que no es foto se rechaza: ' + r.message);
+r = await form('tok-admin', { action: 'PERMISO_AGREGAR', codigo: '00412', tipos: 'HERRAMIENTA', uid: 'adm-prueba-0002' }, { foto_equipo: [jpg, 'e.jpg', 'image/jpeg'] });
+ok(r.status === 'success', 'Administración: sólo con la foto del equipo también se guarda');
+sql(`DELETE FROM personal_permisos WHERE uid='adm-prueba-0002'`);
 
 // ── 5) La copia para la caseta ──
 r = await get('PADRON_CAJA', 'tok-punto1');
@@ -105,6 +117,8 @@ ok(p287.length === 2 && p287.some(x => x.tipos.join() === 'CELULAR,COMPUTADORA' 
    'y los permisos de cada ID (los de Administración y los de la caseta)');
 ok((r.permisos['412'] || []).some(x => x.vencido), 'el permiso con vigencia pasada viene marcado como vencido');
 ok(p287.find(x => x.id === idPermCaseta).puede_quitar === true && p287.find(x => x.id === idPermCel).puede_quitar === false, 'el guardia puede quitar sólo lo que él agregó');
+const pEq = (r.permisos['412'] || []).find(x => x.id === idPermEquipo);
+ok(pEq && pEq.con_foto && pEq.con_foto_equipo === true && p287.every(x => x.con_foto_equipo === false), 'la copia dice qué permisos tienen foto del equipo');
 r = await get('PADRON_CAJA', 'tok-punto1', { version: v1 });
 ok(r.sin_cambios === true && !r.personas, 'con la misma versión no se manda todo otra vez');
 
@@ -189,6 +203,12 @@ let d = await fetch(B + `descargar.php?tipo=permiso_foto&id=${idPermFoto}&m=1&to
 ok(d.status === 200 && /image\/jpeg/.test(d.headers.get('content-type')), 'el guardia ve la foto del pase');
 d = await fetch(B + `descargar.php?tipo=permiso_foto&id=${idPermFoto}&token=tok-cliente`);
 ok(d.status === 403, 'el cliente no ve fotos de pases');
+d = await fetch(B + `descargar.php?tipo=permiso_foto&id=${idPermEquipo}&m=1&que=equipo&token=tok-punto2`);
+ok(d.status === 200 && /image\/jpeg/.test(d.headers.get('content-type')), 'los guardias ven la foto del equipo (que=equipo)');
+d = await fetch(B + `descargar.php?tipo=permiso_foto&id=${idPermFoto}&que=equipo&token=tok-punto1`);
+ok(d.status === 404, 'un permiso sin foto del equipo: no hay');
+d = await fetch(B + `descargar.php?tipo=permiso_foto&id=${idPermEquipo}&que=equipo&token=tok-cliente`);
+ok(d.status === 403, 'el cliente tampoco ve la del equipo');
 d = await fetch(B + `descargar.php?tipo=permiso_foto&id=${idPermFoto}`);
 ok(d.status === 401, 'sin sesión no se ve');
 r = await post('PADRON_EXCEL', 'tok-admin');

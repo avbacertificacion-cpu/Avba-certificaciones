@@ -1,31 +1,31 @@
 <?php
 /**
- * Observaciones de la caseta (botón OBSERVACIÓN de accesos.html).
+ * Observaciones de la caseta (botón OBSERVACIÓN de accesos.html). Son INFORMATIVAS y PERMANENTES.
  *
- * El guardia lee la credencial de una persona (o escribe su ID) y anota algo que hay que revisar a su SALIDA: trae algo
- * prohibido —una cadena, una pulsera, un reloj…— y se le pidió quitárselo y guardarlo. No es una entrada ni una salida:
- * va aparte, por la misma cola sin señal del teléfono, y no cuenta en ningún lado (ni en «En planta» ni en el tablero).
+ * El guardia lee la credencial de una persona (o escribe su ID) y anota lo que se le pidió quitarse y guardar —una cadena,
+ * una pulsera, un reloj…—, para que todos los guardias sepan quién podría volver a ponérselo dentro de la planta. No es una
+ * entrada ni una salida: va aparte, por la misma cola sin señal del teléfono, y no cuenta en ningún lado (ni en «En planta»
+ * ni en el tablero). No se «cierra»: cada vez que esa persona pasa su credencial, en cualquier teléfono, se ve. Si no
+ * cumple, es otro proceso: el guardia levanta una INCIDENCIA. Sólo se quita si se hizo por error (quien la hizo, en sus
+ * primeras horas, o Administración AVBA).
  *
- * A la salida de esa persona, en cualquier teléfono de la caseta, aparece la observación y el guardia dice si CUMPLIÓ
- * (ya no lo trae puesto) o NO CUMPLIÓ (se lo volvió a poner): esa es la «revisión» (tabla aparte: cada una con su uid,
- * puede haber más de una y cuenta la última). Una observación está ABIERTA —se avisa en cada salida— mientras no tenga
- * revisión, durante «horas» horas (regla observaciones.horas de api/accesos-tarjeta.json; 16 por omisión: una jornada).
- *
- * Los teléfonos tienen la lista de las abiertas para avisar aunque no haya señal: llega con la consulta de cada minuto
- * (ACCESOS_ALERTAS_16H), sólo cuando cambió («obs_firma»).
+ * Los teléfonos tienen TODAS para avisar aunque no haya señal: llegan con la consulta de cada minuto (ACCESOS_ALERTAS_16H,
+ * paraTelefono): sólo las nuevas; la lista completa sólo si se quitó alguna o cambiaron los días omitidos.
  *
  * El ID es la llave: se guarda el nombre de la base. Como en las incidencias, el servidor no cambia el ID que el guardia
  * vio en su ventana y aceptó; lo que leyó la cámara queda como evidencia (accesos_lecturas, clase 'O').
  * Las tablas nacen completas: el hosting no permite ALTER.
+ *
+ * accesos_revisiones es de la primera versión (se revisaba a la salida si cumplió): ya no se usa, pero un teléfono que
+ * aún tenga una revisión en su cola la sube igual (OBSERVACION_REVISAR) y se guarda, para que no se quede atorada.
  */
 final class Observaciones {
     private PDO $pdo;
 
-    public const HORAS = 16;
     /** «¿Qué trae?» si la regla no dice otra cosa (la pantalla y el servidor usan la misma lista: observaciones.articulos). */
     public const ARTICULOS = ['CADENA' => 'Cadena o collar', 'PULSERA' => 'Pulsera', 'RELOJ' => 'Reloj', 'ANILLO' => 'Anillo',
                               'ARETES' => 'Aretes o piercing', 'OTRO' => 'Otro'];
-    public const RESULTADOS = ['C' => 'Cumplió', 'N' => 'No cumplió'];
+    public const RESULTADOS = ['C' => 'Cumplió', 'N' => 'No cumplió'];   // sólo la revisión de la primera versión
 
     public function __construct(PDO $pdo) { $this->pdo = $pdo; self::asegurar($pdo); }
 
@@ -57,8 +57,8 @@ final class Observaciones {
                KEY idx_capturado (capturado)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
-        // La revisión a la salida. observacion_uid: la observación (por su uid: el teléfono que revisa puede conocerla
-        // sólo por la lista que bajó, o porque él mismo la hizo sin señal). registro_uid: la salida en la que se revisó.
+        // La revisión a la salida de la primera versión (ya no se usa; ver arriba): observacion_uid, la observación;
+        // registro_uid, la salida en la que se revisó.
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS accesos_revisiones (
                id              INT AUTO_INCREMENT PRIMARY KEY,
@@ -79,7 +79,7 @@ final class Observaciones {
         $hecho[$k] = true;
     }
 
-    /** Las reglas (api/accesos-tarjeta.json → observaciones): los artículos de «¿Qué trae?» y cuántas horas sigue abierta. */
+    /** Las reglas (api/accesos-tarjeta.json → observaciones): los artículos de «¿Qué trae?». */
     public static function reglas(): array {
         $r = ControlAccesos::reglasTarjeta()['reglas'] ?? [];
         $o = is_array($r) && is_array($r['observaciones'] ?? null) ? $r['observaciones'] : [];
@@ -88,8 +88,7 @@ final class Observaciones {
             $c = is_array($a) ? strtoupper(trim((string)($a['clave'] ?? ''))) : '';
             if (preg_match('/^[A-Z_]{2,20}$/', $c)) $art[$c] = textoLibre($a['texto'] ?? $c, 60) ?: $c;
         }
-        $h = (int)($o['horas'] ?? 0);
-        return ['articulos' => $art ?: self::ARTICULOS, 'horas' => $h >= 1 && $h <= 72 ? $h : self::HORAS];
+        return ['articulos' => $art ?: self::ARTICULOS];
     }
 
     /** «Cadena o collar · Reloj» (una clave que ya no está en la regla se muestra tal cual). */
@@ -159,7 +158,7 @@ final class Observaciones {
                 'message' => 'Observación guardada' . ($que !== '' ? ': ' . $que : '') . ' · ' . ($persona !== '' ? $persona : 'ID ' . $codigo) . '.'];
     }
 
-    /* ── Revisar a la salida (OBSERVACION_REVISAR) ───────────────────── */
+    /* ── Revisar a la salida (OBSERVACION_REVISAR): sólo lo que suba un teléfono con la primera versión ── */
     public function revisar(array $p, array $usr): array {
         $uid = (string)($p['uid'] ?? '');
         if (!self::uidValido($uid)) return ['status' => 'error', 'message' => 'Revisión sin identificador.'];
@@ -212,7 +211,7 @@ final class Observaciones {
         if (!$f) return ['status' => 'success', 'message' => 'La revisión ya no existía.'];
         if (!self::puedeBorrar($f, $usr)) return ['status' => 'error', 'message' => 'Sólo quien la hizo (en las primeras ' . ControlAccesos::HORAS_PARA_BORRAR . ' horas) o Administración puede quitarla.'];
         $this->pdo->prepare("DELETE FROM accesos_revisiones WHERE id = ?")->execute([$id]);
-        return ['status' => 'success', 'message' => 'Revisión quitada: la observación vuelve a quedar pendiente.'];
+        return ['status' => 'success', 'message' => 'Revisión quitada.'];
     }
 
     /** ¿Ya llegaron? (la cola del teléfono pregunta por sus uids) [uid => id] */
@@ -230,38 +229,8 @@ final class Observaciones {
 
     /* ── Consultas ─────────────────────────────────────────────────────── */
 
-    /** La última revisión de cada observación y cuántas tiene: [obs_uid => [revisión, cuántas]]. */
-    private function revisionesDe(array $uids): array {
-        $r = [];
-        foreach (array_chunk(array_values(array_unique($uids)), 500) as $lote) {
-            $st = $this->pdo->prepare("SELECT * FROM accesos_revisiones WHERE observacion_uid IN (" . implode(',', array_fill(0, count($lote), '?')) . ") ORDER BY capturado, id");
-            $st->execute($lote);
-            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $v) {                 // en orden: la última se queda
-                $n = ($r[$v['observacion_uid']][1] ?? 0) + 1;
-                $r[$v['observacion_uid']] = [$v, $n];
-            }
-        }
-        return $r;
-    }
-    /** La primera SALIDA de cada observación después de hacerla (si la persona ya salió): [obs_uid => capturado]. */
-    private function salidasDespues(array $obs): array {
-        if (!$obs || !ControlAccesos::conTarjeta($this->pdo)) return [];
-        $min = min(array_column($obs, 'capturado'));
-        $claves = array_values(array_unique(array_map(fn($o) => (string)$o['clave'], $obs)));
-        $st = $this->pdo->prepare("SELECT codigo, capturado FROM accesos_registros
-                                    WHERE tipo = 'salida' AND fecha >= ? AND capturado > ? AND codigo <> ''
-                                      AND TRIM(LEADING '0' FROM codigo) IN (" . implode(',', array_fill(0, count($claves), '?')) . ")
-                                      AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado, id");
-        $st->execute(array_merge([substr($min, 0, 10), $min], $claves));
-        $sal = [];
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $s) $sal[ControlAccesos::claveId((string)$s['codigo'])][] = (string)$s['capturado'];
-        $r = [];
-        foreach ($obs as $o) foreach ($sal[(string)$o['clave']] ?? [] as $c) if ($c > (string)$o['capturado']) { $r[(string)$o['uid']] = $c; break; }
-        return $r;
-    }
-
     /** Una observación como la ven las pantallas. */
-    private function fila(array $f, ?array $rev, int $nRev, string $salio, ?array $usr, array $mapa): array {
+    private function fila(array $f, ?array $usr, array $mapa): array {
         $arts = self::claves($f['articulos']);
         return [
             'id' => (int)$f['id'], 'uid' => (string)$f['uid'], 'codigo' => (string)$f['codigo'], 'clave' => (string)$f['clave'],
@@ -270,44 +239,44 @@ final class Observaciones {
             'capturado' => (string)$f['capturado'], 'hora' => substr((string)$f['capturado'], 11, 5),
             'turno' => $f['turno_fecha'] . '-' . $f['turno'], 'lugar' => (string)$f['lugar'], 'origen' => (string)$f['origen'],
             'usuario' => (string)$f['usuario'], 'nombre' => (string)($f['usuario_nombre'] ?: $f['usuario']),
-            'salio' => $salio,
-            'revision' => $rev ? ['id' => (int)$rev['id'], 'uid' => (string)$rev['uid'], 'resultado' => (string)$rev['resultado'],
-                                  'texto' => self::RESULTADOS[$rev['resultado']] ?? '', 'nota' => (string)$rev['nota'],
-                                  'capturado' => (string)$rev['capturado'], 'nombre' => (string)($rev['usuario_nombre'] ?: $rev['usuario']),
-                                  'puede_borrar' => $usr ? self::puedeBorrar($rev, $usr) : false] : null,
-            'revisiones' => $nRev,
             'puede_borrar' => $usr ? self::puedeBorrar($f, $usr) : false,
         ];
     }
     private function filas(array $obs, ?array $usr): array {
         if (!$obs) return [];
         $obs = Personal::conNombresDeBase($this->pdo, $obs);            // el nombre de la base, por ID
-        $rev = $this->revisionesDe(array_column($obs, 'uid'));
-        $sal = $this->salidasDespues($obs);
         $mapa = self::reglas()['articulos'];
-        return array_map(fn($f) => $this->fila($f, $rev[$f['uid']][0] ?? null, $rev[$f['uid']][1] ?? 0, $sal[$f['uid']] ?? '', $usr, $mapa), $obs);
+        return array_map(fn($f) => $this->fila($f, $usr, $mapa), $obs);
     }
 
     /**
-     * Las ABIERTAS (sin revisión, de las últimas «horas» horas): para que cada teléfono avise a la salida aunque no haya
-     * señal. Sólo lo necesario. 'firma': si el teléfono ya tiene esto mismo, no se le vuelve a mandar.
+     * Para los teléfonos (con la consulta de cada minuto): TODAS, para avisar en cada lectura aunque no haya señal. Sólo lo
+     * necesario, y sólo lo que les falta. $tiene: la versión que ya tiene el teléfono («cuántas.última.suma.recibida»);
+     * $desde: el id más alto que tiene. Si no cambió nada: obs_sin_cambios. Si sólo hay nuevas (su versión más las nuevas da
+     * la de ahora): obs_nuevas. Si no (se quitó alguna, cambiaron los días omitidos o es la primera vez): la lista completa.
      */
-    public function abiertas(): array {
-        $h = self::reglas()['horas'];
-        $desde = date('Y-m-d H:i:s', ControlAccesos::ahora() - $h * 3600);
-        $st = $this->pdo->prepare(
-            "SELECT o.* FROM accesos_observaciones o
-              WHERE o.capturado >= ? AND " . Omitidos::fuera($this->pdo, 'o.capturado') . "
-                AND NOT EXISTS (SELECT 1 FROM accesos_revisiones r WHERE r.observacion_uid = o.uid)
-              ORDER BY o.capturado, o.id LIMIT 500");
-        $st->execute([$desde]);
-        $l = array_map(fn($x) => array_intersect_key($x, array_flip(['uid', 'codigo', 'clave', 'persona', 'en_base', 'articulos', 'texto', 'comentario',
-                                                                     'capturado', 'nombre', 'salio'])),
-                       $this->filas($st->fetchAll(PDO::FETCH_ASSOC), null));
-        return ['lista' => $l, 'horas' => $h, 'firma' => substr(md5(json_encode($l)), 0, 12)];
+    public function paraTelefono(string $tiene, int $desde): array {
+        $fuera = Omitidos::fuera($this->pdo);
+        $a = $this->pdo->query("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(id), 0), COALESCE(MAX(recibido), '') FROM accesos_observaciones WHERE $fuera")->fetch(PDO::FETCH_NUM);
+        $v = (int)$a[0] . '.' . (int)$a[1] . '.' . (int)$a[2] . '.' . ($a[3] !== '' ? (int)strtotime((string)$a[3]) : 0);
+        if ($tiene === $v) return ['obs_v' => $v, 'obs_sin_cambios' => true];
+        $p = explode('.', $tiene);
+        if (count($p) === 4 && $desde > 0 && (int)$p[1] === $desde) {
+            $st = $this->pdo->prepare("SELECT * FROM accesos_observaciones WHERE id > ? AND $fuera ORDER BY id");
+            $st->execute([$desde]);
+            $nuevas = $st->fetchAll(PDO::FETCH_ASSOC);
+            $suma = array_sum(array_map('intval', array_column($nuevas, 'id')));
+            if ((int)$p[0] + count($nuevas) === (int)$a[0] && (int)$p[2] + $suma === (int)$a[2]) return ['obs_v' => $v, 'obs_nuevas' => $this->paraLista($nuevas)];
+        }
+        return ['obs_v' => $v, 'observaciones' => $this->paraLista($this->pdo->query("SELECT * FROM accesos_observaciones WHERE $fuera ORDER BY id")->fetchAll(PDO::FETCH_ASSOC))];
+    }
+    /** Lo que el teléfono necesita de cada una (el nombre de la persona lo pone su copia de la base). */
+    private function paraLista(array $obs): array {
+        return array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'uid', 'codigo', 'persona', 'en_base', 'articulos', 'comentario', 'capturado', 'nombre'])),
+                         $this->filas($obs, null));
     }
 
-    /** Las de los turnos que muestra la pantalla (de todos los guardias: la observación es para quien revisa la salida). */
+    /** Las de los turnos que muestra la pantalla (de todos los guardias: son para que todos estén enterados). */
     public function deTurnos(array $turnos, array $usr): array {
         if (!$turnos) return [];
         $condT = implode(' OR ', array_fill(0, count($turnos), '(turno_fecha = ? AND turno = ?)'));
@@ -316,10 +285,10 @@ final class Observaciones {
         return $this->filas($st->fetchAll(PDO::FETCH_ASSOC), $usr);
     }
 
-    /** Las de un ID (historial por persona de Administración), de los últimos $dias días. */
-    public function dePersona(string $clave, int $dias, array $usr): array {
-        $st = $this->pdo->prepare("SELECT * FROM accesos_observaciones WHERE clave = ? AND fecha >= ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado DESC, id DESC LIMIT 100");
-        $st->execute([$clave, date('Y-m-d', ControlAccesos::ahora() - $dias * 86400)]);
+    /** Las de un ID (historial por persona de Administración): todas, porque son permanentes. */
+    public function dePersona(string $clave, array $usr): array {
+        $st = $this->pdo->prepare("SELECT * FROM accesos_observaciones WHERE clave = ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado DESC, id DESC LIMIT 200");
+        $st->execute([$clave]);
         return $this->filas($st->fetchAll(PDO::FETCH_ASSOC), $usr);
     }
 }

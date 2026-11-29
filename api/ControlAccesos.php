@@ -33,7 +33,7 @@
 require_once __DIR__ . '/Personal.php';      // la base del personal: el nombre correcto de cada ID
 require_once __DIR__ . '/Omitidos.php';      // días omitidos (pruebas): no cuentan en ningún lado
 require_once __DIR__ . '/Medico.php';        // servicio médico: toma de tensión arterial
-require_once __DIR__ . '/Observaciones.php'; // botón OBSERVACIÓN: lo que se revisa a la salida (cadena, pulsera, reloj…)
+require_once __DIR__ . '/Observaciones.php'; // botón OBSERVACIÓN: lo que se le pidió quitarse a alguien (cadena, pulsera, reloj…)
 
 class ControlAccesos {
     private PDO $pdo;
@@ -669,7 +669,7 @@ class ControlAccesos {
         $resp = ['status' => 'success', 'turnos' => array_keys($tot), 'registros' => $out, 'totales' => $tot,
                  'lugares' => $lugares, 'mas' => $hayMas, 'punto' => $eq['punto'], 'turno_cuenta' => $tg,
                  'incidencias' => $this->incidenciasDeTurnos($turnos, $lugar, $usr),
-                 // las observaciones de esos turnos, de todos los guardias (son para quien revisa la salida), con su revisión
+                 // las observaciones hechas en esos turnos, de todos los guardias (son para que todos estén enterados)
                  'observaciones' => (new Observaciones($this->pdo))->deTurnos($turnos, $usr)];
         // Para ahorrar datos: si la pantalla ya tiene esto mismo (su «firma»), sólo se le dice que no cambió
         $resp['firma'] = substr(md5(json_encode($resp)), 0, 16);
@@ -1216,12 +1216,14 @@ class ControlAccesos {
         // También la versión de la base del personal y de los permisos: el teléfono baja la copia sólo si cambió
         Personal::asegurarTablas($this->pdo);
         $extra = isset($p['movs_desde']) && is_numeric($p['movs_desde']) ? ['movs' => $this->movimientos((int)$p['movs_desde'])] : [];
-        // Las observaciones abiertas (botón OBSERVACIÓN): cada teléfono avisa a la salida aunque no tenga señal. Sólo si cambiaron.
+        // Las observaciones (botón OBSERVACIÓN): cada teléfono las tiene todas para avisar en cada lectura aunque no tenga
+        // señal; sólo viaja lo que le falta. Una página de la primera versión (manda obs_firma) se queda sin ninguna: ya no
+        // pregunta «¿cumplió?» a la salida.
         try {
-            $ob = (new Observaciones($this->pdo))->abiertas();
-            $extra += (string)($p['obs_firma'] ?? '') === $ob['firma'] ? ['obs_firma' => $ob['firma'], 'obs_sin_cambios' => true]
-                    : ['obs_firma' => $ob['firma'], 'observaciones' => $ob['lista'], 'obs_horas' => $ob['horas']];
-        } catch (\Throwable $e) { error_log('[ControlAccesos] observaciones abiertas: ' . $e->getMessage()); }
+            if (isset($p['obs_v'])) $extra += (new Observaciones($this->pdo))->paraTelefono((string)$p['obs_v'], (int)($p['obs_desde'] ?? 0));
+            elseif (isset($p['obs_firma'])) $extra += (string)$p['obs_firma'] === 'informativas' ? ['obs_firma' => 'informativas', 'obs_sin_cambios' => true]
+                                                    : ['obs_firma' => 'informativas', 'observaciones' => [], 'obs_horas' => 16];
+        } catch (\Throwable $e) { error_log('[ControlAccesos] observaciones: ' . $e->getMessage()); }
         return $extra + ['status' => 'success', 'ahora' => date('Y-m-d H:i:s', self::ahora()), 'horas_limite' => self::HORAS_LIMITE, 'horas_aviso' => self::HORAS_AVISO,
                 'padron_version' => Personal::versionActual($this->pdo),
                 'personas' => array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'nombre', 'en_base', 'entrada', 'limite', 'alerta', 'minutos_limite', 'minutos'])), $l)];
@@ -1318,7 +1320,7 @@ class ControlAccesos {
             array_filter(Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)), fn($f) => self::claveId((string)$f['codigo']) === $clave)));
         $base = ['status' => 'success', 'id' => $raw, 'nombre' => '', 'movimientos' => [], 'en_planta' => false,
                  'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias,
-                 'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $dias, $usr)];
+                 'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $usr)];
         if (!self::conTarjeta($this->pdo)) return $base;
         $st = $this->pdo->prepare(
             "SELECT id, uid, tipo, capturado, lugar, nombre, codigo, origen, usuario_nombre, (foto <> '') AS con_foto

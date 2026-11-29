@@ -44,17 +44,21 @@ import java.lang.ref.WeakReference;
  *   LectorTarjeta.addListener('lectura', fn)   cada credencial leída {codigo, nombre, foto, …}
  *   LectorTarjeta.addListener('cerrado', fn)   se salió de la lectura continua
  *   LectorTarjeta.continuo({ tipo: 'entrada'|'salida', titulo, … })   abre la cámara y no la cierra
- *   LectorTarjeta.mostrar({ titulo, nombre, lineas: [], color, segundos, sonido, grande, grandeTexto })   el resultado en
+ *   LectorTarjeta.mostrar({ titulo, nombre, lineas: [], color, segundos, sonido, grande, grandeTexto,
+ *                           obsTitulo, obsIconos, obsTexto, obsDetalle })   el resultado en
  *     grande; «grande» son los iconos de los permisos de la persona (herramienta, celular, computadora…), que se pintan
- *     muy a la vista, con su letrero «grandeTexto» (disponible() responde grande: true en las versiones que lo traen)
+ *     muy a la vista, con su letrero «grandeTexto» (disponible() responde grande: true en las versiones que lo traen);
+ *     «obs…» es su observación (lo que se le pidió quitarse: cadena, reloj…), en un recuadro ámbar (disponible()
+ *     responde observaciones: true). sonido «aviso»: otro tono al mostrarlo (el pitido normal suena al leer)
  *   LectorTarjeta.detener()
  * disponible() responde continuo: true en las versiones que lo traen, rayas: true en las que leen
  * credenciales con rayas de la impresora (reglas digitosId e ids: los IDs de la base del personal), nombres:
  * true en las que desempatan el ID con el nombre de la base (regla nombres: el nombre de cada ID, en el mismo
  * orden que ids), base: true en las que reciben la base nueva con la lectura continua abierta
- * (LectorTarjeta.base({ ids, nombres })) y version (el número de versión de la app; la página pide actualizar
- * si es menor que la regla appMinima). Si el ID se escribe a mano, el resultado trae «leido»: lo que veía la
- * cámara en el recuadro.
+ * (LectorTarjeta.base({ ids, nombres })), pitido: true en las que pitan solas al leer cada credencial (con los
+ * botones y en la lectura continua; por el volumen de medios) y version (el número de versión de la app; la
+ * página pide actualizar si es menor que la regla appMinima). Si el ID se escribe a mano, el resultado trae
+ * «leido»: lo que veía la cámara en el recuadro.
  *
  * Actualizar la app desde la propia app (no está en Google Play; ver {@link Actualizador}):
  *   disponible() responde actualiza: true (sabe actualizarse), instala (si Android ya le permite instalar apps),
@@ -120,6 +124,8 @@ public class LectorTarjetaPlugin extends Plugin {
         r.put("nombres", true);          // desempata el ID con el nombre de la base (nombres)
         r.put("base", true);             // la lectura continua recibe la base nueva con la cámara abierta (base)
         r.put("grande", true);           // mostrar() pinta en grande los iconos de los permisos (grande, grandeTexto)
+        r.put("observaciones", true);    // mostrar() pinta la observación en su recuadro ámbar (obsTitulo, obsIconos, obsTexto, obsDetalle)
+        r.put("pitido", true);           // pita sola al leer cada credencial (la página no tiene que pitar)
         long version = 0;                // la página avisa si hay una más nueva (regla appMinima)
         try {
             android.content.pm.PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
