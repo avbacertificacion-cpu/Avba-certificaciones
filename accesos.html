@@ -1362,6 +1362,9 @@
     }, function (e) {
       leyendoTarjeta = false;
       toast((e && e.message) || 'No se pudo abrir el lector de tarjetas.', true);
+    }).catch(function (e) {                           // un error al registrar no debe quedar callado
+      leyendoTarjeta = false;
+      toast('No se pudo registrar: ' + ((e && e.message) || e) + '. Inténtalo de nuevo.', true);
     });
   }
   function registrarTarjeta(tipo, r) {
@@ -2093,10 +2096,11 @@
   var UN_ACCESO = PUNTOS_FIJOS.length === 1;
   if (CASETA) $('lugar').value = leer(CLAVE_LUGAR, '') || '';
   else {
-    var selPunto = document.createElement('select'), previo = leer(CLAVE_LUGAR, '');
+    // (ojo: no llamar «previo» a esta variable: borraría la función previo() —¿tiene entrada?— y Administración no podría registrar)
+    var selPunto = document.createElement('select'), lugarGuardado = leer(CLAVE_LUGAR, '');
     selPunto.id = 'lugar';
     selPunto.innerHTML = PUNTOS_FIJOS.map(function (p) { return '<option value="' + p + '">' + nombrePunto(p) + '</option>'; }).join('');
-    selPunto.value = PUNTOS_FIJOS.indexOf(previo) >= 0 ? previo : PUNTOS_FIJOS[0];
+    selPunto.value = PUNTOS_FIJOS.indexOf(lugarGuardado) >= 0 ? lugarGuardado : PUNTOS_FIJOS[0];
     $('lugar').replaceWith(selPunto);
     guardar(CLAVE_LUGAR, selPunto.value);
     $('solo-punto').checked = false; $('pdf-punto').checked = false;              // de entrada, todos los puntos
@@ -2263,10 +2267,10 @@
       var c = fotoDelVideo();
       if (!c) { toast('La cámara todavía no está lista.', true); return; }
       destello();
-      var cuando = ahoraLocal();
+      var horaFoto = ahoraLocal();
       aBlob(c, 0.8).then(function (b) {
-        if (tipo === 'incidencia') abrirIncidencia({ blob: b, mini: miniatura(c), capturado: cuando });
-        else mostrarPrevia(b, miniatura(c), cuando, false);        // siempre: ahí se escribe el ID
+        if (tipo === 'incidencia') abrirIncidencia({ blob: b, mini: miniatura(c), capturado: horaFoto });
+        else mostrarPrevia(b, miniatura(c), horaFoto, false);        // siempre: ahí se escribe el ID
       }).catch(function (e) { toast(e.message, true); });
       return;
     }
@@ -2280,11 +2284,11 @@
     $('archivo').value = ''; $('archivo').click();                                // cámara del teléfono
   }
   function desArchivo(blob) {
-    var cuando = ahoraLocal();
+    var horaFoto = ahoraLocal();
     return canvasDeArchivo(blob).then(function (c) {
       return aBlob(c, 0.8).then(function (b) {
-        if (tipoActual === 'incidencia') abrirIncidencia({ blob: b, mini: miniatura(c), capturado: cuando });
-        else mostrarPrevia(b, miniatura(c), cuando, true);
+        if (tipoActual === 'incidencia') abrirIncidencia({ blob: b, mini: miniatura(c), capturado: horaFoto });
+        else mostrarPrevia(b, miniatura(c), horaFoto, true);
       });
     }).catch(function (e) { toast(e.message, true); });
   }
@@ -2313,9 +2317,9 @@
     var f = fotoActual, seguir = !$('prev-seguir-c').hidden && $('prev-seguir').checked;
     $('v-prev').hidden = true; fotoActual = null;
     pitidoLectura(id);
-    Promise.resolve(registrar(tipoActual, f.blob, f.capturado, $('prev-nota').value.trim(), id)).then(function () {
+    new Promise(function (ok) { ok(registrar(tipoActual, f.blob, f.capturado, $('prev-nota').value.trim(), id)); }).then(function () {
       if (seguir) setTimeout(function () { capturar(tipoActual); }, 300);
-    });
+    }).catch(function (e) { toast('No se pudo registrar: ' + ((e && e.message) || e) + '. Inténtalo de nuevo.', true); });
   };
 
   /* ══ Lista del turno ═════════════════════════════════════════════════
@@ -3065,9 +3069,9 @@
   function horaTxt(d) { return fechaDe(d) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds()); }
   /** ¿Esa persona ya se registró (en este equipo, del mismo tipo) hace menos de repetirSeg? Devuelve la hora o ''. */
   function repetida(codigo, tipo) {
-    var seg = +REGLAS_TARJETA.repetirSeg || 0;
-    if (seg <= 0) return '';
-    var k = claveId(codigo), desde = horaTxt(new Date(Date.now() - seg * 1000)), ult = '';
+    var segundos = +REGLAS_TARJETA.repetirSeg || 0;
+    if (segundos <= 0) return '';
+    var k = claveId(codigo), desde = horaTxt(new Date(Date.now() - segundos * 1000)), ult = '';
     if (LEIDAS_FIJO[k + '|' + tipo] && LEIDAS_FIJO[k + '|' + tipo] >= desde) ult = LEIDAS_FIJO[k + '|' + tipo];
     cola.filter(esRegistro).concat(recienEnviados, (datos && datos.registros) || []).forEach(function (x) {
       if (x.tipo === tipo && x.codigo && claveId(x.codigo) === k && x.capturado >= desde && x.capturado > ult) ult = x.capturado;

@@ -113,6 +113,7 @@ correr nueva pantalla/planta     "php $T/php/sembrar_planta.php && node $T/panta
 correr nueva pantalla/evidencia  "node $T/pantalla/evidencia_test.js"
 correr nueva pantalla/incidencias "node $T/pantalla/incidencias_pantalla_test.js"
 correr nueva pantalla/observaciones "node $T/pantalla/observaciones_pantalla_test.js"
+correr nueva pantalla/admin_registra "node $T/pantalla/admin_registra_test.js"
 correr nueva pantalla/entrada_previa "node $T/pantalla/entrada_previa_test.js"
 correr sigue pantalla/tarjeta    "node $T/pantalla/accesos_tarjeta_test.js"
 correr nueva pantalla/tablero    "php $T/php/sembrar_tablero.php && node $T/pantalla/tablero_pantalla_test.js"
