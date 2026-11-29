@@ -79,7 +79,7 @@ try {
     // (Auth::usuarioDeLlave): se sube a nombre de esa cuenta aunque su sesión se haya cerrado o
     // vencido, o aunque ahora haya entrado otra. La llave sólo sirve para estas acciones.
     $llave = (string)($datos['llave_envio'] ?? '');
-    if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'PERMISO_AGREGAR', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'ASIS_MARCAR'], true)) {
+    if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'PERMISO_AGREGAR', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'ASIS_MARCAR'], true)) {
         $usr = Auth::usuarioDeLlave($pdo, $llave);
         if (!$usr) respuesta(['status' => 'error', 'codigo' => 'LLAVE', 'message' => 'No se pudo identificar la cuenta que capturó este registro (la llave venció o la cuenta se desactivó).'], 401);
         $usr['por_llave'] = true;
@@ -97,6 +97,7 @@ try {
             'SESION', 'CAMBIAR_MI_CONTRASENA',
             'ACCESO_REGISTRAR', 'LISTAR_ACCESOS', 'LISTAR_ACCESOS_LUGARES', 'ACCESO_ELIMINAR',
             'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR',
+            'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
             'ACCESOS_EXISTEN', 'ACCESOS_MI_PUNTO', 'ACCESOS_TARJETA_REGLAS', 'ACCESOS_ALERTAS_16H', 'LLAVE_ENVIO',
             'PADRON_CAJA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
         ], true)) {
@@ -132,7 +133,7 @@ try {
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
-                 'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR',
+                 'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
                  'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
@@ -171,6 +172,11 @@ try {
         // Botón INCIDENCIA de la caseta (alcoholímetro, conducta, problema con la persona)
         case 'ACCESO_INCIDENCIA':      respuesta($ca->registrarIncidencia($datos, $_FILES['foto'] ?? [], $usr));
         case 'INCIDENCIA_ELIMINAR':    respuesta($ca->eliminarIncidencia((int)($datos['id'] ?? 0), $usr));
+        // Botón OBSERVACIÓN de la caseta (trae algo prohibido: se revisa a la salida) y su revisión (cumplió / no cumplió)
+        case 'ACCESO_OBSERVACION':     respuesta((new Observaciones($pdo))->registrar($datos, $usr));
+        case 'OBSERVACION_REVISAR':    respuesta((new Observaciones($pdo))->revisar($datos, $usr));
+        case 'OBSERVACION_ELIMINAR':   respuesta((new Observaciones($pdo))->eliminar((int)($datos['id'] ?? 0), $usr));
+        case 'REVISION_ELIMINAR':      respuesta((new Observaciones($pdo))->eliminarRevision((int)($datos['id'] ?? 0), $usr));
         case 'ACCESOS_EXISTEN':        respuesta($ca->existen((array)($datos['uids'] ?? [])));
         case 'ACCESOS_MI_PUNTO':       respuesta($ca->miPunto($datos, $usr));
         case 'ACCESOS_TARJETA_REGLAS': respuesta(ControlAccesos::reglasTarjeta());

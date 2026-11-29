@@ -33,6 +33,7 @@
 require_once __DIR__ . '/Personal.php';      // la base del personal: el nombre correcto de cada ID
 require_once __DIR__ . '/Omitidos.php';      // días omitidos (pruebas): no cuentan en ningún lado
 require_once __DIR__ . '/Medico.php';        // servicio médico: toma de tensión arterial
+require_once __DIR__ . '/Observaciones.php'; // botón OBSERVACIÓN: lo que se revisa a la salida (cadena, pulsera, reloj…)
 
 class ControlAccesos {
     private PDO $pdo;
@@ -438,7 +439,7 @@ class ControlAccesos {
      * con su copia de la base. Una página anterior no manda 'nombre_leido': lo leído viene en 'persona', salvo cuando ya es
      * el nombre de la base (entonces no hay evidencia: vale el ID).
      */
-    private function validarLeido(array $p, string $codigo, bool $manual): array {
+    public function validarLeido(array $p, string $codigo, bool $manual): array {
         $persona = mb_substr(textoEstandar($p['persona'] ?? ''), 0, 150);
         if (array_key_exists('nombre_leido', $p)) $leido = textoLibre($p['nombre_leido'], 150);
         else $leido = $persona !== '' && $persona === textoEstandar(Personal::nombreDe($this->pdo, $codigo)) ? '' : $persona;
@@ -549,8 +550,8 @@ class ControlAccesos {
     }
 
     /** Un registro propio se puede borrar durante 18 horas (sin depender de zonas horarias) */
-    private const HORAS_PARA_BORRAR = 18;
-    private static function reciente(string $recibido): bool {
+    public const HORAS_PARA_BORRAR = 18;
+    public static function reciente(string $recibido): bool {
         $t = strtotime($recibido);
         return $t !== false && $t >= time() - self::HORAS_PARA_BORRAR * 3600;
     }
@@ -589,7 +590,7 @@ class ControlAccesos {
             // La caseta sólo ve los turnos de ahora (con un día de margen por la zona horaria)
             $hoy = strtotime(date('Y-m-d', self::ahora()) . ' 12:00:00');
             $turnos = array_values(array_filter($turnos, fn($t) => abs(strtotime($t[0] . ' 12:00:00') - $hoy) <= 2 * 86400));
-            if (!$turnos) return ['status' => 'success', 'registros' => [], 'totales' => (object)[], 'lugares' => [], 'mas' => false, 'incidencias' => []];
+            if (!$turnos) return ['status' => 'success', 'registros' => [], 'totales' => (object)[], 'lugares' => [], 'mas' => false, 'incidencias' => [], 'observaciones' => []];
         }
 
         $condT = implode(' OR ', array_fill(0, count($turnos), '(turno_fecha = ? AND turno = ?)'));
@@ -667,7 +668,9 @@ class ControlAccesos {
         }
         $resp = ['status' => 'success', 'turnos' => array_keys($tot), 'registros' => $out, 'totales' => $tot,
                  'lugares' => $lugares, 'mas' => $hayMas, 'punto' => $eq['punto'], 'turno_cuenta' => $tg,
-                 'incidencias' => $this->incidenciasDeTurnos($turnos, $lugar, $usr)];
+                 'incidencias' => $this->incidenciasDeTurnos($turnos, $lugar, $usr),
+                 // las observaciones de esos turnos, de todos los guardias (son para quien revisa la salida), con su revisión
+                 'observaciones' => (new Observaciones($this->pdo))->deTurnos($turnos, $usr)];
         // Para ahorrar datos: si la pantalla ya tiene esto mismo (su «firma»), sólo se le dice que no cambió
         $resp['firma'] = substr(md5(json_encode($resp)), 0, 16);
         if ($pag === '' && (string)($p['firma'] ?? '') === $resp['firma']) {
@@ -695,6 +698,8 @@ class ControlAccesos {
         $st = $this->pdo->prepare("SELECT uid, id FROM personal_permisos WHERE uid IN ($marcas)");
         $st->execute($uids);
         $r += $st->fetchAll(PDO::FETCH_KEY_PAIR);
+        // Y las observaciones (botón OBSERVACIÓN) con sus revisiones a la salida
+        $r += (new Observaciones($this->pdo))->existen($uids);
         return ['status' => 'success', 'existen' => $r ?: (object)[]];
     }
 
@@ -1211,6 +1216,12 @@ class ControlAccesos {
         // También la versión de la base del personal y de los permisos: el teléfono baja la copia sólo si cambió
         Personal::asegurarTablas($this->pdo);
         $extra = isset($p['movs_desde']) && is_numeric($p['movs_desde']) ? ['movs' => $this->movimientos((int)$p['movs_desde'])] : [];
+        // Las observaciones abiertas (botón OBSERVACIÓN): cada teléfono avisa a la salida aunque no tenga señal. Sólo si cambiaron.
+        try {
+            $ob = (new Observaciones($this->pdo))->abiertas();
+            $extra += (string)($p['obs_firma'] ?? '') === $ob['firma'] ? ['obs_firma' => $ob['firma'], 'obs_sin_cambios' => true]
+                    : ['obs_firma' => $ob['firma'], 'observaciones' => $ob['lista'], 'obs_horas' => $ob['horas']];
+        } catch (\Throwable $e) { error_log('[ControlAccesos] observaciones abiertas: ' . $e->getMessage()); }
         return $extra + ['status' => 'success', 'ahora' => date('Y-m-d H:i:s', self::ahora()), 'horas_limite' => self::HORAS_LIMITE, 'horas_aviso' => self::HORAS_AVISO,
                 'padron_version' => Personal::versionActual($this->pdo),
                 'personas' => array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'nombre', 'en_base', 'entrada', 'limite', 'alerta', 'minutos_limite', 'minutos'])), $l)];
@@ -1306,7 +1317,8 @@ class ControlAccesos {
         $incidencias = array_values(array_map(fn($f) => $this->filaIncidencia($f, $usr),
             array_filter(Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)), fn($f) => self::claveId((string)$f['codigo']) === $clave)));
         $base = ['status' => 'success', 'id' => $raw, 'nombre' => '', 'movimientos' => [], 'en_planta' => false,
-                 'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias];
+                 'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias,
+                 'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $dias, $usr)];
         if (!self::conTarjeta($this->pdo)) return $base;
         $st = $this->pdo->prepare(
             "SELECT id, uid, tipo, capturado, lugar, nombre, codigo, origen, usuario_nombre, (foto <> '') AS con_foto
