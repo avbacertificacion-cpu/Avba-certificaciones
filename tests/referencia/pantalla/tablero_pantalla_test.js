@@ -29,7 +29,8 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   ok(await p.getAttribute('[data-p="7"]', 'aria-pressed') === 'true' && /7 días/.test(await p.textContent('#periodo-txt')), 'empieza con los últimos 7 días');
   const kpis = await p.$$eval('.kpi', l => l.map(x => x.innerText.replace(/\s+/g, ' ')));
   ok(kpis.length === 6 && /^Dentro de la planta ahora \d+/.test(kpis[0]) && /Entradas \d/.test(kpis[1]) && /Incidencias \d/.test(kpis[5]), 'seis cifras: ' + kpis[0] + ' | ' + kpis[1]);
-  ok(/^Horas en planta [\d,.]+ Horas hombre hasta ahora \(\d\d:\d\d\) [\d,.]+ h de \d+ dentro/.test(kpis[4]), 'horas en planta: las horas hombre hasta ahora → ' + kpis[4]);
+  ok((madrugada ? /^Horas en planta [\d,.]+ Horas hombre hasta ahora \(\d\d:\d\d\) [\d,.]+ h de \d+ (dentro|sin salida)/ : /^Horas en planta [\d,.]+ Horas hombre hasta ahora \(\d\d:\d\d\) [\d,.]+ h de \d+ dentro/).test(kpis[4]),
+     'horas en planta: las horas hombre hasta ahora → ' + kpis[4]);
   const graficas = async () => p.$$eval('#v-accesos .graf[data-g]', l => l.filter(c => !c.hidden).map(c => ({ g: c.dataset.g, chart: !!Chart.getChart(c.querySelector('canvas')), vacio: !c.querySelector('.vacio').hidden })));
   let g = await graficas();
   ok(g.length === 6 && g.every(x => x.chart && !x.vacio), 'seis gráficas dibujadas: ' + g.map(x => x.g).join(', '));

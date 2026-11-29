@@ -444,34 +444,65 @@ final class Asistencia {
             $e = self::etiqueta((string)$v);
             if ($e === '' || mb_strlen($e) > 40) continue;
             $k = null;
-            if (preg_match('/^(NSS|N S S|(NUMERO|NUM|NO|N) (DE )?(SEGURO|SEGURIDAD) SOCIAL)$/', $e)) $k = 'nss';
+            if (preg_match('/^(NSS|N S S|IMSS|AFILIACION|(NUMERO|NUM|NO|N) (DE )?(NSS|IMSS|AFILIACION)|((NUMERO|NUM|NO|N) (DE )?)?(SEGURO|SEGURIDAD) SOCIAL)$/', $e)) $k = 'nss';
             elseif ($e === 'CURP') $k = 'curp';
-            elseif (preg_match('/^(N|NO|NUM|NUMERO|NRO|CLAVE|ID|CODIGO)( DE| DEL)? (ALTA|EMPLEADO|EMP|NOMINA|TRABAJADOR|COLABORADOR)$/', $e)) $k = 'numero';
-            elseif (preg_match('/^(NOMBRE|NOMBRES|NOMBRE COMPLETO|NOMBRE Y APELLIDOS|NOMBRE (DEL|DE LA|DE) (COLABORADOR|EMPLEADO|TRABAJADOR)|COLABORADOR|TRABAJADOR)$/', $e)) $k = 'nombre';
+            // «N-ALTA», «N.ALTA», «N EMPLEADO», «N.º de empleado», «No. de alta»… («NO ALTA» a secas no: puede ser el dato de alguien sin alta)
+            elseif (preg_match('/^((N|NUM|NUMERO|NRO|CLAVE|ID|CODIGO)( DE| DEL)? ALTA|NO (DE|DEL) ALTA|(N|NO|NUM|NUMERO|NRO|CLAVE|ID|CODIGO)( DE| DEL)? (EMPLEADO|EMP|NOMINA|TRABAJADOR|COLABORADOR))$/', $e)) $k = 'numero';
+            elseif (preg_match('/^(NOMBRE|NOMBRES|NOMBRE COMPLETO|NOMBRE Y APELLIDOS|NOMBRE (DEL|DE LA|DE) (COLABORADOR|EMPLEADO|TRABAJADOR))$/', $e)) $k = 'nombre';
             elseif (preg_match('/^(PUESTO|CARGO|AREA|DEPARTAMENTO|CATEGORIA)$/', $e)) $k = 'puesto';
             elseif (preg_match('/^(PLANTA|SITIO|CENTRO DE TRABAJO)$/', $e)) $k = 'planta';
             if ($k !== null && !isset($m[$k])) $m[$k] = (int)$i;
         }
         return $m;
     }
-    /**
-     * ¿Ese renglón es el de títulos de un bloque? Con dos títulos reconocidos, sí. Con uno solo (un bloque que no repite
-     * los demás: «LIMPIEZA | NSS | | | …»), sólo si está en la misma columna que en el bloque anterior de la hoja ($cols):
-     * así una persona con «NSS» o «N.º de empleado» escrito en sus observaciones no se toma por un renglón de títulos.
-     */
-    private static function esTitulos(array $m, ?array $cols = null): bool {
-        if (!isset($m['nss']) && !isset($m['numero']) && !isset($m['nombre'])) return false;
-        if (count($m) >= 2) return true;
-        if (isset($m['nombre']) || !$cols) return false;
-        $k = array_key_first($m);
-        return isset($cols[$k]) && $cols[$k] === $m[$k];
+    /** Cuántos otros títulos de una base de altas trae el renglón (no se guardan: sólo dicen que es un renglón de títulos). */
+    private static function otrosTitulos(array $r): int {
+        $n = 0;
+        foreach ($r as $v) {
+            $e = self::etiqueta((string)$v);
+            if ($e === '' || strlen($e) > 30) continue;
+            if (preg_match('/^(ZAPATOS?|CALZADO|PLAYERAS?|CAMISAS?|PANTALON|TALLAS?|SEGURO|RFC|TELEFONO|DOMICILIO|DIRECCION|EDAD|SEXO|FIRMA|FECHA DE (INGRESO|ALTA|NACIMIENTO))$/', $e)
+                || levenshtein($e, 'OBSERVACIONES') <= 3) $n++;
+        }
+        return $n;
     }
-    /** Dónde van los nombres en un renglón de títulos: la columna NOMBRE o, si no hay, la que está justo antes del NSS,
-     *  el número o el CURP (ahí el Excel de altas pone el puesto del bloque). -1 si no se puede saber. */
-    private static function columnaDelNombre(array $m): int {
+    /**
+     * ¿Ese renglón es el de títulos de un bloque? Sí, si trae el NSS, el número o «NOMBRE» y además otro título (de los que
+     * se usan o de los demás de una base de altas: «LIMPIEZA | NSS | | | | | ZAPATO | PLAYERA»); «NOMBRE» solo también (una
+     * lista sencilla). Con un solo título y nada más, sólo si está en la misma columna que en el bloque anterior de la hoja
+     * ($cols) y el renglón no trae números. Así una persona con «NSS» en sus observaciones, o con «NO ALTA» donde va su
+     * número, no se toma por un renglón de títulos.
+     */
+    private static function esTitulos(array $m, array $r, ?array $cols = null): bool {
+        if (!isset($m['nss']) && !isset($m['numero']) && !isset($m['nombre'])) return false;
+        if (count($m) + self::otrosTitulos($r) >= 2 || isset($m['nombre'])) return true;
+        if (!$cols) return false;
+        $k = array_key_first($m);
+        if (!isset($cols[$k]) || $cols[$k] !== $m[$k]) return false;
+        foreach ($r as $v) if (preg_match('/\d{4,}/', (string)$v)) return false;
+        return true;
+    }
+    /**
+     * Dónde van los nombres en un bloque: la columna NOMBRE o, si no hay, la que está justo antes del NSS, el número o el
+     * CURP (ahí el Excel de altas pone el puesto del bloque). Si el bloque repite esos títulos en las mismas columnas que el
+     * anterior ($cols), o esa columna viene vacía en el renglón de títulos (el bloque no repitió el título del NSS), los
+     * nombres siguen donde estaban: nunca se toma la columna del NSS por la de los nombres. -1 si no se puede saber.
+     */
+    private static function columnaDelNombre(array $m, array $r = [], ?array $cols = null): int {
         if (isset($m['nombre'])) return $m['nombre'];
-        $anclas = array_values(array_intersect_key($m, ['nss' => 1, 'numero' => 1, 'curp' => 1]));
-        return $anclas ? min($anclas) - 1 : -1;
+        $anclas = array_intersect_key($m, ['nss' => 1, 'numero' => 1, 'curp' => 1]);
+        if (!$anclas) return $cols['nombre'] ?? -1;
+        if ($cols && !array_diff_assoc($anclas, $cols)) return $cols['nombre'];
+        // El puesto del bloque es el primer texto del renglón de títulos, a la izquierda del NSS, el número o el CURP (un
+        // «No.» de consecutivo no cuenta). Así, si el título del NSS falta o viene escrito de otra forma, no se toma su
+        // columna por la de los nombres
+        $primero = min($anclas);
+        for ($i = 0; $i < $primero; $i++) {
+            $e = self::etiqueta((string)($r[$i] ?? ''));
+            if ($e !== '' && !preg_match('/^(\d+|N|NO|NUM|NUMERO|NRO|CONS|CONSECUTIVO|ITEM)$/', $e)) return $i;
+        }
+        if ($cols) return $cols['nombre'];
+        return $primero - 1;
     }
     /** El nombre de una planta para compararlo como lo compara la base (su llave única no distingue Ñ de N). */
     private static function clavePlanta(string $n): string {
@@ -481,21 +512,31 @@ final class Asistencia {
     private static function claveNombre(string $n): string {
         return trim((string)preg_replace('/\s+/', ' ', (string)preg_replace('/[^A-ZÑ ]+/u', ' ', textoEstandar($n))));
     }
-    /** ¿Dos nombres son de la misma persona? (iguales, o comparten al menos dos palabras y la mitad del más corto). */
+    /**
+     * ¿Dos nombres son de la misma persona? Iguales; o todas las palabras del más corto están en el otro («JUAN PEREZ» y
+     * «JUAN CARLOS PEREZ LOPEZ»); o sólo una palabra es distinta y se parece (una letra mal escrita: SOLIS / SOLIZ).
+     * Compartir dos palabras no basta: «JOSE ANTONIO HERNANDEZ LOPEZ» y «JOSE MANUEL HERNANDEZ RUIZ» son dos personas.
+     */
     private static function mismoNombre(string $a, string $b): bool {
         $ka = self::claveNombre($a); $kb = self::claveNombre($b);
         if ($ka === '' || $kb === '') return false;
         if ($ka === $kb) return true;
-        $pa = array_unique(array_filter(explode(' ', $ka), fn($w) => mb_strlen($w) >= 3));
-        $pb = array_unique(array_filter(explode(' ', $kb), fn($w) => mb_strlen($w) >= 3));
-        $comunes = count(array_intersect($pa, $pb));
-        return $comunes >= max(2, (int)ceil(min(count($pa), count($pb)) / 2));
+        $pal = fn(string $k): array => array_values(array_unique(array_filter(explode(' ', str_replace('Ñ', 'N', $k)), fn($w) => strlen($w) >= 3)));
+        $pa = $pal($ka); $pb = $pal($kb);
+        [$corto, $largo] = count($pa) <= count($pb) ? [$pa, $pb] : [$pb, $pa];
+        if (count($corto) < 2) return false;
+        $faltan = array_values(array_diff($corto, $largo));
+        if (!$faltan) return true;
+        if (count($faltan) > 1) return false;
+        $w = $faltan[0]; $tol = strlen($w) >= 6 ? 2 : 1;
+        foreach (array_diff($largo, $corto) as $o) if (abs(strlen($o) - strlen($w)) <= $tol && levenshtein($w, $o) <= $tol) return true;
+        return false;
     }
 
     /**
      * Lee las hojas del Excel de altas. Regresa ['personas' => [[hoja, grupo, oculta, renglon, nombre, numero, puesto]…],
      * 'problemas' => renglones que no se pueden cargar, 'avisos' => se cargan pero con algo que revisar,
-     * 'sin_leer' => hojas donde no se reconocieron las columnas]. «grupo» es la planta del Excel: la columna PLANTA o la hoja.
+     * 'sin_leer' => hojas (o renglones) que no se leyeron]. «grupo» es la planta del Excel: la columna PLANTA o la hoja.
      */
     private static function leerAltas(array $hojas): array {
         // Los puestos (títulos de bloque) de todo el archivo: un título suelto entre las personas no es una persona
@@ -503,8 +544,8 @@ final class Asistencia {
         foreach ($hojas as $h) {
             foreach ($h['renglones'] as $r) {
                 $m = self::titulosDe($r);
-                if (count($m) < 2 || isset($m['nombre']) || !self::esTitulos($m)) continue;
-                $nc = self::columnaDelNombre($m);
+                if (isset($m['nombre']) || !self::esTitulos($m, $r)) continue;
+                $nc = self::columnaDelNombre($m, $r);
                 $t = $nc >= 0 ? mb_substr(textoEstandar((string)($r[$nc] ?? '')), 0, 100) : '';
                 if ($t !== '') $titulos[$t] = true;
             }
@@ -512,33 +553,64 @@ final class Asistencia {
         $personas = []; $problemas = []; $avisos = []; $sinLeer = [];
         foreach ($hojas as $h) {
             $hoja = (string)$h['nombre'];
-            $cols = null; $puesto = ''; $antes = count($personas) + count($problemas);
+            // El primer renglón de títulos completo de la hoja: un bloque anterior que no los repite usa sus columnas
+            $ref = null;
+            foreach ($h['renglones'] as $r0) {
+                $m0 = self::titulosDe($r0);
+                if (count($m0) >= 2 && self::esTitulos($m0, $r0) && ($n0 = self::columnaDelNombre($m0, $r0)) >= 0) { $ref = $m0; $ref['nombre'] = $n0; break; }
+            }
+            $cols = null; $puesto = ''; $antes = count($personas) + count($problemas); $sinTitulos = [];
             foreach ($h['renglones'] as $num => $r) {
                 if (implode('', $r) === '') continue;
                 $m = self::titulosDe($r);
-                if (self::esTitulos($m, $cols)) {
-                    $nc = self::columnaDelNombre($m);
-                    if ($nc < 0) { if (!$cols) continue; $nc = $cols['nombre']; }   // sin lugar para el nombre: el del bloque anterior
+                if (self::esTitulos($m, $r, $cols)) {
+                    $nc = self::columnaDelNombre($m, $r, $cols);
+                    if ($nc < 0) continue;                                  // sin lugar para los nombres (y sin bloque anterior)
                     $titulo = isset($m['nombre']) ? '' : mb_substr(textoEstandar((string)($r[$nc] ?? '')), 0, 100);
-                    // Un bloque que no repite todos los títulos sigue con las columnas del anterior (la misma disposición)
-                    if ($cols && $cols['nombre'] === $nc) $m += $cols;
+                    // Un bloque que no repite todos los títulos sigue con las columnas del anterior (la misma disposición),
+                    // salvo las que este renglón ya ocupa con otra cosa (el CURP donde antes iba el número)
+                    $base = $cols ?? $ref;
+                    if ($base && $base['nombre'] === $nc) {
+                        foreach ($base as $k => $c) if (!isset($m[$k]) && !in_array($c, $m, true)) $m[$k] = $c;
+                    }
                     $m['nombre'] = $nc;
                     $cols = $m; $puesto = $titulo;
                     continue;
                 }
-                if (!$cols) continue;                                       // lo que hay antes del primer renglón de títulos
+                if (!$cols) {                                               // antes del primer renglón de títulos
+                    foreach ($r as $v) if (preg_match('/^\s*[^\W\d_]{3,}(\s+[^\W\d_]{2,})+\s*$/u', (string)$v)) { $sinTitulos[] = (int)$num; break; }
+                    continue;
+                }
                 $celda = fn(string $k): string => isset($cols[$k]) ? trim((string)($r[$cols[$k]] ?? '')) : '';
                 $nombre = mb_substr(trim((string)preg_replace('/\s+/', ' ', textoEstandar($celda('nombre')))), 0, 150);
-                if ($nombre === '') continue;
+                if ($nombre === '') {
+                    // Vacío donde van los nombres, pero con un nombre en otra celda de la izquierda: los títulos del bloque
+                    // están recorridos. No se salta callado (y no se repite el dato: no se sabe qué es)
+                    for ($i = 0; $i < $cols['nombre']; $i++) {
+                        $v = textoEstandar((string)($r[$i] ?? ''));
+                        if (preg_match('/^[A-ZÑ]{2,}( [A-ZÑ]{2,})+$/u', trim((string)preg_replace('/\s+/', ' ', $v)))) {
+                            $problemas[] = ['hoja' => $hoja, 'renglon' => (int)$num, 'motivo' => 'No hay nombre donde van los nombres (¿los títulos de esa hoja están en otra columna?)', 'texto' => ''];
+                            break;
+                        }
+                    }
+                    continue;
+                }
                 $numCrudo = $celda('numero');
                 if ($numCrudo === '' && $celda('nss') === '' && $celda('curp') === '' && isset($titulos[$nombre])) { $puesto = $nombre; continue; }
                 $donde = ['hoja' => $hoja, 'renglon' => (int)$num];
+                if (preg_match('/\d{5,}/', $nombre)) {                       // un NSS o un CURP donde van los nombres: no se repite el dato
+                    $problemas[] = $donde + ['motivo' => 'Donde van los nombres hay un número (¿los títulos de esa hoja están en otra columna?)', 'texto' => ''];
+                    continue;
+                }
                 if (count(explode(' ', $nombre)) < 2 || !preg_match('/[A-ZÑ]{2}/u', $nombre) || preg_match('/\d/', $nombre)) {
                     $problemas[] = $donde + ['motivo' => 'No parece el nombre de una persona', 'texto' => $nombre];
                     continue;
                 }
                 $numero = strtoupper((string)preg_replace('/\s+/', '', $numCrudo));
-                if ($numero !== '' && (!preg_match('/^[0-9A-Z._-]+$/', $numero) || !preg_match('/\d/', $numero) || mb_strlen($numero) > 20)) {
+                if ($numero !== '' && (preg_match('/^[A-Z]{4}\d{6}[A-Z0-9]{6,9}$/', $numero) || preg_match('/^\d{9,}$/', $numero))) {
+                    $avisos[] = $donde + ['motivo' => 'Donde va el número de empleado viene un dato que parece un CURP o un NSS: se carga sin número', 'texto' => $nombre];
+                    $numero = '';
+                } elseif ($numero !== '' && (!preg_match('/^[0-9A-Z._-]+$/', $numero) || !preg_match('/\d/', $numero) || mb_strlen($numero) > 20)) {
                     $avisos[] = $donde + ['motivo' => 'El número «' . mb_substr($numCrudo, 0, 30) . '» no es un solo número de empleado: se carga sin número (escríbelo después en Colaboradores)', 'texto' => $nombre];
                     $numero = '';
                 }
@@ -550,7 +622,10 @@ final class Asistencia {
             }
             if (count($personas) + count($problemas) === $antes) {
                 $sinLeer[] = ['hoja' => $hoja, 'motivo' => $cols ? 'No tiene personas debajo de los títulos.'
-                    : 'No se reconocen sus columnas (no trae «NSS», «N-ALTA» o «N.º de empleado», ni «NOMBRE»): no se carga.'];
+                    : 'No se encontró un renglón de títulos con «NSS», «N-ALTA» o «N.º de empleado» (o «NOMBRE»): no se carga.'];
+            } elseif ($sinTitulos) {
+                $sinLeer[] = ['hoja' => $hoja, 'motivo' => (count($sinTitulos) === 1 ? 'El renglón ' . $sinTitulos[0] . ' está' : 'Los renglones ' . min($sinTitulos) . ' a ' . max($sinTitulos) . ' están')
+                    . ' antes del primer renglón de títulos y no se ' . (count($sinTitulos) === 1 ? 'leyó' : 'leyeron') . ': pon los títulos arriba de ellos.'];
             }
         }
         return ['personas' => $personas, 'problemas' => $problemas, 'avisos' => $avisos, 'sin_leer' => $sinLeer];
@@ -566,7 +641,7 @@ final class Asistencia {
         $personas = $leido['personas']; $problemas = $leido['problemas']; $avisos = $leido['avisos'];
         if (!$personas && !$problemas) {
             return ['status' => 'error', 'message' => 'No encontré colaboradores en el archivo. Cada hoja debe traer un renglón de títulos con «NSS», «N-ALTA» o «N.º de empleado» '
-                . '(o «NOMBRE») y, debajo, una persona por renglón.', 'sin_leer' => $leido['sin_leer']];
+                . '(o «NOMBRE») y, debajo, una persona por renglón.', 'sin_leer' => array_values(array_filter($leido['sin_leer'], fn($x) => $x['hoja'] !== ''))];
         }
         if (count($personas) > self::MAX_IMPORTAR) return ['status' => 'error', 'message' => 'El archivo trae más de ' . self::MAX_IMPORTAR . ' personas.'];
 
@@ -635,9 +710,16 @@ final class Asistencia {
                 $fuera[$i] = true;
             }
         }
+        $sinCeros = fn(string $n): string => ctype_digit($n) ? (ltrim($n, '0') !== '' ? ltrim($n, '0') : '0') : $n;
         $porNombreArch = [];
         foreach ($aCargar as $i => $x) if (!isset($fuera[$i])) $porNombreArch[self::claveNombre($x['nombre'])][] = $i;
         foreach ($porNombreArch as $idx) {
+            if (count($idx) < 2) continue;
+            // El mismo nombre con el mismo número escrito con otros ceros («007» en una hoja y «7» en otra): la misma persona
+            $porSC = [];
+            foreach ($idx as $i) if ($aCargar[$i]['numero'] !== '') $porSC[$sinCeros($aCargar[$i]['numero'])][] = $i;
+            foreach ($porSC as $g) foreach (array_slice($g, 0, -1) as $i) { $fuera[$i] = true; $repetidos++; }
+            $idx = array_values(array_filter($idx, fn($i) => !isset($fuera[$i])));
             if (count($idx) < 2) continue;
             foreach ($idx as $i) {
                 if ($aCargar[$i]['numero'] !== '') continue;            // con números distintos son dos personas que se llaman igual
@@ -649,7 +731,6 @@ final class Asistencia {
 
         // ── Contra los colaboradores que ya están ──
         $existen = $this->pdo->query("SELECT id, numero, nombre, planta_id, puesto, activo FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC);
-        $sinCeros = fn(string $n): string => ctype_digit($n) ? (ltrim($n, '0') !== '' ? ltrim($n, '0') : '0') : $n;
         $eNum = []; $eNumSC = []; $eNombre = [];
         foreach ($existen as $j => $e) {
             $ne = strtoupper((string)($e['numero'] ?? ''));

@@ -87,7 +87,7 @@
   .barra-h h2{margin:0}
   .barra-h .bts{display:flex;gap:6px;flex-wrap:wrap}
   /* Cargar colaboradores desde Excel */
-  .carga{border:1.5px solid var(--borde);border-radius:12px;padding:14px;margin-top:12px;background:#fbfcfe}
+  .carga{border:1.5px solid var(--borde);border-radius:12px;padding:14px;margin-top:12px;background:#fbfcfe;overflow-wrap:anywhere}
   .carga .hoja{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--borde);padding:10px 0}
   .carga .hoja:first-child{border-top:0}
   .carga .hoja .cd{flex:1 1 200px;min-width:0}
@@ -531,7 +531,7 @@
     document.querySelectorAll('#pestanas button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.v === v ? 'true' : 'false'); });
     if (v === 'lista') { cargarInicio().then(cargarLista); }
     if (v === 'semana') cargarSemana();
-    if (v === 'colab') cargarColaboradores();
+    if (v === 'colab') { cargarColaboradores(); if (CARGA && CARGA.info && !CARGA.guardando) enviarCarga('revisar'); }
     if (v === 'plantas') cargarPlantasAdmin();
     if (v === 'cuentas') cargarCuentas();
   }
@@ -640,6 +640,13 @@
   var CARGA = null;                       // { archivo, elegidas: {hoja o planta del Excel: id | 'nueva' | 0} | null, info }
   function cerrarCarga() { CARGA = null; $('c-carga').hidden = true; $('c-archivo').value = ''; $('cg-res').innerHTML = ''; $('cg-err').hidden = true; $('cg-guardar').hidden = true; }
   function errorCarga(t) { $('cg-err').textContent = t; $('cg-err').hidden = false; }
+  /** Mientras se guarda no se puede cancelar, elegir otro archivo ni cambiar plantas (el servidor ya lo está guardando). */
+  function guardandoCarga(carga, si) {
+    carga.guardando = si;
+    ['cg-otro', 'cg-cerrar', 'c-excel'].forEach(function (k) { $(k).disabled = si; });
+    $('cg-res').querySelectorAll('select[data-g]').forEach(function (x) { x.disabled = si; });
+    if (si) { $('cg-guardar').disabled = true; $('cg-guardar').textContent = 'Guardando…'; }
+  }
   function enviarCarga(modo) {
     if (!CARGA || !CARGA.archivo) return Promise.resolve();
     var fd = new FormData();
@@ -649,10 +656,14 @@
     $('cg-err').hidden = true; $('cg-guardar').disabled = true;
     if (!CARGA.info) $('cg-res').innerHTML = '<p class="nota">Revisando el archivo…</p>';
     var esta = CARGA, vez = CARGA.vez = (CARGA.vez || 0) + 1;
+    if (modo === 'aplicar') guardandoCarga(esta, true);
+    var soltar = function () { if (modo === 'aplicar') guardandoCarga(esta, false); };
     return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(function (r) { return r.json(); }).then(function (r) {
+      soltar();
+      // Lo que ya se guardó se avisa siempre, aunque mientras tanto se haya cerrado la revisión
+      if (r && r.aplicado) { toast(r.message); if (CARGA === esta) cerrarCarga(); cargarColaboradores(); return; }
       if (CARGA !== esta || CARGA.vez !== vez) return;              // se canceló, se eligió otro archivo o ya hay una revisión más nueva
       if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); return; }
-      if (r && r.aplicado) { toast(r.message); cerrarCarga(); cargarColaboradores(); return; }
       if (!r || !r.grupos) {                                         // no se pudo leer el archivo
         CARGA.info = null; $('cg-guardar').hidden = true;
         $('cg-res').innerHTML = r && r.sin_leer && r.sin_leer.length ? r.sin_leer.map(function (h) { return '<p class="nota" style="margin-top:6px">' + (h.hoja ? 'Hoja «' + esc(h.hoja) + '»: ' : '') + esc(h.motivo) + '</p>'; }).join('') : '';
@@ -662,10 +673,18 @@
       CARGA.info = r;
       pintarCarga(r);
       if (r.status !== 'success') errorCarga(r.message || 'No se pudo guardar.');
-    }).catch(function () { if (CARGA !== esta || CARGA.vez !== vez) return; if (CARGA.info) pintarCarga(CARGA.info); else $('cg-res').innerHTML = ''; errorCarga('No se pudo conectar con el servidor.'); });
+    }).catch(function () {
+      soltar();
+      if (CARGA !== esta || CARGA.vez !== vez) return;
+      if (CARGA.info) pintarCarga(CARGA.info); else $('cg-res').innerHTML = '';
+      errorCarga(modo === 'aplicar' ? 'No se pudo conectar con el servidor. Revisa en la lista de abajo si se alcanzó a guardar antes de intentarlo otra vez.' : 'No se pudo conectar con el servidor.');
+      if (modo === 'aplicar') cargarColaboradores();
+    });
   }
-  function listaCarga(titulo, items, clase, abierta) {
-    return !items.length ? '' : '<details' + (clase ? ' class="' + clase + '"' : '') + (abierta ? ' open' : '') + '><summary>' + titulo + '</summary><ul>' + items.join('') + '</ul></details>';
+  function listaCarga(titulo, items, clase, abierta, total) {
+    var mas = (total || 0) - items.length;                          // el servidor manda las listas largas recortadas
+    return !items.length ? '' : '<details' + (clase ? ' class="' + clase + '"' : '') + (abierta ? ' open' : '') + '><summary>' + titulo + '</summary><ul>' + items.join('') +
+      (mas > 0 ? '<li><b>… y ' + mas + ' más que no caben en esta lista.</b></li>' : '') + '</ul></details>';
   }
   function pintarCarga(r) {
     var c = r.cuenta, falta = false;
@@ -686,15 +705,15 @@
     if (r.sin_leer && r.sin_leer.length) h += r.sin_leer.map(function (x) { return '<p class="nota" style="margin-top:6px">Hoja «' + esc(x.hoja) + '»: ' + esc(x.motivo) + '</p>'; }).join('');
     h += '<div class="resumen"><div><b>' + c.nuevos + '</b>' + (c.nuevos === 1 ? 'nuevo' : 'nuevos') + '</div><div><b>' + c.cambian + '</b>con cambios</div><div><b>' + c.iguales + '</b>sin cambios</div>' +
       (r.total_problemas ? '<div style="color:var(--rojo)"><b style="color:var(--rojo)">' + r.total_problemas + '</b>no se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + '</div>' : '') + '</div>';
-    h += listaCarga('No se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + ' (' + r.total_problemas + '): corrígelos en tu Excel o agrégalos a mano', r.problemas.map(function (x) {
-      return '<li><b>' + donde(x) + '</b>: ' + esc(x.texto) + ' — ' + esc(x.motivo) + '</li>'; }), 'mal', true);
-    h += listaCarga('Para revisar (' + r.total_avisos + ')', r.avisos.map(function (x) { return '<li><b>' + donde(x) + '</b>: ' + esc(x.texto) + ' — ' + esc(x.motivo) + '</li>'; }), '', true);
-    h += listaCarga('Con cambios (' + c.cambian + ')', r.cambios.map(function (x) { return '<li><b>' + esc(x.nombre) + '</b>' + (x.numero ? ' · N.º ' + esc(x.numero) : '') + ' — ' + esc(x.que) + '</li>'; }), '', true);
+    h += listaCarga('No se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + ' (' + r.total_problemas + '): corrígelos en tu Excel y elige el archivo otra vez, o agrégalos a mano', r.problemas.map(function (x) {
+      return '<li><b>' + donde(x) + '</b>: ' + esc(x.texto) + ' — ' + esc(x.motivo) + '</li>'; }), 'mal', true, r.total_problemas);
+    h += listaCarga('Para revisar (' + r.total_avisos + ')', r.avisos.map(function (x) { return '<li><b>' + donde(x) + '</b>: ' + esc(x.texto) + ' — ' + esc(x.motivo) + '</li>'; }), '', true, r.total_avisos);
+    h += listaCarga('Con cambios (' + c.cambian + ')', r.cambios.map(function (x) { return '<li><b>' + esc(x.nombre) + '</b>' + (x.numero ? ' · N.º ' + esc(x.numero) : '') + ' — ' + esc(x.que) + '</li>'; }), '', true, c.cambian);
     h += listaCarga('Nuevos (' + c.nuevos + ')', r.nuevos.map(function (x) {
-      return '<li><b>' + esc(x.nombre) + '</b>' + (x.numero ? ' · N.º ' + esc(x.numero) : ' · sin número') + ' · ' + esc(x.planta) + (x.puesto ? ' · ' + esc(x.puesto) : '') + '</li>'; }), '', false);
-    h += listaCarga('Vienen en el Excel pero están dados de baja (' + c.de_baja + '): no se reactivan ni se cambian', r.de_baja.map(function (n) { return '<li>' + esc(n) + '</li>'; }), '', false);
+      return '<li><b>' + esc(x.nombre) + '</b>' + (x.numero ? ' · N.º ' + esc(x.numero) : ' · sin número') + ' · ' + esc(x.planta) + (x.puesto ? ' · ' + esc(x.puesto) : '') + '</li>'; }), '', false, c.nuevos);
+    h += listaCarga('Vienen en el Excel pero están dados de baja (' + c.de_baja + '): no se reactivan ni se cambian', r.de_baja.map(function (n) { return '<li>' + esc(n) + '</li>'; }), '', false, c.de_baja);
     h += listaCarga(r.total_faltan + (r.total_faltan === 1 ? ' colaborador activo de esas plantas no viene' : ' colaboradores activos de esas plantas no vienen') + ' en el Excel: se ' + (r.total_faltan === 1 ? 'queda como está' : 'quedan como están'),
-      r.faltan.map(function (n) { return '<li>' + esc(n) + '</li>'; }), '', false);
+      r.faltan.map(function (n) { return '<li>' + esc(n) + '</li>'; }), '', false, r.total_faltan);
     var notas = [];
     if (c.sin_numero) notas.push(c.sin_numero + (c.sin_numero === 1 ? ' persona queda' : ' personas quedan') + ' sin número de empleado (se puede escribir después en Colaboradores).');
     if (r.repetidos) notas.push(r.repetidos + (r.repetidos === 1 ? ' renglón repetido' : ' renglones repetidos') + ' de la misma persona: cuenta el último.');
@@ -707,18 +726,24 @@
   }
   $('c-excel').addEventListener('click', function () { $('c-archivo').value = ''; $('c-archivo').click(); });
   $('cg-otro').addEventListener('click', function () { $('c-archivo').value = ''; $('c-archivo').click(); });
-  $('cg-cerrar').addEventListener('click', cerrarCarga);
+  $('cg-cerrar').addEventListener('click', function () { if (!CARGA || !CARGA.guardando) cerrarCarga(); });
   $('c-archivo').addEventListener('change', function () {
     var f = $('c-archivo').files[0]; if (!f) return;
-    CARGA = { archivo: f, elegidas: null, info: null };
+    if (CARGA && CARGA.guardando) return;
+    var c = CARGA = { archivo: null, elegidas: null, info: null };
     $('f-colab').hidden = true; editColab = null;
-    $('c-carga').hidden = false; $('cg-guardar').hidden = true; $('cg-err').hidden = true; $('cg-res').innerHTML = '';
-    enviarCarga('revisar');
+    $('c-carga').hidden = false; $('cg-guardar').hidden = true; $('cg-err').hidden = true; $('cg-res').innerHTML = '<p class="nota">Leyendo el archivo…</p>';
     $('c-carga').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Se guarda una copia del archivo tal como está ahora: si después se corrige y se guarda en Excel, el navegador ya
+    // no deja mandar el original (y así se guarda exactamente lo que se revisó; para cargar lo corregido se elige otra vez)
+    var listo = function (a) { if (CARGA !== c) return; c.archivo = a; enviarCarga('revisar'); };
+    if (!f.arrayBuffer || typeof File !== 'function') { listo(f); return; }
+    f.arrayBuffer().then(function (b) { listo(new File([b], f.name, { type: f.type || 'application/octet-stream' })); },
+                         function () { if (CARGA !== c) return; $('cg-res').innerHTML = ''; errorCarga('No se pudo leer el archivo: vuelve a elegirlo.'); });
   });
   // Al cambiar a qué planta va una hoja se vuelve a revisar (cambia quién es nuevo y quién cambia de planta)
   $('cg-res').addEventListener('change', function (ev) {
-    var sel = ev.target.closest('select[data-g]'); if (!sel || !CARGA || !CARGA.info) return;
+    var sel = ev.target.closest('select[data-g]'); if (!sel || !CARGA || !CARGA.info || CARGA.guardando) return;
     var el = {};
     $('cg-res').querySelectorAll('select[data-g]').forEach(function (x) {
       var g = CARGA.info.grupos[+x.dataset.g]; if (!g || x.value === '') return;
@@ -728,7 +753,7 @@
     enviarCarga('revisar');
   });
   $('cg-guardar').addEventListener('click', function () {
-    if (!CARGA || !CARGA.info) return;
+    if (!CARGA || !CARGA.info || CARGA.guardando) return;
     var c = CARGA.info.cuenta, n = c.nuevos + c.cambian;
     if (!confirm('¿Guardar ' + n + (n === 1 ? ' colaborador' : ' colaboradores') + ' (' + c.nuevos + (c.nuevos === 1 ? ' nuevo' : ' nuevos') + ', ' + c.cambian + ' con cambios)?')) return;
     // Lo que se ve es lo que se guarda: se mandan las plantas tal como quedaron en la revisión

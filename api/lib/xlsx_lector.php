@@ -81,10 +81,12 @@ class LectorTabla {
         $hojas = [];
         $wb = self::xml($zip, 'xl/workbook.xml');
         $rels = self::xml($zip, 'xl/_rels/workbook.xml.rels');
-        if ($wb && $rels) {
-            $wb->registerXPathNamespace('m', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
-            foreach ($wb->xpath('//m:sheets/m:sheet') ?: [] as $sh) {
-                $rid = (string)($sh->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'] ?? '');
+        if ($wb && $rels && isset($wb->sheets->sheet)) {
+            // El r:id de cada hoja: en el espacio de nombres «…/relationships» (el de siempre o el del formato estricto)
+            $espacios = array_values(array_filter($wb->getDocNamespaces(true), fn($u) => str_ends_with((string)$u, '/relationships')));
+            foreach ($wb->sheets->sheet as $sh) {
+                $rid = '';
+                foreach ($espacios as $u) { $v = (string)($sh->attributes($u)['id'] ?? ''); if ($v !== '') $rid = $v; }
                 foreach ($rels->children() as $rel) {
                     if ((string)$rel['Id'] !== $rid) continue;
                     $t = ltrim((string)$rel['Target'], '/');
@@ -93,7 +95,10 @@ class LectorTabla {
                 }
             }
         }
-        if (!$hojas) $hojas[] = ['nombre' => '', 'archivo' => 'xl/worksheets/sheet1.xml', 'oculta' => false];
+        if (!$hojas) {
+            if ($todas) return ['ok' => false, 'message' => 'No se pudieron leer las hojas del libro. Ábrelo en Excel y guárdalo como «Libro de Excel (.xlsx)».'];
+            $hojas[] = ['nombre' => '', 'archivo' => 'xl/worksheets/sheet1.xml', 'oculta' => false];
+        }
         // Textos compartidos
         $textos = [];
         if ($ss = self::xml($zip, 'xl/sharedStrings.xml')) {

@@ -55,15 +55,16 @@ const texto = async (pg, sel) => (await pg.textContent(sel)).replace(/\s+/g, ' '
   await pg.click('#pestanas button[data-v="colab"]'); await pg.waitForTimeout(900);
   ok(await pg.isVisible('#c-excel') && (await texto(pg, '#c-excel')) === 'Cargar Excel' && await pg.isHidden('#c-carga'), 'Colaboradores: botón «Cargar Excel»');
 
-  // ── Se elige el Excel de altas: primero se revisa ──
-  await pg.setInputFiles('#c-archivo', ALTAS); await pg.waitForTimeout(1800);
+  // ── Se elige el Excel de altas con el botón: primero se revisa ──
+  const [elegir] = await Promise.all([pg.waitForEvent('filechooser'), pg.click('#c-excel')]);
+  await elegir.setFiles(ALTAS); await pg.waitForTimeout(1800);
   ok(await pg.isVisible('#c-carga') && /no se guardan/.test(await texto(pg, '#c-carga .nota')), 'se abre la revisión y dice que el NSS y el CURP no se guardan');
   let t = await texto(pg, '#cg-res');
   ok(/BASE_DE_ALTAS\.xlsx/.test(t) && /Hoja «PLANTA NORTE»\s*4 personas/.test(t) && /Hoja «PLANTA SUR»\s*2 personas/.test(t), 'una hoja por planta, con cuántas personas trae cada una');
   const sel = await pg.$$eval('#cg-res select[data-g]', l => l.map(s => ({ v: s.value, txt: s.options[s.selectedIndex].text, ops: [...s.options].map(o => o.text) })));
   ok(sel.length === 2 && sel[0].v === 'nueva' && sel[0].txt === 'Crear la planta «PLANTA NORTE»' && sel[1].v === String(SUR) && sel[1].txt === 'En «PLANTA SUR» (ya existe)' && sel[1].ops.includes('No cargar') && !sel[1].ops.some(o => /Crear/.test(o)),
      'la hoja nueva propone crear su planta; la que ya existe va a su planta: ' + sel.map(s => s.txt).join(' | '));
-  ok(/Hoja «LISTA NORTE»: No se reconocen sus columnas/.test(t), 'la hoja de la lista de asistencia se avisa que no se carga');
+  ok(/Hoja «LISTA NORTE»: No se encontró un renglón de títulos/.test(t), 'la hoja de la lista de asistencia se avisa que no se carga');
   ok(/5\s*nuevos\s*1\s*con cambios\s*0\s*sin cambios\s*1\s*no se carga/.test(await texto(pg, '#cg-res .resumen')), 'el resumen: ' + await texto(pg, '#cg-res .resumen'));
   ok(/Hoja «PLANTA NORTE», renglón 6: PENDIENTE — No parece el nombre de una persona/.test(t), 'el renglón que no se carga, con su hoja y su número de renglón de Excel');
   ok(/renglón 5: FAUSTO DANIEL OROZCO PINEDA — El número «415\/416» no es un solo número/.test(t) && /ERNESTO FABIAN QUINTERO LUGO · N\.º 201 — Puesto: \(vacío\) → CONTROL DE ACCESOS/.test(t),
@@ -103,9 +104,23 @@ const texto = async (pg, sel) => (await pg.textContent(sel)).replace(/\s+/g, ' '
   await pg.click('#cg-cerrar'); await pg.waitForTimeout(200);
   ok(await pg.isHidden('#c-carga'), '«Cancelar» cierra la revisión');
 
-  // ── En un teléfono no se desborda a lo ancho ──
+  // ── Una hoja de una planta cerrada: se abre en «Plantas» y al volver la revisión ya lo sabe ──
+  const BODEGA = (await post('ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'Bodega' })).id;
+  await post('ASIS_PLANTA_GUARDAR', 'tok-nomina', { id: BODEGA, activo: false });
+  const CERRADA = { name: 'bodega.csv', mimeType: 'text/csv', buffer: Buffer.from('Nombre,N.º de empleado,Planta\nODILIA ROSA VERA LIRA,504,Bodega\n') };
+  await pg.setInputFiles('#c-archivo', CERRADA); await pg.waitForTimeout(1500);
+  ok(/La planta «BODEGA» está cerrada/.test(await texto(pg, '#cg-res .hoja .mot')) && await pg.isDisabled('#cg-guardar') && (await pg.inputValue('#cg-res select[data-g="0"]')) === '', 'una planta cerrada: se avisa, hay que elegir y Guardar espera');
+  await pg.click('#pestanas button[data-v="plantas"]'); await pg.waitForTimeout(600);
+  await post('ASIS_PLANTA_GUARDAR', 'tok-nomina', { id: BODEGA, activo: true });                       // se vuelve a abrir la planta
+  await pg.click('#pestanas button[data-v="colab"]'); await pg.waitForTimeout(1800);
+  ok(await pg.isVisible('#c-carga') && (await pg.inputValue('#cg-res select[data-g="0"]')) === String(BODEGA) && await pg.isEnabled('#cg-guardar') && (await texto(pg, '#cg-guardar')) === 'Guardar 1 colaborador',
+     'al volver de «Plantas» la revisión se actualiza sola: la hoja ya va a su planta y se puede guardar');
+  await pg.click('#cg-guardar'); await pg.waitForTimeout(2000);
+  ok(await pg.isHidden('#c-carga') && sql("SELECT COUNT(*) FROM asis_colaboradores WHERE numero = '504' AND planta_id = " + BODEGA) === '1' && await pg.isEnabled('#c-excel'), 'y se guarda en la planta reabierta');
+
+  // ── En un teléfono no se desborda a lo ancho (tampoco con un nombre de archivo largo y sin espacios) ──
   await pg.setViewportSize({ width: 390, height: 844 });
-  await pg.setInputFiles('#c-archivo', ALTAS); await pg.waitForTimeout(1800);
+  await pg.setInputFiles('#c-archivo', Object.assign({}, ALTAS, { name: 'BASE_DE_ALTAS_ACTUALIZADA_NOVIEMBRE_2026_VERSION_FINAL.xlsx' })); await pg.waitForTimeout(1800);
   ok(await pg.isVisible('#cg-res .resumen') && await pg.evaluate(() => document.scrollingElement.scrollWidth <= 390), 'la revisión cabe en un teléfono (sin desplazamiento a lo ancho)');
   await pg.screenshot({ path: D + 'asis_excel_telefono.png', fullPage: true });
   ok(!errores.length, 'sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
