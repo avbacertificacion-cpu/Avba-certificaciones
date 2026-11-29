@@ -139,7 +139,7 @@ r = await get('ACCESOS_MI_PUNTO', 'tok-punto1', { dispositivo: 'eq-prueba-plataf
 ok(r.status === 'success' && r.punto === 'ACCESO' && r.turno_cuenta === 'D', 'el guardia entra al acceso, en su turno, sin que le asignen nada');
 // Registrar con tarjeta y dar salida como planta
 const fd = new FormData();
-for (const [k, v] of Object.entries({ action: 'ACCESO_REGISTRAR', uid: 'plat-000000000001', tipo: 'entrada', capturado: new Date(Date.now() - 3600e3).toLocaleString('sv-SE', { timeZone: 'America/Mexico_City' }),
+for (const [k, v] of Object.entries({ action: 'ACCESO_REGISTRAR', uid: 'plat-000000000001', tipo: 'entrada', capturado: new Date(Date.now() - 120e3).toLocaleString('sv-SE', { timeZone: 'America/Mexico_City' }),   // hace 2 min: «hace una hora» cae antes del reinicio de las 05:30 si se corre entre las 05:30 y las 06:30
   lugar: 'X', codigo: '00287', persona: 'Ramiro Esteban Villarreal Duarte', origen: 'tarjeta', dispositivo: 'eq-prueba-plataforma-1' })) fd.append(k, v);
 r = await (await fetch(A, { method: 'POST', headers: { Authorization: 'Bearer tok-punto1' }, body: fd })).json();
 ok(r.status === 'success', 'el guardia registra una entrada: ' + r.message);
