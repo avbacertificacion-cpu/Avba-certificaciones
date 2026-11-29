@@ -757,8 +757,13 @@ class Personal {
                 }
                 $this->pdo->commit();
             } catch (\Throwable $e) { $this->pdo->rollBack(); throw $e; }
+            // Si esa credencial estaba ligada a un colaborador del control de asistencia, la nueva también queda ligada
+            if ($antes['clave'] !== $clave && class_exists('Asistencia')) Asistencia::alCambiarId($this->pdo, (string)$antes['clave'], $clave, $usr);
             $msg = 'Se guardaron los cambios de ' . $nombre . ($antes['clave'] !== $clave ? ' (su ID cambió de ' . $antes['codigo'] . ' a ' . $codigo . ')' : '') . '.';
         }
+        // Control de asistencia: si a un ID ligado a un colaborador se le puso otro nombre (o se dio de alta a otra persona
+        // con ese ID), esa liga deja de contar desde ahora (queda anotado)
+        if (class_exists('Asistencia')) Asistencia::alCambiarBase($this->pdo);
         $this->tocarVersion();
         return ['status' => 'success', 'id' => $id, 'codigo' => $codigo, 'message' => $msg];
     }
@@ -1119,6 +1124,8 @@ class Personal {
             $this->pdo->commit();
         } catch (\Throwable $e) { $this->pdo->rollBack(); throw $e; }
         $this->tocarVersion();
+        // Control de asistencia: si algún ID ligado a un colaborador cambió de persona, esa liga deja de contar desde ahora
+        if (class_exists('Asistencia')) Asistencia::alCambiarBase($this->pdo);
         return ['aplicado' => true, 'message' => 'Base actualizada: ' . $cuenta['nuevos'] . ' nuevos, ' . $cuenta['cambian'] . ' con cambios y '
                 . $cuenta['iguales'] . ' sin cambios.' . (count($problemas) ? ' ' . count($problemas) . (count($problemas) === 1 ? ' renglón no se cargó' : ' renglones no se cargaron') . ' (sin ID o sin nombre).' : '')] + $info;
     }

@@ -144,7 +144,8 @@
      Con { token, usuario } (asistencia.html), lo de la cuenta en pantalla va con su sesión: así quien
      administra puede corregir días pasados (con la llave sólo se marca el día de la captura o el anterior). ── */
   var COLA_ASIS = 'ca_asis_cola';
-  var CAMPOS_ASIS = ['uid', 'colaborador_id', 'fecha', 'estado', 'capturado', 'planta_id'];
+  // 'visto': la hora (del servidor) de la lista que el teléfono tenía al marcar; así se sabe si quien marcó vio el registro de la caseta
+  var CAMPOS_ASIS = ['uid', 'colaborador_id', 'fecha', 'estado', 'capturado', 'planta_id', 'visto'];
   function subirAsistencia(op) {
     op = op || {};
     var pend = (leerJSON(COLA_ASIS, []) || []).filter(function (m) { return !m.error && (m.llave || (op.token && m.usuario === op.usuario)); });

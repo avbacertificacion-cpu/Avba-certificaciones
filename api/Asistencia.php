@@ -99,6 +99,41 @@ final class Asistencia {
                KEY idx_colaborador (colaborador_id, cuando)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
+        // La credencial de acceso de cada colaborador (el ID que lee la caseta): con ella, lo que le registra el control de
+        // accesos cuenta como asistencia. Nace completa (el hosting no deja ALTER) y nada se borra: quitar una liga es
+        // cerrarla. «vigente» vale 1 en la liga abierta y NULL en las cerradas: la llave única deja UNA abierta por
+        // credencial (una credencial es de un solo colaborador) y todas las de historial que haga falta.
+        // Qué tan al día estaba la lista del teléfono cuando se hizo cada marca (la hora del servidor de la última vez
+        // que la bajó): con eso se sabe si quien marcó VIO el registro de la caseta. Tabla aparte: el hosting no deja
+        // agregar columnas a asis_marcas.
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS asis_marcas_vio (
+               uid   VARCHAR(64) NOT NULL PRIMARY KEY,
+               visto DATETIME    NOT NULL
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS asis_credenciales (
+               id             INT AUTO_INCREMENT PRIMARY KEY,
+               clave          VARCHAR(32)  NOT NULL,
+               colaborador_id INT          NOT NULL,
+               desde          DATETIME     NOT NULL,
+               hasta          DATETIME     NULL,
+               vigente        TINYINT(1)   NULL DEFAULT 1,
+               nombre_base    VARCHAR(150) NOT NULL DEFAULT '',
+               empresa_base   VARCHAR(150) NOT NULL DEFAULT '',
+               origen         VARCHAR(12)  NOT NULL DEFAULT '',
+               creado         DATETIME     NOT NULL,
+               usuario        VARCHAR(50)  NOT NULL DEFAULT '',
+               quitado        DATETIME     NULL,
+               quitado_por    VARCHAR(50)  NOT NULL DEFAULT '',
+               nota           VARCHAR(255) NOT NULL DEFAULT '',
+               corte          DATETIME     NULL,
+               corte_por      VARCHAR(8)   NOT NULL DEFAULT '',
+               UNIQUE KEY uk_vigente (clave, vigente),
+               KEY idx_colaborador (colaborador_id)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
         $hecho[$k] = true;
     }
 
@@ -170,26 +205,435 @@ final class Asistencia {
         return ['status' => 'success', 'hoy' => $hoy, 'fecha' => $fecha, 'plantas' => $plantas,
                 'administra' => self::puedeAdministrar($usr), 'crea_nomina' => ($usr['rol'] ?? '') === 'ADMIN',
                 'todas' => self::esLista($usr) ? !$this->plantasAsignadas((int)$usr['id']) : true,
-                'inicio_semana' => self::INICIO_SEMANA, 'estados' => self::ESTADOS];
+                'inicio_semana' => self::INICIO_SEMANA, 'estados' => self::ESTADOS, 'accesos' => $this->accesosLeidos];
     }
 
     /* ── Las marcas: la última de cada colaborador en cada día ─────────── */
 
-    /** [colaborador_id][fecha] => {estado, hora, por, planta_id, capturado} */
-    private function ultimasMarcas(string $desde, string $hasta, ?array $soloColaboradores = null): array {
-        $sql = "SELECT colaborador_id, fecha, estado, capturado, usuario_nombre, planta_id FROM asis_marcas WHERE fecha BETWEEN ? AND ?";
+    /**
+     * [colaborador_id][fecha] => {estado, hora, por, planta_id, capturado, origen 'lista' | 'accesos', entro, salio, nota, aviso}
+     * Lo marcado en el pase de lista y, de quien tiene su credencial ligada, la asistencia que sale de sus registros
+     * del control de accesos (marcasDeAccesos). Entre las dos:
+     *   · sin marca a mano, cuenta la automática;
+     *   · lo marcado a mano gana si quien marcó TENÍA A LA VISTA el registro de la caseta (se vio y se decidió otra
+     *     cosa: p. ej. entró y lo regresaron); si no (el registro llegó después —la caseta sin señal, o llegó tarde a
+     *     trabajar—, o se marcó sin señal con una lista vieja), cuenta el registro. Se compara la hora en que el
+     *     registro LLEGÓ al servidor con la hora (del servidor) de la lista que tenía el teléfono al marcar ('visto',
+     *     asis_marcas_vio); una página anterior no la manda y entonces vale la hora de la marca.
+     * Cuando hay una falta a mano y un registro de la caseta el mismo día, 'aviso' lo dice: nunca se resuelve en silencio.
+     */
+    private function ultimasMarcas(string $desde, string $hasta, ?array $soloColaboradores = null, ?array $auto = null): array {
+        if ($soloColaboradores !== null && !$soloColaboradores) return [];
+        $sql = "SELECT m.colaborador_id, m.fecha, m.estado, m.capturado, m.usuario_nombre, m.planta_id, v.visto
+                  FROM asis_marcas m LEFT JOIN asis_marcas_vio v ON v.uid = m.uid WHERE m.fecha BETWEEN ? AND ?";
         $args = [$desde, $hasta];
         if ($soloColaboradores !== null) {
-            if (!$soloColaboradores) return [];
-            $sql .= " AND colaborador_id IN (" . implode(',', array_fill(0, count($soloColaboradores), '?')) . ")";
+            $sql .= " AND m.colaborador_id IN (" . implode(',', array_fill(0, count($soloColaboradores), '?')) . ")";
             $args = array_merge($args, array_values($soloColaboradores));
         }
-        $st = $this->pdo->prepare($sql . " ORDER BY capturado, id");
+        $st = $this->pdo->prepare($sql . " ORDER BY m.capturado, m.id");
         $st->execute($args);
         $r = [];
         while ($f = $st->fetch(PDO::FETCH_ASSOC)) {                  // en orden: la última se queda
             $r[(int)$f['colaborador_id']][(string)$f['fecha']] = ['estado' => (string)$f['estado'], 'capturado' => (string)$f['capturado'],
-                'hora' => substr((string)$f['capturado'], 11, 5), 'por' => (string)$f['usuario_nombre'], 'planta_id' => (int)$f['planta_id']];
+                'hora' => substr((string)$f['capturado'], 11, 5), 'por' => (string)$f['usuario_nombre'], 'planta_id' => (int)$f['planta_id'],
+                'origen' => 'lista', 'entro' => '', 'salio' => '', 'nota' => '', 'aviso' => '',
+                // lo que sabía quien marcó: la hora de su lista si el teléfono la mandó (si no, la de la marca)
+                'sabia' => $f['visto'] !== null ? min((string)$f['visto'], (string)$f['capturado']) : (string)$f['capturado']];
+        }
+        // Con un día antes: para avisar del turno de noche que ya contó ayer (abajo)
+        if ($auto === null) {
+            $auto = $this->marcasDeAccesos(self::masDias($desde, -1), $hasta);
+            if ($soloColaboradores !== null) $auto = array_intersect_key($auto, array_flip(array_map('intval', $soloColaboradores)));
+        }
+        foreach ($auto as $cid => $dias) {
+            foreach ($dias as $fecha => $a) {
+                if ($fecha < $desde) continue;
+                $m = $r[$cid][$fecha] ?? null;
+                $que = $a['entro'] !== '' ? 'entrada a las ' . $a['entro'] : 'salida a las ' . $a['salio'];
+                if (!$m) $r[$cid][$fecha] = $a;
+                elseif ($m['sabia'] >= $a['capturado']) {            // se marcó a mano viendo el registro de la caseta: gana lo marcado
+                    $r[$cid][$fecha]['entro'] = $a['entro'];
+                    $r[$cid][$fecha]['salio'] = $a['salio'];
+                    if ($m['estado'] === 'F') $r[$cid][$fecha]['aviso'] = "Se le marcó «No asistió» y la caseta registró su {$que}.";
+                } else {                                             // quien marcó no tenía el registro a la vista: cuenta el registro
+                    if ($m['estado'] === 'F') $a['aviso'] = $m['capturado'] < $a['capturado']
+                        ? "{$m['por']} le había marcado «No asistió» a las {$m['hora']}, antes de que llegara su {$que}."
+                        : "{$m['por']} le marcó «No asistió» a las {$m['hora']} sin tener a la vista su {$que} (sin señal o con la lista sin actualizar): cuenta lo que registró la caseta.";
+                    $r[$cid][$fecha] = $a;
+                }
+            }
+        }
+        // Turno de noche: quien entró ayer por la tarde sigue trabajando pasada la medianoche. Si entonces se le marca
+        // «Asistió» en la lista de «hoy», ese turno ya contó ayer por la caseta: se avisa para que no cuente doble.
+        foreach ($r as $cid => $dias) {
+            foreach ($dias as $fecha => $m) {
+                if ($m['origen'] !== 'lista' || $m['estado'] !== 'A' || $m['entro'] !== '' || $m['salio'] !== '' || $m['aviso'] !== '') continue;
+                $entro = self::entradaDeNoche($auto[$cid] ?? [], $fecha, (string)$m['capturado']);
+                if ($entro !== '') $r[$cid][$fecha]['aviso'] = "Se le marcó «Asistió» a las {$m['hora']} y la caseta ya contó ese turno el día anterior (entró a las {$entro}): revisa que no cuente doble.";
+            }
+        }
+        return $r;
+    }
+
+    /**
+     * La hora a la que entró AYER por la tarde quien a la hora $cuando (de la lista de $fecha) sigue en ese turno: su
+     * asistencia de la caseta del día anterior es una entrada de SALIDA_SOLA_DESDE en adelante, de hace menos de JORNADA_H horas.
+     */
+    private static function entradaDeNoche(array $autoDelColaborador, string $fecha, string $cuando): string {
+        $ayer = self::masDias($fecha, -1);
+        $a = $autoDelColaborador[$ayer] ?? null;
+        if (!$a || $a['entro'] === '' || $a['entro'] . ':00' < self::SALIDA_SOLA_DESDE) return '';
+        $e = strtotime($ayer . ' ' . $a['entro'] . ':00'); $t = strtotime($cuando);
+        return $e !== false && $t !== false && $t >= $e && $t - $e < self::JORNADA_H * 3600 ? (string)$a['entro'] : '';
+    }
+
+    /* ── Asistencia automática: los registros del control de accesos ────────
+       Quien tiene ligada su credencial de acceso (asis_credenciales) no necesita pase de lista: lo que la caseta le
+       registra cuenta como «Asistió». No se copia nada: se calcula al consultar, así un registro borrado o un día
+       omitido (Omitidos) se reflejan solos. Las reglas (asistenciasDe, una función sin base de datos, con sus pruebas
+       en tests/referencia/php/asistencia_jornadas.php):
+         · Cuenta la ENTRADA que empieza una jornada, para el día de calendario de esa entrada. Empieza jornada si no
+           hay lecturas antes, si han pasado JORNADA_H horas o más desde la última entrada que contó (el personal
+           trabaja turnos de 12 h, de día o de noche: la entrada del día siguiente llega ~24 h después), o si su
+           lectura anterior es una SALIDA de hace SALIO_Y_VOLVIO_H horas o más (se fue y volvió a otro turno).
+           Mientras no haya contado ninguna entrada, sólo no cuenta la que sigue de cerca a una salida.
+           Cada día se calcula siempre con las lecturas de su semana y de la anterior (porSemanas): la lista de un
+           día, la semana y el Excel dicen lo mismo de ese día.
+           Así el turno de noche que vuelve a entrar de madrugada, o cuya salida se leyó en el carril de entrada, no
+           gana el día siguiente; y quien llega antes de las 05:30 a su turno de día sí cuenta ese día.
+         · Una SALIDA sin entrada (no se leyó su credencial al entrar, o dobló turno sin salir) cuenta para su día si
+           es de SALIDA_SOLA_DESDE en adelante (antes puede ser la del turno de noche de ayer) y ese día no tiene nada.
+         · A lo más una asistencia por día: la primera. Las demás lecturas del día no la mueven.
+         · No cuentan: una lectura que la validación dejó como de otra persona (OTRO_NOMBRE, cuidado 13), la salida
+           que da Administración, ni un registro cuya hora (la del teléfono de la caseta) no es creíble frente a la
+           hora en que llegó al servidor: más de TOPE_ADELANTO_MIN adelantada o más de TOPE_ATRASO_DIAS atrasada
+           (los mismos topes de las marcas a mano). Tampoco un día que todavía no llega.
+         · La planta: la que tenía el colaborador a esa hora. De un dado de baja no cuenta lo posterior a su baja.
+           De cada credencial, sólo dentro de su liga (desde/hasta).
+         · Quien no pasa su credencial queda sin marca: nunca se pone una falta sola.
+       El pase de lista a mano sigue igual para todos y corrige lo automático (ultimasMarcas).
+       Lo que estas reglas no ven (se corrige a mano): quien dobla turno sin salir cuenta un solo día salvo que su
+       salida sea de tarde; una visita corta en su descanso cuenta como asistencia; quien entró por la tarde sin
+       registrar salida y vuelve antes de JORNADA_H horas. */
+
+    /** Lo que dice «quién marcó» cuando la asistencia sale de un registro de la caseta. */
+    public const POR_ACCESOS = 'la caseta';
+    public const SALIO_Y_VOLVIO_H = 3;
+    public const JORNADA_H = ControlAccesos::HORAS_LIMITE;      // 16
+    public const SALIDA_SOLA_DESDE = '12:00:00';
+    public const TOPE_ADELANTO_MIN = 15;
+    public const TOPE_ATRASO_DIAS = 7;
+    /** Si no se pudo leer el control de accesos (se avisa en la pantalla: sólo se ven las marcas a mano). */
+    private bool $accesosLeidos = true;
+
+    /**
+     * Las asistencias que salen de las lecturas de UNA persona, en orden de hora:
+     * cada lectura {tipo 'entrada'|'salida', capturado, recibido, origen, resultado, …}.
+     * Regresa las lecturas que cuentan, con 'fecha' (el día al que cuentan) y 'notas' (lo que conviene saber).
+     * A lo más una por día: la primera.
+     */
+    public static function asistenciasDe(array $lecturas): array {
+        $r = [];
+        $prev = null;                    // la lectura anterior de esta persona: [tipo, hora]
+        $ancla = null;                   // la hora de la última ENTRADA que contó: de ahí se mide la jornada
+        $ultSalida = null;               // la hora de su última salida
+        foreach ($lecturas as $l) {
+            if (($l['resultado'] ?? '') === 'OTRO_NOMBRE') continue;                    // el nombre leído era de otra persona
+            $tipo = (string)($l['tipo'] ?? '');
+            if ($tipo === 'salida' && ($l['origen'] ?? '') === 'admin') continue;       // la salida que da Administración no es una lectura
+            $t = strtotime((string)$l['capturado']); $llego = strtotime((string)($l['recibido'] ?? $l['capturado']));
+            if ($t === false || $llego === false || $t > $llego + self::TOPE_ADELANTO_MIN * 60 || $t < $llego - self::TOPE_ATRASO_DIAS * 86400) continue;   // hora no creíble
+            $fecha = substr((string)$l['capturado'], 0, 10);
+            $volvio = $prev !== null && $prev[0] === 'salida' && $t - $prev[1] >= self::SALIO_Y_VOLVIO_H * 3600;
+            $manual = ($l['origen'] ?? '') === 'manual' ? ['ID escrito a mano'] : [];
+            if ($tipo === 'entrada') {
+                // Mientras ninguna entrada haya contado (lo primero que se le leyó fue una salida), sólo no cuenta la
+                // entrada que sigue de cerca a una salida (salió y volvió a entrar)
+                $empieza = $prev === null || $volvio
+                        || ($ancla !== null ? $t - $ancla >= self::JORNADA_H * 3600 : ($ultSalida === null || $t - $ultSalida >= self::SALIO_Y_VOLVIO_H * 3600));
+                if ($empieza && !isset($r[$fecha])) {
+                    $r[$fecha] = $l + ['fecha' => $fecha, 'notas' => array_merge($manual, substr((string)$l['capturado'], 11, 8) < '04:00:00' ? ['entró de madrugada'] : [])];
+                    $ancla = $t;
+                }
+                $prev = ['entrada', $t];
+            } elseif ($tipo === 'salida') {
+                $sinEntrada = $prev === null || $prev[0] === 'salida' || $ancla === null || $t - $ancla >= self::JORNADA_H * 3600;
+                if ($sinEntrada && !isset($r[$fecha]) && substr((string)$l['capturado'], 11, 8) >= self::SALIDA_SOLA_DESDE) {
+                    $r[$fecha] = $l + ['fecha' => $fecha, 'notas' => array_merge(['sin entrada registrada'], $manual)];
+                }
+                $prev = ['salida', $t];
+                $ultSalida = $t;
+            }
+        }
+        return array_values($r);
+    }
+
+    private const CAMPOS_LIGA = 'id, clave, colaborador_id, desde, hasta, vigente, nombre_base, empresa_base, origen, corte, corte_por';
+
+    /** Las ligas de credenciales: [[id, clave, colaborador_id, desde, hasta, vigente, nombre_base, empresa_base, origen, corte, corte_por]…]. */
+    private function ligas(?array $soloColaboradores = null, bool $soloVigentes = false): array {
+        $sql = "SELECT " . self::CAMPOS_LIGA . " FROM asis_credenciales";
+        $cond = []; $args = [];
+        if ($soloColaboradores !== null) {
+            if (!$soloColaboradores) return [];
+            $cond[] = "colaborador_id IN (" . implode(',', array_fill(0, count($soloColaboradores), '?')) . ")";
+            $args = array_values($soloColaboradores);
+        }
+        if ($soloVigentes) $cond[] = "vigente = 1";
+        $st = $this->pdo->prepare($sql . ($cond ? ' WHERE ' . implode(' AND ', $cond) : '') . ' ORDER BY id');
+        $st->execute($args);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Todas las ligas con su estado, una sola vez por petición: [ligas, estado]. Se olvida al ligar o quitar. */
+    private function ligasConEstado(): array {
+        if ($this->memoLigas === null) { $l = $this->ligas(); $this->memoLigas = [$l, $this->estadoDeLigas($l)]; }
+        return $this->memoLigas;
+    }
+    private ?array $memoLigas = null;
+
+    /** Las credenciales ligadas hoy: [clave (ID sin ceros) => colaborador_id]. */
+    private function credenciales(?array $soloColaboradores = null): array {
+        $r = [];
+        foreach ($this->ligas($soloColaboradores, true) as $l) $r[(string)$l['clave']] = (int)$l['colaborador_id'];
+        return $r;
+    }
+
+    /** ¿Los dos nombres son de la misma persona? Iguales (con los apellidos antes o después) o parecidos (mismoNombre). */
+    private static function esLaMisma(string $a, string $b): bool { return self::nombreIgual($a, $b) || self::mismoNombre($a, $b); }
+
+    /**
+     * Cómo está cada liga. La base de credenciales del cliente cambia sin que la asistencia se entere, y el nombre del
+     * colaborador también se puede cambiar:
+     *   'ok'      la credencial sigue siendo de la misma persona
+     *   'fuera'   ya no está en la base (sigue contando; se avisa)
+     *   'otra'    en la base ahora es de OTRA persona (su nombre ya no es el que tenía al ligarla ni el del colaborador):
+     *             deja de contar desde que cambió ('corte'), y se avisa
+     *   'nombre'  al colaborador le cambiaron el nombre y ya no es el de esa credencial: deja de contar desde ese cambio
+     * Una liga que Administración AVBA hizo a propósito con otro nombre ('forzada') no se revisa por el nombre del colaborador.
+     * **El corte se guarda la primera vez que se ve** (asis_credenciales.corte, corte_por) y ya no se mueve: lo que dejó
+     * de contar no vuelve a contar porque después alguien edite a esa persona o el cliente la quite de su base. Se
+     * quita solo si el nombre vuelve a coincidir. $cambio: la hora del cambio que se está haciendo ahora (cuando avisa
+     * quien cambió la base o el nombre); si no, se toma la de la última edición.
+     * Sólo las ligas abiertas se revisan contra la base; de una cerrada vale lo que quedó anotado.
+     * [id de la liga => {estado, corte}]
+     */
+    private function estadoDeLigas(array $ligas, ?string $cambio = null): array {
+        $r = [];
+        if (!$ligas) return $r;
+        $abiertas = array_values(array_filter($ligas, fn($l) => $l['vigente'] !== null));
+        $base = []; $col = []; $baseLeida = true;
+        if ($abiertas) {
+            try {
+                Personal::asegurarTablas($this->pdo);
+                $claves = array_values(array_unique(array_map(fn($l) => (string)$l['clave'], $abiertas)));
+                foreach (array_chunk($claves, 500) as $lote) {
+                    $st = $this->pdo->prepare("SELECT clave, nombre, actualizado FROM personal WHERE clave IN (" . implode(',', array_fill(0, count($lote), '?')) . ")");
+                    $st->execute($lote);
+                    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) $base[(string)$f['clave']] = $f;
+                }
+            } catch (\Throwable $e) { $baseLeida = false; error_log('[asistencia] estadoDeLigas: ' . $e->getMessage()); }
+            $ids = array_values(array_unique(array_map(fn($l) => (int)$l['colaborador_id'], $abiertas)));
+            foreach (array_chunk($ids, 500) as $lote) {
+                $st = $this->pdo->prepare("SELECT id, nombre, actualizado FROM asis_colaboradores WHERE id IN (" . implode(',', array_fill(0, count($lote), '?')) . ")");
+                $st->execute($lote);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $col[(int)$c['id']] = $c;
+            }
+        }
+        foreach ($ligas as $l) {
+            $id = (int)$l['id'];
+            $guardado = (string)($l['corte_por'] ?? '');
+            $corte = ($l['corte'] ?? null) !== null ? (string)$l['corte'] : null;
+            if ($guardado === '' || $corte === null) { $guardado = ''; $corte = null; }
+            if ($l['vigente'] === null || !$baseLeida) { $r[$id] = ['estado' => $guardado !== '' ? $guardado : 'ok', 'corte' => $corte]; continue; }
+            $c = $col[(int)$l['colaborador_id']] ?? ['nombre' => '', 'actualizado' => null];
+            $b = $base[(string)$l['clave']] ?? null;
+            $suyo = (string)$c['nombre'];
+            // Con qué se compara la base: con el nombre que esa credencial tenía al ligarla (si no estaba en la base, con el del colaborador)
+            $antes = (string)$l['nombre_base'] !== '' ? (string)$l['nombre_base'] : $suyo;
+            if ($b && !self::esLaMisma($antes, (string)$b['nombre']) && !self::esLaMisma($suyo, (string)$b['nombre'])) $ahora = ['otra', (string)($b['actualizado'] ?? '')];
+            elseif ((string)$l['origen'] !== 'forzada' && (string)$l['nombre_base'] !== '' && !self::esLaMisma($suyo, (string)$l['nombre_base'])
+                    && !($b && self::esLaMisma($suyo, (string)$b['nombre']))) $ahora = ['nombre', (string)($c['actualizado'] ?? '')];
+            else $ahora = [$b ? 'ok' : 'fuera', ''];
+            // Lo anotado manda: una liga cortada por 'otra' sigue cortada aunque la persona ya no esté en la base; un corte
+            // se quita sólo si el nombre vuelve a coincidir
+            if ($guardado === 'otra' && ($ahora[0] === 'otra' || $ahora[0] === 'fuera')) { $r[$id] = ['estado' => 'otra', 'corte' => $corte]; continue; }
+            if ($guardado === 'nombre' && $ahora[0] === 'nombre') { $r[$id] = ['estado' => 'nombre', 'corte' => $corte]; continue; }
+            if ($ahora[0] === 'ok' || $ahora[0] === 'fuera') {
+                if ($guardado !== '') $this->anotarCorte($id, null, '');
+                $r[$id] = ['estado' => $ahora[0], 'corte' => null];
+                continue;
+            }
+            // Un corte nuevo (o uno que cambia de motivo: conserva la hora más antigua)
+            $nuevo = $ahora[1] !== '' ? $ahora[1] : self::ahoraTexto();
+            if ($cambio !== null && $cambio < $nuevo) $nuevo = $cambio;
+            if ($corte !== null && $corte < $nuevo) $nuevo = $corte;
+            $this->anotarCorte($id, $nuevo, $ahora[0]);
+            $r[$id] = ['estado' => $ahora[0], 'corte' => $nuevo];
+        }
+        return $r;
+    }
+    private function anotarCorte(int $id, ?string $corte, string $por): void {
+        try { $this->pdo->prepare("UPDATE asis_credenciales SET corte = ?, corte_por = ? WHERE id = ?")->execute([$corte, $por, $id]); }
+        catch (\Throwable $e) { error_log('[asistencia] anotarCorte: ' . $e->getMessage()); }
+    }
+
+    /**
+     * La base de credenciales del cliente acaba de cambiar (Personal::guardar, importar): se anota ahora mismo qué ligas
+     * dejaron de ser de su persona, con la hora del cambio.
+     */
+    public static function alCambiarBase(PDO $pdo): void {
+        try { $a = new self($pdo); $a->estadoDeLigas($a->ligas(null, true), self::ahoraTexto()); }
+        catch (\Throwable $e) { error_log('[asistencia] alCambiarBase: ' . $e->getMessage()); }
+    }
+
+    /**
+     * Hasta cuándo cuenta una liga: lo primero entre que se quitó ('hasta') y que dejó de ser de esa persona ('corte'
+     * de estadoDeLigas); null si sigue contando.
+     */
+    private static function finDeLiga(array $liga, array $estado): ?string {
+        $fin = $liga['hasta'] !== null ? (string)$liga['hasta'] : null;
+        $corte = $estado[(int)$liga['id']]['corte'] ?? null;
+        return $corte !== null && ($fin === null || $corte < $fin) ? (string)$corte : $fin;
+    }
+
+    /**
+     * En qué días tenía cada colaborador una credencial ligada que cuenta: [colaborador_id => [[desde, hasta | null]…]]
+     * (días; 'hasta' ya no). Con las ligas de antes también: un día pasado sin nada de quien tenía su credencial es
+     * «sin entrada» (no la pasó), no «sin marcar» (nadie le pasó lista), aunque después le hayan cambiado la credencial.
+     */
+    private function diasConCredencial(): array {
+        [$ligas, $estado] = $this->ligasConEstado();
+        $r = [];
+        foreach ($ligas as $l) {
+            $fin = self::finDeLiga($l, $estado);
+            if ($fin !== null && $fin <= (string)$l['desde']) continue;                 // anulada: nunca contó
+            $r[(int)$l['colaborador_id']][] = [substr((string)$l['desde'], 0, 10), $fin !== null ? substr($fin, 0, 10) : null];
+        }
+        return $r;
+    }
+    private static function conCredencialEl(array $ventanas, string $fecha): bool {
+        foreach ($ventanas as [$desde, $hasta]) if ($desde <= $fecha && ($hasta === null || $fecha < $hasta)) return true;
+        return false;
+    }
+
+    /**
+     * Las asistencias que salen del control de accesos entre dos días de lista, en orden de hora:
+     * [[colaborador_id, fecha, tipo, capturado, recibido, planta_id, clave, usuario_nombre, resultado, origen, notas]…]
+     * Nunca lanza: si no se puede leer el control de accesos, regresa [] y lo anota (accesosLeidos).
+     */
+    private function asistenciasDeAccesos(string $desde, string $hasta): array {
+        try {
+            // Siempre con TODAS las ligas: de quién era cada lectura depende de las ligas de los demás (quien pida sólo
+            // a unos colaboradores filtra el resultado)
+            [$ligas, $estado] = $this->ligasConEstado();
+            if (!$ligas) return [];
+            if (!ControlAccesos::conTarjeta($this->pdo)) { $this->accesosLeidos = false; return []; }
+            Personal::asegurarLecturas($this->pdo);
+            $deClave = [];                                   // clave => sus ligas (cada una con su colaborador y sus fechas)
+            foreach ($ligas as $l) {
+                $fin = self::finDeLiga($l, $estado);
+                if ($fin !== null && $fin <= (string)$l['desde']) continue;              // anulada: nunca contó
+                $deClave[(string)$l['clave']][] = ['cid' => (int)$l['colaborador_id'], 'desde' => (string)$l['desde'], 'hasta' => $fin];
+            }
+            if (!$deClave) return [];
+            $ids = array_values(array_unique(array_map(fn($l) => (int)$l['colaborador_id'], $ligas)));
+            $marca = implode(',', array_fill(0, count($ids), '?'));
+            $st = $this->pdo->prepare("SELECT id, planta_id, activo, actualizado FROM asis_colaboradores WHERE id IN ($marca)");
+            $st->execute($ids);
+            $col = [];
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $col[(int)$c['id']] = $c;
+            $st = $this->pdo->prepare("SELECT colaborador_id, planta_anterior, cuando FROM asis_cambios_planta WHERE colaborador_id IN ($marca) ORDER BY cuando, id");
+            $st->execute($ids);
+            $cambios = [];
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $cambios[(int)$c['colaborador_id']][] = [(string)$c['cuando'], (int)$c['planta_anterior']];
+
+            // Entradas Y salidas de esas credenciales. Qué cuenta depende de lo que la persona hizo antes (asistenciasDe),
+            // así que cada día se calcula SIEMPRE con las mismas lecturas: las de su semana y la semana anterior. Así la
+            // lista de un día, la semana y el Excel dicen lo mismo de ese día, se pida como se pida.
+            // «fecha» es el día de calendario del registro y tiene índice. Los textos se comparan en PHP.
+            $claves = array_map('strval', array_keys($deClave));
+            $st = $this->pdo->prepare(
+                "SELECT r.tipo, r.codigo, r.capturado, r.recibido, r.origen, r.usuario_nombre, l.resultado
+                   FROM accesos_registros r LEFT JOIN accesos_lecturas l ON l.clase = 'R' AND l.uid = r.uid
+                  WHERE r.fecha BETWEEN ? AND ? AND r.codigo <> ''
+                    AND TRIM(LEADING '0' FROM r.codigo) IN (" . implode(',', array_fill(0, count($claves), '?')) . ")
+                    AND " . Omitidos::fuera($this->pdo, 'r.capturado') . "
+                  ORDER BY r.capturado, r.id");
+            $st->execute(array_merge([self::masDias(self::inicioDeSemana($desde), -7), $hasta], $claves));
+            $lecturas = [];                                  // por colaborador, en orden
+            while ($f = $st->fetch(PDO::FETCH_ASSOC)) {
+                $clave = ControlAccesos::claveId((string)$f['codigo']);
+                // De quién era la credencial a esa hora. Lo leído fuera de toda liga (antes de que empezara a contar)
+                // sirve a quien la tenga para saber de dónde venía; lo leído mientras fue de OTRA persona, no.
+                $cap = (string)$f['capturado'];
+                $dueno = null;
+                foreach ($deClave[$clave] ?? [] as $lg) if ($cap >= $lg['desde'] && ($lg['hasta'] === null || $cap < $lg['hasta'])) { $dueno = $lg['cid']; break; }
+                $vistos = [];
+                foreach ($deClave[$clave] ?? [] as $lg) {
+                    if (isset($vistos[$lg['cid']]) || ($dueno !== null && $dueno !== $lg['cid'])) continue;
+                    // Sin dueño y de después de que empezó esta liga: es de cuando ya se le había quitado (o cortado).
+                    // Ya no es suya: no entra en sus jornadas (otra liga posterior del mismo colaborador sí la toma)
+                    if ($dueno === null && $cap >= $lg['desde']) continue;
+                    $vistos[$lg['cid']] = true;
+                    $lecturas[$lg['cid']][] = ['tipo' => (string)$f['tipo'], 'capturado' => (string)$f['capturado'], 'recibido' => (string)$f['recibido'],
+                                               'origen' => (string)$f['origen'], 'resultado' => (string)($f['resultado'] ?? ''),
+                                               'usuario_nombre' => (string)$f['usuario_nombre'], 'clave' => $clave];
+                }
+            }
+            $hoy = self::hoy();
+            $r = [];
+            foreach ($lecturas as $cid => $lista) {
+                $c = $col[$cid] ?? null;
+                if (!$c) continue;
+                foreach ($this->porSemanas($lista, $desde, $hasta) as $a) {
+                    $cap = (string)$a['capturado'];
+                    if ($a['fecha'] > $hoy) continue;
+                    // Sólo dentro de la liga de esa credencial con este colaborador
+                    $dentro = false;
+                    foreach ($deClave[$a['clave']] as $lg) if ($lg['cid'] === $cid && $cap >= $lg['desde'] && ($lg['hasta'] === null || $cap < $lg['hasta'])) { $dentro = true; break; }
+                    if (!$dentro) continue;
+                    if (!(int)$c['activo'] && $cap > (string)$c['actualizado']) continue;        // ya estaba dado de baja
+                    $pid = (int)$c['planta_id'];
+                    foreach ($cambios[$cid] ?? [] as [$cuando, $anterior]) if ($cuando > $cap) { $pid = $anterior; break; }   // la planta de esa hora
+                    $r[] = ['colaborador_id' => $cid, 'planta_id' => $pid] + $a;
+                }
+            }
+            usort($r, fn($x, $y) => [$x['capturado'], $x['colaborador_id']] <=> [$y['capturado'], $y['colaborador_id']]);
+            return $r;
+        } catch (\Throwable $e) {
+            error_log('[asistencia] control de accesos: ' . $e->getMessage());
+            $this->accesosLeidos = false;
+            return [];
+        }
+    }
+
+    /**
+     * Las asistencias de una persona entre dos días, calculando cada semana (según INICIO_SEMANA) con sus lecturas y
+     * las de la semana anterior: el resultado de un día no depende de qué periodo se pidió.
+     */
+    private function porSemanas(array $lecturas, string $desde, string $hasta): array {
+        $r = [];
+        for ($sem = self::inicioDeSemana($desde); $sem <= $hasta; $sem = self::masDias($sem, 7)) {
+            $ini = self::masDias($sem, -7); $fin = min($hasta, self::masDias($sem, 6));
+            $parte = array_values(array_filter($lecturas, fn($l) => ($f = substr((string)$l['capturado'], 0, 10)) >= $ini && $f <= $fin));
+            foreach (self::asistenciasDe($parte) as $a) if ($a['fecha'] >= max($desde, $sem) && $a['fecha'] <= $fin) $r[] = $a;
+        }
+        return $r;
+    }
+
+    /**
+     * Esas asistencias con la forma de ultimasMarcas: [colaborador_id][fecha] => marca. 'hora' es la de la entrada (o la
+     * salida) y 'capturado' la hora en que el registro LLEGÓ al servidor: con ésa se compara contra lo marcado a mano.
+     */
+    private function marcasDeAccesos(string $desde, string $hasta): array {
+        $r = [];
+        foreach ($this->asistenciasDeAccesos($desde, $hasta) as $a) {
+            $hora = substr($a['capturado'], 11, 5);
+            $r[$a['colaborador_id']][$a['fecha']] = ['estado' => 'A', 'capturado' => (string)$a['recibido'], 'hora' => $hora, 'por' => self::POR_ACCESOS . ' (' . $a['tipo'] . ')',
+                'planta_id' => $a['planta_id'], 'origen' => 'accesos', 'entro' => $a['tipo'] === 'entrada' ? $hora : '', 'salio' => $a['tipo'] === 'salida' ? $hora : '',
+                'nota' => implode(' · ', $a['notas']), 'aviso' => ''];
         }
         return $r;
     }
@@ -224,12 +668,19 @@ final class Asistencia {
         // quien se dio de baja después de ese día (para corregir sus días sin marcar)
         $admin = self::puedeAdministrar($usr);
         $sig = self::masDias($fecha, 1) . ' 00:00:00';
+        // …y quien tiene asistencia de la caseta ese día estando en esta planta (asistencia automática), aunque ya esté de baja
+        $auto = $this->marcasDeAccesos(self::masDias($fecha, -1), $fecha);       // con ayer: el turno de noche que sigue (entro_ayer)
+        $entraron = [];
+        foreach ($auto as $cid => $dias) if (($dias[$fecha]['planta_id'] ?? 0) === $pid) $entraron[] = (int)$cid;
         $st = $this->pdo->prepare("SELECT c.* FROM asis_colaboradores c WHERE (c.planta_id = ? AND c.activo = 1)
                                       OR c.id IN (SELECT m.colaborador_id FROM asis_marcas m WHERE m.fecha = ? AND m.planta_id = ?)"
+                                  . ($entraron ? " OR c.id IN (" . implode(',', $entraron) . ")" : '')
                                   . ($admin ? " OR (c.planta_id = ? AND c.activo = 0 AND c.creado < ? AND c.actualizado >= ?)" : ''));
         $st->execute($admin ? [$pid, $fecha, $pid, $pid, $sig, $sig] : [$pid, $fecha, $pid]);
         $col = $st->fetchAll(PDO::FETCH_ASSOC);
-        $marcas = $this->ultimasMarcas($fecha, $fecha, array_map(fn($c) => (int)$c['id'], $col));
+        $ids = array_map(fn($c) => (int)$c['id'], $col);
+        $marcas = $this->ultimasMarcas($fecha, $fecha, $ids, array_intersect_key($auto, array_flip($ids)));
+        $conCredencial = $this->diasConCredencial();                               // quién no necesita pase de lista (su credencial cuenta ese día)
         $filas = [];
         foreach ($col as $c) {
             $m = $marcas[(int)$c['id']][$fecha] ?? null;
@@ -238,13 +689,24 @@ final class Asistencia {
             if ((int)$c['activo'] ? (int)$c['planta_id'] !== $pid : ($m && $m['planta_id'] !== $pid)) continue;
             $filas[] = ['id' => (int)$c['id'], 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
                         'activo' => (bool)$c['activo'], 'estado' => $m['estado'] ?? '', 'hora' => $m['hora'] ?? '', 'por' => $m['por'] ?? '',
-                        'capturado' => $m['capturado'] ?? ''];
+                        'capturado' => $m['capturado'] ?? '',
+                        // 'accesos': la asistencia salió de la caseta; 'entro' / 'salio': a qué hora (aunque después se haya marcado
+                        // a mano); 'nota': lo que conviene saber de ese registro; 'aviso': una falta a mano con registro de la caseta
+                        'origen' => $m['origen'] ?? '', 'entro' => $m['entro'] ?? '', 'salio' => $m['salio'] ?? '', 'nota' => $m['nota'] ?? '', 'aviso' => $m['aviso'] ?? '',
+                        // sin marca hoy, pero entró ayer por la tarde y sigue en ese turno (de noche): ese turno ya contó ayer
+                        'entro_ayer' => !$m && $fecha === $hoy ? self::entradaDeNoche($auto[(int)$c['id']] ?? [], $fecha, self::ahoraTexto()) : '',
+                        // si no se pudo leer el control de accesos no se dice «sin entrada» de nadie
+                        'credencial' => $this->accesosLeidos && self::conCredencialEl($conCredencial[(int)$c['id']] ?? [], $fecha)];
         }
         self::ordenar($filas);
-        $resp = ['status' => 'success', 'planta' => ['id' => $pid, 'nombre' => (string)$planta['nombre']], 'fecha' => $fecha, 'hoy' => $hoy, 'colaboradores' => $filas];
+        $resp = ['status' => 'success', 'planta' => ['id' => $pid, 'nombre' => (string)$planta['nombre']], 'fecha' => $fecha, 'hoy' => $hoy, 'colaboradores' => $filas,
+                 'accesos' => $this->accesosLeidos];         // false: no se pudo leer el control de accesos (sólo se ven las marcas a mano)
         $resp['firma'] = substr(md5(json_encode($resp)), 0, 16);          // sin cambios: sólo se dice (pocos datos)
-        if ((string)($p['firma'] ?? '') === $resp['firma']) return ['status' => 'success', 'sin_cambios' => true, 'fecha' => $fecha, 'firma' => $resp['firma']];
-        return $resp;
+        // 'ahora': la hora del servidor de esta lista. El teléfono la manda con cada marca ('visto') para que se sepa
+        // si quien marcó tenía a la vista el registro de la caseta. No entra en la firma.
+        $ahora = self::ahoraTexto();
+        if ((string)($p['firma'] ?? '') === $resp['firma']) return ['status' => 'success', 'sin_cambios' => true, 'fecha' => $fecha, 'firma' => $resp['firma'], 'ahora' => $ahora];
+        return $resp + ['ahora' => $ahora];
     }
 
     /** La hora de la marca que manda el teléfono (sin señal puede llegar después); si no es creíble, la del servidor.
@@ -283,6 +745,7 @@ final class Asistencia {
         $plantaEn = $this->pdo->prepare("SELECT planta_anterior FROM asis_cambios_planta WHERE colaborador_id = ? AND cuando > ? ORDER BY cuando, id LIMIT 1");
         $insertar = $this->pdo->prepare("INSERT INTO asis_marcas (uid, fecha, colaborador_id, planta_id, estado, capturado, recibido, usuario, usuario_nombre)
                                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $vio = $this->pdo->prepare("INSERT IGNORE INTO asis_marcas_vio (uid, visto) VALUES (?, ?)");
         foreach ($lista as $m) {
             if (!is_array($m)) continue;
             $uid = (string)($m['uid'] ?? '');
@@ -310,6 +773,10 @@ final class Asistencia {
             if (!(int)$c['activo'] && !$admin && $cap > (string)$c['actualizado']) { $res[$uid] = ['error' => 'Esa persona ya está dada de baja.']; continue; }
             try {
                 $insertar->execute([$uid, $fecha, (int)$c['id'], $pid, $estado, $cap, self::ahoraTexto(), (string)$usr['usuario'], (string)($usr['nombre'] ?? '')]);
+                // Qué tan al día estaba su lista (hora del servidor; nunca posterior a ahora). Una página anterior no lo manda.
+                $visto = (string)($m['visto'] ?? '');
+                if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $visto) && strtotime($visto) !== false)
+                    $vio->execute([$uid, min($visto, self::ahoraTexto())]);
                 $guardadas++;
                 $res[$uid] = ['ok' => true];
             } catch (\PDOException $e) {
@@ -362,10 +829,416 @@ final class Asistencia {
     public function colaboradores(array $p, array $usr): array {
         if (!self::puedeAdministrar($usr)) return self::sinPermiso();
         $filas = $this->pdo->query("SELECT c.*, p.nombre AS planta FROM asis_colaboradores c LEFT JOIN asis_plantas p ON p.id = c.planta_id")->fetchAll(PDO::FETCH_ASSOC);
+        $cred = $this->credencialesConEstado();
+        // 'credencial_mal': 'otra' la credencial ahora es de otra persona en la base (ya no cuenta) | 'fuera' ya no está en la base
+        $mal = function (array $l): string { foreach (['otra', 'nombre', 'fuera'] as $e) foreach ($l as $x) if ($x['estado'] === $e) return $e; return ''; };
         $r = array_map(fn($c) => ['id' => (int)$c['id'], 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
-                                  'planta_id' => (int)$c['planta_id'], 'planta' => (string)($c['planta'] ?? ''), 'activo' => (bool)$c['activo']], $filas);
+                                  'planta_id' => (int)$c['planta_id'], 'planta' => (string)($c['planta'] ?? ''), 'activo' => (bool)$c['activo'],
+                                  'credenciales' => array_column($cred[(int)$c['id']] ?? [], 'id'), 'credencial_mal' => $mal($cred[(int)$c['id']] ?? [])], $filas);
         self::ordenar($r);
-        return ['status' => 'success', 'colaboradores' => $r];
+        $sin = count(array_filter($r, fn($c) => $c['activo'] && !$c['credenciales']));
+        $revisar = count(array_filter($r, fn($c) => $c['activo'] && $c['credencial_mal'] !== ''));
+        return ['status' => 'success', 'colaboradores' => $r, 'sin_credencial' => $sin, 'por_revisar' => $revisar, 'base_credenciales' => count($this->baseDeCredenciales())];
+    }
+
+    /* ── La credencial de acceso de cada colaborador ─────────────────────────
+       Con su credencial ligada, lo que le registra la caseta cuenta como asistencia (marcasDeAccesos).
+       La liga es por el ID de la credencial (el número del recuadro azul, sin ceros). El Excel de altas no lo trae:
+       se busca por el NOMBRE en la base de credenciales del cliente (la tabla «personal» del control de accesos).
+       Nada se liga solo: «revisar» propone y quien administra confirma.
+         seguro   una sola credencial con ese mismo nombre (las mismas palabras, en cualquier orden: «PEREZ LOPEZ, JUAN»
+                  = «JUAN PEREZ LOPEZ»), que nadie más tiene, de la empresa de la mayoría: se propone ya marcada
+         elegir   varias credenciales con ese nombre (homónimos, o la misma persona con dos credenciales), un nombre
+                  parecido (más corto, o una letra distinta), otra empresa, o dos colaboradores que se llaman igual:
+                  se enseñan para elegir a mano (con cuánto se ha usado cada una en la caseta)
+         sin      nadie con ese nombre en la base
+       De la base del cliente sólo se enseña lo de quien se llama como el colaborador (su ID y su empresa).
+       Cada liga guarda desde cuándo cuenta ('desde': las entradas anteriores no cuentan) y cómo se llamaba esa
+       credencial en la base ('nombre_base'): si el cliente cambia su base y ese ID pasa a ser de otra persona, la liga
+       deja de contar sola (estadoDeLigas). Quitar una liga no la borra: queda cerrada, con quién y cuándo
+       (sin «conservar», como si nunca hubiera sido suya: sus registros dejan de contar también hacia atrás). */
+
+    /**
+     * El nombre para saber si dos son IGUALES: sus palabras en el mismo orden, empezando por donde sea. Así «VILLARREAL
+     * DUARTE, RAMIRO ESTEBAN» (como viene en la base del cliente) y «RAMIRO ESTEBAN VILLARREAL DUARTE» dan lo mismo, pero
+     * «JUAN PEREZ LOPEZ» y «JUAN LOPEZ PEREZ» (los apellidos al revés: otra persona) no. Es la más chica de sus rotaciones.
+     */
+    private static function claveDeRotacion(string $n): string {
+        $w = array_values(array_filter(explode(' ', str_replace('Ñ', 'N', self::claveNombre($n))), fn($x) => $x !== ''));
+        if (!$w) return '';
+        $mejor = null;
+        for ($i = 0, $c = count($w); $i < $c; $i++) {
+            $r = implode(' ', array_merge(array_slice($w, $i), array_slice($w, 0, $i)));
+            if ($mejor === null || strcmp($r, $mejor) < 0) $mejor = $r;
+        }
+        return $mejor;
+    }
+    /** ¿Es el mismo nombre (las mismas palabras en el mismo orden, con los apellidos antes o después)? */
+    private static function nombreIgual(string $a, string $b): bool {
+        $ka = self::claveDeRotacion($a);
+        return $ka !== '' && $ka === self::claveDeRotacion($b);
+    }
+
+    /** La base de credenciales del cliente: [clave => {clave, id (como se muestra), nombre, empresa}]. */
+    private function baseDeCredenciales(): array {
+        if ($this->base === null) {
+            $this->base = [];
+            try {
+                Personal::asegurarTablas($this->pdo);
+                foreach ($this->pdo->query("SELECT clave, nombre, empresa FROM personal")->fetchAll(PDO::FETCH_ASSOC) as $f) {
+                    if (trim((string)$f['nombre']) === '') continue;
+                    $this->base[(string)$f['clave']] = ['clave' => (string)$f['clave'], 'id' => Personal::idMostrado((string)$f['clave']),
+                                                        'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']];
+                }
+            } catch (\Throwable $e) { error_log('[asistencia] base de credenciales: ' . $e->getMessage()); }
+        }
+        return $this->base;
+    }
+    private ?array $base = null;
+
+    /** Los días (de los últimos 60) en que la caseta leyó cada credencial: [clave => [fecha => true]]. Para elegir entre dos con el mismo nombre. */
+    private function diasDeUso(array $claves): array {
+        $claves = array_values(array_unique(array_map('strval', $claves)));
+        try {
+            if (!$claves || !ControlAccesos::conTarjeta($this->pdo)) return [];
+            $st = $this->pdo->prepare(
+                "SELECT codigo, fecha FROM accesos_registros
+                  WHERE fecha >= ? AND codigo <> '' AND TRIM(LEADING '0' FROM codigo) IN (" . implode(',', array_fill(0, count($claves), '?')) . ")
+                    AND " . Omitidos::fuera($this->pdo, 'capturado'));
+            $st->execute(array_merge([self::masDias(self::hoy(), -60)], $claves));
+            $r = [];
+            while ($f = $st->fetch(PDO::FETCH_ASSOC)) $r[ControlAccesos::claveId((string)$f['codigo'])][(string)$f['fecha']] = true;
+            return $r;
+        } catch (\Throwable $e) { error_log('[asistencia] uso de credenciales: ' . $e->getMessage()); return []; }
+    }
+
+    /** Las credenciales ligadas hoy a cada colaborador, con su estado: [colaborador_id => [{clave, id, estado, desde}…]]. */
+    private function credencialesConEstado(?array $soloColaboradores = null): array {
+        [$ligas, $estado] = $this->ligasConEstado();
+        $solo = $soloColaboradores !== null ? array_flip(array_map('intval', $soloColaboradores)) : null;
+        $r = [];
+        foreach ($ligas as $l) {
+            if ($l['vigente'] === null || ($solo !== null && !isset($solo[(int)$l['colaborador_id']]))) continue;
+            $r[(int)$l['colaborador_id']][] = ['clave' => (string)$l['clave'], 'id' => Personal::idMostrado((string)$l['clave']),
+                                               'estado' => $estado[(int)$l['id']]['estado'] ?? 'ok', 'desde' => substr((string)$l['desde'], 0, 10)];
+        }
+        return $r;
+    }
+
+    private const MAX_PARECIDOS = 5;
+
+    /** Lo que se propone ligar. Sólo lee. */
+    public function credencialesRevisar(array $p, array $usr): array {
+        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        $base = $this->baseDeCredenciales();
+        $col = $this->pdo->query("SELECT c.id, c.numero, c.nombre, c.puesto, c.planta_id, p.nombre AS planta FROM asis_colaboradores c
+                                    LEFT JOIN asis_plantas p ON p.id = c.planta_id WHERE c.activo = 1")->fetchAll(PDO::FETCH_ASSOC);
+        $mias = $this->credencialesConEstado();
+        // clave => colaborador que la tiene. La que la base del cliente ya dio a otra persona (liga cortada) está libre:
+        // al ligarla a su dueño de ahora, la liga anterior se cierra sola
+        $ligadas = [];
+        foreach ($mias as $cidLiga => $suyasLiga) foreach ($suyasLiga as $x) if ($x['estado'] !== 'otra') $ligadas[(string)$x['clave']] = (int)$cidLiga;
+        $nombreCol = [];
+        foreach ($this->pdo->query("SELECT id, nombre FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC) as $c) $nombreCol[(int)$c['id']] = (string)$c['nombre'];
+
+        // La base por las palabras de su nombre (y por cada palabra, para no comparar con todos), y cuántos colaboradores se llaman igual
+        $porNombre = []; $porPalabra = [];
+        foreach ($base as $b) {
+            $pal = self::claveDeRotacion($b['nombre']);
+            $porNombre[$pal][] = $b['clave'];
+            foreach (array_unique(explode(' ', $pal)) as $w) if (strlen($w) >= 3) $porPalabra[$w][] = $b['clave'];
+        }
+        $tocayos = [];
+        foreach ($col as $c) { $k = self::claveDeRotacion((string)$c['nombre']); $tocayos[$k] = ($tocayos[$k] ?? 0) + 1; }
+        // La empresa de la mayoría de quienes tienen UNA sola credencial con su mismo nombre: sirve para distinguir homónimos
+        $emp = [];
+        foreach ($col as $c) {
+            $ig = $porNombre[self::claveDeRotacion((string)$c['nombre'])] ?? [];
+            if (count($ig) === 1 && ($e = trim($base[$ig[0]]['empresa'])) !== '') $emp[$e] = ($emp[$e] ?? 0) + 1;
+        }
+        arsort($emp);
+        $empresa = $emp && reset($emp) >= 3 && reset($emp) * 2 > array_sum($emp) ? (string)array_key_first($emp) : '';
+
+        $filas = [];
+        $n = ['ligados' => 0, 'seguros' => 0, 'elegir' => 0, 'sin' => 0, 'por_revisar' => 0];
+        foreach ($col as $c) {
+            $cid = (int)$c['id'];
+            $nombre = (string)$c['nombre'];
+            $k = self::claveDeRotacion($nombre);
+            $suyas = $mias[$cid] ?? [];
+            $clavesSuyas = array_column($suyas, 'clave');
+            $iguales = $porNombre[$k] ?? [];
+            $parecidos = [];
+            $muchos = false;
+            if (!$iguales) {
+                $cerca = [];                                            // sólo quien comparte alguna palabra del nombre
+                foreach (array_unique(explode(' ', $k)) as $w) foreach ($porPalabra[$w] ?? [] as $clave) $cerca[$clave] = true;
+                foreach (array_keys($cerca) as $clave) if (self::mismoNombre($nombre, $base[$clave]['nombre'])) $parecidos[] = (string)$clave;
+                // Un nombre corto se parece a muchos: no se enseña media base (no es la suya); que escriban el número
+                if (count($parecidos) > self::MAX_PARECIDOS) { $parecidos = []; $muchos = true; }
+            }
+            $cand = [];
+            foreach (array_merge($iguales, $parecidos) as $clave) {
+                if (in_array($clave, $clavesSuyas, true)) continue;
+                $b = $base[$clave];
+                $otro = isset($ligadas[$clave]) ? (int)$ligadas[$clave] : 0;
+                $cand[] = ['clave' => $clave, 'id' => $b['id'], 'nombre' => $b['nombre'], 'empresa' => $b['empresa'],
+                           'igual' => in_array($clave, $iguales, true), 'de_otro' => $otro ? ($nombreCol[$otro] ?? 'otro colaborador') : '', 'marcar' => false];
+            }
+            $libres = array_values(array_filter($cand, fn($x) => $x['de_otro'] === ''));
+            $nota = '';
+            if ($suyas) {
+                $estado = 'ligado'; $n['ligados']++;
+                $mal = array_values(array_filter($suyas, fn($x) => $x['estado'] !== 'ok'));
+                if ($mal) {
+                    $n['por_revisar']++;
+                    $nota = ['otra' => "La credencial {$mal[0]['id']} ahora está a nombre de otra persona en la base de credenciales: sus registros ya no cuentan. Quítala de su ficha" . ($libres ? ' y marca aquí la nueva.' : '.'),
+                             'nombre' => "El nombre del colaborador ya no es el de su credencial {$mal[0]['id']}: sus registros ya no cuentan. Corrige el nombre o quita la credencial de su ficha."][$mal[0]['estado']]
+                            ?? "La credencial {$mal[0]['id']} ya no está en la base de credenciales" . ($libres ? ': si le dieron otra, márcala aquí.' : '.');
+                }
+            }
+            elseif (!$libres) {
+                $estado = 'sin'; $n['sin']++;
+                if ($cand) $nota = 'La credencial con ese nombre ya está ligada a otro colaborador.';
+                elseif ($muchos) $nota = 'Hay varias personas con un nombre parecido: escribe en su ficha el número de su credencial.';
+            }
+            else {
+                $unica = count($libres) === 1 && count($cand) === 1 && $libres[0]['igual'] && ($tocayos[$k] ?? 0) === 1;
+                $deLaEmpresa = array_values(array_filter($libres, fn($x) => $empresa !== '' && trim($x['empresa']) === $empresa));
+                if ($unica && ($empresa === '' || $deLaEmpresa)) {
+                    $estado = 'seguro'; $n['seguros']++;
+                    foreach ($cand as &$x) $x['marcar'] = true;
+                    unset($x);
+                } else {
+                    $estado = 'elegir'; $n['elegir']++;
+                    if (($tocayos[$k] ?? 0) > 1) $nota = 'Hay ' . $tocayos[$k] . ' colaboradores con este nombre: elige la credencial de cada uno.';
+                    elseif (count($libres) > 1 && count($deLaEmpresa) === 1 && $deLaEmpresa[0]['igual']) {
+                        $nota = 'Hay ' . count($libres) . ' credenciales con este nombre; se sugiere la de ' . $empresa . '.';
+                        foreach ($cand as &$x) if ($x['clave'] === $deLaEmpresa[0]['clave']) $x['marcar'] = true;
+                        unset($x);
+                    }
+                    elseif (count($libres) > 1) $nota = 'Hay ' . count($libres) . ' credenciales con este nombre.';      // se completa abajo, con el uso de cada una
+                    elseif (!$libres[0]['igual']) $nota = 'El nombre no es exactamente igual: revisa que sea la misma persona.';
+                    elseif ($empresa !== '') $nota = 'La credencial con este nombre es de otra empresa (' . (trim($libres[0]['empresa']) ?: 'sin empresa') . '): revisa que sea la misma persona.';
+                }
+            }
+            $filas[] = ['id' => $cid, 'numero' => (string)($c['numero'] ?? ''), 'nombre' => $nombre, 'puesto' => (string)$c['puesto'], 'planta' => (string)($c['planta'] ?? ''),
+                        'estado' => $estado, 'nota' => $nota, 'ligadas' => $suyas, 'candidatos' => $cand];
+        }
+        // El uso de cada credencial en la caseta decide entre dos con el mismo nombre: si las dos entran los mismos días son
+        // dos personas; si una no se usa, la suya es la otra. Sólo se dice «usada» o no (sin fechas: no es su base).
+        $todas = [];
+        foreach ($filas as $f) foreach ($f['candidatos'] as $x) $todas[] = $x['clave'];
+        $uso = $this->diasDeUso($todas);
+        foreach ($filas as &$f) {
+            foreach ($f['candidatos'] as &$x) $x['usada'] = !empty($uso[$x['clave']]);
+            unset($x);
+            $libres = array_values(array_filter($f['candidatos'], fn($x) => $x['de_otro'] === '' && $x['igual']));
+            // Con dos colaboradores que se llaman igual no se sugiere nada: no se sabe de cuál de los dos es cada credencial
+            if ($f['estado'] !== 'elegir' || count($libres) < 2 || array_filter($f['candidatos'], fn($x) => $x['marcar'])
+                || ($tocayos[self::claveDeRotacion((string)$f['nombre'])] ?? 0) > 1) continue;
+            $juntas = 0;                                        // días en que se leyeron dos de ellas: no puede ser una sola persona
+            foreach ($libres as $i => $x) foreach (array_slice($libres, $i + 1) as $y) $juntas = max($juntas, count(array_intersect_key($uso[$x['clave']] ?? [], $uso[$y['clave']] ?? [])));
+            $usadas = array_values(array_filter($libres, fn($x) => $x['usada']));
+            $f['una_sola'] = $juntas >= 2;
+            if ($juntas >= 2) $f['nota'] .= ' Las dos se usan los mismos días: son dos personas que se llaman igual. Marca sólo la suya; si no sabes cuál es, pídele su credencial y escribe el número en su ficha.';
+            elseif (count($usadas) === 1) {
+                $f['nota'] .= ' Sólo la ' . $usadas[0]['id'] . ' se ha usado en la caseta en los últimos 60 días: se sugiere ésa.';
+                foreach ($f['candidatos'] as &$x) if ($x['clave'] === $usadas[0]['clave']) $x['marcar'] = true;
+                unset($x);
+            }
+            else $f['nota'] .= ' Pueden ser dos personas: marca sólo la suya (si no sabes cuál es, pídele su credencial y escribe el número en su ficha).';
+        }
+        unset($f);
+        self::ordenar($filas);
+        $hoy = self::hoy();
+        return ['status' => 'success', 'base' => count($base), 'empresa' => $empresa, 'cuenta' => $n + ['total' => count($filas)], 'colaboradores' => $filas,
+                'hoy' => $hoy, 'desde' => self::inicioDeSemana($hoy)];
+    }
+
+    /**
+     * ¿Se puede ligar esa credencial a ese colaborador? Regresa ['como' => …] si sí, o el porqué en ['message' => …].
+     *   igual     el nombre de esa credencial en la base es el del colaborador (nombreIgual): sin preguntar
+     *   elegida   sólo se parece (más corto, o una letra distinta: MARIA / MARIO): hay que confirmarlo viendo los dos nombres
+     *   forzada   es de alguien que se llama distinto, o el ID no está en la base: sólo Administración AVBA, confirmándolo
+     * Quien administra la asistencia (NOMINA) no ve de quién es una credencial que no se llama como su colaborador: no es su base.
+     */
+    private function sePuedeLigar(array $col, string $clave, array $usr, bool $forzar): array {
+        if ($clave === '' || !ctype_digit($clave) || strlen($clave) > 8) return ['message' => 'El número de la credencial lleva sólo números (el del recuadro azul).'];
+        $id = Personal::idMostrado($clave);
+        $st = $this->pdo->prepare("SELECT " . self::CAMPOS_LIGA . " FROM asis_credenciales WHERE clave = ? AND vigente = 1");
+        $st->execute([$clave]);
+        $liga = $st->fetch(PDO::FETCH_ASSOC);
+        if ($liga && (int)$liga['colaborador_id'] === (int)$col['id']) return ['como' => ''];           // ya era suya: no cambia nada
+        // La tiene otro colaborador… salvo que la base del cliente ya se la haya dado a otra persona (liga cortada): está libre
+        if ($liga && ($this->estadoDeLigas([$liga])[(int)$liga['id']]['estado'] ?? '') !== 'otra') {
+            $st = $this->pdo->prepare("SELECT nombre FROM asis_colaboradores WHERE id = ?");
+            $st->execute([(int)$liga['colaborador_id']]);
+            return ['message' => "La credencial {$id} ya está ligada a " . ((string)$st->fetchColumn() ?: 'otro colaborador') . '.'];
+        }
+        $admin = ($usr['rol'] ?? '') === 'ADMIN';
+        $b = $this->baseDeCredenciales()[$clave] ?? null;
+        if ($b && self::nombreIgual((string)$col['nombre'], $b['nombre'])) return ['como' => 'igual'];
+        $duda = ['codigo' => 'CREDENCIAL_DUDA', 'clave' => $id];
+        $deQuien = $b ? "«{$b['nombre']}»" . (trim($b['empresa']) !== '' ? " ({$b['empresa']})" : '') : '';
+        if ($b && self::mismoNombre((string)$col['nombre'], $b['nombre'])) {
+            // Un nombre corto se parece a muchos: a quien no es Administración AVBA no se le enseña media base de uno en uno
+            if (!$admin) {
+                $n = 0;
+                foreach ($this->baseDeCredenciales() as $x) if (self::mismoNombre((string)$col['nombre'], $x['nombre']) && ++$n > self::MAX_PARECIDOS) break;
+                if ($n > self::MAX_PARECIDOS) return $duda + ['puede_forzar' => false,
+                    'message' => "En la base de credenciales hay varias personas con un nombre parecido a «{$col['nombre']}»: pide a Administración AVBA que ligue la credencial {$id}."];
+            }
+            return $forzar ? ['como' => 'elegida']
+                           : $duda + ['puede_forzar' => true,
+                              'message' => "La credencial {$id} está a nombre de {$deQuien}. Tu colaborador es «{$col['nombre']}». Los nombres no son iguales. ¿Es la misma persona?"];
+        }
+        if ($admin && $forzar) return ['como' => 'forzada'];
+        if (!$b) return $duda + ['puede_forzar' => $admin,
+                         'message' => "El número {$id} no está en la base de credenciales." . ($admin ? ' ¿Ligarlo de todos modos?' : ' Revisa el número (no es su número de empleado) o pide a Administración AVBA que lo ligue.')];
+        return $duda + ['puede_forzar' => $admin,
+                'message' => $admin ? "La credencial {$id} está a nombre de {$deQuien}, no de «{$col['nombre']}». ¿Ligarla de todos modos?"
+                                    : "La credencial {$id} es de otra persona en la base de credenciales (el nombre no coincide con {$col['nombre']}). Revisa el número (no es su número de empleado) o pide a Administración AVBA que la ligue."];
+    }
+
+    /** Los IDs que escribieron («287, 01045») como claves sin ceros; null si alguno no es un número. */
+    private static function clavesEscritas($v): ?array {
+        $lista = is_array($v) ? $v : preg_split('/[\s,;.\/-]+/', trim((string)$v), -1, PREG_SPLIT_NO_EMPTY);
+        $r = [];
+        foreach ($lista as $x) {
+            $x = trim((string)$x);
+            if ($x === '') continue;
+            if (!ctype_digit($x) || strlen($x) > 8) return null;
+            $r[] = ControlAccesos::claveId($x);
+        }
+        sort($r);
+        return array_values(array_unique($r));
+    }
+
+    /** Desde qué día cuenta una liga: el que se eligió (nunca futuro) o, si no se dijo, el inicio de la semana en curso. */
+    private static function desdeDeLiga($v): string {
+        $hoy = self::hoy();
+        return (self::fechaValida($v) && (string)$v <= $hoy ? (string)$v : self::inicioDeSemana($hoy)) . ' 00:00:00';
+    }
+
+    /** Lo que hay que decir de las ligas que se acaban de hacer (ligar). */
+    private array $avisosDeLiga = [];
+
+    /** Liga una credencial (ya revisada con sePuedeLigar; $origen: igual | elegida | forzada | base). false si ya estaba ligada. */
+    private function ligar(int $cid, string $clave, string $desde, string $origen, array $usr): bool {
+        $b = $this->baseDeCredenciales()[$clave] ?? null;
+        // Las ligas de esa credencial con OTROS colaboradores
+        $st = $this->pdo->prepare("SELECT " . self::CAMPOS_LIGA . " FROM asis_credenciales WHERE clave = ? AND colaborador_id <> ?");
+        $st->execute([$clave, $cid]);
+        $otras = $st->fetchAll(PDO::FETCH_ASSOC);
+        $estado = $this->estadoDeLigas($otras);
+        $tope = '';
+        foreach ($otras as $o) {
+            // Sigue «ligada» a otro colaborador, pero la base del cliente ya la dio a otra persona: esa liga se cierra sola
+            if ($o['vigente'] !== null && ($estado[(int)$o['id']]['estado'] ?? '') === 'otra') $this->desligar((int)$o['colaborador_id'], $clave, true, $usr);
+            // Lo que ya contó para otro colaborador no se cuenta dos veces: para éste empieza cuando DEJÓ DE CONTAR para el
+            // otro (cuando se le quitó o, si fue antes, cuando la base del cliente la dio a otra persona)
+            $fin = self::finDeLiga($o, $estado);
+            if ($fin !== null && $fin > (string)$o['desde'] && $fin > $tope) $tope = $fin;
+        }
+        if ($tope !== '' && $tope > $desde) {
+            $desde = $tope;
+            $this->avisosDeLiga[] = 'La credencial ' . Personal::idMostrado($clave) . ' contó para otra persona hasta el ' . substr($tope, 8, 2) . '/' . substr($tope, 5, 2) . '/' . substr($tope, 0, 4)
+                                  . ' a las ' . substr($tope, 11, 5) . ': para ésta cuenta desde entonces.';
+        }
+        $this->memoLigas = null;
+        try {
+            $this->pdo->prepare("INSERT INTO asis_credenciales (clave, colaborador_id, desde, vigente, nombre_base, empresa_base, origen, creado, usuario) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)")
+                      ->execute([$clave, $cid, $desde, mb_substr((string)($b['nombre'] ?? ''), 0, 150), mb_substr((string)($b['empresa'] ?? ''), 0, 150), $origen,
+                                 self::ahoraTexto(), mb_substr((string)($usr['usuario'] ?? ''), 0, 50)]);
+            return true;
+        } catch (\PDOException $e) {
+            if ($e->getCode() !== '23000') throw $e;          // ya hay una liga abierta de esa credencial (otra sesión la ligó un instante antes)
+            return false;
+        }
+    }
+    private const LIGA_TOMADA = 'se acaba de ligar a otra persona: vuelve a revisar.';
+
+    /**
+     * Quita una liga: no se borra, queda cerrada con quién y cuándo. Con $conservar (ya no usa esa credencial) siguen
+     * contando sus registros anteriores a hoy; sin él es «nunca fue su credencial»: dejan de contar también hacia atrás.
+     */
+    private function desligar(int $cid, string $clave, bool $conservar, array $usr): int {
+        $this->memoLigas = null;
+        $ahora = self::ahoraTexto();
+        $st = $this->pdo->prepare("UPDATE asis_credenciales SET vigente = NULL, hasta = " . ($conservar ? '?' : 'desde') . ", quitado = ?, quitado_por = ?, nota = ?
+                                    WHERE clave = ? AND colaborador_id = ? AND vigente = 1");
+        $st->execute(array_merge($conservar ? [$ahora] : [], [$ahora, mb_substr((string)($usr['usuario'] ?? ''), 0, 50), $conservar ? 'cerrada' : 'anulada', $clave, $cid]));
+        return $st->rowCount();
+    }
+
+    /**
+     * Guarda las ligas que se confirmaron en la revisión: {ligas: [{colaborador_id, clave}…], desde: 'AAAA-MM-DD',
+     * quitar: [{colaborador_id, clave, anular}…]}. Las que no se pueden ligar dicen por qué. Quitar conserva la asistencia
+     * que ya contó (ya no usa esa credencial); con «anular», nunca fue suya: deja de contar también hacia atrás.
+     */
+    public function credencialesGuardar(array $p, array $usr): array {
+        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        $ligas = is_array($p['ligas'] ?? null) ? $p['ligas'] : [];
+        $quitar = is_array($p['quitar'] ?? null) ? $p['quitar'] : [];
+        if (!$ligas && !$quitar) return ['status' => 'error', 'message' => 'No hay nada que ligar.'];
+        if (count($ligas) + count($quitar) > self::MAX_IMPORTAR) return ['status' => 'error', 'message' => 'Son demasiadas a la vez.'];
+        if (isset($p['desde']) && $p['desde'] !== '' && (!self::fechaValida($p['desde']) || (string)$p['desde'] > self::hoy()))
+            return ['status' => 'error', 'message' => 'El día desde el que cuentan sus entradas no puede ser futuro.'];
+        $desde = self::desdeDeLiga($p['desde'] ?? null);
+        $buscar = $this->pdo->prepare("SELECT id, nombre, activo FROM asis_colaboradores WHERE id = ?");
+        $hechas = 0; $quitadas = 0; $errores = [];
+        foreach ($quitar as $q) {
+            if (is_array($q)) $quitadas += $this->desligar((int)($q['colaborador_id'] ?? 0), ControlAccesos::claveId((string)($q['clave'] ?? '')), empty($q['anular']), $usr);
+        }
+        foreach ($ligas as $l) {
+            if (!is_array($l)) continue;
+            $buscar->execute([(int)($l['colaborador_id'] ?? 0)]);
+            $c = $buscar->fetch(PDO::FETCH_ASSOC);
+            if (!$c) { $errores[] = 'Un colaborador ya no existe.'; continue; }
+            if (!(int)$c['activo']) { $errores[] = "{$c['nombre']}: está dado de baja; reactívalo primero."; continue; }
+            $clave = ControlAccesos::claveId(trim((string)($l['clave'] ?? '')));
+            // En la revisión cada liga marcada ya se vio con los dos nombres: un nombre parecido queda confirmado ('elegida').
+            // Una credencial de alguien que se llama distinto sólo la liga Administración AVBA, con «forzar».
+            $v = $this->sePuedeLigar($c, $clave, $usr, true);
+            if (($v['como'] ?? '') === 'forzada' && empty($p['forzar'])) $v = $this->sePuedeLigar($c, $clave, $usr, false);
+            if (!isset($v['como'])) { $errores[] = "{$c['nombre']}: {$v['message']}"; continue; }
+            if ($v['como'] === '') continue;                                   // ya era suya
+            if ($this->ligar((int)$c['id'], $clave, $desde, $v['como'], $usr)) $hechas++;
+            else $errores[] = "{$c['nombre']}: la credencial " . Personal::idMostrado($clave) . ' ' . self::LIGA_TOMADA;
+        }
+        $dia = substr($desde, 8, 2) . '/' . substr($desde, 5, 2) . '/' . substr($desde, 0, 4);
+        if (!$hechas && !$quitadas && $errores) return ['status' => 'error', 'ligadas' => 0, 'quitadas' => 0, 'errores' => $errores, 'avisos' => [], 'message' => $errores[0]];
+        $msg = ($hechas === 1 ? '1 credencial ligada' : "{$hechas} credenciales ligadas") . ($quitadas ? ($quitadas === 1 ? ' y 1 quitada' : " y {$quitadas} quitadas") : '') . '.'
+             . ($hechas ? " Sus registros de la caseta cuentan como asistencia desde el {$dia}." : '');
+        return ['status' => $hechas || $quitadas || !$errores ? 'success' : 'error', 'ligadas' => $hechas, 'quitadas' => $quitadas, 'errores' => $errores,
+                'avisos' => $this->avisosDeLiga,
+                'message' => $errores && !$hechas && !$quitadas ? $errores[0] : $msg . ($this->avisosDeLiga ? ' ' . implode(' ', $this->avisosDeLiga) : '')];
+    }
+
+    /**
+     * El cliente cambió el ID de una persona en su base (Personal::guardar): si la credencial anterior estaba ligada a
+     * un colaborador y seguía siendo de esa persona, la liga pasa a la nueva. La anterior queda cerrada (sus registros
+     * de antes siguen contando) y la nueva cuenta desde hoy. Si esa credencial ya era de otra persona en la base (la
+     * liga estaba cortada), quien cambia de ID es la otra: no se mueve nada.
+     */
+    public static function alCambiarId(PDO $pdo, string $claveAntes, string $claveNueva, array $usr): void {
+        try {
+            if ($claveAntes === $claveNueva || !ctype_digit($claveNueva)) return;
+            $a = new self($pdo);
+            $l = null;
+            foreach ($a->ligas(null, true) as $x) if ((string)$x['clave'] === $claveAntes) { $l = $x; break; }
+            if (!$l || (string)$l['corte_por'] === 'otra') return;
+            $cid = (int)$l['colaborador_id'];
+            $st = $pdo->prepare("SELECT nombre FROM asis_colaboradores WHERE id = ?");
+            $st->execute([$cid]);
+            $suNombre = (string)$l['nombre_base'] !== '' ? (string)$l['nombre_base'] : (string)$st->fetchColumn();
+            $persona = (string)($a->baseDeCredenciales()[$claveNueva]['nombre'] ?? '');
+            if ($persona === '' || !self::esLaMisma($suNombre, $persona)) return;
+            $a->desligar($cid, $claveAntes, true, $usr);
+            // Lo que Administración ligó a propósito con otro nombre sigue siendo «a propósito»
+            if (!isset($a->credenciales()[$claveNueva])) $a->ligar($cid, $claveNueva, self::hoy() . ' 00:00:00', (string)$l['origen'] === 'forzada' ? 'forzada' : 'base', $usr);
+        } catch (\Throwable $e) { error_log('[asistencia] alCambiarId: ' . $e->getMessage()); }
     }
 
     public function colaboradorGuardar(array $p, array $usr): array {
@@ -397,27 +1270,81 @@ final class Asistencia {
             $st->execute([$numero, $id]);
             if (($otro = $st->fetchColumn()) !== false) return ['status' => 'error', 'message' => "El número {$numero} ya es de {$otro}."];
         }
-        $ahora = self::ahoraTexto();
-        if (!$id) {
-            $this->pdo->prepare("INSERT INTO asis_colaboradores (numero, nombre, planta_id, puesto, activo, creado, actualizado) VALUES (?, ?, ?, ?, 1, ?, ?)")
-                      ->execute([$numero !== '' ? $numero : null, $nombre, $pid, $puesto, $ahora, $ahora]);
-            return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(), 'message' => "{$nombre} agregado a {$pl['nombre']}."];
+        // Su credencial de acceso (si viene el campo): las que escribieron quedan ligadas y las que ya no están se quitan.
+        // Se revisa antes de guardar nada. Cada credencial dudosa se confirma por separado (forzar_credencial: los IDs
+        // ya confirmados viendo los dos nombres), y esa pregunta, que enseña un nombre de la base del cliente, sólo se
+        // hace con el nombre YA guardado del colaborador (así no se consulta la base con un nombre de prueba sin dejar rastro).
+        $claves = null; $como = []; $sinLigar = ''; $pendientes = [];
+        if (array_key_exists('credenciales', $p)) {
+            $claves = self::clavesEscritas($p['credenciales']);
+            if ($claves === null) return ['status' => 'error', 'message' => 'El ID de la credencial lleva sólo números (el del recuadro azul); si son dos, sepáralos con una coma.'];
+            if ($claves && !$activo) return ['status' => 'error', 'message' => 'Está dado de baja: reactívalo primero para ligarle una credencial.'];
+            // Lo que la pantalla tenía cuando abrió la ficha: si ya cambió (se ligó en otro lado), no se pisa
+            if ($id && array_key_exists('credenciales_antes', $p)) {
+                $ahoraTiene = array_map('strval', array_keys($this->credenciales([$id])));
+                sort($ahoraTiene);
+                if (self::clavesEscritas($p['credenciales_antes']) !== $ahoraTiene)
+                    return ['status' => 'error', 'message' => 'Las credenciales de esta persona cambiaron mientras tenías abierta su ficha: ciérrala y vuelve a abrirla.'];
+            }
+            $confirmadas = self::clavesEscritas($p['forzar_credencial'] ?? []) ?? [];
+            $nombreNuevo = !$c || self::claveNombre((string)$c['nombre']) !== self::claveNombre($nombre);
+            foreach ($claves as $cl) {
+                $v = $this->sePuedeLigar(['id' => $id, 'nombre' => $nombre], $cl, $usr, in_array((string)$cl, $confirmadas, true));
+                if (isset($v['como'])) { $como[$cl] = $v['como']; continue; }
+                if (($v['codigo'] ?? '') !== 'CREDENCIAL_DUDA' || !$nombreNuevo) return ['status' => 'error'] + $v;
+                if ($c) return ['status' => 'error', 'message' => 'Guarda primero el cambio de nombre y después agrega su credencial.'];
+                $sinLigar = ' Su credencial ' . Personal::idMostrado($cl) . ' todavía no se ligó: revísala en su ficha.';
+                $pendientes[] = Personal::idMostrado($cl);
+            }
         }
-        // De quien sigue de baja no se mueve «actualizado»: es la fecha de su baja (la semana y las marcas sin señal la usan)
-        $act = !(int)$c['activo'] && !$activo ? (string)$c['actualizado'] : $ahora;
+        $ahora = self::ahoraTexto();
+        // Antes de la transacción: en MariaDB un CREATE TABLE (aunque la tabla ya exista) confirma la transacción abierta
+        // y el commit de después falla. Lo que sigue lee la base de credenciales: sus tablas se aseguran aquí.
+        try { Personal::asegurarTablas($this->pdo); } catch (\Throwable $e) { error_log('[asistencia] colaboradorGuardar: ' . $e->getMessage()); }
         $this->pdo->beginTransaction();
         try {
+            if (!$id) {
+                $this->pdo->prepare("INSERT INTO asis_colaboradores (numero, nombre, planta_id, puesto, activo, creado, actualizado) VALUES (?, ?, ?, ?, 1, ?, ?)")
+                          ->execute([$numero !== '' ? $numero : null, $nombre, $pid, $puesto, $ahora, $ahora]);
+                $id = (int)$this->pdo->lastInsertId();
+                if ($claves !== null) $this->ponerCredenciales($id, $como, $usr, true, $p['credenciales_desde'] ?? null);
+                $this->pdo->commit();
+                return ['status' => 'success', 'id' => $id, 'message' => "{$nombre} agregado a {$pl['nombre']}." . $sinLigar . ($this->avisosDeLiga ? ' ' . implode(' ', $this->avisosDeLiga) : ''),
+                        'credencial_pendiente' => implode(', ', $pendientes)];
+            }
+            // De quien sigue de baja no se mueve «actualizado»: es la fecha de su baja (la semana y las marcas sin señal la usan)
+            $act = !(int)$c['activo'] && !$activo ? (string)$c['actualizado'] : $ahora;
             $this->pdo->prepare("UPDATE asis_colaboradores SET numero = ?, nombre = ?, planta_id = ?, puesto = ?, activo = ?, actualizado = ? WHERE id = ?")
                       ->execute([$numero !== '' ? $numero : null, $nombre, $pid, $puesto, $activo, $act, $id]);
             if ((int)$c['planta_id'] !== $pid)
                 $this->pdo->prepare("INSERT INTO asis_cambios_planta (colaborador_id, planta_anterior, planta_nueva, cuando, usuario) VALUES (?, ?, ?, ?, ?)")
                           ->execute([$id, (int)$c['planta_id'], $pid, $ahora, (string)($usr['usuario'] ?? '')]);
+            if ($claves !== null) $this->ponerCredenciales($id, $como, $usr, empty($p['anular_credencial']), $p['credenciales_desde'] ?? null);
+            // Quien queda de baja no tiene credenciales ligadas (lo que ya contó se conserva)
+            if (!$activo) foreach (array_keys($this->credenciales([$id])) as $cl) $this->desligar($id, (string)$cl, true, $usr);
             $this->pdo->commit();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            if ($e instanceof \RuntimeException && str_starts_with($e->getMessage(), 'LIGA:')) return ['status' => 'error', 'message' => substr($e->getMessage(), 5)];
             throw $e;
         }
-        return ['status' => 'success', 'id' => $id, 'message' => $activo ? "{$nombre} guardado." : "{$nombre} dado de baja (ya no aparece en la lista; su historial se queda)."];
+        // Si cambió su nombre y ya no es el de su credencial, esa liga deja de contar desde ahora (se anota la hora). Ya guardado: fuera de la transacción.
+        if ($activo && (string)$c['nombre'] !== $nombre) {
+            try { $this->estadoDeLigas($this->ligas([$id], true), $ahora); } catch (\Throwable $e) { error_log('[asistencia] colaboradorGuardar, ligas: ' . $e->getMessage()); }
+        }
+        return ['status' => 'success', 'id' => $id, 'message' => ($activo ? "{$nombre} guardado." : "{$nombre} dado de baja (ya no aparece en la lista; su historial se queda).")
+                                                                 . ($this->avisosDeLiga ? ' ' . implode(' ', $this->avisosDeLiga) : '')];
+    }
+
+    /** Deja ligadas a ese colaborador exactamente esas credenciales ([clave => cómo], ya revisadas con sePuedeLigar). */
+    private function ponerCredenciales(int $id, array $como, array $usr, bool $conservar, $desde = null): void {
+        $claves = array_map('strval', array_keys($como));
+        $antes = array_map('strval', array_keys($this->credenciales([$id])));
+        foreach (array_diff($antes, $claves) as $cl) $this->desligar($id, (string)$cl, $conservar, $usr);
+        foreach (array_diff($claves, $antes) as $cl) {
+            if (!$this->ligar($id, (string)$cl, self::desdeDeLiga($desde), (string)($como[$cl] ?: 'igual'), $usr))
+                throw new \RuntimeException('LIGA:La credencial ' . Personal::idMostrado((string)$cl) . ' ' . self::LIGA_TOMADA);
+        }
     }
 
     /* ── Cargar colaboradores desde Excel (la «base de altas») ────────────────
@@ -851,6 +1778,8 @@ final class Asistencia {
             throw $e;
         }
         $np = count($problemas);
+        // Si a alguien le cambió el nombre y ya no es el de su credencial ligada, esa liga deja de contar desde ahora
+        try { $this->estadoDeLigas($this->ligas(null, true), self::ahoraTexto()); } catch (\Throwable $e) { error_log('[asistencia] importar, ligas: ' . $e->getMessage()); }
         return ['aplicado' => true, 'message' => 'Colaboradores cargados: ' . $cuenta['nuevos'] . ($cuenta['nuevos'] === 1 ? ' nuevo, ' : ' nuevos, ') . $cuenta['cambian'] . ' con cambios y '
                 . $cuenta['iguales'] . ' sin cambios.' . ($np ? ' ' . $np . ($np === 1 ? ' renglón no se cargó.' : ' renglones no se cargaron.') : '')] + $info;
     }
@@ -977,13 +1906,16 @@ final class Asistencia {
 
         $marcas = $this->ultimasMarcas($desde, $hasta);
         $col = $this->pdo->query("SELECT * FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC);
+        // Los días en que cada quien tenía su credencial ligada: un día pasado sin nada es «sin entrada» (no pasó su
+        // credencial), no «sin marcar» (nadie le pasó lista)
+        $conCredencial = $this->diasConCredencial();
         $dias = [];
         for ($i = 0, $d = $desde; $i < 7; $i++, $d = self::masDias($d, 1)) {
             $dias[] = ['fecha' => $d, 'nombre' => self::DIAS_CORTOS[(int)date('N', strtotime($d . ' 12:00:00'))] . ' ' . (int)substr($d, 8, 2),
-                       'futuro' => $d > $hoy, 'asistieron' => 0, 'faltaron' => 0, 'sin_marcar' => 0];
+                       'futuro' => $d > $hoy, 'asistieron' => 0, 'faltaron' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0];
         }
         $filas = [];
-        $tot = ['asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0];
+        $tot = ['asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0];
         foreach ($col as $c) {
             $cid = (int)$c['id'];
             $m = $marcas[$cid] ?? [];
@@ -998,15 +1930,28 @@ final class Asistencia {
             if ($pid && $plantaFila !== $pid) continue;
             if (!isset($plantas[$plantaFila])) continue;
             $fila = ['id' => $cid, 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
-                     'planta' => $plantas[$plantaFila], 'activo' => $activo, 'alta' => $alta, 'baja' => $baja, 'marcas' => [], 'asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0];
+                     'planta' => $plantas[$plantaFila], 'activo' => $activo, 'alta' => $alta, 'baja' => $baja, 'marcas' => [],
+                     // 'caseta': los días en que la asistencia salió del control de accesos, con lo que pasó («entró 06:05»);
+                     // 'sin_entrada_dias': días ya pasados en que tenía su credencial ligada y no la pasó; 'avisos': lo que hay que revisar
+                     'caseta' => [], 'sin_entrada_dias' => [], 'avisos' => [],
+                     'asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0];
             foreach ($dias as $k => $d) {
-                $e = $m[$d['fecha']]['estado'] ?? '';
-                $fila['marcas'][$d['fecha']] = $e;
+                $f = $d['fecha'];
+                $e = $m[$f]['estado'] ?? '';
+                $fila['marcas'][$f] = $e;
+                if ($e === 'A' && ($m[$f]['origen'] ?? '') === 'accesos') {
+                    $fila['caseta'][$f] = ($m[$f]['entro'] !== '' ? 'entró a las ' . $m[$f]['entro'] : 'salió a las ' . $m[$f]['salio']) . ($m[$f]['nota'] !== '' ? ' · ' . $m[$f]['nota'] : '');
+                }
+                if (($m[$f]['aviso'] ?? '') !== '') $fila['avisos'][$f] = $m[$f]['aviso'];
+                elseif ($e === 'A' && ($m[$f]['origen'] ?? '') === 'accesos' && $m[$f]['nota'] !== '') $fila['avisos'][$f] = 'Asistencia por la caseta: ' . $fila['caseta'][$f] . '.';
                 if ($e === 'A') { $fila['asistencias']++; $dias[$k]['asistieron']++; }
                 elseif ($e === 'F') { $fila['faltas']++; $dias[$k]['faltaron']++; }
-                elseif (!$d['futuro'] && $d['fecha'] >= $alta && ($activo || $d['fecha'] < $baja)) { $fila['sin_marcar']++; $dias[$k]['sin_marcar']++; }
+                elseif (!$d['futuro'] && $f >= $alta && ($activo || $f < $baja)) {
+                    if ($f < $hoy && $this->accesosLeidos && self::conCredencialEl($conCredencial[$cid] ?? [], $f)) { $fila['sin_entrada']++; $dias[$k]['sin_entrada']++; $fila['sin_entrada_dias'][] = $f; }
+                    else { $fila['sin_marcar']++; $dias[$k]['sin_marcar']++; }
+                }
             }
-            $tot['asistencias'] += $fila['asistencias']; $tot['faltas'] += $fila['faltas']; $tot['sin_marcar'] += $fila['sin_marcar'];
+            foreach (['asistencias', 'faltas', 'sin_marcar', 'sin_entrada'] as $t) $tot[$t] += $fila[$t];
             $filas[] = $fila;
         }
         usort($filas, fn($a, $b) => strcmp($a['planta'], $b['planta']) ?: 0);
@@ -1014,8 +1959,11 @@ final class Asistencia {
         foreach ($filas as $f) $porPlanta[$f['planta']][] = $f;
         $filas = [];
         foreach ($porPlanta as $grupo) { self::ordenar($grupo); array_push($filas, ...$grupo); }
+        foreach ($filas as &$f) foreach (['caseta', 'avisos'] as $k) if (!$f[$k]) $f[$k] = (object)[];       // en JSON, siempre un objeto {fecha: texto}
+        unset($f);
         return ['status' => 'success', 'desde' => $desde, 'hasta' => $hasta, 'hoy' => $hoy, 'planta_id' => $pid,
-                'planta' => $pid ? $plantas[$pid] : 'Todas las plantas', 'dias' => $dias, 'colaboradores' => $filas, 'totales' => $tot + ['personas' => count($filas)]];
+                'planta' => $pid ? $plantas[$pid] : 'Todas las plantas', 'dias' => $dias, 'colaboradores' => $filas, 'totales' => $tot + ['personas' => count($filas)],
+                'accesos' => $this->accesosLeidos];
     }
 
     public function semana(array $p, array $usr): array {
@@ -1029,14 +1977,18 @@ final class Asistencia {
         if ($s['status'] !== 'success') return $s;
         $fmt = fn(string $f) => substr($f, 8, 2) . '/' . substr($f, 5, 2) . '/' . substr($f, 0, 4);
         $titulo = ['Control de asistencia AVBA · Semana del ' . $fmt($s['desde']) . ' al ' . $fmt($s['hasta']),
-                   $s['planta'] . ' · A = asistió · F = no asistió · en blanco: sin marcar',
-                   'Generado el ' . date('d/m/Y H:i', ControlAccesos::ahora()) . ' por ' . ($usr['nombre'] ?? $usr['usuario'] ?? '')];
+                   $s['planta'] . ' · A = asistió · F = no asistió · SE = sin entrada (tiene su credencial ligada y no la pasó por la caseta ese día) · en blanco: sin marcar',
+                   'Generado el ' . date('d/m/Y H:i', ControlAccesos::ahora()) . ' por ' . ($usr['nombre'] ?? $usr['usuario'] ?? '')
+                   . ($s['accesos'] ? '' : ' · ATENCIÓN: no se pudo leer el control de accesos; sólo aparecen las marcas hechas a mano')];
         $x = new XlsxSimple();
-        $cab = array_merge(['N.º', 'Nombre', 'Planta', 'Puesto'], array_map(fn($d) => $d['nombre'], $s['dias']), ['Asistencias', 'Faltas', 'Sin marcar']);
-        $ren = array_map(fn($f) => array_merge([$f['numero'], $f['nombre'] . ($f['activo'] ? '' : ' (BAJA)'), $f['planta'], $f['puesto']],
-                                               array_values($f['marcas']), [$f['asistencias'], $f['faltas'], $f['sin_marcar']]), $s['colaboradores']);
-        $x->hoja('Semana', $cab, $ren, array_merge([9, 36, 22, 18], array_fill(0, 7, 8), [12, 9, 11]),
-                 array_merge(['texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'texto'), ['entero', 'entero', 'entero']), $titulo);
+        $cab = array_merge(['N.º', 'Nombre', 'Planta', 'Puesto'], array_map(fn($d) => $d['nombre'], $s['dias']), ['Asistencias', 'Faltas', 'Sin entrada', 'Sin marcar']);
+        $ren = array_map(function ($f) {
+            $dias = [];
+            foreach ($f['marcas'] as $fecha => $e) $dias[] = $e !== '' ? $e : (in_array($fecha, $f['sin_entrada_dias'], true) ? 'SE' : '');
+            return array_merge([$f['numero'], $f['nombre'] . ($f['activo'] ? '' : ' (BAJA)'), $f['planta'], $f['puesto']], $dias, [$f['asistencias'], $f['faltas'], $f['sin_entrada'], $f['sin_marcar']]);
+        }, $s['colaboradores']);
+        $x->hoja('Semana', $cab, $ren, array_merge([9, 36, 22, 18], array_fill(0, 7, 8), [12, 9, 12, 11]),
+                 array_merge(['texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'texto'), ['entero', 'entero', 'entero', 'entero']), $titulo);
         // El historial: cada marca con quién y a qué hora (también las que se corrigieron después), de las mismas
         // personas que la hoja Semana
         $ids = array_column($s['colaboradores'], 'id');
@@ -1047,13 +1999,36 @@ final class Asistencia {
                                         WHERE m.fecha BETWEEN ? AND ? AND m.colaborador_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")
                                         ORDER BY m.fecha, m.capturado, m.id");
             $st->execute(array_merge([$s['desde'], $s['hasta']], $ids));
-            $marcas = $st->fetchAll(PDO::FETCH_ASSOC);
+            $marcas = array_map(fn($m) => $m + ['detalle' => 'Pase de lista'], $st->fetchAll(PDO::FETCH_ASSOC));
+            // …y los registros de la caseta que cuentan como asistencia (de quien tiene su credencial ligada): con la
+            // credencial, quién lo registró, cuándo llegó al servidor y qué tan firme es la lectura
+            $datos = [];
+            foreach ($s['colaboradores'] as $f) $datos[$f['id']] = $f;
+            $nombrePlanta = [];
+            foreach ($this->pdo->query("SELECT id, nombre FROM asis_plantas")->fetchAll(PDO::FETCH_ASSOC) as $pl) $nombrePlanta[(int)$pl['id']] = (string)$pl['nombre'];
+            $evidencia = ['CONFIRMADO' => 'nombre confirmado con la base', 'CORREGIDO' => 'ID corregido con el número y el nombre', 'SOLO_ID' => 'sólo se leyó el ID',
+                          'DUDA' => 'sólo el ID (el nombre leído no ayudó)', 'FUERA' => 'ID fuera de la base', 'MANUAL' => 'ID escrito a mano'];
+            foreach ($this->asistenciasDeAccesos($s['desde'], $s['hasta']) as $e) {
+                if (!isset($datos[$e['colaborador_id']])) continue;           // sólo los de esta hoja
+                $f = $datos[$e['colaborador_id']];
+                $marcas[] = ['fecha' => $e['fecha'], 'capturado' => $e['capturado'], 'recibido' => $e['recibido'], 'estado' => 'A',
+                             'usuario_nombre' => 'Control de accesos · registró ' . ($e['usuario_nombre'] !== '' ? $e['usuario_nombre'] : 'la caseta'),
+                             'numero' => $f['numero'], 'nombre' => $f['nombre'], 'planta' => $nombrePlanta[$e['planta_id']] ?? '',
+                             'detalle' => ucfirst($e['tipo']) . ' con la credencial ' . Personal::idMostrado($e['clave'])
+                                          . (isset($evidencia[$e['resultado']]) ? ' · ' . $evidencia[$e['resultado']] : '') . ($e['notas'] ? ' · ' . implode(' · ', $e['notas']) : '')];
+            }
+            usort($marcas, fn($a, $b) => [$a['fecha'], $a['capturado']] <=> [$b['fecha'], $b['capturado']]);
         }
         // «Llegó»: cuándo la recibió el servidor (una marca que llega días después de su hora se nota aquí)
-        $x->hoja('Marcas', ['Fecha de la lista', 'Hora de la marca', 'Llegó', 'N.º', 'Nombre', 'Planta donde se marcó', 'Marca', 'Marcó'],
-                 array_map(fn($m) => [$m['fecha'], $m['capturado'], $m['recibido'], (string)($m['numero'] ?? ''), $m['nombre'], (string)($m['planta'] ?? ''), self::ESTADOS[$m['estado']] ?? $m['estado'], $m['usuario_nombre']],
+        $x->hoja('Marcas', ['Fecha de la lista', 'Hora de la marca', 'Llegó', 'N.º', 'Nombre', 'Planta donde se marcó', 'Marca', 'Marcó', 'De dónde salió'],
+                 array_map(fn($m) => [$m['fecha'], $m['capturado'], $m['recibido'], (string)($m['numero'] ?? ''), $m['nombre'], (string)($m['planta'] ?? ''), self::ESTADOS[$m['estado']] ?? $m['estado'], $m['usuario_nombre'], $m['detalle']],
                            $marcas),
-                 [13, 17, 17, 9, 36, 22, 12, 28], ['fecha', 'fechahora', 'fechahora', 'texto', 'texto', 'texto', 'texto', 'texto'], $titulo);
+                 [13, 17, 17, 9, 36, 22, 12, 34, 60], ['fecha', 'fechahora', 'fechahora', 'texto', 'texto', 'texto', 'texto', 'texto', 'texto'], $titulo);
+        // Lo que conviene revisar antes de pagar: una falta a mano con registro de la caseta, una salida sin entrada, un ID escrito a mano…
+        $revisar = [];
+        foreach ($s['colaboradores'] as $f) foreach ((array)$f['avisos'] as $fecha => $t) $revisar[] = [$fecha, $f['numero'], $f['nombre'], $f['planta'], self::ESTADOS[$f['marcas'][$fecha]] ?? 'Sin marcar', $t];
+        usort($revisar, fn($a, $b) => [$a[0], $a[2]] <=> [$b[0], $b[2]]);
+        if ($revisar) $x->hoja('Revisar', ['Fecha', 'N.º', 'Nombre', 'Planta', 'Quedó como', 'Qué revisar'], $revisar, [13, 9, 36, 22, 14, 90], ['fecha', 'texto', 'texto', 'texto', 'texto', 'texto'], $titulo);
         $archivo = 'ASISTENCIA_' . $s['desde'] . '_' . bin2hex(random_bytes(6)) . '.xlsx';
         if (!$x->guardar(Tablero::carpetaReportes() . $archivo)) return ['status' => 'error', 'message' => 'No se pudo guardar el Excel en el servidor.'];
         return ['status' => 'success', 'archivo' => $archivo, 'url' => 'descargar.php?tipo=asistencia&f=' . rawurlencode($archivo)];

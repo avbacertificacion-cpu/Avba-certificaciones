@@ -15,6 +15,9 @@
     Quien pasa lista sólo marca hoy o ayer, y sólo en sus plantas.
   · Administración (NOMINA y ADMIN): Semana (resumen y Excel), Colaboradores, Plantas y Cuentas
     (las de pase de lista y en qué plantas). ADMIN también crea cuentas de NOMINA.
+  · Asistencia automática: a quien tiene ligada su credencial de acceso (Colaboradores → «Ligar
+    credenciales», o el número en su ficha) lo que le registra la caseta le cuenta como «Asistió»
+    (origen 'accesos'); un día pasado sin nada es «sin entrada» (SE). A nadie se le pone falta sola.
   Servidor: api/Asistencia.php. La nómina (pagos e Infonavit) se agrega con el Excel del cliente.
 -->
 <style>
@@ -60,6 +63,24 @@
   .col.A .cd b{color:var(--verde)} .col.F .cd b{color:var(--rojo)}
   .etq.no{background:var(--rojo-claro);color:var(--rojo)}
   .etq.si{background:var(--verde-claro);color:var(--verde)}
+  .etq.auto{background:#E6F1FB;color:var(--azul-dark)}
+  .tabla td.A.auto{background:#EEF6FF}
+  /* Ligar credenciales */
+  .liga{border-top:1px solid var(--borde);padding:10px 0}
+  .liga:first-child{border-top:0}
+  .liga b{overflow-wrap:anywhere}
+  .liga label{display:flex;gap:8px;align-items:flex-start;margin-top:6px;font-size:14px;line-height:1.35;cursor:pointer}
+  .liga label input{margin-top:3px;flex:none;width:18px;height:18px}
+  .liga .mot{color:var(--ambar);font-size:13px;font-weight:700;margin-top:4px}
+  /* Asistencia por la caseta: sin entrada (SE) y lo que hay que revisar */
+  .tabla td.SE{color:var(--ambar);font-weight:800;font-size:11px}
+  .tabla td.rev{box-shadow:inset 0 -3px 0 #d99a1c}
+  .col .rev{color:var(--ambar);font-weight:700;margin-top:3px}
+  .revisar{margin-top:12px;border:1.5px solid var(--borde);border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}
+  .revisar ul{margin:6px 0 0;padding-left:18px}
+  .quita{border:1.5px solid var(--borde);border-radius:10px;padding:10px 12px;margin:0 0 14px;font-size:14px;line-height:1.4}
+  .quita label{display:flex;gap:8px;align-items:flex-start;margin-top:6px;cursor:pointer}
+  .quita label input{margin-top:3px;flex:none}
   .nota{font-size:12.5px;color:var(--sub);margin-top:10px;line-height:1.45}
   /* Semana */
   .tabla{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:12px;border:1px solid var(--borde);border-radius:10px}
@@ -142,6 +163,9 @@
           </div>
         </div>
         <p class="aviso info" id="aviso-lista" hidden></p>
+        <p class="nota" id="nota-auto" hidden>Quien tiene ligada su credencial no necesita pase de lista: lo que le registra <b>la caseta</b> cuenta como asistencia y aparece solo aquí.
+          Marca a mano a quien no tiene credencial o no la pasó. Si marcas a alguien después de que la caseta lo registró, cuenta lo que marcaste.</p>
+        <p class="aviso info" id="aviso-cred" hidden style="margin-top:10px"></p>
       </div>
       <div class="card"><div id="lista"><p>Cargando…</p></div></div>
     </section>
@@ -157,7 +181,11 @@
         </div>
         <div class="resumen" id="s-resumen"></div>
         <div id="s-tabla"><p class="nota">Cargando…</p></div>
-        <p class="nota">✓ asistió · ✗ no asistió · · sin marcar (desde que se dio de alta). Cuenta la última marca de cada día. El pago de nómina y los descuentos de Infonavit se agregan con las fórmulas de su Excel.</p>
+        <div id="s-revisar"></div>
+        <p class="nota">✓ asistió · ✗ no asistió · <b>SE</b> sin entrada (tiene su credencial ligada y ese día no la pasó por la caseta) · · sin marcar (desde que se dio de alta).
+          Con fondo azul: la asistencia salió de <b>la caseta</b>. Con una raya ámbar abajo: hay algo que revisar (la lista está debajo de la tabla).
+          A nadie se le pone falta sola: «sin entrada» se queda así hasta que alguien lo marque.
+          El pago de nómina y los descuentos de Infonavit se agregan con las fórmulas de su Excel.</p>
       </div>
     </section>
 
@@ -165,7 +193,9 @@
     <section id="v-colab" hidden>
       <div class="card">
         <div class="barra-h"><h2>Colaboradores</h2><div class="bts"><button class="btn sec chico" type="button" id="c-excel">Cargar Excel</button>
+          <button class="btn sec chico" type="button" id="c-ligar">Ligar credenciales</button>
           <button class="btn chico" type="button" id="c-nuevo">+ Agregar colaborador</button></div></div>
+        <p class="aviso info" id="c-cred-aviso" hidden style="margin-top:10px"></p>
         <input type="file" id="c-archivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
         <div class="carga" id="c-carga" hidden>
           <h2 id="cg-tit">Cargar colaboradores desde Excel</h2>
@@ -176,6 +206,16 @@
           <div id="cg-res" style="margin-top:10px"></div>
           <div class="fila" style="margin-top:12px"><button class="btn" type="button" id="cg-guardar" hidden>Guardar</button>
             <button class="btn sec" type="button" id="cg-otro">Elegir otro archivo</button><button class="btn sec" type="button" id="cg-cerrar">Cancelar</button></div>
+        </div>
+        <div class="carga" id="c-ligas" hidden>
+          <h2>Ligar las credenciales de acceso</h2>
+          <p class="nota" style="margin-top:4px">Con su credencial ligada, lo que <b>la caseta</b> le registra a cada colaborador cuenta como su asistencia y ya no hay que pasarle lista.
+            Se busca a cada quien por su nombre en la base de credenciales del control de accesos. Revisa lo que se propone; nada cambia hasta que toques «Guardar».</p>
+          <div class="aviso mal" id="lg-err" hidden role="alert" style="margin-top:10px"></div>
+          <div id="lg-res" style="margin-top:10px"><p class="nota">Buscando…</p></div>
+          <div class="campo fecha" id="lg-campo-desde" hidden style="margin:12px 0 0;max-width:270px"><label for="lg-desde">Contar sus entradas desde</label><input type="date" id="lg-desde">
+            <small>Lo que la caseta les registró antes de ese día no cuenta.</small></div>
+          <div class="fila" style="margin-top:12px"><button class="btn" type="button" id="lg-guardar" hidden>Guardar</button><button class="btn sec" type="button" id="lg-cerrar">Cerrar</button></div>
         </div>
         <form id="f-colab" hidden autocomplete="off" style="margin-top:12px">
           <h2 id="fc-tit">Nuevo colaborador</h2>
@@ -188,6 +228,12 @@
             <div class="campo"><label for="fc-planta">Planta donde trabaja</label><select id="fc-planta" required></select></div>
             <div class="campo"><label for="fc-puesto">Puesto</label><input id="fc-puesto" maxlength="100" autocapitalize="characters" placeholder="Opcional"></div>
           </div>
+          <div class="campo"><label for="fc-cred">Número de su credencial de acceso</label><input id="fc-cred" maxlength="40" inputmode="decimal" placeholder="Opcional · el del recuadro azul (5 dígitos)">
+            <small><b>No es su número de empleado.</b> Con él, lo que le registra la caseta cuenta como asistencia y no hay que pasarle lista. Si tiene dos credenciales, sepáralas con una coma.</small></div>
+          <div class="campo fecha" id="fc-campo-desde" hidden style="max-width:270px"><label for="fc-desde">Contar sus entradas desde</label><input type="date" id="fc-desde"></div>
+          <div class="quita" id="fc-quita" hidden><b id="fc-quita-tit"></b>
+            <label><input type="radio" name="fc-quita" value="" checked><span><b>Ya no la usa</b>: lo que ya contó como asistencia se queda.</span></label>
+            <label><input type="radio" name="fc-quita" value="1"><span><b>Nunca fue suya</b> (se ligó por error): lo que contó deja de contar.</span></label></div>
           <div class="fila"><button class="btn" type="submit" id="fc-guardar">Guardar</button><button class="btn sec" type="button" id="fc-cancelar">Cancelar</button>
             <button class="btn peligro" type="button" id="fc-baja" hidden>Dar de baja</button></div>
         </form>
@@ -289,6 +335,9 @@
   function mayus(t) { return String(t || '').replace(/\s+/g, ' ').trim().toUpperCase(); }
   function sinAcentos(t) { return mayus(t).normalize('NFD').replace(/[̀-ͯ]/g, ''); }
   function enLinea() { return navigator.onLine !== false; }
+  /** Un error con texto propio (el del servidor); de cualquier otro (la red) se dice «No se pudo conectar». */
+  function errorPropio(t) { var e = new Error(t); e.propio = true; return e; }
+  function msgError(e) { return e && e.propio && e.message ? e.message : 'No se pudo conectar con el servidor.'; }
   var tToast;
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 3500); }
   function api(accion, payload, metodo) {
@@ -297,7 +346,7 @@
       ? fetch(API + '?action=' + accion + (payload ? '&' + new URLSearchParams(payload) : ''), { headers: h })
       : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
     return p.then(function (r) { return r.json(); }).then(function (r) {
-      if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); throw new Error(r.message); }
+      if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); throw errorPropio(r.message); }
       return r;
     });
   }
@@ -371,8 +420,9 @@
     return api('ASIS_LISTA', { planta_id: pl, fecha: fe, firma: (c && c.firma) || '' }, 'GET').then(function (r) {
       if (pl !== PLANTA || fe !== FECHA) return;
       if (r && r.status === 'success') {
-        if (!r.sin_cambios) CACHE.listas[pl + '|' + fe] = { colaboradores: r.colaboradores, firma: r.firma, t: Date.now() };
-        else if (c) c.t = Date.now();
+        // 'visto': la hora del servidor de esta lista (viaja con cada marca: así se sabe si quien marcó vio el registro de la caseta)
+        if (!r.sin_cambios) CACHE.listas[pl + '|' + fe] = { colaboradores: r.colaboradores, firma: r.firma, t: Date.now(), accesos: r.accesos !== false, visto: r.ahora || '' };
+        else if (c) { c.t = Date.now(); if (r.ahora) c.visto = r.ahora; }
         guardarCache(); ERROR_LISTA = '';
       } else ERROR_LISTA = (r && r.message) || 'No se pudo leer la lista.';
       pintarLista();
@@ -386,27 +436,45 @@
     Object.keys(CACHE.listas).forEach(function (k) { if (k.split('|')[0] === String(PLANTA) && (!mejor || CACHE.listas[k].t > CACHE.listas[mejor].t)) mejor = k; });
     if (!mejor) return { filas: null, de: '' };
     return { de: mejor.split('|')[1], filas: CACHE.listas[mejor].colaboradores.filter(function (x) { return x.activo !== false; })
-      .map(function (x) { return { id: x.id, numero: x.numero, nombre: x.nombre, puesto: x.puesto, activo: true, estado: '', hora: '', por: '', capturado: '' }; }) };
+      .map(function (x) { return { id: x.id, numero: x.numero, nombre: x.nombre, puesto: x.puesto, activo: true, estado: '', hora: '', por: '', capturado: '', origen: '', entro: '', salio: '', nota: '', aviso: '', entro_ayer: '', credencial: null }; }) };      // de la caseta de ese día no se sabe nada
   }
+  /** Lo mismo que avisa el servidor cuando hay una falta a mano y un registro de la caseta el mismo día. */
+  function avisoDeFalta(e) { return 'Se le marcó «No asistió» y la caseta registró su ' + (e.entro ? 'entrada a las ' + e.entro : 'salida a las ' + e.salio) + '.'; }
   /** La marca que cuenta: la última entre la del servidor y las que esperan en el teléfono. Las que el servidor
-   *  rechazó no cuentan (sólo se avisa, si eran las más recientes de esta cuenta). */
+   *  rechazó no cuentan (sólo se avisa, si eran las más recientes de esta cuenta). De una asistencia que salió de la
+   *  caseta, «capturado» es la hora en que el registro llegó al servidor: lo que se marque después a mano gana. */
   function efectiva(col) {
-    var e = { estado: col.estado || '', capturado: col.capturado || '', hora: col.hora || '', por: col.por || '', pendiente: false, error: '' }, mal = null;
+    var e = { estado: col.estado || '', capturado: col.capturado || '', hora: col.hora || '', por: col.por || '', pendiente: false, error: '',
+              origen: col.origen || '', entro: col.entro || '', salio: col.salio || '', nota: col.nota || '', aviso: col.aviso || '' }, mal = null;
     COLA.forEach(function (m) {
       if (m.colaborador_id !== col.id || m.fecha !== FECHA) return;
       if (m.error) { if (m.usuario === ses.usuario && (!mal || m.capturado >= mal.capturado)) mal = m; return; }
-      if (m.capturado >= e.capturado) e = { estado: m.estado, capturado: m.capturado, hora: m.capturado.slice(11, 16), por: m.por, pendiente: true, error: '' };
+      // Contra un registro de la caseta gana lo marcado sólo si se marcó viéndolo (la lista del teléfono ya lo traía)
+      var sabia = e.origen === 'accesos' && m.visto && m.visto < m.capturado ? m.visto : m.capturado;
+      if (sabia >= e.capturado) e = { estado: m.estado, capturado: m.capturado, hora: m.capturado.slice(11, 16), por: m.por, pendiente: true, error: '', origen: 'lista',
+                                            entro: e.entro, salio: e.salio, nota: '', aviso: m.estado === 'F' && (e.entro || e.salio) ? avisoDeFalta(e) : '' };
     });
     if (mal && mal.capturado >= e.capturado) e.error = mal.error;
     return e;
   }
   function htmlFila(col) {
-    var e = efectiva(col);
-    var estado = (e.estado ? (e.pendiente ? '<span class="etq">Por enviar · ' + esc(e.hora) + '</span>' : 'marcó ' + esc(e.por) + ' a las ' + esc(e.hora)) : 'Sin marcar') +
-      (e.error ? ' · <span class="etq no">No se guardó tu última marca: ' + esc(e.error) + '</span>' : '');
+    var e = efectiva(col), estado;
+    // La asistencia que salió de la caseta lo dice; si después se marcó a mano, se sigue viendo lo que registró la caseta.
+    // Sin nada: quien tiene su credencial «todavía no la pasa» (hoy) o quedó «sin entrada» (un día pasado).
+    // Turno de noche: quien entró ayer por la tarde y sigue trabajando pasada la medianoche ya tiene su asistencia de ayer.
+    if (!e.estado && col.entro_ayer) estado = 'Sin marcar · entró ayer a las ' + esc(col.entro_ayer) + ' por la caseta: ese turno ya contó ayer';
+    // Sin señal (o con la lista sin actualizar) no se afirma nada de la caseta: puede haberla pasado ya
+    else if (!e.estado && col.credencial === true && !AL_DIA) estado = 'Sin marcar · sin señal: no se sabe si ya pasó su credencial por la caseta';
+    else if (!e.estado) estado = col.credencial === true ? (FECHA >= hoy() ? 'Sin marcar · todavía no pasa su credencial por la caseta' : '<span class="etq">Sin entrada</span> no pasó su credencial por la caseta')
+                          : 'Sin marcar' + (col.credencial === false && MIXTA ? ' · <span class="etq gris">Sin credencial: pásale lista</span>' : '');
+    else if (e.pendiente) estado = '<span class="etq">Por enviar · ' + esc(e.hora) + '</span>';
+    else if (e.origen === 'accesos') estado = (e.entro ? 'entró a las ' + esc(e.entro) : 'salió a las ' + esc(e.salio)) + ' · <span class="etq auto">Por la caseta</span>' + (e.nota ? ' · ' + esc(e.nota) : '');
+    else estado = 'marcó ' + esc(e.por) + ' a las ' + esc(e.hora);
+    if (e.estado && e.origen !== 'accesos' && (e.entro || e.salio)) estado += ' · la caseta registró su ' + (e.entro ? 'entrada a las ' + esc(e.entro) : 'salida a las ' + esc(e.salio));
+    if (e.error) estado += ' · <span class="etq no">No se guardó tu última marca: ' + esc(e.error) + '</span>';
     return '<div class="col' + (e.estado ? ' ' + e.estado : '') + '" data-id="' + col.id + '"><div class="cd"><b>' + esc(col.nombre) + '</b>' +
       '<div class="m">' + (col.numero ? 'N.º ' + esc(col.numero) + ' · ' : '') + (col.puesto ? esc(col.puesto) + ' · ' : '') + estado +
-      (col.activo === false ? ' · <span class="etq gris">De baja</span>' : '') + '</div></div>' +
+      (col.activo === false ? ' · <span class="etq gris">De baja</span>' : '') + (e.aviso ? '<div class="rev">⚠ ' + esc(e.aviso) + '</div>' : '') + '</div></div>' +
       '<div class="bt"><button type="button" data-e="A" aria-pressed="' + (e.estado === 'A') + '">Asistió</button>' +
       '<button type="button" data-e="F" aria-pressed="' + (e.estado === 'F') + '">No asistió</button></div></div>';
   }
@@ -415,10 +483,21 @@
     (filas || []).forEach(function (c) { var e = efectiva(c).estado; n[e || 'S']++; });
     $('cifras').innerHTML = '<div class="A"><b>' + n.A + '</b>Asistieron</div><div class="F"><b>' + n.F + '</b>No asistieron</div><div><b>' + n.S + '</b>Sin marcar</div>';
   }
+  var MIXTA = false;                      // en esta planta hay quien tiene su credencial ligada (la asistencia sale sola de la caseta)
+  var AL_DIA = true;                      // la lista que se ve se bajó hace menos de 3 minutos y hay señal
   function pintarLista() {
     var d = datosLista(), av = $('aviso-lista');
-    var msgs = [];
+    MIXTA = (d.filas || []).some(function (c) { return c.credencial === true; });
+    $('nota-auto').hidden = !MIXTA;
+    var msgs = [], cl = CACHE.listas[claveLista()];
+    AL_DIA = enLinea() && !!cl && Date.now() - (cl.t || 0) < 180000;
+    // A quien administra: cuántos de ESTA lista siguen sin su credencial ligada (a ellos hay que pasarles lista)
+    var sin = MIXTA ? d.filas.filter(function (c) { return c.credencial === false && c.activo !== false; }).length : 0, ac = $('aviso-cred');
+    ac.hidden = !(ADMINISTRA && sin && cl && cl.accesos !== false);
+    if (!ac.hidden) ac.innerHTML = '<b>' + sin + (sin === 1 ? ' colaborador de esta planta todavía no tiene' : ' colaboradores de esta planta todavía no tienen') + ' ligada su credencial</b>: hay que pasarle' + (sin === 1 ? '' : 's') +
+      ' lista a mano. Se ligan en la pestaña «Colaboradores».';
     if (ERROR_LISTA) msgs.push(ERROR_LISTA);
+    if (cl && cl.accesos === false) msgs.push('No se pudo leer el control de accesos: por ahora sólo se ven las marcas hechas a mano.');
     if (FECHA_SERVIDOR) msgs.push('⚠ La fecha de este teléfono (' + fechaCorta(hoy()) + ') no es la de hoy (' + fechaCorta(FECHA_SERVIDOR) + '): corrige la fecha y la hora del teléfono antes de pasar lista.');
     if (d.de) msgs.push('Sin señal: es la lista de ' + fechaCorta(d.de) + ' (sin sus marcas). Lo que marques se guarda en este equipo y se manda al volver la señal.');
     av.hidden = !msgs.length; av.textContent = msgs.join(' ');
@@ -465,13 +544,16 @@
     var col = (datosLista().filas || []).filter(function (x) { return x.id === id; })[0]; if (!col) return;
     COLA = leer(CLAVE_COLA, []);
     var e = efectiva(col);
-    if (e.estado === b.dataset.e && !e.error) return;
+    // Tocar lo que ya tiene no hace nada, salvo confirmar a mano una asistencia de la caseta que trae algo que revisar
+    if (e.estado === b.dataset.e && !e.error && !(e.origen === 'accesos' && !e.pendiente && (e.aviso || e.nota))) return;
     var cap = ahora();
     if (e.capturado && cap <= e.capturado) cap = unSegundoDespues(e.capturado);   // el último toque es el que cuenta
     // Lo que esta cuenta marcó antes a esa persona ese día y todavía no se manda: lo reemplaza
     COLA = COLA.filter(function (m) { return !(m.colaborador_id === id && m.fecha === FECHA && m.usuario === ses.usuario); });
     COLA.push({ uid: 'asis-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), colaborador_id: id, fecha: FECHA, estado: b.dataset.e,
                 capturado: cap, planta_id: PLANTA, nombre: col.nombre, usuario: ses.usuario, por: ses.nombre || ses.usuario,
+                // la lista que tenía a la vista: la hora del servidor de la última vez que se bajó (prestada de otro día: ninguna)
+                visto: listaVista(),
                 // llave de subida: se sube a nombre de quien marcó aunque cierre su sesión o entre otra cuenta
                 llave: llave() });
     if (!guardarCola()) {
@@ -484,6 +566,8 @@
     pintarSenal();
     programarEnvio();
   });
+  /** La hora (del servidor) de la lista de la planta y el día que se están viendo; sin esa lista, una fecha que no le gana a nada. */
+  function listaVista() { var c = CACHE.listas[claveLista()]; return c ? (c.visto || '') : '2000-01-01 00:00:00'; }
   var tEnvio, enviando = false;
   function programarEnvio() { clearTimeout(tEnvio); tEnvio = setTimeout(enviar, 700); }
   function enviar() {
@@ -511,7 +595,8 @@
     var c = CACHE.listas[m.planta_id + '|' + m.fecha];
     var f = c && c.colaboradores.filter(function (x) { return x.id === m.colaborador_id; })[0];
     if (!f || (f.capturado && f.capturado > m.capturado)) return;
-    f.estado = m.estado; f.capturado = m.capturado; f.hora = m.capturado.slice(11, 16); f.por = m.por;
+    f.estado = m.estado; f.capturado = m.capturado; f.hora = m.capturado.slice(11, 16); f.por = m.por; f.origen = 'lista'; f.nota = '';
+    f.aviso = m.estado === 'F' && (f.entro || f.salio) ? avisoDeFalta(f) : '';
   }
   function pintarSenal() {
     var mias = COLA.filter(function (m) { return m.usuario === ses.usuario; }), otras = COLA.length - mias.length;
@@ -554,31 +639,44 @@
   var SEM = { desde: inicioSemana(hoy()), planta: 0 };
   $('s-desde').value = SEM.desde;
   function cargarSemana() {
-    $('s-tabla').innerHTML = '<p class="nota">Cargando…</p>';
+    $('s-tabla').innerHTML = '<p class="nota">Cargando…</p>'; $('s-revisar').innerHTML = '';
     return traerPlantas().then(function () {
       opcionesPlantas($('s-planta'), true, false, SEM.planta);
       return api('ASIS_SEMANA', { desde: SEM.desde, planta_id: SEM.planta }, 'GET');
     }).then(function (r) {
-      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo leer la semana.');
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo leer la semana.');
       pintarSemana(r);
-    }).catch(function (e) { $('s-tabla').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+    }).catch(function (e) { $('s-tabla').innerHTML = '<p class="aviso mal">' + esc(msgError(e)) + '</p>'; });
+  }
+  function celdaSemana(c, d) {
+    var e = c.marcas[d.fecha], cas = (c.caseta || {})[d.fecha], av = (c.avisos || {})[d.fecha], rev = av ? ' rev' : '';
+    var t = function (x) { return ' title="' + esc(x + (av ? ' · Revisar: ' + av : '')) + '"'; };
+    if (e === 'A') return cas ? '<td class="A auto' + rev + '"' + t('Asistió: ' + cas + ' (por la caseta)') + '>✓</td>' : '<td class="A' + rev + '"' + t('Asistió (pase de lista)') + '>✓</td>';
+    if (e === 'F') return '<td class="F' + rev + '"' + t('No asistió') + '>✗</td>';
+    if ((c.sin_entrada_dias || []).indexOf(d.fecha) >= 0) return '<td class="SE" title="Sin entrada: tiene su credencial ligada y ese día no la pasó por la caseta">SE</td>';
+    return d.futuro || d.fecha < c.alta || (!c.activo && d.fecha >= c.baja) ? '<td></td>' : '<td class="S" title="Sin marcar">·</td>';
   }
   function pintarSemana(r) {
-    var t = r.totales;
+    var t = r.totales, se = t.sin_entrada || 0;
     $('s-resumen').innerHTML = '<div><b>' + t.personas + '</b>Colaboradores</div><div><b style="color:var(--verde)">' + t.asistencias + '</b>Asistencias</div>' +
-      '<div><b style="color:var(--rojo)">' + t.faltas + '</b>Faltas</div><div><b>' + t.sin_marcar + '</b>Sin marcar</div>';
+      '<div><b style="color:var(--rojo)">' + t.faltas + '</b>Faltas</div><div><b style="color:var(--ambar)">' + se + '</b>Sin entrada</div><div><b>' + t.sin_marcar + '</b>Sin marcar</div>';
+    // Lo que conviene revisar antes de pagar (una falta a mano con registro de la caseta, una salida sin entrada, un ID escrito a mano…)
+    var rev = [];
+    r.colaboradores.forEach(function (c) { Object.keys(c.avisos || {}).sort().forEach(function (f) { rev.push('<li><b>' + esc(fechaCorta(f)) + ' · ' + esc(c.nombre) + '</b>: ' + esc(c.avisos[f]) + '</li>'); }); });
+    $('s-revisar').innerHTML = (r.accesos === false ? '<p class="aviso mal" style="margin-top:12px">No se pudo leer el control de accesos: esta semana sólo muestra las marcas hechas a mano.</p>' : '') +
+      (rev.length ? '<div class="revisar"><b>Para revisar (' + rev.length + ')</b><ul>' + rev.join('') + '</ul></div>' : '');
     if (!r.colaboradores.length) { $('s-tabla').innerHTML = '<p class="nota">No hay colaboradores en ' + esc(r.planta) + '.</p>'; return; }
     var h = '<div class="tabla"><table><thead><tr><th>N.º</th><th class="n">Nombre</th>' +
-      r.dias.map(function (d) { return '<th>' + esc(d.nombre) + '</th>'; }).join('') + '<th>Asist.</th><th>Faltas</th><th>Sin marcar</th></tr></thead><tbody>';
-    var planta = null, ncol = 12;
+      r.dias.map(function (d) { return '<th>' + esc(d.nombre) + '</th>'; }).join('') + '<th>Asist.</th><th>Faltas</th><th>Sin entrada</th><th>Sin marcar</th></tr></thead><tbody>';
+    var planta = null, ncol = 13;
     r.colaboradores.forEach(function (c) {
       if (!r.planta_id && c.planta !== planta) { planta = c.planta; h += '<tr class="planta"><td colspan="' + ncol + '">' + esc(planta) + '</td></tr>'; }
       h += '<tr><td class="num">' + esc(c.numero) + '</td><td class="n">' + esc(c.nombre) + (c.activo ? '' : ' <span class="etq gris">De baja</span>') + (c.puesto ? '<div class="nota" style="margin:0">' + esc(c.puesto) + '</div>' : '') + '</td>' +
-        r.dias.map(function (d) { var e = c.marcas[d.fecha]; return e === 'A' ? '<td class="A" title="Asistió">✓</td>' : e === 'F' ? '<td class="F" title="No asistió">✗</td>' : d.futuro || d.fecha < c.alta || (!c.activo && d.fecha >= c.baja) ? '<td></td>' : '<td class="S" title="Sin marcar">·</td>'; }).join('') +
-        '<td class="num">' + c.asistencias + '</td><td class="num">' + c.faltas + '</td><td class="num">' + c.sin_marcar + '</td></tr>';
+        r.dias.map(function (d) { return celdaSemana(c, d); }).join('') +
+        '<td class="num">' + c.asistencias + '</td><td class="num">' + c.faltas + '</td><td class="num">' + (c.sin_entrada || 0) + '</td><td class="num">' + c.sin_marcar + '</td></tr>';
     });
     h += '</tbody><tfoot><tr><td></td><td class="n">Asistieron</td>' + r.dias.map(function (d) { return '<td class="num">' + (d.futuro ? '' : d.asistieron) + '</td>'; }).join('') +
-      '<td class="num">' + t.asistencias + '</td><td class="num">' + t.faltas + '</td><td class="num">' + t.sin_marcar + '</td></tr></tfoot></table></div>';
+      '<td class="num">' + t.asistencias + '</td><td class="num">' + t.faltas + '</td><td class="num">' + se + '</td><td class="num">' + t.sin_marcar + '</td></tr></tfoot></table></div>';
     $('s-tabla').innerHTML = h;
   }
   $('s-desde').addEventListener('change', function () { if (this.value) { SEM.desde = this.value; cargarSemana(); } });
@@ -596,16 +694,16 @@
   });
 
   /* ── Colaboradores ── */
-  var COLABS = [], editColab = null;
+  var COLABS = [], editColab = null, SIN_CRED = 0, BASE_CRED = 0, POR_REV = 0, CRED_ANTES = '';
   function cargarColaboradores() {
     return Promise.all([traerPlantas(), api('ASIS_COLABORADORES', null, 'GET')]).then(function (x) {
       var r = x[1];
-      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer los colaboradores.');
-      COLABS = r.colaboradores;
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer los colaboradores.');
+      COLABS = r.colaboradores; SIN_CRED = r.sin_credencial || 0; BASE_CRED = r.base_credenciales || 0; POR_REV = r.por_revisar || 0;
       var sel = +$('c-planta').value || 0;
       opcionesPlantas($('c-planta'), true, false, sel);
       pintarColaboradores();
-    }).catch(function (e) { $('c-lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+    }).catch(function (e) { $('c-lista').innerHTML = '<p class="aviso mal">' + esc(msgError(e)) + '</p>'; });
   }
   function pintarColaboradores() {
     var q = sinAcentos($('c-q').value), pl = +$('c-planta').value || 0, bajas = $('c-bajas').checked;
@@ -616,9 +714,17 @@
     });
     var activos = COLABS.filter(function (c) { return c.activo; }).length;
     $('c-n').textContent = activos + (activos === 1 ? ' colaborador activo' : ' colaboradores activos') + (v.length !== activos ? ' · ' + v.length + ' en la lista' : '');
+    // Quien no tiene su credencial ligada sigue con pase de lista a mano; una liga que dejó de valer se avisa
+    var av = $('c-cred-aviso'), partes = [];
+    if (SIN_CRED && BASE_CRED) partes.push('<b>' + SIN_CRED + (SIN_CRED === 1 ? ' colaborador no tiene' : ' colaboradores no tienen') + ' ligada su credencial de acceso</b>: su asistencia no se marca sola con la caseta y hay que pasarle' + (SIN_CRED === 1 ? '' : 's') + ' lista.');
+    if (POR_REV) partes.push('<b>' + POR_REV + (POR_REV === 1 ? ' credencial ligada necesita' : ' credenciales ligadas necesitan') + ' revisión</b>.');
+    av.hidden = !partes.length || !$('c-ligas').hidden;
+    av.innerHTML = partes.join(' ') + ' Toca <b>«Ligar credenciales»</b>.';
     $('c-lista').innerHTML = !COLABS.length ? '<p class="nota">Todavía no hay colaboradores. Agrégalos con «+ Agregar colaborador».</p>' : !v.length ? '<p class="nota">Nadie coincide.</p>' : v.map(function (c) {
       return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' +
-        (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.activo ? '' : ' · <span class="etq gris">De baja</span>') + '</div></div>' +
+        (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.activo ? '' : ' · <span class="etq gris">De baja</span>') +
+        ((c.credenciales || []).length ? ' · <span class="etq auto">Credencial ' + esc(c.credenciales.join(', ')) + '</span>' : c.activo ? ' · <span class="etq gris">Sin credencial</span>' : '') +
+        (c.credencial_mal ? ' · <span class="etq">Revisar credencial</span>' : '') + '</div></div>' +
         '<div class="acc"><button class="btn sec chico" type="button" data-c="' + c.id + '">Editar</button></div></div>';
     }).join('');
   }
@@ -628,11 +734,26 @@
     $('f-colab').reset(); $('fc-err').hidden = true; $('f-colab').hidden = false;
     $('fc-tit').textContent = c ? 'Editar colaborador' : 'Nuevo colaborador';
     opcionesPlantas($('fc-planta'), false, true, c ? c.planta_id : (+$('c-planta').value || 0));
-    if (c) { $('fc-numero').value = c.numero; $('fc-nombre').value = c.nombre; $('fc-puesto').value = c.puesto; }
+    CRED_ANTES = c ? (c.credenciales || []).join(', ') : '';
+    if (c) { $('fc-numero').value = c.numero; $('fc-nombre').value = c.nombre; $('fc-puesto').value = c.puesto; $('fc-cred').value = CRED_ANTES; }
+    $('fc-desde').value = inicioSemana(hoy()); $('fc-desde').max = hoy();
+    revisarCred();
     $('fc-baja').hidden = !c; $('fc-baja').textContent = c && !c.activo ? 'Reactivar' : 'Dar de baja';
     $('fc-baja').className = 'btn ' + (c && !c.activo ? 'sec' : 'peligro');
     $('fc-nombre').focus();
   }
+  /** Los números de credencial escritos, sin ceros a la izquierda (como los compara el servidor). */
+  function idsDe(t) { var r = {}; String(t || '').split(/[^0-9]+/).forEach(function (x) { if (x) r[String(+x)] = 1; }); return Object.keys(r).sort(); }
+  function idCinco(x) { return x.length < 5 ? ('0000' + x).slice(-5) : x; }
+  /** Según lo escrito en la ficha: si agrega una credencial, desde cuándo cuenta; si quita una, por qué. */
+  function revisarCred() {
+    var antes = idsDe(CRED_ANTES), ahora = idsDe($('fc-cred').value);
+    var quita = antes.filter(function (x) { return ahora.indexOf(x) < 0; }), pone = ahora.filter(function (x) { return antes.indexOf(x) < 0; });
+    $('fc-campo-desde').hidden = !pone.length;
+    $('fc-quita').hidden = !quita.length;
+    $('fc-quita-tit').textContent = quita.length === 1 ? 'Le quitas la credencial ' + idCinco(quita[0]) + ':' : 'Le quitas ' + quita.length + ' credenciales:';
+  }
+  $('fc-cred').addEventListener('input', revisarCred);
   $('c-nuevo').addEventListener('click', function () { if (!TODAS_PLANTAS.some(function (p) { return p.activo; })) { toast('Primero agrega una planta.', true); verVista('plantas'); return; } abrirColab(null); });
 
   /* ── Cargar colaboradores desde Excel (la base de altas) ──
@@ -773,20 +894,140 @@
     boton.disabled = true;
     return api('ASIS_COLABORADOR_GUARDAR', datos).then(function (r) {
       boton.disabled = false;
+      // El nombre de esa credencial no es igual al del colaborador: se pregunta enseñando los dos nombres (si el nombre
+      // es de otra persona, sólo Administración AVBA puede ligarla)
+      // Se confirma credencial por credencial: cada una con su pregunta
+      if (r && r.codigo === 'CREDENCIAL_DUDA' && r.puede_forzar && r.clave && (datos.forzar_credencial || []).indexOf(r.clave) < 0 && confirm(r.message)) {
+        datos.forzar_credencial = (datos.forzar_credencial || []).concat([r.clave]); return guardarColab(datos, boton);
+      }
       if (!r || r.status !== 'success') { $('fc-err').textContent = (r && r.message) || 'No se pudo guardar.'; $('fc-err').hidden = false; return; }
-      toast(r.message); $('f-colab').hidden = true; editColab = null; cargarColaboradores();
+      toast(r.message); $('f-colab').hidden = true; editColab = null;
+      var pend = r.credencial_pendiente, desde = $('fc-desde').value;
+      return cargarColaboradores().then(function () {
+        // Se agregó, pero su credencial quedó sin ligar (el nombre no es igual al de la base): se abre su ficha con el
+        // número puesto para que, al guardar, salga la pregunta con los dos nombres
+        var c = pend && COLABS.filter(function (x) { return x.id === r.id; })[0];
+        if (!c) return;
+        // (sin pisar las que sí se ligaron: quitarlas del campo sería quitárselas)
+        abrirColab(c); $('fc-cred').value = (CRED_ANTES ? CRED_ANTES + ', ' : '') + pend; if (desde) $('fc-desde').value = desde; revisarCred();
+        $('fc-err').textContent = c.nombre + ' ya se agregó, pero su credencial ' + pend + ' todavía no se ligó: revisa el número y toca «Guardar».'; $('fc-err').hidden = false;
+        $('f-colab').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
     }).catch(function () { boton.disabled = false; $('fc-err').textContent = 'No se pudo conectar con el servidor.'; $('fc-err').hidden = false; });
   }
   $('f-colab').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var datos = { numero: $('fc-numero').value, nombre: $('fc-nombre').value, planta_id: +$('fc-planta').value, puesto: $('fc-puesto').value };
     if (editColab) datos.id = editColab.id;
+    // Sus credenciales sólo viajan si se cambiaron (con lo que la ficha tenía al abrirla, para no pisar un cambio hecho en otro lado)
+    if ($('fc-cred').value.replace(/\s+/g, '') !== CRED_ANTES.replace(/\s+/g, '')) {
+      datos.credenciales = $('fc-cred').value; datos.credenciales_antes = CRED_ANTES;
+      if (!$('fc-campo-desde').hidden && $('fc-desde').value) datos.credenciales_desde = $('fc-desde').value;
+      if (!$('fc-quita').hidden && document.querySelector('input[name=fc-quita]:checked').value) datos.anular_credencial = 1;
+    }
     guardarColab(datos, $('fc-guardar'));
   });
   $('fc-baja').addEventListener('click', function () {
     if (!editColab) return;
     if (editColab.activo && !confirm('¿Dar de baja a ' + editColab.nombre + '? Ya no aparece en el pase de lista; su historial se queda.')) return;
     guardarColab({ id: editColab.id, activo: !editColab.activo }, this);
+  });
+
+  /* ── Ligar credenciales: se busca a cada colaborador por su nombre en la base de credenciales del control de accesos.
+     Primero se revisa (ASIS_CREDENCIALES): los que tienen una sola credencial con su mismo nombre vienen ya marcados;
+     donde hay duda (dos credenciales con el mismo nombre, un nombre parecido, otra empresa) se elige a mano.
+     «Guardar» liga lo marcado (ASIS_CREDENCIALES_GUARDAR) desde el día que se diga. */
+  var LIGAS = null;
+  function cerrarLigas() { LIGAS = null; $('c-ligas').hidden = true; $('lg-guardar').hidden = true; $('lg-campo-desde').hidden = true; $('lg-err').hidden = true; pintarColaboradores(); }
+  function abrirLigas() {
+    $('c-ligas').hidden = false; $('lg-err').hidden = true; $('lg-guardar').hidden = true; $('lg-campo-desde').hidden = true;
+    $('lg-res').innerHTML = '<p class="nota">Buscando a cada colaborador en la base de credenciales…</p>';
+    pintarColaboradores();
+    return api('ASIS_CREDENCIALES', null, 'GET').then(function (r) {
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo revisar.');
+      LIGAS = r;
+      if (!$('lg-desde').value || $('lg-desde').value > r.hoy) $('lg-desde').value = r.desde;
+      $('lg-desde').max = r.hoy;
+      pintarLigas(r);
+    }).catch(function (e) { $('lg-res').innerHTML = ''; $('lg-err').textContent = msgError(e); $('lg-err').hidden = false; });
+  }
+  function htmlCandidato(c, x) {
+    // Dos credenciales que entran los mismos días son de dos personas: sólo se puede marcar una
+    var tipo = c.una_sola ? 'radio" name="lg-' + c.id : 'checkbox';
+    return '<label><input type="' + tipo + '" data-c="' + c.id + '" data-k="' + esc(x.clave) + '"' + (x.marcar ? ' checked' : '') + (x.de_otro ? ' disabled' : '') + '>' +
+      '<span>Credencial <b>' + esc(x.id) + '</b> · ' + esc(x.nombre) + (x.empresa ? ' · ' + esc(x.empresa) : '') + (x.igual ? '' : ' · <span class="etq">nombre parecido</span>') +
+      (x.de_otro ? ' · <span class="etq gris">ya ligada a ' + esc(x.de_otro) + '</span>'
+                 : '<span class="nota" style="margin:0;display:block">' + (x.usada ? 'Se ha usado en la caseta en los últimos 60 días' : 'Sin lecturas en la caseta en los últimos 60 días') + '</span>') + '</span></label>';
+  }
+  function htmlLiga(c) {
+    return '<div class="liga"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' + (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) +
+      ((c.ligadas || []).length ? ' · credencial ' + c.ligadas.map(function (l) { return esc(l.id); }).join(', ') : '') + '</div>' +
+      (c.nota ? '<div class="mot">' + esc(c.nota) + '</div>' : '') + c.candidatos.map(function (x) { return htmlCandidato(c, x); }).join('') +
+      (c.una_sola ? '<label><input type="radio" name="lg-' + c.id + '" data-c="' + c.id + '" data-k="" checked><span>Ninguna por ahora</span></label>' : '') + '</div>';
+  }
+  function grupoLigas(titulo, filas, abierta, clase, cuerpo) {
+    if (!filas.length) return '';
+    return '<details' + (abierta ? ' open' : '') + (clase ? ' class="' + clase + '"' : '') + '><summary>' + titulo + ' (' + filas.length + ')</summary>' + cuerpo(filas) + '</details>';
+  }
+  function pintarLigas(r) {
+    var de = function (e) { return r.colaboradores.filter(function (c) { return c.estado === e; }); };
+    if (!r.base) {
+      $('lg-res').innerHTML = '<p class="aviso mal">La base de credenciales del control de accesos está vacía: primero hay que cargarla (Control de accesos → Personal y permisos).</p>';
+      $('lg-guardar').hidden = true; $('lg-campo-desde').hidden = true; return;
+    }
+    var lista = function (f) { return '<div style="margin-top:6px">' + f.map(htmlLiga).join('') + '</div>'; };
+    var nombres = function (f) { return '<ul>' + f.map(function (c) { return '<li>' + esc(c.nombre) + ' · ' + esc(c.planta) + (c.nota ? ' — ' + esc(c.nota) : '') + '</li>'; }).join('') + '</ul>'; };
+    var ligados = function (f) { return '<ul>' + f.map(function (c) { return '<li>' + esc(c.nombre) + ' · credencial ' + c.ligadas.map(function (l) { return esc(l.id); }).join(', ') +
+      (c.candidatos.filter(function (x) { return !x.de_otro; }).length ? ' — hay otra credencial con su nombre: si también es suya, agrégala en su ficha' : '') + '</li>'; }).join('') + '</ul>'; };
+    var n = r.cuenta, conAviso = de('ligado').filter(function (c) { return c.nota; }), bien = de('ligado').filter(function (c) { return !c.nota; });
+    $('lg-res').innerHTML =
+      '<p style="margin:0 0 6px"><b>' + n.total + '</b> colaboradores activos · <b>' + r.base + '</b> personas en la base de credenciales' + (r.empresa ? ' · la mayoría de los suyos aparece como <b>' + esc(r.empresa) + '</b>' : '') + '</p>' +
+      grupoLigas('Para revisar: su credencial cambió', conAviso, true, 'mal', lista) +
+      grupoLigas('Listos para ligar: una sola credencial con su mismo nombre', de('seguro'), true, '', lista) +
+      grupoLigas('Elige tú: hay duda, marca la credencial de cada uno', de('elegir'), true, 'mal', lista) +
+      grupoLigas('No los encontramos en la base de credenciales: siguen con pase de lista a mano', de('sin'), true, '', nombres) +
+      grupoLigas('Ya tienen su credencial ligada', bien, false, '', ligados) +
+      (de('sin').length ? '<p class="nota">Si alguno de los que no encontramos sí tiene credencial, pídesela y escribe su número en su ficha (botón «Editar»).</p>' : '');
+    contarLigas();
+  }
+  function marcadas() {
+    return Array.prototype.filter.call(document.querySelectorAll('#lg-res input:checked:not(:disabled)'), function (i) { return i.dataset.k; })
+      .map(function (i) { return { colaborador_id: +i.dataset.c, clave: i.dataset.k }; });
+  }
+  function contarLigas() {
+    var n = marcadas().length;
+    $('lg-guardar').hidden = !n; $('lg-campo-desde').hidden = !n;
+    $('lg-guardar').textContent = n === 1 ? 'Guardar 1 credencial' : 'Guardar ' + n + ' credenciales';
+  }
+  $('lg-res').addEventListener('change', function (ev) {
+    // Una credencial es de un solo colaborador: al marcarla para uno se desmarca en los demás renglones
+    var i = ev.target;
+    if (i && i.checked && i.dataset && i.dataset.k) Array.prototype.forEach.call(document.querySelectorAll('#lg-res input:checked'), function (x) {
+      if (x !== i && x.dataset.k === i.dataset.k && x.dataset.c !== i.dataset.c) {
+        if (x.type === 'radio') { var n = document.querySelector('#lg-res input[type=radio][name="' + x.name + '"][data-k=""]'); if (n) n.checked = true; }
+        else x.checked = false;
+      }
+    });
+    contarLigas();
+  });
+  $('c-ligar').addEventListener('click', function () { $('f-colab').hidden = true; abrirLigas().then(function () { $('c-ligas').scrollIntoView({ behavior: 'smooth', block: 'start' }); }); });
+  $('lg-cerrar').addEventListener('click', cerrarLigas);
+  $('lg-guardar').addEventListener('click', function () {
+    var b = this, ligas = marcadas(); if (!ligas.length) return;
+    b.disabled = true; $('lg-err').hidden = true;
+    api('ASIS_CREDENCIALES_GUARDAR', { ligas: ligas, desde: $('lg-desde').value }).then(function (r) {
+      b.disabled = false;
+      if (!r) throw errorPropio('No se pudo guardar.');
+      var faltan = (r.errores || []).length;
+      var mal = function () {
+        if (faltan) $('lg-err').textContent = 'No se ligaron: ' + r.errores.join(' · ');
+        else if (r.status !== 'success') $('lg-err').textContent = r.message || 'No se pudo guardar.';
+        else return;
+        $('lg-err').hidden = false; $('lg-err').scrollIntoView({ block: 'center' });      // el aviso queda arriba del panel: se lleva a la vista
+      };
+      if (r.status === 'success') toast(r.message + (faltan ? ' ' + faltan + (faltan === 1 ? ' no se ligó' : ' no se ligaron') + ': mira arriba por qué.' : ''), !!faltan);
+      return Promise.all([cargarColaboradores(), abrirLigas(), cargarInicio()]).then(mal, mal);
+    }).catch(function (e) { b.disabled = false; $('lg-err').textContent = msgError(e); $('lg-err').hidden = false; });
   });
 
   /* ── Plantas ── */
@@ -829,9 +1070,9 @@
   function cargarCuentas() {
     return Promise.all([traerPlantas(), api('ASIS_CUENTAS', null, 'GET')]).then(function (x) {
       var r = x[1];
-      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer las cuentas.');
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer las cuentas.');
       CUENTAS = r.cuentas; pintarCuentas();
-    }).catch(function (e) { $('u-lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+    }).catch(function (e) { $('u-lista').innerHTML = '<p class="aviso mal">' + esc(msgError(e)) + '</p>'; });
   }
   function nombrePlanta(id) { var p = TODAS_PLANTAS.filter(function (x) { return x.id === id; })[0]; return p ? p.nombre : '?'; }
   function pintarCuentas() {
@@ -886,9 +1127,9 @@
     if (c.activo && !confirm('¿Desactivar la cuenta «' + c.usuario + '»? Ya no podrá entrar y se cierran sus sesiones abiertas. Sus marcas se conservan, pero si su teléfono tiene marcas sin enviar ya no se podrán subir.')) return;
     b.disabled = true;
     api('ASIS_CUENTA_EDITAR', { id: c.id, activo: !c.activo }).then(function (r) {
-      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo cambiar.');
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo cambiar.');
       toast(c.activo ? 'Cuenta «' + c.usuario + '» desactivada.' : 'Cuenta «' + c.usuario + '» activada.'); cargarCuentas();
-    }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+    }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
   });
 
   /* ── Mi contraseña y salir ── */
@@ -917,8 +1158,14 @@
   window.addEventListener('offline', function () { pintarSenal(); pintarLista(); });
   setInterval(function () { if (leer(CLAVE_COLA, []).length) enviar(); }, 20000);
   setInterval(revisarDia, 30000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) revisarDia(); });
-  setInterval(function () { if (!document.hidden && VISTA === 'lista' && !enviando) cargarLista(); }, 60000);
+  // Al volver a la pantalla: si cambió el día, la lista de hoy; si no, se pone al día (lo que registró la caseta mientras tanto)
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !revisarDia() && VISTA === 'lista') cargarLista(); });
+  // Cada minuto: la lista (lo que registra la caseta llega solo) y las cifras de cada planta (sin cerrar el selector si está abierto)
+  setInterval(function () {
+    if (document.hidden || VISTA !== 'lista' || enviando) return;
+    // Las cifras de cada planta sólo se ven en el selector: con una sola planta no hace falta pedirlas
+    cargarLista(); if (plantas().length > 1 && document.activeElement !== $('planta')) cargarInicio();
+  }, 60000);
   pintarSenal(); pintarPlantas();
   verVista(ADMINISTRA ? (leer(CLAVE_VISTA, 'lista') || 'lista') : 'lista');
   enviar();
