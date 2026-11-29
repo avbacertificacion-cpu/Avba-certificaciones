@@ -33,6 +33,11 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:exported="false" />
 
+        <!-- Resultado de instalar la versión nueva de la app (Actualizador): sólo lo llama Android -->
+        <receiver
+            android:name=".ActualizacionReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -47,6 +52,11 @@
     <!-- Permisos -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Actualizarse desde la propia app (no está en Google Play): pedirle a Android que instale la versión nueva
+         que la app baja de gestion.avba.com.mx. El usuario lo permite una vez («instalar apps desconocidas») y
+         confirma cada instalación en la ventana de Android. A propósito NO se pide
+         UPDATE_PACKAGES_WITHOUT_USER_ACTION (instalar sin esa confirmación): ver Actualizador. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Cámara: leer la tarjeta de identificación (la imagen no sale del teléfono) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

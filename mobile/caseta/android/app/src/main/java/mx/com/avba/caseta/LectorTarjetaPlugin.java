@@ -2,8 +2,11 @@ package mx.com.avba.caseta;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
 import android.util.Base64;
 
 import androidx.activity.result.ActivityResult;
@@ -52,6 +55,16 @@ import java.lang.ref.WeakReference;
  * (LectorTarjeta.base({ ids, nombres })) y version (el número de versión de la app; la página pide actualizar
  * si es menor que la regla appMinima). Si el ID se escribe a mano, el resultado trae «leido»: lo que veía la
  * cámara en el recuadro.
+ *
+ * Actualizar la app desde la propia app (no está en Google Play; ver {@link Actualizador}):
+ *   disponible() responde actualiza: true (sabe actualizarse), instala (si Android ya le permite instalar apps),
+ *     firma (la huella SHA-256 de su certificado, para saber si la versión publicada se puede instalar encima) y
+ *     sdk (la versión de Android)
+ *   LectorTarjeta.actualizar()   baja la versión nueva del sitio (de una dirección fija), la comprueba y abre el
+ *     instalador de Android, que siempre pide confirmar; si Android aún no le permite instalar apps, primero abre
+ *     ese ajuste (en Android 11 el teléfono cierra la app al permitirlo: la página sigue al abrirla otra vez)
+ *   LectorTarjeta.addListener('actualizacion', fn)   el avance: { estado: descargando | verificando | instalando |
+ *     al_dia | error, porcentaje (-1: no se sabe), mensaje, codigo }
  */
 @CapacitorPlugin(
     name = "LectorTarjeta",
@@ -61,9 +74,34 @@ public class LectorTarjetaPlugin extends Plugin {
 
     private static WeakReference<LectorTarjetaPlugin> instancia = new WeakReference<>(null);
 
+    /** ¿La pantalla de la app está al frente? Android sólo deja abrir una ventana desde una app que se está viendo. */
+    private volatile boolean alFrente = false;
+    /** La confirmación de instalar que llegó con la app atrás: se abre al volver a ella. */
+    private static volatile Intent ventanaPendiente = null;
+
     @Override
     public void load() {
         instancia = new WeakReference<>(this);
+        Actualizador.limpiar(getContext());
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        alFrente = true;
+        Intent ventana = ventanaPendiente;
+        ventanaPendiente = null;
+        if (ventana != null) {
+            try {
+                getActivity().startActivity(ventana);
+            } catch (Exception ignorada) { }
+        }
+    }
+
+    @Override
+    protected void handleOnPause() {
+        alFrente = false;
+        super.handleOnPause();
     }
 
     /** Avisa a la página (lectura continua): «lectura» con cada credencial, «cerrado» al salir. */
@@ -88,7 +126,85 @@ public class LectorTarjetaPlugin extends Plugin {
             version = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pi);
         } catch (Exception ignorada) { }
         r.put("version", version);
+        r.put("actualiza", true);        // sabe actualizarse desde la propia app (actualizar, evento «actualizacion»)
+        r.put("instala", Actualizador.puedeInstalar(getContext()));   // false: falta que el usuario le permita instalar apps
+        r.put("firma", Actualizador.firmaInstalada(getContext()));
+        r.put("sdk", Build.VERSION.SDK_INT);
         call.resolve(r);
+    }
+
+    /* ══ Actualizar la app desde la propia app ══════════════════════════════ */
+
+    @PluginMethod
+    public void actualizar(PluginCall call) {
+        if (Actualizador.puedeInstalar(getContext())) {
+            empezarActualizacion(call);
+            return;
+        }
+        // Desde Android 8, el usuario le da a cada app el permiso de instalar apps: se abre ese ajuste (una sola vez)
+        try {
+            Intent ajuste = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
+            startActivityForResult(call, ajuste, "alPermitirInstalar");
+        } catch (Exception e) {
+            call.reject("No se pudo abrir el ajuste de Android para permitir que esta app instale su versión nueva. Descárgala con el navegador.", "SIN_PERMISO");
+        }
+    }
+
+    @ActivityCallback
+    private void alPermitirInstalar(PluginCall call, ActivityResult resultado) {
+        if (call == null) return;
+        if (Actualizador.puedeInstalar(getContext())) empezarActualizacion(call);
+        else call.reject("Para actualizar, activa «Permitir de esta fuente» para esta app y vuelve a tocar «Actualizar».", "SIN_PERMISO");
+    }
+
+    private void empezarActualizacion(PluginCall call) {
+        ventanaPendiente = null;
+        boolean empezo = Actualizador.empezar(getContext(), new Actualizador.Aviso() {
+            @Override
+            public void decir(String estado, int porcentaje, String mensaje, String codigo) {
+                avisarActualizacion(estado, porcentaje, mensaje, codigo);
+            }
+        });
+        if (!empezo) {
+            call.reject("Ya se está actualizando la app.", "OCUPADO");
+            return;
+        }
+        JSObject r = new JSObject();
+        r.put("iniciado", true);
+        call.resolve(r);
+    }
+
+    /** El avance de la actualización, a la página (evento «actualizacion»). */
+    static void avisarActualizacion(String estado, int porcentaje, String mensaje, String codigo) {
+        JSObject d = new JSObject();
+        d.put("estado", estado);
+        d.put("porcentaje", porcentaje);
+        if (mensaje != null && !mensaje.isEmpty()) d.put("mensaje", mensaje);
+        if (codigo != null && !codigo.isEmpty()) d.put("codigo", codigo);
+        emitir("actualizacion", d);
+    }
+
+    /**
+     * Abre una ventana de Android (la confirmación de instalar) desde la pantalla de la app. Si la app no está al
+     * frente (se cambió de app o se apagó la pantalla durante la descarga), Android no deja abrirla: se guarda y se
+     * abre al volver a la app.
+     */
+    static boolean abrirVentana(Context contexto, Intent ventana) {
+        try {
+            LectorTarjetaPlugin p = instancia.get();
+            Activity a = p == null ? null : p.getActivity();
+            if (a == null || a.isFinishing()) {
+                ventana.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                contexto.startActivity(ventana);
+            } else if (p.alFrente) {
+                a.startActivity(ventana);
+            } else {
+                ventanaPendiente = ventana;
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @PluginMethod

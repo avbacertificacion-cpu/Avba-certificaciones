@@ -9,6 +9,13 @@ name: App Control de Accesos (Android)
 #   · APK de prueba, instalable directo en el teléfono (artefacto del flujo).
 #   · La misma APK se publica en el sitio para descargarla desde el celular:
 #     https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos.apk
+#     y junto a ella avba-control-accesos.json (versión, tamaño, suma y huella de la firma):
+#     con eso la app avisa que hay una versión nueva y se actualiza con un botón
+#     (js/app-actualizar.js y Actualizador.java).
+#   · Todas las versiones van firmadas con LA MISMA llave (la de la huella AVBA_HUELLA_FIRMA):
+#     si no, Android no deja instalarlas encima de la que ya tienen los teléfonos. El flujo
+#     nunca crea una llave nueva (mobile/caseta/scripts/llave-firma.sh) y no publica una APK
+#     firmada con otra. No renombrar este archivo: el número de versión sale de sus corridas.
 #
 # Es OTRA app que «AVBA Caseta» (la del sistema principal): otro identificador
 # (mx.com.avba.controlaccesos) y su propia llave, así se instala junto a ella
@@ -26,6 +33,12 @@ on:
     paths:
       - 'mobile/caseta/**'
       - '.github/workflows/app-caseta.yml'
+
+env:
+  # Huella SHA-256 del certificado con el que se firma la app desde su primera versión
+  # (la 109, del 25 de noviembre de 2026). Es pública: viene en cada APK. Si la llave que
+  # se consiga no da ESTA huella, el flujo se detiene.
+  AVBA_HUELLA_FIRMA: "B8:08:63:82:F1:1B:A7:F2:EE:78:BC:83:B2:E1:F2:1C:9F:02:3F:83:11:52:F7:C3:E7:8A:ED:8B:C1:55:65:B9"
 
 concurrency:
   group: app-control-accesos-${{ github.ref }}
@@ -56,23 +69,32 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Llave de prueba fija: se crea la primera vez y se guarda en la caché de
-      # GitHub, así cada versión se instala encima de la anterior. No se sube al
-      # repositorio (*.jks está en .gitignore). Para Google Play se usaría otra.
-      - name: Llave de prueba (caché)
+      # ── La llave de firma ────────────────────────────────────────────────────────────
+      # Con esta llave se firma cada versión. Si se pierde, la versión siguiente NO se
+      # instala encima de la que ya tienen los teléfonos: habría que desinstalar y se
+      # perdería lo guardado en cada equipo (registros sin subir y fotos).
+      #   · La caché de GitHub la borra sola a los 7 días sin compilar la app: es sólo un atajo.
+      #   · La copia duradera está en el servidor, en una carpeta privada (fuera de
+      #     public_html) y cifrada. Este paso la comprueba en cada compilación, la crea si
+      #     falta y de ahí recupera la llave cuando la caché ya no la tiene.
+      #   · NUNCA se crea una llave nueva: si no se consigue la de siempre, el flujo se detiene.
+      - name: Llave de firma (caché)
         uses: actions/cache@v4
         with:
           path: mobile/caseta/firma-prueba.jks
           key: avba-control-accesos-firma-v1
 
-      - name: Llave de prueba (crear si no existe)
-        run: |
-          if [ ! -f firma-prueba.jks ]; then
-            keytool -genkeypair -keystore firma-prueba.jks -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AVBA Control de Accesos (prueba), O=AVBA, C=MX"
-          fi
-          echo "AVBA_FIRMA_PRUEBA=$PWD/firma-prueba.jks" >> "$GITHUB_ENV"
-          keytool -list -keystore firma-prueba.jks -storepass android | grep -i "SHA-256\|SHA256" || true
+      - name: Llave de firma (comprobar, recuperar y respaldar)
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          SSHPASS: ${{ secrets.SSH_PASSWORD }}
+          # Opcional: una frase que sólo conoce el dueño del repositorio. Si existe, la copia
+          # se cifra con ella (ya no depende de la contraseña SSH ni la puede abrir quien
+          # entre al servidor). Mientras no exista, llega vacía y no pasa nada.
+          FRASE_PROPIA: ${{ secrets.AVBA_FIRMA_FRASE }}
+        run: bash scripts/llave-firma.sh
 
       - name: Dependencias
         run: npm ci
@@ -80,20 +102,62 @@ jobs:
       - name: Armar la pantalla y sincronizar Android
         run: npm run sync
 
+      # La versión es 100 + el número de corrida de este flujo. Ese número vuelve a 1 si este
+      # archivo se renombra o se crea de nuevo: Android no instala una versión menor y el botón
+      # diría «ya tienes la más nueva» para siempre. Por eso nunca se publica una versión que no
+      # sea mayor que la que ya está en el sitio.
       - name: Número de versión
         run: |
-          echo "AVBA_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
-          echo "versionCode: $((100 + GITHUB_RUN_NUMBER))"
+          v=$((100 + GITHUB_RUN_NUMBER))
+          publicada="$(curl -fsS -m 25 "https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos.json?t=$GITHUB_RUN_ID" 2>/dev/null \
+            | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("version", 0)))' 2>/dev/null || true)"
+          case "$publicada" in ''|*[!0-9]*) publicada=0 ;; esac
+          if [ "$v" -le "$publicada" ]; then
+            echo "::warning title=Número de versión::La versión publicada es la $publicada y a esta corrida le tocaba la $v: se usa la $((publicada + 1))."
+            v=$((publicada + 1))
+          fi
+          echo "AVBA_VERSION_CODE=$v" >> "$GITHUB_ENV"
+          echo "versionCode: $v (publicada: $publicada)"
 
       - name: Pruebas del lector y APK
         working-directory: mobile/caseta/android
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
+      # Lo que se publica tiene que estar firmado con la llave de siempre. (Si Gradle no
+      # encuentra la llave firma con una de prueba que inventa en el momento: esa APK no se
+      # podría instalar encima y aquí se detiene antes de publicarla.)
+      - name: Comprobar la firma de la APK
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          herramientas="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          [ -x "$herramientas/apksigner" ] || { echo "::error title=Firma de la APK::No encontré apksigner para comprobar la firma."; exit 1; }
+          salida="$("$herramientas/apksigner" verify --print-certs "$apk" 2>&1 || true)"
+          firmas="$(printf '%s\n' "$salida" | { grep -i 'certificate SHA-256 digest:' || true; } | awk '{ print toupper($NF) }' | sort -u)"
+          esperada="$(printf '%s' "$AVBA_HUELLA_FIRMA" | tr -d ': \n' | tr 'a-f' 'A-F')"
+          echo "Firma de la APK: ${firmas:-no se pudo leer}"
+          if [ "$firmas" != "$esperada" ]; then
+            echo "::error title=Firma de la APK::La APK NO quedó firmada con la llave de la app. No se publica: no se podría instalar encima de la que ya tienen los teléfonos."
+            exit 1
+          fi
+          # Para el archivo .json que se publica junto a la APK (la huella, sin los dos puntos)
+          echo "AVBA_HUELLA_APK=$firmas" >> "$GITHUB_ENV"
+
+      # Junto a la APK va avba-control-accesos.json: qué versión es, cuánto pesa y con qué llave
+      # está firmada. Lo leen las pantallas (js/app-actualizar.js) para avisar dentro de la app
+      # que hay una versión nueva y ofrecer el botón «Actualizar ahora».
       - name: Preparar la descarga
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/publicar/descargas"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/publicar/descargas/avba-control-accesos.apk"
-          ls -l "$GITHUB_WORKSPACE/publicar/descargas"
+          set -euo pipefail
+          d="$GITHUB_WORKSPACE/publicar/descargas"
+          mkdir -p "$d"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$d/avba-control-accesos.apk"
+          printf '{"version":%s,"bytes":%s,"sha256":"%s","firma":"%s","fecha":"%s"}\n' \
+            "$AVBA_VERSION_CODE" "$(stat -c %s "$d/avba-control-accesos.apk")" \
+            "$(sha256sum "$d/avba-control-accesos.apk" | cut -d' ' -f1)" "$AVBA_HUELLA_APK" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            > "$d/avba-control-accesos.json"
+          python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); assert j["version"]>100 and j["bytes"]>1000000 and len(j["firma"])==64, j; print(j)' "$d/avba-control-accesos.json"
+          ls -l "$d"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -111,7 +175,7 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           username: ${{ secrets.SSH_USERNAME }}
           password: ${{ secrets.SSH_PASSWORD }}
-          source: "publicar/descargas/avba-control-accesos.apk"
+          source: "publicar/descargas/avba-control-accesos.apk,publicar/descargas/avba-control-accesos.json"
           target: "/home/u218429682/domains/gestion.avba.com.mx/public_html/controlaccesos/descargas"
           strip_components: 2
           overwrite: true
@@ -129,7 +193,7 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           username: ${{ secrets.SSH_USERNAME }}
           password: ${{ secrets.SSH_PASSWORD }}
-          source: "publicar/descargas/avba-control-accesos.apk"
+          source: "publicar/descargas/avba-control-accesos.apk,publicar/descargas/avba-control-accesos.json"
           target: "/home/u218429682/domains/gestion.avba.com.mx/public_html/controlaccesos/descargas"
           strip_components: 2
           overwrite: true

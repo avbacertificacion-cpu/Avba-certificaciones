@@ -112,10 +112,64 @@ npm run sync          # páginas locales (sin conexión) y sincroniza Android
 npm run open          # abre Android Studio
 ```
 
-## Firma
+## Actualizar la app
 
-La APK de prueba se firma siempre con la misma llave de prueba, que crea el flujo
-de GitHub la primera vez y guarda en su caché (nunca en el repositorio). Así cada
-versión se instala encima de la anterior. Para publicarla en Google Play se
-necesita una llave propia en los secretos del repositorio (`AVBA_KEYSTORE_*`, ver
-`app/build.gradle`).
+Las pantallas no van dentro de la app (se abren del sitio), así que casi todos los
+cambios llegan solos. Sólo hay versión nueva cuando cambia algo de esta carpeta (el
+lector). Android no deja instalar nada sin que una persona lo acepte (eso sólo lo
+hace Google Play o un administrador de dispositivos), así que la app **avisa** y se
+actualiza **con un botón**:
+
+1. Cada compilación publica en el sitio la APK y, junto a ella,
+   `descargas/avba-control-accesos.json` (versión, tamaño, suma y huella de la firma).
+2. **Probarla en un teléfono:** abajo de cualquier pantalla de la app dice «App
+   versión N · Buscar actualización». Ese botón ofrece la última publicada.
+3. **Anunciarla:** subir `appMinima` en `api/accesos-tarjeta.json` a esa versión.
+   Sólo entonces le sale a todo el personal la franja amarilla «Hay una versión
+   nueva de la app · Actualizar ahora» (`js/app-actualizar.js`).
+
+«Actualizar ahora» llama a `LectorTarjeta.actualizar()` (`Actualizador.java`): baja
+la APK de una dirección fija, comprueba que sea esta app, una versión mayor, la
+misma firma y que coincida con lo publicado, y la entrega al instalador de Android,
+que **siempre pide confirmar** (a propósito no se usa la instalación sin
+confirmación de Android 12+). La primera vez Android pide el permiso «Permitir de
+esta fuente» (en Android 11 cierra la app al darlo: se abre otra vez y sigue sola).
+Al instalarse, la app se cierra y hay que abrirla; lo guardado en el teléfono se
+conserva. La app anterior a esta función (sin `actualiza`) baja la APK con el
+navegador, una sola vez.
+
+Lo que sólo se puede probar en un teléfono: la ventana de confirmación, el permiso
+de instalar, Play Protect y los bloqueos de cada marca (Samsung, Xiaomi…).
+
+## Firma (lo más delicado)
+
+Todas las versiones se firman con **la misma llave**. Android sólo instala una
+versión encima de otra si traen la misma firma: si la llave cambiara, habría que
+desinstalar la app en cada teléfono y se perdería lo que tuviera guardado sin
+enviar (registros y fotos). Por eso:
+
+- La **huella** de la llave está fijada en `.github/workflows/app-caseta.yml`
+  (`AVBA_HUELLA_FIRMA`; es pública, viene en cada APK).
+- La llave **nunca va al repositorio** (`*.jks` está en `.gitignore`). Llega de la
+  caché de GitHub (un atajo: GitHub la borra a los 7 días sin usarla) y su copia
+  duradera está **cifrada en el servidor, fuera de `public_html`**
+  (`~/avba-privado/control-accesos-firma/firma-v1.*.enc`).
+- `scripts/llave-firma.sh` corre en cada compilación: comprueba que la llave sea la
+  de la huella, guarda la copia si falta, la recupera del servidor si la caché ya no
+  la tiene y **nunca crea una llave nueva**: si no consigue la de siempre, la
+  compilación se detiene con un mensaje claro. Otro paso comprueba la firma de la
+  APK ya compilada antes de publicarla. Prueba (servidor simulado, llaves de
+  prueba): `bash mobile/caseta/scripts/probar-llave-firma.sh`.
+- La copia se cifra con el secreto `AVBA_FIRMA_FRASE` si existe (recomendado: una
+  frase larga que sólo conozca el dueño; GitHub → Settings → Secrets and variables →
+  Actions) y, si no, con la contraseña SSH. Si se cambia la contraseña SSH y no hay
+  frase propia, la siguiente compilación guarda otra copia mientras la caché siga
+  viva. Abrir una copia a mano:
+  `openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -a -in firma-v1.….enc -out firma.jks`
+  (pide la frase; la contraseña del almacén y de la llave es `android`, alias
+  `androiddebugkey`).
+- No renombrar `app-caseta.yml`: el número de versión sale de sus corridas (de todos
+  modos, nunca se publica una versión que no sea mayor que la del sitio).
+
+Para publicarla en Google Play se necesita una llave propia en los secretos del
+repositorio (`AVBA_KEYSTORE_*`, ver `app/build.gradle`).

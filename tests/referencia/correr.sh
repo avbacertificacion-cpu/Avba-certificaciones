@@ -118,6 +118,9 @@ correr nueva pantalla/omitidos   "node $T/pantalla/omitidos_pantalla_test.js"
 correr nueva pantalla/medico     "node $T/pantalla/medico_pantalla_test.js"
 correr nueva pantalla/asistencia "node $T/pantalla/asistencia_pantalla_test.js"
 correr nueva pantalla/asis_excel "node $T/pantalla/asistencia_excel_pantalla_test.js"
+correr nueva pantalla/app_actualizar "node $T/pantalla/app_actualizar_test.js"
+# La llave de firma de la app: el paso de la compilación, con un servidor simulado y llaves de prueba (no usa la base)
+correr sigue app/llave_firma     "bash $T/../../mobile/caseta/scripts/probar-llave-firma.sh | tail -4"
 correr nueva pantalla/lecturas   "node $T/pantalla/lecturas_pantalla_test.js"
 
 echo

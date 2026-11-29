@@ -49,6 +49,7 @@ propia y cuentas propias**. La aplicación es esta rama; el sistema principal no
 | `js/destinos.js` | Pantalla de inicio de cada perfil y la clave de la sesión (`ca_sesion`). |
 | `js/pendientes.js` | Sube lo que quedó guardado en el teléfono (cola de la caseta en IndexedDB, `ca_medico_cola` y `ca_asis_cola`) desde las pantallas que no son la suya: inicio de sesión, menú, caseta, servicio médico y asistencia. Las marcas de asistencia van varias por envío: las de la cuenta en sesión con su sesión (si venció, con su llave) y las de otras cuentas agrupadas por su llave (`subirAsistencia`, que también usa `asistencia.html`). Ver cuidado 11. |
 | `js/lectura.js` | **Lectura validada en el teléfono** (`CA_LECTURA.validar(personas, codigo, leido, manual)`): las mismas reglas de `Personal::validarLectura`, con la copia de la base (`ca_padron.personas`). La usan `accesos.html` (en `corregirLectura`, antes de todo: así «ya registrada», «¿tiene entrada?» y los permisos van con el ID corregido) y `medico.html`. `api_lecturas_test` comprueba que teléfono y servidor decidan igual. Ver cuidado 13. |
+| `js/app-actualizar.js` | **La app avisa de una versión nueva y se actualiza con un botón** (sólo hace algo dentro de la app; la cargan `accesos.html`, `medico.html`, `asistencia.html`, `index.html` y `login.html`). Franja amarilla `#app-nueva` arriba («Actualizar ahora» / «Después», 8 h) y abajo `#app-version` («App versión N · Buscar actualización», el botón manual). Ver cuidado 14. |
 | `accesos.html` | Módulo real que ya funcionaba en el Sistema de Gestión: pantalla del guardia (lee la credencial con la app, ENTRADA/SALIDA, cola sin señal, foto de la credencial que se queda en el teléfono; sin la app, toma la foto —también se queda en el equipo— y pide escribir el ID) y del administrador (registros por turno, **En planta**, movimientos por ID, dar salida, incidencias, PDF). |
 | `api/ControlAccesos.php` | Lógica del servidor del módulo (registros, turnos, puntos y equipos, en planta, PDF con mPDF). |
 | `tablero.html` | **Tablero** (perfil CLIENTE; también PLANTA y ADMIN), con dos pestañas: **Accesos** y **Servicio médico** (`ca_tablero_vista`; ver `Medico.php`). Accesos: periodo (hoy, 7 y 30 días, mes, otras fechas; hasta 93 días), cifras, gráficas con Chart.js (`js/chart/`, colores validados: entradas azul `#257de0`, salidas naranja `#f47230`, tiempo dentro en escala de azules), «Ver datos» de cada gráfica, quién está dentro e incidencias. Descarga Excel y PDF (el PDF lleva las gráficas que dibuja la pantalla). **Turno de hoy (desde 05:30)** y horas en «Otras fechas» (`hora_desde`/`hora_hasta`; antes de las 05:30 el turno de hoy empezó ayer): el **corte** es el fin o ahora. **Cuadre** (`Tablero::cuadre`, con la regla de En planta): dentro al inicio + entradas − salidas − sin salida al reinicio de las 05:30 = dentro al corte; aparte, entradas repetidas (ya estaba dentro), salidas de quien entró antes del reinicio (cuentan en su turno), salidas sin entrada y lecturas sin ID. Las cifras de las otras pantallas cuentan distinto: la lista por turno usa el turno de cada guardia y sus márgenes de 2 h, y «Hoy» empieza a las 00:00. |
@@ -64,14 +65,14 @@ propia y cuentas propias**. La aplicación es esta rama; el sistema principal no
 | `omitidos.html` | **Días omitidos** (sólo ADMIN): los días con registros de los últimos 60 (cuántos, de qué hora a qué hora, con qué cuentas) para reconocer los de **prueba**; omitir un día completo o unas horas (antes dice cuánto se deja de contar; **hoy sólo hasta ahora**), volver a contar e historial. |
 | `api/Omitidos.php` | Tabla `accesos_omitidos` (desde, hasta, motivo, quién; volver a contar = `activo` 0). **No borra nada:** `Omitidos::fuera($pdo, 'col')` es la condición SQL que deja fuera lo leído (`capturado`) en un periodo omitido y va en **todas** las consultas que cuentan: turnos y su PDF, `listar` (totales y numeración), En planta, movimientos por ID, incidencias, tablero y sus descargas, IDs fuera de la base, entrada abierta. **No** se filtra `ACCESOS_EXISTEN` ni la búsqueda por uid (la cola del teléfono). Acciones `OMITIDOS_LISTAR`, `OMITIR` (sin `aplicar` sólo revisa), `OMITIDO_QUITAR`. |
 | `api/lib/xlsx_lector.php` | Lee .xlsx (abre el ZIP con zlib, sin extensión zip) y .csv (también los de Excel en Windows); regresa los renglones con su número de Excel. `LectorTabla::leer` da la primera hoja; `leerHojas`, todas con su nombre y si están ocultas (la carga de colaboradores de asistencia: una hoja por planta). |
-| `api/accesos-tarjeta.json` | Reglas del lector de la credencial (se ajustan sin reinstalar la app). `camara`: con cuál empieza el lector, **frontal** (la que se usa) o trasera. `digitosId` 5 y `minDigitos` 5: el ID impreso trae 5 dígitos (corrige las rayas de la impresora y nunca toma un pedazo del número). `diasFotosLocales` (7): días que el teléfono guarda las fotos de las credenciales (nunca se suben; ya no existe la regla `subirFotos`). `appMinima`: versión de la app desde la que el lector trae lo último (la caseta y el servicio médico piden instalar la nueva si `disponible().version` es menor). |
+| `api/accesos-tarjeta.json` | Reglas del lector de la credencial (se ajustan sin reinstalar la app). `camara`: con cuál empieza el lector, **frontal** (la que se usa) o trasera. `digitosId` 5 y `minDigitos` 5: el ID impreso trae 5 dígitos (corrige las rayas de la impresora y nunca toma un pedazo del número). `diasFotosLocales` (7): días que el teléfono guarda las fotos de las credenciales (nunca se suben; ya no existe la regla `subirFotos`). `appMinima`: la versión de la app **anunciada** (desde la que el lector trae lo último): a quien tenga una menor le sale sola la franja para actualizar (cuidado 14); se sube **después** de probar esa versión en un teléfono. |
 | `api/lib/qrcode.php` | Generador de códigos QR (lo usa la portada de la maqueta). |
 | `demo/` | **La maqueta** que hay que volver real: `control-accesos.html` (panel), `caseta.html` (guardia), `demo-datos.js` (datos ficticios y reglas), `index.html` (portada), `sala.php` (sincroniza la demo entre equipos). **Sólo Administración:** `solo-admin.js` regresa a su inicio a quien entre con otro perfil (sin sesión sí abre, para el teléfono que entra con el QR de la portada). |
-| `mobile/caseta/` | App Android «AVBA Control de Accesos» (Capacitor): abre `accesos.html` y agrega el lector nativo de la credencial (CameraX + ML Kit sin internet, `AnalizadorTarjeta.java` con sus pruebas). Cámara frontal o trasera según la regla `camara`; el botón «Cambiar cámara» pasa a la otra y el teléfono la recuerda mientras la regla no cambie. `esperaNombre` (0 con la base del personal): tras confirmar el ID no espera el nombre. **Lectura continua** (`continuo`, eventos `lectura`/`cerrado`, `mostrar`, `detener`; `disponible()` responde `continuo: true`): la cámara no se cierra, cada credencial se avisa a la página, la misma credencial frente a la cámara no se reenvía (6 s), muestra en grande lo que dice la página (o «Leída» si no contesta en 2.5 s), con tono; `mostrar` pinta también `grande` (los iconos de los permisos de la persona, a 64 sp) y `grandeTexto` (su letrero), y `disponible()` responde `grande: true`; salir = mantener 3 s. |
+| `mobile/caseta/` | App Android «AVBA Control de Accesos» (Capacitor): abre `accesos.html` y agrega el lector nativo de la credencial (CameraX + ML Kit sin internet, `AnalizadorTarjeta.java` con sus pruebas). Cámara frontal o trasera según la regla `camara`; el botón «Cambiar cámara» pasa a la otra y el teléfono la recuerda mientras la regla no cambie. `esperaNombre` (0 con la base del personal): tras confirmar el ID no espera el nombre. **Lectura continua** (`continuo`, eventos `lectura`/`cerrado`, `mostrar`, `detener`; `disponible()` responde `continuo: true`): la cámara no se cierra, cada credencial se avisa a la página, la misma credencial frente a la cámara no se reenvía (6 s), muestra en grande lo que dice la página (o «Leída» si no contesta en 2.5 s), con tono; `mostrar` pinta también `grande` (los iconos de los permisos de la persona, a 64 sp) y `grandeTexto` (su letrero), y `disponible()` responde `grande: true`; salir = mantener 3 s. **Se actualiza desde la propia app** (`Actualizador.java`, `ActualizacionReceiver.java`; `actualizar()`, evento `actualizacion`; `disponible()` responde `actualiza`, `instala`, `firma`, `sdk`): cuidado 14. `scripts/llave-firma.sh` (y su prueba `probar-llave-firma.sh`) cuida la llave de firma en la compilación. |
 | `config/config.example.php` | Plantilla de la configuración (base propia). `config.php` vive sólo en el servidor. |
 | `sql/esquema-inicial.sql` | Tablas de la base propia (cuentas, sesiones, registros, puntos). |
 | `tests/referencia/` | Pruebas (PHP, API y pantallas con Playwright) contra la API propia. Todas: `bash tests/referencia/correr.sh` (una: `… correr.sh pantalla/sesion`). |
-| `.github/workflows/` | `deploy-control-accesos.yml` (publica en `/controlaccesos/` en cada push a esta rama) y `app-caseta.yml` (compila y publica la app cuando cambia `mobile/caseta/`). **Encendidos** desde la fase 1. |
+| `.github/workflows/` | `deploy-control-accesos.yml` (publica en `/controlaccesos/` en cada push a esta rama) y `app-caseta.yml` (compila y publica la app cuando cambia `mobile/caseta/`: la APK y, junto a ella, `descargas/avba-control-accesos.json` con su versión; firma siempre con la misma llave, cuidado 14). **Encendidos** desde la fase 1. |
 
 **Perfiles** (`Auth::ROLES`): **ADMIN** (Administración AVBA: todo, incluidas las cuentas),
 **PLANTA** (administrador de accesos de la planta: registros, En planta, PDF, dar salida)
@@ -94,8 +95,8 @@ las cuentas de pase de lista y el resumen de la semana con Excel; la crea ADMIN)
    red; si esta plataforma necesita uno propio, registrarlo con alcance `/controlaccesos/`.
 2. **Dos apps distintas.** «AVBA Caseta» (`mx.com.avba.caseta`) abre el control de
    accesos del sistema principal; «AVBA Control de Accesos»
-   (`mx.com.avba.controlaccesos`) abre esta plataforma. Firmas distintas (la llave de
-   prueba vive en la caché de GitHub de cada rama), así que se instalan una junto a la
+   (`mx.com.avba.controlaccesos`) abre esta plataforma. Firmas distintas (cada una con su llave;
+   la de esta app: cuidado 14), así que se instalan una junto a la
    otra durante el cambio. El paquete Java sigue siendo `mx.com.avba.caseta`.
 3. **La credencial de acceso real** es vertical: **ID** en un recuadro azul (5 dígitos con
    ceros a la izquierda, **único por persona: es la llave** de entradas, salidas y en
@@ -345,6 +346,46 @@ las cuentas de pase de lista y el resumen de la semana con Excel; la crea ADMIN)
    imágenes y puede entregar el ID del vecino sin nombre; ya le dice a la página si el nombre se leyó con el ID:
    `nombreConId`), y que Administración pueda corregir a mano el ID de un registro
    ya guardado (habría que mover también incidencias, permisos y tomas, y recalcular su turno).
+
+14. **Actualizar la app: avisa sola y se instala con un botón; la llave de firma es lo que hay que cuidar.** La app es un
+   cascarón que abre las pantallas del sitio: **casi todos los cambios llegan solos**, sin instalar nada; sólo hay versión
+   nueva cuando cambia el lector (lo que está en `mobile/caseta/`). Fuera de Google Play (o de un administrador de
+   dispositivos) Android **no permite** instalar sin que una persona lo acepte: lo más que se puede es avisar y dejarlo en
+   un botón. **Publicada ≠ anunciada:** cada compilación publica en el sitio la APK y `descargas/avba-control-accesos.json`
+   (`version`, `bytes`, `sha256`, `firma`, `fecha`), pero la franja amarilla (`#app-nueva`, `js/app-actualizar.js`) sólo
+   sale sola cuando la versión instalada es menor que la **anunciada**: la regla `appMinima` de `api/accesos-tarjeta.json`
+   (llega al teléfono en `ca_tarjeta_reglas`, la bajan `accesos.html` y `medico.html`). El orden es: publicar la versión →
+   probarla en UN teléfono con «Buscar actualización» (abajo de la página, `#app-version`: ése ofrece la última publicada) →
+   subir `appMinima`. Nunca se ofrece una versión que no esté publicada; sin el `.json`, vale sólo la regla. «Después»
+   calla la franja 8 h (`ca_app_despues`). **La app que sabe actualizarse** (`disponible().actualiza`, desde la primera
+   versión con `Actualizador.java`): «Actualizar ahora» → `LectorTarjeta.actualizar()` (sin parámetros: las direcciones
+   están fijas en el código nativo, la página no decide qué se instala): lee el `.json` (si no hay una más nueva: `al_dia`
+   sin bajar nada), baja la APK a la caché de la app (una descarga cortada sigue donde se quedó; revisa espacio), comprueba
+   tamaño y suma, que sea esta app, una versión **mayor** y la misma firma, y la entrega al instalador de Android
+   (`PackageInstaller`; el resultado llega a `ActualizacionReceiver`). **Android siempre pide confirmar** («¿Actualizar
+   esta app?»): a propósito NO se usa la instalación sin confirmación de Android 12+ (`UPDATE_PACKAGES_WITHOUT_USER_ACTION`),
+   porque esa ventana es lo único que la página no controla. Al instalarse la app se cierra y hay que abrirla (dice «App
+   actualizada a la versión N», `ca_app_version`); lo guardado en el teléfono se conserva. El avance llega con el evento
+   `actualizacion` (`descargando` con porcentaje o -1, `verificando`, `instalando`, `al_dia`, `error` con mensaje); sin
+   noticias en 2 min la franja deja reintentar o bajarla con el navegador. **Permiso de instalar** (`disponible().instala`
+   false, Android 8+): la franja explica qué activar («Permitir de esta fuente») y la app abre ese ajuste; al volver sigue
+   sola; Android 11 cierra la app al permitirlo: al abrirla sigue (`ca_app_actualizar`, 10 min). Si la ventana de confirmar
+   llega con la app atrás, se abre al volver (`ventanaPendiente`). **La app anterior** (sin `actualiza`): «Descargar la
+   versión nueva» abre la APK en el navegador (`LectorTarjeta.abrir`); esa salida queda siempre a la mano. **Equipos
+   fijos:** con una versión anunciada, `accesos.html` no abre sola la lectura continua (la cámara taparía la franja):
+   espera a «Después» o un minuto (`CA_APP.antesDeLeer`, `antesDeLeerSolo`). **La llave de firma:** Android sólo instala
+   encima una APK firmada con la misma llave; si cambiara, habría que desinstalar y se perdería lo guardado en cada
+   teléfono (registros sin subir, fotos). La huella de la llave está fijada en `app-caseta.yml` (`AVBA_HUELLA_FIRMA`, es
+   pública). La llave llega de la caché de GitHub (se borra a los 7 días sin usarla: es sólo un atajo) y su copia duradera
+   está **cifrada en el servidor, fuera de `public_html`** (`~/avba-privado/control-accesos-firma/`; se cifra con el
+   secreto opcional `AVBA_FIRMA_FRASE` o, si no existe, con la contraseña SSH). `mobile/caseta/scripts/llave-firma.sh`
+   la comprueba en cada compilación, la respalda si falta, la recupera del servidor si la caché ya no la tiene y **nunca
+   crea una llave nueva** (si no consigue la de la huella, la compilación se detiene); otro paso comprueba la firma de la
+   APK antes de publicarla, y la versión nunca es menor o igual a la publicada. **Nunca** subir la llave (`*.jks`) al
+   repositorio. Con la llave y el hosting alguien podría publicar una versión falsa: por eso la confirmación de Android
+   se queda. Pruebas: `pantalla/app_actualizar` y `app/llave_firma` (servidor simulado); la descarga del actualizador se
+   probó aparte en la computadora (cortes, reanudar, archivo que no coincide). **Sólo en un teléfono** se puede probar el
+   instalador de Android (la confirmación, el permiso, Play Protect y los bloqueos de cada marca).
 
 ## Cómo probar
 

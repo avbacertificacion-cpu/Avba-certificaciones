@@ -579,6 +579,7 @@
 <script src="js/pendientes.js"></script>
 <script src="js/native-bridge.js"></script>
 <script src="js/lectura.js"></script>
+<script src="js/app-actualizar.js"></script>
 <script>
 (function () {
   'use strict';
@@ -714,10 +715,11 @@
                  : (/iPhone|iPad/.test(ua) ? 'iPhone/iPad' : (/Windows/.test(ua) ? 'Computadora Windows' : (/Mac OS X/.test(ua) ? 'Mac' : 'Navegador')));
     return { id: id, desc: (LECTOR ? 'App Control de Accesos · ' : '') + desc };
   })();
+  var REGLAS_LISTAS = Promise.resolve();          // se cumple cuando llegaron (o no se pudieron bajar) las reglas del lector
   if (LECTOR) {
     try { mezclarReglas(JSON.parse(localStorage.getItem('ca_tarjeta_reglas') || 'null')); } catch (e) {}
     // Las reglas de la credencial se ajustan en el servidor (api/accesos-tarjeta.json) sin reinstalar la app
-    api('ACCESOS_TARJETA_REGLAS', {}, 'GET').then(function (j) {
+    REGLAS_LISTAS = api('ACCESOS_TARJETA_REGLAS', {}, 'GET').then(function (j) {
       if (j && j.status === 'success' && j.reglas) { mezclarReglas(j.reglas); try { localStorage.setItem('ca_tarjeta_reglas', JSON.stringify(j.reglas)); } catch (e) {} }
     }).catch(function () {});
     $('lbl-ent').textContent = $('lbl-sal').textContent = 'Leer tarjeta';
@@ -2523,8 +2525,16 @@
     if (MODO_FIJO || antes === 'entrada' || antes === 'salida') {
       CONTINUO.auto = false;
       if (!MODO_FIJO) CARRIL = antes;
-      setTimeout(iniciarContinuo, 800);
+      setTimeout(function () { antesDeLeerSolo(iniciarContinuo); }, 800);
     } else if (LECTOR) soportaContinuo().then(pintarFijo);
+  }
+  /* Con una versión nueva de la app ya anunciada, antes de abrir sola la cámara se ofrece actualizar (js/app-actualizar.js):
+     la cámara taparía el aviso todo el turno. Sigue al tocar «Después» o, si nadie decide, al minuto. */
+  function antesDeLeerSolo(seguir) {
+    if (!window.CA_APP || !CA_APP.antesDeLeer) { seguir(); return; }
+    var ya = false, sigue = function () { if (!ya) { ya = true; if (!CONTINUO.activo) seguir(); } };
+    Promise.race([REGLAS_LISTAS, new Promise(function (r) { setTimeout(r, 3000); })])
+      .then(function () { return CA_APP.antesDeLeer(); }).then(sigue, sigue);
   }
   function elegirCarril(t) {
     CARRIL = t; guardar(CLAVE_CARRIL, t);
@@ -2548,7 +2558,7 @@
     if (!LECTOR) {
       e.innerHTML = 'El equipo fijo necesita la app <b>AVBA Control de Accesos</b> para leer las credenciales solo. Desde el navegador usa el botón de abajo.';
     } else if (CONTINUO.soportado === false) {
-      e.innerHTML = 'Para dejar este equipo leyendo las credenciales solo, <b>instala la versión nueva de la app</b> (gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos.apk). Mientras, usa los botones de abajo.';
+      e.innerHTML = 'Para dejar este equipo leyendo las credenciales solo, <b>instala la versión nueva de la app</b> con el botón de la franja amarilla de arriba. Mientras, usa los botones de abajo.';
     } else if (activo) {
       e.innerHTML = '<b>Leyendo credenciales.</b> Cada ' + c + ' se registra sola al acercar la credencial.' +
         (MODO_FIJO ? '' : ' Para cambiar a ' + (c === 'entrada' ? 'salida' : 'entrada') + ', sal de la cámara (mantén presionado «Mantén para salir» 3 segundos) y elige aquí.');
@@ -2560,7 +2570,7 @@
       el.hidden = false;
     }
     if (LECTOR && CONTINUO.soportado && CONTINUO.version < (+REGLAS_TARJETA.appMinima || 0))
-      e.innerHTML += '<span class="nota-app">Hay una <b>versión nueva de la app</b> que lee mejor el ID de las credenciales (también las que tienen rayas de la impresora): instálala (gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos.apk).</span>';
+      e.innerHTML += '<span class="nota-app">Hay una <b>versión nueva de la app</b> que lee mejor el ID de las credenciales (también las que tienen rayas de la impresora): instálala con el botón de la franja amarilla de arriba.</span>';
     if (LECTOR && CONTINUO.version) e.innerHTML += '<span class="ver-app">App versión ' + CONTINUO.version + '</span>';
   }
   function soportaContinuo() {
