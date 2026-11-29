@@ -254,6 +254,7 @@ class Tablero {
             if (isset($dias[$d])) $dias[$d]['incidencias']++;
             $incidencias[] = ['capturado' => (string)$f['capturado'], 'tipo' => $tipo, 'nombre_tipo' => ControlAccesos::INCIDENCIAS[$tipo],
                               'id' => (string)$f['codigo'], 'nombre' => (string)$f['nombre'], 'detalle' => (string)$f['detalle'],
+                              'leido' => !empty($f['nombre_de_lectura']),      // el nombre es sólo lo que leyó la cámara (no lo escribió el guardia)
                               'reporto' => (string)$f['usuario_nombre']];
         }
 
@@ -286,6 +287,18 @@ class Tablero {
         }
         $fueraBase = array_sum($tipos);
         $corregidos = count(array_filter($personas, fn($q) => !empty($q['corregido'])));
+        // Lectura validada: las lecturas del periodo que se corrigieron al registrar (el ID se leyó mal y la base dijo de
+        // quién era) y las que quedaron por revisar (el nombre leído es de otra persona y no se supo de cuál)
+        $lecturas = [Personal::R_CORREGIDO => 0, Personal::R_OTRO => 0];
+        try {
+            Personal::asegurarLecturas($this->pdo);
+            $st = $this->pdo->prepare("SELECT resultado, COUNT(*) FROM accesos_lecturas WHERE clase = 'R' AND capturado BETWEEN ? AND ? AND resultado IN (?, ?) AND "
+                                      . Omitidos::fuera($this->pdo) . " GROUP BY resultado");
+            $st->execute([$ini, $fin, Personal::R_CORREGIDO, Personal::R_OTRO]);
+            foreach ($st->fetchAll(PDO::FETCH_KEY_PAIR) as $res => $cuantas) $lecturas[(string)$res] = (int)$cuantas;
+        } catch (\Throwable $e) {
+            error_log('[Tablero] lecturas: ' . $e->getMessage());
+        }
         // En la base, el mismo nombre con dos IDs (y los dos en el periodo): ¿una persona con dos credenciales?
         $porNombre = [];
         foreach ($personas as $q) if ($q['en_base'] && empty($q['corregido'])) $porNombre[$q['nombre'] . '|' . $q['empresa']][$q['id']] = true;
@@ -312,6 +325,8 @@ class Tablero {
                 // las identificadas por número y nombre (ID mal leído) y los nombres con dos IDs
                 'fuera_base' => $fueraBase, 'base_vacia' => $baseVacia, 'fuera_nuevos' => $tipos['nuevos'], 'fuera_huecos' => $tipos['huecos'],
                 'fuera_mal' => $tipos['mal'], 'corregidos' => $corregidos, 'dobles' => $dobles, 'max_id_base' => $maxBase,
+                // Lectura validada: lecturas del periodo corregidas al registrar y las que quedaron por revisar
+                'lecturas_corregidas' => $lecturas[Personal::R_CORREGIDO], 'lecturas_revisar' => $lecturas[Personal::R_OTRO],
             ],
             'por_dia' => array_values($dias),
             'por_hora' => array_map(fn($h, $x) => ['hora' => $h] + $x, array_keys($porHora), $porHora),
@@ -750,7 +765,7 @@ class Tablero {
             $html .= '<table class="t" repeat_header="1"><thead><tr><th>Fecha</th><th>Tipo</th><th>ID</th><th>Nombre</th><th>Empresa</th><th>Qué pasó</th></tr></thead><tbody>';
             foreach (array_slice($c['incidencias'], 0, 300) as $i) {
                 $html .= '<tr><td>' . $h(self::fechaHora($i['capturado'])) . '</td><td>' . $h($i['nombre_tipo']) . '</td><td><b>' . $h($i['id']) . '</b></td>'
-                       . '<td>' . $h($i['nombre']) . '</td>' . ($i['id'] !== '' ? $empresa($i) : '<td></td>') . '<td>' . $h($i['detalle']) . '</td></tr>';
+                       . '<td>' . $h($i['nombre'] !== '' ? self::nombreReporte($i) : '') . '</td>' . ($i['id'] !== '' ? $empresa($i) : '<td></td>') . '<td>' . $h($i['detalle']) . '</td></tr>';
             }
             $html .= '</tbody></table>';
         }
@@ -838,11 +853,11 @@ class Tablero {
         $k = $c['kpis'];
         $n = fn($v) => number_format((float)$v);
         if (!empty($k['base_vacia']) && $k['personas'])
-            return ['⚠ La base del personal está vacía: los nombres son los que leyó la cámara y no hay empresas. Cárgala en «Personal y permisos» (Cargar Excel) y vuelve a generar el reporte.'];
+            return ['⚠ La base del personal está vacía: no hay nombres confirmados ni empresas (lo que aparece es sólo lo que leyó la cámara). Cárgala en «Personal y permisos» (Cargar Excel) y vuelve a generar el reporte.'];
         $l = [];
         if (!empty($k['fuera_base'])) {
             $l[] = '⚠ De las ' . $n($k['personas']) . ' personas del periodo, ' . $n($k['fuera_base']) . ($k['fuera_base'] === 1 ? ' no está' : ' no están')
-                 . ' en la base del personal (su nombre es el que leyó la cámara y su empresa dice «No está en la base»):';
+                 . ' en la base del personal (no hay nombre confirmado: sale lo que leyó la cámara, y su empresa dice «No está en la base»):';
             if (!empty($k['fuera_nuevos'])) $l[] = '· ' . $n($k['fuera_nuevos']) . ($k['fuera_nuevos'] === 1 ? ' tiene un ID más alto' : ' tienen IDs más altos') . ' que los de la base (el más alto es el '
                  . Personal::idMostrado((string)$k['max_id_base']) . '): son personas que falta dar de alta con su nombre y empresa en «Personal y permisos».';
             if (!empty($k['fuera_huecos'])) $l[] = '· ' . $n($k['fuera_huecos']) . ($k['fuera_huecos'] === 1 ? ' tiene un ID que falta' : ' tienen IDs que faltan') . ' en la base: revisa el Excel (renglones sin nombre o con el ID mal escrito).';
@@ -850,6 +865,10 @@ class Tablero {
         }
         if (!empty($k['corregidos'])) $l[] = ($l ? 'Además: ' : '⚠ ') . $n($k['corregidos']) . ($k['corregidos'] === 1 ? ' persona se identificó' : ' personas se identificaron')
              . ' por el número y el nombre leído (ID mal leído): se indica en su renglón.';
+        if (!empty($k['lecturas_corregidas'])) $l[] = ($l ? '' : '⚠ ') . ($k['lecturas_corregidas'] === 1 ? 'En 1 lectura la cámara leyó mal el ID y se corrigió' : 'En ' . $n($k['lecturas_corregidas']) . ' lecturas la cámara leyó mal el ID y se corrigieron')
+             . ' al registrar, con la base del personal (queda anotado en cada registro).';
+        if (!empty($k['lecturas_revisar'])) $l[] = ($l ? '' : '⚠ ') . $n($k['lecturas_revisar']) . ($k['lecturas_revisar'] === 1 ? ' lectura queda' : ' lecturas quedan')
+             . ' por revisar: el nombre que leyó la cámara es de otra persona y no se supo de cuál (se registró con el ID leído).';
         if (!empty($k['dobles'])) $l[] = ($l ? 'En la base, ' : '⚠ En la base, ') . (count($k['dobles']) === 1 ? 'los IDs ' . $k['dobles'][0] . ' tienen' : 'los IDs ' . implode('; ', array_slice($k['dobles'], 0, 5)) . (count($k['dobles']) > 5 ? '…' : '') . ' tienen, cada par,')
              . ' el mismo nombre y los dos aparecen en el periodo: revisa si es una persona con dos credenciales.';
         return $l;
@@ -859,6 +878,8 @@ class Tablero {
     private static function nombreReporte(array $x): string {
         $n = (string)($x['nombre'] ?? '');
         if ($n === '') return 'Sin nombre leído';
+        if (array_key_exists('id', $x) && (string)$x['id'] === '') return $n;       // sin credencial: el nombre lo escribió el guardia
+        if (array_key_exists('leido', $x)) return $x['leido'] ? $n . ' (leído por la cámara)' : $n;     // incidencias: sólo si viene de una lectura
         return isset($x['en_base']) && !$x['en_base'] ? $n . ' (leído por la cámara)' : $n;
     }
     /** La empresa de la base, o el aviso de que el ID no está en ella. */

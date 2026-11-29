@@ -41,7 +41,9 @@ import java.lang.ref.WeakReference;
  *   LectorTarjeta.addListener('lectura', fn)   cada credencial leída {codigo, nombre, foto, …}
  *   LectorTarjeta.addListener('cerrado', fn)   se salió de la lectura continua
  *   LectorTarjeta.continuo({ tipo: 'entrada'|'salida', titulo, … })   abre la cámara y no la cierra
- *   LectorTarjeta.mostrar({ titulo, nombre, lineas: [], color, segundos, sonido })   el resultado en grande
+ *   LectorTarjeta.mostrar({ titulo, nombre, lineas: [], color, segundos, sonido, grande, grandeTexto })   el resultado en
+ *     grande; «grande» son los iconos de los permisos de la persona (herramienta, celular, computadora…), que se pintan
+ *     muy a la vista, con su letrero «grandeTexto» (disponible() responde grande: true en las versiones que lo traen)
  *   LectorTarjeta.detener()
  * disponible() responde continuo: true en las versiones que lo traen, rayas: true en las que leen
  * credenciales con rayas de la impresora (reglas digitosId e ids: los IDs de la base del personal), nombres:
@@ -79,6 +81,7 @@ public class LectorTarjetaPlugin extends Plugin {
         r.put("rayas", true);            // lee credenciales con rayas de la impresora (digitosId, ids de la base)
         r.put("nombres", true);          // desempata el ID con el nombre de la base (nombres)
         r.put("base", true);             // la lectura continua recibe la base nueva con la cámara abierta (base)
+        r.put("grande", true);           // mostrar() pinta en grande los iconos de los permisos (grande, grandeTexto)
         long version = 0;                // la página avisa si hay una más nueva (regla appMinima)
         try {
             android.content.pm.PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);

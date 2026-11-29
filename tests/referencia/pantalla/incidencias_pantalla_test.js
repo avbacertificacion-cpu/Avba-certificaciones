@@ -75,7 +75,7 @@ const tarjetaInc = p => p.$$eval('#lista-inc li', l => l.map(x => x.innerText.re
      'en el servidor: tipo, ID, punto y descripción (la foto de la credencial no se sube)');
   ok(await K.p.$$eval('#lista-inc img[data-local]', l => l.length) === 1, 'el guardia ve la foto en su teléfono');
   let filas = await tarjetaInc(K.p);
-  ok(filas.length === 1 && /ALCOHOLÍMETRO POSITIVO/.test(filas[0]) && /RAMIRO ESTEBAN VILLARREAL DUARTE · 00287/.test(filas[0]), 'la tarjeta «Tus incidencias» la muestra: ' + (filas[0] || '').slice(0, 90));
+  ok(filas.length === 1 && /ALCOHOLÍMETRO POSITIVO/.test(filas[0]) && /RAMIRO ESTEBAN VILLARREAL DUARTE \(leído por la cámara\) · 00287/.test(filas[0]), 'la tarjeta «Tus incidencias» la muestra (sin la base, lo leído marcado como tal): ' + (filas[0] || '').slice(0, 90));
   const tot = await K.p.$eval('#totales', e => e.innerText.replace(/\s+/g, ' '));
   ok(/^0 Entradas 0 Salidas/.test(tot.trim()) || !/[1-9] Entradas/.test(tot), 'no cuenta como entrada ni salida: ' + tot.slice(0, 40));
   ok(sql('SELECT COUNT(*) FROM accesos_registros') === '0', 'ni en la tabla de registros');

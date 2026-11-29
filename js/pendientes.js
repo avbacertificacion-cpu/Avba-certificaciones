@@ -49,14 +49,16 @@
   }
   function esPermiso(x) { return x && x.clase === 'permiso'; }
   function esInc(x) { return x && x.clase === 'incidencia'; }
-  /* Igual que accesos.html: la foto de la credencial se queda en el equipo; se suben la del pase de un
-     permiso y la de un registro sin ID ni nombre (regla subirFotos: true, todas). */
-  function subeFoto(it) { return esPermiso(it) || !!(leerJSON('ca_tarjeta_reglas', {}) || {}).subirFotos || (!it.codigo && !it.persona); }
+  /* Igual que accesos.html: la foto de una credencial NUNCA se sube (se queda en el equipo); sólo la del pase de un permiso. */
+  function subeFoto(it) { return esPermiso(it); }
 
   function formulario(it) {
     var fd = new FormData(), eq = equipo();
     ['uid', 'tipo', 'capturado', 'lugar', 'nota'].forEach(function (k) { fd.append(k, it[k] || ''); });
     if (it.codigo) { fd.append('codigo', it.codigo); fd.append('persona', it.persona || ''); fd.append('origen', it.origen || 'tarjeta'); }
+    // Lectura validada: lo que leyó la cámara va aparte, como evidencia (un registro en cola de antes no lo trae)
+    if (it.codigo && it.nombre_leido !== undefined) { fd.append('nombre_leido', it.nombre_leido || ''); if (it.nombre_fiable !== 0) fd.append('nombre_fiable', '1'); }
+    if (it.codigo && it.codigo_leido) fd.append('codigo_leido', it.codigo_leido);
     if (eq) fd.append('dispositivo', eq);
     fd.append('llave_envio', it.llave);
     if (it.datos && subeFoto(it)) fd.append('foto', new Blob([it.datos], { type: it.mime || 'image/jpeg' }), it.uid + '.jpg');

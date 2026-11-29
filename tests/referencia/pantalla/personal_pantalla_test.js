@@ -109,11 +109,17 @@ EOF`);
   await g.click('.cap.ent'); await g.waitForTimeout(450);
   let hecho = (await g.textContent('#hecho')).replace(/\s+/g, ' ');
   ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(hecho) && /Permiso de celular/.test(hecho) && /Permiso de computadora/.test(hecho), 'confirmación: nombre de la base y sus permisos: ' + hecho);
+  // Los permisos, MUY a la vista: un cuadro por permiso con su icono grande (celular, computadora…)
+  const grandes = await g.$$eval('#hecho .pm', l => l.map(x => { const i = x.querySelector('svg'), r = i ? i.getBoundingClientRect() : { width: 0, height: 0 };
+    return { clase: x.dataset.permiso, ancho: Math.round(r.width), alto: Math.round(r.height), vencido: x.classList.contains('venc'), txt: x.innerText.replace(/\s+/g, ' ') }; }));
+  ok(grandes.length === 2 && grandes[0].clase === 'CELULAR' && grandes[1].clase === 'COMPUTADORA' && grandes.every(x => x.ancho >= 64 && x.alto >= 64 && !x.vencido),
+     'en la confirmación, cada permiso con su icono GRANDE (celular y computadora): ' + JSON.stringify(grandes));
   await g.screenshot({ path: D + 'per_caseta_hecho.png' });
   await g.waitForTimeout(3800);
   ok(await g.isHidden('#hecho'), 'con permisos la confirmación dura más, y luego se quita');
   let ult = (await g.textContent('#tarjeta-ultima')).replace(/\s+/g, ' ');
   ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(ult) && /IMEI/.test(ult) && /Vigente hasta el 31\/12\/2099/.test(ult), '«Última credencial leída» con los datos del permiso');
+  ok((await g.$$eval('#tarjeta-ultima .pms .pm svg', l => l.map(i => Math.round(i.getBoundingClientRect().width)))).join(',') === '56,56', '…y los mismos iconos grandes en «Última credencial leída»');
   await g.waitForTimeout(1500);
   ok(sql("SELECT nombre FROM accesos_registros WHERE codigo='00287' ORDER BY id DESC LIMIT 1") === 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'la entrada se guardó con el nombre de la base');
 

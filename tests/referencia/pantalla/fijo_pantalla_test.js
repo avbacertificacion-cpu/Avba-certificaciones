@@ -80,6 +80,7 @@ const cuenta = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHERE 
   let m = await ultimo(p);
   ok(m && m.titulo === 'ENTRADA REGISTRADA' && m.nombre === 'RAMIRO ESTEBAN VILLARREAL DUARTE' && m.color === 'verde' && m.sonido === 'ok', 'la app muestra en verde: ' + (m && m.titulo + ' · ' + m.nombre));
   ok(m && m.lineas.some(x => /^ID 00287 · \d\d:\d\d$/.test(x)) && m.lineas.some(x => /Permiso de celular/.test(x)), 'con su ID, la hora y su permiso de celular: ' + (m && m.lineas.join(' | ')));
+  ok(m && m.grande === '📱' && m.grandeTexto === 'CELULAR', 'y a la app le manda su permiso para pintarlo en GRANDE: ' + (m && m.grande + ' ' + m.grandeTexto));
   ok(cuenta('287', 'entrada') === '1' && sql("SELECT nombre FROM accesos_registros WHERE codigo='00287'") === 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'la entrada quedó registrada con el nombre de la base');
   // Lo lee otra vez (se regresó): no se registra dos veces
   await leer(p, '287', 'RAMIRO'); await p.waitForTimeout(800);
@@ -89,9 +90,11 @@ const cuenta = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHERE 
   await leer(p, '00412', 'ANA'); await p.waitForTimeout(800);
   m = await ultimo(p);
   ok(m && m.color === 'amarillo' && m.lineas.some(x => /Resguardo de herramienta · VENCIDO/.test(x)), 'permiso vencido: se registra y avisa en amarillo');
+  ok(m && /🔧/.test(m.grande) && /HERRAMIENTA VENCIDO/.test(m.grandeTexto), '…con el icono grande de herramienta y «VENCIDO»: ' + (m && m.grande + ' ' + m.grandeTexto));
   await leer(p, '00999', 'ALGUIEN NUEVO'); await p.waitForTimeout(800);
   m = await ultimo(p);
-  ok(m && m.color === 'amarillo' && m.nombre === 'ALGUIEN NUEVO' && m.lineas.some(x => /No está en la base/.test(x)) && cuenta('999', 'entrada') === '1', 'ID fuera de la base: se registra y avisa «pasa con el guardia»');
+  ok(m && m.color === 'amarillo' && m.nombre === 'No está en la base' && m.lineas.some(x => x === 'La cámara leyó: ALGUIEN NUEVO') && m.lineas.some(x => /pasa con el guardia/.test(x)) && cuenta('999', 'entrada') === '1',
+     'ID fuera de la base: se registra, en grande dice «No está en la base» (lo leído va aparte, como tal) y avisa «pasa con el guardia»');
   // Credencial con una raya de la impresora, leída por la app anterior: «0|0230» llega como «010230»
   await leer(p, '010230', 'LUCIA'); await p.waitForTimeout(900);
   m = await ultimo(p);
@@ -189,6 +192,41 @@ const cuenta = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHERE 
   // App vieja con un guardia normal: pide instalar la nueva y deja los botones
   ({ ctx, p } = await telefono(b, punto1, false));
   ok(/instala la versión nueva/i.test(await p.textContent('#fijo-estado')) && await p.isHidden('#fijo-elegir') && await p.isVisible('.cap.sal'), 'app vieja: pide instalar la nueva; los botones siguen');
+  await ctx.close();
+
+  // ══ Lectura continua: el nombre que entrega el lector sólo cambia un ID si se leyó JUNTO con ese ID ══
+  // (la cámara no se cierra entre una persona y otra: el nombre puede ser el de la credencial anterior)
+  await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00612', nombre: 'Carmen Lucia Ortega Salas' });
+  await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00622', nombre: 'Hector Manuel Pineda Rojas' });
+  await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00297', nombre: 'Mario Alberto Solis Cantu' });
+  sql("DELETE FROM accesos_registros"); sql("DELETE FROM accesos_lecturas");
+  ({ ctx, p } = await telefono(b, ses('fijo.entrada', 'E')));
+  const evento = (d) => p.evaluate(x => window.__emitir('lectura', Object.assign({ continuo: true, ms: 600 }, x)), d);
+  const lectura = cod => sql(`SELECT CONCAT_WS('|', l.resultado, l.clave, l.codigo_leido) FROM accesos_lecturas l JOIN accesos_registros a ON a.uid = l.uid WHERE a.codigo = '${cod}' ORDER BY l.id DESC LIMIT 1`);
+  // a) El nombre completo de su vecino de número, SIN haberse leído con el ID (no hay texto de la imagen ni nombreConId)
+  //    y sin que ese vecino haya pasado por este equipo: no cambia el ID
+  await evento({ codigo: '00297', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE' }); await p.waitForTimeout(1800);
+  m = await ultimo(p);
+  ok(m && m.titulo === 'ENTRADA REGISTRADA' && m.nombre === 'MARIO ALBERTO SOLIS CANTU' && !m.lineas.some(x => /La cámara leyó/.test(x)), 'un nombre que no se leyó con el ID no lo cambia: ' + (m && m.nombre + ' · ' + m.lineas.join(' | ')));
+  ok(cuenta('297', 'entrada') === '1' && cuenta('287', 'entrada') === '0' && /^(DUDA|SOLO_ID|OTRO_NOMBRE)\|297\|/.test(lectura('00297')), 'en el servidor queda con el ID leído (el nombre, sólo como evidencia): ' + lectura('00297'));
+  // b) El mismo nombre, leído en la imagen del ID (app anterior: se busca en el texto): sí es de esa credencial
+  await evento({ codigo: '00297', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', texto: 'CREDENCIAL DE ACCESO\nID: 00297\nNOMBRE: RAMIRO ESTEBAN\nVILLARREAL DUARTE\nEMPRESA: MONTAJES' }); await p.waitForTimeout(1800);
+  m = await ultimo(p);
+  ok(m && m.nombre === 'RAMIRO ESTEBAN VILLARREAL DUARTE' && m.lineas.some(x => /La cámara leyó 00297/.test(x)) && cuenta('287', 'entrada') === '1' && /^CORREGIDO\|287\|00297/.test(lectura('00287')),
+     'leído en la misma imagen que el ID: número y nombre, se corrige: ' + (m && m.nombre) + ' · ' + lectura('00287'));
+  // c) La app nueva lo dice ella (nombreConId): se corrige; la misma credencial sigue frente a la cámara y se vuelve a
+  //    entregar mal leída y sin nombre: no registra al dueño del ID leído
+  await evento({ codigo: '00622', nombre: 'CARMEN LUCIA ORTEGA SALAS', nombreConId: true }); await p.waitForTimeout(1800);
+  m = await ultimo(p);
+  ok(m && m.titulo === 'ENTRADA REGISTRADA' && m.nombre === 'CARMEN LUCIA ORTEGA SALAS' && cuenta('612', 'entrada') === '1' && cuenta('622', 'entrada') === '0', 'app nueva (nombreConId): número y nombre, se corrige: ' + (m && m.nombre));
+  await evento({ codigo: '00622', nombre: '' }); await p.waitForTimeout(1200);
+  m = await ultimo(p);
+  ok(m && m.titulo === 'ENTRADA YA REGISTRADA' && m.nombre === 'CARMEN LUCIA ORTEGA SALAS' && cuenta('622', 'entrada') === '0', 'la misma credencial, entregada otra vez sin nombre: sigue siendo ella, no el dueño del ID leído');
+  // d) …pero llega el dueño de ese ID y la imagen trae SU nombre: se registra él (aunque el lector entregue el de ella)
+  await evento({ codigo: '00622', nombre: 'CARMEN LUCIA ORTEGA SALAS', texto: 'ID: 00622\nNOMBRE: HECTOR MANUEL\nPINEDA ROJAS\nEMPRESA: ANDAMIOS' }); await p.waitForTimeout(1800);
+  m = await ultimo(p);
+  ok(m && m.titulo === 'ENTRADA REGISTRADA' && m.nombre === 'HECTOR MANUEL PINEDA ROJAS' && cuenta('622', 'entrada') === '1' && cuenta('612', 'entrada') === '1', 'la imagen trae el nombre del dueño del ID: el ID está bien leído y se registra él: ' + (m && m.titulo + ' · ' + m.nombre));
+  ok(!p.errores.length, 'sin errores de JavaScript (número y nombre en la lectura continua)' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
   await ctx.close();
 
   // ══ Cuentas: crear un equipo fijo desde la pantalla ══

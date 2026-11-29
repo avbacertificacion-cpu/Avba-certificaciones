@@ -3,7 +3,8 @@
 const { chromium } = require('playwright');
 const B = 'http://localhost:8794/';
 const D = __dirname + '/';
-const ok = (c, m) => console.log((c ? 'OK   ' : 'FALLA') + ' ' + m);
+let fallas = 0;
+const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 
 function api(estado) {
   return async (route) => {
@@ -21,7 +22,7 @@ function api(estado) {
       const campo = (n) => { const m = new RegExp('name="' + n + '"\\r\\n\\r\\n([^\\r]*)').exec(cuerpo); return m ? m[1] : null; };
       const uid = campo('uid');
       (estado.cuerpos = estado.cuerpos || []).push(cuerpo);
-      estado.registrados.push({ uid, tipo: campo('tipo'), codigo: campo('codigo'), persona: campo('persona'), origen: campo('origen'), lugar: campo('lugar'), nota: campo('nota'), conFoto: /name="foto"/.test(cuerpo) });
+      estado.registrados.push({ uid, tipo: campo('tipo'), codigo: campo('codigo'), persona: campo('persona'), nombre_leido: campo('nombre_leido'), origen: campo('origen'), lugar: campo('lugar'), nota: campo('nota'), conFoto: /name="foto"/.test(cuerpo) });
       estado.ids[uid] = 100 + estado.registrados.length;
       return json({ status: 'success', id: estado.ids[uid] });
     }
@@ -96,11 +97,12 @@ async function pantalla(b, rol, conLector, reglas, camaraNavegador) {
   await p.evaluate(() => window.__lecturas.push({ codigo: '004512', nombre: 'Juan Pérez López', ms: 820 }));
   await p.click('.cap.ent'); await p.waitForTimeout(500);
   const hecho = await p.$eval('#hecho', e => ({ visible: !e.hidden, txt: e.innerText.replace(/\s+/g, ' '), cls: e.className }));
-  ok(hecho.visible && /ENTRADA REGISTRADA Juan Pérez López ID 004512/.test(hecho.txt) && /entrada/.test(hecho.cls), 'confirmación grande: ' + hecho.txt);
+  ok(hecho.visible && /ENTRADA REGISTRADA JUAN PÉREZ LÓPEZ leído por la cámara ID 004512/.test(hecho.txt) && /entrada/.test(hecho.cls), 'confirmación grande: ' + hecho.txt);
   await p.screenshot({ path: D + 'acc_hecho.png' });
   await p.waitForTimeout(2500);
   const r1 = estado.registrados[0];
-  ok(r1 && r1.tipo === 'entrada' && r1.codigo === '004512' && r1.persona === 'Juan Pérez López' && r1.origen === 'tarjeta' && !r1.conFoto, 'se envió sin foto: ' + JSON.stringify(r1));
+  ok(r1 && r1.tipo === 'entrada' && r1.codigo === '004512' && r1.persona === '' && r1.nombre_leido === 'Juan Pérez López' && r1.origen === 'tarjeta' && !r1.conFoto,
+     'se envió sin foto, y lo que leyó la cámara como nombre va aparte (sólo evidencia): ' + JSON.stringify(r1));
   ok(/name="dispositivo"\r\n\r\neq-/.test(estado.cuerpos[0] || ''), 'el registro lleva el identificador del equipo');
   const op = await p.evaluate(() => window.__opciones[0]);
   ok(op && op.orientacion === 'vertical' && /credencial/.test(op.subtitulo || ''), 'la cámara recibe la credencial de pie (orientacion: ' + (op && op.orientacion) + ')');
@@ -128,7 +130,7 @@ async function pantalla(b, rol, conLector, reglas, camaraNavegador) {
   ok(lista.some(x => x.tarj && /LUIS FLORES DIAZ · 7788/.test(x.t)), 'lista: tarjeta con nombre y código');
   ok(lista.some(x => x.tarj && /Nombre no leído · 55120/.test(x.t)), 'lista: código sin nombre');
   ok(lista.some(x => !x.tarj && (x.img || /Foto sin señal/.test(x.t))), 'lista: el registro con foto sigue con su foto (no como tarjeta)');
-  ok(lista.some(x => /Juan Pérez López · 004512/.test(x.t)), 'lista: lo recién registrado con su nombre (' + lista.length + ' renglones)');
+  ok(lista.some(x => /JUAN PÉREZ LÓPEZ \(leído por la cámara\) · 004512/.test(x.t)), 'lista: lo recién registrado, con lo leído marcado como tal (' + lista.length + ' renglones)');
   await p.screenshot({ path: D + 'acc_lista.png', fullPage: true });
   ok(!estado.errores, 'sin errores de JavaScript' + (estado.errores ? ': ' + estado.errores.join(' | ') : ''));
   await ctx.close();
@@ -156,7 +158,7 @@ async function pantalla(b, rol, conLector, reglas, camaraNavegador) {
 
   // ── 3) En el navegador (sin lector): todo como antes ──
   ({ ctx, p, estado } = await pantalla(b, 'ACCESOS', false));
-  ok((await p.textContent('#lbl-ent')) === 'Foto de la identificación', 'navegador: ENTRADA sigue con foto');
+  ok((await p.textContent('#lbl-ent')) === 'Foto y escribir su ID', 'navegador (sin la app): ENTRADA toma la foto (se queda en el equipo) y pide el ID');
   ok(await p.isVisible('#cam-apagada'), 'navegador: la cámara continua sigue disponible');
   // Cámara continua del navegador: empieza con la frontal y «Cambiar cámara» pasa a la trasera (y se recuerda)
   await p.click('#btn-cam'); await p.waitForTimeout(500);
@@ -167,7 +169,20 @@ async function pantalla(b, rol, conLector, reglas, camaraNavegador) {
   await p.reload(); await p.waitForTimeout(900);
   await p.click('#btn-cam'); await p.waitForTimeout(500);
   ok((await p.evaluate(() => window.__pedidas.join(','))) === 'environment', 'navegador: al volver a entrar sigue con la trasera');
+  // Sin la app: se toma la foto (se queda en este equipo) y la ventana pide el ID; sin ID no hay registro
+  await p.click('.cap.ent'); await p.waitForTimeout(900);
+  ok(await p.isVisible('#v-prev') && await p.isVisible('#prev-id'), 'navegador: después de la foto, la ventana pide el ID de la credencial');
+  await p.click('#prev-guardar'); await p.waitForTimeout(500);
+  ok(await p.isVisible('#v-prev') && estado.registrados.length === 0, 'navegador: sin escribir el ID no se registra nada');
+  await p.fill('#prev-id', '00287'); await p.click('#prev-guardar'); await p.waitForTimeout(1800);
+  const rn = estado.registrados[0];
+  ok(rn && rn.tipo === 'entrada' && rn.codigo === '00287' && rn.origen === 'manual' && !rn.conFoto && !rn.nombre_leido,
+     'navegador: con el ID se registra (escrito a mano) y la foto NO viaja al servidor: ' + JSON.stringify(rn));
+  ok(await p.evaluate(() => new Promise(res => { const q = indexedDB.open('ca_accesos'); q.onsuccess = () => { try { const c = q.result.transaction('fotos').objectStore('fotos').count(); c.onsuccess = () => res(c.result); c.onerror = () => res(-1); } catch (e) { res(-2); } }; q.onerror = () => res(-3); })) === 1,
+     'navegador: la foto quedó guardada en este equipo');
   ok(!estado.errores, 'sin errores de JavaScript (navegador)' + (estado.errores ? ': ' + estado.errores.join(' | ') : ''));
   await ctx.close();
   await b.close();
+  console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');
+  process.exit(fallas ? 1 : 0);
 })().catch(e => { console.error('FALLO', e); process.exit(1); });

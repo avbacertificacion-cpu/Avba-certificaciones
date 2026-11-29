@@ -9,9 +9,9 @@ Options -Indexes
 RewriteEngine On
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-# Las páginas se actualizan con cada despliegue: revalidar siempre
+# Las páginas y sus programas (.js) se actualizan con cada despliegue: revalidar siempre
 <IfModule mod_headers.c>
-  <FilesMatch "\.html$">
+  <FilesMatch "\.(html|js)$">
     Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
 </IfModule>

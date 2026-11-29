@@ -9,6 +9,9 @@ let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const dia = n => new Date(new Date(hoy + 'T12:00:00Z').getTime() - n * 86400e3).toISOString().slice(0, 10);
+// De madrugada (antes de las 06:30 de México) los datos sembrados todavía no traen entradas de hoy (empiezan a las 06:00;
+// lo de más tarde que «ahora» no se siembra) y, antes de las 05:30, el turno de hoy empezó ayer
+const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Mexico_City' }).slice(0, 5) < '06:30';
 
 (async () => {
   const b = await chromium.launch();
@@ -41,13 +44,13 @@ const dia = n => new Date(new Date(hoy + 'T12:00:00Z').getTime() - n * 86400e3).
   g = await graficas();
   ok(!g.some(x => x.g === 'dia') && /1 día/.test(await p.textContent('#periodo-txt')), 'hoy: sin la gráfica por día (la cuenta la de por hora)');
   const eHoy = +(await p.textContent('.kpi:nth-child(2) .v')).replace(/\D/g, '');
-  ok(e30 > eHoy && eHoy > 0, `las entradas cambian con el periodo (30 días ${e30}, hoy ${eHoy})`);
+  ok(e30 > eHoy && (eHoy > 0 || madrugada), `las entradas cambian con el periodo (30 días ${e30}, hoy ${eHoy}${madrugada ? ': de madrugada todavía no hay entradas de hoy' : ''})`);
   // «Turno de hoy (desde 05:30)»: la pantalla pide las horas del turno (y el Excel y el PDF también)
   const pedidas = [];
   p.on('request', q => { if (/api\/index\.php/.test(q.url())) pedidas.push(q.url() + ' ' + (q.postData() || '')); });
   await p.click('[data-p="turno"]'); await p.waitForTimeout(1500);
   const pTurno = pedidas.filter(u => /action=TABLERO(&|$)/.test(u)).pop() || '';
-  ok(/hora_desde=05%3A30|hora_desde=05:30/.test(pTurno) && /de las 05:30/.test(await p.textContent('#periodo-txt')),
+  ok(/hora_desde=05%3A30|hora_desde=05:30/.test(pTurno) && (madrugada ? /05:30/ : /de las 05:30/).test(await p.textContent('#periodo-txt')),
      'turno de hoy: pide desde las 05:30 → ' + (pTurno.match(/hora_desde=[^&\s]*/) || ['(sin hora)'])[0] + ' · ' + (await p.textContent('#periodo-txt')).trim());
   await p.click('[data-p="hoy"]'); await p.waitForTimeout(1200);
   await p.click('[data-p="otro"]');

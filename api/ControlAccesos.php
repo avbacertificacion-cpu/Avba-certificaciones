@@ -352,39 +352,34 @@ class ControlAccesos {
         $ya->execute([$uid]);
         if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
 
-        // Tarjeta leída en el teléfono: nombre y código, sin foto
+        // Tarjeta leída en el teléfono: el ID (la llave) y, sólo como evidencia, el nombre que leyó la cámara
         $codigo = strtoupper(substr((string)preg_replace('/[^0-9A-Za-z-]/', '', (string)($p['codigo'] ?? '')), 0, 32));
-        $persona = $codigo !== '' ? mb_substr(textoEstandar($p['persona'] ?? ''), 0, 150) : '';
-        // Si el ID está en la base del personal, se guarda su nombre correcto (no el que leyó la cámara)
-        if ($codigo !== '' && ($nb = Personal::nombreDe($this->pdo, $codigo)) !== '') $persona = $nb;
         $origenPedido = (string)($p['origen'] ?? '');
         $origen = $codigo === '' ? 'foto'
                 : ($origenPedido === 'manual' ? 'manual'
                 : ($origenPedido === 'admin' && self::esGestor($usr) ? 'admin' : 'tarjeta'));
-        $conFoto = !empty($archivo['tmp_name']) && (int)($archivo['error'] ?? 1) === UPLOAD_ERR_OK;
-        if (!$conFoto && $codigo === '') {
-            return ['status' => 'error', 'message' => 'Falta la fotografía de la identificación o el código de la tarjeta.'];
+        // Lectura validada: el nombre leído valida el ID contra la base y lo que se guarda es el nombre de la base
+        // (o nada, si el ID no está en ella). Lo leído queda aparte, en accesos_lecturas.
+        [$val, $leido] = $codigo !== '' ? $this->validarLeido($p, $codigo, $origen !== 'tarjeta') : [null, ''];
+        $persona = '';
+        if ($val) { $codigo = $val['codigo']; $persona = mb_substr((string)$val['nombre'], 0, 150); }
+        // Las fotos de las credenciales NUNCA se guardan en el servidor: se quedan en el teléfono. Si llega una foto (una
+        // página anterior) se ignora; el registro es el ID. Sin ID no hay registro: la foto ya no puede hacer de registro.
+        if ($codigo === '') {
+            return ['status' => 'error', 'codigo' => 'SIN_ID', 'message' => 'Falta el ID de la credencial: léela con la app o escribe su número. Las fotos de las credenciales no se guardan en el servidor (se quedan en el teléfono).'];
         }
         // La cuenta de caseta registra en SU punto de control y desde SU equipo
         $eq = $this->equipoDeCaseta($p, $usr);
         if (!$eq['ok']) return $eq['error'];
         $tarjeta = self::conTarjeta($this->pdo);
-        if ($codigo !== '' && !$tarjeta && !$conFoto) {
-            return ['status' => 'error', 'message' => 'El servidor todavía no puede guardar tarjetas: avisa a AVBA.'];
-        }
-        if ($conFoto && ($mal = self::fotoInvalida($archivo))) return ['status' => 'error', 'message' => $mal];
+        if (!$tarjeta) return ['status' => 'error', 'message' => 'El servidor todavía no puede guardar tarjetas: avisa a AVBA.'];
 
         // La hora es la del dispositivo al tomar la foto o leer la tarjeta (puede llegar después, sin señal)
         $cap = (string)($p['capturado'] ?? '');
         if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $cap) || strtotime($cap) === false) $cap = date('Y-m-d H:i:s', self::ahora());
         $fecha = substr($cap, 0, 10);
 
-        $foto = ''; $mini = '';
-        if ($conFoto) {
-            $g = self::guardarFoto($archivo, $uid, $fecha);
-            if (!$g) return ['status' => 'error', 'message' => 'No se pudo guardar la foto en el servidor.'];
-            [$foto, $mini] = $g;
-        }
+        $foto = ''; $mini = '';                       // sin foto en el servidor (columnas de los registros de antes)
 
         try {
             // El turno lo decide la cuenta del guardia que registra (día o noche), a cualquier hora.
@@ -403,6 +398,7 @@ class ControlAccesos {
             $nota = (string)($p['nota'] ?? '');
             $nota = $origen === 'manual' && strncmp($nota, 'ID escrito a mano', 17) === 0 ? textoLibre($nota, 255)
                   : mb_substr(textoEstandar($nota), 0, 255);
+            if ($val && ($aviso = self::notaDeLectura($val)) !== '') $nota = mb_substr(trim($nota . ' ' . $aviso), 0, 255);
             $valores = [
                 $uid, $tipo, $fecha, $cap, date('Y-m-d H:i:s'),
                 mb_substr($eq['punto'] ?: (textoEstandar($p['lugar'] ?? '') ?: 'SIN PUNTO DE CONTROL'), 0, 120),
@@ -428,9 +424,53 @@ class ControlAccesos {
             if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
             throw $e;
         }
-        return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(), 'turno' => "$turnoFecha-$turno",
+        $id = (int)$this->pdo->lastInsertId();
+        if ($val && $tarjeta && $origen !== 'admin') Personal::guardarLectura($this->pdo, 'R', $uid, $val, $leido, $cap, (string)($usr['usuario'] ?? ''));
+        return ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
+                'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '', 'sugerido' => $val['sugerido'] ?? '',
                 'message' => ($tipo === 'entrada' ? 'Entrada' : 'Salida') . ' registrada a las ' . substr($cap, 11, 5) . '.'
                              . ($persona !== '' ? ' ' . $persona . '.' : '')];
+    }
+
+    /**
+     * La lectura de una credencial, validada contra la base (Personal::validarLectura). Regresa [validación, lo leído].
+     * 'nombre_leido' es el nombre que leyó la cámara y 'codigo_leido' el ID que leyó antes de que el teléfono lo corrigiera
+     * con su copia de la base. Una página anterior no manda 'nombre_leido': lo leído viene en 'persona', salvo cuando ya es
+     * el nombre de la base (entonces no hay evidencia: vale el ID).
+     */
+    private function validarLeido(array $p, string $codigo, bool $manual): array {
+        $persona = mb_substr(textoEstandar($p['persona'] ?? ''), 0, 150);
+        if (array_key_exists('nombre_leido', $p)) $leido = textoLibre($p['nombre_leido'], 150);
+        else $leido = $persona !== '' && $persona === textoEstandar(Personal::nombreDe($this->pdo, $codigo)) ? '' : $persona;
+        // 'nombre_fiable': la página nueva responde de que el nombre es de esta credencial (no el de la anterior del equipo)
+        $fiable = !empty($p['nombre_fiable']);
+        $codigoLeido = Personal::limpiarId($p['codigo_leido'] ?? '');
+        if ($manual || $codigoLeido === '' || self::claveId($codigoLeido) === self::claveId($codigo)) {
+            return [Personal::validarLectura($this->pdo, $codigo, $leido, $manual, $fiable), $leido];
+        }
+        // El teléfono ya había corregido el ID con su copia de la base. Decide el servidor, con la base de ahora: si con
+        // el ID que leyó la cámara llega a alguien de la base (porque ese ID existe o porque lo corrige él), vale eso;
+        // si no, la corrección del teléfono, que queda anotada.
+        $val = Personal::validarLectura($this->pdo, $codigoLeido, $leido, false, $fiable);
+        if (!$val['en_base']) {
+            $val = Personal::validarLectura($this->pdo, $codigo, $leido, false, $fiable);
+            if ($val['en_base'] && in_array($val['resultado'], [Personal::R_CONFIRMADO, Personal::R_SOLO_ID, Personal::R_DUDA], true)) {
+                $val['resultado'] = Personal::R_CORREGIDO; $val['motivo'] = 'telefono';
+            }
+            $val['codigo_leido'] = $codigoLeido;
+        }
+        return [$val, $leido];
+    }
+    /** Lo que se anota en el registro cuando la lectura no fue limpia: queda a la vista en la lista del turno y en los PDF. */
+    private static function notaDeLectura(array $val): string {
+        if ($val['resultado'] === Personal::R_CORREGIDO) {
+            $es = Personal::idMostrado((string)$val['clave']);
+            $porque = ['vecino' => 'por el número y el nombre es el ' . $es,
+                       'anterior' => 'es el ' . $es . ', como en sus lecturas anteriores'][$val['motivo'] ?? ''] ?? 'con la base, es el ' . $es;
+            return 'La cámara leyó el ID ' . Personal::idMostrado((string)$val['codigo_leido']) . ': ' . $porque . '.';
+        }
+        if ($val['resultado'] === Personal::R_OTRO) return 'Revisar: el nombre que leyó la cámara es de otra persona' . ($val['sugerido'] !== '' ? ' (ID ' . $val['sugerido'] . ')' : '') . '.';
+        return '';
     }
 
     /** Mensaje si el archivo subido no es una foto aceptable, o '' si sí lo es. */
@@ -620,6 +660,7 @@ class ControlAccesos {
                 'lugar' => $f['lugar'], 'nota' => $f['nota'],
                 'usuario' => $f['usuario'], 'nombre' => $f['usuario_nombre'] ?: $f['usuario'],
                 'persona' => (string)$f['persona'], 'codigo' => (string)$f['codigo'], 'origen' => (string)$f['origen'],
+                'en_base' => $f['en_base'] ?? null,         // false: no está en la base y 'persona' es sólo lo que leyó la cámara
                 'con_foto' => (bool)$f['con_foto'],
                 'puede_borrar' => $esAdmin || ($f['usuario'] === ($usr['usuario'] ?? null) && self::reciente((string)$f['recibido'])),
             ];
@@ -681,7 +722,69 @@ class ControlAccesos {
             if ($f[$c] !== '' && strpos($f[$c], '..') === false) @unlink(self::carpeta() . $f[$c]);
         }
         $this->pdo->prepare("DELETE FROM accesos_registros WHERE id = ?")->execute([$id]);
+        Personal::borrarLectura($this->pdo, 'R', (string)$f['uid']);
         return ['status' => 'success', 'message' => 'Registro eliminado.'];
+    }
+
+    /* ── Fotos de credenciales de antes ──────────────────────────────────
+       Las fotos de las credenciales ya sólo se guardan en los teléfonos. Lo que se subió antes de esa regla (fotos de
+       registros e incidencias, y los PDF de fotos que se generaron con ellas) sigue en el servidor hasta que
+       Administración lo borre de aquí. Los registros no se tocan: sólo se quitan sus fotos. Los pases de los permisos no
+       son fotos de credenciales y se quedan. */
+    private static function pdfsDeFotos(): array {
+        return array_values(array_filter(glob(self::carpeta() . 'pdf/ACCESOS_*.pdf') ?: [], fn($f) => (bool)preg_match('/_(ambos|entrada|salida)_p\d+_\d+\.pdf$/', $f)));
+    }
+    public function fotosEnServidor(array $usr): array {
+        if (!self::esGestor($usr)) return ['status' => 'error', 'message' => 'Sólo Administración consulta las fotos guardadas.'];
+        self::asegurarTabla($this->pdo); self::asegurarIncidencias($this->pdo);
+        $reg = (int)$this->pdo->query("SELECT COUNT(*) FROM accesos_registros WHERE foto <> '' OR foto_mini <> ''")->fetchColumn();
+        $inc = (int)$this->pdo->query("SELECT COUNT(*) FROM accesos_incidencias WHERE foto <> '' OR foto_mini <> ''")->fetchColumn();
+        $pdf = count(self::pdfsDeFotos());
+        // Los registros de antes que eran sólo la foto (sin ID): al borrarla ya no se sabrá de quién eran (se avisa)
+        $sinId = self::conTarjeta($this->pdo) ? (int)$this->pdo->query("SELECT COUNT(*) FROM accesos_registros WHERE (foto <> '' OR foto_mini <> '') AND codigo = ''")->fetchColumn() : $reg;
+        $sueltas = $reg + $inc === 0 ? self::archivosEn(self::carpeta() . 'fotos') : 0;     // archivos sin registro
+        return ['status' => 'success', 'registros' => $reg, 'incidencias' => $inc, 'pdf' => $pdf, 'sin_id' => $sinId, 'sueltas' => $sueltas,
+                'total' => $reg + $inc + $pdf + $sueltas, 'puede_borrar' => ($usr['rol'] ?? '') === 'ADMIN'];
+    }
+    private static function archivosEn(string $dir): int {
+        if (!is_dir($dir)) return 0;
+        $n = 0;
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)) as $f) if ($f->isFile()) $n++;
+        return $n;
+    }
+    public function borrarFotosDelServidor(array $p, array $usr): array {
+        if (($usr['rol'] ?? '') !== 'ADMIN') return ['status' => 'error', 'message' => 'Sólo Administración AVBA borra las fotos del servidor.'];
+        if (empty($p['confirmar'])) return ['status' => 'error', 'message' => 'Falta confirmar que se borran las fotos.'];
+        self::asegurarTabla($this->pdo); self::asegurarIncidencias($this->pdo);
+        if (function_exists('set_time_limit')) @set_time_limit(300);          // pueden ser miles de fotos
+        $base = self::carpeta(); $borradas = 0;
+        foreach (['accesos_registros', 'accesos_incidencias'] as $tabla) {
+            $st = $this->pdo->query("SELECT foto, foto_mini FROM $tabla WHERE foto <> '' OR foto_mini <> ''");
+            while ($f = $st->fetch(PDO::FETCH_ASSOC)) {
+                foreach (['foto', 'foto_mini'] as $c) {
+                    $r = (string)$f[$c];
+                    // sólo dentro de la carpeta de fotos de credenciales (nunca los pases de los permisos ni otra ruta)
+                    if ($r !== '' && strpos($r, '..') === false && strncmp($r, 'fotos/', 6) === 0 && is_file($base . $r)) @unlink($base . $r);
+                }
+                $borradas++;
+            }
+            $st->closeCursor();
+            $this->pdo->exec("UPDATE $tabla SET foto = '', foto_mini = '' WHERE foto <> '' OR foto_mini <> ''");
+        }
+        // Lo que haya quedado suelto en la carpeta de fotos de credenciales, las copias temporales que usan los PDF de fotos
+        // (tmp/) y los PDF de fotos ya generados
+        $sueltas = 0;
+        foreach (['fotos', 'tmp'] as $sub) {
+            if (!is_dir($base . $sub)) continue;
+            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base . $sub, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($it as $f) { if ($f->isFile()) { if (@unlink($f->getPathname())) $sueltas++; } else @rmdir($f->getPathname()); }
+        }
+        $pdf = 0;
+        foreach (self::pdfsDeFotos() as $f) if (@unlink($f)) $pdf++;
+        error_log('[ControlAccesos] ' . ($usr['usuario'] ?? '?') . " borró del servidor las fotos de credenciales: $borradas registros, $pdf PDF");
+        return ['status' => 'success', 'registros' => $borradas, 'pdf' => $pdf,
+                'message' => 'Se borraron del servidor las fotos de credenciales de ' . $borradas . ($borradas === 1 ? ' registro' : ' registros')
+                             . ($pdf ? ' y ' . $pdf . ' PDF de fotos' : '') . '. Los registros (ID, nombre y hora) siguen igual.'];
     }
 
     /** Ruta en disco de la foto de un registro (para descargar.php) */
@@ -766,26 +869,30 @@ class ControlAccesos {
         if ($tipo === 'OTRO' && $detalle === '') return ['status' => 'error', 'message' => 'Describe qué pasó.'];
         $codigo = strtoupper(substr((string)preg_replace('/[^0-9A-Za-z-]/', '', (string)($p['codigo'] ?? '')), 0, 32));
         $persona = mb_substr(textoEstandar($p['persona'] ?? ''), 0, 150);
-        if ($codigo !== '' && ($nb = Personal::nombreDe($this->pdo, $codigo)) !== '') $persona = $nb;      // nombre de la base del personal
-        $conFoto = !empty($archivo['tmp_name']) && (int)($archivo['error'] ?? 1) === UPLOAD_ERR_OK;
-        if ($codigo === '' && !$conFoto && $persona === '') {
+        $origen = $codigo === '' ? 'sin_id' : ((string)($p['origen'] ?? '') === 'manual' ? 'manual' : 'tarjeta');
+        // Con ID: el nombre es el de la base; si el ID no está en ella, se queda el que el guardia dejó escrito en la ventana.
+        // El ID NO se cambia aquí: el guardia lo vio en la ventana (ya validado por su teléfono) y lo aceptó; una incidencia
+        // no puede acabar a nombre de alguien que él no vio. Lo que leyó la cámara queda como evidencia, con la sugerencia.
+        $val = null; $leido = '';
+        if ($codigo !== '') {
+            [$sug, $leido] = $this->validarLeido($p, $codigo, $origen === 'manual');
+            $val = Personal::validarLectura($this->pdo, $codigo, '', true);                 // el ID tal como llegó
+            if (self::claveId((string)$sug['codigo']) !== self::claveId($codigo)) $val['sugerido'] = Personal::idMostrado((string)$sug['clave']);
+            elseif ($origen !== 'manual') { $val['resultado'] = $sug['resultado']; $val['motivo'] = $sug['motivo']; $val['sugerido'] = $sug['sugerido']; }
+            if (($cl = Personal::limpiarId($p['codigo_leido'] ?? '')) !== '') $val['codigo_leido'] = $cl;
+            if ($val['en_base']) $persona = mb_substr((string)$val['nombre'], 0, 150);
+        }
+        // La foto de la credencial tampoco se guarda en el servidor (se queda en el teléfono): hace falta su ID o su nombre
+        if ($codigo === '' && $persona === '') {
             return ['status' => 'error', 'message' => 'Falta saber quién es: lee su credencial, escribe su ID o su nombre.'];
         }
         $eq = $this->equipoDeCaseta($p, $usr);
         if (!$eq['ok']) return $eq['error'];
-        if ($conFoto && ($mal = self::fotoInvalida($archivo))) return ['status' => 'error', 'message' => $mal];
 
         $cap = (string)($p['capturado'] ?? '');
         if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $cap) || strtotime($cap) === false) $cap = date('Y-m-d H:i:s', self::ahora());
         $fecha = substr($cap, 0, 10);
-        $foto = ''; $mini = '';
-        if ($conFoto) {
-            $g = self::guardarFoto($archivo, 'inc-' . $uid, $fecha);
-            if (!$g) return ['status' => 'error', 'message' => 'No se pudo guardar la foto en el servidor.'];
-            [$foto, $mini] = $g;
-        }
-        $origenPedido = (string)($p['origen'] ?? '');
-        $origen = $codigo === '' ? 'sin_id' : ($origenPedido === 'manual' ? 'manual' : 'tarjeta');
+        $foto = ''; $mini = '';                       // sin foto en el servidor
         [$tf, $t] = ($tg = self::turnoCuenta($usr)) !== '' ? self::turnoDeGuardia($tg, $cap) : self::turnoReloj($cap);
         try {
             $this->pdo->prepare(
@@ -800,7 +907,9 @@ class ControlAccesos {
             if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
             throw $e;
         }
-        return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(),
+        $id = (int)$this->pdo->lastInsertId();
+        if ($val) Personal::guardarLectura($this->pdo, 'I', $uid, $val, $leido, $cap, (string)($usr['usuario'] ?? ''));
+        return ['status' => 'success', 'id' => $id, 'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '',
                 'message' => 'Incidencia registrada: ' . self::INCIDENCIAS[$tipo] . ($persona !== '' ? ' · ' . $persona : ($codigo !== '' ? ' · ID ' . $codigo : '')) . '.'];
     }
 
@@ -811,7 +920,8 @@ class ControlAccesos {
             'id' => (int)$f['id'], 'uid' => $f['uid'], 'tipo' => $f['tipo'], 'tipo_nombre' => self::INCIDENCIAS[$f['tipo']] ?? $f['tipo'],
             'detalle' => (string)$f['detalle'], 'capturado' => $f['capturado'], 'hora' => substr((string)$f['capturado'], 11, 8),
             'turno' => $f['turno_fecha'] . '-' . $f['turno'], 'lugar' => $f['lugar'], 'codigo' => (string)$f['codigo'],
-            'persona' => (string)$f['nombre'], 'origen' => (string)$f['origen'], 'con_foto' => (string)$f['foto'] !== '',
+            'persona' => (string)$f['nombre'], 'en_base' => $f['en_base'] ?? null, 'origen' => (string)$f['origen'], 'con_foto' => (string)$f['foto'] !== '',
+            'leido' => !empty($f['nombre_de_lectura']),          // el nombre es sólo lo que leyó la cámara (no lo escribió el guardia)
             'usuario' => $f['usuario'], 'nombre' => $f['usuario_nombre'] ?: $f['usuario'],
             'puede_borrar' => $esAdmin || ($f['usuario'] === ($usr['usuario'] ?? null) && self::reciente((string)$f['recibido'])),
         ];
@@ -843,6 +953,7 @@ class ControlAccesos {
             if ($f[$c] !== '' && strpos($f[$c], '..') === false) @unlink(self::carpeta() . $f[$c]);
         }
         $this->pdo->prepare("DELETE FROM accesos_incidencias WHERE id = ?")->execute([$id]);
+        Personal::borrarLectura($this->pdo, 'I', (string)$f['uid']);
         return ['status' => 'success', 'message' => 'Incidencia eliminada.'];
     }
 
@@ -1102,7 +1213,7 @@ class ControlAccesos {
         $extra = isset($p['movs_desde']) && is_numeric($p['movs_desde']) ? ['movs' => $this->movimientos((int)$p['movs_desde'])] : [];
         return $extra + ['status' => 'success', 'ahora' => date('Y-m-d H:i:s', self::ahora()), 'horas_limite' => self::HORAS_LIMITE, 'horas_aviso' => self::HORAS_AVISO,
                 'padron_version' => Personal::versionActual($this->pdo),
-                'personas' => array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'nombre', 'entrada', 'limite', 'alerta', 'minutos_limite', 'minutos'])), $l)];
+                'personas' => array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'nombre', 'en_base', 'entrada', 'limite', 'alerta', 'minutos_limite', 'minutos'])), $l)];
     }
 
     /**
@@ -1166,7 +1277,7 @@ class ControlAccesos {
             $min = max(0, (int)floor(($ahora - strtotime((string)$ult['capturado'])) / 60));
             $out[] = [
                 'id' => self::idMostrado(array_column($regs, 'codigo')),
-                'nombre' => self::nombreMasLeido(array_column($regs, 'nombre')),
+                'nombre' => self::nombreMasLeido(array_column($regs, 'nombre')), 'en_base' => $ult['en_base'] ?? null,
                 'entrada' => (string)$ult['capturado'], 'lugar' => (string)$ult['lugar'],
                 'minutos' => $min, 'revisar' => $min > self::MINUTOS_REVISAR,
                 'caseta' => (string)$ult['usuario_nombre'], 'origen' => (string)$ult['origen'],
@@ -1211,6 +1322,7 @@ class ControlAccesos {
         usort($movs, fn($a, $b) => strcmp(($b['entrada'] ?: $b['salida']), ($a['entrada'] ?: $a['salida'])));   // lo más reciente primero
         $ult = $filas[count($filas) - 1];
         return ['id' => self::idMostrado(array_column($filas, 'codigo')), 'nombre' => self::nombreMasLeido(array_column($filas, 'nombre')),
+                'en_base' => $ult['en_base'] ?? null,
                 'movimientos' => $movs, 'registros' => count($filas),
                 'en_planta' => $ult['tipo'] === 'entrada' && strtotime((string)$ult['capturado']) >= self::reinicioAntes(self::ahora())] + $base;
     }
@@ -1224,7 +1336,7 @@ class ControlAccesos {
         $r = $this->registrar([
             'uid' => 'adm-' . bin2hex(random_bytes(12)), 'tipo' => 'salida', 'capturado' => date('Y-m-d H:i:s', self::ahora()),
             'lugar' => 'ADMINISTRACION', 'nota' => 'Salida registrada por ' . (($usr['rol'] ?? '') === 'ADMIN' ? 'Administración' : 'el administrador de accesos'),
-            'codigo' => $per['id'], 'persona' => $per['nombre'], 'origen' => 'admin',
+            'codigo' => $per['id'], 'origen' => 'admin',
         ], [], $usr);
         if (($r['status'] ?? '') === 'success') {
             $r['message'] = 'Salida registrada: ' . ($per['nombre'] !== '' ? $per['nombre'] : 'ID ' . $per['id']) . ' ya no aparece en planta.';
@@ -1236,6 +1348,7 @@ class ControlAccesos {
     public static function reglasTarjeta(): array {
         $j = @file_get_contents(__DIR__ . '/accesos-tarjeta.json');
         $r = is_string($j) ? json_decode($j, true) : null;
+        if (is_array($r)) unset($r['subirFotos']);        // ya no existe: las fotos de las credenciales nunca se suben
         return ['status' => 'success', 'reglas' => is_array($r) ? $r : new \stdClass()];
     }
 
@@ -1327,14 +1440,14 @@ class ControlAccesos {
            . '<td style="background:#f3f6fa;padding:2mm 3mm"><b>Salidas:</b> ' . number_format($info['salidas']) . '</td>'
            . '<td style="background:#f3f6fa;padding:2mm 3mm"><b>Sin salida:</b> ' . number_format($info['sin_salida']) . '</td>'
            . '<td style="background:#f3f6fa;padding:2mm 3mm"><b>Generado:</b> ' . date('d/m/Y H:i') . '</td></tr>'
-           . '<tr><td colspan="6" style="padding:2mm 3mm;color:#5a6072;font-size:8.5pt">El ID se leyó de la credencial de acceso en el teléfono de la caseta; el nombre es el de la base del personal para ese ID (si el ID no está en la base, el que leyó la cámara). '
+           . '<tr><td colspan="6" style="padding:2mm 3mm;color:#5a6072;font-size:8.5pt">El ID se leyó de la credencial de acceso en el teléfono de la caseta; el nombre es el de la base del personal para ese ID (si el ID no está en la base no hay nombre confirmado: sale lo que leyó la cámara, con su nota). '
            . 'La entrada y la salida de cada persona se juntan por su ID (el número del recuadro azul). Entradas − salidas = sin salida. '
            . 'Si a alguien se le leyó la entrada varias veces sin salida, cuenta sólo la última; las salidas sin entrada se listan pero no se cuentan. '
            . 'Generado por ' . self::h($usr['nombre'] ?? $usr['usuario'] ?? '') . '.</td></tr></table>';
         if (!empty($info['base_vacia']))
-            $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ La base del personal está vacía: los nombres son los que leyó la cámara y no hay empresas. Cárgala en «Personal y permisos» (Cargar Excel) y vuelve a generar el PDF.</p>';
+            $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ La base del personal está vacía: no hay nombres confirmados ni empresas (lo que aparece es sólo lo que leyó la cámara). Cárgala en «Personal y permisos» (Cargar Excel) y vuelve a generar el PDF.</p>';
         elseif (!empty($info['fuera_base']))
-            $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ ' . $info['fuera_base'] . ' de ' . $info['personas'] . ' personas del turno no están en la base del personal: su nombre es el que leyó la cámara («No está en la base»). Dalas de alta en «Personal y permisos» o revisa si su ID se leyó mal.'
+            $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ ' . $info['fuera_base'] . ' de ' . $info['personas'] . ' personas del turno no están en la base del personal: no hay nombre confirmado, sale lo que leyó la cámara («No está en la base»). Dalas de alta en «Personal y permisos» o revisa si su ID se leyó mal.'
                 . (!empty($info['corregidos']) ? ' ' . $info['corregidos'] . ' se identificaron por el número y el nombre leído (ID mal leído): se indica en su renglón.' : '') . '</p>';
         $th = 'background:#0C447C;color:#fff;font-weight:bold;padding:2mm 2mm;text-align:left;font-size:9pt';
         $h .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:4mm;font-size:9.5pt" repeat_header="1">'

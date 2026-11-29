@@ -48,6 +48,7 @@ const escribe = async (p, sel, txt) => { await p.click(sel); await p.fill(sel, '
   ok(op && op.titulo === 'SERVICIO MÉDICO' && op.foto === false && op.esperaNombre === 0 && op.ids.includes('287') && op.digitosId === 5,
      'el lector: título del servicio médico, sin foto, sólo el ID, con los IDs de la base');
   let t = await p.textContent('#per');
+  ok(!/no está en la base/.test(t) && !(await p.$('#per .fuera')), 'quien SÍ está en la base no lleva el aviso de «no está en la base»');
   ok(/ID 00287/.test(t) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(t) && /MONTAJES DEL GOLFO/.test(t), 'la persona con el nombre y la compañía de la base: ' + t.replace(/\s+/g, ' ').slice(0, 90));
   ok(await p.evaluate(() => document.activeElement.id) === 'sis', 'el cursor queda en la sistólica');
   await p.type('#sis', '128', { delay: 20 });

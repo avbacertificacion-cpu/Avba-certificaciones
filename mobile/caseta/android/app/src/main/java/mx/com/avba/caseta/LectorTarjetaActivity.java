@@ -162,7 +162,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     private static WeakReference<LectorTarjetaActivity> actual = new WeakReference<>(null);
     private final Handler mano = new Handler(Looper.getMainLooper());
     private LinearLayout panel;
-    private TextView pTitulo, pNombre, pLineas;
+    private TextView pTitulo, pNombre, pLineas, pGrande, pGrandeTexto;
     private ToneGenerator tono;
     private Runnable ocultarPanel, avisoPropio;
     private long inicio;
@@ -696,6 +696,9 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         JSObject d = new JSObject();
         d.put("codigo", codigo);
         d.put("nombre", nombre == null ? "" : nombre);
+        // ¿El nombre se leyó junto con ese ID? Si no, es el más leído desde la credencial anterior y puede ser de otra
+        // persona: la página sólo lo usa para validar o corregir el ID cuando se leyó con él
+        d.put("nombreConId", !manual && nombre != null && nombre.equals(estab.nombreDe(codigo)));
         d.put("texto", ultimoTexto);
         d.put("manual", manual);
         d.put("continuo", true);
@@ -714,7 +717,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         final String cod = codigo, nom = nombre == null ? "" : nombre;
         if (avisoPropio != null) mano.removeCallbacks(avisoPropio);
         avisoPropio = () -> pintarPanel(("salida".equals(tipoContinuo) ? "SALIDA" : "ENTRADA") + " LEÍDA", nom, "ID " + cod,
-                "salida".equals(tipoContinuo) ? "azul" : "verde", 2500, "ok");
+                "salida".equals(tipoContinuo) ? "azul" : "verde", 2500, "ok", "", "");
         mano.postDelayed(avisoPropio, AVISO_PROPIO_MS);
         tEstado.setText("ID " + codigo + " — registrando…");
         tEstado.setTextColor(VERDE);
@@ -768,9 +771,11 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         JSONArray l = d.optJSONArray("lineas");
         if (l != null) for (int i = 0; i < l.length(); i++) { if (lineas.length() > 0) lineas.append('\n'); lineas.append(l.optString(i, "")); }
         long ms = (long) Math.max(800, Math.min(8000, d.optDouble("segundos", 2.5) * 1000));
-        pintarPanel(d.optString("titulo", ""), d.optString("nombre", ""), lineas.toString(), d.optString("color", "verde"), ms, d.optString("sonido", "ok"));
+        // «grande»: los permisos de la persona como iconos MUY a la vista (herramienta, celular, computadora…), con su letrero
+        pintarPanel(d.optString("titulo", ""), d.optString("nombre", ""), lineas.toString(), d.optString("color", "verde"), ms, d.optString("sonido", "ok"),
+                d.optString("grande", ""), d.optString("grandeTexto", ""));
     }
-    private void pintarPanel(String titulo, String nombre, String lineas, String color, long ms, String sonido) {
+    private void pintarPanel(String titulo, String nombre, String lineas, String color, long ms, String sonido, String grande, String grandeTexto) {
         if (panel == null) return;
         GradientDrawable g = new GradientDrawable();
         g.setColor(colorDe(color, 242));
@@ -781,6 +786,10 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         pNombre.setVisibility(nombre.isEmpty() ? View.GONE : View.VISIBLE);
         pLineas.setText(lineas);
         pLineas.setVisibility(lineas.isEmpty() ? View.GONE : View.VISIBLE);
+        pGrande.setText(grande);
+        pGrande.setVisibility(grande.isEmpty() ? View.GONE : View.VISIBLE);
+        pGrandeTexto.setText(grandeTexto);
+        pGrandeTexto.setVisibility(grandeTexto.isEmpty() ? View.GONE : View.VISIBLE);
         panel.setVisibility(View.VISIBLE);
         if (tono != null) {
             try { tono.startTone("aviso".equals(sonido) ? ToneGenerator.TONE_PROP_NACK : ToneGenerator.TONE_PROP_ACK, 220); } catch (Exception ignorada) { }
@@ -811,7 +820,12 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         pTitulo = texto("", 28, true, BLANCO);
         pNombre = texto("", 23, true, BLANCO);
         pLineas = texto("", 18, false, BLANCO);
-        for (TextView t : new TextView[] { pTitulo, pNombre, pLineas }) { t.setGravity(Gravity.CENTER_HORIZONTAL); panel.addView(t); }
+        pGrande = texto("", 64, false, BLANCO);          // los iconos de los permisos, en grande
+        pGrandeTexto = texto("", 20, true, BLANCO);      // y su letrero (HERRAMIENTA · CELULAR…)
+        for (TextView t : new TextView[] { pTitulo, pNombre, pGrande, pGrandeTexto, pLineas }) { t.setGravity(Gravity.CENTER_HORIZONTAL); panel.addView(t); }
+        pGrande.setPadding(0, dp(6), 0, 0);
+        pGrande.setVisibility(View.GONE);
+        pGrandeTexto.setVisibility(View.GONE);
         pNombre.setPadding(0, dp(10), 0, dp(4));
         pLineas.setLineSpacing(0, 1.15f);
         panel.setVisibility(View.GONE);

@@ -16,7 +16,10 @@ $filas = [
 ];
 $e = ControlAccesos::emparejar($filas);
 $n = []; foreach ($e as $r) $n[$r['codigo']][] = $r['nombre'];
-$ok = fn($c, $m) => print(($c ? 'OK    ' : 'FALLA ') . $m . "\n");
+$fallas = 0;
+$ok = function ($c, $m) use (&$fallas) { if (!$c) $fallas++; print(($c ? 'OK    ' : 'FALLA ') . $m . "\n"); };
 $ok(array_unique($n['00287']) === ['RAMIRO ESTEBAN VILLARREAL DUARTE'], 'lectura parcial + completa → el completo: ' . json_encode($n['00287']));
 $ok(array_unique($n['00412']) === ['ANA RUIZ'], 'el más leído gana a una mala lectura: ' . json_encode(array_values(array_unique($n['00412']))));
 $ok(array_unique($n['00500']) === ['LUIS MORAL'], 'empate entre dos distintos → el más completo: ' . json_encode($n['00500']));
+echo $fallas ? "$fallas FALLAS\n" : "TODO BIEN\n";
+exit($fallas ? 1 : 0);

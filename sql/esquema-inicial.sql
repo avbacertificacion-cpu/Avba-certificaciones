@@ -217,5 +217,31 @@ CREATE TABLE IF NOT EXISTS accesos_omitidos (
   KEY idx_activo (activo, desde)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- ── Lectura validada: lo que leyó la cámara en cada registro (R) o incidencia (I) y qué se decidió.
+--    El nombre que se guarda en accesos_registros es sólo el de la base; lo leído queda aquí, como
+--    evidencia. resultado: CONFIRMADO | SOLO_ID | DUDA | OTRO_NOMBRE | CORREGIDO | FUERA | MANUAL;
+--    motivo de una corrección: vecino (número y nombre) | nombre | anterior | telefono. ──
+CREATE TABLE IF NOT EXISTS accesos_lecturas (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  clase        CHAR(1)      NOT NULL DEFAULT 'R',
+  uid          VARCHAR(64)  NOT NULL,
+  clave        VARCHAR(32)  NOT NULL DEFAULT '',
+  codigo_leido VARCHAR(32)  NOT NULL DEFAULT '',
+  clave_leida  VARCHAR(32)  NOT NULL DEFAULT '',
+  nombre_leido VARCHAR(150) NOT NULL DEFAULT '',
+  resultado    VARCHAR(12)  NOT NULL DEFAULT '',
+  motivo       VARCHAR(12)  NOT NULL DEFAULT '',
+  sugerido     VARCHAR(32)  NOT NULL DEFAULT '',
+  capturado    DATETIME     NOT NULL,
+  usuario      VARCHAR(50)  NOT NULL DEFAULT '',
+  revisado     DATETIME     NULL,
+  revisado_por VARCHAR(150) NOT NULL DEFAULT '',
+  nota         VARCHAR(255) NOT NULL DEFAULT '',
+  UNIQUE KEY uk_lectura (clase, uid),
+  KEY idx_clave (clave),
+  KEY idx_leida (clave_leida, resultado),
+  KEY idx_resultado (resultado, capturado)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- (Ya no hay tabla de puntos de control: la planta tiene un solo acceso y los guardias
 --  registran a la vez desde cualquier teléfono. Una base de antes conserva la suya, sin uso.)

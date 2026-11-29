@@ -169,7 +169,9 @@ d = await fetch(B + r.url + '&token=tok-cliente');
 const pdf = Buffer.from(await d.arrayBuffer());
 ok(d.status === 200 && pdf.slice(0, 4).toString() === '%PDF' && /application\/pdf/.test(d.headers.get('content-type')), 'el PDF se descarga');
 const txt = execSync(`pdftotext -layout - - `, { input: pdf }).toString().replace(/\ufb01/g, 'fi');   // el PDF une «fi» en una letra
-ok(/CONTROL DE ACCESOS/.test(txt) && /RAMIRO ESTEBAN VILLARREAL/.test(txt) && /Gráfica de prueba/.test(txt) && /Prueba positiva 0.4/.test(txt) && /LUIS MORA DIAZ/.test(txt.replace(/\s+/g, ' ')),
+// Los nombres largos se parten en dos renglones de su celda: se leen en orden de lectura (-raw), no por columnas
+const txt1 = execSync(`pdftotext -raw - - `, { input: pdf }).toString().replace(/\ufb01/g, 'fi').replace(/\s+/g, ' ');
+ok(/CONTROL DE ACCESOS/.test(txt) && /RAMIRO ESTEBAN VILLARREAL/.test(txt1) && /Gráfica de prueba/.test(txt) && /Prueba positiva 0.4/.test(txt1) && /LUIS MORA DIAZ/.test(txt1),
    'el PDF trae cifras, gráfica, personas, incidencias y quién está dentro');
 ok(/Horas hombre hasta el/.test(txt) && /sin\s+salida\s+registrada\s+\(hasta\s+el\s+reinicio/.test(txt) && /Horas\s+hombre:\s+el tiempo dentro/.test(txt),
    'el PDF dice las horas hombre (y de dónde salen) y las trae por día');

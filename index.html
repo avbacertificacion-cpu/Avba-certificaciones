@@ -29,13 +29,16 @@
     </div>
     <div class="card">
       <h2>App para la caseta</h2>
-      <p>El guardia usa la app «AVBA Control de Accesos» en el teléfono: lee la credencial con la cámara, sin internet, y guarda la foto como evidencia.</p>
+      <p>El guardia usa la app «AVBA Control de Accesos» en el teléfono: lee la credencial con la cámara, sin internet. La foto de la credencial se queda sólo en el teléfono: no se sube.</p>
       <a class="btn sec" href="descargas/avba-control-accesos.apk" style="margin-top:12px">Descargar la app (Android)</a>
     </div>
   </div>
 
   <!-- Con sesión -->
   <div id="dentro" hidden>
+    <a class="aviso mal" id="aviso-base" href="personal.html" style="display:none;text-decoration:none;font-weight:600">
+      La base del personal está vacía. Sin ella el sistema no puede poner el nombre correcto de nadie: los registros salen sin nombre o sólo con lo que leyó la cámara.
+      <u>Toca aquí para cargarla</u> (Personal y permisos → Cargar Excel).</a>
     <div class="mosaicos">
       <a class="mosaico" href="tablero.html" id="m-tablero">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
@@ -111,7 +114,14 @@
   if (ses && ses.token) {
     mostrar(ses);                                  // al instante con lo guardado; el servidor lo confirma
     fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); }).then(function (r) {
-      if (r && r.status === 'success') { ses.rol = r.rol; ses.nombre = r.nombre; try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {} mostrar(ses); }
+      if (r && r.status === 'success') {
+        ses.rol = r.rol; ses.nombre = r.nombre; try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {} mostrar(ses);
+        // La base del personal: vacía, se avisa en grande; con gente, el mosaico dice cuánta
+        var av = $('aviso-base');
+        av.style.display = r.base_personal === 0 ? 'block' : 'none';       // sólo cuando el servidor dice que está vacía
+        if (r.base_personal > 0) $('m-personal').querySelector('span').textContent = r.base_personal.toLocaleString('es-MX') + (r.base_personal === 1 ? ' persona' : ' personas') +
+          ' en la base (desde Excel). Permisos de herramienta, celular o computadora.';
+      }
       else if (r && r.codigo === 'SIN_SESION') fuera();
     }).catch(function () {});
   }

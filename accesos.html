@@ -256,9 +256,22 @@
   .hecho .foto{width:auto;height:120px;max-width:70vw;object-fit:cover;border-radius:12px;border:3px solid rgba(255,255,255,.9);margin-top:14px;background:#0003}
   .hecho .ev{font-size:13px;margin-top:6px;opacity:.9;font-weight:700}
   .hecho{overflow:auto}
-  .hecho .pms{margin-top:14px;display:flex;flex-direction:column;gap:6px;align-items:center}
-  .hecho .pm{background:#fff;color:#0b2545;border-radius:12px;padding:7px 14px;font-size:17px;font-weight:800}
-  .hecho .pm.venc{background:#ffe1e1;color:#8f1f1f}
+  /* Los permisos de la persona, MUY a la vista: un cuadro por permiso con su icono grande (herramienta, celular,
+     computadora o tablet) y su letrero; en rojo y con «VENCIDO» si ya venció */
+  .pms{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+  .pm{background:#fff;color:#0b2545;border-radius:16px;padding:10px 10px 8px;width:118px;display:flex;flex-direction:column;align-items:center;gap:5px;
+      font-size:13.5px;font-weight:800;line-height:1.15;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+  .pm svg{width:68px;height:68px;stroke:currentColor}
+  .pm em{font-style:normal;background:#8f1f1f;color:#fff;border-radius:8px;padding:2px 9px;font-size:12.5px;letter-spacing:.4px}
+  .pm.venc{background:#ffe1e1;color:#8f1f1f}
+  .hecho .pms{margin-top:18px;gap:12px}
+  .hecho .pm{width:146px;padding:12px 10px 10px;font-size:15.5px;border-radius:18px}
+  .hecho .pm svg{width:100px;height:100px}
+  .hecho .pm em{font-size:14px}
+  .ultima .pms{justify-content:flex-start;margin-top:10px}
+  .ultima .pm{width:104px;border:1.5px solid var(--borde);box-shadow:none}
+  .ultima .pm.venc{border-color:#f0b4b4}
+  .ultima .pm svg{width:56px;height:56px}
   .hecho .fuera{margin-top:12px;background:#fff3d6;color:#7a4f00;border-radius:12px;padding:7px 14px;font-size:15px;font-weight:800}
   /* Última credencial leída: quién es, sus permisos y «Agregar permiso» */
   .ultima .cab{display:flex;gap:12px;align-items:center;margin-bottom:4px}
@@ -320,6 +333,7 @@
 
 <main>
   <div class="banda" id="banda-punto" hidden role="alert"></div>
+  <div class="banda" id="banda-base" hidden role="alert"></div>
   <button type="button" class="banda-inc" id="banda-inc" hidden role="alert">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
     <span><b id="banda-inc-txt"></b><small>Toca para verla</small></span></button>
@@ -357,7 +371,7 @@
   <div class="tarjeta" id="tarjeta-camara">
     <div id="cam-apagada">
       <button class="btn prim ancho" type="button" id="btn-cam">Activar cámara continua (más rápido)</button>
-      <small class="ayuda">La cámara queda abierta en esta pantalla: acomodas la identificación y tocas ENTRADA o SALIDA. Sin cámara continua, cada botón abre la cámara del teléfono.</small>
+      <small class="ayuda">La cámara queda abierta en esta pantalla: acomodas la credencial, tocas ENTRADA o SALIDA y escribes su ID. Sin cámara continua, cada botón abre la cámara del teléfono. La foto se queda sólo en este equipo: no se sube.</small>
     </div>
     <div id="cam-encendida" hidden>
       <div class="visor" id="visor">
@@ -368,17 +382,17 @@
       <div class="cam-ctrl">
         <button class="btn sec" type="button" id="btn-linterna" hidden>Linterna</button>
         <button class="btn sec" type="button" id="btn-voltear" hidden>Cambiar cámara</button>
-        <label class="check" style="margin:0"><input type="checkbox" id="revisar"> Revisar cada foto antes de guardar</label>
+        <label class="check" style="margin:0" hidden><input type="checkbox" id="revisar" checked> Revisar cada foto antes de guardar</label>
         <button class="btn" type="button" id="btn-cam-off" style="margin-left:auto;color:var(--texto-sub);background:none">Cerrar cámara</button>
       </div>
     </div>
     <div class="captura" id="captura" style="margin-bottom:0">
       <button class="cap ent" type="button" data-tipo="entrada">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
-        <b>ENTRADA</b><span id="lbl-ent">Foto de la identificación</span></button>
+        <b>ENTRADA</b><span id="lbl-ent">Foto y escribir su ID</span></button>
       <button class="cap sal" type="button" data-tipo="salida">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
-        <b>SALIDA</b><span id="lbl-sal">Foto de la identificación</span></button>
+        <b>SALIDA</b><span id="lbl-sal">Foto y escribir su ID</span></button>
       <button class="cap inc" type="button" data-tipo="incidencia">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
         <span class="t"><b>INCIDENCIA</b><span id="lbl-inc">Alcoholímetro, mala conducta o un problema con la persona</span></span></button>
@@ -437,7 +451,10 @@
     <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:8px">De los registros hechos con la credencial: cada persona con su hora de entrada y de salida (se juntan por su ID, el número del recuadro azul).</p>
     <button class="btn verde ancho" id="btn-pdf-datos" type="button">Descargar PDF de entradas y salidas</button>
     <div id="pdf-datos-res"></div>
-    <h3 class="sub-pdf">Fotos de las credenciales (evidencia)</h3>
+    <div id="pdf-fotos" hidden>
+    <h3 class="sub-pdf">Fotos de credenciales de registros anteriores</h3>
+    <p class="nota" id="fotos-servidor-txt" style="margin:0 0 8px"></p>
+    <button class="btn sec ancho" id="btn-borrar-fotos" type="button" hidden style="margin-bottom:12px;color:var(--rojo);border-color:var(--rojo)">Borrar esas fotos del servidor</button>
     <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:10px">Las fotos de entradas y de salidas de un turno, cada una con su etiqueta (ENTRADA 001 · 24/11 06:15:32), el ID leído y el nombre de la base (o el leído, si el ID no está en la base). Con más de 150 fotos se divide en partes, para que cada archivo quepa en lo que Claude analiza (100 hojas, 30 MB).</p>
     <span class="lbl">Incluir</span>
     <div class="seg" id="incluir" role="radiogroup" aria-label="Incluir en el PDF">
@@ -458,6 +475,7 @@
       <pre class="prompt" id="prompt-paso2"></pre>
       <button class="btn sec ancho" data-copiar="prompt-paso2" type="button" style="margin-top:8px">Copiar paso 2 (cruce final)</button>
     </details>
+    </div>
   </div>
 
 </main>
@@ -466,8 +484,9 @@
 <div class="fondo" id="v-prev" hidden>
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="prev-tit">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="badge" id="prev-badge"></span><b id="prev-tit" style="font-size:15px"></b></div>
-    <img class="prev" id="prev-img" alt="Foto de la identificación">
-    <p class="nota" style="margin-top:10px">Revisa que el <b>número de la identificación</b> se lea completo y sin reflejos. Si no, repite la foto.</p>
+    <img class="prev" id="prev-img" alt="Foto de la credencial">
+    <div class="campo" style="margin-top:10px"><label for="prev-id">ID de la credencial (el número del recuadro azul)</label><input type="text" id="prev-id" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="Ej. 00287">
+      <small class="ayuda">El registro es el ID. La foto se queda sólo en este equipo: no se sube.</small></div>
     <div class="campo" style="margin-top:10px"><label for="prev-nota">Nota (opcional)</label><input type="text" id="prev-nota" maxlength="200" placeholder="Ej. Contratista, área, placas"></div>
     <label class="check" id="prev-seguir-c"><input type="checkbox" id="prev-seguir"> Al guardar, tomar la siguiente foto del mismo tipo</label>
     <div class="botones">
@@ -559,6 +578,7 @@
 <script src="js/destinos.js"></script>
 <script src="js/pendientes.js"></script>
 <script src="js/native-bridge.js"></script>
+<script src="js/lectura.js"></script>
 <script>
 (function () {
   'use strict';
@@ -590,10 +610,10 @@
      internet (la imagen no sale del equipo) y el registro queda guardado al
      instante, sin foto. En el navegador sigue la foto de la identificación. */
   var LECTOR = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta) || null;
-  var REGLAS_TARJETA = { minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, patron: '', claves: [], noNombre: ['QUANTUM', 'ENERGY'], noCodigo: [], confirmar: 3, orientacion: 'vertical', foto: true, camara: 'frontal', repetirSeg: 120, appMinima: 0, subirFotos: false, diasFotosLocales: 7 };
+  var REGLAS_TARJETA = { minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, patron: '', claves: [], noNombre: ['QUANTUM', 'ENERGY'], noCodigo: [], confirmar: 3, orientacion: 'vertical', foto: true, camara: 'frontal', repetirSeg: 120, appMinima: 0, diasFotosLocales: 7 };
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'repetirSeg', 'esperaNombre', 'appMinima', 'subirFotos', 'diasFotosLocales'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
   }
   /** Credenciales con rayas blancas de la impresora: la app anterior puede leer la raya como un dígito de
    *  más («0|0287» → «010287»). Si ese ID no está en la base, se prueba quitando un «1» o un dígito
@@ -610,9 +630,74 @@
     var k = Object.keys(hallados);
     return k.length === 1 ? k[0] : codigo;
   }
+  /* Lectura validada (js/lectura.js, las mismas reglas del servidor): con la copia de la base, el nombre que leyó la
+     cámara sólo VALIDA el ID; lo que se registra y se muestra es el nombre de la base. Deja en r.codigo el ID con el que
+     se registra y en r.__val qué se decidió (CONFIRMADO, SOLO_ID, OTRO_NOMBRE, CORREGIDO, FUERA o MANUAL). */
   function corregirLectura(r) {
-    if (r && r.codigo && !r.manual) r.codigo = corregirConBase(r.codigo);
+    if (!r || !r.codigo || r.__val) return r;
+    var leido = String(r.codigo).replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
+    if (!r.manual) r.codigo = corregirConBase(r.codigo);
+    // El lector puede entregar un nombre que no es de esta credencial (en la lectura continua la cámara no se cierra entre
+    // una persona y otra: puede ser el de la anterior). «junto»: el nombre se leyó con ese ID (la app nueva lo dice con
+    // nombreConId; si no, se busca completo en el texto de la imagen del ID, r.texto)
+    var L = window.CA_LECTURA, nombre = String(r.nombre || '').replace(/\s+/g, ' ').trim(), crudo = nombre;
+    var junto = !!nombre && !!L && (r.nombreConId === true || L.nombreEnTexto(nombre, r.texto));
+    // La imagen del ID trae completo el nombre de quien tiene ese ID en la base: el ID está bien leído
+    var dueno = enPadron(r.codigo), esDueno = !!(dueno && L && L.nombreEnTexto(dueno.nombre, r.texto));
+    // No es evidencia: el de alguien que acaba de pasar por este equipo, u otro nombre cuando la imagen trae el del dueño
+    if (nombre && L && !junto && (esDeLaAnterior(nombre) || (esDueno && !L.nombreParecido(nombre, dueno.nombre)))) nombre = '';
+    // Fiable (puede cambiar un ID por número y nombre): con los botones, cada lectura abre la cámara de nuevo y el nombre es
+    // de esa credencial; en la lectura continua, sólo si se leyó junto con el ID. Si no, queda como evidencia: no cambia nada
+    var fiable = !!nombre && (!r.continuo || junto);
+    // La MISMA credencial sigue frente a la cámara (el lector la vuelve a entregar a los 6 segundos, mal leída igual):
+    // si ese ID leído se acaba de corregir aquí por número y nombre (hace menos de 20 s), vale la misma evidencia. Esos
+    // 20 s no se alargan al usarla, y nunca vale si la imagen dice que es el dueño de ese ID (llegó la otra persona)
+    var kLeida = claveId(r.codigo), antes = CORRECCIONES[kLeida], reuso = false;
+    if (!nombre && !r.manual && !esDueno && antes && Date.now() - antes.t < 20000) { nombre = antes.nombre; fiable = true; reuso = true; }
+    r.__leido = nombre; r.__fiable = fiable;
+    var v = L ? L.validar(PADRON.personas, r.codigo, nombre, !!r.manual, fiable) : null;
+    if (v && v.resultado === 'CORREGIDO' && v.motivo === 'vecino' && nombre && !reuso) CORRECCIONES[kLeida] = { nombre: nombre, t: Date.now() };
+    if (v) {
+      if (v.en_base && claveId(leido) !== v.clave && (v.resultado === 'CONFIRMADO' || v.resultado === 'SOLO_ID' || v.resultado === 'DUDA')) v.resultado = 'CORREGIDO';
+      v.codigo_leido = leido;
+      if (v.codigo) r.codigo = v.codigo;
+    }
+    r.__val = v || { resultado: '' };
+    anotarReciente(crudo);                         // lo que se leyó (aunque se haya registrado con otro ID)…
+    if (v && v.en_base) anotarReciente(v.nombre);  // …y a quién se registró
     return r;
+  }
+  /* Las credenciales que acaban de pasar por este equipo (10 minutos): su nombre no sirve de evidencia para la siguiente */
+  var RECIENTES = [], CORRECCIONES = {};         // CORRECCIONES: ID leído (sin ceros) → { nombre que lo corrigió, cuándo } (20 s)
+  function anotarReciente(nombre) {
+    if (!nombre) return;
+    RECIENTES.push({ t: Date.now(), nombre: nombre });
+    RECIENTES = RECIENTES.slice(-16);
+  }
+  function esDeLaAnterior(nombre) {
+    var desde = Date.now() - 10 * 60000;
+    return RECIENTES.some(function (x) { return x.t >= desde && CA_LECTURA.nombreParecido(nombre, x.nombre); });
+  }
+  /** Lo leído que viaja al servidor como evidencia: tal cual, pero sólo si puede ser un nombre (nunca el renglón de las
+   *  alergias, el tipo de sangre o el NSS) y sin números largos. La misma regla que Personal::leidoParaGuardar. */
+  function soloNombre(s) {
+    s = String(s || '').replace(/\s+/g, ' ').trim();
+    if (!s || (window.CA_LECTURA && !CA_LECTURA.nombreLeidoLimpio(s))) return '';
+    return s.replace(/\s*\d{6,}/g, '').trim().slice(0, 150);
+  }
+  /** Lo que leyó la cámara como nombre, sin lo que no es un nombre (etiquetas, alergias…). */
+  function limpioLeido(s) {
+    return (window.CA_LECTURA ? CA_LECTURA.nombreLeidoLimpio(s) : String(s || '').replace(/\s+/g, ' ').trim()).toUpperCase();
+  }
+  /** La nota de un nombre que manda el servidor de alguien que no está en la base (en_base === false): es sólo lo leído. */
+  var NOTA_LEIDO = ' (leído por la cámara)';
+  function notaLeido(x, nombre) { return x && x.en_base === false && nombre ? NOTA_LEIDO : ''; }
+  function sinNombre(x) { return x && x.en_base === false ? 'No está en la base' : 'Nombre no leído'; }
+  /** Lo que la lectura validada le dice al guardia de un registro de este teléfono ('' si no hay nada que decir). */
+  function avisoLectura(it) {
+    if (it.val === 'CORREGIDO' && it.codigo_leido) return 'La cámara leyó ' + it.codigo_leido + ': con la base, es el ' + it.codigo;
+    if (it.val === 'OTRO_NOMBRE') return '⚠ El nombre leído es de otra persona' + (it.sugerido ? ' (ID ' + it.sugerido + ')' : '') + ': revisa la credencial';
+    return '';
   }
   /* Equipo: identificador propio de este teléfono o navegador (no cambia al cerrar sesión). Se
      sigue mandando con cada petición, pero el servidor ya no liga cuentas a teléfonos: varios
@@ -861,13 +946,13 @@
   function ponerEnCola(it) { return tx('readwrite', function (st) { return st.put(it); }).then(leerCola); }
   function quitarDeCola(uid) { return tx('readwrite', function (st) { return st.delete(uid); }).then(leerCola); }
 
-  /* ── Fotos de las credenciales: sólo en este equipo ──
-     Al servidor se sube la información (ID, nombre, hora, tipo); la foto de la credencial de cada
-     entrada, salida o incidencia se queda en el teléfono (diasFotosLocales días) para consultarla
-     aquí. Sí se suben: la foto del pase de un permiso (referencia) y la de un registro sin ID
-     (tomado con la cámara del navegador: la foto es todo el registro). Regla subirFotos: true
-     vuelve a subirlas todas. */
-  function subeFoto(it) { return esPermiso(it) || !!REGLAS_TARJETA.subirFotos || (!it.codigo && !it.persona); }
+  /* ── Fotos de las credenciales: SÓLO en este equipo, nunca en el servidor ──
+     Al servidor se sube la información (ID, hora, tipo y, como evidencia para validar el ID, el
+     nombre que leyó la cámara: sólo si es un nombre); la foto de la credencial de cada entrada,
+     salida o incidencia se queda en el teléfono (diasFotosLocales días, luego se borra sola) para
+     consultarla aquí. No hay regla que las suba y el servidor tampoco las guarda. Lo único que se
+     sube es la foto del pase de un permiso (no es una credencial: los demás guardias deben verla). */
+  function subeFoto(it) { return esPermiso(it); }
   var fotosLocales = {};                           // uid → miniatura
   function guardarFotoLocal(it) {
     var f = { uid: it.uid, creado: Date.now(), capturado: it.capturado, tipo: it.tipo, codigo: it.codigo || '', persona: it.persona || '',
@@ -922,6 +1007,10 @@
     var fd = new FormData();
     ['uid', 'tipo', 'capturado', 'lugar', 'nota'].forEach(function (k) { fd.append(k, it[k] || ''); });
     if (it.codigo) { fd.append('codigo', it.codigo); fd.append('persona', it.persona || ''); fd.append('origen', it.origen || 'tarjeta'); }
+    // Lectura validada: lo que leyó la cámara va aparte, como evidencia (un registro en cola de antes no lo trae)
+    // nombre_fiable: el nombre es de esa credencial (sólo así puede cambiar un ID); 0 = se leyó, pero no junto con el ID
+    if (it.codigo && it.nombre_leido !== undefined) { fd.append('nombre_leido', it.nombre_leido || ''); if (it.nombre_fiable !== 0) fd.append('nombre_fiable', '1'); }
+    if (it.codigo && it.codigo_leido) fd.append('codigo_leido', it.codigo_leido);
     fd.append('dispositivo', EQUIPO.id); fd.append('dispositivo_desc', EQUIPO.desc);
     if (it.llave) fd.append('llave_envio', it.llave);      // a nombre de quien lo capturó
     if (it.datos && subeFoto(it)) fd.append('foto', new Blob([it.datos], { type: it.mime || 'image/jpeg' }), it.uid + '.jpg');
@@ -946,7 +1035,14 @@
         if (r.status === 401) return 'sesion';
         if (r.status >= 500) return 'red';
         return r.json().then(function (j) {
-          if (j.status === 'success') { enviados[it.uid] = j.id; return 'ok'; }
+          if (j.status === 'success') {
+            enviados[it.uid] = j.id;
+            if (j.codigo && it.codigo && claveId(j.codigo) !== claveId(it.codigo)) {
+              if (!it.codigo_leido) it.codigo_leido = it.codigo;
+              it.codigo = j.codigo; it.persona = j.persona || ''; it.val = j.validacion || it.val;
+            } else if (j.codigo && j.persona && !it.persona && !esInc(it)) it.persona = j.persona;
+            return 'ok';
+          }
           // Falta de punto o equipo ocupado: no es culpa del registro. Se queda
           // pendiente y sale solo cuando Administración lo resuelva.
           if (/^(OTRO_EQUIPO|SIN_PUNTO|SIN_EQUIPO)$/.test(j.codigo || '')) { bloquear(j.message); return 'bloqueo'; }
@@ -1024,15 +1120,12 @@
   /* Guarda un registro: a la cola y de inmediato se puede tomar el siguiente */
   function resumen(it, id) {
     return { uid: it.uid, tipo: it.tipo, capturado: it.capturado, turno: it.turno, lugar: it.lugar, nota: it.nota, mini: it.mini, id: id,
-             codigo: it.codigo || '', persona: it.persona || '' };
+             codigo: it.codigo || '', persona: it.persona || '', nombre_leido: it.nombre_leido || '', val: it.val || '' };
   }
-  function registrar(tipo, blob, mini, capturado, nota) {
-    var it = { uid: nuevoUid(), tipo: tipo, capturado: capturado, turno: turnoLectura(tipo, '', capturado), lugar: normaLugar($('lugar').value),
-               nota: nota || '', mini: mini, mime: 'image/jpeg', creado: Date.now() };
-    return blob.arrayBuffer().then(function (ab) {
-      it.datos = ab;
-      return guardarRegistro(it);
-    }).catch(function (e) { toast('No se pudo guardar: ' + (e.message || e), true); });
+  /* Sin la app (cámara del navegador): la foto de la credencial se queda en este equipo y el registro es el ID que
+     escribe quien registra. Va por el mismo camino que una lectura de la app con el ID escrito a mano. */
+  function registrar(tipo, blob, capturado, nota, codigo) {
+    return registrarTarjeta(tipo, corregirLectura({ codigo: codigo, nombre: '', manual: true, blob: blob, capturado: capturado, nota: nota || '' }));
   }
   /* A la cola (sin señal se envía después) y de inmediato se puede registrar el siguiente */
   function guardarRegistro(it) {
@@ -1114,28 +1207,36 @@
   }
   function registrarTarjeta(tipo, r) {
     if (tipo === 'incidencia') {                   // primero se dice qué pasó; luego se guarda
-      var f = fotoDeLectura(r), pb = enPadron(r.codigo);
-      ponerUltima(r.codigo, r.nombre);
-      abrirIncidencia({ codigo: r.codigo, persona: pb ? pb.nombre : r.nombre, origen: r.manual ? 'manual' : 'tarjeta', blob: f });
+      var f = fotoDeLectura(r), pb = enPadron(r.codigo), vi = r.__val || {};
+      var leidoInc = r.__leido !== undefined ? r.__leido : r.nombre;
+      ponerUltima(r.codigo, leidoInc, vi);
+      abrirIncidencia({ codigo: r.codigo, persona: pb ? pb.nombre : limpioLeido(leidoInc), origen: r.manual ? 'manual' : 'tarjeta', blob: f,
+                        leido: leidoInc, codigoLeido: vi.codigo_leido || '', val: vi.resultado || '', sugerido: vi.sugerido || '' });
       return;
     }
     var codigo = String(r.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!codigo) { toast('No se leyó el ID de la credencial. Inténtalo de nuevo o escríbelo.', true); return; }
-    var capturado = ahoraLocal();
+    var capturado = r.capturado || ahoraLocal();
     var it = { uid: nuevoUid(), tipo: tipo, capturado: capturado, turno: turnoLectura(tipo, codigo, capturado), lugar: normaLugar($('lugar').value),
                // ID escrito a mano: qué veía la cámara en el recuadro (para saber qué credenciales no se leen)
-               nota: r.manual && r.leido ? ('ID escrito a mano · la cámara leía «' + String(r.leido).slice(-150) + '»') : '',
-               mini: '', codigo: codigo, persona: String(r.nombre || '').replace(/\s+/g, ' ').trim().slice(0, 150),
+               nota: r.manual && r.leido ? ('ID escrito a mano · la cámara leía «' + String(r.leido).slice(-150) + '»') : String(r.nota || '').slice(0, 200),
+               mini: '', codigo: codigo, persona: '',
+               // lo que leyó la cámara como nombre: sólo evidencia para validar el ID, nunca el nombre de nadie
+               nombre_leido: soloNombre(r.__leido !== undefined ? r.__leido : r.nombre),
                origen: r.manual ? 'manual' : 'tarjeta', creado: Date.now() };
-    // Si el ID está en la base del personal, su nombre correcto (no el que leyó la cámara)
+    var v = r.__val || {};
+    if (r.__fiable === false) it.nombre_fiable = 0;      // leído, pero no junto con el ID: evidencia que no cambia nada
+    if (v.codigo_leido && claveId(v.codigo_leido) !== claveId(codigo)) it.codigo_leido = v.codigo_leido;
+    if (v.resultado) { it.val = v.resultado; if (v.sugerido) it.sugerido = v.sugerido; }
+    // El nombre que se registra y se muestra es el de la base del personal; si el ID no está en ella, ninguno
     var enBase = enPadron(codigo);
     if (enBase) it.persona = enBase.nombre;
     it.previo = textoPrevio(tipo, r.__previo !== undefined ? r.__previo : previo(codigo));
     marcarMov(it);
-    ponerUltima(codigo, r.nombre);
+    ponerUltima(codigo, it.nombre_leido, v);
     // La foto de la credencial que tomó el lector va con el registro como evidencia (también sin señal:
     // queda en el equipo con el registro y se envía junto con él)
-    var foto = fotoDeLectura(r);
+    var foto = r.blob || fotoDeLectura(r);                 // la del lector de la app, o la que tomó la cámara del navegador
     var listo = !foto ? Promise.resolve() : canvasDeArchivo(foto).then(function (c) {
       it.mini = miniatura(c);
       return foto.arrayBuffer();
@@ -1158,18 +1259,21 @@
   var tHecho = null;
   function mostrarHecho(it) {
     var el = $('hecho'), ent = it.tipo === 'entrada', inc = esInc(it);
+    var leidoIt = it.codigo ? limpioLeido(it.nombre_leido) : '', avisoIt = avisoLectura(it);
     el.className = 'hecho ' + it.tipo;
     el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
       '<b>' + (inc ? 'INCIDENCIA' : ent ? 'ENTRADA' : 'SALIDA') + ' REGISTRADA</b>' + (inc ? '<div class="t-inc">' + esc(TIPOS_INC[it.incidencia]) + '</div>' : '') +
-      '<div class="n">' + esc(it.persona || (inc && !it.codigo ? 'Sin credencial' : 'Nombre no leído')) + '</div>' +
+      '<div class="n">' + esc(it.persona || (inc && !it.codigo ? 'Sin credencial' : (leidoIt ? leidoIt : 'Nombre no leído'))) + '</div>' +
+      (!it.persona && leidoIt ? '<div class="c">leído por la cámara</div>' : '') +
       '<div class="c">' + (it.codigo ? 'ID ' + esc(it.codigo) + ' · ' : '') + esc(it.capturado.slice(11, 16)) + '</div>' +
+      (avisoIt ? '<div class="prev' + (avisoIt.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(avisoIt) + '</div>' : '') +
       (it.previo ? '<div class="prev' + (it.previo.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(it.previo) + '</div>' : '') +
       avisosPersona(it.codigo) +
-      (it.mini ? '<img class="foto" alt="Foto de la credencial" src="' + esc(it.mini) + '"><div class="ev">' + (subeFoto(it) ? 'Foto guardada como evidencia' : 'Foto guardada en este equipo') + '</div>' : '');
+      (it.mini ? '<img class="foto" alt="Foto de la credencial" src="' + esc(it.mini) + '"><div class="ev">Foto guardada sólo en este equipo</div>' : '');
     el.hidden = false;
     if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
     // Con permisos o fuera de la base, se queda más tiempo para leerlo
-    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, avisosPersona(it.codigo) || it.previo ? 3500 : 1500);
+    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500);
   }
   $('hecho').onclick = function () { clearTimeout(tHecho); $('hecho').hidden = true; };
 
@@ -1179,7 +1283,10 @@
      (sin señal se envía después) y no cuenta como entrada ni salida. */
   var incActual = null;
   function abrirIncidencia(d) {
-    incActual = { blob: d.blob || null, mini: d.mini || '', capturado: d.capturado || ahoraLocal(), origen: d.origen || 'manual' };
+    incActual = { blob: d.blob || null, mini: d.mini || '', capturado: d.capturado || ahoraLocal(), origen: d.origen || 'manual',
+                  // lo que dio la lectura: si el guardia cambia el ID en la ventana, ya no es una lectura de la cámara
+                  codigoAuto: String(d.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32),
+                  leido: String(d.leido || '').replace(/\s+/g, ' ').trim().slice(0, 150), codigoLeido: d.codigoLeido || '', val: d.val || '', sugerido: d.sugerido || '' };
     $('inc-tit').textContent = incActual.capturado.slice(11, 16) + ' · ' + nombrePunto(normaLugar($('lugar').value));
     $('inc-id').value = String(d.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     $('inc-nombre').value = String(d.persona || '').replace(/\s+/g, ' ').trim().slice(0, 150);
@@ -1215,7 +1322,10 @@
     var persona = $('inc-nombre').value.replace(/\s+/g, ' ').trim().slice(0, 150);
     var deBase = codigo && enPadron(codigo);
     if (deBase) persona = deBase.nombre;                            // el ID es la llave: el nombre es el de la base
-    if (!codigo && !persona && !incActual.blob) { errorInc('Falta saber quién es: escribe su ID o su nombre.'); $('inc-id').focus(); return; }
+    // Quien no está en la base: lo que leyó la cámara no es su nombre (va aparte, como evidencia); lo que escribió el guardia, sí
+    var soloLeido = !!codigo && !deBase && $('inc-nombre').dataset.auto === '1' && !!incActual.leido && codigo === incActual.codigoAuto;
+    if (soloLeido) persona = '';
+    if (!codigo && !persona) { errorInc('Falta saber quién es: escribe su ID o su nombre (la foto se queda sólo en este equipo).'); $('inc-id').focus(); return; }
     if (!tipo) { errorInc('Elige qué pasó.'); return; }
     if (tipo === 'OTRO' && !detalle) { errorInc('Describe qué pasó.'); $('inc-detalle').focus(); return; }
     $('inc-guardar').disabled = true;
@@ -1223,6 +1333,11 @@
     var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: tipo, detalle: detalle, capturado: cap,
                turno: TURNO_CUENTA ? turnoGuardia(cap) : turnoReloj(cap), lugar: normaLugar($('lugar').value), nota: '', mini: incActual.mini || '',
                codigo: codigo, persona: persona, origen: codigo ? incActual.origen : 'manual', creado: Date.now() };
+    if (codigo && codigo === incActual.codigoAuto) {                 // el ID que dio la lectura: va con su evidencia
+      it.nombre_leido = soloNombre(incActual.leido);
+      if (incActual.codigoLeido && claveId(incActual.codigoLeido) !== claveId(codigo)) it.codigo_leido = incActual.codigoLeido;
+      if (incActual.val) { it.val = incActual.val; if (incActual.sugerido) it.sugerido = incActual.sugerido; }
+    } else if (codigo) { it.origen = 'manual'; it.nombre_leido = ''; }   // el guardia escribió o cambió el ID
     var b = incActual.blob;
     var listo = !b ? Promise.resolve() : (it.mini ? Promise.resolve() : canvasDeArchivo(b).then(function (c) { it.mini = miniatura(c); }))
       .then(function () { return b.arrayBuffer(); }).then(function (ab) { it.datos = ab; it.mime = 'image/jpeg'; })
@@ -1242,23 +1357,68 @@
   var CLAVE_PADRON = 'ca_padron';
   var PADRON = { version: '', total: 0, personas: {}, permisos: {} };
   try { var guardado = JSON.parse(localStorage.getItem(CLAVE_PADRON) || 'null'); if (guardado && guardado.personas) PADRON = guardado; } catch (e) {}
-  var TIPOS_PERM = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', OTRO: 'Otro permiso' };
-  var ICONO_PERM = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', OTRO: '📄' };
+  var TIPOS_PERM = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', OTRO: 'Otro permiso' };
+  var ICONO_PERM = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', TABLET: '💻', OTRO: '📄' };
+  /* Los permisos en GRANDE (pantalla de entrada y salida): un icono por clase de permiso. Una tablet se distingue por lo
+     que dice el permiso (va con las computadoras, o con «otro» en los que se cargaron antes). */
+  var SVG_ATR = ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var SVG_PERM = {
+    HERRAMIENTA: '<svg' + SVG_ATR + '<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>',
+    CELULAR: '<svg' + SVG_ATR + '<rect x="6.5" y="2" width="11" height="20" rx="2.4"/><path d="M10.5 4.8h3M12 18.6h.01"/></svg>',
+    COMPUTADORA: '<svg' + SVG_ATR + '<rect x="4" y="4.5" width="16" height="11" rx="1.6"/><path d="M1.8 19.3h20.4M9.3 19.3l.6-1.6h4.2l.6 1.6"/></svg>',
+    TABLET: '<svg' + SVG_ATR + '<rect x="3.5" y="3" width="17" height="18" rx="2.4"/><path d="M12 17.8h.01M3.5 15.3h17"/></svg>',
+    OTRO: '<svg' + SVG_ATR + '<path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2v-12z"/><path d="M14 2.5v5h5M9 13h6M9 17h6"/></svg>'
+  };
+  var LETRERO_PERM = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', TABLET: 'Permiso de tablet', OTRO: 'Otro permiso' };
+  var CORTO_PERM = { HERRAMIENTA: 'HERRAMIENTA', CELULAR: 'CELULAR', COMPUTADORA: 'COMPUTADORA', TABLET: 'TABLET', OTRO: 'OTRO PERMISO' };
+  /** Las clases de permiso de una persona, en orden, cada una vigente y/o vencida: [{clase, vencido}]. */
+  function clasesDePermiso(codigo) {
+    var orden = ['HERRAMIENTA', 'CELULAR', 'COMPUTADORA', 'TABLET', 'OTRO'], hay = {};
+    permisosDe(codigo).forEach(function (p) {
+      (p.tipos || []).forEach(function (t) {
+        if (!TIPOS_PERM[t]) return;
+        var c = (t === 'COMPUTADORA' || t === 'OTRO') && /\b(TABLET|TABLETA|IPAD)\b/i.test(p.detalle || '') ? 'TABLET' : t;
+        hay[c + (p.vencido ? '|v' : '|')] = true;
+      });
+    });
+    var l = [];
+    orden.forEach(function (c) { if (hay[c + '|']) l.push({ clase: c, vencido: false }); if (hay[c + '|v']) l.push({ clase: c, vencido: true }); });
+    return l;
+  }
+  function htmlPermisosGrandes(codigo) {
+    var cs = clasesDePermiso(codigo);
+    if (!cs.length) return '';
+    return '<div class="pms" role="list" aria-label="Permisos de la persona">' + cs.map(function (x) {
+      return '<div class="pm' + (x.vencido ? ' venc' : '') + '" role="listitem" data-permiso="' + x.clase + '">' + SVG_PERM[x.clase] +
+        '<span>' + esc(LETRERO_PERM[x.clase]) + '</span>' + (x.vencido ? '<em>VENCIDO</em>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
   var pidiendoPadron = null;                       // la petición en curso (quien la pide otra vez, la espera)
   function actualizarPadron() {
     if (pidiendoPadron) return pidiendoPadron;
     if (!enLinea()) return Promise.resolve();
     pidiendoPadron = api('PADRON_CAJA', { version: PADRON.version || '' }, 'GET').then(function (r) {
       pidiendoPadron = null;
+      if (r && r.status === 'success') { baseConsultada = true; if (r.sin_cambios) pintarBandaBase(); }
       if (!r || r.status !== 'success' || r.sin_cambios) return;
       // Si sólo cambiaron los permisos, sólo llegan los permisos (pocos datos); la base se queda como estaba
       PADRON = r.solo_permisos ? { version: String(r.version || ''), total: PADRON.total, personas: PADRON.personas, permisos: r.permisos || {} }
                                : { version: String(r.version || ''), total: r.total || 0, personas: r.personas || {}, permisos: r.permisos || {} };
       try { localStorage.setItem(CLAVE_PADRON, JSON.stringify(PADRON)); } catch (e) {}
       if (!r.solo_permisos) baseAlLector();
-      pintarUltima();
+      pintarUltima(); pintarBandaBase();
     }).catch(function () { pidiendoPadron = null; });
     return pidiendoPadron;
+  }
+  /* Sin la base del personal no hay nombre correcto que poner: se avisa en grande (el servidor ya contestó y no hay nadie) */
+  var baseConsultada = false;
+  function pintarBandaBase() {
+    var b = $('banda-base'), vacia = baseConsultada && !PADRON.total;
+    if (!b) return;
+    b.hidden = !vacia;
+    if (vacia) b.innerHTML = ses.rol === 'ADMIN' || ses.rol === 'PLANTA'
+      ? '<b>La base del personal está vacía.</b> Sin ella no se puede poner el nombre correcto de nadie: los registros salen sin nombre o sólo con lo que leyó la cámara. <a href="personal.html" style="color:inherit;font-weight:800">Cárgala en Personal y permisos (Cargar Excel)</a>.'
+      : '<b>Este equipo no tiene la base del personal.</b> Los registros se guardan con su ID, pero sin nombre. Avisa a Administración.';
   }
   /** La persona de un ID en la base: {codigo, nombre, empresa} o null. */
   function enPadron(codigo) {
@@ -1282,25 +1442,18 @@
   /** Lo que la confirmación grande dice de la persona: sus permisos y si no está en la base. */
   function avisosPersona(codigo) {
     if (!codigo) return '';
-    var h = '', pms = permisosDe(codigo);
-    if (pms.length) {
-      var vistos = {};
-      h += '<div class="pms">' + pms.map(function (p) {
-        return p.tipos.map(function (t) {
-          var k = t + (p.vencido ? 'v' : ''); if (vistos[k] || !TIPOS_PERM[t]) return ''; vistos[k] = 1;
-          return '<span class="pm' + (p.vencido ? ' venc' : '') + '">' + ICONO_PERM[t] + ' ' + esc(TIPOS_PERM[t]) + (p.vencido ? ' · VENCIDO' : '') + '</span>';
-        }).join('');
-      }).join('') + '</div>';
-    }
+    var h = htmlPermisosGrandes(codigo);
     if (PADRON.total && !enPadron(codigo)) h += '<div class="fuera">⚠ Este ID no está en la base del personal</div>';
     return h;
   }
   /* Tarjeta «Última credencial leída» */
   var ULTIMA = null;
-  function ponerUltima(codigo, leido) {
+  function ponerUltima(codigo, leido, v) {
     codigo = String(codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!codigo) return;
-    ULTIMA = { codigo: codigo, leido: String(leido || '').replace(/\s+/g, ' ').trim() };
+    v = v || {};
+    ULTIMA = { codigo: codigo, leido: limpioLeido(leido),
+               aviso: avisoLectura({ val: v.resultado, codigo_leido: v.codigo_leido && claveId(v.codigo_leido) !== claveId(codigo) ? v.codigo_leido : '', codigo: codigo, sugerido: v.sugerido }) };
     pintarUltima();
   }
   function urlFotoPermiso(id, mini) { return 'descargar.php?tipo=permiso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
@@ -1322,9 +1475,11 @@
     var p = enPadron(ULTIMA.codigo), pms = permisosDe(ULTIMA.codigo);
     $('ultima').innerHTML = '<div class="cab"><span class="id-azul">' + esc(p ? p.codigo : ULTIMA.codigo) + '</span><div style="min-width:0">' +
       '<div class="nom">' + esc(p ? p.nombre : (ULTIMA.leido || 'Nombre no leído')) + '</div>' +
-      (p && p.empresa ? '<div class="m">' + esc(p.empresa) + '</div>' : '') + '</div></div>' +
+      (p && p.empresa ? '<div class="m">' + esc(p.empresa) + '</div>' : '') +
+      (!p && ULTIMA.leido ? '<div class="m">leído por la cámara</div>' : '') + '</div></div>' +
+      (ULTIMA.aviso ? '<div class="' + (ULTIMA.aviso.charAt(0) === '⚠' ? 'fuera-base' : 'm') + '">' + esc(ULTIMA.aviso) + '</div>' : '') +
       (PADRON.total && !p ? '<div class="fuera-base">⚠ Este ID no está en la base del personal. Revisa que el número sea correcto; avisa a Administración si es alguien nuevo.</div>' : '') +
-      (pms.length ? pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular o computadora).</p>');
+      (pms.length ? htmlPermisosGrandes(ULTIMA.codigo) + pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular, computadora o tablet).</p>');
     t.hidden = false;
   }
   $('tarjeta-ultima').addEventListener('click', function (ev) {
@@ -1401,6 +1556,8 @@
   $('inc-id').addEventListener('input', function () {
     var p = enPadron($('inc-id').value);
     if (p && (!$('inc-nombre').value || $('inc-nombre').dataset.auto === '1')) { $('inc-nombre').value = p.nombre; $('inc-nombre').dataset.auto = '1'; }
+    // …y si el ID nuevo no está en la base, el nombre que puso la página ya no es de esa persona: se quita
+    else if (!p && $('inc-nombre').dataset.auto === '1' && incActual && $('inc-id').value.replace(/[^0-9A-Za-z-]/g, '').toUpperCase() !== incActual.codigoAuto) { $('inc-nombre').value = ''; $('inc-nombre').dataset.auto = ''; }
   });
   $('inc-nombre').addEventListener('input', function () { $('inc-nombre').dataset.auto = ''; });
 
@@ -1420,7 +1577,8 @@
     var nombreTipo = x.tipo_nombre || TIPOS_INC[x.incidencia] || 'Incidencia';
     return '<li class="reg">' + (foto || '<div class="tarj">' + 'Sin foto' + '</div>') +
       '<div class="info"><div class="l1"><span class="badge incidencia">' + esc(nombreTipo.toUpperCase()) + '</span>' + esc((x.capturado || '').slice(11, 19)) + estado + '</div>' +
-      '<div class="persona' + (x.persona ? '' : ' sin') + '">' + esc(x.persona || (x.codigo ? 'Nombre no leído' : 'Sin credencial')) + id + '</div>' +
+      '<div class="persona' + (x.persona ? '' : ' sin') + '">' + esc(x.persona || (x.codigo ? (pendiente && limpioLeido(x.nombre_leido)) || sinNombre(x) : 'Sin credencial')) +
+        (x.codigo ? '<small>' + ((pendiente && !x.persona && limpioLeido(x.nombre_leido)) || (!pendiente && x.leido && x.persona) ? NOTA_LEIDO : '') + '</small>' : '') + id + '</div>' +
       (x.detalle ? '<div class="det">' + esc(x.detalle) + '</div>' : '') +
       '<div class="l2">' + esc(nombrePunto(x.lugar)) + (x.nombre ? ' · ' + esc(x.nombre) : '') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
       (pendiente && x.error ? '<div class="mini-acc"><button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button></div>' : '') +
@@ -1597,7 +1755,7 @@
     if (cam.stream) cam.stream.getTracks().forEach(function (t) { t.stop(); });
     cam.stream = cam.track = null; cam.torch = false;
     $('cam-encendida').hidden = true; $('cam-apagada').hidden = !hayCamara;
-    $('lbl-ent').textContent = $('lbl-sal').textContent = 'Foto de la identificación';
+    $('lbl-ent').textContent = $('lbl-sal').textContent = 'Foto y escribir su ID';
   }
   $('btn-cam').onclick = abrirCamara;
   $('btn-voltear').onclick = function () {
@@ -1671,8 +1829,7 @@
       var cuando = ahoraLocal();
       aBlob(c, 0.8).then(function (b) {
         if (tipo === 'incidencia') abrirIncidencia({ blob: b, mini: miniatura(c), capturado: cuando });
-        else if ($('revisar').checked) mostrarPrevia(b, miniatura(c), cuando, false);
-        else registrar(tipo, b, miniatura(c), cuando, '');
+        else mostrarPrevia(b, miniatura(c), cuando, false);        // siempre: ahí se escribe el ID
       }).catch(function (e) { toast(e.message, true); });
       return;
     }
@@ -1703,19 +1860,22 @@
     $('prev-tit').textContent = cuando.slice(11, 16) + ' · ' + normaLugar($('lugar').value);
     if ($('prev-img').src) URL.revokeObjectURL($('prev-img').src);
     $('prev-img').src = URL.createObjectURL(blob);
-    $('prev-nota').value = '';
+    $('prev-nota').value = ''; $('prev-id').value = '';
     $('prev-seguir-c').hidden = !conSeguir;
     $('prev-seguir').checked = conSeguir && !!leer(CLAVE_SEGUIR, false);
     $('v-prev').hidden = false;
+    setTimeout(function () { try { $('prev-id').focus(); } catch (e) {} }, 60);
   }
   $('prev-cancelar').onclick = function () { $('v-prev').hidden = true; fotoActual = null; };
   $('prev-repetir').onclick = function () { $('v-prev').hidden = true; capturar(tipoActual); };
   $('prev-seguir').onchange = function () { guardar(CLAVE_SEGUIR, $('prev-seguir').checked); };
   $('prev-guardar').onclick = function () {
     if (!fotoActual) return;
+    var id = $('prev-id').value.replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
+    if (!id) { toast('Escribe el ID de la credencial: el registro es el ID (la foto se queda en este equipo).', true); $('prev-id').focus(); return; }
     var f = fotoActual, seguir = !$('prev-seguir-c').hidden && $('prev-seguir').checked;
     $('v-prev').hidden = true; fotoActual = null;
-    registrar(tipoActual, f.blob, f.mini, f.capturado, $('prev-nota').value.trim()).then(function () {
+    Promise.resolve(registrar(tipoActual, f.blob, f.capturado, $('prev-nota').value.trim(), id)).then(function () {
       if (seguir) setTimeout(function () { capturar(tipoActual); }, 300);
     });
   };
@@ -1806,7 +1966,11 @@
     var persona = function (x) {
       var id = CASETA ? '<span>' + esc(x.codigo) + '</span>'
                       : '<button type="button" class="ver-id" data-persona="' + esc(x.codigo) + '" title="Ver sus entradas y salidas">' + esc(x.codigo) + '</button>';
-      return x.codigo ? '<div class="persona' + (x.persona ? '' : ' sin') + '">' + esc(x.persona || 'Nombre no leído') + ' · ' + id + '</div>' : '';
+      if (!x.codigo) return '';
+      // El nombre es el de la base. De quien no está en ella sólo hay lo que leyó la cámara, y se dice
+      var fuera = x.en_base === false || (x.en_base === undefined && !x.persona), nom = x.persona || limpioLeido(x.nombre_leido);
+      return '<div class="persona' + (nom && !fuera ? '' : ' sin') + '">' + esc(nom || (PADRON.total || x.en_base === false ? 'No está en la base' : 'Nombre no leído')) +
+        (nom && fuera ? ' <small>(leído por la cámara)</small>' : '') + ' · ' + id + '</div>';
     };
     var html = pend.filter(porTipo).slice().reverse().map(function (x) {
       var estado = x.error ? '<span class="badge rech">No se aceptó</span>' : (enviando === x.uid ? '<span class="badge pend">Enviando…</span>' : '<span class="badge cola">En cola</span>');
@@ -1983,7 +2147,7 @@
       : ya ? (ya === 1 ? '1 persona ya cumplió ' : ya + ' personas ya cumplieron ') + HORAS_LIMITE + ' h en planta y ' + (l.length - ya) + ' ' + (l.length - ya === 1 ? 'las cumple' : 'las cumplen') + ' en menos de ' + aviso + ' h'
       : (l.length === 1 ? '1 persona cumple ' : l.length + ' personas cumplen ') + HORAS_LIMITE + ' h en planta en menos de ' + aviso + ' h';
     $('banda-16-lista').innerHTML = l.slice(0, 6).map(function (x) {
-      return '<li>' + esc(x.nombre || 'Nombre no leído') + ' · ID ' + esc(x.id) + ' · ' +
+      return '<li>' + esc((x.nombre || sinNombre(x)) + notaLeido(x, x.nombre)) + ' · ID ' + esc(x.id) + ' · ' +
         (x.alerta === 'limite' ? 'ya cumplió (' + esc(cuando(x.limite)) + ')' : 'a las ' + esc(cuando(x.limite))) + '</li>';
     }).join('') + (l.length > 6 ? '<li>y ' + (l.length - 6) + ' más</li>' : '');
     $('banda-16-pie').textContent = CASETA ? 'Avísale a tu supervisor o a Administración de la planta.' : 'Toca para ver En planta';
@@ -2031,7 +2195,7 @@
     var html = lista.map(function (x) {
       return '<li class="reg planta" data-persona="' + esc(x.id) + '" tabindex="0" role="button" aria-label="Ver entradas y salidas de ' + esc(x.nombre || 'ID ' + x.id) + '">' +
         '<span class="id-azul">' + esc(x.id) + '</span>' +
-        '<div class="info"><div class="l1 nom' + (x.nombre ? '' : ' sin') + '">' + esc(x.nombre || 'Nombre no leído') + '</div>' +
+        '<div class="info"><div class="l1 nom' + (x.nombre ? '' : ' sin') + '">' + esc(x.nombre || sinNombre(x)) + '<small>' + notaLeido(x, x.nombre) + '</small></div>' +
         '<div class="l2">Entró ' + esc(cuando(x.entrada)) + ' · ' + esc(nombrePunto(x.lugar)) + ' · <b>' + duracion(x.minutos + extra) + '</b> dentro</div>' +
         (x.alerta === 'limite' ? '<div class="aviso-16 rojo">Ya cumplió ' + HORAS_LIMITE + ' h en planta (a las ' + esc(cuando(x.limite)) + ')</div>'
          : x.alerta === 'aviso' ? '<div class="aviso-16">Cumple ' + HORAS_LIMITE + ' h en planta a las ' + esc(cuando(x.limite)) + '</div>'
@@ -2067,7 +2231,7 @@
     var extra = planta.recibido ? Math.floor((Date.now() - planta.recibido) / 60000) : 0;
     var csv = '﻿' + ['ID', 'Nombre', 'Entrada', 'Punto de entrada', 'Tiempo dentro', 'Minutos dentro', 'Revisar'].join(',') + '\r\n' +
       filas.map(function (x) {
-        return [c('="' + x.id + '"'), c(x.nombre), c(x.entrada), c(nombrePunto(x.lugar)), c(duracion(x.minutos + extra)), x.minutos + extra,
+        return [c('="' + x.id + '"'), c((x.nombre || '') + notaLeido(x, x.nombre)), c(x.entrada), c(nombrePunto(x.lugar)), c(duracion(x.minutos + extra)), x.minutos + extra,
                 x.revisar ? 'Más de 13 h dentro' : ''].join(',');
       }).join('\r\n') + '\r\n';
     var a = document.createElement('a');
@@ -2090,7 +2254,7 @@
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo consultar.');
       var movs = r.movimientos || [];
       $('per-id').textContent = r.id;
-      $('per-nombre').textContent = r.nombre || (r.registros ? 'Nombre no leído' : 'Sin registros');
+      $('per-nombre').textContent = r.nombre ? r.nombre + notaLeido(r, r.nombre) : (r.registros ? sinNombre(r) : 'Sin registros');
       if (r.registros) { $('per-estado').textContent = r.en_planta ? 'En planta' : 'Fuera de planta'; $('per-estado').className = 'est ' + (r.en_planta ? 'dentro' : 'fuera'); }
       $('per-sub').textContent = r.registros ? 'Entradas y salidas de los últimos ' + r.dias + ' días.' : 'Este ID no tiene lecturas en los últimos ' + r.dias + ' días.';
       $('per-movs').innerHTML = movs.map(function (m, i) {
@@ -2250,6 +2414,37 @@
   $('partes').addEventListener('click', function (ev) { var b = ev.target.closest('[data-parte]'); if (b) generarParte(+b.dataset.parte, b); });
   $('btn-pdf').onclick = function () { limpiarPartes(); generarParte(1, $('btn-pdf')); };
 
+  /* Fotos de credenciales de antes: las fotos ya sólo se guardan en los teléfonos, pero las que se subieron antes de esa
+     regla siguen en el servidor hasta que Administración las borre aquí. El PDF de fotos sólo aparece mientras existan. */
+  function revisarFotosServidor() {
+    if (!ES_GESTOR) return;
+    api('ACCESOS_FOTOS_SERVIDOR', {}, 'GET').then(function (r) {
+      var hay = !!(r && r.status === 'success' && r.total > 0);
+      $('pdf-fotos').hidden = !hay;
+      if (!hay) return;
+      var n = (r.registros || 0) + (r.incidencias || 0);
+      $('fotos-servidor-txt').innerHTML = 'Las fotos de las credenciales ya <b>sólo se guardan en los teléfonos</b>. En el servidor ' +
+        (n ? (n === 1 ? 'queda la foto de <b>1 registro</b> anterior' : 'quedan las fotos de <b>' + n + ' registros</b> anteriores') : 'no quedan fotos de registros') +
+        (r.pdf ? ' y ' + (r.pdf === 1 ? '1 PDF de fotos ya generado' : r.pdf + ' PDF de fotos ya generados') : '') + '.' +
+        (r.puede_borrar ? ' Puedes borrarlas: los registros (ID, nombre y hora) no cambian.' : ' Administración AVBA puede borrarlas.') +
+        (r.sin_id ? ' Ojo: ' + (r.sin_id === 1 ? '1 de esos registros es' : r.sin_id + ' de esos registros son') + ' sólo la foto (sin ID): al borrarla, queda la hora pero ya no se sabrá de quién era.' : '');
+      $('btn-borrar-fotos').hidden = !r.puede_borrar;
+      $('btn-borrar-fotos').dataset.sinId = r.sin_id || 0;
+    }).catch(function () {});
+  }
+  $('btn-borrar-fotos').onclick = function () {
+    var b = $('btn-borrar-fotos'), sinId = +b.dataset.sinId || 0;
+    if (!confirm('¿Borrar del servidor TODAS las fotos de credenciales de registros anteriores y los PDF de fotos?\n\nNo se puede deshacer. Los registros (ID, nombre y hora) se quedan igual.' +
+                 (sinId ? '\n\n' + sinId + (sinId === 1 ? ' registro es' : ' registros son') + ' sólo la foto (sin ID): quedará la hora, pero ya no se sabrá de quién era.' : ''))) return;
+    b.disabled = true;
+    api('ACCESOS_FOTOS_BORRAR', { confirmar: 1 }).then(function (r) {
+      b.disabled = false;
+      toast((r && r.message) || 'No se pudieron borrar.', !(r && r.status === 'success'));
+      revisarFotosServidor(); cargar(true);
+    }).catch(function () { b.disabled = false; toast('No se pudo conectar con el servidor.', true); });
+  };
+  revisarFotosServidor();
+
   /* ── Instrucciones para Claude ── */
   function fechaLarga(f) {
     var d = new Date(f + 'T12:00:00');
@@ -2374,6 +2569,7 @@
     return Promise.resolve(LECTOR.disponible()).then(function (r) {
       CONTINUO.rayas = !!(r && r.rayas);           // la versión que lee credenciales con rayas de la impresora
       CONTINUO.base = !!(r && r.base);             // a la que se le puede mandar la base con la cámara abierta
+      CONTINUO.grande = !!(r && r.grande);         // la que pinta en grande los iconos de los permisos (mostrar: grande)
       CONTINUO.version = (r && +r.version) || 0;   // su número de versión (las de antes no lo dicen: 0)
       return (CONTINUO.soportado = !!(r && r.continuo));
     }, function () { return (CONTINUO.soportado = false); });
@@ -2424,10 +2620,14 @@
     var T = tipo === 'entrada' ? 'ENTRADA' : 'SALIDA';
     var codigo = String(r.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!codigo) return;
-    var pb = enPadron(codigo), nombre = pb ? pb.nombre : String(r.nombre || '').replace(/\s+/g, ' ').trim();
+    var leidoC = r.__leido !== undefined ? r.__leido : r.nombre;
+    var pb = enPadron(codigo), v = r.__val || {};
+    // En grande va el nombre de la base. De quien no está en ella no hay nombre: lo que leyó la cámara va en chico, como tal
+    var soloLeido = pb ? '' : limpioLeido(leidoC);
+    var nombre = pb ? pb.nombre : (PADRON.total ? 'No está en la base' : (soloLeido || 'Nombre no leído'));
     var ya = repetida(codigo, tipo);
     if (ya) {                                       // ya pasó hace poco: no se registra dos veces
-      ponerUltima(codigo, r.nombre);
+      ponerUltima(codigo, leidoC, v);
       mostrarEnApp({ titulo: T + ' YA REGISTRADA', nombre: nombre, lineas: ['ID ' + (pb ? pb.codigo : codigo) + ' · registrada a las ' + ya.slice(11, 16)],
                      color: 'amarillo', segundos: 2.5, sonido: 'aviso', codigo: codigo });
       return;
@@ -2436,18 +2636,21 @@
     r.__previo = previo(codigo);                    // antes de anotar esta lectura
     var txtPrevio = textoPrevio(tipo, r.__previo);
     registrarTarjeta(tipo, r);
-    var lineas = ['ID ' + (pb ? pb.codigo : codigo) + ' · ' + ahoraLocal().slice(11, 16)], aviso = false, vistos = {};
+    var lineas = ['ID ' + (pb ? pb.codigo : codigo) + ' · ' + ahoraLocal().slice(11, 16)], aviso = false;
+    if (!pb && soloLeido && PADRON.total) lineas.push('La cámara leyó: ' + soloLeido);
     if (txtPrevio) lineas.push(txtPrevio);
-    permisosDe(codigo).forEach(function (p) {
-      p.tipos.forEach(function (t) {
-        var k = t + (p.vencido ? 'v' : ''); if (vistos[k] || !TIPOS_PERM[t]) return; vistos[k] = 1;
-        lineas.push(ICONO_PERM[t] + ' ' + TIPOS_PERM[t] + (p.vencido ? ' · VENCIDO' : ''));
-        if (p.vencido) aviso = true;
-      });
-    });
+    // Sus permisos, MUY a la vista: iconos grandes en el panel de la app (grande, grandeTexto). La app anterior no los
+    // pinta: a ésa se le mandan como renglones, igual que antes
+    var clases = clasesDePermiso(codigo), iconos = clases.map(function (x) { return ICONO_PERM[x.clase]; }).join('  ');
+    var letreros = clases.map(function (x) { return CORTO_PERM[x.clase] + (x.vencido ? ' VENCIDO' : ''); }).join(' · ');
+    if (clases.some(function (x) { return x.vencido; })) aviso = true;
+    if (clases.length && !CONTINUO.grande) clases.forEach(function (x) { lineas.push(ICONO_PERM[x.clase] + ' ' + LETRERO_PERM[x.clase] + (x.vencido ? ' · VENCIDO' : '')); });
+    var avisoV = avisoLectura({ val: v.resultado, codigo_leido: v.codigo_leido && claveId(v.codigo_leido) !== claveId(codigo) ? v.codigo_leido : '', codigo: pb ? pb.codigo : codigo, sugerido: v.sugerido });
+    if (avisoV) { lineas.push(avisoV); if (avisoV.charAt(0) === '⚠') aviso = true; }
     if (PADRON.total && !pb) { lineas.push('⚠ No está en la base del personal: pasa con el guardia'); aviso = true; }
-    mostrarEnApp({ titulo: T + ' REGISTRADA', nombre: nombre || 'Nombre no leído', lineas: lineas,
-                   color: aviso ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'), segundos: aviso ? 3.5 : 2.5, sonido: aviso ? 'aviso' : 'ok', codigo: codigo });
+    mostrarEnApp({ titulo: T + ' REGISTRADA', nombre: nombre, lineas: lineas,
+                   grande: iconos, grandeTexto: letreros,
+                   color: aviso ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'), segundos: aviso || clases.length ? 3.5 : 2.5, sonido: aviso ? 'aviso' : 'ok', codigo: codigo });
   }
 
   /* ── Cuenta de caseta: registra en el acceso, en su turno ──

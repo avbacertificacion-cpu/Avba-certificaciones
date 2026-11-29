@@ -57,9 +57,12 @@ $reg('tarj-0000000007', 'entrada', '2026-11-26 13:00:00', '55120', '', $caseta, 
 $r2 = $reg('tarj-0000000001', 'entrada', '2026-11-26 06:10:12', '004512', 'Juan Pérez López', $caseta);
 ok(!empty($r2['duplicado']), 'reenvío del mismo registro no se duplica');
 $r3 = $ca->registrar(['uid' => 'nada-0000000001', 'tipo' => 'entrada', 'capturado' => '2026-11-26 08:00:00', 'lugar' => 'X', 'dispositivo' => 'eq-prueba-0001'], [], $caseta);
-ok($r3['status'] === 'error' && strpos($r3['message'], 'código de la tarjeta') !== false, 'sin foto ni código se rechaza: ' . $r3['message']);
+ok($r3['status'] === 'error' && ($r3['codigo'] ?? '') === 'SIN_ID' && strpos($r3['message'], 'Falta el ID de la credencial') !== false, 'sin el ID se rechaza: ' . $r3['message']);
 $fila = $pdo->query("SELECT nombre, codigo, origen, foto, lugar FROM accesos_registros WHERE uid='tarj-0000000001'")->fetch();
-ok($fila['nombre'] === 'JUAN PEREZ LOPEZ' && $fila['codigo'] === '004512' && $fila['origen'] === 'tarjeta' && $fila['foto'] === '' && $fila['lugar'] === 'ACCESO', 'guardado en el acceso: ' . json_encode($fila, JSON_UNESCAPED_UNICODE));
+// Lectura validada: el ID no está en la base, así que el registro queda SIN nombre; lo que leyó la cámara va aparte, como evidencia
+ok($fila['nombre'] === '' && $fila['codigo'] === '004512' && $fila['origen'] === 'tarjeta' && $fila['foto'] === '' && $fila['lugar'] === 'ACCESO', 'guardado en el acceso (sin nombre: el ID no está en la base): ' . json_encode($fila, JSON_UNESCAPED_UNICODE));
+$lec = $pdo->query("SELECT nombre_leido, resultado, codigo_leido FROM accesos_lecturas WHERE clase='R' AND uid='tarj-0000000001'")->fetch();
+ok($lec && $lec['nombre_leido'] === 'JUAN PEREZ LOPEZ' && $lec['resultado'] === 'FUERA' && $lec['codigo_leido'] === '004512', 'lo que leyó la cámara queda aparte, como evidencia: ' . json_encode($lec, JSON_UNESCAPED_UNICODE));
 ok($pdo->query("SELECT origen FROM accesos_registros WHERE uid='tarj-0000000005'")->fetchColumn() === 'manual', 'código escrito a mano: origen «manual»');
 $cod = $ca->registrar(['uid' => 'raro-0000000001', 'tipo' => 'entrada', 'capturado' => '2026-11-26 08:00:00', 'lugar' => 'X', 'codigo' => "12<script>34", 'persona' => 'A', 'dispositivo' => 'eq-prueba-0001'], [], $caseta);
 ok($cod['status'] === 'success' && $pdo->query("SELECT codigo FROM accesos_registros WHERE uid='raro-0000000001'")->fetchColumn() === '12SCRIPT34', 'el código sólo guarda letras, números y guiones');

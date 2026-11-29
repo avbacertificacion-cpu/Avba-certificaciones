@@ -165,6 +165,7 @@
 
 <script src="js/destinos.js"></script>
 <script src="js/pendientes.js"></script>
+<script src="js/lectura.js"></script>
 <script>
 (function () {
   'use strict';
@@ -247,7 +248,9 @@
     Promise.resolve(LECTOR.leer(reglasLector())).then(function (r) {
       b.disabled = false;
       if (!r || r.cancelado) { if (r && r.error) toast(r.error, true); return; }
-      identificar(r.codigo, r.nombre, r.manual ? 'manual' : 'tarjeta');
+      // Lectura validada (js/lectura.js): el nombre que leyó la cámara sólo valida el ID contra la base
+      var v = window.CA_LECTURA && r.codigo ? CA_LECTURA.validar(PADRON.personas, r.codigo, r.nombre, !!r.manual, true) : null;   // cada lectura abre el lector de nuevo: el nombre es de esta credencial
+      identificar(v && v.codigo ? v.codigo : r.codigo, r.nombre, r.manual ? 'manual' : 'tarjeta', v && v.codigo !== v.codigo_leido ? v : (v && v.resultado === 'OTRO_NOMBRE' ? v : null));
     }, function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo abrir el lector.', true); });
   });
   $('f-id').addEventListener('submit', function (ev) {
@@ -262,8 +265,10 @@
     var k = p.codigo ? 'I' + clave(p.codigo) : 'N' + mayus(p.nombre);
     return todas().filter(function (t) { return t.capturado.slice(0, 10) === hoy() && (t.codigo ? 'I' + clave(t.codigo) : 'N' + mayus(t.nombre)) === k; });
   }
-  function identificar(codigo, leido, origen) {
+  function identificar(codigo, leido, origen, v) {
     var b = codigo ? enBase(codigo) : null;
+    // De quien no está en la base, lo leído (sin lo que no es un nombre) sólo es una ayuda: quien toma la tensión lo revisa
+    if (!b && window.CA_LECTURA) leido = CA_LECTURA.nombreLeidoLimpio(leido);
     P = { codigo: b ? b.codigo : codigo, nombre: b ? b.nombre : mayus(leido), empresa: b ? b.empresa : '', enBase: !!b, origen: origen };
     $('ident').hidden = true;
     var h = '';
@@ -271,6 +276,9 @@
     if (b) h += '<div class="pn">' + esc(P.nombre) + '</div><div class="pe">' + esc(P.empresa || 'Sin compañía en la base') + '</div>';
     else if (P.codigo) h += '<div class="fuera">⚠ Este ID no está en la base del personal' + (PADRON.total ? '' : ' (todavía no se descarga la base)') + '. Escribe su nombre y su compañía.</div>';
     else h += '<div class="pn">Sin credencial</div><div class="pe">Escribe su nombre y su compañía.</div>';
+    // Lectura validada: lo que hay que revisar antes de tomarle la tensión
+    if (v && v.resultado === 'CORREGIDO') h += '<div class="prev">La cámara leyó ' + esc(v.codigo_leido) + ': con la base, es el ' + esc(P.codigo) + '. Revisa que sea la persona.</div>';
+    if (v && v.resultado === 'OTRO_NOMBRE') h += '<div class="fuera">⚠ El nombre que leyó la cámara es de otra persona' + (v.sugerido ? ' (ID ' + esc(v.sugerido) + ')' : '') + ': revisa la credencial.</div>';
     var previas = tomasDeHoy(P);
     if (previas.length) {
       var u = previas[0];

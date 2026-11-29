@@ -1,6 +1,7 @@
 // API de incidencias (botón INCIDENCIA de la caseta), contra la copia local con base de prueba.
 // Datos inventados.
 import { execSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 const B = 'http://localhost:8794/';
 const A = B + 'api/index.php';
 let fallas = 0;
@@ -42,10 +43,10 @@ ok(r.http === 405, 'por GET no se permite');
 // ── Registrar ──
 r = await incidencia('tok-punto1', { uid: 'inc-000000000001', incidencia: 'ALCOHOLIMETRO', detalle: 'Prueba positiva 0.4', codigo: '00287',
   persona: 'Ramiro Esteban Villarreal Duarte', origen: 'tarjeta', capturado: ahora(), lugar: 'X', dispositivo: EQ }, true);
-ok(r.status === 'success' && /Alcoholímetro positivo · RAMIRO ESTEBAN VILLARREAL DUARTE/.test(r.message), 'alcoholímetro con foto: ' + r.message);
+ok(r.status === 'success' && /Alcoholímetro positivo · RAMIRO ESTEBAN VILLARREAL DUARTE/.test(r.message), 'alcoholímetro (el teléfono manda la foto): ' + r.message);
 const idInc = r.id;
 const fila = sql("SELECT CONCAT(tipo,'|',codigo,'|',nombre,'|',lugar,'|',usuario,'|',origen,'|',(foto<>'')) FROM accesos_incidencias WHERE uid='inc-000000000001'");
-ok(fila === 'ALCOHOLIMETRO|00287|RAMIRO ESTEBAN VILLARREAL DUARTE|ACCESO|punto1|tarjeta|1', 'guardada en el acceso, con foto y la cuenta que la reportó: ' + fila);
+ok(fila === 'ALCOHOLIMETRO|00287|RAMIRO ESTEBAN VILLARREAL DUARTE|ACCESO|punto1|tarjeta|0', 'guardada en el acceso con la cuenta que la reportó; la foto de la credencial NO se guarda en el servidor: ' + fila);
 r = await incidencia('tok-punto1', { uid: 'inc-000000000001', incidencia: 'ALCOHOLIMETRO', codigo: '00287', dispositivo: EQ });
 ok(r.status === 'success' && r.duplicado && r.id === idInc, 'reenvío (sin señal a medias): no se duplica');
 r = await incidencia('tok-punto1', { uid: 'inc-000000000002', incidencia: 'PERSONA', persona: 'Visitante sin credencial', detalle: 'Quiso entrar sin cita', dispositivo: EQ });
@@ -64,7 +65,7 @@ ok(r.status === 'success' && r.incidencias.length === 2 && r.incidencias.every(x
 const k = r.turnos.find(t => r.incidencias.some(x => x.turno === t)) || r.turnos[0];
 ok(Object.values(r.totales).every(t => t.entrada === 0 && t.salida === 0), 'los contadores de entradas y salidas no cambian');
 const alc = r.incidencias.find(x => x.tipo === 'ALCOHOLIMETRO');
-ok(alc && alc.tipo_nombre === 'Alcoholímetro positivo' && alc.detalle === 'Prueba positiva 0.4' && alc.con_foto && alc.puede_borrar, 'trae tipo, descripción, foto y se puede borrar');
+ok(alc && alc.tipo_nombre === 'Alcoholímetro positivo' && alc.detalle === 'Prueba positiva 0.4' && !alc.con_foto && alc.puede_borrar, 'trae tipo y descripción, sin foto, y se puede borrar');
 // Los guardias punto1 y punto2 son de día: lo suyo va al turno de día de hoy, a cualquier hora
 const kDia = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' }) + '-D';
 r = await get('LISTAR_ACCESOS', 'tok-admin', { turnos: kDia });
@@ -81,9 +82,14 @@ ok(r.status === 'success' && r.incidencias.length === 1 && r.incidencias[0].tipo
 r = await get('ACCESOS_PERSONA', 'tok-punto1', { id: '287' });
 ok(r.http === 403, 'el guardia no consulta el historial');
 
-// ── Fotos ──
+// ── Fotos: ya no se guardan en el servidor. Las de ANTES (subidas cuando se permitía) siguen protegidas igual ──
 let d = await fetch(B + `descargar.php?tipo=incidencia_foto&id=${idInc}&m=1&token=tok-punto1`);
-ok(d.status === 200 && /image\//.test(d.headers.get('content-type')), 'la caseta ve la foto de su incidencia');
+ok(d.status === 404, 'la incidencia nueva no tiene foto en el servidor');
+mkdirSync('uploads/accesos/fotos/2026/01', { recursive: true });
+writeFileSync('uploads/accesos/fotos/2026/01/inc-vieja.jpg', JPEG); writeFileSync('uploads/accesos/fotos/2026/01/inc-vieja_m.jpg', JPEG);
+sql(`UPDATE accesos_incidencias SET foto='fotos/2026/01/inc-vieja.jpg', foto_mini='fotos/2026/01/inc-vieja_m.jpg' WHERE id=${idInc}`);
+d = await fetch(B + `descargar.php?tipo=incidencia_foto&id=${idInc}&m=1&token=tok-punto1`);
+ok(d.status === 200 && /image\//.test(d.headers.get('content-type')), 'la caseta ve la foto de su incidencia de antes');
 d = await fetch(B + `descargar.php?tipo=incidencia_foto&id=${idInc}&token=tok-punto2`);
 ok(d.status === 404, 'otra caseta no la ve');
 d = await fetch(B + `descargar.php?tipo=incidencia_foto&id=${idInc}&token=tok-planta`);

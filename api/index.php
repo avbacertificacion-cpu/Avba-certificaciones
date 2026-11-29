@@ -132,7 +132,7 @@ try {
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
                  'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR',
-                 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'TABLERO_EXCEL', 'TABLERO_PDF',
+                 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL'];
@@ -143,9 +143,11 @@ try {
     switch ($accion) {
         // ── Sesión y cuentas ──
         case 'SESION':
+            // A quien administra la base se le dice cuántas personas tiene: vacía, todos los nombres faltan (menú y accesos)
             respuesta(['status' => 'success', 'usuario' => $usr['usuario'], 'nombre' => $usr['nombre'], 'rol' => $usr['rol'],
                        'turno' => ControlAccesos::turnoCuenta($usr), 'modo' => ControlAccesos::modoCuenta($usr),
-                       'nombre_rol' => Auth::NOMBRES_ROL[$usr['rol']] ?? $usr['rol']]);
+                       'nombre_rol' => Auth::NOMBRES_ROL[$usr['rol']] ?? $usr['rol']]
+                      + (Personal::puedeAdministrar($usr) ? ['base_personal' => Personal::cuantos($pdo)] : []));
         case 'CAMBIAR_MI_CONTRASENA':
             respuesta($auth->cambiarMiContrasena($datos, $usr));
         case 'LLAVE_ENVIO':                 // un teléfono que inició sesión antes de que existiera la llave de subida
@@ -177,6 +179,9 @@ try {
         case 'ACCESOS_DAR_SALIDA':     respuesta($ca->darSalida($datos, $usr));
         case 'ACCESOS_PDF':            respuesta($ca->generarPdf($datos, $usr));
         case 'ACCESOS_PDF_DATOS':      respuesta($ca->generarPdfDatos($datos, $usr));
+        // Fotos de credenciales de antes que siguen en el servidor (ahora sólo se guardan en los teléfonos): cuántas hay y borrarlas
+        case 'ACCESOS_FOTOS_SERVIDOR': respuesta($ca->fotosEnServidor($usr));
+        case 'ACCESOS_FOTOS_BORRAR':   respuesta($ca->borrarFotosDelServidor($datos, $usr));
 
         // ── Base del personal y permisos (Personal.php). La caseta consulta su copia y agrega permisos ──
         case 'PADRON_CAJA':       respuesta((new Personal($pdo))->caja($datos, $usr));

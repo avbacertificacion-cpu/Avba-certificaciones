@@ -33,7 +33,7 @@ class Personal {
     public const TIPOS = [
         'HERRAMIENTA' => 'Resguardo de herramienta',
         'CELULAR'     => 'Permiso de celular',
-        'COMPUTADORA' => 'Permiso de computadora',
+        'COMPUTADORA' => 'Permiso de computadora o tablet',
         'OTRO'        => 'Otro permiso',
     ];
     /** Quien agregó un permiso lo puede quitar en este tiempo (como los registros). */
@@ -149,23 +149,40 @@ class Personal {
     }
 
     /**
-     * Pone el nombre de la base en cada renglón cuyo ID está en ella (en $colNombre); los que no están se quedan
-     * con lo que se leyó. $extra: otras columnas que también salen de la base, p. ej. ['empresa' => 'empresa'].
+     * Pone el nombre de la base en cada renglón cuyo ID está en ella (en $colNombre) y 'en_base' (sólo si trae ID); los
+     * que no están se quedan con lo que leyó la cámara (limpio), que quien lo muestre debe marcar como leído.
+     * $extra: otras columnas que también salen de la base, p. ej. ['empresa' => 'empresa'].
      */
     public static function conNombresDeBase(PDO $pdo, array $filas, string $colCodigo = 'codigo', string $colNombre = 'nombre', array $extra = []): array {
         if (!$filas) return $filas;
         $base = self::datosDeBase($pdo, array_column($filas, $colCodigo));
-        foreach ($filas as &$f) {
+        $sinNombre = [];
+        foreach ($filas as $i => &$f) {
             $k = ControlAccesos::claveId(self::limpiarId($f[$colCodigo] ?? ''));
             if ($k === '') continue;
+            $f['en_base'] = isset($base[$k]);
             if (!isset($base[$k])) {                               // no está en la base: lo leído, sin lo que no es un nombre
-                if (isset($f[$colNombre])) $f[$colNombre] = self::nombreLeidoLimpio((string)$f[$colNombre]);
+                if (isset($f[$colNombre])) {
+                    $f[$colNombre] = self::nombreLeidoLimpio((string)$f[$colNombre]);
+                    if ($f[$colNombre] === '') $sinNombre[$i] = (string)$k;
+                }
                 continue;
             }
             $f[$colNombre] = (string)$base[$k]['nombre'];
             foreach ($extra as $col => $deBase) if (trim((string)($base[$k][$deBase] ?? '')) !== '') $f[$col] = (string)$base[$k][$deBase];
         }
         unset($f);
+        // Los registros nuevos de quien no está en la base ya no guardan lo leído como nombre: está aparte (accesos_lecturas).
+        // Con el uid del renglón, lo leído en ESE registro; si no, lo más leído de ese ID.
+        if ($sinNombre) {
+            $uids = [];
+            foreach ($sinNombre as $i => $k) if (isset($filas[$i]['uid'])) $uids[] = (string)$filas[$i]['uid'];
+            $leidos = self::leidosDe($pdo, array_values($sinNombre), $uids);
+            foreach ($sinNombre as $i => $k) {
+                $n = $leidos['uid'][(string)($filas[$i]['uid'] ?? '')] ?? ($leidos['clave'][$k] ?? '');
+                if ($n !== '') { $filas[$i][$colNombre] = $n; $filas[$i]['nombre_de_lectura'] = true; }
+            }
+        }
         return $filas;
     }
 
@@ -177,7 +194,8 @@ class Personal {
         $s = trim((string)preg_replace('/\s+/u', ' ', $s));
         if ($s === '') return '';
         $s = trim((string)preg_replace('/^N\s*O\s*[MN]\s*I?\s*[BD]\s*R\s*E\b[\s:.]*/iu', '', $s));
-        if (preg_match('/^(A\s*L\s*E\s*R|T\s*I\s*P\s*O\b|S\s*A\s*N\s*G\s*R|[ES]\s*M\s*P\s*R\s*E\s*S|C\s*A\s*R\s*G\s*O\b|N\s*\.?\s*S\s*S\b|I\s*M\s*S\s*S\b|O\s*C\s*U\s*P|C\s*R\s*E\s*D\s*E\s*N|I\s*D\s*:)/iu', $s)) return '';
+        if (preg_match('/^(A\s*L\s*E\s*R|A\s*L\s*E\s*[A-Z]?\s*G\s*I\s*A|T\s*I\s*P\s*O\b|S\s*A\s*N\s*G\s*R|[ES]\s*M\s*P\s*R\s*E\s*S|C\s*A\s*R\s*G\s*O\b|N\s*\.?\s*S\s*S\b|I\s*M\s*S\s*S\b|O\s*C\s*U\s*P|C\s*R\s*E\s*D\s*E\s*N|I\s*D\s*:)/iu', $s)) return '';
+        if (preg_match('/\b(NEGAD[AO]S?|NINGUN[AO]S?|PENICILINA|POSITIVO|NEGATIVO|ALERGIAS?)\b/iu', $s)) return '';       // alergias y tipo de sangre
         return count(preg_split('/\s+/', $s)) >= 2 ? $s : '';
     }
     /** Las letras de un nombre, sin acentos ni espacios (para comparar lo leído con la base). */
@@ -186,12 +204,39 @@ class Personal {
         $s = strtr($s, ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'Ñ' => 'N']);
         return (string)preg_replace('/[^A-Z]/', '', $s);
     }
+    /** Un nombre de la base como puede venir impreso en la credencial: tal cual y, si está como «APELLIDOS, NOMBRE»,
+     *  también «NOMBRE APELLIDOS» (sólo letras). */
+    private static function formasDeNombre(string $deBase): array {
+        $r = [self::letras($deBase)];
+        if (strpos($deBase, ',') !== false) {
+            [$ap, $no] = array_map('trim', explode(',', $deBase, 2));
+            if ($ap !== '' && $no !== '') $r[] = self::letras($no . ' ' . $ap);
+        }
+        return array_values(array_unique(array_filter($r, fn($x) => $x !== '')));
+    }
     /** ¿Lo leído es este nombre de la base? Casi igual completo, o (si sólo se leyó el principio) casi igual a su principio. */
     public static function nombreParecido(string $leido, string $deBase): bool {
-        $a = self::letras(self::nombreLeidoLimpio($leido)); $b = self::letras($deBase);
-        if (strlen($a) < 8 || $b === '') return false;
-        if (1 - levenshtein($a, $b) / max(strlen($a), strlen($b)) >= 0.85) return true;
-        return strlen($a) >= 10 && strlen($a) < strlen($b) && levenshtein($a, substr($b, 0, strlen($a))) <= (int)floor(strlen($a) / 10);
+        $a = self::letras(self::nombreLeidoLimpio($leido));
+        if (strlen($a) < 8) return false;
+        foreach (self::formasDeNombre($deBase) as $b) {
+            if (1 - levenshtein($a, $b) / max(strlen($a), strlen($b)) >= 0.85) return true;
+            if (strlen($a) >= 10 && strlen($a) < strlen($b) && levenshtein($a, substr($b, 0, strlen($a))) <= (int)floor(strlen($a) / 10)) return true;
+        }
+        return false;
+    }
+    /**
+     * ¿Lo leído es, COMPLETO, este nombre de la base? Más exigente que nombreParecido (no vale un nombre a medias: a lo
+     * más una letra distinta de cada diez): es lo que se pide para cambiar un ID al registrar o para decir que el nombre
+     * leído es el de otra persona.
+     */
+    public static function nombreCompleto(string $leido, string $deBase): bool {
+        $a = self::letras(self::nombreLeidoLimpio($leido));
+        if (strlen($a) < 12) return false;
+        foreach (self::formasDeNombre($deBase) as $b) {
+            $max = max(strlen($a), strlen($b));
+            if (abs(strlen($a) - strlen($b)) <= (int)floor($max / 10) && levenshtein($a, $b) <= (int)floor($max / 10)) return true;
+        }
+        return false;
     }
     /** Los IDs a un dígito de distancia: uno distinto (5 dígitos) o uno de más (6: la raya leída como número). */
     private static function vecinosId(string $id): array {
@@ -234,12 +279,250 @@ class Personal {
         }
         return $l;
     }
+    /* ── Lectura validada ────────────────────────────────────────────────────
+       El proceso al registrar una credencial:
+         1) la cámara lee el ID (la llave de todo);
+         2) el nombre que leyó sólo sirve para VALIDAR ese ID contra la base;
+         3) el nombre que se guarda y se muestra es siempre el de la base.
+       Lo que leyó la cámara queda aparte, como evidencia (accesos_lecturas): nunca es el nombre de nadie. */
+    public const R_CONFIRMADO = 'CONFIRMADO';    // el ID está en la base y el nombre leído es el suyo
+    public const R_SOLO_ID    = 'SOLO_ID';       // el ID está en la base; no se leyó un nombre que diga algo (vale el ID)
+    public const R_DUDA       = 'DUDA';          // el ID está en la base; el nombre leído no se parece al suyo ni es el de otra persona (vale el ID)
+    public const R_OTRO       = 'OTRO_NOMBRE';   // el ID está en la base, pero el nombre leído es el de otras personas y no se sabe cuál: revisar
+    public const R_CORREGIDO  = 'CORREGIDO';     // el ID leído no era el de la credencial: con la base, es otra persona (queda anotado qué se leyó)
+    public const R_FUERA      = 'FUERA';         // el ID no está en la base y no se supo quién es
+    public const R_MANUAL     = 'MANUAL';        // el ID lo escribió una persona: no hay lectura que validar
+    /** Días que vale una corrección anterior del mismo ID leído (la misma credencial se suele leer mal igual). */
+    public const DIAS_PRECEDENTE = 30;
+
+    public static function asegurarLecturas(PDO $pdo): void {
+        static $hecho = [];
+        $k = spl_object_id($pdo);
+        if (isset($hecho[$k])) return;
+        // Nace completa: el hosting no deja ALTER. 'revisado' y 'nota' son para que Administración marque lo ya visto.
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS accesos_lecturas (
+               id           INT AUTO_INCREMENT PRIMARY KEY,
+               clase        CHAR(1)      NOT NULL DEFAULT 'R',
+               uid          VARCHAR(64)  NOT NULL,
+               clave        VARCHAR(32)  NOT NULL DEFAULT '',
+               codigo_leido VARCHAR(32)  NOT NULL DEFAULT '',
+               clave_leida  VARCHAR(32)  NOT NULL DEFAULT '',
+               nombre_leido VARCHAR(150) NOT NULL DEFAULT '',
+               resultado    VARCHAR(12)  NOT NULL DEFAULT '',
+               motivo       VARCHAR(12)  NOT NULL DEFAULT '',
+               sugerido     VARCHAR(32)  NOT NULL DEFAULT '',
+               capturado    DATETIME     NOT NULL,
+               usuario      VARCHAR(50)  NOT NULL DEFAULT '',
+               revisado     DATETIME     NULL,
+               revisado_por VARCHAR(150) NOT NULL DEFAULT '',
+               nota         VARCHAR(255) NOT NULL DEFAULT '',
+               UNIQUE KEY uk_lectura (clase, uid),
+               KEY idx_clave (clave),
+               KEY idx_leida (clave_leida, resultado),
+               KEY idx_resultado (resultado, capturado)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $hecho[$k] = true;
+    }
+
+    private static ?array $todos = null;
+    /** Los nombres de toda la base [clave => nombre] (una vez por petición; unas 1,200 personas). */
+    private static function todosLosNombres(PDO $pdo): array {
+        if (self::$todos === null) {
+            self::asegurarTablas($pdo);
+            self::$todos = $pdo->query("SELECT clave, nombre FROM personal WHERE nombre <> ''")->fetchAll(PDO::FETCH_KEY_PAIR) ?: [];
+        }
+        return self::$todos;
+    }
+    /** Quiénes de la base se llaman, completo, como lo leído (claves; se detiene en 10: con dos ya no se sabe quién es). */
+    private static function quienesSeLlaman(PDO $pdo, string $leido): array {
+        if (strlen(self::letras(self::nombreLeidoLimpio($leido))) < 12) return [];
+        $r = [];
+        foreach (self::todosLosNombres($pdo) as $clave => $nombre) {
+            if (!self::nombreCompleto($leido, (string)$nombre)) continue;
+            $r[] = (string)$clave;
+            if (count($r) >= 10) break;
+        }
+        return $r;
+    }
+    /** El resultado de una validación cuando la lectura se corrige a otra persona de la base. */
+    private static function corregidoA(array $r, string $clave, array $persona, string $motivo): array {
+        return ['codigo' => self::idMostrado($clave), 'clave' => $clave, 'nombre' => (string)$persona['nombre'],
+                'empresa' => trim((string)($persona['empresa'] ?? '')), 'en_base' => true,
+                'resultado' => self::R_CORREGIDO, 'motivo' => $motivo, 'sugerido' => ''] + $r;
+    }
+
+    /**
+     * Valida lo que leyó la cámara contra la base. $codigo: el ID leído; $leido: el nombre que leyó la cámara (sólo
+     * evidencia); $manual: el ID lo escribió una persona; $fiable: la página responde de que ese nombre es de ESTA
+     * credencial (el lector de la app puede entregar el nombre de la credencial anterior: la página nueva lo descarta si
+     * es el de alguien que acaba de pasar por ese equipo y no se leyó en la misma imagen que el ID; una página anterior no
+     * lo sabe). Regresa: codigo (con el que se guarda), clave, nombre y empresa (de la base, o '' si no está), en_base,
+     * resultado (R_*), motivo (por qué se corrigió), sugerido (el ID que podría ser, sin haber cambiado nada) y
+     * codigo_leido (el que llegó).
+     * Reglas (js/lectura.js hace lo mismo en el teléfono, menos la corrección anterior, que sólo conoce el servidor). Una
+     * credencial trae un solo ID y un solo nombre: si el nombre leído es el de otra persona, lo que se leyó mal es el ID.
+     *   · ID en la base y el nombre leído es el suyo (nombreParecido) → CONFIRMADO. Sin un nombre que diga algo → SOLO_ID.
+     *   · NÚMERO Y NOMBRE (la evidencia de los reportes, identificarMalLeidos): el nombre leído no es el de ese ID (o el ID
+     *     no existe) y sí, COMPLETO (nombreCompleto: no vale el primer renglón solo), el de UNA sola persona de la base
+     *     cuyo ID está a un dígito del leído → es ella (CORREGIDO, 'vecino'). Sólo con un nombre fiable; si no, o con el
+     *     nombre a medias, nada cambia y queda como sugerido.
+     *   · Sólo por el nombre NUNCA se cambia un ID (ni aunque sea, completo, el de una única persona de la base): si el ID
+     *     leído es de alguien de la base y el nombre (fiable) es de otra persona o de varias → OTRO_NOMBRE: se guarda con
+     *     el ID leído, la nota del registro pide revisarlo y el guardia ve el aviso. Si el ID no existe → FUERA, sugerido.
+     *   · ID en la base y un nombre leído que no se parece al suyo ni es el de nadie (o que no es fiable) → DUDA: vale el
+     *     ID, sin avisos; queda anotado.
+     *   · ID que no puede ser de nadie (más alto que los de la base y que los de las personas nuevas: idImposible) y que
+     *     ya se corrigió antes por número y nombre, siempre a la misma persona (últimos DIAS_PRECEDENTE días) → igual que
+     *     entonces (CORREGIDO, 'anterior'), si ahora no se leyó el nombre de alguien más: la misma credencial se lee mal
+     *     igual, y así su entrada y su salida quedan con el mismo ID aunque en una no se haya leído el nombre.
+     *   · ID fuera de la base sin nada de eso → FUERA: sin nombre.
+     *   · ID escrito a mano → MANUAL si está en la base, FUERA si no: lo que escribe una persona no se corrige solo.
+     */
+    public static function validarLectura(PDO $pdo, string $codigo, string $leido, bool $manual = false, bool $fiable = false): array {
+        $codigo = self::limpiarId($codigo);
+        $k = ControlAccesos::claveId($codigo);
+        $r = ['codigo' => $codigo, 'clave' => $k, 'nombre' => '', 'empresa' => '', 'en_base' => false,
+              'resultado' => self::R_FUERA, 'motivo' => '', 'sugerido' => '', 'codigo_leido' => $codigo];
+        if ($k === '') return $r;
+        try {
+            $base = self::datosDeBase($pdo, [$codigo]);
+            $esta = isset($base[$k]);
+            if ($esta) { $r['nombre'] = (string)$base[$k]['nombre']; $r['empresa'] = trim((string)$base[$k]['empresa']); $r['en_base'] = true; }
+            if ($manual) { if ($esta) $r['resultado'] = self::R_MANUAL; return $r; }
+            $dice = strlen(self::letras(self::nombreLeidoLimpio($leido))) >= 8;        // ¿se leyó un nombre que diga algo?
+            if ($esta) {
+                $r['resultado'] = self::R_SOLO_ID;
+                if (!$dice) return $r;
+                if (self::nombreParecido($leido, $r['nombre'])) { $r['resultado'] = self::R_CONFIRMADO; return $r; }
+            }
+            if ($dice) {
+                // Número y nombre: los IDs a un dígito del leído cuya persona se llama como lo leído
+                $bv = ($v = self::vecinosId(self::idMostrado($codigo))) ? self::datosDeBase($pdo, $v) : [];
+                $vecinos = array_values(array_filter(array_map('strval', array_keys($bv)), fn($c) => $c !== (string)$k));
+                // …con el nombre COMPLETO (el primer renglón solo —los nombres de pila— lo comparten muchas personas)
+                $cerca = array_values(array_filter($vecinos, fn($c) => self::nombreCompleto($leido, (string)$bv[$c]['nombre'])));
+                if (count($cerca) === 1 && $fiable) return self::corregidoA($r, $cerca[0], $bv[$cerca[0]], 'vecino');
+                // Indicios que no cambian nada (a lo más, se sugiere): el número con el nombre a medias, o sólo el nombre
+                // (completo, en toda la base)
+                $medias = $cerca ?: array_values(array_filter($vecinos, fn($c) => self::nombreParecido($leido, (string)$bv[$c]['nombre'])));
+                $todos = array_values(array_diff(self::quienesSeLlaman($pdo, $leido), [(string)$k]));
+                $r['sugerido'] = count($medias) === 1 ? self::idMostrado($medias[0]) : (!$medias && count($todos) === 1 ? self::idMostrado($todos[0]) : '');
+                if ($esta) {
+                    $r['resultado'] = $fiable && ($medias || $todos) ? self::R_OTRO : self::R_DUDA;
+                    return $r;
+                }
+            }
+            // La misma lectura mala de antes: un ID que no puede ser de nadie y que ya se corrigió (siempre a la misma persona)
+            // es esa persona otra vez, salvo que ahora se haya leído el nombre de alguien más
+            if (self::idImposible($pdo, (string)$k) && ($c = self::correccionAnterior($pdo, (string)$k)) !== ''
+                && ($b = self::datosDeBase($pdo, [$c])[$c] ?? null) && (!$dice || self::nombreParecido($leido, (string)$b['nombre']))) {
+                return self::corregidoA($r, $c, $b, 'anterior');
+            }
+        } catch (\Throwable $e) {
+            error_log('[Personal] validarLectura: ' . $e->getMessage());       // la validación nunca impide registrar
+        }
+        return $r;
+    }
+
+    /** Hasta cuántos números arriba del ID más alto de la base puede ser una persona nueva (como Tablero::MARGEN_NUEVOS). */
+    public const MARGEN_NUEVOS = 300;
+    /** ¿Ese ID (sin ceros) no puede ser de nadie? Es un número más alto que los de la base y que los de las personas nuevas
+     *  que falta dar de alta. Uno más bajo sí puede ser de alguien que aún no está en la base: con ése no se supone nada. */
+    private static function idImposible(PDO $pdo, string $clave): bool {
+        if (!ctype_digit($clave)) return false;
+        $max = self::maxIdBase($pdo);
+        return $max > 0 && (int)$clave > $max + self::MARGEN_NUEVOS;
+    }
+    /** A quién se corrigió antes ese ID leído (por número y nombre), si siempre fue a la misma persona; '' si no hay o hay duda. */
+    private static function correccionAnterior(PDO $pdo, string $claveLeida): string {
+        self::asegurarLecturas($pdo);
+        $st = $pdo->prepare("SELECT DISTINCT clave FROM accesos_lecturas
+                              WHERE clave_leida = ? AND resultado = ? AND motivo = 'vecino' AND capturado >= ? AND " . Omitidos::fuera($pdo) . " LIMIT 2");
+        $st->execute([$claveLeida, self::R_CORREGIDO, date('Y-m-d H:i:s', ControlAccesos::ahora() - self::DIAS_PRECEDENTE * 86400)]);
+        $c = $st->fetchAll(PDO::FETCH_COLUMN);
+        return count($c) === 1 ? (string)$c[0] : '';
+    }
+
+    /** Guarda la evidencia de una lectura (qué se leyó y qué se decidió). Si falla, el registro ya quedó: sólo se anota. */
+    public static function guardarLectura(PDO $pdo, string $clase, string $uid, array $v, string $leido, string $capturado, string $usuario = ''): void {
+        try {
+            self::asegurarLecturas($pdo);
+            $leido = self::leidoParaGuardar($leido);
+            $leidoId = mb_substr((string)$v['codigo_leido'], 0, 32);
+            $pdo->prepare("INSERT IGNORE INTO accesos_lecturas (clase, uid, clave, codigo_leido, clave_leida, nombre_leido, resultado, motivo, sugerido, capturado, usuario)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute([$clase, $uid, (string)$v['clave'], $leidoId, ControlAccesos::claveId($leidoId), mb_substr($leido, 0, 150),
+                           (string)$v['resultado'], (string)($v['motivo'] ?? ''), (string)$v['sugerido'], $capturado, mb_substr($usuario, 0, 50)]);
+        } catch (\Throwable $e) {
+            error_log('[Personal] guardarLectura: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Lo leído que se guarda como evidencia: tal cual (con sus errores de lectura), pero sólo si puede ser un nombre. Si el
+     * lector entregó otro renglón de la credencial (alergias, tipo de sangre, NSS, empresa…) no se guarda nada, y de un
+     * nombre se quitan los números largos (un NSS pegado): esos datos no deben quedar en el servidor.
+     */
+    public static function leidoParaGuardar(string $leido): string {
+        $s = trim((string)preg_replace('/\s+/u', ' ', $leido));
+        if ($s === '' || self::nombreLeidoLimpio($s) === '') return '';
+        return mb_substr(trim((string)preg_replace('/\s*\d{6,}/u', '', $s)), 0, 150);
+    }
+
+    /** Al eliminar un registro o una incidencia, se va también su lectura. */
+    public static function borrarLectura(PDO $pdo, string $clase, string $uid): void {
+        try {
+            self::asegurarLecturas($pdo);
+            $pdo->prepare("DELETE FROM accesos_lecturas WHERE clase = ? AND uid = ?")->execute([$clase, $uid]);
+        } catch (\Throwable $e) {
+            error_log('[Personal] borrarLectura: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Lo que leyó la cámara como nombre, para mostrarlo (con la nota «leído por la cámara») de quien no está en la base:
+     * los registros nuevos ya no lo guardan como nombre. Regresa ['uid' => [uid => lo leído en ese registro],
+     * 'clave' => [clave => lo más leído de ese ID]], limpio. Lo leído en días omitidos (pruebas) no cuenta.
+     */
+    public static function leidosDe(PDO $pdo, array $claves, array $uids = []): array {
+        $r = ['uid' => [], 'clave' => []];
+        $claves = array_values(array_unique(array_filter(array_map('strval', $claves), fn($c) => $c !== '')));
+        if (!$claves) return $r;
+        $quiere = array_flip(array_map('strval', $uids));
+        $por = [];
+        try {
+            self::asegurarLecturas($pdo);
+            foreach (array_chunk($claves, 500) as $lote) {
+                $st = $pdo->prepare("SELECT uid, clave, nombre_leido FROM accesos_lecturas WHERE nombre_leido <> '' AND clave IN ("
+                                    . implode(',', array_fill(0, count($lote), '?')) . ") AND capturado >= ? AND " . Omitidos::fuera($pdo) . " ORDER BY id DESC LIMIT 5000");
+                $st->execute(array_merge($lote, [date('Y-m-d H:i:s', ControlAccesos::ahora() - 120 * 86400)]));      // lo de los últimos 4 meses
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) {
+                    $n = mb_strtoupper(self::nombreLeidoLimpio((string)$f['nombre_leido']), 'UTF-8');     // como todo lo demás, en mayúsculas
+                    if ($n === '') continue;
+                    $por[(string)$f['clave']][] = $n;
+                    if (isset($quiere[(string)$f['uid']])) $r['uid'][(string)$f['uid']] = $n;
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[Personal] leidosDe: ' . $e->getMessage());
+            return ['uid' => [], 'clave' => []];
+        }
+        $r['clave'] = array_map(fn($l) => ControlAccesos::nombreMasLeido($l), $por);
+        return $r;
+    }
+
     /** El ID (número) más alto de la base: más arriba, con un margen, son personas nuevas que falta dar de alta. */
     public static function maxIdBase(PDO $pdo): int {
         try { self::asegurarTablas($pdo); return (int)$pdo->query("SELECT MAX(CAST(clave AS UNSIGNED)) FROM personal WHERE clave REGEXP '^[0-9]+$'")->fetchColumn(); }
         catch (\Throwable $e) { return 0; }
     }
 
+    /** Cuántas personas tiene la base del personal (0: falta cargarla; sin ella no hay nombres que poner). */
+    public static function cuantos(PDO $pdo): int {
+        try { self::asegurarTablas($pdo); return (int)$pdo->query("SELECT COUNT(*) FROM personal")->fetchColumn(); }
+        catch (\Throwable $e) { return -1; }
+    }
     /** ¿Ya hay alguien en la base del personal? (para avisar en los reportes que falta cargarla) */
     public static function hayBase(PDO $pdo): bool {
         try { self::asegurarTablas($pdo); return (bool)$pdo->query("SELECT 1 FROM personal LIMIT 1")->fetchColumn(); }
@@ -410,12 +693,29 @@ class Personal {
         $out = [];
         foreach ($porClave as $clave => $regs) {
             if (isset($en[(string)$clave])) continue;
+            // Lo que leyó la cámara, limpio (los registros de antes lo traen en 'nombre'; los nuevos, en accesos_lecturas)
+            $leidos = array_values(array_filter(array_map(fn($n) => self::nombreLeidoLimpio((string)$n), array_column($regs, 'nombre')), fn($n) => $n !== ''));
             $out[] = ['codigo' => self::idMostrado(self::limpiarId((string)$regs[count($regs) - 1]['codigo'])), 'clave' => (string)$clave,
-                      'nombre' => ControlAccesos::nombreMasLeido(array_column($regs, 'nombre')),
+                      'nombre' => ControlAccesos::nombreMasLeido($leidos),
                       'lecturas' => count($regs), 'ultima' => (string)$regs[count($regs) - 1]['capturado']];
         }
         usort($out, fn($a, $b) => strcmp($b['ultima'], $a['ultima']));
-        return ['status' => 'success', 'ids' => array_slice($out, 0, 300), 'total' => count($out), 'dias' => $dias];
+        $total = count($out);
+        $out = array_slice($out, 0, 300);
+        $sin = array_column(array_filter($out, fn($x) => $x['nombre'] === ''), 'clave');
+        $leidos = $sin ? self::leidosDe($this->pdo, $sin)['clave'] : [];
+        foreach ($out as $n => &$x) {
+            if ($x['nombre'] === '') $x['nombre'] = (string)($leidos[$x['clave']] ?? '');
+            // ¿De quién parece ser? Las mismas reglas del registro: con número y nombre, es esa persona; con menos, sólo se sugiere
+            // (sólo en los primeros 80, los que muestra la pantalla: cada uno se compara con toda la base)
+            $x['es'] = ''; $x['sugerido'] = ''; $x['parece'] = '';
+            if ($x['nombre'] === '' || $n >= 80) continue;
+            $v = self::validarLectura($this->pdo, $x['codigo'], $x['nombre'], false, true);    // lo más leído de ese ID en varios días: fiable
+            if ($v['resultado'] === self::R_CORREGIDO) { $x['es'] = (string)$v['codigo']; $x['parece'] = (string)$v['nombre']; }
+            elseif ($v['sugerido'] !== '') { $x['sugerido'] = (string)$v['sugerido']; $x['parece'] = self::nombreDe($this->pdo, (string)$v['sugerido']); }
+        }
+        unset($x);
+        return ['status' => 'success', 'ids' => $out, 'total' => $total, 'dias' => $dias];
     }
 
     /* ── Cambiar ─────────────────────────────────────────────────────────── */
@@ -610,9 +910,9 @@ class Personal {
     public static function tipoDeEquipo(string $t): string {
         $t = ' ' . trim((string)preg_replace('/[^A-Z0-9 ]+/', ' ', strtoupper(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $t) ?: $t))) . ' ';
         if (preg_match('/ (CELULAR|TELEFONO|PHONE|IPHONE|SMARTPHONE|MOVIL) /', $t)) return 'CELULAR';
-        if (preg_match('/ (LAPTOP|LAP TOP|COMPUTADORA|COMPUTO|PC|NOTEBOOK|MACBOOK) /', $t)) return 'COMPUTADORA';
+        if (preg_match('/ (LAPTOP|LAP TOP|COMPUTADORA|COMPUTO|PC|NOTEBOOK|MACBOOK|TABLET|TABLETA|IPAD) /', $t)) return 'COMPUTADORA';
         if (preg_match('/ (HERRAMIENTA|TALADRO|ESMERIL|LLAVE|PINZA|MULTIMETRO) /', $t)) return 'HERRAMIENTA';
-        return 'OTRO';                                                     // tablet, pantalla, monitor, teclado…
+        return 'OTRO';                                                     // pantalla, monitor, teclado…
     }
     private static function fechaDeExcel(string $v): ?string {
         $v = trim($v);

@@ -98,7 +98,7 @@
 
     <div class="card" id="c-faltan" hidden>
       <h2>Leídos en la caseta y no están en la base</h2>
-      <p style="font-size:13px">IDs que se leyeron en los últimos 30 días y no están en la base: personas nuevas o una lectura equivocada. Agrégalas para que la caseta muestre su nombre correcto.</p>
+      <p style="font-size:13px">IDs que se leyeron en los últimos 30 días y no están en la base: personas nuevas o una lectura equivocada. El nombre que aparece es sólo lo que leyó la cámara (puede traer errores): corrígelo al agregar a la persona. Mientras no esté en la base, sus registros salen sin nombre confirmado.</p>
       <div id="faltan"></div>
     </div>
   </div>
@@ -209,7 +209,7 @@
   if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA') { $('sin-permiso').hidden = false; return; }
   $('todo').hidden = false;
 
-  var TIPOS = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', OTRO: 'Otro permiso' };
+  var TIPOS = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', OTRO: 'Otro permiso' };
   var ICONO = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', OTRO: '📄' };
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fecha(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) : ''; }
@@ -289,9 +289,13 @@
       faltan = (r && r.ids) || [];
       $('c-faltan').hidden = !faltan.length;
       $('faltan').innerHTML = faltan.slice(0, 60).map(function (x, i) {
-        return '<div class="falta"><span class="id">' + esc(x.codigo) + '</span><div class="datos"><b>' + esc(x.nombre || 'Nombre no leído') + '</b>' +
+        // ¿De quién parece ser? Con número y nombre es esa persona (un ID mal leído: no se agrega); con menos, sólo se sugiere
+        var parece = x.es ? '<div class="m" style="color:var(--ambar,#b45309);font-weight:700">ID mal leído: por el número y el nombre es el ' + esc(x.es) + ' · ' + esc(x.parece) + '</div>'
+                   : x.sugerido ? '<div class="m">Por el nombre podría ser el ' + esc(x.sugerido) + ' · ' + esc(x.parece) + ' (revisa su credencial)</div>' : '';
+        return '<div class="falta"><span class="id">' + esc(x.codigo) + '</span><div class="datos"><b>' + esc(x.nombre || 'Sin nombre leído') + '</b>' +
+          (x.nombre ? ' <span class="m">(leído por la cámara)</span>' : '') + parece +
           '<div class="m">' + x.lecturas + (x.lecturas === 1 ? ' lectura' : ' lecturas') + ' · última ' + esc(fechaHora(x.ultima)) + '</div></div>' +
-          '<button class="btn sec chico" type="button" data-falta="' + i + '">Agregar a la base</button></div>';
+          (x.es ? '' : '<button class="btn sec chico" type="button" data-falta="' + i + '">Agregar a la base</button>') + '</div>';
       }).join('') + (faltan.length > 60 ? '<p class="cifras">Y ' + (faltan.length - 60) + ' más.</p>' : '');
     }).catch(function () {});
   }

@@ -35,16 +35,21 @@ App ──abre──▶ gestion.avba.com.mx/controlaccesos/accesos.html (cuenta 
   `sin-conexion.html` (con «Reintentar»).
 - El guardia inicia sesión con la **cuenta de caseta** (rol ACCESOS): sólo
   registra y ve sus propios registros del turno.
-- La imagen de la tarjeta **no sale del teléfono**: al servidor sólo llegan el
-  nombre y el código (`api/ControlAccesos.php`, columnas `nombre`, `codigo` y
-  `origen` = tarjeta | manual).
-- **Foto de la credencial como evidencia:** cada lectura guarda también la foto de
-  la credencial. Sale de la misma imagen de la cámara en la que se leyó el ID (de
-  preferencia una en la que también se leyó el nombre), así que no hace falta otra
-  foto ni más tiempo; si el ID se escribe a mano, va la imagen más reciente. Se
-  envía con el registro (sin señal queda en el teléfono con él) y en el servidor
-  se ve en la lista del turno, en las entradas y salidas de cada persona y en el
-  PDF con fotos (con el ID y el nombre). `foto: false` en las reglas la apaga.
+- La imagen de la tarjeta **no sale del teléfono**: al servidor sólo llega la
+  información (`api/ControlAccesos.php`: el ID —`codigo`—, la hora y el `origen` =
+  tarjeta | manual; el nombre que se guarda es el de la base del personal; el nombre
+  que leyó la cámara viaja aparte, sólo como evidencia para validar el ID, y nunca
+  otro renglón de la credencial: alergias, tipo de sangre o NSS no se mandan ni se guardan).
+- **Foto de la credencial: sólo en el teléfono.** Cada lectura guarda también la
+  foto de la credencial. Sale de la misma imagen de la cámara en la que se leyó el
+  ID (de preferencia una en la que también se leyó el nombre), así que no hace
+  falta otra foto ni más tiempo; si el ID se escribe a mano, va la imagen más
+  reciente. La página la guarda en el equipo (unos días) para que el guardia la
+  consulte en su lista: **nunca se sube al servidor**. `foto: false` en las
+  reglas la apaga.
+- **Permisos muy a la vista:** `mostrar` acepta `grande` (los iconos de los
+  permisos de la persona: herramienta, celular, computadora o tablet) y
+  `grandeTexto` (su letrero), que el panel de la lectura continua pinta en grande.
 - **El ID es la llave de cada persona:** el número del recuadro azul de la
   credencial es único por persona. Se compara sin los ceros de la izquierda
   («00287» leído = «287» escrito a mano).

@@ -130,7 +130,8 @@ ok(sql("SELECT COUNT(*) FROM personal_permisos WHERE clave='412' AND activo=1") 
 r = await form('tok-punto1', { action: 'ACCESO_REGISTRAR', uid: 'reg-base-0001', tipo: 'entrada', codigo: '02870', persona: 'RAMRO ESTEBAN VILARREAL', origen: 'tarjeta' });
 ok(r.status === 'success' && sql("SELECT nombre FROM accesos_registros WHERE uid='reg-base-0001'") === 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'la entrada guarda el nombre de la base, no el que leyó la cámara');
 r = await form('tok-punto1', { action: 'ACCESO_REGISTRAR', uid: 'reg-base-0002', tipo: 'entrada', codigo: '00555', persona: 'PERSONA NO REGISTRADA', origen: 'tarjeta' });
-ok(sql("SELECT nombre FROM accesos_registros WHERE uid='reg-base-0002'") === 'PERSONA NO REGISTRADA', 'un ID fuera de la base se registra con lo que se leyó');
+ok(sql("SELECT nombre FROM accesos_registros WHERE uid='reg-base-0002'") === '' && sql("SELECT CONCAT(resultado, '|', nombre_leido) FROM accesos_lecturas WHERE uid='reg-base-0002'") === 'FUERA|PERSONA NO REGISTRADA',
+   'un ID fuera de la base se registra SIN nombre; lo que leyó la cámara queda aparte, como evidencia');
 r = await form('tok-punto1', { action: 'ACCESO_INCIDENCIA', uid: 'inc-base-0001', incidencia: 'CONDUCTA', codigo: '2870', persona: 'MAL LEIDO' });
 ok(r.status === 'success' && sql("SELECT nombre FROM accesos_incidencias WHERE uid='inc-base-0001'") === 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'la incidencia también usa el nombre de la base');
 r = await get('PADRON_FALTANTES', 'tok-admin');
