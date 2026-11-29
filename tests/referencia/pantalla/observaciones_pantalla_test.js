@@ -152,7 +152,8 @@ const registros = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHE
   await p.setInputFiles('#perm-archivo', D + 'pase_prueba.jpg'); await p.waitForTimeout(700);
   await p.click('#perm-guardar'); await p.waitForTimeout(200);
   ok(/Toma la foto del equipo/.test(await texto(p, '#perm-err')), 'sin la foto del equipo: también la pide');
-  await p.setInputFiles('#perm-archivo-equipo', D + 'pase_prueba.jpg'); await p.waitForTimeout(700);
+  await p.setInputFiles('#perm-archivo-equipo', D + 'pase_prueba.jpg'); await p.waitForTimeout(1500);
+  ok((await p.$$eval('#v-perm img.prev', l => l.filter(i => !i.hidden && i.naturalWidth > 0).length)) === 2, 'se ven las dos fotos antes de guardar');
   await p.screenshot({ path: D + 'obs_permiso_fotos.png' });
   await p.click('#perm-guardar'); await p.waitForTimeout(2500);
   const idPerm = sql("SELECT id FROM personal_permisos WHERE clave='230' ORDER BY id DESC LIMIT 1");
