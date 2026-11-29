@@ -85,6 +85,19 @@
   .marcas-plantas label{display:flex;gap:8px;align-items:center;font-size:14px;border:1.5px solid var(--borde);border-radius:10px;padding:8px 10px;cursor:pointer}
   .barra-h{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
   .barra-h h2{margin:0}
+  .barra-h .bts{display:flex;gap:6px;flex-wrap:wrap}
+  /* Cargar colaboradores desde Excel */
+  .carga{border:1.5px solid var(--borde);border-radius:12px;padding:14px;margin-top:12px;background:#fbfcfe}
+  .carga .hoja{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--borde);padding:10px 0}
+  .carga .hoja:first-child{border-top:0}
+  .carga .hoja .cd{flex:1 1 200px;min-width:0}
+  .carga .hoja select{flex:1 1 220px;min-width:0;padding:10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;background:#fff}
+  .carga .hoja .mot{flex-basis:100%;color:var(--rojo);font-size:13px;font-weight:700}
+  .carga details{border-top:1px solid var(--borde);padding:9px 0}
+  .carga summary{cursor:pointer;font-weight:800;font-size:14.5px}
+  .carga details ul{margin:8px 0 0;padding-left:18px;font-size:13.5px;line-height:1.5;max-height:320px;overflow:auto}
+  .carga details li{overflow-wrap:anywhere}
+  .carga details.mal summary{color:var(--rojo)}
   .mi-pass{text-align:center;margin:6px 0 20px}
   .link{background:none;border:0;color:var(--azul);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px 0}
 </style>
@@ -151,7 +164,19 @@
     <!-- ═══ Colaboradores ═══ -->
     <section id="v-colab" hidden>
       <div class="card">
-        <div class="barra-h"><h2>Colaboradores</h2><button class="btn chico" type="button" id="c-nuevo">+ Agregar colaborador</button></div>
+        <div class="barra-h"><h2>Colaboradores</h2><div class="bts"><button class="btn sec chico" type="button" id="c-excel">Cargar Excel</button>
+          <button class="btn chico" type="button" id="c-nuevo">+ Agregar colaborador</button></div></div>
+        <input type="file" id="c-archivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
+        <div class="carga" id="c-carga" hidden>
+          <h2 id="cg-tit">Cargar colaboradores desde Excel</h2>
+          <p class="nota" style="margin-top:4px">Sirve tu Excel de altas tal cual: una hoja por planta y, en cada hoja, los bloques por puesto con su renglón de títulos
+            («NSS», «N-ALTA» o «N.º de empleado»…). De cada persona se toman el nombre, el número de empleado, la planta y el puesto;
+            <b>el NSS, el CURP y las demás columnas no se guardan</b>. Primero se revisa; nada cambia hasta que toques «Guardar».</p>
+          <div class="aviso mal" id="cg-err" hidden role="alert" style="margin-top:10px"></div>
+          <div id="cg-res" style="margin-top:10px"></div>
+          <div class="fila" style="margin-top:12px"><button class="btn" type="button" id="cg-guardar" hidden>Guardar</button>
+            <button class="btn sec" type="button" id="cg-otro">Elegir otro archivo</button><button class="btn sec" type="button" id="cg-cerrar">Cancelar</button></div>
+        </div>
         <form id="f-colab" hidden autocomplete="off" style="margin-top:12px">
           <h2 id="fc-tit">Nuevo colaborador</h2>
           <div class="aviso mal" id="fc-err" hidden role="alert"></div>
@@ -608,6 +633,110 @@
     $('fc-nombre').focus();
   }
   $('c-nuevo').addEventListener('click', function () { if (!TODAS_PLANTAS.some(function (p) { return p.activo; })) { toast('Primero agrega una planta.', true); verVista('plantas'); return; } abrirColab(null); });
+
+  /* ── Cargar colaboradores desde Excel (la base de altas) ──
+     El archivo se manda dos veces: primero para revisarlo (modo «revisar»: qué hojas trae, a qué planta va cada una,
+     quién es nuevo, quién cambia y qué renglones no se pueden cargar) y, si se acepta, para guardarlo (modo «aplicar»). */
+  var CARGA = null;                       // { archivo, elegidas: {hoja o planta del Excel: id | 'nueva' | 0} | null, info }
+  function cerrarCarga() { CARGA = null; $('c-carga').hidden = true; $('c-archivo').value = ''; $('cg-res').innerHTML = ''; $('cg-err').hidden = true; $('cg-guardar').hidden = true; }
+  function errorCarga(t) { $('cg-err').textContent = t; $('cg-err').hidden = false; }
+  function enviarCarga(modo) {
+    if (!CARGA || !CARGA.archivo) return Promise.resolve();
+    var fd = new FormData();
+    fd.append('action', 'ASIS_IMPORTAR'); fd.append('modo', modo);
+    if (CARGA.elegidas) fd.append('plantas', JSON.stringify(CARGA.elegidas));
+    fd.append('archivo', CARGA.archivo);
+    $('cg-err').hidden = true; $('cg-guardar').disabled = true;
+    if (!CARGA.info) $('cg-res').innerHTML = '<p class="nota">Revisando el archivo…</p>';
+    var esta = CARGA, vez = CARGA.vez = (CARGA.vez || 0) + 1;
+    return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(function (r) { return r.json(); }).then(function (r) {
+      if (CARGA !== esta || CARGA.vez !== vez) return;              // se canceló, se eligió otro archivo o ya hay una revisión más nueva
+      if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); return; }
+      if (r && r.aplicado) { toast(r.message); cerrarCarga(); cargarColaboradores(); return; }
+      if (!r || !r.grupos) {                                         // no se pudo leer el archivo
+        CARGA.info = null; $('cg-guardar').hidden = true;
+        $('cg-res').innerHTML = r && r.sin_leer && r.sin_leer.length ? r.sin_leer.map(function (h) { return '<p class="nota" style="margin-top:6px">' + (h.hoja ? 'Hoja «' + esc(h.hoja) + '»: ' : '') + esc(h.motivo) + '</p>'; }).join('') : '';
+        errorCarga((r && r.message) || 'No se pudo leer el archivo.');
+        return;
+      }
+      CARGA.info = r;
+      pintarCarga(r);
+      if (r.status !== 'success') errorCarga(r.message || 'No se pudo guardar.');
+    }).catch(function () { if (CARGA !== esta || CARGA.vez !== vez) return; if (CARGA.info) pintarCarga(CARGA.info); else $('cg-res').innerHTML = ''; errorCarga('No se pudo conectar con el servidor.'); });
+  }
+  function listaCarga(titulo, items, clase, abierta) {
+    return !items.length ? '' : '<details' + (clase ? ' class="' + clase + '"' : '') + (abierta ? ' open' : '') + '><summary>' + titulo + '</summary><ul>' + items.join('') + '</ul></details>';
+  }
+  function pintarCarga(r) {
+    var c = r.cuenta, falta = false;
+    var donde = function (x) { return (x.hoja ? 'Hoja «' + esc(x.hoja) + '», r' : 'R') + 'englón ' + x.renglon; };
+    var h = '<p style="font-weight:800;margin:0 0 4px">' + esc(r.archivo || 'Archivo') + '</p>';
+    h += '<div>' + r.grupos.map(function (g, i) {
+      var d = g.destino, elegir = d.tipo === 'falta' || d.tipo === 'cerrada';
+      if (elegir) falta = true;
+      var val = d.tipo === 'nueva' ? 'nueva' : d.tipo === 'existente' ? String(d.planta_id) : elegir ? '' : '0';
+      var op = (elegir ? '<option value="">Elige la planta…</option>' : '') +
+        (g.puede_nueva ? '<option value="nueva"' + (val === 'nueva' ? ' selected' : '') + '>Crear la planta «' + esc(g.clave) + '»</option>' : '') +
+        r.plantas.filter(function (p) { return p.activo; }).map(function (p) { return '<option value="' + p.id + '"' + (val === String(p.id) ? ' selected' : '') + '>En «' + esc(p.nombre) + '» (ya existe)</option>'; }).join('') +
+        '<option value="0"' + (val === '0' ? ' selected' : '') + '>No cargar</option>';
+      return '<div class="hoja"><div class="cd"><b>' + (g.por_columna ? 'Planta «' + esc(g.clave) + '» del Excel' : g.clave ? 'Hoja «' + esc(g.hoja || g.clave) + '»' : 'El archivo') + '</b>' +
+        '<div class="nota" style="margin:2px 0 0">' + g.personas + (g.personas === 1 ? ' persona' : ' personas') + '</div></div>' +
+        '<select data-g="' + i + '" aria-label="Planta donde se cargan">' + op + '</select>' + (d.motivo ? '<div class="mot">' + esc(d.motivo) + '</div>' : '') + '</div>';
+    }).join('') + '</div>';
+    if (r.sin_leer && r.sin_leer.length) h += r.sin_leer.map(function (x) { return '<p class="nota" style="margin-top:6px">Hoja «' + esc(x.hoja) + '»: ' + esc(x.motivo) + '</p>'; }).join('');
+    h += '<div class="resumen"><div><b>' + c.nuevos + '</b>' + (c.nuevos === 1 ? 'nuevo' : 'nuevos') + '</div><div><b>' + c.cambian + '</b>con cambios</div><div><b>' + c.iguales + '</b>sin cambios</div>' +
+      (r.total_problemas ? '<div style="color:var(--rojo)"><b style="color:var(--rojo)">' + r.total_problemas + '</b>no se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + '</div>' : '') + '</div>';
+    h += listaCarga('No se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + ' (' + r.total_problemas + '): corrígelos en tu Excel o agrégalos a mano', r.problemas.map(function (x) {
+      return '<li><b>' + donde(x) + '</b>: ' + esc(x.texto) + ' — ' + esc(x.motivo) + '</li>'; }), 'mal', true);
+    h += listaCarga('Para revisar (' + r.total_avisos + ')', r.avisos.map(function (x) { return '<li><b>' + donde(x) + '</b>: ' + esc(x.texto) + ' — ' + esc(x.motivo) + '</li>'; }), '', true);
+    h += listaCarga('Con cambios (' + c.cambian + ')', r.cambios.map(function (x) { return '<li><b>' + esc(x.nombre) + '</b>' + (x.numero ? ' · N.º ' + esc(x.numero) : '') + ' — ' + esc(x.que) + '</li>'; }), '', true);
+    h += listaCarga('Nuevos (' + c.nuevos + ')', r.nuevos.map(function (x) {
+      return '<li><b>' + esc(x.nombre) + '</b>' + (x.numero ? ' · N.º ' + esc(x.numero) : ' · sin número') + ' · ' + esc(x.planta) + (x.puesto ? ' · ' + esc(x.puesto) : '') + '</li>'; }), '', false);
+    h += listaCarga('Vienen en el Excel pero están dados de baja (' + c.de_baja + '): no se reactivan ni se cambian', r.de_baja.map(function (n) { return '<li>' + esc(n) + '</li>'; }), '', false);
+    h += listaCarga(r.total_faltan + (r.total_faltan === 1 ? ' colaborador activo de esas plantas no viene' : ' colaboradores activos de esas plantas no vienen') + ' en el Excel: se ' + (r.total_faltan === 1 ? 'queda como está' : 'quedan como están'),
+      r.faltan.map(function (n) { return '<li>' + esc(n) + '</li>'; }), '', false);
+    var notas = [];
+    if (c.sin_numero) notas.push(c.sin_numero + (c.sin_numero === 1 ? ' persona queda' : ' personas quedan') + ' sin número de empleado (se puede escribir después en Colaboradores).');
+    if (r.repetidos) notas.push(r.repetidos + (r.repetidos === 1 ? ' renglón repetido' : ' renglones repetidos') + ' de la misma persona: cuenta el último.');
+    if (c.de_baja || r.total_faltan) notas.push('La carga no da de baja ni reactiva a nadie.');
+    if (notas.length) h += '<p class="nota">' + notas.map(esc).join(' ') + '</p>';
+    $('cg-res').innerHTML = h;
+    var hay = c.nuevos + c.cambian > 0;
+    $('cg-guardar').hidden = false; $('cg-guardar').disabled = falta || !hay;
+    $('cg-guardar').textContent = hay ? 'Guardar ' + (c.nuevos + c.cambian) + (c.nuevos + c.cambian === 1 ? ' colaborador' : ' colaboradores') : 'Nada que guardar';
+  }
+  $('c-excel').addEventListener('click', function () { $('c-archivo').value = ''; $('c-archivo').click(); });
+  $('cg-otro').addEventListener('click', function () { $('c-archivo').value = ''; $('c-archivo').click(); });
+  $('cg-cerrar').addEventListener('click', cerrarCarga);
+  $('c-archivo').addEventListener('change', function () {
+    var f = $('c-archivo').files[0]; if (!f) return;
+    CARGA = { archivo: f, elegidas: null, info: null };
+    $('f-colab').hidden = true; editColab = null;
+    $('c-carga').hidden = false; $('cg-guardar').hidden = true; $('cg-err').hidden = true; $('cg-res').innerHTML = '';
+    enviarCarga('revisar');
+    $('c-carga').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  // Al cambiar a qué planta va una hoja se vuelve a revisar (cambia quién es nuevo y quién cambia de planta)
+  $('cg-res').addEventListener('change', function (ev) {
+    var sel = ev.target.closest('select[data-g]'); if (!sel || !CARGA || !CARGA.info) return;
+    var el = {};
+    $('cg-res').querySelectorAll('select[data-g]').forEach(function (x) {
+      var g = CARGA.info.grupos[+x.dataset.g]; if (!g || x.value === '') return;
+      el[g.clave] = x.value === 'nueva' ? 'nueva' : +x.value;
+    });
+    CARGA.elegidas = el;
+    enviarCarga('revisar');
+  });
+  $('cg-guardar').addEventListener('click', function () {
+    if (!CARGA || !CARGA.info) return;
+    var c = CARGA.info.cuenta, n = c.nuevos + c.cambian;
+    if (!confirm('¿Guardar ' + n + (n === 1 ? ' colaborador' : ' colaboradores') + ' (' + c.nuevos + (c.nuevos === 1 ? ' nuevo' : ' nuevos') + ', ' + c.cambian + ' con cambios)?')) return;
+    // Lo que se ve es lo que se guarda: se mandan las plantas tal como quedaron en la revisión
+    var el = {};
+    CARGA.info.grupos.forEach(function (g) { var d = g.destino; el[g.clave] = d.tipo === 'nueva' ? 'nueva' : d.tipo === 'existente' ? d.planta_id : 0; });
+    CARGA.elegidas = el;
+    enviarCarga('aplicar');
+  });
   $('fc-cancelar').addEventListener('click', function () { $('f-colab').hidden = true; editColab = null; });
   $('c-lista').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-c]'); if (!b) return;

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/lib/xlsx_lector.php';
 /**
  * Control de asistencia AVBA: plantas, colaboradores y pase de lista diario.
  *
@@ -417,6 +418,360 @@ final class Asistencia {
             throw $e;
         }
         return ['status' => 'success', 'id' => $id, 'message' => $activo ? "{$nombre} guardado." : "{$nombre} dado de baja (ya no aparece en la lista; su historial se queda)."];
+    }
+
+    /* ── Cargar colaboradores desde Excel (la «base de altas») ────────────────
+       El Excel de altas trae una hoja por planta y, dentro de cada hoja, un bloque por puesto: el renglón de títulos
+       de cada bloque dice el puesto en la columna de los nombres («CONTROL DE ACCESOS | NSS | N-ALTA | CURP | …») y
+       abajo vienen las personas. También sirve una lista sencilla con columnas NOMBRE, N.º DE EMPLEADO, PLANTA y PUESTO.
+       De cada persona se toman el nombre, el número de empleado (N-ALTA / N EMPLEADO), la planta (la columna PLANTA o,
+       si no hay, la hoja) y el puesto (la columna PUESTO o el título del bloque). El NSS, el CURP y las demás columnas
+       NO se guardan: sólo sirven para reconocer los renglones de títulos.
+       modo=revisar dice qué va a pasar; modo=aplicar lo guarda. «plantas» ({hoja o planta del Excel: id | 'nueva' | 0})
+       dice a qué planta va cada una. No da de baja ni reactiva a nadie; a quien ya está sólo le actualiza el nombre, el
+       número que le falte, el puesto y la planta. */
+
+    public const MAX_IMPORTAR = 5000;
+
+    /** Una etiqueta de columna para compararla: mayúsculas, sin acentos ni signos («N-ALTA», «N.ALTA» → «N ALTA»). */
+    private static function etiqueta(string $s): string {
+        return trim((string)preg_replace('/[^A-Z0-9Ñ]+/u', ' ', textoEstandar($s)));
+    }
+    /** Qué columna es cada cosa en un renglón de títulos: nombre, numero, nss, curp, puesto, planta (las que traiga). */
+    private static function titulosDe(array $r): array {
+        $m = [];
+        foreach ($r as $i => $v) {
+            $e = self::etiqueta((string)$v);
+            if ($e === '' || mb_strlen($e) > 40) continue;
+            $k = null;
+            if (preg_match('/^(NSS|N S S|(NUMERO|NUM|NO|N) (DE )?(SEGURO|SEGURIDAD) SOCIAL)$/', $e)) $k = 'nss';
+            elseif ($e === 'CURP') $k = 'curp';
+            elseif (preg_match('/^(N|NO|NUM|NUMERO|NRO|CLAVE|ID|CODIGO)( DE| DEL)? (ALTA|EMPLEADO|EMP|NOMINA|TRABAJADOR|COLABORADOR)$/', $e)) $k = 'numero';
+            elseif (preg_match('/^(NOMBRE|NOMBRES|NOMBRE COMPLETO|NOMBRE Y APELLIDOS|NOMBRE (DEL|DE LA|DE) (COLABORADOR|EMPLEADO|TRABAJADOR)|COLABORADOR|TRABAJADOR)$/', $e)) $k = 'nombre';
+            elseif (preg_match('/^(PUESTO|CARGO|AREA|DEPARTAMENTO|CATEGORIA)$/', $e)) $k = 'puesto';
+            elseif (preg_match('/^(PLANTA|SITIO|CENTRO DE TRABAJO)$/', $e)) $k = 'planta';
+            if ($k !== null && !isset($m[$k])) $m[$k] = (int)$i;
+        }
+        return $m;
+    }
+    /**
+     * ¿Ese renglón es el de títulos de un bloque? Con dos títulos reconocidos, sí. Con uno solo (un bloque que no repite
+     * los demás: «LIMPIEZA | NSS | | | …»), sólo si está en la misma columna que en el bloque anterior de la hoja ($cols):
+     * así una persona con «NSS» o «N.º de empleado» escrito en sus observaciones no se toma por un renglón de títulos.
+     */
+    private static function esTitulos(array $m, ?array $cols = null): bool {
+        if (!isset($m['nss']) && !isset($m['numero']) && !isset($m['nombre'])) return false;
+        if (count($m) >= 2) return true;
+        if (isset($m['nombre']) || !$cols) return false;
+        $k = array_key_first($m);
+        return isset($cols[$k]) && $cols[$k] === $m[$k];
+    }
+    /** Dónde van los nombres en un renglón de títulos: la columna NOMBRE o, si no hay, la que está justo antes del NSS,
+     *  el número o el CURP (ahí el Excel de altas pone el puesto del bloque). -1 si no se puede saber. */
+    private static function columnaDelNombre(array $m): int {
+        if (isset($m['nombre'])) return $m['nombre'];
+        $anclas = array_values(array_intersect_key($m, ['nss' => 1, 'numero' => 1, 'curp' => 1]));
+        return $anclas ? min($anclas) - 1 : -1;
+    }
+    /** El nombre de una planta para compararlo como lo compara la base (su llave única no distingue Ñ de N). */
+    private static function clavePlanta(string $n): string {
+        return str_replace('Ñ', 'N', trim((string)preg_replace('/\s+/', ' ', textoEstandar($n))));
+    }
+    /** El nombre para compararlo: sólo letras y espacios (textoEstandar ya quitó los acentos). */
+    private static function claveNombre(string $n): string {
+        return trim((string)preg_replace('/\s+/', ' ', (string)preg_replace('/[^A-ZÑ ]+/u', ' ', textoEstandar($n))));
+    }
+    /** ¿Dos nombres son de la misma persona? (iguales, o comparten al menos dos palabras y la mitad del más corto). */
+    private static function mismoNombre(string $a, string $b): bool {
+        $ka = self::claveNombre($a); $kb = self::claveNombre($b);
+        if ($ka === '' || $kb === '') return false;
+        if ($ka === $kb) return true;
+        $pa = array_unique(array_filter(explode(' ', $ka), fn($w) => mb_strlen($w) >= 3));
+        $pb = array_unique(array_filter(explode(' ', $kb), fn($w) => mb_strlen($w) >= 3));
+        $comunes = count(array_intersect($pa, $pb));
+        return $comunes >= max(2, (int)ceil(min(count($pa), count($pb)) / 2));
+    }
+
+    /**
+     * Lee las hojas del Excel de altas. Regresa ['personas' => [[hoja, grupo, oculta, renglon, nombre, numero, puesto]…],
+     * 'problemas' => renglones que no se pueden cargar, 'avisos' => se cargan pero con algo que revisar,
+     * 'sin_leer' => hojas donde no se reconocieron las columnas]. «grupo» es la planta del Excel: la columna PLANTA o la hoja.
+     */
+    private static function leerAltas(array $hojas): array {
+        // Los puestos (títulos de bloque) de todo el archivo: un título suelto entre las personas no es una persona
+        $titulos = [];
+        foreach ($hojas as $h) {
+            foreach ($h['renglones'] as $r) {
+                $m = self::titulosDe($r);
+                if (count($m) < 2 || isset($m['nombre']) || !self::esTitulos($m)) continue;
+                $nc = self::columnaDelNombre($m);
+                $t = $nc >= 0 ? mb_substr(textoEstandar((string)($r[$nc] ?? '')), 0, 100) : '';
+                if ($t !== '') $titulos[$t] = true;
+            }
+        }
+        $personas = []; $problemas = []; $avisos = []; $sinLeer = [];
+        foreach ($hojas as $h) {
+            $hoja = (string)$h['nombre'];
+            $cols = null; $puesto = ''; $antes = count($personas) + count($problemas);
+            foreach ($h['renglones'] as $num => $r) {
+                if (implode('', $r) === '') continue;
+                $m = self::titulosDe($r);
+                if (self::esTitulos($m, $cols)) {
+                    $nc = self::columnaDelNombre($m);
+                    if ($nc < 0) { if (!$cols) continue; $nc = $cols['nombre']; }   // sin lugar para el nombre: el del bloque anterior
+                    $titulo = isset($m['nombre']) ? '' : mb_substr(textoEstandar((string)($r[$nc] ?? '')), 0, 100);
+                    // Un bloque que no repite todos los títulos sigue con las columnas del anterior (la misma disposición)
+                    if ($cols && $cols['nombre'] === $nc) $m += $cols;
+                    $m['nombre'] = $nc;
+                    $cols = $m; $puesto = $titulo;
+                    continue;
+                }
+                if (!$cols) continue;                                       // lo que hay antes del primer renglón de títulos
+                $celda = fn(string $k): string => isset($cols[$k]) ? trim((string)($r[$cols[$k]] ?? '')) : '';
+                $nombre = mb_substr(trim((string)preg_replace('/\s+/', ' ', textoEstandar($celda('nombre')))), 0, 150);
+                if ($nombre === '') continue;
+                $numCrudo = $celda('numero');
+                if ($numCrudo === '' && $celda('nss') === '' && $celda('curp') === '' && isset($titulos[$nombre])) { $puesto = $nombre; continue; }
+                $donde = ['hoja' => $hoja, 'renglon' => (int)$num];
+                if (count(explode(' ', $nombre)) < 2 || !preg_match('/[A-ZÑ]{2}/u', $nombre) || preg_match('/\d/', $nombre)) {
+                    $problemas[] = $donde + ['motivo' => 'No parece el nombre de una persona', 'texto' => $nombre];
+                    continue;
+                }
+                $numero = strtoupper((string)preg_replace('/\s+/', '', $numCrudo));
+                if ($numero !== '' && (!preg_match('/^[0-9A-Z._-]+$/', $numero) || !preg_match('/\d/', $numero) || mb_strlen($numero) > 20)) {
+                    $avisos[] = $donde + ['motivo' => 'El número «' . mb_substr($numCrudo, 0, 30) . '» no es un solo número de empleado: se carga sin número (escríbelo después en Colaboradores)', 'texto' => $nombre];
+                    $numero = '';
+                }
+                $planta = mb_substr(trim((string)preg_replace('/\s+/', ' ', textoEstandar($celda('planta')))), 0, 120);
+                $pto = mb_substr(trim((string)preg_replace('/\s+/', ' ', textoEstandar($celda('puesto')))), 0, 100);
+                $personas[] = $donde + ['grupo' => $planta !== '' ? $planta : mb_substr(trim((string)preg_replace('/\s+/', ' ', textoEstandar($hoja))), 0, 120),
+                                        'por_columna' => $planta !== '', 'oculta' => !empty($h['oculta']),
+                                        'nombre' => $nombre, 'numero' => $numero, 'puesto' => $pto !== '' ? $pto : $puesto];
+            }
+            if (count($personas) + count($problemas) === $antes) {
+                $sinLeer[] = ['hoja' => $hoja, 'motivo' => $cols ? 'No tiene personas debajo de los títulos.'
+                    : 'No se reconocen sus columnas (no trae «NSS», «N-ALTA» o «N.º de empleado», ni «NOMBRE»): no se carga.'];
+            }
+        }
+        return ['personas' => $personas, 'problemas' => $problemas, 'avisos' => $avisos, 'sin_leer' => $sinLeer];
+    }
+
+    public function importar(array $p, array $archivo, array $usr): array {
+        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        if (empty($archivo['tmp_name']) || (int)($archivo['error'] ?? 1) !== UPLOAD_ERR_OK) return ['status' => 'error', 'message' => 'Elige el archivo de Excel.'];
+        if (function_exists('set_time_limit')) @set_time_limit(120);
+        $l = LectorTabla::leerHojas((string)$archivo['tmp_name'], (string)($archivo['name'] ?? ''));
+        if (!$l['ok']) return ['status' => 'error', 'message' => $l['message']];
+        $leido = self::leerAltas($l['hojas']);
+        $personas = $leido['personas']; $problemas = $leido['problemas']; $avisos = $leido['avisos'];
+        if (!$personas && !$problemas) {
+            return ['status' => 'error', 'message' => 'No encontré colaboradores en el archivo. Cada hoja debe traer un renglón de títulos con «NSS», «N-ALTA» o «N.º de empleado» '
+                . '(o «NOMBRE») y, debajo, una persona por renglón.', 'sin_leer' => $leido['sin_leer']];
+        }
+        if (count($personas) > self::MAX_IMPORTAR) return ['status' => 'error', 'message' => 'El archivo trae más de ' . self::MAX_IMPORTAR . ' personas.'];
+
+        // ── A qué planta va cada «grupo» (la hoja, o lo que diga la columna PLANTA) ──
+        $plantas = $this->pdo->query("SELECT id, nombre, activo FROM asis_plantas ORDER BY activo DESC, nombre")->fetchAll(PDO::FETCH_ASSOC);
+        $porId = []; $porNombre = [];
+        foreach ($plantas as $pl) { $porId[(int)$pl['id']] = $pl; $porNombre[self::clavePlanta((string)$pl['nombre'])] = $pl; }
+        $pedido = is_array($p['plantas'] ?? null) ? $p['plantas'] : (is_string($p['plantas'] ?? null) ? json_decode((string)$p['plantas'], true) : null);
+        if (!is_array($pedido)) $pedido = [];
+        $grupos = [];
+        foreach ($personas as $x) {
+            $g = $x['grupo'];
+            if (!isset($grupos[$g])) $grupos[$g] = ['clave' => $g, 'hoja' => $x['hoja'], 'por_columna' => $x['por_columna'], 'oculta' => $x['oculta'], 'personas' => 0];
+            $grupos[$g]['personas']++;
+        }
+        foreach ($grupos as $g => &$gr) {
+            $mismo = $g !== '' ? ($porNombre[self::clavePlanta($g)] ?? null) : null;       // ya hay una planta con ese nombre
+            $elige = array_key_exists($g, $pedido) ? $pedido[$g] : null;
+            $d = ['tipo' => 'omitida', 'planta_id' => 0, 'planta' => '', 'motivo' => ''];
+            $a = function (array $pl) use (&$d) {
+                $d = (int)$pl['activo'] ? ['tipo' => 'existente', 'planta_id' => (int)$pl['id'], 'planta' => (string)$pl['nombre'], 'motivo' => '']
+                    : ['tipo' => 'cerrada', 'planta_id' => (int)$pl['id'], 'planta' => (string)$pl['nombre'],
+                       'motivo' => 'La planta «' . $pl['nombre'] . '» está cerrada: ábrela en Plantas o elige otra.'];
+            };
+            if ($elige === null) {                                       // lo que se propone
+                if ($gr['oculta']) $d['motivo'] = 'Es una hoja oculta del Excel: no se carga, salvo que elijas su planta.';
+                elseif ($mismo) $a($mismo);
+                elseif ($g !== '') $d = ['tipo' => 'nueva', 'planta_id' => 0, 'planta' => $g, 'motivo' => ''];
+                else $d = ['tipo' => 'falta', 'planta_id' => 0, 'planta' => '', 'motivo' => 'El archivo no dice la planta: elígela.'];
+            } elseif ($elige === 'nueva') {
+                if ($mismo) $a($mismo);
+                elseif ($g !== '') $d = ['tipo' => 'nueva', 'planta_id' => 0, 'planta' => $g, 'motivo' => ''];
+                else $d = ['tipo' => 'falta', 'planta_id' => 0, 'planta' => '', 'motivo' => 'El archivo no dice la planta: elígela.'];
+            } elseif (is_numeric($elige) && (int)$elige > 0) {
+                if (isset($porId[(int)$elige])) $a($porId[(int)$elige]);
+                else $d = ['tipo' => 'falta', 'planta_id' => 0, 'planta' => '', 'motivo' => 'Esa planta ya no existe: elige otra.'];
+            }
+            $gr['destino'] = $d;
+            $gr['puede_nueva'] = $g !== '' && !$mismo;
+        }
+        unset($gr);
+        $seCarga = fn(string $g): bool => in_array($grupos[$g]['destino']['tipo'], ['existente', 'nueva'], true);
+        $aCargar = array_values(array_filter($personas, fn($x) => $seCarga($x['grupo'])));
+        $dondeEsta = fn(array $x): string => 'renglón ' . $x['renglon'] . ($x['hoja'] !== '' ? ' de «' . $x['hoja'] . '»' : '');
+
+        // ── Repetidos dentro del archivo ──
+        $repetidos = 0; $fuera = [];                                    // índices de $aCargar que no se cargan
+        $porNum = [];
+        foreach ($aCargar as $i => $x) {
+            if ($x['numero'] === '') continue;
+            $k = $x['numero'];
+            if (!isset($porNum[$k])) { $porNum[$k] = [$i]; continue; }
+            $porNum[$k][] = $i;
+        }
+        foreach ($porNum as $k => $idx) {
+            if (count($idx) < 2) continue;
+            $misma = true;
+            foreach ($idx as $i) if (!self::mismoNombre($aCargar[$idx[0]]['nombre'], $aCargar[$i]['nombre'])) $misma = false;
+            if ($misma) {                                               // la misma persona varias veces: queda el último renglón
+                foreach (array_slice($idx, 0, -1) as $i) { $fuera[$i] = true; $repetidos++; }
+                continue;
+            }
+            foreach ($idx as $i) {
+                $otros = implode(', ', array_map(fn($j) => $dondeEsta($aCargar[$j]), array_filter($idx, fn($j) => $j !== $i)));
+                $problemas[] = ['hoja' => $aCargar[$i]['hoja'], 'renglon' => $aCargar[$i]['renglon'], 'motivo' => 'El número ' . $k . ' está repetido con otra persona (' . $otros . ')', 'texto' => $aCargar[$i]['nombre']];
+                $fuera[$i] = true;
+            }
+        }
+        $porNombreArch = [];
+        foreach ($aCargar as $i => $x) if (!isset($fuera[$i])) $porNombreArch[self::claveNombre($x['nombre'])][] = $i;
+        foreach ($porNombreArch as $idx) {
+            if (count($idx) < 2) continue;
+            foreach ($idx as $i) {
+                if ($aCargar[$i]['numero'] !== '') continue;            // con números distintos son dos personas que se llaman igual
+                $otros = implode(', ', array_map(fn($j) => $dondeEsta($aCargar[$j]), array_filter($idx, fn($j) => $j !== $i)));
+                $problemas[] = ['hoja' => $aCargar[$i]['hoja'], 'renglon' => $aCargar[$i]['renglon'], 'motivo' => 'Aparece más de una vez en el archivo (' . $otros . ') y no trae número para distinguirla', 'texto' => $aCargar[$i]['nombre']];
+                $fuera[$i] = true;
+            }
+        }
+
+        // ── Contra los colaboradores que ya están ──
+        $existen = $this->pdo->query("SELECT id, numero, nombre, planta_id, puesto, activo FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC);
+        $sinCeros = fn(string $n): string => ctype_digit($n) ? (ltrim($n, '0') !== '' ? ltrim($n, '0') : '0') : $n;
+        $eNum = []; $eNumSC = []; $eNombre = [];
+        foreach ($existen as $j => $e) {
+            $ne = strtoupper((string)($e['numero'] ?? ''));
+            if ($ne !== '') { $eNum[$ne] = $j; $eNumSC[$sinCeros($ne)][] = $j; }
+            $eNombre[self::claveNombre((string)$e['nombre'])][] = $j;
+        }
+        $usados = [];                                                   // colaborador ya emparejado con un renglón
+        $nuevos = []; $cambian = []; $iguales = 0; $deBaja = []; $sinNumero = 0;
+        foreach ($aCargar as $i => $x) {
+            if (isset($fuera[$i])) continue;
+            $j = null;
+            // El mismo número escrito con otros ceros («7» y «007», si Excel guardó la celda como número) y el mismo
+            // nombre: es la misma persona, y se queda con el número que ya tiene
+            $casi = $x['numero'] !== '' && !isset($eNum[$x['numero']]) ? ($eNumSC[$sinCeros($x['numero'])] ?? []) : [];
+            if ($x['numero'] !== '' && isset($eNum[$x['numero']])) {
+                $j = $eNum[$x['numero']];
+                if (!self::mismoNombre((string)$existen[$j]['nombre'], $x['nombre'])) {
+                    $problemas[] = ['hoja' => $x['hoja'], 'renglon' => $x['renglon'], 'motivo' => 'El número ' . $x['numero'] . ' ya es de ' . $existen[$j]['nombre'] . ' en la plataforma', 'texto' => $x['nombre']];
+                    continue;
+                }
+            } elseif (count($casi) === 1 && self::mismoNombre((string)$existen[$casi[0]]['nombre'], $x['nombre'])) {
+                $j = $casi[0];
+            } else {
+                $c = $eNombre[self::claveNombre($x['nombre'])] ?? [];
+                if (count($c) > 1) {
+                    $problemas[] = ['hoja' => $x['hoja'], 'renglon' => $x['renglon'], 'motivo' => 'Ya hay ' . count($c) . ' colaboradores con ese nombre y no se sabe cuál es: corrígelo a mano en Colaboradores', 'texto' => $x['nombre']];
+                    continue;
+                }
+                if ($c) {
+                    $j = $c[0]; $ne = (string)($existen[$j]['numero'] ?? '');
+                    if ($x['numero'] !== '' && $ne !== '') {              // mismo nombre con otro número: ¿la misma persona u otra?
+                        $problemas[] = ['hoja' => $x['hoja'], 'renglon' => $x['renglon'], 'motivo' => 'Ya hay alguien con ese nombre y el número ' . $ne . ': si es la misma persona, cambia su número en Colaboradores; si es otra, agrégala a mano', 'texto' => $x['nombre'] . ' · N.º ' . $x['numero']];
+                        continue;
+                    }
+                }
+            }
+            if ($j !== null && isset($usados[$j])) {
+                $problemas[] = ['hoja' => $x['hoja'], 'renglon' => $x['renglon'], 'motivo' => 'Es la misma persona que el ' . $dondeEsta($aCargar[$usados[$j]]), 'texto' => $x['nombre']];
+                continue;
+            }
+            $d = $grupos[$x['grupo']]['destino'];
+            if ($j === null) { $nuevos[] = $x; if ($x['numero'] === '') $sinNumero++; continue; }
+            $usados[$j] = $i;
+            $e = $existen[$j];
+            if (!(int)$e['activo']) { $deBaja[] = (string)$e['nombre']; continue; }
+            $que = [];
+            $pon = ['id' => (int)$e['id'], 'nombre' => (string)$e['nombre'], 'numero' => (string)($e['numero'] ?? ''), 'puesto' => (string)$e['puesto'],
+                    'planta_id' => (int)$e['planta_id'], 'planta_antes' => (int)$e['planta_id'], 'grupo' => $x['grupo']];
+            if ($e['nombre'] !== $x['nombre']) { $que[] = 'Nombre: ' . $e['nombre'] . ' → ' . $x['nombre']; $pon['nombre'] = $x['nombre']; }
+            if ($pon['numero'] === '' && $x['numero'] !== '') { $que[] = 'N.º: ' . $x['numero']; $pon['numero'] = $x['numero']; }
+            if ($pon['numero'] === '') $sinNumero++;
+            if ($x['puesto'] !== '' && $e['puesto'] !== $x['puesto']) { $que[] = 'Puesto: ' . ($e['puesto'] !== '' ? $e['puesto'] : '(vacío)') . ' → ' . $x['puesto']; $pon['puesto'] = $x['puesto']; }
+            if ($d['tipo'] === 'nueva' || $d['planta_id'] !== (int)$e['planta_id']) {
+                $que[] = 'Planta: ' . ($porId[(int)$e['planta_id']]['nombre'] ?? '(sin planta)') . ' → ' . $d['planta'];
+                $pon['planta_id'] = $d['planta_id'];                    // 0 = la planta nueva de su grupo (se sabe al guardar)
+                $pon['cambia_planta'] = true;
+            }
+            if (!$que) { $iguales++; continue; }
+            $cambian[] = $pon + ['que' => implode(' · ', $que), 'nombre_nuevo' => $x['nombre']];
+        }
+        // Los activos de esas plantas que no vienen en el Excel: se quedan como están (sólo se avisa)
+        $idsDestino = array_values(array_unique(array_filter(array_map(fn($g) => $g['destino']['tipo'] === 'existente' ? $g['destino']['planta_id'] : 0, $grupos))));
+        // (quien viene en un renglón con problema sí viene: no cuenta aquí)
+        $numsArch = []; $nombresArch = [];
+        foreach ($aCargar as $x) { if ($x['numero'] !== '') $numsArch[$x['numero']] = true; $nombresArch[self::claveNombre($x['nombre'])] = true; }
+        $faltan = [];
+        foreach ($existen as $j => $e) {
+            if (!(int)$e['activo'] || isset($usados[$j]) || !in_array((int)$e['planta_id'], $idsDestino, true)) continue;
+            if (isset($numsArch[strtoupper((string)($e['numero'] ?? ''))]) || isset($nombresArch[self::claveNombre((string)$e['nombre'])])) continue;
+            $faltan[] = (string)$e['nombre'];
+        }
+        sort($faltan);
+        usort($problemas, fn($a, $b) => [$a['hoja'], $a['renglon']] <=> [$b['hoja'], $b['renglon']]);
+        $cuenta = ['nuevos' => count($nuevos), 'cambian' => count($cambian), 'iguales' => $iguales, 'de_baja' => count($deBaja), 'sin_numero' => $sinNumero];
+        $info = ['status' => 'success', 'archivo' => mb_substr((string)($archivo['name'] ?? ''), 0, 150),
+                 'grupos' => array_values($grupos), 'sin_leer' => $leido['sin_leer'],
+                 'plantas' => array_map(fn($pl) => ['id' => (int)$pl['id'], 'nombre' => (string)$pl['nombre'], 'activo' => (bool)$pl['activo']], $plantas),
+                 'cuenta' => $cuenta, 'repetidos' => $repetidos,
+                 'nuevos' => array_slice(array_map(fn($x) => ['nombre' => $x['nombre'], 'numero' => $x['numero'], 'puesto' => $x['puesto'], 'planta' => $grupos[$x['grupo']]['destino']['planta']], $nuevos), 0, 300),
+                 'cambios' => array_slice(array_map(fn($c) => ['nombre' => $c['nombre_nuevo'], 'numero' => $c['numero'], 'que' => $c['que']], $cambian), 0, 60),
+                 'problemas' => array_slice($problemas, 0, 80), 'total_problemas' => count($problemas),
+                 'avisos' => array_slice($avisos, 0, 40), 'total_avisos' => count($avisos),
+                 'de_baja' => array_slice($deBaja, 0, 30), 'faltan' => array_slice($faltan, 0, 30), 'total_faltan' => count($faltan)];
+        if (($p['modo'] ?? 'revisar') !== 'aplicar') return $info + ['aplicado' => false];
+        foreach ($grupos as $gr) {
+            if (in_array($gr['destino']['tipo'], ['falta', 'cerrada'], true))
+                return ['status' => 'error', 'message' => ($gr['clave'] !== '' ? '«' . $gr['clave'] . '»: ' : '') . $gr['destino']['motivo']] + $info + ['aplicado' => false];
+        }
+        if (!$nuevos && !$cambian) return ['status' => 'error', 'message' => 'No hay nada que guardar: nadie nuevo ni con cambios.'] + $info + ['aplicado' => false];
+
+        $ahora = self::ahoraTexto();
+        $quien = (string)($usr['usuario'] ?? '');
+        $this->pdo->beginTransaction();
+        try {
+            $idDe = [];                                                 // grupo → id de su planta
+            foreach ($grupos as $g => $gr) {
+                $d = $gr['destino'];
+                if ($d['tipo'] === 'existente') $idDe[$g] = $d['planta_id'];
+                elseif ($d['tipo'] === 'nueva') {
+                    $this->pdo->prepare("INSERT INTO asis_plantas (nombre, activo, creado, actualizado) VALUES (?, 1, ?, ?)")->execute([$d['planta'], $ahora, $ahora]);
+                    $idDe[$g] = (int)$this->pdo->lastInsertId();
+                }
+            }
+            $ins = $this->pdo->prepare("INSERT INTO asis_colaboradores (numero, nombre, planta_id, puesto, activo, creado, actualizado) VALUES (?, ?, ?, ?, 1, ?, ?)");
+            foreach ($nuevos as $x) $ins->execute([$x['numero'] !== '' ? $x['numero'] : null, $x['nombre'], $idDe[$x['grupo']], $x['puesto'], $ahora, $ahora]);
+            $upd = $this->pdo->prepare("UPDATE asis_colaboradores SET numero = ?, nombre = ?, planta_id = ?, puesto = ?, actualizado = ? WHERE id = ?");
+            $mov = $this->pdo->prepare("INSERT INTO asis_cambios_planta (colaborador_id, planta_anterior, planta_nueva, cuando, usuario) VALUES (?, ?, ?, ?, ?)");
+            foreach ($cambian as $c) {
+                $pid = !empty($c['cambia_planta']) ? $idDe[$c['grupo']] : $c['planta_id'];
+                $upd->execute([$c['numero'] !== '' ? $c['numero'] : null, $c['nombre'], $pid, $c['puesto'], $ahora, $c['id']]);
+                if ($pid !== $c['planta_antes']) $mov->execute([$c['id'], $c['planta_antes'], $pid, $ahora, $quien]);
+            }
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            if ($e instanceof \PDOException && (string)$e->getCode() === '23000')
+                return ['status' => 'error', 'message' => 'Los colaboradores o las plantas cambiaron mientras se cargaba el Excel: vuelve a elegir el archivo para revisarlo de nuevo.'] + $info + ['aplicado' => false];
+            throw $e;
+        }
+        $np = count($problemas);
+        return ['aplicado' => true, 'message' => 'Colaboradores cargados: ' . $cuenta['nuevos'] . ($cuenta['nuevos'] === 1 ? ' nuevo, ' : ' nuevos, ') . $cuenta['cambian'] . ' con cambios y '
+                . $cuenta['iguales'] . ' sin cambios.' . ($np ? ' ' . $np . ($np === 1 ? ' renglón no se cargó.' : ' renglones no se cargaron.') : '')] + $info;
     }
 
     /* ── Cuentas de quienes pasan lista ─────────────────────────────────── */

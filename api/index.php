@@ -117,7 +117,7 @@ try {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo pasa lista de asistencia.'], 403);
     }
     if (Asistencia::esNomina($usr) && !in_array($accion, array_merge($asisLista, [
-            'ASIS_PLANTAS', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADORES', 'ASIS_COLABORADOR_GUARDAR',
+            'ASIS_PLANTAS', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADORES', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR',
             'ASIS_CUENTAS', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL',
         ]), true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo maneja el control de asistencia.'], 403);
@@ -135,7 +135,7 @@ try {
                  'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
-                 'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL'];
+                 'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL'];
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
     $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
@@ -224,6 +224,7 @@ try {
         case 'ASIS_PLANTA_GUARDAR':      respuesta((new Asistencia($pdo))->plantaGuardar($datos, $usr));
         case 'ASIS_COLABORADORES':       respuesta((new Asistencia($pdo))->colaboradores($datos, $usr));
         case 'ASIS_COLABORADOR_GUARDAR': respuesta((new Asistencia($pdo))->colaboradorGuardar($datos, $usr));
+        case 'ASIS_IMPORTAR':            respuesta((new Asistencia($pdo))->importar($datos, $_FILES['archivo'] ?? [], $usr));
         case 'ASIS_CUENTAS':             respuesta((new Asistencia($pdo))->cuentas($usr));
         case 'ASIS_CUENTA_CREAR':        respuesta((new Asistencia($pdo))->cuentaCrear($datos, $usr, $auth));
         case 'ASIS_CUENTA_EDITAR':       respuesta((new Asistencia($pdo))->cuentaEditar($datos, $usr, $auth));

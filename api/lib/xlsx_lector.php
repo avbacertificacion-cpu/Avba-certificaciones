@@ -11,6 +11,11 @@
    El .xlsx es un ZIP con XML: el ZIP se abre aquí mismo (con zlib, que trae
    cualquier PHP), así no hace falta la extensión zip del servidor. Los números
    se regresan como texto tal cual («287», no «287.0»).
+
+   Todas las hojas del libro, cada una con su nombre (un .csv es una sola hoja
+   sin nombre):
+     $r = LectorTabla::leerHojas('/ruta/altas.xlsx', 'altas.xlsx');
+     // ['ok' => true, 'hojas' => [['nombre' => 'PLANTA NORTE', 'oculta' => false, 'renglones' => [3 => […], …]], …]]
    ══════════════════════════════════════════════════════════════ */
 
 class LectorTabla {
@@ -18,14 +23,32 @@ class LectorTabla {
     public const MAX_BYTES = 15 * 1048576;
 
     public static function leer(string $ruta, string $nombre): array {
+        $tipo = self::tipo($ruta, $nombre);
+        if (is_array($tipo)) return $tipo;
+        return $tipo === 'xlsx' ? self::xlsx($ruta) : self::csv($ruta);
+    }
+
+    /** Todas las hojas del libro con su nombre (las vacías no). Un .csv regresa una sola hoja, sin nombre. */
+    public static function leerHojas(string $ruta, string $nombre): array {
+        $tipo = self::tipo($ruta, $nombre);
+        if (is_array($tipo)) return $tipo;
+        if ($tipo === 'csv') {
+            $r = self::csv($ruta);
+            return $r['ok'] ? ['ok' => true, 'hojas' => [['nombre' => '', 'oculta' => false, 'renglones' => $r['renglones']]]] : $r;
+        }
+        return self::xlsx($ruta, true);
+    }
+
+    /** 'xlsx' | 'csv', o por qué no se puede leer (['ok' => false, 'message' => …]). */
+    private static function tipo(string $ruta, string $nombre) {
         if (!is_file($ruta)) return ['ok' => false, 'message' => 'No llegó el archivo.'];
         if (filesize($ruta) > self::MAX_BYTES) return ['ok' => false, 'message' => 'El archivo pesa más de 15 MB.'];
         $ext = strtolower(pathinfo($nombre, PATHINFO_EXTENSION));
         $inicio = (string)@file_get_contents($ruta, false, null, 0, 4);
         if ($ext === 'xls') return ['ok' => false, 'message' => 'El archivo es de un Excel antiguo (.xls). Ábrelo en Excel y guárdalo como «Libro de Excel (.xlsx)».'];
-        if (str_starts_with($inicio, "PK\x03\x04")) return self::xlsx($ruta);
+        if (str_starts_with($inicio, "PK\x03\x04")) return 'xlsx';
         if ($ext === 'xlsx') return ['ok' => false, 'message' => 'El archivo no parece un Excel válido.'];
-        return self::csv($ruta);
+        return 'csv';
     }
 
     /* ── .csv ── */
@@ -51,34 +74,55 @@ class LectorTabla {
     }
 
     /* ── .xlsx ── */
-    private static function xlsx(string $ruta): array {
+    private static function xlsx(string $ruta, bool $todas = false): array {
         $zip = self::abrirZip((string)file_get_contents($ruta));
         if ($zip === null) return ['ok' => false, 'message' => 'No se pudo abrir el Excel (¿está dañado o protegido con contraseña?).'];
-        // Primera hoja del libro
-        $hoja = 'xl/worksheets/sheet1.xml';
+        // Las hojas del libro, en su orden: nombre, archivo y si está oculta
+        $hojas = [];
         $wb = self::xml($zip, 'xl/workbook.xml');
         $rels = self::xml($zip, 'xl/_rels/workbook.xml.rels');
         if ($wb && $rels) {
             $wb->registerXPathNamespace('m', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
-            $primera = $wb->xpath('//m:sheets/m:sheet')[0] ?? null;
-            if ($primera) {
-                $rid = (string)($primera->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'] ?? '');
+            foreach ($wb->xpath('//m:sheets/m:sheet') ?: [] as $sh) {
+                $rid = (string)($sh->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'] ?? '');
                 foreach ($rels->children() as $rel) {
-                    if ((string)$rel['Id'] === $rid) {
-                        $t = ltrim((string)$rel['Target'], '/');
-                        $hoja = str_starts_with($t, 'xl/') ? $t : 'xl/' . $t;
-                    }
+                    if ((string)$rel['Id'] !== $rid) continue;
+                    $t = ltrim((string)$rel['Target'], '/');
+                    $hojas[] = ['nombre' => trim((string)$sh['name']), 'archivo' => str_starts_with($t, 'xl/') ? $t : 'xl/' . $t,
+                                'oculta' => in_array((string)$sh['state'], ['hidden', 'veryHidden'], true)];
                 }
             }
         }
-        if (!isset($zip[$hoja])) return ['ok' => false, 'message' => 'El Excel no tiene hojas con datos.'];
+        if (!$hojas) $hojas[] = ['nombre' => '', 'archivo' => 'xl/worksheets/sheet1.xml', 'oculta' => false];
         // Textos compartidos
         $textos = [];
         if ($ss = self::xml($zip, 'xl/sharedStrings.xml')) {
             foreach ($ss->si as $si) $textos[] = self::textoDe($si);
         }
+        if (!$todas) {                                                    // sólo la primera hoja
+            if (!isset($zip[$hojas[0]['archivo']])) return ['ok' => false, 'message' => 'El Excel no tiene hojas con datos.'];
+            $out = self::renglonesDe($zip, $hojas[0]['archivo'], $textos, self::MAX_RENGLONES + 20);
+            return $out === null ? ['ok' => false, 'message' => 'No se pudo leer la hoja del Excel.'] : ['ok' => true, 'renglones' => $out];
+        }
+        $r = []; $quedan = self::MAX_RENGLONES + 20;
+        foreach ($hojas as $h) {
+            if (!isset($zip[$h['archivo']])) continue;                    // hojas de gráfica, etc.
+            $out = self::renglonesDe($zip, $h['archivo'], $textos, $quedan, true);
+            if ($out === null) return ['ok' => false, 'message' => 'No se pudo leer la hoja «' . $h['nombre'] . '» del Excel.'];
+            if (!$out) continue;
+            $quedan -= count($out);
+            $r[] = ['nombre' => $h['nombre'], 'oculta' => $h['oculta'], 'renglones' => $out];
+            if ($quedan <= 0) return ['ok' => false, 'message' => 'El archivo tiene más de ' . self::MAX_RENGLONES . ' renglones.'];
+        }
+        if (!$r) return ['ok' => false, 'message' => 'El Excel no tiene hojas con datos.'];
+        return ['ok' => true, 'hojas' => $r];
+    }
+
+    /** Los renglones de una hoja (llave = renglón de Excel), o null si no se pudo leer. $sinVacios: sin los renglones que
+     *  sólo traen formato (una hoja con el formato corrido hasta abajo no debe llenar el tope de renglones). */
+    private static function renglonesDe(array $zip, string $hoja, array $textos, int $tope, bool $sinVacios = false): ?array {
         $sh = self::xml($zip, $hoja);
-        if (!$sh) return ['ok' => false, 'message' => 'No se pudo leer la hoja del Excel.'];
+        if (!$sh) return null;
         $out = []; $n = 0;
         foreach ($sh->sheetData->row as $row) {
             $n = (int)$row['r'] > $n ? (int)$row['r'] : $n + 1;          // el número de renglón de Excel
@@ -93,14 +137,14 @@ class LectorTabla {
                 if ($col < 0) $col = count($ren);
                 $ren[$col] = trim($v);
             }
-            if (!$ren) continue;
+            if (!$ren || ($sinVacios && implode('', $ren) === '')) continue;
             $max = max(array_keys($ren));
             $fila = [];
             for ($i = 0; $i <= $max; $i++) $fila[] = $ren[$i] ?? '';
             $out[$n] = $fila;
-            if (count($out) > self::MAX_RENGLONES + 20) break;
+            if (count($out) > $tope) break;
         }
-        return ['ok' => true, 'renglones' => $out];
+        return $out;
     }
 
     /** «287», no «287.0»; números grandes sin notación científica. */
