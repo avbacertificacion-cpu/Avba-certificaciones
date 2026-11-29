@@ -136,7 +136,7 @@ m = wb['Movimientos']
 filas = [r for r in m.iter_rows(min_row=6, values_only=True)]
 print(json.dumps({'hojas': wb.sheetnames, 'movs': len(filas), 'id': filas[0][0], 'tipoId': type(filas[0][0]).__name__,
                   'entrada': str(filas[0][3]), 'horas': filas[0][6], 'obs': sorted(set(str(f[7]) for f in filas)), 'empresa': str(filas[0][2]),
-                  'resumen': [[str(c) for c in r] for r in wb['Resumen'].iter_rows(min_row=5, max_row=7, values_only=True)],
+                  'resumen': [[str(c) for c in r] for r in wb['Resumen'].iter_rows(min_row=1, values_only=True) if str(r[0]).startswith('Dentro de la planta al corte')],
                   'hh': [[str(c) for c in r] for r in wb['Resumen'].iter_rows(min_row=5, values_only=True) if str(r[0]).startswith('Horas hombre en planta')],
                   'diaCols': [str(c) for c in next(wb['Por día'].iter_rows(min_row=5, max_row=5, values_only=True))],
                   'perCols': [str(c) for c in next(wb['Por persona'].iter_rows(min_row=5, max_row=5, values_only=True))],
