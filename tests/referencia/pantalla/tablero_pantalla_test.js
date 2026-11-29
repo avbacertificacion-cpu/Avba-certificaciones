@@ -94,6 +94,56 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   ok(rp.graficas === 6 && rp.paginas >= 2, `el PDF lleva las ${rp.graficas} gráficas (${rp.paginas} páginas)`);
   ok(/Listo: el PDF/.test(await p.textContent('#msg')), 'aviso: ' + await p.textContent('#msg'));
 
+  // ── Horario: el reporte de la noche y el del día (las horas de cada día del periodo) ──
+  await p.click('[data-p="ayer"]'); await p.waitForTimeout(1300);
+  ok(/1 día/.test(await p.textContent('#periodo-txt')) && await p.isVisible('#horario') && await p.getAttribute('[data-h=""]', 'aria-pressed') === 'true',
+     '«Ayer»: un día, con el horario a la vista (todo el día)');
+  pedidas.length = 0;
+  await p.click('[data-h="noche"]'); await p.waitForTimeout(1600);
+  const pNoche = pedidas.filter(u => /action=TABLERO(&|$)/.test(u)).pop() || '';
+  const txtNoche = (await p.textContent('#periodo-txt')).replace(/\s+/g, ' ');
+  ok(/horario=noche/.test(pNoche) && /Turno de noche · .+de las 17:30 a las 05:30 del /.test(txtNoche) && /del día siguiente/.test(await p.textContent('#h-nota')),
+     'turno de noche de ayer: ' + txtNoche.trim());
+  ok(/Cuadre del turno/.test(await p.textContent('#cuadre')) && /Dentro a las 17:30/.test(await p.textContent('#cuadre')), 'su cuadre empieza a las 17:30');
+  const hNoche = await p.evaluate(() => Chart.getChart(document.querySelector('[data-g="hora"] canvas')).data.labels);
+  ok(hNoche.length === 13 && hNoche[0] === '17h' && hNoche[12] === '05h', 'por hora: de las 17 a las 05 → ' + hNoche.join(' '));
+  let [dh] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('#b-excel')]);
+  ok(/^TABLERO_(\d{4}-\d{2}-\d{2})_\1_NOCHE_[a-f0-9]{12}\.xlsx$/.test(dh.suggestedFilename()), 'el Excel de la noche lo dice en su nombre: ' + dh.suggestedFilename());
+  // Varios días del turno de día: el cuadre de cada turno (cada uno cuadra solo)
+  await p.click('[data-p="7"]'); await p.waitForTimeout(300); await p.click('[data-h="dia"]'); await p.waitForTimeout(2000);
+  const filasC = await p.$$eval('#cuadre tbody tr:not(.total)', l => l.map(tr => [...tr.querySelectorAll('td.n')].map(td => +td.textContent.replace(/\D/g, ''))));
+  ok(/Cuadre de cada turno/.test(await p.textContent('#cuadre')) && filasC.length >= 6 && /turnos, cada uno de las 05:30 a las 17:30/.test(await p.textContent('#periodo-txt')),
+     `7 días del turno de día: ${filasC.length} turnos con su cuadre`);
+  ok(filasC.length && filasC.every(f => f[0] + f[1] - f[2] - f[3] === f[4]), 'cada turno cuadra: ' + filasC.map(f => `${f[0]}+${f[1]}−${f[2]}−${f[3]}=${f[4]}`).join(' · '));
+  const marcasX = await p.evaluate(() => {
+    const ch = Chart.getChart(document.querySelector('[data-g="ocupacion"] canvas'));
+    return { etq: ch.scales.x.ticks.map(t => t.label).filter(Boolean), huecos: ch.data.datasets[0].data.filter(v => v === null).length };
+  });
+  ok(marcasX.etq.length === filasC.length && marcasX.etq.every(x => /^(lun|mar|mié|jue|vie|sáb|dom) \d\d\/\d\d$/.test(x)) && marcasX.huecos === filasC.length - 1,
+     'personas dentro: la línea se corta entre turnos y cada turno dice su día → ' + marcasX.etq.join(' · '));
+  await p.screenshot({ path: D + 'tab_horario.png', fullPage: true });
+  // Otro horario (cruza la medianoche)
+  await p.click('[data-h="otro"]');
+  ok(await p.isVisible('#f-horas'), 'otro horario: pide de qué hora a qué hora');
+  await p.fill('#hdesde', '22:00'); await p.fill('#hhasta', '06:00');
+  ok(await p.isVisible('#h-sig'), 'si termina antes de la hora de inicio, avisa que es del día siguiente');
+  await p.click('#f-horas button[type=submit]'); await p.waitForTimeout(1800);
+  ok(/Horario de 22:00 a 06:00 · /.test(await p.textContent('#periodo-txt')), 'otro horario: ' + (await p.textContent('#periodo-txt')).replace(/\s+/g, ' ').trim());
+  const respPdfH = p.waitForResponse(r => r.request().method() === 'POST' && /TABLERO_PDF/.test(r.request().postData() || ''));
+  [dh] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#b-pdf')]);
+  const pidePdf = JSON.parse((await respPdfH).request().postData()).payload;
+  ok(pidePdf.horario === 'otro' && pidePdf.horario_de === '22:00' && pidePdf.horario_a === '06:00' && /_2200-0600_[a-f0-9]{12}\.pdf$/.test(dh.suggestedFilename()),
+     'el PDF se pide con el mismo horario: ' + dh.suggestedFilename());
+  await p.reload(); await p.waitForTimeout(1600);
+  ok(await p.getAttribute('[data-h="otro"]', 'aria-pressed') === 'true' && /Horario de 22:00 a 06:00/.test(await p.textContent('#periodo-txt')), 'recuerda el horario al volver a entrar');
+  await p.click('[data-p="turno"]'); await p.waitForTimeout(1300);
+  ok(await p.isHidden('#horario'), '«Turno de hoy» ya trae sus horas: sin horario');
+  await p.click('[data-v="medico"]'); await p.waitForTimeout(1200);
+  ok(await p.isHidden('#horario'), 'el servicio médico cuenta días completos: sin horario');
+  await p.click('[data-v="accesos"]'); await p.waitForTimeout(800);
+  await p.click('[data-p="7"]'); await p.waitForTimeout(300); await p.click('[data-h=""]'); await p.waitForTimeout(1600);
+  ok(/7 días/.test(await p.textContent('#periodo-txt')) && /Cuadre del periodo/.test(await p.textContent('#cuadre')), 'todo el día: como antes');
+
   // ── Menú del cliente y lo que no le toca ──
   await p.goto(B + 'index.html'); await p.waitForTimeout(800);
   ok(await p.isVisible('#m-tablero') && await p.isHidden('#m-accesos') && await p.isHidden('#m-maqueta') && await p.isHidden('#m-cuentas') && await p.isVisible('#m-pass'),
