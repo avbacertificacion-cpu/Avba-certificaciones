@@ -624,7 +624,7 @@ class Inspecciones {
     }
 
     // ── Guardar inspección desde la web ───────────────────
-    public function guardarInspeccion(array $payload, string $usuarioActual): array {
+    public function guardarInspeccion(array $payload, string $usuarioActual, bool $puedeCambiarFecha = false): array {
         try {
             $info      = $payload['info']      ?? $payload;
             $checklist = $payload['checklist'] ?? [];
@@ -655,6 +655,27 @@ class Inspecciones {
                     $bf->execute([$borradorId, $usuarioActual, self::BORRADOR]);
                     $fechaInsp = self::fechaPasada((string)($bf->fetchColumn() ?: '')) ?? $fechaInsp;
                 } catch (\Throwable $e) { /* se queda la de hoy */ }
+            }
+
+            // Quien además tiene Calidad, Certificaciones o Admin puede poner la
+            // fecha en que de verdad se hizo: hoy o antes (hasta un año), nunca
+            // a futuro. A los demás se les ignora y se queda la de arriba.
+            $fechaPedida = trim((string)($info['fecha_inspeccion'] ?? ''));
+            if ($puedeCambiarFecha && $fechaPedida !== '') {
+                $t = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaPedida) ? strtotime($fechaPedida . ' 00:00:00') : false;
+                if ($t === false || date('Y-m-d', $t) !== $fechaPedida) {
+                    return ['status' => 'error', 'message' => 'La fecha de inspección no es válida.'];
+                }
+                if ($fechaPedida > date('Y-m-d')) {
+                    return ['status' => 'error', 'message' => 'La fecha de inspección no puede ser posterior a hoy.'];
+                }
+                if ($t < strtotime('-1 year', strtotime(date('Y-m-d')))) {
+                    return ['status' => 'error', 'message' => 'La fecha de inspección no puede tener más de un año.'];
+                }
+                if ($fechaPedida !== $fechaInsp) {
+                    error_log("[Inspecciones] $usuarioActual puso la fecha de inspección $fechaPedida (serie $serie)");
+                }
+                $fechaInsp = $fechaPedida;
             }
 
             // Generar folio de control

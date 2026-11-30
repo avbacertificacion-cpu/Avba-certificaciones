@@ -1370,6 +1370,18 @@ function validarToken(PDO $pdo, ?string $token): ?array {
  * Se agregan 'rol_base' (el principal, el que nadie puede quitarle) y 'roles'
  * (todos los que puede usar), para quien necesite el panorama completo.
  */
+/**
+ * ¿Puede esta cuenta poner una fecha de inspección distinta a la de hoy?
+ *
+ * Sólo quien además de inspeccionar tiene otro permiso de la casa —Calidad,
+ * Certificaciones o Admin—. El inspector a secas no: su fecha es la del día.
+ */
+function puedeCambiarFechaInspeccion(array $usr): bool {
+    $roles = array_map(fn($r) => strtoupper(trim((string)$r)), (array)($usr['roles'] ?? [$usr['rol'] ?? '']));
+    return count(array_unique($roles)) > 1
+        && (bool)array_intersect($roles, ['CALIDAD', 'CERTIFICACIONES', 'ADMIN']);
+}
+
 function resolverRolActivo(array $usr): array {
     $principal = strtoupper(trim((string)($usr['rol'] ?? '')));
     $roles     = $principal !== '' ? [$principal] : [];

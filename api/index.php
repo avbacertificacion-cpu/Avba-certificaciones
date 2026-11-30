@@ -1655,7 +1655,7 @@ if ($method === 'POST') {
         case 'NUEVA_INSPECCION':
             $usr = validarToken($pdo, $token);
             if (!$usr) respuesta(['status' => 'error', 'message' => 'No autorizado.'], 401);
-            respuesta($insp->guardarInspeccion($payload, $usr['usuario']));
+            respuesta($insp->guardarInspeccion($payload, $usr['usuario'], puedeCambiarFechaInspeccion($usr)));
 
         // ── Calidad ──────────────────────────────────────
         // El candidato abre su examen. Entra con la sesión de acceso pública,

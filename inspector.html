@@ -2409,6 +2409,11 @@
         <div class="field">
           <label>Fecha de inspección</label>
           <input type="text" id="fecha" readonly>
+          <!-- Sólo para quien además tiene Calidad, Certificaciones o Admin -->
+          <input type="date" id="fecha-elegir" style="display:none" onchange="fechaElegida()">
+          <div id="fecha-nota" style="display:none;font-size:11.5px;color:var(--texto-hint);margin-top:4px">
+            Puedes poner otra fecha (hoy o anterior) porque también tienes permiso de Calidad o Certificaciones.
+          </div>
         </div>
         <div class="field" id="f-maquinaria">
           <label>Tipo de maquinaria <span class="req">*</span></label>
@@ -3460,6 +3465,7 @@ function abrirModulo(modulo) {
         String(hoy.getDate()).padStart(2,'0') + '/' +
         String(hoy.getMonth()+1).padStart(2,'0') + '/' +
         hoy.getFullYear();
+      prepararCampoFecha();
       cargarMaquinaria();
       renderFotosGrid();
       document.querySelectorAll('input,select,textarea').forEach(el => {
@@ -4291,6 +4297,47 @@ const SIN_PRUEBA_CARGA = {
 function ponerFechaDeHoy() {
   const hoy = new Date(), el = document.getElementById('fecha');
   if (el) el.value = String(hoy.getDate()).padStart(2,'0') + '/' + String(hoy.getMonth()+1).padStart(2,'0') + '/' + hoy.getFullYear();
+  prepararCampoFecha();
+}
+
+/* ── Fecha de inspección distinta a la de hoy ──
+   El inspector a secas no la puede cambiar. Quien además tiene Calidad,
+   Certificaciones o Admin, sí: hoy o antes, hasta un año. El servidor vuelve
+   a revisar el permiso; esto sólo muestra el calendario. */
+function puedeCambiarFecha() {
+  try {
+    const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
+    const roles = [...new Set((s.roles || [s.rol]).map(r => String(r || '').toUpperCase()))];
+    return roles.length > 1 && roles.some(r => ['CALIDAD', 'CERTIFICACIONES', 'ADMIN'].includes(r));
+  } catch (e) { return false; }
+}
+const fechaIso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+/** 'dd/mm/aaaa' → 'aaaa-mm-dd' ('' si no cuadra). */
+function fechaDmyAIso(t) {
+  const m = String(t || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+}
+function prepararCampoFecha() {
+  const txt = document.getElementById('fecha'), cal = document.getElementById('fecha-elegir'), nota = document.getElementById('fecha-nota');
+  if (!txt || !cal) return;
+  const si = puedeCambiarFecha();
+  txt.style.display  = si ? 'none' : '';
+  cal.style.display  = si ? '' : 'none';
+  if (nota) nota.style.display = si ? 'block' : 'none';
+  if (!si) return;
+  const hoy = new Date(), antes = new Date(); antes.setFullYear(hoy.getFullYear() - 1);
+  cal.max = fechaIso(hoy); cal.min = fechaIso(antes);
+  cal.value = fechaDmyAIso(txt.value) || fechaIso(hoy);
+}
+function fechaElegida() {
+  const cal = document.getElementById('fecha-elegir');
+  let v = cal.value;
+  if (!v || v > cal.max) { v = cal.max; mostrarToast('La fecha de inspección no puede ser posterior a hoy.', 'err'); }
+  if (v < cal.min) { v = cal.min; mostrarToast('La fecha de inspección no puede tener más de un año.', 'err'); }
+  cal.value = v;
+  const [a, m, d] = v.split('-');
+  document.getElementById('fecha').value = `${d}/${m}/${a}`;
+  guardarBorradorDebounced();
 }
 
 function renderPruebaCarga() {
@@ -5144,6 +5191,8 @@ async function enviarFormulario() {
           dir_insp_manual:  dirManual.insp  || '',
           dir_envio_manual: dirManual.env   || '',
           comentarios:   document.getElementById("comentarios").value,
+          // Sólo cuenta si la cuenta tiene permiso de cambiarla; si no, el servidor la ignora.
+          fecha_inspeccion: fechaDmyAIso(document.getElementById("fecha").value),
           semaforo
         },
         checklist: { ...respuestasCheck },
@@ -5328,6 +5377,7 @@ async function restaurarBorradorInspeccion(draft, mensaje) {
   document.getElementById('id_cliente').value   = info.id_cliente || '';
   document.getElementById('capacidad').value    = info.capacidad || '';
   if (info.fecha) document.getElementById('fecha').value = info.fecha;
+  prepararCampoFecha();
   document.getElementById('comentarios').value  = info.comentarios || '';
 
   // Correos: asegurar suficientes filas y llenarlas
