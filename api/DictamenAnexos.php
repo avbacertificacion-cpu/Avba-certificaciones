@@ -36,6 +36,7 @@ class DictamenAnexos {
         'dictamen_oreja_carga.html'           => 'oreja',
         'dictamen_excavadora.html'            => 'excavadora',
         'dictamen_sandblast.html'             => 'sandblast',
+        'dictamen_minicargador.html'          => 'minicargador',
     ];
 
     /** Inserta las páginas en el HTML ya rellenado del dictamen. */
@@ -336,6 +337,7 @@ class DictamenAnexos {
             'NOM-017-STPS' => 'Equipo de protección personal — Selección, uso y manejo en los centros de trabajo.',
             'NOM-010-STPS' => 'Agentes químicos contaminantes del ambiente laboral — Reconocimiento, evaluación y control.',
             'ISO 20474-1'  => 'Maquinaria para movimiento de tierras — Seguridad — Parte 1: Requisitos generales.',
+            'ISO 20474-3'  => 'Maquinaria para movimiento de tierras — Seguridad — Parte 3: Cargadoras.',
             'ISO 20474-5'  => 'Maquinaria para movimiento de tierras — Seguridad — Parte 5: Excavadoras hidráulicas.',
             'EN 14439'     => 'Grúas — Grúas torre — Requisitos de seguridad.',
             'NOM-031-STPS' => 'Construcción — Condiciones de seguridad y salud en el trabajo.',
@@ -736,6 +738,50 @@ class DictamenAnexos {
                 ['Whip check', 'Cable de seguridad que une los extremos de un cople para evitar el latigazo de la manguera.'],
                 ['Válvula pop-up', 'Cierra la boca de llenado de la olla al presurizarla.'],
                 ['Separador de humedad', 'Retira el agua del aire comprimido para que el abrasivo no se apelmace.'],
+            ],
+        ];
+
+        /* Minicargador (skid steer): no es equipo de izaje; pruebas
+           funcionales de todos sus movimientos y de sus bloqueos. */
+        $p['minicargador'] = [
+            'descripcion' => 'Minicargador (cargadora de dirección deslizante, «skid steer») sobre neumáticos u orugas, con dos brazos de carga '
+                . 'que pasan a los lados de la cabina y una placa de acoplamiento para el cucharón u otros aditamentos —horquillas, '
+                . 'martillo, barredora— alimentados por un circuito hidráulico auxiliar. Se dirige frenando las ruedas de un lado. '
+                . 'No es un equipo de izaje: su inspección se basa en la revisión de la estructura y en pruebas funcionales de todos sus '
+                . 'movimientos y de sus bloqueos de seguridad, sin prueba de carga.',
+            'refs' => [
+                ['ISO 20474-1', 'Maquinaria para movimiento de tierras — Seguridad — Parte 1: Requisitos generales.'],
+                ['ISO 20474-3', 'Maquinaria para movimiento de tierras — Seguridad — Parte 3: Cargadoras.'],
+                ['ISO 14397-1', 'Cargadoras y retrocargadoras — Capacidad nominal de operación.'],
+                ['ISO 3471', 'Estructuras de protección contra vuelco (ROPS).'],
+            ],
+            'criterios' => [
+                ['Chasis y ROPS/FOPS', 'Chasis, estructura de protección de la cabina y su tornillería.', 'Fisura, deformación o estructura de protección dañada o modificada.'],
+                ['Brazos de carga', 'Brazos, pernos, bujes y seguro de brazos levantados.', 'Fisura, perno sin seguro, holgura excesiva o seguro de brazos faltante.'],
+                ['Sistema hidráulico', 'Cilindros, mangueras, bombas y motores de traslación.', 'Fuga activa, vástago dañado o deriva apreciable de los cilindros.'],
+                ['Aditamento y acoplador', 'Cucharón u otro aditamento y pasadores del acoplador.', 'Pasador que no traba o aditamento fisurado.'],
+                ['Bloqueos de seguridad', 'Barra de seguridad, interruptor de asiento y freno de estacionamiento.', 'Brazos o traslación responden con la barra arriba, o el freno no retiene.'],
+                ['Rodaje', 'Neumáticos u orugas, rines, birlos y mandos finales.', 'Corte o desgaste fuera de límite, birlo faltante o fuga en el mando final.'],
+            ],
+            'riesgos' => [
+                ['Aplastamiento entre brazos y chasis', 'Nunca entrar o salir con los brazos levantados sin el seguro de brazos; no anular la barra de seguridad.'],
+                ['Volcadura', 'Respetar la capacidad nominal; carga baja; pendientes con el lado pesado hacia arriba.'],
+                ['Atropellamiento', 'Alarma de reversa funcionando; delimitar la zona y usar señalero en espacios reducidos.'],
+                ['Caída de carga', 'Aditamento adecuado y bien trabado; no transportar carga elevada.'],
+                ['Contacto con instalaciones', 'Respetar la distancia a líneas aéreas y localizar instalaciones subterráneas.'],
+            ],
+            'preuso' => ['Fugas hidráulicas y de motor.', 'Niveles de aceite, refrigerante y combustible.', 'Neumáticos u orugas.', 'Pasadores del acoplador trabados.',
+                'Barra de seguridad y cinturón.', 'Freno de estacionamiento.', 'Alarma de reversa y luces.', 'Extintor vigente.'],
+            'paro' => ['Brazos o traslación responden con la barra de seguridad arriba.', 'Fuga hidráulica activa.', 'Pasador del acoplador que no traba.',
+                'Estructura ROPS/FOPS dañada.', 'Freno de estacionamiento que no retiene.'],
+            'epp' => ['Casco', 'Calzado de seguridad', 'Chaleco de alta visibilidad', 'Lentes de seguridad', 'Protección auditiva', 'Guantes'],
+            'glosario' => [
+                ['Skid steer', 'Cargadora que gira frenando o invirtiendo las ruedas de un lado.'],
+                ['ROPS/FOPS', 'Estructuras que protegen al operador contra vuelco y caída de objetos.'],
+                ['Barra de seguridad', 'Barra del asiento que, levantada, bloquea los brazos y la traslación.'],
+                ['Capacidad nominal de operación', 'Carga máxima que el fabricante permite manejar con el aditamento.'],
+                ['Acoplador', 'Placa que permite cambiar el aditamento y lo traba con pasadores.'],
+                ['Deriva', 'Descenso lento de un cilindro con los mandos en neutral; indica una fuga interna.'],
             ],
         ];
 

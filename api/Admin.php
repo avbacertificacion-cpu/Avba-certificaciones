@@ -53,6 +53,12 @@ class Admin {
            presión y se prueba funcionando y hermético a la presión de trabajo;
            no lleva prueba de carga. */
         'sandblast' => ['KIT DE SANDBLAST', 'dictamen_sandblast.html'],
+
+        /* Minicargador (cargadora de dirección deslizante, «skid steer»). No es
+           equipo de izaje: estructura, protección ROPS/FOPS, bloqueos de
+           seguridad y pruebas funcionales de todos sus movimientos, sin prueba
+           de carga. */
+        'minicargador' => ['MINICARGADOR', 'dictamen_minicargador.html'],
     ];
 
     /**
@@ -815,6 +821,74 @@ class Admin {
                 ['NOM-004-STPS-1999',      'referencia'],
             ],
         ],
+
+        /* Minicargador: se mueve y dirige frenando las ruedas de un lado; los
+           brazos de carga pasan junto a la cabina, así que lo crítico son la
+           estructura ROPS/FOPS, la barra de seguridad y los bloqueos que
+           impiden mover brazos y traslación con el operador fuera de posición.
+           Pruebas funcionales, sin prueba de carga; la D es para el aditamento
+           (cucharón, horquillas, martillo…). */
+        'minicargador' => [
+            'secciones' => [
+                ['A', 'Chasis y estructura'],
+                ['B', 'Brazos de carga'],
+                ['C', 'Sistema hidráulico'],
+                ['D', 'Aditamento y acoplador'],
+                ['E', 'Cabina y dispositivos de seguridad'],
+                ['F', 'Pruebas funcionales'],
+                ['G', 'Motor y sistemas auxiliares'],
+                ['H', 'Documentación'],
+            ],
+            'items' => [
+                ['A', 'A-01', 'Chasis sin fisuras, deformaciones ni soldaduras no originales'],
+                ['A', 'A-02', 'Estructura ROPS/FOPS de la cabina sin daños, completa y con su tornillería'],
+                ['A', 'A-03', 'Neumáticos (presión, cortes, desgaste) u orugas (tensado y desgaste)'],
+                ['A', 'A-04', 'Birlos, rines y mandos finales: completos, sin fugas'],
+                ['A', 'A-05', 'Puntos de amarre y de izaje del equipo identificados y en buen estado'],
+                ['B', 'B-01', 'Brazos de carga sin fisuras, deformaciones ni soldaduras no originales'],
+                ['B', 'B-02', 'Pernos y bujes de articulación: sin holgura excesiva, con sus seguros y engrasados'],
+                ['B', 'B-03', 'Seguro (soporte) de brazos levantados presente y funcional'],
+                ['C', 'C-01', 'Cilindros de levante e inclinación: vástagos sin rayas y sellos sin fugas'],
+                ['C', 'C-02', 'Mangueras y tubos: sin fugas, desgaste por roce ni dobleces'],
+                ['C', 'C-03', 'Bombas, motores de traslación y tanque: sin fugas y con el nivel de aceite correcto'],
+                ['C', 'C-04', 'Conexiones del circuito auxiliar (acoples rápidos) sin fugas ni daños'],
+                ['D', 'D-01', 'Aditamento (cucharón, horquillas u otro): estructura, cuchilla y dientes sin fisuras'],
+                ['D', 'D-02', 'Placa del acoplador y pasadores de bloqueo: traban por completo'],
+                ['D', 'D-03', 'Aditamento adecuado a la capacidad nominal del equipo'],
+                ['E', 'E-01', 'Barra de seguridad (apoyabrazos) del asiento funcionando'],
+                ['E', 'E-02', 'Cinturón de seguridad y asiento en buen estado'],
+                ['E', 'E-03', 'Puerta de cabina, cristales o malla lateral completos'],
+                ['E', 'E-04', 'Controles (palancas, joysticks o pedales) regresan a neutral'],
+                ['E', 'E-05', 'Tablero, indicadores y alarmas funcionando'],
+                ['E', 'E-06', 'Alarma de reversa, claxon y luces de trabajo'],
+                ['E', 'E-07', 'Escalones y agarraderas de acceso en buen estado'],
+                ['E', 'E-08', 'Calcomanías de advertencia y de capacidad nominal legibles'],
+                ['E', 'E-09', 'Extintor vigente'],
+                ['F', 'F-01', 'Arranque y paro del motor; paro de emergencia'],
+                ['F', 'F-02', 'Con la barra de seguridad arriba o el operador fuera del asiento, no responden brazos ni traslación'],
+                ['F', 'F-03', 'Traslación adelante y atrás, y giros a ambos lados, sin tirones'],
+                ['F', 'F-04', 'Freno de estacionamiento: retiene el equipo'],
+                ['F', 'F-05', 'Brazos de carga: suben y bajan en todo su recorrido, sin golpes ni ruidos'],
+                ['F', 'F-06', 'Inclinación del aditamento: en todo su recorrido'],
+                ['F', 'F-07', 'Deriva de cilindros: con los brazos elevados y los mandos en neutral, sin descenso apreciable'],
+                ['F', 'F-08', 'Circuito auxiliar funcionando, cuando se usa'],
+                ['F', 'F-09', 'Sin fugas, ruidos, vibraciones ni sobrecalentamiento durante las pruebas'],
+                ['G', 'G-01', 'Motor: niveles, fugas, humo y ruidos anormales'],
+                ['G', 'G-02', 'Sistema de enfriamiento y filtros'],
+                ['G', 'G-03', 'Sistema eléctrico: batería, cableado y protecciones'],
+                ['H', 'H-01', 'Placa del fabricante legible: modelo, número de identificación y capacidad nominal'],
+                ['H', 'H-02', 'Manual del operador a bordo'],
+                ['H', 'H-03', 'Bitácora de mantenimiento preventivo al día'],
+                ['H', 'H-04', 'Constancia de habilidades del operador'],
+            ],
+            'normas' => [
+                ['NMX-EC-17020-IMNC-2014', 'acreditada'],
+                ['NOM-004-STPS-1999',      'referencia'],
+                ['NOM-031-STPS-2011',      'referencia'],
+                ['ISO 20474-1',            'referencia'],
+                ['ISO 20474-3',            'referencia'],
+            ],
+        ],
     ];
 
     /**
@@ -1064,6 +1138,7 @@ class Admin {
     private const SEED_CATALOGO_V3    = 'catalogo_normas_v3_torre';
     private const SEED_CATALOGO_V4    = 'catalogo_normas_v4_excavadora';
     private const SEED_CATALOGO_V5    = 'catalogo_normas_v5_sandblast';
+    private const SEED_CATALOGO_V6    = 'catalogo_normas_v6_minicargador';
 
     /**
      * Topes por grupo. Son de espacio, no de criterio: con siete normas
@@ -1118,6 +1193,11 @@ class Admin {
      * se usa junto con ella.
      */
     /** Cuarta tanda: maquinaria de movimiento de tierras (excavadoras). */
+    /** Sexta tanda: cargadoras (minicargador). */
+    private const CATALOGO_NORMAS_V6 = [
+        ['ISO 20474-3', 'Maquinaria para movimiento de tierras — Seguridad — Parte 3: Cargadoras'],
+    ];
+
     /** Quinta tanda: recipientes sujetos a presión (kit de sandblast). */
     private const CATALOGO_NORMAS_V5 = [
         ['NOM-020-STPS-2011', 'Recipientes sujetos a presión, recipientes criogénicos y generadores de vapor o calderas'],
@@ -1198,6 +1278,7 @@ class Admin {
         $this->agregarAlCatalogo(self::SEED_CATALOGO_V3, self::CATALOGO_NORMAS_V3);
         $this->agregarAlCatalogo(self::SEED_CATALOGO_V4, self::CATALOGO_NORMAS_V4);
         $this->agregarAlCatalogo(self::SEED_CATALOGO_V5, self::CATALOGO_NORMAS_V5);
+        $this->agregarAlCatalogo(self::SEED_CATALOGO_V6, self::CATALOGO_NORMAS_V6);
     }
 
     /**
@@ -2497,6 +2578,7 @@ class Admin {
             // cambiaba la plantilla ya no podía regresarla.
             'dictamen_canastilla.html', 'dictamen_canastilla_sin_puerta.html',
             'dictamen_oreja_carga.html', 'dictamen_excavadora.html', 'dictamen_sandblast.html',
+            'dictamen_minicargador.html',
         ];
         if (!in_array($html, $allowed, true)) {
             return ['status' => 'error', 'message' => 'Plantilla HTML no válida.'];

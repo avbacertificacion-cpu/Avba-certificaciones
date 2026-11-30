@@ -38,7 +38,8 @@ class Inspecciones {
                                 self::PRECARGA_CAN_260523, self::PRECARGA_CAN_120320,
                                 self::PRECARGA_TORRE_21LC1050, self::PRECARGA_TORRE_21LC660,
                                 self::PRECARGA_TORRE_21LC550, self::PRECARGA_EXC_DX220LCA,
-                               self::PRECARGA_EXC_DX220LCA_030335, self::PRECARGA_GRUA_GMK5240];
+                               self::PRECARGA_EXC_DX220LCA_030335, self::PRECARGA_GRUA_GMK5240,
+                               self::PRECARGA_MINI_ZS080V];
 
     private const PRECARGA_GRUA_AC18 = [
         'clave'      => 'precarga_grua_ac18_michel',
@@ -310,6 +311,33 @@ class Inspecciones {
                       . 'Va como grúa hidráulica sobre camión: lleva checklist completo y PRUEBA DE CARGA '
                       . 'con su tabla de capacidades. No trae fotos: tómalas tú (placa con la serie incluida). '
                       . 'Faltan y los pones tú: dirección, número económico y, si aplica, la placa QR de AVBA.',
+    ];
+
+    /* Minicargador ZOOMLION ZS080V para Marcos. De la placa: capacidad nominal
+       837 kg, motor 36 kW, fabricado en 2025. El código de identificación
+       está gastado (se lee ZLHZS080JS0D03306): va como serie y Marcos lo
+       confirma. La placa QR de AVBA 4352617906 va en los comentarios. Sin
+       fecha: es la del envío. */
+    private const PRECARGA_MINI_ZS080V = [
+        'clave'       => 'precarga_mini_zs080v_03306_marcos',
+        'busca'       => 'MARCOS',
+        'fotos'       => 'assets/precarga/minicargador_zs080v_03306/',
+        'maquinaria'  => 'MINICARGADOR',
+        'cliente'     => '',
+        'marca'       => 'ZOOMLION',
+        'modelo'      => 'ZS080V',
+        'serie'       => 'ZLHZS080JS0D03306',
+        'id_equipo'   => '',
+        'capacidad'   => '837 KG (CAPACIDAD NOMINAL)',
+        'comentarios' => 'Placa QR de AVBA para este equipo: 4352617906. Placa del fabricante: motor 36 kW, fabricado en 2025.',
+        'nota'        => 'Minicargador (mini cargadora, skid steer) ZOOMLION ZS080V: capacidad nominal 837 kg, motor 36 kW, fabricado en 2025. '
+                       . 'CONFIRMA LA SERIE: el código de identificación de la placa está gastado; se leyó ZLHZS080JS0D03306. '
+                       . 'Si en el equipo dice otra cosa, corrígela. '
+                       . 'NO lleva prueba de carga: sólo PRUEBAS FUNCIONALES en la sección F (traslación, brazos, inclinación, '
+                       . 'freno y, sobre todo, que con la barra de seguridad arriba no respondan brazos ni traslación). '
+                       . 'Placa QR de AVBA: 4352617906 (va en los comentarios para Calidad; pégala en el equipo). '
+                       . 'Ya vienen la foto de la placa del fabricante y la de la placa QR; toma las del equipo. '
+                       . 'Faltan y los pones tú: CLIENTE, dirección y número económico.',
     ];
 
     private const PRECARGA_GRUA_TC4792 = [
