@@ -1,5 +1,6 @@
 // API de los ingresos con credencial temporal (botones INGRESO TEMPORAL y SALIDA TEMPORAL de la caseta): la credencial
-// temporal («ATC-0427») no es de una persona; al entrar se guarda el nombre de la INE y al salir se junta con su ingreso.
+// temporal («ATC-0427») no es de una persona; al entrar se toma la foto de la INE (se queda en el teléfono: al servidor no va
+// nada de la INE, sólo que se tomó) y al salir se junta con su ingreso. Los ingresos de la primera versión traían el nombre.
 // Contra la copia local con base de prueba. Personas y números inventados. El servidor «a las 10:00» de hoy (X-Prueba-Ahora).
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -40,10 +41,8 @@ const tmp = (tok, campos) => post('ACCESO_TEMPORAL', tok, { uid: uid('tmp'), cap
 const JUAN = 'JUAN CARLOS PEREZ LOPEZ', ANA = 'ANA SOFIA RUIZ PAEZ';
 
 // ── Validaciones ──
-let r = await tmp('tok-punto1', { tipo: 'entrada', credencial: '', persona: JUAN, identificacion: 'ine_reverso' });
+let r = await tmp('tok-punto1', { tipo: 'entrada', credencial: '', identificacion: 'foto' });
 ok(r.status === 'error' && /número de la credencial temporal \(por ejemplo ATC-0100\)/.test(r.message), 'sin número de credencial no se registra: ' + r.message);
-r = await tmp('tok-punto1', { tipo: 'entrada', credencial: 'ATC-0427', persona: '' });
-ok(r.status === 'error' && /Falta el nombre de la persona \(el de su INE\)/.test(r.message), 'un ingreso sin el nombre de la INE no se registra: ' + r.message);
 r = await tmp('tok-punto1', { tipo: 'otro', credencial: 'ATC-0427', persona: JUAN });
 ok(r.status === 'error' && /ingreso o una salida/.test(r.message), 'tipo desconocido: ' + r.message);
 r = await post('ACCESO_TEMPORAL', 'tok-punto1', { uid: 'x', tipo: 'entrada', credencial: 'ATC-0427', persona: JUAN });
@@ -58,20 +57,21 @@ for (const tok of ['tok-cliente', 'tok-medico', 'tok-nomina', 'tok-lista1']) {
 }
 ok(sql('SELECT COUNT(*) FROM accesos_temporales') === '0', 'nada de lo anterior se guardó');
 
-// ── Ingreso: credencial temporal y el nombre de la INE ──
+// ── Ingreso: la credencial temporal y la foto de la INE (sin ningún dato de la INE: no se pide el nombre) ──
 const U1 = 'tmp-ingreso-0000000001';
-r = await multipart({ action: 'ACCESO_TEMPORAL', uid: U1, tipo: 'entrada', credencial: 'ATC-0427', persona: 'Juan Carlos Pérez López', identificacion: 'ine_reverso',
+r = await multipart({ action: 'ACCESO_TEMPORAL', uid: U1, tipo: 'entrada', credencial: 'ATC-0427', identificacion: 'foto',
                       capturado: `${hoy} 06:10:00`, origen: 'tarjeta', lugar: 'ACCESO' }, 'tok-punto1');
-ok(r.status === 'success' && r.credencial === 'ATC-0427' && r.persona === JUAN && /^Ingreso temporal registrado a las 06:10 · ATC-0427 · JUAN CARLOS PEREZ LOPEZ\.$/.test(r.message), r.message);
+ok(r.status === 'success' && r.credencial === 'ATC-0427' && r.persona === '' && /^Ingreso temporal registrado a las 06:10 · ATC-0427\.$/.test(r.message), r.message);
 let fila = sql(`SELECT CONCAT_WS('|', tipo, credencial, clave, nombre, identificacion, lugar, usuario, usuario_nombre, turno_fecha, turno, origen) FROM accesos_temporales WHERE uid = '${U1}'`);
-ok(fila === `E|ATC-0427|ATC427|${JUAN}|ine_reverso|ACCESO|punto1|CASETA PUNTO 1|${hoy}|D|tarjeta`, 'se guarda la credencial, su llave, el nombre de la INE (sin acentos), quién y su turno: ' + fila);
+ok(fila === `E|ATC-0427|ATC427||foto|ACCESO|punto1|CASETA PUNTO 1|${hoy}|D|tarjeta`, 'se guarda la credencial, su llave, que se tomó la foto de la INE (sin nombre), quién y su turno: ' + fila);
 r = await multipart({ action: 'ACCESO_TEMPORAL', uid: U1, tipo: 'entrada', credencial: 'ATC-0427', persona: JUAN, capturado: `${hoy} 06:10:00` }, 'tok-punto1');
 ok(r.status === 'success' && r.duplicado === true && sql('SELECT COUNT(*) FROM accesos_temporales') === '1', 'el reenvío de la cola no lo duplica');
 r = await post('ACCESOS_EXISTEN', 'tok-punto1', { uids: [U1, 'no-existe-000001'] });
 ok(r.existen && r.existen[U1] && !r.existen['no-existe-000001'], 'ACCESOS_EXISTEN lo confirma (para quitarlo de la cola del teléfono)');
 ok(sql('SELECT COUNT(*) FROM accesos_registros') === '0', 'no es una entrada con credencial de acceso: no entra en accesos_registros (ni en la base, ni en los totales)');
 
-// Escrito a mano y sin señal: la cola lo sube con la llave de quien lo capturó; el número se completa con las letras de la regla
+// Escrito a mano y sin señal (de la primera versión, con el nombre escrito): la cola lo sube con la llave de quien lo capturó; el
+// número se completa con las letras de la regla
 const U2 = uid('tmp');
 r = await multipart({ action: 'ACCESO_TEMPORAL', uid: U2, tipo: 'entrada', credencial: '428', persona: ANA, identificacion: 'escrito',
                       capturado: `${hoy} 07:00:00`, origen: 'manual', llave_envio: llave('punto2') });
@@ -80,18 +80,18 @@ ok(r.status === 'success' && sql(`SELECT CONCAT_WS('|', credencial, clave, usuar
 r = await multipart({ action: 'ACCESO_TEMPORAL', uid: uid('tmp'), tipo: 'entrada', credencial: 'ATC-0429', persona: ANA, llave_envio: 'Lno-existe' });
 ok(r.http === 401 && r.codigo === 'LLAVE', 'una llave inventada no sirve');
 
-// ── Salida: sólo la credencial temporal; se junta con su ingreso y lleva su nombre ──
+// ── Salida: sólo la credencial temporal; se junta con su ingreso ──
 const U3 = uid('tmp');
 r = await tmp('tok-punto2', { uid: U3, tipo: 'salida', credencial: 'atc 427', capturado: `${hoy} 09:00:00` });
-ok(r.status === 'success' && r.credencial === 'ATC-0427' && r.persona === JUAN && r.ingreso === `${hoy} 06:10:00`
-   && /^Salida temporal registrada a las 09:00 · ATC-0427 · JUAN CARLOS PEREZ LOPEZ\.$/.test(r.message), 'la salida lleva el nombre de su ingreso: ' + r.message);
+ok(r.status === 'success' && r.credencial === 'ATC-0427' && r.persona === '' && r.ingreso === `${hoy} 06:10:00`
+   && /^Salida temporal registrada a las 09:00 · ATC-0427\.$/.test(r.message), 'la salida se junta con su ingreso: ' + r.message);
 r = await tmp('tok-punto2', { tipo: 'salida', credencial: 'ATC-0999', capturado: `${hoy} 09:05:00` });
 ok(r.status === 'success' && r.persona === '' && r.ingreso === '' && /No tenía ingreso registrado\./.test(r.message), 'una salida sin ingreso se guarda y lo dice: ' + r.message);
 
 // Sin turno de guardia (Administración): la salida va al turno de su ingreso (la noche de ayer)
 await tmp('tok-noche1', { tipo: 'entrada', credencial: 'ATC-0430', persona: 'PEDRO VEGA CRUZ', identificacion: 'ine_frente', capturado: `${AYER} 22:00:00` });
 r = await tmp('tok-admin', { tipo: 'salida', credencial: 'ATC-0430', capturado: `${hoy} 08:30:00` });
-ok(r.status === 'success' && r.turno === `${AYER}-N` && r.persona === 'PEDRO VEGA CRUZ', 'sin turno de guardia, la salida va al turno de su ingreso: ' + r.turno);
+ok(r.status === 'success' && r.turno === `${AYER}-N` && r.persona === 'PEDRO VEGA CRUZ', 'sin turno de guardia, la salida va al turno de su ingreso (y lleva el nombre de un ingreso de la primera versión): ' + r.turno);
 // Entró anoche y no registró su salida: después del reinicio de las 05:30 ya no cuenta como dentro
 await tmp('tok-noche1', { tipo: 'entrada', credencial: 'ATC-0431', persona: 'LAURA SOTO RIOS', identificacion: 'ine_frente', capturado: `${AYER} 23:00:00` });
 
@@ -109,7 +109,7 @@ const t = r.temporales || [];
 const sal = t.find(x => x.uid === U3), ing = t.find(x => x.uid === U1);
 ok(r.status === 'success' && t.length === 4 && r.registros.length === 0 && r.totales[`${hoy}-D`].entrada === 0,
    'LISTAR_ACCESOS trae los 4 temporales del turno de día, sin tocar los registros ni los totales: ' + t.map(x => x.tipo + ' ' + x.credencial).join(', '));
-ok(sal && sal.ingreso === `${hoy} 06:10:00` && sal.minutos === 170 && sal.persona === JUAN && ing && ing.salida === `${hoy} 09:00:00` && ing.identificacion === 'ine_reverso',
+ok(sal && sal.ingreso === `${hoy} 06:10:00` && sal.minutos === 170 && sal.persona === '' && ing && ing.salida === `${hoy} 09:00:00` && ing.identificacion === 'foto',
    'la salida dice a qué hora entró y cuánto estuvo; el ingreso, a qué hora salió');
 ok(t.find(x => x.credencial === 'ATC-0999')?.sin_ingreso === true, 'la salida sin ingreso queda marcada');
 ok(sal && sal.puede_borrar === false && ing && ing.puede_borrar === true, 'cada quien borra lo suyo: punto1 su ingreso, no la salida de punto2');
@@ -142,8 +142,11 @@ ok(r.http === 405, 'borrar sólo por POST');
 // ── PDF de datos del turno: una tabla aparte, aunque el turno no tenga registros con credencial de acceso ──
 r = await post('ACCESOS_PDF_DATOS', 'tok-admin', { turno: `${hoy}-D` });
 let txt = r.url ? textoPdf(await bajar(r.url)) : '';
-ok(r.status === 'success' && /Credenciales temporales · 3 ingresos · 2 sin salida/.test(txt) && /JUAN CARLOS PEREZ LOPEZ ATC-0427/.test(txt) && /ANA SOFIA RUIZ PAEZ \(escrito a mano\) ATC-0428/.test(txt)
-   && /Sin ingreso/.test(txt), 'el PDF de datos del turno trae la tabla de credenciales temporales: ' + (r.message || txt.slice(txt.indexOf('Credenciales temporales'), txt.indexOf('Credenciales temporales') + 260)));
+const seccion = txt.slice(txt.indexOf('Credenciales temporales'));
+ok(r.status === 'success' && /Credenciales temporales · 3 ingresos · 2 sin salida/.test(seccion) && /se queda en el teléfono de quien lo registró/.test(seccion)
+   && /Credencial Ingreso Salida Tiempo dentro Registró/.test(seccion) && /ATC-0427 06:10 Sin salida CASETA PUNTO 1/.test(seccion)
+   && /ATC-0428 ANA SOFIA RUIZ PAEZ 07:00 Sin salida CASETA PUNTO 2/.test(seccion) && /Sin ingreso/.test(seccion),
+   'el PDF de datos del turno trae la tabla de credenciales temporales, con quién registró (la foto de la INE está en su teléfono): ' + (r.message || seccion.slice(0, 600)));
 
 // ── Días omitidos (pruebas): lo de ese periodo no cuenta en ningún lado ──
 r = await post('OMITIR', 'tok-admin', { fecha: hoy, desde: '06:00', hasta: '07:30', motivo: 'Pruebas', aplicar: true });

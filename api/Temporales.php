@@ -5,9 +5,10 @@
  * Quien todavía no tiene credencial de acceso (una visita, alguien en su inducción) recibe una CREDENCIAL TEMPORAL
  * («ID: ATC-0100»). La credencial no es de una persona: se presta y se devuelve. Por eso no se lee con los botones de
  * ENTRADA y SALIDA (sería confundir «ATC-0100» con el ID 00100 de un trabajador): al entrar, el guardia lee la credencial
- * temporal y después la INE de la persona; de la INE sólo se guarda el NOMBRE (la foto de la INE se queda en el teléfono,
- * como las de las credenciales, y nunca llega al servidor). Al salir, lee sólo la credencial temporal: la salida se junta
- * con su ingreso (la lectura anterior de esa credencial, de las últimas 16 h, es un ingreso) y lleva su nombre.
+ * temporal y toma la FOTO de la INE de la persona (pedido del cliente: de la INE no se lee ni se guarda ningún dato; la foto
+ * se queda en el teléfono del guardia, como las de las credenciales, y nunca llega al servidor: `identificacion` 'foto').
+ * Al salir, lee sólo la credencial temporal: la salida se junta con su ingreso (la lectura anterior de esa credencial, de
+ * las últimas 16 h, es un ingreso). El nombre es opcional: lo traen los ingresos de la primera versión (se leía de la INE).
  *
  * Va aparte de las entradas y salidas con credencial de acceso (accesos_registros): no entra en la base del personal, ni
  * en los totales de la lista, ni en el cuadre, ni en la asistencia. «En planta» los dice aparte. Va por la misma cola sin
@@ -21,7 +22,7 @@ final class Temporales {
     public const PREFIJOS = ['ATC'];
     public const DIGITOS = 4;
     /** De dónde salió el nombre de quien entra. */
-    public const IDENTIFICACIONES = ['ine_frente' => 'INE (frente)', 'ine_reverso' => 'INE (reverso)', 'escrito' => 'Escrito a mano'];
+    public const IDENTIFICACIONES = ['foto' => 'Foto de la INE (en el teléfono)', 'ine_frente' => 'INE (frente)', 'ine_reverso' => 'INE (reverso)', 'escrito' => 'Escrito a mano'];
 
     public function __construct(PDO $pdo) { $this->pdo = $pdo; self::asegurar($pdo); }
 
@@ -107,12 +108,9 @@ final class Temporales {
         $cred = self::credencial($p['credencial'] ?? '');
         if (!$cred) return ['status' => 'error', 'message' => 'Falta el número de la credencial temporal (por ejemplo ' . self::reglas()['prefijos'][0] . '-0100).'];
         [$credencial, $clave] = $cred;
-        $nombre = self::nombre($p['persona'] ?? '');
-        if ($tipo === 'entrada' && mb_strlen(str_replace(' ', '', $nombre)) < 3) {
-            return ['status' => 'error', 'message' => 'Falta el nombre de la persona (el de su INE).'];
-        }
+        $nombre = self::nombre($p['persona'] ?? '');                // opcional (la primera versión lo leía de la INE)
         $ident = (string)($p['identificacion'] ?? '');
-        if (!isset(self::IDENTIFICACIONES[$ident])) $ident = $tipo === 'entrada' ? 'escrito' : '';
+        if (!isset(self::IDENTIFICACIONES[$ident])) $ident = '';
         $cap = self::hora($p['capturado'] ?? '');
         $origen = (string)($p['origen'] ?? '') === 'manual' ? 'manual' : 'tarjeta';
 

@@ -132,6 +132,7 @@
   .tmp-dentro .n{font-size:20px;margin-right:6px}
   .btn.teal{background:#0b6b72;color:#fff}
   .btn.teal:disabled{opacity:.55;cursor:default}
+  .btn.grande{min-height:64px;font-size:17px;margin-bottom:6px}
   .reg.planta .tmp-cred{font-size:14px;padding:6px 10px;min-width:76px;text-align:center;flex-shrink:0}
   .reg.planta.tmp{cursor:default}
   .sep-tmp{font-size:12.5px;font-weight:800;color:#0B5F66;padding:14px 2px 4px;border-bottom:1px solid var(--borde)}
@@ -485,7 +486,7 @@
       <!-- Credencial temporal (visitas, inducción): con sus propios botones, para no confundirla con la credencial de acceso -->
       <button class="cap tmpe" type="button" data-tipo="tmp_entrada">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="13" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="2"/><path d="M5.5 16a3 3 0 016 0"/><path d="M22 12h-5M19.5 9.5L17 12l2.5 2.5"/></svg>
-        <span class="t"><b>INGRESO TEMPORAL</b><span>Credencial temporal y su INE</span></span></button>
+        <span class="t"><b>INGRESO TEMPORAL</b><span>Credencial temporal y foto de su INE</span></span></button>
       <button class="cap tmps" type="button" data-tipo="tmp_salida">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="13" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="2"/><path d="M5.5 16a3 3 0 016 0"/><path d="M17 12h5M19.5 9.5L22 12l-2.5 2.5"/></svg>
         <span class="t"><b>SALIDA TEMPORAL</b><span>Sólo la credencial temporal</span></span></button>
@@ -529,7 +530,7 @@
 
   <div class="tarjeta" id="tarjeta-tmp" hidden>
     <h2 id="tit-tmp">Credenciales temporales</h2>
-    <small class="ayuda" style="margin-top:0">Visitas e inducción: entran con credencial temporal y su INE (de la INE sólo se guarda el nombre). Van aparte: no cuentan en los totales de arriba. Al salir, botón SALIDA TEMPORAL.</small>
+    <small class="ayuda" style="margin-top:0">Visitas e inducción: entran con credencial temporal y la foto de su INE (se queda en el teléfono del guardia que registró el ingreso). Van aparte: no cuentan en los totales de arriba. Al salir, botón SALIDA TEMPORAL.</small>
     <div id="tmp-dentro"></div>
     <ul class="lista" id="lista-tmp"></ul>
   </div>
@@ -672,25 +673,24 @@
   </div>
 </div>
 
-<!-- Credencial temporal (INGRESO TEMPORAL y SALIDA TEMPORAL): su número y, al entrar, el nombre de la INE -->
+<!-- Credencial temporal (INGRESO TEMPORAL y SALIDA TEMPORAL): su número y, al entrar, la foto de la INE -->
 <div class="fondo" id="v-tmp" hidden>
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="tmp-tit">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="badge temporal" id="tmp-badge">INGRESO TEMPORAL</span><b id="tmp-tit" style="font-size:15px"></b></div>
     <div class="campo"><label for="tmp-cred">Número de la credencial temporal</label><input type="text" id="tmp-cred" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="Ej. ATC-0100"></div>
-    <div id="tmp-ine">
-      <div class="campo"><label for="tmp-nombre">Nombre, como viene en su INE</label><input type="text" id="tmp-nombre" maxlength="150" autocomplete="off" autocapitalize="characters" placeholder="Nombre(s) y apellidos"></div>
-      <img class="prev" id="tmp-img" alt="Foto de la INE" style="max-height:30vh" hidden>
-      <small class="ayuda" id="tmp-img-nota" hidden>La foto de la INE se queda sólo en este equipo: al servidor va sólo el nombre.</small>
-      <button class="btn sec ancho" type="button" id="tmp-leer-ine" style="margin-top:8px">Leer su INE con la cámara</button>
-    </div>
     <p class="nota" id="tmp-aviso" hidden></p>
     <p class="nota mal" id="tmp-err" hidden></p>
+    <div id="tmp-ine">
+      <button class="btn teal ancho grande" type="button" id="tmp-foto">📷 Tomar foto de la INE y registrar</button>
+      <small class="ayuda">Se abre la cámara del teléfono. La foto de la INE se queda sólo en este equipo; al servidor va sólo el número de la credencial temporal y la hora.</small>
+    </div>
     <div class="botones">
       <button class="btn sec" type="button" id="tmp-cancelar">Cancelar</button>
-      <button class="btn teal" type="button" id="tmp-guardar">Registrar ingreso</button>
+      <button class="btn teal" type="button" id="tmp-guardar">Registrar salida</button>
     </div>
   </div>
 </div>
+<input type="file" id="tmp-archivo" accept="image/*" capture="environment" hidden>
 
 <!-- Agregar un permiso (resguardo de herramienta, celular, computadora) con la foto del pase y la del equipo -->
 <div class="fondo" id="v-perm" hidden>
@@ -797,7 +797,7 @@
   }
   /* Credenciales temporales (botones INGRESO TEMPORAL y SALIDA TEMPORAL): las letras de su número («ATC-0100») y sus dígitos
      (regla temporal de api/accesos-tarjeta.json; no va al lector de la credencial de acceso) */
-  var REGLAS_TMP = { prefijos: ['ATC'], digitos: 4, patron: '', patronIne: '' };
+  var REGLAS_TMP = { prefijos: ['ATC'], digitos: 4, patron: '' };
   function mezclarTmp(t) {
     if (!t || typeof t !== 'object') return;
     var p = (Array.isArray(t.prefijos) ? t.prefijos : []).map(function (x) { return String(x || '').trim().toUpperCase(); })
@@ -805,7 +805,6 @@
     if (p.length) REGLAS_TMP.prefijos = p;
     if (+t.digitos >= 1 && +t.digitos <= 8) REGLAS_TMP.digitos = +t.digitos;
     if (typeof t.patron === 'string') REGLAS_TMP.patron = t.patron;
-    if (typeof t.patronIne === 'string') REGLAS_TMP.patronIne = t.patronIne;
   }
   var SVG_ATR_OBS = ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
   var SVG_ART = {
@@ -1710,11 +1709,11 @@
   /* ══ Credenciales temporales (INGRESO TEMPORAL y SALIDA TEMPORAL) ══════════════════════
      Quien todavía no tiene credencial de acceso (visitas, inducción) entra con una CREDENCIAL TEMPORAL («ID: ATC-0100»). No
      es de una persona (se presta y se devuelve), así que no se lee con ENTRADA y SALIDA: sería confundir «ATC-0100» con el ID
-     00100 de un trabajador. INGRESO TEMPORAL lee la credencial temporal y después la INE; de la INE sólo se guarda el nombre
-     (js/ine.js) y su foto se queda en este equipo, como las de las credenciales. SALIDA TEMPORAL lee sólo la credencial
-     temporal: se junta con su ingreso y lleva su nombre. Van aparte (api/Temporales.php): no cuentan en los totales ni en el
+     00100 de un trabajador. INGRESO TEMPORAL lee la credencial temporal y después toma la FOTO de la INE con la cámara normal
+     del teléfono (no se lee ningún dato de ella); la foto se queda en este equipo, como las de las credenciales. SALIDA
+     TEMPORAL lee sólo la credencial temporal: se junta con su ingreso. Van aparte (api/Temporales.php): no cuentan en los totales ni en el
      cuadre; misma cola sin señal (clase 'temporal', con la llave de subida). Los botones normales y la lectura continua
-     rechazan las credenciales temporales y las INE. La app que ya está instalada las lee con un patrón que arma la página. */
+     rechazan las credenciales temporales y las INE (js/ine.js). La app que ya está instalada las lee con un patrón que arma la página. */
   var tmpEnviados = [];                            // enviados desde esta pantalla, hasta que lleguen en la copia
   /** Las letras de la credencial temporal, cada una quizá con la raya de la impresora pegada («A|TC») */
   function letrasTmp(sep) { return REGLAS_TMP.prefijos.map(function (p) { return p.split('').join(sep); }).join('|'); }
@@ -1756,10 +1755,11 @@
   function rechazarAjeno(tipo, ajeno, r) {
     pitido(true);
     if (navigator.vibrate) try { navigator.vibrate([120, 80, 120]); } catch (e) {}
-    if (tipo === 'incidencia' && ajeno === 'temporal') {          // la incidencia de quien trae credencial temporal va con su nombre
-      var c = credEnTexto(r.texto), ing = c ? ingresoAbiertoTmp(c.clave, ahoraLocal()) : null;
-      toast('Credencial temporal' + (c ? ' ' + c.credencial : '') + ': la incidencia va con su nombre.');
-      abrirIncidencia({ persona: ing ? ing.persona || '' : '' });
+    if (tipo === 'incidencia' && ajeno === 'temporal') {          // la incidencia de quien trae credencial temporal va con su nombre (sin ID)
+      var c = credEnTexto(r.texto), ing = c ? ingresoAbiertoTmp(c.clave, ahoraLocal()) : null, nom = ing ? ing.persona || '' : '';
+      // De la INE no se lee el nombre (sólo se toma su foto): el guardia lo escribe
+      toast('Credencial temporal' + (c ? ' ' + c.credencial : '') + (nom ? ': la incidencia va con su nombre.' : ': escribe su nombre (viene en su INE).'));
+      abrirIncidencia({ persona: nom });
       if (c) $('inc-detalle').value = 'Trae la credencial temporal ' + c.credencial + '. ';
       return;
     }
@@ -1776,14 +1776,6 @@
              // quita; leída como un «1» de más, decide la página (credDeLectura)
              patron: REGLAS_TMP.patron || '(?i)(?:' + letrasTmp('[\\W|]?') + ')\\W{0,3}([0-9|!Il\\s]{' + d + ',' + (d + 5) + '})',
              minDigitos: d, maxDigitos: d + 1, longitud: 0, digitosId: 0, confirmar: +REGLAS_TARJETA.confirmar || 3, esperaNombre: 0, ids: [], nombres: [] };
-  }
-  function opcionesIne() {
-    return { titulo: 'INGRESO TEMPORAL · 2 de 2: su INE',
-             subtitulo: 'Acomoda su INE (de frente o de reverso) dentro del recuadro. Sólo se guarda el nombre. Si no se lee, regresa y escríbelo.',
-             camara: REGLAS_TARJETA.camara, orientacion: 'horizontal', foto: true, simular: false,
-             // Reverso: «IDMEX» y su número; frente: el CURP (4 letras, los 6 números de la fecha de nacimiento, H o M)
-             patron: REGLAS_TMP.patronIne || '(?:[I1L]\\W?D\\W?M\\W?E\\W?X\\W{0,2}(\\d{6})|[A-Z]{4}\\d{6}[HM])',
-             minDigitos: 6, maxDigitos: 6, longitud: 0, digitosId: 0, confirmar: +REGLAS_TARJETA.confirmar || 3, esperaNombre: 0, ids: [], nombres: [] };
   }
   /** Lo que leyó la app en la credencial temporal: el número, o los que puede ser si una raya se leyó como un «1» de más */
   function credDeLectura(r) {
@@ -1816,31 +1808,10 @@
       if (c.error) { pitido(true); abrirTmp({ tipo: tipo, origen: 'manual', capturado: cap, error: c.error }); return; }
       if (!CONTINUO.pitido) pitido(false);        // la app que pita sola ya lo hizo
       var d = { tipo: tipo, origen: r.manual ? 'manual' : 'tarjeta', capturado: cap, ops: c.ops, duda: !!c.duda, cred: c.ops[0].credencial };
-      if (tipo === 'salida') salidaTmp(d); else leerIneTmp(d);
+      if (tipo === 'salida') salidaTmp(d); else abrirTmp(d);     // el ingreso sigue con la foto de la INE
     }, function (e) {
       leyendoTarjeta = false;
       toast((e && e.message) || 'No se pudo abrir el lector.', true);
-    });
-  }
-  /** El segundo paso del ingreso: la INE. Sin la app o si no se lee, el nombre se escribe en la ventana. */
-  function leerIneTmp(d) {
-    if (!LECTOR || leyendoTarjeta) { abrirTmp(d); return; }
-    leyendoTarjeta = true;
-    LECTOR.leer(opcionesIne()).then(function (r) {
-      leyendoTarjeta = false;
-      if (r && !r.cancelado && !r.manual && window.CA_INE) {
-        var ine = CA_INE.leer(r.texto || '');
-        if (!CONTINUO.pitido) pitido(false);
-        if (ine.nombre) d.nombre = ine.nombre;
-        d.ident = ine.lado === 'reverso' ? 'ine_reverso' : 'ine_frente';
-        d.cortado = ine.cortado; d.vence = ine.vence; d.vencida = ine.vencida; d.sinNombre = !ine.nombre;
-        d.foto = fotoDeLectura(r) || d.foto || null;
-      } else if (r && r.error) toast(r.error, true);
-      abrirTmp(d);
-    }, function (e) {
-      leyendoTarjeta = false;
-      toast((e && e.message) || 'No se pudo abrir el lector.', true);
-      abrirTmp(d);
     });
   }
   /** La salida: con el número leído sin duda se registra al momento (como una SALIDA); si no, se confirma en la ventana. */
@@ -1854,9 +1825,11 @@
     registrarTmp({ tipo: 'salida', cred: ops[0], origen: d.origen, capturado: d.capturado });
   }
 
-  /* ── La ventana: el número de la credencial temporal y, al entrar, el nombre de la INE ── */
+  /* ── La ventana: el número de la credencial temporal y, al entrar, la foto de la INE ──
+     De la INE sólo se toma la FOTO, con la cámara normal del teléfono (enfoca sola); no se lee ningún dato de ella. La foto
+     se queda en este equipo, como las de las credenciales: al servidor va sólo el número de la credencial temporal y la hora.
+     La cámara se abre al tocar «Tomar foto de la INE y registrar» (la página no la puede abrir sola). */
   var tmpActual = null;
-  function nombreIne(v) { return normaLugar(v).replace(/[^A-ZÑ ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150); }
   function abrirTmp(d) {
     tmpActual = d; d.capturado = d.capturado || ahoraLocal();
     var ent = d.tipo === 'entrada';
@@ -1865,21 +1838,13 @@
     $('tmp-tit').textContent = d.capturado.slice(11, 16) + ' · ' + nombrePunto(normaLugar($('lugar').value));
     $('tmp-cred').value = d.cred || '';
     $('tmp-cred').placeholder = 'Ej. ' + REGLAS_TMP.prefijos[0] + '-0100';
-    $('tmp-ine').hidden = !ent;
-    $('tmp-nombre').value = d.nombre || '';
-    $('tmp-leer-ine').hidden = !ent || !LECTOR;
-    $('tmp-leer-ine').textContent = d.ident ? 'Volver a leer su INE' : 'Leer su INE con la cámara';
-    var img = $('tmp-img');
-    if (img.dataset.url) { URL.revokeObjectURL(img.dataset.url); delete img.dataset.url; }
-    if (ent && d.foto) { img.dataset.url = URL.createObjectURL(d.foto); img.src = img.dataset.url; img.hidden = false; }
-    else { img.removeAttribute('src'); img.hidden = true; }
-    $('tmp-img-nota').hidden = img.hidden;
-    $('tmp-guardar').textContent = ent ? 'Registrar ingreso' : 'Registrar salida';
-    $('tmp-guardar').disabled = false;
+    $('tmp-ine').hidden = !ent;                   // el ingreso se registra al tomar la foto de la INE
+    $('tmp-guardar').hidden = ent;                // la salida, con su botón
+    $('tmp-guardar').disabled = false; $('tmp-foto').disabled = false;
     $('tmp-err').hidden = !d.error; $('tmp-err').textContent = d.error || '';
     pintarTmpAviso();
     $('v-tmp').hidden = false;
-    setTimeout(function () { try { var f = !d.cred ? $('tmp-cred') : ent && !d.nombre ? $('tmp-nombre') : null; if (f) f.focus(); } catch (e) {} }, 60);
+    setTimeout(function () { try { if (!d.cred) $('tmp-cred').focus(); } catch (e) {} }, 60);
     if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
   }
   function pintarTmpAviso() {
@@ -1890,54 +1855,61 @@
       l.push('Revisa el número: la cámara pudo leer una raya de la impresora como un «1»' + (d.ops.length > 1 ? ' (también puede ser ' + d.ops.slice(1).map(function (o) { return o.credencial; }).join(' o ') + ')' : '') + '.');
     if (c) {
       var ing = ingresoAbiertoTmp(c.clave, d.capturado), dentro = ing && msDe(ing.capturado) >= reinicioAntes(Date.now());
-      if (d.tipo === 'entrada' && dentro) l.push('⚠ ' + c.credencial + ' tiene un ingreso sin salida: ' + (ing.persona || 'sin nombre') + ', ' + aLas(ing.capturado) + '. Si ya salió, registra primero su SALIDA TEMPORAL.');
-      if (d.tipo === 'salida') l.push(ing ? 'Entró ' + aLas(ing.capturado) + ': ' + (ing.persona || 'sin nombre') + '.' : '⚠ ' + c.credencial + ' no tiene ingreso registrado.');
-    }
-    if (d.tipo === 'entrada') {
-      if (d.ident && !d.sinNombre) l.push('Nombre leído del ' + (d.ident === 'ine_reverso' ? 'reverso' : 'frente') + ' de su INE: revísalo.');
-      if (d.sinNombre) l.push('No se alcanzó a leer el nombre en la INE: escríbelo como viene en ella.');
-      if (d.cortado) l.push('⚠ El reverso de la INE corta los nombres largos: complétalo como viene al frente.');
-      if (d.vencida) l.push('⚠ Su INE venció (' + (d.vence.length === 10 ? d.vence.slice(8, 10) + '/' + d.vence.slice(5, 7) + '/' + d.vence.slice(0, 4) : d.vence) + ').');
+      if (d.tipo === 'entrada' && dentro) l.push('⚠ ' + c.credencial + ' tiene un ingreso sin salida (' + (ing.persona ? ing.persona + ', ' : '') + aLas(ing.capturado) + '). Si ya salió, registra primero su SALIDA TEMPORAL.');
+      if (d.tipo === 'salida') l.push(ing ? 'Entró ' + aLas(ing.capturado) + (ing.persona ? ': ' + ing.persona : '') + '.' : '⚠ ' + c.credencial + ' no tiene ingreso registrado.');
     }
     $('tmp-aviso').innerHTML = l.map(esc).join('<br>'); $('tmp-aviso').hidden = !l.length;
   }
   function errTmp(m) { $('tmp-err').textContent = m; $('tmp-err').hidden = false; }
   $('tmp-cred').addEventListener('input', function () { $('tmp-err').hidden = true; pintarTmpAviso(); });
-  $('tmp-nombre').addEventListener('input', function () { $('tmp-err').hidden = true; });
   $('tmp-cancelar').onclick = function () {
-    if (($('tmp-cred').value.trim() || (tmpActual && tmpActual.tipo === 'entrada' && $('tmp-nombre').value.trim())) && !confirm('¿Descartar sin guardarlo?')) return;
+    if ($('tmp-cred').value.trim() && !confirm('¿Descartar sin guardarlo?')) return;
     $('v-tmp').hidden = true; tmpActual = null;
   };
-  $('tmp-leer-ine').onclick = function () {
-    var d = tmpActual;
-    if (!d) return;
-    d.cred = $('tmp-cred').value; d.nombre = $('tmp-nombre').value;   // lo escrito hasta aquí se queda
-    $('v-tmp').hidden = true;
-    leerIneTmp(d);
+  /** El número escrito en la ventana, revisado (o null, con el aviso) */
+  function credDeVentana() {
+    var c = normaCred($('tmp-cred').value);
+    if (!c) { errTmp('Escribe el número de la credencial temporal (por ejemplo ' + REGLAS_TMP.prefijos[0] + '-0100).'); $('tmp-cred').focus(); }
+    return c;
+  }
+  /** El número que dio la lectura, sin duda: lectura de la cámara; escrito o cambiado: a mano */
+  function origenTmp(d, c) { return d.ops && d.ops.length && d.ops[0].credencial === c.credencial && !d.duda ? d.origen : 'manual'; }
+  // Ingreso: la foto de la INE con la cámara del teléfono; con la foto, se registra
+  $('tmp-foto').onclick = function () {
+    if (!tmpActual || !credDeVentana()) return;
+    $('tmp-archivo').value = ''; $('tmp-archivo').click();
   };
+  $('tmp-archivo').addEventListener('change', function () {
+    var d = tmpActual, f = $('tmp-archivo').files[0];
+    if (!d || !f) return;
+    var c = credDeVentana();
+    if (!c) return;
+    $('tmp-foto').disabled = true;
+    canvasDeArchivo(f).then(function (cv) { return aBlob(cv, 0.8); }).then(function (b) {   // más chica: se guarda en el equipo
+      $('v-tmp').hidden = true; tmpActual = null;
+      return registrarTmp({ tipo: 'entrada', cred: c, ident: 'foto', origen: origenTmp(d, c), capturado: d.capturado, foto: b });
+    }).catch(function (e) { $('tmp-foto').disabled = false; errTmp('No se pudo usar la foto: ' + ((e && e.message) || e) + '. Tómala otra vez.'); });
+  });
+  // Salida (escrita, o con el número en duda)
   $('tmp-guardar').onclick = function () {
     var d = tmpActual;
     if (!d) return;
-    var c = normaCred($('tmp-cred').value), ent = d.tipo === 'entrada', nombre = ent ? nombreIne($('tmp-nombre').value) : '';
-    if (!c) { errTmp('Escribe el número de la credencial temporal (por ejemplo ' + REGLAS_TMP.prefijos[0] + '-0100).'); $('tmp-cred').focus(); return; }
-    if (ent && nombre.split(' ').length < 2) { errTmp('Escribe su nombre completo, como viene en su INE (nombre y apellidos).'); $('tmp-nombre').focus(); return; }
-    // El número que dio la lectura, sin duda: lectura de la cámara; escrito o cambiado: a mano
-    var leida = !!(d.ops && d.ops.length && d.ops[0].credencial === c.credencial && !d.duda);
+    var c = credDeVentana();
+    if (!c) return;
     $('tmp-guardar').disabled = true;
     $('v-tmp').hidden = true; tmpActual = null;
-    registrarTmp({ tipo: d.tipo, cred: c, persona: nombre, ident: ent ? (d.ident || 'escrito') : '', origen: leida ? d.origen : 'manual',
-                   capturado: d.capturado, foto: ent ? d.foto : null });
+    registrarTmp({ tipo: d.tipo, cred: c, origen: origenTmp(d, c), capturado: d.capturado });
   };
 
-  /** A la cola (sin señal se envía después): el ingreso con el nombre de la INE; la salida, con el de su ingreso */
+  /** A la cola (sin señal se envía después): el ingreso, con la foto de la INE (sólo en este equipo); la salida, con su ingreso */
   function registrarTmp(x) {
     var cap = x.capturado || ahoraLocal(), ing = ingresoAbiertoTmp(x.cred.clave, cap);
     var it = { uid: nuevoUid(), clase: 'temporal', tipo: x.tipo, capturado: cap, turno: turnoTmp(x.tipo, x.cred.clave, cap),
                lugar: normaLugar($('lugar').value), nota: '', credencial: x.cred.credencial, clave: x.cred.clave,
-               persona: x.tipo === 'entrada' ? x.persona : (ing ? ing.persona || '' : ''), identificacion: x.ident || '',
+               persona: x.tipo === 'entrada' ? (x.persona || '') : (ing ? ing.persona || '' : ''), identificacion: x.ident || '',
                origen: x.origen || 'tarjeta', mini: '', creado: Date.now() };
     if (x.tipo === 'salida') it.previo = ing ? 'Entró ' + aLas(ing.capturado) + ' · ' + duracion((msDe(cap) - msDe(ing.capturado)) / 60000) + ' dentro' : '⚠ Sin ingreso temporal registrado';
-    else if (ing && msDe(ing.capturado) >= reinicioAntes(Date.now())) it.previo = '⚠ Tenía otro ingreso sin salida: ' + (ing.persona || 'sin nombre') + ', ' + aLas(ing.capturado);
+    else if (ing && msDe(ing.capturado) >= reinicioAntes(Date.now())) it.previo = '⚠ Tenía otro ingreso sin salida (' + (ing.persona ? ing.persona + ', ' : '') + aLas(ing.capturado) + ')';
     var foto = x.foto;                              // la foto de la INE: sólo en este equipo
     var listo = !foto ? Promise.resolve() : canvasDeArchivo(foto).then(function (c) {
       it.mini = miniatura(c);
@@ -1969,8 +1941,8 @@
     el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
       '<b>' + (ent ? 'INGRESO TEMPORAL REGISTRADO' : 'SALIDA TEMPORAL REGISTRADA') + '</b>' +
       '<div class="t-tmp">' + esc(it.credencial) + '</div>' +
-      '<div class="n">' + esc(it.persona || 'Sin nombre') + '</div>' +
-      '<div class="c">' + (ent ? (it.identificacion === 'escrito' ? 'Nombre escrito a mano' : 'Nombre de su INE') + ' · ' : '') + esc(it.capturado.slice(11, 16)) + '</div>' +
+      (it.persona ? '<div class="n">' + esc(it.persona) + '</div>' : '') +
+      '<div class="c">' + esc(it.capturado.slice(11, 16)) + '</div>' +
       (it.previo ? '<div class="prev' + (it.previo.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(it.previo) + '</div>' : '') +
       (ent ? '<div class="prev">Al salir: botón SALIDA TEMPORAL</div>' : '') +
       (it.mini ? '<img class="foto" alt="Foto de la INE" src="' + esc(it.mini) + '"><div class="ev">Foto de la INE guardada sólo en este equipo</div>' : '');
@@ -2027,6 +1999,7 @@
     var ing = x._ing ? x._ing.capturado : (x.ingreso || ''), sal = x._sal ? x._sal.capturado : (x.salida || '');
     var persona = x.persona || (x._ing && x._ing.persona) || '';
     var cuenta = x.local ? (cuentaDe(x) === yo ? (ses.nombre || ses.usuario) : nombreCuenta(cuentaDe(x))) : (x.nombre || x.usuario || '');
+    var deIne = !persona && ent && x.identificacion === 'foto' ? (fotosLocales[x.uid] ? 'Foto de la INE en este equipo' : 'Foto de la INE en el teléfono de ' + cuenta) : '';
     var estado = !x.local ? '' : x.error ? ' <span class="badge rech">No se aceptó</span>' : x.enviado ? ' <span class="badge entrada">Enviado ✓</span>'
                : enviando === x.uid ? ' <span class="badge pend">Enviando…</span>' : ' <span class="badge cola">En cola</span>';
     var dur = function (a, b) { return duracion((msDe(b) - msDe(a)) / 60000); };
@@ -2036,8 +2009,8 @@
                                    : '<div class="tarj tmp">' + ICO_TMP + 'Temporal</div>';
     return '<li class="reg">' + foto + '<div class="info"><div class="l1"><span class="badge temporal' + (ent ? '' : ' sale') + '">' + (ent ? 'INGRESO TEMPORAL' : 'SALIDA TEMPORAL') + '</span>' +
       esc((x.capturado || '').slice(11, 19)) + estado + '</div>' +
-      '<div class="persona' + (persona ? '' : ' sin') + '"><span class="tmp-cred">' + esc(x.credencial) + '</span> ' + esc(persona || 'Sin nombre') +
-        (ent && x.identificacion === 'escrito' ? ' <small>(escrito a mano)</small>' : '') + '</div>' +
+      '<div class="persona' + (persona ? '' : ' sin') + '"><span class="tmp-cred">' + esc(x.credencial) + '</span> ' + esc(persona || deIne) +
+        (ent && persona && x.identificacion === 'escrito' ? ' <small>(escrito a mano)</small>' : '') + '</div>' +
       '<div class="l2">' + esc(det) + ' · Registró: ' + esc(cuenta) + (x.nota ? ' · ' + esc(x.nota) : '') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
       (x.local && x.error ? '<div class="mini-acc"><button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button></div>' : '') +
       '</div>' + (x.puede_borrar && x.id ? '<button class="borrar" type="button" data-borrar-tmp="' + x.id + '" data-uid="' + esc(x.uid) + '" aria-label="Eliminar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' : '') +
@@ -2059,7 +2032,7 @@
     $('tit-tmp').innerHTML = 'Credenciales temporales' + (ks.length > 1 ? ' de los dos turnos' : ' del turno') + ' <em>' + filas.length + '</em>';
     $('tmp-dentro').innerHTML = vista ? '' : '<div class="tmp-dentro"><b class="n">' + dentro.length + '</b> ' + (dentro.length === 1 ? 'persona dentro' : 'personas dentro') +
       ' con credencial temporal' + (dentro.length ? ':' + dentro.map(function (x) {
-        return '<br><span class="tmp-cred">' + esc(x.credencial) + '</span> ' + esc(x.persona || 'sin nombre') + ' · entró ' + esc(aLas(x.capturado));
+        return '<br><span class="tmp-cred">' + esc(x.credencial) + '</span>' + (x.persona ? ' ' + esc(x.persona) : '') + ' · entró ' + esc(aLas(x.capturado));
       }).join('') : '') + '</div>';
     $('lista-tmp').innerHTML = filas.map(filaTmp).join('') || '<li class="vacio">Sin movimientos con credencial temporal en ' + (ks.length > 1 ? 'estos turnos' : 'este turno') + '.</li>';
   }
@@ -3478,9 +3451,10 @@
     }).join('');
     // Con credencial temporal: aparte, con su número y el nombre de su INE
     var htmlTmp = !tmpL.length ? '' : '<li class="sep-tmp">Con credencial temporal · ' + numero(tmpL.length) + '</li>' + tmpL.map(function (x) {
-      return '<li class="reg planta tmp"><span class="tmp-cred">' + esc(x.credencial) + '</span><div class="info"><div class="l1 nom' + (x.persona ? '' : ' sin') + '">' +
-        esc(x.persona || 'Sin nombre') + '<small> (' + (x.identificacion === 'escrito' ? 'escrito a mano' : 'de su INE') + ')</small></div>' +
-        '<div class="l2">Credencial temporal · Entró ' + esc(cuando(x.entrada)) + ' · ' + esc(nombrePunto(x.lugar)) + ' · <b>' + duracion(x.minutos + extra) + '</b> dentro</div></div></li>';
+      return '<li class="reg planta tmp"><span class="tmp-cred">' + esc(x.credencial) + '</span><div class="info"><div class="l1 nom">' +
+        esc(x.persona || 'Credencial temporal') + (x.persona ? '<small> (' + (x.identificacion === 'escrito' ? 'escrito a mano' : 'de su INE') + ')</small>' : '') + '</div>' +
+        '<div class="l2">Entró ' + esc(cuando(x.entrada)) + ' · ' + esc(nombrePunto(x.lugar)) + ' · <b>' + duracion(x.minutos + extra) + '</b> dentro' +
+        (x.caseta ? ' · Registró: ' + esc(x.caseta) + (x.identificacion === 'foto' ? ' (la foto de su INE está en ese teléfono)' : '') : '') + '</div></div></li>';
     }).join('');
     if (!html && !htmlTmp) {
       if (!planta.cargado) html = planta.err ? '' : '<li class="vacio">Cargando…</li>';
@@ -3514,7 +3488,8 @@
         return [c('="' + x.id + '"'), c((x.nombre || '') + notaLeido(x, x.nombre)), c(x.empresa || ''), c(x.entrada), c(nombrePunto(x.lugar)), c(duracion(x.minutos + extra)), x.minutos + extra,
                 x.revisar ? 'Más de 13 h dentro' : ''].join(',');
       }).concat(tmpL.map(function (x) {             // con credencial temporal: su número y el nombre de su INE
-        return [c(x.credencial), c((x.persona || '') + (x.identificacion === 'escrito' ? ' (escrito a mano)' : ' (de su INE)')), c('Credencial temporal'), c(x.entrada), c(nombrePunto(x.lugar)), c(duracion(x.minutos + extra)), x.minutos + extra, ''].join(',');
+        return [c(x.credencial), c(x.persona ? x.persona + (x.identificacion === 'escrito' ? ' (escrito a mano)' : ' (de su INE)') : ''), c('Credencial temporal'), c(x.entrada), c(nombrePunto(x.lugar)),
+                c(duracion(x.minutos + extra)), x.minutos + extra, c(x.identificacion === 'foto' ? 'Foto de la INE en el teléfono de ' + (x.caseta || 'quien lo registró') : '')].join(',');
       })).join('\r\n') + '\r\n';
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

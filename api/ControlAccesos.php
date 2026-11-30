@@ -1712,21 +1712,23 @@ class ControlAccesos {
         $dentro = count(array_filter($tmp, fn($r) => $r['entrada'] !== '' && $r['salida'] === ''));
         $h = '<div style="margin-top:6mm;font-size:12pt;font-weight:bold;color:#0C447C">Credenciales temporales · ' . count($tmp) . ' ingreso' . (count($tmp) === 1 ? '' : 's')
            . ($dentro ? ' · ' . $dentro . ' sin salida' : '') . '</div>'
-           . '<div style="font-size:8.5pt;color:#5a6072;margin:1mm 0 0">Quien entró con credencial temporal (visitas, inducción). El nombre es el de su INE; '
-           . 'la salida se junta con su ingreso por el número de la credencial temporal. No están en las cifras de arriba.</div>'
+           . '<div style="font-size:8.5pt;color:#5a6072;margin:1mm 0 0">Quien entró con credencial temporal (visitas, inducción). La salida se junta con su ingreso por el '
+           . 'número de la credencial temporal. La foto de la INE de cada ingreso se queda en el teléfono de quien lo registró (no se guarda en el servidor). '
+           . 'No están en las cifras de arriba.</div>'
            . '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:2mm;font-size:9.5pt" repeat_header="1">'
-           . '<thead><tr><th style="' . $th . ';width:7mm">#</th><th style="' . $th . '">Nombre (INE)</th><th style="' . $th . '">Credencial</th>'
-           . '<th style="' . $th . '">Ingreso</th><th style="' . $th . '">Salida</th><th style="' . $th . '">Tiempo dentro</th>'
+           . '<thead><tr><th style="' . $th . ';width:7mm">#</th><th style="' . $th . '">Credencial</th>'
+           . '<th style="' . $th . '">Ingreso</th><th style="' . $th . '">Salida</th><th style="' . $th . '">Tiempo dentro</th><th style="' . $th . '">Registró</th>'
            . ($conLugar ? '<th style="' . $th . '">Punto de control</th>' : '') . '</tr></thead><tbody>';
         foreach ($tmp as $i => $r) {
             $td = 'padding:1.8mm 2mm;border-bottom:0.2mm solid #dfe5ef;background:' . ($i % 2 ? '#ffffff' : '#f6f8fb');
             $tiempo = $r['minutos'] !== null ? intdiv($r['minutos'], 60) . ' h ' . str_pad((string)($r['minutos'] % 60), 2, '0', STR_PAD_LEFT) . ' min' : '';
             $h .= '<tr><td style="' . $td . ';color:#5a6072">' . ($i + 1) . '</td>'
-                . '<td style="' . $td . '">' . ($r['persona'] !== '' ? self::h($r['persona']) . ($r['identificacion'] === 'escrito' ? ' <span style="color:#8b91a0;font-size:8pt">(escrito a mano)</span>' : '') : '<span style="color:#8b91a0">Sin nombre</span>') . '</td>'
-                . '<td style="' . $td . ';font-weight:bold">' . self::h($r['credencial']) . '</td>'
+                . '<td style="' . $td . '"><b>' . self::h($r['credencial']) . '</b>'
+                . ($r['persona'] !== '' ? '<br><span style="font-size:8.5pt">' . self::h($r['persona']) . '</span>' : '') . '</td>'
                 . '<td style="' . $td . '">' . ($r['entrada'] !== '' ? self::horaCorta($r['entrada'], $fecha) : '<span style="color:#A32D2D">Sin ingreso</span>') . '</td>'
                 . '<td style="' . $td . '">' . ($r['salida'] !== '' ? self::horaCorta($r['salida'], $fecha) : '<span style="color:#8A5A00">Sin salida</span>') . '</td>'
                 . '<td style="' . $td . '">' . $tiempo . '</td>'
+                . '<td style="' . $td . ';font-size:8.5pt">' . self::h($r['cuenta']) . '</td>'
                 . ($conLugar ? '<td style="' . $td . ';font-size:8.5pt">' . self::h($r['lugar']) . '</td>' : '') . '</tr>';
         }
         return $h . '</tbody></table>';
