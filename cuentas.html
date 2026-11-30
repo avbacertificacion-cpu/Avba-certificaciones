@@ -50,6 +50,7 @@
             <option value="MEDICO">Servicio médico (toma de tensión arterial: escanea o escribe el ID)</option>
             <option value="NOMINA">Control de asistencia AVBA · administración (plantas, colaboradores, semana)</option>
             <option value="ASISTENCIA">Control de asistencia AVBA · pase de lista (asistió / no asistió)</option>
+            <option value="AVBA">Personal de AVBA · entradas y salidas (sólo ve a la gente de AVBA en el tablero)</option>
             <option value="ADMIN">Administración AVBA (todo, incluidas las cuentas)</option>
           </select></div>
         <div class="campo"><label for="c-pass" id="l-pass">Contraseña</label><input id="c-pass" type="text" autocomplete="new-password" minlength="8">
@@ -72,6 +73,7 @@
           <small>Todo lo que registre va a este turno, a cualquier hora.</small></div>
       </div>
       <p class="aviso info" id="nota-asis" hidden>Las plantas donde pasa lista se eligen en <a href="asistencia.html">Control de asistencia</a>, pestaña «Cuentas». Ahí también la administración de asistencia crea las cuentas de pase de lista.</p>
+      <p class="aviso info" id="nota-avba" hidden>Ve el tablero (entradas y salidas, quién está dentro, horas, Excel y PDF) <b>sólo de la gente de AVBA</b>: quien tiene una empresa de AVBA en la base del personal o su credencial ligada en Control de asistencia. No ve a las demás empresas ni el servicio médico.</p>
       <div class="fila"><button class="btn" type="submit" id="b-guardar">Guardar</button><button class="btn sec" type="button" id="b-cancelar">Cancelar</button></div>
     </form>
 
@@ -93,11 +95,11 @@
   $('todo').hidden = false;
 
   var ROLES = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de la planta', ACCESOS: 'Guardia de caseta', CLIENTE: 'Cliente', MEDICO: 'Servicio médico',
-                NOMINA: 'Asistencia · administración', ASISTENCIA: 'Asistencia · pase de lista' };
+                NOMINA: 'Asistencia · administración', ASISTENCIA: 'Asistencia · pase de lista', AVBA: 'Personal de AVBA · entradas y salidas' };
   var TURNO = { D: 'Turno de día', N: 'Turno de noche' };
   var MODO = { E: 'Equipo fijo · Entradas', S: 'Equipo fijo · Salidas' };
 
-  var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris' };
+  var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris', AVBA: 'azul' };
   var cuentas = [], editando = null;
 
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -160,6 +162,7 @@
   function camposGuardia() {
     $('campos-guardia').hidden = $('c-rol').value !== 'ACCESOS';
     $('nota-asis').hidden = $('c-rol').value !== 'ASISTENCIA';
+    $('nota-avba').hidden = $('c-rol').value !== 'AVBA';
     var fijo = $('c-modo').value !== '';
     $('campo-turno').hidden = fijo;                  // el equipo fijo trabaja día y noche: va por el reloj
     $('s-modo').textContent = fijo ? 'Para el teléfono o tableta fijo del carril: lee las credenciales solo, día y noche. Su turno es el del reloj (día 06:00–18:00, noche 18:00–06:00).'

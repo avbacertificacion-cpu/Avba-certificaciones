@@ -15,6 +15,7 @@
 
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
+   El personal de AVBA sólo baja los reportes de su gente (TABLERO_AVBA_…).
    ══════════════════════════════════════════════════════════════ */
 
 // Cualquier texto que se cuele antes (un espacio o salto de línea fuera de las etiquetas
@@ -43,6 +44,9 @@ $usr = validarToken($pdo, tokenDePeticion());
 if (!$usr || !ControlAccesos::permitido($usr)) fallo(401, 'Tu sesión venció. Vuelve a iniciar sesión.');
 
 if (ControlAccesos::esCliente($usr) && $tipo !== 'reporte') fallo(403, 'Esta cuenta sólo descarga los reportes del tablero.');
+// El personal de AVBA sólo baja los reportes de su gente (TABLERO_AVBA_…), nunca los de toda la planta
+if (ControlAccesos::esPersonalAvba($usr) && ($tipo !== 'reporte' || !str_starts_with(basename((string)($_GET['f'] ?? '')), Tablero::PREFIJO_PERSONAL)))
+    fallo(403, 'Esta cuenta sólo descarga los reportes del personal de AVBA.');
 if (Medico::esMedico($usr)) fallo(403, 'Esta cuenta sólo registra tomas del servicio médico.');
 // Control de asistencia: quien pasa lista no descarga nada; quien administra, sólo el Excel de la semana
 if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && $tipo !== 'asistencia')) fallo(403, 'Esta cuenta sólo maneja el control de asistencia.');

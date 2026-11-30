@@ -9,6 +9,7 @@ window.CA_DESTINOS = {
   MEDICO:  'medico.html',    // Servicio médico: directo a la toma de tensión arterial
   NOMINA:     'asistencia.html',   // Control de asistencia AVBA (administra): plantas, colaboradores, semana
   ASISTENCIA: 'asistencia.html',   // Control de asistencia AVBA (pasa lista): asistió / no asistió
+  AVBA:    'tablero.html',   // Personal de AVBA: el tablero sólo con su gente (entradas, salidas, horas)
 };
 /* Clave de la sesión en este navegador. Con prefijo ca_: la plataforma
    comparte dominio con el Sistema de Gestión (que usa avba_session). */

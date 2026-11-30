@@ -15,6 +15,12 @@
    planta y Administración AVBA. Los archivos se guardan en
    uploads/accesos/reportes/ (protegida) y se bajan con descargar.php.
 
+   El personal de AVBA (perfil AVBA) ve lo mismo, pero SÓLO de la gente de
+   AVBA (soloPersonal: Asistencia::clavesPersonal): las lecturas, las
+   incidencias y todo lo que sale de ellas se filtran aquí, en el servidor,
+   y sus reportes se llaman TABLERO_AVBA_… (descargar.php no le da otros).
+   Administración lo puede ver igual con personal=avba.
+
    Cómo se cuenta:
      · Entradas y salidas: cada lectura del periodo (también las de sólo foto).
      · Personas: IDs distintos (sin ceros a la izquierda: 00287 = 287).
@@ -26,6 +32,7 @@
    ══════════════════════════════════════════════════════════════ */
 
 require_once __DIR__ . '/lib/xlsx.php';
+require_once __DIR__ . '/Asistencia.php';
 
 class Tablero {
     private PDO $pdo;
@@ -49,9 +56,20 @@ class Tablero {
         $this->pdo = $pdo;
     }
 
-    /** Cliente, administrador de la planta y Administración AVBA (el guardia no). */
+    /** Cliente, administrador de la planta, Administración AVBA y el personal de AVBA (sólo su gente); el guardia no. */
     public static function puede(?array $usr): bool {
-        return in_array((string)($usr['rol'] ?? ''), ['ADMIN', 'PLANTA', 'CLIENTE'], true);
+        return in_array((string)($usr['rol'] ?? ''), ['ADMIN', 'PLANTA', 'CLIENTE', 'AVBA'], true);
+    }
+
+    /** Los reportes del personal de AVBA (descargar.php sólo le da éstos). */
+    public const PREFIJO_PERSONAL = 'TABLERO_AVBA_';
+    /** Lo que el personal de AVBA ve en la pantalla, a lo más (con más, todo viene en el Excel). */
+    public const MOVS_PANTALLA = 3000;
+
+    /** ¿Sólo la gente de AVBA? Siempre para el perfil AVBA; Administración AVBA, si lo pide (personal=avba). */
+    public static function soloPersonal(?array $usr, array $p): bool {
+        $rol = (string)($usr['rol'] ?? '');
+        return $rol === 'AVBA' || ($rol === 'ADMIN' && strtolower(trim((string)($p['personal'] ?? ''))) === 'avba');
     }
 
     /**
@@ -196,10 +214,13 @@ class Tablero {
      * con horario, uno por día (p. ej. cada noche de 17:30 a 05:30 del día siguiente), y lo de cada tramo cuenta
      * en el día en que empieza. Cada tramo tiene su cuadre; las cifras del periodo son las de todos sus tramos.
      */
-    private function calcular(string $desde, string $hasta, array $usr, string $hIni = '00:00', string $hFin = '23:59', ?array $horario = null): array {
+    private function calcular(string $desde, string $hasta, array $usr, string $hIni = '00:00', string $hFin = '23:59', ?array $horario = null, bool $soloPersonal = false): array {
         ControlAccesos::asegurarTabla($this->pdo);
         ControlAccesos::asegurarIncidencias($this->pdo);
         $ahora = ControlAccesos::ahora();
+        // Sólo el personal de AVBA: sus credenciales (lo que no trae ID no es de nadie)
+        $solo = $soloPersonal ? Asistencia::clavesPersonal($this->pdo) : null;
+        $deSuGente = fn(string $codigo): bool => $solo === null || ($codigo !== '' && isset($solo[ControlAccesos::claveId($codigo)]));
         // Cada tramo: [s, fin] (los dos incluidos), su corte (el fin, o ahora si todavía no termina) para calcular y
         // la hora que se muestra (con horario, la de fin del turno: 05:30, aunque se calcula al segundo anterior,
         // antes del reinicio de las 05:30) y la fecha a la que cuenta (sin horario, la de cada lectura).
@@ -237,7 +258,9 @@ class Tablero {
               WHERE fecha BETWEEN ? AND ? AND capturado BETWEEN ? AND ? AND " . Omitidos::fuera($this->pdo) . "
               ORDER BY capturado, id");
         $st->execute([substr($a, 0, 10), substr($b, 0, 10), $a, $b]);
-        $filas = array_values(Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)));   // el nombre de la base, por ID (no el que leyó la cámara)
+        $filas = $st->fetchAll(PDO::FETCH_ASSOC);
+        if ($solo !== null) $filas = array_filter($filas, fn($f) => $deSuGente((string)$f['codigo']));
+        $filas = array_values(Personal::conNombresDeBase($this->pdo, array_values($filas)));   // el nombre de la base, por ID (no el que leyó la cámara)
         foreach ($filas as &$f) $f['_t'] = strtotime((string)$f['capturado']);   // la hora de cada lectura, una sola vez
         unset($f);
         // Con horario o sesión se cuenta POR ENTRADA: cada salida va con su entrada, al turno en que entró, aunque sea después
@@ -463,7 +486,7 @@ class Tablero {
         $st->execute([substr($ini, 0, 10), substr($fin, 0, 10), $ini, $fin]);
         $incidencias = [];
         $porTipo = array_fill_keys(array_keys(ControlAccesos::INCIDENCIAS), 0);
-        foreach (Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)) as $f) {
+        foreach (Personal::conNombresDeBase($this->pdo, array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($f) => $deSuGente((string)$f['codigo'])))) as $f) {
             $tI = strtotime((string)$f['capturado']);
             $iI = $tramoDe($tI);
             if ($iI === null) continue;                                       // con horario: fuera de las horas del turno
@@ -511,11 +534,11 @@ class Tablero {
         $lecturas = [Personal::R_CORREGIDO => 0, Personal::R_OTRO => 0];
         try {
             Personal::asegurarLecturas($this->pdo);
-            $st = $this->pdo->prepare("SELECT resultado, capturado FROM accesos_lecturas WHERE clase = 'R' AND capturado BETWEEN ? AND ? AND resultado IN (?, ?) AND "
+            $st = $this->pdo->prepare("SELECT resultado, capturado, clave FROM accesos_lecturas WHERE clase = 'R' AND capturado BETWEEN ? AND ? AND resultado IN (?, ?) AND "
                                       . Omitidos::fuera($this->pdo));
             $st->execute([$ini, $fin, Personal::R_CORREGIDO, Personal::R_OTRO]);
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) {                 // con horario, sólo las de las horas de cada turno
-                if ($tramoDe(strtotime((string)$x['capturado'])) !== null) $lecturas[(string)$x['resultado']]++;
+                if ($tramoDe(strtotime((string)$x['capturado'])) !== null && $deSuGente((string)$x['clave'])) $lecturas[(string)$x['resultado']]++;
             }
         } catch (\Throwable $e) {
             error_log('[Tablero] lecturas: ' . $e->getMessage());
@@ -547,6 +570,8 @@ class Tablero {
             // Con horario: cuál, en cuántos turnos (los que ya empezaron) y si el último todavía no termina
             'horario' => $horario ? $horario + ['nombre' => self::nombreHorario($horario), 'horas' => self::horasHorario($horario)] : null,
             'turnos' => self::turnosPlanta(), 'tramos' => $nT, 'en_curso' => $ahora < $ultimo['fin'],
+            // Sólo el personal de AVBA: cuántas credenciales tiene (empresa AVBA en la base o ligadas a un colaborador)
+            'solo_personal' => $soloPersonal, 'credenciales_personal' => $solo !== null ? count($solo) : null,
             'dias' => $nDias, 'generado' => date('Y-m-d H:i:s', $ahora), 'cuadre' => $cuadre,
             'horas_limite' => ControlAccesos::HORAS_LIMITE, 'horas_aviso' => ControlAccesos::HORAS_AVISO,
             'kpis' => [
@@ -879,13 +904,25 @@ class Tablero {
     public function datos(array $p, array $usr): array {
         $per = self::periodo($p);
         if (is_string($per)) return ['status' => 'error', 'message' => $per];
-        $c = $this->calcular($per[0], $per[1], $usr, $per[2], $per[3], $per[4]);
+        $sp = self::soloPersonal($usr, $p);
+        $c = $this->calcular($per[0], $per[1], $usr, $per[2], $per[3], $per[4], $sp);
+        // El personal de AVBA (unas decenas de personas) ve además, en la pantalla, la asistencia de cada quien y sus entradas
+        // y salidas (lo más reciente primero); para toda la planta eso va sólo en el Excel
+        $lista = [];
+        if ($sp) {
+            $movs = $c['movimientos'];
+            usort($movs, fn($x, $y) => strcmp(($y['entrada'] ?: $y['salida']), ($x['entrada'] ?: $x['salida'])));
+            $pers = $c['personas'];
+            usort($pers, fn($x, $y) => strcmp((string)$x['nombre'], (string)$y['nombre']));
+            $lista = ['personas' => $pers, 'movimientos' => array_slice($movs, 0, self::MOVS_PANTALLA)];
+        }
         return ['status' => 'success',
                 'top_personas' => array_slice(array_values(array_filter($c['personas'], fn($q) => $q['horas_hombre_min'] > 0)), 0, 10),
                 'incidencias' => array_slice($c['incidencias'], 0, 100),
                 'movimientos_total' => count($c['movimientos']),
                 'aviso_base' => self::avisoBase($c),
                 'dias_max' => self::DIAS_MAX]
+             + $lista
              + array_diff_key($c, ['personas' => 1, 'movimientos' => 1, 'incidencias' => 1]);
     }
 
@@ -894,9 +931,9 @@ class Tablero {
         $per = self::periodo($p);
         if (is_string($per)) return ['status' => 'error', 'message' => $per];
         if (function_exists('set_time_limit')) @set_time_limit(120);
-        $c = $this->calcular($per[0], $per[1], $usr, $per[2], $per[3], $per[4]);
+        $c = $this->calcular($per[0], $per[1], $usr, $per[2], $per[3], $per[4], self::soloPersonal($usr, $p));
         $k = $c['kpis'];
-        $titulo = ['Control de accesos · Tablero', 'Periodo: ' . self::periodoTexto($c), self::generadoTexto($c, $usr)];
+        $titulo = [self::tituloReporte($c), 'Periodo: ' . self::periodoTexto($c), self::generadoTexto($c, $usr)];
 
         $x = new XlsxSimple();
         $q = $c['cuadre'];
@@ -924,6 +961,7 @@ class Tablero {
             ['   − sin salida al reinicio de las ' . $q['reinicio'] . ' (ya no cuentan)', $q['vencidas'], 'entero'],
         ]);
         $lineas = $titulo;
+        if ($c['solo_personal']) $lineas[] = self::textoSoloPersonal($c);
         if ($hor) $lineas[] = ($hor['tipo'] === 'sesion' ? 'Sesión: ' . $hor['horas'] : 'Horario: ' . $hor['nombre'] . ', ' . $hor['horas'])
             . ($c['tramos'] > 1 ? ', cada día del periodo. Cada renglón de «Por día» es un turno y cuenta en el día en que empieza.' : '.');
         if ($porEntrada) $lineas[] = 'Por entrada: cuenta a quien entró entre el inicio y el fin de ' . ($c['tramos'] > 1 ? 'cada turno' : $quien)
@@ -1025,7 +1063,7 @@ class Tablero {
             require_once $autoload;
         }
         if (function_exists('set_time_limit')) @set_time_limit(120);
-        $c = $this->calcular($per[0], $per[1], $usr, $per[2], $per[3], $per[4]);
+        $c = $this->calcular($per[0], $per[1], $usr, $per[2], $per[3], $per[4], self::soloPersonal($usr, $p));
         $dir = self::carpetaReportes();
         $tmp = $dir . 'tmp-' . bin2hex(random_bytes(6)) . '/';
         @mkdir($tmp, 0755, true);
@@ -1043,9 +1081,9 @@ class Tablero {
                 'margin_top' => 10, 'margin_bottom' => 14, 'margin_left' => 10, 'margin_right' => 10,
                 'margin_header' => 0, 'margin_footer' => 6,
             ]);
-            $mpdf->SetTitle('Control de accesos · ' . self::periodoTexto($c));
+            $mpdf->SetTitle(($c['solo_personal'] ? 'Personal de AVBA · ' : 'Control de accesos · ') . self::periodoTexto($c));
             $mpdf->SetAuthor('AVBA Control de Accesos');
-            $mpdf->SetFooter('Control de accesos|' . self::periodoTexto($c, true) . '|Página {PAGENO} de {nbpg}');
+            $mpdf->SetFooter(($c['solo_personal'] ? 'Personal de AVBA' : 'Control de accesos') . '|' . self::periodoTexto($c, true) . '|Página {PAGENO} de {nbpg}');
             $mpdf->WriteHTML($this->htmlPdf($c, $graficas, $usr));
             $archivo = self::nombreArchivo($c, 'pdf');
             $mpdf->Output($dir . $archivo, 'F');
@@ -1075,8 +1113,9 @@ class Tablero {
         $html .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>'
                . '<td style="width:42mm;vertical-align:middle">' . ($logo ? '<img src="' . $h($logo) . '" style="width:38mm">' : '') . '</td>'
                . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">CONTROL DE ACCESOS</div>'
-               . '<div style="font-size:11pt">Tablero · ' . $h(self::periodoTexto($c)) . '</div>'
-               . '<div class="nota">' . $h(self::generadoTexto($c, $usr)) . '</div></td></tr></table>';
+               . '<div style="font-size:11pt">' . ($c['solo_personal'] ? 'Personal de AVBA' : 'Tablero') . ' · ' . $h(self::periodoTexto($c)) . '</div>'
+               . '<div class="nota">' . $h(self::generadoTexto($c, $usr)) . '</div>'
+               . ($c['solo_personal'] ? '<div class="nota">' . $h(self::textoSoloPersonal($c)) . '</div>' : '') . '</td></tr></table>';
 
         // Cifras principales
         $caja = fn($titulo, $valor, $sub) => '<td style="width:33.3%;background:#eef3f9;padding:2.5mm 3mm;border:1.5mm solid #ffffff;vertical-align:top">'
@@ -1282,8 +1321,9 @@ class Tablero {
         return $dir;
     }
     public static function rutaReporte(string $archivo): ?string {
-        // MEDICO_: servicio médico. Con horario, el nombre lo dice: _DIA, _NOCHE o _2200-0600; una sesión, _SESION_1730-0530
-        if (!preg_match('/^(TABLERO|MEDICO)_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}(_(DIA|NOCHE|\d{4}-\d{4}|SESION_\d{4}-\d{4}))?_[a-f0-9]{12}\.(xlsx|pdf)$/', $archivo)) return null;
+        // MEDICO_: servicio médico; TABLERO_AVBA_: sólo el personal de AVBA. Con horario, el nombre lo dice: _DIA, _NOCHE o
+        // _2200-0600; una sesión, _SESION_1730-0530
+        if (!preg_match('/^(TABLERO(_AVBA)?|MEDICO)_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}(_(DIA|NOCHE|\d{4}-\d{4}|SESION_\d{4}-\d{4}))?_[a-f0-9]{12}\.(xlsx|pdf)$/', $archivo)) return null;
         $abs = ControlAccesos::carpeta() . 'reportes/' . $archivo;
         return is_file($abs) ? $abs : null;
     }
@@ -1291,7 +1331,17 @@ class Tablero {
         $h = $c['horario'] ?? null;
         $sufijo = !$h ? '' : '_' . ($h['tipo'] === 'dia' ? 'DIA' : ($h['tipo'] === 'noche' ? 'NOCHE'
                 : ($h['tipo'] === 'sesion' ? 'SESION_' : '') . str_replace(':', '', $h['de']) . '-' . str_replace(':', '', $h['a'])));
-        return 'TABLERO_' . $c['desde'] . '_' . $c['hasta'] . $sufijo . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+        return (!empty($c['solo_personal']) ? self::PREFIJO_PERSONAL : 'TABLERO_') . $c['desde'] . '_' . $c['hasta'] . $sufijo . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+    }
+    /** De quién es el reporte cuando es sólo del personal de AVBA. */
+    private static function textoSoloPersonal(array $c): string {
+        $n = (int)($c['credenciales_personal'] ?? 0);
+        return 'Sólo el personal de AVBA: ' . number_format($n) . ($n === 1 ? ' credencial' : ' credenciales')
+             . ' (de una empresa de AVBA en la base del cliente o ligadas a un colaborador del control de asistencia).';
+    }
+    /** El título de los reportes: el del tablero o, sólo con la gente de AVBA, el suyo. */
+    private static function tituloReporte(array $c): string {
+        return !empty($c['solo_personal']) ? 'Control de accesos · Personal de AVBA (sólo su gente)' : 'Control de accesos · Tablero';
     }
     public static function borrarCarpeta(string $dir): void {
         if (!is_dir($dir)) return;
@@ -1306,6 +1356,7 @@ class Tablero {
 
     /** Aviso para los reportes (renglones): personas que no están en la base del personal, por tipo, o que la base está vacía. */
     public static function avisoBase(array $c): array {
+        if (!empty($c['solo_personal'])) return [];                // es de la base del cliente: no le toca al personal de AVBA
         $k = $c['kpis'];
         $n = fn($v) => number_format((float)$v);
         if (!empty($k['base_vacia']) && $k['personas'])

@@ -977,11 +977,15 @@
     }
     var lista = function (f) { return '<div style="margin-top:6px">' + f.map(htmlLiga).join('') + '</div>'; };
     var nombres = function (f) { return '<ul>' + f.map(function (c) { return '<li>' + esc(c.nombre) + ' · ' + esc(c.planta) + (c.nota ? ' — ' + esc(c.nota) : '') + '</li>'; }).join('') + '</ul>'; };
-    var ligados = function (f) { return '<ul>' + f.map(function (c) { return '<li>' + esc(c.nombre) + ' · credencial ' + c.ligadas.map(function (l) { return esc(l.id); }).join(', ') +
+    var ligados = function (f) { return '<ul>' + f.map(function (c) { return '<li>' + esc(c.nombre) + ' · credencial ' + c.ligadas.map(function (l) { return esc(l.id) + (l.origen === 'auto' ? ' <span class="etq auto">se ligó sola</span>' : ''); }).join(', ') +
       (c.candidatos.filter(function (x) { return !x.de_otro; }).length ? ' — hay otra credencial con su nombre: si también es suya, agrégala en su ficha' : '') + '</li>'; }).join('') + '</ul>'; };
     var n = r.cuenta, conAviso = de('ligado').filter(function (c) { return c.nota; }), bien = de('ligado').filter(function (c) { return !c.nota; });
+    // Las seguras (una sola credencial con su mismo nombre, de la empresa de la mayoría) se ligan solas: se dice cuántas
+    var solas = de('ligado').filter(function (c) { return (c.ligadas || []).some(function (l) { return l.origen === 'auto'; }); }).length;
     $('lg-res').innerHTML =
       '<p style="margin:0 0 6px"><b>' + n.total + '</b> colaboradores activos · <b>' + r.base + '</b> personas en la base de credenciales' + (r.empresa ? ' · la mayoría de los suyos aparece como <b>' + esc(r.empresa) + '</b>' : '') + '</p>' +
+      (solas ? '<p class="nota" style="margin:0 0 8px">' + solas + (solas === 1 ? ' credencial se ligó sola' : ' credenciales se ligaron solas') +
+               ': una sola credencial con su mismo nombre' + (r.empresa ? ', de ' + esc(r.empresa) : '') + '. Están en «Ya tienen su credencial ligada»; si alguna no es suya, quítala en su ficha y ya no se vuelve a ligar sola.</p>' : '') +
       grupoLigas('Para revisar: su credencial cambió', conAviso, true, 'mal', lista) +
       grupoLigas('Listos para ligar: una sola credencial con su mismo nombre', de('seguro'), true, '', lista) +
       grupoLigas('Elige tú: hay duda, marca la credencial de cada uno', de('elegir'), true, 'mal', lista) +

@@ -11,6 +11,8 @@ const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_C
 const dia = n => new Date(new Date(hoy + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
 const AYER = dia(-1), ANTIER = dia(-2), MANANA = dia(1), D10 = dia(-10);
 const LUNES = dia(-((new Date(hoy + 'T12:00:00Z').getUTCDay() + 6) % 7));           // el inicio de esta semana
+const lunesDe = f => { const t = new Date(f + 'T12:00:00Z'); return new Date(t.getTime() - ((t.getUTCDay() + 6) % 7) * 86400e3).toISOString().slice(0, 10); };
+const LUNES_D10 = lunesDe(D10);                                                     // el inicio de la semana de su alta
 const dmy = f => f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4);
 const AHORA = `${hoy} 12:00:00`;
 const get = async (accion, tok, q = {}, ahora = AHORA) => {
@@ -79,10 +81,11 @@ const liga = (cid, clave) => sql(`SELECT CONCAT_WS('|', origen, LEFT(desde, 10),
   let r = await get('ASIS_CREDENCIALES', 'tok-nomina');
   const de = id => fila(r, id);
   ok(r.status === 'success' && r.base === base.length && r.empresa === AV && r.desde === LUNES, `revisión: ${r.base} personas en la base de credenciales; la empresa de la mayoría es ${r.empresa}; se propone contar desde el lunes`);
-  ok(JSON.stringify(r.cuenta) === JSON.stringify({ ligados: 0, seguros: 3, elegir: 8, sin: 2, por_revisar: 0, total: 13 }), 'tres listos para ligar, ocho hay que elegirlos y dos no están: ' + JSON.stringify(r.cuenta));
-  ok(de(N1).estado === 'seguro' && de(N1).candidatos.length === 1 && de(N1).candidatos[0].id === '00287' && de(N1).candidatos[0].marcar === true,
-     'el mismo nombre con los apellidos antes («APELLIDOS, NOMBRE») es la misma persona: se propone su credencial 00287');
-  ok(de(N2).estado === 'seguro' && de(N2).candidatos[0].id === '00288', 'los acentos no estorban (Lucía Méndez Ríos = LUCIA MENDEZ RIOS)');
+  ok(JSON.stringify(r.cuenta) === JSON.stringify({ ligados: 3, seguros: 0, elegir: 8, sin: 2, por_revisar: 0, total: 13 }),
+     'las tres seguras ya se ligaron solas; ocho hay que elegirlas y dos no están: ' + JSON.stringify(r.cuenta));
+  ok(de(N1).estado === 'ligado' && de(N1).ligadas.length === 1 && de(N1).ligadas[0].id === '00287' && liga(N1, '287') === `auto|${LUNES_D10}|1|`,
+     'el mismo nombre con los apellidos antes («APELLIDOS, NOMBRE») es la misma persona: su credencial 00287 se ligó sola, desde el inicio de la semana de su alta');
+  ok(de(N2).estado === 'ligado' && de(N2).ligadas[0].id === '00288' && de(N3).ligadas[0].id === '00289', 'los acentos no estorban (Lucía Méndez Ríos = LUCIA MENDEZ RIOS)');
   ok(de(N4).estado === 'elegir' && de(N4).candidatos.length === 2 && de(N4).candidatos.filter(c => c.marcar).map(c => c.id).join() === '00300' && /se sugiere la de AVBA INSPECCIONES/.test(de(N4).nota),
      'dos credenciales con el mismo nombre: hay que elegir, y se sugiere la de la empresa de la mayoría → ' + de(N4).nota);
   ok(de(N5).estado === 'elegir' && de(N5).candidatos[0].id === '00302' && de(N5).candidatos[0].igual === false && !de(N5).candidatos[0].marcar && /no es exactamente igual/.test(de(N5).nota),
@@ -100,13 +103,22 @@ const liga = (cid, clave) => sql(`SELECT CONCAT_WS('|', origen, LEFT(desde, 10),
   ok(de(N12).estado === 'sin' && !de(N12).candidatos.length && /varias personas con un nombre parecido/.test(de(N12).nota), 'un nombre corto que se parece a seis personas: no se enseña media base → ' + de(N12).nota);
   ok(!JSON.stringify(r).includes('OCTAVIO') && !/"usos"|"ultima"|\d{2}:\d{2}/.test(JSON.stringify(r.colaboradores)),
      'de la base del cliente sólo se enseña a quien se llama como un colaborador, y de su uso sólo si se ha usado (sin fechas ni horas)');
-  ok(sql('SELECT COUNT(*) FROM asis_credenciales') === '0', 'revisar no liga nada');
+  ok(sql('SELECT COUNT(*) FROM asis_credenciales') === '3' && sql("SELECT GROUP_CONCAT(DISTINCT CONCAT(origen, '/', usuario)) FROM asis_credenciales") === 'auto/automatica',
+     'sólo lo seguro se liga solo (las tres), a nombre del sistema; lo dudoso no');
+  r = await get('ASIS_CREDENCIALES', 'tok-nomina');
+  ok(sql('SELECT COUNT(*) FROM asis_credenciales') === '3' && r.cuenta.ligados === 3, 'otra revisión sin cambios no liga nada más');
+  // Lo que quien administra quitó no se vuelve a ligar solo
+  r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-nomina', { quitar: [{ colaborador_id: N3, clave: '289', anular: 1 }] });
+  r = await get('ASIS_INICIO', 'tok-nomina');                         // (cambiaron las ligas: se vuelve a revisar)
+  ok(liga(N3, '289').endsWith('|no|anulada') && sql(`SELECT COUNT(*) FROM asis_credenciales WHERE colaborador_id = ${N3} AND vigente = 1`) === '0',
+     'una liga automática que se quitó («nunca fue suya») no se vuelve a ligar sola');
 
   // ── Guardar las ligas confirmadas ──
   r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-lista1', { ligas: [{ colaborador_id: N1, clave: '287' }] });
   ok(r._http === 403, 'quien pasa lista no liga credenciales');
   r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-nomina', { desde: D10, ligas: [{ colaborador_id: N1, clave: '00287' }, { colaborador_id: N2, clave: '288' }, { colaborador_id: N3, clave: '289' }, { colaborador_id: N4, clave: '300' }] });
-  ok(r.status === 'success' && r.ligadas === 4 && r.message.includes('4 credenciales ligadas') && r.message.includes('desde el ' + dmy(D10)) && liga(N1, '287') === `igual|${D10}|1|`, r.message);
+  ok(r.status === 'success' && r.ligadas === 2 && r.message.includes('2 credenciales ligadas') && r.message.includes('desde el ' + dmy(D10)) && liga(N1, '287') === `auto|${LUNES_D10}|1|`
+     && liga(N3, '289') === `igual|${D10}|1|` && liga(N4, '300') === `igual|${D10}|1|`, 'las que ya estaban ligadas se quedan como están; se ligan las demás (a mano, la que se había quitado): ' + r.message);
   r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-nomina', { ligas: [{ colaborador_id: S1, clave: '305' }] });
   ok(r.status === 'success' && r.message.includes('desde el ' + dmy(LUNES)) && liga(S1, '305') === `igual|${LUNES}|1|`, 'sin decir desde cuándo, cuentan desde el lunes de esta semana: ' + r.message);
   r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-nomina', { desde: MANANA, ligas: [{ colaborador_id: N10, clave: '310' }] });
@@ -149,7 +161,7 @@ const liga = (cid, clave) => sql(`SELECT CONCAT_WS('|', origen, LEFT(desde, 10),
   r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N6, credenciales: '150' });
   ok(r.status === 'error' && r.codigo === 'CREDENCIAL_DUDA' && r.puede_forzar === false && !/OCTAVIO/.test(r.message), 'ni la credencial de otra persona: ' + r.message);
   r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N1, puesto: 'Soldador' });
-  ok(r.status === 'success' && liga(N1, '287') === `igual|${D10}|1|`, 'guardar la ficha sin el campo no toca su credencial');
+  ok(r.status === 'success' && liga(N1, '287') === `auto|${LUNES_D10}|1|`, 'guardar la ficha sin el campo no toca su credencial');
   r = await get('ASIS_COLABORADORES', 'tok-nomina');
   ok(fila(r, N1).credenciales.join() === '00287' && fila(r, N6).credenciales.length === 0 && r.sin_credencial === 4 && r.por_revisar === 0 && r.base_credenciales === base.length,
      `la lista de colaboradores dice la credencial de cada uno; ${r.sin_credencial} sin credencial`);

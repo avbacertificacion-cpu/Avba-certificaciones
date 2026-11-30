@@ -72,6 +72,11 @@
   /* Horario: turno de día, de noche u otro (cada día del periodo) */
   .horario{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;width:100%;border-top:1px solid var(--borde);padding-top:10px}
   .horario[hidden]{display:none}
+  /* Administración AVBA: ver el tablero como el personal de AVBA (sólo su gente) */
+  .personal{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;width:100%;border-top:1px solid var(--borde);padding-top:10px}
+  .personal[hidden],.vistas[hidden]{display:none}
+  .personal select{padding:8px 10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:14px;color:var(--texto);background:#fff;max-width:100%}
+  .etq.avba{background:#E6F1FB;color:#0C447C}
   .h-tit{font-size:12px;font-weight:800;color:var(--sub);text-transform:uppercase;letter-spacing:.04em}
   .periodos button small{font-size:12px;font-weight:600;opacity:.78;margin-left:3px;white-space:nowrap}
   .h-sig{font-size:12.5px;font-weight:700;color:var(--sub)}
@@ -178,6 +183,11 @@
       </form>
       <p class="h-nota" id="h-nota" hidden></p>
     </div>
+    <!-- Sólo Administración AVBA: ver el tablero como lo ve el personal de AVBA (sólo su gente) -->
+    <div class="personal" id="personal" hidden>
+      <label class="h-tit" for="f-personal">Personas</label>
+      <select id="f-personal"><option value="">Toda la planta</option><option value="avba">Sólo el personal de AVBA (como lo ve su perfil)</option></select>
+    </div>
   </section>
   <div class="aviso" id="msg" hidden role="status"></div>
   <p class="periodo-txt" id="periodo-txt"></p>
@@ -223,6 +233,17 @@
   </div>
 
   <div class="listas">
+    <!-- Sólo el personal de AVBA (su perfil, o Administración con «Personas: sólo el personal de AVBA») -->
+    <section class="card" id="c-personas" hidden>
+      <div class="lista-cab"><h2>Asistencia por persona</h2><span class="etq gris" id="n-personas"></span>
+        <input type="search" id="buscar-personas" placeholder="Buscar por ID, nombre o empresa" aria-label="Buscar en la asistencia por persona"></div>
+      <div class="tabla-env" id="t-personas"></div>
+    </section>
+    <section class="card" id="c-movs" hidden>
+      <div class="lista-cab"><h2>Entradas y salidas</h2><span class="etq gris" id="n-movs"></span>
+        <input type="search" id="buscar-movs" placeholder="Buscar por ID o nombre" aria-label="Buscar en las entradas y salidas"></div>
+      <div class="tabla-env" id="t-movs"></div>
+    </section>
     <section class="card" id="c-planta">
       <div class="lista-cab"><h2 id="tit-planta">Dentro de la planta ahora</h2><span class="etq gris" id="n-planta"></span>
         <input type="search" id="buscar-planta" placeholder="Buscar por ID, nombre o empresa" aria-label="Buscar en quién está dentro"></div>
@@ -284,8 +305,10 @@
   var ses = null;
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   if (!ses || !ses.token) { location.replace('login.html?volver=tablero.html'); return; }
-  if (['ADMIN', 'PLANTA', 'CLIENTE'].indexOf(ses.rol) < 0) { location.replace((window.CA_DESTINOS || {})[ses.rol] || 'index.html'); return; }
-  var PERFIL = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de la planta', CLIENTE: 'Cliente' };
+  if (['ADMIN', 'PLANTA', 'CLIENTE', 'AVBA'].indexOf(ses.rol) < 0) { location.replace((window.CA_DESTINOS || {})[ses.rol] || 'index.html'); return; }
+  var PERFIL = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de la planta', CLIENTE: 'Cliente', AVBA: 'Personal de AVBA' };
+  // El personal de AVBA sólo ve las entradas y salidas de su gente (el servidor lo filtra): sin la pestaña del servicio médico
+  if (ses.rol === 'AVBA') document.querySelector('.vistas').hidden = true;
   $('sub').textContent = (ses.nombre || ses.usuario || '') + ' · ' + (PERFIL[ses.rol] || '');
 
   var CSS = getComputedStyle(document.documentElement);
@@ -350,10 +373,10 @@
   /** Lo que se pide además de las fechas: las horas del turno de hoy (desde las 05:30), la sesión o el horario elegido. */
   function extra(p) {
     if (VISTA === 'medico') return {};
-    if (p === 'turno') return { hora_desde: '05:30' };
-    if (p === 'sesion') return { sesion_desde: P.s1, sesion_hasta: P.s2 };
-    if (P.h === 'otro') return { horario: 'otro', horario_de: P.hde, horario_a: P.ha };
-    return P.h ? { horario: P.h } : {};
+    var e = p === 'turno' ? { hora_desde: '05:30' } : p === 'sesion' ? { sesion_desde: P.s1, sesion_hasta: P.s2 }
+          : P.h === 'otro' ? { horario: 'otro', horario_de: P.hde, horario_a: P.ha } : P.h ? { horario: P.h } : {};
+    if (ses.rol === 'ADMIN' && P.personal === 'avba') e.personal = 'avba';    // Administración: como lo ve el personal de AVBA
+    return e;
   }
   function qExtra(p) { var e = extra(p), s = ''; for (var k in e) s += '&' + k + '=' + encodeURIComponent(e[k]); return s; }
   function hayHorario() { return P.p !== 'turno' && P.p !== 'sesion' && VISTA !== 'medico'; }
@@ -422,6 +445,11 @@
     else $('hdesde').focus();
   });
   ['hdesde', 'hhasta'].forEach(function (id) { $(id).addEventListener('input', sigDia); });
+  // Administración AVBA puede ver el tablero como el personal de AVBA (sólo su gente: lo filtra el servidor)
+  if (ses.rol === 'ADMIN') {
+    $('f-personal').value = P.personal === 'avba' ? 'avba' : '';
+    $('f-personal').addEventListener('change', function () { P.personal = this.value; cargar(); });
+  } else delete P.personal;
   $('f-horas').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var a = $('hdesde').value, b = $('hhasta').value;
@@ -783,6 +811,43 @@
       }).join('') + '</tbody></table>';
   }
   $('buscar-planta').addEventListener('input', pintarPlanta);
+
+  /* ══ Sólo el personal de AVBA: la asistencia de cada quien y sus entradas y salidas (en la pantalla; el Excel trae todo) ══ */
+  var PERSONAS = [], MOVS = [], verMovs = 200;
+  function coincide(x, q, qId) {
+    return !q || (x.nombre || '').toUpperCase().indexOf(q) >= 0 || (x.empresa || '').toUpperCase().indexOf(q) >= 0 || String(x.id).replace(/^0+/, '').indexOf(qId) === 0;
+  }
+  function pintarPersonas() {
+    var q = $('buscar-personas').value.trim().toUpperCase(), qId = q.replace(/^0+/, '');
+    var l = PERSONAS.filter(function (x) { return coincide(x, q, qId); });
+    $('n-personas').textContent = num(PERSONAS.length) + (PERSONAS.length === 1 ? ' persona' : ' personas');
+    $('t-personas').innerHTML = !PERSONAS.length ? '<p class="pie">Nadie del personal de AVBA registró entradas o salidas en este periodo.</p>'
+      : !l.length ? '<p class="pie">Nadie coincide con «' + esc(q) + '».</p>' :
+      '<table class="t"><thead><tr><th>ID</th><th>Nombre</th><th>Empresa</th><th class="n">Días que entró</th><th class="n">Visitas</th><th class="n">Horas en planta</th><th>Última lectura</th></tr></thead><tbody>' +
+      l.map(function (x) {
+        return '<tr><td class="id">' + esc(x.id) + '</td><td>' + esc(x.nombre || 'Sin nombre leído') + '</td>' + celdaEmpresa(x) + '<td class="n">' + num(x.dias) + '</td><td class="n">' +
+          num(x.visitas) + '</td><td class="n">' + horasTexto(x.horas_hombre_min) + ' h</td><td style="white-space:nowrap">' + esc(fechaHora(x.ultima)) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+  function pintarMovs() {
+    var q = $('buscar-movs').value.trim().toUpperCase(), qId = q.replace(/^0+/, '');
+    var l = MOVS.filter(function (x) { return coincide(x, q, qId); });
+    var total = Math.max((DATOS && DATOS.movimientos_total) || 0, MOVS.length);
+    $('n-movs').textContent = num(total) + (total === 1 ? ' visita' : ' visitas');
+    $('t-movs').innerHTML = !MOVS.length ? '<p class="pie">Sin entradas ni salidas del personal de AVBA en este periodo.</p>'
+      : !l.length ? '<p class="pie">Nadie coincide con «' + esc(q) + '».</p>' :
+      '<table class="t"><thead><tr><th>ID</th><th>Nombre</th><th>Entrada</th><th>Salida</th><th class="n">Tiempo dentro</th><th>Nota</th></tr></thead><tbody>' +
+      l.slice(0, verMovs).map(function (x) {
+        return '<tr><td class="id">' + esc(x.id) + '</td><td>' + esc(x.nombre || 'Sin nombre leído') + '</td><td style="white-space:nowrap">' + esc(x.entrada ? fechaHora(x.entrada) : '—') +
+          '</td><td style="white-space:nowrap">' + esc(x.salida ? fechaHora(x.salida) : '—') + '</td><td class="n">' + (x.minutos != null ? esc(hm(x.minutos)) : '') + '</td><td>' + esc(x.observacion || '') + '</td></tr>';
+      }).join('') + '</tbody></table>' +
+      (l.length > verMovs ? '<p class="pie"><button class="ver" type="button" id="mas-movs">Ver ' + num(Math.min(200, l.length - verMovs)) + ' más</button> Se muestran ' + num(verMovs) + ' de ' + num(l.length) + '.</p>' : '') +
+      (total > MOVS.length ? '<p class="pie">En la pantalla, las ' + num(MOVS.length) + ' más recientes; todas vienen en el Excel.</p>' : '');
+  }
+  $('buscar-personas').addEventListener('input', pintarPersonas);
+  $('buscar-movs').addEventListener('input', function () { verMovs = 200; pintarMovs(); });
+  $('t-movs').addEventListener('click', function (ev) { if (ev.target.id === 'mas-movs') { verMovs += 200; pintarMovs(); } });
+
   function pintarIncidencias(d) {
     var l = d.incidencias || [];
     $('n-incs').textContent = num(d.kpis.incidencias);
@@ -838,12 +903,14 @@
 
   /* ══ Pestañas ══ */
   var CLAVE_VISTA = 'ca_tablero_vista', VISTA = 'accesos';
-  try { if (localStorage.getItem(CLAVE_VISTA) === 'medico') VISTA = 'medico'; } catch (e) {}
+  try { if (ses.rol !== 'AVBA' && localStorage.getItem(CLAVE_VISTA) === 'medico') VISTA = 'medico'; } catch (e) {}
   function ponerVista(v, recargar) {
+    if (ses.rol === 'AVBA') v = 'accesos';                            // el personal de AVBA: sólo entradas y salidas
     VISTA = v;
-    try { localStorage.setItem(CLAVE_VISTA, v); } catch (e) {}
+    try { if (ses.rol !== 'AVBA') localStorage.setItem(CLAVE_VISTA, v); } catch (e) {}
     document.querySelectorAll('.vistas button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.v === v ? 'true' : 'false'); });
     $('v-accesos').hidden = v !== 'accesos'; $('v-medico').hidden = v !== 'medico';
+    $('personal').hidden = ses.rol !== 'ADMIN' || v !== 'accesos';
     $('sub').textContent = (ses.nombre || ses.usuario || '') + ' · ' + (PERFIL[ses.rol] || '') + (v === 'medico' ? ' · Servicio médico' : '');
     marcar();                                                         // el servicio médico no tiene horario
     if (recargar) cargar();
@@ -895,6 +962,11 @@
       cifras(d); dibujar(d, $('v-accesos'));
       $('tit-planta').textContent = porEntrada(d) ? 'Siguen dentro (de quienes entraron)' : d.corte.slice(0, 16) >= d.generado.slice(0, 16) ? 'Dentro de la planta ahora' : 'Dentro de la planta al ' + fechaHora(d.corte);
       DENTRO = d.en_planta || []; pintarPlanta(); pintarIncidencias(d);
+      // Sólo el personal de AVBA: lo dice arriba, y abajo la asistencia de cada quien y sus entradas y salidas
+      var sp = !!d.solo_personal;
+      if (sp) $('periodo-txt').innerHTML += '<span class="etq avba">Sólo el personal de AVBA · ' + num(d.credenciales_personal) + (d.credenciales_personal === 1 ? ' credencial' : ' credenciales') + '</span>';
+      $('c-personas').hidden = !sp; $('c-movs').hidden = !sp;
+      if (sp) { PERSONAS = d.personas || []; MOVS = d.movimientos || []; verMovs = 200; pintarPersonas(); pintarMovs(); }
     }).catch(function (e) {
       if (yo !== pedido) return;
       $('todo').classList.remove('cargando');
@@ -942,6 +1014,7 @@
       if (D.horario && D.horario.tipo === 'sesion') { payload.sesion_desde = D.horario.inicio; payload.sesion_hasta = D.horario.fin; }
       else if (D.horario) { payload.horario = D.horario.tipo; if (D.horario.tipo === 'otro') { payload.horario_de = D.horario.de; payload.horario_a = D.horario.a; } }
       else { if (D.hora_desde && D.hora_desde !== '00:00') payload.hora_desde = D.hora_desde; if (D.hora_hasta && D.hora_hasta !== '23:59') payload.hora_hasta = D.hora_hasta; }
+      if (D.solo_personal) payload.personal = 'avba';                 // lo mismo que se ve: sólo el personal de AVBA
     }
     var mas = extra ? extra() : {};
     for (var k in mas) payload[k] = mas[k];

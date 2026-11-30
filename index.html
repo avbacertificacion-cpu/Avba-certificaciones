@@ -90,7 +90,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
-  var NOMBRES = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de accesos de la planta', ACCESOS: 'Guardia de caseta', CLIENTE: 'Cliente', MEDICO: 'Servicio médico', NOMINA: 'Control de asistencia AVBA', ASISTENCIA: 'Control de asistencia AVBA' };
+  var NOMBRES = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de accesos de la planta', ACCESOS: 'Guardia de caseta', CLIENTE: 'Cliente', MEDICO: 'Servicio médico', NOMINA: 'Control de asistencia AVBA', ASISTENCIA: 'Control de asistencia AVBA', AVBA: 'Personal de AVBA' };
   var ses = null;
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   function api(accion, payload) {
@@ -109,7 +109,10 @@
     $('m-medico').hidden = s.rol !== 'ADMIN';         // tomar la tensión (el servicio médico entra directo)
     $('m-asistencia').hidden = s.rol !== 'ADMIN';     // control de asistencia (sus cuentas entran directo)
     $('m-personal').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';
-    $('m-accesos').hidden = s.rol === 'CLIENTE';      // el cliente: tablero y su contraseña
+    $('m-accesos').hidden = s.rol === 'CLIENTE' || s.rol === 'AVBA';   // el cliente y el personal de AVBA: tablero y su contraseña
+    var tab = $('m-tablero').querySelector('span');
+    if (!tab.dataset.txt) tab.dataset.txt = tab.textContent;
+    tab.textContent = s.rol === 'AVBA' ? 'Entradas y salidas del personal de AVBA: quién está dentro, días y horas de cada quien. Excel y PDF.' : tab.dataset.txt;
     $('m-maqueta').hidden = s.rol !== 'ADMIN';        // la maqueta, sólo Administración AVBA
   }
   if (ses && ses.token) {

@@ -18,6 +18,9 @@
      NOMINA   Control de asistencia AVBA, administración: plantas, colaboradores,
               cuentas de pase de lista y resumen de la semana (Asistencia.php).
      ASISTENCIA  Control de asistencia AVBA, pase de lista: asistió / no asistió.
+     AVBA     Personal de AVBA: el tablero de entradas y salidas, pero sólo de la gente
+              de AVBA (empresa AVBA en la base del cliente o credencial ligada a un
+              colaborador del control de asistencia). Como el cliente, sólo consulta.
 
    Tomado del Sistema de Gestión (api/Auth.php de la rama principal):
    contraseña con password_hash, una sesión por equipo (sesiones_usuario) y
@@ -27,7 +30,7 @@
 class Auth {
     private PDO $pdo;
 
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA'];
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA'];
     public const NOMBRES_ROL = [
         'ADMIN'   => 'Administración AVBA',
         'PLANTA'  => 'Administrador de accesos de la planta',
@@ -36,6 +39,7 @@ class Auth {
         'MEDICO'  => 'Servicio médico',
         'NOMINA'     => 'Control de asistencia AVBA · administración',
         'ASISTENCIA' => 'Control de asistencia AVBA · pase de lista',
+        'AVBA'    => 'Personal de AVBA · entradas y salidas',
     ];
     private const MIN_CONTRASENA = 8;
     private const MAX_INTENTOS = 5;
@@ -172,8 +176,8 @@ class Auth {
                 'nombre' => (string)$row['nombre'], 'rol' => (string)$row['rol'], 'expira' => $expira,
                 'turno' => $row['rol'] === 'ACCESOS' ? $this->turnoDe((int)$row['id']) : '',
                 'modo' => $row['rol'] === 'ACCESOS' ? $this->modoDe((int)$row['id']) : '',
-                // El cliente sólo consulta: no captura nada que deba subirse después
-                'llave_envio' => $row['rol'] === 'CLIENTE' ? '' : self::llaveNueva($this->pdo, (int)$row['id'])];
+                // El cliente y el personal de AVBA sólo consultan: no capturan nada que deba subirse después
+                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id'])];
     }
 
     /* ── Llave de subida ─────────────────────────────────────────────────
@@ -288,7 +292,7 @@ class Auth {
         $conModo = ControlAccesos::asegurarModoCuentas($this->pdo);
         $filas = $this->pdo->query(
             "SELECT id, usuario, rol, nombre, activo, fecha_alta, ultimo_acceso" . ($conTurno ? ", turno" : ", NULL AS turno") . ($conModo ? ", modo" : ", NULL AS modo") . "
-               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
+               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
         )->fetchAll(PDO::FETCH_ASSOC);
         $sesiones = [];
         foreach ($this->pdo->query("SELECT usuario_id, COUNT(*) n FROM sesiones_usuario WHERE expira > NOW() GROUP BY usuario_id")->fetchAll(PDO::FETCH_ASSOC) as $f) {

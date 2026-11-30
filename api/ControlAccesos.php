@@ -43,8 +43,9 @@ class ControlAccesos {
      *  accesos de la planta, guardia de caseta y el cliente (sólo el tablero: el enrutador
      *  le rechaza todo lo demás y descargar.php sólo le da sus reportes) y el servicio médico
      *  (sólo la toma de tensión arterial: Medico.php) y el control de asistencia AVBA (NOMINA
-     *  administra y ASISTENCIA pasa lista: Asistencia.php; el enrutador les rechaza todo lo demás). */
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA'];
+     *  administra y ASISTENCIA pasa lista: Asistencia.php; el enrutador les rechaza todo lo demás) y el personal de AVBA
+     *  (AVBA: el tablero sólo con la gente de AVBA, Tablero::soloPersonal; como el cliente, sólo consulta). */
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA'];
 
     private const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
     private const MESES = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
@@ -85,6 +86,11 @@ class ControlAccesos {
     /** El cliente: sólo consulta el tablero y descarga sus reportes (Excel y PDF). */
     public static function esCliente(?array $usr): bool {
         return ($usr['rol'] ?? '') === 'CLIENTE';
+    }
+
+    /** El personal de AVBA: sólo el tablero (y sus reportes) con las entradas y salidas de la gente de AVBA. */
+    public static function esPersonalAvba(?array $usr): bool {
+        return ($usr['rol'] ?? '') === 'AVBA';
     }
 
     /* ── Tabla y carpeta ────────────────────────────────────────────────── */

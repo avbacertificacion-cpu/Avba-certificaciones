@@ -56,34 +56,39 @@ const liga = (p, nombre) => p.locator('#lg-res .liga', { hasText: nombre });
   const a = adm.p;
   const dialogos = []; let aceptar = true;
   a.on('dialog', d => { dialogos.push(d.message()); aceptar ? d.accept() : d.dismiss(); });
+  ok(sql('SELECT COUNT(*) FROM asis_credenciales') === '0', 'antes de abrir la asistencia nadie tiene su credencial ligada');
   await a.goto(B + 'asistencia.html'); await a.waitForTimeout(1200);
+  // Al abrirla, las seguras (una sola credencial con su mismo nombre, de la empresa de la mayoría) se ligan solas
+  const lunesD10 = (() => { const t = new Date(D10 + 'T12:00:00Z'); return new Date(t.getTime() - ((t.getUTCDay() + 6) % 7) * 86400e3).toISOString().slice(0, 10); })();
+  ok(sql('SELECT COUNT(*) FROM asis_credenciales WHERE vigente = 1') === '3' && sql(`SELECT CONCAT(origen, '|', LEFT(desde, 10), '|', usuario) FROM asis_credenciales WHERE colaborador_id = ${N1}`) === `auto|${lunesD10}|automatica`,
+     'al abrir la asistencia las 3 seguras se ligan solas, desde el inicio de la semana de su alta');
   await a.click('#pestanas button[data-v=colab]'); await a.waitForTimeout(1000);
-  ok(await a.isVisible('#c-cred-aviso') && /6 colaboradores no tienen ligada su credencial de acceso/.test(await a.textContent('#c-cred-aviso')), 'Colaboradores avisa que nadie tiene su credencial ligada y dónde ligarlas');
-  ok((await a.locator('#c-lista .reng', { hasText: 'Sin credencial' }).count()) === 6, 'cada colaborador dice «Sin credencial»');
+  ok(await a.isVisible('#c-cred-aviso') && /3 colaboradores no tienen ligada su credencial de acceso/.test(await a.textContent('#c-cred-aviso')), 'Colaboradores avisa cuántos no tienen su credencial ligada y dónde ligarlas');
+  ok((await a.locator('#c-lista .reng', { hasText: 'Sin credencial' }).count()) === 3 && (await a.locator('#c-lista .reng', { hasText: 'Credencial 00287' }).count()) === 1,
+     'cada colaborador dice su credencial (o «Sin credencial»)');
   await a.click('#c-ligar'); await a.waitForTimeout(1200);
   const res = () => a.textContent('#lg-res');
-  ok(/6 colaboradores activos · 7 personas en la base de credenciales/.test(await res()) && /Listos para ligar: una sola credencial con su mismo nombre \(3\)/.test(await res())
-     && /Elige tú: hay duda, marca la credencial de cada uno \(2\)/.test(await res()) && /No los encontramos en la base de credenciales[^(]*\(1\)/.test(await res()),
-     'la revisión: 3 listos para ligar, 2 para elegir y 1 que no está en la base');
-  ok(await liga(a, 'RAMIRO').locator('input[type=checkbox]').isChecked() && /Credencial 00287 · VILLARREAL DUARTE, RAMIRO ESTEBAN · AVBA INSPECCIONES/.test(await liga(a, 'RAMIRO').textContent())
-     && /Sin lecturas en la caseta en los últimos 60 días/.test(await liga(a, 'RAMIRO').textContent()), 'los seguros vienen marcados, con el ID, el nombre y la empresa de la base (y si se ha usado, sin fechas)');
-  ok(!(await liga(a, 'JOSE LUIS').locator('input[type=checkbox]').isChecked()) && /nombre parecido/.test(await liga(a, 'JOSE LUIS').textContent()) && /no es exactamente igual/.test(await liga(a, 'JOSE LUIS').textContent()),
-     'un nombre parecido no viene marcado y lo dice');
+  ok(/6 colaboradores activos · 7 personas en la base de credenciales/.test(await res()) && /3 credenciales se ligaron solas: una sola credencial con su mismo nombre, de AVBA INSPECCIONES/.test(await res())
+     && /Elige tú: hay duda, marca la credencial de cada uno \(2\)/.test(await res()) && /No los encontramos en la base de credenciales[^(]*\(1\)/.test(await res())
+     && /Ya tienen su credencial ligada \(3\)/.test(await res()) && !/Listos para ligar/.test(await res()),
+     'la revisión: 3 se ligaron solas, 2 para elegir y 1 que no está en la base');
+  await a.locator('#lg-res details', { hasText: 'Ya tienen su credencial ligada' }).locator('summary').click();
+  ok(/RAMIRO ESTEBAN VILLARREAL DUARTE · credencial 00287 se ligó sola/.test(await a.locator('#lg-res details', { hasText: 'Ya tienen su credencial ligada' }).textContent()), 'cada una dice que se ligó sola');
+  ok(!(await liga(a, 'JOSE LUIS').locator('input[type=checkbox]').isChecked()) && /nombre parecido/.test(await liga(a, 'JOSE LUIS').textContent()) && /no es exactamente igual/.test(await liga(a, 'JOSE LUIS').textContent())
+     && /Sin lecturas en la caseta en los últimos 60 días/.test(await liga(a, 'JOSE LUIS').textContent()),
+     'un nombre parecido no viene marcado y lo dice (con el ID, el nombre y la empresa de la base, y si se ha usado, sin fechas)');
   ok((await liga(a, 'HUGO').locator('input[type=radio]').count()) === 3 && await liga(a, 'HUGO').locator('input[type=radio][data-k=""]').isChecked() && /son dos personas/.test(await liga(a, 'HUGO').textContent()),
      'dos credenciales que entran los mismos días: sólo se puede elegir una (o ninguna por ahora)');
   ok(!/OCTAVIO/.test(await res()) && /CARLOS IVAN NAVA SOTO/.test(await a.locator('#lg-res details', { hasText: 'No los encontramos' }).textContent()), 'de la base del cliente no se enseña a nadie más');
-  ok((await a.textContent('#lg-guardar')) === 'Guardar 3 credenciales' && await a.isVisible('#lg-campo-desde') && (await a.inputValue('#lg-desde')) <= hoy, 'el botón dice cuántas se van a ligar, y desde qué día cuentan');
+  ok(await a.isHidden('#lg-guardar'), 'sin nada marcado no hay nada que guardar');
   await a.screenshot({ path: D + 'asis_ligar.png', fullPage: true });
   await liga(a, 'JOSE LUIS').locator('input[type=checkbox]').check();
-  ok((await a.textContent('#lg-guardar')) === 'Guardar 4 credenciales', 'al marcar al del nombre parecido, son 4');
+  ok((await a.textContent('#lg-guardar')) === 'Guardar 1 credencial' && await a.isVisible('#lg-campo-desde') && (await a.inputValue('#lg-desde')) <= hoy,
+     'al marcar al del nombre parecido el botón dice cuántas se van a ligar, y desde qué día cuentan');
   await liga(a, 'JOSE LUIS').locator('input[type=checkbox]').uncheck();
-  await a.fill('#lg-desde', D10);
-  await a.click('#lg-guardar'); await a.waitForTimeout(1800);
-  ok(sql('SELECT COUNT(*) FROM asis_credenciales WHERE vigente = 1') === '3' && sql(`SELECT CONCAT(origen, '|', LEFT(desde, 10)) FROM asis_credenciales WHERE colaborador_id = ${N1}`) === `igual|${D10}`,
-     'se ligan las 3 marcadas, desde el día elegido');
-  ok(/Ya tienen su credencial ligada \(3\)/.test(await res()) && !/Listos para ligar/.test(await res()) && await a.isHidden('#lg-guardar'), 'la revisión ya los muestra ligados');
+  ok(await a.isHidden('#lg-guardar'), 'y al desmarcarlo ya no hay nada que guardar');
   await a.click('#lg-cerrar');
-  ok(/3 colaboradores no tienen ligada su credencial/.test(await a.textContent('#c-cred-aviso')) && (await a.locator('#c-lista .reng', { hasText: 'Credencial 00287' }).count()) === 1, 'y la lista de colaboradores dice la credencial de cada uno');
+  ok(/3 colaboradores no tienen ligada su credencial/.test(await a.textContent('#c-cred-aviso')), 'al cerrar, la lista de colaboradores sigue igual');
 
   // ── En la ficha: el número de su credencial ──
   const editar = async nombre => { await a.locator('#c-lista .reng', { hasText: nombre }).locator('button').click(); await a.waitForTimeout(300); };

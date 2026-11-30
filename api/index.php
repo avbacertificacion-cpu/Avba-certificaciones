@@ -137,6 +137,11 @@ try {
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta el tablero y sus reportes.'], 403);
     }
+    // El personal de AVBA sólo consulta el tablero de entradas y salidas de su gente (Tablero::soloPersonal lo filtra):
+    // ni el servicio médico ni nada de las demás empresas
+    if (ControlAccesos::esPersonalAvba($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF'], true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta las entradas y salidas del personal de AVBA.'], 403);
+    }
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
@@ -161,7 +166,7 @@ try {
             respuesta($auth->cambiarMiContrasena($datos, $usr));
         case 'LLAVE_ENVIO':                 // un teléfono que inició sesión antes de que existiera la llave de subida
             if ($metodo !== 'POST' || !empty($usr['por_llave'])) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
-            if (ControlAccesos::esCliente($usr)) respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta.'], 403);
+            if (ControlAccesos::esCliente($usr) || ControlAccesos::esPersonalAvba($usr)) respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta.'], 403);
             respuesta(['status' => 'success', 'llave_envio' => Auth::llaveNueva($pdo, (int)$usr['id'])]);
         case 'CUENTAS_LISTAR':
         case 'CUENTA_CREAR':
