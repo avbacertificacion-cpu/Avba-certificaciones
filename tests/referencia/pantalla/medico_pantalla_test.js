@@ -4,6 +4,8 @@
 // lista de hoy y quién tomó. API real local; personas inventadas.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
+// La app al día es la versión que anuncia la regla appMinima (así la prueba no depende de cada actualización)
+const APP_NUEVA = +require(__dirname + '/../../../api/accesos-tarjeta.json').appMinima;
 const B = 'http://localhost:8794/';
 const A = B + 'api/index.php';
 const D = __dirname + '/';
@@ -14,10 +16,10 @@ const post = async (accion, tok, payload = {}) => (await fetch(A, {
   method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload })
 })).json();
 
-function app() {
+function app(APP_NUEVA) {
   window.__leer = []; window.__lecturas = [];
   window.Capacitor = { isNativePlatform: () => true, Plugins: { LectorTarjeta: {
-    disponible: () => Promise.resolve({ disponible: true, local: true, continuo: true, rayas: true, version: window.__version === undefined ? 122 : window.__version }),
+    disponible: () => Promise.resolve({ disponible: true, local: true, continuo: true, rayas: true, version: window.__version === undefined ? APP_NUEVA : window.__version }),
     leer: o => { window.__leer.push(o); return new Promise(r => setTimeout(() => r(window.__lecturas.shift() || { cancelado: true }), 200)); },
     addListener: () => Promise.resolve({ remove() {} })
   } } };
@@ -30,7 +32,7 @@ const escribe = async (p, sel, txt) => { await p.click(sel); await p.fill(sel, '
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
   await ctx.addInitScript(() => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_sesion', JSON.stringify({ token: 'tok-medico', rol: 'MEDICO', usuario: 'medico', nombre: 'ENF. LAURA MEDINA' })); sessionStorage.setItem('ya', '1'); } });
-  await ctx.addInitScript(app);
+  await ctx.addInitScript(app, APP_NUEVA);
   const p = await ctx.newPage();
   const errores = []; p.on('pageerror', e => errores.push(e.message)); p.on('dialog', d => d.accept());
 
@@ -38,7 +40,7 @@ const escribe = async (p, sel, txt) => { await p.click(sel); await p.fill(sel, '
   await p.goto(B + 'accesos.html'); await p.waitForTimeout(1800);
   ok(/medico\.html$/.test(p.url()), 'la app abre accesos.html y el servicio médico pasa a su pantalla');
   ok(await p.isVisible('#b-escanear') && /ENF\. LAURA MEDINA/.test(await p.textContent('#sub')), 'con la app: botón «Escanear credencial» y quién está en sesión');
-  ok(await p.isHidden('#nota-app') && /app 122/.test(await p.textContent('#senal')), 'app al día (versión 122): sin aviso, y dice su versión');
+  ok(await p.isHidden('#nota-app') && new RegExp('app ' + APP_NUEVA).test(await p.textContent('#senal')), 'app al día (versión ' + APP_NUEVA + '): sin aviso, y dice su versión');
   await p.screenshot({ path: D + 'medico_inicio.png', fullPage: true });
 
   // ── Escanear: la base llena nombre y compañía ──
@@ -130,7 +132,7 @@ const escribe = async (p, sel, txt) => { await p.click(sel); await p.fill(sel, '
   // ── App anterior (versión 118): pide instalar la nueva ──
   const cv = await b.newContext({ viewport: { width: 390, height: 844 } });
   await cv.addInitScript(() => { localStorage.setItem('ca_sesion', JSON.stringify({ token: 'tok-medico', rol: 'MEDICO', usuario: 'medico', nombre: 'ENF. LAURA MEDINA' })); window.__version = 121; });
-  await cv.addInitScript(app);
+  await cv.addInitScript(app, APP_NUEVA);
   const pv = await cv.newPage(); await pv.goto(B + 'medico.html'); await pv.waitForTimeout(1800);
   ok(await pv.isVisible('#nota-app') && /versión nueva de la app/.test(await pv.textContent('#nota-app')), 'con la app anterior (121): pide instalar la nueva');
   await cv.close();

@@ -19,14 +19,16 @@ const post = async (accion, tok, payload = {}) => (await fetch(A, {
   method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload })
 })).json();
 const ses = (u, modo) => ({ token: 'tok-' + u, rol: 'ACCESOS', usuario: u, nombre: u.toUpperCase(), turno: '', modo });
+// La app nueva es la versión que anuncia la regla appMinima (así la prueba no depende de cada actualización)
+const APP_NUEVA = +require(__dirname + '/../../../api/accesos-tarjeta.json').appMinima;
 
 // La app simulada: lectura continua con eventos, y lo que la página le pide mostrar
-function app(conContinuo) {
+function app([conContinuo, APP_NUEVA]) {
     window.__ev = {}; window.__mostrados = []; window.__continuo = []; window.__leer = []; window.__base = [];
     window.__emitir = (ev, d) => (window.__ev[ev] || []).forEach(f => f(d));
     const L = {
       disponible: () => Promise.resolve(conContinuo ? Object.assign({ disponible: true, local: true, continuo: true, rayas: conContinuo === 'rayas' },
-                                                                    conContinuo === 'rayas' ? { version: 122, nombres: true, base: true } : {}) : { disponible: true, local: true }),
+                                                                    conContinuo === 'rayas' ? { version: APP_NUEVA, nombres: true, base: true } : {}) : { disponible: true, local: true }),
       base: o => { window.__base.push(o); return Promise.resolve({ cambiada: true }); },
       mostrar: d => { window.__mostrados.push(d); return Promise.resolve({ mostrado: true }); },
       detener: () => Promise.resolve(),
@@ -40,7 +42,7 @@ function app(conContinuo) {
 async function telefono(b, s, conContinuo = true) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
   await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
-  await ctx.addInitScript(app, conContinuo);
+  await ctx.addInitScript(app, [conContinuo, APP_NUEVA]);
   const p = await ctx.newPage();
   p.errores = []; p.on('pageerror', e => p.errores.push(e.message)); p.on('dialog', d => d.accept());
   await p.goto(B + 'accesos.html'); await p.waitForTimeout(2500);
@@ -124,7 +126,7 @@ const cuenta = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHERE 
 
   // ══ Carril de SALIDA ══
   ({ ctx, p } = await telefono(b, ses('fijo.salida', 'S'), 'rayas'));
-  ok(await p.isHidden('.nota-app') && /App versión 122/.test(await p.textContent('#fijo-estado')), 'con la app nueva (versión 122): sin el aviso de actualizar y dice su versión');
+  ok(await p.isHidden('.nota-app') && new RegExp('App versión ' + APP_NUEVA).test(await p.textContent('#fijo-estado')), 'con la app nueva (versión ' + APP_NUEVA + '): sin el aviso de actualizar y dice su versión');
   ok((await p.evaluate(() => window.__continuo[0] && window.__continuo[0].tipo)) === 'salida' && await p.isVisible('.cap.sal') && await p.isHidden('.cap.ent'), 'el carril de salida abre la lectura continua de SALIDA');
   await leer(p, '00287', 'RAMIRO'); await p.waitForTimeout(1500);
   m = await ultimo(p);

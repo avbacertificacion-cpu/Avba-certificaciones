@@ -4,7 +4,7 @@
   "camara": "frontal",
   "repetirSeg": 120,
   "sincSeg": 30,
-  "appMinima": 122,
+  "appMinima": 124,
   "diasFotosLocales": 7,
   "orientacion": "vertical",
   "foto": true,
