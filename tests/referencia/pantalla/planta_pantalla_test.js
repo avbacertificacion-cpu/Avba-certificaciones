@@ -91,7 +91,7 @@ const filas = p => p.$$eval('#lista li.planta', l => l.map(x => x.innerText.repl
   const [desc] = await Promise.all([C.p.waitForEvent('download'), C.p.click('#planta-csv')]);
   const ruta = D + 'en-planta.csv'; await desc.saveAs(ruta);
   const csv = fs.readFileSync(ruta, 'utf8');
-  ok(/^\ufeffID,Nombre,Entrada,Punto de entrada,Tiempo dentro,Minutos dentro,Revisar/.test(csv) && /"=""00316"""/.test(csv) && csv.trim().split('\n').length === 4, 'Excel: encabezados, ID con sus ceros y 3 personas (' + desc.suggestedFilename() + ')');
+  ok(/^\ufeffID,Nombre,Empresa,Entrada,Punto de entrada,Tiempo dentro,Minutos dentro,Revisar/.test(csv) && /"=""00316"""/.test(csv) && csv.trim().split('\n').length === 4, 'Excel: encabezados (con la empresa), ID con sus ceros y 3 personas (' + desc.suggestedFilename() + ')');
   await C.p.screenshot({ path: D + 'planta_pc.png', fullPage: false });
   ok(!C.p.errores.length, 'sin errores de JavaScript (computadora)');
 

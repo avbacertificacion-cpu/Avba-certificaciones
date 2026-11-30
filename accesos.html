@@ -189,6 +189,14 @@
   .seg button{flex:1 1 auto;min-height:40px;padding:8px 12px;border:1.5px solid var(--borde);border-radius:10px;background:var(--blanco);
     color:var(--texto);font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit}
   .seg button[aria-pressed=true]{background:var(--azul);border-color:var(--azul);color:#fff}
+  /* Filtro por empresa (Administración y la planta) */
+  .campo-emp{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .campo-emp[hidden]{display:none}
+  .campo-emp label{font-size:12.5px;font-weight:700;color:var(--texto-sub);white-space:nowrap}
+  .campo-emp select{flex:1;min-width:0;min-height:42px;padding:8px 10px;font-size:14.5px}
+  .campo-emp.activo select{border-color:var(--azul);background:var(--azul-light);color:var(--azul-dark);font-weight:700}
+  .bloque-turno .emp-fil{margin:6px 2px 0;font-size:12.5px;color:var(--azul-dark);line-height:1.4}
+  .reg .persona .emp{font-weight:600;color:var(--texto-sub)}
 
   /* Lista del día */
   .lista{list-style:none;margin-top:10px}
@@ -494,10 +502,15 @@
         <button type="button" data-v="todos" aria-pressed="true">Todos</button><button type="button" data-v="entrada" aria-pressed="false">Entradas</button><button type="button" data-v="salida" aria-pressed="false">Salidas</button><button type="button" data-v="planta" aria-pressed="false" id="f-planta" hidden>En planta</button>
       </div>
     </div>
+    <!-- Por empresa (la de la base del personal): Administración y la planta. «Todas» es la lista general. -->
+    <div class="campo-emp" id="campo-empresa" hidden>
+      <label for="f-empresa">Empresa</label>
+      <select id="f-empresa"><option value="">Todas las empresas</option></select>
+    </div>
     <div id="planta-cab" hidden>
       <div class="planta-total"><b id="planta-n">…</b><span id="planta-txt">personas en planta ahora</span></div>
       <div class="planta-busca">
-        <input type="search" id="planta-buscar" placeholder="Buscar por ID o nombre" autocomplete="off" aria-label="Buscar por ID o nombre">
+        <input type="search" id="planta-buscar" placeholder="Buscar por ID, nombre o empresa" autocomplete="off" aria-label="Buscar por ID, nombre o empresa">
         <button class="btn sec" type="button" id="planta-csv" title="Descargar la lista para Excel">Excel</button>
       </div>
       <small class="ayuda">Una persona por ID (el número del recuadro azul de su credencial): su última lectura fue ENTRADA, en cualquier punto, desde el reinicio de las 05:30 (quien no registró su salida antes ya no cuenta). En cuanto registra su SALIDA ya no aparece. Toca a alguien para ver sus entradas y salidas.</small>
@@ -2328,9 +2341,55 @@
   var datos = { registros: [], totales: {}, mas: false };
   var cargando = false, tRecarga = null, errLista = '', pedido = 0;
   function programarRecarga() { clearTimeout(tRecarga); tRecarga = setTimeout(function () { cargar(true); }, 1200); }
+  /* ── Por empresa (Administración y la planta): la de la base del personal de cada ID ──
+     «Todas las empresas» es la lista general; con una elegida, la lista, los totales y «En planta» son sólo de su
+     gente (los filtra el servidor). Lo que espera en la cola de este equipo se filtra con la copia de la base. */
+  var EMPRESAS = [], firmaEmpresas = '';
+  function claveEmpresa(e) { return String(e || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[.,]+/g, '').replace(/\s+/g, ' ').trim(); }
+  function empresaSel() { return CASETA ? '' : $('f-empresa').value; }
+  /** « de ACEROS DEL NORTE» o « sin empresa» (para los textos) */
+  function deLaEmpresa() {
+    var v = empresaSel();
+    if (!v) return '';
+    if (v === '-') return ' sin empresa';
+    var e = EMPRESAS.filter(function (x) { return x.clave === v; })[0];
+    return ' de ' + (e ? e.nombre : v);
+  }
+  /** ¿Es de la empresa elegida? (lo de la cola de este equipo, con la copia de la base) */
+  function deEmpresaSel(x) {
+    var v = empresaSel();
+    if (!v) return true;
+    if (!x.codigo) return false;
+    var p = enPadron(x.codigo), e = p ? claveEmpresa(p.empresa) : '';
+    return v === '-' ? !e : e === v;
+  }
+  function empresaDe(x) { return x.empresa !== undefined ? x.empresa : ((x.codigo && enPadron(x.codigo)) || {}).empresa || ''; }
+  /** Las empresas de la base (las manda el servidor con la lista): el selector se arma de nuevo sólo si cambiaron. */
+  function ponerEmpresas(l) {
+    if (CASETA || !Array.isArray(l)) return;
+    var f = JSON.stringify(l);
+    if (f === firmaEmpresas) return;
+    firmaEmpresas = f; EMPRESAS = l;
+    var s = $('f-empresa'), v = s.value;
+    s.innerHTML = '<option value="">Todas las empresas</option>' + l.map(function (e) { return '<option value="' + esc(e.clave) + '">' + esc(e.nombre) + '</option>'; }).join('') +
+      (l.length ? '<option value="-">Sin empresa o no está en la base</option>' : '');
+    s.value = v && (v === '-' ? l.length : l.some(function (e) { return e.clave === v; })) ? v : '';
+    $('campo-empresa').hidden = !l.length;
+    marcarEmpresa();
+    if (v && s.value !== v) cambioEmpresa();                 // la empresa elegida ya no está en la base: vuelve a todas
+  }
+  function marcarEmpresa() { $('campo-empresa').classList.toggle('activo', !!empresaSel()); }
+  function cambioEmpresa() {
+    marcarEmpresa();
+    datos = { registros: [], totales: {}, mas: false, incidencias: datos.incidencias, observaciones: datos.observaciones };
+    if (modoPlanta) { planta = { personas: [], total: 0, cargado: false, err: '', recibido: 0 }; pintarPlanta(); cargarPlanta(); }
+    else { pintarLista(); cargar(true); }
+  }
+  $('f-empresa').addEventListener('change', cambioEmpresa);
   function consulta() {
     var q = { turnos: turnosVista().join(','), limite: POR_PAGINA };
     if ($('solo-punto').checked) q.lugar = normaLugar($('lugar').value);
+    if (empresaSel()) q.empresa = empresaSel();
     return q;
   }
   function cargar(reset) {
@@ -2340,9 +2399,9 @@
     var q = consulta(), mio = ++pedido;
     var previos = reset ? [] : datos.registros;
     if (!reset && previos.length) { var u = previos[previos.length - 1]; q.antes_cap = u.capturado; q.antes_id = u.id; }
-    else if (datos.firma && datos.turnosFirma === q.turnos) q.firma = datos.firma;   // sin cambios: el servidor sólo lo dice (pocos datos)
+    else if (datos.firma && datos.turnosFirma === q.turnos && datos.empresaFirma === (q.empresa || '')) q.firma = datos.firma;   // sin cambios: el servidor sólo lo dice (pocos datos)
     return api('LISTAR_ACCESOS', q, 'GET').then(function (r) {
-      if (mio !== pedido || q.turnos !== turnosVista().join(',')) return;   // llegó tarde: ya se pidió otra cosa
+      if (mio !== pedido || q.turnos !== turnosVista().join(',') || (q.empresa || '') !== empresaSel()) return;   // llegó tarde: ya se pidió otra cosa
       if (r && r.status === 'success' && r.sin_cambios) { errLista = ''; pintarLista(); return; }
       if (r && /^(OTRO_EQUIPO|SIN_PUNTO|SIN_EQUIPO)$/.test(r.codigo || '')) {     // el aviso va arriba, una sola vez
         bloquear(r.message); datos = { registros: [], totales: {}, mas: false }; errLista = ''; pintarLista(); return;
@@ -2353,10 +2412,12 @@
         if (r.punto !== $('lugar').value) fijarPunto(r.punto);
         if (bloqueado) { bloquear(''); enviarCola(); }
       }
+      ponerEmpresas(r.empresas);
       datos = { registros: previos.concat(r.registros || []), totales: r.totales || {}, mas: !!r.mas,
+                totalesTodas: r.totales_todas || null,                // con una empresa: los de todas, para comparar
                 incidencias: reset ? (r.incidencias || []) : (datos.incidencias || []),
                 observaciones: reset ? (r.observaciones || []) : (datos.observaciones || []),
-                firma: reset ? r.firma : datos.firma, turnosFirma: q.turnos };
+                firma: reset ? r.firma : datos.firma, turnosFirma: q.turnos, empresaFirma: q.empresa || '' };
       if (reset && !vista) avisarIncidenciasNuevas(datos.incidencias);
       errLista = '';
       pintarLista();
@@ -2380,23 +2441,35 @@
     recienEnviados = recienEnviados.filter(function (x) { return !enLista[x.uid]; });
     return recienEnviados.filter(visible);
   }
-  function bloqueTurno(k, t, i, n) {
+  function bloqueTurno(k, t, i, n, todas) {
     var etq = n > 1 ? (i === 0 ? '<em class="sale">Saliendo</em>' : '<em>Entrando</em>') : '';
     return '<div class="bloque-turno">' +
       (n > 1 ? '<div class="bt-tit"><b>' + nombreTurno(k) + '</b><span>' + esc(rangoTurno(k)) + '</span>' + etq + '</div>' : '') +
       '<div class="totales"><div class="tot e"><b>' + numero(t.entrada) + '</b><span>Entradas</span></div>' +
       '<div class="tot s"><b>' + numero(t.salida) + '</b><span>Salidas</span></div>' +
       '<div class="tot d"><b>' + numero(t.entrada - t.salida) + '</b><span>Diferencia</span></div></div>' +
+      // Con una empresa elegida, los números son sólo de su gente: se dice, con los de todas para comparar
+      (todas ? '<p class="emp-fil">Sólo<b>' + esc(deLaEmpresa().replace(/\.$/, '')) + '</b>. De todas las empresas: ' + numero(todas.entrada) + (todas.entrada === 1 ? ' entrada' : ' entradas') +
+        ' y ' + numero(todas.salida) + (todas.salida === 1 ? ' salida' : ' salidas') + '.</p>' : '') +
       (t.repetidas || t.sin_entrada ? '<p class="aparte">No cuentan (aparte, para revisar): ' + [t.repetidas ? numero(t.repetidas) + (t.repetidas === 1 ? ' entrada repetida' : ' entradas repetidas') + ' (entró otra vez sin salida: cuenta la última)' : '',
         t.sin_entrada ? numero(t.sin_entrada) + (t.sin_entrada === 1 ? ' salida sin entrada' : ' salidas sin entrada') : ''].filter(Boolean).join(' · ') + '.</p>' : '') + '</div>';
   }
   function pintarLista() {
     if (modoPlanta) { pintarPlanta(); return; }
-    var filtro = seg('filtro'), pend = enColaVisible(), sueltos = enviadosSinListar(), ks = turnosVista(), tot = {};
-    ks.forEach(function (k) { var t = (datos.totales || {})[k] || {}; tot[k] = { entrada: t.entrada || 0, salida: t.salida || 0, repetidas: t.repetidas || 0, sin_entrada: t.sin_entrada || 0 }; });
+    var filtro = seg('filtro'), pendT = enColaVisible(), sueltosT = enviadosSinListar(), ks = turnosVista(), tot = {}, todas = null;
+    var pend = pendT.filter(deEmpresaSel), sueltos = sueltosT.filter(deEmpresaSel);          // con una empresa, sólo lo de su gente
+    var suma = function (fuente, dest) {
+      ks.forEach(function (k) { var t = (fuente || {})[k] || {}; dest[k] = { entrada: t.entrada || 0, salida: t.salida || 0, repetidas: t.repetidas || 0, sin_entrada: t.sin_entrada || 0 }; });
+    };
+    suma(datos.totales, tot);
     pend.forEach(function (x) { if (!x.error && tot[x.turno]) tot[x.turno][x.tipo]++; });
     sueltos.forEach(function (x) { if (tot[x.turno]) tot[x.turno][x.tipo]++; });
-    $('totales').innerHTML = ks.map(function (k, i) { return bloqueTurno(k, tot[k], i, ks.length); }).join('');
+    if (empresaSel() && datos.totalesTodas) {                   // los de todas las empresas, para comparar
+      todas = {}; suma(datos.totalesTodas, todas);
+      pendT.forEach(function (x) { if (!x.error && todas[x.turno]) todas[x.turno][x.tipo]++; });
+      sueltosT.forEach(function (x) { if (todas[x.turno]) todas[x.turno][x.tipo]++; });
+    }
+    $('totales').innerHTML = ks.map(function (k, i) { return bloqueTurno(k, tot[k], i, ks.length, todas && todas[k]); }).join('');
     $('err-lista').hidden = !errLista; $('err-lista').textContent = errLista;
     var hora = function (x) {
       var c = x.capturado || '';
@@ -2412,8 +2485,9 @@
       if (!x.codigo) return '';
       // El nombre es el de la base. De quien no está en ella sólo hay lo que leyó la cámara, y se dice
       var fuera = x.en_base === false || (x.en_base === undefined && !x.persona), nom = x.persona || limpioLeido(x.nombre_leido);
+      var emp = !CASETA && !empresaSel() ? empresaDe(x) : '';     // la empresa (de la base), si no se filtró por una
       return '<div class="persona' + (nom && !fuera ? '' : ' sin') + '">' + esc(nom || (PADRON.total || x.en_base === false ? 'No está en la base' : 'Nombre no leído')) +
-        (nom && fuera ? ' <small>(leído por la cámara)</small>' : '') + ' · ' + id + '</div>';
+        (nom && fuera ? ' <small>(leído por la cámara)</small>' : '') + ' · ' + id + (emp ? ' · <span class="emp">' + esc(emp) + '</span>' : '') + '</div>';
     };
     var html = pend.filter(porTipo).slice().reverse().map(function (x) {
       var estado = x.error ? '<span class="badge rech">No se aceptó</span>' : (enviando === x.uid ? '<span class="badge pend">Enviando…</span>' : '<span class="badge cola">En cola</span>');
@@ -2438,7 +2512,7 @@
         (x.puede_borrar ? '<button class="borrar" type="button" data-borrar="' + x.id + '" aria-label="Eliminar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' : '') +
         '</li>';
     }).join('');
-    $('lista').innerHTML = html || '<li class="vacio">Sin registros' + (filtro !== 'todos' ? ' de este tipo' : '') + ' en ' + (ks.length > 1 ? 'estos turnos' : 'este turno') + '.</li>';
+    $('lista').innerHTML = html || '<li class="vacio">Sin registros' + (filtro !== 'todos' ? ' de este tipo' : '') + deLaEmpresa() + ' en ' + (ks.length > 1 ? 'estos turnos' : 'este turno') + '.</li>';
     $('btn-mas').hidden = !datos.mas;
     pintarIncidencias();
     pintarObs();
@@ -2504,12 +2578,16 @@
     errLista = ''; pintarTurno(); cargar(true);
   }
   function cargarPlanta() {
-    var mio = ++pedidoPlanta, q = {};                      // siempre gana lo último que se pidió (punto, filtro)
+    var mio = ++pedidoPlanta, q = {};                      // siempre gana lo último que se pidió (punto, filtro, empresa)
     if ($('solo-punto').checked) q.lugar = normaLugar($('lugar').value);
+    if (empresaSel()) q.empresa = empresaSel();
     return api('ACCESOS_EN_PLANTA', q, 'GET').then(function (r) {
       if (mio !== pedidoPlanta) return;
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'El servidor no respondió como se esperaba.');
-      planta = { personas: r.personas || [], total: r.total || 0, cargado: true, err: '', recibido: Date.now(), lugar: q.lugar || '' };
+      ponerEmpresas(r.empresas);
+      if ((q.empresa || '') !== empresaSel()) return;     // mientras tanto se eligió otra empresa
+      planta = { personas: r.personas || [], total: r.total || 0, cargado: true, err: '', recibido: Date.now(), lugar: q.lugar || '',
+                 totalTodas: r.total_todas != null ? r.total_todas : null };
     }).catch(function (e) {
       if (mio !== pedidoPlanta) return;
       planta.err = enLinea() ? 'No se pudo actualizar quién está en planta: ' + ((e && e.message) || 'error del servidor') + '.'
@@ -2625,15 +2703,17 @@
     if (!q) return planta.personas;
     var digitos = /^\d+$/.test(q), k = claveId(q);
     return planta.personas.filter(function (x) {
-      return digitos ? claveId(x.id).indexOf(k) === 0 : textoBusqueda(x.nombre).indexOf(q) >= 0 || textoBusqueda(x.id) === q;
+      return digitos ? claveId(x.id).indexOf(k) === 0
+                     : textoBusqueda(x.nombre).indexOf(q) >= 0 || textoBusqueda(x.id) === q || textoBusqueda(x.empresa).indexOf(q) >= 0;
     });
   }
   function pintarPlanta() {
-    var lista = filtroPlanta(), q = $('planta-buscar').value.trim();
+    var lista = filtroPlanta(), q = $('planta-buscar').value.trim(), conEmp = !empresaSel();
     var extra = planta.recibido ? (Date.now() - planta.recibido) / 60000 : 0;
     $('planta-n').textContent = planta.cargado ? numero(planta.total) : '…';
-    $('planta-txt').textContent = (planta.total === 1 ? 'persona' : 'personas') + ' en planta ahora' +
+    $('planta-txt').textContent = (planta.total === 1 ? 'persona' : 'personas') + deLaEmpresa() + ' en planta ahora' +
       (planta.lugar ? ' (entraron por ' + nombrePunto(planta.lugar) + ')' : '') +
+      (!conEmp && planta.cargado && planta.totalTodas != null ? ' · de ' + numero(planta.totalTodas) + ' de todas las empresas' : '') +
       (q && planta.cargado ? ' · ' + numero(lista.length) + ' con «' + q + '»' : '');
     $('err-lista').hidden = !planta.err; $('err-lista').textContent = planta.err;
     var rango = { limite: 0, aviso: 1 }, conObs = indiceObs();
@@ -2643,7 +2723,7 @@
       return '<li class="reg planta" data-persona="' + esc(x.id) + '" tabindex="0" role="button" aria-label="Ver entradas y salidas de ' + esc(x.nombre || 'ID ' + x.id) + '">' +
         '<span class="id-azul">' + esc(x.id) + '</span>' +
         '<div class="info"><div class="l1 nom' + (x.nombre ? '' : ' sin') + '">' + esc(x.nombre || sinNombre(x)) + '<small>' + notaLeido(x, x.nombre) + '</small></div>' +
-        '<div class="l2">Entró ' + esc(cuando(x.entrada)) + ' · ' + esc(nombrePunto(x.lugar)) + ' · <b>' + duracion(x.minutos + extra) + '</b> dentro</div>' +
+        '<div class="l2">' + (conEmp && x.empresa ? esc(x.empresa) + ' · ' : '') + 'Entró ' + esc(cuando(x.entrada)) + ' · ' + esc(nombrePunto(x.lugar)) + ' · <b>' + duracion(x.minutos + extra) + '</b> dentro</div>' +
         (obsX.length ? '<div><span class="badge conobs">⚠ Observación: ' + esc(obsX.map(textoObs).join(' · ')) + '</span></div>' : '') +
         (x.alerta === 'limite' ? '<div class="aviso-16 rojo">Ya cumplió ' + HORAS_LIMITE + ' h en planta (a las ' + esc(cuando(x.limite)) + ')</div>'
          : x.alerta === 'aviso' ? '<div class="aviso-16">Cumple ' + HORAS_LIMITE + ' h en planta a las ' + esc(cuando(x.limite)) + '</div>'
@@ -2654,7 +2734,7 @@
       if (!planta.cargado) html = planta.err ? '' : '<li class="vacio">Cargando…</li>';
       else if (q) html = '<li class="vacio">Nadie en planta con «' + esc(q) + '».' + (/^\d+$/.test(q) ?
         '<br><button class="btn sec" type="button" data-persona="' + esc(q) + '" style="margin-top:10px">Ver entradas y salidas del ID ' + esc(q) + '</button>' : '') + '</li>';
-      else html = '<li class="vacio">No hay nadie en planta' + (planta.lugar ? ' que haya entrado por ' + esc(nombrePunto(planta.lugar)) : '') + '.</li>';
+      else html = '<li class="vacio">No hay nadie' + esc(deLaEmpresa()) + ' en planta' + (planta.lugar ? ' que haya entrado por ' + esc(nombrePunto(planta.lugar)) : '') + '.</li>';
     }
     $('lista').innerHTML = html;
     $('btn-mas').hidden = true;
@@ -2677,14 +2757,16 @@
     if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) { toast('Descarga el Excel desde la computadora (gestion.avba.com.mx).', true); return; }
     var c = function (v) { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var extra = planta.recibido ? Math.floor((Date.now() - planta.recibido) / 60000) : 0;
-    var csv = '﻿' + ['ID', 'Nombre', 'Entrada', 'Punto de entrada', 'Tiempo dentro', 'Minutos dentro', 'Revisar'].join(',') + '\r\n' +
+    var csv = '﻿' + ['ID', 'Nombre', 'Empresa', 'Entrada', 'Punto de entrada', 'Tiempo dentro', 'Minutos dentro', 'Revisar'].join(',') + '\r\n' +
       filas.map(function (x) {
-        return [c('="' + x.id + '"'), c((x.nombre || '') + notaLeido(x, x.nombre)), c(x.entrada), c(nombrePunto(x.lugar)), c(duracion(x.minutos + extra)), x.minutos + extra,
+        return [c('="' + x.id + '"'), c((x.nombre || '') + notaLeido(x, x.nombre)), c(x.empresa || ''), c(x.entrada), c(nombrePunto(x.lugar)), c(duracion(x.minutos + extra)), x.minutos + extra,
                 x.revisar ? 'Más de 13 h dentro' : ''].join(',');
       }).join('\r\n') + '\r\n';
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'en-planta-' + ahoraLocal().slice(0, 16).replace(/[: ]/g, '-') + '.csv';
+    // Con una empresa elegida, el archivo lo dice
+    var deEmp = empresaSel() ? '-' + (empresaSel() === '-' ? 'sin-empresa' : claveEmpresa(deLaEmpresa().slice(4)).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)) : '';
+    a.download = 'en-planta' + deEmp + '-' + ahoraLocal().slice(0, 16).replace(/[: ]/g, '-') + '.csv';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   };

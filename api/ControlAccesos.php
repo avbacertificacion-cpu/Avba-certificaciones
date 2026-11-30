@@ -600,10 +600,17 @@ class ControlAccesos {
         if ($caseta) { $donde .= " AND usuario = ?"; $args[] = (string)$usr['usuario']; }
         $donde .= " AND " . Omitidos::fuera($this->pdo);       // lo de los días omitidos (pruebas) no cuenta
 
+        // Por empresa (Administración y la planta): la de la base del personal para cada ID. Con una empresa elegida,
+        // la lista y los totales son sólo de su gente (la numeración ENTRADA 015 sigue siendo la del turno, la del PDF)
+        $emp = $caseta ? '' : Personal::filtroEmpresa($p);
+        [$empDeId, $empresas] = $caseta ? [[], []] : Personal::empresas($this->pdo);
+        $nombreEmp = array_column($empresas, 'nombre', 'clave');
+
         // Totales y numeración con la regla de qué cuenta (clasificar): se revisan las lecturas de todas las
         // casetas de esos días (y uno antes y dos después), y se cuentan las de esta vista
         $tot = [];
         foreach ($turnos as $t) $tot[$t[0] . '-' . $t[1]] = ['entrada' => 0, 'salida' => 0, 'repetidas' => 0, 'sin_entrada' => 0];
+        $totEmp = $tot;
         $fechas = array_column($turnos, 0);
         $cod = self::conTarjeta($this->pdo) ? 'codigo' : "'' AS codigo";
         $st = $this->pdo->prepare("SELECT id, tipo, capturado, $cod, turno_fecha, turno, lugar, usuario FROM accesos_registros
@@ -616,8 +623,10 @@ class ControlAccesos {
             $kt = $r['turno_fecha'] . '-' . $r['turno'];
             if (!isset($tot[$kt]) || ($lugar !== '' && $r['lugar'] !== $lugar) || ($caseta && $r['usuario'] !== (string)$usr['usuario'])) continue;
             $c = $clase[(int)$r['id']] ?? '';
+            $k = $c === '' ? $r['tipo'] : ($c === 'repetida' ? 'repetidas' : 'sin_entrada');
+            if ($emp !== '' && Personal::deEmpresa($empDeId, (string)$r['codigo'], $emp)) $totEmp[$kt][$k]++;
             if ($c === '') { $numDe[(int)$r['id']] = ++$tot[$kt][$r['tipo']]; continue; }
-            $tot[$kt][$c === 'repetida' ? 'repetidas' : 'sin_entrada']++;
+            $tot[$kt][$k]++;
         }
 
         $lugares = [];
@@ -637,16 +646,19 @@ class ControlAccesos {
             array_push($argsPag, $antesCap, $antesCap, $antesId);
         }
         $dondeA = preg_replace('/\b(turno_fecha|turno|lugar|usuario|capturado)\b/', 'a.$1', $donde);
+        // Con una empresa elegida se revisan todos los registros de los turnos (son pocos: cientos) y se queda la página de su gente
         $st = $this->pdo->prepare(
             "SELECT a.id, a.uid, a.tipo, a.capturado, a.recibido, a.lugar, a.nota, a.usuario, a.usuario_nombre,
                     a.turno_fecha, a.turno, " . (self::conTarjeta($this->pdo) ? "a.nombre AS persona, a.codigo, a.origen" : "'' AS persona, '' AS codigo, 'foto' AS origen") . ",
                     (a.foto <> '') AS con_foto
                FROM accesos_registros a
               WHERE $dondeA$pag
-              ORDER BY a.capturado DESC, a.id DESC LIMIT " . ($limite + 1)
+              ORDER BY a.capturado DESC, a.id DESC" . ($emp === '' ? " LIMIT " . ($limite + 1) : '')
         );
         $st->execute($argsPag);
-        $filas = Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC), 'codigo', 'persona');   // el nombre de la base, por ID
+        $filas = $st->fetchAll(PDO::FETCH_ASSOC);
+        if ($emp !== '') $filas = array_slice(array_values(array_filter($filas, fn($f) => Personal::deEmpresa($empDeId, (string)$f['codigo'], $emp))), 0, $limite + 1);
+        $filas = Personal::conNombresDeBase($this->pdo, $filas, 'codigo', 'persona');   // el nombre de la base, por ID
         $hayMas = count($filas) > $limite;
         $filas = array_slice($filas, 0, $limite);
 
@@ -662,11 +674,14 @@ class ControlAccesos {
                 'usuario' => $f['usuario'], 'nombre' => $f['usuario_nombre'] ?: $f['usuario'],
                 'persona' => (string)$f['persona'], 'codigo' => (string)$f['codigo'], 'origen' => (string)$f['origen'],
                 'en_base' => $f['en_base'] ?? null,         // false: no está en la base y 'persona' es sólo lo que leyó la cámara
+                'empresa' => $nombreEmp[Personal::empresaDeId($empDeId, (string)$f['codigo'])] ?? '',   // la de la base
                 'con_foto' => (bool)$f['con_foto'],
                 'puede_borrar' => $esAdmin || ($f['usuario'] === ($usr['usuario'] ?? null) && self::reciente((string)$f['recibido'])),
             ];
         }
-        $resp = ['status' => 'success', 'turnos' => array_keys($tot), 'registros' => $out, 'totales' => $tot,
+        // Con una empresa: sus totales, y los de todos para comparar
+        $resp = ['status' => 'success', 'turnos' => array_keys($tot), 'registros' => $out, 'totales' => $emp !== '' ? $totEmp : $tot,
+                 'empresa' => $emp] + ($emp !== '' ? ['totales_todas' => $tot] : []) + ($caseta ? [] : ['empresas' => $empresas]) + [
                  'lugares' => $lugares, 'mas' => $hayMas, 'punto' => $eq['punto'], 'turno_cuenta' => $tg,
                  'incidencias' => $this->incidenciasDeTurnos($turnos, $lugar, $usr),
                  // las observaciones hechas en esos turnos, de todos los guardias (son para que todos estén enterados)
@@ -1238,7 +1253,16 @@ class ControlAccesos {
         if (self::esCaseta($usr)) return ['status' => 'error', 'message' => 'Esta cuenta sólo registra entradas y salidas.'];
         self::asegurarTabla($this->pdo);
         $out = $this->dentroAhora(textoEstandar($p['lugar'] ?? ''));
-        return ['status' => 'success', 'personas' => $out, 'total' => count($out), 'reinicio' => date('Y-m-d H:i:s', self::reinicioAntes(self::ahora())),
+        // La empresa de cada quien (de la base) y, si se eligió una, sólo su gente (total_todas: todos los que están dentro)
+        [$empDeId, $empresas] = Personal::empresas($this->pdo);
+        $nombreEmp = array_column($empresas, 'nombre', 'clave');
+        foreach ($out as &$x) $x['empresa'] = $nombreEmp[Personal::empresaDeId($empDeId, (string)$x['id'])] ?? '';
+        unset($x);
+        $todas = count($out);
+        $emp = Personal::filtroEmpresa($p);
+        if ($emp !== '') $out = array_values(array_filter($out, fn($x) => Personal::deEmpresa($empDeId, (string)$x['id'], $emp)));
+        return ['status' => 'success', 'personas' => $out, 'total' => count($out), 'empresa' => $emp, 'empresas' => $empresas]
+             + ($emp !== '' ? ['total_todas' => $todas] : []) + ['reinicio' => date('Y-m-d H:i:s', self::reinicioAntes(self::ahora())),
                 'ahora' => date('Y-m-d H:i:s', self::ahora()), 'horas_limite' => self::HORAS_LIMITE, 'horas_aviso' => self::HORAS_AVISO,
                 'aviso' => count(array_filter($out, fn($x) => $x['alerta'] === 'aviso')), 'limite' => count(array_filter($out, fn($x) => $x['alerta'] === 'limite'))];
     }

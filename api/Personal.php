@@ -136,6 +136,63 @@ class Personal {
         return ctype_digit($id) && strlen($id) < 5 ? str_pad($id, 5, '0', STR_PAD_LEFT) : $id;
     }
 
+    /* ── Empresas (para filtrar las listas por empresa) ───────────────────── */
+    /** La empresa para compararla: mayúsculas, sin acentos, sin puntos ni comas y con un solo espacio («S.A. de C.V.» = «SA DE CV»). */
+    public static function claveEmpresa(string $e): string {
+        $s = mb_strtoupper(trim($e), 'UTF-8');
+        $s = strtr($s, ['Á' => 'A', 'À' => 'A', 'Â' => 'A', 'Ä' => 'A', 'Ã' => 'A', 'É' => 'E', 'È' => 'E', 'Ê' => 'E', 'Ë' => 'E',
+                        'Í' => 'I', 'Ì' => 'I', 'Î' => 'I', 'Ï' => 'I', 'Ó' => 'O', 'Ò' => 'O', 'Ô' => 'O', 'Ö' => 'O', 'Õ' => 'O',
+                        'Ú' => 'U', 'Ù' => 'U', 'Û' => 'U', 'Ü' => 'U', 'Ñ' => 'N', 'Ç' => 'C']);
+        $s = preg_replace('/[.,]+/u', '', $s);
+        return trim((string)preg_replace('/\s+/u', ' ', $s));
+    }
+    /** Lo que se pidió filtrar: '' (todas), '-' (sin empresa o no está en la base) o la clave de una empresa. */
+    public static function filtroEmpresa(array $p): string {
+        $e = trim((string)($p['empresa'] ?? ''));
+        return $e === '' || $e === '-' ? $e : self::claveEmpresa(mb_substr($e, 0, 150));
+    }
+    /**
+     * La empresa de cada ID de la base (clave del ID → clave de la empresa, '' si no tiene) y la lista de empresas
+     * [{clave, nombre, personas}] en orden alfabético; el nombre es como más veces viene escrito en la base.
+     * @return array{0:array<string,string>,1:array}
+     */
+    public static function empresas(PDO $pdo): array {
+        $porId = []; $variantes = []; $cuantas = [];
+        try {
+            self::asegurarTablas($pdo);
+            foreach ($pdo->query("SELECT clave, nombre, empresa FROM personal")->fetchAll(PDO::FETCH_NUM) as [$c, $n, $e]) {
+                if (trim((string)$n) === '') continue;                    // como datosDeBase: sin nombre no está en la base
+                $k = self::claveEmpresa((string)$e);
+                $porId[(string)$c] = $k;
+                if ($k === '') continue;
+                $tal = trim((string)preg_replace('/\s+/u', ' ', (string)$e));
+                $variantes[$k][$tal] = ($variantes[$k][$tal] ?? 0) + 1;
+                $cuantas[$k] = ($cuantas[$k] ?? 0) + 1;
+            }
+        } catch (\Throwable $e) {
+            error_log('[Personal] empresas: ' . $e->getMessage());
+        }
+        $lista = [];
+        foreach ($variantes as $k => $v) {
+            arsort($v);
+            $lista[] = ['clave' => (string)$k, 'nombre' => (string)array_key_first($v), 'personas' => $cuantas[$k]];
+        }
+        usort($lista, fn($a, $b) => strcmp($a['clave'], $b['clave']));
+        return [$porId, $lista];
+    }
+    /** La clave de la empresa de un ID ('' si no está en la base o no tiene empresa). */
+    public static function empresaDeId(array $porId, string $codigo): string {
+        $k = ControlAccesos::claveId(self::limpiarId($codigo));
+        return $k === '' ? '' : ($porId[$k] ?? '');
+    }
+    /** ¿Ese ID es de la empresa pedida? ('-': sin empresa o no está en la base). Sin ID no es de ninguna. */
+    public static function deEmpresa(array $porId, string $codigo, string $emp): bool {
+        if ($emp === '') return true;
+        if (ControlAccesos::claveId(self::limpiarId($codigo)) === '') return false;
+        $e = self::empresaDeId($porId, $codigo);
+        return $emp === '-' ? $e === '' : $e === $emp;
+    }
+
     /**
      * Los datos de la base de varios IDs a la vez: [clave => ['nombre', 'empresa', 'cargo']], sólo los que están.
      * Para los reportes y pantallas: el ID es la llave, así que el nombre que se muestra es el de la base, no el que
