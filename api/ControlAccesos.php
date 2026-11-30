@@ -34,6 +34,7 @@ require_once __DIR__ . '/Personal.php';      // la base del personal: el nombre 
 require_once __DIR__ . '/Omitidos.php';      // días omitidos (pruebas): no cuentan en ningún lado
 require_once __DIR__ . '/Medico.php';        // servicio médico: toma de tensión arterial
 require_once __DIR__ . '/Observaciones.php'; // botón OBSERVACIÓN: lo que se le pidió quitarse a alguien (cadena, pulsera, reloj…)
+require_once __DIR__ . '/Temporales.php';    // INGRESO TEMPORAL / SALIDA TEMPORAL: credencial temporal y nombre de la INE
 
 class ControlAccesos {
     private PDO $pdo;
@@ -718,7 +719,9 @@ class ControlAccesos {
                  'lugares' => $lugares, 'mas' => $hayMas, 'punto' => $eq['punto'], 'turno_cuenta' => $tg,
                  'incidencias' => $this->incidenciasDeTurnos($turnos, $lugar, $usr),
                  // las observaciones hechas en esos turnos, de todos los guardias (son para que todos estén enterados)
-                 'observaciones' => (new Observaciones($this->pdo))->deTurnos($turnos, $usr)];
+                 'observaciones' => (new Observaciones($this->pdo))->deTurnos($turnos, $usr),
+                 // los ingresos y salidas con credencial temporal de esos turnos (van aparte: no entran en los totales)
+                 'temporales' => (new Temporales($this->pdo))->deTurnos($turnos, $usr)];
         // Para ahorrar datos: si la pantalla ya tiene esto mismo (su «firma»), sólo se le dice que no cambió
         $resp['firma'] = substr(md5(json_encode($resp)), 0, 16);
         $resp['pulso'] = $pulso;
@@ -764,6 +767,7 @@ class ControlAccesos {
             $uno("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM accesos_registros WHERE fecha BETWEEN ? AND ?", [$f1, $f2]),
             $uno("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM accesos_incidencias WHERE fecha BETWEEN ? AND ?", [$f1, $f2]),
             $uno("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM accesos_observaciones"),
+            (new Temporales($this->pdo))->pulso($f1, $f2),
             Personal::versionActual($this->pdo),
             md5(json_encode(Omitidos::rangos($this->pdo))),
         ]);
@@ -845,6 +849,11 @@ class ControlAccesos {
         if ((string)($p['obs_v'] ?? '') !== $obsV) {
             try { $resp['observaciones'] = (new Observaciones($this->pdo))->desde($desde, $usr); } catch (\Throwable $e) { $resp['observaciones'] = []; }
         }
+        // Los ingresos y salidas con credencial temporal de esas horas, también sólo si cambiaron
+        $tmp = new Temporales($this->pdo);
+        $tmpV = $tmp->version($desde);
+        $resp['tmp_v'] = $tmpV;
+        if ((string)($p['tmp_v'] ?? '') !== $tmpV) $resp['temporales'] = $tmp->desde($desde, $usr);
         return $resp;
     }
 
@@ -869,6 +878,8 @@ class ControlAccesos {
         $r += $st->fetchAll(PDO::FETCH_KEY_PAIR);
         // Y las observaciones (botón OBSERVACIÓN) con sus revisiones a la salida
         $r += (new Observaciones($this->pdo))->existen($uids);
+        // Y los ingresos y salidas con credencial temporal
+        $r += (new Temporales($this->pdo))->existen($uids);
         return ['status' => 'success', 'existen' => $r ?: (object)[]];
     }
 
@@ -1416,7 +1427,10 @@ class ControlAccesos {
         $emp = Personal::filtroEmpresa($p);
         if ($emp !== '') $out = array_values(array_filter($out, fn($x) => Personal::deEmpresa($empDeId, (string)$x['id'], $emp)));
         return ['status' => 'success', 'personas' => $out, 'total' => count($out), 'empresa' => $emp, 'empresas' => $empresas]
-             + ($emp !== '' ? ['total_todas' => $todas] : []) + ['reinicio' => date('Y-m-d H:i:s', self::reinicioAntes(self::ahora())),
+             + ($emp !== '' ? ['total_todas' => $todas] : []) + [
+                // quienes están dentro con credencial temporal (aparte: no son de ninguna empresa de la base)
+                'temporales' => (new Temporales($this->pdo))->dentro(),
+                'reinicio' => date('Y-m-d H:i:s', self::reinicioAntes(self::ahora())),
                 'ahora' => date('Y-m-d H:i:s', self::ahora()), 'horas_limite' => self::HORAS_LIMITE, 'horas_aviso' => self::HORAS_AVISO,
                 'aviso' => count(array_filter($out, fn($x) => $x['alerta'] === 'aviso')), 'limite' => count(array_filter($out, fn($x) => $x['alerta'] === 'limite'))];
     }
@@ -1493,7 +1507,7 @@ class ControlAccesos {
             "SELECT * FROM accesos_incidencias WHERE fecha >= ? AND codigo <> '' AND (codigo = ? OR TRIM(LEADING '0' FROM codigo) = ?)
                 AND " . Omitidos::fuera($this->pdo) . "
               ORDER BY capturado DESC, id DESC LIMIT 100");
-        $st->execute([date('Y-m-d', time() - $dias * 86400), $raw, $clave]);
+        $st->execute([date('Y-m-d', self::ahora() - $dias * 86400), $raw, $clave]);
         $incidencias = array_values(array_map(fn($f) => $this->filaIncidencia($f, $usr),
             array_filter(Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)), fn($f) => self::claveId((string)$f['codigo']) === $clave)));
         $base = ['status' => 'success', 'id' => $raw, 'nombre' => '', 'movimientos' => [], 'en_planta' => false,
@@ -1507,7 +1521,7 @@ class ControlAccesos {
                 AND " . Omitidos::fuera($this->pdo) . "
               ORDER BY capturado, id"
         );
-        $st->execute([date('Y-m-d', time() - $dias * 86400), $raw, $clave]);
+        $st->execute([date('Y-m-d', self::ahora() - $dias * 86400), $raw, $clave]);
         $filas = array_values(array_filter(Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)), fn($f) => self::claveId((string)$f['codigo']) === $clave));
         if (!$filas) return ['nombre' => Personal::nombreDe($this->pdo, $raw) ?: (string)($incidencias[0]['persona'] ?? '')] + $base;   // sólo incidencias
         $movs = self::emparejar($filas);
@@ -1553,7 +1567,9 @@ class ControlAccesos {
         $filas = $this->registrosDelTurno($fecha, $t, $lugar);
         $renglones = self::emparejar($filas);
         $sinCodigo = count(array_filter($filas, fn($f) => ($f['codigo'] ?? '') === ''));
-        if (!$renglones) {
+        // Los ingresos con credencial temporal van en su propia tabla, al final
+        $temporales = self::renglonesTemporales((new Temporales($this->pdo))->deTurnos([[$fecha, $t]], $usr), $lugar);
+        if (!$renglones && !$temporales) {
             return ['status' => 'error', 'message' => $filas
                 ? 'Ese turno sólo tiene registros con foto (sin código de tarjeta): usa el PDF con fotos.'
                 : 'No hay registros de ese turno.'];
@@ -1591,6 +1607,7 @@ class ControlAccesos {
             'fuera_base' => count(array_unique(array_map(fn($r) => self::claveId($r['codigo']), array_filter($renglones, fn($r) => !$r['en_base'])))),
             'base_vacia' => !$base && !Personal::hayBase($this->pdo),
             'corregidos' => count(array_filter($renglones, fn($r) => !empty($r['corregido']))),
+            'temporales' => $temporales,
         ];
         $mpdf = new \Mpdf\Mpdf([
             'mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'P',
@@ -1665,7 +1682,54 @@ class ControlAccesos {
         if ($info['sin_entrada']) $notas[] = number_format($info['sin_entrada']) . ' salida' . ($info['sin_entrada'] === 1 ? '' : 's') . ' sin entrada registrada en este turno (no se cuentan en «Salidas»)';
         if ($info['sin_codigo']) $notas[] = number_format($info['sin_codigo']) . ' registro' . ($info['sin_codigo'] === 1 ? '' : 's') . ' con foto y sin código (están en el PDF con fotos)';
         if ($notas) $h .= '<p style="font-size:8.5pt;color:#5a6072;margin-top:3mm">' . self::h(implode(' · ', $notas)) . '.</p>';
+        if (!empty($info['temporales'])) $h .= self::htmlTemporales($fecha, $info['temporales'], $conLugar, $th);
         return $h;
+    }
+
+    /**
+     * Los ingresos con credencial temporal del turno, un renglón por visita: cada ingreso con su salida (aunque sea de otro
+     * turno) y cada salida cuyo ingreso no es de este turno (o no lo tiene).
+     */
+    private static function renglonesTemporales(array $movs, string $lugar): array {
+        if ($lugar !== '') $movs = array_filter($movs, fn($m) => $m['lugar'] === $lugar);
+        $out = []; $ingresos = [];
+        foreach ($movs as $m) if ($m['tipo'] === 'entrada') $ingresos[$m['clave'] . '|' . $m['capturado']] = true;
+        foreach ($movs as $m) {
+            if ($m['tipo'] === 'entrada') {
+                $min = $m['salida'] !== '' ? max(0, (int)floor((strtotime($m['salida']) - strtotime($m['capturado'])) / 60)) : null;
+                $out[] = ['credencial' => $m['credencial'], 'persona' => $m['persona'], 'identificacion' => $m['identificacion'],
+                          'entrada' => $m['capturado'], 'salida' => $m['salida'], 'minutos' => $min, 'lugar' => $m['lugar'], 'cuenta' => $m['nombre']];
+            } elseif ($m['ingreso'] === '' || !isset($ingresos[$m['clave'] . '|' . $m['ingreso']])) {
+                $out[] = ['credencial' => $m['credencial'], 'persona' => $m['persona'], 'identificacion' => '',
+                          'entrada' => $m['ingreso'], 'salida' => $m['capturado'], 'minutos' => $m['minutos'], 'lugar' => $m['lugar'], 'cuenta' => $m['nombre']];
+            }
+        }
+        usort($out, fn($a, $b) => strcmp($a['entrada'] !== '' ? $a['entrada'] : $a['salida'], $b['entrada'] !== '' ? $b['entrada'] : $b['salida']));
+        return $out;
+    }
+
+    private static function htmlTemporales(string $fecha, array $tmp, bool $conLugar, string $th): string {
+        $dentro = count(array_filter($tmp, fn($r) => $r['entrada'] !== '' && $r['salida'] === ''));
+        $h = '<div style="margin-top:6mm;font-size:12pt;font-weight:bold;color:#0C447C">Credenciales temporales · ' . count($tmp) . ' ingreso' . (count($tmp) === 1 ? '' : 's')
+           . ($dentro ? ' · ' . $dentro . ' sin salida' : '') . '</div>'
+           . '<div style="font-size:8.5pt;color:#5a6072;margin:1mm 0 0">Quien entró con credencial temporal (visitas, inducción). El nombre es el de su INE; '
+           . 'la salida se junta con su ingreso por el número de la credencial temporal. No están en las cifras de arriba.</div>'
+           . '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:2mm;font-size:9.5pt" repeat_header="1">'
+           . '<thead><tr><th style="' . $th . ';width:7mm">#</th><th style="' . $th . '">Nombre (INE)</th><th style="' . $th . '">Credencial</th>'
+           . '<th style="' . $th . '">Ingreso</th><th style="' . $th . '">Salida</th><th style="' . $th . '">Tiempo dentro</th>'
+           . ($conLugar ? '<th style="' . $th . '">Punto de control</th>' : '') . '</tr></thead><tbody>';
+        foreach ($tmp as $i => $r) {
+            $td = 'padding:1.8mm 2mm;border-bottom:0.2mm solid #dfe5ef;background:' . ($i % 2 ? '#ffffff' : '#f6f8fb');
+            $tiempo = $r['minutos'] !== null ? intdiv($r['minutos'], 60) . ' h ' . str_pad((string)($r['minutos'] % 60), 2, '0', STR_PAD_LEFT) . ' min' : '';
+            $h .= '<tr><td style="' . $td . ';color:#5a6072">' . ($i + 1) . '</td>'
+                . '<td style="' . $td . '">' . ($r['persona'] !== '' ? self::h($r['persona']) . ($r['identificacion'] === 'escrito' ? ' <span style="color:#8b91a0;font-size:8pt">(escrito a mano)</span>' : '') : '<span style="color:#8b91a0">Sin nombre</span>') . '</td>'
+                . '<td style="' . $td . ';font-weight:bold">' . self::h($r['credencial']) . '</td>'
+                . '<td style="' . $td . '">' . ($r['entrada'] !== '' ? self::horaCorta($r['entrada'], $fecha) : '<span style="color:#A32D2D">Sin ingreso</span>') . '</td>'
+                . '<td style="' . $td . '">' . ($r['salida'] !== '' ? self::horaCorta($r['salida'], $fecha) : '<span style="color:#8A5A00">Sin salida</span>') . '</td>'
+                . '<td style="' . $td . '">' . $tiempo . '</td>'
+                . ($conLugar ? '<td style="' . $td . ';font-size:8.5pt">' . self::h($r['lugar']) . '</td>' : '') . '</tr>';
+        }
+        return $h . '</tbody></table>';
     }
 
     /** Copia ligera de la foto para el PDF y su tamaño para caber en la celda */

@@ -88,8 +88,13 @@ final class Omitidos {
         $r = $st->fetch(PDO::FETCH_ASSOC) ?: [];
         $st = $this->pdo->prepare("SELECT COUNT(*) FROM accesos_incidencias WHERE fecha BETWEEN ? AND ? AND capturado BETWEEN ? AND ?");
         $st->execute([$dia[0], $dia[1], $desde, $hasta]);
+        $inc = (int)$st->fetchColumn();
+        // Los ingresos y salidas con credencial temporal (van aparte de los registros)
+        Temporales::asegurar($this->pdo);
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM accesos_temporales WHERE fecha BETWEEN ? AND ? AND capturado BETWEEN ? AND ?");
+        $st->execute([$dia[0], $dia[1], $desde, $hasta]);
         return ['entradas' => (int)($r['e'] ?? 0), 'salidas' => (int)($r['s'] ?? 0), 'personas' => (int)($r['p'] ?? 0),
-                'incidencias' => (int)$st->fetchColumn(), 'cuentas' => (string)($r['cuentas'] ?? '')];
+                'incidencias' => $inc, 'temporales' => (int)$st->fetchColumn(), 'cuentas' => (string)($r['cuentas'] ?? '')];
     }
 
     /** Los días con registros (para elegir cuáles fueron de prueba), lo omitido vigente y lo que se volvió a contar. */
@@ -168,7 +173,7 @@ final class Omitidos {
 
         $cuenta = $this->contar($desde, $hasta);
         $base = ['desde' => $desde, 'hasta' => $hasta, 'hasta_ahora' => $hastaAhora] + $cuenta;
-        if ($cuenta['entradas'] + $cuenta['salidas'] + $cuenta['incidencias'] === 0)
+        if ($cuenta['entradas'] + $cuenta['salidas'] + $cuenta['incidencias'] + $cuenta['temporales'] === 0)
             return ['status' => 'error', 'message' => 'En ese periodo no hay registros: no hay nada que omitir.'] + $base;
         if (empty($p['aplicar'])) return ['status' => 'success', 'revision' => true] + $base;
 
@@ -178,10 +183,15 @@ final class Omitidos {
             ->execute([$desde, $hasta, $motivo, (string)$usr['usuario'], (string)($usr['nombre'] ?? ''), date('Y-m-d H:i:s')]);
         unset(self::$rangos[spl_object_id($this->pdo)]);
         $n = $cuenta['entradas'] + $cuenta['salidas'];
+        $partes = [];
+        if ($n || !$cuenta['incidencias'] && !$cuenta['temporales']) $partes[] = $n . ' registro' . ($n === 1 ? '' : 's');
+        if ($cuenta['incidencias']) $partes[] = $cuenta['incidencias'] . ' incidencia' . ($cuenta['incidencias'] === 1 ? '' : 's');
+        if ($cuenta['temporales']) $partes[] = $cuenta['temporales'] . ' movimiento' . ($cuenta['temporales'] === 1 ? '' : 's') . ' con credencial temporal';
+        $ult = array_pop($partes);
+        $total = $n + $cuenta['incidencias'] + $cuenta['temporales'];
         return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(),
-                'message' => 'Listo: ' . $n . ' registro' . ($n === 1 ? '' : 's')
-                    . ($cuenta['incidencias'] ? ' y ' . $cuenta['incidencias'] . ' incidencia' . ($cuenta['incidencias'] === 1 ? '' : 's') : '')
-                    . ' ya no cuenta' . ($n + $cuenta['incidencias'] === 1 ? '' : 'n') . ' en el tablero, los turnos, el PDF ni En planta.'] + $base;
+                'message' => 'Listo: ' . ($partes ? implode(', ', $partes) . ' y ' : '') . $ult
+                    . ' ya no cuenta' . ($total === 1 ? '' : 'n') . ' en el tablero, los turnos, el PDF ni En planta.'] + $base;
     }
 
     /** Volver a contar un periodo omitido (queda en el historial). */

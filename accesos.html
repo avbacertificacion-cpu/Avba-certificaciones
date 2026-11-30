@@ -113,6 +113,28 @@
   .obs-quien{font-size:14px;margin:-4px 0 10px;overflow-wrap:anywhere}
   .obs-quien .fuera{color:var(--rojo);font-weight:700}
   .obs-previas{font-size:13px;background:#FFF4DB;color:#6b4200;border-radius:10px;padding:8px 10px;margin-bottom:10px;line-height:1.45}
+  /* INGRESO TEMPORAL y SALIDA TEMPORAL: credenciales temporales (visitas, inducción), aparte de ENTRADA y SALIDA */
+  .cap.tmpe,.cap.tmps{min-height:84px;flex-direction:row;gap:10px;padding:14px 10px}
+  .cap.tmpe{background:linear-gradient(160deg,#14a3a0,#0b6b72)}
+  .cap.tmps{background:linear-gradient(160deg,#5f7386,#36475a)}
+  .cap.tmpe svg,.cap.tmps svg{width:30px;height:30px;flex-shrink:0}
+  .cap.tmpe .t,.cap.tmps .t{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}
+  .cap.tmpe b,.cap.tmps b{font-size:15.5px;line-height:1.15}
+  .badge.temporal{background:#D3F1EF;color:#0B5F66}
+  .badge.temporal.sale{background:#E3E9EF;color:#36475A}
+  .hecho.temporal{background:#0b6b72}
+  .hecho.temporal.sale{background:#36475a}
+  .hecho .t-tmp{font-size:26px;font-weight:900;letter-spacing:1px;margin-top:8px;background:rgba(0,0,0,.2);border-radius:12px;padding:4px 14px;font-variant-numeric:tabular-nums}
+  .tmp-cred{display:inline-block;background:#0b6b72;color:#fff;font-weight:800;font-size:12.5px;letter-spacing:.5px;border-radius:999px;padding:3px 9px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .reg .persona .tmp-cred{color:#fff}
+  .reg .tarj.tmp{background:#D3F1EF;color:#0B5F66;border-color:#a9e1dc}
+  .tmp-dentro{font-size:13.5px;background:#EEF9F8;color:#0B4F55;border-radius:10px;padding:9px 11px;margin:4px 0 6px;line-height:1.7}
+  .tmp-dentro .n{font-size:20px;margin-right:6px}
+  .btn.teal{background:#0b6b72;color:#fff}
+  .btn.teal:disabled{opacity:.55;cursor:default}
+  .reg.planta .tmp-cred{font-size:14px;padding:6px 10px;min-width:76px;text-align:center;flex-shrink:0}
+  .reg.planta.tmp{cursor:default}
+  .sep-tmp{font-size:12.5px;font-weight:800;color:#0B5F66;padding:14px 2px 4px;border-bottom:1px solid var(--borde)}
   /* La observación de una persona, MUY a la vista: en la confirmación grande y en «Última credencial leída» */
   .obs-caja{background:#FFF4DB;color:#5c3a00;border:3px solid #F0A825;border-radius:18px;padding:12px 14px;margin-top:16px;width:100%;max-width:520px;text-align:left}
   .obs-caja .cab{display:flex;align-items:center;gap:8px;font-weight:900;font-size:18px;letter-spacing:.4px;color:#8a4b00}
@@ -460,6 +482,13 @@
       <button class="cap sal" type="button" data-tipo="salida">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
         <b>SALIDA</b><span id="lbl-sal">Foto y escribir su ID</span></button>
+      <!-- Credencial temporal (visitas, inducción): con sus propios botones, para no confundirla con la credencial de acceso -->
+      <button class="cap tmpe" type="button" data-tipo="tmp_entrada">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="13" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="2"/><path d="M5.5 16a3 3 0 016 0"/><path d="M22 12h-5M19.5 9.5L17 12l2.5 2.5"/></svg>
+        <span class="t"><b>INGRESO TEMPORAL</b><span>Credencial temporal y su INE</span></span></button>
+      <button class="cap tmps" type="button" data-tipo="tmp_salida">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="13" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="2"/><path d="M5.5 16a3 3 0 016 0"/><path d="M17 12h5M19.5 9.5L22 12l-2.5 2.5"/></svg>
+        <span class="t"><b>SALIDA TEMPORAL</b><span>Sólo la credencial temporal</span></span></button>
       <button class="cap inc" type="button" data-tipo="incidencia">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
         <span class="t"><b>INCIDENCIA</b><span id="lbl-inc">Alcoholímetro, mala conducta o un problema con la persona</span></span></button>
@@ -496,6 +525,13 @@
     <h2 id="tit-obs">Observaciones del turno</h2>
     <small class="ayuda" style="margin-top:0">Lo que se le pidió quitarse y guardar a cada persona (cadena, pulsera, reloj…). Quedan para siempre: salen en grande cada vez que esa persona pasa su credencial, en todos los teléfonos de la caseta. Si se lo vuelve a poner dentro, levanta una INCIDENCIA.</small>
     <ul class="lista" id="lista-obs"></ul>
+  </div>
+
+  <div class="tarjeta" id="tarjeta-tmp" hidden>
+    <h2 id="tit-tmp">Credenciales temporales</h2>
+    <small class="ayuda" style="margin-top:0">Visitas e inducción: entran con credencial temporal y su INE (de la INE sólo se guarda el nombre). Van aparte: no cuentan en los totales de arriba. Al salir, botón SALIDA TEMPORAL.</small>
+    <div id="tmp-dentro"></div>
+    <ul class="lista" id="lista-tmp"></ul>
   </div>
 
   <div class="tarjeta" id="tarjeta-lista">
@@ -636,6 +672,26 @@
   </div>
 </div>
 
+<!-- Credencial temporal (INGRESO TEMPORAL y SALIDA TEMPORAL): su número y, al entrar, el nombre de la INE -->
+<div class="fondo" id="v-tmp" hidden>
+  <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="tmp-tit">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="badge temporal" id="tmp-badge">INGRESO TEMPORAL</span><b id="tmp-tit" style="font-size:15px"></b></div>
+    <div class="campo"><label for="tmp-cred">Número de la credencial temporal</label><input type="text" id="tmp-cred" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="Ej. ATC-0100"></div>
+    <div id="tmp-ine">
+      <div class="campo"><label for="tmp-nombre">Nombre, como viene en su INE</label><input type="text" id="tmp-nombre" maxlength="150" autocomplete="off" autocapitalize="characters" placeholder="Nombre(s) y apellidos"></div>
+      <img class="prev" id="tmp-img" alt="Foto de la INE" style="max-height:30vh" hidden>
+      <small class="ayuda" id="tmp-img-nota" hidden>La foto de la INE se queda sólo en este equipo: al servidor va sólo el nombre.</small>
+      <button class="btn sec ancho" type="button" id="tmp-leer-ine" style="margin-top:8px">Leer su INE con la cámara</button>
+    </div>
+    <p class="nota" id="tmp-aviso" hidden></p>
+    <p class="nota mal" id="tmp-err" hidden></p>
+    <div class="botones">
+      <button class="btn sec" type="button" id="tmp-cancelar">Cancelar</button>
+      <button class="btn teal" type="button" id="tmp-guardar">Registrar ingreso</button>
+    </div>
+  </div>
+</div>
+
 <!-- Agregar un permiso (resguardo de herramienta, celular, computadora) con la foto del pase y la del equipo -->
 <div class="fondo" id="v-perm" hidden>
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="perm-tit">
@@ -695,6 +751,7 @@
 <script src="js/pendientes.js"></script>
 <script src="js/native-bridge.js"></script>
 <script src="js/lectura.js"></script>
+<script src="js/ine.js"></script>
 <script src="js/app-actualizar.js"></script>
 <script>
 (function () {
@@ -738,6 +795,18 @@
       .map(function (x) { return { clave: String(x.clave), texto: String(x.texto || x.clave).slice(0, 60) }; });
     if (a.length) REGLAS_OBS.articulos = a;
   }
+  /* Credenciales temporales (botones INGRESO TEMPORAL y SALIDA TEMPORAL): las letras de su número («ATC-0100») y sus dígitos
+     (regla temporal de api/accesos-tarjeta.json; no va al lector de la credencial de acceso) */
+  var REGLAS_TMP = { prefijos: ['ATC'], digitos: 4, patron: '', patronIne: '' };
+  function mezclarTmp(t) {
+    if (!t || typeof t !== 'object') return;
+    var p = (Array.isArray(t.prefijos) ? t.prefijos : []).map(function (x) { return String(x || '').trim().toUpperCase(); })
+      .filter(function (x) { return /^[A-Z]{1,6}$/.test(x); });
+    if (p.length) REGLAS_TMP.prefijos = p;
+    if (+t.digitos >= 1 && +t.digitos <= 8) REGLAS_TMP.digitos = +t.digitos;
+    if (typeof t.patron === 'string') REGLAS_TMP.patron = t.patron;
+    if (typeof t.patronIne === 'string') REGLAS_TMP.patronIne = t.patronIne;
+  }
   var SVG_ATR_OBS = ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
   var SVG_ART = {
     CADENA: '<svg' + SVG_ATR_OBS + '<path d="M4 3.5c0 7.5 3.6 11.5 8 11.5s8-4 8-11.5"/><path d="M12 15v1.6"/><path d="M12 16.6l2.6 2.9-2.6 2.9-2.6-2.9z"/></svg>',
@@ -761,6 +830,7 @@
     if (!g || typeof g !== 'object') return;
     ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     mezclarObs(g.observaciones);
+    mezclarTmp(g.temporal);
   }
   /** Credenciales con rayas blancas de la impresora: la app anterior puede leer la raya como un dígito de
    *  más («0|0287» → «010287»). Si ese ID no está en la base, se prueba quitando un «1» o un dígito
@@ -1047,6 +1117,7 @@
   function esRegistro(x) { return x && !x.clase; }             // entrada o salida
   function esObs(x) { return x && x.clase === 'observacion'; }  // botón OBSERVACIÓN (se revisa a la salida)
   function esRev(x) { return x && x.clase === 'revision'; }     // la revisión de una observación: cumplió / no cumplió
+  function esTmp(x) { return x && x.clase === 'temporal'; }     // INGRESO TEMPORAL / SALIDA TEMPORAL (credencial temporal y nombre de la INE)
   function urlFotoInc(id, mini) { return 'descargar.php?tipo=incidencia_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
   function urlFoto(id, mini) { return 'descargar.php?tipo=acceso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
 
@@ -1179,6 +1250,9 @@
       fd.append('tipos', it.tipos); fd.append('detalle', it.detalle || ''); fd.append('vigencia', it.vigencia || '');
     }
     if (esObs(it)) { fd.append('articulos', it.articulos || ''); fd.append('comentario', it.comentario || ''); }   // botón OBSERVACIÓN
+    if (esTmp(it)) {                               // credencial temporal: su número y, al entrar, el nombre de la INE (su foto no sale de aquí)
+      fd.append('credencial', it.credencial || ''); fd.append('persona', it.persona || ''); fd.append('identificacion', it.identificacion || ''); fd.append('origen', it.origen || 'tarjeta');
+    }
     if (esRev(it)) {                               // la revisión a la salida de la primera versión (sólo lo que quedó en la cola)
       fd.append('observacion_uid', it.observacion_uid); fd.append('resultado', it.resultado); fd.append('nota', it.nota || ''); fd.append('registro_uid', it.registro_uid || '');
     }
@@ -1186,7 +1260,8 @@
     return fd;
   }
   function accionDe(it) {
-    return esPermiso(it) ? 'PERMISO_AGREGAR' : esInc(it) ? 'ACCESO_INCIDENCIA' : esObs(it) ? 'ACCESO_OBSERVACION' : esRev(it) ? 'OBSERVACION_REVISAR' : 'ACCESO_REGISTRAR';
+    return esPermiso(it) ? 'PERMISO_AGREGAR' : esInc(it) ? 'ACCESO_INCIDENCIA' : esObs(it) ? 'ACCESO_OBSERVACION' : esRev(it) ? 'OBSERVACION_REVISAR'
+         : esTmp(it) ? 'ACCESO_TEMPORAL' : 'ACCESO_REGISTRAR';
   }
   /* Envía uno. Devuelve 'ok' | 'red' (reintentar después) | 'sesion' | 'rechazo' */
   function enviarUno(it) {
@@ -1205,6 +1280,7 @@
               if (!it.codigo_leido) it.codigo_leido = it.codigo;
               it.codigo = j.codigo; it.persona = j.persona || ''; it.val = j.validacion || it.val;
             } else if (j.codigo && j.persona && !it.persona && !esInc(it)) it.persona = j.persona;
+            if (esTmp(it) && j.persona && !it.persona) it.persona = j.persona;     // la salida lleva el nombre de su ingreso
             return 'ok';
           }
           // Falta de punto o equipo ocupado: no es culpa del registro. Se queda
@@ -1237,6 +1313,7 @@
                 if (esRegistro(it) && esDeEstaCuenta(it)) recienEnviados.push(resumen(it, ya[it.uid]));
                 if (esPermiso(it)) setTimeout(actualizarPadron, 300);     // la copia de la base trae el permiso ya guardado
                 if (esObs(it) || esRev(it)) anotarSubidaObs(it);           // hasta que la lista de abiertas del servidor lo refleje
+                if (esTmp(it)) tmpEnviados = tmpEnviados.concat([resumenTmp(it, ya[it.uid])]).slice(-50);   // hasta que llegue en la copia
                 recienEnviados = recienEnviados.slice(-50);
                 return quitarDeCola(it.uid).then(function () { return true; });
               }, function () { return false; });                             // sin confirmar: se queda y se reintenta (no duplica)
@@ -1300,6 +1377,8 @@
             : esInc(it) ? 'Incidencia ' + it.capturado.slice(11, 16) + ' guardada (' + TIPOS_INC[it.incidencia] + ')'
             : esObs(it) ? 'Observación guardada: ' + (textoArticulos(it.articulos) || 'comentario') + ' · todos los guardias la verán'
             : esRev(it) ? 'Revisión guardada: ' + (it.resultado === 'C' ? 'cumplió' : 'no cumplió')
+            : esTmp(it) ? (it.tipo === 'entrada' ? 'Ingreso temporal ' + it.capturado.slice(11, 16) + ' guardado: ' : 'Salida temporal ' + it.capturado.slice(11, 16) + ' guardada: ')
+                          + it.credencial + (it.persona ? ' · ' + it.persona : '')
             : (it.tipo === 'entrada' ? 'Entrada' : 'Salida') + ' ' + it.capturado.slice(11, 16) + ' guardada' + (it.persona ? ': ' + it.persona : '');
     it.cuenta = cuentaActual();
     it.llave = sesion().llave_envio || '';         // llave de subida: se sube aunque cierre su sesión o entre otra cuenta
@@ -1315,6 +1394,7 @@
           if (esRegistro(it)) recienEnviados.push(resumen(it, enviados[it.uid]));
           if (esPermiso(it)) actualizarPadron();
           if (esObs(it) || esRev(it)) anotarSubidaObs(it);
+          if (esTmp(it)) tmpEnviados = tmpEnviados.concat([resumenTmp(it, enviados[it.uid])]).slice(-50);
           if (!op.sinToast) toast(txt + '.', false, deshacer);
           cargar(true);
         }
@@ -1331,7 +1411,8 @@
   function deshacerUno(it, callado) {
     var limpiar = function () {
       if (esObs(it)) { OBS.mias = OBS.mias.filter(function (x) { return x.uid !== it.uid; }); OBS.lista = OBS.lista.filter(function (x) { return x.uid !== it.uid; }); guardarObs(); }
-      pintarObs(); pintarUltima();
+      if (esTmp(it)) quitarTmpLocal(it.uid);
+      pintarObs(); pintarUltima(); pintarTmp();
     };
     var refrescarObs = function () { if (esObs(it)) setTimeout(revisar16, 300); };   // los teléfonos dejan de verla
     if (cola.some(function (x) { return x.uid === it.uid; })) {
@@ -1339,7 +1420,8 @@
     }
     var id = enviados[it.uid];
     if (!id) { toast('Ya no se puede deshacer desde aquí: búscalo en la lista.', true); return Promise.resolve(); }
-    var accion = esPermiso(it) ? 'PERMISO_QUITAR' : esInc(it) ? 'INCIDENCIA_ELIMINAR' : esObs(it) ? 'OBSERVACION_ELIMINAR' : esRev(it) ? 'REVISION_ELIMINAR' : 'ACCESO_ELIMINAR';
+    var accion = esPermiso(it) ? 'PERMISO_QUITAR' : esInc(it) ? 'INCIDENCIA_ELIMINAR' : esObs(it) ? 'OBSERVACION_ELIMINAR' : esRev(it) ? 'REVISION_ELIMINAR'
+               : esTmp(it) ? 'TEMPORAL_ELIMINAR' : 'ACCESO_ELIMINAR';
     return api(accion, { id: id }).then(function (r) {
       if (r.status === 'success') { limpiar(); refrescarObs(); }
       if (!callado || r.status !== 'success') toast(r.message || 'Eliminado.', r.status !== 'success');
@@ -1387,6 +1469,9 @@
         else if (tipo === 'observacion') abrirObservacion({});
         return;
       }
+      // Una credencial temporal o una INE no se registran con estos botones (son de INGRESO TEMPORAL y SALIDA TEMPORAL)
+      var ajeno = documentoAjeno(r);
+      if (ajeno) { rechazarAjeno(tipo, ajeno, r); return; }
       pitidoLectura(r.codigo);                        // «ya se leyó» (dos tonos si hay algo que ver)
       registrarTarjeta(tipo, r);
     }, function (e) {
@@ -1457,6 +1542,7 @@
   }
   var tHecho = null;
   function mostrarHecho(it) {
+    if (esTmp(it)) { mostrarHechoTmp(it); return; }
     var el = $('hecho'), ent = it.tipo === 'entrada', inc = esInc(it), obs = esObs(it);
     var leidoIt = it.codigo ? limpioLeido(it.nombre_leido) : '', avisoIt = avisoLectura(it);
     el.className = 'hecho ' + it.tipo;
@@ -1620,6 +1706,379 @@
     mostrarHecho(it);
     Promise.resolve(guardarRegistro(it)).then(function () { pintarObs(); pintarUltima(); });
   };
+
+  /* ══ Credenciales temporales (INGRESO TEMPORAL y SALIDA TEMPORAL) ══════════════════════
+     Quien todavía no tiene credencial de acceso (visitas, inducción) entra con una CREDENCIAL TEMPORAL («ID: ATC-0100»). No
+     es de una persona (se presta y se devuelve), así que no se lee con ENTRADA y SALIDA: sería confundir «ATC-0100» con el ID
+     00100 de un trabajador. INGRESO TEMPORAL lee la credencial temporal y después la INE; de la INE sólo se guarda el nombre
+     (js/ine.js) y su foto se queda en este equipo, como las de las credenciales. SALIDA TEMPORAL lee sólo la credencial
+     temporal: se junta con su ingreso y lleva su nombre. Van aparte (api/Temporales.php): no cuentan en los totales ni en el
+     cuadre; misma cola sin señal (clase 'temporal', con la llave de subida). Los botones normales y la lectura continua
+     rechazan las credenciales temporales y las INE. La app que ya está instalada las lee con un patrón que arma la página. */
+  var tmpEnviados = [];                            // enviados desde esta pantalla, hasta que lleguen en la copia
+  /** Las letras de la credencial temporal, cada una quizá con la raya de la impresora pegada («A|TC») */
+  function letrasTmp(sep) { return REGLAS_TMP.prefijos.map(function (p) { return p.split('').join(sep); }).join('|'); }
+  /** El número de una credencial temporal: «atc 427», «ATC-0427» o «0427» → {credencial: 'ATC-0427', clave: 'ATC427'} (o null) */
+  function normaCred(v, prefijo) {
+    var s = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, ''), m = /^([A-Z]{0,6})(\d{1,8})$/.exec(s);
+    if (!m) return null;
+    var pre = m[1] || prefijo || REGLAS_TMP.prefijos[0], num = m[2];
+    while (num.length < REGLAS_TMP.digitos) num = '0' + num;
+    return { credencial: pre + '-' + num, clave: pre + (m[2].replace(/^0+/, '') || '0') };
+  }
+  /** El número de la credencial temporal en el texto de una imagen (o null) */
+  function credEnTexto(texto) {
+    var t = String(texto || '').toUpperCase(), c = null;
+    REGLAS_TMP.prefijos.some(function (p) {
+      var m = new RegExp('(?:^|[^A-Z])' + p.split('').join('[^A-Z0-9\\n]?') + '[^A-Z0-9\\n]{0,3}([0-9|!IL ]{' + REGLAS_TMP.digitos + ',' + (REGLAS_TMP.digitos + 4) + '})', 'm').exec(t);
+      c = m ? normaCred(m[1].replace(/\D/g, ''), p) : null;
+      return !!c;
+    });
+    return c;
+  }
+  /** ¿Es una INE o una credencial temporal (y no la credencial de acceso)? 'ine' | 'temporal' | '' */
+  function documentoAjeno(r) {
+    var t = r && r.texto;
+    if (!t) return '';
+    if (window.CA_INE && CA_INE.esIne(t)) return 'ine';
+    return new RegExp('(?:^|[^A-Z])(?:' + letrasTmp('[^A-Z0-9\\n]?') + ')[^A-Z0-9\\n]{0,3}[0-9|!IL]{2}', 'm').test(String(t).toUpperCase()) ? 'temporal' : '';
+  }
+  function avisoAjeno(clase) {
+    return clase === 'ine' ? 'Es una INE: para registrar a alguien con credencial temporal usa INGRESO TEMPORAL.'
+                           : 'Es una CREDENCIAL TEMPORAL: usa los botones INGRESO TEMPORAL o SALIDA TEMPORAL.';
+  }
+  function rechazarAjeno(tipo, ajeno, r) {
+    pitido(true);
+    if (navigator.vibrate) try { navigator.vibrate([120, 80, 120]); } catch (e) {}
+    if (tipo === 'incidencia' && ajeno === 'temporal') {          // la incidencia de quien trae credencial temporal va con su nombre
+      var c = credEnTexto(r.texto), ing = c ? ingresoAbiertoTmp(c.clave, ahoraLocal()) : null;
+      toast('Credencial temporal' + (c ? ' ' + c.credencial : '') + ': la incidencia va con su nombre.');
+      abrirIncidencia({ persona: ing ? ing.persona || '' : '' });
+      if (c) $('inc-detalle').value = 'Trae la credencial temporal ' + c.credencial + '. ';
+      return;
+    }
+    toast(avisoAjeno(ajeno), true);
+  }
+
+  /* ── El lector de la app ── */
+  function opcionesTmp(tipo) {
+    var d = REGLAS_TMP.digitos;
+    return { titulo: tipo === 'entrada' ? 'INGRESO TEMPORAL · 1 de 2' : 'SALIDA TEMPORAL',
+             subtitulo: 'Acomoda la CREDENCIAL TEMPORAL (' + REGLAS_TMP.prefijos[0] + '-…) dentro del recuadro. Si no se lee, toca «Escribir ID» y escribe su número.',
+             camara: REGLAS_TARJETA.camara, orientacion: 'vertical', foto: false, simular: false,
+             // Las letras de la credencial (con la raya de la impresora quizá pegada) y sus números: una raya leída «|» o «I» se
+             // quita; leída como un «1» de más, decide la página (credDeLectura)
+             patron: REGLAS_TMP.patron || '(?i)(?:' + letrasTmp('[\\W|]?') + ')\\W{0,3}([0-9|!Il\\s]{' + d + ',' + (d + 5) + '})',
+             minDigitos: d, maxDigitos: d + 1, longitud: 0, digitosId: 0, confirmar: +REGLAS_TARJETA.confirmar || 3, esperaNombre: 0, ids: [], nombres: [] };
+  }
+  function opcionesIne() {
+    return { titulo: 'INGRESO TEMPORAL · 2 de 2: su INE',
+             subtitulo: 'Acomoda su INE (de frente o de reverso) dentro del recuadro. Sólo se guarda el nombre. Si no se lee, regresa y escríbelo.',
+             camara: REGLAS_TARJETA.camara, orientacion: 'horizontal', foto: true, simular: false,
+             // Reverso: «IDMEX» y su número; frente: el CURP (4 letras, los 6 números de la fecha de nacimiento, H o M)
+             patron: REGLAS_TMP.patronIne || '(?:[I1L]\\W?D\\W?M\\W?E\\W?X\\W{0,2}(\\d{6})|[A-Z]{4}\\d{6}[HM])',
+             minDigitos: 6, maxDigitos: 6, longitud: 0, digitosId: 0, confirmar: +REGLAS_TARJETA.confirmar || 3, esperaNombre: 0, ids: [], nombres: [] };
+  }
+  /** Lo que leyó la app en la credencial temporal: el número, o los que puede ser si una raya se leyó como un «1» de más */
+  function credDeLectura(r) {
+    var dig = String(r.codigo || '').replace(/\D/g, ''), d = REGLAS_TMP.digitos, t = String(r.texto || '').toUpperCase(), pre = REGLAS_TMP.prefijos[0];
+    REGLAS_TMP.prefijos.some(function (p) {
+      if (!new RegExp('(?:^|[^A-Z])' + p.split('').join('[^A-Z0-9\\n]?') + '[^A-Z0-9\\n]{0,3}[0-9|!IL]', 'm').test(t)) return false;
+      pre = p; return true;
+    });
+    if (r.manual) { var c = normaCred(dig, pre); return c ? { ops: [c] } : { error: 'Escribe el número de la credencial temporal (por ejemplo ' + pre + '-0100).' }; }
+    var ops = [];
+    if (dig.length === d) ops.push(dig);
+    else if (dig.length === d + 1) for (var i = 0; i < dig.length; i++) {
+      var x = dig.slice(0, i) + dig.slice(i + 1);
+      if (dig[i] === '1' && ops.indexOf(x) < 0) ops.push(x);
+    }
+    if (!ops.length) return { error: 'No se leyó bien el número de la credencial temporal: escríbelo.' };
+    return { ops: ops.map(function (x) { return normaCred(x, pre); }), duda: dig.length !== d };
+  }
+  function capturarTmp(tipo) {
+    if (!LECTOR) { abrirTmp({ tipo: tipo, origen: 'manual' }); return; }        // sin la app: se escriben
+    if (leyendoTarjeta) return;
+    leyendoTarjeta = true;
+    LECTOR.leer(opcionesTmp(tipo)).then(function (r) {
+      leyendoTarjeta = false;
+      if (!r || r.cancelado) {                     // no se leyó: se escribe
+        if (r && r.error) toast(r.error, true); else abrirTmp({ tipo: tipo, origen: 'manual' });
+        return;
+      }
+      var c = credDeLectura(r), cap = ahoraLocal();
+      if (c.error) { pitido(true); abrirTmp({ tipo: tipo, origen: 'manual', capturado: cap, error: c.error }); return; }
+      if (!CONTINUO.pitido) pitido(false);        // la app que pita sola ya lo hizo
+      var d = { tipo: tipo, origen: r.manual ? 'manual' : 'tarjeta', capturado: cap, ops: c.ops, duda: !!c.duda, cred: c.ops[0].credencial };
+      if (tipo === 'salida') salidaTmp(d); else leerIneTmp(d);
+    }, function (e) {
+      leyendoTarjeta = false;
+      toast((e && e.message) || 'No se pudo abrir el lector.', true);
+    });
+  }
+  /** El segundo paso del ingreso: la INE. Sin la app o si no se lee, el nombre se escribe en la ventana. */
+  function leerIneTmp(d) {
+    if (!LECTOR || leyendoTarjeta) { abrirTmp(d); return; }
+    leyendoTarjeta = true;
+    LECTOR.leer(opcionesIne()).then(function (r) {
+      leyendoTarjeta = false;
+      if (r && !r.cancelado && !r.manual && window.CA_INE) {
+        var ine = CA_INE.leer(r.texto || '');
+        if (!CONTINUO.pitido) pitido(false);
+        if (ine.nombre) d.nombre = ine.nombre;
+        d.ident = ine.lado === 'reverso' ? 'ine_reverso' : 'ine_frente';
+        d.cortado = ine.cortado; d.vence = ine.vence; d.vencida = ine.vencida; d.sinNombre = !ine.nombre;
+        d.foto = fotoDeLectura(r) || d.foto || null;
+      } else if (r && r.error) toast(r.error, true);
+      abrirTmp(d);
+    }, function (e) {
+      leyendoTarjeta = false;
+      toast((e && e.message) || 'No se pudo abrir el lector.', true);
+      abrirTmp(d);
+    });
+  }
+  /** La salida: con el número leído sin duda se registra al momento (como una SALIDA); si no, se confirma en la ventana. */
+  function salidaTmp(d) {
+    var ops = d.ops;
+    if (ops.length > 1 || d.duda) {               // una raya leída como «1»: si sólo una de las opciones está dentro, es ella
+      var dentro = ops.filter(function (o) { return !!ingresoAbiertoTmp(o.clave, d.capturado); });
+      if (dentro.length !== 1) { abrirTmp(d); return; }
+      ops = dentro;
+    }
+    registrarTmp({ tipo: 'salida', cred: ops[0], origen: d.origen, capturado: d.capturado });
+  }
+
+  /* ── La ventana: el número de la credencial temporal y, al entrar, el nombre de la INE ── */
+  var tmpActual = null;
+  function nombreIne(v) { return normaLugar(v).replace(/[^A-ZÑ ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150); }
+  function abrirTmp(d) {
+    tmpActual = d; d.capturado = d.capturado || ahoraLocal();
+    var ent = d.tipo === 'entrada';
+    $('tmp-badge').textContent = ent ? 'INGRESO TEMPORAL' : 'SALIDA TEMPORAL';
+    $('tmp-badge').className = 'badge temporal' + (ent ? '' : ' sale');
+    $('tmp-tit').textContent = d.capturado.slice(11, 16) + ' · ' + nombrePunto(normaLugar($('lugar').value));
+    $('tmp-cred').value = d.cred || '';
+    $('tmp-cred').placeholder = 'Ej. ' + REGLAS_TMP.prefijos[0] + '-0100';
+    $('tmp-ine').hidden = !ent;
+    $('tmp-nombre').value = d.nombre || '';
+    $('tmp-leer-ine').hidden = !ent || !LECTOR;
+    $('tmp-leer-ine').textContent = d.ident ? 'Volver a leer su INE' : 'Leer su INE con la cámara';
+    var img = $('tmp-img');
+    if (img.dataset.url) { URL.revokeObjectURL(img.dataset.url); delete img.dataset.url; }
+    if (ent && d.foto) { img.dataset.url = URL.createObjectURL(d.foto); img.src = img.dataset.url; img.hidden = false; }
+    else { img.removeAttribute('src'); img.hidden = true; }
+    $('tmp-img-nota').hidden = img.hidden;
+    $('tmp-guardar').textContent = ent ? 'Registrar ingreso' : 'Registrar salida';
+    $('tmp-guardar').disabled = false;
+    $('tmp-err').hidden = !d.error; $('tmp-err').textContent = d.error || '';
+    pintarTmpAviso();
+    $('v-tmp').hidden = false;
+    setTimeout(function () { try { var f = !d.cred ? $('tmp-cred') : ent && !d.nombre ? $('tmp-nombre') : null; if (f) f.focus(); } catch (e) {} }, 60);
+    if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+  }
+  function pintarTmpAviso() {
+    var d = tmpActual;
+    if (!d) return;
+    var c = normaCred($('tmp-cred').value), l = [];
+    if (d.duda && c && d.ops && c.credencial === d.ops[0].credencial)
+      l.push('Revisa el número: la cámara pudo leer una raya de la impresora como un «1»' + (d.ops.length > 1 ? ' (también puede ser ' + d.ops.slice(1).map(function (o) { return o.credencial; }).join(' o ') + ')' : '') + '.');
+    if (c) {
+      var ing = ingresoAbiertoTmp(c.clave, d.capturado), dentro = ing && msDe(ing.capturado) >= reinicioAntes(Date.now());
+      if (d.tipo === 'entrada' && dentro) l.push('⚠ ' + c.credencial + ' tiene un ingreso sin salida: ' + (ing.persona || 'sin nombre') + ', ' + aLas(ing.capturado) + '. Si ya salió, registra primero su SALIDA TEMPORAL.');
+      if (d.tipo === 'salida') l.push(ing ? 'Entró ' + aLas(ing.capturado) + ': ' + (ing.persona || 'sin nombre') + '.' : '⚠ ' + c.credencial + ' no tiene ingreso registrado.');
+    }
+    if (d.tipo === 'entrada') {
+      if (d.ident && !d.sinNombre) l.push('Nombre leído del ' + (d.ident === 'ine_reverso' ? 'reverso' : 'frente') + ' de su INE: revísalo.');
+      if (d.sinNombre) l.push('No se alcanzó a leer el nombre en la INE: escríbelo como viene en ella.');
+      if (d.cortado) l.push('⚠ El reverso de la INE corta los nombres largos: complétalo como viene al frente.');
+      if (d.vencida) l.push('⚠ Su INE venció (' + (d.vence.length === 10 ? d.vence.slice(8, 10) + '/' + d.vence.slice(5, 7) + '/' + d.vence.slice(0, 4) : d.vence) + ').');
+    }
+    $('tmp-aviso').innerHTML = l.map(esc).join('<br>'); $('tmp-aviso').hidden = !l.length;
+  }
+  function errTmp(m) { $('tmp-err').textContent = m; $('tmp-err').hidden = false; }
+  $('tmp-cred').addEventListener('input', function () { $('tmp-err').hidden = true; pintarTmpAviso(); });
+  $('tmp-nombre').addEventListener('input', function () { $('tmp-err').hidden = true; });
+  $('tmp-cancelar').onclick = function () {
+    if (($('tmp-cred').value.trim() || (tmpActual && tmpActual.tipo === 'entrada' && $('tmp-nombre').value.trim())) && !confirm('¿Descartar sin guardarlo?')) return;
+    $('v-tmp').hidden = true; tmpActual = null;
+  };
+  $('tmp-leer-ine').onclick = function () {
+    var d = tmpActual;
+    if (!d) return;
+    d.cred = $('tmp-cred').value; d.nombre = $('tmp-nombre').value;   // lo escrito hasta aquí se queda
+    $('v-tmp').hidden = true;
+    leerIneTmp(d);
+  };
+  $('tmp-guardar').onclick = function () {
+    var d = tmpActual;
+    if (!d) return;
+    var c = normaCred($('tmp-cred').value), ent = d.tipo === 'entrada', nombre = ent ? nombreIne($('tmp-nombre').value) : '';
+    if (!c) { errTmp('Escribe el número de la credencial temporal (por ejemplo ' + REGLAS_TMP.prefijos[0] + '-0100).'); $('tmp-cred').focus(); return; }
+    if (ent && nombre.split(' ').length < 2) { errTmp('Escribe su nombre completo, como viene en su INE (nombre y apellidos).'); $('tmp-nombre').focus(); return; }
+    // El número que dio la lectura, sin duda: lectura de la cámara; escrito o cambiado: a mano
+    var leida = !!(d.ops && d.ops.length && d.ops[0].credencial === c.credencial && !d.duda);
+    $('tmp-guardar').disabled = true;
+    $('v-tmp').hidden = true; tmpActual = null;
+    registrarTmp({ tipo: d.tipo, cred: c, persona: nombre, ident: ent ? (d.ident || 'escrito') : '', origen: leida ? d.origen : 'manual',
+                   capturado: d.capturado, foto: ent ? d.foto : null });
+  };
+
+  /** A la cola (sin señal se envía después): el ingreso con el nombre de la INE; la salida, con el de su ingreso */
+  function registrarTmp(x) {
+    var cap = x.capturado || ahoraLocal(), ing = ingresoAbiertoTmp(x.cred.clave, cap);
+    var it = { uid: nuevoUid(), clase: 'temporal', tipo: x.tipo, capturado: cap, turno: turnoTmp(x.tipo, x.cred.clave, cap),
+               lugar: normaLugar($('lugar').value), nota: '', credencial: x.cred.credencial, clave: x.cred.clave,
+               persona: x.tipo === 'entrada' ? x.persona : (ing ? ing.persona || '' : ''), identificacion: x.ident || '',
+               origen: x.origen || 'tarjeta', mini: '', creado: Date.now() };
+    if (x.tipo === 'salida') it.previo = ing ? 'Entró ' + aLas(ing.capturado) + ' · ' + duracion((msDe(cap) - msDe(ing.capturado)) / 60000) + ' dentro' : '⚠ Sin ingreso temporal registrado';
+    else if (ing && msDe(ing.capturado) >= reinicioAntes(Date.now())) it.previo = '⚠ Tenía otro ingreso sin salida: ' + (ing.persona || 'sin nombre') + ', ' + aLas(ing.capturado);
+    var foto = x.foto;                              // la foto de la INE: sólo en este equipo
+    var listo = !foto ? Promise.resolve() : canvasDeArchivo(foto).then(function (c) {
+      it.mini = miniatura(c);
+      return foto.arrayBuffer();
+    }).then(function (ab) { it.datos = ab; it.mime = 'image/jpeg'; })
+      .catch(function () { delete it.datos; it.mini = ''; });
+    return listo.then(function () {
+      mostrarHecho(it);
+      return guardarRegistro(it);
+    }).catch(function (e) { toast('No se pudo guardar: ' + ((e && e.message) || e), true); });
+  }
+  function turnoTmp(tipo, clave, cap) {
+    if (TURNO_CUENTA) return turnoGuardia(cap);    // el guardia con turno: el suyo
+    var ing = tipo === 'salida' ? ingresoAbiertoTmp(clave, cap) : null;
+    return ing && ing.turno ? ing.turno : turnoDe(tipo, cap);
+  }
+  function resumenTmp(it, id) {
+    return { uid: it.uid, id: id || 0, clase: 'temporal', tipo: it.tipo, capturado: it.capturado, turno: it.turno, lugar: it.lugar, nota: it.nota || '',
+             credencial: it.credencial, clave: it.clave, persona: it.persona || '', identificacion: it.identificacion || '', origen: it.origen,
+             cuenta: it.cuenta || '', enviado: true, puede_borrar: true };
+  }
+  function quitarTmpLocal(uid) {
+    tmpEnviados = tmpEnviados.filter(function (x) { return x.uid !== uid; });
+    if (COPIA.temporales) { COPIA.temporales = COPIA.temporales.filter(function (x) { return x.uid !== uid; }); COPIA.tmp_v = ''; guardar(CLAVE_COPIA, COPIA); }
+  }
+  function mostrarHechoTmp(it) {
+    var el = $('hecho'), ent = it.tipo === 'entrada';
+    el.className = 'hecho temporal' + (ent ? '' : ' sale');
+    el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
+      '<b>' + (ent ? 'INGRESO TEMPORAL REGISTRADO' : 'SALIDA TEMPORAL REGISTRADA') + '</b>' +
+      '<div class="t-tmp">' + esc(it.credencial) + '</div>' +
+      '<div class="n">' + esc(it.persona || 'Sin nombre') + '</div>' +
+      '<div class="c">' + (ent ? (it.identificacion === 'escrito' ? 'Nombre escrito a mano' : 'Nombre de su INE') + ' · ' : '') + esc(it.capturado.slice(11, 16)) + '</div>' +
+      (it.previo ? '<div class="prev' + (it.previo.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(it.previo) + '</div>' : '') +
+      (ent ? '<div class="prev">Al salir: botón SALIDA TEMPORAL</div>' : '') +
+      (it.mini ? '<img class="foto" alt="Foto de la INE" src="' + esc(it.mini) + '"><div class="ev">Foto de la INE guardada sólo en este equipo</div>' : '');
+    el.hidden = false;
+    if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, it.previo && it.previo.charAt(0) === '⚠' ? 4500 : 3000);
+  }
+
+  function aLas(c) { return c && c.slice(0, 10) === hoyLocal() ? 'a las ' + c.slice(11, 16) : cuando(c); }
+  /* ── Lo que sabe este equipo: los de todas las tabletas (su copia), lo que está en su cola y lo recién enviado ── */
+  function movsTmp() {
+    var porUid = {}, out = [];
+    (COPIA.temporales || []).forEach(function (x) { if (!porUid[x.uid]) { porUid[x.uid] = 1; out.push(Object.assign({}, x)); } });
+    tmpEnviados = tmpEnviados.filter(function (x) { return !porUid[x.uid]; });
+    colaTodo.filter(esTmp).concat(tmpEnviados).forEach(function (x) {
+      if (porUid[x.uid]) return;
+      porUid[x.uid] = 1;
+      out.push(Object.assign({}, x, { local: true }));
+    });
+    return out.sort(function (a, b) { return a.capturado < b.capturado ? -1 : a.capturado > b.capturado ? 1 : (a.id || 0) - (b.id || 0); });
+  }
+  /** Junta cada salida con su ingreso (como el servidor: la lectura anterior de esa credencial, de las últimas 16 h, es un ingreso) */
+  function emparejarTmp(l) {
+    var abierto = {};
+    l.forEach(function (x) {
+      x._ing = null; x._sal = null;
+      if (x.error) return;                          // no se aceptó: no cuenta
+      var j = abierto[x.clave];
+      if (j && msDe(x.capturado) - msDe(j.capturado) > 16 * 3600e3) j = null;
+      if (x.tipo === 'entrada') { if (j) j.sin_salida = true; abierto[x.clave] = x; return; }
+      delete abierto[x.clave];
+      if (j) { x._ing = j; j._sal = x; }
+    });
+    return l;
+  }
+  /** El ingreso sin salida de esa credencial a esa hora (su lectura anterior, de las últimas 16 h, es un ingreso), o null */
+  function ingresoAbiertoTmp(clave, cap) {
+    var ult = null, limite = msDe(cap) - 16 * 3600e3;
+    movsTmp().forEach(function (x) { if (!x.error && x.clave === clave && x.capturado <= cap && msDe(x.capturado) >= limite) ult = x; });
+    return ult && ult.tipo === 'entrada' ? ult : null;
+  }
+  /** Quiénes están dentro con credencial temporal (la regla de «En planta»: su última lectura desde el reinicio de las 05:30 es un ingreso) */
+  function dentroTmp(l) {
+    var desde = fhLocal(reinicioAntes(Date.now())), ult = {};
+    (l || movsTmp()).forEach(function (x) { if (!x.error && x.capturado >= desde) ult[x.clave] = x; });
+    return Object.keys(ult).map(function (k) { return ult[k]; }).filter(function (x) { return x.tipo === 'entrada'; })
+      .sort(function (a, b) { return a.capturado < b.capturado ? 1 : -1; });
+  }
+
+  /* ── La tarjeta «Credenciales temporales»: quién está dentro y los movimientos del turno ── */
+  var ICO_TMP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h6M7 14h4"/><circle cx="17" cy="12" r="2"/></svg>';
+  function filaTmp(x) {
+    var ent = x.tipo === 'entrada', yo = String(ses.usuario || '').toLowerCase();
+    var ing = x._ing ? x._ing.capturado : (x.ingreso || ''), sal = x._sal ? x._sal.capturado : (x.salida || '');
+    var persona = x.persona || (x._ing && x._ing.persona) || '';
+    var cuenta = x.local ? (cuentaDe(x) === yo ? (ses.nombre || ses.usuario) : nombreCuenta(cuentaDe(x))) : (x.nombre || x.usuario || '');
+    var estado = !x.local ? '' : x.error ? ' <span class="badge rech">No se aceptó</span>' : x.enviado ? ' <span class="badge entrada">Enviado ✓</span>'
+               : enviando === x.uid ? ' <span class="badge pend">Enviando…</span>' : ' <span class="badge cola">En cola</span>';
+    var dur = function (a, b) { return duracion((msDe(b) - msDe(a)) / 60000); };
+    var det = ent ? (sal ? 'Salió ' + aLas(sal) + ' · ' + dur(x.capturado, sal) + ' dentro' : x.sin_salida ? 'Sin salida (la credencial volvió a entrar)' : 'Sin salida todavía')
+                  : (ing ? 'Entró ' + aLas(ing) + ' · ' + dur(ing, x.capturado) + ' dentro' : '⚠ Sin ingreso registrado');
+    var foto = fotosLocales[x.uid] ? '<img alt="" data-local-tmp="' + esc(x.uid) + '" src="' + esc(fotosLocales[x.uid]) + '" title="Foto de la INE (sólo en este equipo)">'
+                                   : '<div class="tarj tmp">' + ICO_TMP + 'Temporal</div>';
+    return '<li class="reg">' + foto + '<div class="info"><div class="l1"><span class="badge temporal' + (ent ? '' : ' sale') + '">' + (ent ? 'INGRESO TEMPORAL' : 'SALIDA TEMPORAL') + '</span>' +
+      esc((x.capturado || '').slice(11, 19)) + estado + '</div>' +
+      '<div class="persona' + (persona ? '' : ' sin') + '"><span class="tmp-cred">' + esc(x.credencial) + '</span> ' + esc(persona || 'Sin nombre') +
+        (ent && x.identificacion === 'escrito' ? ' <small>(escrito a mano)</small>' : '') + '</div>' +
+      '<div class="l2">' + esc(det) + ' · Registró: ' + esc(cuenta) + (x.nota ? ' · ' + esc(x.nota) : '') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
+      (x.local && x.error ? '<div class="mini-acc"><button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button></div>' : '') +
+      '</div>' + (x.puede_borrar && x.id ? '<button class="borrar" type="button" data-borrar-tmp="' + x.id + '" data-uid="' + esc(x.uid) + '" aria-label="Eliminar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' : '') +
+      '</li>';
+  }
+  function pintarTmp() {
+    var t = $('tarjeta-tmp');
+    if (!t || typeof datos === 'undefined' || typeof COPIA === 'undefined') return;
+    var ks = turnosVista(), enVista = {}, filas, dentro = [];
+    ks.forEach(function (k) { enVista[k] = 1; });
+    if (vista) filas = (datos.temporales || []).slice();          // un turno anterior: lo que dice el servidor
+    else {
+      var todos = emparejarTmp(movsTmp());
+      filas = todos.filter(function (x) { return x.error || enVista[x.turno]; }).reverse();
+      dentro = dentroTmp(todos);
+    }
+    t.hidden = modoPlanta || (!filas.length && !dentro.length);
+    if (t.hidden) return;
+    $('tit-tmp').innerHTML = 'Credenciales temporales' + (ks.length > 1 ? ' de los dos turnos' : ' del turno') + ' <em>' + filas.length + '</em>';
+    $('tmp-dentro').innerHTML = vista ? '' : '<div class="tmp-dentro"><b class="n">' + dentro.length + '</b> ' + (dentro.length === 1 ? 'persona dentro' : 'personas dentro') +
+      ' con credencial temporal' + (dentro.length ? ':' + dentro.map(function (x) {
+        return '<br><span class="tmp-cred">' + esc(x.credencial) + '</span> ' + esc(x.persona || 'sin nombre') + ' · entró ' + esc(aLas(x.capturado));
+      }).join('') : '') + '</div>';
+    $('lista-tmp').innerHTML = filas.map(filaTmp).join('') || '<li class="vacio">Sin movimientos con credencial temporal en ' + (ks.length > 1 ? 'estos turnos' : 'este turno') + '.</li>';
+  }
+  $('lista-tmp').addEventListener('click', function (ev) {
+    var t;
+    if ((t = ev.target.closest('[data-reintentar]'))) {
+      var it = colaTodo.filter(function (x) { return x.uid === t.dataset.reintentar; })[0];
+      if (it) { delete it.error; ponerEnCola(it).then(function () { espera = 0; enviarCola(); }); }
+      return;
+    }
+    if ((t = ev.target.closest('[data-descartar]'))) {
+      if (confirm('¿Descartar este registro? No se guardó en el servidor.')) quitarDeCola(t.dataset.descartar).then(pintarLista);
+      return;
+    }
+    if ((t = ev.target.closest('[data-borrar-tmp]'))) {
+      if (!enLinea()) { toast('Para eliminar se necesita señal.', true); return; }
+      if (!confirm('¿Eliminar este registro de credencial temporal?')) return;
+      api('TEMPORAL_ELIMINAR', { id: +t.dataset.borrarTmp }).then(function (r) {
+        if (r.status !== 'success') throw new Error(r.message);
+        quitarTmpLocal(t.dataset.uid); toast(r.message); pintarTmp(); cargar(true);
+      }).catch(function (e) { toast(e.message || 'No se pudo eliminar.', true); });
+      return;
+    }
+    if ((t = ev.target.closest('img[data-local-tmp]'))) verFotoLocal(t.dataset.localTmp, 'INE · ingreso temporal');
+  });
 
   /* ── Todas las observaciones, en el teléfono ──
      Llegan con la consulta de cada minuto (sólo lo que falta: obs_v es la versión que tiene el teléfono) y se guardan aquí
@@ -2293,6 +2752,7 @@
       if (CASETA) { toast('Revisando tu punto de control… inténtalo en un momento.', true); return; }
       toast('Escribe primero el punto de control.', true); $('lugar').focus(); return;
     }
+    if (tipo === 'tmp_entrada' || tipo === 'tmp_salida') { capturarTmp(tipo === 'tmp_entrada' ? 'entrada' : 'salida'); return; }
     if (tipo === 'observacion' && !LECTOR) { abrirObservacion({}); return; }   // sin la app: se escribe el ID (sin foto)
     if (LECTOR) { leerTarjeta(tipo); return; }              // app: lector de tarjetas
     if (cam.stream) {                                       // cámara continua
@@ -2435,7 +2895,7 @@
     marcarFiltros();
     MOSTRAR = POR_PAGINA;
     if (!modoPlanta && !vista) { pintarDesdeCopia(); return; }   // el turno en curso: con la copia, al momento
-    datos = { registros: [], totales: {}, mas: false, incidencias: datos.incidencias, observaciones: datos.observaciones };
+    datos = { registros: [], totales: {}, mas: false, incidencias: datos.incidencias, observaciones: datos.observaciones, temporales: datos.temporales };
     if (modoPlanta) { planta = { personas: [], total: 0, cargado: false, err: '', recibido: 0 }; pintarPlanta(); cargarPlanta(); }
     else { pintarLista(); cargar(true); }
   }
@@ -2455,7 +2915,7 @@
      omitió un periodo o cambió la base del personal, se baja todo otra vez. Los totales y la numeración se calculan con la
      misma regla del servidor (clasificarLocal). El historial (turnos anteriores) sigue viniendo del servidor. */
   var CLAVE_COPIA = 'ca_accesos_copia', HORAS_COPIA = 36;
-  function copiaVacia() { return { cuenta: cuentaActual(), desde: '', ultimo: 0, base: '', filas: [], cuentas: {}, incidencias: [], inc_v: '', observaciones: [], obs_v: '', sinc: 0 }; }
+  function copiaVacia() { return { cuenta: cuentaActual(), desde: '', ultimo: 0, base: '', filas: [], cuentas: {}, incidencias: [], inc_v: '', observaciones: [], obs_v: '', temporales: [], tmp_v: '', sinc: 0 }; }
   var COPIA = leer(CLAVE_COPIA, null), sincCopia = null, MOSTRAR = POR_PAGINA;
   if (!COPIA || COPIA.cuenta !== cuentaActual() || !Array.isArray(COPIA.filas)) COPIA = copiaVacia();   // otra cuenta: su copia (lo que puede borrar cambia)
   function fhLocal(ms) { var d = new Date(ms); return fechaDe(d) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds()); }
@@ -2470,7 +2930,8 @@
   function pedirCopia(todo, vuelta) {
     if (vuelta > 6) return Promise.reject(new Error('La copia de la lista no terminó de bajar.'));
     if (todo) COPIA = copiaVacia();
-    var q = { desde_cap: fhLocal(Date.now() - HORAS_COPIA * 3600e3), desde_id: COPIA.ultimo || 0, base: COPIA.base || '', inc_v: COPIA.inc_v || '', obs_v: COPIA.obs_v || '' };
+    var q = { desde_cap: fhLocal(Date.now() - HORAS_COPIA * 3600e3), desde_id: COPIA.ultimo || 0, base: COPIA.base || '', inc_v: COPIA.inc_v || '', obs_v: COPIA.obs_v || '',
+              tmp_v: COPIA.tmp_v || '' };
     return api('ACCESOS_COPIA', q, 'GET').then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'El servidor no respondió como se esperaba.');
       var cambio = false, porId = {};
@@ -2488,7 +2949,8 @@
       for (var u in (r.cuentas || {})) COPIA.cuentas[u] = r.cuentas[u];
       if (r.incidencias) { COPIA.incidencias = r.incidencias; cambio = true; }
       if (r.observaciones) { COPIA.observaciones = r.observaciones; cambio = true; }
-      COPIA.inc_v = r.inc_v || ''; COPIA.obs_v = r.obs_v || '';
+      if (r.temporales) { COPIA.temporales = r.temporales; cambio = true; }     // ingresos y salidas con credencial temporal
+      COPIA.inc_v = r.inc_v || ''; COPIA.obs_v = r.obs_v || ''; COPIA.tmp_v = r.tmp_v || '';
       if (CASETA && r.turno_cuenta !== undefined) fijarTurnoCuenta(r.turno_cuenta);
       if (r.mas) return pedirCopia(false, vuelta + 1).then(function () { return true; });           // hay más: el resto enseguida
       // ¿Cuadra con el servidor? (cuántos y la suma de sus id): si se borró algo u omitió un periodo, no; entonces todo otra vez
@@ -2664,6 +3126,7 @@
                 totalesTodas: r.totales_todas || null,                // con un filtro: los de todo, para comparar
                 incidencias: reset ? (r.incidencias || []) : (datos.incidencias || []),
                 observaciones: reset ? (r.observaciones || []) : (datos.observaciones || []),
+                temporales: reset ? (r.temporales || []) : (datos.temporales || []),
                 firma: reset ? r.firma : datos.firma, pulso: reset ? r.pulso : datos.pulso,
                 calculado: reset ? Date.now() : datos.calculado, claveFirma: clave };
       if (reset && !vista) avisarIncidenciasNuevas(datos.incidencias);
@@ -2783,6 +3246,7 @@
     $('btn-mas').hidden = !datos.mas;
     pintarIncidencias();
     pintarObs();
+    pintarTmp();
   }
   $('lista').addEventListener('click', function (ev) {
     var t;
@@ -2834,7 +3298,7 @@
   if (!CASETA) $('f-planta').hidden = false;
   function entrarPlanta() {
     modoPlanta = true;
-    ['nav-turno', 'totales', 'btn-mas', 'aviso-dia', 'tarjeta-inc', 'tarjeta-obs', 'campo-cuenta'].forEach(function (id) { $(id).hidden = true; });
+    ['nav-turno', 'totales', 'btn-mas', 'aviso-dia', 'tarjeta-inc', 'tarjeta-obs', 'tarjeta-tmp', 'campo-cuenta'].forEach(function (id) { $(id).hidden = true; });
     $('planta-cab').hidden = false;
     $('tit-lista').textContent = 'En planta ahora';
     pintarPlanta(); cargarPlanta();
@@ -2855,7 +3319,7 @@
       ponerEmpresas(r.empresas);
       if ((q.empresa || '') !== empresaSel()) return;     // mientras tanto se eligió otra empresa
       planta = { personas: r.personas || [], total: r.total || 0, cargado: true, err: '', recibido: Date.now(), lugar: q.lugar || '',
-                 totalTodas: r.total_todas != null ? r.total_todas : null };
+                 totalTodas: r.total_todas != null ? r.total_todas : null, temporales: r.temporales || [] };
     }).catch(function (e) {
       if (mio !== pedidoPlanta) return;
       planta.err = enLinea() ? 'No se pudo actualizar quién está en planta: ' + ((e && e.message) || 'error del servidor') + '.'
@@ -2975,14 +3439,22 @@
                      : textoBusqueda(x.nombre).indexOf(q) >= 0 || textoBusqueda(x.id) === q || textoBusqueda(x.empresa).indexOf(q) >= 0;
     });
   }
+  /** Quienes están dentro con credencial temporal (visitas, inducción): no son de ninguna empresa de la base */
+  function tmpPlanta(conBusqueda) {
+    if (empresaSel()) return [];
+    var l = (planta.temporales || []).filter(function (x) { return !planta.lugar || x.lugar === planta.lugar; });
+    var q = conBusqueda ? textoBusqueda($('planta-buscar').value) : '', qn = q.replace(/[^A-Z0-9]/g, '');
+    return !q ? l : l.filter(function (x) { return textoBusqueda(x.persona).indexOf(q) >= 0 || (qn && textoBusqueda(x.credencial).replace(/[^A-Z0-9]/g, '').indexOf(qn) >= 0); });
+  }
   function pintarPlanta() {
     var lista = filtroPlanta(), q = $('planta-buscar').value.trim(), conEmp = !empresaSel();
-    var extra = planta.recibido ? (Date.now() - planta.recibido) / 60000 : 0;
+    var extra = planta.recibido ? (Date.now() - planta.recibido) / 60000 : 0, tmpTodos = tmpPlanta(false), tmpL = tmpPlanta(true);
     $('planta-n').textContent = planta.cargado ? numero(planta.total) : '…';
     $('planta-txt').textContent = (planta.total === 1 ? 'persona' : 'personas') + deLaEmpresa() + ' en planta ahora' +
       (planta.lugar ? ' (entraron por ' + nombrePunto(planta.lugar) + ')' : '') +
+      (tmpTodos.length ? ' · y ' + numero(tmpTodos.length) + ' con credencial temporal' : '') +
       (!conEmp && planta.cargado && planta.totalTodas != null ? ' · de ' + numero(planta.totalTodas) + ' de todas las empresas' : '') +
-      (q && planta.cargado ? ' · ' + numero(lista.length) + ' con «' + q + '»' : '');
+      (q && planta.cargado ? ' · ' + numero(lista.length + tmpL.length) + ' con «' + q + '»' : '');
     $('err-lista').hidden = !planta.err; $('err-lista').textContent = planta.err;
     var rango = { limite: 0, aviso: 1 }, conObs = indiceObs();
     lista = lista.slice().sort(function (a, b) { return (rango[a.alerta] !== undefined ? rango[a.alerta] : 2) - (rango[b.alerta] !== undefined ? rango[b.alerta] : 2); });
@@ -2998,13 +3470,19 @@
          : x.revisar ? '<div class="aviso-13">Más de 13 h dentro: ¿salió sin pasar su credencial?</div>' : '') +
         '</div></li>';
     }).join('');
-    if (!html) {
+    // Con credencial temporal: aparte, con su número y el nombre de su INE
+    var htmlTmp = !tmpL.length ? '' : '<li class="sep-tmp">Con credencial temporal · ' + numero(tmpL.length) + '</li>' + tmpL.map(function (x) {
+      return '<li class="reg planta tmp"><span class="tmp-cred">' + esc(x.credencial) + '</span><div class="info"><div class="l1 nom' + (x.persona ? '' : ' sin') + '">' +
+        esc(x.persona || 'Sin nombre') + '<small> (' + (x.identificacion === 'escrito' ? 'escrito a mano' : 'de su INE') + ')</small></div>' +
+        '<div class="l2">Credencial temporal · Entró ' + esc(cuando(x.entrada)) + ' · ' + esc(nombrePunto(x.lugar)) + ' · <b>' + duracion(x.minutos + extra) + '</b> dentro</div></div></li>';
+    }).join('');
+    if (!html && !htmlTmp) {
       if (!planta.cargado) html = planta.err ? '' : '<li class="vacio">Cargando…</li>';
       else if (q) html = '<li class="vacio">Nadie en planta con «' + esc(q) + '».' + (/^\d+$/.test(q) ?
         '<br><button class="btn sec" type="button" data-persona="' + esc(q) + '" style="margin-top:10px">Ver entradas y salidas del ID ' + esc(q) + '</button>' : '') + '</li>';
       else html = '<li class="vacio">No hay nadie' + esc(deLaEmpresa()) + ' en planta' + (planta.lugar ? ' que haya entrado por ' + esc(nombrePunto(planta.lugar)) : '') + '.</li>';
-    }
-    $('lista').innerHTML = html;
+    } else if (!html && planta.cargado && !q) html = '<li class="vacio">Nadie con credencial de acceso en planta.</li>';
+    $('lista').innerHTML = html + htmlTmp;
     $('btn-mas').hidden = true;
   }
   $('planta-buscar').addEventListener('input', function () { if (modoPlanta) pintarPlanta(); });
@@ -3020,8 +3498,8 @@
   });
   /* Lista para Excel (CSV): el ID va como texto para que Excel no le quite los ceros */
   $('planta-csv').onclick = function () {
-    var filas = filtroPlanta();
-    if (!filas.length) { toast('No hay nadie en la lista.', true); return; }
+    var filas = filtroPlanta(), tmpL = tmpPlanta(true);
+    if (!filas.length && !tmpL.length) { toast('No hay nadie en la lista.', true); return; }
     if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) { toast('Descarga el Excel desde la computadora (gestion.avba.com.mx).', true); return; }
     var c = function (v) { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var extra = planta.recibido ? Math.floor((Date.now() - planta.recibido) / 60000) : 0;
@@ -3029,7 +3507,9 @@
       filas.map(function (x) {
         return [c('="' + x.id + '"'), c((x.nombre || '') + notaLeido(x, x.nombre)), c(x.empresa || ''), c(x.entrada), c(nombrePunto(x.lugar)), c(duracion(x.minutos + extra)), x.minutos + extra,
                 x.revisar ? 'Más de 13 h dentro' : ''].join(',');
-      }).join('\r\n') + '\r\n';
+      }).concat(tmpL.map(function (x) {             // con credencial temporal: su número y el nombre de su INE
+        return [c(x.credencial), c((x.persona || '') + (x.identificacion === 'escrito' ? ' (escrito a mano)' : ' (de su INE)')), c('Credencial temporal'), c(x.entrada), c(nombrePunto(x.lugar)), c(duracion(x.minutos + extra)), x.minutos + extra, ''].join(',');
+      })).join('\r\n') + '\r\n';
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     // Con una empresa elegida, el archivo lo dice
@@ -3350,6 +3830,7 @@
     document.querySelector('.cap.sal').hidden = MODO_FIJO === 'entrada';
     document.querySelector('.cap.inc').hidden = !!MODO_FIJO;           // la cuenta de modo fijo sólo lee
     document.querySelector('.cap.obs').hidden = !!MODO_FIJO;
+    document.querySelectorAll('.cap.tmpe, .cap.tmps').forEach(function (b) { b.hidden = !!MODO_FIJO; });
     $('btn-permiso').hidden = !!MODO_FIJO;
     $('btn-obs-ultima').hidden = !!MODO_FIJO;
     $('captura').style.gridTemplateColumns = MODO_FIJO ? '1fr' : '';
@@ -3439,6 +3920,12 @@
     var T = tipo === 'entrada' ? 'ENTRADA' : 'SALIDA';
     var codigo = String(r.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!codigo) return;
+    var ajeno = documentoAjeno(r);
+    if (ajeno) {                                    // una credencial temporal o una INE: no se registran aquí
+      mostrarEnApp({ titulo: ajeno === 'ine' ? 'ES UNA INE' : 'CREDENCIAL TEMPORAL', nombre: 'No se registró', lineas: [avisoAjeno(ajeno)],
+                     color: 'amarillo', segundos: 4, sonido: 'aviso', codigo: codigo });
+      return;
+    }
     var leidoC = r.__leido !== undefined ? r.__leido : r.nombre;
     var pb = enPadron(codigo), v = r.__val || {};
     // En grande va el nombre de la base. De quien no está en ella no hay nombre: lo que leyó la cámara va en chico, como tal

@@ -5,7 +5,7 @@
    iniciar sesión, ver Auth::usuarioDeLlave): con ella el servidor lo guarda a nombre de esa
    cuenta y con su turno, aunque su sesión ya se haya cerrado o vencido.
 
-   - Registros de la caseta (entradas, salidas, incidencias, permisos): IndexedDB «ca_accesos»,
+   - Registros de la caseta (entradas, salidas, incidencias, permisos, observaciones, ingresos temporales): IndexedDB «ca_accesos»,
      almacén «cola». accesos.html los sube con lo suyo; aquí, en las demás pantallas.
    - Tomas del servicio médico: localStorage «ca_medico_cola». medico.html las sube con lo suyo;
      aquí, en las demás pantallas.
@@ -51,6 +51,7 @@
   function esInc(x) { return x && x.clase === 'incidencia'; }
   function esObs(x) { return x && x.clase === 'observacion'; }   // botón OBSERVACIÓN (cadena, reloj…: se revisa a la salida)
   function esRev(x) { return x && x.clase === 'revision'; }      // su revisión a la salida: cumplió / no cumplió
+  function esTmp(x) { return x && x.clase === 'temporal'; }      // INGRESO TEMPORAL / SALIDA TEMPORAL (credencial temporal y nombre de la INE)
   /* Igual que accesos.html: la foto de una credencial NUNCA se sube (se queda en el equipo); sólo las de un permiso (la del
      pase y la del equipo). */
   function subeFoto(it) { return esPermiso(it); }
@@ -70,7 +71,9 @@
     if (esPermiso(it)) { fd.append('tipos', it.tipos); fd.append('detalle', it.detalle || ''); fd.append('vigencia', it.vigencia || ''); }
     if (esObs(it)) { fd.append('articulos', it.articulos || ''); fd.append('comentario', it.comentario || ''); }
     if (esRev(it)) { fd.append('observacion_uid', it.observacion_uid); fd.append('resultado', it.resultado); fd.append('nota', it.nota || ''); fd.append('registro_uid', it.registro_uid || ''); }
-    fd.append('action', esPermiso(it) ? 'PERMISO_AGREGAR' : esInc(it) ? 'ACCESO_INCIDENCIA' : esObs(it) ? 'ACCESO_OBSERVACION' : esRev(it) ? 'OBSERVACION_REVISAR' : 'ACCESO_REGISTRAR');
+    if (esTmp(it)) { fd.append('credencial', it.credencial || ''); fd.append('persona', it.persona || ''); fd.append('identificacion', it.identificacion || ''); fd.append('origen', it.origen || 'tarjeta'); }
+    fd.append('action', esPermiso(it) ? 'PERMISO_AGREGAR' : esInc(it) ? 'ACCESO_INCIDENCIA' : esObs(it) ? 'ACCESO_OBSERVACION' : esRev(it) ? 'OBSERVACION_REVISAR'
+                      : esTmp(it) ? 'ACCESO_TEMPORAL' : 'ACCESO_REGISTRAR');
     return fd;
   }
   /* 'ok' | 'red' (se reintenta después) | 'rechazo' (se queda marcado) */
