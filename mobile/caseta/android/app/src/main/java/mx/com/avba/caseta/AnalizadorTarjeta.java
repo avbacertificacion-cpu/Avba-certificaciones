@@ -395,6 +395,30 @@ public final class AnalizadorTarjeta {
         return raya;
     }
 
+    /**
+     * Los dígitos de lo que encontró un patrón (de «ini» a «fin» en el texto), sin la raya de la impresora: lo que no es un
+     * dígito («|», «I», «l», «!», espacios) se quita, y un «1» que mide menos de la mitad de ancho que los otros números de
+     * la lectura también (es la raya por su forma; un «1» impreso mide cerca de ¾). Sin las cajas, los «1» se quedan y
+     * decide la página. Así se lee la credencial temporal («ATC-003» con una raya leída «1» entre los ceros).
+     */
+    static String digitosSinRayas(String t, List<Simbolo> cajas, int ini, int fin) {
+        List<Integer> anchos = new ArrayList<>();
+        for (int i = ini; i < fin; i++) {
+            char ch = t.charAt(i);
+            if (ch >= '0' && ch <= '9' && ch != '1' && cajas.get(i) != null) anchos.add(cajas.get(i).ancho());
+        }
+        int ref = 0;
+        if (!anchos.isEmpty()) { Collections.sort(anchos); ref = anchos.get(anchos.size() / 2); }
+        StringBuilder s = new StringBuilder();
+        for (int i = ini; i < fin; i++) {
+            char ch = t.charAt(i);
+            if (ch < '0' || ch > '9') continue;
+            if (ch == '1' && ref > 0 && cajas.get(i) != null && cajas.get(i).ancho() * 100 <= ref * 45) continue;   // la raya
+            s.append(ch);
+        }
+        return s.toString();
+    }
+
     /** Todas las formas de quitar «faltan» caracteres de «quitables» (a partir del lugar «desde»), con su costo. */
     private static void quitar(String s, List<Integer> costo, boolean[] raya, List<Integer> quitables, int desde,
                                int faltan, List<Integer> elegidos, Map<String, Integer> opciones) {
@@ -955,7 +979,11 @@ public final class AnalizadorTarjeta {
             List<String> cands = new ArrayList<>();
             if (r.patron != null) {
                 Matcher m = r.patron.matcher(l.texto);
-                while (m.find()) cands.add((m.groupCount() >= 1 && m.group(1) != null ? m.group(1) : m.group()).replaceAll("\\D", ""));
+                List<Simbolo> cajasL = l.cajas();
+                while (m.find()) {
+                    int g = m.groupCount() >= 1 && m.group(1) != null ? 1 : 0;
+                    cands.add(digitosSinRayas(l.texto, cajasL, m.start(g), m.end(g)));
+                }
             } else {
                 if (FECHA.matcher(tc).find()) continue;                                  // es una fecha
                 Matcher m = GRUPO.matcher(tc);

@@ -73,10 +73,10 @@ ok(sql('SELECT COUNT(*) FROM accesos_registros') === '0', 'no es una entrada con
 // Escrito a mano y sin señal (de la primera versión, con el nombre escrito): la cola lo sube con la llave de quien lo capturó; el
 // número se completa con las letras de la regla
 const U2 = uid('tmp');
-r = await multipart({ action: 'ACCESO_TEMPORAL', uid: U2, tipo: 'entrada', credencial: '428', persona: ANA, identificacion: 'escrito',
+r = await multipart({ action: 'ACCESO_TEMPORAL', uid: U2, tipo: 'entrada', credencial: '0428', persona: ANA, identificacion: 'escrito',
                       capturado: `${hoy} 07:00:00`, origen: 'manual', llave_envio: llave('punto2') });
 ok(r.status === 'success' && sql(`SELECT CONCAT_WS('|', credencial, clave, usuario, nombre, identificacion, origen) FROM accesos_temporales WHERE uid = '${U2}'`) === `ATC-0428|ATC428|punto2|${ANA}|escrito|manual`,
-   'con la llave de subida se guarda a nombre de quien lo capturó; «428» → ATC-0428');
+   'con la llave de subida se guarda a nombre de quien lo capturó; «0428» → ATC-0428');
 r = await multipart({ action: 'ACCESO_TEMPORAL', uid: uid('tmp'), tipo: 'entrada', credencial: 'ATC-0429', persona: ANA, llave_envio: 'Lno-existe' });
 ok(r.http === 401 && r.codigo === 'LLAVE', 'una llave inventada no sirve');
 
@@ -84,7 +84,7 @@ ok(r.http === 401 && r.codigo === 'LLAVE', 'una llave inventada no sirve');
 const U3 = uid('tmp');
 r = await tmp('tok-punto2', { uid: U3, tipo: 'salida', credencial: 'atc 427', capturado: `${hoy} 09:00:00` });
 ok(r.status === 'success' && r.credencial === 'ATC-0427' && r.persona === '' && r.ingreso === `${hoy} 06:10:00`
-   && /^Salida temporal registrada a las 09:00 · ATC-0427\.$/.test(r.message), 'la salida se junta con su ingreso: ' + r.message);
+   && /^Salida temporal registrada a las 09:00 · ATC-0427\.$/.test(r.message), 'la salida se junta con su ingreso («atc 427» se escribe como su ingreso, ATC-0427): ' + r.message);
 r = await tmp('tok-punto2', { tipo: 'salida', credencial: 'ATC-0999', capturado: `${hoy} 09:05:00` });
 ok(r.status === 'success' && r.persona === '' && r.ingreso === '' && /No tenía ingreso registrado\./.test(r.message), 'una salida sin ingreso se guarda y lo dice: ' + r.message);
 
@@ -155,6 +155,22 @@ r = await get('ACCESOS_EN_PLANTA', 'tok-admin');
 ok(r.temporales.length === 0, 'En planta ya no trae los ingresos de ese periodo: ' + JSON.stringify(r.temporales.map(x => x.credencial)));
 r = await get('LISTAR_ACCESOS', 'tok-admin', { turnos: `${hoy}-D` });
 ok(r.temporales.length === 1 && r.temporales[0].credencial === 'ATC-0999', 'ni la lista del turno (queda sólo la salida de las 09:05): ' + r.temporales.map(x => x.credencial).join(','));
+
+// ── Credenciales de 3 dígitos («ATC-003») y de 4 («ATC-0100»): se escriben como vienen; la llave no lleva ceros ──
+r = await get('ACCESOS_TARJETA_REGLAS', 'tok-punto1');
+ok(JSON.stringify(r.reglas?.temporal?.digitos) === '[3,4]', 'la regla dice de 3 a 4 dígitos: ' + JSON.stringify(r.reglas?.temporal));
+r = await tmp('tok-punto1', { tipo: 'entrada', credencial: 'ATC-003', identificacion: 'foto', capturado: `${hoy} 09:40:00` });
+ok(r.status === 'success' && r.credencial === 'ATC-003', '«ATC-003» (3 dígitos) se guarda como está impresa: ' + r.credencial);
+r = await tmp('tok-punto2', { tipo: 'salida', credencial: '3', origen: 'manual', capturado: `${hoy} 09:50:00` });
+ok(r.status === 'success' && r.credencial === 'ATC-003' && r.ingreso === `${hoy} 09:40:00`, 'su salida escrita a mano («3») es la de la ATC-003: ' + r.credencial);
+r = await tmp('tok-punto1', { tipo: 'entrada', credencial: 'ATC 0100', identificacion: 'foto', capturado: `${hoy} 09:41:00` });
+const r2 = await tmp('tok-punto2', { tipo: 'salida', credencial: '100', origen: 'manual', capturado: `${hoy} 09:51:00` });
+ok(r.credencial === 'ATC-0100' && r2.credencial === 'ATC-0100' && r2.ingreso === `${hoy} 09:41:00`, '«ATC 0100» (4 dígitos) y su salida escrita «100» se escriben igual: ' + r.credencial + ' · ' + r2.credencial);
+r = await tmp('tok-punto1', { tipo: 'entrada', credencial: '7', identificacion: 'foto', capturado: `${hoy} 09:42:00` });
+ok(r.credencial === 'ATC-007', 'con menos dígitos de los de la regla se completa con ceros: «7» → ' + r.credencial);
+r = await tmp('tok-punto1', { tipo: 'entrada', credencial: '00055', identificacion: 'foto', capturado: `${hoy} 09:43:00` });
+ok(r.credencial === 'ATC-0055', 'con ceros de más se le quitan: «00055» → ' + r.credencial);
+ok(sql(`SELECT GROUP_CONCAT(DISTINCT clave ORDER BY clave) FROM accesos_temporales WHERE capturado >= '${hoy} 09:40:00'`) === 'ATC100,ATC3,ATC55,ATC7', 'la llave nunca lleva ceros a la izquierda');
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

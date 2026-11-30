@@ -349,6 +349,44 @@ public class AnalizadorTarjetaTest {
     }
 
     /**
+     * La credencial temporal («ATC-003» o «ATC-0100», con el patrón que arma la página para INGRESO y SALIDA TEMPORAL): la
+     * raya de la impresora leída «1» entre los números se quita por su forma; un «1» de verdad (casi tan ancho como los
+     * demás) se queda, y sin las cajas también (decide la página). Números inventados.
+     */
+    @Test public void credencialTemporalConRaya() {
+        AnalizadorTarjeta.Reglas r = new AnalizadorTarjeta.Reglas();
+        r.ponerPatron("(?i)(?:A[\\W|]?T[\\W|]?C)\\W{0,3}([0-9|!Il\\s]{3,9})");
+        r.minDigitos = 3; r.maxDigitos = 5;
+        assertEquals("003", AnalizadorTarjeta.analizar(tmp("ATC-", "0103", " R  "), r).codigo);
+        assertEquals("003", AnalizadorTarjeta.analizar(tmp("ATC-", "1003", "R   "), r).codigo);
+        assertEquals("0103", AnalizadorTarjeta.analizar(tmp("ATC-", "0103", "    "), r).codigo);
+        assertEquals("003", AnalizadorTarjeta.analizar(tmp("ATC-", "0|03", "    "), r).codigo);
+        assertEquals("0100", AnalizadorTarjeta.analizar(tmp("ATC-", "0100", "    "), r).codigo);
+        assertEquals("0100", AnalizadorTarjeta.analizar(tmp("A|TC-", "01100", "  R  "), r).codigo);
+        List<AnalizadorTarjeta.Linea> sinCajas = new ArrayList<>();
+        sinCajas.add(ln("ATC-0103", 600, 560, 70, 330));
+        assertEquals("0103", AnalizadorTarjeta.analizar(sinCajas, r).codigo);
+    }
+    private static List<AnalizadorTarjeta.Linea> tmp(String letras, String numero, String rayas) {
+        List<AnalizadorTarjeta.Simbolo> s = new ArrayList<>();
+        int y = 600, h = 70, x = 560;
+        for (char c : letras.toCharArray()) {
+            int w = c == '-' ? 20 : c == '|' ? 4 : 40;
+            s.add(new AnalizadorTarjeta.Simbolo(c, x, y, x + w, y + h)); x += w + 6;
+        }
+        for (int i = 0; i < numero.length(); i++) {
+            char c = numero.charAt(i);
+            int w = rayas.charAt(i) == 'R' ? 4 : "1|Il".indexOf(c) >= 0 ? 26 : 36;
+            s.add(new AnalizadorTarjeta.Simbolo(c, x, y, x + w, y + h)); x += w + 6;
+        }
+        List<AnalizadorTarjeta.Linea> l = new ArrayList<>();
+        l.add(new AnalizadorTarjeta.Linea("ID:", 480, 700, 80, 150));
+        l.add(new AnalizadorTarjeta.Linea(letras + numero, y, 560, h, x - 560, s));
+        l.add(ln("COMEDOR GENERAL", 1100, 600, 45, 400));
+        return l;
+    }
+
+    /**
      * El renglón «ID: …» con la caja de cada carácter, como la da el teléfono: los marcados con «R» en «rayas» son
      * delgados (la raya); un «1» de verdad mide cerca de ¾ de los demás números.
      */

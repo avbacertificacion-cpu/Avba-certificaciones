@@ -51,7 +51,7 @@
   function esInc(x) { return x && x.clase === 'incidencia'; }
   function esObs(x) { return x && x.clase === 'observacion'; }   // botón OBSERVACIÓN (cadena, reloj…: se revisa a la salida)
   function esRev(x) { return x && x.clase === 'revision'; }      // su revisión a la salida: cumplió / no cumplió
-  function esTmp(x) { return x && x.clase === 'temporal'; }      // INGRESO TEMPORAL / SALIDA TEMPORAL (credencial temporal y nombre de la INE)
+  function esTmp(x) { return x && x.clase === 'temporal'; }      // INGRESO TEMPORAL / SALIDA TEMPORAL (credencial temporal; la foto de la INE no sube)
   /* Igual que accesos.html: la foto de una credencial NUNCA se sube (se queda en el equipo); sólo las de un permiso (la del
      pase y la del equipo). */
   function subeFoto(it) { return esPermiso(it); }

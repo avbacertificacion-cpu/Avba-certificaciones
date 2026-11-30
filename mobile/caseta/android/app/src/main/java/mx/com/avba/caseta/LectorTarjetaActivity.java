@@ -13,6 +13,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.camera2.CameraCharacteristics;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.Build;
@@ -28,6 +29,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -43,14 +45,19 @@ import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.camera.camera2.interop.Camera2CameraInfo;
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop;
 import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
+import androidx.camera.core.CameraState;
 import androidx.camera.core.ExperimentalGetImage;
 import androidx.camera.core.FocusMeteringAction;
 import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.ImageProxy;
 import androidx.camera.core.MeteringPoint;
 import androidx.camera.core.Preview;
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory;
+import androidx.camera.core.ZoomState;
 import androidx.camera.core.resolutionselector.ResolutionSelector;
 import androidx.camera.core.resolutionselector.ResolutionStrategy;
 import androidx.camera.lifecycle.ProcessCameraProvider;
@@ -59,6 +66,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.lifecycle.Lifecycle;
 
 import com.getcapacitor.JSObject;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -113,6 +121,15 @@ import org.json.JSONArray;
  * en silencio en los teléfonos de la caseta); si la página dice que hay algo que
  * ver (sonido «aviso»: una observación, un permiso vencido, alguien fuera de la
  * base), suena otro tono al mostrarlo.
+ *
+ * Enfoque: casi todas las cámaras frontales son de FOCO FIJO (sólo ven nítido de unos
+ * 30 cm en adelante) y la credencial se acerca de más para que llene el recuadro. En
+ * esas se amplía la imagen (zoom digital, regla «zoomFijo»): la credencial llena el
+ * recuadro desde más lejos, donde sí se ve nítida, y arriba se le dice al guardia que
+ * no la acerque. Las de enfoque automático (la trasera y algunas frontales) se vuelven
+ * a enfocar al centro del recuadro cuando no se lee nada, y si no enfocan de cerca
+ * (distancia mínima grande) también se amplía un poco. Con dos dedos el guardia cambia
+ * el zoom y este teléfono lo recuerda (por cámara, mientras la regla no cambie).
  */
 public class LectorTarjetaActivity extends AppCompatActivity {
 
@@ -121,7 +138,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             EXTRA_CLAVES = "claves", EXTRA_NO_NOMBRE = "noNombre", EXTRA_NO_CODIGO = "noCodigo", EXTRA_CONFIRMAR = "confirmar",
             EXTRA_VERTICAL = "vertical", EXTRA_FOTO = "foto", EXTRA_CAMARA = "camara",
             EXTRA_CONTINUO = "continuo", EXTRA_TIPO = "tipo", EXTRA_ESPERA_NOMBRE = "esperaNombre",
-            EXTRA_DIGITOS_ID = "digitosId";
+            EXTRA_DIGITOS_ID = "digitosId", EXTRA_ZOOM_FIJO = "zoomFijo";
 
     /** Los IDs de la base del personal que mandó la página (el plugin los deja aquí antes de abrir el lector) y el
      *  nombre de cada uno, en el mismo orden: con ellos se desempata un ID que una raya dejó en duda. */
@@ -132,10 +149,22 @@ public class LectorTarjetaActivity extends AppCompatActivity {
 
     private PreviewView vista;
     private Marco marco;
-    private TextView tEstado, tTexto;
+    private TextView tEstado, tTexto, tSub;
+    private String subtitulo = "";
     private Button bLinterna, bCambiar;
     private Camera camara;
     private boolean linterna = false;
+
+    /* Enfoque y zoom (ver arriba). zoomFijo es la regla para una cámara de foco fijo; zoomAuto, el que le toca a la
+       cámara abierta (el que el guardia deja con dos dedos se recuerda mientras éste no cambie). */
+    private static final float ZOOM_FIJO = 1.8f;
+    private float zoomFijo = ZOOM_FIJO, zoomAuto = 1f;
+    private boolean focoFijo = false, conAutoenfoque = false, escalando = false;
+    private float minimoCm = 0f;                       // distancia mínima de enfoque (0: foco fijo o no se sabe)
+    private long textoEn = 0, enfoqueEn = 0, toqueEn = 0;   // lo último legible, el último enfoque al centro, el último toque
+    private Runnable vigilaEnfoque;
+    private ScaleGestureDetector pellizco;
+    private static final String PREF_ZOOM = "zoom_", PREF_ZOOM_BASE = "zoom_base_";   // + frontal | trasera
 
     /* Cámara frontal o trasera. La pedida es la regla del servidor; la elegida, la que el guardia
        dejó con «Cambiar cámara» en este teléfono (vale mientras la regla no cambie). */
@@ -235,6 +264,8 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         continuo = i.getBooleanExtra(EXTRA_CONTINUO, false);
         tipoContinuo = "salida".equals(i.getStringExtra(EXTRA_TIPO)) ? "salida" : "entrada";
         esperaNombreMs = Math.max(0, Math.min(3000, i.getIntExtra(EXTRA_ESPERA_NOMBRE, 1500)));
+        float zf = i.getFloatExtra(EXTRA_ZOOM_FIJO, 0f);                      // 0: la página no lo mandó
+        zoomFijo = zf >= 1f ? Math.min(4f, zf) : ZOOM_FIJO;
         camaraPedida = "frontal".equalsIgnoreCase(i.getStringExtra(EXTRA_CAMARA)) ? "frontal" : "trasera";
         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
         String elegida = camaraPedida.equals(sp.getString(PREF_PEDIDA, "")) ? sp.getString(PREF_ELEGIDA, camaraPedida) : camaraPedida;
@@ -259,12 +290,29 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         marco.vertical = getIntent().getBooleanExtra(EXTRA_VERTICAL, true);     // la credencial de acceso va de pie
         marco.frontal = frontal;
         raiz.addView(marco, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        marco.setOnTouchListener((v, ev) -> {                       // tocar para enfocar
-            if (ev.getAction() == MotionEvent.ACTION_UP && camara != null) {
-                try {                                               // la frontal muchas veces no enfoca: se ignora
-                    MeteringPoint p = vista.getMeteringPointFactory().createPoint(ev.getX(), ev.getY());
-                    camara.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(p).setAutoCancelDuration(3, TimeUnit.SECONDS).build());
-                } catch (Exception ignorada) { }
+        // Con dos dedos, el zoom (este teléfono lo recuerda); un toque, enfocar ahí
+        pellizco = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScaleBegin(@NonNull ScaleGestureDetector d) { escalando = true; return camara != null; }
+            @Override public boolean onScale(@NonNull ScaleGestureDetector d) {
+                ZoomState z = camara == null ? null : camara.getCameraInfo().getZoomState().getValue();
+                if (z == null) return false;
+                float r = Math.max(Math.max(1f, z.getMinZoomRatio()), Math.min(z.getMaxZoomRatio(), z.getZoomRatio() * d.getScaleFactor()));
+                camara.getCameraControl().setZoomRatio(r);
+                return true;
+            }
+            @Override public void onScaleEnd(@NonNull ScaleGestureDetector d) {
+                ZoomState z = camara == null ? null : camara.getCameraInfo().getZoomState().getValue();
+                if (z == null) return;
+                recordarZoom(z.getZoomRatio());
+                Toast.makeText(LectorTarjetaActivity.this, String.format(java.util.Locale.US, "Zoom %.1f× · este teléfono lo recuerda", z.getZoomRatio()), Toast.LENGTH_SHORT).show();
+            }
+        });
+        marco.setOnTouchListener((v, ev) -> {
+            pellizco.onTouchEvent(ev);
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) escalando = false;
+            if (ev.getActionMasked() == MotionEvent.ACTION_UP && !escalando && camara != null) {   // tocar para enfocar
+                toqueEn = SystemClock.elapsedRealtime();
+                enfocar(ev.getX(), ev.getY());                      // una cámara de foco fijo no enfoca: se ignora
             }
             return true;
         });
@@ -275,7 +323,8 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         arriba.setBackgroundColor(continuo ? colorDe("salida".equals(tipoContinuo) ? "azul" : "verde", 235) : Color.argb(150, 11, 37, 69));
         TextView tTitulo = texto(getIntent().getStringExtra(EXTRA_TITULO), continuo ? 30 : 20, true, BLANCO);
         if (continuo) tTitulo.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView tSub = texto(getIntent().getStringExtra(EXTRA_SUBTITULO), 14, false, Color.argb(225, 255, 255, 255));
+        subtitulo = getIntent().getStringExtra(EXTRA_SUBTITULO) == null ? "" : getIntent().getStringExtra(EXTRA_SUBTITULO);
+        tSub = texto(subtitulo, 14, false, Color.argb(225, 255, 255, 255));
         arriba.addView(tTitulo);
         arriba.addView(tSub);
         FrameLayout.LayoutParams pa = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
@@ -410,11 +459,118 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         if (linterna && camara != null) { try { camara.getCameraControl().enableTorch(false); } catch (Exception ignorada) { } }
         linterna = false;
         bLinterna.setText("Linterna");
+        if (camara != null) camara.getCameraInfo().getCameraState().removeObservers(this);   // la que estaba
         proveedor.unbindAll();
         camara = proveedor.bindToLifecycle(this, frontal ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA, preview, analisis);
         bLinterna.setVisibility(camara.getCameraInfo().hasFlashUnit() ? View.VISIBLE : View.GONE);   // la frontal no suele tener
         marco.frontal = frontal;
         marco.invalidate();
+        // Cada vez que la cámara abre (también al volver a la app: Android le quita el zoom al cerrarla), su zoom y su enfoque
+        final Camera esta = camara;
+        prepararEnfoque(esta, false);                               // lo que se sabe de la cámara, ya (el aviso de arriba)
+        camara.getCameraInfo().getCameraState().observe(this, estado -> {
+            if (esta == camara && estado.getType() == CameraState.Type.OPEN) prepararEnfoque(esta, true);
+        });
+        vigilarEnfoque();
+    }
+
+    /* ── Enfoque y zoom ── */
+
+    /**
+     * Cómo enfoca la cámara abierta y el zoom que le toca. Foco fijo (no tiene enfoque automático, o su distancia mínima
+     * de enfoque es 0): el zoom de la regla zoomFijo y el aviso de no acercar la credencial. Enfoque automático que no
+     * enfoca de cerca (más de 11 cm): un poco de zoom, para que la credencial llene el recuadro desde donde sí enfoca
+     * (hasta 1.8: con 2 o más algunos teléfonos pasan al lente de acercamiento, que enfoca todavía más lejos).
+     */
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private void prepararEnfoque(Camera c, boolean aplicar) {
+        boolean fijo = false, af = false;
+        float minimo = 0f;
+        try {
+            Camera2CameraInfo info = Camera2CameraInfo.from(c.getCameraInfo());
+            int[] modos = info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+            Float dioptrias = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+            Integer calibracion = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION);
+            if (modos != null) for (int m : modos) {
+                if (m == CameraCharacteristics.CONTROL_AF_MODE_AUTO || m == CameraCharacteristics.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                        || m == CameraCharacteristics.CONTROL_AF_MODE_CONTINUOUS_VIDEO || m == CameraCharacteristics.CONTROL_AF_MODE_MACRO) af = true;
+            }
+            fijo = !af || (dioptrias != null && dioptrias <= 0f);          // «si el lente es de foco fijo, es 0»
+            if (!fijo && dioptrias != null && (calibracion == null || calibracion != CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED))
+                minimo = 100f / dioptrias;                                   // en dioptrías (1/m): a centímetros
+        } catch (Throwable t) {                                              // sin esos datos: se le pregunta a CameraX
+            try {
+                MeteringPoint p = new SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(.5f, .5f);
+                af = c.getCameraInfo().isFocusMeteringSupported(new FocusMeteringAction.Builder(p, FocusMeteringAction.FLAG_AF).build());
+                fijo = !af;
+            } catch (Throwable t2) { fijo = false; af = false; }
+        }
+        focoFijo = fijo;
+        conAutoenfoque = !fijo && af;
+        minimoCm = minimo;
+        zoomAuto = fijo ? zoomFijo : minimo > 11f ? Math.min(1.8f, (minimo + 3f) / 12f) : 1f;
+        if (zoomAuto < 1.05f) zoomAuto = 1f;
+        float zoom = zoomRecordado();
+        ZoomState z = c.getCameraInfo().getZoomState().getValue();
+        if (z != null) zoom = Math.max(Math.max(1f, z.getMinZoomRatio()), Math.min(z.getMaxZoomRatio(), zoom));
+        tSub.setText(fijo ? subtitulo + (subtitulo.isEmpty() ? "" : "\n") + "Esta cámara no enfoca de cerca: no acerques la credencial, ponla a unos 30 cm, dentro del recuadro"
+                            + (zoom > 1.05f ? " (la imagen ya viene ampliada)." : ".")
+                          : subtitulo);
+        if (!aplicar) return;
+        if (z == null || Math.abs(z.getZoomRatio() - zoom) > 0.01f) {
+            try { c.getCameraControl().setZoomRatio(zoom); } catch (Exception ignorada) { }
+        }
+        enfoqueEn = 0;                                                       // y enfoca al centro en cuanto se pueda
+    }
+
+    /** El zoom que el guardia dejó con dos dedos en esta cámara (si la regla no ha cambiado desde entonces); si no, el que le toca. */
+    private float zoomRecordado() {
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String k = frontal ? "frontal" : "trasera";
+        if (Math.abs(sp.getFloat(PREF_ZOOM_BASE + k, -1f) - zoomAuto) > 0.01f) return zoomAuto;
+        return sp.getFloat(PREF_ZOOM + k, zoomAuto);
+    }
+    private void recordarZoom(float zoom) {
+        String k = frontal ? "frontal" : "trasera";
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat(PREF_ZOOM + k, zoom).putFloat(PREF_ZOOM_BASE + k, zoomAuto).apply();
+    }
+
+    /** Enfoca (y mide la luz) en ese punto de la pantalla; una cámara de foco fijo no puede: se ignora. */
+    private void enfocar(float x, float y) {
+        if (camara == null || focoFijo) return;
+        try {
+            MeteringPoint p = vista.getMeteringPointFactory().createPoint(x, y, 0.25f);
+            enfoqueEn = SystemClock.elapsedRealtime();
+            camara.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(p, FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE)
+                    .setAutoCancelDuration(3, TimeUnit.SECONDS).build());
+        } catch (Exception ignorada) { }
+    }
+
+    /**
+     * Con enfoque automático: si en casi 2 segundos no se ha leído nada de la credencial (ni el ID ni el nombre), se vuelve
+     * a enfocar al centro del recuadro (a lo más cada 2.8 s, y no justo después de que el guardia tocó para enfocar). Así
+     * la cámara no se queda enfocando el fondo cuando la credencial llega.
+     */
+    private void vigilarEnfoque() {
+        if (vigilaEnfoque != null) mano.removeCallbacks(vigilaEnfoque);
+        vigilaEnfoque = () -> {
+            if (isFinishing() || isDestroyed()) return;
+            long ahora = SystemClock.elapsedRealtime();
+            if (conAutoenfoque && camara != null && !entregado && !pausado && getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
+                    && ahora - textoEn > 1800 && ahora - enfoqueEn > 2800 && ahora - toqueEn > 3500) {
+                RectF h = marco.recuadro();
+                enfocar(h.width() > 0 ? h.centerX() : vista.getWidth() / 2f, h.height() > 0 ? h.centerY() : vista.getHeight() / 2f);
+            }
+            mano.postDelayed(vigilaEnfoque, 700);
+        };
+        mano.postDelayed(vigilaEnfoque, 700);
+    }
+
+    /** Qué decirle al guardia cuando la credencial no se lee bien, según cómo enfoca la cámara. */
+    private String consejo() {
+        if (focoFijo) return "no la acerques tanto (esta cámara no enfoca de cerca), quieta y sin reflejos";
+        if (conAutoenfoque) return "mantenla quieta" + (frontal ? ", sin reflejos" : "") + "; si se ve borrosa, tócala en la pantalla para enfocar";
+        return frontal ? "mantenla quieta, sin reflejos" : "acércala o enfoca";
     }
 
     /** Botón «Cambiar cámara»: pasa a la otra y este teléfono la recuerda. */
@@ -488,6 +644,8 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         }
         if (!lineas.isEmpty()) ultimoTexto = AnalizadorTarjeta.unir(lineas);
         AnalizadorTarjeta.Lectura l = AnalizadorTarjeta.analizar(lineas, reglas);
+        if (l.codigo != null || !l.opciones.isEmpty() || l.nombre != null || l.enRecuadro != null)
+            textoEn = SystemClock.elapsedRealtime();                         // algo de la credencial se lee: no hace falta enfocar
         if (l.enRecuadro != null && !l.enRecuadro.isEmpty()) {
             String x = l.enRecuadro.length() > 30 ? l.enRecuadro.substring(0, 30) : l.enRecuadro;
             leidoRecuadro.remove(x);
@@ -547,16 +705,18 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             marco.color(BLANCO);
         } else if (l.enRecuadro != null) {
             // Se ve el recuadro del ID pero el número no es seguro: se dice qué se lee (ayuda a saber qué pasa)
+            String c = consejo();
             tEstado.setText("En el recuadro leo «" + l.enRecuadro + "»: no se distingue el ID. "
-                    + (frontal ? "Mantenla quieta, sin reflejos" : "Acércala o enfoca") + ", o toca «Escribir ID».");
+                    + Character.toUpperCase(c.charAt(0)) + c.substring(1) + ", o toca «Escribir ID».");
             tEstado.setTextColor(AMARILLO);
             marco.color(BLANCO);
         } else if (l.nombre != null) {
-            tEstado.setText(l.nombre + (frontal ? " — falta el ID; mantenla quieta, sin reflejos" : " — falta el ID; acércala o enfoca"));
+            tEstado.setText(l.nombre + " — falta el ID; " + consejo());
             tEstado.setTextColor(BLANCO);
             marco.color(BLANCO);
         } else {
             tEstado.setText(lineas.isEmpty() ? "Buscando el nombre y el ID…"
+                    : focoFijo ? "Mantén la credencial quieta dentro del recuadro, sin acercarla de más"
                     : (frontal ? "Mantén la credencial quieta dentro del recuadro" : "Acerca la credencial y mantenla quieta"));
             tEstado.setTextColor(BLANCO);
             marco.color(BLANCO);
@@ -680,6 +840,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (vigilaEnfoque != null) mano.removeCallbacks(vigilaEnfoque);
         if (lector != null) lector.close();
         if (hilo != null) hilo.shutdown();
         if (continuo) {
@@ -914,6 +1075,8 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         }
         void color(int c) { if (borde.getColor() != c) { borde.setColor(c); invalidate(); } }
         void margenes(int arriba, int abajo) { this.arriba = arriba; this.abajo = abajo; invalidate(); }
+        /** El recuadro de la credencial en la pantalla (vacío hasta que se dibuja): ahí se enfoca. */
+        RectF recuadro() { return hueco; }
         @Override protected void onDraw(@NonNull Canvas c) {
             int w = getWidth(), h = getHeight();
             if (w == 0 || h == 0) return;

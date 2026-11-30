@@ -123,6 +123,7 @@ async function pantalla(b, rol, conLector, reglas, camaraNavegador) {
     ok(rs.orientacion === 'vertical' && rs.noNombre.includes('SOLUCIONES') && rs.noNombre.includes('AYUDANTE') && rs.noNombre.includes('THE'), 'el servidor entrega las reglas de la credencial (vertical; empresa, oficios y logotipos no son nombre)'); }
   ok(op && /ENTRADA · PUNTO DE CONTROL 1/.test(op.titulo) && op.simular === false && op.minDigitos === 5 && op.digitosId === 5, 'opciones del lector (ID de 5 dígitos): ' + op.titulo);
   ok(op && op.camara === 'frontal', 'el lector se abre con la cámara frontal (camara: ' + (op && op.camara) + ')');
+  ok(op && op.zoomFijo === 1.8, 'y con el zoom para una cámara de foco fijo (zoomFijo: ' + (op && op.zoomFijo) + ')');
   ok(op && Array.isArray(op.ids) && Array.isArray(op.nombres) && op.nombres.length === op.ids.length,
      'el lector recibe los IDs de la base y el nombre de cada uno (para desempatar un ID dudoso)');
   // Salida con código escrito a mano: va con lo que leía la cámara en el recuadro
@@ -148,11 +149,16 @@ async function pantalla(b, rol, conLector, reglas, camaraNavegador) {
   ok(!estado.errores, 'sin errores de JavaScript' + (estado.errores ? ': ' + estado.errores.join(' | ') : ''));
   await ctx.close();
 
-  // ── 1b) La regla «camara» del servidor decide con cuál empieza el lector ──
-  ({ ctx, p, estado } = await pantalla(b, 'ACCESOS', true, { camara: 'trasera' }));
+  // ── 1b) La regla «camara» del servidor decide con cuál empieza el lector (y «zoomFijo», el zoom de una cámara de foco fijo) ──
+  ({ ctx, p, estado } = await pantalla(b, 'ACCESOS', true, { camara: 'trasera', zoomFijo: 2.2 }));
   await p.evaluate(() => window.__lecturas.push({ cancelado: true }));
   await p.click('.cap.ent'); await p.waitForTimeout(600);
   ok((await p.evaluate(() => window.__opciones[0] && window.__opciones[0].camara)) === 'trasera', 'con la regla del servidor en «trasera», el lector abre la trasera');
+  ok((await p.evaluate(() => window.__opciones[0] && window.__opciones[0].zoomFijo)) === 2.2, 'la regla «zoomFijo» del servidor llega al lector');
+  await p.evaluate(() => window.__lecturas.push({ cancelado: true }));
+  await p.click('.cap.tmpe'); await p.waitForTimeout(600);
+  ok((await p.evaluate(() => window.__opciones[1] && [window.__opciones[1].zoomFijo, window.__opciones[1].camara].join('|'))) === '2.2|trasera',
+     'también al lector de la credencial temporal (INGRESO TEMPORAL)');
   await ctx.close();
 
   // ── 2) Administración en la app: PDF de datos ──

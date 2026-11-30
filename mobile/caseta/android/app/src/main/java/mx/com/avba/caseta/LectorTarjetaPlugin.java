@@ -126,6 +126,7 @@ public class LectorTarjetaPlugin extends Plugin {
         r.put("grande", true);           // mostrar() pinta en grande los iconos de los permisos (grande, grandeTexto)
         r.put("observaciones", true);    // mostrar() pinta la observación en su recuadro ámbar (obsTitulo, obsIconos, obsTexto, obsDetalle)
         r.put("pitido", true);           // pita sola al leer cada credencial (la página no tiene que pitar)
+        r.put("enfoque", true);          // cámara de foco fijo: zoom (zoomFijo) y aviso; con enfoque: enfoca al centro sola; zoom con dos dedos
         long version = 0;                // la página avisa si hay una más nueva (regla appMinima)
         try {
             android.content.pm.PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
@@ -312,6 +313,8 @@ public class LectorTarjetaPlugin extends Plugin {
         i.putExtra(LectorTarjetaActivity.EXTRA_NO_CODIGO, textos(call.getArray("noCodigo")));
         i.putExtra(LectorTarjetaActivity.EXTRA_ESPERA_NOMBRE, entero(call, "esperaNombre", 1500));   // 0: sólo el ID (el nombre sale de la base)
         i.putExtra(LectorTarjetaActivity.EXTRA_DIGITOS_ID, entero(call, "digitosId", 0));         // 5: corrige las rayas de la impresora
+        double zoomFijo = call.getData().optDouble("zoomFijo", 0);                                  // el zoom de una cámara de foco fijo
+        i.putExtra(LectorTarjetaActivity.EXTRA_ZOOM_FIJO, Double.isNaN(zoomFijo) ? 0f : (float) zoomFijo);
         // Los IDs de la base (para decidir una lectura dudosa) pueden ser miles: no viajan en el Intent
         LectorTarjetaActivity.idsDeLaBase = textos(call.getArray("ids"));
         LectorTarjetaActivity.nombresDeLaBase = textos(call.getArray("nombres"));

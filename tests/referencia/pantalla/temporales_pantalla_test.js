@@ -78,7 +78,7 @@ const INE_FRENTE = 'INSTITUTO NACIONAL ELECTORAL\nMÉXICO\nCREDENCIAL PARA VOTAR
   await lecturas(p, [{ codigo: '0427', texto: 'ID: ATC-0427\nCOMEDOR GENERAL', ms: 500 }]);
   await p.click('.cap.tmpe'); await p.waitForTimeout(700);
   const op = await p.evaluate(() => window.__opciones);
-  ok(op.length === 1 && /A.*T.*C/.test(op[0].patron) && op[0].orientacion === 'vertical' && op[0].foto === false && op[0].minDigitos === 4 && op[0].ids.length === 0
+  ok(op.length === 1 && /A.*T.*C/.test(op[0].patron) && op[0].orientacion === 'vertical' && op[0].foto === false && op[0].minDigitos === 3 && op[0].ids.length === 0
      && /^INGRESO TEMPORAL · 1 de 2/.test(op[0].titulo), 'el lector sólo lee la credencial temporal (con su patrón, sin la base del personal); la INE no pasa por él: ' + JSON.stringify(op.map(o => o.titulo)));
   ok(await p.isVisible('#v-tmp') && await p.inputValue('#tmp-cred') === 'ATC-0427' && await p.isVisible('#tmp-foto') && await p.isHidden('#tmp-guardar') && !(await p.$('#tmp-nombre')),
      'la ventana trae el número de la credencial y el botón «Tomar foto de la INE y registrar» (no hay nombre que escribir)');
@@ -158,9 +158,9 @@ const INE_FRENTE = 'INSTITUTO NACIONAL ELECTORAL\nMÉXICO\nCREDENCIAL PARA VOTAR
   await q.click('#tmp-foto'); await q.waitForTimeout(500);
   q.off('filechooser', alAbrir);
   ok(!abrioCamara && /Escribe el número de la credencial temporal/.test(await texto(q, '#tmp-err')), 'sin el número no abre la cámara: ' + await texto(q, '#tmp-err'));
-  await q.fill('#tmp-cred', 'atc 611');
+  await q.fill('#tmp-cred', 'atc 0611');
   await fotoIne(q, JPG);
-  ok(/INGRESO TEMPORAL REGISTRADO/.test(await texto(q, '#hecho')) && /ATC-0611/.test(await texto(q, '#hecho')), '«atc 611» → ATC-0611, con la foto de la INE');
+  ok(/INGRESO TEMPORAL REGISTRADO/.test(await texto(q, '#hecho')) && /ATC-0611/.test(await texto(q, '#hecho')), '«atc 0611» → ATC-0611, con la foto de la INE');
   await lecturas(q, [{ codigo: '0510', texto: 'ID: ATC-0510', ms: 500 }]);
   await q.click('.cap.tmpe'); await q.waitForTimeout(700);
   await fotoIne(q, JPG);
@@ -186,6 +186,35 @@ const INE_FRENTE = 'INSTITUTO NACIONAL ELECTORAL\nMÉXICO\nCREDENCIAL PARA VOTAR
      'leída «01999» y nadie dentro con ese número: pide revisarlo en la ventana (la salida no pide foto): ' + await texto(q, '#tmp-aviso'));
   await q.click('#tmp-cancelar'); await q.waitForTimeout(2500);
 
+  // ══ 5b) Credenciales de 3 dígitos («ATC-003»; otras traen 4, «ATC-0100»): se escriben como están impresas ══
+  await lecturas(q, [{ codigo: '1003', texto: 'ID: ATC-1003\nInducción de Seguridad - Protocolo de Ingreso\nCOMEDOR GENERAL', ms: 500 }]);
+  await q.click('.cap.tmpe'); await q.waitForTimeout(700);
+  const opT = await q.evaluate(() => window.__opciones[window.__opciones.length - 1]);
+  ok(opT.minDigitos === 3 && opT.maxDigitos === 5 && opT.zoomFijo === 1.8,
+     'el lector de la credencial temporal acepta de 3 a 4 dígitos (y uno más por la raya) y lleva el zoom de foco fijo: ' + [opT.minDigitos, opT.maxDigitos, opT.zoomFijo].join(' · '));
+  ok(await q.inputValue('#tmp-cred') === 'ATC-003' && /Revisa el número: la cámara pudo leer una raya de la impresora como un «1» \(también puede ser ATC-1003\)/.test(await texto(q, '#tmp-aviso')),
+     'leída «1003» (la raya de la impresora como un «1»): propone ATC-003, como vienen impresas, y pide revisarlo: ' + await texto(q, '#tmp-aviso'));
+  await fotoIne(q, JPG);
+  await lecturas(q, [{ codigo: '3', manual: true, ms: 4000 }]);
+  await q.click('.cap.tmps'); await q.waitForTimeout(600);
+  const h3 = await texto(q, '#hecho');
+  ok(/SALIDA TEMPORAL REGISTRADA/.test(h3) && /ATC-003/.test(h3) && /Entró a las \d\d:\d\d/.test(h3), 'su salida, escrita «3» en el lector, es la de la ATC-003: ' + h3.slice(0, 140));
+  // Un ingreso que se quedó con la raya leída como «1» (ATC-1003): a la salida, leída limpia («003»), es la misma credencial
+  await lecturas(q, [{ codigo: '1003', texto: 'ID: ATC-1003', ms: 500 }]);
+  await q.click('.cap.tmpe'); await q.waitForTimeout(700);
+  await q.fill('#tmp-cred', 'ATC-1003');
+  await fotoIne(q, JPG);
+  await lecturas(q, [{ codigo: '003', texto: 'ID: ATC-003\nCOMEDOR GENERAL', ms: 500 }]);
+  await q.click('.cap.tmps'); await q.waitForTimeout(600);
+  const h4 = await texto(q, '#hecho');
+  ok(await q.isHidden('#v-tmp') && /SALIDA TEMPORAL REGISTRADA/.test(h4) && /ATC-1003/.test(h4) && /Entró a las/.test(h4),
+     'leída «003» a la salida: es la ATC-1003 que está dentro (al entrar, la raya se leyó como «1»): ' + h4.slice(0, 140));
+  await q.waitForTimeout(2500);
+  ok(tmpDe('ATC-003') === 'E|ATC-003||foto|manual|punto2\nS|ATC-003|||manual|punto2', 'ATC-003: su ingreso y su salida: ' + tmpDe('ATC-003').replace(/\n/g, ' / '));
+  ok(tmpDe('ATC-1003') === 'E|ATC-1003||foto|manual|punto2\nS|ATC-1003|||tarjeta|punto2'
+     && /Se leyó ATC-003: es la ATC-1003/.test(sql("SELECT nota FROM accesos_temporales WHERE credencial = 'ATC-1003' AND tipo = 'S'")),
+     'ATC-1003: su salida, con la nota de lo que se leyó: ' + tmpDe('ATC-1003').replace(/\n/g, ' / '));
+
   // ══ 6) Lectura continua (equipo fijo en la SALIDA): la credencial temporal y la INE no se registran ══
   await q.evaluate(() => localStorage.setItem('ca_accesos_carril', JSON.stringify('salida')));
   await q.reload(); await q.waitForTimeout(3000);
@@ -207,7 +236,7 @@ const INE_FRENTE = 'INSTITUTO NACIONAL ELECTORAL\nMÉXICO\nCREDENCIAL PARA VOTAR
   await N.p.fill('#tmp-cred', 'atc 77');
   await fotoIne(N.p, JPG);
   await N.p.waitForTimeout(2000);
-  ok(tmpDe('ATC-0077') === 'E|ATC-0077||foto|manual|punto3', '«atc 77» → ATC-0077, escrito a mano: ' + tmpDe('ATC-0077'));
+  ok(tmpDe('ATC-077') === 'E|ATC-077||foto|manual|punto3', '«atc 77» → ATC-077 (con menos de 3 dígitos se completa con ceros), escrito a mano: ' + tmpDe('ATC-077'));
   await N.p.click('.cap.tmps'); await N.p.waitForTimeout(400);
   ok(await N.p.isVisible('#v-tmp') && await N.p.isHidden('#tmp-foto') && await N.p.isVisible('#tmp-guardar'), 'sin la app, SALIDA TEMPORAL: sólo el número, sin foto');
   await N.p.click('#tmp-cancelar'); await N.p.waitForTimeout(200);
@@ -216,7 +245,7 @@ const INE_FRENTE = 'INSTITUTO NACIONAL ELECTORAL\nMÉXICO\nCREDENCIAL PARA VOTAR
   const A = await telefono(b, ses('admin'), { escritorio: true, app: false });
   await A.p.click('#f-planta'); await A.p.waitForTimeout(1500);
   const pl = await texto(A.p, '#tarjeta-lista');
-  ok(/y 2 con credencial temporal/.test(pl) && /Con credencial temporal · 2/.test(pl) && /ATC-0611\s*Credencial temporal/.test(pl) && /ATC-0077\s*Credencial temporal/.test(pl) && !/ATC-0510/.test(pl)
+  ok(/y 2 con credencial temporal/.test(pl) && /Con credencial temporal · 2/.test(pl) && /ATC-0611\s*Credencial temporal/.test(pl) && /ATC-077\s*Credencial temporal/.test(pl) && !/ATC-0510/.test(pl)
      && /Registró: (PUNTO2|CASETA PUNTO 2) \(la foto de su INE está en ese teléfono\)/.test(pl),
      'En planta: los que siguen dentro con credencial temporal, aparte, y en qué teléfono está la foto de su INE: ' + pl.slice(0, 320));
   await A.p.fill('#planta-buscar', '0611'); await A.p.waitForTimeout(200);
@@ -231,7 +260,7 @@ const INE_FRENTE = 'INSTITUTO NACIONAL ELECTORAL\nMÉXICO\nCREDENCIAL PARA VOTAR
       lugar: 'ACCESO', nota: '', credencial: 'ATC-0077', clave: 'ATC77', persona: '', identificacion: '', origen: 'tarjeta', cuenta: 'PUNTO4', llave: l });
     t.oncomplete = ok; }; }), llave('punto4'));
   await L.p.reload(); await L.p.waitForTimeout(4000);
-  ok(tmpDe('ATC-0077').split('\n')[1] === 'S|ATC-0077|||tarjeta|punto4', 'desde el inicio de sesión se sube la salida temporal, a nombre de quien la capturó: ' + tmpDe('ATC-0077').replace(/\n/g, ' / '));
+  ok(tmpDe('ATC-077').split('\n')[1] === 'S|ATC-077|||tarjeta|punto4', 'desde el inicio de sesión se sube la salida temporal (en la cola «ATC-0077»: se escribe como su ingreso), a nombre de quien la capturó: ' + tmpDe('ATC-077').replace(/\n/g, ' / '));
 
   for (const [n, x] of [['punto1', p], ['punto2', q], ['sin app', N.p], ['admin', A.p], ['login', L.p]]) ok(!x.errores.length, 'sin errores en ' + n + (x.errores.length ? ': ' + x.errores.join(' | ') : ''));
   await b.close();

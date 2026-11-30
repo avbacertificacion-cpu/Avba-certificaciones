@@ -3,7 +3,7 @@
  * Ingresos temporales (botones INGRESO TEMPORAL y SALIDA TEMPORAL de accesos.html).
  *
  * Quien todavía no tiene credencial de acceso (una visita, alguien en su inducción) recibe una CREDENCIAL TEMPORAL
- * («ID: ATC-0100»). La credencial no es de una persona: se presta y se devuelve. Por eso no se lee con los botones de
+ * («ID: ATC-0100» o «ID: ATC-003»: unas traen 4 dígitos y otras 3). La credencial no es de una persona: se presta y se devuelve. Por eso no se lee con los botones de
  * ENTRADA y SALIDA (sería confundir «ATC-0100» con el ID 00100 de un trabajador): al entrar, el guardia lee la credencial
  * temporal y toma la FOTO de la INE de la persona (pedido del cliente: de la INE no se lee ni se guarda ningún dato; la foto
  * se queda en el teléfono del guardia, como las de las credenciales, y nunca llega al servidor: `identificacion` 'foto').
@@ -18,9 +18,10 @@
 final class Temporales {
     private PDO $pdo;
 
-    /** Si la regla no dice otra cosa (api/accesos-tarjeta.json → temporal): las letras de la credencial y sus dígitos. */
+    /** Si la regla no dice otra cosa (api/accesos-tarjeta.json → temporal): las letras de la credencial y cuántos dígitos
+     *  trae su número, de menos a más (hay credenciales impresas con 3, «ATC-003», y con 4, «ATC-0100»). */
     public const PREFIJOS = ['ATC'];
-    public const DIGITOS = 4;
+    public const DIGITOS = [3, 4];
     /** De dónde salió el nombre de quien entra. */
     public const IDENTIFICACIONES = ['foto' => 'Foto de la INE (en el teléfono)', 'ine_frente' => 'INE (frente)', 'ine_reverso' => 'INE (reverso)', 'escrito' => 'Escrito a mano'];
 
@@ -58,7 +59,10 @@ final class Temporales {
         $hecho[$k] = true;
     }
 
-    /** Las reglas (api/accesos-tarjeta.json → temporal): las letras con que empieza el número y cuántos dígitos trae. */
+    /**
+     * Las reglas (api/accesos-tarjeta.json → temporal): las letras con que empieza el número y cuántos dígitos trae:
+     * `digitos` es un número (todas traen los mismos) o [menos, más]; aquí: digitos (el menos) y digitosMax.
+     */
     public static function reglas(): array {
         $r = ControlAccesos::reglasTarjeta()['reglas'] ?? [];
         $t = is_array($r) && is_array($r['temporal'] ?? null) ? $r['temporal'] : [];
@@ -67,13 +71,20 @@ final class Temporales {
             $x = strtoupper(trim((string)$x));
             if (preg_match('/^[A-Z]{1,6}$/', $x) && !in_array($x, $pre, true)) $pre[] = $x;
         }
-        $dig = (int)($t['digitos'] ?? 0);
-        return ['prefijos' => $pre ?: self::PREFIJOS, 'digitos' => $dig >= 1 && $dig <= 8 ? $dig : self::DIGITOS];
+        $d = $t['digitos'] ?? null;
+        $l = is_array($d) ? array_values($d) : [$d, $d];
+        $a = (int)($l[0] ?? 0);
+        $b = (int)($l[count($l) - 1] ?? 0);
+        [$min, $max] = $a >= 1 && $a <= 8 && $b >= 1 && $b <= 8 ? [min($a, $b), max($a, $b)] : self::DIGITOS;
+        return ['prefijos' => $pre ?: self::PREFIJOS, 'digitos' => $min, 'digitosMax' => $max];
     }
 
     /**
-     * El número de una credencial temporal como se muestra y su llave: «atc 100», «ATC-0100» → ['ATC-0100', 'ATC100'].
-     * Sin letras («0100», escrito a mano) lleva las de la regla. null si no es un número de credencial temporal.
+     * El número de una credencial temporal como se muestra y su llave: «atc 100» → ['ATC-100', 'ATC100'], «ATC-0100» →
+     * ['ATC-0100', 'ATC100'], «3» → ['ATC-003', 'ATC3']. Se muestra como viene (como está impreso: unas traen 3 dígitos y
+     * otras 4); sólo se le ponen ceros si trae menos de los que dice la regla y se le quitan si trae de más. La LLAVE no
+     * lleva ceros a la izquierda: «ATC-003» y «ATC-0003» son la misma credencial. Sin letras («0100», escrito a mano)
+     * lleva las de la regla. null si no es un número de credencial temporal.
      */
     public static function credencial($v, ?array $reglas = null): ?array {
         $reglas ??= self::reglas();
@@ -81,7 +92,10 @@ final class Temporales {
         if (!preg_match('/^([A-Z]{0,6})(\d{1,8})$/', $s, $m)) return null;
         $pre = $m[1] !== '' ? $m[1] : $reglas['prefijos'][0];
         $sin = ltrim($m[2], '0');
-        return [$pre . '-' . str_pad($m[2], $reglas['digitos'], '0', STR_PAD_LEFT), $pre . ($sin === '' ? '0' : $sin)];
+        $num = str_pad($m[2], (int)$reglas['digitos'], '0', STR_PAD_LEFT);
+        $max = (int)($reglas['digitosMax'] ?? $reglas['digitos']);
+        while (strlen($num) > $max && $num[0] === '0') $num = substr($num, 1);
+        return [$pre . '-' . $num, $pre . ($sin === '' ? '0' : $sin)];
     }
 
     /** El nombre como viene en la INE: mayúsculas, sin acentos, sólo letras y espacios. */
@@ -118,6 +132,7 @@ final class Temporales {
         // nombre y, sin turno de guardia, su turno
         $ingreso = $tipo === 'salida' ? $this->ingresoAbierto($clave, $cap) : null;
         if ($ingreso && $nombre === '') $nombre = (string)$ingreso['nombre'];
+        if ($ingreso) $credencial = (string)$ingreso['credencial'];    // misma llave: se escribe como en su ingreso («100» → «ATC-0100»)
         if (($tg = ControlAccesos::turnoCuenta($usr)) !== '') {
             [$tf, $t] = ControlAccesos::turnoDeGuardia($tg, $cap);
         } else {
@@ -148,7 +163,7 @@ final class Temporales {
     /** El ingreso sin salida de una credencial a esa hora: su lectura anterior, de las últimas 16 h, es un ingreso. */
     private function ingresoAbierto(string $clave, string $cap): ?array {
         $st = $this->pdo->prepare(
-            "SELECT id, tipo, capturado, nombre, turno_fecha, turno FROM accesos_temporales
+            "SELECT id, tipo, credencial, capturado, nombre, turno_fecha, turno FROM accesos_temporales
               WHERE clave = ? AND capturado <= ? AND capturado >= ? AND " . Omitidos::fuera($this->pdo) . "
               ORDER BY capturado DESC, id DESC LIMIT 1");
         $st->execute([$clave, $cap, date('Y-m-d H:i:s', strtotime($cap) - ControlAccesos::HORAS_JORNADA_MAX * 3600)]);

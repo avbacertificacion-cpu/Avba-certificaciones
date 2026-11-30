@@ -784,7 +784,7 @@
      internet (la imagen no sale del equipo) y el registro queda guardado al
      instante, sin foto. En el navegador sigue la foto de la identificación. */
   var LECTOR = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta) || null;
-  var REGLAS_TARJETA = { minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, patron: '', claves: [], noNombre: ['QUANTUM', 'ENERGY'], noCodigo: [], confirmar: 3, orientacion: 'vertical', foto: true, camara: 'frontal', repetirSeg: 120, appMinima: 0, diasFotosLocales: 7, sincSeg: 30 };
+  var REGLAS_TARJETA = { minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, patron: '', claves: [], noNombre: ['QUANTUM', 'ENERGY'], noCodigo: [], confirmar: 3, orientacion: 'vertical', foto: true, camara: 'frontal', zoomFijo: 1.8, repetirSeg: 120, appMinima: 0, diasFotosLocales: 7, sincSeg: 30 };
   /* Observaciones (botón OBSERVACIÓN): las opciones de «¿Qué trae?» (regla observaciones de api/accesos-tarjeta.json; no va al
      lector). Cada una con su icono: en la página (SVG) y en el panel de la app (emoji) */
   var REGLAS_OBS = { articulos: [{ clave: 'CADENA', texto: 'Cadena o collar' }, { clave: 'PULSERA', texto: 'Pulsera' }, { clave: 'RELOJ', texto: 'Reloj' },
@@ -795,15 +795,17 @@
       .map(function (x) { return { clave: String(x.clave), texto: String(x.texto || x.clave).slice(0, 60) }; });
     if (a.length) REGLAS_OBS.articulos = a;
   }
-  /* Credenciales temporales (botones INGRESO TEMPORAL y SALIDA TEMPORAL): las letras de su número («ATC-0100») y sus dígitos
-     (regla temporal de api/accesos-tarjeta.json; no va al lector de la credencial de acceso) */
-  var REGLAS_TMP = { prefijos: ['ATC'], digitos: 4, patron: '' };
+  /* Credenciales temporales (botones INGRESO TEMPORAL y SALIDA TEMPORAL): las letras de su número («ATC-0100») y cuántos
+     dígitos trae, de digitos a digitosMax: hay impresas con 3 («ATC-003») y con 4 («ATC-0100») (regla temporal de
+     api/accesos-tarjeta.json, «digitos»: un número o [menos, más]; no va al lector de la credencial de acceso) */
+  var REGLAS_TMP = { prefijos: ['ATC'], digitos: 3, digitosMax: 4, patron: '' };
   function mezclarTmp(t) {
     if (!t || typeof t !== 'object') return;
     var p = (Array.isArray(t.prefijos) ? t.prefijos : []).map(function (x) { return String(x || '').trim().toUpperCase(); })
       .filter(function (x) { return /^[A-Z]{1,6}$/.test(x); });
     if (p.length) REGLAS_TMP.prefijos = p;
-    if (+t.digitos >= 1 && +t.digitos <= 8) REGLAS_TMP.digitos = +t.digitos;
+    var d = Array.isArray(t.digitos) ? t.digitos : [t.digitos, t.digitos], a = +d[0], b = +d[d.length - 1];
+    if (a >= 1 && a <= 8 && b >= 1 && b <= 8) { REGLAS_TMP.digitos = Math.min(a, b); REGLAS_TMP.digitosMax = Math.max(a, b); }
     if (typeof t.patron === 'string') REGLAS_TMP.patron = t.patron;
   }
   var SVG_ATR_OBS = ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
@@ -827,7 +829,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
   }
@@ -1717,19 +1719,31 @@
   var tmpEnviados = [];                            // enviados desde esta pantalla, hasta que lleguen en la copia
   /** Las letras de la credencial temporal, cada una quizá con la raya de la impresora pegada («A|TC») */
   function letrasTmp(sep) { return REGLAS_TMP.prefijos.map(function (p) { return p.split('').join(sep); }).join('|'); }
-  /** El número de una credencial temporal: «atc 427», «ATC-0427» o «0427» → {credencial: 'ATC-0427', clave: 'ATC427'} (o null) */
+  /** El número de una credencial temporal: «atc 427», «ATC-0427», «0427» o «3» → {credencial: 'ATC-0427', clave: 'ATC427'}
+   *  (o null). Se escribe como viene (unas traen 3 dígitos y otras 4): sólo se completa con ceros si trae menos de los de la
+   *  regla y se le quitan si trae de más. La llave no lleva ceros: «ATC-003» y «ATC-0003» son la misma credencial. */
   function normaCred(v, prefijo) {
     var s = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, ''), m = /^([A-Z]{0,6})(\d{1,8})$/.exec(s);
     if (!m) return null;
     var pre = m[1] || prefijo || REGLAS_TMP.prefijos[0], num = m[2];
     while (num.length < REGLAS_TMP.digitos) num = '0' + num;
+    while (num.length > REGLAS_TMP.digitosMax && num.charAt(0) === '0') num = num.slice(1);
     return { credencial: pre + '-' + num, clave: pre + (m[2].replace(/^0+/, '') || '0') };
+  }
+  /** ¿Pueden ser la misma credencial? Iguales, o una es la otra con un «1» de más (una raya de la impresora leída como «1») */
+  function clavesParecidas(a, b) {
+    if (a === b) return true;
+    var pa = a.replace(/\d+$/, ''), pb = b.replace(/\d+$/, ''), na = a.slice(pa.length), nb = b.slice(pb.length), x;
+    if (pa !== pb) return false;
+    if (na.length < nb.length) { x = na; na = nb; nb = x; }
+    for (var i = 0; i < na.length; i++) if (na.charAt(i) === '1' && ((na.slice(0, i) + na.slice(i + 1)).replace(/^0+/, '') || '0') === nb) return true;
+    return false;
   }
   /** El número de la credencial temporal en el texto de una imagen (o null) */
   function credEnTexto(texto) {
     var t = String(texto || '').toUpperCase(), c = null;
     REGLAS_TMP.prefijos.some(function (p) {
-      var m = new RegExp('(?:^|[^A-Z])' + p.split('').join('[^A-Z0-9\\n]?') + '[^A-Z0-9\\n]{0,3}([0-9|!IL ]{' + REGLAS_TMP.digitos + ',' + (REGLAS_TMP.digitos + 4) + '})', 'm').exec(t);
+      var m = new RegExp('(?:^|[^A-Z])' + p.split('').join('[^A-Z0-9\\n]?') + '[^A-Z0-9\\n]{0,3}([0-9|!IL ]{' + REGLAS_TMP.digitos + ',' + (REGLAS_TMP.digitosMax + 4) + '})', 'm').exec(t);
       c = m ? normaCred(m[1].replace(/\D/g, ''), p) : null;
       return !!c;
     });
@@ -1768,31 +1782,40 @@
 
   /* ── El lector de la app ── */
   function opcionesTmp(tipo) {
-    var d = REGLAS_TMP.digitos;
+    var d = REGLAS_TMP.digitos, dm = REGLAS_TMP.digitosMax;
     return { titulo: tipo === 'entrada' ? 'INGRESO TEMPORAL · 1 de 2' : 'SALIDA TEMPORAL',
              subtitulo: 'Acomoda la CREDENCIAL TEMPORAL (' + REGLAS_TMP.prefijos[0] + '-…) dentro del recuadro. Si no se lee, toca «Escribir ID» y escribe su número.',
-             camara: REGLAS_TARJETA.camara, orientacion: 'vertical', foto: false, simular: false,
+             camara: REGLAS_TARJETA.camara, zoomFijo: REGLAS_TARJETA.zoomFijo, orientacion: 'vertical', foto: false, simular: false,
              // Las letras de la credencial (con la raya de la impresora quizá pegada) y sus números: una raya leída «|» o «I» se
              // quita; leída como un «1» de más, decide la página (credDeLectura)
-             patron: REGLAS_TMP.patron || '(?i)(?:' + letrasTmp('[\\W|]?') + ')\\W{0,3}([0-9|!Il\\s]{' + d + ',' + (d + 5) + '})',
-             minDigitos: d, maxDigitos: d + 1, longitud: 0, digitosId: 0, confirmar: +REGLAS_TARJETA.confirmar || 3, esperaNombre: 0, ids: [], nombres: [] };
+             patron: REGLAS_TMP.patron || '(?i)(?:' + letrasTmp('[\\W|]?') + ')\\W{0,3}([0-9|!Il\\s]{' + d + ',' + (dm + 5) + '})',
+             minDigitos: d, maxDigitos: dm + 1, longitud: 0, digitosId: 0, confirmar: +REGLAS_TARJETA.confirmar || 3, esperaNombre: 0, ids: [], nombres: [] };
   }
-  /** Lo que leyó la app en la credencial temporal: el número, o los que puede ser si una raya se leyó como un «1» de más */
+  /**
+   * Lo que leyó la app en la credencial temporal: los números que puede ser. Vienen impresas con 3 dígitos («ATC-003») o con
+   * 4 («ATC-0100»), siempre empezando con 0: lo leído con esos dígitos y que empieza con 0 es ése (una de 4 con un «1», como
+   * «0510», no se pone en duda). Si no, una raya de la impresora leída como «1» pudo dejar uno de más («ATC-003» leída
+   * «1003», o «05110»): las opciones son lo leído y lo que queda sin uno o dos «1» con los dígitos de la regla (no puros
+   * ceros), primero las que empiezan con 0 y, entre ésas, en el orden en que salen.
+   */
   function credDeLectura(r) {
-    var dig = String(r.codigo || '').replace(/\D/g, ''), d = REGLAS_TMP.digitos, t = String(r.texto || '').toUpperCase(), pre = REGLAS_TMP.prefijos[0];
+    var dig = String(r.codigo || '').replace(/\D/g, ''), t = String(r.texto || '').toUpperCase(), pre = REGLAS_TMP.prefijos[0];
     REGLAS_TMP.prefijos.some(function (p) {
       if (!new RegExp('(?:^|[^A-Z])' + p.split('').join('[^A-Z0-9\\n]?') + '[^A-Z0-9\\n]{0,3}[0-9|!IL]', 'm').test(t)) return false;
       pre = p; return true;
     });
     if (r.manual) { var c = normaCred(dig, pre); return c ? { ops: [c] } : { error: 'Escribe el número de la credencial temporal (por ejemplo ' + pre + '-0100).' }; }
-    var ops = [];
-    if (dig.length === d) ops.push(dig);
-    else if (dig.length === d + 1) for (var i = 0; i < dig.length; i++) {
-      var x = dig.slice(0, i) + dig.slice(i + 1);
-      if (dig[i] === '1' && ops.indexOf(x) < 0) ops.push(x);
-    }
+    var vale = function (s) { return s.length >= REGLAS_TMP.digitos && s.length <= REGLAS_TMP.digitosMax && /[1-9]/.test(s); };
+    if (vale(dig) && dig.charAt(0) === '0') return { ops: [normaCred(dig, pre)], duda: false };
+    var ops = [], visto = {};
+    (function quitar(s, desde, quedan) {
+      if (vale(s) && !visto[s]) { visto[s] = 1; ops.push(s); }
+      if (quedan) for (var i = desde; i < s.length; i++) if (s.charAt(i) === '1') quitar(s.slice(0, i) + s.slice(i + 1), i, quedan - 1);
+    })(dig, 0, 2);
     if (!ops.length) return { error: 'No se leyó bien el número de la credencial temporal: escríbelo.' };
-    return { ops: ops.map(function (x) { return normaCred(x, pre); }), duda: dig.length !== d };
+    ops = ops.map(function (x, i) { return { x: x, i: i }; })
+      .sort(function (a, b) { return (b.x.charAt(0) === '0') - (a.x.charAt(0) === '0') || a.i - b.i; }).map(function (o) { return o.x; });
+    return { ops: ops.map(function (x) { return normaCred(x, pre); }), duda: ops.length > 1 || ops[0] !== dig };
   }
   function capturarTmp(tipo) {
     if (!LECTOR) { abrirTmp({ tipo: tipo, origen: 'manual' }); return; }        // sin la app: se escriben
@@ -1814,15 +1837,23 @@
       toast((e && e.message) || 'No se pudo abrir el lector.', true);
     });
   }
-  /** La salida: con el número leído sin duda se registra al momento (como una SALIDA); si no, se confirma en la ventana. */
+  /**
+   * La salida: con el número leído sin duda se registra al momento (como una SALIDA). Si sólo una de las opciones está
+   * dentro, es ella. Si ninguna, puede ser la de dentro que al entrar se registró con una raya leída como «1» de más (su
+   * número sin ese «1» es el leído): si es una sola, es ella (y el registro lo dice). Con duda y sin eso, se confirma en la
+   * ventana.
+   */
   function salidaTmp(d) {
-    var ops = d.ops;
-    if (ops.length > 1 || d.duda) {               // una raya leída como «1»: si sólo una de las opciones está dentro, es ella
-      var dentro = ops.filter(function (o) { return !!ingresoAbiertoTmp(o.clave, d.capturado); });
-      if (dentro.length !== 1) { abrirTmp(d); return; }
-      ops = dentro;
+    var ops = d.ops, nota = '';
+    var dentro = ops.filter(function (o) { return !!ingresoAbiertoTmp(o.clave, d.capturado); });
+    if (!dentro.length) {
+      dentro = dentroTmp().filter(function (x) { return ops.some(function (o) { return clavesParecidas(x.clave, o.clave); }); })
+        .map(function (x) { return { credencial: x.credencial, clave: x.clave }; });
+      if (dentro.length === 1) nota = 'Se leyó ' + ops[0].credencial + ': es la ' + dentro[0].credencial + ' (así se registró su ingreso)';
     }
-    registrarTmp({ tipo: 'salida', cred: ops[0], origen: d.origen, capturado: d.capturado });
+    if (dentro.length === 1) ops = dentro;
+    else if (ops.length > 1 || d.duda || dentro.length > 1) { abrirTmp(d); return; }
+    registrarTmp({ tipo: 'salida', cred: ops[0], origen: d.origen, capturado: d.capturado, nota: nota });
   }
 
   /* ── La ventana: el número de la credencial temporal y, al entrar, la foto de la INE ──
@@ -1856,7 +1887,11 @@
     if (c) {
       var ing = ingresoAbiertoTmp(c.clave, d.capturado), dentro = ing && msDe(ing.capturado) >= reinicioAntes(Date.now());
       if (d.tipo === 'entrada' && dentro) l.push('⚠ ' + c.credencial + ' tiene un ingreso sin salida (' + (ing.persona ? ing.persona + ', ' : '') + aLas(ing.capturado) + '). Si ya salió, registra primero su SALIDA TEMPORAL.');
-      if (d.tipo === 'salida') l.push(ing ? 'Entró ' + aLas(ing.capturado) + (ing.persona ? ': ' + ing.persona : '') + '.' : '⚠ ' + c.credencial + ' no tiene ingreso registrado.');
+      if (d.tipo === 'salida' && ing) l.push('Entró ' + aLas(ing.capturado) + (ing.persona ? ': ' + ing.persona : '') + '.');
+      else if (d.tipo === 'salida') {                 // ¿la de dentro que se registró con una raya leída como «1» de más?
+        var par = dentroTmp().filter(function (x) { return clavesParecidas(x.clave, c.clave); });
+        l.push('⚠ ' + c.credencial + ' no tiene ingreso registrado.' + (par.length === 1 ? ' ¿Es la ' + par[0].credencial + '? (está dentro)' : ''));
+      }
     }
     $('tmp-aviso').innerHTML = l.map(esc).join('<br>'); $('tmp-aviso').hidden = !l.length;
   }
@@ -1905,7 +1940,8 @@
   function registrarTmp(x) {
     var cap = x.capturado || ahoraLocal(), ing = ingresoAbiertoTmp(x.cred.clave, cap);
     var it = { uid: nuevoUid(), clase: 'temporal', tipo: x.tipo, capturado: cap, turno: turnoTmp(x.tipo, x.cred.clave, cap),
-               lugar: normaLugar($('lugar').value), nota: '', credencial: x.cred.credencial, clave: x.cred.clave,
+               lugar: normaLugar($('lugar').value), nota: x.nota || '',
+               credencial: x.tipo === 'salida' && ing ? ing.credencial : x.cred.credencial, clave: x.cred.clave,   // la salida, como su ingreso
                persona: x.tipo === 'entrada' ? (x.persona || '') : (ing ? ing.persona || '' : ''), identificacion: x.ident || '',
                origen: x.origen || 'tarjeta', mini: '', creado: Date.now() };
     if (x.tipo === 'salida') it.previo = ing ? 'Entró ' + aLas(ing.capturado) + ' · ' + duracion((msDe(cap) - msDe(ing.capturado)) / 60000) + ' dentro' : '⚠ Sin ingreso temporal registrado';
