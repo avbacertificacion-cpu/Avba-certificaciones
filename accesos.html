@@ -1736,12 +1736,18 @@
     });
     return c;
   }
+  /* Los letreros de la credencial de acceso: si la imagen los trae, es ella aunque el nombre de su empresa empiece con las
+     letras de la credencial temporal («ATC 2000»): nunca se rechaza a un trabajador por eso */
+  var MARCAS_ACCESO = /(?:^|[^A-Z])N ?S ?S(?:[^A-Z]|$)|SANGRE|ALERGIA|(?:^|[^A-Z])CARGO(?:[^A-Z]|$)|(?:^|[^A-Z])EMPRESA(?:[^A-Z]|$)|CREDENCIAL\s*DE\s*ACCESO/m;
   /** ¿Es una INE o una credencial temporal (y no la credencial de acceso)? 'ine' | 'temporal' | '' */
   function documentoAjeno(r) {
     var t = r && r.texto;
     if (!t) return '';
     if (window.CA_INE && CA_INE.esIne(t)) return 'ine';
-    return new RegExp('(?:^|[^A-Z])(?:' + letrasTmp('[^A-Z0-9\\n]?') + ')[^A-Z0-9\\n]{0,3}[0-9|!IL]{2}', 'm').test(String(t).toUpperCase()) ? 'temporal' : '';
+    var T = String(t).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (MARCAS_ACCESO.test(T)) return '';
+    // Las letras de la credencial temporal y enseguida su número (quizá con la raya de la impresora antes)
+    return new RegExp('(?:^|[^A-Z])(?:' + letrasTmp('[^A-Z0-9\\n]?') + ')[^A-Z0-9\\n]{0,3}[|!IL]?[0-9]', 'm').test(T) ? 'temporal' : '';
   }
   function avisoAjeno(clase) {
     return clase === 'ine' ? 'Es una INE: para registrar a alguien con credencial temporal usa INGRESO TEMPORAL.'

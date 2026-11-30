@@ -98,6 +98,12 @@ const INE_FRENTE = 'INSTITUTO NACIONAL ELECTORAL\nMÉXICO\nCREDENCIAL PARA VOTAR
   ok(/Es una INE/.test(await texto(p, '#toast')), 'SALIDA con una INE tampoco: ' + await texto(p, '#toast'));
   await p.waitForTimeout(1500);
   ok(sql("SELECT COUNT(*) FROM accesos_registros") === '0', 'ninguna llegó al servidor como entrada o salida');
+  // La credencial de acceso de alguien cuya empresa empieza con esas letras («ATC 2000») sí se registra
+  await lecturas(p, [{ codigo: '00427', nombre: 'ROGELIO DURAN SAENZ', nombreConId: true, ms: 500,
+                       texto: 'ID: 00427\nNOMBRE: ROGELIO DURAN SAENZ\nEMPRESA: ATC 2000 SA DE CV\nCARGO: AYUDANTE\nNSS: 12345678901\nCREDENCIAL DE ACCESO' }]);
+  await p.click('.cap.ent'); await p.waitForTimeout(2500);
+  ok(/ENTRADA REGISTRADA/.test(await texto(p, '#hecho')) && sql("SELECT CONCAT(tipo, '|', codigo) FROM accesos_registros") === 'entrada|00427',
+     'la credencial de acceso con la empresa «ATC 2000 SA DE CV» se registra normal (no es una credencial temporal)');
   // La incidencia de quien trae credencial temporal va con su nombre
   await lecturas(p, [{ codigo: '0427', texto: 'ID: ATC-0427', ms: 500 }]);
   await p.click('.cap.inc'); await p.waitForTimeout(700);
@@ -154,7 +160,7 @@ const INE_FRENTE = 'INSTITUTO NACIONAL ELECTORAL\nMÉXICO\nCREDENCIAL PARA VOTAR
   const m = await q.evaluate(() => window.__mostrados[window.__mostrados.length - 1] || null);
   ok(m && m.titulo === 'CREDENCIAL TEMPORAL' && m.color === 'amarillo' && /SALIDA TEMPORAL/.test(m.lineas.join(' ')), 'lectura continua: «CREDENCIAL TEMPORAL», en amarillo, y no se registra');
   await q.waitForTimeout(1500);
-  ok(sql("SELECT COUNT(*) FROM accesos_registros") === '0', 'nada en las entradas y salidas');
+  ok(sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo LIKE '%4127'") === '0', 'nada en las entradas y salidas');
 
   // ══ 7) Sin la app: se escriben el número y el nombre ══
   const N = await telefono(b, ses('punto3'), { app: false });

@@ -513,7 +513,8 @@ las cuentas de pase de lista y el resumen de la semana con Excel; la crea ADMIN)
    «⚠ Sin ingreso temporal registrado»); con duda, si sólo una de las opciones está dentro es ella; si no, la ventana. Misma
    **cola sin señal** (`clase: 'temporal'`, llave de subida, confirmada con `ACCESOS_EXISTEN`; también desde `js/pendientes.js`).
    **Los demás botones las rechazan** (`documentoAjeno`, con el texto de la imagen: «Es una CREDENCIAL TEMPORAL: usa los botones
-   INGRESO TEMPORAL o SALIDA TEMPORAL», «Es una INE…»); la INCIDENCIA de quien trae credencial temporal abre su ventana con
+   INGRESO TEMPORAL o SALIDA TEMPORAL», «Es una INE…»; nunca una imagen con los letreros de la credencial de acceso —NSS,
+   EMPRESA, CARGO, TIPO DE SANGRE, ALERGIAS—, aunque el nombre de su empresa empiece con esas letras: `MARCAS_ACCESO`); la INCIDENCIA de quien trae credencial temporal abre su ventana con
    el nombre de su ingreso y sin ID; la lectura continua pinta «CREDENCIAL TEMPORAL» en amarillo y no registra nada. **Van
    aparte**: no entran en `accesos_registros`, ni en los totales, el cuadre, la base del personal o la asistencia. Tarjeta
    «Credenciales temporales» (quién está dentro —la regla de En planta: su última lectura desde las 05:30 es un ingreso— y los
