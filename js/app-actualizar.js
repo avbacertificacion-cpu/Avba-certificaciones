@@ -6,15 +6,27 @@
    la app sólo cambia cuando cambia el lector de la credencial (la cámara). Para esos casos:
 
    PUBLICADA y ANUNCIADA no son lo mismo. Cada compilación de la app se publica en el sitio junto con
-   descargas/avba-control-accesos.json ({ version, bytes, sha256, firma, fecha }), pero la franja amarilla
-   (#app-nueva, arriba de la página) sólo sale sola cuando la versión instalada es menor que la ANUNCIADA:
-   la regla appMinima del lector (api/accesos-tarjeta.json; llega a este teléfono en ca_tarjeta_reglas), que
-   se sube a mano después de probar la versión en un teléfono. Así una compilación sin probar no le sale a
-   todo el personal a media jornada. Abajo de la página (#app-version) queda «App versión N · Buscar
-   actualización», el botón manual: ése sí ofrece la última publicada (con él se prueba una versión nueva).
-   Nunca se ofrece una versión que no esté publicada; si el .json no se pudo leer, vale sólo la regla.
+   descargas/avba-control-accesos.json ({ version, bytes, sha256, firma, fecha }), pero el aviso sólo sale solo
+   cuando la versión instalada es menor que la ANUNCIADA: la regla appMinima del lector (api/accesos-tarjeta.json),
+   que se sube a mano después de probar la versión en un teléfono. Así una compilación sin probar no le sale a todo
+   el personal a media jornada. «Buscar actualización» ofrece la última PUBLICADA (con él se prueba una versión
+   nueva). Nunca se ofrece una versión que no esté publicada; si el .json no se pudo leer, vale sólo la regla.
 
-   La franja:
+   LA VERSIÓN ANUNCIADA SE LE PREGUNTA AL SERVIDOR (APP_ANUNCIADA, sin sesión: cualquier cuenta, también en el
+   inicio de sesión) al abrir, cada 10 minutos y al volver a la app. Antes sólo llegaba con las reglas del lector, que
+   la caseta baja al abrirse: una tableta que se queda abierta días no se enteraba. Sin señal vale la última que se
+   supo (ca_app_anunciada) o la de las reglas (ca_tarjeta_reglas).
+
+   EL AVISO ES FIJO Y DISCRETO (pedido del usuario: «una leyenda fija en la parte superior, un tanto discreta, que no
+   sea muy invasiva, pero que sí sea fija»): una línea arriba (#app-aviso), «⬆ Hay una versión nueva de la app
+   (versión N). [Actualizar]», que no se cierra ni se va con el scroll. La página con encabezado fijo le da su lugar
+   dentro del encabezado (<div id="app-aviso" hidden>, la caseta); en las demás es una franja fija arriba. Al tocar
+   «Actualizar» se abre (#app-nueva) con lo que hay que saber y los pasos; «Después» la regresa a una línea. Donde la
+   página le dio lugar, sin nada que actualizar queda «App versión N · Buscar actualización» (#app-al-dia). Abajo de
+   la página (#app-version) también quedan la versión y el botón. En la lectura continua la cámara tapa la página: la
+   caseta agrega un renglón al panel de cada lectura (CA_APP.pendiente()).
+
+   Al abrirse:
      · la app que sabe actualizarse (disponible().actualiza): «Actualizar ahora» → LectorTarjeta.actualizar():
        baja la APK, la comprueba y abre el instalador de Android, que siempre pide confirmar («¿Actualizar
        esta app?»); el avance llega con el evento «actualizacion» ({ estado: descargando | verificando |
@@ -25,11 +37,12 @@
      · la app anterior: «Descargar la versión nueva» → abre la APK en el navegador (LectorTarjeta.abrir).
        Esa salida queda siempre a la mano («o descárgala con el navegador»).
    Nunca baja nada sola (datos móviles) ni instala sola: instalar cierra la app, y eso lo decide quien la
-   está usando. Se revisa al abrir, al volver a la app y cada media hora.
+   está usando.
 
-   window.CA_APP: revisar(aMano) y antesDeLeer() (una promesa: la caseta la espera antes de abrir sola la
-   lectura continua, porque la cámara taparía el aviso; se cumple en cuanto no hay nada que ofrecer, al
-   tocar «Después» o, si nadie decide, al minuto: el equipo fijo siempre vuelve a leer solo).
+   window.CA_APP: revisar(aMano), pendiente() (la versión que falta instalar: N, -1 si no se sabe cuál, 0 nada) y
+   antesDeLeer() (una promesa: la caseta la espera antes de abrir sola la lectura continua, porque la cámara taparía el
+   aviso; se cumple en cuanto no hay nada que ofrecer, al tocar «Después» o, si nadie decide, al minuto —y por 8 horas
+   ya no espera—: el equipo fijo siempre vuelve a leer solo).
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -38,10 +51,11 @@
 
   var APK = new URL('descargas/avba-control-accesos.apk', location.href).href;
   var INFO = new URL('descargas/avba-control-accesos.json', location.href).href;
-  var CADA = 30 * 60000, HORAS_DESPUES = 8, SIN_NOTICIAS = 2 * 60000, MIN_PERMISO = 10;
+  var API = new URL('api/index.php', location.href).href;
+  var CADA = 10 * 60000, HORAS_DESPUES = 8, SIN_NOTICIAS = 2 * 60000, MIN_PERMISO = 10;
   var ESPERA_LEER = +window.CA_APP_ESPERA_LEER || 60000;                     // (las pruebas lo acortan)
-  var CLAVE_DESPUES = 'ca_app_despues', CLAVE_SEGUIR = 'ca_app_actualizar', CLAVE_VERSION = 'ca_app_version';
-  var app = null, pub = null, estado = { paso: 'reposo' }, buscada = false, franja = null, pie = null;
+  var CLAVE_DESPUES = 'ca_app_despues', CLAVE_SEGUIR = 'ca_app_actualizar', CLAVE_VERSION = 'ca_app_version', CLAVE_ANUNCIADA = 'ca_app_anunciada';
+  var app = null, pub = null, anun = null, estado = { paso: 'reposo' }, buscada = false, abierto = false, pie = null;
   var ultima = 0, oyendo = false, tAviso = 0, tEspera = 0, esperan = [];
 
   function leer(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
@@ -49,19 +63,31 @@
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function soloHex(t) { return String(t || '').replace(/[^0-9a-f]/gi, '').toUpperCase(); }
   function megas(b) { return b > 0 ? Math.max(1, Math.round(b / 1048576)) + ' MB' : ''; }
-
-  /** La versión publicada: { version, bytes, sha256, firma, fecha } o null si no se pudo saber. */
-  function publicada() {
+  /** Un fetch que sin señal no se queda esperando (8 s) y que nunca falla: null si no se pudo. */
+  function pedirJson(url) {
     var corte = typeof AbortController === 'function' ? new AbortController() : null;
-    var t = setTimeout(function () { if (corte) corte.abort(); }, 8000);      // sin señal no se queda esperando
-    return fetch(INFO + '?t=' + Date.now(), { cache: 'no-store', signal: corte ? corte.signal : undefined })
+    var t = setTimeout(function () { if (corte) corte.abort(); }, 8000);
+    return fetch(url, { cache: 'no-store', signal: corte ? corte.signal : undefined })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { return j && +j.version > 0 ? j : null; })
       .catch(function () { return null; })
       .then(function (j) { clearTimeout(t); return j; });
   }
-  /** La versión anunciada: desde cuál trae el lector lo último (regla appMinima). */
-  function anunciada() { return +((leer('ca_tarjeta_reglas') || {}).appMinima) || 0; }
+
+  /** La versión publicada: { version, bytes, sha256, firma, fecha } o null si no se pudo saber. */
+  function publicada() {
+    return pedirJson(INFO + '?t=' + Date.now()).then(function (j) { return j && +j.version > 0 ? j : null; });
+  }
+  /** La versión anunciada según el servidor (un número), o null si no se pudo saber. */
+  function anunciadaServidor() {
+    return pedirJson(API + '?action=APP_ANUNCIADA&t=' + Date.now()).then(function (j) {
+      return j && j.status === 'success' && isFinite(+j.version) ? +j.version : null;
+    });
+  }
+  /** La versión anunciada: la que dijo el servidor; sin señal, la última que se supo o la de las reglas del lector. */
+  function anunciada() {
+    if (anun !== null) return anun;
+    return Math.max(+leer(CLAVE_ANUNCIADA) || 0, +((leer('ca_tarjeta_reglas') || {}).appMinima) || 0);
+  }
   /**
    * Qué ofrecer: 0 nada; N la versión publicada (más nueva que la instalada y ya anunciada, o buscada a mano);
    * -1 hay una anunciada más nueva pero no se pudo leer cuál está publicada.
@@ -78,11 +104,14 @@
     var a = soloHex(app && app.firma), b = soloHex(pub && pub.firma);
     return !!a && !!b && a !== b;
   }
+  /** La versión que falta instalar (N, o -1 si no se sabe cuál), o 0. Para el renglón del panel de la cámara. */
+  function pendiente() { var n = nueva(); return n !== 0 && !otraFirma() ? n : 0; }
+  /** Se tocó «Después» (o el equipo fijo ya esperó): por 8 horas la cámara ya no espera. El aviso sigue arriba. */
   function pospuesta(n) {
     var d = leer(CLAVE_DESPUES);
     return !!d && d.v === n && Date.now() - d.t < HORAS_DESPUES * 3600e3;
   }
-  /** ¿La franja ofrece actualizar ahora mismo (o ya se está en eso)? Sin poder saber qué hay publicado, no. */
+  /** ¿Hay que darle un momento al aviso antes de que la cámara lo tape? Sin poder saber qué hay publicado, no. */
   function ofreciendo() {
     var n = nueva();
     return estado.paso === 'reposo' ? n > 0 && !pospuesta(n) && !otraFirma() : true;
@@ -90,13 +119,15 @@
 
   function revisar(aMano) {
     ultima = Date.now();
-    return Promise.all([Promise.resolve().then(function () { return P.disponible(); }).catch(function () { return null; }), publicada()]).then(function (x) {
+    return Promise.all([Promise.resolve().then(function () { return P.disponible(); }).catch(function () { return null; }), publicada(), anunciadaServidor()]).then(function (x) {
       if (x[0]) app = x[0];
       pub = x[1];
-      if (aMano) { buscada = true; guardar(CLAVE_DESPUES, null); }   // «Buscar actualización» ofrece la última publicada y la que se dejó para después
+      if (x[2] !== null) { anun = x[2]; guardar(CLAVE_ANUNCIADA, anun); }
+      if (aMano) { buscada = true; guardar(CLAVE_DESPUES, null); }   // «Buscar actualización» ofrece la última publicada
       pintar();
       recienActualizada();
-      if (aMano) avisar(nueva() ? '' : (!pub && navigator.onLine === false ? 'No se pudo revisar: sin conexión.' : 'Ya tienes la versión más nueva de la app.'));
+      if (aMano) avisar(nueva() ? 'Hay una versión nueva: toca «Actualizar» arriba.'
+                                : (!pub && navigator.onLine === false ? 'No se pudo revisar: sin conexión.' : 'Ya tienes la versión más nueva de la app.'));
     });
   }
   /** Al abrir la app ya actualizada: lo dice una vez. */
@@ -107,21 +138,33 @@
     if (antes && antes < v) avisar('✔ App actualizada a la versión ' + v + '.', 12000);
   }
 
-  /* ── La franja ── */
-  var ESTILO = 'margin:0;padding:12px 14px;background:#fff7e0;border-bottom:2px solid #e0a800;color:#3d2f00;font:600 14.5px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-wrap:anywhere';
+  /* ── El aviso fijo de arriba ── */
+  var CSS = '#app-aviso[data-app]{position:sticky;top:0;z-index:60;background:#fff3cd;border-bottom:1px solid #e0b84a;box-shadow:0 1px 6px rgba(0,0,0,.08)}' +
+    '#app-nueva{color:#3d2f00;font:600 13.5px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:7px 12px;overflow-wrap:anywhere;text-align:left}' +
+    '#app-aviso:not([data-app]) #app-nueva{background:#fff3cd;border-radius:10px;padding:6px 10px;margin-top:8px}' +
+    '#app-nueva .linea{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap}' +
+    '#app-nueva .chico{border:0;border-radius:8px;padding:5px 14px;min-height:32px;font:800 13px system-ui,sans-serif;background:#0b3d75;color:#fff;cursor:pointer;flex-shrink:0}' +
+    '#app-al-dia{font:500 12px/1.3 system-ui,sans-serif;opacity:.85;margin-top:4px}' +
+    '#app-al-dia button{background:none;border:0;padding:4px 2px;color:inherit;font:700 12px system-ui,sans-serif;text-decoration:underline;cursor:pointer}' +
+    '#app-aviso-msg{font-weight:700}';
   var BTN = 'border:0;border-radius:10px;padding:11px 16px;font:800 15px system-ui,sans-serif;cursor:pointer;background:#0b3d75;color:#fff;min-height:44px';
   var BTN2 = 'border:1.5px solid #0b3d75;border-radius:10px;padding:10px 14px;font:700 14px system-ui,sans-serif;cursor:pointer;background:#fff;color:#0b3d75;min-height:44px';
   var LIGA = 'display:block;background:none;border:0;padding:8px 0 2px;margin-top:4px;color:#0b3d75;font:600 13px system-ui,sans-serif;text-decoration:underline;cursor:pointer';
-  function ponerFranja() {
-    if (!franja) {
-      franja = document.createElement('div');
-      franja.id = 'app-nueva'; franja.setAttribute('role', 'status'); franja.style.cssText = ESTILO;
-      franja.addEventListener('click', alTocar);
-      document.body.insertBefore(franja, document.body.firstChild);
-    }
-    return franja;
+  function estilos() {
+    if (document.getElementById('app-aviso-css')) return;
+    var s = document.createElement('style'); s.id = 'app-aviso-css'; s.textContent = CSS;
+    document.head.appendChild(s);
   }
-  function quitarFranja() { if (franja) { franja.remove(); franja = null; } }
+  /** Dónde va el aviso: el lugar que dio la página (en su encabezado fijo) o, si no hay, una franja fija arriba. */
+  function lugar(crear) {
+    var l = document.getElementById('app-aviso');
+    if (!l && crear) {
+      l = document.createElement('div'); l.id = 'app-aviso'; l.setAttribute('data-app', '1');
+      document.body.insertBefore(l, document.body.firstChild);
+    }
+    if (l && !l.__oye) { l.__oye = true; l.addEventListener('click', alTocar); }
+    return l;
+  }
   function botones(h) { return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + h + '</div>'; }
   function boton(a, t, principal) { return '<button type="button" data-a="' + a + '" style="' + (principal ? BTN : BTN2) + '">' + t + '</button>'; }
   function nota(t) { return '<div style="font-weight:500;font-size:13px;margin-top:6px">' + t + '</div>'; }
@@ -129,10 +172,29 @@
 
   function pintar() {
     pintarPie();
-    var n = nueva(), paso = estado.paso;
-    if (paso === 'reposo' && (!n || pospuesta(n))) { quitarFranja(); soltarEspera(); return; }
-    var f = ponerFranja(), cual = n > 0 ? ' (versión ' + n + ')' : '', pesa = pub && megas(+pub.bytes) ? ' (' + megas(+pub.bytes) + '; mejor con Wi-Fi)' : '', h;
-    if (paso === 'permiso') {
+    if (!app) return;
+    estilos();
+    var n = nueva(), paso = estado.paso, hay = paso !== 'reposo' || n !== 0;
+    var l = lugar(hay);
+    if (!hay) {
+      abierto = false;
+      if (l && l.hasAttribute('data-app')) l.remove();                       // la franja que se puso: se quita
+      else if (l) {                                                          // el lugar de la página: la versión y el botón
+        l.hidden = false;
+        l.innerHTML = '<div id="app-al-dia">App' + (+app.version ? ' versión ' + (+app.version) : '') +
+          ' · <button type="button" data-a="buscar">Buscar actualización</button> <span id="app-aviso-msg" role="status"></span></div>';
+      }
+      soltarEspera();
+      return;
+    }
+    l.hidden = false;
+    var cual = n > 0 ? ' (versión ' + n + ')' : '', pesa = pub && megas(+pub.bytes) ? ' (' + megas(+pub.bytes) + '; mejor con Wi-Fi)' : '', h;
+    if (paso === 'reposo' && !abierto) {
+      // Una línea, fija: lo que hay y el botón para verlo
+      h = otraFirma()
+        ? '⚠ Hay una versión nueva de la app' + cual + ', pero <b>no se puede instalar encima de ésta</b>: avisa a Administración AVBA antes de desinstalar nada.'
+        : '<div class="linea"><span>⬆ <b>Versión nueva de la app</b>' + (n > 0 ? ' (' + n + ')' : '') + '</span> <button type="button" class="chico" data-a="ver">Actualizar</button></div>';
+    } else if (paso === 'permiso') {
       h = 'Para actualizar, Android pide un permiso <b>una sola vez</b>.' +
         nota('Se abre un ajuste: activa <b>«Permitir de esta fuente»</b> y regresa con la flecha ←. La actualización sigue sola.') +
         botones(boton('ajuste', 'Abrir el ajuste', true) + boton('despues', 'Después'));
@@ -152,8 +214,9 @@
         botones(boton('actualizar', 'Intentar otra vez', true) + boton('navegador', 'Descargarla con el navegador') + boton('despues', 'Después'));
     } else if (otraFirma()) {
       h = '⚠ Hay una versión nueva de la app' + cual + ', pero <b>no se puede instalar encima de ésta</b>.' +
-        nota('Avisa a Administración AVBA antes de desinstalar nada: al desinstalar se pierde lo que este teléfono tenga guardado sin enviar.');
-    } else if (app && app.actualiza) {
+        nota('Avisa a Administración AVBA antes de desinstalar nada: al desinstalar se pierde lo que este teléfono tenga guardado sin enviar.') +
+        botones(boton('despues', 'Cerrar'));
+    } else if (app.actualiza) {
       h = 'Hay una <b>versión nueva de la app</b>' + cual + '.' +
         nota('Tarda como un minuto' + pesa + '. Al terminar la app se cierra: ábrela otra vez. ' + NO_SE_PIERDE) +
         botones(boton('actualizar', 'Actualizar ahora', true) + boton('despues', 'Después')) +
@@ -164,7 +227,7 @@
              'Si Android dice «App no instalada», <b>no la desinstales</b>: avisa a Administración AVBA. Sólo esta vez: las siguientes se actualizan aquí mismo con un botón.') +
         botones(boton('navegador', 'Descargar la versión nueva', true) + boton('despues', 'Después'));
     }
-    f.innerHTML = h;
+    l.innerHTML = '<div id="app-nueva" role="status">' + h + '</div>';
     if (!ofreciendo()) soltarEspera();
   }
 
@@ -182,17 +245,23 @@
     }
     pie.firstChild.textContent = 'App AVBA Control de Accesos' + (+app.version ? ' · versión ' + (+app.version) : '');
   }
+  /** Un mensaje corto, abajo y (donde la página le dio lugar arriba) junto a «Buscar actualización». */
   function avisar(t, ms) {
-    var e = document.getElementById('app-version-msg'); if (!e) return;
-    e.textContent = t; clearTimeout(tAviso);
-    if (t) tAviso = setTimeout(function () { e.textContent = ''; }, ms || 6000);
+    ['app-version-msg', 'app-aviso-msg'].forEach(function (id) { var e = document.getElementById(id); if (e) e.textContent = t; });
+    clearTimeout(tAviso);
+    if (t) tAviso = setTimeout(function () { avisar(''); }, ms || 6000);
   }
 
-  /* ── Los botones de la franja ── */
+  /* ── Los botones del aviso ── */
   function alTocar(ev) {
     var b = ev.target.closest('button[data-a]'); if (!b) return;
     var a = b.getAttribute('data-a');
-    if (a === 'despues') { guardar(CLAVE_DESPUES, { v: nueva(), t: Date.now() }); guardar(CLAVE_SEGUIR, null); poner({ paso: 'reposo' }); soltarEspera(); return; }
+    if (a === 'ver') { abierto = true; pintar(); return; }
+    if (a === 'buscar') { revisar(true); return; }
+    if (a === 'despues') {                                  // se regresa a una línea (sigue a la vista); la cámara ya no espera
+      guardar(CLAVE_DESPUES, { v: nueva(), t: Date.now() }); guardar(CLAVE_SEGUIR, null);
+      abierto = false; poner({ paso: 'reposo' }); soltarEspera(); return;
+    }
     if (a === 'navegador') { enNavegador(); return; }
     if (a === 'ajuste') { pedir(true); return; }
     if (a === 'actualizar') actualizar();
@@ -242,13 +311,13 @@
     P.addListener('actualizacion', function (d) {
       d = d || {};
       guardar(CLAVE_SEGUIR, null);
-      if (d.estado === 'al_dia') { pub = null; buscada = false; poner({ paso: 'reposo' }); avisar('Ya tienes la versión más nueva de la app.'); return; }
+      if (d.estado === 'al_dia') { pub = null; buscada = false; abierto = false; poner({ paso: 'reposo' }); avisar('Ya tienes la versión más nueva de la app.'); return; }
       if (d.estado === 'error') { poner({ paso: 'error', mensaje: d.mensaje }); return; }
       if (d.estado === 'descargando' || d.estado === 'verificando' || d.estado === 'instalando') poner({ paso: d.estado, porcentaje: d.porcentaje });
     });
   }
 
-  /* ── La lectura continua espera a que se decida la actualización (la cámara taparía la franja) ── */
+  /* ── La lectura continua espera a que se decida la actualización (la cámara taparía el aviso) ── */
   function soltarEspera() { var e = esperan; esperan = []; e.forEach(function (f) { f(); }); }
   function antesDeLeer() {
     return new Promise(function (seguir) {
@@ -259,8 +328,13 @@
         clearTimeout(t);
         if (!ofreciendo()) { listo(); return; }
         esperan.push(listo);
-        // Si nadie decide en un minuto, el equipo vuelve a leer solo (la franja queda para cuando salgan de la cámara)
-        reloj = setInterval(function () { if (estado.paso === 'reposo' || estado.paso === 'error') listo(); }, ESPERA_LEER);
+        // Si nadie decide en un minuto, el equipo vuelve a leer solo (el aviso queda arriba y en el panel de cada lectura)
+        // y por 8 horas ya no espera cada vez que se abre la cámara
+        reloj = setInterval(function () {
+          if (estado.paso !== 'reposo' && estado.paso !== 'error') return;
+          if (estado.paso === 'reposo') guardar(CLAVE_DESPUES, { v: nueva(), t: Date.now() });
+          listo();
+        }, ESPERA_LEER);
       }, listo);
     });
   }
@@ -280,6 +354,6 @@
       if (!document.hidden && Date.now() - ultima > 60000 && (estado.paso === 'reposo' || estado.paso === 'error')) revisar(false);
     });
   }
-  window.CA_APP = { revisar: revisar, antesDeLeer: antesDeLeer };
+  window.CA_APP = { revisar: revisar, pendiente: pendiente, antesDeLeer: antesDeLeer };
   if (document.body) arrancar(); else document.addEventListener('DOMContentLoaded', arrancar);
 })();

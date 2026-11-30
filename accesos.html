@@ -44,7 +44,8 @@
   body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;background:var(--gris-bg);color:var(--texto);
        min-height:100vh;-webkit-tap-highlight-color:transparent}
   .barra{position:sticky;top:0;z-index:20;color:#fff;background:linear-gradient(160deg,var(--marino),var(--azul-dark));
-    padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px;box-shadow:0 2px 12px rgba(11,37,69,.25)}
+    padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;box-shadow:0 2px 12px rgba(11,37,69,.25)}
+  .barra #app-aviso{flex-basis:100%;order:9;margin-top:-6px}         /* el aviso de la app, en su propio renglón del encabezado */
   .barra a.atras{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;display:flex;
     align-items:center;justify-content:center;flex-shrink:0;text-decoration:none}
   .barra a.atras svg{width:20px;height:20px}
@@ -419,6 +420,8 @@
   </a>
   <div><h1>Control de accesos</h1><div class="sub" id="sub-usuario"></div></div>
   <button class="chip-cola" id="chip-cola" type="button" hidden></button>
+  <!-- Dentro de la app: el aviso de versión nueva, fijo con el encabezado (o la versión y «Buscar actualización»): js/app-actualizar.js -->
+  <div id="app-aviso" hidden></div>
 </header>
 
 <main>
@@ -3860,7 +3863,7 @@
     if (!LECTOR) {
       e.innerHTML = 'El equipo fijo necesita la app <b>AVBA Control de Accesos</b> para leer las credenciales solo. Desde el navegador usa el botón de abajo.';
     } else if (CONTINUO.soportado === false) {
-      e.innerHTML = 'Para dejar este equipo leyendo las credenciales solo, <b>instala la versión nueva de la app</b> con el botón de la franja amarilla de arriba. Mientras, usa los botones de abajo.';
+      e.innerHTML = 'Para dejar este equipo leyendo las credenciales solo, <b>instala la versión nueva de la app</b> con el botón «Actualizar» de la línea amarilla de arriba. Mientras, usa los botones de abajo.';
     } else if (activo) {
       e.innerHTML = '<b>Leyendo credenciales.</b> Cada ' + c + ' se registra sola al acercar la credencial.' +
         (MODO_FIJO ? '' : ' Para cambiar a ' + (c === 'entrada' ? 'salida' : 'entrada') + ', sal de la cámara (mantén presionado «Mantén para salir» 3 segundos) y elige aquí.');
@@ -3872,7 +3875,7 @@
       el.hidden = false;
     }
     if (LECTOR && CONTINUO.soportado && CONTINUO.version < (+REGLAS_TARJETA.appMinima || 0))
-      e.innerHTML += '<span class="nota-app">Hay una <b>versión nueva de la app</b> que lee mejor el ID de las credenciales (también las que tienen rayas de la impresora): instálala con el botón de la franja amarilla de arriba.</span>';
+      e.innerHTML += '<span class="nota-app">Hay una <b>versión nueva de la app</b> que lee mejor el ID de las credenciales (también las que tienen rayas de la impresora): instálala con el botón «Actualizar» de la línea amarilla de arriba.</span>';
     if (LECTOR && CONTINUO.version) e.innerHTML += '<span class="ver-app">App versión ' + CONTINUO.version + '</span>';
   }
   function soportaContinuo() {
@@ -3929,7 +3932,13 @@
     });
     return ult;
   }
-  function mostrarEnApp(d) { if (LECTOR && LECTOR.mostrar) Promise.resolve(LECTOR.mostrar(d)).catch(function () {}); }
+  function mostrarEnApp(d) {
+    if (!LECTOR || !LECTOR.mostrar) return;
+    // Con una versión nueva de la app que falta instalar, la cámara tapa el aviso de arriba: un renglón al final del panel
+    var n = window.CA_APP && CA_APP.pendiente ? CA_APP.pendiente() : 0;
+    if (n) d = Object.assign({}, d, { lineas: (d.lineas || []).concat(['⬆ Hay una versión nueva de la app' + (n > 0 ? ' (' + n + ')' : '') + ': sal de la cámara y toca «Actualizar» arriba']) });
+    Promise.resolve(LECTOR.mostrar(d)).catch(function () {});
+  }
   function alLeerContinuo(r) {
     var tipo = carril();
     if (!tipo || !r) return;

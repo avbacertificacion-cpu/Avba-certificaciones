@@ -72,6 +72,11 @@ try {
             respuesta($auth->instalar($datos));
         case 'LOGOUT':
             respuesta($auth->cerrarSesion($token));
+        case 'APP_ANUNCIADA':
+            // La versión de la app que ya se anunció (regla appMinima de api/accesos-tarjeta.json): la app la pregunta cada
+            // rato para avisar que hay que actualizar, en cualquier pantalla y con cualquier cuenta (o sin sesión). Sólo el número.
+            $r = ControlAccesos::reglasTarjeta()['reglas'] ?? [];
+            respuesta(['status' => 'success', 'version' => (int)(is_array($r) ? ($r['appMinima'] ?? 0) : 0)]);
     }
 
     // ── Con sesión ────────────────────────────────────────
