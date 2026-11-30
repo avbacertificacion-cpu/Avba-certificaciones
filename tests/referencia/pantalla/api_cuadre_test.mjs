@@ -48,10 +48,12 @@ const reg = (tipo, hora, codigo, nombre, usuario = 'punto1') => {
   const p287 = planta.personas.find(x => x.id === '00287') || {};
   ok(p287.entrada && p287.entrada.slice(11, 16) === '07:50', 'En planta: 00287 con su última entrada (07:50): ' + p287.entrada);
 
-  // ── La caseta (punto2) ve lo suyo con la misma regla ──
+  // ── La caseta (punto2) ve lo mismo (la lista de todas las cuentas); con el filtro de su cuenta, lo suyo con la misma regla ──
   const g = await get('LISTAR_ACCESOS', 'tok-punto2', { turnos: `${Y}-D`, limite: 100 });
-  const tg = g.totales[`${Y}-D`] || {};
-  ok(tg.salida === 2 && tg.sin_entrada === 3 && tg.entrada === 0 && tg.repetidas === 1, 'el guardia punto2 ve sus lecturas con la misma regla: ' + JSON.stringify(tg));
+  ok(JSON.stringify(g.totales[`${Y}-D`]) === JSON.stringify(t), 'el guardia punto2 ve los mismos totales (de todas las cuentas): ' + JSON.stringify(g.totales[`${Y}-D`]));
+  const g2 = await get('LISTAR_ACCESOS', 'tok-punto2', { turnos: `${Y}-D`, limite: 100, usuario: 'punto2' });
+  const tg = g2.totales[`${Y}-D`] || {};
+  ok(tg.salida === 2 && tg.sin_entrada === 3 && tg.entrada === 0 && tg.repetidas === 1, 'y con el filtro de su cuenta, lo suyo con la misma regla: ' + JSON.stringify(tg));
 
   // ── Tablero: turno de hoy desde 05:30 hasta las 17:00 ──
   const r = await get('TABLERO', 'tok-cliente', { desde: Y, hasta: Y, hora_desde: '05:30', hora_hasta: '17:00' });

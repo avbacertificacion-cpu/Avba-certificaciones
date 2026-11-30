@@ -95,7 +95,7 @@ try {
     // depender de que cada acción revise el perfil por su cuenta.
     if (ControlAccesos::esCaseta($usr) && !in_array($accion, [
             'SESION', 'CAMBIAR_MI_CONTRASENA',
-            'ACCESO_REGISTRAR', 'LISTAR_ACCESOS', 'LISTAR_ACCESOS_LUGARES', 'ACCESO_ELIMINAR',
+            'ACCESO_REGISTRAR', 'LISTAR_ACCESOS', 'LISTAR_ACCESOS_LUGARES', 'ACCESO_ELIMINAR', 'ACCESOS_COPIA',
             'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR',
             'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
             'ACCESOS_EXISTEN', 'ACCESOS_MI_PUNTO', 'ACCESOS_TARJETA_REGLAS', 'ACCESOS_ALERTAS_16H', 'LLAVE_ENVIO',
@@ -181,6 +181,7 @@ try {
         case 'ACCESOS_MI_PUNTO':       respuesta($ca->miPunto($datos, $usr));
         case 'ACCESOS_TARJETA_REGLAS': respuesta(ControlAccesos::reglasTarjeta());
         case 'ACCESOS_EN_PLANTA':      respuesta($ca->enPlanta($datos, $usr));
+        case 'ACCESOS_COPIA':          respuesta($ca->copia($datos, $usr));
         case 'ACCESOS_ALERTAS_16H':    respuesta($ca->alertas16($datos, $usr));
         case 'ACCESOS_PERSONA':        respuesta($ca->persona($datos, $usr));
         case 'ACCESOS_DAR_SALIDA':     respuesta($ca->darSalida($datos, $usr));

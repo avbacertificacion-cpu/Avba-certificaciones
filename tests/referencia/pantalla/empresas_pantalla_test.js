@@ -1,6 +1,6 @@
 // Filtro por EMPRESA en la caseta de Administración (accesos.html): el administrador de la planta (y Administración AVBA)
 // elige una empresa y la lista del turno (Todos, Entradas, Salidas) y «En planta» son sólo de su gente, con sus totales;
-// «Todas las empresas» es la lista general. El guardia no tiene el filtro.
+// «Todas las empresas» es la lista general. El guardia tiene la misma lista y los mismos filtros.
 // Hora fija (hoy a las 12:00) en la pantalla y en el servidor. Base local de prueba; personas, IDs y empresas inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -61,7 +61,7 @@ const boton = async (p, v) => { await p.click(`#filtro [data-v="${v}"]`); await 
   await elegir(p, 'ACEROS DEL NORTE SA DE CV');
   l = await lista(p);
   ok(l.length === 3 && l.every(x => /00287|00412/.test(x)) && await tot(p) === '2/1', 'eligió Aceros: sólo su gente (3 registros, 2 entradas y 1 salida) → ' + await tot(p));
-  ok(/Sólo de ACEROS DEL NORTE S\.A\. DE C\.V\. De todas las empresas: 5 entradas y 3 salidas/.test(await p.textContent('#totales')) && await p.$eval('#campo-empresa', e => e.classList.contains('activo')),
+  ok(/Sólo de ACEROS DEL NORTE S\.A\. DE C\.V\. En total \(todas las cuentas y empresas\): 5 entradas y 3 salidas/.test(await p.textContent('#totales')) && await p.$eval('#campo-empresa', e => e.classList.contains('activo')),
      'los números dicen que son sólo de esa empresa, con los de todas para comparar → ' + (await p.textContent('#totales')).replace(/\s+/g, ' '));
   await p.screenshot({ path: D + 'emp_lista.png' });
   await boton(p, 'entrada');
@@ -101,9 +101,13 @@ const boton = async (p, v) => { await p.click(`#filtro [data-v="${v}"]`); await 
   ok(!p.errores.length, 'sin errores de JavaScript (Administración)' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
   await Ad.ctx.close();
 
-  // ══ El guardia: sin filtro por empresa ══
+  // ══ El guardia: la misma lista y los mismos filtros (se arma en su teléfono, con su copia) ══
   const G = await abrir(b, { token: 'tok-punto1', rol: 'ACCESOS', usuario: 'punto1', nombre: 'CASETA PUNTO 1' }, { width: 390, height: 844 });
-  ok(await G.p.isHidden('#campo-empresa'), 'el guardia no tiene el filtro por empresa');
+  ok(await G.p.isVisible('#campo-empresa') && await G.p.isVisible('#campo-cuenta'), 'el guardia también tiene los filtros «Registró» y «Empresa»');
+  await G.p.selectOption('#f-empresa', { label: 'ACEROS DEL NORTE S.A. DE C.V.' }); await G.p.waitForTimeout(400);
+  const lg = await lista(G.p);
+  ok(lg.length === 3 && lg.every(x => /00287|00412/.test(x)) && await tot(G.p) === '2/1', 'y con Aceros ve lo mismo que Administración: 3 registros, 2 entradas y 1 salida → ' + await tot(G.p));
+  ok(!G.p.errores.length, 'sin errores de JavaScript (guardia)' + (G.p.errores.length ? ': ' + G.p.errores.join(' | ') : ''));
   await G.ctx.close();
 
   await b.close();

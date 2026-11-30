@@ -37,6 +37,7 @@
   .fechas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%}
   .fechas label{font-size:12.5px;font-weight:700;color:var(--sub);display:flex;align-items:center;gap:6px}
   .fechas input{padding:8px 10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:14px}
+  .fechas.sesion label{flex-wrap:wrap}
   .descargas{display:flex;gap:8px;flex-wrap:wrap}
   .periodo-txt{font-size:13.5px;color:var(--sub);margin:4px 2px 10px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
   .periodo-txt b{color:var(--texto)}
@@ -141,6 +142,7 @@
       <button type="button" data-p="mes">Este mes</button>
       <button type="button" data-p="mesant">Mes anterior</button>
       <button type="button" data-p="otro">Otras fechas</button>
+      <button type="button" data-p="sesion">Sesión (inicio y fin)</button>
     </div>
     <div class="descargas">
       <button class="btn sec chico" type="button" id="b-excel">Descargar Excel</button>
@@ -151,6 +153,13 @@
       <label>Hasta <input type="date" id="hasta" required></label>
       <button class="btn chico" type="submit">Ver</button>
       <small style="color:var(--sub);font-size:12px">Hasta 3 meses.</small>
+    </form>
+    <!-- Sesión: un inicio y un fin con fecha y hora (p. ej. para compartir con la planta el reporte de un turno). Cuenta por entrada. -->
+    <form class="fechas sesion" id="f-sesion" hidden>
+      <label>Inicio <input type="date" id="s-dia1" required> <input type="time" id="s-hora1" required></label>
+      <label>Fin <input type="date" id="s-dia2" required> <input type="time" id="s-hora2" required></label>
+      <button class="btn chico" type="submit">Ver</button>
+      <small style="color:var(--sub);font-size:12px">Cuenta a quien entró entre el inicio y el fin, con su salida aunque sea después.</small>
     </form>
     <!-- Horario de cada día del periodo: el reporte del turno de día, el del turno de noche u otro horario -->
     <div class="horario" id="horario">
@@ -322,6 +331,9 @@
   }
   if (['', 'dia', 'noche', 'otro'].indexOf(P.h || '') < 0) P.h = '';
   P.h = P.h || ''; P.hde = P.hde || '22:00'; P.ha = P.ha || '06:00';
+  // La sesión (inicio y fin con fecha y hora): por omisión, la noche pasada (ayer 17:30 a hoy 05:30)
+  var FH = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
+  if (!FH.test(P.s1 || '') || !FH.test(P.s2 || '')) { var hoyS = iso(new Date()); P.s1 = otroDia(hoyS, -1) + ' 17:30'; P.s2 = hoyS + ' 05:30'; }
   var TURNOS = { dia: { de: '05:30', a: '17:30' }, noche: { de: '17:30', a: '05:30' } };   // los manda el servidor
   function rango(p) {
     var h = new Date(), hoy = iso(h), menos = function (n) { var d = new Date(h); d.setDate(d.getDate() - n); return iso(d); };
@@ -332,17 +344,19 @@
     if (p === 'mes') return [iso(new Date(h.getFullYear(), h.getMonth(), 1)), hoy];
     if (p === 'mesant') return [iso(new Date(h.getFullYear(), h.getMonth() - 1, 1)), iso(new Date(h.getFullYear(), h.getMonth(), 0))];
     if (p === 'otro' && P.desde && P.hasta) return [P.desde, P.hasta];
+    if (p === 'sesion') return [P.s1.slice(0, 10), P.s2.slice(0, 10)];      // (el servicio médico cuenta esos días completos)
     return [menos(6), hoy];
   }
-  /** Lo que se pide además de las fechas: las horas del turno de hoy (desde las 05:30) o el horario elegido. */
+  /** Lo que se pide además de las fechas: las horas del turno de hoy (desde las 05:30), la sesión o el horario elegido. */
   function extra(p) {
     if (VISTA === 'medico') return {};
     if (p === 'turno') return { hora_desde: '05:30' };
+    if (p === 'sesion') return { sesion_desde: P.s1, sesion_hasta: P.s2 };
     if (P.h === 'otro') return { horario: 'otro', horario_de: P.hde, horario_a: P.ha };
     return P.h ? { horario: P.h } : {};
   }
   function qExtra(p) { var e = extra(p), s = ''; for (var k in e) s += '&' + k + '=' + encodeURIComponent(e[k]); return s; }
-  function hayHorario() { return P.p !== 'turno' && VISTA !== 'medico'; }
+  function hayHorario() { return P.p !== 'turno' && P.p !== 'sesion' && VISTA !== 'medico'; }
   /** Las horas de un horario: [de, a] */
   function horasDe(h) { return h === 'otro' ? [P.hde, P.ha] : h ? [TURNOS[h].de, TURNOS[h].a] : null; }
   function notaHorario() {
@@ -350,8 +364,11 @@
     n.hidden = !hh || !hayHorario();
     if (!hh) return;
     var cruza = hh[1] < hh[0];
-    n.textContent = (P.h === 'noche' ? 'Cada noche, de las ' + hh[0] + ' a las ' + hh[1] + ' del día siguiente: cuenta en el día en que empieza (la noche pasada es la de «Ayer»).'
-                    : 'Cada día del periodo, de las ' + hh[0] + ' a las ' + hh[1] + (cruza ? ' del día siguiente (cuenta en el día en que empieza).' : '.'));
+    // Por entrada: la gente que entró en esas horas, con su salida aunque sea después (el reporte del día y el de la noche no se parecen)
+    n.textContent = (P.h === 'noche' ? 'Cuenta a quien entró cada noche de las ' + hh[0] + ' a las ' + hh[1] + ' del día siguiente, con su salida aunque sea después de las ' + hh[1] +
+                      ' (la noche cuenta en el día en que empieza: la noche pasada es la de «Ayer»).'
+                    : 'Cuenta a quien entró cada día de las ' + hh[0] + ' a las ' + hh[1] + (cruza ? ' del día siguiente' : '') + ', con su salida aunque sea después de las ' + hh[1] +
+                      (cruza ? ' (cuenta en el día en que empieza).' : '.'));
   }
   function sigDia() { var a = $('hdesde').value, b = $('hhasta').value; $('h-sig').hidden = !(a && b && b < a); }
   /** Las horas de los turnos de la planta en los botones (las manda el servidor). */
@@ -363,6 +380,10 @@
     document.querySelectorAll('#periodos button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.p === P.p ? 'true' : 'false'); });
     $('fechas').hidden = P.p !== 'otro';
     var r = rango(P.p); $('desde').value = r[0]; $('hasta').value = r[1]; $('desde').max = $('hasta').max = iso(new Date());
+    $('f-sesion').hidden = P.p !== 'sesion';
+    $('s-dia1').value = P.s1.slice(0, 10); $('s-hora1').value = P.s1.slice(11, 16);
+    $('s-dia2').value = P.s2.slice(0, 10); $('s-hora2').value = P.s2.slice(11, 16);
+    $('s-dia1').max = iso(new Date());
     document.querySelectorAll('#horarios button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.h === P.h ? 'true' : 'false'); });
     ponerTurnos();
     $('horario').hidden = !hayHorario();
@@ -375,8 +396,17 @@
     P.p = b.dataset.p;
     if (P.p === 'otro' && !P.desde) { var r = rango('7'); P.desde = r[0]; P.hasta = r[1]; }
     marcar();
-    if (P.p !== 'otro') cargar();
+    if (P.p !== 'otro' && P.p !== 'sesion') cargar();
+    else if (P.p === 'sesion') { cargar(); $('s-dia1').focus(); }       // la sesión de antes (o la noche pasada), y se puede cambiar
     else $('desde').focus();
+  });
+  $('f-sesion').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var a = $('s-dia1').value + ' ' + $('s-hora1').value, b = $('s-dia2').value + ' ' + $('s-hora2').value;
+    if (!FH.test(a) || !FH.test(b)) { aviso('Escribe la fecha y la hora de inicio y de fin de la sesión.', 'mal'); return; }
+    if (b <= a) { aviso('La fecha y la hora de fin deben ser después del inicio de la sesión.', 'mal'); return; }
+    P.s1 = a; P.s2 = b;
+    marcar(); cargar();
   });
   $('fechas').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -457,7 +487,7 @@
       var marcas = { color: C.tinta, maxRotation: 0, autoSkip: !varios, callback: function (v) { return corto(this.getLabelForValue(v), v); } };
       if (!varios) marcas.maxTicksLimit = porHora ? 8 : 10;
       return {
-        sub: porHora ? 'Máximo en cada hora' : (d.horario ? 'Máximo de cada turno' : 'Máximo de cada día'),
+        sub: (porHora ? 'Máximo en cada hora' : (d.horario ? 'Máximo de cada turno' : 'Máximo de cada día')) + (porEntrada(d) ? ' · sólo quienes entraron' : ''),
         cfg: { type: 'line', data: { labels: etq, datasets: [{ label: 'Personas dentro', data: val, spanGaps: false,
                  borderColor: C.s1, backgroundColor: 'rgba(37,125,224,.12)', fill: true, borderWidth: 2, pointRadius: porHora ? 0 : 3,
                  pointBackgroundColor: C.s1, pointBorderColor: '#fff', pointBorderWidth: 2, pointHoverRadius: 5, tension: 0.25, stepped: false }] },
@@ -634,14 +664,18 @@
     ab.innerHTML = av.map(function (x, i) { return i === 0 ? '<b>' + esc(x) + '</b>' : esc(x); }).join('<br>');
     ab.hidden = !av.length;
     var caja = function (l, v, s, hero, ayuda) { return '<div class="kpi' + (hero ? ' hero' : '') + '"' + (ayuda ? ' title="' + esc(ayuda) + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; };
+    var pe = porEntrada(d);                                     // turno, horario o sesión: cuenta a quien entró (con su salida)
     $('kpis').innerHTML =
-      caja(d.corte.slice(0, 16) >= d.generado.slice(0, 16) ? 'Dentro de la planta ahora' : 'Dentro de la planta a las ' + d.corte.slice(11, 16), num(k.dentro),
+      caja(pe ? 'Siguen dentro' : d.corte.slice(0, 16) >= d.generado.slice(0, 16) ? 'Dentro de la planta ahora' : 'Dentro de la planta a las ' + d.corte.slice(11, 16), num(k.dentro),
            k.dentro_limite || k.dentro_aviso ? '<span class="estado">' + ICO_AVISO + [k.dentro_limite ? num(k.dentro_limite) + ' con ' + d.horas_limite + ' h o más' : '',
              k.dentro_aviso ? num(k.dentro_aviso) + ' cumplen ' + d.horas_limite + ' h en menos de ' + d.horas_aviso + ' h' : ''].filter(Boolean).join(' · ') + '</span>'
-           : k.dentro_revisar ? '<span class="estado">' + ICO_AVISO + num(k.dentro_revisar) + ' con más de 13 h dentro</span>' : 'Al ' + fechaHora(d.corte), true) +
-      caja('Entradas', num(k.entradas), 'Turno de día ' + num(k.entradas_dia) + ' · noche ' + num(k.entradas_noche)) +
-      caja('Salidas', num(k.salidas), (d.cuadre && (d.cuadre.salidas_sin_entrada + d.cuadre.salidas_turno_anterior))
-        ? num(d.cuadre.salidas_sin_entrada + d.cuadre.salidas_turno_anterior) + ' sin entrada en el periodo: van aparte (ver el cuadre)'
+           : k.dentro_revisar ? '<span class="estado">' + ICO_AVISO + num(k.dentro_revisar) + ' con más de 13 h dentro</span>'
+           : pe ? 'De quienes entraron · al ' + fechaHora(d.generado) : 'Al ' + fechaHora(d.corte), true) +
+      caja(pe ? 'Entraron' : 'Entradas', num(k.entradas), 'Turno de día ' + num(k.entradas_dia) + ' · noche ' + num(k.entradas_noche)) +
+      caja(pe ? 'Salieron' : 'Salidas', num(k.salidas), pe && d.cuadre.salieron_despues
+        ? num(d.cuadre.salieron_despues) + ' después del fin (las salidas de su gente cuentan aunque sean después)'
+        : (d.cuadre && (d.cuadre.salidas_sin_entrada + d.cuadre.salidas_turno_anterior))
+        ? num(d.cuadre.salidas_sin_entrada + d.cuadre.salidas_turno_anterior) + (pe ? ' de quien entró antes o sin entrada: van aparte (ver el cuadre)' : ' sin entrada en el periodo: van aparte (ver el cuadre)')
         : k.sin_salida ? num(k.sin_salida) + (k.sin_salida === 1 ? ' entrada sin salida registrada' : ' entradas sin salida registrada') : 'Todas las entradas con su salida') +
       caja('Personas distintas', num(k.personas), 'Por el ID de su credencial') +
       caja('Horas en planta', horasTexto(k.horas_hombre_min), textoHorasHombre(d), false, ayudaHorasHombre(d)) +
@@ -651,11 +685,13 @@
   /* Horas hombre: el tiempo dentro de cada quien en el periodo, hasta el corte (quien sigue dentro suma hasta ahora;
      sin salida registrada, hasta el reinicio de las 05:30). Debajo, de dónde salen (lo mismo dice el PDF). */
   function horasTexto(min) { min = min || 0; return min < 6000 ? NUM1.format(min / 60) : NUM.format(Math.round(min / 60)); }   // menos de 100 h, con un decimal
+  /** ¿El reporte cuenta por entrada? (con horario o sesión: la gente que entró, con su salida aunque sea después) */
+  function porEntrada(d) { return !!(d && d.cuadre && d.cuadre.modo === 'entrada'); }
   function textoHorasHombre(d) {
-    var k = d.kpis, ahora = d.corte.slice(0, 16) >= d.generado.slice(0, 16), de = [];
+    var k = d.kpis, pe = porEntrada(d), ahora = pe || d.corte.slice(0, 16) >= d.generado.slice(0, 16), de = [];
     if (k.hh_dentro_n) de.push(horasTexto(k.hh_dentro_min) + ' h de ' + num(k.hh_dentro_n) + (ahora ? ' dentro' : ' dentro al corte'));
     if (k.hh_sin_salida_n) de.push(horasTexto(k.hh_sin_salida_min) + ' h de ' + num(k.hh_sin_salida_n) + ' sin salida');
-    return [esc('Horas hombre ' + (ahora ? 'hasta ahora (' + d.corte.slice(11, 16) + ')' : 'hasta el ' + fechaHora(d.corte))),
+    return [esc(pe ? 'Horas hombre de quienes entraron, hasta su salida' : 'Horas hombre ' + (ahora ? 'hasta ahora (' + d.corte.slice(11, 16) + ')' : 'hasta el ' + fechaHora(d.corte))),
             de.length ? esc(de.join(' · ')) : '', k.visitas ? esc('Promedio por visita: ' + hm(k.promedio_min)) : ''].filter(Boolean).join('<br>');
   }
   function ayudaHorasHombre(d) {
@@ -670,6 +706,7 @@
     var c = d.cuadre; if (!c) { $('cuadre').hidden = true; return; }
     var h = function (s) { return s.slice(0, 10) === d.desde && d.desde === d.hasta ? s.slice(11, 16) : fechaHora(s); };
     var p = function (op, v, l, cls) { return '<div class="p' + (cls ? ' ' + cls : '') + '"><b>' + (op ? '<em>' + op + '</em>' : '') + num(v) + '</b><span>' + l + '</span></div>'; };
+    if (c.modo === 'entrada') { pintarCuadreEntrada(d, h, p); return; }
     var notas = [];
     notas.push('Entradas leídas: ' + num(c.entradas) + (c.entradas_repetidas ? ' · ' + num(c.entradas_repetidas) + ' repetidas no cuentan: a quien se le leyó la entrada varias veces sin salida le cuenta sólo la última' : ''));
     notas.push('Salidas leídas: ' + num(c.salidas) +
@@ -697,6 +734,36 @@
     $('cuadre').innerHTML = '<h2>Cuadre ' + (d.horario ? 'del turno' : 'del periodo') + '</h2><div class="ec">' +
       p('', c.inicio, 'Dentro a las ' + h(c.desde)) + p('+', c.entradas_validas, 'Entradas') + p('−', c.salidas_validas, 'Salidas') +
       (c.vencidas ? p('−', c.vencidas, 'Sin salida al reinicio (' + c.reinicio + ')') : '') + p('=', c.fin, 'Dentro a las ' + h(c.corte), 'fin') + '</div>' + lista;
+    $('cuadre').hidden = false;
+  }
+  /* Por entrada (turno, horario o sesión): la gente que entró entre el inicio y el fin, con su salida aunque sea después.
+     entraron = salieron + siguen dentro + sin salida registrada. Lo demás va aparte, para revisar. */
+  function pintarCuadreEntrada(d, h, p) {
+    var c = d.cuadre, ses = d.horario && d.horario.tipo === 'sesion', notas = [];
+    notas.push('Por entrada: cuenta a quien entró entre el inicio y el fin, con su salida aunque sea después del fin' +
+      (c.salieron_despues ? ' (' + num(c.salieron_despues) + (c.salieron_despues === 1 ? ' salió' : ' salieron') + ' después)' : '') + '. «Siguen dentro»: al ' + fechaHora(c.corte));
+    if (c.entradas_repetidas) notas.push(num(c.entradas_repetidas) + (c.entradas_repetidas === 1 ? ' entrada repetida no cuenta' : ' entradas repetidas no cuentan') + ': a quien se le leyó la entrada varias veces sin salida le cuenta sólo la última');
+    if (c.salidas_antes) notas.push(num(c.salidas_antes) + (c.salidas_antes === 1 ? ' salida es' : ' salidas son') + ' de quien entró antes del inicio: son del turno anterior (en su reporte sí cuentan)');
+    if (c.salidas_sin_entrada) notas.push(num(c.salidas_sin_entrada) + (c.salidas_sin_entrada === 1 ? ' salida' : ' salidas') + ' sin entrada registrada (no pasó su credencial al entrar): no cuentan. Están en «Movimientos» como «Sin entrada registrada»');
+    if (c.sin_salida) notas.push(num(c.sin_salida) + (c.sin_salida === 1 ? ' no registró su salida' : ' no registraron su salida') + ': deja de contar como dentro en el reinicio de las ' + c.reinicio + ' o con su siguiente entrada');
+    if (c.sin_id) notas.push(num(c.sin_id) + ' lecturas sin ID (sólo foto) no entran en el cuadre');
+    var lista = '<ul>' + notas.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    if (c.por_turno) {
+      var n = function (v, fuerte) { return '<td class="n">' + (fuerte ? '<b>' + num(v) + '</b>' : num(v)) + '</td>'; };
+      $('cuadre').innerHTML = '<h2>Cuadre de cada turno (por entrada)</h2><div class="tabla-env"><table class="t"><thead><tr><th>Turno del</th><th>De</th><th>A</th>' +
+        '<th class="n">Entraron</th><th class="n">= Salieron</th><th class="n">(después del fin)</th><th class="n">+ Siguen dentro</th><th class="n">+ Sin salida</th></tr></thead><tbody>' +
+        (d.por_dia || []).filter(function (x) { return x.cuadre; }).map(function (x) {
+          var q = x.cuadre;
+          return '<tr><td style="white-space:nowrap">' + esc(diaCorto(x.fecha)) + '</td><td style="white-space:nowrap">' + esc(fechaHora(x.desde)) + '</td><td style="white-space:nowrap">' + esc(fechaHora(x.hasta)) + '</td>' +
+            n(q.entradas_validas, true) + n(q.salieron) + n(q.salieron_despues) + n(q.siguen) + n(q.sin_salida) + '</tr>';
+        }).join('') +
+        '<tr class="total"><td colspan="3"><b>Los ' + num(c.por_turno) + ' turnos</b></td>' + n(c.entradas_validas, true) + n(c.salieron, true) + n(c.salieron_despues, true) + n(c.siguen, true) + n(c.sin_salida, true) + '</tr>' +
+        '</tbody></table></div>' + lista;
+    } else {
+      $('cuadre').innerHTML = '<h2>Cuadre ' + (ses ? 'de la sesión' : 'del turno') + ' (por entrada)</h2><div class="ec">' +
+        p('', c.entradas_validas, 'Entraron (de ' + h(c.desde) + ' a ' + h(c.hasta) + ')', 'fin') + p('=', c.salieron, 'Salieron') +
+        p('+', c.siguen, 'Siguen dentro') + p('+', c.sin_salida, 'Sin salida registrada') + '</div>' + lista;
+    }
     $('cuadre').hidden = false;
   }
   var DENTRO = [];
@@ -801,7 +868,13 @@
       if (d.turnos && d.turnos.dia && d.turnos.noche) { TURNOS = d.turnos; ponerTurnos(); }
       var conHoras = !medico && (d.hora_desde !== '00:00' || d.hora_hasta !== '23:59' || P.p === 'turno');
       var hz = !medico && d.horario, unDia = d.desde === d.hasta;
-      $('periodo-txt').innerHTML = hz
+      $('periodo-txt').innerHTML = hz && hz.tipo === 'sesion'
+        // Sesión: «Sesión · del sáb 29/11/2026 17:30 al dom 30/11/2026 05:30 · por entrada»
+        ? '<b>Sesión · del ' + esc(fechaLarga(hz.inicio.slice(0, 10)) + ' ' + hz.inicio.slice(11, 16) + ' al ' + fechaLarga(hz.fin.slice(0, 10)) + ' ' + hz.fin.slice(11, 16)) + '</b>' +
+          '<span>Cuenta a quien entró en la sesión, con su salida aunque sea después</span>' +
+          (d.en_curso ? '<span>En curso: hasta las ' + d.corte.slice(11, 16) + '</span>' : '') +
+          '<span>Actualizado ' + d.generado.slice(11, 16) + '</span>'
+        : hz
         // Con horario: «Turno de noche · vie 28/11/2026 · de las 17:30 a las 05:30 del sáb 29/11/2026»
         ? '<b>' + esc(hz.tipo === 'otro' ? 'Horario de ' + hz.de + ' a ' + hz.a : hz.nombre) + ' · ' + (unDia ? fechaLarga(d.desde) : 'del ' + fechaLarga(d.desde) + ' al ' + fechaLarga(d.hasta)) + '</b>' +
           '<span>' + esc(unDia ? (hz.cruza ? hz.horas.replace('del día siguiente', 'del ' + fechaLarga(otroDia(d.desde, 1))) : hz.horas)
@@ -820,7 +893,7 @@
       }
       DATOS = d;
       cifras(d); dibujar(d, $('v-accesos'));
-      $('tit-planta').textContent = d.corte.slice(0, 16) >= d.generado.slice(0, 16) ? 'Dentro de la planta ahora' : 'Dentro de la planta al ' + fechaHora(d.corte);
+      $('tit-planta').textContent = porEntrada(d) ? 'Siguen dentro (de quienes entraron)' : d.corte.slice(0, 16) >= d.generado.slice(0, 16) ? 'Dentro de la planta ahora' : 'Dentro de la planta al ' + fechaHora(d.corte);
       DENTRO = d.en_planta || []; pintarPlanta(); pintarIncidencias(d);
     }).catch(function (e) {
       if (yo !== pedido) return;
@@ -866,7 +939,8 @@
     // Lo mismo que se ve en la pantalla: sus fechas y su horario (o las horas del turno de hoy)
     var payload = { desde: D.desde, hasta: D.hasta };
     if (VISTA !== 'medico') {
-      if (D.horario) { payload.horario = D.horario.tipo; if (D.horario.tipo === 'otro') { payload.horario_de = D.horario.de; payload.horario_a = D.horario.a; } }
+      if (D.horario && D.horario.tipo === 'sesion') { payload.sesion_desde = D.horario.inicio; payload.sesion_hasta = D.horario.fin; }
+      else if (D.horario) { payload.horario = D.horario.tipo; if (D.horario.tipo === 'otro') { payload.horario_de = D.horario.de; payload.horario_a = D.horario.a; } }
       else { if (D.hora_desde && D.hora_desde !== '00:00') payload.hora_desde = D.hora_desde; if (D.hora_hasta && D.hora_hasta !== '23:59') payload.hora_hasta = D.hora_hasta; }
     }
     var mas = extra ? extra() : {};

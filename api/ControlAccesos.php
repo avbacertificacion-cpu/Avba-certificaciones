@@ -557,11 +557,18 @@ class ControlAccesos {
     }
 
     /**
-     * El control por turno: totales y los registros más recientes (de N en N).
-     * La pantalla pide los turnos que muestra: en curso son uno o dos (en el
-     * cambio de turno, el que entra y el que sale); en el historial, uno.
-     * El número de cada registro (ENTRADA 015) es su lugar entre los de su
-     * tipo en su turno, igual que en el PDF.
+     * La lista del turno: la MISMA para todos (guardias, la planta y Administración): todo lo que se registró en el
+     * acceso en los turnos que se piden, desde cualquier teléfono y con cualquier cuenta; cada renglón dice qué cuenta lo
+     * registró. Totales y los registros más recientes (de N en N).
+     * La pantalla pide los turnos en curso por la hora (uno, o dos en el cambio de turno); Administración y la planta
+     * también uno anterior (historial); el guardia, sólo los de estos días.
+     * Lo que se registró desde que empezaron esos turnos pero cuenta en otro (un guardia que llegó antes o se quedó más
+     * tarde: lo suyo va a su turno) también sale en la lista, con su turno y sin entrar en los totales: así todos ven en
+     * su tableta lo que se acaba de registrar.
+     * Filtros (cambian la lista y los totales; «totales_todas» trae los de todo para comparar): por empresa (la de la
+     * base del personal de cada ID) y por cuenta (quién registró).
+     * El número de cada registro (ENTRADA 015) es su lugar entre los de su tipo en su turno, igual que en el PDF.
+     * Pulso: la pantalla pregunta cada pocos segundos; si nada cambió desde su última respuesta, no se calcula nada.
      */
     public function listar(array $p, array $usr): array {
         self::asegurarTabla($this->pdo);
@@ -575,103 +582,128 @@ class ControlAccesos {
         foreach (array_slice(explode(',', (string)($p['turnos'] ?? '')), 0, 2) as $c) {
             if (($t = self::claveTurno(trim($c))) && !in_array($t, $turnos)) $turnos[] = $t;
         }
-        if (!$turnos) {                                   // sin turnos: los que están en curso según el servidor
-            $ahora = date('Y-m-d H:i:s', self::ahora());
-            foreach (['entrada', 'salida'] as $tp) { $t = self::turnoDe($tp, $ahora); if (!in_array($t, $turnos)) $turnos[] = $t; }
-        }
-        $tg = self::turnoCuenta($usr);
-        if ($caseta && $tg !== '') {
-            // El guardia ve su turno en curso: el que pide su teléfono si es de su tipo (día o noche) y de
-            // estos días (el reloj del teléfono puede ir distinto), o el que dice el servidor.
-            $hoy = strtotime(date('Y-m-d', self::ahora()) . ' 12:00:00');
-            $turnos = array_values(array_filter($turnos, fn($t) => $t[1] === $tg && abs(strtotime($t[0] . ' 12:00:00') - $hoy) <= 86400));
-            $turnos = $turnos ? [$turnos[0]] : [self::turnoDeGuardia($tg, date('Y-m-d H:i:s', self::ahora()))];
-        } elseif ($caseta) {
-            // La caseta sólo ve los turnos de ahora (con un día de margen por la zona horaria)
+        if ($caseta) {
+            // El guardia ve los turnos de ahora (con un día de margen por la zona horaria): no ve el historial
             $hoy = strtotime(date('Y-m-d', self::ahora()) . ' 12:00:00');
             $turnos = array_values(array_filter($turnos, fn($t) => abs(strtotime($t[0] . ' 12:00:00') - $hoy) <= 2 * 86400));
-            if (!$turnos) return ['status' => 'success', 'registros' => [], 'totales' => (object)[], 'lugares' => [], 'mas' => false, 'incidencias' => [], 'observaciones' => []];
         }
-
-        $condT = implode(' OR ', array_fill(0, count($turnos), '(turno_fecha = ? AND turno = ?)'));
-        $args = array_merge(...array_map(fn($t) => [$t[0], $t[1]], $turnos));
-        $donde = "($condT)";
-        if ($lugar !== '') { $donde .= " AND lugar = ?"; $args[] = $lugar; }
-        if ($caseta) { $donde .= " AND usuario = ?"; $args[] = (string)$usr['usuario']; }
-        $donde .= " AND " . Omitidos::fuera($this->pdo);       // lo de los días omitidos (pruebas) no cuenta
-
-        // Por empresa (Administración y la planta): la de la base del personal para cada ID. Con una empresa elegida,
-        // la lista y los totales son sólo de su gente (la numeración ENTRADA 015 sigue siendo la del turno, la del PDF)
-        $emp = $caseta ? '' : Personal::filtroEmpresa($p);
-        [$empDeId, $empresas] = $caseta ? [[], []] : Personal::empresas($this->pdo);
-        $nombreEmp = array_column($empresas, 'nombre', 'clave');
-
-        // Totales y numeración con la regla de qué cuenta (clasificar): se revisan las lecturas de todas las
-        // casetas de esos días (y uno antes y dos después), y se cuentan las de esta vista
-        $tot = [];
-        foreach ($turnos as $t) $tot[$t[0] . '-' . $t[1]] = ['entrada' => 0, 'salida' => 0, 'repetidas' => 0, 'sin_entrada' => 0];
-        $totEmp = $tot;
+        if (!$turnos) $turnos = self::turnosEnCurso();                 // sin turnos: los que están en curso según el servidor
+        $tg = self::turnoCuenta($usr);
+        $claves = array_map(fn($t) => $t[0] . '-' . $t[1], $turnos);
         $fechas = array_column($turnos, 0);
-        $cod = self::conTarjeta($this->pdo) ? 'codigo' : "'' AS codigo";
-        $st = $this->pdo->prepare("SELECT id, tipo, capturado, $cod, turno_fecha, turno, lugar, usuario FROM accesos_registros
-                                    WHERE fecha BETWEEN ? AND ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado, id");
-        $st->execute([date('Y-m-d', strtotime(min($fechas) . ' 12:00:00 -1 day')), date('Y-m-d', strtotime(max($fechas) . ' 12:00:00 +2 days'))]);
-        $contexto = $st->fetchAll(PDO::FETCH_ASSOC);
-        $clase = self::clasificar($contexto);
-        $numDe = []; $cuenta = [];
-        foreach ($contexto as $r) {
-            $kt = $r['turno_fecha'] . '-' . $r['turno'];
-            if (!isset($tot[$kt]) || ($lugar !== '' && $r['lugar'] !== $lugar) || ($caseta && $r['usuario'] !== (string)$usr['usuario'])) continue;
-            $c = $clase[(int)$r['id']] ?? '';
-            $k = $c === '' ? $r['tipo'] : ($c === 'repetida' ? 'repetidas' : 'sin_entrada');
-            if ($emp !== '' && Personal::deEmpresa($empDeId, (string)$r['codigo'], $emp)) $totEmp[$kt][$k]++;
-            if ($c === '') { $numDe[(int)$r['id']] = ++$tot[$kt][$r['tipo']]; continue; }
-            $tot[$kt][$k]++;
-        }
-
-        $lugares = [];
-        if (!$caseta) {
-            $st = $this->pdo->prepare("SELECT DISTINCT lugar FROM accesos_registros WHERE ($condT) AND " . Omitidos::fuera($this->pdo) . " ORDER BY lugar");
-            $st->execute(array_merge(...array_map(fn($t) => [$t[0], $t[1]], $turnos)));
-            $lugares = $st->fetchAll(PDO::FETCH_COLUMN);
-        }
+        $f1 = date('Y-m-d', strtotime(min($fechas) . ' 12:00:00 -1 day'));
+        $f2 = date('Y-m-d', strtotime(max($fechas) . ' 12:00:00 +2 days'));
+        $emp = Personal::filtroEmpresa($p);
+        $filUsr = self::filtroUsuario($p);
+        $hayFiltro = $emp !== '' || $filUsr !== '';
 
         // Página: lo anterior al último que ya tiene la pantalla
         $antesCap = (string)($p['antes_cap'] ?? '');
         $antesId = (int)($p['antes_id'] ?? 0);
+        $pagina = $antesId > 0 && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $antesCap);
+
+        // Pulso: si nada cambió desde la última respuesta que tiene esta pantalla (con lo mismo pedido), no se calcula nada
+        $pulso = substr(md5($this->pulso($f1, $f2) . '|' . json_encode([$claves, $lugar, $emp, $filUsr, $limite, (string)($usr['usuario'] ?? ''), $tg])), 0, 16);
+        if (!$pagina && (string)($p['pulso'] ?? '') === $pulso) {
+            return ['status' => 'success', 'sin_cambios' => true, 'pulso' => $pulso, 'turnos' => $claves];
+        }
+
+        $condT = implode(' OR ', array_fill(0, count($turnos), '(turno_fecha = ? AND turno = ?)'));
+        $argsT = array_merge(...array_map(fn($t) => [$t[0], $t[1]], $turnos));
+        $args = $argsT;
+        $donde = "($condT)";
+        if ($lugar !== '') { $donde .= " AND lugar = ?"; $args[] = $lugar; }
+        $donde .= " AND " . Omitidos::fuera($this->pdo);       // lo de los días omitidos (pruebas) no cuenta
+
+        // Por empresa: la de la base del personal para cada ID
+        [$empDeId, $empresas] = Personal::empresas($this->pdo);
+        $nombreEmp = array_column($empresas, 'nombre', 'clave');
+        $pasa = fn(array $r): bool => ($filUsr === '' || (string)$r['usuario'] === $filUsr) && ($emp === '' || Personal::deEmpresa($empDeId, (string)$r['codigo'], $emp));
+
+        // Totales y numeración con la regla de qué cuenta (clasificar): se revisan las lecturas de todas las
+        // casetas de esos días (y uno antes y dos después), y se cuentan las de esta vista
+        $tot = [];
+        foreach ($claves as $k) $tot[$k] = ['entrada' => 0, 'salida' => 0, 'repetidas' => 0, 'sin_entrada' => 0];
+        $totFil = $tot;
+        $cod = self::conTarjeta($this->pdo) ? 'codigo' : "'' AS codigo";
+        $st = $this->pdo->prepare("SELECT id, tipo, capturado, $cod, turno_fecha, turno, lugar, usuario, usuario_nombre FROM accesos_registros
+                                    WHERE fecha BETWEEN ? AND ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado, id");
+        $st->execute([$f1, $f2]);
+        $contexto = $st->fetchAll(PDO::FETCH_ASSOC);
+        $clase = self::clasificar($contexto);
+        $numDe = []; $porCuenta = [];
+        foreach ($contexto as $r) {
+            $kt = $r['turno_fecha'] . '-' . $r['turno'];
+            if (!isset($tot[$kt]) || ($lugar !== '' && $r['lugar'] !== $lugar)) continue;
+            $c = $clase[(int)$r['id']] ?? '';
+            $k = $c === '' ? $r['tipo'] : ($c === 'repetida' ? 'repetidas' : 'sin_entrada');
+            // Las cuentas que registraron en estos turnos (para filtrar por quién registró), con lo que cuenta de cada una
+            $u = (string)$r['usuario'];
+            if (!isset($porCuenta[$u])) $porCuenta[$u] = ['usuario' => $u, 'nombre' => (string)$r['usuario_nombre'] !== '' ? (string)$r['usuario_nombre'] : $u, 'entrada' => 0, 'salida' => 0];
+            if ($c === '') $porCuenta[$u][$r['tipo']]++;
+            if ($hayFiltro && $pasa($r)) $totFil[$kt][$k]++;
+            if ($c === '') { $numDe[(int)$r['id']] = ++$tot[$kt][$r['tipo']]; continue; }
+            $tot[$kt][$k]++;
+        }
+        $cuentas = array_values($porCuenta);
+        usort($cuentas, fn($a, $b) => strcmp($a['nombre'], $b['nombre']));
+
+        $lugares = [];
+        if (!$caseta) {
+            $st = $this->pdo->prepare("SELECT DISTINCT lugar FROM accesos_registros WHERE ($condT) AND " . Omitidos::fuera($this->pdo) . " ORDER BY lugar");
+            $st->execute($argsT);
+            $lugares = $st->fetchAll(PDO::FETCH_COLUMN);
+        }
+
         $pag = '';
         $argsPag = $args;
-        if ($antesId > 0 && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $antesCap)) {
+        if ($pagina) {
             $pag = " AND (a.capturado < ? OR (a.capturado = ? AND a.id < ?))";
             array_push($argsPag, $antesCap, $antesCap, $antesId);
         }
         $dondeA = preg_replace('/\b(turno_fecha|turno|lugar|usuario|capturado)\b/', 'a.$1', $donde);
-        // Con una empresa elegida se revisan todos los registros de los turnos (son pocos: cientos) y se queda la página de su gente
-        $st = $this->pdo->prepare(
-            "SELECT a.id, a.uid, a.tipo, a.capturado, a.recibido, a.lugar, a.nota, a.usuario, a.usuario_nombre,
-                    a.turno_fecha, a.turno, " . (self::conTarjeta($this->pdo) ? "a.nombre AS persona, a.codigo, a.origen" : "'' AS persona, '' AS codigo, 'foto' AS origen") . ",
-                    (a.foto <> '') AS con_foto
-               FROM accesos_registros a
-              WHERE $dondeA$pag
-              ORDER BY a.capturado DESC, a.id DESC" . ($emp === '' ? " LIMIT " . ($limite + 1) : '')
-        );
+        $cols = "a.id, a.uid, a.tipo, a.capturado, a.recibido, a.lugar, a.nota, a.usuario, a.usuario_nombre, a.turno_fecha, a.turno, "
+              . (self::conTarjeta($this->pdo) ? "a.nombre AS persona, a.codigo, a.origen" : "'' AS persona, '' AS codigo, 'foto' AS origen") . ", (a.foto <> '') AS con_foto";
+        // Con un filtro se revisan todos los registros de los turnos (son pocos: cientos) y se queda la página de lo filtrado
+        $st = $this->pdo->prepare("SELECT $cols FROM accesos_registros a WHERE $dondeA$pag ORDER BY a.capturado DESC, a.id DESC"
+                                  . ($hayFiltro ? '' : " LIMIT " . ($limite + 1)));
         $st->execute($argsPag);
         $filas = $st->fetchAll(PDO::FETCH_ASSOC);
-        if ($emp !== '') $filas = array_slice(array_values(array_filter($filas, fn($f) => Personal::deEmpresa($empDeId, (string)$f['codigo'], $emp))), 0, $limite + 1);
-        $filas = Personal::conNombresDeBase($this->pdo, $filas, 'codigo', 'persona');   // el nombre de la base, por ID
+        // Lo que cuenta en otro turno pero se registró en las horas de éstos (antes o después del horario de su turno)
+        $desdeVista = min(array_map(fn($t) => self::inicioTurno($t[0], $t[1]), $turnos));
+        $hastaVista = max(array_map(fn($t) => self::cierreTurno($t[0], $t[1]), $turnos));
+        $hh = fn(int $min): string => self::hora($min) . ':00';
+        $st = $this->pdo->prepare(
+            "SELECT $cols FROM accesos_registros a
+              WHERE a.fecha >= ? AND a.capturado >= ? AND a.capturado <= ? AND NOT (" . preg_replace('/\b(turno_fecha|turno)\b/', 'a.$1', $condT) . ")
+                AND ((a.turno = 'D' AND (a.capturado < TIMESTAMP(a.turno_fecha, ?) OR a.capturado > TIMESTAMP(a.turno_fecha, ?)))
+                  OR (a.turno = 'N' AND (a.capturado < TIMESTAMP(a.turno_fecha, ?) OR a.capturado > TIMESTAMP(DATE_ADD(a.turno_fecha, INTERVAL 1 DAY), ?))))"
+            . ($lugar !== '' ? " AND a.lugar = ?" : '') . " AND " . Omitidos::fuera($this->pdo, 'a.capturado') . $pag
+            . " ORDER BY a.capturado DESC, a.id DESC LIMIT 500");
+        $st->execute(array_merge([date('Y-m-d', $desdeVista), date('Y-m-d H:i:s', $desdeVista), date('Y-m-d H:i:s', $hastaVista)], $argsT,
+            [$hh(self::CAMBIO_DIA - self::MARGEN_ENTRADA), $hh(self::CAMBIO_NOCHE + self::MARGEN), $hh(self::CAMBIO_NOCHE - self::MARGEN_ENTRADA), $hh(self::CAMBIO_DIA + self::MARGEN)],
+            $lugar !== '' ? [$lugar] : [], $pagina ? [$antesCap, $antesCap, $antesId] : []));
+        $fuera = $st->fetchAll(PDO::FETCH_ASSOC);
+        if ($fuera) {
+            $filas = array_merge($filas, $fuera);
+            usort($filas, fn($a, $b) => [$b['capturado'], (int)$b['id']] <=> [$a['capturado'], (int)$a['id']]);
+        }
+        if ($hayFiltro) $filas = array_values(array_filter($filas, $pasa));
+        $filas = Personal::conNombresDeBase($this->pdo, array_slice($filas, 0, $limite + 1), 'codigo', 'persona');   // el nombre de la base, por ID
         $hayMas = count($filas) > $limite;
         $filas = array_slice($filas, 0, $limite);
 
         $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
         $out = [];
         foreach ($filas as $f) {
+            $kt = $f['turno_fecha'] . '-' . $f['turno'];
             $out[] = [
                 'id' => (int)$f['id'], 'uid' => $f['uid'], 'tipo' => $f['tipo'], 'num' => $numDe[(int)$f['id']] ?? 0,
                 'no_cuenta' => $clase[(int)$f['id']] ?? '',
-                'turno' => $f['turno_fecha'] . '-' . $f['turno'],
+                'turno' => $kt, 'otro_turno' => !isset($tot[$kt]),          // cuenta en otro turno (se registró antes o después de su horario)
                 'capturado' => $f['capturado'], 'hora' => substr((string)$f['capturado'], 11, 8),
                 'lugar' => $f['lugar'], 'nota' => $f['nota'],
-                'usuario' => $f['usuario'], 'nombre' => $f['usuario_nombre'] ?: $f['usuario'],
+                'usuario' => $f['usuario'], 'nombre' => $f['usuario_nombre'] ?: $f['usuario'],    // la cuenta que lo registró
                 'persona' => (string)$f['persona'], 'codigo' => (string)$f['codigo'], 'origen' => (string)$f['origen'],
                 'en_base' => $f['en_base'] ?? null,         // false: no está en la base y 'persona' es sólo lo que leyó la cámara
                 'empresa' => $nombreEmp[Personal::empresaDeId($empDeId, (string)$f['codigo'])] ?? '',   // la de la base
@@ -679,17 +711,139 @@ class ControlAccesos {
                 'puede_borrar' => $esAdmin || ($f['usuario'] === ($usr['usuario'] ?? null) && self::reciente((string)$f['recibido'])),
             ];
         }
-        // Con una empresa: sus totales, y los de todos para comparar
-        $resp = ['status' => 'success', 'turnos' => array_keys($tot), 'registros' => $out, 'totales' => $emp !== '' ? $totEmp : $tot,
-                 'empresa' => $emp] + ($emp !== '' ? ['totales_todas' => $tot] : []) + ($caseta ? [] : ['empresas' => $empresas]) + [
+        // Con un filtro: sus totales, y los de todo para comparar
+        $resp = ['status' => 'success', 'turnos' => $claves, 'registros' => $out, 'totales' => $hayFiltro ? $totFil : $tot,
+                 'empresa' => $emp, 'usuario' => $filUsr] + ($hayFiltro ? ['totales_todas' => $tot] : []) + [
+                 'empresas' => $empresas, 'cuentas' => $cuentas,
                  'lugares' => $lugares, 'mas' => $hayMas, 'punto' => $eq['punto'], 'turno_cuenta' => $tg,
                  'incidencias' => $this->incidenciasDeTurnos($turnos, $lugar, $usr),
                  // las observaciones hechas en esos turnos, de todos los guardias (son para que todos estén enterados)
                  'observaciones' => (new Observaciones($this->pdo))->deTurnos($turnos, $usr)];
         // Para ahorrar datos: si la pantalla ya tiene esto mismo (su «firma»), sólo se le dice que no cambió
         $resp['firma'] = substr(md5(json_encode($resp)), 0, 16);
-        if ($pag === '' && (string)($p['firma'] ?? '') === $resp['firma']) {
-            return ['status' => 'success', 'sin_cambios' => true, 'firma' => $resp['firma'], 'turnos' => $resp['turnos']];
+        $resp['pulso'] = $pulso;
+        if (!$pagina && (string)($p['firma'] ?? '') === $resp['firma']) {
+            return ['status' => 'success', 'sin_cambios' => true, 'firma' => $resp['firma'], 'pulso' => $pulso, 'turnos' => $claves];
+        }
+        return $resp;
+    }
+
+    /** Los turnos en curso según la hora del servidor: uno, o dos en el cambio de turno (el que sale y el que entra). */
+    public static function turnosEnCurso(): array {
+        $ahora = date('Y-m-d H:i:s', self::ahora());
+        $l = [];
+        foreach (['entrada', 'salida'] as $tp) { $t = self::turnoDe($tp, $ahora); if (!in_array($t, $l)) $l[] = $t; }
+        usort($l, fn($a, $b) => strcmp($a[0] . $a[1], $b[0] . $b[1]));
+        return $l;
+    }
+    /** Cuándo empieza un turno (timestamp): el de día a las 05:30 y el de noche a las 17:30 de su fecha. */
+    public static function inicioTurno(string $fecha, string $t): int {
+        return strtotime($fecha . ' ' . self::hora(($t === 'D' ? self::CAMBIO_DIA : self::CAMBIO_NOCHE) - self::MARGEN_ENTRADA) . ':00');
+    }
+    /** Hasta cuándo recibe registros un turno (sus últimas salidas, 2 h después): el de día a las 19:30, el de noche a las 07:30. */
+    public static function cierreTurno(string $fecha, string $t): int {
+        return $t === 'D' ? strtotime($fecha . ' ' . self::hora(self::CAMBIO_NOCHE + self::MARGEN) . ':00')
+                          : strtotime(date('Y-m-d', strtotime($fecha . ' 12:00:00 +1 day')) . ' ' . self::hora(self::CAMBIO_DIA + self::MARGEN) . ':00');
+    }
+    /** La cuenta por la que se pidió filtrar (quién registró): '' si ninguna. */
+    public static function filtroUsuario(array $p): string {
+        $u = strtolower(trim((string)($p['usuario'] ?? '')));
+        return preg_match('/^[a-z0-9][a-z0-9._-]{0,49}$/', $u) ? $u : '';
+    }
+    /**
+     * Cambia si cambia algo de lo que sale en la lista: los registros, incidencias y observaciones de esos días, la base
+     * del personal (nombres y empresas) y los periodos omitidos. Son consultas pequeñas: se puede preguntar seguido.
+     */
+    private function pulso(string $f1, string $f2): string {
+        $uno = function (string $sql, array $a = []): string {
+            try { $st = $this->pdo->prepare($sql); $st->execute($a); return implode(',', $st->fetch(PDO::FETCH_NUM) ?: []); }
+            catch (\Throwable $e) { return '-'; }
+        };
+        self::asegurarIncidencias($this->pdo);
+        return implode('|', [
+            $uno("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM accesos_registros WHERE fecha BETWEEN ? AND ?", [$f1, $f2]),
+            $uno("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM accesos_incidencias WHERE fecha BETWEEN ? AND ?", [$f1, $f2]),
+            $uno("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM accesos_observaciones"),
+            Personal::versionActual($this->pdo),
+            md5(json_encode(Omitidos::rangos($this->pdo))),
+        ]);
+    }
+
+    /* ── La copia de los registros en cada equipo ─────────────────────────── */
+    /** Horas hacia atrás que guarda cada equipo: alcanzan para los turnos en curso y para las 16 h de antes que deciden qué cuenta. */
+    public const HORAS_COPIA = 36;
+    /** Registros por respuesta (si hay más, el equipo pide el resto enseguida). */
+    private const COPIA_MAX = 4000;
+
+    /**
+     * La copia de los registros para cada tableta o teléfono: la lista del turno (la misma en todos los equipos) se arma en
+     * el equipo, sin preguntarle al servidor cada vez, y sin señal se sigue viendo. Manda los registros de las últimas 36 h
+     * («desde_cap») que el equipo todavía no tiene (id > «desde_id»), de todas las cuentas, cada uno con el nombre y la
+     * empresa de la base. Con «n» y «suma» (cuántos son hasta el último que manda y la suma de sus id) el equipo sabe si
+     * se borró algo o se omitió un periodo: entonces pide todo otra vez; si cambió la base del personal («base»), el
+     * servidor manda todo otra vez. Las incidencias y las observaciones de esas horas van sólo si cambiaron (inc_v, obs_v).
+     * Cada registro pesa ~0.1 KB: preguntar cada 30 s cuesta poco.
+     */
+    public function copia(array $p, array $usr): array {
+        self::asegurarTabla($this->pdo);
+        self::asegurarIncidencias($this->pdo);
+        $ahora = self::ahora();
+        $dc = (string)($p['desde_cap'] ?? '');
+        $t = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $dc) ? strtotime($dc) : false;
+        $desde = date('Y-m-d H:i:s', $t === false ? $ahora - self::HORAS_COPIA * 3600 : max($ahora - (self::HORAS_COPIA + 12) * 3600, min($t, $ahora)));
+        $desdeId = max(0, (int)($p['desde_id'] ?? 0));
+        $base = Personal::versionActual($this->pdo);
+        if ((string)($p['base'] ?? '') !== $base) $desdeId = 0;                // otra base (nombres, empresas): todo otra vez
+        $fuera = Omitidos::fuera($this->pdo);
+        $cols = self::conTarjeta($this->pdo) ? 'nombre, codigo, origen' : "'' AS nombre, '' AS codigo, 'foto' AS origen";
+        $st = $this->pdo->prepare("SELECT id, uid, tipo, capturado, recibido, lugar, nota, usuario, usuario_nombre, turno_fecha, turno, $cols, (foto <> '') AS con_foto
+                                     FROM accesos_registros WHERE fecha >= ? AND capturado >= ? AND id > ? AND $fuera ORDER BY id LIMIT " . (self::COPIA_MAX + 1));
+        $st->execute([substr($desde, 0, 10), $desde, $desdeId]);
+        $filas = $st->fetchAll(PDO::FETCH_ASSOC);
+        $mas = count($filas) > self::COPIA_MAX;
+        $filas = array_slice($filas, 0, self::COPIA_MAX);
+        $tope = $filas ? (int)$filas[count($filas) - 1]['id'] : $desdeId;
+        // Cuántos hay hasta el último que se manda, y la suma de sus id: si al equipo no le da lo mismo, pide todo otra vez
+        $st = $this->pdo->prepare("SELECT COUNT(*), COALESCE(SUM(id), 0) FROM accesos_registros WHERE fecha >= ? AND capturado >= ? AND id <= ? AND $fuera");
+        $st->execute([substr($desde, 0, 10), $desde, $tope]);
+        [$n, $suma] = $st->fetch(PDO::FETCH_NUM);
+        // El nombre de la base (o lo leído por la cámara, si el ID no está en ella) y la empresa de cada quien
+        $filas = Personal::conNombresDeBase($this->pdo, $filas);
+        [$empDeId, $empresas] = Personal::empresas($this->pdo);
+        $nombreEmp = array_column($empresas, 'nombre', 'clave');
+        $cuentas = []; $out = [];
+        foreach ($filas as $f) {
+            $u = (string)$f['usuario'];
+            $cuentas[$u] = (string)$f['usuario_nombre'] !== '' ? (string)$f['usuario_nombre'] : $u;
+            // [id, uid, E|S, capturado, ID, cuenta, turno, lugar, nota, nombre, en la base (1|0|null), empresa, recibido, con foto, origen, nombre leído]
+            $out[] = [(int)$f['id'], (string)$f['uid'], $f['tipo'] === 'salida' ? 'S' : 'E', (string)$f['capturado'], (string)$f['codigo'], $u,
+                      $f['turno_fecha'] . '-' . $f['turno'], (string)$f['lugar'], (string)$f['nota'], (string)$f['nombre'],
+                      array_key_exists('en_base', $f) ? ($f['en_base'] ? 1 : 0) : null,
+                      $nombreEmp[Personal::empresaDeId($empDeId, (string)$f['codigo'])] ?? '', (string)$f['recibido'],
+                      $f['con_foto'] ? 1 : 0, (string)$f['origen'], !empty($f['nombre_de_lectura']) ? 1 : 0];
+        }
+        $resp = ['status' => 'success', 'desde_cap' => $desde, 'desde_id' => $desdeId, 'tope' => $tope, 'n' => (int)$n, 'suma' => (int)$suma,
+                 'mas' => $mas, 'base' => $base, 'filas' => $out, 'cuentas' => $cuentas ?: new \stdClass(), 'ahora' => date('Y-m-d H:i:s', $ahora),
+                 'turno_cuenta' => self::turnoCuenta($usr)];               // el guardia sigue el turno que le ponga Administración
+        // Las incidencias y observaciones de esas horas (de todas las cuentas), sólo si cambiaron (o cambió la base: sus nombres)
+        $version = function (string $tabla) use ($desde, $fuera, $base): string {
+            try {
+                $st = $this->pdo->prepare("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(id), 0) FROM $tabla WHERE capturado >= ? AND $fuera");
+                $st->execute([$desde]);
+                return implode('.', $st->fetch(PDO::FETCH_NUM)) . '|' . $base;
+            } catch (\Throwable $e) { return '-'; }
+        };
+        $incV = $version('accesos_incidencias');
+        $resp['inc_v'] = $incV;
+        if ((string)($p['inc_v'] ?? '') !== $incV) {
+            $st = $this->pdo->prepare("SELECT * FROM accesos_incidencias WHERE fecha >= ? AND capturado >= ? AND $fuera ORDER BY capturado DESC, id DESC LIMIT 300");
+            $st->execute([substr($desde, 0, 10), $desde]);
+            $resp['incidencias'] = array_map(fn($f) => $this->filaIncidencia($f, $usr), Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)));
+        }
+        $obsV = $version('accesos_observaciones');
+        $resp['obs_v'] = $obsV;
+        if ((string)($p['obs_v'] ?? '') !== $obsV) {
+            try { $resp['observaciones'] = (new Observaciones($this->pdo))->desde($desde, $usr); } catch (\Throwable $e) { $resp['observaciones'] = []; }
         }
         return $resp;
     }
@@ -947,14 +1101,14 @@ class ControlAccesos {
         ];
     }
 
-    /** Incidencias de los turnos que muestra la pantalla (la caseta, sólo las suyas) */
+    /** Incidencias de los turnos que muestra la pantalla (de todas las cuentas) */
     private function incidenciasDeTurnos(array $turnos, string $lugar, array $usr): array {
         self::asegurarIncidencias($this->pdo);
         $condT = implode(' OR ', array_fill(0, count($turnos), '(turno_fecha = ? AND turno = ?)'));
         $args = array_merge(...array_map(fn($t) => [$t[0], $t[1]], $turnos));
+        // Las de todos (también en la caseta: todos los guardias ven lo mismo); cada una dice quién la reportó
         $sql = "SELECT * FROM accesos_incidencias WHERE ($condT) AND " . Omitidos::fuera($this->pdo);
         if ($lugar !== '') { $sql .= " AND lugar = ?"; $args[] = $lugar; }
-        if (self::esCaseta($usr)) { $sql .= " AND usuario = ?"; $args[] = (string)$usr['usuario']; }
         $st = $this->pdo->prepare($sql . " ORDER BY capturado DESC, id DESC LIMIT 200");
         $st->execute($args);
         return array_map(fn($f) => $this->filaIncidencia($f, $usr), Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)));

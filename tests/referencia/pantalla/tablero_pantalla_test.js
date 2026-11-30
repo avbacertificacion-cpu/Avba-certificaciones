@@ -104,9 +104,10 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   const txtNoche = (await p.textContent('#periodo-txt')).replace(/\s+/g, ' ');
   ok(/horario=noche/.test(pNoche) && /Turno de noche · .+de las 17:30 a las 05:30 del /.test(txtNoche) && /del día siguiente/.test(await p.textContent('#h-nota')),
      'turno de noche de ayer: ' + txtNoche.trim());
-  ok(/Cuadre del turno/.test(await p.textContent('#cuadre')) && /Dentro a las 17:30/.test(await p.textContent('#cuadre')), 'su cuadre empieza a las 17:30');
+  ok(/Cuadre del turno \(por entrada\)/.test(await p.textContent('#cuadre')) && /Entraron \(de 17:30 a /.test(await p.textContent('#cuadre')) && /Por entrada: cuenta a quien entró/.test(await p.textContent('#cuadre')),
+     'su cuadre es por entrada: la gente que entró desde las 17:30');
   const hNoche = await p.evaluate(() => Chart.getChart(document.querySelector('[data-g="hora"] canvas')).data.labels);
-  ok(hNoche.length === 13 && hNoche[0] === '17h' && hNoche[12] === '05h', 'por hora: de las 17 a las 05 → ' + hNoche.join(' '));
+  ok(hNoche.length >= 13 && hNoche.length <= 16 && hNoche[0] === '17h' && hNoche[12] === '05h', 'por hora: de las 17 a las 05 (y las horas después en que salió su gente) → ' + hNoche.join(' '));
   let [dh] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('#b-excel')]);
   ok(/^TABLERO_(\d{4}-\d{2}-\d{2})_\1_NOCHE_[a-f0-9]{12}\.xlsx$/.test(dh.suggestedFilename()), 'el Excel de la noche lo dice en su nombre: ' + dh.suggestedFilename());
   // Varios días del turno de día: el cuadre de cada turno (cada uno cuadra solo)
@@ -114,7 +115,7 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   const filasC = await p.$$eval('#cuadre tbody tr:not(.total)', l => l.map(tr => [...tr.querySelectorAll('td.n')].map(td => +td.textContent.replace(/\D/g, ''))));
   ok(/Cuadre de cada turno/.test(await p.textContent('#cuadre')) && filasC.length >= 6 && /turnos, cada uno de las 05:30 a las 17:30/.test(await p.textContent('#periodo-txt')),
      `7 días del turno de día: ${filasC.length} turnos con su cuadre`);
-  ok(filasC.length && filasC.every(f => f[0] + f[1] - f[2] - f[3] === f[4]), 'cada turno cuadra: ' + filasC.map(f => `${f[0]}+${f[1]}−${f[2]}−${f[3]}=${f[4]}`).join(' · '));
+  ok(filasC.length && filasC.every(f => f[0] === f[1] + f[3] + f[4]), 'cada turno cuadra (entraron = salieron + siguen dentro + sin salida): ' + filasC.map(f => `${f[0]}=${f[1]}+${f[3]}+${f[4]}`).join(' · '));
   const marcasX = await p.evaluate(() => {
     const ch = Chart.getChart(document.querySelector('[data-g="ocupacion"] canvas'));
     return { etq: ch.scales.x.ticks.map(t => t.label).filter(Boolean), huecos: ch.data.datasets[0].data.filter(v => v === null).length };
@@ -141,6 +142,31 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   await p.click('[data-v="medico"]'); await p.waitForTimeout(1200);
   ok(await p.isHidden('#horario'), 'el servicio médico cuenta días completos: sin horario');
   await p.click('[data-v="accesos"]'); await p.waitForTimeout(800);
+  // ── Sesión: inicio y fin con fecha y hora (para compartir con la planta el reporte de un turno) ──
+  await p.click('[data-p="sesion"]'); await p.waitForTimeout(1500);
+  ok(await p.isVisible('#f-sesion') && await p.isHidden('#horario'), 'sesión: pide el inicio y el fin (fecha y hora), sin horario');
+  await p.fill('#s-dia1', dia(2)); await p.fill('#s-hora1', '17:30'); await p.fill('#s-dia2', dia(1)); await p.fill('#s-hora2', '05:30');
+  pedidas.length = 0;
+  await p.click('#f-sesion button[type=submit]'); await p.waitForTimeout(1800);
+  const pSes = pedidas.filter(u => /action=TABLERO(&|$)/.test(u)).pop() || '';
+  ok(/sesion_desde=/.test(pSes) && /Sesión · del .+ 17:30 al .+ 05:30/.test(await p.textContent('#periodo-txt')) && /Cuadre de la sesión \(por entrada\)/.test(await p.textContent('#cuadre')),
+     'sesión de anteayer 17:30 a ayer 05:30: ' + (await p.textContent('#periodo-txt')).replace(/\s+/g, ' ').trim());
+  const qs = await p.$$eval('#cuadre .p b', l => l.map(x => +x.textContent.replace(/\D/g, '')));
+  ok(qs.length === 4 && qs[0] > 0 && qs[0] === qs[1] + qs[2] + qs[3], 'cuadra: entraron = salieron + siguen dentro + sin salida → ' + qs.join(' · '));
+  const kSes = await p.$$eval('.kpi', l => l.map(x => x.innerText.replace(/\s+/g, ' ')));
+  ok(/^Siguen dentro \d+/.test(kSes[0]) && /^Entraron \d+/.test(kSes[1]) && /^Salieron \d+/.test(kSes[2]), 'las cifras dicen «Siguen dentro», «Entraron» y «Salieron»: ' + kSes.slice(0, 3).join(' | '));
+  await p.screenshot({ path: D + 'tab_sesion.png', fullPage: true });
+  const respSes = p.waitForResponse(r => r.request().method() === 'POST' && /TABLERO_PDF/.test(r.request().postData() || ''));
+  [dh] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#b-pdf')]);
+  const pideSes = JSON.parse((await respSes).request().postData()).payload;
+  ok(pideSes.sesion_desde === dia(2) + ' 17:30' && pideSes.sesion_hasta === dia(1) + ' 05:30' && /_SESION_1730-0530_[a-f0-9]{12}\.pdf$/.test(dh.suggestedFilename()),
+     'el PDF de la sesión (para compartirlo con la planta): ' + dh.suggestedFilename());
+  await p.fill('#s-hora2', '17:30'); await p.fill('#s-dia2', dia(2));
+  await p.click('#f-sesion button[type=submit]'); await p.waitForTimeout(600);
+  ok(/después del inicio/.test(await p.textContent('#msg')), 'un fin antes del inicio no se pide: ' + await p.textContent('#msg'));
+  await p.reload(); await p.waitForTimeout(1600);
+  ok(await p.getAttribute('[data-p="sesion"]', 'aria-pressed') === 'true' && await p.inputValue('#s-hora1') === '17:30' && await p.inputValue('#s-dia2') === dia(1),
+     'recuerda la sesión al volver a entrar');
   await p.click('[data-p="7"]'); await p.waitForTimeout(300); await p.click('[data-h=""]'); await p.waitForTimeout(1600);
   ok(/7 días/.test(await p.textContent('#periodo-txt')) && /Cuadre del periodo/.test(await p.textContent('#cuadre')), 'todo el día: como antes');
 

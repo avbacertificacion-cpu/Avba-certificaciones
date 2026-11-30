@@ -1,6 +1,7 @@
 // Turnos por cuenta en la pantalla del guardia: el de día y el de noche comparten el teléfono del
-// Punto 1; lo que registra cada uno va a SU turno, a cualquier hora (con y sin señal), y cada uno ve
-// sólo su turno. API real local (base de prueba), reloj del teléfono simulado, datos inventados.
+// Punto 1; lo que registra cada uno va a SU turno, a cualquier hora (con y sin señal). La lista es la misma
+// para todos (la de todas las cuentas): los turnos en curso por la hora, con el cambio de turno.
+// API real local (base de prueba), reloj del teléfono simulado, datos inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const B = 'http://localhost:8794/';
@@ -45,7 +46,7 @@ const turnoBD = cod => sql(`SELECT GROUP_CONCAT(CONCAT(tipo,':',turno_fecha,'-',
   await p.goto(B + 'accesos.html'); await p.waitForTimeout(1800);
   ok(/^Acceso · Turno de día · PUNTO1$/.test(await p.textContent('#sub-usuario')), 'encabezado: «' + await p.textContent('#sub-usuario') + '»');
   let t = await bloques(p);
-  ok(t.length === 1 && /Turno de día · en curso/.test(await p.textContent('#t-nombre')), 'sólo ve su turno (sin «cambio de turno»): ' + await p.textContent('#t-nombre'));
+  ok(t.length === 2 && /Cambio de turno/.test(await p.textContent('#t-nombre')), 'a las 17:56 ve los dos turnos (el cambio de turno, como todos): ' + await p.textContent('#t-nombre'));
   await leer(p, '17:57:26', 'ent', '00601', 'Ramiro Esteban Villarreal Duarte');
   await leer(p, '17:58:02', 'sal', '00601', 'Ramiro Esteban Villarreal Duarte');
   await p.waitForTimeout(1500);
@@ -62,18 +63,19 @@ const turnoBD = cod => sql(`SELECT GROUP_CONCAT(CONCAT(tipo,':',turno_fecha,'-',
   await p.clock.setFixedTime(a('17:59:00'));
   await p.reload(); await p.waitForTimeout(2000);
   ok(/Turno de noche/.test(await p.textContent('#sub-usuario')) && await p.isHidden('#banda-punto'), 'el de noche entra en el mismo teléfono: «' + await p.textContent('#sub-usuario') + '»');
-  ok((await p.$$eval('#lista li.reg', l => l.length)) === 0, 'su lista empieza vacía (lo del de día no es suyo)');
+  const l0 = await p.$$eval('#lista li.reg', l => l.map(x => x.innerText.replace(/\s+/g, ' ')));
+  ok(l0.length === 3 && l0.every(x => /Registró: CASETA PUNTO 1/.test(x)), 'su lista es la de todos: ve lo que registró el de día (3), con quién lo registró');
   // Sin señal
   await ctx.setOffline(true);
   await leer(p, '17:59:30', 'ent', '00603', 'Pedro Vega Cruz');
   t = await bloques(p);
   const sub = await p.textContent('#t-sub');
-  ok(t.length === 1 && /1 Entradas 0 Salidas/.test(t[0]) && /17:30 a .*05:30/.test(sub), 'sin señal (en cola): cuenta en su noche (' + sub + '): ' + t[0]);
+  ok(t.length === 2 && /1 Entradas 0 Salidas/.test(t[1]) && /Entrando/.test(t[1]) && /1 Entradas 1 Salidas/.test(t[0]) && /entra el de noche/.test(sub), 'sin señal (en cola): cuenta en su noche (' + sub + '): ' + t[1]);
   await ctx.setOffline(false);
   await p.evaluate(() => window.dispatchEvent(new Event('online'))); await p.waitForTimeout(4000);
   ok(turnoBD('00603') === `entrada:${hoy}-N`, 'al volver la señal: turno de noche de hoy');
   t = await bloques(p);
-  ok(/1 Entradas 0 Salidas/.test(t[0]), 'y el contador no brinca al enviarse');
+  ok(/1 Entradas 0 Salidas/.test(t[1]) && /1 Entradas 1 Salidas/.test(t[0]), 'y el contador no brinca al enviarse');
   await p.screenshot({ path: D + 'turnos_guardia_noche.png' });
 
   // ── La madrugada siguiente (06:20) sigue siendo la noche de hoy ──

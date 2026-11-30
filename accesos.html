@@ -189,13 +189,16 @@
   .seg button{flex:1 1 auto;min-height:40px;padding:8px 12px;border:1.5px solid var(--borde);border-radius:10px;background:var(--blanco);
     color:var(--texto);font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit}
   .seg button[aria-pressed=true]{background:var(--azul);border-color:var(--azul);color:#fff}
-  /* Filtro por empresa (Administración y la planta) */
+  /* Filtros de la lista: quién registró y empresa */
+  .filtros-lista{display:flex;flex-wrap:wrap;column-gap:14px}
+  .filtros-lista .campo-emp{flex:1 1 260px;min-width:0}
   .campo-emp{display:flex;align-items:center;gap:8px;margin-top:10px}
   .campo-emp[hidden]{display:none}
   .campo-emp label{font-size:12.5px;font-weight:700;color:var(--texto-sub);white-space:nowrap}
   .campo-emp select{flex:1;min-width:0;min-height:42px;padding:8px 10px;font-size:14.5px}
   .campo-emp.activo select{border-color:var(--azul);background:var(--azul-light);color:var(--azul-dark);font-weight:700}
   .bloque-turno .emp-fil{margin:6px 2px 0;font-size:12.5px;color:var(--azul-dark);line-height:1.4}
+  .sinc-lista{display:block;margin:8px 2px 0;font-size:12px;color:var(--texto-sub);line-height:1.4}
   .reg .persona .emp{font-weight:600;color:var(--texto-sub)}
 
   /* Lista del día */
@@ -502,10 +505,17 @@
         <button type="button" data-v="todos" aria-pressed="true">Todos</button><button type="button" data-v="entrada" aria-pressed="false">Entradas</button><button type="button" data-v="salida" aria-pressed="false">Salidas</button><button type="button" data-v="planta" aria-pressed="false" id="f-planta" hidden>En planta</button>
       </div>
     </div>
-    <!-- Por empresa (la de la base del personal): Administración y la planta. «Todas» es la lista general. -->
-    <div class="campo-emp" id="campo-empresa" hidden>
-      <label for="f-empresa">Empresa</label>
-      <select id="f-empresa"><option value="">Todas las empresas</option></select>
+    <!-- Filtros: quién registró (la cuenta) y la empresa (la de la base del personal). «Todas» es la lista general, la
+         misma en todas las tabletas. Con un filtro cambian la lista y el conteo. -->
+    <div class="filtros-lista">
+      <div class="campo-emp" id="campo-cuenta" hidden>
+        <label for="f-cuenta">Registró</label>
+        <select id="f-cuenta"><option value="">Todas las cuentas</option></select>
+      </div>
+      <div class="campo-emp" id="campo-empresa" hidden>
+        <label for="f-empresa">Empresa</label>
+        <select id="f-empresa"><option value="">Todas las empresas</option></select>
+      </div>
     </div>
     <div id="planta-cab" hidden>
       <div class="planta-total"><b id="planta-n">…</b><span id="planta-txt">personas en planta ahora</span></div>
@@ -517,6 +527,7 @@
     </div>
     <label class="check" id="campo-solo-punto" style="margin-top:8px"><input type="checkbox" id="solo-punto" checked> Sólo este punto de control</label>
     <div class="nota mal" id="err-lista" hidden></div>
+    <small class="sinc-lista" id="sinc-lista" hidden></small>
     <ul class="lista" id="lista"></ul>
     <button class="btn sec ancho" type="button" id="btn-mas" hidden style="margin-top:8px">Ver anteriores</button>
   </div>
@@ -716,7 +727,7 @@
      internet (la imagen no sale del equipo) y el registro queda guardado al
      instante, sin foto. En el navegador sigue la foto de la identificación. */
   var LECTOR = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta) || null;
-  var REGLAS_TARJETA = { minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, patron: '', claves: [], noNombre: ['QUANTUM', 'ENERGY'], noCodigo: [], confirmar: 3, orientacion: 'vertical', foto: true, camara: 'frontal', repetirSeg: 120, appMinima: 0, diasFotosLocales: 7 };
+  var REGLAS_TARJETA = { minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, patron: '', claves: [], noNombre: ['QUANTUM', 'ENERGY'], noCodigo: [], confirmar: 3, orientacion: 'vertical', foto: true, camara: 'frontal', repetirSeg: 120, appMinima: 0, diasFotosLocales: 7, sincSeg: 30 };
   /* Observaciones (botón OBSERVACIÓN): las opciones de «¿Qué trae?» (regla observaciones de api/accesos-tarjeta.json; no va al
      lector). Cada una con su icono: en la página (SVG) y en el panel de la app (emoji) */
   var REGLAS_OBS = { articulos: [{ clave: 'CADENA', texto: 'Cadena o collar' }, { clave: 'PULSERA', texto: 'Pulsera' }, { clave: 'RELOJ', texto: 'Reloj' },
@@ -748,7 +759,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     mezclarObs(g.observaciones);
   }
   /** Credenciales con rayas blancas de la impresora: la app anterior puede leer la raya como un dígito de
@@ -956,6 +967,11 @@
       if (!x.codigo || claveId(x.codigo) !== k || !x.capturado || x.capturado > cap || x.capturado < desdeTxt) return;
       if (!ult || x.capturado > ult.capturado) ult = x;
     });
+    // Y lo de todas las tabletas (la copia de este equipo)
+    if (typeof COPIA !== 'undefined') COPIA.filas.forEach(function (f) {
+      if (!f[4] || f[3] > cap || f[3] < desdeTxt || claveId(f[4]) !== k) return;
+      if (!ult || f[3] > ult.capturado) ult = { capturado: f[3], tipo: f[2] === 'S' ? 'salida' : 'entrada', turno: f[6] };
+    });
     return ult && ult.tipo === 'entrada' && ult.turno ? ult.turno : t;
   }
   function turnoAnterior(k) { return k.slice(-1) === 'N' ? k.slice(0, 10) + '-D' : sumarDias(k.slice(0, 10), -1) + '-N'; }
@@ -978,8 +994,9 @@
     if ($('lugar').value) fijarPunto($('lugar').value);
     firmaVista = turnosVista().join(','); pintarTurno(); pintarLista();
   }
+  /* Los turnos en curso por la hora, para todos (guardias, la planta y Administración ven la misma lista): uno, o dos en el
+     cambio de turno. Lo que registra un guardia sigue contando en su turno (turnoGuardia). */
   function turnosEnCurso() {
-    if (TURNO_CUENTA) return [turnoGuardia(ahoraLocal())];
     var a = ahoraLocal(), e = turnoDe('entrada', a), s = turnoDe('salida', a);
     return e === s ? [e] : [s, e].sort();           // el que sale primero
   }
@@ -1268,7 +1285,7 @@
   /* Guarda un registro: a la cola y de inmediato se puede tomar el siguiente */
   function resumen(it, id) {
     return { uid: it.uid, tipo: it.tipo, capturado: it.capturado, turno: it.turno, lugar: it.lugar, nota: it.nota, mini: it.mini, id: id,
-             codigo: it.codigo || '', persona: it.persona || '', nombre_leido: it.nombre_leido || '', val: it.val || '' };
+             codigo: it.codigo || '', persona: it.persona || '', nombre_leido: it.nombre_leido || '', val: it.val || '', cuenta: it.cuenta || '' };
   }
   /* Sin la app (cámara del navegador): la foto de la credencial se queda en este equipo y el registro es el ID que
      escribe quien registra. Va por el mismo camino que una lectura de la app con el ID escrito a mano. */
@@ -1821,6 +1838,7 @@
       try { localStorage.setItem(CLAVE_PADRON, JSON.stringify(PADRON)); } catch (e) {}
       if (!r.solo_permisos) baseAlLector();
       pintarUltima(); pintarBandaBase();
+      if (!r.solo_permisos && !vista && !modoPlanta) pintarDesdeCopia();     // las empresas del filtro salen de la base
     }).catch(function () { pidiendoPadron = null; });
     return pidiendoPadron;
   }
@@ -2133,11 +2151,12 @@
     $('t-sig').disabled = !vista;
     $('aviso-dia').hidden = !vista || modoPlanta;
     document.querySelectorAll('.cap').forEach(function (b) { b.disabled = !!vista || bloqueado; });
-    if (!modoPlanta) $('tit-lista').textContent = (CASETA ? 'Tus registros' : 'Registros') + (ks.length > 1 ? ' de los dos turnos' : ' del turno');
+    if (!modoPlanta) $('tit-lista').textContent = 'Registros' + (ks.length > 1 ? ' de los dos turnos' : ' del turno');
   }
   var firmaVista = '';
   function cambioVista() {
     firmaVista = turnosVista().join(',');
+    MOSTRAR = POR_PAGINA;
     datos = { registros: [], totales: {}, mas: false };
     pintarTurno(); pintarLista(); opcionesPdf(); cargar(true);
   }
@@ -2154,7 +2173,7 @@
     if (turnosVista().join(',') === firmaVista) return;
     firmaVista = turnosVista().join(',');
     pintarTurno(); pintarLista(); opcionesPdf();
-    if (enLinea()) cargar(true);
+    if (enLinea() || !vista) cargar(true);          // el turno en curso se arma con la copia, aun sin señal
   }, 15000);
   api('LISTAR_ACCESOS_LUGARES', {}, 'GET').then(function (r) {
     $('lugares').innerHTML = (r.lugares || []).map(function (l) { return '<option value="' + esc(l) + '">'; }).join('');
@@ -2341,12 +2360,12 @@
   var datos = { registros: [], totales: {}, mas: false };
   var cargando = false, tRecarga = null, errLista = '', pedido = 0;
   function programarRecarga() { clearTimeout(tRecarga); tRecarga = setTimeout(function () { cargar(true); }, 1200); }
-  /* ── Por empresa (Administración y la planta): la de la base del personal de cada ID ──
+  /* ── Por empresa: la de la base del personal de cada ID ──
      «Todas las empresas» es la lista general; con una elegida, la lista, los totales y «En planta» son sólo de su
      gente (los filtra el servidor). Lo que espera en la cola de este equipo se filtra con la copia de la base. */
   var EMPRESAS = [], firmaEmpresas = '';
   function claveEmpresa(e) { return String(e || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[.,]+/g, '').replace(/\s+/g, ' ').trim(); }
-  function empresaSel() { return CASETA ? '' : $('f-empresa').value; }
+  function empresaSel() { return $('f-empresa').value; }
   /** « de ACEROS DEL NORTE» o « sin empresa» (para los textos) */
   function deLaEmpresa() {
     var v = empresaSel();
@@ -2366,7 +2385,7 @@
   function empresaDe(x) { return x.empresa !== undefined ? x.empresa : ((x.codigo && enPadron(x.codigo)) || {}).empresa || ''; }
   /** Las empresas de la base (las manda el servidor con la lista): el selector se arma de nuevo sólo si cambiaron. */
   function ponerEmpresas(l) {
-    if (CASETA || !Array.isArray(l)) return;
+    if (!Array.isArray(l)) return;
     var f = JSON.stringify(l);
     if (f === firmaEmpresas) return;
     firmaEmpresas = f; EMPRESAS = l;
@@ -2375,34 +2394,262 @@
       (l.length ? '<option value="-">Sin empresa o no está en la base</option>' : '');
     s.value = v && (v === '-' ? l.length : l.some(function (e) { return e.clave === v; })) ? v : '';
     $('campo-empresa').hidden = !l.length;
-    marcarEmpresa();
-    if (v && s.value !== v) cambioEmpresa();                 // la empresa elegida ya no está en la base: vuelve a todas
+    marcarFiltros();
+    if (v && s.value !== v) cambioFiltro();                  // la empresa elegida ya no está en la base: vuelve a todas
   }
-  function marcarEmpresa() { $('campo-empresa').classList.toggle('activo', !!empresaSel()); }
-  function cambioEmpresa() {
-    marcarEmpresa();
+  /* ── Por cuenta (quién registró) ──
+     La lista es la misma en todas las tabletas (lo de todas las cuentas); con una cuenta elegida, la lista y el conteo
+     son sólo de lo que registró esa cuenta. Cada opción dice cuánto lleva cada cuenta en el turno. */
+  var CUENTAS = [];
+  function cuentaSel() { return modoPlanta ? '' : $('f-cuenta').value; }            // En planta es por persona, no por quién registró
+  function nombreCuenta(u) { var c = CUENTAS.filter(function (x) { return x.usuario === u; })[0]; return c ? c.nombre : u; }
+  /** La cuenta (en minúsculas, como la manda el servidor) de lo que está en la cola de este equipo */
+  function cuentaDe(x) { return String(x.cuenta || cuentaActual()).toLowerCase(); }
+  function textoCuenta(c) {
+    var n = function (k, uno, varios) { return k + ' ' + (k === 1 ? uno : varios); };
+    return c.nombre + (c.usuario === String(ses.usuario || '').toLowerCase() ? ' (tú)' : '') + ' · ' + n(c.entrada, 'entrada', 'entradas') + ', ' + n(c.salida, 'salida', 'salidas');
+  }
+  function ponerCuentas(l) {
+    if (!Array.isArray(l)) return;
+    var yo = String(ses.usuario || '').toLowerCase();
+    l = l.slice();
+    if (yo && !l.some(function (c) { return c.usuario === yo; })) l.push({ usuario: yo, nombre: ses.nombre || yo, entrada: 0, salida: 0 });   // la propia, aunque no lleve nada
+    var s = $('f-cuenta'), v = s.value;
+    var mismas = l.length === CUENTAS.length && l.every(function (c, i) { return c.usuario === CUENTAS[i].usuario; });
+    CUENTAS = l;
+    if (mismas) {                                             // las mismas cuentas: sólo cambia su conteo (sin rehacer la lista abierta)
+      l.forEach(function (c, i) { var o = s.options[i + 1]; if (o && o.textContent !== textoCuenta(c)) o.textContent = textoCuenta(c); });
+      return;
+    }
+    s.innerHTML = '<option value="">Todas las cuentas</option>' + l.map(function (c) { return '<option value="' + esc(c.usuario) + '">' + esc(textoCuenta(c)) + '</option>'; }).join('');
+    s.value = v && l.some(function (c) { return c.usuario === v; }) ? v : '';
+    $('campo-cuenta').hidden = modoPlanta;
+    marcarFiltros();
+    if (v && s.value !== v) cambioFiltro();
+  }
+  function marcarFiltros() {
+    $('campo-empresa').classList.toggle('activo', !!empresaSel());
+    $('campo-cuenta').classList.toggle('activo', !!cuentaSel());
+  }
+  function cambioFiltro() {
+    marcarFiltros();
+    MOSTRAR = POR_PAGINA;
+    if (!modoPlanta && !vista) { pintarDesdeCopia(); return; }   // el turno en curso: con la copia, al momento
     datos = { registros: [], totales: {}, mas: false, incidencias: datos.incidencias, observaciones: datos.observaciones };
     if (modoPlanta) { planta = { personas: [], total: 0, cargado: false, err: '', recibido: 0 }; pintarPlanta(); cargarPlanta(); }
     else { pintarLista(); cargar(true); }
   }
-  $('f-empresa').addEventListener('change', cambioEmpresa);
+  $('f-empresa').addEventListener('change', cambioFiltro);
+  $('f-cuenta').addEventListener('change', cambioFiltro);
+  /** Lo filtrado, en palabras: «lo que registró CASETA PUNTO 2 de ACEROS DEL NORTE» ('' sin filtros) */
+  function textoFiltro() {
+    var u = cuentaSel(), e = deLaEmpresa();
+    if (!u) return e ? e.replace(/^ /, '') : '';
+    return 'lo que registró ' + nombreCuenta(u) + e;
+  }
+  /* ══ La copia de los registros en este equipo ═════════════════════════
+     La lista del turno en curso (la misma en todas las tabletas: lo de todas las cuentas) se arma AQUÍ, con la copia de
+     los registros de las últimas 36 h que guarda el equipo (ca_accesos_copia): sin señal se sigue viendo, y los filtros
+     (quién registró, empresa, entradas o salidas) son al momento. Cada «sincSeg» segundos (30, en las reglas del lector)
+     se piden al servidor sólo los registros nuevos de todas las tabletas (cada uno pesa ~0.1 KB); si se borró algo, se
+     omitió un periodo o cambió la base del personal, se baja todo otra vez. Los totales y la numeración se calculan con la
+     misma regla del servidor (clasificarLocal). El historial (turnos anteriores) sigue viniendo del servidor. */
+  var CLAVE_COPIA = 'ca_accesos_copia', HORAS_COPIA = 36;
+  function copiaVacia() { return { cuenta: cuentaActual(), desde: '', ultimo: 0, base: '', filas: [], cuentas: {}, incidencias: [], inc_v: '', observaciones: [], obs_v: '', sinc: 0 }; }
+  var COPIA = leer(CLAVE_COPIA, null), sincCopia = null, MOSTRAR = POR_PAGINA;
+  if (!COPIA || COPIA.cuenta !== cuentaActual() || !Array.isArray(COPIA.filas)) COPIA = copiaVacia();   // otra cuenta: su copia (lo que puede borrar cambia)
+  function fhLocal(ms) { var d = new Date(ms); return fechaDe(d) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds()); }
+  function msDe(c) { return new Date(+c.slice(0, 4), +c.slice(5, 7) - 1, +c.slice(8, 10), +c.slice(11, 13), +c.slice(14, 16), +c.slice(17, 19) || 0).getTime(); }
+  /** Pide al servidor lo nuevo; responde si algo cambió. Una sola petición a la vez. */
+  function sincronizarCopia() {
+    if (sincCopia) return sincCopia;
+    if (!enLinea()) return Promise.resolve(false);
+    sincCopia = pedirCopia(false, 0).then(function (c) { sincCopia = null; return c; }, function (e) { sincCopia = null; throw e; });
+    return sincCopia;
+  }
+  function pedirCopia(todo, vuelta) {
+    if (vuelta > 6) return Promise.reject(new Error('La copia de la lista no terminó de bajar.'));
+    if (todo) COPIA = copiaVacia();
+    var q = { desde_cap: fhLocal(Date.now() - HORAS_COPIA * 3600e3), desde_id: COPIA.ultimo || 0, base: COPIA.base || '', inc_v: COPIA.inc_v || '', obs_v: COPIA.obs_v || '' };
+    return api('ACCESOS_COPIA', q, 'GET').then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'El servidor no respondió como se esperaba.');
+      var cambio = false, porId = {};
+      if (!r.desde_id && COPIA.filas.length) { COPIA.filas = []; cambio = true; }   // todo otra vez (cambió la base del personal)
+      COPIA.filas.forEach(function (f) { porId[f[0]] = f; });
+      (r.filas || []).forEach(function (f) {
+        porId[f[0]] = f; cambio = true;
+        if (f[4]) anotarMov(claveId(f[4]), f[2], f[3]);         // ¿tiene entrada?: también con lo de las otras tabletas
+      });
+      var todas = Object.keys(porId).map(function (k) { return porId[k]; });
+      COPIA.filas = todas.filter(function (f) { return f[3] >= r.desde_cap; })                       // sólo las últimas 36 h
+        .sort(function (a, b) { return a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : a[0] - b[0]; });
+      if (COPIA.filas.length !== todas.length) cambio = true;
+      COPIA.desde = r.desde_cap; COPIA.ultimo = r.tope; COPIA.base = r.base;
+      for (var u in (r.cuentas || {})) COPIA.cuentas[u] = r.cuentas[u];
+      if (r.incidencias) { COPIA.incidencias = r.incidencias; cambio = true; }
+      if (r.observaciones) { COPIA.observaciones = r.observaciones; cambio = true; }
+      COPIA.inc_v = r.inc_v || ''; COPIA.obs_v = r.obs_v || '';
+      if (CASETA && r.turno_cuenta !== undefined) fijarTurnoCuenta(r.turno_cuenta);
+      if (r.mas) return pedirCopia(false, vuelta + 1).then(function () { return true; });           // hay más: el resto enseguida
+      // ¿Cuadra con el servidor? (cuántos y la suma de sus id): si se borró algo u omitió un periodo, no; entonces todo otra vez
+      var n = 0, suma = 0;
+      COPIA.filas.forEach(function (f) { if (f[0] <= r.tope) { n++; suma += f[0]; } });
+      if (n !== r.n || suma !== r.suma) {
+        if (todo) throw new Error('La copia de la lista no cuadra con el servidor.');
+        return pedirCopia(true, vuelta + 1).then(function () { return true; });
+      }
+      COPIA.sinc = Date.now();
+      guardar(CLAVE_COPIA, COPIA);
+      if (cambio) guardar(CLAVE_MOVS, MOVS);
+      return cambio;
+    });
+  }
+  function quitarDeCopia(id) { COPIA.filas = COPIA.filas.filter(function (f) { return f[0] !== id; }); guardar(CLAVE_COPIA, COPIA); }
+  /** Un registro de la copia, como lo usa la lista */
+  function deCopia(f) {
+    return { id: f[0], uid: f[1], tipo: f[2] === 'S' ? 'salida' : 'entrada', capturado: f[3], hora: f[3].slice(11, 19), codigo: f[4], usuario: f[5],
+             nombre: COPIA.cuentas[f[5]] || f[5], turno: f[6], lugar: f[7], nota: f[8], persona: f[9], en_base: f[10] === null ? undefined : !!f[10],
+             empresa: f[11] || '', recibido: f[12], con_foto: !!f[13], origen: f[14], nombre_de_lectura: !!f[15] };
+  }
+  /** ¿Se registró fuera del horario de su turno? (el de día de 05:30 a 19:30, el de noche de 17:30 a las 07:30 del día siguiente) */
+  function fueraDeSuTurno(r) {
+    var f = r.turno.slice(0, 10), c = r.capturado;
+    if (r.turno.slice(-1) === 'D') return c < f + ' ' + hhmm(CAMBIO_DIA - MARGEN_ENTRADA) + ':00' || c > f + ' ' + hhmm(CAMBIO_NOCHE + MARGEN) + ':00';
+    return c < f + ' ' + hhmm(CAMBIO_NOCHE - MARGEN_ENTRADA) + ':00' || c > sumarDias(f, 1) + ' ' + hhmm(CAMBIO_DIA + MARGEN) + ':00';
+  }
+  /** El siguiente reinicio (05:30) después del momento t */
+  function reinicioDespuesMs(t) {
+    var d = new Date(t), r = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(REINICIO / 60), REINICIO % 60, 0).getTime();
+    return r > t ? r : new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, Math.floor(REINICIO / 60), REINICIO % 60, 0).getTime();
+  }
+  /** Qué no cuenta (la misma regla del servidor, ControlAccesos::clasificar): la entrada seguida de otra entrada de la
+      misma persona antes del reinicio de las 05:30 (cuenta la última) y la salida sin una entrada en las 16 h anteriores. */
+  function clasificarLocal(regs) {
+    var porId = {}, out = {};
+    regs.forEach(function (r) { out[r.id] = ''; if (r.codigo) (porId[claveId(r.codigo)] = porId[claveId(r.codigo)] || []).push(r); });
+    Object.keys(porId).forEach(function (k) {
+      var l = porId[k];
+      for (var i = 0; i < l.length; i++) {
+        var t = msDe(l[i].capturado);
+        if (l[i].tipo === 'entrada') {
+          var sig = l[i + 1];
+          if (sig && sig.tipo === 'entrada' && msDe(sig.capturado) < reinicioDespuesMs(t)) out[l[i].id] = 'repetida';
+        } else {
+          var ant = l[i - 1];
+          if (!ant || ant.tipo !== 'entrada' || t - msDe(ant.capturado) > 16 * 3600e3) out[l[i].id] = 'sin_entrada';
+        }
+      }
+    });
+    return out;
+  }
+  /** Las empresas de la base (la copia del equipo), con la misma regla del servidor (Personal::empresas) */
+  function empresasDePadron() {
+    var v = {}, n = {};
+    Object.keys(PADRON.personas || {}).forEach(function (k) {
+      var x = PADRON.personas[k];
+      if (!x || !String(x[1] || '').trim()) return;
+      var tal = String(x[2] || '').replace(/\s+/g, ' ').trim(), c = claveEmpresa(tal);
+      if (!c) return;
+      v[c] = v[c] || {}; v[c][tal] = (v[c][tal] || 0) + 1; n[c] = (n[c] || 0) + 1;
+    });
+    return Object.keys(v).sort().map(function (c) {
+      var mejor = Object.keys(v[c]).sort(function (a, b) { return v[c][b] - v[c][a]; })[0];
+      return { clave: c, nombre: mejor, personas: n[c] };
+    });
+  }
+  /** La lista del turno en curso, armada con la copia: lo mismo que respondería el servidor (LISTAR_ACCESOS) */
+  function armarDesdeCopia() {
+    var ks = turnosVista(), enVista = {}, desdeVista = inicioTurnoTxt(ks[0]), hastaVista = cierreTurno(ks[ks.length - 1]);
+    ks.forEach(function (k) { enVista[k] = 1; });
+    var todas = COPIA.filas.map(deCopia), clase = clasificarLocal(todas);
+    var lugarSel = $('solo-punto').checked ? normaLugar($('lugar').value) : '';
+    var emp = empresaSel(), cu = cuentaSel(), hayFiltro = !!(emp || cu), yo = String(ses.usuario || '').toLowerCase(), esAdmin = ses.rol === 'ADMIN';
+    var pasa = function (r) {
+      if (cu && r.usuario !== cu) return false;
+      if (emp) { if (!r.codigo) return false; var e = claveEmpresa(r.empresa); if (emp === '-' ? !!e : e !== emp) return false; }
+      return true;
+    };
+    var cero = function () { return { entrada: 0, salida: 0, repetidas: 0, sin_entrada: 0 }; };
+    var tot = {}, totFil = {}, num = {}, porCuenta = {};
+    ks.forEach(function (k) { tot[k] = cero(); totFil[k] = cero(); });
+    todas.forEach(function (r) {
+      if (!enVista[r.turno] || (lugarSel && r.lugar !== lugarSel)) return;
+      var c = clase[r.id] || '', k = c === '' ? r.tipo : (c === 'repetida' ? 'repetidas' : 'sin_entrada');
+      var pc = porCuenta[r.usuario] || (porCuenta[r.usuario] = { usuario: r.usuario, nombre: r.nombre, entrada: 0, salida: 0 });
+      if (c === '') pc[r.tipo]++;
+      if (hayFiltro && pasa(r)) totFil[r.turno][k]++;
+      if (c === '') num[r.id] = ++tot[r.turno][r.tipo]; else tot[r.turno][k]++;
+    });
+    // Lo de los turnos en curso y lo registrado desde que empezaron que cuenta en otro turno porque se registró antes o
+    // después del horario de su turno (un guardia que llegó antes o se quedó): la misma regla del servidor
+    var filas = todas.filter(function (r) {
+      return (enVista[r.turno] || (r.capturado >= desdeVista && r.capturado <= hastaVista && fueraDeSuTurno(r))) && (!lugarSel || r.lugar === lugarSel) && pasa(r);
+    }).reverse();
+    filas.forEach(function (r) {
+      r.num = num[r.id] || 0; r.no_cuenta = clase[r.id] || ''; r.otro_turno = !enVista[r.turno];
+      r.puede_borrar = esAdmin || (r.usuario === yo && Date.now() - msDe(r.recibido) < 18 * 3600e3);
+    });
+    ponerCuentas(Object.keys(porCuenta).map(function (k) { return porCuenta[k]; }).sort(function (a, b) { return a.nombre < b.nombre ? -1 : a.nombre > b.nombre ? 1 : 0; }));
+    ponerEmpresas(empresasDePadron());
+    return { registros: filas.slice(0, MOSTRAR), mas: filas.length > MOSTRAR, total: filas.length, local: true,
+             totales: hayFiltro ? totFil : tot, totalesTodas: hayFiltro ? tot : null,
+             incidencias: (COPIA.incidencias || []).filter(function (x) { return enVista[x.turno] && (!lugarSel || x.lugar === lugarSel); }),
+             observaciones: (COPIA.observaciones || []).filter(function (x) { return enVista[x.turno]; }) };
+  }
+  function pintarDesdeCopia() {
+    datos = armarDesdeCopia();
+    avisarIncidenciasNuevas(datos.incidencias);
+    pintarLista();
+  }
+  /** El turno en curso: con la copia (al momento) y lo nuevo del servidor enseguida */
+  function cargarLocal() {
+    pintarDesdeCopia();
+    return sincronizarCopia().then(function (cambio) {
+      errLista = '';
+      if (cambio) pintarDesdeCopia(); else pintarLista();
+    }).catch(function (e) {
+      errLista = enLinea() ? 'No se pudo actualizar la lista: ' + ((e && e.message) || 'error del servidor') + '. Se ve lo que ya tenía este equipo.'
+                           : 'Sin señal: se ve lo que ya tenía este equipo (se actualiza al volver la señal). Lo capturado se guarda en este equipo.';
+      pintarLista();
+    });
+  }
   function consulta() {
     var q = { turnos: turnosVista().join(','), limite: POR_PAGINA };
     if ($('solo-punto').checked) q.lugar = normaLugar($('lugar').value);
     if (empresaSel()) q.empresa = empresaSel();
+    if (cuentaSel()) q.usuario = cuentaSel();
     return q;
   }
+  function claveConsulta(q) { return [q.turnos, q.lugar || '', q.empresa || '', q.usuario || ''].join('|'); }
+  /* El turno en curso se arma con la copia del equipo (cargarLocal) y pide lo nuevo cada «sincSeg» segundos.
+     Un turno anterior (historial de Administración y la planta) se pregunta al servidor: con el «pulso», si nada cambió el
+     servidor sólo lo dice (sin calcular nada y con pocos datos); al menos cada minuto calcula todo otra vez. */
+  var ultCarga = 0;                                  // performance.now() de la última vez que se pidió (no le afecta si cambian el reloj del equipo)
   function cargar(reset) {
+    if (reset !== false) ultCarga = performance.now();
     if (modoPlanta) return cargarPlanta();
+    if (!vista) {                                   // el turno en curso: con la copia de este equipo
+      if (!reset) { MOSTRAR += POR_PAGINA; pintarDesdeCopia(); return Promise.resolve(); }   // «Ver anteriores»
+      return cargarLocal();
+    }
     if (cargando && !reset) return Promise.resolve();
     cargando = true;
-    var q = consulta(), mio = ++pedido;
+    var q = consulta(), mio = ++pedido, clave = claveConsulta(q);
     var previos = reset ? [] : datos.registros;
     if (!reset && previos.length) { var u = previos[previos.length - 1]; q.antes_cap = u.capturado; q.antes_id = u.id; }
-    else if (datos.firma && datos.turnosFirma === q.turnos && datos.empresaFirma === (q.empresa || '')) q.firma = datos.firma;   // sin cambios: el servidor sólo lo dice (pocos datos)
+    else {
+      q.limite = Math.min(200, Math.max(POR_PAGINA, (datos.registros || []).length));   // los que ya se ven (con «Ver anteriores»)
+      if (datos.claveFirma === clave) {
+        if (datos.firma) q.firma = datos.firma;                 // sin cambios: el servidor sólo lo dice (pocos datos)
+        if (datos.pulso && Date.now() - (datos.calculado || 0) < 60000) q.pulso = datos.pulso;
+      }
+    }
     return api('LISTAR_ACCESOS', q, 'GET').then(function (r) {
-      if (mio !== pedido || q.turnos !== turnosVista().join(',') || (q.empresa || '') !== empresaSel()) return;   // llegó tarde: ya se pidió otra cosa
-      if (r && r.status === 'success' && r.sin_cambios) { errLista = ''; pintarLista(); return; }
+      if (mio !== pedido || claveConsulta(consulta()) !== clave || !vista) return;   // llegó tarde: ya se pidió otra cosa
+      if (r && r.status === 'success' && r.sin_cambios) {
+        if (r.pulso) { if (!q.pulso) datos.calculado = Date.now(); datos.pulso = r.pulso; }   // sin pulso, el servidor sí revisó todo
+        errLista = ''; pintarLista(); return;
+      }
       if (r && /^(OTRO_EQUIPO|SIN_PUNTO|SIN_EQUIPO)$/.test(r.codigo || '')) {     // el aviso va arriba, una sola vez
         bloquear(r.message); datos = { registros: [], totales: {}, mas: false }; errLista = ''; pintarLista(); return;
       }
@@ -2412,12 +2659,13 @@
         if (r.punto !== $('lugar').value) fijarPunto(r.punto);
         if (bloqueado) { bloquear(''); enviarCola(); }
       }
-      ponerEmpresas(r.empresas);
+      ponerEmpresas(r.empresas); ponerCuentas(r.cuentas);
       datos = { registros: previos.concat(r.registros || []), totales: r.totales || {}, mas: !!r.mas,
-                totalesTodas: r.totales_todas || null,                // con una empresa: los de todas, para comparar
+                totalesTodas: r.totales_todas || null,                // con un filtro: los de todo, para comparar
                 incidencias: reset ? (r.incidencias || []) : (datos.incidencias || []),
                 observaciones: reset ? (r.observaciones || []) : (datos.observaciones || []),
-                firma: reset ? r.firma : datos.firma, turnosFirma: q.turnos, empresaFirma: q.empresa || '' };
+                firma: reset ? r.firma : datos.firma, pulso: reset ? r.pulso : datos.pulso,
+                calculado: reset ? Date.now() : datos.calculado, claveFirma: clave };
       if (reset && !vista) avisarIncidenciasNuevas(datos.incidencias);
       errLista = '';
       pintarLista();
@@ -2429,15 +2677,19 @@
     }).then(function () { if (mio === pedido) cargando = false; });
   }
   $('btn-mas').onclick = function () { cargar(false); };
+  function inicioTurnoTxt(k) { return k.slice(0, 10) + ' ' + hhmm((k.slice(-1) === 'D' ? CAMBIO_DIA : CAMBIO_NOCHE) - MARGEN_ENTRADA) + ':00'; }
   function visible(x) {
     var ks = turnosVista(), l = normaLugar($('lugar').value), solo = $('solo-punto').checked;
-    return ks.indexOf(x.turno) >= 0 && (!solo || x.lugar === l);
+    // De los turnos que se ven o, en el turno en curso, registrado desde que empezó aunque cuente en otro (como el servidor)
+    var enVista = ks.indexOf(x.turno) >= 0 || (!vista && (x.capturado || '') >= inicioTurnoTxt(ks[0]));
+    return enVista && (!solo || x.lugar === l) && (!cuentaSel() || cuentaDe(x) === cuentaSel());
   }
   function enColaVisible() {
     return cola.filter(function (x) { return esRegistro(x) && (x.error || visible(x)); });     // lo rechazado siempre a la vista
   }
   function enviadosSinListar() {
     var enLista = {}; (datos.registros || []).forEach(function (x) { enLista[x.uid] = 1; });
+    if (!vista) COPIA.filas.forEach(function (f) { enLista[f[1]] = 1; });      // ya está en la copia de este equipo
     recienEnviados = recienEnviados.filter(function (x) { return !enLista[x.uid]; });
     return recienEnviados.filter(visible);
   }
@@ -2448,8 +2700,8 @@
       '<div class="totales"><div class="tot e"><b>' + numero(t.entrada) + '</b><span>Entradas</span></div>' +
       '<div class="tot s"><b>' + numero(t.salida) + '</b><span>Salidas</span></div>' +
       '<div class="tot d"><b>' + numero(t.entrada - t.salida) + '</b><span>Diferencia</span></div></div>' +
-      // Con una empresa elegida, los números son sólo de su gente: se dice, con los de todas para comparar
-      (todas ? '<p class="emp-fil">Sólo<b>' + esc(deLaEmpresa().replace(/\.$/, '')) + '</b>. De todas las empresas: ' + numero(todas.entrada) + (todas.entrada === 1 ? ' entrada' : ' entradas') +
+      // Con un filtro (cuenta o empresa), los números son sólo de lo filtrado: se dice, con los de todo para comparar
+      (todas ? '<p class="emp-fil">Sólo <b>' + esc(textoFiltro().replace(/\.$/, '')) + '</b>. En total (todas las cuentas y empresas): ' + numero(todas.entrada) + (todas.entrada === 1 ? ' entrada' : ' entradas') +
         ' y ' + numero(todas.salida) + (todas.salida === 1 ? ' salida' : ' salidas') + '.</p>' : '') +
       (t.repetidas || t.sin_entrada ? '<p class="aparte">No cuentan (aparte, para revisar): ' + [t.repetidas ? numero(t.repetidas) + (t.repetidas === 1 ? ' entrada repetida' : ' entradas repetidas') + ' (entró otra vez sin salida: cuenta la última)' : '',
         t.sin_entrada ? numero(t.sin_entrada) + (t.sin_entrada === 1 ? ' salida sin entrada' : ' salidas sin entrada') : ''].filter(Boolean).join(' · ') + '.</p>' : '') + '</div>';
@@ -2464,18 +2716,32 @@
     suma(datos.totales, tot);
     pend.forEach(function (x) { if (!x.error && tot[x.turno]) tot[x.turno][x.tipo]++; });
     sueltos.forEach(function (x) { if (tot[x.turno]) tot[x.turno][x.tipo]++; });
-    if (empresaSel() && datos.totalesTodas) {                   // los de todas las empresas, para comparar
+    if ((empresaSel() || cuentaSel()) && datos.totalesTodas) {  // con un filtro: los de todo, para comparar
       todas = {}; suma(datos.totalesTodas, todas);
       pendT.forEach(function (x) { if (!x.error && todas[x.turno]) todas[x.turno][x.tipo]++; });
       sueltosT.forEach(function (x) { if (todas[x.turno]) todas[x.turno][x.tipo]++; });
     }
     $('totales').innerHTML = ks.map(function (k, i) { return bloqueTurno(k, tot[k], i, ks.length, todas && todas[k]); }).join('');
     $('err-lista').hidden = !errLista; $('err-lista').textContent = errLista;
+    // La lista del turno en curso es la copia de este equipo: cuándo se puso al día con las demás tabletas
+    $('sinc-lista').hidden = !datos.local || !COPIA.sinc || !!errLista;
+    if (datos.local && COPIA.sinc) {
+      var ds = new Date(COPIA.sinc), cadaS = Math.max(10, Math.min(600, +REGLAS_TARJETA.sincSeg || 30));
+      $('sinc-lista').textContent = 'Lo de todas las tabletas, al día a las ' + dos(ds.getHours()) + ':' + dos(ds.getMinutes()) + ':' + dos(ds.getSeconds()) +
+        ' · se actualiza cada ' + (cadaS % 60 ? cadaS + ' s' : cadaS / 60 + ' min') + '.';
+    }
     var hora = function (x) {
       var c = x.capturado || '';
       return (x.turno && c.slice(0, 10) !== x.turno.slice(0, 10) ? c.slice(8, 10) + '/' + c.slice(5, 7) + ' ' : '') + c.slice(11, 19);
     };
-    var deTurno = function (x) { return ks.length > 1 || ks.indexOf(x.turno) < 0 ? ' · ' + nombreTurno(x.turno) : ''; };
+    // El turno de cada renglón cuando se ven dos, o si cuenta en otro (se registró antes o después del horario de su turno)
+    var deTurno = function (x) {
+      if (x.otro_turno || ks.indexOf(x.turno) < 0) return ' · <b>cuenta en el ' + nombreTurno(x.turno).toLowerCase() + ' del ' + esc(diaCorto(x.turno.slice(0, 10))) + '</b>';
+      return ks.length > 1 ? ' · ' + nombreTurno(x.turno) : '';
+    };
+    // Quién lo registró: la cuenta (lo de la cola de este equipo, la cuenta con la que se capturó)
+    var yo = String(ses.usuario || '').toLowerCase();
+    var quien = function (x) { var u = cuentaDe(x); return 'Registró: ' + esc(u === yo ? (ses.nombre || ses.usuario) : nombreCuenta(u)); };
     var porTipo = function (x) { return filtro === 'todos' || x.tipo === filtro; };
     var ICO_TARJ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.5 16a3.5 3.5 0 0 1 7 0M14 10h4M14 13h4"/></svg>';
     var cuadro = function (x, img) { return x.codigo && !img ? '<div class="tarj">' + ICO_TARJ + 'Tarjeta</div>' : img; };
@@ -2485,7 +2751,7 @@
       if (!x.codigo) return '';
       // El nombre es el de la base. De quien no está en ella sólo hay lo que leyó la cámara, y se dice
       var fuera = x.en_base === false || (x.en_base === undefined && !x.persona), nom = x.persona || limpioLeido(x.nombre_leido);
-      var emp = !CASETA && !empresaSel() ? empresaDe(x) : '';     // la empresa (de la base), si no se filtró por una
+      var emp = !empresaSel() ? empresaDe(x) : '';                  // la empresa (de la base), si no se filtró por una
       return '<div class="persona' + (nom && !fuera ? '' : ' sin') + '">' + esc(nom || (PADRON.total || x.en_base === false ? 'No está en la base' : 'Nombre no leído')) +
         (nom && fuera ? ' <small>(leído por la cámara)</small>' : '') + ' · ' + id + (emp ? ' · <span class="emp">' + esc(emp) + '</span>' : '') + '</div>';
     };
@@ -2493,26 +2759,27 @@
       var estado = x.error ? '<span class="badge rech">No se aceptó</span>' : (enviando === x.uid ? '<span class="badge pend">Enviando…</span>' : '<span class="badge cola">En cola</span>');
       return '<li class="reg">' + cuadro(x, x.mini ? '<img alt="" src="' + esc(x.mini) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
         (x.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + '</span>' + esc(hora(x)) + ' ' + estado + '</div>' + persona(x) +
-        '<div class="l2">' + esc(nombrePunto(x.lugar)) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
+        '<div class="l2">' + quien(x) + ' · ' + esc(nombrePunto(x.lugar)) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
         (x.error ? '<div class="mini-acc"><button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button></div>' : '') +
         '</div></li>';
     }).join('');
     html += sueltos.filter(porTipo).slice().reverse().map(function (x) {
       return '<li class="reg">' + cuadro(x, x.mini ? '<img alt="" src="' + esc(x.mini) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
         (x.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + '</span>' + esc(hora(x)) + ' <span class="badge entrada">Enviado ✓</span></div>' + persona(x) +
-        '<div class="l2">' + esc(nombrePunto(x.lugar)) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + '</div></div></li>';
+        '<div class="l2">' + quien(x) + ' · ' + esc(nombrePunto(x.lugar)) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + '</div></div></li>';
     }).join('');
-    html += (datos.registros || []).filter(function (x) { return ks.indexOf(x.turno) >= 0; }).filter(porTipo).map(function (x) {
+    html += (datos.registros || []).filter(function (x) { return ks.indexOf(x.turno) >= 0 || x.otro_turno; }).filter(porTipo).map(function (x) {
       var ent = x.tipo === 'entrada';
       var foto = imgRegistro(x, 'data-id="' + x.id + '"', urlFoto(x.id, true));
       return '<li class="reg">' + cuadro(x, foto) +
         '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' + (ent ? 'ENTRADA' : 'SALIDA') + (x.num ? ' ' + String(x.num).padStart(3, '0') : '') + '</span>' + esc(hora(x)) +
         (x.no_cuenta ? ' <span class="badge pend" title="No entra en los contadores">' + (x.no_cuenta === 'repetida' ? 'No cuenta: entró otra vez sin salida' : 'No cuenta: sin entrada') + '</span>' : '') + '</div>' + persona(x) +
-        '<div class="l2">' + esc(nombrePunto(x.lugar)) + ' · ' + esc(x.nombre) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + '</div></div>' +
+        '<div class="l2">Registró: ' + esc(x.nombre) + ' · ' + esc(nombrePunto(x.lugar)) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + '</div></div>' +
         (x.puede_borrar ? '<button class="borrar" type="button" data-borrar="' + x.id + '" aria-label="Eliminar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' : '') +
         '</li>';
     }).join('');
-    $('lista').innerHTML = html || '<li class="vacio">Sin registros' + (filtro !== 'todos' ? ' de este tipo' : '') + deLaEmpresa() + ' en ' + (ks.length > 1 ? 'estos turnos' : 'este turno') + '.</li>';
+    $('lista').innerHTML = html || '<li class="vacio">Sin registros' + (filtro !== 'todos' ? ' de este tipo' : '') + (cuentaSel() ? ' hechos por ' + esc(nombreCuenta(cuentaSel())) : '') +
+      esc(deLaEmpresa()) + ' en ' + (ks.length > 1 ? 'estos turnos' : 'este turno') + '.</li>';
     $('btn-mas').hidden = !datos.mas;
     pintarIncidencias();
     pintarObs();
@@ -2533,7 +2800,8 @@
       if (!enLinea()) { toast('Para eliminar se necesita señal.', true); return; }
       if (!confirm('¿Eliminar este registro y su foto?')) return;
       api('ACCESO_ELIMINAR', { id: +t.dataset.borrar }).then(function (r) {
-        if (r.status !== 'success') throw new Error(r.message); toast(r.message); cargar(true);
+        if (r.status !== 'success') throw new Error(r.message); toast(r.message);
+        quitarDeCopia(+t.dataset.borrar); cargar(true);
       }).catch(function (e) { toast(e.message || 'No se pudo eliminar.', true); });
       return;
     }
@@ -2566,7 +2834,7 @@
   if (!CASETA) $('f-planta').hidden = false;
   function entrarPlanta() {
     modoPlanta = true;
-    ['nav-turno', 'totales', 'btn-mas', 'aviso-dia', 'tarjeta-inc', 'tarjeta-obs'].forEach(function (id) { $(id).hidden = true; });
+    ['nav-turno', 'totales', 'btn-mas', 'aviso-dia', 'tarjeta-inc', 'tarjeta-obs', 'campo-cuenta'].forEach(function (id) { $(id).hidden = true; });
     $('planta-cab').hidden = false;
     $('tit-lista').textContent = 'En planta ahora';
     pintarPlanta(); cargarPlanta();
@@ -2574,7 +2842,7 @@
   function salirPlanta() {
     if (!modoPlanta) return;
     modoPlanta = false;
-    $('nav-turno').hidden = false; $('totales').hidden = false; $('planta-cab').hidden = true;
+    $('nav-turno').hidden = false; $('totales').hidden = false; $('planta-cab').hidden = true; $('campo-cuenta').hidden = !CUENTAS.length; marcarFiltros();
     errLista = ''; pintarTurno(); cargar(true);
   }
   function cargarPlanta() {
@@ -3155,7 +3423,10 @@
     if (segundos <= 0) return '';
     var k = claveId(codigo), desde = horaTxt(new Date(Date.now() - segundos * 1000)), ult = '';
     if (LEIDAS_FIJO[k + '|' + tipo] && LEIDAS_FIJO[k + '|' + tipo] >= desde) ult = LEIDAS_FIJO[k + '|' + tipo];
-    cola.filter(esRegistro).concat(recienEnviados, (datos && datos.registros) || []).forEach(function (x) {
+    // La lista trae lo de todas las tabletas: aquí sólo cuenta lo de esta cuenta (lo que pasó por este equipo)
+    var yo = String(ses.usuario || '').toLowerCase();
+    var mios = ((datos && datos.registros) || []).filter(function (x) { return !x.usuario || x.usuario === yo; });
+    cola.filter(esRegistro).concat(recienEnviados, mios).forEach(function (x) {
       if (x.tipo === tipo && x.codigo && claveId(x.codigo) === k && x.capturado >= desde && x.capturado > ult) ult = x.capturado;
     });
     return ult;
@@ -3260,8 +3531,13 @@
       return Promise.all(c.filter(function (x) { return ya[x.uid]; }).map(function (x) { return quitarDeCola(x.uid); }));
     }).catch(function () {});
   }).then(function () { enviarCola(); });
-  // Otros puntos registran al mismo tiempo: se actualiza solo
-  setInterval(function () { if (!document.hidden && enLinea() && $('v-prev').hidden && !cargando) cargar(true); }, 30000);
+  // Las otras tabletas registran al mismo tiempo: cada «sincSeg» segundos (30, en las reglas del lector) se pide lo nuevo
+  // para la copia de este equipo (si nada cambió, la respuesta es mínima). «En planta» (Administración), igual.
+  setInterval(function () {
+    if (document.hidden || !enLinea() || !$('v-prev').hidden || cargando || sincCopia) return;
+    var cada = Math.max(10, Math.min(600, +REGLAS_TARJETA.sincSeg || 30)) * 1000;
+    if (performance.now() - ultCarga >= cada - 2500) cargar(true);
+  }, 5000);
   opcionesPdf(); armarPrompt();
   // La copia de la base del personal: al entrar y cada 5 minutos
   actualizarPadron();

@@ -43,6 +43,19 @@ function api(estado) {
         { id: 5, uid: 'srv-3', tipo: 'entrada', num: 1, turno: t, capturado: t.slice(0, 10) + ' 06:05:00', hora: '06:05:00', lugar: 'QUANTUM ENERGY CASETA 1', nota: '', usuario: 'caseta1', nombre: 'CASETA 1', persona: '', codigo: '', origen: 'foto', con_foto: true, puede_borrar: true }
       ] });
     }
+    // La copia de los registros (la lista del turno en curso se arma en el teléfono con ella): los mismos 3 registros
+    if (accion === 'ACCESOS_COPIA') {
+      const s = new Date().toLocaleString('sv-SE', { timeZone: 'America/Mexico_City' }), f = s.slice(0, 10), m = +s.slice(11, 13) * 60 + +s.slice(14, 16);
+      const t = m >= 330 && m < 1050 ? f + '-D' : m >= 1050 ? f + '-N' : new Date(new Date(f + 'T12:00:00Z').getTime() - 86400e3).toISOString().slice(0, 10) + '-N';
+      const d = t.slice(0, 10), L = 'QUANTUM ENERGY CASETA 1';
+      const filas = [
+        [5, 'srv-3', 'E', d + ' 06:05:00', '', 'caseta1', t, L, '', '', null, '', d + ' 06:05:00', 1, 'foto', 0],
+        [6, 'srv-2', 'E', d + ' 07:00:00', '55120', 'caseta1', t, L, '', '', null, '', d + ' 07:00:00', 0, 'manual', 0],
+        [7, 'srv-1', 'S', d + ' 14:02:00', '7788', 'caseta1', t, L, '', 'LUIS FLORES DIAZ', null, '', d + ' 14:02:00', 0, 'tarjeta', 0],
+      ];
+      return json({ status: 'success', desde_cap: url.searchParams.get('desde_cap'), desde_id: +url.searchParams.get('desde_id') || 0, tope: 7, n: 3, suma: 18,
+                    mas: false, base: 'b1', filas, cuentas: { caseta1: 'CASETA 1' }, inc_v: 'i1', obs_v: 'o1', incidencias: [], observaciones: [] });
+    }
     if (accion === 'ACCESOS_PDF_DATOS') {
       estado.pdfPedido = estado.ultimoJson && estado.ultimoJson.payload;
       return json({ status: 'success', archivo: 'ACCESOS_2026-11-26-D_TODOS_datos_1.pdf', url: 'descargar.php?tipo=accesos_pdf&f=ACCESOS_2026-11-26-D_TODOS_datos_1.pdf', personas: 4, entradas: 4, salidas: 3, sin_salida: 2, sin_entrada: 1, sin_codigo: 1, renglones: 5, paginas: 1, bytes: 30000 });

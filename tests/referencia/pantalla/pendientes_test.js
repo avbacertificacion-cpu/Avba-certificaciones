@@ -75,7 +75,9 @@ const bloqueados = p => p.$eval('.cap.ent', e => e.disabled);
   await P.p.waitForTimeout(4000);
   ok(enServidor('55500001') === 'punto4|ACCESO', 'en cuanto hay señal se sube, a nombre de punto4 (aunque su sesión se cerró): ' + (enServidor('55500001') || 'no está en el servidor'));
   ok(sql("SELECT CONCAT(turno_fecha <> '', turno) FROM accesos_registros WHERE codigo='55500001'") === '1D', 'con el turno de punto4 (día)');
-  ok(!(await badges(P.p)).some(t => /55500001/.test(t)) && await P.p.isHidden('#chip-cola'), 'no aparece en la lista de punto1 y ya no hay nada por enviar');
+  // La lista es la de todas las cuentas: sale como registro de punto4 (ya no «En cola») y ya no hay nada por enviar
+  ok((await badges(P.p)).some(t => /55500001/.test(t) && /Registró: CASETA PUNTO 4/.test(t) && !/En cola/.test(t)) && await P.p.isHidden('#chip-cola'),
+     'en la lista de punto1 sale como registro de CASETA PUNTO 4 (la lista es de todas las cuentas) y ya no hay nada por enviar');
   sql("INSERT IGNORE INTO sesiones_usuario (token, usuario_id, origen, creado, expira) SELECT 'tok-punto4', id, 'prueba', NOW(), NOW() + INTERVAL 30 DAY FROM usuarios WHERE usuario='punto4'");
 
   // ── 2) Dos teléfonos sin señal a la vez, con cuentas distintas ──

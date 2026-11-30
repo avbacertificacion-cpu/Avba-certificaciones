@@ -60,8 +60,12 @@ r = await post('ACCESOS_EXISTEN', 'tok-punto1', { uids: ['inc-000000000001', 'in
 ok(r.existen['inc-000000000001'] === idInc && r.existen['inc-000000000002'] && !r.existen['no-existe-00001'], 'ACCESOS_EXISTEN reconoce las incidencias');
 
 // ── Listas ──
-r = await get('LISTAR_ACCESOS', 'tok-punto1', { dispositivo: EQ });
-ok(r.status === 'success' && r.incidencias.length === 2 && r.incidencias.every(x => x.usuario === 'punto1'), 'la caseta ve sólo sus incidencias: ' + r.incidencias.length);
+// Los guardias punto1 y punto2 son de día: lo suyo va al turno de día de hoy, a cualquier hora (se pide ese turno: a otra
+// hora del día, los turnos en curso son otros)
+const kHoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' }) + '-D';
+r = await get('LISTAR_ACCESOS', 'tok-punto1', { turnos: kHoy, dispositivo: EQ });
+ok(r.status === 'success' && r.incidencias.length === 3 && r.incidencias.filter(x => x.usuario === 'punto1').length === 2 && r.incidencias.filter(x => x.puede_borrar).every(x => x.usuario === 'punto1'),
+   'la caseta ve las incidencias de todas las cuentas (3) y sólo puede borrar las suyas: ' + r.incidencias.length);
 const k = r.turnos.find(t => r.incidencias.some(x => x.turno === t)) || r.turnos[0];
 ok(Object.values(r.totales).every(t => t.entrada === 0 && t.salida === 0), 'los contadores de entradas y salidas no cambian');
 const alc = r.incidencias.find(x => x.tipo === 'ALCOHOLIMETRO');
@@ -71,7 +75,7 @@ const kDia = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_
 r = await get('LISTAR_ACCESOS', 'tok-admin', { turnos: kDia });
 ok(r.incidencias.length === 3 && new Set(r.incidencias.map(x => x.usuario)).size === 2, 'Administración ve las de todos los guardias: ' + r.incidencias.length);
 r = await get('LISTAR_ACCESOS', 'tok-punto2', { turnos: kDia, dispositivo: 'eq-prueba-incidencias-2' });
-ok(r.incidencias.length === 1 && r.incidencias[0].codigo === '412', 'el otro guardia (otro teléfono, al mismo tiempo) ve sólo la suya');
+ok(r.incidencias.length === 3 && r.incidencias.filter(x => x.puede_borrar).map(x => x.codigo).join() === '412', 'el otro guardia (otro teléfono, al mismo tiempo) también ve las 3 y sólo puede borrar la suya');
 r = await get('ACCESOS_EN_PLANTA', 'tok-admin');
 ok(r.total === 0, 'una incidencia no pone a nadie «en planta»');
 

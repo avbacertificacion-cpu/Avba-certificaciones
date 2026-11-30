@@ -285,6 +285,13 @@ final class Observaciones {
         return $this->filas($st->fetchAll(PDO::FETCH_ASSOC), $usr);
     }
 
+    /** Las hechas desde esa hora (la copia de cada equipo: la tarjeta «Observaciones del turno» se arma en el equipo). */
+    public function desde(string $desde, array $usr): array {
+        $st = $this->pdo->prepare("SELECT * FROM accesos_observaciones WHERE capturado >= ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado DESC, id DESC LIMIT 200");
+        $st->execute([$desde]);
+        return $this->filas($st->fetchAll(PDO::FETCH_ASSOC), $usr);
+    }
+
     /** Las de un ID (historial por persona de Administración): todas, porque son permanentes. */
     public function dePersona(string $clave, array $usr): array {
         $st = $this->pdo->prepare("SELECT * FROM accesos_observaciones WHERE clave = ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado DESC, id DESC LIMIT 200");

@@ -86,9 +86,12 @@ const ids = r => (r.registros || []).map(x => x.tipo[0].toUpperCase() + x.codigo
   r = await get('ACCESOS_EN_PLANTA', 'tok-admin', { empresa: 'TRANSPORTES GOMEZ' });
   ok(r.total === 0 && r.total_todas === 2, 'en planta de Transportes: nadie (ya salieron)');
 
-  // ── 5) El guardia no filtra ni ve la lista de empresas ──
+  // ── 5) El guardia también filtra por empresa (todos tienen la misma lista y los mismos filtros) ──
+  const ra = await get('LISTAR_ACCESOS', 'tok-admin', { turnos: T, empresa: 'ACEROS DEL NORTE SA DE CV' });
   r = await get('LISTAR_ACCESOS', 'tok-punto1', { turnos: T, empresa: 'ACEROS DEL NORTE SA DE CV' });
-  ok(r.status === 'success' && !('empresas' in r) && r.empresa === '', 'el guardia: sin filtro por empresa ni lista de empresas');
+  ok(r.status === 'success' && Array.isArray(r.empresas) && r.empresas.length > 0 && r.empresa === 'ACEROS DEL NORTE SA DE CV' &&
+     JSON.stringify(r.totales) === JSON.stringify(ra.totales) && r.registros.map(x => x.id).join() === ra.registros.map(x => x.id).join(),
+     'el guardia filtra igual que Administración (la misma lista y los mismos totales de la empresa)');
 
   sql('DELETE FROM accesos_registros');
   console.log(fallas ? fallas + ' FALLAS' : 'TODO BIEN');

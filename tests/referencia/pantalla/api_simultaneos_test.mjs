@@ -1,5 +1,5 @@
 // Un solo acceso, varios guardias a la vez: cada cuenta registra desde su teléfono (o desde varios),
-// al mismo tiempo, sin bloqueos; lo de cada guardia va a SU turno (día o noche) a cualquier hora.
+// al mismo tiempo, sin bloqueos; lo de cada guardia va a SU turno (día o noche) a cualquier hora; todos ven la misma lista.
 // API real local, base de prueba, datos inventados. Cuentas sembradas: punto1…4 (día), noche1 y noche2 (noche).
 import { execSync } from 'node:child_process';
 const A = 'http://localhost:8794/api/index.php';
@@ -70,14 +70,13 @@ for (const [k, v] of Object.entries({ action: 'ACCESO_INCIDENCIA', uid: 'tc-inc-
 r = await (await fetch(A, { method: 'POST', headers: { Authorization: 'Bearer tok-noche1' }, body: fd })).json();
 ok(r.status === 'success' && sql("SELECT CONCAT(lugar,' ',turno_fecha,'-',turno) FROM accesos_incidencias WHERE uid='tc-inc-0000001'") === 'ACCESO 2026-11-26-N', 'incidencia del guardia de noche a las 05:10 → noche del 26, en el acceso');
 
-// ── Cada guardia ve su turno en curso y sólo lo suyo; Administración ve todo ──
-const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
-const hora = +new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Mexico_City', hour: '2-digit' });
-const nocheActual = hora < 12 ? new Date(new Date(hoy + 'T12:00:00Z').getTime() - 86400e3).toISOString().slice(0, 10) + '-N' : hoy + '-N';
+// ── Todos ven la misma lista: los turnos en curso por la hora (el guardia no ve otros días; lo que registra sigue
+//    contando en SU turno); Administración, también el historial ──
+const enCurso = (await get('LISTAR_ACCESOS', 'tok-admin', {})).turnos.join(',');
 r = await get('LISTAR_ACCESOS', 'tok-punto1', { dispositivo: 'eq-tel-01', turnos: '2026-01-01-N' });
-ok(r.status === 'success' && r.turnos.length === 1 && r.turnos[0] === hoy + '-D' && r.turno_cuenta === 'D', 'el de día ve sólo su turno de hoy, aunque pida otro: ' + r.turnos.join(','));
+ok(r.status === 'success' && r.turnos.join(',') === enCurso && r.turno_cuenta === 'D', 'el de día ve los turnos en curso, los mismos que todos, aunque pida otro día: ' + r.turnos.join(','));
 r = await get('LISTAR_ACCESOS', 'tok-noche1', { dispositivo: 'eq-tel-05' });
-ok(r.turnos.length === 1 && r.turnos[0] === nocheActual && r.turno_cuenta === 'N', 'el de noche ve su noche en curso: ' + r.turnos.join(','));
+ok(r.turnos.join(',') === enCurso && r.turno_cuenta === 'N', 'el de noche, los mismos (su cuenta sigue siendo de noche): ' + r.turnos.join(','));
 r = await get('LISTAR_ACCESOS', 'tok-punto2', { turnos: '2026-11-26-D', dispositivo: 'eq-tel-02' });
 r = await get('LISTAR_ACCESOS', 'tok-admin', { turnos: '2026-11-26-D,2026-11-26-N', limite: 200 });
 const usuarios = [...new Set(r.registros.map(x => x.usuario))].sort().join(',');
