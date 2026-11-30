@@ -74,7 +74,9 @@ $m412 = $ca->persona(['id' => '00412'], $admin);
 ok($m412['en_planta'] === false && $m412['movimientos'][0]['lugar'] === 'PUNTO DE CONTROL 2' && $m412['movimientos'][0]['lugar_salida'] === 'PUNTO DE CONTROL 3' && $m412['movimientos'][0]['minutos'] === 300, '00412: entró por el 2, salió por el 3, 5 h dentro');
 ok($ca->persona(['id' => '99999'], $admin)['movimientos'] === [], 'ID sin registros: lista vacía');
 ok($ca->persona(['id' => ''], $admin)['status'] === 'error', 'sin ID: pide el número');
-ok($ca->persona(['id' => '00316'], $caseta)['status'] === 'error', 'la caseta no consulta movimientos');
+$mc = $ca->persona(['id' => '00316'], $caseta);
+ok($mc['status'] === 'success' && count($mc['movimientos']) === 2 && $mc['en_planta'] === true && $mc['estado']['tipo'] === 'dentro',
+   'la caseta también consulta a la persona («Buscar persona»): sus movimientos y que está dentro');
 
 // Emparejar (PDF) también por ID
 $filas = $pdo->query("SELECT id, uid, tipo, capturado, lugar, nombre, codigo, origen FROM accesos_registros ORDER BY capturado, id")->fetchAll();

@@ -84,7 +84,7 @@ r = await get('ACCESOS_PERSONA', 'tok-admin', { id: '287' });
 ok(r.status === 'success' && r.incidencias.length === 1 && r.incidencias[0].tipo === 'ALCOHOLIMETRO' && r.nombre === 'RAMIRO ESTEBAN VILLARREAL DUARTE',
    'movimientos del ID 287 (sin ceros): trae su incidencia y su nombre');
 r = await get('ACCESOS_PERSONA', 'tok-punto1', { id: '287' });
-ok(r.http === 403, 'el guardia no consulta el historial');
+ok(r.status === 'success' && r.incidencias.length === 1 && r.nombre === 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'el guardia también consulta a la persona («Buscar persona»), con su incidencia');
 
 // ── Fotos: ya no se guardan en el servidor. Las de ANTES (subidas cuando se permitía) siguen protegidas igual ──
 let d = await fetch(B + `descargar.php?tipo=incidencia_foto&id=${idInc}&m=1&token=tok-punto1`);

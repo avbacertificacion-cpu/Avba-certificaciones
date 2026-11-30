@@ -276,6 +276,24 @@
   .mov:last-child{border-bottom:0}
   .mov i{color:var(--texto-hint)}
   .mov .dur{font-size:12.5px;color:var(--texto-sub);font-weight:700}
+  /* Buscar persona y cómo está ahora */
+  .buscar-fila{display:flex;gap:8px}
+  .buscar-fila input{flex:1;min-width:0;padding:11px 12px;border:1.5px solid var(--borde);border-radius:10px;font-size:16px;background:#fff;color:var(--texto)}
+  .buscar-fila .btn{flex-shrink:0}
+  .buscar-res{list-style:none;margin-top:8px}
+  .buscar-res button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 4px;border:0;border-bottom:1px solid var(--borde);background:none;font:inherit;color:var(--texto);cursor:pointer}
+  .buscar-res button span:last-child{min-width:0;overflow-wrap:anywhere;font-size:13.5px;line-height:1.35}
+  .buscar-res button small{display:block;color:var(--texto-sub);font-size:12px}
+  .buscar-res .nada{font-size:13px;color:var(--texto-sub);padding:6px 2px}
+  .per-ahora{border-radius:12px;padding:10px 12px;margin:8px 0 4px;font-size:13.5px;line-height:1.45}
+  .per-ahora b{display:block;font-size:17px;font-weight:900;letter-spacing:.2px}
+  .per-ahora.dentro{background:var(--verde-light);color:var(--verde)}
+  .per-ahora.fuera{background:#eef1f6;color:var(--texto)}
+  .per-ahora.sin{background:#FFF7EC;color:#9A4A00}
+  .per-ahora.alerta{background:#fdecea;color:var(--rojo)}
+  .per-resumen{font-size:12.5px;color:var(--texto-sub);margin:4px 0 2px;line-height:1.45}
+  .mov-fuera{list-style:none;font-size:12px;color:var(--texto-hint);text-align:center;padding:5px 0;border-bottom:1px dashed var(--borde)}
+  .liga-persona{background:none;border:0;padding:4px 0 0;color:var(--azul);font:700 13px system-ui,sans-serif;text-decoration:underline;cursor:pointer}
   .btn.rojo{background:var(--rojo);color:#fff}
   .btn.rojo:disabled{opacity:.55}
 
@@ -513,6 +531,18 @@
   <input type="file" id="perm-archivo" accept="image/*" capture="environment" hidden>
   <input type="file" id="perm-archivo-equipo" accept="image/*" capture="environment" hidden>
 
+  <!-- Buscar a una persona (todos los perfiles, también el guardia): por su ID o, con la base del equipo, por su nombre.
+       Abre su ventana: cómo está ahora (dentro o fuera y cuánto lleva), sus entradas y salidas, permisos, observaciones… -->
+  <div class="tarjeta" id="tarjeta-buscar">
+    <h2>Buscar persona</h2>
+    <form class="buscar-fila" id="buscar-form" autocomplete="off">
+      <input type="search" id="buscar-q" placeholder="ID o nombre" aria-label="ID o nombre de la persona" maxlength="60" enterkeyhint="search">
+      <button class="btn prim" type="submit">Buscar</button>
+    </form>
+    <small class="ayuda" style="display:block;margin-top:6px">Sus entradas y salidas, cuánto lleva dentro o fuera, sus permisos, observaciones e incidencias.</small>
+    <ul class="buscar-res" id="buscar-res" hidden></ul>
+  </div>
+
   <div class="tarjeta nav-turno" id="nav-turno">
     <button type="button" class="flecha" id="t-ant" aria-label="Turno anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="centro"><b id="t-nombre">Turno en curso</b><span id="t-sub"></span></div>
@@ -735,6 +765,8 @@
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="per-nombre">
     <div class="per-cab"><span class="id-azul" id="per-id"></span><div><b id="per-nombre"></b><span id="per-estado"></span></div></div>
     <p class="ayuda" id="per-sub" style="font-size:12.5px;color:var(--texto-sub)"></p>
+    <div id="per-ahora" hidden></div>
+    <p class="per-resumen" id="per-resumen" hidden></p>
     <ul class="movs" id="per-movs"></ul>
     <div class="per-inc" id="per-inc" hidden></div>
     <div class="per-inc per-obs" id="per-obs" hidden></div>
@@ -2167,8 +2199,7 @@
   /* ── Tarjeta «Observaciones del turno»: las hechas en el turno (de todos los guardias) y las de este teléfono por enviar ── */
   var SVG_OBS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1z"/><path d="M16 5h2a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h2"/><path d="M8 12h8M8 16h5"/></svg>';
   function filaObs(x) {
-    var id = !x.codigo ? '' : CASETA ? ' · <span>' + esc(x.codigo) + '</span>'
-           : ' · <button type="button" class="ver-id" data-persona="' + esc(x.codigo) + '" title="Ver sus entradas, salidas y observaciones">' + esc(x.codigo) + '</button>';
+    var id = !x.codigo ? '' : ' · <button type="button" class="ver-id" data-persona="' + esc(x.codigo) + '" title="Ver sus entradas, salidas y observaciones">' + esc(x.codigo) + '</button>';
     var envio = x.local ? (x.error ? ' <span class="badge rech">No se aceptó</span>' : enviando === x.uid ? ' <span class="badge pend">Enviando…</span>' : ' <span class="badge cola">Por enviar</span>') : '';
     var quien = x.persona ? esc(x.persona) + (notaLeido(x, x.persona) ? ' <small>' + NOTA_LEIDO.trim() + '</small>' : '') : esc(sinNombre(x));
     return '<li class="reg obs-fila"><div class="tarj">' + SVG_OBS + '</div><div class="info">' +
@@ -2409,7 +2440,8 @@
     $('ultima').innerHTML = '<div class="cab"><span class="id-azul">' + esc(p ? p.codigo : ULTIMA.codigo) + '</span><div style="min-width:0">' +
       '<div class="nom">' + esc(p ? p.nombre : (ULTIMA.leido || 'Nombre no leído')) + '</div>' +
       (p && p.empresa ? '<div class="m">' + esc(p.empresa) + '</div>' : '') +
-      (!p && ULTIMA.leido ? '<div class="m">leído por la cámara</div>' : '') + '</div></div>' +
+      (!p && ULTIMA.leido ? '<div class="m">leído por la cámara</div>' : '') +
+      '<button type="button" class="liga-persona" data-persona="' + esc(p ? p.codigo : ULTIMA.codigo) + '">Ver sus entradas y salidas ›</button></div></div>' +
       (ULTIMA.aviso ? '<div class="' + (ULTIMA.aviso.charAt(0) === '⚠' ? 'fuera-base' : 'm') + '">' + esc(ULTIMA.aviso) + '</div>' : '') +
       (PADRON.total && !p ? '<div class="fuera-base">⚠ Este ID no está en la base del personal. Revisa que el número sea correcto; avisa a Administración si es alguien nuevo.</div>' : '') +
       htmlObservaciones(ULTIMA.codigo) +
@@ -2417,6 +2449,8 @@
     t.hidden = false;
   }
   $('tarjeta-ultima').addEventListener('click', function (ev) {
+    var per = ev.target.closest('[data-persona]');
+    if (per) { abrirPersona(per.dataset.persona); return; }
     var im = ev.target.closest('[data-foto-permiso]'), eq = ev.target.closest('[data-foto-equipo]');
     if (im) { $('foto-grande').src = urlFotoPermiso(im.dataset.fotoPermiso, false); $('foto-pie').textContent = 'Foto del permiso (pase o resguardo)'; $('v-foto').hidden = false; }
     if (eq) { $('foto-grande').src = urlFotoPermiso(eq.dataset.fotoEquipo, false, true); $('foto-pie').textContent = 'Foto del equipo'; $('v-foto').hidden = false; }
@@ -2519,8 +2553,7 @@
   function filaInc(x, pendiente) {
     var foto = x.mini ? '<img alt="" src="' + esc(x.mini) + '">' : imgRegistro(x, 'data-inc="' + x.id + '"', urlFotoInc(x.id, true));
     var estado = pendiente ? (x.error ? ' <span class="badge rech">No se aceptó</span>' : enviando === x.uid ? ' <span class="badge pend">Enviando…</span>' : ' <span class="badge cola">En cola</span>') : '';
-    var id = !x.codigo ? '' : CASETA ? ' · <span>' + esc(x.codigo) + '</span>'
-           : ' · <button type="button" class="ver-id" data-persona="' + esc(x.codigo) + '" title="Ver sus entradas, salidas e incidencias">' + esc(x.codigo) + '</button>';
+    var id = !x.codigo ? '' : ' · <button type="button" class="ver-id" data-persona="' + esc(x.codigo) + '" title="Ver sus entradas, salidas e incidencias">' + esc(x.codigo) + '</button>';
     var nombreTipo = x.tipo_nombre || TIPOS_INC[x.incidencia] || 'Incidencia';
     return '<li class="reg">' + (foto || '<div class="tarj">' + 'Sin foto' + '</div>') +
       '<div class="info"><div class="l1"><span class="badge incidencia">' + esc(nombreTipo.toUpperCase()) + '</span>' + esc((x.capturado || '').slice(11, 19)) + estado + '</div>' +
@@ -3227,8 +3260,7 @@
     var ICO_TARJ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.5 16a3.5 3.5 0 0 1 7 0M14 10h4M14 13h4"/></svg>';
     var cuadro = function (x, img) { return x.codigo && !img ? '<div class="tarj">' + ICO_TARJ + 'Tarjeta</div>' : img; };
     var persona = function (x) {
-      var id = CASETA ? '<span>' + esc(x.codigo) + '</span>'
-                      : '<button type="button" class="ver-id" data-persona="' + esc(x.codigo) + '" title="Ver sus entradas y salidas">' + esc(x.codigo) + '</button>';
+      var id = '<button type="button" class="ver-id" data-persona="' + esc(x.codigo) + '" title="Ver sus entradas y salidas">' + esc(x.codigo) + '</button>';   // todos: «Buscar persona»
       if (!x.codigo) return '';
       // El nombre es el de la base. De quien no está en ella sólo hay lo que leyó la cámara, y se dice
       var fuera = x.en_base === false || (x.en_base === undefined && !x.persona), nom = x.persona || limpioLeido(x.nombre_leido);
@@ -3539,38 +3571,136 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   };
 
-  /* Entradas y salidas de una persona, por su ID (últimos 30 días) */
+  /* ══ Una persona, por su ID (todos los perfiles: «Buscar persona», el ID de cualquier lista, «Última credencial leída») ══
+     Cómo está ahora —dentro o fuera, desde cuándo y cuánto lleva— (la regla de «En planta»: dentro si su última lectura es
+     una entrada de después del reinicio de las 05:30), sus entradas y salidas (cada entrada con su salida, el tiempo dentro y
+     el que estuvo fuera entre una y otra), el resumen del periodo, sus permisos, observaciones e incidencias. Primero lo que
+     sabe este equipo, que sirve sin señal (la base, lo último de cada quien de todas las casetas —ca_accesos_movs— y la copia
+     de las últimas 36 h); con señal, lo del servidor (ACCESOS_PERSONA, 30 días). */
   var personaAbierta = '';
+  /** «hoy a las 06:10» o «el mar 24/11 a las 18:40» */
+  function cuandoLargo(c) { return c.slice(0, 10) === hoyLocal() ? 'hoy a las ' + c.slice(11, 16) : 'el ' + cuando(c).replace(/ (\d\d:\d\d)$/, ' a las $1'); }
+  /** Cada entrada con su salida (como el servidor: varias entradas seguidas sin salida, cuenta la última salvo que entre ellas
+   *  pasara el reinicio de las 05:30), lo más reciente primero */
+  function paresLocales(regs) {
+    var out = [], abierta = null;
+    var par = function (e, s) {
+      return { entrada: e ? e.capturado : '', salida: s ? s.capturado : '', lugar: (e || s).lugar, lugar_salida: s ? s.lugar : '',
+               origen_salida: s ? s.origen || '' : '', minutos: e && s ? Math.round((msDe(s.capturado) - msDe(e.capturado)) / 60000) : null };
+    };
+    regs.forEach(function (r) {
+      if (r.tipo === 'entrada') {
+        if (abierta && msDe(r.capturado) >= reinicioDespuesMs(msDe(abierta.capturado))) out.push(par(abierta, null));
+        abierta = r;
+      } else { out.push(par(abierta, r)); abierta = null; }
+    });
+    if (abierta) out.push(par(abierta, null));
+    return out.reverse();
+  }
+  /** Lo que sabe este equipo de un ID: sus lecturas de la copia (36 h, de todas las tabletas) y de la cola de este teléfono */
+  function lecturasLocales(id) {
+    var k = claveId(id), vistos = {}, l = [];
+    (COPIA.filas || []).map(deCopia).concat((typeof cola !== 'undefined' ? cola : []).filter(function (x) { return esRegistro(x) && !x.error; }))
+      .forEach(function (x) {
+        if (!x.codigo || claveId(x.codigo) !== k || vistos[x.uid]) return;
+        vistos[x.uid] = 1; l.push({ tipo: x.tipo, capturado: x.capturado, lugar: x.lugar || '', origen: x.origen || '' });
+      });
+    return l.sort(function (a, b) { return a.capturado < b.capturado ? -1 : a.capturado > b.capturado ? 1 : 0; });
+  }
+  /** Cómo está ahora según este equipo (sin señal): lo último de esa persona en todas las casetas (48 h) o en su copia */
+  function estadoLocal(id, regs) {
+    var x = MOVS.m[claveId(id)], u = regs[regs.length - 1];
+    var tipo = x ? x[0] : u ? (u.tipo === 'salida' ? 'S' : 'E') : '', cap = x ? x[1] + ':00' : u ? u.capturado : '';
+    if (u && x && u.capturado.slice(0, 16) > x[1]) { tipo = u.tipo === 'salida' ? 'S' : 'E'; cap = u.capturado; }
+    if (!tipo) return null;
+    var t = msDe(cap);
+    return { tipo: tipo === 'S' ? 'fuera' : (t >= reinicioAntes(Date.now()) ? 'dentro' : 'sin_salida'), desde: cap, lugar: '',
+             minutos: Math.max(0, Math.floor((Date.now() - t) / 60000)) };
+  }
+  function htmlAhora(e) {
+    if (!e || e.tipo === 'sin_registros' || !e.desde) return '';
+    var por = e.lugar ? ' por ' + esc(nombrePunto(e.lugar)) : '';
+    if (e.tipo === 'dentro') {
+      var alerta = e.minutos >= HORAS_LIMITE * 60;
+      return '<div class="per-ahora ' + (alerta ? 'alerta' : 'dentro') + '"><b>DENTRO · lleva ' + duracion(e.minutos) + '</b>Entró ' + esc(cuandoLargo(e.desde)) + por +
+        (alerta ? '<br>⚠ Ya cumplió ' + HORAS_LIMITE + ' h en planta' : '') + '</div>';
+    }
+    if (e.tipo === 'fuera') return '<div class="per-ahora fuera"><b>FUERA · lleva ' + duracion(e.minutos) + ' fuera</b>Salió ' + esc(cuandoLargo(e.desde)) + por + '</div>';
+    return '<div class="per-ahora sin"><b>FUERA DE PLANTA · sin salida registrada</b>Su última lectura fue una entrada ' + esc(cuandoLargo(e.desde)) +
+      ' y no registró su salida: desde el reinicio de las 05:30 ya no cuenta como dentro.</div>';
+  }
+  /** Sus entradas y salidas, lo más reciente primero, con lo que estuvo dentro y, entre una visita y otra, lo que estuvo fuera */
+  function htmlMovs(movs, enPlanta, conFotos) {
+    return movs.map(function (m, i) {
+      var abierta = !m.salida && enPlanta && i === 0, ant = movs[i + 1];
+      var fuera = m.entrada && ant && ant.salida ? (msDe(m.entrada) - msDe(ant.salida)) / 60000 : null;
+      return '<li class="mov">' +
+        '<div><span class="badge entrada">ENTRADA</span> ' + (m.entrada ? esc(cuando(m.entrada)) + ' · ' + esc(nombrePunto(m.lugar)) : '<i>sin entrada registrada</i>') + '</div>' +
+        '<div><span class="badge salida">SALIDA</span> ' + (m.salida ? esc(cuando(m.salida)) + ' · ' + esc(nombrePunto(m.lugar_salida)) +
+          (m.origen_salida === 'admin' ? ' <i>(registrada por el administrador de accesos)</i>' : '') : '<i>' + (abierta ? 'sigue en planta' : 'sin salida registrada') + '</i>') + '</div>' +
+        (m.minutos != null ? '<div class="dur">' + duracion(m.minutos) + ' dentro</div>' : '') +
+        (conFotos ? fotosMov(m) : '') + '</li>' +
+        (fuera != null && fuera >= 0 ? '<li class="mov-fuera">fuera ' + duracion(fuera) + '</li>' : '');
+    }).join('');
+  }
+  function htmlObsPersona(ob) {
+    return ob.length ? '<h3>Observaciones (' + ob.length + ')</h3><ul>' + ob.map(function (x) {
+      return '<li><span class="badge observacion">' + esc(textoObs(x).toUpperCase()) + '</span> ' + esc(cuando(x.capturado)) +
+        (x.comentario ? '<br>«' + esc(x.comentario) + '»' : '') + '<br><small style="color:var(--texto-sub)">Anotó: ' + esc(x.nombre) + '</small></li>';
+    }).join('') + '</ul>' : '';
+  }
+  function pintarPermisosPersona(id) {
+    var pb = enPadron(id), pms = permisosDe(id);
+    $('per-permisos').hidden = !pms.length && !(PADRON.total && !pb);
+    $('per-permisos').innerHTML = (PADRON.total && !pb ? '<p class="nota" style="color:var(--ambar)">Este ID no está en la base del personal.</p>' : '') +
+      (pms.length ? '<h3 style="font-size:14px;margin-top:12px">Permisos</h3>' + pms.map(htmlPermisoCaseta).join('') : '');
+  }
+  function pintarEstadoPersona(e) {
+    $('per-ahora').innerHTML = htmlAhora(e); $('per-ahora').hidden = !$('per-ahora').innerHTML;
+    var dentro = e && e.tipo === 'dentro';
+    $('per-estado').textContent = !e || e.tipo === 'sin_registros' ? '' : dentro ? 'En planta' : 'Fuera de planta';
+    $('per-estado').className = !e || e.tipo === 'sin_registros' ? '' : 'est ' + (dentro ? 'dentro' : 'fuera');
+  }
   function abrirPersona(id) {
-    personaAbierta = String(id);
-    $('per-id').textContent = id; $('per-nombre').textContent = 'Buscando…';
-    $('per-estado').textContent = ''; $('per-estado').className = '';
-    $('per-sub').textContent = ''; $('per-movs').innerHTML = ''; $('per-salida').hidden = true; $('per-inc').hidden = true; $('per-obs').hidden = true;
+    id = String(id || '').trim();
+    if (!id) return;
+    personaAbierta = id;
+    var pb = enPadron(id), regs = lecturasLocales(id), ob = observacionesDe(id);
+    $('per-id').textContent = pb ? pb.codigo : id;
+    $('per-nombre').textContent = pb ? pb.nombre : (PADRON.total ? 'No está en la base' : 'Buscando…');
+    $('per-sub').textContent = pb && pb.empresa ? pb.empresa : '';
+    $('per-resumen').hidden = true; $('per-salida').hidden = true; $('per-inc').hidden = true;
+    // Primero lo de este equipo (sin señal también)
+    var e = estadoLocal(id, regs);
+    pintarEstadoPersona(e);
+    $('per-movs').innerHTML = htmlMovs(paresLocales(regs), e && e.tipo === 'dentro', false);
+    $('per-obs').innerHTML = htmlObsPersona(ob); $('per-obs').hidden = !ob.length;
+    pintarPermisosPersona(id);
+    $('per-personal').hidden = !ES_GESTOR;
+    $('per-personal').href = 'personal.html?id=' + encodeURIComponent(pb ? pb.codigo : id);
     $('v-persona').hidden = false;
+    var local = function (motivo) {
+      $('per-resumen').textContent = motivo + (regs.length ? ' Abajo, lo de las últimas 36 horas que tiene este equipo.' : ' Este equipo no tiene lecturas suyas de las últimas 36 horas.');
+      $('per-resumen').hidden = false;
+    };
+    if (!enLinea()) { local('Sin señal: es lo que sabe este equipo.'); return; }
+    $('per-resumen').textContent = 'Consultando sus entradas y salidas de los últimos 30 días…'; $('per-resumen').hidden = false;
     api('ACCESOS_PERSONA', { id: id }, 'GET').then(function (r) {
-      if (personaAbierta !== String(id)) return;
+      if (personaAbierta !== id) return;
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo consultar.');
-      var movs = r.movimientos || [];
-      $('per-id').textContent = r.id;
-      $('per-nombre').textContent = r.nombre ? r.nombre + notaLeido(r, r.nombre) : (r.registros ? sinNombre(r) : 'Sin registros');
-      if (r.registros) { $('per-estado').textContent = r.en_planta ? 'En planta' : 'Fuera de planta'; $('per-estado').className = 'est ' + (r.en_planta ? 'dentro' : 'fuera'); }
-      $('per-sub').textContent = r.registros ? 'Entradas y salidas de los últimos ' + r.dias + ' días.' : 'Este ID no tiene lecturas en los últimos ' + r.dias + ' días.';
-      $('per-movs').innerHTML = movs.map(function (m, i) {
-        var abierta = !m.salida && r.en_planta && i === 0;
-        return '<li class="mov">' +
-          '<div><span class="badge entrada">ENTRADA</span> ' + (m.entrada ? esc(cuando(m.entrada)) + ' · ' + esc(nombrePunto(m.lugar)) : '<i>sin entrada registrada</i>') + '</div>' +
-          '<div><span class="badge salida">SALIDA</span> ' + (m.salida ? esc(cuando(m.salida)) + ' · ' + esc(nombrePunto(m.lugar_salida)) +
-            (m.origen_salida === 'admin' ? ' <i>(registrada por el administrador de accesos)</i>' : '') : '<i>' + (abierta ? 'sigue en planta' : 'sin salida registrada') + '</i>') + '</div>' +
-          (m.minutos != null ? '<div class="dur">' + duracion(m.minutos) + ' dentro</div>' : '') +
-          fotosMov(m) + '</li>';
-      }).join('');
+      var movs = r.movimientos || [], pb2 = enPadron(r.id), rs = r.resumen || {};
+      $('per-id').textContent = pb2 ? pb2.codigo : r.id;
+      $('per-nombre').textContent = pb2 ? pb2.nombre : r.nombre ? r.nombre + notaLeido(r, r.nombre) : (r.registros ? sinNombre(r) : (PADRON.total ? 'No está en la base' : 'Sin registros'));
+      pintarEstadoPersona(r.estado || null);
+      $('per-resumen').textContent = r.registros
+        ? 'Últimos ' + r.dias + ' días: ' + rs.entradas + (rs.entradas === 1 ? ' entrada' : ' entradas') + ' · ' + rs.salidas + (rs.salidas === 1 ? ' salida' : ' salidas') +
+          (rs.visitas ? ' · ' + duracion(rs.minutos_dentro) + ' dentro en ' + rs.visitas + (rs.visitas === 1 ? ' visita' : ' visitas') +
+            (rs.visitas > 1 ? ' (' + duracion(rs.minutos_dentro / rs.visitas) + ' en promedio)' : '') : '') +
+          ' · entró ' + rs.dias_con_entrada + (rs.dias_con_entrada === 1 ? ' día' : ' días') + '.'
+        : 'Sin entradas ni salidas en los últimos ' + r.dias + ' días.';
+      $('per-movs').innerHTML = htmlMovs(movs, r.en_planta, true);
       $('per-salida').hidden = !(r.en_planta && ES_GESTOR);
-      var pb = enPadron(r.id), pms = permisosDe(r.id);
-      if (pb) $('per-nombre').textContent = pb.nombre;
-      $('per-permisos').hidden = !pms.length && !(PADRON.total && !pb);
-      $('per-permisos').innerHTML = (PADRON.total && !pb ? '<p class="nota" style="color:var(--ambar)">Este ID no está en la base del personal.</p>' : '') +
-        (pms.length ? '<h3 style="font-size:14px;margin-top:12px">Permisos</h3>' + pms.map(htmlPermisoCaseta).join('') : '');
-      $('per-personal').hidden = !ES_GESTOR;
+      pintarPermisosPersona(r.id);
       $('per-personal').href = 'personal.html?id=' + encodeURIComponent(r.id);
       var inc = r.incidencias || [];
       $('per-inc').hidden = !inc.length;
@@ -3581,18 +3711,56 @@
             esc('INCIDENCIA · ' + x.tipo_nombre + ' · ' + cuando(x.capturado)) + '" src="' + esc(urlFotoInc(x.id, true)) + '" onerror="this.parentNode.remove()"></figure></div>' : '') +
           '</li>';
       }).join('') + '</ul>' : '';
-      if (!r.registros && inc.length) $('per-sub').textContent = 'Sin entradas ni salidas en los últimos ' + r.dias + ' días; tiene incidencias.';
-      var ob = r.observaciones || [];
-      $('per-obs').hidden = !ob.length;
-      $('per-obs').innerHTML = ob.length ? '<h3>Observaciones (' + ob.length + ')</h3><ul>' + ob.map(function (x) {
-        return '<li><span class="badge observacion">' + esc(textoObs(x).toUpperCase()) + '</span> ' + esc(cuando(x.capturado)) +
-          (x.comentario ? '<br>«' + esc(x.comentario) + '»' : '') + '<br><small style="color:var(--texto-sub)">Anotó: ' + esc(x.nombre) + '</small></li>';
-      }).join('') + '</ul>' : '';
+      if (!r.registros && inc.length) $('per-resumen').textContent = 'Sin entradas ni salidas en los últimos ' + r.dias + ' días; tiene incidencias.';
+      var ob2 = r.observaciones || [];
+      $('per-obs').innerHTML = htmlObsPersona(ob2); $('per-obs').hidden = !ob2.length;
     }).catch(function (e) {
-      if (personaAbierta !== String(id)) return;
-      $('per-nombre').textContent = 'No se pudo consultar'; $('per-sub').textContent = (e && e.message) || '';
+      if (personaAbierta !== id) return;
+      local('No se pudo consultar el servidor' + (e && e.message ? ' (' + e.message + ')' : '') + '.');
     });
   }
+
+  /* ── «Buscar persona»: por su ID o, con la base de este equipo, por su nombre (todas las palabras, sin acentos) ── */
+  function buscarEnBase(q) {
+    var pal = textoBusqueda(q).replace(/[^A-ZÑ0-9 ]/g, ' ').split(/\s+/).filter(Boolean), out = [];
+    if (!pal.length) return out;
+    Object.keys(PADRON.personas || {}).some(function (k) {
+      var x = PADRON.personas[k], n = textoBusqueda(x[1]);
+      if (pal.every(function (w) { return n.indexOf(w) >= 0; })) out.push({ codigo: x[0], nombre: x[1], empresa: x[2] || '' });
+      return out.length > 40;
+    });
+    return out.sort(function (a, b) { return a.nombre < b.nombre ? -1 : a.nombre > b.nombre ? 1 : 0; });
+  }
+  function pintarBusqueda(l, q) {
+    var r = $('buscar-res');
+    r.hidden = false;
+    if (!l.length) { r.innerHTML = '<li class="nada">Nadie en la base se llama «' + esc(q) + '». Prueba con su ID.</li>'; return; }
+    r.innerHTML = l.slice(0, 12).map(function (x) {
+      return '<li><button type="button" data-persona="' + esc(x.codigo) + '"><span class="id-azul">' + esc(x.codigo) + '</span><span>' + esc(x.nombre) +
+        (x.empresa ? '<small>' + esc(x.empresa) + '</small>' : '') + '</span></button></li>';
+    }).join('') + (l.length > 12 ? '<li class="nada">y ' + (l.length - 12) + ' más: escribe más letras del nombre.</li>' : '');
+  }
+  $('buscar-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var q = $('buscar-q').value.trim(), id = q.replace(/[\s-]/g, '');
+    if (!q) { $('buscar-q').focus(); return; }
+    if (/^\d{1,12}$/.test(id)) { $('buscar-res').hidden = true; abrirPersona(id); return; }
+    if (!PADRON.total) { $('buscar-res').hidden = false; $('buscar-res').innerHTML = '<li class="nada">Este equipo no tiene la base del personal: busca por el número de su ID.</li>'; return; }
+    var l = buscarEnBase(q);
+    if (l.length === 1) { $('buscar-res').hidden = true; abrirPersona(l[0].codigo); return; }
+    pintarBusqueda(l, q);
+  });
+  var tBuscar = 0;
+  $('buscar-q').addEventListener('input', function () {
+    clearTimeout(tBuscar);
+    var q = $('buscar-q').value.trim();
+    if (!q || /^\d/.test(q) || q.length < 3 || !PADRON.total) { $('buscar-res').hidden = true; return; }
+    tBuscar = setTimeout(function () { pintarBusqueda(buscarEnBase(q), q); }, 200);   // mientras escribe el nombre
+  });
+  $('buscar-res').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-persona]');
+    if (b) abrirPersona(b.dataset.persona);
+  });
   /* Fotos de la credencial (evidencia) de la entrada y de la salida; se agrandan al tocarlas */
   function fotosMov(m) {
     var f = [];

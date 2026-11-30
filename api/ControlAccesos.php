@@ -1493,9 +1493,12 @@ class ControlAccesos {
         return $out;
     }
 
-    /** Los movimientos de un ID (por omisión, de los últimos 30 días): cada entrada con su salida. */
+    /**
+     * Todo lo de una persona por su ID (ACCESOS_PERSONA; botón «Buscar persona» de la caseta, también para el guardia): sus
+     * entradas y salidas de los últimos días (por omisión 30; cada entrada con su salida), cómo está ahora —dentro, fuera o
+     * sin salida— y desde cuándo, un resumen del periodo, sus incidencias y sus observaciones.
+     */
     public function persona(array $p, array $usr): array {
-        if (self::esCaseta($usr)) return ['status' => 'error', 'message' => 'Esta cuenta sólo registra entradas y salidas.'];
         self::asegurarTabla($this->pdo);
         $raw = strtoupper(substr((string)preg_replace('/[^0-9A-Za-z-]/', '', (string)($p['id'] ?? '')), 0, 32));
         if ($raw === '') return ['status' => 'error', 'message' => 'Escribe el número del ID.'];
@@ -1510,9 +1513,12 @@ class ControlAccesos {
         $st->execute([date('Y-m-d', self::ahora() - $dias * 86400), $raw, $clave]);
         $incidencias = array_values(array_map(fn($f) => $this->filaIncidencia($f, $usr),
             array_filter(Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)), fn($f) => self::claveId((string)$f['codigo']) === $clave)));
+        $ahora = self::ahora();
         $base = ['status' => 'success', 'id' => $raw, 'nombre' => '', 'movimientos' => [], 'en_planta' => false,
                  'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias,
-                 'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $usr)];
+                 'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $usr),
+                 'ahora' => date('Y-m-d H:i:s', $ahora), 'estado' => ['tipo' => 'sin_registros', 'desde' => '', 'lugar' => '', 'minutos' => null],
+                 'resumen' => ['entradas' => 0, 'salidas' => 0, 'visitas' => 0, 'minutos_dentro' => 0, 'dias_con_entrada' => 0]];
         if (!self::conTarjeta($this->pdo)) return $base;
         $st = $this->pdo->prepare(
             "SELECT id, uid, tipo, capturado, lugar, nombre, codigo, origen, usuario_nombre, (foto <> '') AS con_foto
@@ -1527,10 +1533,27 @@ class ControlAccesos {
         $movs = self::emparejar($filas);
         usort($movs, fn($a, $b) => strcmp(($b['entrada'] ?: $b['salida']), ($a['entrada'] ?: $a['salida'])));   // lo más reciente primero
         $ult = $filas[count($filas) - 1];
+        // Cómo está ahora y desde cuándo (la regla de «En planta»): dentro, si su última lectura es una entrada de después del
+        // reinicio de las 05:30 (con varias entradas seguidas cuenta la última); fuera, si es una salida; sin salida, si entró
+        // antes del último reinicio y no registró su salida (ya no cuenta como dentro y no se sabe a qué hora salió)
+        $t = strtotime((string)$ult['capturado']);
+        $dentro = $ult['tipo'] === 'entrada' && $t >= self::reinicioAntes($ahora);
+        $estado = ['tipo' => $dentro ? 'dentro' : ($ult['tipo'] === 'entrada' ? 'sin_salida' : 'fuera'),
+                   'desde' => (string)$ult['capturado'], 'lugar' => (string)$ult['lugar'], 'minutos' => max(0, (int)floor(($ahora - $t) / 60))];
+        // En el periodo: sus lecturas, las visitas completas (entrada con su salida, de hasta 24 h: como el tablero) con el
+        // tiempo dentro, y los días en que entró
+        $visitas = 0; $minutos = 0; $diasE = [];
+        foreach ($movs as $m) {
+            if ($m['entrada'] === '' || $m['salida'] === '' || $m['minutos'] === null || $m['minutos'] < 0 || $m['minutos'] > 24 * 60) continue;
+            $visitas++; $minutos += $m['minutos'];
+        }
+        foreach ($filas as $f) if ($f['tipo'] === 'entrada') $diasE[substr((string)$f['capturado'], 0, 10)] = 1;
+        $tipos = array_count_values(array_column($filas, 'tipo'));
         return ['id' => self::idMostrado(array_column($filas, 'codigo')), 'nombre' => self::nombreMasLeido(array_column($filas, 'nombre')),
                 'en_base' => $ult['en_base'] ?? null,
-                'movimientos' => $movs, 'registros' => count($filas),
-                'en_planta' => $ult['tipo'] === 'entrada' && strtotime((string)$ult['capturado']) >= self::reinicioAntes(self::ahora())] + $base;
+                'movimientos' => $movs, 'registros' => count($filas), 'en_planta' => $dentro, 'estado' => $estado,
+                'resumen' => ['entradas' => (int)($tipos['entrada'] ?? 0), 'salidas' => (int)($tipos['salida'] ?? 0), 'visitas' => $visitas,
+                              'minutos_dentro' => $minutos, 'dias_con_entrada' => count($diasE)]] + $base;
     }
 
     /** Administración registra la salida de alguien que salió sin pasar su credencial (queda marcada). */
