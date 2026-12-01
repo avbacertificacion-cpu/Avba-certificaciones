@@ -297,6 +297,17 @@
     }
     .dir-suger li:last-child { border-bottom: none; }
     .dir-suger li:hover { background: #f0f6ff; color: var(--azul); }
+    /* La dirección del punto marcado, ofrecida sin pisar lo que se escribió */
+    .dir-oferta {
+      display: none; align-items: center; gap: 8px; margin: -2px 0 8px;
+      padding: 8px 10px; border-radius: 8px; background: #FFF7E6;
+      border: 1px solid #F0C040; color: #6B4E00; font-size: 12px; line-height: 1.35;
+    }
+    .dir-oferta span { flex: 1; min-width: 0; }
+    .dir-oferta button {
+      flex-shrink: 0; padding: 7px 10px; border: none; border-radius: 7px;
+      background: #185FA5; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; min-height: 34px;
+    }
 
     /* ─── MULTI-EMAIL ─── */
     .emails-wrap { display: flex; flex-direction: column; gap: 6px; }
@@ -2523,13 +2534,14 @@
       </div>
       <div class="mapa-info">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5L10 10"/></svg>
-        <span>Escribe una dirección o arrastra el marcador al punto exacto. El GPS se activa automáticamente.</span>
+        <span>La dirección que quede escrita en el cuadro es la que sale en el dictamen: escríbela o elígela de la lista. Para marcar el punto exacto, <b>toca el mapa</b> o arrastra el marcador.</span>
       </div>
       <div class="dir-buscar">
-        <input type="text" id="buscar-insp" placeholder="Buscar dirección de inspección..." autocomplete="off">
+        <input type="text" id="buscar-insp" placeholder="Dirección de la inspección..." autocomplete="off" enterkeyhint="done">
         <svg class="buscar-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="width:16px;height:16px"><circle cx="6.5" cy="6.5" r="4"/><path d="M11 11l2.5 2.5"/></svg>
         <ul class="dir-suger" id="suger-insp"></ul>
       </div>
+      <div class="dir-oferta" id="oferta-insp"></div>
       <div id="mapaInsp" class="mapa"></div>
       <div class="nav-btns">
         <button class="btn-ant" onclick="irA(1)">← Atrás</button>
@@ -2547,13 +2559,14 @@
       </div>
       <div class="mapa-info">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5L10 10"/></svg>
-        <span>Escribe una dirección o arrastra el marcador a donde se entregarán los documentos físicos.</span>
+        <span>Escribe o elige de la lista la dirección donde se entregarán los documentos físicos; la que quede escrita es la que se usa. Para marcar el punto, <b>toca el mapa</b> o arrastra el marcador.</span>
       </div>
       <div class="dir-buscar">
-        <input type="text" id="buscar-envio" placeholder="Buscar dirección de envío..." autocomplete="off">
+        <input type="text" id="buscar-envio" placeholder="Dirección de envío..." autocomplete="off" enterkeyhint="done">
         <svg class="buscar-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="width:16px;height:16px"><circle cx="6.5" cy="6.5" r="4"/><path d="M11 11l2.5 2.5"/></svg>
         <ul class="dir-suger" id="suger-envio"></ul>
       </div>
+      <div class="dir-oferta" id="oferta-envio"></div>
       <div id="mapaEnvio" class="mapa"></div>
       <div class="nav-btns">
         <button class="btn-ant" onclick="irA(2)">← Atrás</button>
@@ -4711,25 +4724,52 @@ if (typeof L !== 'undefined') {
   });
 }
 
+/* ─── UBICACIÓN (pasos 2 y 3) ───
+   Dos cosas distintas que antes se mezclaban:
+   · LA DIRECCIÓN es lo que quede escrito en el cuadro. Eso es lo que sale en
+     el dictamen. Se escribe a mano o se elige de la lista de sugerencias.
+   · EL PUNTO es el marcador del mapa (las coordenadas). Se mueve tocando el
+     mapa, arrastrando el marcador o eligiendo una sugerencia.
+   Mover el punto sólo rellena la dirección si el cuadro está vacío o lo había
+   llenado el propio mapa; si la escribió el inspector, no se le pisa: se le
+   ofrece la del punto con un botón.
+   El mapa aparece de inmediato; el GPS (con tiempo límite) sólo lo centra si
+   el inspector todavía no ha puesto el punto. */
+const dirOrigen       = { insp: '', env: '' };       // '' · 'mapa' · 'usuario'
+const marcadorPuesto  = { insp: false, env: false }; // el inspector ya eligió el punto
+const pedidoDireccion = { insp: 0, env: 0 };         // descarta respuestas viejas
+const UBIC_IDS = {
+  insp: { mapa: 'mapaInsp',  input: 'buscar-insp',  suger: 'suger-insp',  oferta: 'oferta-insp'  },
+  env:  { mapa: 'mapaEnvio', input: 'buscar-envio', suger: 'suger-envio', oferta: 'oferta-envio' },
+};
+const inputDir = tipo => document.getElementById(UBIC_IDS[tipo].input);
+/** La dirección que se manda: lo que está escrito en el cuadro. */
+const direccionEscrita = tipo => (inputDir(tipo)?.value || '').trim();
+
 function initMapa(id, tipo) {
   if (maps[tipo]) {
-    setTimeout(() => maps[tipo].invalidateSize(), 200);
+    setTimeout(() => { try { maps[tipo].invalidateSize(); } catch (e) {} }, 200);
     return;
   }
+  const pend = pendingMapPos[tipo];
+  crearMapa(id, tipo, pend ? pend.lat : 19.4326, pend ? pend.lng : -99.1332);
+  if (pend) marcadorPuesto[tipo] = true;   // viene de un borrador o de una sugerencia
 
-  navigator.geolocation.getCurrentPosition(
-    pos => crearMapa(id, tipo, pos.coords.latitude, pos.coords.longitude),
-    ()  => crearMapa(id, tipo, 19.4326, -99.1332)
-  );
+  // El GPS sólo centra si nadie ha puesto el punto, y nunca deja el mapa esperando.
+  if (!pend && navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        if (marcadorPuesto[tipo]) return;
+        colocarMarcador(tipo, pos.coords.latitude, pos.coords.longitude, { centrar: true });
+        direccionDelPunto(tipo);
+      },
+      () => {},
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }
 }
 
 function crearMapa(id, tipo, lat, lng) {
-  // Si el usuario ya seleccionó una dirección antes de que el mapa existiera, usar esas coords
-  if (pendingMapPos[tipo]) {
-    lat = pendingMapPos[tipo].lat;
-    lng = pendingMapPos[tipo].lng;
-  }
-
   maps[tipo] = L.map(id, { zoomControl: true }).setView([lat, lng], 16);
   // Teselas servidas por nuestro propio proxy (tile.php). En algunas redes
   // móviles el navegador no alcanza tile.openstreetmap.org y el mapa quedaba
@@ -4739,24 +4779,19 @@ function crearMapa(id, tipo, lat, lng) {
     attribution: "© OpenStreetMap"
   }).addTo(maps[tipo]);
 
-  markers[tipo] = L.marker([lat, lng], { draggable: true }).addTo(maps[tipo]);
+  markers[tipo] = L.marker([lat, lng], { draggable: true, autoPan: true }).addTo(maps[tipo]);
+  pendingMapPos[tipo] = pendingMapPos[tipo] || { lat, lng };
 
-  markers[tipo].on("dragend", async () => {
+  // Arrastrar el marcador…
+  markers[tipo].on("dragend", () => {
     const p = markers[tipo].getLatLng();
-    pendingMapPos[tipo] = { lat: p.lat, lng: p.lng };
-    try {
-      const res  = await fetch(
-        `geocode.php?lat=${p.lat}&lon=${p.lng}`,
-        { headers: { 'Accept': 'application/json' } }
-      );
-      const data = await res.json();
-      if (data && data.display_name) {
-        const inputId = tipo === 'insp' ? 'buscar-insp' : 'buscar-envio';
-        const inp = document.getElementById(inputId);
-        if (inp) inp.value = data.display_name;
-        dirManual[tipo] = data.display_name;
-      }
-    } catch {}
+    colocarMarcador(tipo, p.lat, p.lng, { porUsuario: true });
+    direccionDelPunto(tipo);
+  });
+  // …o simplemente tocar el mapa donde va: en el teléfono es lo más fácil.
+  maps[tipo].on("click", e => {
+    colocarMarcador(tipo, e.latlng.lat, e.latlng.lng, { porUsuario: true });
+    direccionDelPunto(tipo);
   });
 
   // Recalcular el tamaño varias veces: si el mapa se creó mientras el paso
@@ -4764,10 +4799,57 @@ function crearMapa(id, tipo, lat, lng) {
   // tiles del área visible. Reintentar asegura que se pinten al verse.
   [100, 350, 800, 1500].forEach(ms => setTimeout(() => { try { maps[tipo].invalidateSize(); } catch(e){} }, ms));
 
-  // Activar buscador de dirección (el guard interno evita doble-binding)
-  const buscarId = tipo === 'insp' ? 'buscar-insp' : 'buscar-envio';
-  const sugerId  = tipo === 'insp' ? 'suger-insp'  : 'suger-envio';
-  initBuscarDir(buscarId, sugerId, tipo);
+  initBuscarDir(UBIC_IDS[tipo].input, UBIC_IDS[tipo].suger, tipo);
+}
+
+/** Pone el punto (y lo recuerda aunque el mapa todavía no exista). */
+function colocarMarcador(tipo, lat, lng, { centrar = false, porUsuario = false, guardar = true } = {}) {
+  pendingMapPos[tipo] = { lat, lng };
+  if (porUsuario) marcadorPuesto[tipo] = true;
+  if (markers[tipo]) markers[tipo].setLatLng([lat, lng]);
+  if (centrar && maps[tipo]) maps[tipo].setView([lat, lng], Math.max(maps[tipo].getZoom() || 16, 16));
+  if (guardar && typeof guardarBorradorDebounced === 'function') guardarBorradorDebounced();
+}
+
+/** Busca la dirección del punto marcado y la pone u ofrece, según quién escribió el cuadro. */
+async function direccionDelPunto(tipo) {
+  const pos = pendingMapPos[tipo];
+  if (!pos) return;
+  const pedido = ++pedidoDireccion[tipo];
+  let nombre = '';
+  try {
+    const res  = await fetch(`geocode.php?lat=${pos.lat}&lon=${pos.lng}`, { headers: { 'Accept': 'application/json' } });
+    const data = await res.json();
+    nombre = (data && data.display_name) || '';
+  } catch (e) { /* sin señal: el servidor la sacará de las coordenadas */ }
+  if (pedido !== pedidoDireccion[tipo] || !nombre) return;   // ya hubo otro movimiento
+
+  if (dirOrigen[tipo] === 'usuario' && direccionEscrita(tipo)) {
+    ofrecerDireccion(tipo, nombre);         // no se pisa lo que escribió
+  } else {
+    ponerDireccion(tipo, nombre, 'mapa');
+  }
+}
+
+function ponerDireccion(tipo, texto, origen, guardar = true) {
+  const inp = inputDir(tipo);
+  if (inp) inp.value = texto;
+  dirOrigen[tipo] = texto ? origen : '';
+  dirManual[tipo] = texto;
+  ofrecerDireccion(tipo, '');
+  if (guardar && typeof guardarBorradorDebounced === 'function') guardarBorradorDebounced();
+}
+
+/** Muestra (o quita, con '') la dirección del punto como opción, sin cambiar lo escrito. */
+function ofrecerDireccion(tipo, nombre) {
+  const caja = document.getElementById(UBIC_IDS[tipo].oferta);
+  if (!caja) return;
+  if (!nombre) { caja.style.display = 'none'; caja.innerHTML = ''; return; }
+  caja.innerHTML = '<span>Dirección del punto marcado: <b></b></span>'
+    + '<button type="button">Usar ésta</button>';
+  caja.querySelector('b').textContent = nombre;
+  caja.querySelector('button').addEventListener('click', () => ponerDireccion(tipo, nombre, 'mapa'));
+  caja.style.display = 'flex';
 }
 
 /* ─── BUSCADOR DE DIRECCIÓN CON AUTOCOMPLETE ─── */
@@ -4778,49 +4860,54 @@ function initBuscarDir(inputId, sugerId, tipo) {
   if (!inp || !ul) return;
   buscarDirInited[tipo] = true;
 
-  let timer;
+  const cerrarLista = () => { ul.innerHTML = ''; ul.style.display = 'none'; };
+  let timer, consulta = 0;
+
   inp.addEventListener('input', () => {
+    // Lo escrito ES la dirección; ya no se borra si no se elige una sugerencia.
+    const texto = inp.value;
+    dirOrigen[tipo] = texto.trim() ? 'usuario' : '';
+    dirManual[tipo] = texto.trim();
+    ofrecerDireccion(tipo, '');
+    guardarBorradorDebounced();
+
     clearTimeout(timer);
-    dirManual[tipo] = ''; // el usuario modificó el texto; limpiar hasta que seleccione de nuevo
-    const q = inp.value.trim();
-    if (q.length < 3) { ul.innerHTML = ''; ul.style.display = 'none'; return; }
+    const q = texto.trim();
+    if (q.length < 3) { cerrarLista(); return; }
 
     timer = setTimeout(async () => {
+      const mia = ++consulta;
       try {
-        const res  = await fetch(
-          `geocode.php?q=${encodeURIComponent(q)}`,
-          { headers: { 'Accept': 'application/json' } }
-        );
+        const res  = await fetch(`geocode.php?q=${encodeURIComponent(q)}`, { headers: { 'Accept': 'application/json' } });
         const data = await res.json();
+        if (mia !== consulta || inp.value.trim() !== q) return;   // ya escribió otra cosa
         ul.innerHTML = '';
-        if (!data.length) { ul.style.display = 'none'; return; }
+        if (!Array.isArray(data) || !data.length) { cerrarLista(); return; }
         data.forEach(item => {
           const li = document.createElement('li');
           li.textContent = item.display_name;
-          li.addEventListener('mousedown', e => {
-            e.preventDefault(); // evitar que el input pierda foco antes del click
-            const lat = parseFloat(item.lat);
-            const lng = parseFloat(item.lon);
-            pendingMapPos[tipo] = { lat, lng }; // persistir aunque el mapa aún no exista
-            if (maps[tipo] && markers[tipo]) {
-              maps[tipo].setView([lat, lng], 16);
-              markers[tipo].setLatLng([lat, lng]);
-            }
-            inp.value = item.display_name;
-            dirManual[tipo] = item.display_name; // guardar texto completo seleccionado
-            ul.innerHTML = '';
-            ul.style.display = 'none';
+          // mousedown sin acción por defecto: el cuadro no pierde el foco
+          // antes del toque. La elección va en click, que es el que dispara
+          // cualquier teléfono (iPhone incluido).
+          li.addEventListener('mousedown', e => e.preventDefault());
+          li.addEventListener('click', () => {
+            const lat = parseFloat(item.lat), lng = parseFloat(item.lon);
+            ponerDireccion(tipo, item.display_name, 'usuario');
+            if (isFinite(lat) && isFinite(lng)) colocarMarcador(tipo, lat, lng, { centrar: true, porUsuario: true });
+            cerrarLista();
           });
           ul.appendChild(li);
         });
         ul.style.display = 'block';
-      } catch { ul.style.display = 'none'; }
+      } catch { cerrarLista(); }
     }, 400);
   });
 
-  inp.addEventListener('blur', () => {
-    setTimeout(() => { ul.style.display = 'none'; }, 150);
+  // «Listo» / Enter en el teclado: se queda lo escrito y se cierra el teclado.
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); consulta++; cerrarLista(); inp.blur(); }
   });
+  inp.addEventListener('blur', () => { setTimeout(cerrarLista, 250); });
 }
 
 /* ─── MULTI-EMAIL ─── */
@@ -5121,6 +5208,8 @@ function renderResumen() {
     <div class="resumen-item"><span class="resumen-key">Capacidad</span><span class="resumen-val">${c(document.getElementById("capacidad").value)}</span></div>
     <div class="resumen-item"><span class="resumen-key">Correo</span><span class="resumen-val">${c(obtenerEmails().split(',').join(', '))}</span></div>
     <div class="resumen-item"><span class="resumen-key">Fecha</span><span class="resumen-val">${document.getElementById("fecha").value}</span></div>
+    <div class="resumen-item"><span class="resumen-key">Lugar de inspección</span><span class="resumen-val">${direccionEscrita('insp') ? escIns(direccionEscrita('insp')) : "<span style='color:var(--texto-hint)'>La del punto marcado en el mapa</span>"}</span></div>
+    <div class="resumen-item"><span class="resumen-key">Envío de documentos</span><span class="resumen-val">${direccionEscrita('env') ? escIns(direccionEscrita('env')) : "<span style='color:var(--texto-hint)'>La del punto marcado en el mapa</span>"}</span></div>
     <div class="resumen-item"><span class="resumen-key">Fotos</span><span class="resumen-val" id="resumen-fotos-val">${fotosData.length} de 9</span></div>
     <div class="resumen-item"><span class="resumen-key">Resultado</span><span class="resumen-val">${semaforo}</span></div>
   `;
@@ -5188,8 +5277,10 @@ async function enviarFormulario() {
           email_cliente: obtenerEmails(),
           coords_insp:   latLngInsp ? `${latLngInsp.lat},${latLngInsp.lng}` : "0,0",
           coords_envio:  latLngEnv  ? `${latLngEnv.lat},${latLngEnv.lng}`   : "0,0",
-          dir_insp_manual:  dirManual.insp  || '',
-          dir_envio_manual: dirManual.env   || '',
+          // La dirección es lo que quedó escrito en el cuadro (vacío: el
+          // servidor la saca del punto del mapa).
+          dir_insp_manual:  direccionEscrita('insp'),
+          dir_envio_manual: direccionEscrita('env'),
           comentarios:   document.getElementById("comentarios").value,
           // Sólo cuenta si la cuenta tiene permiso de cambiarla; si no, el servidor la ignora.
           fecha_inspeccion: fechaDmyAIso(document.getElementById("fecha").value),
@@ -5315,8 +5406,9 @@ async function guardarBorradorInspeccion() {
       comentarios:   document.getElementById("comentarios")?.value || '',
       coords_insp:   latLngInsp ? { lat: latLngInsp.lat, lng: latLngInsp.lng } : null,
       coords_envio:  latLngEnv  ? { lat: latLngEnv.lat,  lng: latLngEnv.lng }  : null,
-      dir_insp:      dirManual.insp || '',
-      dir_envio:     dirManual.env  || ''
+      dir_insp:      direccionEscrita('insp'),
+      dir_envio:     direccionEscrita('env'),
+      dir_origen:    { ...dirOrigen }
     },
     checklist: { ...respuestasCheck },
     recomendaciones: recomDatos(),
@@ -5407,14 +5499,15 @@ async function restaurarBorradorInspeccion(draft, mensaje) {
   }
 
   // Ubicación: pre-cargar coordenadas para cuando se inicialice el mapa
-  if (info.coords_insp)  { pendingMapPos.insp = info.coords_insp; }
-  if (info.coords_envio) { pendingMapPos.env  = info.coords_envio; }
-  dirManual.insp = info.dir_insp  || '';
-  dirManual.env  = info.dir_envio || '';
-  const bInsp = document.getElementById('buscar-insp');
-  const bEnv  = document.getElementById('buscar-envio');
-  if (bInsp && dirManual.insp) bInsp.value = dirManual.insp;
-  if (bEnv  && dirManual.env)  bEnv.value  = dirManual.env;
+  // Si el mapa ya existe, se mueve el marcador; si no, se recuerda para cuando nazca.
+  [['insp', info.coords_insp], ['env', info.coords_envio]].forEach(([t, c]) => {
+    if (c && isFinite(+c.lat) && isFinite(+c.lng)) {
+      colocarMarcador(t, +c.lat, +c.lng, { centrar: true, porUsuario: true, guardar: false });
+    }
+  });
+  const origen = info.dir_origen || {};
+  ponerDireccion('insp', info.dir_insp  || '', origen.insp || 'usuario', false);
+  ponerDireccion('env',  info.dir_envio || '', origen.env  || 'usuario', false);
 
   // Horquillas
   const h   = draft.horquillas || {};
