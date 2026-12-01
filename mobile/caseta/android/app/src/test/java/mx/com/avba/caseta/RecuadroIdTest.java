@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.nio.ByteBuffer;
 import java.util.List;
 
 /**
@@ -139,6 +140,105 @@ public class RecuadroIdTest {
     }
 
     private static int gris(RecuadroId.Recorte p, int x, int y) { return p.pixeles[y * p.ancho + x] & 255; }
+
+    /* ── Desde los planos YUV de la cámara (sin convertir la imagen completa) ── */
+
+    /** Los tres planos YUV (como los da la cámara) de una imagen ARGB: BT.601 de rango limitado, U y V a la mitad. Con
+     *  «entrelazado», U y V comparten un búfer (…VUVU…, paso de píxel 2), como en muchos teléfonos. */
+    private static RecuadroId.Yuv yuvDe(int[] px, int w, int h, boolean entrelazado) {
+        byte[] y = new byte[w * h];
+        int hw = (w + 1) / 2, hh = (h + 1) / 2;
+        byte[] u = new byte[hw * hh], v = new byte[hw * hh];
+        for (int yy = 0; yy < h; yy++) for (int x = 0; x < w; x++) {
+            int c = px[yy * w + x], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+            y[yy * w + x] = (byte) Math.round(16 + (65.738 * r + 129.057 * g + 25.064 * b) / 256);
+            if ((yy & 1) == 0 && (x & 1) == 0) {
+                u[(yy / 2) * hw + x / 2] = (byte) Math.round(128 + (-37.945 * r - 74.494 * g + 112.439 * b) / 256);
+                v[(yy / 2) * hw + x / 2] = (byte) Math.round(128 + (112.439 * r - 94.154 * g - 18.285 * b) / 256);
+            }
+        }
+        if (!entrelazado) return new RecuadroId.Yuv(ByteBuffer.wrap(y), w, 1, ByteBuffer.wrap(u), hw, 1, ByteBuffer.wrap(v), hw, 1, w, h);
+        byte[] uv = new byte[hw * hh * 2];
+        for (int i = 0; i < hw * hh; i++) { uv[2 * i] = v[i]; uv[2 * i + 1] = u[i]; }
+        ByteBuffer vb = ByteBuffer.wrap(uv), ub = ByteBuffer.wrap(uv, 1, uv.length - 1).slice();
+        return new RecuadroId.Yuv(ByteBuffer.wrap(y), w, 1, ub, hw * 2, 2, vb, hw * 2, 2, w, h);
+    }
+    private static int grisDe(int c) { return (((c >> 16) & 255) * 77 + ((c >> 8) & 255) * 150 + (c & 255) * 29) >> 8; }
+    private static boolean cerca(int a, int b, int tol) {
+        for (int s = 0; s <= 16; s += 8) if (Math.abs(((a >> s) & 255) - ((b >> s) & 255)) > tol) return false;
+        return true;
+    }
+
+    @Test public void elRecuadroSeEncuentraDesdeLosPlanosDeLaCamara() {
+        Imagen im = credencial(720, 960, true);
+        for (boolean entrelazado : new boolean[] { false, true }) {
+            RecuadroId.Yuv yuv = yuvDe(im.px, im.w, im.h, entrelazado);
+            int cx = im.w / 2 + im.w / 12, cy = im.h * 42 / 100 + im.h / 28;      // dentro del recuadro, azul
+            assertTrue("el color regresa casi igual " + Integer.toHexString(yuv.argb(cx, cy)), cerca(yuv.argb(cx, cy), im.get(cx, cy), 8));
+            assertTrue("el blanco también", cerca(yuv.argb(20, im.h / 2), BLANCO, 8));
+            RecuadroId.Imagen chica = RecuadroId.reducida(yuv, 0, 2, null);
+            assertEquals(360, chica.ancho);
+            assertEquals(480, chica.alto);
+            RecuadroId.Caja c = RecuadroId.buscar(chica.px, chica.ancho, chica.alto);
+            assertNotNull("entrelazado=" + entrelazado, c);
+            RecuadroId.Caja caja = c.escalada(2);
+            assertTrue("donde está: " + caja, traslape(caja, recuadroDe(im.w, im.h)) >= 0.7f);
+            int[] rect = RecuadroId.conMargen(caja, im.w, im.h);
+            int[] pp = RecuadroId.region(yuv, 0, rect[0], rect[1], rect[2], rect[3]);
+            RecuadroId.Recorte rec = RecuadroId.preparar(pp, rect[2], rect[3], caja.movida(-rect[0], -rect[1]), rect[0], rect[1], RecuadroId.escalaPara(caja.alto));
+            assertNotNull(rec);
+            assertEquals("las dos rayas se encontraron en el recorte sacado de los planos", 2, rec.rayas.size());
+        }
+        // Un búfer reutilizado (el de la imagen anterior) sirve si le cabe
+        RecuadroId.Yuv yuv = yuvDe(im.px, im.w, im.h, false);
+        int[] buf = new int[360 * 480 + 10];
+        RecuadroId.Imagen otra = RecuadroId.reducida(yuv, 0, 2, buf);
+        assertTrue(otra.px == buf);
+    }
+
+    @Test public void laImagenAcostadaDeLaCamaraSeEnderezaAlLeerLosPlanos() {
+        Imagen im = credencial(480, 640, true);
+        // La cámara da la imagen acostada: girarla 90° en el sentido del reloj la endereza (rot = 90)
+        int W = im.h, H = im.w;
+        int[] raw = new int[W * H];
+        for (int y = 0; y < im.h; y++) for (int x = 0; x < im.w; x++) raw[(H - 1 - x) * W + y] = im.get(x, y);   // derecha (x, y) → acostada (y, H-1-x)
+        RecuadroId.Yuv acostada = yuvDe(raw, W, H, false), derecha = yuvDe(im.px, im.w, im.h, false);
+        RecuadroId.Imagen a = RecuadroId.reducida(acostada, 90, 2, null), b = RecuadroId.reducida(derecha, 0, 2, null);
+        assertEquals(b.ancho, a.ancho);
+        assertEquals(b.alto, a.alto);
+        int distintos = 0;
+        for (int i = 0; i < a.px.length; i++) if (!cerca(a.px[i], b.px[i], 12)) distintos++;
+        assertTrue("casi iguales (difieren " + distintos + " de " + a.px.length + ": la submuestra de color en las orillas)", distintos < a.px.length / 100);
+        RecuadroId.Caja c = RecuadroId.buscar(a.px, a.ancho, a.alto);
+        assertNotNull(c);
+        assertTrue(traslape(c.escalada(2), recuadroDe(im.w, im.h)) >= 0.7f);
+        int[] rect = RecuadroId.conMargen(c.escalada(2), im.w, im.h);
+        int[] r1 = RecuadroId.region(acostada, 90, rect[0], rect[1], rect[2], rect[3]), r2 = RecuadroId.region(derecha, 0, rect[0], rect[1], rect[2], rect[3]);
+        // A tamaño real el color (U y V, a la mitad de resolución) se toma de otro píxel del mismo bloque de 2×2 cuando la
+        // imagen está acostada: en los bordes de los números cambia un poco. El brillo (Y) es píxel por píxel: ése sí igual.
+        distintos = 0;
+        int distintosGris = 0;
+        for (int i = 0; i < r1.length; i++) {
+            if (!cerca(r1[i], r2[i], 12)) distintos++;
+            if (Math.abs(grisDe(r1[i]) - grisDe(r2[i])) > 40) distintosGris++;             // un píxel en otro lugar sería blanco por azul
+        }
+        assertTrue("la región también (difieren " + distintos + " de " + r1.length + ")", distintos < r1.length / 8);
+        assertTrue("y ningún píxel cambia de lugar (brillo muy distinto en " + distintosGris + " de " + r1.length + ")", distintosGris < r1.length / 100);
+        // 180 y 270 grados también regresan la imagen derecha
+        int[] r180 = new int[im.w * im.h], r270 = new int[W * H];
+        for (int y = 0; y < im.h; y++) for (int x = 0; x < im.w; x++) { r180[(im.h - 1 - y) * im.w + (im.w - 1 - x)] = im.get(x, y); r270[x * W + (W - 1 - y)] = im.get(x, y); }
+        RecuadroId.Imagen i180 = RecuadroId.reducida(yuvDe(r180, im.w, im.h, false), 180, 4, null), i270 = RecuadroId.reducida(yuvDe(r270, W, H, false), 270, 4, null);
+        RecuadroId.Imagen ref = RecuadroId.reducida(derecha, 0, 4, null);
+        int d180 = 0, d270 = 0, g180 = 0, g270 = 0;
+        for (int i = 0; i < ref.px.length; i++) {
+            if (!cerca(i180.px[i], ref.px[i], 12)) d180++;
+            if (!cerca(i270.px[i], ref.px[i], 12)) d270++;
+            if (Math.abs(grisDe(i180.px[i]) - grisDe(ref.px[i])) > 40) g180++;
+            if (Math.abs(grisDe(i270.px[i]) - grisDe(ref.px[i])) > 40) g270++;
+        }
+        assertTrue("180°: " + d180 + " distintos, " + g180 + " fuera de lugar", d180 < ref.px.length / 8 && g180 < ref.px.length / 100);
+        assertTrue("270°: " + d270 + " distintos, " + g270 + " fuera de lugar", d270 < ref.px.length / 8 && g270 < ref.px.length / 100);
+    }
 
     /** Chica y borrosa (como la cámara frontal de la tableta) y un poco ladeada: se encuentra igual. */
     @Test public void chicaBorrosaYLadeada() {

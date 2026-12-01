@@ -117,10 +117,31 @@
     return estado.paso === 'reposo' ? n > 0 && !pospuesta(n) && !otraFirma() : true;
   }
 
+  /* ── Diagnóstico: lo que la app anotó cuando la pantalla se trabó o Android la cerró (Vigilante.java) se manda al
+        servidor con la sesión que haya (APP_DIAGNOSTICO); lo que llegó se borra del teléfono. Una app anterior no tiene
+        el método: no pasa nada. Administración lo lee en diagnostico.html. ── */
+  var subiendoDiag = false;
+  function sesionToken() { var s = leer(window.CA_SESION || 'ca_sesion'); return s && s.token ? s.token : null; }
+  function subirDiagnosticos() {
+    if (!P || subiendoDiag || !app || !app.diagnostico) return;
+    var tok = sesionToken();
+    if (!tok) return;
+    subiendoDiag = true;
+    Promise.resolve().then(function () { return P.diagnosticos(); }).then(function (r) {
+      var reportes = r && r.reportes && r.reportes.length ? r.reportes.slice(0, 20) : [];
+      if (!reportes.length) return null;
+      return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+                          body: JSON.stringify({ action: 'APP_DIAGNOSTICO', payload: { reportes: reportes } }) })
+        .then(function (x) { return x.ok ? x.json() : null; })
+        .then(function (j) { if (j && j.status === 'success' && j.uids && j.uids.length) return P.diagnosticosEnviados({ uids: j.uids }); });
+    }).catch(function () {}).then(function () { subiendoDiag = false; });
+  }
+
   function revisar(aMano) {
     ultima = Date.now();
     return Promise.all([Promise.resolve().then(function () { return P.disponible(); }).catch(function () { return null; }), publicada(), anunciadaServidor()]).then(function (x) {
       if (x[0]) app = x[0];
+      try { subirDiagnosticos(); } catch (e) {}
       pub = x[1];
       if (x[2] !== null) { anun = x[2]; guardar(CLAVE_ANUNCIADA, anun); }
       if (aMano) { buscada = true; guardar(CLAVE_DESPUES, null); }   // «Buscar actualización» ofrece la última publicada

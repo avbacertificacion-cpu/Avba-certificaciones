@@ -1,5 +1,6 @@
 package mx.com.avba.caseta;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -54,6 +55,77 @@ public final class RecuadroId {
         /** Una coordenada x del recorte, en la imagen derecha. */
         public int xEnImagen(int x) { return x0 + Math.round(x / (float) escala); }
         public int yEnImagen(int y) { return y0 + Math.round(y / (float) escala); }
+    }
+
+    /** Una imagen chica ya derecha (ARGB) con sus medidas. */
+    public static final class Imagen {
+        public final int[] px;
+        public final int ancho, alto;
+        Imagen(int[] px, int ancho, int alto) { this.px = px; this.ancho = ancho; this.alto = alto; }
+    }
+
+    /**
+     * Los tres planos de una imagen de la cámara (YUV_420_888), para leer SÓLO los píxeles que hacen falta. Convertir
+     * cada imagen completa a mapa de bits (como hacía la versión 126) llenaba la memoria de las tabletas varias veces por
+     * segundo y la app dejaba de responder. Los búferes se leen por índice (sin mover su posición), con el paso de fila y
+     * de píxel de cada plano (en unos teléfonos U y V vienen entrelazados: paso de píxel 2).
+     */
+    public static final class Yuv {
+        final ByteBuffer y, u, v;
+        final int ancho, alto, filaY, pixY, filaU, pixU, filaV, pixV;
+        public Yuv(ByteBuffer y, int filaY, int pixY, ByteBuffer u, int filaU, int pixU, ByteBuffer v, int filaV, int pixV, int ancho, int alto) {
+            this.y = y; this.u = u; this.v = v; this.ancho = ancho; this.alto = alto;
+            this.filaY = filaY; this.pixY = Math.max(1, pixY); this.filaU = filaU; this.pixU = Math.max(1, pixU); this.filaV = filaV; this.pixV = Math.max(1, pixV);
+        }
+        /** El color (ARGB) del píxel (x, y) de la imagen tal como la da la cámara (acostada). */
+        public int argb(int x, int yy) {
+            int iy = yy * filaY + x * pixY, iu = (yy >> 1) * filaU + (x >> 1) * pixU, iv = (yy >> 1) * filaV + (x >> 1) * pixV;
+            int Y = y.get(Math.min(iy, y.limit() - 1)) & 255;
+            int U = (u.get(Math.min(iu, u.limit() - 1)) & 255) - 128, V = (v.get(Math.min(iv, v.limit() - 1)) & 255) - 128;
+            // BT.601 de rango limitado (la misma conversión que usa la cámara para dar un mapa de bits)
+            int c = 1192 * Math.max(0, Y - 16);
+            int r = (c + 1634 * V) >> 10, g = (c - 400 * U - 833 * V) >> 10, b = (c + 2066 * U) >> 10;
+            return 0xFF000000 | (clamp(r) << 16) | (clamp(g) << 8) | clamp(b);
+        }
+        private static int clamp(int v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
+    }
+
+    /** El píxel (x, y) de la imagen DERECHA (girada «rot» grados en el sentido del reloj), en la imagen acostada. */
+    static int xAcostada(int x, int y, int rot, int ancho, int alto) {
+        switch (rot) { case 90: return y; case 180: return ancho - 1 - x; case 270: return ancho - 1 - y; default: return x; }
+    }
+    static int yAcostada(int x, int y, int rot, int ancho, int alto) {
+        switch (rot) { case 90: return alto - 1 - x; case 180: return alto - 1 - y; case 270: return x; default: return y; }
+    }
+
+    /**
+     * La imagen derecha, reducida tomando un píxel de cada «paso» (para buscar el recuadro por su color). Reutiliza
+     * «buf» si le cabe: así no se reserva memoria en cada imagen.
+     */
+    public static Imagen reducida(Yuv img, int rot, int paso, int[] buf) {
+        boolean girada = rot == 90 || rot == 270;
+        int wd = girada ? img.alto : img.ancho, hd = girada ? img.ancho : img.alto;
+        paso = Math.max(1, paso);
+        int ow = wd / paso, oh = hd / paso, medio = paso / 2;
+        int[] out = buf != null && buf.length >= ow * oh ? buf : new int[ow * oh];
+        for (int oy = 0; oy < oh; oy++) {
+            int yy = oy * paso + medio, fila = oy * ow;
+            for (int ox = 0; ox < ow; ox++) {
+                int x = ox * paso + medio;
+                out[fila + ox] = img.argb(xAcostada(x, yy, rot, img.ancho, img.alto), yAcostada(x, yy, rot, img.ancho, img.alto));
+            }
+        }
+        return new Imagen(out, ow, oh);
+    }
+
+    /** Una región de la imagen derecha (x0, y0, ancho, alto) a tamaño real, ARGB. */
+    public static int[] region(Yuv img, int rot, int x0, int y0, int w, int h) {
+        int[] out = new int[w * h];
+        for (int yy = 0; yy < h; yy++) {
+            int fila = yy * w;
+            for (int x = 0; x < w; x++) out[fila + x] = img.argb(xAcostada(x0 + x, y0 + yy, rot, img.ancho, img.alto), yAcostada(x0 + x, y0 + yy, rot, img.ancho, img.alto));
+        }
+        return out;
     }
 
     /** Ancho (en píxeles) al que se reduce la imagen para buscar el recuadro: basta y es rápido. */

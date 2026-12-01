@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Diagnóstico de la app · Control de Accesos · AVBA</title>
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Diagnóstico de la app (sólo Administración AVBA). Cuando en una tableta sale «AVBA Control de Accesos no responde» o
+  la app se cierra sola, la app anota en qué estaba (la pila del hilo principal, la memoria, el equipo: Vigilante.java)
+  y la página se lo manda al servidor con la sesión que haya (js/app-actualizar.js → APP_DIAGNOSTICO). Aquí se lee
+  (APP_DIAGNOSTICOS). No trae datos de personas: sólo pilas de código, versión, modelo del equipo y memoria.
+  Servidor: api/Diagnostico.php.
+-->
+<style>
+  .rep{border-top:1px solid var(--borde);padding:12px 0}
+  .rep:first-child{border-top:0}
+  .rep .cab{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .rep .cab b{font-size:15px}
+  .rep .m{font-size:13px;color:var(--sub);margin-top:3px;line-height:1.45;overflow-wrap:anywhere}
+  .rep .etq{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;background:#FDECEC;color:#8A1C1C}
+  .rep .etq.watchdog{background:#FFF3CD;color:#7A5A00}
+  .rep .etq.crash{background:#EDE7F6;color:#4A2A8A}
+  .rep .etq.otro{background:#E6F1FB;color:var(--azul-dark)}
+  .rep pre{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#0B2545;color:#E8F0FA;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto}
+  .rep .acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .resumen{font-size:14px;color:var(--sub);margin:0 0 10px}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Diagnóstico de la app</h1><div class="sub">Control de Accesos · Administración AVBA</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Sólo Administración AVBA ve el diagnóstico de la app.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <div class="card">
+      <h2>¿Qué es esto?</h2>
+      <p>Cuando en una tableta sale <b>«AVBA Control de Accesos no responde»</b> o la app se cierra sola, la app anota en qué estaba
+        (qué parte del programa tenía ocupada la pantalla, cuánta memoria había, qué equipo es) y lo manda aquí en cuanto tiene señal.
+        Con eso se encuentra la causa. No trae datos de personas.</p>
+      <div class="fila" style="margin-top:10px"><button class="btn sec" type="button" id="b-actualizar">Actualizar</button></div>
+    </div>
+    <div class="card">
+      <p class="resumen" id="resumen">Buscando…</p>
+      <div id="lista"></div>
+      <div class="aviso mal" id="err" hidden role="alert"></div>
+    </div>
+  </div>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+<script src="js/destinos.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=diagnostico.html'); return; }
+  if (ses.rol !== 'ADMIN') { $('sin-permiso').hidden = false; return; }
+  $('todo').hidden = false;
+
+  var TIPOS = { anr: 'No respondía (ANR)', watchdog: 'Pantalla trabada', crash: 'Se cerró por un error', otro: 'Otro' };
+  var datos = [];
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function cuando(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' ' + t.slice(11, 16) : ''; }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4000); }
+  function api(accion, q) {
+    return fetch(API + '?' + new URLSearchParams(Object.assign({ action: accion }, q || {})), { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) {
+      if (r.status === 401) { location.replace('login.html?volver=diagnostico.html'); throw new Error('Tu sesión venció.'); }
+      return r.json();
+    });
+  }
+
+  function pintar() {
+    if (!datos.length) { $('resumen').textContent = 'Ninguna tableta ha reportado nada. Si la app se traba en una, al abrirla de nuevo con señal el reporte llega solo.'; $('lista').innerHTML = ''; return; }
+    $('resumen').textContent = datos.length + (datos.length === 1 ? ' reporte' : ' reportes') + ' (lo más reciente primero). Toca «Ver» para abrir el detalle y «Copiar» para mandarlo.';
+    $('lista').innerHTML = datos.map(function (r, i) {
+      return '<div class="rep">' +
+        '<div class="cab"><span class="etq ' + esc(r.tipo) + '">' + esc(TIPOS[r.tipo] || r.tipo) + '</span><b>' + esc(cuando(r.recibido)) + '</b>' +
+        (r.cuando && r.cuando.slice(0, 16) !== (r.recibido || '').slice(0, 16) ? '<span class="m">(en el equipo: ' + esc(cuando(r.cuando)) + ')</span>' : '') + '</div>' +
+        '<div class="m">Cuenta <b>' + esc(r.cuenta) + '</b> · ' + esc(r.equipo || 'equipo sin identificar') + ' · App versión ' + esc(r.version) +
+        (r.pantalla ? ' · ' + (r.pantalla === 'camara' ? 'con la cámara abierta' : r.pantalla === 'pagina' ? 'en la página' : esc(r.pantalla)) : '') + '</div>' +
+        '<div class="acc"><button class="btn sec chico" type="button" data-ver="' + i + '">Ver</button><button class="btn sec chico" type="button" data-copiar="' + i + '">Copiar</button></div>' +
+        '<pre id="pre-' + i + '" hidden>' + esc(r.texto) + '</pre></div>';
+    }).join('');
+  }
+  function cargar() {
+    $('err').hidden = true;
+    return api('APP_DIAGNOSTICOS', { limite: 100 }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo leer la lista.');
+      datos = r.reportes || []; pintar();
+    }).catch(function (e) { $('resumen').textContent = ''; $('err').textContent = e.message || 'No se pudo leer la lista.'; $('err').hidden = false; });
+  }
+  $('lista').addEventListener('click', function (ev) {
+    var t = ev.target.closest('[data-ver]'), c = ev.target.closest('[data-copiar]');
+    if (t) { var p = $('pre-' + t.dataset.ver); p.hidden = !p.hidden; t.textContent = p.hidden ? 'Ver' : 'Ocultar'; }
+    if (c) {
+      var r = datos[+c.dataset.copiar];
+      var texto = TIPOS[r.tipo] + ' · ' + cuando(r.recibido) + ' · cuenta ' + r.cuenta + ' · ' + (r.equipo || '') + ' · app ' + r.version + '\n\n' + r.texto;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(function () { toast('Copiado. Pégalo en el mensaje.'); }, function () { toast('No se pudo copiar: abre «Ver» y selecciona el texto.', true); });
+      else toast('No se pudo copiar: abre «Ver» y selecciona el texto.', true);
+    }
+  });
+  $('b-actualizar').addEventListener('click', cargar);
+  cargar();
+})();
+</script>
+</body>
+</html>

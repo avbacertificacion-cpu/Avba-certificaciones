@@ -608,17 +608,18 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         byte[] foto = null;
         RecuadroId.Recorte recorte = null;
         long ahora = SystemClock.elapsedRealtime();
-        boolean quiereFoto = conFoto && ((leyoId && faltaFoto && ahora - fotoEn >= FOTO_ID_MS) || ahora - fotoEn >= CADA_FOTO_MS);
         int rot = imagen.getImageInfo().getRotationDegrees();
-        Bitmap b = null;
+        // El recuadro azul se busca leyendo sólo los píxeles necesarios de los planos de la cámara (RecuadroId.Yuv). La
+        // versión 126 convertía CADA imagen completa a mapa de bits: en las tabletas llenaba la memoria varias veces por
+        // segundo y la app dejaba de responder («AVBA Control de Accesos no responde»)
         try {
-            b = imagen.toBitmap();                                            // una sola conversión por imagen
-            if (reglas.digitosId > 0 && reglas.patron == null) recorte = recorteDelRecuadro(b, rot);
-            if (quiereFoto) { foto = jpeg(b, rot); fotoEn = ahora; }
+            if (reglas.digitosId > 0 && reglas.patron == null) recorte = recorteDelRecuadro(imagen, rot);
         } catch (Throwable t) {
             recorte = null;
-        } finally {
-            if (b != null) b.recycle();
+        }
+        // La foto de la credencial (como evidencia local): a lo más una por segundo, como siempre
+        if (conFoto && ((leyoId && faltaFoto && ahora - fotoEn >= FOTO_ID_MS) || ahora - fotoEn >= CADA_FOTO_MS)) {
+            try { foto = jpeg(imagen); fotoEn = ahora; } catch (Throwable t) { foto = null; }
         }
         final byte[] f = foto;
         final RecuadroId.Recorte rec = recorte;
@@ -642,38 +643,26 @@ public class LectorTarjetaActivity extends AppCompatActivity {
      * El recuadro azul del ID en esta imagen (la cámara la da acostada: «rot» grados en el sentido del reloj para verla
      * derecha), recortado, ampliado y listo para el reconocimiento (ver RecuadroId); null si no se ve.
      */
-    private static RecuadroId.Recorte recorteDelRecuadro(Bitmap b, int rot) {
-        int W = b.getWidth(), H = b.getHeight();
+    private int[] bufChico;                                     // la copia reducida, reutilizada imagen tras imagen (sólo el hilo del análisis)
+
+    private RecuadroId.Recorte recorteDelRecuadro(ImageProxy imagen, int rot) {
+        ImageProxy.PlaneProxy[] p = imagen.getPlanes();
+        if (p == null || p.length < 3) return null;
+        RecuadroId.Yuv yuv = new RecuadroId.Yuv(p[0].getBuffer(), p[0].getRowStride(), p[0].getPixelStride(),
+                                                p[1].getBuffer(), p[1].getRowStride(), p[1].getPixelStride(),
+                                                p[2].getBuffer(), p[2].getRowStride(), p[2].getPixelStride(), imagen.getWidth(), imagen.getHeight());
         boolean girada = rot == 90 || rot == 270;
-        int wd = girada ? H : W, hd = girada ? W : H;                       // la imagen derecha
-        int k = Math.max(1, Math.round(Math.max(wd, hd) / 640f));
-        Matrix m = new Matrix();
-        m.postScale(1f / k, 1f / k);
-        if (rot != 0) m.postRotate(rot);
-        Bitmap chico = Bitmap.createBitmap(b, 0, 0, W, H, m, true);        // reducida y derecha: para buscar el color
-        int cw = chico.getWidth(), ch = chico.getHeight();
-        int[] px = new int[cw * ch];
-        chico.getPixels(px, 0, cw, 0, 0, cw, ch);
-        if (chico != b) chico.recycle();
-        RecuadroId.Caja c = RecuadroId.buscar(px, cw, ch);
+        int wd = girada ? imagen.getHeight() : imagen.getWidth(), hd = girada ? imagen.getWidth() : imagen.getHeight();   // la imagen derecha
+        int paso = Math.max(1, Math.round(Math.max(wd, hd) / 640f));
+        RecuadroId.Imagen chica = RecuadroId.reducida(yuv, rot, paso, bufChico);      // reducida y derecha: para buscar el color
+        bufChico = chica.px;
+        RecuadroId.Caja c = RecuadroId.buscar(chica.px, chica.ancho, chica.alto);
         if (c == null) return null;
-        RecuadroId.Caja caja = c.escalada(k);
+        RecuadroId.Caja caja = c.escalada(paso);
         int[] rect = RecuadroId.conMargen(caja, wd, hd);
-        int[] sr = RecuadroId.sinRotar(rect, rot, W, H);
-        if (sr[0] < 0 || sr[1] < 0 || sr[2] < 4 || sr[3] < 4 || sr[0] + sr[2] > W || sr[1] + sr[3] > H) return null;
-        Bitmap pedazo = Bitmap.createBitmap(b, sr[0], sr[1], sr[2], sr[3]);
-        if (rot != 0) {
-            Matrix mr = new Matrix();
-            mr.postRotate(rot);
-            Bitmap derecho = Bitmap.createBitmap(pedazo, 0, 0, pedazo.getWidth(), pedazo.getHeight(), mr, true);
-            if (pedazo != b && pedazo != derecho) pedazo.recycle();
-            pedazo = derecho;
-        }
-        int pw = pedazo.getWidth(), ph = pedazo.getHeight();
-        int[] pp = new int[pw * ph];
-        pedazo.getPixels(pp, 0, pw, 0, 0, pw, ph);
-        if (pedazo != b) pedazo.recycle();
-        return RecuadroId.preparar(pp, pw, ph, caja.movida(-rect[0], -rect[1]), rect[0], rect[1], RecuadroId.escalaPara(caja.alto));
+        if (rect[2] < 4 || rect[3] < 4) return null;
+        int[] pp = RecuadroId.region(yuv, rot, rect[0], rect[1], rect[2], rect[3]);   // sólo el recuadro con su margen, a tamaño real
+        return RecuadroId.preparar(pp, rect[2], rect[3], caja.movida(-rect[0], -rect[1]), rect[0], rect[1], RecuadroId.escalaPara(caja.alto));
     }
 
     /**
@@ -904,6 +893,18 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             if (fotoDudosa != null) for (String o : opcionesFotoDudosa) if (sinCeros(o).equals(k)) return fotoDudosa;
         }
         return fotoReciente;
+    }
+
+    /** ¿La cámara está abierta? (para el diagnóstico: en qué pantalla se trabó la app). */
+    static boolean camaraAbierta() {
+        LectorTarjetaActivity a = actual == null ? null : actual.get();
+        return a != null && !a.isFinishing() && !a.isDestroyed();
+    }
+
+    /** La imagen de la cámara como JPEG de hasta 1440 px, derecha (como la ve el guardia). */
+    private static byte[] jpeg(ImageProxy img) {
+        Bitmap b = img.toBitmap();
+        try { return jpeg(b, img.getImageInfo().getRotationDegrees()); } finally { b.recycle(); }
     }
 
     /** La imagen de la cámara (ya como Bitmap) como JPEG de hasta 1440 px, derecha (como la ve el guardia). No recicla «b». */

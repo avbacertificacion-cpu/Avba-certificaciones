@@ -61,6 +61,9 @@
       <a class="mosaico" href="omitidos.html" id="m-omitidos" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M10 13.5l4 4M14 13.5l-4 4"/></svg>
         <b>Días omitidos</b><span>Días de prueba que no cuentan en el tablero, los turnos, los PDF ni En planta.</span></a>
+      <a class="mosaico" href="diagnostico.html" id="m-diagnostico" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10 18.5h4M7 12h2.5l1.5-3 2 6 1.5-3H17"/></svg>
+        <b>Diagnóstico de la app</b><span>Lo que las tabletas anotaron cuando la app se trabó o se cerró sola.</span></a>
       <button class="mosaico" type="button" id="m-pass">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>
         <b>Mi contraseña</b><span>Cambiarla. Se cierran tus sesiones en otros equipos.</span></button>
@@ -106,6 +109,7 @@
     $('saludo').textContent = (s.nombre || s.usuario) + ' · ' + (NOMBRES[s.rol] || s.rol);
     $('m-cuentas').hidden = s.rol !== 'ADMIN';
     $('m-omitidos').hidden = s.rol !== 'ADMIN';       // omitir días de prueba: sólo Administración AVBA
+    $('m-diagnostico').hidden = s.rol !== 'ADMIN';    // lo que las tabletas anotaron al trabarse: sólo Administración AVBA
     $('m-medico').hidden = s.rol !== 'ADMIN';         // tomar la tensión (el servicio médico entra directo)
     $('m-asistencia').hidden = s.rol !== 'ADMIN';     // control de asistencia (sus cuentas entran directo)
     $('m-personal').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';

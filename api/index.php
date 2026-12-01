@@ -28,6 +28,7 @@ require_once __DIR__ . '/ControlAccesos.php';
 require_once __DIR__ . '/Tablero.php';
 require_once __DIR__ . '/Personal.php';
 require_once __DIR__ . '/Asistencia.php';
+require_once __DIR__ . '/Diagnostico.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -107,20 +108,21 @@ try {
             'ACCESOS_EXISTEN', 'ACCESOS_MI_PUNTO', 'ACCESOS_TARJETA_REGLAS', 'ACCESOS_ALERTAS_16H', 'LLAVE_ENVIO',
             'PADRON_CAJA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
             'ACCESOS_PERSONA',                                     // «Buscar persona»: sus entradas y salidas, cuánto lleva dentro o fuera
+            'APP_DIAGNOSTICO',                                     // lo que la app anotó cuando la pantalla se trabó
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo puede registrar entradas y salidas.'], 403);
     }
     // El servicio médico sólo toma la tensión arterial (con la copia de la base y las reglas del lector)
     if (Medico::esMedico($usr) && !in_array($accion, [
             'SESION', 'CAMBIAR_MI_CONTRASENA', 'PADRON_CAJA', 'ACCESOS_TARJETA_REGLAS', 'LLAVE_ENVIO',
-            'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'MEDICO_LISTAR', 'MEDICO_PERSONA', 'MEDICO_REGLAS',
+            'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'MEDICO_LISTAR', 'MEDICO_PERSONA', 'MEDICO_REGLAS', 'APP_DIAGNOSTICO',
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo registra tomas del servicio médico.'], 403);
     }
     // Control de asistencia AVBA: quien pasa lista sólo marca asistió / no asistió en sus plantas;
     // quien administra, además plantas, colaboradores, cuentas de pase de lista y el resumen de la semana.
     // Nada del control de accesos para ninguno de los dos.
-    $asisLista = ['SESION', 'CAMBIAR_MI_CONTRASENA', 'LLAVE_ENVIO', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_MARCAR'];
+    $asisLista = ['SESION', 'CAMBIAR_MI_CONTRASENA', 'LLAVE_ENVIO', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_MARCAR', 'APP_DIAGNOSTICO'];
     if (Asistencia::esLista($usr) && !in_array($accion, $asisLista, true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo pasa lista de asistencia.'], 403);
     }
@@ -133,13 +135,13 @@ try {
     }
     // El cliente sólo consulta el tablero y descarga sus reportes (también los del servicio médico)
     if (ControlAccesos::esCliente($usr) && !in_array($accion, [
-            'SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF',
+            'SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF', 'APP_DIAGNOSTICO',
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta el tablero y sus reportes.'], 403);
     }
     // El personal de AVBA sólo consulta el tablero de entradas y salidas de su gente (Tablero::soloPersonal lo filtra):
     // ni el servicio médico ni nada de las demás empresas
-    if (ControlAccesos::esPersonalAvba($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF'], true)) {
+    if (ControlAccesos::esPersonalAvba($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'APP_DIAGNOSTICO'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta las entradas y salidas del personal de AVBA.'], 403);
     }
 
@@ -149,7 +151,8 @@ try {
                  'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
-                 'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL'];
+                 'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
+                 'APP_DIAGNOSTICO'];
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
     $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
@@ -223,6 +226,9 @@ try {
         case 'OMITIDOS_LISTAR':   respuesta((new Omitidos($pdo))->listar($usr));
         case 'OMITIR':            respuesta((new Omitidos($pdo))->omitir($datos, $usr));
         case 'OMITIDO_QUITAR':    respuesta((new Omitidos($pdo))->quitar($datos, $usr));
+        // ── Diagnóstico de la app (Diagnostico.php): lo que una tableta anotó al trabarse; lo lee Administración AVBA ──
+        case 'APP_DIAGNOSTICO':   respuesta((new Diagnostico($pdo))->recibir($datos, $usr));
+        case 'APP_DIAGNOSTICOS':  respuesta((new Diagnostico($pdo))->listar($datos, $usr));
 
         // ── Servicio médico (Medico.php): tomas de tensión arterial ──
         case 'MEDICO_REGLAS':     respuesta(Medico::reglasPublicas());

@@ -87,6 +87,7 @@ public class LectorTarjetaPlugin extends Plugin {
     public void load() {
         instancia = new WeakReference<>(this);
         Actualizador.limpiar(getContext());
+        Vigilante.iniciar(getContext());             // si la pantalla se traba, queda anotado en qué estaba (diagnosticos)
     }
 
     @Override
@@ -128,6 +129,7 @@ public class LectorTarjetaPlugin extends Plugin {
         r.put("pitido", true);           // pita sola al leer cada credencial (la página no tiene que pitar)
         r.put("enfoque", true);          // cámara de foco fijo: zoom (zoomFijo) y aviso; con enfoque: enfoca al centro sola; zoom con dos dedos
         r.put("recuadro", true);         // lee el ID sólo dentro del recuadro azul (por su color, recortado y ampliado); el nombre no frena el ID
+        r.put("diagnostico", true);      // guarda qué estaba haciendo cuando la pantalla se traba (diagnosticos, diagnosticosEnviados)
         long version = 0;                // la página avisa si hay una más nueva (regla appMinima)
         try {
             android.content.pm.PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
@@ -139,6 +141,26 @@ public class LectorTarjetaPlugin extends Plugin {
         r.put("firma", Actualizador.firmaInstalada(getContext()));
         r.put("sdk", Build.VERSION.SDK_INT);
         call.resolve(r);
+    }
+
+    /* ══ Diagnóstico: lo que la app anotó cuando la pantalla se trabó o Android la cerró (Vigilante) ══ */
+
+    /** Los reportes que faltan por mandar al servidor: {reportes: [{uid, tipo, version, equipo, pantalla, cuando, texto}]}. */
+    @PluginMethod
+    public void diagnosticos(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("reportes", Vigilante.pendientes(getContext()));
+        call.resolve(r);
+    }
+
+    /** Ya llegaron al servidor ({uids: [...]}): se borran del teléfono. */
+    @PluginMethod
+    public void diagnosticosEnviados(PluginCall call) {
+        java.util.List<String> uids = new java.util.ArrayList<>();
+        JSArray a = call.getArray("uids");
+        if (a != null) for (int i = 0; i < a.length(); i++) { try { uids.add(a.getString(i)); } catch (Exception ignorada) { } }
+        Vigilante.borrar(getContext(), uids);
+        call.resolve();
     }
 
     /* ══ Actualizar la app desde la propia app ══════════════════════════════ */
