@@ -1272,11 +1272,14 @@ final class Asistencia {
         if (!self::puedeAdministrar($usr)) return self::sinPermiso();
         $ligas = is_array($p['ligas'] ?? null) ? $p['ligas'] : [];
         $quitar = is_array($p['quitar'] ?? null) ? $p['quitar'] : [];
-        if (!$ligas && !$quitar) return ['status' => 'error', 'message' => 'No hay nada que ligar.'];
+        $adelantar = !empty($p['desde_auto']);                  // también las que se ligaron solas: que cuenten desde ese día
+        if (!$ligas && !$quitar && !$adelantar) return ['status' => 'error', 'message' => 'No hay nada que ligar.'];
         if (count($ligas) + count($quitar) > self::MAX_IMPORTAR) return ['status' => 'error', 'message' => 'Son demasiadas a la vez.'];
         if (isset($p['desde']) && $p['desde'] !== '' && (!self::fechaValida($p['desde']) || (string)$p['desde'] > self::hoy()))
             return ['status' => 'error', 'message' => 'El día desde el que cuentan sus entradas no puede ser futuro.'];
+        if ($adelantar && !self::fechaValida($p['desde'] ?? null)) return ['status' => 'error', 'message' => 'Di desde qué día cuentan sus entradas.'];
         $desde = self::desdeDeLiga($p['desde'] ?? null);
+        $adelantadas = $adelantar ? $this->adelantarAutomaticas($desde, $usr) : 0;
         $buscar = $this->pdo->prepare("SELECT id, nombre, activo FROM asis_colaboradores WHERE id = ?");
         $hechas = 0; $quitadas = 0; $errores = [];
         foreach ($quitar as $q) {
@@ -1299,12 +1302,48 @@ final class Asistencia {
             else $errores[] = "{$c['nombre']}: la credencial " . Personal::idMostrado($clave) . ' ' . self::LIGA_TOMADA;
         }
         $dia = substr($desde, 8, 2) . '/' . substr($desde, 5, 2) . '/' . substr($desde, 0, 4);
-        if (!$hechas && !$quitadas && $errores) return ['status' => 'error', 'ligadas' => 0, 'quitadas' => 0, 'errores' => $errores, 'avisos' => [], 'message' => $errores[0]];
-        $msg = ($hechas === 1 ? '1 credencial ligada' : "{$hechas} credenciales ligadas") . ($quitadas ? ($quitadas === 1 ? ' y 1 quitada' : " y {$quitadas} quitadas") : '') . '.'
-             . ($hechas ? " Sus registros de la caseta cuentan como asistencia desde el {$dia}." : '');
-        return ['status' => $hechas || $quitadas || !$errores ? 'success' : 'error', 'ligadas' => $hechas, 'quitadas' => $quitadas, 'errores' => $errores,
+        if (!$hechas && !$quitadas && !$adelantar && $errores) return ['status' => 'error', 'ligadas' => 0, 'quitadas' => 0, 'errores' => $errores, 'avisos' => [], 'message' => $errores[0]];
+        $msg = $ligas || $quitar ? ($hechas === 1 ? '1 credencial ligada' : "{$hechas} credenciales ligadas") . ($quitadas ? ($quitadas === 1 ? ' y 1 quitada' : " y {$quitadas} quitadas") : '') . '.'
+             . ($hechas ? " Sus registros de la caseta cuentan como asistencia desde el {$dia}." : '') : '';
+        if ($adelantar) $msg = trim($msg . ' ' . ($adelantadas ? ($adelantadas === 1 ? '1 credencial que se ligó sola cuenta' : "{$adelantadas} credenciales que se ligaron solas cuentan") . " ahora desde el {$dia}: lo que la caseta les registró desde ese día ya es su asistencia."
+                                              : "Las credenciales que se ligaron solas ya contaban desde el {$dia} o antes: no cambió nada."));
+        $bien = $hechas || $quitadas || $adelantar || !$errores;
+        return ['status' => $bien ? 'success' : 'error', 'ligadas' => $hechas, 'quitadas' => $quitadas, 'adelantadas' => $adelantadas, 'errores' => $errores,
                 'avisos' => $this->avisosDeLiga,
-                'message' => $errores && !$hechas && !$quitadas ? $errores[0] : $msg . ($this->avisosDeLiga ? ' ' . implode(' ', $this->avisosDeLiga) : '')];
+                'message' => $errores && !$bien ? $errores[0] : $msg . ($this->avisosDeLiga ? ' ' . implode(' ', $this->avisosDeLiga) : '')];
+    }
+
+    /**
+     * Las credenciales que se ligaron solas (origen «auto», vigentes) cuentan desde el lunes de la semana en que se cargó al
+     * colaborador. Si la caseta ya llevaba días registrando antes de cargar la lista, quien administra puede pedir que
+     * cuenten desde antes: aquí se mueve su «desde» a ese día. Sólo hacia atrás (lo que ya contó nunca se quita por aquí),
+     * nunca a un día futuro (ya revisado) y nunca antes de lo que esa credencial contó para OTRA persona (como en ligar).
+     * Regresa cuántas se movieron; en «nota» queda desde dónde venía y quién lo pidió.
+     */
+    private function adelantarAutomaticas(string $desde, array $usr): int {
+        $st = $this->pdo->prepare("SELECT id, clave, colaborador_id, desde FROM asis_credenciales WHERE vigente = 1 AND origen = 'auto' AND desde > ?");
+        $st->execute([$desde]);
+        $ligas = $st->fetchAll(PDO::FETCH_ASSOC);
+        if (!$ligas) return 0;
+        $otras = $this->pdo->prepare("SELECT " . self::CAMPOS_LIGA . " FROM asis_credenciales WHERE clave = ? AND colaborador_id <> ?");
+        $upd = $this->pdo->prepare("UPDATE asis_credenciales SET desde = ?, nota = ? WHERE id = ? AND vigente = 1 AND desde > ?");
+        $n = 0;
+        foreach ($ligas as $l) {
+            $otras->execute([(string)$l['clave'], (int)$l['colaborador_id']]);
+            $o = $otras->fetchAll(PDO::FETCH_ASSOC);
+            $estado = $this->estadoDeLigas($o);
+            $d = $desde;
+            foreach ($o as $x) {
+                $fin = self::finDeLiga($x, $estado);
+                if ($fin !== null && $fin > (string)$x['desde'] && $fin > $d) $d = $fin;      // contó para otra persona hasta entonces
+            }
+            if ($d >= (string)$l['desde']) continue;
+            $nota = 'contaba desde el ' . substr((string)$l['desde'], 0, 10) . '; desde el ' . substr($d, 0, 10) . ' por ' . mb_substr((string)($usr['usuario'] ?? ''), 0, 50);
+            $upd->execute([$d, mb_substr($nota, 0, 190), (int)$l['id'], $d]);
+            $n += $upd->rowCount();
+        }
+        if ($n) $this->memoLigas = null;
+        return $n;
     }
 
     /**

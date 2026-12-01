@@ -408,6 +408,35 @@ const liga = (cid, clave) => sql(`SELECT CONCAT_WS('|', origen, LEFT(desde, 10),
   f = fila(await lista(NORTE, MANANA, 'tok-nomina', MADRUGADA), N10);
   ok(f.estado === 'A' && f.origen === 'lista' && /la caseta ya contó ese turno el día anterior \(entró a las 17:40\)/.test(f.aviso), 'y si aun así se le marca «Asistió», se avisa para que no cuente doble: ' + f.aviso);
 
+  // ── «Contar desde antes»: las que se ligaron solas cuentan desde el lunes de la semana del alta; si la caseta ya llevaba
+  //    días registrando antes de cargar la lista, quien administra mueve ese día hacia atrás (desde_auto). Sólo las
+  //    automáticas, sólo hacia atrás ──
+  const T2 = await alta('202', 'ULISES RAMON CASTANEDA PONCE', SUR);
+  await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00441', nombre: 'ULISES RAMON CASTANEDA PONCE', empresa: AV });
+  r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-nomina', { desde: D10, ligas: [{ colaborador_id: T2, clave: '441' }] });   // a mano, antes de que se revise
+  ok(r.status === 'success' && liga(T2, '441') === `igual|${D10}|1|`, 'una liga hecha a mano cuenta desde el día que se dijo');
+  const T1 = await alta('203', 'TERESA ADRIANA OLVERA NIETO', NORTE);
+  await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00440', nombre: 'TERESA ADRIANA OLVERA NIETO', empresa: AV });
+  r = await get('ASIS_CREDENCIALES', 'tok-nomina');
+  ok(liga(T1, '440') === `auto|${LUNES_D10}|1|`, 'la nueva segura se liga sola desde el lunes de la semana de su alta');
+  const D20 = dia(-20);
+  r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-lista1', { desde_auto: 1, desde: D20 });
+  ok(r._http === 403, 'quien pasa lista no cambia desde cuándo cuentan');
+  r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-nomina', { desde_auto: 1 });
+  ok(r.status === 'error' && /Di desde qué día/.test(r.message), 'sin el día no hay nada que mover: ' + r.message);
+  r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-nomina', { desde_auto: 1, desde: MANANA });
+  ok(r.status === 'error' && /no puede ser futuro/.test(r.message), 'ni «desde mañana»: ' + r.message);
+  r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-nomina', { desde_auto: 1, desde: D20 });
+  ok(r.status === 'success' && r.adelantadas >= 1 && r.ligadas === 0 && new RegExp(`credenciales? que se lig(ó|aron) solas? cuentan? ahora desde el ${dmy(D20)}`).test(r.message)
+     && liga(T1, '440') === `auto|${D20}|1|contaba desde el ${LUNES_D10}; desde el ${D20} por nomina`,
+     `las automáticas pasan a contar desde ese día y queda anotado de dónde venían (${r.adelantadas}): ${r.message}`);
+  ok(liga(T2, '441') === `igual|${D10}|1|`, 'la liga hecha a mano no se toca');
+  r = await post('ASIS_CREDENCIALES_GUARDAR', 'tok-nomina', { desde_auto: 1, desde: dia(-15) });
+  ok(r.status === 'success' && r.adelantadas === 0 && /ya contaban desde el .* o antes: no cambió nada/.test(r.message) && liga(T1, '440').startsWith(`auto|${D20}|1|`),
+     'una fecha posterior no mueve nada hacia adelante: ' + r.message);
+  r = await get('ASIS_CREDENCIALES', 'tok-nomina');
+  ok(fila(r, T1).ligadas[0].desde === D20 && fila(r, T1).ligadas[0].origen === 'auto', 'la revisión ya dice el día nuevo');
+
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN');
   process.exit(fallas ? 1 : 0);
 })().catch(e => { console.error('FALLO', e); process.exit(1); });

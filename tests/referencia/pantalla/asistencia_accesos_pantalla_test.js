@@ -87,6 +87,17 @@ const liga = (p, nombre) => p.locator('#lg-res .liga', { hasText: nombre });
      'al marcar al del nombre parecido el botón dice cuántas se van a ligar, y desde qué día cuentan');
   await liga(a, 'JOSE LUIS').locator('input[type=checkbox]').uncheck();
   ok(await a.isHidden('#lg-guardar'), 'y al desmarcarlo ya no hay nada que guardar');
+  // Las que se ligaron solas cuentan desde el lunes de la semana del alta; si la caseta ya registraba antes de cargar la
+  // lista, «Contar desde antes…» mueve ese día hacia atrás
+  const ddmm = f => f.slice(8, 10) + '/' + f.slice(5, 7);
+  ok(new RegExp('Lo que la caseta les registra cuenta desde el [^ ]+ ' + ddmm(lunesD10)).test(await res()) && await a.isVisible('#lg-antes') && await a.isHidden('#lg-auto'),
+     'dice desde cuándo cuentan las que se ligaron solas (el lunes de la semana del alta) y ofrece contar desde antes');
+  await a.click('#lg-antes');
+  ok(await a.isVisible('#lg-auto') && (await a.getAttribute('#lg-auto-desde', 'max')) < lunesD10, 'al tocarlo pide el día (uno anterior al que ya cuentan)');
+  await a.fill('#lg-auto-desde', dia(-20)); await a.click('#lg-auto-ok'); await a.waitForTimeout(1500);
+  ok(/3 credenciales que se ligaron solas cuentan ahora desde el/.test(await a.textContent('#toast')) && sql(`SELECT LEFT(desde, 10) FROM asis_credenciales WHERE colaborador_id = ${N1} AND vigente = 1`) === dia(-20)
+     && new RegExp('cuenta desde el [^ ]+ ' + ddmm(dia(-20))).test(await res()),
+     'al aplicar, las tres cuentan desde ese día y la revisión lo dice: ' + await a.textContent('#toast'));
   await a.click('#lg-cerrar');
   ok(/3 colaboradores no tienen ligada su credencial/.test(await a.textContent('#c-cred-aviso')), 'al cerrar, la lista de colaboradores sigue igual');
 

@@ -980,12 +980,23 @@
     var ligados = function (f) { return '<ul>' + f.map(function (c) { return '<li>' + esc(c.nombre) + ' · credencial ' + c.ligadas.map(function (l) { return esc(l.id) + (l.origen === 'auto' ? ' <span class="etq auto">se ligó sola</span>' : ''); }).join(', ') +
       (c.candidatos.filter(function (x) { return !x.de_otro; }).length ? ' — hay otra credencial con su nombre: si también es suya, agrégala en su ficha' : '') + '</li>'; }).join('') + '</ul>'; };
     var n = r.cuenta, conAviso = de('ligado').filter(function (c) { return c.nota; }), bien = de('ligado').filter(function (c) { return !c.nota; });
-    // Las seguras (una sola credencial con su mismo nombre, de la empresa de la mayoría) se ligan solas: se dice cuántas
-    var solas = de('ligado').filter(function (c) { return (c.ligadas || []).some(function (l) { return l.origen === 'auto'; }); }).length;
+    // Las seguras (una sola credencial con su mismo nombre, de la empresa de la mayoría) se ligan solas: se dice cuántas y
+    // desde cuándo cuentan (el lunes de la semana en que se cargó al colaborador). Si la caseta ya llevaba días registrando
+    // antes de cargar la lista, «Contar desde antes…» mueve ese día hacia atrás (ASIS_CREDENCIALES_GUARDAR con desde_auto)
+    var solas = 0, autoDesde = '';
+    de('ligado').forEach(function (c) {
+      var auto = (c.ligadas || []).filter(function (l) { return l.origen === 'auto'; });
+      if (auto.length) solas++;
+      auto.forEach(function (l) { if (l.desde && (!autoDesde || l.desde < autoDesde)) autoDesde = l.desde; });
+    });
     $('lg-res').innerHTML =
       '<p style="margin:0 0 6px"><b>' + n.total + '</b> colaboradores activos · <b>' + r.base + '</b> personas en la base de credenciales' + (r.empresa ? ' · la mayoría de los suyos aparece como <b>' + esc(r.empresa) + '</b>' : '') + '</p>' +
       (solas ? '<p class="nota" style="margin:0 0 8px">' + solas + (solas === 1 ? ' credencial se ligó sola' : ' credenciales se ligaron solas') +
-               ': una sola credencial con su mismo nombre' + (r.empresa ? ', de ' + esc(r.empresa) : '') + '. Están en «Ya tienen su credencial ligada»; si alguna no es suya, quítala en su ficha y ya no se vuelve a ligar sola.</p>' : '') +
+               ': una sola credencial con su mismo nombre' + (r.empresa ? ', de ' + esc(r.empresa) : '') + '. Están en «Ya tienen su credencial ligada»; si alguna no es suya, quítala en su ficha y ya no se vuelve a ligar sola.' +
+               (autoDesde ? ' Lo que la caseta les registra cuenta desde el <b>' + esc(fechaCorta(autoDesde)) + '</b>. <button type="button" class="btn sec" id="lg-antes">Contar desde antes…</button>' : '') + '</p>' +
+               (autoDesde ? '<div class="campo fecha" id="lg-auto" hidden style="margin:0 0 12px;max-width:420px"><label for="lg-auto-desde">Que lo de la caseta les cuente desde</label>' +
+                            '<input type="date" id="lg-auto-desde" max="' + esc(diaAntes(autoDesde)) + '"> <button type="button" class="btn" id="lg-auto-ok" style="margin-top:6px">Aplicar</button>' +
+                            '<small>Sólo hacia atrás: lo que ya contó no se quita. Sirve cuando la caseta ya llevaba días registrando antes de cargar la lista.</small></div>' : '') : '') +
       grupoLigas('Para revisar: su credencial cambió', conAviso, true, 'mal', lista) +
       grupoLigas('Listos para ligar: una sola credencial con su mismo nombre', de('seguro'), true, '', lista) +
       grupoLigas('Elige tú: hay duda, marca la credencial de cada uno', de('elegir'), true, 'mal', lista) +
@@ -1013,6 +1024,23 @@
       }
     });
     contarLigas();
+  });
+  function diaAntes(f) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  $('lg-res').addEventListener('click', function (ev) {
+    // «Contar desde antes…»: las que se ligaron solas cuentan desde el día que se diga (sólo hacia atrás)
+    var t = ev.target;
+    if (!t || !t.id) return;
+    if (t.id === 'lg-antes') { $('lg-auto').hidden = false; $('lg-auto-desde').focus(); return; }
+    if (t.id !== 'lg-auto-ok') return;
+    var f = $('lg-auto-desde').value;
+    if (!f) { $('lg-auto-desde').focus(); return; }
+    t.disabled = true; $('lg-err').hidden = true;
+    api('ASIS_CREDENCIALES_GUARDAR', { desde_auto: 1, desde: f }).then(function (r) {
+      t.disabled = false;
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo guardar.');
+      toast(r.message);
+      return Promise.all([cargarColaboradores(), abrirLigas(), cargarInicio()]);
+    }).catch(function (e) { t.disabled = false; $('lg-err').textContent = msgError(e); $('lg-err').hidden = false; });
   });
   $('c-ligar').addEventListener('click', function () { $('f-colab').hidden = true; abrirLigas().then(function () { $('c-ligas').scrollIntoView({ behavior: 'smooth', block: 'start' }); }); });
   $('lg-cerrar').addEventListener('click', cerrarLigas);
