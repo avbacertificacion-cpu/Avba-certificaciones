@@ -126,11 +126,16 @@ async function pantalla(b, rol, conLector, reglas, camaraNavegador) {
   ok(op && op.zoomFijo === 1.8, 'y con el zoom para una cámara de foco fijo (zoomFijo: ' + (op && op.zoomFijo) + ')');
   ok(op && Array.isArray(op.ids) && Array.isArray(op.nombres) && op.nombres.length === op.ids.length,
      'el lector recibe los IDs de la base y el nombre de cada uno (para desempatar un ID dudoso)');
-  // Salida con código escrito a mano: va con lo que leía la cámara en el recuadro
-  await p.evaluate(() => window.__lecturas.push({ codigo: '004512', nombre: '', manual: true, ms: 5000, leido: '0045121 · 00 4512' }));
+  // Un ID escrito a mano con más de 5 números no se acepta (el de la credencial tiene 5, los del recuadro azul): avisa y no registra
+  await p.evaluate(() => window.__lecturas.push({ codigo: '0045121', nombre: '', manual: true, ms: 5000, leido: '0045121' }));
+  await p.click('.cap.sal'); await p.waitForTimeout(500);
+  ok(/tiene 5 números \(los del recuadro azul\): revisa el «0045121»/.test(await p.textContent('#toast')) && estado.registrados.length === 1 && await p.isHidden('#hecho'),
+     'un ID escrito con 6 números no se registra: ' + await p.textContent('#toast'));
+  // Salida con código escrito a mano (5 números): va con lo que leía la cámara en el recuadro
+  await p.evaluate(() => window.__lecturas.push({ codigo: '04512', nombre: '', manual: true, ms: 5000, leido: '0045121 · 00 4512' }));
   await p.click('.cap.sal'); await p.waitForTimeout(400);
   const hecho2 = await p.$eval('#hecho', e => e.innerText.replace(/\s+/g, ' '));
-  ok(/SALIDA REGISTRADA Nombre no leído ID 004512/.test(hecho2), 'salida con código a mano: ' + hecho2);
+  ok(/SALIDA REGISTRADA Nombre no leído ID 04512/.test(hecho2), 'salida con código a mano: ' + hecho2);
   await p.waitForTimeout(2600);
   const r2 = estado.registrados[1];
   ok(r2 && r2.tipo === 'salida' && r2.origen === 'manual', 'salida enviada como «manual»');

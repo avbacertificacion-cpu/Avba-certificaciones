@@ -239,7 +239,7 @@
   function reglasLector() {
     var o = Object.assign({ minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, confirmar: 3, orientacion: 'vertical', camara: 'frontal' }, leer('ca_tarjeta_reglas', {}));
     o.titulo = 'SERVICIO MÉDICO'; o.subtitulo = 'Acomoda la credencial dentro del recuadro, sin reflejos.';
-    o.simular = false; o.foto = false; o.esperaNombre = PADRON.total ? 0 : 1500;
+    o.simular = false; o.foto = false; o.esperaNombre = 0;   // el ID nunca espera al nombre (sale de la base)
     o.ids = Object.keys(PADRON.personas || {}).filter(function (k) { return /^\d+$/.test(k); }).slice(0, 30000);   // sólo IDs de números
     o.nombres = o.ids.map(function (k) { var x = PADRON.personas[k]; return (x && x[1]) || ''; });   // desempatan un ID dudoso
     return o;

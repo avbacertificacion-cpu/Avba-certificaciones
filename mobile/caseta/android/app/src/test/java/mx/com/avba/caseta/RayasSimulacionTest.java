@@ -153,13 +153,14 @@ public class RayasSimulacionTest {
         return r;
     }
 
-    /** IDs inventados: al azar entre 00001 y 02500, y otros con muchos «1» (donde más se confunde la raya). */
-    private static List<String> ids(Random rnd, int n) {
+    /** IDs inventados: al azar entre 00001 y «max» (02500), y otros con muchos «1» (donde más se confunde la raya). */
+    private static List<String> ids(Random rnd, int n) { return ids(rnd, n, 2500); }
+    private static List<String> ids(Random rnd, int n, int max) {
         List<String> l = new ArrayList<>();
         String[] unos = { "01111", "01011", "00111", "01101", "01110", "00011", "00101", "01001", "00110", "01211",
                           "02111", "00141", "00231", "01231", "02871", "01287", "00211", "01121", "01181", "02011" };
-        for (String u : unos) l.add(u);
-        while (l.size() < n) l.add(id5(1 + rnd.nextInt(2500)));
+        for (String u : unos) if (Integer.parseInt(u) <= max) l.add(u);
+        while (l.size() < n) l.add(id5(1 + rnd.nextInt(max)));
         return l;
     }
 
@@ -303,13 +304,14 @@ public class RayasSimulacionTest {
         l.add(new AnalizadorTarjeta.Linea(dos, 1025, 510, 42, 37 * dos.length()));
     }
 
-    /** La base del cliente: del 00001 al 01253; los IDs de más son personas que todavía no están en la base. */
-    private static final int TOPE = 1253;
+    /** La base del cliente: del 00001 al 01253; los IDs de más, hasta 300 por encima, son personas que todavía no están
+     *  en la base (más arriba no puede haber nadie: el lector ni el servidor los aceptan, ver Reglas.MARGEN_NUEVOS). */
+    private static final int TOPE = 1253, MAX_ID = TOPE + AnalizadorTarjeta.Reglas.MARGEN_NUEVOS;
 
     private static Resultado correrConNombres(Cajas modo, boolean impresora, int lecturas, long semilla) { return correrConNombres(modo, impresora, lecturas, semilla, true); }
     private static Resultado correrConNombres(Cajas modo, boolean impresora, int lecturas, long semilla, boolean conNombres) {
         Random rnd = new Random(semilla);
-        List<String> ids = ids(rnd, 400);
+        List<String> ids = ids(rnd, 400, MAX_ID);
         String[] base = new String[TOPE], noms = new String[TOPE];
         for (int k = 1; k <= TOPE; k++) { base[k - 1] = id5(k); noms[k - 1] = nombreDe(k); }
         Set<String> enBase = new HashSet<>(java.util.Arrays.asList(base));   // los IDs de más de TOPE todavía no están
@@ -376,7 +378,7 @@ public class RayasSimulacionTest {
     /** [bien, sin leer, mal, mal de alguien en la base] de «n» credenciales leídas con hasta 12 imágenes cada una. */
     private static int[] credenciales(Cajas modo, boolean conNombres, boolean sistematico, int n, long semilla) {
         Random rnd = new Random(semilla);
-        List<String> ids = ids(rnd, 400);
+        List<String> ids = ids(rnd, 400, MAX_ID);
         String[] base = new String[TOPE], noms = new String[TOPE];
         for (int k = 1; k <= TOPE; k++) { base[k - 1] = id5(k); noms[k - 1] = nombreDe(k); }
         Set<String> enBase = new HashSet<>(java.util.Arrays.asList(base));

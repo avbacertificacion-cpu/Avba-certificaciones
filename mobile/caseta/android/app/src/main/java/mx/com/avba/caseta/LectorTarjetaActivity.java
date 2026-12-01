@@ -21,6 +21,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.Base64;
@@ -69,6 +70,8 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.Lifecycle;
 
 import com.getcapacitor.JSObject;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.Text;
@@ -204,6 +207,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     private Runnable ocultarPanel, avisoPropio;
     private long inicio;
     private int lecturas = 0;
+    private int conRecuadro = 0;                               // imágenes en las que el recuadro azul se leyó aparte (RecuadroId)
 
     /* Foto de la credencial como evidencia: sale de la misma imagen de la cámara en la que se leyó
        el ID (no hace falta otra foto ni más tiempo). Mientras se ve un ID se guarda su imagen (de
@@ -593,19 +597,83 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         marco.color(BLANCO);
     }
 
+    /**
+     * Cada imagen de la cámara: el reconocimiento de la imagen completa (el nombre y, si no se ve el recuadro, el ID) y,
+     * aparte, el del recuadro azul del ID recortado, ampliado y en negro sobre blanco (RecuadroId): de ahí sale el ID.
+     * Los dos corren a la vez; cuando terminan, alLeer junta sus renglones.
+     */
     @OptIn(markerClass = ExperimentalGetImage.class)
     private void analizar(@NonNull ImageProxy imagen) {
         if (entregado || pausado || imagen.getImage() == null) { imagen.close(); return; }
         byte[] foto = null;
+        RecuadroId.Recorte recorte = null;
         long ahora = SystemClock.elapsedRealtime();
-        if (conFoto && ((leyoId && faltaFoto && ahora - fotoEn >= FOTO_ID_MS) || ahora - fotoEn >= CADA_FOTO_MS)) {
-            try { foto = jpeg(imagen); fotoEn = ahora; } catch (Throwable t) { foto = null; }
+        boolean quiereFoto = conFoto && ((leyoId && faltaFoto && ahora - fotoEn >= FOTO_ID_MS) || ahora - fotoEn >= CADA_FOTO_MS);
+        int rot = imagen.getImageInfo().getRotationDegrees();
+        Bitmap b = null;
+        try {
+            b = imagen.toBitmap();                                            // una sola conversión por imagen
+            if (reglas.digitosId > 0 && reglas.patron == null) recorte = recorteDelRecuadro(b, rot);
+            if (quiereFoto) { foto = jpeg(b, rot); fotoEn = ahora; }
+        } catch (Throwable t) {
+            recorte = null;
+        } finally {
+            if (b != null) b.recycle();
         }
         final byte[] f = foto;
-        InputImage entrada = InputImage.fromMediaImage(imagen.getImage(), imagen.getImageInfo().getRotationDegrees());
-        lector.process(entrada)
-                .addOnSuccessListener(ContextCompat.getMainExecutor(this), t -> alLeer(t, f))
-                .addOnCompleteListener(t -> imagen.close());
+        final RecuadroId.Recorte rec = recorte;
+        InputImage entrada = InputImage.fromMediaImage(imagen.getImage(), rot);
+        Task<Text> completa = lector.process(entrada);
+        completa.addOnCompleteListener(t -> imagen.close());
+        if (rec == null) {
+            completa.addOnSuccessListener(ContextCompat.getMainExecutor(this), t -> alLeer(t, null, null, f));
+            return;
+        }
+        final Bitmap listo = Bitmap.createBitmap(rec.pixeles, rec.ancho, rec.alto, Bitmap.Config.ARGB_8888);
+        Task<Text> delRecuadro = lector.process(InputImage.fromBitmap(listo, 0));
+        Tasks.whenAllComplete(completa, delRecuadro).addOnCompleteListener(ContextCompat.getMainExecutor(this), x -> {
+            listo.recycle();
+            if (!completa.isSuccessful()) return;
+            alLeer(completa.getResult(), delRecuadro.isSuccessful() ? delRecuadro.getResult() : null, rec, f);
+        });
+    }
+
+    /**
+     * El recuadro azul del ID en esta imagen (la cámara la da acostada: «rot» grados en el sentido del reloj para verla
+     * derecha), recortado, ampliado y listo para el reconocimiento (ver RecuadroId); null si no se ve.
+     */
+    private static RecuadroId.Recorte recorteDelRecuadro(Bitmap b, int rot) {
+        int W = b.getWidth(), H = b.getHeight();
+        boolean girada = rot == 90 || rot == 270;
+        int wd = girada ? H : W, hd = girada ? W : H;                       // la imagen derecha
+        int k = Math.max(1, Math.round(Math.max(wd, hd) / 640f));
+        Matrix m = new Matrix();
+        m.postScale(1f / k, 1f / k);
+        if (rot != 0) m.postRotate(rot);
+        Bitmap chico = Bitmap.createBitmap(b, 0, 0, W, H, m, true);        // reducida y derecha: para buscar el color
+        int cw = chico.getWidth(), ch = chico.getHeight();
+        int[] px = new int[cw * ch];
+        chico.getPixels(px, 0, cw, 0, 0, cw, ch);
+        if (chico != b) chico.recycle();
+        RecuadroId.Caja c = RecuadroId.buscar(px, cw, ch);
+        if (c == null) return null;
+        RecuadroId.Caja caja = c.escalada(k);
+        int[] rect = RecuadroId.conMargen(caja, wd, hd);
+        int[] sr = RecuadroId.sinRotar(rect, rot, W, H);
+        if (sr[0] < 0 || sr[1] < 0 || sr[2] < 4 || sr[3] < 4 || sr[0] + sr[2] > W || sr[1] + sr[3] > H) return null;
+        Bitmap pedazo = Bitmap.createBitmap(b, sr[0], sr[1], sr[2], sr[3]);
+        if (rot != 0) {
+            Matrix mr = new Matrix();
+            mr.postRotate(rot);
+            Bitmap derecho = Bitmap.createBitmap(pedazo, 0, 0, pedazo.getWidth(), pedazo.getHeight(), mr, true);
+            if (pedazo != b && pedazo != derecho) pedazo.recycle();
+            pedazo = derecho;
+        }
+        int pw = pedazo.getWidth(), ph = pedazo.getHeight();
+        int[] pp = new int[pw * ph];
+        pedazo.getPixels(pp, 0, pw, 0, 0, pw, ph);
+        if (pedazo != b) pedazo.recycle();
+        return RecuadroId.preparar(pp, pw, ph, caja.movida(-rect[0], -rect[1]), rect[0], rect[1], RecuadroId.escalaPara(caja.alto));
     }
 
     /**
@@ -613,7 +681,10 @@ public class LectorTarjetaActivity extends AppCompatActivity {
      * reconoce la raya de la impresora por su forma (mucho más delgada que cualquier número). Vacío si el
      * reconocimiento no la da: entonces se decide sólo por el texto.
      */
-    private static List<AnalizadorTarjeta.Simbolo> simbolos(Text.Line ln) {
+    private static List<AnalizadorTarjeta.Simbolo> simbolos(Text.Line ln) { return simbolos(ln, null); }
+
+    /** Lo mismo para los renglones del recorte del recuadro: las cajas se regresan a la imagen completa (rec). */
+    private static List<AnalizadorTarjeta.Simbolo> simbolos(Text.Line ln, RecuadroId.Recorte rec) {
         List<AnalizadorTarjeta.Simbolo> s = new ArrayList<>();
         try {
             for (Text.Element el : ln.getElements()) {
@@ -621,7 +692,8 @@ public class LectorTarjetaActivity extends AppCompatActivity {
                     String t = sim.getText();
                     Rect b = sim.getBoundingBox();
                     if (t == null || t.length() != 1 || b == null) return new ArrayList<>();
-                    s.add(new AnalizadorTarjeta.Simbolo(t.charAt(0), b.left, b.top, b.right, b.bottom));
+                    if (rec == null) s.add(new AnalizadorTarjeta.Simbolo(t.charAt(0), b.left, b.top, b.right, b.bottom));
+                    else s.add(new AnalizadorTarjeta.Simbolo(t.charAt(0), rec.xEnImagen(b.left), rec.yEnImagen(b.top), rec.xEnImagen(b.right), rec.yEnImagen(b.bottom)));
                 }
             }
         } catch (RuntimeException e) {
@@ -630,11 +702,22 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         return s;
     }
 
-    private void alLeer(Text texto, byte[] foto) {
+    private void alLeer(Text texto, Text enRecuadro, RecuadroId.Recorte rec, byte[] foto) {
         if (entregado || pausado || isFinishing()) return;
         if (foto != null) fotoReciente = foto;
         lecturas++;
         List<AnalizadorTarjeta.Linea> lineas = new ArrayList<>();
+        // Lo leído en el recorte del recuadro azul, con sus cajas en la imagen completa: de aquí sale el ID
+        if (enRecuadro != null && rec != null) {
+            for (Text.TextBlock bloque : enRecuadro.getTextBlocks())
+                for (Text.Line ln : bloque.getLines()) {
+                    Rect r = ln.getBoundingBox();
+                    if (r == null) continue;
+                    lineas.add(new AnalizadorTarjeta.Linea(ln.getText(), rec.yEnImagen(r.top), rec.xEnImagen(r.left),
+                            Math.max(1, Math.round(r.height() / (float) rec.escala)), Math.round(r.width() / (float) rec.escala), simbolos(ln, rec), true));
+                }
+            if (!lineas.isEmpty()) conRecuadro++;
+        }
         for (Text.TextBlock bloque : texto.getTextBlocks()) {
             for (Text.Line ln : bloque.getLines()) {
                 Rect r = ln.getBoundingBox();
@@ -683,12 +766,24 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             return;
         }
         // Lo que se va leyendo, para que el guardia sepa que sí está viendo la tarjeta
-        String espera = estab.faltaNombre();
-        if (espera != null) {
-            // El ID ya se juntó, pero se confirma sólo si también se lee su nombre (una raya puede dejar limpio el
-            // número de otra persona)
-            tEstado.setText("ID " + espera + " — falta leer el NOMBRE de la credencial para confirmarlo"
-                    + (frontal ? ": déjalo ver, quieta y sin reflejos" : ": déjalo ver") + ", o toca «Escribir ID».");
+        String espera = estab.faltaNombre(), imposible = estab.imposible(), esperando = estab.esperando();
+        if (imposible != null) {
+            // Un número más alto que el último ID de la base + 300: no es de nadie, es una lectura equivocada
+            tEstado.setText("Leo el ID " + imposible + ", que no existe (la base llega al " + String.format(java.util.Locale.ROOT, "%05d", reglas.maxId)
+                    + "): vuelve a mostrar el recuadro azul, " + consejo() + ", o toca «Escribir ID».");
+            tEstado.setTextColor(AMARILLO);
+            marco.color(AMARILLO);
+        } else if (espera != null) {
+            // El ID ya se juntó, pero junto con él se leyó exactamente el nombre de OTRA persona de la base (una raya
+            // puede dejar limpio el número de otra persona): no se confirma hasta leer el suyo
+            tEstado.setText("ID " + espera + " — el NOMBRE leído es de otra persona: deja ver bien el recuadro y el nombre"
+                    + (frontal ? ", quieta y sin reflejos" : "") + ", o toca «Escribir ID».");
+            tEstado.setTextColor(AMARILLO);
+            marco.color(AMARILLO);
+        } else if (esperando != null) {
+            // Ya junta las lecturas; unas más porque no está en la base o el nombre leído no es el suyo (se confirma igual)
+            tEstado.setText("ID " + esperando + (("fuera".equals(estab.motivoEspera()) ? " — no está en la base del personal" : " — el nombre leído no es el suyo")
+                    + ": confirmando…"));
             tEstado.setTextColor(AMARILLO);
             marco.color(AMARILLO);
         } else if (l.codigo != null) {
@@ -728,13 +823,16 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         pausado = true;
         EditText e = new EditText(this);
         e.setInputType(InputType.TYPE_CLASS_NUMBER);
-        e.setHint("Número del ID");
+        boolean cinco = reglas.digitosId > 0 && reglas.patron == null;
+        e.setHint(cinco ? "Los " + reglas.digitosId + " números del recuadro azul" : "Número del ID");
+        if (cinco) e.setFilters(new InputFilter[] { new InputFilter.LengthFilter(reglas.digitosId) });   // ni uno más
         FrameLayout caja = new FrameLayout(this);
         caja.setPadding(dp(22), dp(6), dp(22), 0);
         caja.addView(e);
         AlertDialog d = new AlertDialog.Builder(this)
                 .setTitle("Escribir el ID")
-                .setMessage("Si la credencial no se lee, escribe el número del ID (el del recuadro azul).")
+                .setMessage(cinco ? "Si la credencial no se lee, escribe el ID tal como está en el recuadro azul (" + reglas.digitosId + " números, con sus ceros)."
+                                  : "Si la credencial no se lee, escribe el número del ID (el del recuadro azul).")
                 .setView(caja)
                 .setPositiveButton("Aceptar", (dlg, w) -> {
                     String c = e.getText().toString().replaceAll("\\D", "");
@@ -755,6 +853,12 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         Intent datos = new Intent();
         datos.putExtra("codigo", codigo == null ? "" : codigo);
         datos.putExtra("nombre", nombre == null ? "" : nombre);
+        // ¿El nombre se leyó junto con ese ID? Y lo que dijo la base de él (nombreConfirma / nombreAjeno): evidencia para
+        // la página y el servidor, que validan el ID con ella (nunca frenó la lectura)
+        datos.putExtra("nombreConId", !manual && nombre != null && nombre.equals(estab.nombreDe(codigo)));
+        datos.putExtra("nombreConfirma", !manual && confirmado != null && confirmado.nombreConfirma);
+        datos.putExtra("nombreAjeno", !manual && confirmado != null && confirmado.nombreAjeno);
+        datos.putExtra("recuadro", conRecuadro);                        // en cuántas imágenes se leyó el recuadro azul aparte
         datos.putExtra("texto", ultimoTexto);
         datos.putExtra("manual", manual);
         datos.putExtra("simulado", simulado);
@@ -802,10 +906,8 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         return fotoReciente;
     }
 
-    /** La imagen de la cámara como JPEG de hasta 1440 px, derecha (como la ve el guardia). */
-    private static byte[] jpeg(ImageProxy img) {
-        Bitmap b = img.toBitmap();
-        int rot = img.getImageInfo().getRotationDegrees();
+    /** La imagen de la cámara (ya como Bitmap) como JPEG de hasta 1440 px, derecha (como la ve el guardia). No recicla «b». */
+    private static byte[] jpeg(Bitmap b, int rot) {
         float k = Math.min(1f, 1440f / Math.max(b.getWidth(), b.getHeight()));
         Matrix m = new Matrix();
         if (k < 1f) m.postScale(k, k);
@@ -814,7 +916,6 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         ByteArrayOutputStream o = new ByteArrayOutputStream(220 * 1024);
         r.compress(Bitmap.CompressFormat.JPEG, 80, o);
         if (r != b) r.recycle();
-        b.recycle();
         return o.toByteArray();
     }
 
@@ -869,6 +970,9 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         // ¿El nombre se leyó junto con ese ID? Si no, es el más leído desde la credencial anterior y puede ser de otra
         // persona: la página sólo lo usa para validar o corregir el ID cuando se leyó con él
         d.put("nombreConId", !manual && nombre != null && nombre.equals(estab.nombreDe(codigo)));
+        d.put("nombreConfirma", !manual && confirmado != null && confirmado.nombreConfirma);
+        d.put("nombreAjeno", !manual && confirmado != null && confirmado.nombreAjeno);
+        d.put("recuadro", conRecuadro);
         d.put("texto", ultimoTexto);
         d.put("manual", manual);
         d.put("continuo", true);
@@ -912,6 +1016,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         faltaFoto = false;
         inicio = SystemClock.elapsedRealtime();
         lecturas = 0;
+        conRecuadro = 0;
     }
 
     /** La base nueva del personal (desde LectorTarjetaPlugin.base): la lectura continua abierta la usa desde la

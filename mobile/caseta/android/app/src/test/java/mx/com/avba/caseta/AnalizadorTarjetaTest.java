@@ -692,10 +692,13 @@ public class AnalizadorTarjetaTest {
     }
 
     /** La raya deja LIMPIO el número de otra persona («00283» leído «00128»). Con su nombre, un ID de la base se confirma
-     *  como siempre; con el nombre de otra persona, no se confirma; sin un nombre que diga nada, con más lecturas. */
+     *  como siempre; con el nombre (casi) exacto de otra persona de la base, no se confirma; con un nombre que no es el
+     *  de nadie (basura), se confirma de todos modos con unas lecturas más, marcado; sin nombre, con las 3 de siempre:
+     *  el nombre nunca frena el ID. */
     @Test public void unIdDeLaBaseSeConfirmaConSuNombre() {
         AnalizadorTarjeta.Reglas r = baseCliente("00283", RAMIRO, "00128", "PABLO ANDRES GARZA CRUZ");
-        // Con el nombre (dañado) de otra persona: nunca se confirma, aunque sigan llegando lecturas sin nombre
+        // Con el nombre (dañado en una letra) de otra persona de la base: nunca se confirma, aunque sigan llegando
+        // lecturas sin nombre (la raya dejó limpio el número de otra persona)
         AnalizadorTarjeta.Estabilizador e = new AnalizadorTarjeta.Estabilizador(3, 10, r);
         assertNull(e.agregar(AnalizadorTarjeta.analizar(conNombre("ID: 00128", "N OMBRE: RAMIRO ESTEBAN", "VILLARREAL DUARTX"), r)));
         for (int k = 0; k < 8; k++) assertNull("el nombre es de otra persona", e.agregar(AnalizadorTarjeta.analizar(conNombre("ID: 00128", null, null), r)));
@@ -712,14 +715,46 @@ public class AnalizadorTarjetaTest {
         while (ok == null && n < 6) { ok = e2.agregar(AnalizadorTarjeta.analizar(conNombre("ID: 00128", "N OMBRE: PABLO ANDRES", "GARZA CRUZ"), r)); n++; }
         assertEquals("00128", ok.codigo);
         assertEquals("con 3 lecturas", 3, n);
-        // Sin ningún nombre (o sólo el primer renglón, que cabe en el suyo): decide el número, con 2 lecturas más
+        assertTrue("y dice que el nombre lo confirma", ok.nombreConfirma && !ok.nombreAjeno);
+        // Sin ningún nombre (o sólo el primer renglón, que cabe en el suyo): decide el número, con las 3 de siempre
         for (String[] nom : new String[][] { { null, null }, { "N OMBRE: PABLO ANDRES", null } }) {
             AnalizadorTarjeta.Estabilizador e3 = new AnalizadorTarjeta.Estabilizador(3, 10, r);
             ok = null; n = 0;
             while (ok == null && n < 8) { ok = e3.agregar(AnalizadorTarjeta.analizar(conNombre("ID: 00128", nom[0], nom[1]), r)); n++; }
             assertEquals("00128", ok.codigo);
-            assertEquals("con 5 lecturas", 5, n);
+            assertEquals("con 3 lecturas: el nombre no retrasa", 3, n);
+            assertFalse(ok.nombreConfirma);
+            assertFalse(ok.nombreAjeno);
         }
+        // Con «basura» leída como nombre (el pie de la credencial, el cargo): no es de nadie de la base, así que se
+        // confirma de todos modos, con 2 lecturas más y marcado (nombreAjeno) para que el servidor lo revise
+        for (String[] nom : new String[][] { { "CAEDENCIAL DE AKEESO", null }, { "CARSO AYLOANTE", "DE ANDAMS" } }) {
+            AnalizadorTarjeta.Estabilizador e5 = new AnalizadorTarjeta.Estabilizador(3, 10, r);
+            ok = null; n = 0;
+            while (ok == null && n < 8) {
+                ok = e5.agregar(AnalizadorTarjeta.analizar(conNombre("ID: 00128", nom[0], nom[1]), r)); n++;
+                if (ok == null && n >= 3) assertEquals("mientras espera, lo dice", "00128", e5.esperando());
+            }
+            assertEquals(nom[0], "00128", ok.codigo);
+            assertEquals("con 5 lecturas", 5, n);
+            assertTrue("marcado: el nombre leído no es el suyo", ok.nombreAjeno && !ok.nombreConfirma);
+            assertNull("no es el bloqueo por el nombre de otra persona", e5.faltaNombre());
+        }
+        // Un número que no está en la base (alguien nuevo, hasta 300 arriba del último): 2 lecturas más, y lo dice;
+        // uno más alto que eso no existe: nunca se confirma (la base llega al 01253)
+        AnalizadorTarjeta.Estabilizador e6 = new AnalizadorTarjeta.Estabilizador(3, 10, r);
+        ok = null; n = 0;
+        while (ok == null && n < 8) {
+            ok = e6.agregar(AnalizadorTarjeta.analizar(conNombre("ID: 01400", null, null), r)); n++;
+            if (ok == null && n >= 3) { assertEquals("01400", e6.esperando()); assertEquals("fuera", e6.motivoEspera()); }
+        }
+        assertEquals("01400", ok.codigo);
+        assertEquals("alguien nuevo: con 5 lecturas", 5, n);
+        AnalizadorTarjeta.Estabilizador e7 = new AnalizadorTarjeta.Estabilizador(3, 10, r);
+        for (int k = 0; k < 10; k++) assertNull("09876 no existe", e7.agregar(AnalizadorTarjeta.analizar(conNombre("ID: 09876", null, null), r)));
+        assertEquals("09876", e7.imposible());
+        assertTrue(r.imposible("09876") && r.imposible("01554") && !r.imposible("01553") && !r.imposible("00001"));
+        assertFalse("sin base no hay imposibles", credencial().imposible("09876"));
         // Sin los nombres de la base (la página de antes), como antes: 3 lecturas
         AnalizadorTarjeta.Reglas sinNombres = credencial();
         sinNombres.ponerIds(new String[] { "00128", "00283" });
@@ -821,5 +856,52 @@ public class AnalizadorTarjetaTest {
         AnalizadorTarjeta.Estabilizador viejo = new AnalizadorTarjeta.Estabilizador(3, 10);
         viejo.agregar(new AnalizadorTarjeta.Lectura(null, NOMBRE_CRED, 0));
         for (int k = 0; k < 5; k++) assertNull(viejo.agregar(AnalizadorTarjeta.analizar(soloId, r)));
+    }
+
+    /** El recorte del recuadro azul (RecuadroId): sus renglones llegan marcados y el ID sale SÓLO de ellos, aunque la
+     *  etiqueta «ID:» no se haya leído; un número de cinco dígitos de fuera del recuadro (un pedazo del NSS) nunca es el ID. */
+    @Test public void elIdSaleSoloDelRecuadro() {
+        AnalizadorTarjeta.Reglas r = credencial("00287");
+        // La imagen completa lee mal el recuadro y trae un pedazo del NSS; el recorte lo lee bien
+        List<AnalizadorTarjeta.Linea> l = new ArrayList<>();
+        l.add(new AnalizadorTarjeta.Linea("ID: 00287", 825, 560, 70, 370, null, true));
+        l.add(ln("1D: 0028", 825, 560, 70, 300));
+        l.add(ln("N OMBRE: RAMIRO ESTEBAN", 970, 190, 42, 860));
+        l.add(ln("VILLARREAL DUARTE", 1025, 510, 42, 580));
+        l.add(ln("N55: 12345 67 8901", 1324, 190, 40, 600));
+        AnalizadorTarjeta.Lectura x = AnalizadorTarjeta.analizar(l, r);
+        assertEquals("00287", x.codigo);
+        assertEquals("Ramiro Esteban Villarreal Duarte", x.nombre);
+        // Sin la etiqueta en el recorte (borrosa): lo que hay en el recuadro es el número
+        l.set(0, new AnalizadorTarjeta.Linea("0 0287", 825, 620, 70, 300, null, true));
+        assertEquals("00287", AnalizadorTarjeta.analizar(l, r).codigo);
+        // En el recorte no se lee nada útil: NO se toma el pedazo del NSS de la imagen completa (queda sin ID)
+        l.set(0, new AnalizadorTarjeta.Linea("ID:", 825, 560, 70, 100, null, true));
+        assertNull(AnalizadorTarjeta.analizar(l, r).codigo);
+        // Sin el recorte (la imagen completa sola, como antes): lo que está DEBAJO de «NOMBRE» tampoco es el ID…
+        l.remove(0);
+        assertNull("el pedazo del NSS no es el ID", AnalizadorTarjeta.analizar(l, r).codigo);
+        // …y lo que está arriba del nombre, sí
+        l.set(0, ln("0 0287", 825, 620, 70, 300));
+        assertEquals("00287", AnalizadorTarjeta.analizar(l, r).codigo);
+        // Un gafete de otro formato (sin digitosId) sigue como siempre: el número debajo del nombre vale
+        AnalizadorTarjeta.Reglas otro = new AnalizadorTarjeta.Reglas();
+        List<AnalizadorTarjeta.Linea> g = new ArrayList<>();
+        g.add(ln("NOMBRE: RAMIRO ESTEBAN", 970, 190, 42, 860));
+        g.add(ln("No. 4521", 1100, 190, 42, 300));
+        assertEquals("4521", AnalizadorTarjeta.analizar(g, otro).codigo);
+    }
+
+    /** Una letra en el número (el 0 con la raya encima leído «G», que vale 6) sólo se toma por su número si así el ID está
+     *  en la base; con la base y sin estar en ella, no se adivina (06410 por 00416). Sin base, como antes. */
+    @Test public void unaLetraEnElNumeroNoSeAdivinaConLaBase() {
+        AnalizadorTarjeta.Reglas r = baseCliente("00416", RAMIRO, "00410", "LUIS MORA DIAZ");
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 0G41O", null, null), r).codigo);
+        assertNull(AnalizadorTarjeta.analizar(conNombre("ID: 0G409", null, null), r).codigo);
+        assertEquals("con la letra el ID sí está en la base: vale", "00287", AnalizadorTarjeta.analizar(conNombre("ID: 0O287", null, null), r).codigo);
+        assertEquals("sin letras, como siempre", "00416", AnalizadorTarjeta.analizar(conNombre("ID: 00416", null, null), r).codigo);
+        assertEquals("sin base, como antes", "06410", AnalizadorTarjeta.analizar(conNombre("ID: 0G41O", null, null), credencial()).codigo);
+        // Con el nombre completo de la persona se corrige como siempre (número y nombre)
+        assertEquals("00416", AnalizadorTarjeta.analizar(conNombre("ID: 0O41O", "N OMBRE: RAMIRO ESTEBAN", "VILLARREAL DUARTE"), r).codigo);
     }
 }

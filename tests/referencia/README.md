@@ -73,4 +73,6 @@ Las capturas y PDF que dejan las pruebas (`*.png`, `*.pdf`) están en `.gitignor
 | `pantalla/accesos_tarjeta_test.js` | Pantalla con API simulada: lectura de la credencial, confirmación, PDF, navegador sin app; la cámara frontal (el lector la recibe de la regla del servidor y en el navegador «Cambiar cámara» pasa a la trasera y se recuerda). |
 
 Lo que no se puede probar aquí: la cámara real y el lector nativo (sólo en el teléfono;
-`AnalizadorTarjetaTest.java` corre en cada compilación de la app en GitHub).
+`AnalizadorTarjetaTest.java`, `RayasSimulacionTest.java` y `RecuadroIdTest.java` —el recuadro azul del ID: se
+encuentra por su color en credenciales dibujadas, borrosas y ladeadas, y se le quitan las rayas— corren en cada
+compilación de la app en GitHub).

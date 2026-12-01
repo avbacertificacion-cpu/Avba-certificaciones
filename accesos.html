@@ -894,6 +894,14 @@
   /* Lectura validada (js/lectura.js, las mismas reglas del servidor): con la copia de la base, el nombre que leyó la
      cámara sólo VALIDA el ID; lo que se registra y se muestra es el nombre de la base. Deja en r.codigo el ID con el que
      se registra y en r.__val qué se decidió (CONFIRMADO, SOLO_ID, OTRO_NOMBRE, CORREGIDO, FUERA o MANUAL). */
+  /** Un ID escrito a mano con más números de los que trae la credencial (5): no se registra (saldría una persona que no
+   *  existe, como «0101438»); se avisa y regresa true. */
+  function idDeMas(codigo) {
+    var n = +REGLAS_TARJETA.digitosId || 5;
+    if (!/^\d+$/.test(codigo) || codigo.length <= n) return false;
+    toast('El ID de la credencial tiene ' + n + ' números (los del recuadro azul): revisa el «' + codigo + '».', true);
+    return true;
+  }
   function corregirLectura(r) {
     if (!r || !r.codigo || r.__val) return r;
     var leido = String(r.codigo).replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
@@ -907,9 +915,10 @@
     var dueno = enPadron(r.codigo), esDueno = !!(dueno && L && L.nombreEnTexto(dueno.nombre, r.texto));
     // No es evidencia: el de alguien que acaba de pasar por este equipo, u otro nombre cuando la imagen trae el del dueño
     if (nombre && L && !junto && (esDeLaAnterior(nombre) || (esDueno && !L.nombreParecido(nombre, dueno.nombre)))) nombre = '';
-    // Fiable (puede cambiar un ID por número y nombre): con los botones, cada lectura abre la cámara de nuevo y el nombre es
-    // de esa credencial; en la lectura continua, sólo si se leyó junto con el ID. Si no, queda como evidencia: no cambia nada
-    var fiable = !!nombre && (!r.continuo || junto);
+    // Fiable (puede cambiar un ID por número y nombre): sólo si se leyó junto con el ID (la app 126 lo dice también con los
+    // botones: nombreConId; la anterior sólo en la lectura continua, y con los botones cada lectura abría la cámara de
+    // nuevo y el nombre era de esa credencial). Si no, queda como evidencia: no cambia nada
+    var fiable = !!nombre && (junto || (!r.continuo && r.nombreConId === undefined));
     // La MISMA credencial sigue frente a la cámara (el lector la vuelve a entregar a los 6 segundos, mal leída igual):
     // si ese ID leído se acaba de corregir aquí por número y nombre (hace menos de 20 s), vale la misma evidencia. Esos
     // 20 s no se alargan al usarla, y nunca vale si la imagen dice que es el dueño de ese ID (llegó la otra persona)
@@ -1484,7 +1493,8 @@
     o.titulo = (tipo === 'entrada' ? 'ENTRADA' : tipo === 'salida' ? 'SALIDA' : tipo === 'observacion' ? 'OBSERVACIÓN' : 'INCIDENCIA') + ' · ' + normaLugar($('lugar').value);
     o.subtitulo = 'Acomoda la credencial dentro del recuadro, sin reflejos. Se lee en este teléfono, sin internet.';
     o.simular = false;
-    o.esperaNombre = typeof REGLAS_TARJETA.esperaNombre === 'number' ? REGLAS_TARJETA.esperaNombre : (PADRON.total ? 0 : 1500);
+    // El ID nunca espera al nombre (el nombre lo da la base, y lo leído viaja sólo como evidencia)
+    o.esperaNombre = typeof REGLAS_TARJETA.esperaNombre === 'number' ? REGLAS_TARJETA.esperaNombre : 0;
     // Los IDs de la base y el nombre de cada uno: si una raya de la impresora deja dudas en el número, el lector
     // se queda con el que en la base tiene el nombre leído en la credencial
     // (sólo los IDs de números: el de la credencial lo es)
@@ -1545,6 +1555,7 @@
     }
     var codigo = String(r.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!codigo) { toast('No se leyó el ID de la credencial. Inténtalo de nuevo o escríbelo.', true); return; }
+    if (r.manual && idDeMas(codigo)) return;
     var capturado = r.capturado || ahoraLocal();
     var it = { uid: nuevoUid(), tipo: tipo, capturado: capturado, turno: turnoLectura(tipo, codigo, capturado), lugar: normaLugar($('lugar').value),
                // ID escrito a mano: qué veía la cámara en el recuadro (para saber qué credenciales no se leen)
@@ -2911,6 +2922,7 @@
     if (!fotoActual) return;
     var id = $('prev-id').value.replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!id) { toast('Escribe el ID de la credencial: el registro es el ID (la foto se queda en este equipo).', true); $('prev-id').focus(); return; }
+    if (idDeMas(id)) { $('prev-id').focus(); return; }
     var f = fotoActual, seguir = !$('prev-seguir-c').hidden && $('prev-seguir').checked;
     $('v-prev').hidden = true; fotoActual = null;
     pitidoLectura(id);

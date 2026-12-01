@@ -100,8 +100,10 @@ nombre (`noNombre`), renglones cuyo número no es el código (`noCodigo`), cuán
 lecturas iguales se piden (`confirmar`) y la forma del recuadro (`orientacion`).
 
 Pruebas del analizador:
-`android/app/src/test/java/mx/com/avba/caseta/AnalizadorTarjetaTest.java` (corren
-en cada compilación).
+`android/app/src/test/java/mx/com/avba/caseta/AnalizadorTarjetaTest.java`,
+`RayasSimulacionTest.java` (miles de IDs inventados con las rayas de la impresora) y
+`RecuadroIdTest.java` (el recuadro azul del ID se encuentra por su color y se le quitan
+las rayas) (corren en cada compilación).
 
 ## Compilar en una computadora
 
