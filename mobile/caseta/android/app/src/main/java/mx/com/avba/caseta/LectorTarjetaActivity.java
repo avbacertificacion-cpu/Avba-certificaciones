@@ -89,8 +89,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import org.json.JSONArray;
@@ -133,6 +135,13 @@ import org.json.JSONArray;
  * a enfocar al centro del recuadro cuando no se lee nada, y si no enfocan de cerca
  * (distancia mínima grande) también se amplía un poco. Con dos dedos el guardia cambia
  * el zoom y este teléfono lo recuerda (por cámara, mientras la regla no cambie).
+ *
+ * Hilos (app 129): todo lo que analiza una imagen —lo que leyó ML Kit, la base del personal con sus nombres, el
+ * estabilizador, las fotos de la credencial— corre SÓLO en el hilo del análisis («hilo»); la pantalla (textos, recuadro,
+ * panel, pitido, el resultado) SÓLO en el principal. Lo que el análisis le pide a la pantalla viaja en un Paso. Así la
+ * pantalla siempre responde, por grande que sea la base: en la 128 y anteriores el análisis corría en el hilo principal y,
+ * con la base completa del cliente (más de mil nombres), Android decía «AVBA Control de Accesos no responde» al abrir la
+ * cámara y mientras seguía abierta.
  */
 public class LectorTarjetaActivity extends AppCompatActivity {
 
@@ -162,9 +171,11 @@ public class LectorTarjetaActivity extends AppCompatActivity {
        cámara abierta (el que el guardia deja con dos dedos se recuerda mientras éste no cambie). */
     private static final float ZOOM_FIJO = 1.8f;
     private float zoomFijo = ZOOM_FIJO, zoomAuto = 1f;
-    private boolean focoFijo = false, conAutoenfoque = false, escalando = false;
+    private volatile boolean focoFijo = false, conAutoenfoque = false;   // también los lee el hilo del análisis (consejo)
+    private boolean escalando = false;
     private float minimoCm = 0f;                       // distancia mínima de enfoque (0: foco fijo o no se sabe)
-    private long textoEn = 0, enfoqueEn = 0, toqueEn = 0;   // lo último legible, el último enfoque al centro, el último toque
+    private volatile long textoEn = 0;                 // lo último legible (lo anota el hilo del análisis)
+    private long enfoqueEn = 0, toqueEn = 0;           // el último enfoque al centro, el último toque
     private Runnable vigilaEnfoque;
     private ScaleGestureDetector pellizco;
     private static final String PREF_ZOOM = "zoom_", PREF_ZOOM_BASE = "zoom_base_";   // + frontal | trasera
@@ -174,13 +185,18 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     private ProcessCameraProvider proveedor;
     private Preview preview;
     private ImageAnalysis analisis;
-    private boolean frontal = false;
+    private volatile boolean frontal = false;
     private String camaraPedida = "trasera";
     private static final String PREFS = "ca_lector", PREF_PEDIDA = "camara_pedida", PREF_ELEGIDA = "camara_elegida";
+    /** El hilo del análisis (ver «Hilos» arriba). Lo de aquí hasta «Lectura continua» (reglas, estab, lo leído, las fotos)
+     *  sólo se toca en él, salvo lo que se prepara en onCreate antes de que empiece. */
     private ExecutorService hilo;
+    /** Corre lo que se le pasa al momento, en el hilo que lo pide (los avisos de ML Kit, que sólo pasan el trabajo al hilo). */
+    private static final Executor DIRECTO = Runnable::run;
     private TextRecognizer lector;
     private final AnalizadorTarjeta.Reglas reglas = new AnalizadorTarjeta.Reglas();
     private AnalizadorTarjeta.Estabilizador estab;
+    private int confirmarN = 3;                        // lecturas iguales para confirmar el ID (regla «confirmar»)
     private volatile boolean entregado = false, pausado = false;
     private String ultimoTexto = "";
     /* Lo que se ha leído en el recuadro del ID (los últimos distintos): si el guardia termina escribiéndolo a mano,
@@ -217,7 +233,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     private volatile byte[] fotoReciente = null;
     private volatile boolean leyoId = false, faltaFoto = false;
     private volatile long fotoEn = 0;
-    private final Map<String, byte[]> fotoPorId = new HashMap<>();      // sólo en el hilo principal
+    private final Map<String, byte[]> fotoPorId = new HashMap<>();      // sólo en el hilo del análisis
     private byte[] fotoDudosa = null;                                    // la última con el ID en duda (sus opciones)
     private List<String> opcionesFotoDudosa = new ArrayList<>();
     private final Set<String> fotoConNombre = new HashSet<>();
@@ -246,7 +262,15 @@ public class LectorTarjetaActivity extends AppCompatActivity {
             return;
         }
         lector = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-        hilo = Executors.newSingleThreadExecutor();
+        hilo = Executors.newSingleThreadExecutor(r -> new Thread(() -> {
+            // Un poco menos de prioridad que la pantalla: el guardia siempre puede tocarla
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT + android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE);
+            r.run();
+        }, "lector-analisis"));
+        // La base del personal se prepara en el hilo del análisis, antes de la primera imagen (es lo primero en su fila). En
+        // el hilo de la pantalla, con más de mil nombres, tardaba segundos en las tabletas y Android decía «no responde»
+        final String[] ids = idsDeLaBase, noms = nombresDeLaBase;
+        hilo.execute(() -> { reglas.ponerIds(ids); reglas.ponerNombres(ids, noms); });
         iniciarCamara();
     }
 
@@ -255,8 +279,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         reglas.maxDigitos = Math.max(reglas.minDigitos, i.getIntExtra(EXTRA_MAX, reglas.maxDigitos));
         reglas.longitud = Math.max(0, i.getIntExtra(EXTRA_LONGITUD, 0));
         reglas.digitosId = Math.max(0, Math.min(12, i.getIntExtra(EXTRA_DIGITOS_ID, 0)));
-        reglas.ponerIds(idsDeLaBase);
-        reglas.ponerNombres(idsDeLaBase, nombresDeLaBase);
+        // (los IDs y los nombres de la base se ponen en el hilo del análisis: ver onCreate)
         reglas.ponerPatron(i.getStringExtra(EXTRA_PATRON));
         String[] claves = i.getStringArrayExtra(EXTRA_CLAVES);
         if (claves != null && claves.length > 0) reglas.claves.addAll(AnalizadorTarjeta.Reglas.conjunto(claves));
@@ -274,8 +297,8 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
         String elegida = camaraPedida.equals(sp.getString(PREF_PEDIDA, "")) ? sp.getString(PREF_ELEGIDA, camaraPedida) : camaraPedida;
         frontal = "frontal".equals(elegida);
-        int confirmar = Math.max(1, Math.min(6, i.getIntExtra(EXTRA_CONFIRMAR, 3)));
-        estab = new AnalizadorTarjeta.Estabilizador(confirmar, Math.max(10, confirmar * 3), reglas);   // tolera imágenes borrosas; desempata con el nombre
+        confirmarN = Math.max(1, Math.min(6, i.getIntExtra(EXTRA_CONFIRMAR, 3)));
+        estab = new AnalizadorTarjeta.Estabilizador(confirmarN, Math.max(10, confirmarN * 3), reglas);   // tolera imágenes borrosas; desempata con el nombre
     }
 
     /* ── Pantalla: cámara a todo lo alto, recuadro de la tarjeta, textos y botones ── */
@@ -376,7 +399,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         abajo.addView(fila);
         if (getIntent().getBooleanExtra(EXTRA_SIMULAR, false)) {
             Button bSimular = boton("Simular lectura (demo)", Color.argb(40, 255, 202, 40));
-            bSimular.setOnClickListener(v -> entregar(null, null, false, true));
+            bSimular.setOnClickListener(v -> pedirEntrega(null, false, true));
             LinearLayout.LayoutParams ps = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
             ps.topMargin = dp(8);
             abajo.addView(bSimular, ps);
@@ -600,7 +623,7 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     /**
      * Cada imagen de la cámara: el reconocimiento de la imagen completa (el nombre y, si no se ve el recuadro, el ID) y,
      * aparte, el del recuadro azul del ID recortado, ampliado y en negro sobre blanco (RecuadroId): de ahí sale el ID.
-     * Los dos corren a la vez; cuando terminan, alLeer junta sus renglones.
+     * Los dos corren a la vez; cuando terminan, procesar (en este mismo hilo, el del análisis) junta sus renglones.
      */
     @OptIn(markerClass = ExperimentalGetImage.class)
     private void analizar(@NonNull ImageProxy imagen) {
@@ -625,18 +648,57 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         final RecuadroId.Recorte rec = recorte;
         InputImage entrada = InputImage.fromMediaImage(imagen.getImage(), rot);
         Task<Text> completa = lector.process(entrada);
-        completa.addOnCompleteListener(t -> imagen.close());
+        // Lo leído se analiza en el hilo del análisis, nunca en el de la pantalla (ver «Hilos» arriba), y la imagen se cierra
+        // al terminar: la cámara manda la siguiente sólo entonces, así nunca se juntan imágenes por analizar
         if (rec == null) {
-            completa.addOnSuccessListener(ContextCompat.getMainExecutor(this), t -> alLeer(t, null, null, f));
+            completa.addOnCompleteListener(DIRECTO, t -> analizarEnHilo(imagen, null, () -> {
+                if (t.isSuccessful()) procesar(t.getResult(), null, null, f);
+            }));
             return;
         }
         final Bitmap listo = Bitmap.createBitmap(rec.pixeles, rec.ancho, rec.alto, Bitmap.Config.ARGB_8888);
         Task<Text> delRecuadro = lector.process(InputImage.fromBitmap(listo, 0));
-        Tasks.whenAllComplete(completa, delRecuadro).addOnCompleteListener(ContextCompat.getMainExecutor(this), x -> {
-            listo.recycle();
-            if (!completa.isSuccessful()) return;
-            alLeer(completa.getResult(), delRecuadro.isSuccessful() ? delRecuadro.getResult() : null, rec, f);
-        });
+        Tasks.whenAllComplete(completa, delRecuadro).addOnCompleteListener(DIRECTO, x -> analizarEnHilo(imagen, listo, () -> {
+            if (completa.isSuccessful()) procesar(completa.getResult(), delRecuadro.isSuccessful() ? delRecuadro.getResult() : null, rec, f);
+        }));
+    }
+
+    /**
+     * El análisis de lo que ML Kit leyó en una imagen, en el hilo del análisis. Al terminar (o si ese hilo ya no existe: la
+     * pantalla se cerró) se cierra la imagen y se suelta el recorte del recuadro. Un error al analizar una imagen no detiene
+     * la cámara: queda anotado para el diagnóstico y sigue la siguiente.
+     */
+    private void analizarEnHilo(ImageProxy imagen, Bitmap recorte, Runnable analisis) {
+        Runnable r = () -> {
+            try { analisis.run(); }
+            catch (RuntimeException e) { anotarFalla(e); }
+            finally { if (recorte != null) recorte.recycle(); imagen.close(); }
+        };
+        if (!alHilo(r)) { if (recorte != null) recorte.recycle(); imagen.close(); }
+    }
+
+    /** Lo pasa al hilo del análisis; false si ya no existe (la pantalla se está cerrando). */
+    private boolean alHilo(Runnable r) {
+        ExecutorService h = hilo;
+        if (h == null || h.isShutdown()) return false;
+        try { h.execute(r); return true; } catch (RejectedExecutionException e) { return false; }
+    }
+
+    private long fallaEn = 0;                                   // la última falla anotada (sólo el hilo del análisis)
+
+    /** Anota para el diagnóstico (diagnostico.html) un error al analizar una imagen: su tipo y en qué parte del código, sin
+     *  su mensaje (podría traer algo leído de la credencial). A lo más uno por minuto. */
+    private void anotarFalla(Throwable e) {
+        long ahora = SystemClock.elapsedRealtime();
+        if (fallaEn != 0 && ahora - fallaEn < 60_000) return;
+        fallaEn = ahora;
+        try {
+            StringBuilder s = new StringBuilder("Error al analizar una imagen de la cámara (la lectura siguió con la siguiente): ")
+                    .append(e.getClass().getName()).append('\n');
+            int n = 0;
+            for (StackTraceElement el : e.getStackTrace()) { s.append("    at ").append(el).append('\n'); if (++n >= 30) break; }
+            Vigilante.guardar(getApplicationContext(), "otro", s.toString());
+        } catch (Throwable ignorada) { }
     }
 
     /**
@@ -691,8 +753,12 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         return s;
     }
 
-    private void alLeer(Text texto, Text enRecuadro, RecuadroId.Recorte rec, byte[] foto) {
-        if (entregado || pausado || isFinishing()) return;
+    /**
+     * Lo que ML Kit leyó en una imagen, EN EL HILO DEL ANÁLISIS: el ID y el nombre (con la base del personal), la foto que le
+     * toca y qué decirle al guardia. Lo de la pantalla viaja en un Paso al hilo principal (mostrar → aplicar).
+     */
+    private void procesar(Text texto, Text enRecuadro, RecuadroId.Recorte rec, byte[] foto) {
+        if (entregado || pausado || isFinishing() || isDestroyed()) return;
         if (foto != null) fotoReciente = foto;
         lecturas++;
         List<AnalizadorTarjeta.Linea> lineas = new ArrayList<>();
@@ -740,73 +806,69 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         faltaFoto = l.codigo != null ? !fotoConNombre.contains(l.codigo) : !l.opciones.isEmpty();
         AnalizadorTarjeta.Lectura ok = estab.agregar(l);
         if (confirmado == null && ok != null) { confirmado = ok; confirmadoEn = SystemClock.elapsedRealtime(); }
+        Paso p = new Paso();
+        p.texto = ultimoTexto.replace("\n", " · ");
         if (confirmado != null) {
             // El código ya es seguro: se entrega en cuanto hay nombre (o tras un momento sin él)
             String nombre = estab.nombreProbable(confirmado.codigo);
             if (nombre != null || SystemClock.elapsedRealtime() - confirmadoEn >= esperaNombreMs) {
-                if (continuo) entregarContinuo(confirmado.codigo, nombre, false);
-                else entregar(confirmado.codigo, nombre, false, false);
+                mostrar(paraEntregar(confirmado.codigo, nombre, false, false));
                 return;
             }
-            tEstado.setText("ID " + confirmado.codigo + " — falta leer el nombre…");
-            tEstado.setTextColor(AMARILLO);
-            marco.color(AMARILLO);
-            tTexto.setText(ultimoTexto.replace("\n", " · "));
+            mostrar(p.estado("ID " + confirmado.codigo + " — falta leer el nombre…", AMARILLO, AMARILLO));
             return;
         }
         // Lo que se va leyendo, para que el guardia sepa que sí está viendo la tarjeta
         String espera = estab.faltaNombre(), imposible = estab.imposible(), esperando = estab.esperando();
         if (imposible != null) {
             // Un número más alto que el último ID de la base + 300: no es de nadie, es una lectura equivocada
-            tEstado.setText("Leo el ID " + imposible + ", que no existe (la base llega al " + String.format(java.util.Locale.ROOT, "%05d", reglas.maxId)
-                    + "): vuelve a mostrar el recuadro azul, " + consejo() + ", o toca «Escribir ID».");
-            tEstado.setTextColor(AMARILLO);
-            marco.color(AMARILLO);
+            p.estado("Leo el ID " + imposible + ", que no existe (la base llega al " + String.format(java.util.Locale.ROOT, "%05d", reglas.maxId)
+                    + "): vuelve a mostrar el recuadro azul, " + consejo() + ", o toca «Escribir ID».", AMARILLO, AMARILLO);
         } else if (espera != null) {
             // El ID ya se juntó, pero junto con él se leyó exactamente el nombre de OTRA persona de la base (una raya
             // puede dejar limpio el número de otra persona): no se confirma hasta leer el suyo
-            tEstado.setText("ID " + espera + " — el NOMBRE leído es de otra persona: deja ver bien el recuadro y el nombre"
-                    + (frontal ? ", quieta y sin reflejos" : "") + ", o toca «Escribir ID».");
-            tEstado.setTextColor(AMARILLO);
-            marco.color(AMARILLO);
+            p.estado("ID " + espera + " — el NOMBRE leído es de otra persona: deja ver bien el recuadro y el nombre"
+                    + (frontal ? ", quieta y sin reflejos" : "") + ", o toca «Escribir ID».", AMARILLO, AMARILLO);
         } else if (esperando != null) {
             // Ya junta las lecturas; unas más porque no está en la base o el nombre leído no es el suyo (se confirma igual)
-            tEstado.setText("ID " + esperando + (("fuera".equals(estab.motivoEspera()) ? " — no está en la base del personal" : " — el nombre leído no es el suyo")
-                    + ": confirmando…"));
-            tEstado.setTextColor(AMARILLO);
-            marco.color(AMARILLO);
+            p.estado("ID " + esperando + (("fuera".equals(estab.motivoEspera()) ? " — no está en la base del personal" : " — el nombre leído no es el suyo")
+                    + ": confirmando…"), AMARILLO, AMARILLO);
         } else if (l.codigo != null) {
-            tEstado.setText("ID " + l.codigo + (l.nombre != null ? " · " + l.nombre : "") + " — confirmando…");
-            tEstado.setTextColor(AMARILLO);
-            marco.color(AMARILLO);
+            p.estado("ID " + l.codigo + (l.nombre != null ? " · " + l.nombre : "") + " — confirmando…", AMARILLO, AMARILLO);
         } else if (!l.opciones.isEmpty() && l.nombre == null && !reglas.nombres.isEmpty()) {
             // Una raya deja el número en duda y el nombre (que dice cuál es) todavía no se lee
-            tEstado.setText((l.opciones.size() <= 3 ? "Puede ser el ID " + TextUtils.join(" o ", l.opciones)
-                                                    : "Una raya tapa un número del ID")
+            p.estado((l.opciones.size() <= 3 ? "Puede ser el ID " + TextUtils.join(" o ", l.opciones)
+                                             : "Una raya tapa un número del ID")
                     + ": deja ver también el NOMBRE de la credencial" + (frontal ? ", quieta y sin reflejos" : "")
-                    + ", o toca «Escribir ID».");
-            tEstado.setTextColor(AMARILLO);
-            marco.color(BLANCO);
+                    + ", o toca «Escribir ID».", AMARILLO, BLANCO);
         } else if (l.enRecuadro != null) {
             // Se ve el recuadro del ID pero el número no es seguro: se dice qué se lee (ayuda a saber qué pasa)
             String c = consejo();
-            tEstado.setText("En el recuadro leo «" + l.enRecuadro + "»: no se distingue el ID. "
-                    + Character.toUpperCase(c.charAt(0)) + c.substring(1) + ", o toca «Escribir ID».");
-            tEstado.setTextColor(AMARILLO);
-            marco.color(BLANCO);
+            p.estado("En el recuadro leo «" + l.enRecuadro + "»: no se distingue el ID. "
+                    + Character.toUpperCase(c.charAt(0)) + c.substring(1) + ", o toca «Escribir ID».", AMARILLO, BLANCO);
         } else if (l.nombre != null) {
-            tEstado.setText(l.nombre + " — falta el ID; " + consejo());
-            tEstado.setTextColor(BLANCO);
-            marco.color(BLANCO);
+            p.estado(l.nombre + " — falta el ID; " + consejo(), BLANCO, BLANCO);
         } else {
-            tEstado.setText(lineas.isEmpty() ? "Buscando el nombre y el ID…"
+            p.estado(lineas.isEmpty() ? "Buscando el nombre y el ID…"
                     : focoFijo ? "Mantén la credencial quieta dentro del recuadro, sin acercarla de más"
-                    : (frontal ? "Mantén la credencial quieta dentro del recuadro" : "Acerca la credencial y mantenla quieta"));
-            tEstado.setTextColor(BLANCO);
-            marco.color(BLANCO);
+                    : (frontal ? "Mantén la credencial quieta dentro del recuadro" : "Acerca la credencial y mantenla quieta"), BLANCO, BLANCO);
         }
-        tTexto.setText(ultimoTexto.replace("\n", " · "));
+        mostrar(p);
     }
+
+    /** Lo que el hilo del análisis le pide a la pantalla (aplicar, en el hilo principal). */
+    private static final class Paso {
+        String estado, texto;                   // la línea de estado (con su color y el del recuadro) y lo que se va leyendo; null: no cambian
+        int colorEstado = BLANCO, colorMarco = BLANCO;
+        Intent resultado;                       // sin lectura continua: la credencial ya leída (o escrita), el resultado de la pantalla
+        JSObject lectura;                       // con lectura continua: lo que se le manda a la página
+        String codigo, nombre;
+        boolean simulado;
+        Paso estado(String t, int deTexto, int deRecuadro) { estado = t; colorEstado = deTexto; colorMarco = deRecuadro; return this; }
+    }
+
+    /** Del hilo del análisis a la pantalla (en orden: Handler del hilo principal). */
+    private void mostrar(Paso p) { if (p != null) mano.post(() -> aplicar(p)); }
 
     private void escribirCodigo() {
         pausado = true;
@@ -826,8 +888,10 @@ public class LectorTarjetaActivity extends AppCompatActivity {
                 .setPositiveButton("Aceptar", (dlg, w) -> {
                     String c = e.getText().toString().replaceAll("\\D", "");
                     if (c.isEmpty()) pausado = false;
-                    else if (continuo) { pausado = false; entregarContinuo(c, null, true); leidoRecuadro.clear(); }   // la cámara sigue abierta
-                    else entregar(c, null, true, false);
+                    else {
+                        if (continuo) pausado = false;                     // con lectura continua la cámara sigue abierta
+                        pedirEntrega(c, true, false);
+                    }
                 })
                 .setNegativeButton("Cancelar", (dlg, w) -> pausado = false)
                 .setOnCancelListener(dlg -> pausado = false)
@@ -836,37 +900,121 @@ public class LectorTarjetaActivity extends AppCompatActivity {
         e.requestFocus();
     }
 
-    private void entregar(String codigo, String nombre, boolean manual, boolean simulado) {
-        if (entregado) return;
-        entregado = true;
-        Intent datos = new Intent();
-        datos.putExtra("codigo", codigo == null ? "" : codigo);
-        datos.putExtra("nombre", nombre == null ? "" : nombre);
-        // ¿El nombre se leyó junto con ese ID? Y lo que dijo la base de él (nombreConfirma / nombreAjeno): evidencia para
-        // la página y el servidor, que validan el ID con ella (nunca frenó la lectura)
-        datos.putExtra("nombreConId", !manual && nombre != null && nombre.equals(estab.nombreDe(codigo)));
-        datos.putExtra("nombreConfirma", !manual && confirmado != null && confirmado.nombreConfirma);
-        datos.putExtra("nombreAjeno", !manual && confirmado != null && confirmado.nombreAjeno);
-        datos.putExtra("recuadro", conRecuadro);                        // en cuántas imágenes se leyó el recuadro azul aparte
-        datos.putExtra("texto", ultimoTexto);
-        datos.putExtra("manual", manual);
-        datos.putExtra("simulado", simulado);
-        datos.putExtra("lecturas", lecturas);
-        datos.putExtra("ms", SystemClock.elapsedRealtime() - inicio);
-        datos.putExtra("camara", frontal ? "frontal" : "trasera");
-        if (manual && !leidoRecuadro.isEmpty()) datos.putExtra("leido", TextUtils.join(" · ", leidoRecuadro));   // qué veía la cámara
-        if (conFoto && !simulado) {
-            String ruta = guardarFoto(fotoDe(codigo));
-            if (ruta != null) datos.putExtra("foto", ruta);
+    /** «Escribir ID» o la lectura simulada de la demo (en el hilo principal): se arma en el hilo del análisis, donde está lo
+     *  leído de la credencial (qué veía la cámara, su foto). */
+    private void pedirEntrega(String codigo, boolean manual, boolean simulado) {
+        alHilo(() -> mostrar(paraEntregar(codigo, null, manual, simulado)));
+    }
+
+    /**
+     * La credencial ya leída (o el ID escrito a mano, o la lectura simulada), con lo que se juntó de ella, EN EL HILO DEL
+     * ANÁLISIS. Sin lectura continua (o simulada), la pantalla queda entregada y la foto va a un archivo; con lectura continua,
+     * lo que se manda a la página, y queda lista para la siguiente persona. null: nada que hacer (ya se entregó, o es la misma
+     * credencial que sigue frente a la cámara).
+     */
+    private Paso paraEntregar(String codigo, String nombre, boolean manual, boolean simulado) {
+        long ahora = SystemClock.elapsedRealtime();
+        // ¿El nombre se leyó junto con ese ID? Si no (lectura continua), es el más leído desde la credencial anterior y puede
+        // ser de otra persona. Y lo que dijo la base de él (nombreConfirma / nombreAjeno): evidencia para la página y el
+        // servidor, que validan el ID con ella (nunca frenó la lectura)
+        boolean conId = !manual && nombre != null && nombre.equals(estab.nombreDe(codigo));
+        boolean confirma = !manual && confirmado != null && confirmado.nombreConfirma;
+        boolean ajeno = !manual && confirmado != null && confirmado.nombreAjeno;
+        String leido = manual && !leidoRecuadro.isEmpty() ? TextUtils.join(" · ", leidoRecuadro) : null;   // qué veía la cámara
+        Paso p = new Paso();
+        p.codigo = codigo;
+        p.nombre = nombre;
+        p.simulado = simulado;
+        if (!continuo || simulado) {
+            if (entregado) return null;
+            entregado = true;
+            Intent datos = new Intent();
+            datos.putExtra("codigo", codigo == null ? "" : codigo);
+            datos.putExtra("nombre", nombre == null ? "" : nombre);
+            datos.putExtra("nombreConId", conId);
+            datos.putExtra("nombreConfirma", confirma);
+            datos.putExtra("nombreAjeno", ajeno);
+            datos.putExtra("recuadro", conRecuadro);                    // en cuántas imágenes se leyó el recuadro azul aparte
+            datos.putExtra("texto", ultimoTexto);
+            datos.putExtra("manual", manual);
+            datos.putExtra("simulado", simulado);
+            datos.putExtra("lecturas", lecturas);
+            datos.putExtra("ms", ahora - inicio);
+            datos.putExtra("camara", frontal ? "frontal" : "trasera");
+            if (leido != null) datos.putExtra("leido", leido);
+            if (conFoto && !simulado) {
+                String ruta = guardarFoto(fotoDe(codigo));
+                if (ruta != null) datos.putExtra("foto", ruta);
+            }
+            p.resultado = datos;
+            return p;
         }
-        setResult(RESULT_OK, datos);
-        if (simulado) { finish(); return; }
-        pitar(false);                                                  // «ya se leyó»
-        marco.color(VERDE);
-        tEstado.setTextColor(VERDE);
-        tEstado.setText("Leída: " + (nombre != null && !nombre.isEmpty() ? nombre + " · " : "") + "ID " + codigo);
-        marco.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS);
-        marco.postDelayed(this::finish, 450);
+        if (!manual && codigo.equals(ultimoEnviado) && ahora - ultimoEnviadoEn < MISMA_CREDENCIAL_MS) {
+            ultimoEnviadoEn = ahora;                                 // sigue frente a la cámara: no se reenvía
+            reiniciarLectura();
+            return null;
+        }
+        ultimoEnviado = codigo;
+        ultimoEnviadoEn = ahora;
+        JSObject d = new JSObject();
+        d.put("codigo", codigo);
+        d.put("nombre", nombre == null ? "" : nombre);
+        d.put("nombreConId", conId);
+        d.put("nombreConfirma", confirma);
+        d.put("nombreAjeno", ajeno);
+        d.put("recuadro", conRecuadro);
+        d.put("texto", ultimoTexto);
+        d.put("manual", manual);
+        d.put("continuo", true);
+        d.put("tipo", tipoContinuo);
+        d.put("lecturas", lecturas);
+        d.put("ms", ahora - inicio);
+        d.put("camara", frontal ? "frontal" : "trasera");
+        if (leido != null) d.put("leido", leido);
+        if (conFoto) {
+            byte[] f = fotoDe(codigo);
+            if (f != null && f.length > 0) d.put("foto", Base64.encodeToString(f, Base64.NO_WRAP));
+        }
+        p.lectura = d;
+        reiniciarLectura();
+        return p;
+    }
+
+    /** En el hilo principal: lo que pidió el hilo del análisis (ver Paso). */
+    private void aplicar(Paso p) {
+        if (isFinishing() || isDestroyed()) return;
+        if (p.resultado != null) {                                   // sin lectura continua: ya se leyó
+            setResult(RESULT_OK, p.resultado);
+            if (p.simulado) { finish(); return; }
+            pitar(false);                                              // «ya se leyó»
+            marco.color(VERDE);
+            tEstado.setTextColor(VERDE);
+            tEstado.setText("Leída: " + (p.nombre != null && !p.nombre.isEmpty() ? p.nombre + " · " : "") + "ID " + p.codigo);
+            marco.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS);
+            marco.postDelayed(this::finish, 450);
+            return;
+        }
+        if (p.lectura != null) {                                     // lectura continua: a la página, y lista para la siguiente
+            LectorTarjetaPlugin.emitir("lectura", p.lectura);
+            pitar(false);                                              // «ya se leyó», al momento
+            marco.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS);
+            // Si la página no contesta a tiempo (sin señal no importa: registra en el teléfono), se avisa aquí
+            final String cod = p.codigo, nom = p.nombre == null ? "" : p.nombre;
+            if (avisoPropio != null) mano.removeCallbacks(avisoPropio);
+            avisoPropio = () -> pintarPanel(("salida".equals(tipoContinuo) ? "SALIDA" : "ENTRADA") + " LEÍDA", nom, "ID " + cod,
+                    "salida".equals(tipoContinuo) ? "azul" : "verde", 2500, "ok", "", "");
+            mano.postDelayed(avisoPropio, AVISO_PROPIO_MS);
+            tEstado.setText("ID " + p.codigo + " — registrando…");
+            tEstado.setTextColor(VERDE);
+            marco.color(VERDE);
+            return;
+        }
+        if (p.estado != null) {
+            tEstado.setText(p.estado);
+            tEstado.setTextColor(p.colorEstado);
+            marco.color(p.colorMarco);
+        }
+        if (p.texto != null) tTexto.setText(p.texto);
     }
 
     /* ── Foto de evidencia ── */
@@ -955,57 +1103,12 @@ public class LectorTarjetaActivity extends AppCompatActivity {
 
     /* ══ Lectura continua (equipo fijo de entrada o de salida) ══════════════ */
 
-    /** Manda la credencial leída a la página y queda lista para la siguiente. */
-    private void entregarContinuo(String codigo, String nombre, boolean manual) {
-        long ahora = SystemClock.elapsedRealtime();
-        if (!manual && codigo.equals(ultimoEnviado) && ahora - ultimoEnviadoEn < MISMA_CREDENCIAL_MS) {
-            ultimoEnviadoEn = ahora;                                 // sigue frente a la cámara: no se reenvía
-            reiniciarLectura();
-            return;
-        }
-        ultimoEnviado = codigo;
-        ultimoEnviadoEn = ahora;
-        JSObject d = new JSObject();
-        d.put("codigo", codigo);
-        d.put("nombre", nombre == null ? "" : nombre);
-        // ¿El nombre se leyó junto con ese ID? Si no, es el más leído desde la credencial anterior y puede ser de otra
-        // persona: la página sólo lo usa para validar o corregir el ID cuando se leyó con él
-        d.put("nombreConId", !manual && nombre != null && nombre.equals(estab.nombreDe(codigo)));
-        d.put("nombreConfirma", !manual && confirmado != null && confirmado.nombreConfirma);
-        d.put("nombreAjeno", !manual && confirmado != null && confirmado.nombreAjeno);
-        d.put("recuadro", conRecuadro);
-        d.put("texto", ultimoTexto);
-        d.put("manual", manual);
-        d.put("continuo", true);
-        d.put("tipo", tipoContinuo);
-        d.put("lecturas", lecturas);
-        d.put("ms", ahora - inicio);
-        d.put("camara", frontal ? "frontal" : "trasera");
-        if (manual && !leidoRecuadro.isEmpty()) d.put("leido", TextUtils.join(" · ", leidoRecuadro));   // qué veía la cámara
-        if (conFoto) {
-            byte[] f = fotoDe(codigo);
-            if (f != null && f.length > 0) d.put("foto", Base64.encodeToString(f, Base64.NO_WRAP));
-        }
-        LectorTarjetaPlugin.emitir("lectura", d);
-        pitar(false);                                                  // «ya se leyó», al momento
-        marco.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS);
-        // Si la página no contesta a tiempo (sin señal no importa: registra en el teléfono), se avisa aquí
-        final String cod = codigo, nom = nombre == null ? "" : nombre;
-        if (avisoPropio != null) mano.removeCallbacks(avisoPropio);
-        avisoPropio = () -> pintarPanel(("salida".equals(tipoContinuo) ? "SALIDA" : "ENTRADA") + " LEÍDA", nom, "ID " + cod,
-                "salida".equals(tipoContinuo) ? "azul" : "verde", 2500, "ok", "", "");
-        mano.postDelayed(avisoPropio, AVISO_PROPIO_MS);
-        tEstado.setText("ID " + codigo + " — registrando…");
-        tEstado.setTextColor(VERDE);
-        marco.color(VERDE);
-        reiniciarLectura();
-    }
+    /* (Cada credencial leída se le manda a la página desde paraEntregar, en el hilo del análisis, y aplicar, en el principal.) */
 
-    /** Lista para la siguiente persona: se olvida lo leído (menos la última credencial enviada). */
+    /** Lista para la siguiente persona: se olvida lo leído (menos la última credencial enviada). En el hilo del análisis. */
     private void reiniciarLectura() {
         confirmado = null;
-        int confirmar = Math.max(1, Math.min(6, getIntent().getIntExtra(EXTRA_CONFIRMAR, 3)));
-        estab = new AnalizadorTarjeta.Estabilizador(confirmar, Math.max(10, confirmar * 3), reglas);   // tolera imágenes borrosas; desempata con el nombre
+        estab = new AnalizadorTarjeta.Estabilizador(confirmarN, Math.max(10, confirmarN * 3), reglas);   // tolera imágenes borrosas; desempata con el nombre
         leidoRecuadro.clear();
         fotoPorId.clear();
         fotoConNombre.clear();
@@ -1021,14 +1124,14 @@ public class LectorTarjetaActivity extends AppCompatActivity {
     }
 
     /** La base nueva del personal (desde LectorTarjetaPlugin.base): la lectura continua abierta la usa desde la
-     *  siguiente imagen (el análisis corre en el hilo principal, igual que esto). */
+     *  siguiente imagen. Se prepara en el hilo del análisis (donde se usa), entre una imagen y otra: nunca en el de la
+     *  pantalla, que con la base completa se trababa. */
     static boolean cambiarBase(String[] ids, String[] nombres) {
         idsDeLaBase = ids;
         nombresDeLaBase = nombres;
         LectorTarjetaActivity a = actual.get();
         if (a == null || a.isFinishing()) return false;
-        a.runOnUiThread(() -> { a.reglas.ponerIds(ids); a.reglas.ponerNombres(ids, nombres); });
-        return true;
+        return a.alHilo(() -> { a.reglas.ponerIds(ids); a.reglas.ponerNombres(ids, nombres); });
     }
 
     /** La página dice qué mostrar de la lectura (desde LectorTarjetaPlugin.mostrar). */

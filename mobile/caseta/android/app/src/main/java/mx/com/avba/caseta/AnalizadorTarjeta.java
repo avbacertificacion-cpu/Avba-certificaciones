@@ -171,7 +171,7 @@ public final class AnalizadorTarjeta {
             maxId = 0;
             // Sólo los de números (el de la credencial lo es): uno con letras («C-1204») no se confunde con el 01204
             if (lista != null) for (String x : lista) {
-                if (x == null || !x.trim().matches("\\d+")) continue;
+                if (x == null || !soloDigitos(x.trim())) continue;
                 String k = sinCeros(x);
                 ids.add(k);
                 if (k.length() <= 12) maxId = Math.max(maxId, Long.parseLong(k));
@@ -192,8 +192,9 @@ public final class AnalizadorTarjeta {
         Map<String, List<String>> porTiraSinIL = new HashMap<>();
         /** Los nombres escritos «APELLIDOS, NOMBRE» en la base, también en el orden de la credencial («NOMBRE APELLIDOS»). */
         public Map<String, String> nombresAlt = new HashMap<>();
-        /** IDs cuyo nombre en la base sí se puede leer como nombre (para exigir que se lea antes de confirmar el ID). */
-        Set<String> nombreLegible = new HashSet<>();
+        /** Cada tira de la base sin las letras I y L, calculada una vez (al compararla con lo leído en cada imagen ya no se
+         *  recalcula: antes eran dos expresiones regulares por nombre de la base, en cada imagen). */
+        Map<String, String> sinILDe = new HashMap<>();
         /** Las tiras con que se compara el nombre de ese ID (la de la base y, si la tiene, la del otro orden). */
         List<String> tirasDe(String clave) {
             List<String> l = new ArrayList<>(2);
@@ -209,10 +210,10 @@ public final class AnalizadorTarjeta {
             porTira.clear();
             porTiraSinIL.clear();
             nombresAlt.clear();
-            nombreLegible.clear();
+            sinILDe.clear();
             if (ids == null || noms == null) return;
             for (int i = 0; i < Math.min(ids.length, noms.length); i++) {
-                if (ids[i] == null || !ids[i].trim().matches("\\d+")) continue;
+                if (ids[i] == null || !soloDigitos(ids[i].trim())) continue;
                 String k = sinCeros(ids[i]), t = tira(noms[i]);
                 if (k.isEmpty() || t.length() < 6) continue;
                 nombres.put(k, t);
@@ -225,10 +226,13 @@ public final class AnalizadorTarjeta {
                 for (String x2 : tiras) {
                     List<String> l = porTira.computeIfAbsent(x2, x -> new ArrayList<>());
                     if (!l.contains(k)) l.add(k);
-                    List<String> l2 = porTiraSinIL.computeIfAbsent(sinIL(x2), x -> new ArrayList<>());
+                    String il = sinIL(x2);
+                    sinILDe.put(x2, il);
+                    List<String> l2 = porTiraSinIL.computeIfAbsent(il, x -> new ArrayList<>());
                     if (!l2.contains(k)) l2.add(k);
                 }
-                if (nombreValido(noms[i], this) != null) nombreLegible.add(k);
+                /* Aquí se revisaba si el nombre de cada persona «se puede leer como nombre» (nombreValido, con expresiones
+                   regulares): con la base completa era el 80 % del tiempo de cargarla y el resultado ya no se usaba. */
             }
         }
         boolean enBase(String codigo) { return !ids.isEmpty() && ids.contains(sinCeros(codigo)); }
@@ -251,6 +255,11 @@ public final class AnalizadorTarjeta {
     /* Grupos de dígitos que no están pegados a letras (así no se toman pedazos de un CURP o un RFC) */
     private static final Pattern GRUPO = Pattern.compile("(?<![\\p{L}\\d])(\\d+(?:[ \\-]\\d+)*)(?![\\p{L}\\d])");
     private static final Pattern PALABRA = Pattern.compile("[\\p{L}][\\p{L}'\\-.]*");
+    /* Los que antes se compilaban en cada llamada (String.replaceAll / matches / split): con la base completa eran miles por
+       imagen y, en una tableta, segundos. Mismas expresiones, compiladas una sola vez. */
+    private static final Pattern SIGNOS_NOMBRE = Pattern.compile("[|_*•·,;:]+"), ESPACIOS = Pattern.compile("\\s+"),
+            NO_LETRA = Pattern.compile("[^\\p{L}]"), PUNTOS_NOMBRE = Pattern.compile("[.'\\-]"), NO_AZ = Pattern.compile("[^A-Z]+"),
+            CORTE_ESPACIOS = Pattern.compile("(?<=\\s)|(?=\\s)");
 
     public static String sinAcentos(String t) {
         return MARCAS.matcher(Normalizer.normalize(t, Normalizer.Form.NFD)).replaceAll("");
@@ -258,9 +267,20 @@ public final class AnalizadorTarjeta {
 
     /** «00287» → «287»: así se compara el ID (la llave de cada persona). */
     public static String sinCeros(String c) {
-        String d = c == null ? "" : c.replaceAll("\\D", "");
-        String s = d.replaceFirst("^0+", "");
-        return s.isEmpty() && !d.isEmpty() ? "0" : s;
+        if (c == null) return "";
+        StringBuilder d = new StringBuilder(c.length());                       // sólo los dígitos (como replaceAll("\\D", ""))
+        for (int i = 0; i < c.length(); i++) { char ch = c.charAt(i); if (ch >= '0' && ch <= '9') d.append(ch); }
+        int i = 0;
+        while (i < d.length() && d.charAt(i) == '0') i++;                      // sin los ceros de la izquierda
+        if (i == d.length()) return d.length() == 0 ? "" : "0";
+        return d.substring(i);
+    }
+
+    /** ¿Sólo dígitos (y al menos uno)? Lo mismo que matches("\\d+"), sin compilar la expresión cada vez. */
+    static boolean soloDigitos(String t) {
+        if (t == null || t.isEmpty()) return false;
+        for (int i = 0; i < t.length(); i++) { char ch = t.charAt(i); if (ch < '0' || ch > '9') return false; }
+        return true;
     }
 
     /* ── El renglón del ID («ID: 00287», en el recuadro azul) ──
@@ -530,14 +550,18 @@ public final class AnalizadorTarjeta {
     /** El nombre como una sola tira de letras (sin acentos, en mayúsculas, sin espacios ni signos): una raya que parte
      *  una palabra («VILLA RREAL», «JO RGE») no cambia nada. */
     static String tira(String t) {
-        return t == null ? "" : sinAcentos(t).toUpperCase(Locale.ROOT).replaceAll("[^A-Z]", "");
+        if (t == null) return "";
+        String u = sinAcentos(t).toUpperCase(Locale.ROOT);
+        StringBuilder b = new StringBuilder(u.length());                       // sólo A-Z (como replaceAll("[^A-Z]", ""))
+        for (int i = 0; i < u.length(); i++) { char c = u.charAt(i); if (c >= 'A' && c <= 'Z') b.append(c); }
+        return b.toString();
     }
 
     /** Las palabras de un nombre (sin partículas): para saber que se leyó más de una. */
     static List<String> palabrasDeNombre(String t, Reglas r) {
         List<String> out = new ArrayList<>();
         if (t == null) return out;
-        for (String w : sinAcentos(t).toUpperCase(Locale.ROOT).split("[^A-Z]+")) {
+        for (String w : NO_AZ.split(sinAcentos(t).toUpperCase(Locale.ROOT))) {
             if (w.length() < 2 || r.particulas.contains(w)) continue;
             out.add(w);
         }
@@ -616,14 +640,14 @@ public final class AnalizadorTarjeta {
      */
     static String porNombre(List<String> opciones, String nombre, Reglas r, boolean estricto) {
         if (opciones == null || opciones.isEmpty() || r.nombres.isEmpty() || !nombreCompleto(nombre, r)) return null;
-        String t = tira(nombre);
+        String t = tira(nombre), tIL = sinIL(t);
         int tol = estricto ? 0 : (t.length() >= 16 ? 2 : 1);
         String mejor = null; int d1 = Integer.MAX_VALUE, d2 = Integer.MAX_VALUE;
         for (String o : opciones) {
             List<String> bs = r.tirasDe(sinCeros(o));
             if (bs.isEmpty()) continue;
             int d = Integer.MAX_VALUE;
-            for (String b : bs) d = Math.min(d, distanciaNombre(t, b, tol + 3));
+            for (String b : bs) d = Math.min(d, distanciaBase(t, tIL, b, tol + 3, r));
             if (d < d1) { d2 = d1; d1 = d; mejor = o; }
             else if (d < d2) d2 = d;
         }
@@ -632,9 +656,9 @@ public final class AnalizadorTarjeta {
         // verdadera podría ser ésa si la raya dejó su número fuera de las opciones (homónimos)
         String suya = sinCeros(mejor);
         for (Map.Entry<String, String> e : r.nombres.entrySet())
-            if (!e.getKey().equals(suya) && distanciaNombre(t, e.getValue(), d1) <= d1) return null;
+            if (!e.getKey().equals(suya) && distanciaBase(t, tIL, e.getValue(), d1, r) <= d1) return null;
         for (Map.Entry<String, String> e : r.nombresAlt.entrySet())
-            if (!e.getKey().equals(suya) && distanciaNombre(t, e.getValue(), d1) <= d1) return null;
+            if (!e.getKey().equals(suya) && distanciaBase(t, tIL, e.getValue(), d1, r) <= d1) return null;
         if (estricto) {                                                    // igual letra por letra (o sin I ni L)
             List<String> mismos = r.porTira.get(t);
             if (mismos == null) mismos = r.porTiraSinIL.get(sinIL(t));
@@ -647,12 +671,12 @@ public final class AnalizadorTarjeta {
      *  si es uno solo en toda la base. Un nombre leído así junto con un ID es el de OTRA persona: no se confirma ese ID. */
     static String casiDeOtra(String nombre, String clave, Reglas r) {
         if (r.nombres.isEmpty() || !nombreCompleto(nombre, r)) return null;
-        String t = tira(nombre);
+        String t = tira(nombre), tIL = sinIL(t);
         int tol = t.length() >= 16 ? 2 : 1;
         String quien = null;
         for (Map<String, String> m : Arrays.asList(r.nombres, r.nombresAlt))
             for (Map.Entry<String, String> e : m.entrySet()) {
-                if (distanciaNombre(t, e.getValue(), tol) > tol) continue;
+                if (distanciaBase(t, tIL, e.getValue(), tol, r) > tol) continue;
                 if (quien != null && !quien.equals(e.getKey())) return null;        // dos personas con ese nombre: no se sabe
                 quien = e.getKey();
             }
@@ -666,7 +690,20 @@ public final class AnalizadorTarjeta {
         return l != null && l.size() == 1 ? l.get(0) : null;
     }
 
-    static String sinIL(String tira) { return tira.replaceAll("[IL]", ""); }
+    static String sinIL(String tira) {
+        StringBuilder b = new StringBuilder(tira.length());                    // como replaceAll("[IL]", "")
+        for (int i = 0; i < tira.length(); i++) { char c = tira.charAt(i); if (c != 'I' && c != 'L') b.append(c); }
+        return b.toString();
+    }
+
+    /** distanciaNombre(t, b, tope) contra una tira de la base, con «tIL» = sinIL(t) y la de la base ya calculadas. */
+    static int distanciaBase(String t, String tIL, String b, int tope, Reglas r) {
+        int d = distancia(t, b, tope);
+        if (d == 0) return 0;
+        String bIL = r.sinILDe.get(b);
+        if (bIL == null) bIL = sinIL(b);
+        return Math.min(d, distancia(tIL, bIL, tope));
+    }
 
     /** Distancia entre dos nombres (tiras): la menor letra por letra o sin las letras I y L, que la raya de la
      *  impresora mete o borra al cruzar el nombre («JUAN» partido en «JUAII»). */
@@ -1177,7 +1214,7 @@ public final class AnalizadorTarjeta {
     static String corregirLetras(String t) {
         if (t == null) return "";
         StringBuilder sb = new StringBuilder();
-        for (String w : t.split("(?<=\\s)|(?=\\s)")) {
+        for (String w : CORTE_ESPACIOS.split(t)) {
             int d = 0, l = 0;
             for (int i = 0; i < w.length(); i++) { char c = w.charAt(i); if (Character.isDigit(c)) d++; else if (Character.isLetter(c)) l++; }
             if (d > 0 && l >= 3 && l >= 2 * d) {
@@ -1221,19 +1258,20 @@ public final class AnalizadorTarjeta {
     /** Regresa el nombre limpio («Juan Pérez López») o null si el renglón no parece un nombre. */
     static String nombreValido(String t, Reglas r) {
         if (t == null) return null;
-        t = corregirLetras(t.replaceAll("[|_*•·,;:]+", " ").replaceAll("\\s+", " ").trim());
-        if (t.isEmpty() || t.matches(".*\\d.*")) return null;
+        t = corregirLetras(ESPACIOS.matcher(SIGNOS_NOMBRE.matcher(t).replaceAll(" ")).replaceAll(" ").trim());
+        if (t.isEmpty()) return null;
+        for (int i = 0; i < t.length(); i++) { char ch = t.charAt(i); if (ch >= '0' && ch <= '9') return null; }   // trae números
         Matcher m = PALABRA.matcher(t);
         List<String> pal = new ArrayList<>();
         int letras = 0, fuera = 0;
-        while (m.find()) { pal.add(m.group()); letras += m.group().replaceAll("[^\\p{L}]", "").length(); }
+        while (m.find()) { pal.add(m.group()); letras += NO_LETRA.matcher(m.group()).replaceAll("").length(); }
         for (String w : pal) fuera += w.length();
         int sinEspacios = t.replace(" ", "").length();
         if (sinEspacios - fuera > 1) return null;                     // trae símbolos raros
         if (pal.size() < 2 || pal.size() > 6 || letras < 6) return null;
         int importantes = 0;
         for (String w : pal) {
-            String u = sinAcentos(w).toUpperCase(Locale.ROOT).replaceAll("[.'\\-]", "");
+            String u = PUNTOS_NOMBRE.matcher(sinAcentos(w).toUpperCase(Locale.ROOT)).replaceAll("");
             if (r.particulas.contains(u)) continue;
             if (r.noNombre.contains(u) || r.noNombre.contains(u + ".")) return null;
             if (u.length() < 2) return null;
@@ -1243,7 +1281,7 @@ public final class AnalizadorTarjeta {
         // Nombre propio: cada palabra con mayúscula inicial (las partículas en minúscula)
         StringBuilder sb = new StringBuilder();
         for (String w : pal) {
-            String u = sinAcentos(w).toUpperCase(Locale.ROOT).replaceAll("[.'\\-]", "");
+            String u = PUNTOS_NOMBRE.matcher(sinAcentos(w).toUpperCase(Locale.ROOT)).replaceAll("");
             String x = w.toLowerCase(ES_MX);
             if (!r.particulas.contains(u) || sb.length() == 0) x = Character.toUpperCase(x.charAt(0)) + x.substring(1);
             if (sb.length() > 0) sb.append(' ');

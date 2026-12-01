@@ -115,9 +115,20 @@ responder o por un error (Android 11+). La página se lleva esos reportes al ser
 (`LectorTarjeta.diagnosticos` → `APP_DIAGNOSTICO` → `diagnosticosEnviados`) y Administración
 AVBA los lee en `diagnostico.html`. No llevan datos de personas.
 
-Desde la versión 127 el recuadro azul del ID se busca leyendo los planos YUV de la cámara
-(`RecuadroId.Yuv`), sin convertir cada imagen a mapa de bits: la 126 lo hacía y en las
-tabletas la app dejaba de responder al abrir la cámara.
+Desde la versión 128 (la compilación 127 no se publicó) el recuadro azul del ID se busca leyendo los
+planos YUV de la cámara (`RecuadroId.Yuv`), sin convertir cada imagen a mapa de bits: la 126 lo hacía.
+
+**Desde la 129, la pantalla nunca hace el trabajo del lector.** Con la base completa del cliente (más
+de mil personas) la app seguía dejando de responder: al abrir la cámara indexaba todos los nombres de la
+base y comparaba cada imagen contra todos ellos, en el hilo de la pantalla. Ahora todo lo que analiza
+una imagen (lo que leyó ML Kit, la base, el estabilizador, las fotos) corre en el hilo del análisis
+(`lector-analisis`). La pantalla sólo recibe qué mostrar (`Paso`). La base se prepara en ese hilo antes
+de la primera imagen, y cada imagen se cierra al terminar de analizarla, así nunca se juntan. Además la
+comparación de nombres es varias veces más rápida.
+
+A las versiones anteriores la página ya no les manda los nombres de la base, sólo los IDs (regla
+`nombresDesde` de `api/accesos-tarjeta.json`). Si una versión nueva se trabara, subir esa regla la deja
+leer sólo con los IDs sin reinstalar nada.
 
 ## Compilar en una computadora
 
