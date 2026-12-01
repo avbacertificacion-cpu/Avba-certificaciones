@@ -179,7 +179,7 @@ ok(r.status === 'success', 'quien la hizo la elimina');
 // ── Las reglas: la lista de «¿Qué trae?» llega con las del lector (ya no hay horas ni pausa) ──
 r = await get('ACCESOS_TARJETA_REGLAS', 'tok-punto1');
 const ro = (r.reglas || {}).observaciones || {};
-ok(Array.isArray(ro.articulos) && ro.articulos.map(x => x.clave).join() === 'CADENA,PULSERA,RELOJ,ANILLO,ARETES,OTRO' && !('horas' in ro) && !('pausarContinuo' in ro),
+ok(Array.isArray(ro.articulos) && ro.articulos.map(x => x.clave).join() === 'CADENA,PULSERA,RELOJ,ANILLO,ARETES,CASQUILLO,OTRO' && !('horas' in ro) && !('pausarContinuo' in ro),
    'las reglas traen los artículos de «¿Qué trae?»');
 
 console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN');

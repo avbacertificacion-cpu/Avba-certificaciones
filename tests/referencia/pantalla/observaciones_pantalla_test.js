@@ -3,7 +3,8 @@
 // cada vez que esa persona pasa su credencial, en todos los teléfonos (entrada y salida, con los botones y en la lectura
 // continua), para que todos sepan quién podría volver a ponérselo; no se «revisa» ni se cierra. También: el pitido al
 // leer cada credencial, los permisos con la foto del permiso y la del equipo, sin señal (se sube desde el inicio de
-// sesión), sin la app, lo que ve Administración (con «En planta») y el equipo fijo de modo E sin el botón.
+// sesión), sin la app, lo que ve Administración (con «En planta»), la misma observación a varios IDs a la vez (calzado con
+// casquillo metálico) y el equipo fijo de modo E sin el botón.
 // Personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -95,7 +96,7 @@ const registros = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHE
   ok(await p.isVisible('#v-obs') && (await p.inputValue('#obs-id')) === '00287' && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(await texto(p, '#obs-quien')) && /Montajes del Golfo/i.test(await texto(p, '#obs-quien')),
      'se abre la ventana de la observación con su ID, nombre y empresa de la base');
   const chips = await p.$$eval('#obs-tipos button', l => l.map(x => ({ t: x.textContent, svg: !!x.querySelector('svg') })));
-  ok(chips.map(x => x.t).join('|') === 'Cadena o collar|Pulsera|Reloj|Anillo|Aretes o piercing|Otro' && chips.every(x => x.svg), '«¿Qué trae?» con las opciones de la regla, cada una con su icono');
+  ok(chips.map(x => x.t).join('|') === 'Cadena o collar|Pulsera|Reloj|Anillo|Aretes o piercing|Calzado con casquillo metálico|Otro' && chips.every(x => x.svg), '«¿Qué trae?» con las opciones de la regla, cada una con su icono');
   await p.click('#obs-guardar'); await p.waitForTimeout(200);
   ok(/Marca qué trae o escribe la observación/.test(await texto(p, '#obs-err')), 'sin marcar nada ni escribir: no se guarda');
   await p.click('#obs-tipos button[data-v="OTRO"]'); await p.click('#obs-guardar'); await p.waitForTimeout(200);
@@ -250,7 +251,8 @@ const registros = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHE
   ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(await texto(w, '#obs-quien')) && /Ya tiene una observación: Cadena o collar · Reloj \(hoy \d\d:\d\d\)\. Puedes agregar otra\./.test(await texto(w, '#obs-previas')),
      'al escribirlo sale su nombre y la que ya tiene: ' + await texto(w, '#obs-previas'));
   await w.fill('#obs-comentario', 'Trae un gafete de otra empresa'); await w.click('#obs-guardar'); await w.waitForTimeout(2500);
-  ok(sql("SELECT CONCAT_WS('|', articulos, comentario, origen) FROM accesos_observaciones WHERE codigo='287' ORDER BY id DESC LIMIT 1") === '|Trae un gafete de otra empresa|manual', 'sólo con el comentario también se guarda (origen manual)');
+  ok(sql("SELECT CONCAT_WS('|', codigo, articulos, comentario, origen) FROM accesos_observaciones WHERE clave='287' ORDER BY id DESC LIMIT 1") === '00287||Trae un gafete de otra empresa|manual',
+     'sólo con el comentario también se guarda (origen manual; el ID escrito «287» queda como en la base, 00287)');
   ok(!w.errores.length, 'sin errores de JavaScript (sin la app)' + (w.errores.length ? ': ' + w.errores.join(' | ') : ''));
   await W.ctx.close();
 
@@ -273,8 +275,45 @@ const registros = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHE
   ok(await a.isVisible('#per-obs') && /Observaciones \(1\)/.test(await texto(a, '#per-obs')) && /CADENA O COLLAR · RELOJ/.test(await texto(a, '#per-obs')) && /Anotó: CASETA PUNTO 1/.test(await texto(a, '#per-obs')),
      'en el historial de la persona: sus observaciones');
   await a.screenshot({ path: D + 'obs_persona.png' });
+
+  // ── Lo mismo a VARIAS personas (p. ej. una lista de IDs con calzado de casquillo): una observación a cada una ──
+  await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00519', nombre: 'Hector Ulises Bravo Lara', empresa: 'Montajes del Golfo' });
+  await a.reload(); await a.waitForTimeout(3000);
+  await a.click('.cap.obs'); await a.waitForTimeout(500);
+  ok(await a.isVisible('#v-obs') && await a.isVisible('#obs-varios') && /separados por coma o espacio/.test(await texto(a, '#obs-varios')),
+     'al escribir el ID, la ventana dice que se puede anotar lo mismo a varias personas');
+  await a.fill('#obs-id', '412, 519 00412; 777 0'); await a.waitForTimeout(300);
+  const quien = await texto(a, '#obs-quien');
+  ok(/^3 personas · se anota una observación a cada una/.test(quien) && /00412 ANA SOFIA RUIZ PAEZ · ANDAMIOS DEL NORTE · ya tiene una observación/.test(quien)
+     && /00519 HECTOR ULISES BRAVO LARA · MONTAJES DEL GOLFO/.test(quien) && /777 ⚠ no está en la base del personal · ya tiene una observación/.test(quien) && await a.isHidden('#obs-previas'),
+     'varios IDs: cada persona en su renglón, sin repetir (00412 = 412) y sin el «0»: ' + quien);
+  await a.click('#obs-tipos button[data-v="CASQUILLO"]');
+  await a.screenshot({ path: D + 'obs_varios.png' });
+  await a.click('#obs-guardar'); await a.waitForTimeout(700);
+  ok(/^3 observaciones guardadas \(Calzado con casquillo metálico\): todos los guardias las verán/.test(await texto(a, '#toast')) && await a.isHidden('#v-obs'),
+     'un solo aviso: «3 observaciones guardadas (Calzado con casquillo metálico)…»: ' + await texto(a, '#toast'));
+  await a.waitForTimeout(3500);
+  const casq = sql("SELECT GROUP_CONCAT(CONCAT_WS('|', codigo, articulos, origen, usuario, nombre) ORDER BY clave SEPARATOR ' ; ') FROM accesos_observaciones WHERE articulos = 'CASQUILLO'");
+  ok(casq === '00412|CASQUILLO|manual|admin|ANA SOFIA RUIZ PAEZ ; 00519|CASQUILLO|manual|admin|HECTOR ULISES BRAVO LARA ; 777|CASQUILLO|manual|admin|',
+     'llegaron las 3 al servidor, cada una con su ID (como en la base) y el nombre de la base: ' + casq);
+  ok(/CALZADO CON CASQUILLO METÁLICO/.test(await texto(a, '#lista-obs')), 'la tarjeta «Observaciones del turno» las tiene');
   ok(!a.errores.length, 'sin errores de JavaScript (Administración)' + (a.errores.length ? ': ' + a.errores.join(' | ') : ''));
   await A.ctx.close();
+  // En la caseta salen al leer la credencial: en la confirmación (con su icono) y en el panel de la app (la bota 🥾)
+  const C = await telefono(b, ses('punto2'), { nueva: true });
+  const c = C.p;
+  await leerCon(c, '.cap.ent', { codigo: '00519', nombre: 'HECTOR ULISES BRAVO LARA' });
+  caja = await c.$eval('#hecho', e => { const x = e.querySelector('.obs-caja'); return x ? { txt: x.innerText.replace(/\s+/g, ' '), iconos: x.querySelectorAll('.art svg').length } : null; });
+  ok(caja && /Calzado con casquillo metálico/.test(caja.txt) && caja.iconos === 1 && /Anotada hoy \d\d:\d\d · ADMIN/.test(caja.txt),
+     'a la ENTRADA: «Calzado con casquillo metálico» con su icono: ' + (caja && caja.txt));
+  await c.click('#hecho'); await c.waitForTimeout(200);
+  await c.click('#btn-carril-sal'); await c.waitForTimeout(3500);
+  await continua(c, '00412', 'ANA SOFIA RUIZ PAEZ'); await c.waitForTimeout(1800);
+  m = await ultimo(c);
+  ok(m && m.obsTitulo === '⚠ OBSERVACIONES (2)' && /🥾/.test(m.obsIconos) && /CALZADO CON CASQUILLO METÁLICO/.test(m.obsTexto),
+     'lectura continua (app nueva): la bota 🥾 en su recuadro: ' + (m && [m.obsTitulo, m.obsIconos, m.obsTexto.replace(/\n/g, ' / ')].join(' | ')));
+  ok(!c.errores.length, 'sin errores de JavaScript (caseta, casquillo)' + (c.errores.length ? ': ' + c.errores.join(' | ') : ''));
+  await C.ctx.close();
 
   // ══ 7) Equipo fijo de modo E: sin el botón ══
   const F = await telefono(b, ses('fijo.entrada', { modo: 'E', turno: '' }));

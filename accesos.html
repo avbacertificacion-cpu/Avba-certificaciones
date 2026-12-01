@@ -113,6 +113,11 @@
   .btn.morado:disabled{opacity:.55;cursor:default}
   .obs-quien{font-size:14px;margin:-4px 0 10px;overflow-wrap:anywhere}
   .obs-quien .fuera{color:var(--rojo);font-weight:700}
+  .obs-quien ul{margin:6px 0 0;padding:0;list-style:none;max-height:190px;overflow:auto;border:1px solid var(--borde);border-radius:10px}
+  .obs-quien li{padding:6px 10px;border-top:1px solid var(--borde);font-size:13.5px}
+  .obs-quien li:first-child{border-top:0}
+  .obs-quien li .id{font-weight:700;font-variant-numeric:tabular-nums;margin-right:6px}
+  .obs-quien li small{color:var(--texto-sub)}
   .obs-previas{font-size:13px;background:#FFF4DB;color:#6b4200;border-radius:10px;padding:8px 10px;margin-bottom:10px;line-height:1.45}
   /* INGRESO TEMPORAL y SALIDA TEMPORAL: credenciales temporales (visitas, inducción), aparte de ENTRADA y SALIDA */
   .cap.tmpe,.cap.tmps{min-height:84px;flex-direction:row;gap:10px;padding:14px 10px}
@@ -690,7 +695,8 @@
 <div class="fondo" id="v-obs" hidden>
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="obs-tit">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="badge observacion">OBSERVACIÓN</span><b id="obs-tit" style="font-size:15px"></b></div>
-    <div class="campo"><label for="obs-id">ID de la credencial</label><input type="text" id="obs-id" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="Ej. 00287"></div>
+    <div class="campo"><label for="obs-id">ID de la credencial</label><input type="text" id="obs-id" inputmode="numeric" maxlength="700" autocomplete="off" placeholder="Ej. 00287"></div>
+    <small class="ayuda" id="obs-varios" hidden style="margin:-6px 0 10px">¿Lo mismo a varias personas? Escribe sus IDs separados por coma o espacio (ej. 287, 412, 1105): se anota una observación a cada una.</small>
     <div class="obs-quien" id="obs-quien"></div>
     <div class="obs-previas" id="obs-previas" hidden></div>
     <span class="lbl">¿Qué trae? (puedes marcar varios)</span>
@@ -823,7 +829,8 @@
   /* Observaciones (botón OBSERVACIÓN): las opciones de «¿Qué trae?» (regla observaciones de api/accesos-tarjeta.json; no va al
      lector). Cada una con su icono: en la página (SVG) y en el panel de la app (emoji) */
   var REGLAS_OBS = { articulos: [{ clave: 'CADENA', texto: 'Cadena o collar' }, { clave: 'PULSERA', texto: 'Pulsera' }, { clave: 'RELOJ', texto: 'Reloj' },
-                                 { clave: 'ANILLO', texto: 'Anillo' }, { clave: 'ARETES', texto: 'Aretes o piercing' }, { clave: 'OTRO', texto: 'Otro' }] };
+                                 { clave: 'ANILLO', texto: 'Anillo' }, { clave: 'ARETES', texto: 'Aretes o piercing' },
+                                 { clave: 'CASQUILLO', texto: 'Calzado con casquillo metálico' }, { clave: 'OTRO', texto: 'Otro' }] };
   function mezclarObs(o) {
     if (!o || typeof o !== 'object') return;
     var a = (Array.isArray(o.articulos) ? o.articulos : []).filter(function (x) { return x && /^[A-Z_]{2,20}$/.test(String(x.clave || '')); })
@@ -850,9 +857,10 @@
     RELOJ: '<svg' + SVG_ATR_OBS + '<rect x="6.5" y="6" width="11" height="12" rx="3"/><path d="M9 6l.8-3.5h4.4L15 6M9 18l.8 3.5h4.4L15 18M12 9.3V12l1.8 1.3"/></svg>',
     ANILLO: '<svg' + SVG_ATR_OBS + '<circle cx="12" cy="14.6" r="6.4"/><path d="M9.4 6.6L12 3l2.6 3.6L12 8.4z"/></svg>',
     ARETES: '<svg' + SVG_ATR_OBS + '<circle cx="8" cy="5" r="1.6"/><path d="M8 6.6v2.2"/><circle cx="8" cy="14" r="4.4"/><circle cx="17" cy="5" r="1.6"/><path d="M17 6.6v5.4"/><path d="M17 12l2 3.2-2 3.2-2-3.2z"/></svg>',
+    CASQUILLO: '<svg' + SVG_ATR_OBS + '<path d="M6 3.5h6.5v8.2l5.3 2a2.6 2.6 0 011.7 2.4v3.4H4.5V5A1.5 1.5 0 016 3.5z"/><path d="M4.5 17h15M15 12.8V17M8.5 6.5h4M8.5 9h4"/></svg>',
     OTRO: '<svg' + SVG_ATR_OBS + '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>'
   };
-  var EMOJI_ART = { CADENA: '📿', PULSERA: '📿', RELOJ: '⌚', ANILLO: '💍', ARETES: '💎', OTRO: '⚠️' };
+  var EMOJI_ART = { CADENA: '📿', PULSERA: '📿', RELOJ: '⌚', ANILLO: '💍', ARETES: '💎', CASQUILLO: '🥾', OTRO: '⚠️' };
   var SVG_ALERTA = '<svg' + SVG_ATR_OBS + '<path d="M12 3.2l9.6 16.8H2.4z"/><path d="M12 10v4.4M12 17.3h.01"/></svg>';
   /** «Cadena o collar · Reloj» (una clave que ya no está en la regla se muestra tal cual). */
   function textoArticulos(claves) {
@@ -1440,7 +1448,8 @@
     }
     return ponerEnCola(it).then(function () {
       if (!op.sinToast) toast(txt + '.', false, deshacer);
-      pintarLista(); enviarCola();
+      pintarLista();
+      if (!op.sinEnviar) enviarCola();             // varios a la vez: se manda una sola vez, con todos ya en la cola
     });
   }
   /** «Deshacer»: si sigue en la cola se descarta; si ya llegó, se elimina en el servidor (quien lo hizo, en sus primeras horas). */
@@ -1676,9 +1685,22 @@
      quitárselo y guardarlo. Se lee su credencial (o se escribe su ID) y el guardia marca qué trae y escribe un comentario.
      No es una entrada ni una salida: va por la misma cola sin señal. Desde entonces, cada vez que esa persona pasa su
      credencial, en cualquier teléfono de la caseta, se ve en grande: así todos saben quién podría volver a ponérselo dentro
-     de planta. No se «cierra»; si no cumple, el guardia levanta una INCIDENCIA (es otro proceso). */
-  var obsActual = null;
+     de planta. No se «cierra»; si no cumple, el guardia levanta una INCIDENCIA (es otro proceso).
+     Lo mismo a VARIAS personas (p. ej. una lista de IDs con calzado de casquillo): se escriben sus IDs separados por coma o
+     espacio y se anota una observación a cada una (cada una por la cola, como si se hubiera hecho una por una). */
+  var obsActual = null, MAX_IDS_OBS = 60;
   function limpiarId(t) { return String(t || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32); }
+  /** Los IDs escritos en la ventana: uno, o varios separados por coma, espacio, punto y coma o renglón («287, 412 1105»), sin
+   *  repetir (00287 y 287 son el mismo) ni los que son sólo ceros */
+  function idsObs() {
+    var vistos = {}, l = [];
+    String($('obs-id').value || '').split(/[\s,;.\/]+/).forEach(function (t) {
+      var c = limpiarId(t), k = claveId(c);
+      if (!c || k === '0' || vistos[k]) return;
+      vistos[k] = 1; l.push(c);
+    });
+    return l;
+  }
   function abrirObservacion(d) {
     d = d || {};
     obsActual = { capturado: d.capturado || ahoraLocal(), origen: d.origen || 'manual', codigoAuto: limpiarId(d.codigo),
@@ -1691,17 +1713,30 @@
     }).join('');
     $('obs-comentario').value = ''; $('obs-comentario-lbl').textContent = 'Comentario (opcional)';
     $('obs-err').hidden = true; $('obs-guardar').disabled = false;
+    $('obs-varios').hidden = !!obsActual.codigoAuto;     // al escribir los IDs: se puede anotar lo mismo a varias personas
     pintarObsQuien();
     $('v-obs').hidden = false;
     if (!obsActual.codigoAuto) setTimeout(function () { try { $('obs-id').focus(); } catch (e) {} }, 60);
     if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
   }
   function pintarObsQuien() {
-    var c = limpiarId($('obs-id').value), p = c ? enPadron(c) : null, prev = c ? observacionesDe(c) : [];
+    var ids = idsObs(), pv = $('obs-previas');
+    if (ids.length > 1) {                          // varias personas: una por renglón, con lo que ya tiene cada una
+      $('obs-quien').innerHTML = '<b>' + ids.length + ' personas</b> · se anota una observación a cada una' +
+        (ids.length > MAX_IDS_OBS ? ' <span class="fuera">(son muchas: hasta ' + MAX_IDS_OBS + ' a la vez)</span>' : '') +
+        '<ul>' + ids.map(function (c) {
+          var p = enPadron(c), n = observacionesDe(c).length;
+          return '<li><span class="id">' + esc(p ? p.codigo : c) + '</span> ' + (p ? esc(p.nombre) + (p.empresa ? ' · ' + esc(p.empresa) : '')
+            : PADRON.total ? '<span class="fuera">⚠ no está en la base del personal</span>' : '') +
+            (n ? ' <small>· ya tiene ' + (n === 1 ? 'una observación' : n + ' observaciones') + '</small>' : '') + '</li>';
+        }).join('') + '</ul>';
+      pv.hidden = true; pv.innerHTML = '';
+      return;
+    }
+    var c = ids[0] || '', p = c ? enPadron(c) : null, prev = c ? observacionesDe(c) : [];
     var leido = obsActual && c === obsActual.codigoAuto ? limpioLeido(obsActual.leido) : '';
     $('obs-quien').innerHTML = !c ? '' : p ? '<b>' + esc(p.nombre) + '</b>' + (p.empresa ? ' · ' + esc(p.empresa) : '')
       : (leido ? esc(leido) + '<small>' + NOTA_LEIDO + '</small><br>' : '') + (PADRON.total ? '<span class="fuera">⚠ Este ID no está en la base del personal</span>' : '');
-    var pv = $('obs-previas');
     pv.hidden = !prev.length;
     pv.innerHTML = prev.length ? 'Ya tiene ' + (prev.length === 1 ? 'una observación' : prev.length + ' observaciones') + ': ' +
       prev.slice(0, 3).map(function (x) { return '<b>' + esc(textoObs(x)) + '</b> (' + esc(cuandoObs(x.capturado)) + ')'; }).join('; ') +
@@ -1722,25 +1757,44 @@
   };
   $('obs-guardar').onclick = function () {
     if (!obsActual) return;
-    var codigo = limpiarId($('obs-id').value), arts = articulosObs(), comentario = $('obs-comentario').value.replace(/\s+/g, ' ').trim().slice(0, 500);
-    if (!codigo) { errorObs('Escribe el ID de la credencial (el número del recuadro azul).'); $('obs-id').focus(); return; }
+    var ids = idsObs(), arts = articulosObs(), comentario = $('obs-comentario').value.replace(/\s+/g, ' ').trim().slice(0, 500);
+    if (!ids.length) { errorObs('Escribe el ID de la credencial (el número del recuadro azul).'); $('obs-id').focus(); return; }
+    if (ids.length > MAX_IDS_OBS) { errorObs('Son ' + ids.length + ' IDs: guarda hasta ' + MAX_IDS_OBS + ' a la vez.'); $('obs-id').focus(); return; }
     if (!arts.length && !comentario) { errorObs('Marca qué trae o escribe la observación.'); return; }
     if (arts.indexOf('OTRO') >= 0 && !comentario) { errorObs('Escribe qué es (marcaste «Otro»).'); $('obs-comentario').focus(); return; }
-    var cap = obsActual.capturado, pb = enPadron(codigo);
-    var it = { uid: nuevoUid(), clase: 'observacion', tipo: 'observacion', capturado: cap, turno: TURNO_CUENTA ? turnoGuardia(cap) : turnoReloj(cap),
-               lugar: normaLugar($('lugar').value), nota: '', codigo: codigo, persona: pb ? pb.nombre : '', origen: 'manual',
-               articulos: arts.join(','), comentario: comentario, por: ses.nombre || ses.usuario || '', creado: Date.now() };
-    if (codigo === obsActual.codigoAuto) {          // el ID que dio la lectura: va con su evidencia (como una incidencia)
-      it.origen = obsActual.origen;
-      it.nombre_leido = soloNombre(obsActual.leido);
-      if (obsActual.fiable === false) it.nombre_fiable = 0;
-      if (obsActual.codigoLeido && claveId(obsActual.codigoLeido) !== claveId(codigo)) it.codigo_leido = obsActual.codigoLeido;
-      if (obsActual.val) { it.val = obsActual.val; if (obsActual.sugerido) it.sugerido = obsActual.sugerido; }
-    } else it.nombre_leido = '';                     // el guardia escribió o cambió el ID
+    var cap = obsActual.capturado, auto = obsActual, turno = TURNO_CUENTA ? turnoGuardia(cap) : turnoReloj(cap);
+    var items = ids.map(function (codigo) {
+      var pb = enPadron(codigo);
+      var it = { uid: nuevoUid(), clase: 'observacion', tipo: 'observacion', capturado: cap, turno: turno,
+                 lugar: normaLugar($('lugar').value), nota: '', codigo: codigo, persona: pb ? pb.nombre : '', origen: 'manual',
+                 articulos: arts.join(','), comentario: comentario, por: ses.nombre || ses.usuario || '', creado: Date.now() };
+      if (codigo === auto.codigoAuto) {             // el ID que dio la lectura: va con su evidencia (como una incidencia)
+        it.origen = auto.origen;
+        it.nombre_leido = soloNombre(auto.leido);
+        if (auto.fiable === false) it.nombre_fiable = 0;
+        if (auto.codigoLeido && claveId(auto.codigoLeido) !== claveId(codigo)) it.codigo_leido = auto.codigoLeido;
+        if (auto.val) { it.val = auto.val; if (auto.sugerido) it.sugerido = auto.sugerido; }
+      } else {                                       // el guardia escribió o cambió el ID: como viene en la base («287» → «00287»)
+        it.nombre_leido = '';
+        if (pb && pb.codigo) it.codigo = pb.codigo;
+      }
+      return it;
+    });
     $('obs-guardar').disabled = true;
     $('v-obs').hidden = true; obsActual = null;
-    mostrarHecho(it);
-    Promise.resolve(guardarRegistro(it)).then(function () { pintarObs(); pintarUltima(); });
+    if (items.length === 1) {
+      mostrarHecho(items[0]);
+      Promise.resolve(guardarRegistro(items[0])).then(function () { pintarObs(); pintarUltima(); });
+      return;
+    }
+    // Varias: cada una por la cola (una tras otra) y un solo aviso al final, con «Deshacer» para todas
+    items.reduce(function (pr, it) { return pr.then(function () { return guardarRegistro(it, { sinToast: true, sinEnviar: true }); }); }, Promise.resolve())
+      .then(function () {
+        if (!sinCola) enviarCola();
+        pintarObs(); pintarUltima();
+        toast(items.length + ' observaciones guardadas' + (arts.length ? ' (' + textoArticulos(arts) + ')' : '') + ': todos los guardias las verán al leer sus credenciales.',
+              false, function () { items.forEach(function (it) { deshacerUno(it, true); }); });
+      });
   };
 
   /* ══ Credenciales temporales (INGRESO TEMPORAL y SALIDA TEMPORAL) ══════════════════════
@@ -4139,7 +4193,7 @@
     registrarTarjeta(tipo, r);
     var lineas = ['ID ' + (pb ? pb.codigo : codigo) + ' · ' + ahoraLocal().slice(11, 16)], aviso = false, obsApp = {};
     if (obsC.length && CONTINUO.obsApp) {           // la app nueva la pinta en su propio recuadro, en grande
-      obsApp = { obsTitulo: '⚠ OBSERVACIÓN' + (obsC.length > 1 ? 'ES (' + obsC.length + ')' : ''),
+      obsApp = { obsTitulo: obsC.length > 1 ? '⚠ OBSERVACIONES (' + obsC.length + ')' : '⚠ OBSERVACIÓN',
                  obsIconos: obsC.slice(0, 2).map(emojisObs).join('   '),
                  obsTexto: obsC.slice(0, 2).map(function (x) { return textoObs(x).toUpperCase(); }).join('\n'),
                  obsDetalle: obsC.slice(0, 2).map(function (x) { return (x.comentario ? '«' + x.comentario + '» · ' : '') + 'Anotada ' + cuandoObs(x.capturado) + (x.nombre ? ' · ' + x.nombre : ''); }).join('\n') };

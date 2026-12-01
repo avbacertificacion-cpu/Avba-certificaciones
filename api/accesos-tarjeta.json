@@ -133,6 +133,10 @@
         "texto": "Aretes o piercing"
       },
       {
+        "clave": "CASQUILLO",
+        "texto": "Calzado con casquillo metálico"
+      },
+      {
         "clave": "OTRO",
         "texto": "Otro"
       }

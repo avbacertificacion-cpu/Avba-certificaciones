@@ -24,7 +24,7 @@ final class Observaciones {
 
     /** «¿Qué trae?» si la regla no dice otra cosa (la pantalla y el servidor usan la misma lista: observaciones.articulos). */
     public const ARTICULOS = ['CADENA' => 'Cadena o collar', 'PULSERA' => 'Pulsera', 'RELOJ' => 'Reloj', 'ANILLO' => 'Anillo',
-                              'ARETES' => 'Aretes o piercing', 'OTRO' => 'Otro'];
+                              'ARETES' => 'Aretes o piercing', 'CASQUILLO' => 'Calzado con casquillo metálico', 'OTRO' => 'Otro'];
     public const RESULTADOS = ['C' => 'Cumplió', 'N' => 'No cumplió'];   // sólo la revisión de la primera versión
 
     public function __construct(PDO $pdo) { $this->pdo = $pdo; self::asegurar($pdo); }
