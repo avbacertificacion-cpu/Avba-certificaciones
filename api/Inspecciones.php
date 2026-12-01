@@ -39,7 +39,7 @@ class Inspecciones {
                                 self::PRECARGA_TORRE_21LC1050, self::PRECARGA_TORRE_21LC660,
                                 self::PRECARGA_TORRE_21LC550, self::PRECARGA_EXC_DX220LCA,
                                self::PRECARGA_EXC_DX220LCA_030335, self::PRECARGA_GRUA_GMK5240,
-                               self::PRECARGA_MINI_ZS080V];
+                               self::PRECARGA_MINI_ZS080V, self::PRECARGA_EXC_DX220LCA2_021112];
 
     private const PRECARGA_GRUA_AC18 = [
         'clave'      => 'precarga_grua_ac18_michel',
@@ -338,6 +338,33 @@ class Inspecciones {
                        . 'Placa QR de AVBA: 4352617906 (va en los comentarios para Calidad; pégala en el equipo). '
                        . 'Ya vienen la foto de la placa del fabricante y la de la placa QR; toma las del equipo. '
                        . 'Faltan y los pones tú: CLIENTE, dirección y número económico.',
+    ];
+
+    /* Excavadora DOOSAN DX220LCA-2 para Marcos. La placa trae sólo el número
+       de identificación del producto (PIN), sin número de serie aparte: va
+       completo como serie. Placa QR de AVBA 4352617926 en los comentarios.
+       Sin fecha: es la del envío. */
+    private const PRECARGA_EXC_DX220LCA2_021112 = [
+        'clave'       => 'precarga_exc_dx220lca2_021112_marcos',
+        'busca'       => 'MARCOS',
+        'fotos'       => 'assets/precarga/excavadora_dx220lca2_021112/',
+        'maquinaria'  => 'EXCAVADORA',
+        'cliente'     => '',
+        'marca'       => 'DOOSAN',
+        'modelo'      => 'DX220LCA-2',
+        'serie'       => 'DXCCEBDGPN0021112',
+        'id_equipo'   => '',
+        'capacidad'   => '',
+        'comentarios' => 'Placa QR de AVBA para este equipo: 4352617926.',
+        'nota'        => 'Excavadora hidráulica DOOSAN DX220LCA-2 (Doosan Infracore China). La placa sólo trae el número de '
+                       . 'identificación del producto (PIN) DXCCEBDGPN0021112, que va como serie. '
+                       . 'Las excavadoras NO llevan prueba de carga, sólo PRUEBAS FUNCIONALES en la sección F '
+                       . '(todos los movimientos, freno de giro, traslación y deriva de cilindros). '
+                       . 'Si trae aditamento (prensa hidráulica u otro), va en la sección D; si no, márcala N/A. '
+                       . 'Placa QR de AVBA: 4352617926 (va en los comentarios para Calidad). '
+                       . 'Ya vienen la foto de la placa del fabricante y la de la placa QR; toma las del equipo. '
+                       . 'Faltan y los pones tú: CLIENTE, dirección, número económico y CAPACIDAD '
+                       . '(peso operativo o capacidad del cucharón, según la placa o el manual).',
     ];
 
     private const PRECARGA_GRUA_TC4792 = [
