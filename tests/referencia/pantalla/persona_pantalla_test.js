@@ -55,7 +55,7 @@ const cerrar = async p => { await p.click('#per-cerrar'); await p.waitForTimeout
   const dentroMin = Math.max(2, Math.min(130, desdeReinicio - 3));      // entró después del reinicio de las 05:30
   reg('entrada', hace(dentroMin), '00287');
   reg('entrada', `${dia(-3)} 06:00:00`, '00288', dia(-3) + '-D'); reg('salida', `${dia(-3)} 14:00:00`, '00288', dia(-3) + '-D');   // 8 h
-  reg('entrada', hace(240), '00288'); reg('salida', hace(60), '00288');                                                       // 3 h; fuera desde hace 1 h
+  reg('entrada', hace(240), '00288'); reg('salida', hace(60), '00288');                                                       // 3 h; fuera desde hace 1 h (al llegar a cada paso, «1 h» o «1 h 1 min»…)
   reg('entrada', `${dia(-2)} 18:00:00`, '00415', dia(-2) + '-N');                                                             // sin salida
   reg('entrada', hace(Math.max(1, Math.min(8, desdeReinicio - 1))), '00290');                                                 // en la lista del turno
   const b = await chromium.launch();
@@ -78,7 +78,7 @@ const cerrar = async p => { await p.click('#per-cerrar'); await p.waitForTimeout
   ok(res.length === 2 && res.some(x => /00288\s*LUCIA FERNANDEZ SOTO\s*ACEROS DEL NORTE/.test(x)) && res.some(x => /00416\s*LUIS FERNANDO DIAZ MORA/.test(x)), 'escribiendo «fern» salen las dos personas de la base que lo tienen: ' + res.join(' | '));
   await p.click('#buscar-res button[data-persona="00288"]'); await p.waitForTimeout(1200);
   ahoraTxt = await texto(p, '#per-ahora');
-  ok(/^FUERA · lleva 1 h fueraSalió hoy a las \d\d:\d\d/.test(ahoraTxt) && await texto(p, '#per-estado') === 'Fuera de planta', 'FUERA: cuánto lleva fuera y a qué hora salió → ' + ahoraTxt);
+  ok(/^FUERA · lleva 1 h( \d+ min)? fueraSalió hoy a las \d\d:\d\d/.test(ahoraTxt) && await texto(p, '#per-estado') === 'Fuera de planta', 'FUERA: cuánto lleva fuera y a qué hora salió → ' + ahoraTxt);
   ok(/^Últimos 30 días: 2 entradas · 2 salidas · 11 h dentro en 2 visitas \(5 h 30 min en promedio\) · entró 2 días\.$/.test(await texto(p, '#per-resumen')), 'resumen: entradas, salidas, el tiempo dentro y los días → ' + await texto(p, '#per-resumen'));
   const movs = await p.$$eval('#per-movs > li', l => l.map(x => x.className + ':' + x.textContent.replace(/\s+/g, ' ').trim()));
   ok(movs.length === 3 && /^mov:.*3 h dentro$/.test(movs[0]) && /^mov-fuera:fuera \d+ h/.test(movs[1]) && /^mov:.*8 h dentro$/.test(movs[2]), 'sus visitas (lo más reciente primero) y entre ellas, el tiempo que estuvo fuera: ' + movs.join(' / '));
@@ -109,8 +109,9 @@ const cerrar = async p => { await p.click('#per-cerrar'); await p.waitForTimeout
   // ══ Sin señal: lo que sabe el equipo (lo último de cada quien y la copia de las últimas 36 h) ══
   await ctx.setOffline(true);
   await buscar(p, '288');
-  ok(/^FUERA · lleva 1 h fuera/.test(await texto(p, '#per-ahora')) && /Sin señal: es lo que sabe este equipo/.test(await texto(p, '#per-resumen'))
-     && (await p.$$eval('#per-movs > li.mov', l => l.length)) === 1, 'sin señal: cómo está y su visita de hoy, con lo que tiene el equipo → ' + await texto(p, '#per-resumen'));
+  ok(/^FUERA · lleva 1 h( \d+ min)? fuera/.test(await texto(p, '#per-ahora')) && /Sin señal: es lo que sabe este equipo/.test(await texto(p, '#per-resumen'))
+     && (await p.$$eval('#per-movs > li.mov', l => l.length)) === 1, 'sin señal: cómo está y su visita de hoy, con lo que tiene el equipo → ' + await texto(p, '#per-ahora') + ' | '
+     + await texto(p, '#per-resumen') + ' | ' + (await p.$$eval('#per-movs > li', l => l.map(x => x.className + ':' + x.textContent.replace(/\s+/g, ' ').trim()))).join(' / '));
   await ctx.setOffline(false);
   ok(!p.errores.length, 'sin errores (guardia)' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
   await ctx.close();
