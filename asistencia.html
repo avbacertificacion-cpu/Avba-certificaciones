@@ -243,6 +243,8 @@
           <label style="font-size:13.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="c-bajas"> Ver dados de baja</label>
         </div>
         <p class="nota" id="c-n"></p>
+        <!-- El personal de AVBA sale solo de la base del cliente (Asistencia::traerDeLaBase) -->
+        <p class="nota" id="c-base" hidden></p>
         <div id="c-lista"><p class="nota">Cargando…</p></div>
       </div>
     </section>
@@ -694,12 +696,12 @@
   });
 
   /* ── Colaboradores ── */
-  var COLABS = [], editColab = null, SIN_CRED = 0, BASE_CRED = 0, POR_REV = 0, CRED_ANTES = '';
+  var COLABS = [], editColab = null, SIN_CRED = 0, BASE_CRED = 0, POR_REV = 0, CRED_ANTES = '', DE_LA_BASE = 0;
   function cargarColaboradores() {
     return Promise.all([traerPlantas(), api('ASIS_COLABORADORES', null, 'GET')]).then(function (x) {
       var r = x[1];
       if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer los colaboradores.');
-      COLABS = r.colaboradores; SIN_CRED = r.sin_credencial || 0; BASE_CRED = r.base_credenciales || 0; POR_REV = r.por_revisar || 0;
+      COLABS = r.colaboradores; SIN_CRED = r.sin_credencial || 0; BASE_CRED = r.base_credenciales || 0; POR_REV = r.por_revisar || 0; DE_LA_BASE = r.de_la_base || 0;
       var sel = +$('c-planta').value || 0;
       opcionesPlantas($('c-planta'), true, false, sel);
       pintarColaboradores();
@@ -720,7 +722,12 @@
     if (POR_REV) partes.push('<b>' + POR_REV + (POR_REV === 1 ? ' credencial ligada necesita' : ' credenciales ligadas necesitan') + ' revisión</b>.');
     av.hidden = !partes.length || !$('c-ligas').hidden;
     av.innerHTML = partes.join(' ') + ' Toca <b>«Ligar credenciales»</b>.';
-    $('c-lista').innerHTML = !COLABS.length ? '<p class="nota">Todavía no hay colaboradores. Agrégalos con «+ Agregar colaborador».</p>' : !v.length ? '<p class="nota">Nadie coincide.</p>' : v.map(function (c) {
+    // El personal de AVBA sale solo de la base del cliente (la que se carga en Personal y permisos): quién y cómo quitarlo
+    $('c-base').hidden = !DE_LA_BASE;
+    $('c-base').innerHTML = '<b>' + DE_LA_BASE + (DE_LA_BASE === 1 ? ' colaborador se agregó solo' : ' colaboradores se agregaron solos') + '</b> de la base del cliente: el personal ' +
+      'con empresa AVBA, cada uno con su credencial de acceso. Quien entre después a esa base con empresa AVBA se agrega solo. Si alguien no debe estar, dale de baja: no se vuelve a agregar.';
+    $('c-lista').innerHTML = !COLABS.length ? '<p class="nota">Todavía no hay colaboradores. El personal de AVBA se agrega solo en cuanto la base del cliente (Personal y permisos) lo tiene con su empresa (AVBA); también puedes agregarlos con «+ Agregar colaborador».</p>'
+      : !v.length ? '<p class="nota">Nadie coincide.</p>' : v.map(function (c) {
       return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' +
         (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.activo ? '' : ' · <span class="etq gris">De baja</span>') +
         ((c.credenciales || []).length ? ' · <span class="etq auto">Credencial ' + esc(c.credenciales.join(', ')) + '</span>' : c.activo ? ' · <span class="etq gris">Sin credencial</span>' : '') +

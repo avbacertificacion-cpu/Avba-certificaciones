@@ -134,6 +134,18 @@ final class Asistencia {
                KEY idx_colaborador (colaborador_id)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
+        // Las credenciales de la base del cliente que ya se volvieron colaboradores solos (traerDeLaBase): una sola vez cada
+        // una, así quien se dio de baja o se cambió no vuelve a aparecer
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS asis_desde_base (
+               id             INT AUTO_INCREMENT PRIMARY KEY,
+               clave          VARCHAR(32)  NOT NULL,
+               colaborador_id INT          NOT NULL,
+               creado         DATETIME     NOT NULL,
+               UNIQUE KEY uk_clave (clave),
+               KEY idx_colaborador (colaborador_id)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
         $hecho[$k] = true;
     }
 
@@ -841,7 +853,11 @@ final class Asistencia {
         self::ordenar($r);
         $sin = count(array_filter($r, fn($c) => $c['activo'] && !$c['credenciales']));
         $revisar = count(array_filter($r, fn($c) => $c['activo'] && $c['credencial_mal'] !== ''));
-        return ['status' => 'success', 'colaboradores' => $r, 'sin_credencial' => $sin, 'por_revisar' => $revisar, 'base_credenciales' => count($this->baseDeCredenciales())];
+        // Cuántos de los activos se agregaron solos de la base del cliente (el personal de AVBA: traerDeLaBase)
+        $deBase = array_flip(array_map('intval', $this->pdo->query("SELECT DISTINCT colaborador_id FROM asis_desde_base")->fetchAll(PDO::FETCH_COLUMN)));
+        $nBase = count(array_filter($r, fn($c) => $c['activo'] && isset($deBase[$c['id']])));
+        return ['status' => 'success', 'colaboradores' => $r, 'sin_credencial' => $sin, 'por_revisar' => $revisar, 'base_credenciales' => count($this->baseDeCredenciales()),
+                'de_la_base' => $nBase];
     }
 
     /* ── La credencial de acceso de cada colaborador ─────────────────────────
@@ -1093,6 +1109,7 @@ final class Asistencia {
             Personal::asegurarTablas($this->pdo);
             $antes = $this->pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'asis_liga_auto'")->fetchColumn();
             if ((string)$antes === $this->firmaLigas()) return 0;
+            $this->traerDeLaBase();                                       // el personal de AVBA de la base, ya ligado
             $hechas = 0;
             $r = $this->propuestas(false);
             if ($r['empresa'] !== '') {
@@ -1116,6 +1133,109 @@ final class Asistencia {
         } catch (\Throwable $e) { error_log('[asistencia] ligarSeguras: ' . $e->getMessage()); return 0; }
     }
 
+    /** La planta donde trabaja el personal de AVBA de este acceso (el usuario: «el listado… del personal de AVBA es de la planta
+     *  ATC III Y IV»). Se crea sola si no hay ninguna planta; después vale la que quedó (aunque se le cambie el nombre). */
+    public const PLANTA_DEL_PERSONAL = 'ATC III Y IV';
+
+    /**
+     * El personal de AVBA sale SOLO de la base del cliente (pedido del usuario: «tengo la información arriba, pero no me está
+     * haciendo el filtrado… Todo este control es únicamente de AVBA. Vamos a separarlo de lo general»): cada persona de la base
+     * con una empresa de AVBA (esEmpresaPropia, la misma regla del perfil «Personal de AVBA») es colaborador de la planta del
+     * personal (plantaDelPersonal), con su puesto (el cargo de la base) y su credencial ligada desde el lunes de esta semana
+     * (origen «auto»: «Contar desde antes…» la mueve hacia atrás). Sin Excel.
+     *   - Una sola vez por credencial (asis_desde_base): a quien se dio de baja, se le cambió el nombre o se le quitó la
+     *     credencial no se le vuelve a agregar. Tampoco una credencial que ya se ligó alguna vez (a quien sea).
+     *   - Si ya hay un colaborador con un nombre igual o parecido (mismoNombre: el del Excel de altas, o uno agregado a mano),
+     *     no se agrega otro: su credencial se liga como siempre (ligarSeguras o «Ligar credenciales»).
+     *   - Dos credenciales de AVBA con el mismo nombre (la misma persona con dos, o dos personas): un solo colaborador, sin
+     *     ligar; se elige en «Ligar credenciales».
+     * Corre desde ligarSeguras (al consultar la asistencia, sólo si cambió la base, los colaboradores o las ligas) y nunca
+     * impide la consulta. @return int cuántos colaboradores agregó
+     */
+    public function traerDeLaBase(): int {
+        $lock = '';
+        try {
+            // Dos consultas a la vez (dos tabletas) no deben agregar dos veces a la misma persona
+            $lock = (string)$this->pdo->query("SELECT CONCAT(DATABASE(), '.asis_desde_base')")->fetchColumn();
+            if ((int)$this->pdo->query("SELECT GET_LOCK(" . $this->pdo->quote($lock) . ", 5)")->fetchColumn() !== 1) { $lock = ''; return 0; }
+            $hechas = array_flip(array_map('strval', $this->pdo->query("SELECT clave FROM asis_desde_base")->fetchAll(PDO::FETCH_COLUMN)));
+            $conHistoria = array_flip(array_map('strval', $this->pdo->query("SELECT DISTINCT clave FROM asis_credenciales")->fetchAll(PDO::FETCH_COLUMN)));
+            $grupos = [];                                            // el mismo nombre → sus credenciales
+            foreach ($this->pdo->query("SELECT clave, nombre, empresa, cargo FROM personal WHERE empresa <> ''")->fetchAll(PDO::FETCH_ASSOC) as $f) {
+                $clave = (string)$f['clave'];
+                $nombre = trim((string)preg_replace('/\s+/u', ' ', (string)$f['nombre']));
+                if ($nombre === '' || !ctype_digit($clave) || !self::esEmpresaPropia((string)$f['empresa'])) continue;
+                if (isset($hechas[$clave]) || isset($conHistoria[$clave])) continue;
+                $k = self::claveDeRotacion($nombre);
+                if ($k === '') continue;
+                $grupos[$k][] = ['clave' => $clave, 'nombre' => $nombre, 'cargo' => trim((string)$f['cargo'])];
+            }
+            if (!$grupos) return 0;
+            $colabs = array_column($this->pdo->query("SELECT id, nombre FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC), 'nombre', 'id');
+            $planta = 0;
+            $agregados = 0;
+            $ahora = self::ahoraTexto();
+            $desde = self::inicioDeSemana(self::hoy()) . ' 00:00:00';
+            $ins = $this->pdo->prepare("INSERT INTO asis_colaboradores (numero, nombre, planta_id, puesto, activo, creado, actualizado) VALUES (NULL, ?, ?, ?, 1, ?, ?)");
+            $anota = $this->pdo->prepare("INSERT IGNORE INTO asis_desde_base (clave, colaborador_id, creado) VALUES (?, ?, ?)");
+            foreach ($grupos as $g) {
+                $nombre = $g[0]['nombre'];
+                $yaEsta = false;                                       // ya es colaborador (con su nombre o uno parecido)
+                foreach ($colabs as $n) if (self::mismoNombre((string)$n, $nombre)) { $yaEsta = true; break; }
+                if ($yaEsta) continue;
+                if (!$planta && !($planta = $this->plantaDelPersonal())) return $agregados;   // varias plantas y ninguna es la suya: no se adivina
+                $cargo = '';
+                foreach ($g as $x) if ($x['cargo'] !== '') { $cargo = $x['cargo']; break; }
+                $ins->execute([mb_substr($nombre, 0, 150), $planta, mb_substr($cargo, 0, 100), $ahora, $ahora]);
+                $cid = (int)$this->pdo->lastInsertId();
+                $colabs[$cid] = $nombre;
+                $agregados++;
+                foreach ($g as $x) $anota->execute([$x['clave'], $cid, $ahora]);
+                if (count($g) === 1) $this->ligar($cid, $g[0]['clave'], $desde, 'auto', ['usuario' => self::USUARIO_AUTO]);
+            }
+            return $agregados;
+        } catch (\Throwable $e) {
+            error_log('[asistencia] traerDeLaBase: ' . $e->getMessage());
+            return 0;
+        } finally {
+            if ($lock !== '') { try { $this->pdo->query("SELECT RELEASE_LOCK(" . $this->pdo->quote($lock) . ")"); } catch (\Throwable $e) { } }
+        }
+    }
+
+    /**
+     * La planta del personal de AVBA de la base: la que quedó la primera vez (ca_ajustes «asis_planta_base»), si sigue abierta;
+     * si no, la que se llama PLANTA_DEL_PERSONAL o la única abierta; sin ninguna, se crea. Con varias y ninguna de ésas, 0 (no se
+     * adivina: hay que elegirla).
+     */
+    private function plantaDelPersonal(): int {
+        $abiertas = array_map('strval', $this->pdo->query("SELECT id, nombre FROM asis_plantas WHERE activo = 1")->fetchAll(PDO::FETCH_KEY_PAIR));
+        $id = (int)($this->pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'asis_planta_base'")->fetchColumn() ?: 0);
+        if (!isset($abiertas[$id])) {
+            $id = 0;
+            foreach ($abiertas as $pid => $n) if (self::clavePlanta($n) === self::clavePlanta(self::PLANTA_DEL_PERSONAL)) $id = (int)$pid;
+            if (!$id && count($abiertas) === 1) $id = (int)array_key_first($abiertas);
+            if (!$id && !$abiertas) {
+                try {
+                    $ahora = self::ahoraTexto();
+                    $this->pdo->prepare("INSERT INTO asis_plantas (nombre, activo, creado, actualizado) VALUES (?, 1, ?, ?)")->execute([self::PLANTA_DEL_PERSONAL, $ahora, $ahora]);
+                    $id = (int)$this->pdo->lastInsertId();
+                } catch (\PDOException $e) {
+                    if ($e->getCode() !== '23000') throw $e;
+                    return 0;                                          // existe pero está cerrada: quien administra la cerró
+                }
+            }
+            if (!$id) return 0;
+            $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('asis_planta_base', ?, NOW())
+                                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = NOW()")->execute([(string)$id]);
+        }
+        return $id;
+    }
+
+    /** ¿Es una empresa de AVBA? La palabra EMPRESA_PROPIA en su nombre, sin acentos ni puntos («AVBA INSPECTIONS», «AVBA ICM»; «AVBAR» no). */
+    public static function esEmpresaPropia(string $empresa): bool {
+        return (bool)preg_match('/(^|[^A-Z0-9])' . self::EMPRESA_PROPIA . '([^A-Z0-9]|$)/', Personal::claveEmpresa($empresa));
+    }
+
     /** Lo que, si cambia, puede dar otra liga segura: la base del cliente, los colaboradores y las ligas. */
     private function firmaLigas(): string {
         $fila = fn(string $sql): string => implode('|', array_map('strval', $this->pdo->query($sql)->fetch(PDO::FETCH_NUM) ?: []));
@@ -1137,7 +1257,7 @@ final class Asistencia {
         try {
             Personal::asegurarTablas($pdo);
             foreach ($pdo->query("SELECT clave, empresa FROM personal WHERE empresa <> ''")->fetchAll(PDO::FETCH_NUM) as [$clave, $empresa]) {
-                if (preg_match('/(^|[^A-Z0-9])' . self::EMPRESA_PROPIA . '([^A-Z0-9]|$)/', Personal::claveEmpresa((string)$empresa))) $r[(string)$clave] = true;
+                if (self::esEmpresaPropia((string)$empresa)) $r[(string)$clave] = true;
             }
         } catch (\Throwable $e) { error_log('[asistencia] personal de la empresa: ' . $e->getMessage()); }
         try {
@@ -1789,10 +1909,13 @@ final class Asistencia {
         // ── Contra los colaboradores que ya están ──
         $existen = $this->pdo->query("SELECT id, numero, nombre, planta_id, puesto, activo FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC);
         $eNum = []; $eNumSC = []; $eNombre = [];
+        $idsDeLaBase = array_flip(array_map('intval', $this->pdo->query("SELECT DISTINCT colaborador_id FROM asis_desde_base")->fetchAll(PDO::FETCH_COLUMN)));
+        $deLaBase = [];                                                 // los que se agregaron solos de la base y aún no tienen número
         foreach ($existen as $j => $e) {
             $ne = strtoupper((string)($e['numero'] ?? ''));
             if ($ne !== '') { $eNum[$ne] = $j; $eNumSC[$sinCeros($ne)][] = $j; }
             $eNombre[self::claveNombre((string)$e['nombre'])][] = $j;
+            if ($ne === '' && isset($idsDeLaBase[(int)$e['id']])) $deLaBase[] = $j;
         }
         $usados = [];                                                   // colaborador ya emparejado con un renglón
         $nuevos = []; $cambian = []; $iguales = 0; $deBaja = []; $sinNumero = 0;
@@ -1822,6 +1945,13 @@ final class Asistencia {
                         $problemas[] = ['hoja' => $x['hoja'], 'renglon' => $x['renglon'], 'motivo' => 'Ya hay alguien con ese nombre y el número ' . $ne . ': si es la misma persona, cambia su número en Colaboradores; si es otra, agrégala a mano', 'texto' => $x['nombre'] . ' · N.º ' . $x['numero']];
                         continue;
                     }
+                } else {
+                    // Alguien que se agregó solo de la base del cliente (traerDeLaBase, todavía sin número) con un nombre igual o
+                    // parecido (la base puede escribirlo distinto: «ROSA E. GALVAN» / «ROSA ELENA GALVAN», o los apellidos primero): es
+                    // la misma persona si es el único que se parece. Toma el nombre y el número del Excel; su credencial sigue
+                    // contando (esLaMisma con el de la base)
+                    $parecidos = array_values(array_filter($deLaBase, fn($jb) => !isset($usados[$jb]) && self::esLaMisma((string)$existen[$jb]['nombre'], $x['nombre'])));
+                    if (count($parecidos) === 1) $j = $parecidos[0];
                 }
             }
             if ($j !== null && isset($usados[$j])) {
