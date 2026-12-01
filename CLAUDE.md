@@ -215,8 +215,8 @@ sus reportes (`TABLERO_AVBA_…`). Cada guardia tiene su **turno**
    **La 126 dejó de responder en todas las tabletas** (el usuario: «al iniciar el escaneo… no responde… con la cámara abierta lo sigue
    mandando continuamente»): convertía CADA imagen de la cámara a mapa de bits completo (`ImageProxy.toBitmap`, 1920×1080 → 8 MB) más
    las copias reducida, recortada y ampliada: más de 100 MB por segundo de memoria nueva, y la recolección de basura dejaba al hilo
-   principal sin responder. **Desde la 128** (la compilación 127 falló por la red de GitHub y nunca se publicó; el README de la app
-   todavía dice 127) el recuadro se busca leyendo los planos YUV (`RecuadroId.Yuv.argb`: BT.601 de rango
+   principal sin responder. **Desde la 128** (la compilación 127 falló por la red de GitHub y nunca se publicó) el recuadro se
+   busca leyendo los planos YUV (`RecuadroId.Yuv.argb`: BT.601 de rango
    limitado, los pasos de fila y de píxel de cada plano, U y V entrelazados o no; `reducida` con un búfer reutilizado y `region` sólo
    del recuadro con su margen, ya derechos: `xAcostada`/`yAcostada` para 0, 90, 180 y 270 grados) y la foto de la credencial sigue
    siendo a lo más una por segundo (`jpeg(ImageProxy)`). `RecuadroIdTest` lo prueba con planos armados desde las credenciales dibujadas
@@ -236,7 +236,8 @@ sus reportes (`TABLERO_AVBA_…`). Cada guardia tiene su **turno**
    la carga y no se usaba). Medido con la base real (sólo en local): abrir la cámara bajó de ~1,170 a 162 ms con el intérprete (45 ms
    normal) y cada imagen, en el peor caso, de 232 a 60 ms; las pruebas y la simulación dan lo mismo. La pantalla de la 129 se compiló
    aquí contra el Android real (el jar de Robolectric) con sustitutos de CameraX, ML Kit y Capacitor (Google Maven no es accesible);
-   su comportamiento sólo se puede probar en una tableta. Si una versión nueva se trabara, subir `nombresDesde` la deja leer sólo con los IDs.
+   el usuario la probó en una tableta («ya funciona») y quedó anunciada (`appMinima` 129). Si una versión nueva se trabara, subir
+   `nombresDesde` la deja leer sólo con los IDs.
 4. **Turnos por cuenta:** lo que registra un guardia va a **su** turno (el de su cuenta), a
    cualquier hora (`turnoDeGuardia`; en la pantalla `turnoGuardia`): el de día con la fecha
    del día; el de noche con la fecha en que empezó su noche (antes del mediodía es la noche
