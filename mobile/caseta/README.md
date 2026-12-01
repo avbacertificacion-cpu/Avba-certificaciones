@@ -105,6 +105,20 @@ Pruebas del analizador:
 `RecuadroIdTest.java` (el recuadro azul del ID se encuentra por su color y se le quitan
 las rayas) (corren en cada compilación).
 
+## Diagnóstico cuando la app se traba
+
+Si en una tableta sale «AVBA Control de Accesos no responde», la app anota en qué estaba
+(`Vigilante.java`): un hilo le manda un recado al hilo principal cada segundo y, si en 3.5 s
+no lo atiende, guarda la pila del hilo principal y de los demás hilos con la memoria del
+momento; al abrir la app recoge además lo que Android anotó de las veces que la cerró por no
+responder o por un error (Android 11+). La página se lleva esos reportes al servidor
+(`LectorTarjeta.diagnosticos` → `APP_DIAGNOSTICO` → `diagnosticosEnviados`) y Administración
+AVBA los lee en `diagnostico.html`. No llevan datos de personas.
+
+Desde la versión 127 el recuadro azul del ID se busca leyendo los planos YUV de la cámara
+(`RecuadroId.Yuv`), sin convertir cada imagen a mapa de bits: la 126 lo hacía y en las
+tabletas la app dejaba de responder al abrir la cámara.
+
 ## Compilar en una computadora
 
 ```bash
