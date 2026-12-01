@@ -19,8 +19,10 @@ const post = async (accion, tok, payload = {}) => (await fetch(A, {
   method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload })
 })).json();
 const ses = (u, modo) => ({ token: 'tok-' + u, rol: 'ACCESOS', usuario: u, nombre: u.toUpperCase(), turno: '', modo });
-// La app nueva es la versión que anuncia la regla appMinima (así la prueba no depende de cada actualización)
-const APP_NUEVA = +require(__dirname + '/../../../api/accesos-tarjeta.json').appMinima;
+// La app nueva es la versión que anuncia la regla appMinima (así la prueba no depende de cada actualización), y al menos la
+// de la regla nombresDesde: a las anteriores no se les mandan los nombres de la base (se trababan al abrir la cámara)
+const REGLAS_JSON = require(__dirname + '/../../../api/accesos-tarjeta.json');
+const APP_NUEVA = Math.max(+REGLAS_JSON.appMinima, +REGLAS_JSON.nombresDesde || 0);
 
 // La app simulada: lectura continua con eventos, y lo que la página le pide mostrar
 function app([conContinuo, APP_NUEVA]) {
@@ -69,8 +71,8 @@ const cuenta = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHERE 
   ok(op[0] && op[0].esperaNombre === 0 && op[0].camara === 'frontal', 'con la base del personal, el lector sólo espera el ID (esperaNombre 0) y usa la cámara frontal');
   ok(op[0] && op[0].digitosId === 5 && op[0].minDigitos === 5 && ['287', '412', '316', '230'].every(k => (op[0].ids || []).includes(k)),
      'el lector recibe los 5 dígitos del ID y los IDs de la base (para las credenciales con rayas): ' + (op[0] && (op[0].ids || []).join(',')));
-  ok(op[0] && (op[0].nombres || []).length === op[0].ids.length && op[0].nombres[op[0].ids.indexOf('287')] === 'RAMIRO ESTEBAN VILLARREAL DUARTE'
-     && op[0].nombres[op[0].ids.indexOf('412')] === 'ANA SOFIA RUIZ PAEZ', 'y el nombre de cada ID, en el mismo orden (desempata el ID con el nombre leído)');
+  ok(op[0] && Array.isArray(op[0].nombres) && op[0].nombres.length === 0,
+     'pero a la app anterior a la ' + (+REGLAS_JSON.nombresDesde || 129) + ' no se le mandan los nombres de la base (con la base completa se trababa al abrir la cámara)');
   ok(await p.isVisible('.nota-app') && /versión nueva de la app/.test(await p.textContent('.nota-app')), 'con la app de antes de las rayas: avisa que hay una versión nueva');
   ok(/Equipo fijo de ENTRADA/.test(await p.textContent('#fijo-tit')) && /Leyendo credenciales/.test(await p.textContent('#fijo-estado')), 'la pantalla dice «Equipo fijo de ENTRADA · Leyendo credenciales»');
   ok(await p.isVisible('.cap.ent') && await p.isHidden('.cap.sal') && await p.isHidden('.cap.inc'), 'sólo queda el botón de ENTRADA (sin SALIDA ni INCIDENCIA)');
@@ -128,6 +130,9 @@ const cuenta = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHERE 
   ({ ctx, p } = await telefono(b, ses('fijo.salida', 'S'), 'rayas'));
   ok(await p.isHidden('.nota-app') && new RegExp('App versión ' + APP_NUEVA).test(await p.textContent('#fijo-estado')), 'con la app nueva (versión ' + APP_NUEVA + '): sin el aviso de actualizar y dice su versión');
   ok((await p.evaluate(() => window.__continuo[0] && window.__continuo[0].tipo)) === 'salida' && await p.isVisible('.cap.sal') && await p.isHidden('.cap.ent'), 'el carril de salida abre la lectura continua de SALIDA');
+  { const o = await p.evaluate(() => window.__continuo[0] || null);
+    ok(o && (o.nombres || []).length === o.ids.length && o.nombres[o.ids.indexOf('287')] === 'RAMIRO ESTEBAN VILLARREAL DUARTE' && o.nombres[o.ids.indexOf('412')] === 'ANA SOFIA RUIZ PAEZ',
+       'a la app nueva (versión ' + APP_NUEVA + ') sí: el nombre de cada ID, en el mismo orden (desempata el ID con el nombre leído)'); }
   await leer(p, '00287', 'RAMIRO'); await p.waitForTimeout(1500);
   m = await ultimo(p);
   ok(m && m.titulo === 'SALIDA REGISTRADA' && m.color === 'azul' && cuenta('287', 'salida') === '1', 'salida registrada (en azul)');

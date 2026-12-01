@@ -825,7 +825,13 @@
      internet (la imagen no sale del equipo) y el registro queda guardado al
      instante, sin foto. En el navegador sigue la foto de la identificación. */
   var LECTOR = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta) || null;
-  var REGLAS_TARJETA = { minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, patron: '', claves: [], noNombre: ['QUANTUM', 'ENERGY'], noCodigo: [], confirmar: 3, orientacion: 'vertical', foto: true, camara: 'frontal', zoomFijo: 1.8, repetirSeg: 120, appMinima: 0, diasFotosLocales: 7, sincSeg: 30 };
+  // La versión de la app (disponible().version; las de antes no la dicen: 0). A la que es anterior a la regla nombresDesde
+  // no se le mandan los nombres de la base: los indexaba y comparaba en el hilo de la pantalla y, con la base completa
+  // (más de mil personas), Android la cerraba con «no responde» al abrir la cámara (ver conNombresLector)
+  var VER_LECTOR = 0;
+  if (LECTOR && LECTOR.disponible) Promise.resolve().then(function () { return LECTOR.disponible(); })
+    .then(function (r) { VER_LECTOR = (r && +r.version) || 0; }, function () {});
+  var REGLAS_TARJETA = { minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, patron: '', claves: [], noNombre: ['QUANTUM', 'ENERGY'], noCodigo: [], confirmar: 3, orientacion: 'vertical', foto: true, camara: 'frontal', zoomFijo: 1.8, repetirSeg: 120, appMinima: 0, diasFotosLocales: 7, sincSeg: 30, nombresDesde: 129 };
   /* Observaciones (botón OBSERVACIÓN): las opciones de «¿Qué trae?» (regla observaciones de api/accesos-tarjeta.json; no va al
      lector). Cada una con su icono: en la página (SVG) y en el panel de la app (emoji) */
   var REGLAS_OBS = { articulos: [{ clave: 'CADENA', texto: 'Cadena o collar' }, { clave: 'PULSERA', texto: 'Pulsera' }, { clave: 'RELOJ', texto: 'Reloj' },
@@ -872,7 +878,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
   }
@@ -1499,8 +1505,14 @@
     // se queda con el que en la base tiene el nombre leído en la credencial
     // (sólo los IDs de números: el de la credencial lo es)
     o.ids = Object.keys(PADRON.personas || {}).filter(function (k) { return /^\d+$/.test(k); }).slice(0, 30000);
-    o.nombres = o.ids.map(function (k) { var x = PADRON.personas[k]; return (x && x[1]) || ''; });
+    o.nombres = conNombresLector() ? o.ids.map(function (k) { var x = PADRON.personas[k]; return (x && x[1]) || ''; }) : [];
     return o;
+  }
+  /** ¿A esta app se le mandan los nombres de la base? Sólo desde la versión de la regla nombresDesde (129: la que los procesa
+   *  fuera del hilo de la pantalla). A las anteriores sólo los IDs: con más de mil nombres se trababan al abrir la cámara. */
+  function conNombresLector() {
+    var v = Math.max(VER_LECTOR, (typeof CONTINUO === 'object' && CONTINUO && +CONTINUO.version) || 0);
+    return v > 0 && v >= (+REGLAS_TARJETA.nombresDesde || 129);
   }
   /* La lectura continua recibe la base al abrir la cámara; si la base cambia (o llega después) con la cámara abierta,
      se le manda la nueva (app que lo permite: disponible().base) */

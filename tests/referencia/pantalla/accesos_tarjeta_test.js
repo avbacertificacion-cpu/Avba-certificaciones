@@ -124,8 +124,8 @@ async function pantalla(b, rol, conLector, reglas, camaraNavegador) {
   ok(op && /ENTRADA · PUNTO DE CONTROL 1/.test(op.titulo) && op.simular === false && op.minDigitos === 5 && op.digitosId === 5, 'opciones del lector (ID de 5 dígitos): ' + op.titulo);
   ok(op && op.camara === 'frontal', 'el lector se abre con la cámara frontal (camara: ' + (op && op.camara) + ')');
   ok(op && op.zoomFijo === 1.8, 'y con el zoom para una cámara de foco fijo (zoomFijo: ' + (op && op.zoomFijo) + ')');
-  ok(op && Array.isArray(op.ids) && Array.isArray(op.nombres) && op.nombres.length === op.ids.length,
-     'el lector recibe los IDs de la base y el nombre de cada uno (para desempatar un ID dudoso)');
+  ok(op && Array.isArray(op.ids) && Array.isArray(op.nombres) && op.nombres.length === 0,
+     'a una app que no dice su versión (anterior a la 129) no se le mandan los nombres de la base: con la base completa se trababa al abrir la cámara');
   // Un ID escrito a mano con más de 5 números no se acepta (el de la credencial tiene 5, los del recuadro azul): avisa y no registra
   await p.evaluate(() => window.__lecturas.push({ codigo: '0045121', nombre: '', manual: true, ms: 5000, leido: '0045121' }));
   await p.click('.cap.sal'); await p.waitForTimeout(500);
