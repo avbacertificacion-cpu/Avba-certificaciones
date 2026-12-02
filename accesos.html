@@ -184,9 +184,18 @@
   .pm2.venc{background:#ffe1e1;color:#8f1f1f}
   /* Las dos fotos de un permiso: la del pase y la del equipo */
   .perm-fotos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .perm-fotos .btn{min-height:64px;font-size:14px;line-height:1.25;padding:8px;flex-direction:column;gap:2px}
-  .perm-fotos .btn small{font-size:11.5px;font-weight:600;opacity:.92}
-  .perm-fotos img.prev{margin-top:6px}
+  .perm-fotos .btn,.perm-pase .btn,.perm-eq .eq-foto-btn{min-height:58px;font-size:14px;line-height:1.25;padding:8px;flex-direction:column;gap:2px}
+  .perm-fotos .btn small,.perm-pase .btn small,.perm-eq .eq-foto-btn small{font-size:11.5px;font-weight:600;opacity:.92}
+  .perm-fotos img.prev,.perm-pase img.prev,.perm-eq img.prev{margin-top:6px}
+  .perm-pase img.prev,.perm-eq img.prev{max-height:190px}      /* con varios equipos la ventana no se hace eterna */
+  /* Varios equipos de la misma persona: un bloque por equipo, cada uno con su tipo, su foto y sus datos */
+  .perm-pase{margin:0 0 12px}
+  .perm-eq{border:1.5px solid var(--borde);border-radius:12px;padding:10px 12px 12px;margin:0 0 10px;background:#fbfcfe}
+  .perm-eq .eq-tit{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:14.5px;color:var(--azul-dark, #0C447C)}
+  .perm-eq .eq-quitar{background:none;border:0;color:var(--rojo);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:4px 0}
+  .perm-eq .inc-tipos{grid-template-columns:1fr 1fr 1fr}
+  .perm-eq .inc-tipos button{padding:10px 6px;font-size:13px}
+  @media (max-width:420px){ .perm-eq .inc-tipos{grid-template-columns:1fr 1fr} }
   .pmc .fotos{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
   /* Tarjeta de incidencias del turno */
   #tarjeta-inc{border:2px solid #F5C58A}
@@ -542,6 +551,7 @@
   </div>
   <input type="file" id="perm-archivo" accept="image/*" capture="environment" hidden>
   <input type="file" id="perm-archivo-equipo" accept="image/*" capture="environment" hidden>
+  <input type="file" id="perm-archivo-extra" accept="image/*" capture="environment" hidden>
 
   <!-- Buscar a una persona (todos los perfiles, también el guardia): por su ID o, con la base del equipo, por su nombre.
        Abre su ventana: cómo está ahora (dentro o fuera y cuánto lleva), sus entradas y salidas, permisos, observaciones… -->
@@ -747,27 +757,35 @@
 </div>
 <input type="file" id="tmp-archivo" accept="image/*" capture="environment" hidden>
 
-<!-- Agregar un permiso (resguardo de herramienta, celular, computadora) con la foto del pase y la del equipo -->
+<!-- Agregar permisos (resguardo de herramienta, celular, computadora, radio…): UNA foto del pase o resguardo y, de cada equipo
+     que trae la persona, su tipo, su foto y sus datos. Se guarda un permiso por equipo (cada uno con su evidencia) -->
 <div class="fondo" id="v-perm" hidden>
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="perm-tit">
     <h2 id="perm-tit" style="font-size:17px">Agregar permiso o resguardo</h2>
     <div class="campo"><label for="perm-id">ID de la credencial</label><input type="text" id="perm-id" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="Ej. 00287"></div>
     <div class="perm-quien" id="perm-quien"></div>
-    <span style="font-size:12.5px;font-weight:700;color:var(--texto-sub)">¿Qué trae? (puedes marcar varios)</span>
-    <div class="inc-tipos" id="perm-tipos" role="group" aria-label="Tipo de permiso">
-      <button type="button" data-v="HERRAMIENTA" aria-pressed="false">🔧 Herramienta (resguardo)</button>
-      <button type="button" data-v="CELULAR" aria-pressed="false">📱 Celular</button>
-      <button type="button" data-v="COMPUTADORA" aria-pressed="false">💻 Computadora</button>
-      <button type="button" data-v="OTRO" aria-pressed="false">📄 Otro</button>
+    <div class="perm-pase">
+      <button class="btn prim ancho" type="button" id="perm-foto-btn">📷 Foto del permiso<small>pase o resguardo (una sola, aunque traiga varios equipos)</small></button>
+      <img class="prev" id="perm-img" alt="Foto del permiso" hidden>
     </div>
-    <div class="perm-fotos">
-      <div><button class="btn prim ancho" type="button" id="perm-foto-btn">📷 Foto del permiso<small>pase o resguardo</small></button>
-        <img class="prev" id="perm-img" alt="Foto del permiso" hidden></div>
-      <div><button class="btn prim ancho" type="button" id="perm-equipo-btn">📷 Foto del equipo<small>herramienta, celular, laptop…</small></button>
-        <img class="prev" id="perm-img-equipo" alt="Foto del equipo" hidden></div>
+    <div id="perm-eqs">
+      <div class="perm-eq" data-i="0">
+        <div class="eq-tit"><b>Equipo 1</b></div>
+        <span class="lbl">¿Qué es?</span>
+        <div class="inc-tipos eq-tipos" id="perm-tipos" role="radiogroup" aria-label="Tipo de equipo">
+          <button type="button" data-v="HERRAMIENTA" aria-pressed="false">🔧 Herramienta (resguardo)</button>
+          <button type="button" data-v="CELULAR" aria-pressed="false">📱 Celular</button>
+          <button type="button" data-v="COMPUTADORA" aria-pressed="false">💻 Computadora o tablet</button>
+          <button type="button" data-v="RADIO" aria-pressed="false">📻 Radio</button>
+          <button type="button" data-v="OTRO" aria-pressed="false">📄 Otro</button>
+        </div>
+        <button class="btn prim ancho eq-foto-btn" type="button" id="perm-equipo-btn">📷 Foto del equipo<small>herramienta, celular, laptop, radio…</small></button>
+        <img class="prev eq-img" id="perm-img-equipo" alt="Foto del equipo" hidden>
+        <div class="campo" style="margin:10px 0 0"><label for="perm-detalle" class="eq-detalle-lbl" id="perm-detalle-lbl">Marca, modelo o serie (opcional)</label>
+          <textarea id="perm-detalle" class="eq-detalle" maxlength="500" placeholder="Ej. Radio Motorola DEP450; celular Samsung negro; laptop Dell, serie 8H2K"></textarea></div>
+      </div>
     </div>
-    <div class="campo" style="margin-top:10px"><label for="perm-detalle" id="perm-detalle-lbl">Qué es (opcional)</label>
-      <textarea id="perm-detalle" maxlength="500" placeholder="Ej. Taladro y extensión; celular Samsung negro; laptop Dell"></textarea></div>
+    <button class="btn sec ancho" type="button" id="perm-mas" style="margin:2px 0 12px">+ Agregar otro equipo de esta persona</button>
     <div class="campo"><label for="perm-vigencia">Vigente hasta (si el pase lo dice)</label><input type="date" id="perm-vigencia"></div>
     <p class="nota mal" id="perm-err" hidden></p>
     <div class="botones">
@@ -2497,8 +2515,10 @@
   var CLAVE_PADRON = 'ca_padron';
   var PADRON = { version: '', total: 0, personas: {}, permisos: {} };
   try { var guardado = JSON.parse(localStorage.getItem(CLAVE_PADRON) || 'null'); if (guardado && guardado.personas) PADRON = guardado; } catch (e) {}
-  var TIPOS_PERM = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', OTRO: 'Otro permiso' };
-  var ICONO_PERM = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', TABLET: '💻', OTRO: '📄' };
+  var TIPOS_PERM = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
+  var ICONO_PERM = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', TABLET: '💻', RADIO: '📻', OTRO: '📄' };
+  /** Un permiso «Otro» cuyos datos dicen radio (los de antes de que existiera el tipo, o de un Excel) se ve como radio */
+  function tipoVisto(t, p) { return t === 'OTRO' && /\b(RADIOS?|RADIOCOMUNICADOR|WALKIE|HANDY)\b/i.test(String((p && p.detalle) || '')) ? 'RADIO' : t; }
   /* Los permisos en GRANDE (pantalla de entrada y salida): un icono por clase de permiso. Una tablet se distingue por lo
      que dice el permiso (va con las computadoras, o con «otro» en los que se cargaron antes). */
   var SVG_ATR = ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
@@ -2507,17 +2527,19 @@
     CELULAR: '<svg' + SVG_ATR + '<rect x="6.5" y="2" width="11" height="20" rx="2.4"/><path d="M10.5 4.8h3M12 18.6h.01"/></svg>',
     COMPUTADORA: '<svg' + SVG_ATR + '<rect x="4" y="4.5" width="16" height="11" rx="1.6"/><path d="M1.8 19.3h20.4M9.3 19.3l.6-1.6h4.2l.6 1.6"/></svg>',
     TABLET: '<svg' + SVG_ATR + '<rect x="3.5" y="3" width="17" height="18" rx="2.4"/><path d="M12 17.8h.01M3.5 15.3h17"/></svg>',
-    OTRO: '<svg' + SVG_ATR + '<path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2v-12z"/><path d="M14 2.5v5h5M9 13h6M9 17h6"/></svg>'
+    RADIO: '<svg' + SVG_ATR + '<rect x="6.5" y="7.5" width="11" height="14.5" rx="2"/><path d="M9 7.5V2M9.5 11.5h5M9.5 14.5h5M12 18.5h.01"/></svg>',
+    OTRO:'<svg' + SVG_ATR + '<path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2v-12z"/><path d="M14 2.5v5h5M9 13h6M9 17h6"/></svg>'
   };
-  var LETRERO_PERM = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', TABLET: 'Permiso de tablet', OTRO: 'Otro permiso' };
-  var CORTO_PERM = { HERRAMIENTA: 'HERRAMIENTA', CELULAR: 'CELULAR', COMPUTADORA: 'COMPUTADORA', TABLET: 'TABLET', OTRO: 'OTRO PERMISO' };
+  var LETRERO_PERM = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', TABLET: 'Permiso de tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
+  var CORTO_PERM = { HERRAMIENTA: 'HERRAMIENTA', CELULAR: 'CELULAR', COMPUTADORA: 'COMPUTADORA', TABLET: 'TABLET', RADIO: 'RADIO', OTRO: 'OTRO PERMISO' };
   /** Las clases de permiso de una persona, en orden, cada una vigente y/o vencida: [{clase, vencido}]. */
   function clasesDePermiso(codigo) {
-    var orden = ['HERRAMIENTA', 'CELULAR', 'COMPUTADORA', 'TABLET', 'OTRO'], hay = {};
+    var orden = ['HERRAMIENTA', 'CELULAR', 'COMPUTADORA', 'TABLET', 'RADIO', 'OTRO'], hay = {};
     permisosDe(codigo).forEach(function (p) {
       (p.tipos || []).forEach(function (t) {
         if (!TIPOS_PERM[t]) return;
-        var c = (t === 'COMPUTADORA' || t === 'OTRO') && /\b(TABLET|TABLETA|IPAD)\b/i.test(p.detalle || '') ? 'TABLET' : t;
+        t = tipoVisto(t, p);
+        var c =(t === 'COMPUTADORA' || t === 'OTRO') && /\b(TABLET|TABLETA|IPAD)\b/i.test(p.detalle || '') ? 'TABLET' : t;
         hay[c + (p.vencido ? '|v' : '|')] = true;
       });
     });
@@ -2590,7 +2612,7 @@
   }
   /** La clase de un permiso para su icono (una tablet se distingue por lo que dice el permiso). */
   function clasePermiso(p) {
-    var t = (p.tipos || [])[0] || 'OTRO';
+    var t = tipoVisto((p.tipos || [])[0] || 'OTRO', p);
     return (t === 'COMPUTADORA' || t === 'OTRO') && /\b(TABLET|TABLETA|IPAD)\b/i.test(p.detalle || '') ? 'TABLET' : (SVG_PERM[t] ? t : 'OTRO');
   }
   function fechaCorta(f) { return f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : ''; }
@@ -2603,7 +2625,7 @@
       var img = p.mini_equipo ? '<img alt="Foto del equipo" src="' + esc(p.mini_equipo) + '">'
               : p.con_foto_equipo && p.id ? '<img alt="Foto del equipo" src="' + esc(urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
       return '<div class="pm2' + (p.vencido ? ' venc' : '') + '" role="listitem" data-permiso="' + cl + '"><div class="ft">' + img + SVG_PERM[cl] + '</div>' +
-        '<div class="tx"><b>' + esc((p.tipos || []).map(function (t) { return LETRERO_PERM[t] || TIPOS_PERM[t] || t; }).join(' · ').toUpperCase()) + '</b>' +
+        '<div class="tx"><b>' + esc((p.tipos || []).map(function (t) { t = tipoVisto(t, p); return LETRERO_PERM[t] || TIPOS_PERM[t] || t; }).join(' · ').toUpperCase()) + '</b>' +
         (p.detalle ? '<span>' + esc(p.detalle) + '</span>' : '') +
         (p.vencido ? '<em>VENCIDO' + (p.vigencia ? ' el ' + esc(fechaCorta(p.vigencia)) : '') + '</em>' : p.vigencia ? '<small>Vigente hasta el ' + esc(fechaCorta(p.vigencia)) + '</small>' : '') +
         (p.pendiente ? '<small>Por enviar</small>' : '') + '</div></div>';
@@ -2626,7 +2648,7 @@
     var equipo = p.mini_equipo ? '<img alt="Foto del equipo" src="' + esc(p.mini_equipo) + '">'
                : p.con_foto_equipo ? '<img alt="Foto del equipo" loading="lazy" data-foto-equipo="' + p.id + '" src="' + esc(urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
     return '<div class="pmc' + (p.vencido ? ' venc' : '') + '">' + (foto || equipo ? '<div class="fotos">' + foto + equipo + '</div>' : '') + '<div style="flex:1;min-width:0">' +
-      '<div class="t">' + p.tipos.map(function (t) { return (ICONO_PERM[t] || '') + ' ' + esc(TIPOS_PERM[t] || t); }).join(' · ') + '</div>' +
+      '<div class="t">' + p.tipos.map(function (t) { t = tipoVisto(t, p); return (ICONO_PERM[t] || '') + ' ' + esc(TIPOS_PERM[t] || t); }).join(' · ') + '</div>' +
       (p.detalle ? '<div class="d">' + esc(p.detalle) + '</div>' : '') +
       (p.vigencia ? '<div class="m"' + (p.vencido ? ' style="color:var(--rojo);font-weight:800"' : '') + '>' + (p.vencido ? 'VENCIÓ el ' : 'Vigente hasta el ') +
         esc(p.vigencia.slice(8, 10) + '/' + p.vigencia.slice(5, 7) + '/' + p.vigencia.slice(0, 4)) + '</div>' : '') +
@@ -2646,7 +2668,7 @@
       (ULTIMA.aviso ? '<div class="' + (ULTIMA.aviso.charAt(0) === '⚠' ? 'fuera-base' : 'm') + '">' + esc(ULTIMA.aviso) + '</div>' : '') +
       (PADRON.total && !p ? '<div class="fuera-base">⚠ Este ID no está en la base del personal. Revisa que el número sea correcto; avisa a Administración si es alguien nuevo.</div>' : '') +
       htmlObservaciones(ULTIMA.codigo) +
-      (pms.length ? htmlPermisosGrandes(ULTIMA.codigo) + pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular, computadora o tablet).</p>');
+      (pms.length ? htmlPermisosGrandes(ULTIMA.codigo) + pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular, computadora, tablet o radio).</p>');
     t.hidden = false;
   }
   $('tarjeta-ultima').addEventListener('click', function (ev) {
@@ -2657,23 +2679,71 @@
     if (eq) { $('foto-grande').src = urlFotoPermiso(eq.dataset.fotoEquipo, false, true); $('foto-pie').textContent = 'Foto del equipo'; $('v-foto').hidden = false; }
   });
 
-  /* Ventana «Agregar permiso o resguardo»: el guardia toma la foto del pase físico y la del equipo (las dos) */
-  var permActual = null;
+  /* Ventana «Agregar permiso o resguardo»: el guardia toma UNA foto del pase o resguardo y, de cada equipo que trae la
+     persona (radio, celular, computadora…), su tipo, su foto y sus datos («+ Agregar otro equipo»). Se guarda un permiso
+     por equipo, cada uno con la foto del pase y la suya: así cada equipo tiene su evidencia y la caseta lo ve con su foto. */
+  var permActual = null, MAX_EQUIPOS = 8;
+  var FOTO_EQUIPO_TX = '📷 Foto del equipo<small>herramienta, celular, laptop, radio…</small>';
   function abrirPermiso(codigo) {
-    permActual = { blob: null, mini: '', blobEquipo: null, miniEquipo: '' };
+    permActual = { blob: null, mini: '', equipos: [{ blob: null, mini: '' }], pidiendo: 0 };
     $('perm-id').value = codigo || '';
+    // Sólo el primer equipo (el de siempre); los demás se agregan con «+ Agregar otro equipo»
+    bloquesPerm().forEach(function (b) { if (b.dataset.i !== '0') b.remove(); });
     $('perm-tipos').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
     $('perm-detalle').value = ''; $('perm-vigencia').value = ''; $('perm-err').hidden = true;
     $('perm-img').hidden = true; $('perm-img').removeAttribute('src');
     $('perm-img-equipo').hidden = true; $('perm-img-equipo').removeAttribute('src');
-    $('perm-foto-btn').innerHTML = '📷 Foto del permiso<small>pase o resguardo</small>';
-    $('perm-equipo-btn').innerHTML = '📷 Foto del equipo<small>herramienta, celular, laptop…</small>';
-    $('perm-detalle-lbl').textContent = 'Qué es (opcional)';
+    $('perm-foto-btn').innerHTML = '📷 Foto del permiso<small>pase o resguardo (una sola, aunque traiga varios equipos)</small>';
+    $('perm-equipo-btn').innerHTML = FOTO_EQUIPO_TX;
+    $('perm-detalle-lbl').textContent = 'Marca, modelo o serie (opcional)';
     $('perm-guardar').disabled = false;
+    numerarEquipos();
     quienPermiso();
     $('v-perm').hidden = false;
     if (!codigo) $('perm-id').focus();
   }
+  function bloquesPerm() { return Array.prototype.slice.call($('perm-eqs').querySelectorAll('.perm-eq')); }
+  /** «Equipo 1», «Equipo 2»… y el botón: «Guardar permiso» o «Guardar 3 permisos» (uno por equipo) */
+  function numerarEquipos() {
+    var bs = bloquesPerm();
+    bs.forEach(function (b, k) { b.querySelector('.eq-tit b').textContent = 'Equipo ' + (k + 1); });
+    $('perm-guardar').textContent = bs.length > 1 ? 'Guardar ' + bs.length + ' permisos' : 'Guardar permiso';
+    $('perm-mas').disabled = bs.length >= MAX_EQUIPOS;
+  }
+  $('perm-mas').onclick = function () {
+    if (!permActual || bloquesPerm().length >= MAX_EQUIPOS) return;
+    var i = permActual.equipos.length;
+    permActual.equipos.push({ blob: null, mini: '' });
+    var d = document.createElement('div');
+    d.className = 'perm-eq'; d.dataset.i = String(i);
+    d.innerHTML = '<div class="eq-tit"><b></b><button type="button" class="eq-quitar">Quitar</button></div><span class="lbl">¿Qué es?</span>' +
+      '<div class="inc-tipos eq-tipos" role="radiogroup" aria-label="Tipo de equipo">' + $('perm-tipos').innerHTML + '</div>' +
+      '<button class="btn prim ancho eq-foto-btn" type="button">' + FOTO_EQUIPO_TX + '</button><img class="prev eq-img" alt="Foto del equipo" hidden>' +
+      '<div class="campo" style="margin:10px 0 0"><label class="eq-detalle-lbl">Marca, modelo o serie (opcional)</label>' +
+      '<textarea class="eq-detalle" maxlength="500" placeholder="Ej. Radio Motorola DEP450; celular Samsung negro; laptop Dell, serie 8H2K" aria-label="Marca, modelo o serie"></textarea></div>';
+    d.querySelectorAll('.eq-tipos button').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+    $('perm-eqs').appendChild(d);
+    numerarEquipos();
+    $('perm-err').hidden = true;
+    d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  /* En cada equipo: su tipo (uno), su foto y quitarlo */
+  $('perm-eqs').addEventListener('click', function (ev) {
+    var bloque = ev.target.closest('.perm-eq'); if (!bloque || !permActual) return;
+    var i = +bloque.dataset.i, b;
+    if ((b = ev.target.closest('.eq-tipos button'))) {
+      bloque.querySelectorAll('.eq-tipos button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      bloque.querySelector('.eq-detalle-lbl').textContent = b.dataset.v === 'OTRO' ? 'Qué es (obligatorio para «Otro»)' : 'Marca, modelo o serie (opcional)';
+      $('perm-err').hidden = true;
+    } else if (ev.target.closest('.eq-foto-btn')) {
+      if (i === 0) { $('perm-archivo-equipo').value = ''; $('perm-archivo-equipo').click(); }
+      else { permActual.pidiendo = i; $('perm-archivo-extra').value = ''; $('perm-archivo-extra').click(); }
+    } else if (ev.target.closest('.eq-quitar')) {
+      permActual.equipos[i] = null;
+      var im = bloque.querySelector('.eq-img'); if (im && im.dataset.url) URL.revokeObjectURL(im.dataset.url);
+      bloque.remove(); numerarEquipos();
+    }
+  });
   function quienPermiso() {
     var c = $('perm-id').value.trim(), p = enPadron(c);
     $('perm-quien').innerHTML = p ? '<b>' + esc(p.nombre) + '</b>' + (p.empresa ? ' · ' + esc(p.empresa) : '')
@@ -2683,54 +2753,69 @@
   $('btn-permiso').onclick = function () { abrirPermiso(ULTIMA ? ULTIMA.codigo : ''); };
   // Sin volver a leer la credencial: el ID de la última que se leyó (se puede cambiar en la ventana)
   $('btn-obs-ultima').onclick = function () { abrirObservacion({ codigo: ULTIMA ? ULTIMA.codigo : '', origen: 'tarjeta' }); };
-  $('perm-tipos').addEventListener('click', function (ev) {
-    var b = ev.target.closest('button'); if (!b) return;
-    b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
-    var otro = !!$('perm-tipos').querySelector('[data-v=OTRO][aria-pressed=true]');
-    $('perm-detalle-lbl').textContent = otro ? 'Qué es (obligatorio para «Otro»)' : 'Qué es (opcional)';
-    $('perm-err').hidden = true;
-  });
   $('perm-foto-btn').onclick = function () { $('perm-archivo').value = ''; $('perm-archivo').click(); };
-  $('perm-equipo-btn').onclick = function () { $('perm-archivo-equipo').value = ''; $('perm-archivo-equipo').click(); };
-  /** Una de las dos fotos del permiso: la del pase (equipo false) o la del equipo. */
-  function fotoPermiso(entrada, img, boton, equipo) {
+  /** La foto del pase o resguardo (i null) o la del equipo del bloque i. */
+  function fotoPermiso(entrada, i) {
     var f = $(entrada).files[0]; if (!f || !permActual) return;
+    var bloque = i === null ? null : $('perm-eqs').querySelector('.perm-eq[data-i="' + i + '"]');
+    if (i !== null && (!bloque || !permActual.equipos[i])) return;          // ese equipo se quitó mientras tanto
     canvasDeArchivo(f).then(function (c) {
       return aBlob(c, 0.8).then(function (b) {
-        if (equipo) { permActual.blobEquipo = b; permActual.miniEquipo = miniatura(c); } else { permActual.blob = b; permActual.mini = miniatura(c); }
-        var im = $(img); if (im.dataset.url) URL.revokeObjectURL(im.dataset.url);
+        if (!permActual) return;
+        if (i === null) { permActual.blob = b; permActual.mini = miniatura(c); } else { permActual.equipos[i] = { blob: b, mini: miniatura(c) }; }
+        var im = i === null ? $('perm-img') : bloque.querySelector('.eq-img'), boton = i === null ? $('perm-foto-btn') : bloque.querySelector('.eq-foto-btn');
+        if (im.dataset.url) URL.revokeObjectURL(im.dataset.url);
         im.dataset.url = URL.createObjectURL(b); im.src = im.dataset.url; im.hidden = false;
-        $(boton).innerHTML = '📷 Tomar otra<small>' + (equipo ? 'foto del equipo' : 'foto del permiso') + '</small>';
+        boton.innerHTML = '📷 Tomar otra<small>' + (i === null ? 'foto del permiso' : 'foto del equipo') + '</small>';
         $('perm-err').hidden = true;
       });
     }).catch(function (e) { $('perm-err').textContent = e.message || 'No se pudo leer la foto.'; $('perm-err').hidden = false; });
   }
-  $('perm-archivo').addEventListener('change', function () { fotoPermiso('perm-archivo', 'perm-img', 'perm-foto-btn', false); });
-  $('perm-archivo-equipo').addEventListener('change', function () { fotoPermiso('perm-archivo-equipo', 'perm-img-equipo', 'perm-equipo-btn', true); });
+  $('perm-archivo').addEventListener('change', function () { fotoPermiso('perm-archivo', null); });
+  $('perm-archivo-equipo').addEventListener('change', function () { fotoPermiso('perm-archivo-equipo', 0); });
+  $('perm-archivo-extra').addEventListener('change', function () { if (permActual) fotoPermiso('perm-archivo-extra', permActual.pidiendo); });
   $('perm-cancelar').onclick = function () { $('v-perm').hidden = true; permActual = null; };
   $('perm-guardar').onclick = function () {
     if (!permActual) return;
     var err = function (m) { $('perm-err').textContent = m; $('perm-err').hidden = false; };
     var codigo = $('perm-id').value.replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
-    var tipos = Array.prototype.map.call($('perm-tipos').querySelectorAll('button[aria-pressed=true]'), function (b) { return b.dataset.v; });
-    var detalle = $('perm-detalle').value.replace(/\s+/g, ' ').trim();
     if (!codigo) { err('Escribe el ID de la credencial.'); $('perm-id').focus(); return; }
-    if (!tipos.length) { err('Marca qué trae: herramienta, celular, computadora u otro.'); return; }
-    if (tipos.indexOf('OTRO') >= 0 && !detalle) { err('Para «Otro» escribe qué es.'); $('perm-detalle').focus(); return; }
-    // En la caseta, las dos fotos: la del permiso (pase o resguardo) y la del equipo
+    var bloques = bloquesPerm(), varios = bloques.length > 1, eqs = [];
+    for (var k = 0; k < bloques.length; k++) {
+      var bl = bloques[k], cual = varios ? 'Equipo ' + (k + 1) + ': ' : '';
+      var tb = bl.querySelector('.eq-tipos button[aria-pressed=true]'), det = bl.querySelector('.eq-detalle').value.replace(/\s+/g, ' ').trim();
+      if (!tb) { err(cual + (varios ? 'm' : 'M') + 'arca qué es: herramienta, celular, computadora, radio u otro.'); bl.scrollIntoView({ block: 'nearest' }); return; }
+      if (tb.dataset.v === 'OTRO' && !det) { err(cual + (varios ? 'p' : 'P') + 'ara «Otro» escribe qué es.'); bl.querySelector('.eq-detalle').focus(); return; }
+      eqs.push({ tipo: tb.dataset.v, detalle: det, foto: permActual.equipos[+bl.dataset.i] || { blob: null, mini: '' }, bloque: bl });
+    }
+    // En la caseta: la foto del permiso (una, del pase o resguardo) y la de CADA equipo: su evidencia
     if (CASETA && !permActual.blob) { err('Toma la foto del permiso (el pase o el resguardo).'); return; }
-    if (CASETA && !permActual.blobEquipo) { err('Toma la foto del equipo (la herramienta, el celular o la computadora).'); return; }
-    if (!permActual.blob && !permActual.blobEquipo && !detalle) { err('Toma la foto del permiso o del equipo, o escribe qué es.'); return; }
+    for (k = 0; k < eqs.length; k++) {
+      if (CASETA && !eqs[k].foto.blob) { err('Toma la foto del equipo' + (varios ? ' ' + (k + 1) : '') + ' (la herramienta, el celular, la computadora o el radio).'); eqs[k].bloque.scrollIntoView({ block: 'nearest' }); return; }
+      if (!permActual.blob && !eqs[k].foto.blob && !eqs[k].detalle) { err((varios ? 'Equipo ' + (k + 1) + ': t' : 'T') + 'oma la foto del permiso o del equipo, o escribe qué es.'); return; }
+    }
     $('perm-guardar').disabled = true;
-    var it = { uid: nuevoUid(), clase: 'permiso', tipo: 'permiso', codigo: codigo, tipos: tipos.join(','), detalle: detalle,
-               vigencia: $('perm-vigencia').value || '', capturado: ahoraLocal(), turno: '-', lugar: normaLugar($('lugar').value), nota: '',
-               mini: permActual.mini || '', mini_equipo: permActual.miniEquipo || '', persona: (enPadron(codigo) || {}).nombre || '', creado: Date.now() };
-    var b = permActual.blob, be = permActual.blobEquipo;
-    Promise.all([b ? b.arrayBuffer().then(function (ab) { it.datos = ab; it.mime = 'image/jpeg'; }) : null,
-                 be ? be.arrayBuffer().then(function (ab) { it.datos2 = ab; it.mime2 = 'image/jpeg'; }) : null]).then(function () {
+    var pase = permActual.blob, miniPase = permActual.mini || '', vig = $('perm-vigencia').value || '', lugar = normaLugar($('lugar').value);
+    var persona = (enPadron(codigo) || {}).nombre || '';
+    // Un permiso por equipo, cada uno con la foto del pase y la suya (van por la cola, como si se hubieran hecho uno por uno)
+    var items = eqs.map(function (e) {
+      return { uid: nuevoUid(), clase: 'permiso', tipo: 'permiso', codigo: codigo, tipos: e.tipo, detalle: e.detalle, vigencia: vig,
+               capturado: ahoraLocal(), turno: '-', lugar: lugar, nota: '', mini: miniPase, mini_equipo: e.foto.mini || '', persona: persona, creado: Date.now() };
+    });
+    Promise.all(items.map(function (it, k) {
+      return Promise.all([pase ? pase.arrayBuffer().then(function (ab) { it.datos = ab; it.mime = 'image/jpeg'; }) : null,
+                          eqs[k].foto.blob ? eqs[k].foto.blob.arrayBuffer().then(function (ab) { it.datos2 = ab; it.mime2 = 'image/jpeg'; }) : null]);
+    })).then(function () {
       $('v-perm').hidden = true; permActual = null;
       if (!ULTIMA || claveId(ULTIMA.codigo) !== claveId(codigo)) ponerUltima(codigo, '');
-      return guardarRegistro(it).then(pintarUltima);
+      if (items.length === 1) return guardarRegistro(items[0]).then(pintarUltima);
+      return items.reduce(function (pr, it) { return pr.then(function () { return guardarRegistro(it, { sinToast: true, sinEnviar: true }); }); }, Promise.resolve())
+        .then(function () {
+          if (!sinCola) enviarCola();
+          pintarUltima();
+          toast(items.length + ' permisos guardados para ' + (persona || 'el ID ' + codigo) + ': uno por equipo, cada uno con su foto.', false,
+                function () { items.forEach(function (it) { deshacerUno(it, true); }); });
+        });
     }).catch(function (e) { $('perm-guardar').disabled = false; err('No se pudo guardar: ' + (e.message || e)); });
   };
   // En la ventana de incidencia, el nombre sale de la base al escribir el ID

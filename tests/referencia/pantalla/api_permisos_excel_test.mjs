@@ -17,6 +17,9 @@ const subir = async (tok, modo, texto) => {
   const r = await fetch(A, { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd });
   return Object.assign(await r.json(), { http: r.status });
 };
+const post = async (accion, tok, payload = {}) => (await fetch(A, {
+  method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload })
+})).json();
 const LISTA = [
   'Registro de ingreso de equipos electrónicos (lista autorizada)',
   'ID,Nombre completo,Empresa,Tipo de equipo,Marca,Modelo,Número de serie,Vigencia,Referencia',
@@ -61,6 +64,19 @@ const LISTA = [
   ok(r.permisos === 0 && r.ya_tienen === 4, 'la misma lista otra vez: nada nuevo (ya los tenían) → ' + r.ya_tienen);
   r = await subir('tok-admin', 'revisar', 'Nombre,Marca\nRamiro,Apple');
   ok(r.status === 'error' && /columnas/.test(r.message), 'sin las columnas: lo dice: ' + r.message);
+
+  // Radios: su propio tipo de permiso (con su icono en la caseta), escrito como venga
+  const RADIOS = ['ID,Nombre completo,Empresa,Tipo de equipo,Marca,Modelo,Número de serie,Vigencia,Referencia',
+    '00316,Pedro Vega Cruz,GRUAS DEL GOLFO,Radio,Motorola,DEP450,SERIE0008HH,,',
+    '00316,Pedro Vega Cruz,GRUAS DEL GOLFO,Radio portátil,Kenwood,TK-3402,SERIE0009JJ,,',
+    '00316,Pedro Vega Cruz,GRUAS DEL GOLFO,Walkie talkie,Genérico,X1,SERIE0010KK,,',
+    '00316,Pedro Vega Cruz,GRUAS DEL GOLFO,Radiocomunicador,Hytera,BD502,SERIE0011LL,,'].join('\n');
+  r = await subir('tok-admin', 'aplicar', RADIOS);
+  ok(r.status === 'success' && sql("SELECT GROUP_CONCAT(DISTINCT tipos) FROM personal_permisos WHERE clave='316' AND activo=1") === 'RADIO'
+     && sql("SELECT COUNT(*) FROM personal_permisos WHERE clave='316' AND activo=1") === '4',
+     'radio, radio portátil, walkie talkie y radiocomunicador: los 4 como permiso de radio → ' + sql("SELECT GROUP_CONCAT(tipos) FROM personal_permisos WHERE clave='316'"));
+  r = await post('PERMISO_AGREGAR', 'tok-admin', { codigo: '316', tipos: ['RADIO'], detalle: 'Radio Motorola DEP450, serie 5555' });
+  ok(r.status === 'success' && sql("SELECT tipos FROM personal_permisos WHERE clave='316' ORDER BY id DESC LIMIT 1") === 'RADIO', 'y a mano: «RADIO» es un tipo válido');
 
   sql("DELETE FROM personal; DELETE FROM personal_permisos");
   console.log(fallas ? fallas + ' FALLAS' : 'TODO BIEN');
