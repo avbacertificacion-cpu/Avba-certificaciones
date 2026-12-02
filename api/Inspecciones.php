@@ -40,7 +40,8 @@ class Inspecciones {
                                 self::PRECARGA_TORRE_21LC1050, self::PRECARGA_TORRE_21LC660,
                                 self::PRECARGA_TORRE_21LC550, self::PRECARGA_EXC_DX220LCA,
                                self::PRECARGA_EXC_DX220LCA_030335, self::PRECARGA_GRUA_GMK5240,
-                               self::PRECARGA_MINI_ZS080V, self::PRECARGA_EXC_DX220LCA2_021112];
+                               self::PRECARGA_MINI_ZS080V, self::PRECARGA_EXC_DX220LCA2_021112,
+                               self::PRECARGA_RSP_635261070];
 
     private const PRECARGA_GRUA_AC18 = [
         'clave'      => 'precarga_grua_ac18_michel',
@@ -366,6 +367,35 @@ class Inspecciones {
                        . 'Ya vienen la foto de la placa del fabricante y la de la placa QR; toma las del equipo. '
                        . 'Faltan y los pones tú: CLIENTE, dirección, número económico y CAPACIDAD '
                        . '(peso operativo o capacidad del cucharón, según la placa o el manual).',
+    ];
+
+    /* Recipiente sujeto a presión (tanque de aire portátil que hace de
+       distribuidor) con la placa AVBA del lote anterior 635261070, para
+       Marcos. En las fotos no se ve placa del fabricante: marca, modelo,
+       serie, MAWP y volumen los toma él. Se certifica con prueba
+       hidrostática. Sin fecha: la del envío. */
+    private const PRECARGA_RSP_635261070 = [
+        'clave'       => 'precarga_rsp_635261070_marcos',
+        'busca'       => 'MARCOS',
+        'fotos'       => 'assets/precarga/recipiente_635261070/',
+        'maquinaria'  => 'RECIPIENTE SUJETO A PRESIÓN',
+        'cliente'     => '',
+        'marca'       => '',
+        'modelo'      => '',
+        'serie'       => '',
+        'id_equipo'   => '',
+        'capacidad'   => '',
+        'comentarios' => 'Placa QR de AVBA ya colocada en el equipo: 635261070 (lote anterior de 9 dígitos; el sistema la acepta para equipos).',
+        'nota'        => 'Tanque de aire horizontal portátil (con asa y ruedas) que funciona como distribuidor: válvulas de bola '
+                       . '(Millen, 400 WOG) con coples rápidos de 1/4", una válvula con cople de garra en una cabeza, un cople rápido '
+                       . 'directo y una boquilla con tapón. En las fotos no se ve placa del fabricante: búscala y anota marca, modelo, '
+                       . 'número de serie (si no tiene, S/N), presión máxima de trabajo y volumen. '
+                       . 'Se certifica con PRUEBA HIDROSTÁTICA (paso 5): presión de prueba de al menos 1.3 veces la presión máxima de '
+                       . 'trabajo; anota las presiones al inicio y al final, el tiempo, el manómetro de prueba (escala y calibración), '
+                       . 'fugas y deformación. OJO: las válvulas son de 400 WOG (400 psi); si la presión de prueba pasa de eso, '
+                       . 'retíralas y tapona las boquillas. La placa AVBA 635261070 ya está pegada (va en los comentarios para Calidad). '
+                       . 'Faltan y los pones tú: CLIENTE, dirección, número económico, CAPACIDAD (volumen y presión máxima de trabajo) '
+                       . 'y las fotos de la prueba con el manómetro.',
     ];
 
     private const PRECARGA_GRUA_TC4792 = [
