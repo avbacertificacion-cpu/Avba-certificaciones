@@ -2616,8 +2616,11 @@
     return (t === 'COMPUTADORA' || t === 'OTRO') && /\b(TABLET|TABLETA|IPAD)\b/i.test(p.detalle || '') ? 'TABLET' : (SVG_PERM[t] ? t : 'OTRO');
   }
   function fechaCorta(f) { return f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : ''; }
-  /** ¿Es un permiso de herramienta o material (sólo de ése tipo) que dice qué es? Lo que importa en la caseta es QUÉ se lleva. */
-  function esHerramienta(p) { return (p.tipos || []).length === 1 && tipoVisto(p.tipos[0], p) === 'HERRAMIENTA' && !!String(p.detalle || '').trim(); }
+  /** ¿Es un permiso sólo de herramienta o material? (dice cuándo se autorizó) */
+  function deHerramienta(p) { return (p.tipos || []).length === 1 && tipoVisto(p.tipos[0], p) === 'HERRAMIENTA'; }
+  /** …y dice qué es (es opcional: de una o dos piezas, «manguera hidráulica»; de herramienta común o un juego, basta la foto):
+   *  entonces lo primero que ve la caseta es QUÉ se lleva. */
+  function esHerramienta(p) { return deHerramienta(p) && !!String(p.detalle || '').trim(); }
   /** «hoy a las 12:30», «ayer a las 08:10» o «el 28/11 a las 17:45» */
   function cuandoAutorizado(c) {
     var f = String(c || '').slice(0, 10), h = String(c || '').slice(11, 16), hoy = hoyTxt();
@@ -2628,7 +2631,7 @@
     var l = permisosDe(codigo);
     if (!l.length) return '';
     return '<div class="pms2" role="list" aria-label="Permisos de la persona">' + l.slice(0, 6).map(function (p) {
-      var cl = clasePermiso(p), herr = esHerramienta(p);
+      var cl = clasePermiso(p), herr = esHerramienta(p), deHerr = deHerramienta(p);
       var img = p.mini_equipo ? '<img alt="Foto del equipo" src="' + esc(p.mini_equipo) + '">'
               : p.con_foto_equipo && p.id ? '<img alt="Foto del equipo" src="' + esc(urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
       return '<div class="pm2' + (p.vencido ? ' venc' : '') + '" role="listitem" data-permiso="' + cl + '"><div class="ft">' + img + SVG_PERM[cl] + '</div>' +
@@ -2636,7 +2639,7 @@
           : '<b>' + esc((p.tipos || []).map(function (t) { t = tipoVisto(t, p); return LETRERO_PERM[t] || TIPOS_PERM[t] || t; }).join(' · ').toUpperCase()) + '</b>' +
             (p.detalle ? '<span>' + esc(p.detalle) + '</span>' : '')) +
         (p.vencido ? '<em>VENCIDO' + (p.vigencia ? ' el ' + esc(fechaCorta(p.vigencia)) : '') + '</em>' : p.vigencia ? '<small>Vigente hasta el ' + esc(fechaCorta(p.vigencia)) + '</small>' : '') +
-        (herr && !p.pendiente && p.creado ? '<small>Autorizado ' + esc(cuandoAutorizado(p.creado)) + (p.por ? ' · ' + esc(p.por) : '') + '</small>' : '') +
+        (deHerr && !p.pendiente && p.creado ? '<small>Autorizado ' + esc(cuandoAutorizado(p.creado)) + (p.por ? ' · ' + esc(p.por) : '') + '</small>' : '') +
         (p.pendiente ? '<small>Por enviar</small>' : '') + '</div></div>';
     }).join('') + (l.length > 6 ? '<div class="pm2"><div class="tx"><b>… y ' + (l.length - 6) + ' permiso(s) más</b></div></div>' : '') + '</div>';
   }
@@ -2743,7 +2746,7 @@
     if ((b = ev.target.closest('.eq-tipos button'))) {
       bloque.querySelectorAll('.eq-tipos button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
       bloque.querySelector('.eq-detalle-lbl').textContent = b.dataset.v === 'OTRO' ? 'Qué es (obligatorio para «Otro»)'
-        : b.dataset.v === 'HERRAMIENTA' ? 'Qué es (obligatorio): p. ej. manguera hidráulica, taladro Makita' : 'Marca, modelo o serie (opcional)';
+        : b.dataset.v === 'HERRAMIENTA' ? 'Qué es (opcional): p. ej. manguera hidráulica. Si son varias herramientas, basta la foto' : 'Marca, modelo o serie (opcional)';
       $('perm-err').hidden = true;
     } else if (ev.target.closest('.eq-foto-btn')) {
       if (i === 0) { $('perm-archivo-equipo').value = ''; $('perm-archivo-equipo').click(); }
@@ -2803,11 +2806,6 @@
     for (k = 0; k < eqs.length; k++) {
       if (CASETA && !eqs[k].foto.blob) { err('Toma la foto del equipo' + (varios ? ' ' + (k + 1) : '') + ' (la herramienta, el celular, la computadora o el radio).'); eqs[k].bloque.scrollIntoView({ block: 'nearest' }); return; }
       if (!permActual.blob && !eqs[k].foto.blob && !eqs[k].detalle) { err((varios ? 'Equipo ' + (k + 1) + ': t' : 'T') + 'oma la foto del permiso o del equipo, o escribe qué es.'); return; }
-    }
-    // De una herramienta o un material, lo que importa es QUÉ es (lo que la caseta compara con lo que saca): «manguera hidráulica»
-    for (k = 0; k < eqs.length; k++) if (eqs[k].tipo === 'HERRAMIENTA' && !eqs[k].detalle) {
-      err((varios ? 'Equipo ' + (k + 1) + ': p' : 'P') + 'ara «Herramienta o material» escribe qué es (p. ej. manguera hidráulica).');
-      eqs[k].bloque.querySelector('.eq-detalle').focus(); return;
     }
     $('perm-guardar').disabled = true;
     var pase = permActual.blob, miniPase = permActual.mini || '', vig = $('perm-vigencia').value || '', lugar = normaLugar($('lugar').value);

@@ -133,8 +133,7 @@ EOF`);
     await g.click('#perm-tipos [data-v=HERRAMIENTA]');
     [f1] = await Promise.all([g.waitForEvent('filechooser'), g.click('#perm-equipo-btn')]);
     await f1.setFiles(D + 'pe_laptop.jpg'); await g.waitForTimeout(500);
-    await g.click('#perm-guardar');
-    ok(/Para «Herramienta o material» escribe qué es/.test(await txt(g, '#perm-err')), 'herramienta o material sin decir qué es: lo pide (después de las fotos)');
+    ok(/Qué es \(opcional\)/.test(await txt(g, '#perm-detalle-lbl')), 'de una herramienta o material, «qué es» es opcional');
     await g.fill('#perm-detalle', 'Pulidora Makita');
     await g.click('#perm-mas'); await g.waitForTimeout(200);
     await g.click(eq2 + ' .eq-tipos [data-v=OTRO]');
@@ -214,30 +213,38 @@ EOF`);
      && !(await p.isChecked('#pm-tipos input[value=RADIO]')), 'al abrirlo otra vez: un equipo, sin marcas de antes');
   await p.click('#pm-cancelar');
 
-  // ══ Herramienta o material (pedido del usuario: una manguera hidráulica): «qué es» obligatorio y, al leer la credencial, lo
-  //    primero es QUÉ se lleva, con su foto y cuándo se autorizó ══
+  // ══ Herramienta o material (pedido del usuario: una manguera hidráulica). «Qué es» es OPCIONAL (el usuario: «no debe ser
+  //    obligatorio… si es herramienta común, se habilita esa casillita y que muestre todo»): de herramienta común o un juego, basta
+  //    la casilla y la foto; de una o dos piezas se dice qué es y, al leer la credencial, es lo primero que se ve ══
   await p.click('#v-per [data-cerrar]'); await p.waitForTimeout(300);
   await p.click('#lista .per:has-text("RAMIRO")'); await p.waitForTimeout(800);
   await p.click('#b-nuevo-permiso');
   ok(/Herramienta o material/.test(await txt(p, '#pm-tipos')) && !/Resguardo/.test(await txt(p, '#pm-tipos')), 'la opción se llama «Herramienta o material»');
   await p.setInputFiles('#pm-foto', D + 'pe_pase.jpg'); await p.waitForTimeout(400);
   await p.check('#pm-tipos input[value=HERRAMIENTA]');
+  await p.setInputFiles('#pm-foto-equipo', D + 'pe_laptop.jpg'); await p.waitForTimeout(400);
+  await p.click('#pm-guardar'); await p.waitForTimeout(1300);
+  ok(await p.isHidden('#f-permiso') && sql("SELECT CONCAT(tipos,'|',detalle,'|',foto<>'') FROM personal_permisos WHERE clave='287' ORDER BY id DESC LIMIT 1") === 'HERRAMIENTA||1',
+     'herramienta común: basta la casilla y la foto, sin escribir qué es');
+  await p.click('#b-nuevo-permiso');
+  await p.setInputFiles('#pm-foto', D + 'pe_pase.jpg'); await p.waitForTimeout(400);
+  await p.check('#pm-tipos input[value=HERRAMIENTA]');
   await p.setInputFiles('#pm-foto-equipo', D + 'pe_manguera.jpg'); await p.waitForTimeout(400);
-  await p.click('#pm-guardar');
-  ok(/Para «Herramienta o material» escribe qué es/.test(await txt(p, '#pm-err')), 'sin decir qué es: lo pide → ' + await txt(p, '#pm-err'));
   await p.fill('#pm-detalle', 'Manguera hidráulica de 3 m');
   await p.click('#pm-guardar'); await p.waitForTimeout(1300);
   ok(/Herramienta o material/.test(await txt(p, '#permisos')) && /Manguera hidráulica de 3 m/.test(await txt(p, '#permisos'))
      && sql("SELECT CONCAT(tipos,'|',detalle) FROM personal_permisos WHERE clave='287' ORDER BY id DESC LIMIT 1") === 'HERRAMIENTA|Manguera hidráulica de 3 m',
-     'guardado con su foto: «Herramienta o material · Manguera hidráulica de 3 m»');
+     'una pieza: guardada con su foto y qué es: «Herramienta o material · Manguera hidráulica de 3 m»');
   // La caseta (con la copia de la base al día) lee la credencial de Ramiro al salir
   await g.reload(); await g.waitForTimeout(2200);
   await g.evaluate(() => window.__lecturas.push({ codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', ms: 500 }));
   await g.click('.cap.sal'); await g.waitForTimeout(1500);
-  const manguera = await g.$$eval('#hecho .pm2', l => l.filter(x => x.dataset.permiso === 'HERRAMIENTA').map(x => ({ foto: !!x.querySelector('.ft img'), primero: (x.querySelector('.tx b') || {}).textContent, t: x.innerText.replace(/\s+/g, ' ') })));
-  ok(manguera.length === 1 && manguera[0].foto && manguera[0].primero === 'MANGUERA HIDRÁULICA DE 3 M' && /Herramienta o material autorizado/.test(manguera[0].t)
-     && /Autorizado hoy a las \d\d:\d\d · \S/.test(manguera[0].t),
-     'al leerlo: primero QUÉ se lleva, con la foto de la manguera y cuándo se autorizó → ' + JSON.stringify(manguera));
+  const herrs = await g.$$eval('#hecho .pm2', l => l.filter(x => x.dataset.permiso === 'HERRAMIENTA').map(x => ({ foto: !!x.querySelector('.ft img'), primero: (x.querySelector('.tx b') || {}).textContent, t: x.innerText.replace(/\s+/g, ' ') })));
+  const manguera = herrs.filter(h => h.primero === 'MANGUERA HIDRÁULICA DE 3 M'), comun = herrs.filter(h => h.primero === 'HERRAMIENTA O MATERIAL');
+  ok(manguera.length === 1 && manguera[0].foto && /Herramienta o material autorizado/.test(manguera[0].t) && /Autorizado hoy a las \d\d:\d\d · \S/.test(manguera[0].t),
+     'al leerlo: de la manguera, primero QUÉ se lleva, con su foto y cuándo se autorizó → ' + JSON.stringify(manguera));
+  ok(comun.length === 1 && comun[0].foto && /Autorizado hoy a las \d\d:\d\d/.test(comun[0].t),
+     'y la herramienta común sale como «HERRAMIENTA O MATERIAL» con su foto (la foto muestra todo) → ' + JSON.stringify(comun));
   await g.screenshot({ path: D + 'perm_manguera_hecho.png' });
   await g.waitForSelector('#hecho', { state: 'hidden', timeout: 9000 });
   ok(/MANGUERA HIDRÁULICA DE 3 M/.test(await txt(g, '#tarjeta-ultima')), '«Última credencial leída» también lo dice');

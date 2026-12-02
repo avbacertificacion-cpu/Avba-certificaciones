@@ -154,7 +154,7 @@
             </div>
             <div class="campo"><label for="pm-foto-equipo">Foto del equipo (herramienta, celular, laptop, radio…)</label>
               <input type="file" id="pm-foto-equipo" class="eq-archivo" accept="image/*"><img class="previa eq-previa" id="pm-previa-equipo" alt="Foto del equipo" hidden></div>
-            <div class="campo" style="margin-bottom:0"><label for="pm-detalle">Datos del equipo o de la herramienta</label>
+            <div class="campo" style="margin-bottom:0"><label for="pm-detalle">Datos del equipo o qué herramienta es (opcional)</label>
               <textarea id="pm-detalle" class="eq-detalle" maxlength="500" placeholder="Ej. manguera hidráulica de 3 m; radio Motorola DEP450, serie 1234…; celular Samsung A54, IMEI 3512…; laptop Dell Latitude…"></textarea></div>
           </div>
         </div>
@@ -449,7 +449,7 @@
       '<div class="checks eq-tipos">' + $('pm-tipos').innerHTML + '</div>' +
       '<div class="campo"><label>Foto del equipo (herramienta, celular, laptop, radio…)<input type="file" class="eq-archivo" accept="image/*" style="display:block;margin-top:6px"></label>' +
       '<img class="previa eq-previa" alt="Foto del equipo" hidden></div>' +
-      '<div class="campo" style="margin-bottom:0"><label>Datos del equipo o de la herramienta<textarea class="eq-detalle" maxlength="500" style="margin-top:6px" placeholder="Ej. Radio Motorola DEP450, serie 1234…"></textarea></label></div>';
+      '<div class="campo" style="margin-bottom:0"><label>Datos del equipo o qué herramienta es (opcional)<textarea class="eq-detalle" maxlength="500" style="margin-top:6px" placeholder="Ej. Radio Motorola DEP450, serie 1234…"></textarea></label></div>';
     d.querySelectorAll('input[type=checkbox]').forEach(function (x) { x.checked = false; });
     $('pm-eqs').appendChild(d);
     numerarPm(); $('pm-err').hidden = true;
@@ -502,7 +502,6 @@
       if (!tipos.length) return err(cual + (varios ? 'm' : 'M') + 'arca qué permiso es.');
       if (!fotoPermiso && !foto && !det) return err(cual + (varios ? 's' : 'S') + 'ube la foto del permiso o del equipo, o escribe los datos del equipo o de la herramienta.');
       if (tipos.indexOf('OTRO') >= 0 && !det) return err(cual + (varios ? 'p' : 'P') + 'ara «Otro» escribe de qué es el permiso.');
-      if (tipos.indexOf('HERRAMIENTA') >= 0 && !det) return err(cual + (varios ? 'p' : 'P') + 'ara «Herramienta o material» escribe qué es (p. ej. manguera hidráulica).');
       eqs.push({ b: b, cual: cual, tipos: tipos, detalle: det, foto: foto });
     }
     if (!eqs.length) return;
