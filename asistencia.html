@@ -13,8 +13,10 @@
     cada colaborador «Asistió» o «No asistió». Funciona sin señal: las marcas esperan en el
     teléfono (ca_asis_cola) y se mandan solas; la lista de cada planta se guarda en ca_asis_cache.
     Quien pasa lista sólo marca hoy o ayer, y sólo en sus plantas.
-  · Administración (NOMINA y ADMIN): Semana (resumen y Excel), Colaboradores, Plantas y Cuentas
-    (las de pase de lista y en qué plantas). ADMIN también crea cuentas de NOMINA.
+  · Administración (NOMINA y ADMIN): Llegadas por turno (a qué hora llegó cada quien del personal
+    de AVBA al turno de día y al de noche, por la caseta: ASIS_TURNOS), Semana (resumen y Excel),
+    Colaboradores, Plantas y Cuentas (las de pase de lista y en qué plantas). ADMIN también crea
+    cuentas de NOMINA.
   · Asistencia automática: a quien tiene ligada su credencial de acceso (Colaboradores → «Ligar
     credenciales», o el número en su ficha) lo que le registra la caseta le cuenta como «Asistió»
     (origen 'accesos'); un día pasado sin nada es «sin entrada» (SE). A nadie se le pone falta sola.
@@ -119,6 +121,22 @@
   .carga details ul{margin:8px 0 0;padding-left:18px;font-size:13.5px;line-height:1.5;max-height:320px;overflow:auto}
   .carga details li{overflow-wrap:anywhere}
   .carga details.mal summary{color:var(--rojo)}
+  /* Llegadas por turno */
+  .turno h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px}
+  .turno h2 .n{font-size:13px;font-weight:800;border-radius:20px;padding:2px 10px;background:#eef2f7;color:var(--sub)}
+  .turno .sub{font-size:12.5px;color:var(--sub);margin-bottom:6px;line-height:1.45}
+  .lleg{border-top:1px solid var(--borde);padding:10px 0;display:flex;gap:12px;align-items:flex-start}
+  .turno .sub + .lleg{border-top:0}
+  .lleg .hr{flex:none;width:62px;text-align:center;font-size:21px;font-weight:900;color:var(--azul-dark);font-variant-numeric:tabular-nums;line-height:1.1;padding-top:1px}
+  .lleg .hr small{display:block;font-size:10.5px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.02em}
+  .lleg .hr.no{color:#b6bdc9;font-size:17px}
+  .lleg .cd{flex:1;min-width:0}
+  .lleg .cd b{font-size:15px;overflow-wrap:anywhere}
+  .lleg .m{font-size:12.5px;color:var(--sub);margin-top:3px;line-height:1.45;overflow-wrap:anywhere}
+  .lleg .sal{font-size:13.5px;margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
+  .lleg .dentro{color:var(--verde);font-weight:800}
+  .lleg .rev{color:var(--ambar);font-weight:700;margin-top:3px;font-size:12.5px}
+  .turno details summary{cursor:pointer;font-weight:800;color:var(--azul-dark);font-size:15px}
   .mi-pass{text-align:center;margin:6px 0 20px}
   .link{background:none;border:0;color:var(--azul);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px 0}
 </style>
@@ -135,6 +153,7 @@
   <div id="todo" hidden>
     <div class="senal" id="senal"><span class="punto"></span><span id="senal-tx">Con señal</span></div>
     <nav class="pestanas" id="pestanas" role="tablist" hidden>
+      <button type="button" role="tab" data-v="turnos" aria-selected="false">Llegadas por turno</button>
       <button type="button" role="tab" data-v="lista" aria-selected="true">Pase de lista</button>
       <button type="button" role="tab" data-v="semana" aria-selected="false">Semana</button>
       <button type="button" role="tab" data-v="colab" aria-selected="false">Colaboradores</button>
@@ -168,6 +187,26 @@
         <p class="aviso info" id="aviso-cred" hidden style="margin-top:10px"></p>
       </div>
       <div class="card"><div id="lista"><p>Cargando…</p></div></div>
+    </section>
+
+    <!-- ═══ Llegadas por turno (ASIS_TURNOS): a qué hora llegó cada quien del personal de AVBA al turno de día y al de noche ═══ -->
+    <section id="v-turnos" hidden>
+      <div class="card">
+        <h2>Llegadas por turno</h2>
+        <div class="elegir" style="margin-top:10px">
+          <div class="campo fecha"><label for="t-fecha">Día</label><input type="date" id="t-fecha"></div>
+          <div class="campo"><label for="t-planta">Planta</label><select id="t-planta"></select></div>
+        </div>
+        <div class="fila" style="gap:6px;margin-top:10px"><button class="btn sec chico" type="button" id="t-ant">‹ Día anterior</button>
+          <button class="btn sec chico" type="button" id="t-hoy">Hoy</button><button class="btn sec chico" type="button" id="t-sig">Día siguiente ›</button></div>
+        <div class="resumen" id="t-resumen"></div>
+        <p class="aviso mal" id="t-aviso" hidden style="margin:12px 0 0"></p>
+        <div class="filtros"><input type="search" id="t-q" placeholder="Buscar por nombre o número" aria-label="Buscar en las llegadas"></div>
+        <p class="nota">Sólo el <b>personal de AVBA</b> (los colaboradores de este control de asistencia), con lo que registra <b>la caseta</b> con su credencial de acceso:
+          todos pasan por el mismo acceso de la planta y aquí sólo sale su gente. Cada quien va en el turno al que llegó, con la hora de su salida aunque sea al día siguiente.
+          Es la misma asistencia del pase de lista y de la semana.</p>
+      </div>
+      <div id="t-listas"><div class="card"><p class="nota">Cargando…</p></div></div>
     </section>
 
     <!-- ═══ Semana ═══ -->
@@ -388,6 +427,7 @@
     var h = hoy();
     if (h === HOY_VISTO) return false;
     var antes = HOY_VISTO; HOY_VISTO = h;
+    $('t-fecha').max = h;                  // las llegadas por turno se quedan en su día (el turno de noche sigue pasada la medianoche)
     if (!ADMINISTRA) FECHA = masDias(h, DIA_REL);
     else { $('fecha').max = h; if (FECHA === antes) { FECHA = h; $('fecha').value = h; } }
     ERROR_LISTA = ''; pintarPlantas(); cargarInicio().then(cargarLista);
@@ -615,8 +655,9 @@
   function verVista(v) {
     if (!ADMINISTRA) v = 'lista';
     VISTA = v; guardar(CLAVE_VISTA, v);
-    ['lista', 'semana', 'colab', 'plantas', 'cuentas'].forEach(function (k) { $('v-' + k).hidden = k !== v; });
+    ['turnos', 'lista', 'semana', 'colab', 'plantas', 'cuentas'].forEach(function (k) { $('v-' + k).hidden = k !== v; });
     document.querySelectorAll('#pestanas button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.v === v ? 'true' : 'false'); });
+    if (v === 'turnos') cargarTurnos();
     if (v === 'lista') { cargarInicio().then(cargarLista); }
     if (v === 'semana') cargarSemana();
     if (v === 'colab') { cargarColaboradores(); if (CARGA && CARGA.info && !CARGA.guardando) enviarCarga('revisar'); }
@@ -694,6 +735,137 @@
       document.body.appendChild(a); a.click(); a.remove();
     }).catch(function () { b.disabled = false; b.textContent = antes; toast('No se pudo conectar con el servidor.', true); });
   });
+
+  /* ── Llegadas por turno (ASIS_TURNOS) ──
+     De un día: el personal de AVBA que llegó al turno de día y al de noche (por la caseta, con su credencial), a qué hora
+     llegó y salió (aunque sea al día siguiente) o si sigue dentro; quién no pasó su credencial (con su última llegada) y
+     quién no tiene credencial (se le pasa lista). Se pone al día sola cada minuto (con 'firma': si nada cambió, casi no
+     viajan datos); «lleva …» de quien sigue dentro se cuenta aquí con la hora del servidor. */
+  var TUR = { fecha: hoy(), planta: 0, datos: null, ahora: '', recibido: 0 };
+  var ESTADO_TX = { A: 'Asistió', F: 'No asistió' };
+  $('t-fecha').value = TUR.fecha; $('t-fecha').max = TUR.fecha;
+  function hm(t) { return t ? t.slice(11, 16) : ''; }
+  function durTxt(m) { m = Math.max(0, Math.round(m)); var h = Math.floor(m / 60), mi = m % 60; return h ? h + ' h' + (mi ? ' ' + mi + ' min' : '') : mi + ' min'; }
+  /** « (mié 03/12)» si la hora es de otro día que $f. */
+  function otroDia(t, f) { return t && t.slice(0, 10) !== f ? ' (' + fechaCorta(t.slice(0, 10)) + ')' : ''; }
+  /** Minutos desde $t hasta ahora, con la hora del servidor (no la del teléfono). */
+  function minutosDesde(t) {
+    var ahora = new Date(TUR.ahora.replace(' ', 'T')).getTime() + (Date.now() - TUR.recibido);
+    return (ahora - new Date(t.replace(' ', 'T')).getTime()) / 60000;
+  }
+  function cargarTurnos(silencio) {
+    var fe = TUR.fecha, pl = TUR.planta, d = TUR.datos;
+    if (!silencio) $('t-listas').innerHTML = '<div class="card"><p class="nota">Cargando…</p></div>';
+    var q = { fecha: fe, planta_id: pl };
+    if (silencio && d && d.fecha === fe && d.planta_id === pl) q.firma = d.firma;      // sin cambios: sólo lo dice
+    return (silencio ? Promise.resolve() : traerPlantas().then(function () { opcionesPlantas($('t-planta'), true, false, TUR.planta); }))
+      .then(function () { return api('ASIS_TURNOS', q, 'GET'); })
+      .then(function (r) {
+        if (fe !== TUR.fecha || pl !== TUR.planta) return;
+        if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer las llegadas.');
+        if (!r.sin_cambios) TUR.datos = r;
+        TUR.ahora = r.ahora || ''; TUR.recibido = Date.now();
+        pintarTurnos();
+      }).catch(function (e) { if (!silencio) $('t-listas').innerHTML = '<div class="card"><p class="aviso mal">' + esc(msgError(e)) + '</p></div>'; });
+  }
+  function htmlMarca(p) {
+    var m = p.marca, h = '';
+    if (m) h += '<div class="m">A mano: <b>' + esc(ESTADO_TX[m.estado] || m.estado) + '</b> · marcó ' + esc(m.por) + ' a las ' + esc(m.hora) + '</div>';
+    if (p.aviso) h += '<div class="rev">⚠ ' + esc(p.aviso) + '</div>';
+    return h;
+  }
+  function htmlDatos(p, todas) {
+    return '<div class="m">' + [p.numero ? 'N.º ' + esc(p.numero) : '', esc(p.puesto || ''), todas ? esc(p.planta || '') : ''].filter(Boolean).join(' · ') +
+      (p.activo === false ? ' <span class="etq gris">De baja</span>' : '') + '</div>';
+  }
+  /** Lo que pasó después de que llegó: su salida (aunque sea al día siguiente), que sigue dentro o que no hay salida. */
+  function htmlSalida(p, f) {
+    if (p.dentro) return '<span class="dentro">● Sigue dentro</span>' + (p.llego && TUR.ahora ? ' · lleva ' + durTxt(minutosDesde(p.llego)) : '');
+    if (p.salio && p.salio_admin) return 'Administración le dio salida a las ' + hm(p.salio) + otroDia(p.salio, f) + ' (no es la hora en que salió)';
+    if (p.salio) return 'Salió a las <b>' + hm(p.salio) + '</b>' + otroDia(p.salio, f) + (p.minutos != null ? ' · ' + durTxt(p.minutos) + ' en planta' : '') +
+      (p.llego ? '' : ' · <span class="etq">No se registró su entrada</span>');
+    return '<span class="etq gris">Sin salida registrada</span>';
+  }
+  function htmlMovs(p, f) {
+    if (!p.movs || !p.movs.length) return '';
+    return '<div class="m">Movimientos: ' + p.movs.map(function (x) {
+      return (x[0] === 'E' ? 'entró ' : 'salió ') + hm(x[1]) + otroDia(x[1], f) + (x[2] === 'admin' ? ' (Administración)' : '');
+    }).join(' · ') + '</div>';
+  }
+  function htmlLlegada(p, f, todas) {
+    var notas = (p.notas || []).filter(function (x) { return x !== 'sin entrada registrada'; });
+    return '<div class="lleg">' + (p.llego ? '<div class="hr">' + hm(p.llego) + '<small>llegó</small></div>' : '<div class="hr no">—<small>sin entrada</small></div>') +
+      '<div class="cd"><b>' + esc(p.nombre) + '</b>' + htmlDatos(p, todas) + '<div class="sal">' + htmlSalida(p, f) + '</div>' + htmlMovs(p, f) +
+      (notas.length ? '<div class="m">' + esc(notas.join(' · ')) + '</div>' : '') + htmlMarca(p) + '</div></div>';
+  }
+  function htmlSinEntrada(p, todas) {
+    var u = p.ultima, t, tu = u ? '<span class="etq ' + (u.turno === 'N' ? 'noche' : 'dia') + '">' + (u.turno === 'N' ? 'Noche' : 'Día') + '</span> ' : '';
+    if (!u) t = 'No ha pasado su credencial por la caseta en las dos semanas anteriores.';
+    else if (u.dentro) t = tu + '<span class="dentro">● Sigue dentro</span> desde el ' + fechaCorta(u.fecha) +
+      (u.llego ? ' a las ' + hm(u.llego) + (TUR.ahora ? ' · lleva ' + durTxt(minutosDesde(u.llego)) : '') : '');
+    else if (u.llego) t = tu + 'Su última llegada: ' + fechaCorta(u.fecha) + ' a las ' + hm(u.llego) +
+      (u.salio ? ' · salió a las ' + hm(u.salio) + otroDia(u.salio, u.fecha) + (u.salio_admin ? ' (Administración)' : '') : ' · sin salida registrada');
+    else t = tu + 'La última vez: ' + fechaCorta(u.fecha) + ', salió a las ' + hm(u.salio) + ' (no se registró su entrada)';
+    return '<div class="lleg"><div class="hr no">—</div><div class="cd"><b>' + esc(p.nombre) + '</b>' + htmlDatos(p, todas) + '<div class="sal">' + t + '</div>' + htmlMarca(p) + '</div></div>';
+  }
+  function htmlSinCredencial(p, todas) {
+    return '<div class="lleg"><div class="hr no">—</div><div class="cd"><b>' + esc(p.nombre) + '</b>' + htmlDatos(p, todas) +
+      (p.marca ? htmlMarca(p) : '<div class="m">Sin marcar en el pase de lista</div>' + (p.aviso ? '<div class="rev">⚠ ' + esc(p.aviso) + '</div>' : '')) + '</div></div>';
+  }
+  function pintarTurnos() {
+    var r = TUR.datos; if (!r) return;
+    var c = r.cifras || {}, esHoy = r.fecha === r.hoy, todas = !r.planta_id, f = r.fecha;
+    $('t-sig').disabled = TUR.fecha >= hoy();
+    var cifra = function (n, t, color) { return '<div><b' + (color ? ' style="color:' + color + '"' : '') + '>' + (n || 0) + '</b>' + t + '</div>'; };
+    $('t-resumen').innerHTML = cifra(c.dia, '☀️ Turno de día', 'var(--azul-dark)') + cifra(c.noche, '🌙 Turno de noche', 'var(--azul-dark)') +
+      cifra(c.sin_entrada, esHoy ? 'Todavía no pasan su credencial' : 'Sin entrada', 'var(--ambar)') + cifra(c.sin_credencial, 'Sin credencial (lista a mano)') +
+      (esHoy || c.dentro ? cifra(c.dentro, 'Dentro ahora', 'var(--verde)') : '');
+    var av = $('t-aviso');
+    av.hidden = r.accesos !== false;
+    av.textContent = 'No se pudo leer el control de accesos: por ahora no se ven las llegadas por la caseta.';
+    var q = sinAcentos($('t-q').value);
+    var pasa = function (p) { return !q || sinAcentos(p.nombre).indexOf(q) >= 0 || String(p.numero || '').toUpperCase().indexOf(q) === 0; };
+    var h = '', hora = (TUR.ahora || '').slice(11, 16);
+    (r.turnos || []).forEach(function (t) {
+      var v = t.personas.filter(pasa);
+      h += '<div class="card turno"><h2>' + (t.clave === 'N' ? '🌙 ' : '☀️ ') + esc(t.nombre) + ' <span class="n">' + t.personas.length + (t.personas.length === 1 ? ' llegó' : ' llegaron') + '</span></h2>' +
+        '<div class="sub">Cuenta quien llega desde las ' + esc(t.desde) + ' (cambio de turno ' + esc(t.cambio) + '), por hora de llegada.</div>';
+      if (v.length) h += v.map(function (p) { return htmlLlegada(p, f, todas); }).join('');
+      else if (t.personas.length) h += '<p class="nota">Nadie coincide con la búsqueda.</p>';
+      else if (esHoy && hora < t.desde) h += '<p class="nota">Todavía no llega nadie: llegan desde las ' + esc(t.desde) + '.' +
+        (t.clave === 'N' ? ' El turno de noche de anoche está en el día de ayer. <button class="link" type="button" data-ir="-1">Ver ayer ›</button>' : '') + '</p>';
+      else h += '<p class="nota">Nadie del personal de AVBA llegó a este turno' + (esHoy ? ' todavía' : '') + '.</p>';
+      h += '</div>';
+    });
+    var se = (r.sin_entrada || []).filter(pasa);
+    if ((r.sin_entrada || []).length) {
+      h += '<div class="card turno"><h2>' + (esHoy ? 'Todavía no pasan su credencial' : 'Sin entrada') + ' <span class="n">' + r.sin_entrada.length + '</span></h2>' +
+        '<div class="sub">Tienen su credencial ligada y ' + (esHoy ? 'hoy no la han pasado por la caseta (el turno de noche, descanso o falta)' : 'ese día no la pasaron por la caseta (descanso o falta)') +
+        '. Primero quien la última vez llegó de día. A nadie se le pone falta sola: se marca en «Pase de lista».</div>' +
+        (se.length ? se.map(function (p) { return htmlSinEntrada(p, todas); }).join('') : '<p class="nota">Nadie coincide con la búsqueda.</p>') + '</div>';
+    }
+    var sc = (r.sin_credencial || []).filter(pasa);
+    if ((r.sin_credencial || []).length) {
+      h += '<div class="card turno"><details' + (q && sc.length ? ' open' : '') + '><summary>Sin credencial ligada (' + r.sin_credencial.length + ')</summary>' +
+        '<div class="sub" style="margin-top:6px">A ellos no los ve la caseta: se les pasa lista a mano. Para que salgan aquí, liga su credencial en «Colaboradores».</div>' +
+        (sc.length ? sc.map(function (p) { return htmlSinCredencial(p, todas); }).join('') : '<p class="nota">Nadie coincide con la búsqueda.</p>') + '</details></div>';
+    }
+    if (!(r.turnos || []).some(function (t) { return t.personas.length; }) && !(r.sin_entrada || []).length && !(r.sin_credencial || []).length)
+      h += '<div class="card"><p>Todavía no hay colaboradores' + (todas ? '' : ' en esta planta') + '. El personal de AVBA de la base del cliente se agrega solo; también se agregan en «Colaboradores».</p></div>';
+    $('t-listas').innerHTML = h;
+  }
+  function irDia(n) {
+    var f = n === 0 ? hoy() : masDias(TUR.fecha, n);
+    if (f > hoy()) return;
+    TUR.fecha = f; $('t-fecha').value = f; cargarTurnos();
+  }
+  $('t-fecha').addEventListener('change', function () { if (!this.value || this.value > hoy()) { this.value = TUR.fecha; return; } TUR.fecha = this.value; cargarTurnos(); });
+  $('t-planta').addEventListener('change', function () { TUR.planta = +this.value; cargarTurnos(); });
+  $('t-ant').addEventListener('click', function () { irDia(-1); });
+  $('t-sig').addEventListener('click', function () { irDia(1); });
+  $('t-hoy').addEventListener('click', function () { irDia(0); });
+  $('t-q').addEventListener('input', pintarTurnos);
+  $('t-listas').addEventListener('click', function (ev) { var b = ev.target.closest('button[data-ir]'); if (b) irDia(+b.dataset.ir); });
 
   /* ── Colaboradores ── */
   var COLABS = [], editColab = null, SIN_CRED = 0, BASE_CRED = 0, POR_REV = 0, CRED_ANTES = '', DE_LA_BASE = 0;
@@ -1205,8 +1377,16 @@
     // Las cifras de cada planta sólo se ven en el selector: con una sola planta no hace falta pedirlas
     cargarLista(); if (plantas().length > 1 && document.activeElement !== $('planta')) cargarInicio();
   }, 60000);
+  // Llegadas por turno: cada minuto lo nuevo de la caseta (si nada cambió, el servidor sólo lo dice) y «lleva …» al día
+  // (sólo hoy y ayer: de un día anterior ya no cambia nada)
+  setInterval(function () { if (!document.hidden && VISTA === 'turnos' && TUR.fecha >= masDias(hoy(), -1)) cargarTurnos(true); }, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && VISTA === 'turnos') cargarTurnos(true); });
   pintarSenal(); pintarPlantas();
-  verVista(ADMINISTRA ? (leer(CLAVE_VISTA, 'lista') || 'lista') : 'lista');
+  // Quien administra empieza en «Llegadas por turno» (o en la última pestaña que usó). Lo general (plantas, semana,
+  // qué cuentas puede crear) se pide siempre al abrir: el pase de lista lo pide solo
+  var VISTA_INICIAL = ADMINISTRA ? (leer(CLAVE_VISTA, 'turnos') || 'turnos') : 'lista';
+  if (VISTA_INICIAL !== 'lista') cargarInicio();
+  verVista(VISTA_INICIAL);
   enviar();
 })();
   // Lo guardado en este equipo sin señal en la caseta o en el servicio médico (de cualquier cuenta) se sube en cuanto hay internet

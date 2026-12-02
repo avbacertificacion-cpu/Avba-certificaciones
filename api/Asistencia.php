@@ -352,11 +352,10 @@ final class Asistencia {
         $ancla = null;                   // la hora de la última ENTRADA que contó: de ahí se mide la jornada
         $ultSalida = null;               // la hora de su última salida
         foreach ($lecturas as $l) {
-            if (($l['resultado'] ?? '') === 'OTRO_NOMBRE') continue;                    // el nombre leído era de otra persona
+            if (!self::lecturaCreible($l)) continue;                                    // de otra persona, o con una hora no creíble
             $tipo = (string)($l['tipo'] ?? '');
             if ($tipo === 'salida' && ($l['origen'] ?? '') === 'admin') continue;       // la salida que da Administración no es una lectura
-            $t = strtotime((string)$l['capturado']); $llego = strtotime((string)($l['recibido'] ?? $l['capturado']));
-            if ($t === false || $llego === false || $t > $llego + self::TOPE_ADELANTO_MIN * 60 || $t < $llego - self::TOPE_ATRASO_DIAS * 86400) continue;   // hora no creíble
+            $t = strtotime((string)$l['capturado']);
             $fecha = substr((string)$l['capturado'], 0, 10);
             $volvio = $prev !== null && $prev[0] === 'salida' && $t - $prev[1] >= self::SALIO_Y_VOLVIO_H * 3600;
             $manual = ($l['origen'] ?? '') === 'manual' ? ['ID escrito a mano'] : [];
@@ -380,6 +379,17 @@ final class Asistencia {
             }
         }
         return array_values($r);
+    }
+
+    /**
+     * ¿Esta lectura dice algo de la persona? No, si la validación la dejó como de otra persona (OTRO_NOMBRE, cuidado 13)
+     * o si su hora (la del teléfono de la caseta) no es creíble frente a la hora en que llegó al servidor: más de
+     * TOPE_ADELANTO_MIN adelantada o más de TOPE_ATRASO_DIAS atrasada.
+     */
+    private static function lecturaCreible(array $l): bool {
+        if (($l['resultado'] ?? '') === 'OTRO_NOMBRE') return false;
+        $t = strtotime((string)$l['capturado']); $llego = strtotime((string)($l['recibido'] ?? $l['capturado']));
+        return $t !== false && $llego !== false && $t <= $llego + self::TOPE_ADELANTO_MIN * 60 && $t >= $llego - self::TOPE_ATRASO_DIAS * 86400;
     }
 
     private const CAMPOS_LIGA = 'id, clave, colaborador_id, desde, hasta, vigente, nombre_base, empresa_base, origen, corte, corte_por';
@@ -538,88 +548,110 @@ final class Asistencia {
      */
     private function asistenciasDeAccesos(string $desde, string $hasta): array {
         try {
-            // Siempre con TODAS las ligas: de quién era cada lectura depende de las ligas de los demás (quien pida sólo
-            // a unos colaboradores filtra el resultado)
-            [$ligas, $estado] = $this->ligasConEstado();
-            if (!$ligas) return [];
-            if (!ControlAccesos::conTarjeta($this->pdo)) { $this->accesosLeidos = false; return []; }
-            Personal::asegurarLecturas($this->pdo);
-            $deClave = [];                                   // clave => sus ligas (cada una con su colaborador y sus fechas)
-            foreach ($ligas as $l) {
-                $fin = self::finDeLiga($l, $estado);
-                if ($fin !== null && $fin <= (string)$l['desde']) continue;              // anulada: nunca contó
-                $deClave[(string)$l['clave']][] = ['cid' => (int)$l['colaborador_id'], 'desde' => (string)$l['desde'], 'hasta' => $fin];
-            }
-            if (!$deClave) return [];
-            $ids = array_values(array_unique(array_map(fn($l) => (int)$l['colaborador_id'], $ligas)));
-            $marca = implode(',', array_fill(0, count($ids), '?'));
-            $st = $this->pdo->prepare("SELECT id, planta_id, activo, actualizado FROM asis_colaboradores WHERE id IN ($marca)");
-            $st->execute($ids);
-            $col = [];
-            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $col[(int)$c['id']] = $c;
-            $st = $this->pdo->prepare("SELECT colaborador_id, planta_anterior, cuando FROM asis_cambios_planta WHERE colaborador_id IN ($marca) ORDER BY cuando, id");
-            $st->execute($ids);
-            $cambios = [];
-            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $cambios[(int)$c['colaborador_id']][] = [(string)$c['cuando'], (int)$c['planta_anterior']];
-
-            // Entradas Y salidas de esas credenciales. Qué cuenta depende de lo que la persona hizo antes (asistenciasDe),
-            // así que cada día se calcula SIEMPRE con las mismas lecturas: las de su semana y la semana anterior. Así la
-            // lista de un día, la semana y el Excel dicen lo mismo de ese día, se pida como se pida.
-            // «fecha» es el día de calendario del registro y tiene índice. Los textos se comparan en PHP.
-            $claves = array_map('strval', array_keys($deClave));
-            $st = $this->pdo->prepare(
-                "SELECT r.tipo, r.codigo, r.capturado, r.recibido, r.origen, r.usuario_nombre, l.resultado
-                   FROM accesos_registros r LEFT JOIN accesos_lecturas l ON l.clase = 'R' AND l.uid = r.uid
-                  WHERE r.fecha BETWEEN ? AND ? AND r.codigo <> ''
-                    AND TRIM(LEADING '0' FROM r.codigo) IN (" . implode(',', array_fill(0, count($claves), '?')) . ")
-                    AND " . Omitidos::fuera($this->pdo, 'r.capturado') . "
-                  ORDER BY r.capturado, r.id");
-            $st->execute(array_merge([self::masDias(self::inicioDeSemana($desde), -7), $hasta], $claves));
-            $lecturas = [];                                  // por colaborador, en orden
-            while ($f = $st->fetch(PDO::FETCH_ASSOC)) {
-                $clave = ControlAccesos::claveId((string)$f['codigo']);
-                // De quién era la credencial a esa hora. Lo leído fuera de toda liga (antes de que empezara a contar)
-                // sirve a quien la tenga para saber de dónde venía; lo leído mientras fue de OTRA persona, no.
-                $cap = (string)$f['capturado'];
-                $dueno = null;
-                foreach ($deClave[$clave] ?? [] as $lg) if ($cap >= $lg['desde'] && ($lg['hasta'] === null || $cap < $lg['hasta'])) { $dueno = $lg['cid']; break; }
-                $vistos = [];
-                foreach ($deClave[$clave] ?? [] as $lg) {
-                    if (isset($vistos[$lg['cid']]) || ($dueno !== null && $dueno !== $lg['cid'])) continue;
-                    // Sin dueño y de después de que empezó esta liga: es de cuando ya se le había quitado (o cortado).
-                    // Ya no es suya: no entra en sus jornadas (otra liga posterior del mismo colaborador sí la toma)
-                    if ($dueno === null && $cap >= $lg['desde']) continue;
-                    $vistos[$lg['cid']] = true;
-                    $lecturas[$lg['cid']][] = ['tipo' => (string)$f['tipo'], 'capturado' => (string)$f['capturado'], 'recibido' => (string)$f['recibido'],
-                                               'origen' => (string)$f['origen'], 'resultado' => (string)($f['resultado'] ?? ''),
-                                               'usuario_nombre' => (string)$f['usuario_nombre'], 'clave' => $clave];
-                }
-            }
+            $x = $this->lecturasDeLigas($desde, $hasta);
+            if ($x === null) return [];
             $hoy = self::hoy();
             $r = [];
-            foreach ($lecturas as $cid => $lista) {
-                $c = $col[$cid] ?? null;
-                if (!$c) continue;
+            foreach ($x['lecturas'] as $cid => $lista) {
+                if (!isset($x['col'][$cid])) continue;
                 foreach ($this->porSemanas($lista, $desde, $hasta) as $a) {
-                    $cap = (string)$a['capturado'];
                     if ($a['fecha'] > $hoy) continue;
-                    // Sólo dentro de la liga de esa credencial con este colaborador
-                    $dentro = false;
-                    foreach ($deClave[$a['clave']] as $lg) if ($lg['cid'] === $cid && $cap >= $lg['desde'] && ($lg['hasta'] === null || $cap < $lg['hasta'])) { $dentro = true; break; }
-                    if (!$dentro) continue;
-                    if (!(int)$c['activo'] && $cap > (string)$c['actualizado']) continue;        // ya estaba dado de baja
-                    $pid = (int)$c['planta_id'];
-                    foreach ($cambios[$cid] ?? [] as [$cuando, $anterior]) if ($cuando > $cap) { $pid = $anterior; break; }   // la planta de esa hora
-                    $r[] = ['colaborador_id' => $cid, 'planta_id' => $pid] + $a;
+                    $pid = self::plantaDeAsistencia($cid, $a, $x);
+                    if ($pid !== null) $r[] = ['colaborador_id' => $cid, 'planta_id' => $pid] + $a;
                 }
             }
-            usort($r, fn($x, $y) => [$x['capturado'], $x['colaborador_id']] <=> [$y['capturado'], $y['colaborador_id']]);
+            usort($r, fn($p, $q) => [$p['capturado'], $p['colaborador_id']] <=> [$q['capturado'], $q['colaborador_id']]);
             return $r;
         } catch (\Throwable $e) {
             error_log('[asistencia] control de accesos: ' . $e->getMessage());
             $this->accesosLeidos = false;
             return [];
         }
+    }
+
+    /**
+     * Las lecturas de la caseta de las credenciales ligadas, por colaborador y en orden de hora, de la semana anterior a
+     * la de $desde hasta $hasta (asistenciasDe necesita saber qué hizo la persona antes). Cada lectura dice si era SUYA
+     * ('suya': se leyó mientras esa credencial era de ese colaborador); las demás son de antes de que su credencial
+     * empezara a contar y sólo sirven para saber de dónde venía. Lo leído mientras la credencial fue de OTRA persona, o
+     * después de que se le quitó, no está. null: no hay ligas, o no se pudo leer el control de accesos (accesosLeidos).
+     * Puede lanzar: quien la llama lo atrapa.
+     * {lecturas: [cid => [lectura…]], deClave: [clave => [{cid, desde, hasta}…]], col: [cid => colaborador], cambios: [cid => [[cuando, planta_anterior]…]]}
+     */
+    private function lecturasDeLigas(string $desde, string $hasta): ?array {
+        // Siempre con TODAS las ligas: de quién era cada lectura depende de las ligas de los demás (quien pida sólo
+        // a unos colaboradores filtra el resultado)
+        [$ligas, $estado] = $this->ligasConEstado();
+        if (!$ligas) return null;
+        if (!ControlAccesos::conTarjeta($this->pdo)) { $this->accesosLeidos = false; return null; }
+        Personal::asegurarLecturas($this->pdo);
+        $deClave = [];                                   // clave => sus ligas (cada una con su colaborador y sus fechas)
+        foreach ($ligas as $l) {
+            $fin = self::finDeLiga($l, $estado);
+            if ($fin !== null && $fin <= (string)$l['desde']) continue;              // anulada: nunca contó
+            $deClave[(string)$l['clave']][] = ['cid' => (int)$l['colaborador_id'], 'desde' => (string)$l['desde'], 'hasta' => $fin];
+        }
+        if (!$deClave) return null;
+        $ids = array_values(array_unique(array_map(fn($l) => (int)$l['colaborador_id'], $ligas)));
+        $marca = implode(',', array_fill(0, count($ids), '?'));
+        $st = $this->pdo->prepare("SELECT id, planta_id, activo, actualizado FROM asis_colaboradores WHERE id IN ($marca)");
+        $st->execute($ids);
+        $col = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $col[(int)$c['id']] = $c;
+        $st = $this->pdo->prepare("SELECT colaborador_id, planta_anterior, cuando FROM asis_cambios_planta WHERE colaborador_id IN ($marca) ORDER BY cuando, id");
+        $st->execute($ids);
+        $cambios = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $cambios[(int)$c['colaborador_id']][] = [(string)$c['cuando'], (int)$c['planta_anterior']];
+
+        // Entradas Y salidas de esas credenciales. Qué cuenta depende de lo que la persona hizo antes (asistenciasDe),
+        // así que cada día se calcula SIEMPRE con las mismas lecturas: las de su semana y la semana anterior. Así la
+        // lista de un día, la semana y el Excel dicen lo mismo de ese día, se pida como se pida.
+        // «fecha» es el día de calendario del registro y tiene índice. Los textos se comparan en PHP.
+        $claves = array_map('strval', array_keys($deClave));
+        $st = $this->pdo->prepare(
+            "SELECT r.tipo, r.codigo, r.capturado, r.recibido, r.origen, r.usuario_nombre, l.resultado
+               FROM accesos_registros r LEFT JOIN accesos_lecturas l ON l.clase = 'R' AND l.uid = r.uid
+              WHERE r.fecha BETWEEN ? AND ? AND r.codigo <> ''
+                AND TRIM(LEADING '0' FROM r.codigo) IN (" . implode(',', array_fill(0, count($claves), '?')) . ")
+                AND " . Omitidos::fuera($this->pdo, 'r.capturado') . "
+              ORDER BY r.capturado, r.id");
+        $st->execute(array_merge([self::masDias(self::inicioDeSemana($desde), -7), $hasta], $claves));
+        $lecturas = [];                                  // por colaborador, en orden
+        while ($f = $st->fetch(PDO::FETCH_ASSOC)) {
+            $clave = ControlAccesos::claveId((string)$f['codigo']);
+            // De quién era la credencial a esa hora. Lo leído fuera de toda liga (antes de que empezara a contar)
+            // sirve a quien la tenga para saber de dónde venía; lo leído mientras fue de OTRA persona, no.
+            $cap = (string)$f['capturado'];
+            $dueno = null;
+            foreach ($deClave[$clave] ?? [] as $lg) if ($cap >= $lg['desde'] && ($lg['hasta'] === null || $cap < $lg['hasta'])) { $dueno = $lg['cid']; break; }
+            $vistos = [];
+            foreach ($deClave[$clave] ?? [] as $lg) {
+                if (isset($vistos[$lg['cid']]) || ($dueno !== null && $dueno !== $lg['cid'])) continue;
+                // Sin dueño y de después de que empezó esta liga: es de cuando ya se le había quitado (o cortado).
+                // Ya no es suya: no entra en sus jornadas (otra liga posterior del mismo colaborador sí la toma)
+                if ($dueno === null && $cap >= $lg['desde']) continue;
+                $vistos[$lg['cid']] = true;
+                $lecturas[$lg['cid']][] = ['tipo' => (string)$f['tipo'], 'capturado' => (string)$f['capturado'], 'recibido' => (string)$f['recibido'],
+                                           'origen' => (string)$f['origen'], 'resultado' => (string)($f['resultado'] ?? ''),
+                                           'usuario_nombre' => (string)$f['usuario_nombre'], 'clave' => $clave, 'suya' => $dueno !== null];
+            }
+        }
+        return ['lecturas' => $lecturas, 'deClave' => $deClave, 'col' => $col, 'cambios' => $cambios];
+    }
+
+    /**
+     * La planta en que cuenta esa asistencia (la que tenía el colaborador a esa hora), o null si no cuenta: fuera de la
+     * liga de esa credencial con ese colaborador, o de cuando ya estaba dado de baja. $x: lo de lecturasDeLigas.
+     */
+    private static function plantaDeAsistencia(int $cid, array $a, array $x): ?int {
+        $cap = (string)$a['capturado'];
+        $dentro = false;                                 // sólo dentro de la liga de esa credencial con este colaborador
+        foreach ($x['deClave'][$a['clave']] ?? [] as $lg) if ($lg['cid'] === $cid && $cap >= $lg['desde'] && ($lg['hasta'] === null || $cap < $lg['hasta'])) { $dentro = true; break; }
+        $c = $x['col'][$cid] ?? null;
+        if (!$dentro || !$c || (!(int)$c['activo'] && $cap > (string)$c['actualizado'])) return null;     // …y no si ya estaba dado de baja
+        $pid = (int)$c['planta_id'];
+        foreach ($x['cambios'][$cid] ?? [] as [$cuando, $anterior]) if ($cuando > $cap) { $pid = $anterior; break; }   // la planta de esa hora
+        return $pid;
     }
 
     /**
@@ -642,13 +674,15 @@ final class Asistencia {
      */
     private function marcasDeAccesos(string $desde, string $hasta): array {
         $r = [];
-        foreach ($this->asistenciasDeAccesos($desde, $hasta) as $a) {
-            $hora = substr($a['capturado'], 11, 5);
-            $r[$a['colaborador_id']][$a['fecha']] = ['estado' => 'A', 'capturado' => (string)$a['recibido'], 'hora' => $hora, 'por' => self::POR_ACCESOS . ' (' . $a['tipo'] . ')',
+        foreach ($this->asistenciasDeAccesos($desde, $hasta) as $a) $r[$a['colaborador_id']][$a['fecha']] = self::marcaDeAsistencia($a);
+        return $r;
+    }
+    /** Una asistencia de la caseta (con su planta) con la forma de las marcas de ultimasMarcas. */
+    private static function marcaDeAsistencia(array $a): array {
+        $hora = substr((string)$a['capturado'], 11, 5);
+        return ['estado' => 'A', 'capturado' => (string)$a['recibido'], 'hora' => $hora, 'por' => self::POR_ACCESOS . ' (' . $a['tipo'] . ')',
                 'planta_id' => $a['planta_id'], 'origen' => 'accesos', 'entro' => $a['tipo'] === 'entrada' ? $hora : '', 'salio' => $a['tipo'] === 'salida' ? $hora : '',
                 'nota' => implode(' · ', $a['notas']), 'aviso' => ''];
-        }
-        return $r;
     }
 
     /** Ordena por número (como números si lo son) y luego por nombre. */
@@ -2145,6 +2179,181 @@ final class Asistencia {
             }
         }
         return $r;
+    }
+
+    /* ── Llegadas por turno ─────────────────────────────────────────────
+       Pedido del usuario: «lo que yo quiero ver en esa pantalla es a qué hora llegaron quienes llegaron en el turno de
+       la mañana, en el turno de la noche… sólo del personal de AVBA. Todos checan en el mismo ingreso». De un día y una
+       planta (o todas): cada colaborador cuya asistencia de ese día salió de la caseta —la MISMA regla de la lista, la
+       semana y el Excel (asistenciasDe): la entrada que empieza su jornada— va en el turno al que llegó, con la hora de
+       su llegada y la de su salida (la de esa jornada, aunque sea al día siguiente).
+         · El turno sale de la hora de la entrada (turnoDeLlegada): quien llega hasta LLEGA_ANTES_MIN (2 h) antes del
+           cambio de turno de la planta (05:30 y 17:30) llega a ese turno: de 03:30 a 15:29 es el de día y lo demás, el
+           de noche (lo de 00:00 a 03:29 cuenta en el día de calendario de la entrada, como la asistencia: «entró de
+           madrugada»). La asistencia que salió de una salida sin entrada va en el turno de esa salida (turnoDe).
+         · La jornada (jornadaDe): desde esa lectura, las suyas que siguen hasta que se va y vuelve a otro turno (una
+           entrada SALIO_Y_VOLVIO_H horas o más después de su última salida), hasta su siguiente asistencia o 24 h.
+           «Salió» es su última salida si después no volvió a entrar; si no salió, «sigue dentro» hasta el reinicio de
+           las 05:30 que sigue al inicio de su turno (la regla de En planta, salvo que a quien llega temprano a su turno
+           de día, de 03:30 a 05:29, el reinicio de esa mañana no lo saca) y después, «sin salida registrada».
+         · Aparte: quien tenía su credencial ligada ese día y no la pasó («sin entrada»: descanso, falta o, hoy, que
+           todavía no llega; con su última llegada de las dos semanas anteriores) y quien no tiene credencial (se le
+           pasa lista a mano). De cada quien, lo marcado a mano ese día y el aviso si contradice a la caseta.
+       Cada quien en una sola planta, la regla de la lista: el activo en la suya de ahora; el de baja, en la de ese día. */
+    public const LLEGA_ANTES_MIN = 120;
+
+    /** El turno al que llegó con esa asistencia: 'D' (día) o 'N' (noche). */
+    public static function turnoDeLlegada(array $a): string {
+        $cap = (string)$a['capturado'];
+        if (($a['tipo'] ?? '') === 'salida') return ControlAccesos::turnoDe('salida', $cap)[1];
+        $m = (int)substr($cap, 11, 2) * 60 + (int)substr($cap, 14, 2);
+        return $m >= ControlAccesos::CAMBIO_DIA - self::LLEGA_ANTES_MIN && $m < ControlAccesos::CAMBIO_NOCHE - self::LLEGA_ANTES_MIN ? 'D' : 'N';
+    }
+
+    /**
+     * La jornada que empieza con la asistencia $a (una entrada, o la salida sin entrada que contó), en las lecturas de
+     * esa persona (lecturasDeLigas): las SUYAS que siguen, hasta que se va y vuelve a otro turno, hasta $hasta (su
+     * siguiente asistencia) o 24 h. {salio: la lectura de su salida | null, movs: [[E|S, capturado(, 'admin')]…], dentro}
+     */
+    public static function jornadaDe(array $lecturas, array $a, ?string $hasta, int $ahora): array {
+        $ini = (string)$a['capturado'];
+        $fin = date('Y-m-d H:i:s', strtotime($ini) + 86400);
+        if ($hasta !== null && $hasta < $fin) $fin = $hasta;
+        $esSalida = ($a['tipo'] ?? '') === 'salida';
+        $salio = $esSalida ? $a : null;
+        $movs = [[$esSalida ? 'S' : 'E', $ini]];
+        $ultEntrada = $esSalida ? null : $ini;
+        $siguio = false;                                   // tiene lecturas después de esta jornada
+        foreach ($lecturas as $l) {
+            $cap = (string)$l['capturado'];
+            if ($cap <= $ini || empty($l['suya']) || !self::lecturaCreible($l)) continue;
+            if ($cap >= $fin) { $siguio = true; break; }
+            if ($l['tipo'] === 'entrada') {
+                // Se fue y volvió a otro turno: su jornada terminó con esa salida
+                if ($salio !== null && strtotime($cap) - strtotime((string)$salio['capturado']) >= self::SALIO_Y_VOLVIO_H * 3600) { $siguio = true; break; }
+                $salio = null; $ultEntrada = $cap;          // volvió a entrar (comida, regresó por algo): la jornada sigue
+                $movs[] = ['E', $cap];
+            } elseif ($l['tipo'] === 'salida') {
+                $salio = $l;
+                $movs[] = ($l['origen'] ?? '') === 'admin' ? ['S', $cap, 'admin'] : ['S', $cap];
+            }
+        }
+        // Sigue dentro: su última lectura es una entrada y no ha pasado el reinicio de las 05:30 que sigue al inicio de su
+        // turno (la regla de En planta; a quien llegó temprano a su turno de día, antes de las 05:30, ese reinicio no lo saca)
+        $dentro = $salio === null && !$siguio && $ultEntrada !== null && $ahora < ControlAccesos::reinicioDespues(strtotime($ini) + self::LLEGA_ANTES_MIN * 60);
+        return ['salio' => $salio, 'movs' => $movs, 'dentro' => $dentro];
+    }
+
+    /** Lo que dicen las llegadas por turno de una jornada (horas completas: la pantalla dice si la salida fue otro día). */
+    private static function datosDeJornada(array $a, array $j): array {
+        $esEntrada = ($a['tipo'] ?? '') === 'entrada';
+        $s = $j['salio'];
+        $admin = $s !== null && ($s['origen'] ?? '') === 'admin';      // la salida que dio Administración no es la hora en que salió
+        return ['llego' => $esEntrada ? (string)$a['capturado'] : '', 'salio' => $s !== null ? (string)$s['capturado'] : '', 'salio_admin' => $admin,
+                'dentro' => $j['dentro'],
+                // de su llegada a su salida (con lo que haya salido en medio); de quien sigue dentro lo cuenta la pantalla
+                'minutos' => $esEntrada && $s !== null && !$admin ? intdiv(strtotime((string)$s['capturado']) - strtotime((string)$a['capturado']), 60) : null,
+                'notas' => array_values($a['notas'] ?? []),
+                'movs' => count($j['movs']) > 2 ? $j['movs'] : []];        // sólo si salió y volvió a entrar
+    }
+
+    public function turnos(array $p, array $usr): array {
+        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        $this->ligarSeguras();
+        $hoy = self::hoy();
+        $fecha = self::fechaValida($p['fecha'] ?? null) ? (string)$p['fecha'] : $hoy;
+        if ($fecha > $hoy) return ['status' => 'error', 'message' => 'Todavía no llega ese día.'];
+        $plantas = [];
+        foreach ($this->plantasDe($usr, true) as $pl) $plantas[$pl['id']] = $pl['nombre'];
+        $pid = (int)($p['planta_id'] ?? 0);
+        if ($pid && !isset($plantas[$pid])) return ['status' => 'error', 'message' => 'Esa planta no existe.'];
+        $ahora = ControlAccesos::ahora();
+        $sig = self::masDias($fecha, 1);
+
+        // Las asistencias de la caseta de cada quien, de la semana anterior a la de ese día hasta el día siguiente: la de
+        // ese día, la anterior («su última llegada») y la siguiente (donde termina, a más tardar, su jornada)
+        $desde = self::masDias(self::inicioDeSemana($fecha), -7);
+        $asis = []; $lect = [];
+        try {
+            $x = $this->lecturasDeLigas($desde, $sig);
+            if ($x !== null) foreach ($x['lecturas'] as $cid => $lista) {
+                if (!isset($x['col'][$cid])) continue;
+                $lect[$cid] = $lista;
+                foreach ($this->porSemanas($lista, $desde, $sig) as $a) {
+                    if ($a['fecha'] > $hoy) continue;
+                    $pl = self::plantaDeAsistencia($cid, $a, $x);
+                    if ($pl !== null) $asis[$cid][] = ['colaborador_id' => $cid, 'planta_id' => $pl] + $a;
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[asistencia] llegadas por turno: ' . $e->getMessage());
+            $this->accesosLeidos = false; $asis = []; $lect = [];
+        }
+        // Lo marcado a mano ese día, con el aviso si contradice a la caseta (la regla de siempre: ultimasMarcas)
+        $auto = [];
+        $ayer = self::masDias($fecha, -1);
+        foreach ($asis as $cid => $lista) foreach ($lista as $a) if ($a['fecha'] === $fecha || $a['fecha'] === $ayer) $auto[$cid][$a['fecha']] = self::marcaDeAsistencia($a);
+        $marcas = $this->ultimasMarcas($fecha, $fecha, null, $auto);
+        $conCredencial = $this->diasConCredencial();
+
+        $grupos = ['D' => [], 'N' => []]; $sinEntrada = ['D' => [], 'N' => [], '' => []]; $sinCredencial = []; $dentro = 0;
+        $finDelDia = $sig . ' 00:00:00';
+        foreach ($this->pdo->query("SELECT id, numero, nombre, puesto, planta_id, activo, creado, actualizado FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC) as $c) {
+            $cid = (int)$c['id'];
+            $activo = (int)$c['activo'] === 1;
+            $m = $marcas[$cid][$fecha] ?? null;
+            $a = $antes = $despues = null;
+            foreach ($asis[$cid] ?? [] as $s) {
+                if ($s['fecha'] < $fecha) $antes = $s;
+                elseif ($s['fecha'] === $fecha) $a = $s;
+                elseif ($despues === null) $despues = $s;
+            }
+            // Quién sale ese día: el activo que ya se había dado de alta; el de baja, si tiene algo ese día o si se dio de
+            // baja después (ese día todavía estaba). Cada quien en una sola planta (la regla de la lista)
+            $hay = $a !== null || $m !== null;
+            $yaEstaba = (string)$c['creado'] < $finDelDia;
+            if ($activo ? !$yaEstaba && !$hay : !$hay && !($yaEstaba && (string)$c['actualizado'] >= $finDelDia)) continue;
+            $planta = $activo ? (int)$c['planta_id'] : ($a ? $a['planta_id'] : ($m ? (int)$m['planta_id'] : (int)$c['planta_id']));
+            if ($pid ? $planta !== $pid : !isset($plantas[$planta])) continue;
+            $fila = ['id' => $cid, 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
+                     'planta' => $plantas[$planta] ?? '', 'activo' => $activo,
+                     'marca' => $m && $m['origen'] === 'lista' ? ['estado' => $m['estado'], 'hora' => $m['hora'], 'por' => $m['por']] : null,
+                     'aviso' => (string)($m['aviso'] ?? '')];
+            if ($a !== null) {
+                $j = self::jornadaDe($lect[$cid] ?? [], $a, $despues ? (string)$despues['capturado'] : null, $ahora);
+                if ($j['dentro']) $dentro++;
+                $grupos[self::turnoDeLlegada($a)][] = $fila + self::datosDeJornada($a, $j);
+            } elseif ($this->accesosLeidos && self::conCredencialEl($conCredencial[$cid] ?? [], $fecha)) {
+                // Su última llegada (de las dos semanas anteriores): a qué turno y, si fue anoche, si sigue dentro
+                $ult = null;
+                if ($antes !== null) {
+                    $j = self::jornadaDe($lect[$cid] ?? [], $antes, $despues ? (string)$despues['capturado'] : null, $ahora);
+                    if ($j['dentro']) $dentro++;
+                    $ult = ['fecha' => $antes['fecha'], 'turno' => self::turnoDeLlegada($antes)] + self::datosDeJornada($antes, $j);
+                }
+                $sinEntrada[$ult['turno'] ?? ''][] = $fila + ['ultima' => $ult];
+            } else $sinCredencial[] = $fila;
+        }
+        // Cada turno por hora de llegada (o de salida, si no se registró su entrada); sin entrada: primero quien la última
+        // vez llegó al turno de día, luego al de noche y al final quien no ha llegado en dos semanas
+        foreach ($grupos as &$g) usort($g, fn($u, $v) => [$u['llego'] ?: $u['salio'], $u['nombre']] <=> [$v['llego'] ?: $v['salio'], $v['nombre']]);
+        unset($g);
+        foreach ($sinEntrada as &$g) self::ordenar($g);
+        unset($g);
+        self::ordenar($sinCredencial);
+        $turno = fn(string $clave, string $nombre, int $cambio) => ['clave' => $clave, 'nombre' => $nombre, 'cambio' => ControlAccesos::hora($cambio),
+            'desde' => ControlAccesos::hora($cambio - self::LLEGA_ANTES_MIN), 'personas' => $grupos[$clave]];
+        $resp = ['status' => 'success', 'fecha' => $fecha, 'hoy' => $hoy, 'planta_id' => $pid, 'planta' => $pid ? $plantas[$pid] : 'Todas las plantas',
+                 'turnos' => [$turno('D', 'Turno de día', ControlAccesos::CAMBIO_DIA), $turno('N', 'Turno de noche', ControlAccesos::CAMBIO_NOCHE)],
+                 'sin_entrada' => array_merge($sinEntrada['D'], $sinEntrada['N'], $sinEntrada['']), 'sin_credencial' => $sinCredencial,
+                 'cifras' => ['dia' => count($grupos['D']), 'noche' => count($grupos['N']), 'sin_entrada' => count($sinEntrada['D']) + count($sinEntrada['N']) + count($sinEntrada['']),
+                              'sin_credencial' => count($sinCredencial), 'dentro' => $dentro],
+                 // false: no se pudo leer el control de accesos (nadie queda «sin entrada»)
+                 'accesos' => $this->accesosLeidos];
+        $resp['firma'] = substr(md5(json_encode($resp)), 0, 16);          // sin cambios: sólo se dice (pocos datos)
+        $ahoraTx = self::ahoraTexto();                                     // con ésta la pantalla cuenta cuánto lleva dentro quien sigue
+        if ((string)($p['firma'] ?? '') === $resp['firma']) return ['status' => 'success', 'sin_cambios' => true, 'fecha' => $fecha, 'firma' => $resp['firma'], 'ahora' => $ahoraTx];
+        return $resp + ['ahora' => $ahoraTx];
     }
 
     /* ── Resumen de la semana ───────────────────────────────────────────── */

@@ -120,7 +120,7 @@ try {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo registra tomas del servicio médico.'], 403);
     }
     // Control de asistencia AVBA: quien pasa lista sólo marca asistió / no asistió en sus plantas;
-    // quien administra, además plantas, colaboradores, cuentas de pase de lista y el resumen de la semana.
+    // quien administra, además plantas, colaboradores, cuentas de pase de lista, las llegadas por turno y el resumen de la semana.
     // Nada del control de accesos para ninguno de los dos.
     $asisLista = ['SESION', 'CAMBIAR_MI_CONTRASENA', 'LLAVE_ENVIO', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_MARCAR', 'APP_DIAGNOSTICO'];
     if (Asistencia::esLista($usr) && !in_array($accion, $asisLista, true)) {
@@ -129,7 +129,7 @@ try {
     if (Asistencia::esNomina($usr) && !in_array($accion, array_merge($asisLista, [
             'ASIS_PLANTAS', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADORES', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR',
             'ASIS_CREDENCIALES', 'ASIS_CREDENCIALES_GUARDAR',
-            'ASIS_CUENTAS', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL',
+            'ASIS_CUENTAS', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_TURNOS',
         ]), true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo maneja el control de asistencia.'], 403);
     }
@@ -261,6 +261,7 @@ try {
         case 'ASIS_CUENTA_EDITAR':       respuesta((new Asistencia($pdo))->cuentaEditar($datos, $usr, $auth));
         case 'ASIS_SEMANA':              respuesta((new Asistencia($pdo))->semana($datos, $usr));
         case 'ASIS_SEMANA_EXCEL':        respuesta((new Asistencia($pdo))->semanaExcel($datos, $usr));
+        case 'ASIS_TURNOS':              respuesta((new Asistencia($pdo))->turnos($datos, $usr));
 
         // ── Tablero (Tablero.php): gráficas, Excel y PDF. Cliente, planta y Administración ──
         case 'TABLERO':

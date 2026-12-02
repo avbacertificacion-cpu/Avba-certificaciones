@@ -95,7 +95,9 @@ const fila = (p, nombre) => p.locator('#lista .col', { hasText: nombre });
   const q = await c2.newPage();
   q.on('pageerror', e => errores.push(e.message)); q.on('dialog', d => d.accept());
   await q.goto(B + 'asistencia.html'); await q.waitForTimeout(1500);
-  ok(await q.isVisible('#pestanas') && await q.isVisible('#campo-fecha') && await q.isVisible('#campo-planta'), 'administración: pestañas, planta y cualquier día');
+  ok(await q.isVisible('#pestanas') && await q.isVisible('#v-turnos') && await q.isHidden('#v-lista'), 'administración: pestañas, y empieza en «Llegadas por turno»');
+  await q.click('#pestanas button[data-v=lista]'); await q.waitForTimeout(800);
+  ok(await q.isVisible('#campo-fecha') && await q.isVisible('#campo-planta'), 'el pase de lista de administración: planta y cualquier día');
 
   // Plantas
   await q.click('#pestanas button[data-v=plantas]'); await q.waitForTimeout(600);
