@@ -146,7 +146,7 @@
             <div class="eq-tit"><b>Equipo 1</b></div>
             <div style="font-size:12.5px;font-weight:700;color:var(--sub);margin-bottom:6px">¿Qué es?</div>
             <div class="checks eq-tipos" id="pm-tipos">
-              <label><input type="checkbox" value="HERRAMIENTA"> Resguardo de herramienta</label>
+              <label><input type="checkbox" value="HERRAMIENTA"> Herramienta o material</label>
               <label><input type="checkbox" value="CELULAR"> Celular</label>
               <label><input type="checkbox" value="COMPUTADORA"> Computadora o tablet</label>
               <label><input type="checkbox" value="RADIO"> Radio</label>
@@ -155,7 +155,7 @@
             <div class="campo"><label for="pm-foto-equipo">Foto del equipo (herramienta, celular, laptop, radio…)</label>
               <input type="file" id="pm-foto-equipo" class="eq-archivo" accept="image/*"><img class="previa eq-previa" id="pm-previa-equipo" alt="Foto del equipo" hidden></div>
             <div class="campo" style="margin-bottom:0"><label for="pm-detalle">Datos del equipo o de la herramienta</label>
-              <textarea id="pm-detalle" class="eq-detalle" maxlength="500" placeholder="Ej. Radio Motorola DEP450, serie 1234…; celular Samsung A54, IMEI 3512…; laptop Dell Latitude, serie 8H2K…"></textarea></div>
+              <textarea id="pm-detalle" class="eq-detalle" maxlength="500" placeholder="Ej. manguera hidráulica de 3 m; radio Motorola DEP450, serie 1234…; celular Samsung A54, IMEI 3512…; laptop Dell Latitude…"></textarea></div>
           </div>
         </div>
         <button class="btn sec chico" type="button" id="pm-mas" style="margin:0 0 6px">+ Agregar otro equipo de esta persona</button>
@@ -225,7 +225,7 @@
   if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA') { $('sin-permiso').hidden = false; return; }
   $('todo').hidden = false;
 
-  var TIPOS = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
+  var TIPOS = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
   var ICONO = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', RADIO: '📻', OTRO: '📄' };
   /** Un permiso «Otro» cuyos datos dicen radio (los de antes de que existiera el tipo, o de un Excel) se ve como radio */
   function tipoVisto(t, p) { return t === 'OTRO' && /\b(RADIOS?|RADIOCOMUNICADOR|WALKIE|HANDY)\b/i.test(String((p && p.detalle) || '')) ? 'RADIO' : t; }
@@ -502,6 +502,7 @@
       if (!tipos.length) return err(cual + (varios ? 'm' : 'M') + 'arca qué permiso es.');
       if (!fotoPermiso && !foto && !det) return err(cual + (varios ? 's' : 'S') + 'ube la foto del permiso o del equipo, o escribe los datos del equipo o de la herramienta.');
       if (tipos.indexOf('OTRO') >= 0 && !det) return err(cual + (varios ? 'p' : 'P') + 'ara «Otro» escribe de qué es el permiso.');
+      if (tipos.indexOf('HERRAMIENTA') >= 0 && !det) return err(cual + (varios ? 'p' : 'P') + 'ara «Herramienta o material» escribe qué es (p. ej. manguera hidráulica).');
       eqs.push({ b: b, cual: cual, tipos: tipos, detalle: det, foto: foto });
     }
     if (!eqs.length) return;

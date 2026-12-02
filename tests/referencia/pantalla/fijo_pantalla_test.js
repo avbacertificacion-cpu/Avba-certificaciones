@@ -93,7 +93,7 @@ const cuenta = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHERE 
   // Permiso vencido y un ID fuera de la base
   await leer(p, '00412', 'ANA'); await p.waitForTimeout(800);
   m = await ultimo(p);
-  ok(m && m.color === 'amarillo' && m.lineas.some(x => /Resguardo de herramienta · VENCIDO/.test(x)), 'permiso vencido: se registra y avisa en amarillo');
+  ok(m && m.color === 'amarillo' && m.lineas.some(x => /🔧 TALADRO · VENCIDO/.test(x)), 'permiso vencido: se registra y avisa en amarillo, con QUÉ herramienta es: ' + (m && m.lineas.join(' | ')));
   ok(m && /🔧/.test(m.grande) && /HERRAMIENTA VENCIDO/.test(m.grandeTexto), '…con el icono grande de herramienta y «VENCIDO»: ' + (m && m.grande + ' ' + m.grandeTexto));
   await leer(p, '00999', 'ALGUIEN NUEVO'); await p.waitForTimeout(800);
   m = await ultimo(p);

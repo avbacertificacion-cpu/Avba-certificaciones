@@ -773,7 +773,7 @@
         <div class="eq-tit"><b>Equipo 1</b></div>
         <span class="lbl">¿Qué es?</span>
         <div class="inc-tipos eq-tipos" id="perm-tipos" role="radiogroup" aria-label="Tipo de equipo">
-          <button type="button" data-v="HERRAMIENTA" aria-pressed="false">🔧 Herramienta (resguardo)</button>
+          <button type="button" data-v="HERRAMIENTA" aria-pressed="false">🔧 Herramienta o material</button>
           <button type="button" data-v="CELULAR" aria-pressed="false">📱 Celular</button>
           <button type="button" data-v="COMPUTADORA" aria-pressed="false">💻 Computadora o tablet</button>
           <button type="button" data-v="RADIO" aria-pressed="false">📻 Radio</button>
@@ -2515,7 +2515,7 @@
   var CLAVE_PADRON = 'ca_padron';
   var PADRON = { version: '', total: 0, personas: {}, permisos: {} };
   try { var guardado = JSON.parse(localStorage.getItem(CLAVE_PADRON) || 'null'); if (guardado && guardado.personas) PADRON = guardado; } catch (e) {}
-  var TIPOS_PERM = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
+  var TIPOS_PERM = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
   var ICONO_PERM = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', TABLET: '💻', RADIO: '📻', OTRO: '📄' };
   /** Un permiso «Otro» cuyos datos dicen radio (los de antes de que existiera el tipo, o de un Excel) se ve como radio */
   function tipoVisto(t, p) { return t === 'OTRO' && /\b(RADIOS?|RADIOCOMUNICADOR|WALKIE|HANDY)\b/i.test(String((p && p.detalle) || '')) ? 'RADIO' : t; }
@@ -2530,7 +2530,7 @@
     RADIO: '<svg' + SVG_ATR + '<rect x="6.5" y="7.5" width="11" height="14.5" rx="2"/><path d="M9 7.5V2M9.5 11.5h5M9.5 14.5h5M12 18.5h.01"/></svg>',
     OTRO:'<svg' + SVG_ATR + '<path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2v-12z"/><path d="M14 2.5v5h5M9 13h6M9 17h6"/></svg>'
   };
-  var LETRERO_PERM = { HERRAMIENTA: 'Resguardo de herramienta', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', TABLET: 'Permiso de tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
+  var LETRERO_PERM = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', TABLET: 'Permiso de tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
   var CORTO_PERM = { HERRAMIENTA: 'HERRAMIENTA', CELULAR: 'CELULAR', COMPUTADORA: 'COMPUTADORA', TABLET: 'TABLET', RADIO: 'RADIO', OTRO: 'OTRO PERMISO' };
   /** Las clases de permiso de una persona, en orden, cada una vigente y/o vencida: [{clase, vencido}]. */
   function clasesDePermiso(codigo) {
@@ -2616,18 +2616,27 @@
     return (t === 'COMPUTADORA' || t === 'OTRO') && /\b(TABLET|TABLETA|IPAD)\b/i.test(p.detalle || '') ? 'TABLET' : (SVG_PERM[t] ? t : 'OTRO');
   }
   function fechaCorta(f) { return f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : ''; }
+  /** ¿Es un permiso de herramienta o material (sólo de ése tipo) que dice qué es? Lo que importa en la caseta es QUÉ se lleva. */
+  function esHerramienta(p) { return (p.tipos || []).length === 1 && tipoVisto(p.tipos[0], p) === 'HERRAMIENTA' && !!String(p.detalle || '').trim(); }
+  /** «hoy a las 12:30», «ayer a las 08:10» o «el 28/11 a las 17:45» */
+  function cuandoAutorizado(c) {
+    var f = String(c || '').slice(0, 10), h = String(c || '').slice(11, 16), hoy = hoyTxt();
+    return (f === hoy ? 'hoy' : f === sumarDias(hoy, -1) ? 'ayer' : 'el ' + f.slice(8, 10) + '/' + f.slice(5, 7)) + (h ? ' a las ' + h : '');
+  }
   /** Sus permisos en la confirmación grande: uno por renglón, con la foto del EQUIPO (o su icono, si no tiene o no hay señal). */
   function htmlPermisosHecho(codigo) {
     var l = permisosDe(codigo);
     if (!l.length) return '';
     return '<div class="pms2" role="list" aria-label="Permisos de la persona">' + l.slice(0, 6).map(function (p) {
-      var cl = clasePermiso(p);
+      var cl = clasePermiso(p), herr = esHerramienta(p);
       var img = p.mini_equipo ? '<img alt="Foto del equipo" src="' + esc(p.mini_equipo) + '">'
               : p.con_foto_equipo && p.id ? '<img alt="Foto del equipo" src="' + esc(urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
       return '<div class="pm2' + (p.vencido ? ' venc' : '') + '" role="listitem" data-permiso="' + cl + '"><div class="ft">' + img + SVG_PERM[cl] + '</div>' +
-        '<div class="tx"><b>' + esc((p.tipos || []).map(function (t) { t = tipoVisto(t, p); return LETRERO_PERM[t] || TIPOS_PERM[t] || t; }).join(' · ').toUpperCase()) + '</b>' +
-        (p.detalle ? '<span>' + esc(p.detalle) + '</span>' : '') +
+        '<div class="tx">' + (herr ? '<b>' + esc(p.detalle.toUpperCase()) + '</b><span>Herramienta o material autorizado</span>'
+          : '<b>' + esc((p.tipos || []).map(function (t) { t = tipoVisto(t, p); return LETRERO_PERM[t] || TIPOS_PERM[t] || t; }).join(' · ').toUpperCase()) + '</b>' +
+            (p.detalle ? '<span>' + esc(p.detalle) + '</span>' : '')) +
         (p.vencido ? '<em>VENCIDO' + (p.vigencia ? ' el ' + esc(fechaCorta(p.vigencia)) : '') + '</em>' : p.vigencia ? '<small>Vigente hasta el ' + esc(fechaCorta(p.vigencia)) + '</small>' : '') +
+        (herr && !p.pendiente && p.creado ? '<small>Autorizado ' + esc(cuandoAutorizado(p.creado)) + (p.por ? ' · ' + esc(p.por) : '') + '</small>' : '') +
         (p.pendiente ? '<small>Por enviar</small>' : '') + '</div></div>';
     }).join('') + (l.length > 6 ? '<div class="pm2"><div class="tx"><b>… y ' + (l.length - 6) + ' permiso(s) más</b></div></div>' : '') + '</div>';
   }
@@ -2649,7 +2658,7 @@
                : p.con_foto_equipo ? '<img alt="Foto del equipo" loading="lazy" data-foto-equipo="' + p.id + '" src="' + esc(urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
     return '<div class="pmc' + (p.vencido ? ' venc' : '') + '">' + (foto || equipo ? '<div class="fotos">' + foto + equipo + '</div>' : '') + '<div style="flex:1;min-width:0">' +
       '<div class="t">' + p.tipos.map(function (t) { t = tipoVisto(t, p); return (ICONO_PERM[t] || '') + ' ' + esc(TIPOS_PERM[t] || t); }).join(' · ') + '</div>' +
-      (p.detalle ? '<div class="d">' + esc(p.detalle) + '</div>' : '') +
+      (p.detalle ? '<div class="d"' + (esHerramienta(p) ? ' style="font-weight:800;font-size:15px"' : '') + '>' + esc(esHerramienta(p) ? p.detalle.toUpperCase() : p.detalle) + '</div>' : '') +
       (p.vigencia ? '<div class="m"' + (p.vencido ? ' style="color:var(--rojo);font-weight:800"' : '') + '>' + (p.vencido ? 'VENCIÓ el ' : 'Vigente hasta el ') +
         esc(p.vigencia.slice(8, 10) + '/' + p.vigencia.slice(5, 7) + '/' + p.vigencia.slice(0, 4)) + '</div>' : '') +
       '<div class="m">' + (p.pendiente ? (p.error ? '<span style="color:var(--rojo)">No se aceptó: ' + esc(p.error) + '</span>' : '<span class="badge cola">Por enviar</span>')
@@ -2733,7 +2742,8 @@
     var i = +bloque.dataset.i, b;
     if ((b = ev.target.closest('.eq-tipos button'))) {
       bloque.querySelectorAll('.eq-tipos button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-      bloque.querySelector('.eq-detalle-lbl').textContent = b.dataset.v === 'OTRO' ? 'Qué es (obligatorio para «Otro»)' : 'Marca, modelo o serie (opcional)';
+      bloque.querySelector('.eq-detalle-lbl').textContent = b.dataset.v === 'OTRO' ? 'Qué es (obligatorio para «Otro»)'
+        : b.dataset.v === 'HERRAMIENTA' ? 'Qué es (obligatorio): p. ej. manguera hidráulica, taladro Makita' : 'Marca, modelo o serie (opcional)';
       $('perm-err').hidden = true;
     } else if (ev.target.closest('.eq-foto-btn')) {
       if (i === 0) { $('perm-archivo-equipo').value = ''; $('perm-archivo-equipo').click(); }
@@ -2793,6 +2803,11 @@
     for (k = 0; k < eqs.length; k++) {
       if (CASETA && !eqs[k].foto.blob) { err('Toma la foto del equipo' + (varios ? ' ' + (k + 1) : '') + ' (la herramienta, el celular, la computadora o el radio).'); eqs[k].bloque.scrollIntoView({ block: 'nearest' }); return; }
       if (!permActual.blob && !eqs[k].foto.blob && !eqs[k].detalle) { err((varios ? 'Equipo ' + (k + 1) + ': t' : 'T') + 'oma la foto del permiso o del equipo, o escribe qué es.'); return; }
+    }
+    // De una herramienta o un material, lo que importa es QUÉ es (lo que la caseta compara con lo que saca): «manguera hidráulica»
+    for (k = 0; k < eqs.length; k++) if (eqs[k].tipo === 'HERRAMIENTA' && !eqs[k].detalle) {
+      err((varios ? 'Equipo ' + (k + 1) + ': p' : 'P') + 'ara «Herramienta o material» escribe qué es (p. ej. manguera hidráulica).');
+      eqs[k].bloque.querySelector('.eq-detalle').focus(); return;
     }
     $('perm-guardar').disabled = true;
     var pase = permActual.blob, miniPase = permActual.mini || '', vig = $('perm-vigencia').value || '', lugar = normaLugar($('lugar').value);
@@ -4458,7 +4473,12 @@
     var clases = clasesDePermiso(codigo), iconos = clases.map(function (x) { return ICONO_PERM[x.clase]; }).join('  ');
     var letreros = clases.map(function (x) { return CORTO_PERM[x.clase] + (x.vencido ? ' VENCIDO' : ''); }).join(' · ');
     if (clases.some(function (x) { return x.vencido; })) aviso = true;
-    if (clases.length && !CONTINUO.grande) clases.forEach(function (x) { lineas.push(ICONO_PERM[x.clase] + ' ' + LETRERO_PERM[x.clase] + (x.vencido ? ' · VENCIDO' : '')); });
+    var herr = permisosDe(codigo).filter(esHerramienta).slice(0, 3);
+    if (clases.length && !CONTINUO.grande) clases.forEach(function (x) {
+      if (x.clase === 'HERRAMIENTA' && herr.length) return;      // ésos van abajo con lo que son
+      lineas.push(ICONO_PERM[x.clase] + ' ' + LETRERO_PERM[x.clase] + (x.vencido ? ' · VENCIDO' : ''));
+    });
+    herr.forEach(function (p) { lineas.push('🔧 ' + String(p.detalle).trim().toUpperCase().slice(0, 60) + (p.vencido ? ' · VENCIDO' : '')); });
     var avisoV = avisoLectura({ val: v.resultado, codigo_leido: v.codigo_leido && claveId(v.codigo_leido) !== claveId(codigo) ? v.codigo_leido : '', codigo: pb ? pb.codigo : codigo, sugerido: v.sugerido });
     if (avisoV) { lineas.push(avisoV); if (avisoV.charAt(0) === '⚠') aviso = true; }
     if (PADRON.total && !pb) { lineas.push('⚠ No está en la base del personal: pasa con el guardia'); aviso = true; }

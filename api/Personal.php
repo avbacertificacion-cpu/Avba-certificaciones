@@ -31,7 +31,7 @@ class Personal {
     private PDO $pdo;
 
     public const TIPOS = [
-        'HERRAMIENTA' => 'Resguardo de herramienta',
+        'HERRAMIENTA' => 'Herramienta o material',          // lo que trae o saca: una manguera, un taladro… (antes «Resguardo de herramienta»)
         'CELULAR'     => 'Permiso de celular',
         'COMPUTADORA' => 'Permiso de computadora o tablet',
         'RADIO'       => 'Permiso de radio',                  // radio portátil (walkie-talkie)
@@ -884,7 +884,7 @@ class Personal {
         $clave = ControlAccesos::claveId($codigo);
         if ($clave === '') return ['status' => 'error', 'message' => 'Falta el ID de la persona.'];
         $tipos = self::tiposDe($p['tipos'] ?? '');
-        if (!$tipos) return ['status' => 'error', 'message' => 'Marca qué permiso es: herramienta, celular, computadora, radio u otro.'];
+        if (!$tipos) return ['status' => 'error', 'message' => 'Marca qué permiso es: herramienta o material, celular, computadora, radio u otro.'];
         $detalle = mb_substr(trim(preg_replace('/\s+/', ' ', (string)($p['detalle'] ?? ''))), 0, 500);
         if (in_array('OTRO', $tipos, true) && $detalle === '') return ['status' => 'error', 'message' => 'Para «Otro permiso» escribe de qué es.'];
         $vigencia = self::fechaValida($p['vigencia'] ?? '');
@@ -1010,7 +1010,7 @@ class Personal {
         if (preg_match('/ (CELULAR|TELEFONO|PHONE|IPHONE|SMARTPHONE|MOVIL) /', $t)) return 'CELULAR';
         if (preg_match('/ (RADIO|RADIOS|RADIOCOMUNICADOR|WALKIE|WALKIES|HANDY|HANDIE|TALKIE) /', $t)) return 'RADIO';
         if (preg_match('/ (LAPTOP|LAP TOP|COMPUTADORA|COMPUTO|PC|NOTEBOOK|MACBOOK|TABLET|TABLETA|IPAD) /', $t)) return 'COMPUTADORA';
-        if (preg_match('/ (HERRAMIENTA|TALADRO|ESMERIL|LLAVE|PINZA|MULTIMETRO) /', $t)) return 'HERRAMIENTA';
+        if (preg_match('/ (HERRAMIENTA|HERRAMIENTAS|MATERIAL|MATERIALES|MANGUERA|MANGUERAS|TALADRO|ESMERIL|PULIDORA|LLAVE|PINZA|MULTIMETRO) /', $t)) return 'HERRAMIENTA';
         return 'OTRO';                                                     // pantalla, monitor, teclado…
     }
     private static function fechaDeExcel(string $v): ?string {

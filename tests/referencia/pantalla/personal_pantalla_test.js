@@ -154,27 +154,27 @@ EOF`);
   await g.screenshot({ path: D + 'per_caseta_ventana.png' });
   await g.click('#perm-guardar'); await g.waitForTimeout(900);
   ult = (await g.textContent('#tarjeta-ultima')).replace(/\s+/g, ' ');
-  ok(/Resguardo de herramienta/.test(ult) && /Por enviar/.test(ult), 'sin señal: el resguardo queda en el teléfono «Por enviar»');
+  ok(/Herramienta o material/.test(ult) && /Por enviar/.test(ult), 'sin señal: el resguardo queda en el teléfono «Por enviar»');
   ok(sql("SELECT COUNT(*) FROM personal_permisos WHERE clave='316'") === '0', 'todavía no llega al servidor');
   await cg.setOffline(false);
   await g.evaluate(() => window.dispatchEvent(new Event('online'))); await g.waitForTimeout(5000);
   ok(sql("SELECT CONCAT(tipos,'|',detalle,'|',origen,'|',foto<>'') FROM personal_permisos WHERE clave='316'") === 'HERRAMIENTA|Pulidora y extensión|caseta|1'
      && sql("SELECT COUNT(*) FROM personal_permisos_fotos f JOIN personal_permisos p ON p.id = f.permiso_id WHERE p.clave='316' AND f.clase='E'") === '1', 'al volver la señal se envía con sus dos fotos');
   ult = (await g.textContent('#tarjeta-ultima')).replace(/\s+/g, ' ');
-  ok(/Resguardo de herramienta/.test(ult) && !/Por enviar/.test(ult) && /CASETA PUNTO 1/.test(ult), 'y la tarjeta ya lo muestra guardado');
+  ok(/Herramienta o material/.test(ult) && !/Por enviar/.test(ult) && /CASETA PUNTO 1/.test(ult), 'y la tarjeta ya lo muestra guardado');
   ok((await g.$$eval('#lista li.reg', l => l.filter(x => /permiso/i.test(x.textContent)).length)) === 0, 'el permiso no aparece como entrada o salida en la lista');
 
   // La próxima vez que se lee a Pedro, la caseta dice que trae herramienta
   await g.evaluate(() => window.__lecturas.push({ codigo: '00316', nombre: 'PEDRO VEGA CRUZ', ms: 500 }));
   await g.click('.cap.sal'); await g.waitForTimeout(450);
-  ok(/Resguardo de herramienta/i.test(await g.textContent('#hecho')), 'en la siguiente lectura dice que tiene resguardo de herramienta');
+  ok(/Herramienta o material/i.test(await g.textContent('#hecho')), 'en la siguiente lectura dice que tiene resguardo de herramienta');
   await g.waitForTimeout(3800);
   await g.screenshot({ path: D + 'per_caseta_ultima.png', fullPage: true });
   ok(!errG.length, 'sin errores de JavaScript (caseta)' + (errG.length ? ': ' + errG.join(' | ') : ''));
 
   // ══ Administración ve el resguardo que agregó el guardia, y los IDs que faltan ══
   await p.goto(B + 'personal.html'); await p.waitForTimeout(1000);
-  ok(/Resguardo de herramienta/.test(await p.textContent('#lista .per:has-text("PEDRO")')), 'Administración ve el resguardo que agregó la caseta');
+  ok(/Herramienta o material/.test(await p.textContent('#lista .per:has-text("PEDRO")')), 'Administración ve el resguardo que agregó la caseta');
   ok(await p.isVisible('#c-faltan') && /00999/.test(await p.textContent('#faltan')), '«Leídos en la caseta y no están en la base»: 00999');
   await p.click('#faltan [data-falta="0"]'); await p.waitForTimeout(400);
   ok(await p.inputValue('#p-codigo') === '00999' && await p.inputValue('#p-nombre') === 'ALGUIEN NUEVO', 'agregarlo trae su ID y el nombre leído');
