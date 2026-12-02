@@ -3023,6 +3023,57 @@ function ver(fila) {
     body += `<input type="hidden" id="pc-plantilla" value="${esc(pcData.plantilla)}">`;
   }
 
+  // Prueba hidrostática (recipientes sujetos a presión): es la base del
+  // dictamen de estos equipos. Calidad la ve completa y la puede corregir; el
+  // servidor recalcula factor, caída y resultado al guardar.
+  const phData = d.prueba_hidrostatica && typeof d.prueba_hidrostatica === 'object' ? d.prueba_hidrostatica : null;
+  if (phData || d.plantilla_dict === 'dictamen_recipiente_presion.html') {
+    const ph = phData || {};
+    const u  = ph.unidad || 'psi';
+    const inpPh = 'width:100%;padding:6px 8px;border:1px solid var(--borde);border-radius:6px;font-size:12.5px;box-sizing:border-box;background:#fff';
+    const campos = [
+      ['mawp', 'Presión máx. de trabajo (placa)'], ['presion_prueba', 'Presión de prueba'], ['tiempo', 'Sostenimiento (min)'],
+      ['p_inicial', 'Presión al inicio'], ['p_final', 'Presión al final'], ['medio', 'Medio de prueba'],
+      ['temperatura', 'Temperatura (°C)'], ['manometro', 'Manómetro (ID)'], ['manometro_rango', 'Escala del manómetro'],
+      ['valvula_disparo', 'Disparo de la válvula'],
+    ];
+    const sels = [
+      ['unidad', 'Unidad', ['psi', 'kg/cm²', 'bar', 'kPa']], ['fugas', 'Fugas', ['SIN FUGAS', 'CON FUGAS']],
+      ['deformacion', 'Deformación permanente', ['SIN DEFORMACIÓN', 'CON DEFORMACIÓN']],
+      ['valvula', 'Válvula de seguridad', ['CALIBRADA Y OPERATIVA', 'NO OPERATIVA', 'SIN VÁLVULA', 'NO APLICA']],
+    ];
+    const res = ph.resultado || '';
+    const badge = res === 'APROBADA' ? 'background:#EAF3DE;color:#27500A' : res ? 'background:#FCEBEB;color:#791F1F' : 'background:#FEF3C7;color:#78350F';
+    body += `<div class="sec-label">Prueba hidrostática</div>
+      <div style="margin-bottom:8px;font-size:12.5px"><span style="${badge};padding:3px 9px;border-radius:12px;font-weight:700">${esc(res || (phData ? 'INCOMPLETA' : 'SIN CAPTURAR'))}</span>
+        ${ph.factor ? `<span style="margin-left:8px;color:var(--texto-sub)">${esc(ph.factor)} × MAWP${ph.caida !== '' && ph.caida != null ? ' · caída ' + esc(ph.caida) + ' ' + esc(u) : ''}</span>` : ''}</div>`;
+    if (editable) {
+      body += `<div id="phc-presente" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px;margin-bottom:8px">`;
+      sels.forEach(([k, l, ops]) => {
+        const val = k === 'unidad' ? u : (ph[k] || '');
+        body += `<div style="font-size:12px"><label style="display:block;color:var(--texto-sub);margin-bottom:2px">${l}</label>
+          <select id="phc-${k}" style="${inpPh}">${k === 'unidad' ? '' : '<option value="">—</option>'}${ops.map(o => `<option${o === val ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`;
+      });
+      campos.forEach(([k, l]) => {
+        body += `<div style="font-size:12px"><label style="display:block;color:var(--texto-sub);margin-bottom:2px">${l}</label>
+          <input type="text" id="phc-${k}" value="${esc(ph[k] || (k === 'medio' ? 'AGUA' : ''))}" style="${inpPh}"></div>`;
+      });
+      body += `<div style="font-size:12px"><label style="display:block;color:var(--texto-sub);margin-bottom:2px">Calibración vigente hasta</label>
+          <input type="date" id="phc-manometro_cal" value="${esc(ph.manometro_cal || '')}" style="${inpPh}"></div></div>
+        <div style="font-size:12px;margin-bottom:6px"><label style="display:block;color:var(--texto-sub);margin-bottom:2px">Observaciones de la prueba</label>
+          <textarea id="phc-observaciones" rows="2" style="${inpPh}">${esc(ph.observaciones || '')}</textarea></div>
+        <div style="font-size:11.5px;color:var(--texto-hint);margin-bottom:6px">El resultado se recalcula al guardar: con fugas o deformación queda NO APROBADA.</div>`;
+    } else if (phData) {
+      const fila = (l, v) => `<div style="font-size:12px"><strong style="color:var(--texto)">${l}:</strong> ${esc(v) || '—'}</div>`;
+      body += `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;margin-bottom:8px">`
+        + fila('MAWP', ph.mawp ? ph.mawp + ' ' + u : '') + fila('Presión de prueba', ph.presion_prueba ? ph.presion_prueba + ' ' + u : '')
+        + fila('Sostenimiento', ph.tiempo ? ph.tiempo + ' min' : '') + fila('Inicio / final', (ph.p_inicial || '—') + ' / ' + (ph.p_final || '—') + ' ' + u)
+        + fila('Manómetro', [ph.manometro, ph.manometro_rango, ph.manometro_cal].filter(Boolean).join(' · '))
+        + fila('Fugas', ph.fugas) + fila('Deformación', ph.deformacion) + fila('Válvula', ph.valvula)
+        + `</div>`;
+    }
+  }
+
   // Si está aprobado: botones de certificado y dictamen
   if (d.estado === "APROBADO CALIDAD") {
     const tieneC = d.link && d.link.trim() !== "";
@@ -3840,6 +3891,15 @@ function payloadEdicion() {
       });
       if (Object.keys(headerUpdates).length) updates.__header = headerUpdates;
       payload.prueba_carga_updates = updates;
+    }
+
+    // Prueba hidrostática completa, si la sección está en la ficha
+    if (document.getElementById('phc-presente')) {
+      const ph = {};
+      ['unidad', 'mawp', 'presion_prueba', 'tiempo', 'p_inicial', 'p_final', 'medio', 'temperatura', 'manometro',
+       'manometro_rango', 'manometro_cal', 'fugas', 'deformacion', 'valvula', 'valvula_disparo', 'observaciones']
+        .forEach(k => { ph[k] = (document.getElementById('phc-' + k)?.value || '').trim(); });
+      payload.prueba_hidrostatica = ph;
     }
     return payload;
 }

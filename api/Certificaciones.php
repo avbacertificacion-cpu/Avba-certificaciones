@@ -1220,6 +1220,7 @@ class Certificaciones {
         // pluma o cucharón en su lugar. Si el inspector no las habilitó, el
         // apartado se recorta entero en vez de salir en blanco.
         $html = $this->recortarBloqueHorquillas($html, $d);
+        $html = $this->aplicarPruebaHidrostatica($html, $d, true);
         $html = str_replace(array_keys($map), array_values($map), $html);
 
         // Inyectar fotos reales sobre los divs foto-placeholder
@@ -2807,6 +2808,47 @@ SVG;
         return $this->pruebasCargaCapturadas($pc) >= min(2, $filas);
     }
 
+    /**
+     * Prueba hidrostática (recipientes sujetos a presión). En el dictamen de
+     * estos equipos el bloque va siempre —sin datos sale NA, y Calidad ya fue
+     * avisada antes de aprobar—; en el certificado sólo si se capturó.
+     */
+    private function aplicarPruebaHidrostatica(string $html, array $d, bool $siempre): string {
+        if (strpos($html, '<!--BLOQUE_PRUEBA_HIDRO-->') === false) return $html;
+        if (!class_exists('PruebaHidrostatica')) require_once __DIR__ . '/PruebaHidrostatica.php';
+        $ph = PruebaHidrostatica::leer($d['prueba_hidrostatica'] ?? null);
+        if (!$ph && !$siempre) {
+            return preg_replace('/<!--BLOQUE_PRUEBA_HIDRO-->.*?<!--\/BLOQUE_PRUEBA_HIDRO-->/s', '', $html) ?? $html;
+        }
+        $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+        $filas = '';
+        foreach (PruebaHidrostatica::renglones($ph) as $i => [$es, $en, $val]) {
+            $bg = $i % 2 ? '#ffffff' : '#f6f8fb';
+            $filas .= '<tr style="background:' . $bg . '">'
+                    . '<td style="padding:3.5px 14px;border-bottom:1px solid #e3e9f0;color:#5a6779;width:44%">' . $e($es)
+                    . ' <span style="color:#98a3b3;font-style:italic">· ' . $e($en) . '</span></td>'
+                    . '<td style="padding:3.5px 14px;border-bottom:1px solid #e3e9f0;color:#0B2545;font-weight:bold">' . $val . '</td></tr>';
+        }
+        $res   = PruebaHidrostatica::resultado($ph);
+        $color = $res === 'APROBADA' ? '#1f6f3a' : ($res === 'NO APROBADA' ? '#a32d2d' : '#64748b');
+        $obs   = trim((string)($ph['observaciones'] ?? ''));
+        $u     = $ph['unidad'] ?? 'psi';
+        $map = [
+            '{ph_filas}'         => $filas,
+            '{ph_resultado}'     => $e($res),
+            '{ph_color}'         => $color,
+            '{ph_observaciones}' => $obs !== ''
+                ? '<div style="padding:6px 14px;font-size:7.6pt;color:#1a2940;background:#fffdf5;border-left:3px solid #C49A28"><strong>Observaciones:</strong> ' . nl2br($e($obs)) . '</div>'
+                : '',
+            '{ph_presion}'       => ($ph['presion_prueba'] ?? '') !== ''
+                ? $e($ph['presion_prueba'] . ' ' . $u) . (($ph['tiempo'] ?? '') !== '' ? ' · ' . $e($ph['tiempo']) . ' min' : '')
+                : 'NA',
+            '{ph_mawp}'          => ($ph['mawp'] ?? '') !== '' ? $e($ph['mawp'] . ' ' . $u) : 'NA',
+        ];
+        $html = str_replace(array_keys($map), array_values($map), $html);
+        return str_replace(['<!--BLOQUE_PRUEBA_HIDRO-->', '<!--/BLOQUE_PRUEBA_HIDRO-->'], '', $html);
+    }
+
     private function recortarBloqueHorquillas(string $html, array $d): string {
         $horq = !empty($d['horquillas']) ? (json_decode($d['horquillas'], true) ?? []) : [];
         $hay  = false;
@@ -2948,6 +2990,7 @@ SVG;
 
         $html = file_get_contents($templatePath);
         $html = $this->recortarBloqueHorquillas($html, $d);
+        $html = $this->aplicarPruebaHidrostatica($html, $d, false);
         $html = str_replace(array_keys($map), array_values($map), $html);
 
         if ($sinSellos) {

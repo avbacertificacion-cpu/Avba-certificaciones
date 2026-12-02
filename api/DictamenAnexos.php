@@ -37,6 +37,7 @@ class DictamenAnexos {
         'dictamen_excavadora.html'            => 'excavadora',
         'dictamen_sandblast.html'             => 'sandblast',
         'dictamen_minicargador.html'          => 'minicargador',
+        'dictamen_recipiente_presion.html'    => 'recipiente_presion',
     ];
 
     /** Inserta las páginas en el HTML ya rellenado del dictamen. */
@@ -337,6 +338,8 @@ class DictamenAnexos {
             'NOM-017-STPS' => 'Equipo de protección personal — Selección, uso y manejo en los centros de trabajo.',
             'NOM-010-STPS' => 'Agentes químicos contaminantes del ambiente laboral — Reconocimiento, evaluación y control.',
             'ISO 20474-1'  => 'Maquinaria para movimiento de tierras — Seguridad — Parte 1: Requisitos generales.',
+            'ASME BPVC'    => 'Código de calderas y recipientes a presión — Sección VIII, División 1: reglas para la construcción de recipientes a presión.',
+            'ASME B40.100' => 'Manómetros e instrumentos indicadores de presión.',
             'ISO 20474-3'  => 'Maquinaria para movimiento de tierras — Seguridad — Parte 3: Cargadoras.',
             'ISO 20474-5'  => 'Maquinaria para movimiento de tierras — Seguridad — Parte 5: Excavadoras hidráulicas.',
             'EN 14439'     => 'Grúas — Grúas torre — Requisitos de seguridad.',
@@ -782,6 +785,51 @@ class DictamenAnexos {
                 ['Capacidad nominal de operación', 'Carga máxima que el fabricante permite manejar con el aditamento.'],
                 ['Acoplador', 'Placa que permite cambiar el aditamento y lo traba con pasadores.'],
                 ['Deriva', 'Descenso lento de un cilindro con los mandos en neutral; indica una fuga interna.'],
+            ],
+        ];
+
+        /* Recipiente sujeto a presión: se certifica con prueba hidrostática.
+           Sus resultados van en la sección propia del dictamen; aquí, lo que
+           explica cómo se revisa y cómo se opera con seguridad. */
+        $p['recipiente_presion'] = [
+            'descripcion' => 'Recipiente sujeto a presión —tanque de aire, pulmón o cabezal de distribución— con cuerpo cilíndrico y cabezas '
+                . 'soldadas, boquillas para la entrada y las salidas del fluido, válvulas de servicio, válvula de purga y dispositivos de '
+                . 'seguridad. Su integridad se demuestra con una prueba hidrostática: el recipiente se llena de agua, se lleva a la presión '
+                . 'de prueba —por encima de su presión máxima de trabajo— y se sostiene un tiempo para comprobar que no hay fugas ni '
+                . 'deformación permanente.',
+            'refs' => [
+                ['NOM-020-STPS-2011', 'Recipientes sujetos a presión, recipientes criogénicos y generadores de vapor o calderas — Funcionamiento — Condiciones de seguridad.'],
+                ['ASME BPVC Sección VIII Div. 1, UG-99', 'Prueba hidrostática: al menos 1.3 veces la presión máxima de trabajo permitida.'],
+                ['ASME BPVC Sección VIII Div. 1, UG-102', 'Manómetro de prueba con escala de 1.5 a 4 veces la presión de prueba.'],
+                ['ASME B40.100', 'Manómetros e instrumentos indicadores de presión.'],
+            ],
+            'criterios' => [
+                ['Cuerpo y cabezas', 'Corrosión, picaduras, abolladuras, deformaciones y golpes.', 'Pérdida de espesor visible, abolladura o deformación en el cuerpo o las cabezas.'],
+                ['Soldaduras', 'Costuras longitudinales y circunferenciales, boquillas y soportes.', 'Fisura, porosidad visible o reparación no autorizada.'],
+                ['Conexiones y válvulas', 'Boquillas, roscas, válvulas de servicio, coples, tapones y purga.', 'Fuga, rosca dañada o válvula que no cierra.'],
+                ['Válvula de seguridad', 'Presencia, calibración y que no esté obstruida ni anulada.', 'Ausente, bloqueada, anulada o calibrada por arriba de la presión máxima de trabajo.'],
+                ['Prueba hidrostática', 'Presión de prueba sostenida el tiempo establecido.', 'Fuga, deformación permanente o caída de presión durante el sostenimiento.'],
+                ['Manómetro de prueba', 'Calibración vigente y escala adecuada.', 'Calibración vencida o escala fuera de 1.5 a 4 veces la presión de prueba.'],
+            ],
+            'riesgos' => [
+                ['Estallido o liberación de presión', 'No rebasar la presión máxima de trabajo; válvula de seguridad operativa y sin anular.'],
+                ['Proyección de fragmentos o de fluido', 'Durante la prueba, área delimitada y personal fuera de la línea de proyección.'],
+                ['Latigazo de mangueras', 'Despresurizar antes de desconectar; coples con seguro.'],
+                ['Corrosión interna', 'Purgar condensados diariamente por la válvula de purga.'],
+                ['Aire atrapado en la prueba', 'Llenar por completo con agua y purgar el aire: el aire comprimido guarda energía y vuelve peligrosa la prueba.'],
+            ],
+            'preuso' => ['Placa legible con la presión máxima de trabajo.', 'Válvula de seguridad presente y sin anular.', 'Manómetro legible y en rango.',
+                'Sin fugas en conexiones y válvulas.', 'Sin golpes, abolladuras ni corrosión visible.', 'Purga de condensados.', 'Soportes y asas firmes.'],
+            'paro' => ['Fuga en el cuerpo, una soldadura o una conexión.', 'Válvula de seguridad ausente, bloqueada o anulada.', 'Presión por encima de la máxima de trabajo.',
+                'Abolladura, deformación o corrosión severa.', 'Manómetro dañado o fuera de rango.'],
+            'epp' => ['Casco', 'Lentes de seguridad', 'Careta facial durante la prueba', 'Guantes', 'Calzado de seguridad', 'Protección auditiva'],
+            'glosario' => [
+                ['MAWP', 'Presión máxima de trabajo permitida: la mayor presión a la que puede operar el recipiente, según su placa.'],
+                ['Presión de prueba', 'Presión a la que se lleva el recipiente en la prueba hidrostática; al menos 1.3 veces la MAWP.'],
+                ['Sostenimiento', 'Tiempo que se mantiene la presión de prueba para revisar fugas y caídas de presión.'],
+                ['Deformación permanente', 'Cambio de forma que queda después de retirar la presión.'],
+                ['Válvula de seguridad', 'Libera la presión si rebasa su valor de calibración, para proteger al recipiente.'],
+                ['Purga', 'Válvula en el punto más bajo para drenar el agua y los condensados.'],
             ],
         ];
 

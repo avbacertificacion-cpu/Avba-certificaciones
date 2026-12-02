@@ -192,6 +192,36 @@ class ReporteInspeccion {
         return $html;
     }
 
+    /** La prueba hidrostática, con los mismos renglones que el dictamen. */
+    private static function buildPruebaHidroHtml($valor): string {
+        if (!class_exists('PruebaHidrostatica')) require_once __DIR__ . '/PruebaHidrostatica.php';
+        $ph = PruebaHidrostatica::leer($valor);
+        if (!$ph) return '';
+        $e   = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        $res = PruebaHidrostatica::resultado($ph);
+        $color = $res === 'APROBADA' ? '#1f6f3a' : ($res === 'NO APROBADA' ? '#a32d2d' : '#555');
+        $html = "<div style='margin-top:12px;page-break-before:avoid'>
+<div style='text-align:center;font-size:11px;font-weight:bold;margin-bottom:6px'>RESULTADO DE PRUEBA HIDROSTÁTICA</div>
+<table style='width:100%;border-collapse:collapse;font-size:9px'>";
+        // Dos datos por renglón: así cabe en la página 1 junto con la firma.
+        $renglones = PruebaHidrostatica::renglones($ph);
+        $td = "padding:3px 5px;border:1px solid #ccc";
+        foreach (array_chunk($renglones, 2) as $i => $par) {
+            $bgColor = $i % 2 === 0 ? '#f5f5f5' : '#fff';
+            $html .= "<tr style='background:{$bgColor}'>";
+            foreach ($par as [$es, , $val]) {
+                $html .= "<td style='{$td};font-weight:600;width:22%'>" . $e($es) . "</td><td style='{$td};width:28%'>" . $val . "</td>";
+            }
+            if (count($par) === 1) $html .= "<td style='{$td}' colspan='2'></td>";
+            $html .= "</tr>";
+        }
+        $html .= "<tr><td colspan='4' style='padding:5px;border:1px solid #ccc;font-weight:bold;color:{$color}'>Resultado: " . $e($res) . "</td></tr>";
+        if (trim((string)($ph['observaciones'] ?? '')) !== '') {
+            $html .= "<tr><td colspan='4' style='{$td}'><b>Observaciones:</b> " . nl2br($e($ph['observaciones'])) . "</td></tr>";
+        }
+        return $html . "</table></div>";
+    }
+
     private static function obtenerFotos(string $evidenciaUrl): array {
         if (!$evidenciaUrl) return [];
 
@@ -308,7 +338,12 @@ class ReporteInspeccion {
             }
         }
 
-        return "<!DOCTYPE html>
+        /* El documento se arma en $html: página 1 (encabezado, datos y fotos),
+           después las pruebas (de carga o hidrostática) y la firma, y en la
+           página 2 el formato de inspección con el checklist. Aquí había un
+           «return» que devolvía sólo la página 1: todo lo demás nunca se
+           imprimía. */
+        $html = "<!DOCTYPE html>
 <html>
 <head>
 <meta charset='UTF-8'>
@@ -406,6 +441,11 @@ class ReporteInspeccion {
             $html .= self::buildPruebaCargaHtml($pruebaCarga);
         }
 
+        // Prueba hidrostática (recipientes sujetos a presión)
+        if (!empty($eq['prueba_hidrostatica'])) {
+            $html .= self::buildPruebaHidroHtml($eq['prueba_hidrostatica']);
+        }
+
         // Agregar firma del inspector si existe
         if ($firmaUrl) {
             $firmaTag = '';
@@ -418,7 +458,7 @@ class ReporteInspeccion {
             }
             if ($firmaTag) {
                 $html .= "
-<div style='margin-top:16px;text-align:center'>
+<div style='margin-top:16px;text-align:center;page-break-inside:avoid'>
   <div style='font-size:11px;font-weight:bold;margin-bottom:8px'>Firma del Inspector</div>
   <div style='border-top:1px solid #333;padding-top:4px'>{$firmaTag}</div>
   <div style='font-size:9px;margin-top:4px'>" . htmlspecialchars($inspector) . "</div>

@@ -246,6 +246,21 @@
     .field.has-error .errmsg { display: block; }
 
     .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    /* Prueba hidrostática */
+    .ph-intro { font-size: 12.5px; line-height: 1.45; color: var(--texto-sub); background: var(--gris-bg);
+                border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
+    .ph-sub { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px;
+              color: var(--azul-dark); margin: 6px 0 10px; border-bottom: 1px solid var(--borde); padding-bottom: 4px; }
+    .ph-nota { font-size: 11.5px; color: var(--texto-hint); margin: -8px 0 12px; line-height: 1.4; }
+    .ph-nota:empty { display: none; }
+    .ph-nota.ph-mal { color: #A32D2D; }
+    .ph-nota.ph-bien { color: #27500A; }
+    .ph-btn { margin-left: 6px; padding: 3px 10px; border: 1px solid var(--azul); background: #fff; color: var(--azul);
+              border-radius: 6px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+    .ph-resultado { margin-top: 4px; padding: 10px 12px; border-radius: 8px; font-size: 13px;
+                    background: #FEF3C7; color: #78350F; border: 1px solid #F0C040; }
+    .ph-resultado.ok  { background: #EAF3DE; color: #27500A; border-color: #A8CF7E; }
+    .ph-resultado.mal { background: #FCEBEB; color: #791F1F; border-color: #F09595; }
     @media (max-width: 420px) { .row2 { grid-template-columns: 1fr; } }
 
     /* ─── MAPA ─── */
@@ -2604,7 +2619,7 @@
     <div class="card">
       <div class="card-title">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13V7l5-5 5 5v6H10v-4H6v4H3z"/></svg>
-        Prueba de Carga
+        <span id="paso5-titulo">Prueba de Carga</span>
       </div>
       <div id="prueba-carga-info" style="font-size:12px;color:var(--texto-sub);margin-bottom:14px;padding:8px 12px;background:var(--gris-bg);border-radius:8px;">
         Equipo: <strong id="pc-equipo-label">—</strong>
@@ -4197,7 +4212,7 @@ function renderStepsBar(activo) {
   if (dot) dot.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
 
   document.getElementById("header-sub").textContent =
-    `Paso ${activo} de 6 — ${PASOS_NOMBRE[activo]}`;
+    `Paso ${activo} de 6 — ${activo === 5 && plantillaActual() === PH_PLANTILLA ? 'Prueba Hidrostática' : PASOS_NOMBRE[activo]}`;
 }
 
 /* ════════════════════════════════════════
@@ -4363,6 +4378,11 @@ function renderPruebaCarga() {
 
   const cont = document.getElementById("prueba-carga-form");
   const tpl  = PC_TEMPLATES[dictHtml];
+
+  // Recipientes sujetos a presión: su prueba es la hidrostática.
+  const titulo = document.getElementById('paso5-titulo');
+  if (titulo) titulo.textContent = dictHtml === PH_PLANTILLA ? 'Prueba Hidrostática' : 'Prueba de Carga';
+  if (equipo && dictHtml === PH_PLANTILLA) { renderPruebaHidro(cont); return; }
 
   if (!equipo || !tpl) {
     const sinPrueba = equipo && SIN_PRUEBA_CARGA[dictHtml];
@@ -4591,6 +4611,166 @@ function getHorquillasData() {
     centro_gravedad: v('horquilla_cg'),
   };
   return Object.values(d).some(x => x !== '') ? d : null;
+}
+
+/* ════════════════════════════════════════
+   PRUEBA HIDROSTÁTICA (recipientes sujetos a presión)
+   Ocupa el paso 5 en lugar de la prueba de carga. El servidor vuelve a
+   calcular factor, caída y resultado (PruebaHidrostatica.php); aquí sólo se
+   muestran para que el inspector vea lo que va a salir.
+════════════════════════════════════════ */
+const PH_PLANTILLA = 'dictamen_recipiente_presion.html';
+const PH_FACTOR_MIN = 1.3;   // ASME VIII Div. 1, UG-99
+let pruebaHidroData = {};
+
+const phEsc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+/** Número desde lo tecleado: «1,500», «12,5», «150 psi». */
+function phNum(t) {
+  const m = String(t == null ? '' : t).trim().match(/-?\d[\d.,]*/);
+  if (!m) return null;
+  let s = m[0];
+  s = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+  const n = parseFloat(s);
+  return isFinite(n) ? n : null;
+}
+const phFmt = n => String(Math.round(n * 100) / 100);
+const plantillaActual = () => {
+  const sel = document.getElementById('maquinaria');
+  const opt = sel && sel.options[sel.selectedIndex];
+  return opt ? (opt.dataset.dictHtml || '') : '';
+};
+
+function renderPruebaHidro(cont) {
+  const d = pruebaHidroData || {};
+  const u = d.unidad || 'psi';
+  const campo = (id, label, extra = '') => `
+    <div class="field"><label for="ph-${id}">${label}</label>
+      <input type="text" id="ph-${id}" value="${phEsc(d[id])}" oninput="phGuardar()" ${extra}></div>`;
+  const opciones = (id, ops) => ops.map(o => `<option${d[id] === o ? ' selected' : ''}>${o}</option>`).join('');
+  cont.innerHTML = `
+    <div class="ph-intro">Llena el recipiente con agua, purga el aire, llévalo a la presión de prueba y sostenla.
+      Anota las lecturas del manómetro de prueba y lo que observes. <b>Esta prueba es la base del dictamen.</b></div>
+
+    <div class="row2">
+      <div class="field"><label for="ph-unidad">Unidad de presión</label>
+        <select id="ph-unidad" onchange="phGuardar()">${['psi', 'kg/cm²', 'bar', 'kPa'].map(o => `<option${u === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div>
+      ${campo('mawp', 'Presión máxima de trabajo (placa) <span class="req">*</span>', 'inputmode="decimal" placeholder="Ej. 150"')}
+    </div>
+    <div class="field" style="margin-bottom:4px"><label for="ph-presion_prueba">Presión de prueba <span class="req">*</span></label>
+      <input type="text" id="ph-presion_prueba" value="${phEsc(d.presion_prueba)}" oninput="phGuardar()" inputmode="decimal" placeholder="Ej. 195"></div>
+    <div class="ph-nota" id="ph-sugerida"></div>
+
+    <div class="row2">
+      ${campo('tiempo', 'Tiempo de sostenimiento (min) <span class="req">*</span>', 'inputmode="numeric" placeholder="Ej. 30"')}
+      <div class="field"><label for="ph-medio">Medio de prueba</label>
+        <input type="text" id="ph-medio" value="${phEsc(d.medio || 'AGUA')}" oninput="phGuardar()"></div>
+    </div>
+    <div class="row2">
+      ${campo('p_inicial', 'Presión al iniciar el sostenimiento', 'inputmode="decimal"')}
+      ${campo('p_final', 'Presión al terminar', 'inputmode="decimal"')}
+    </div>
+    <div class="ph-nota" id="ph-caida"></div>
+    <div class="row2">
+      ${campo('temperatura', 'Temperatura del agua (°C)', 'inputmode="decimal"')}
+      <div></div>
+    </div>
+
+    <div class="ph-sub">Manómetro de prueba</div>
+    <div class="row2">
+      ${campo('manometro', 'ID o serie del manómetro')}
+      ${campo('manometro_rango', 'Escala (máximo)', 'inputmode="decimal" placeholder="Ej. 300"')}
+    </div>
+    <div class="ph-nota" id="ph-escala"></div>
+    <div class="field"><label for="ph-manometro_cal">Calibración vigente hasta</label>
+      <input type="date" id="ph-manometro_cal" value="${phEsc(d.manometro_cal)}" onchange="phGuardar()"></div>
+
+    <div class="ph-sub">Resultado de la prueba</div>
+    <div class="row2">
+      <div class="field"><label for="ph-fugas">Fugas <span class="req">*</span></label>
+        <select id="ph-fugas" onchange="phGuardar()"><option value="">—</option>${opciones('fugas', ['SIN FUGAS', 'CON FUGAS'])}</select></div>
+      <div class="field"><label for="ph-deformacion">Deformación permanente <span class="req">*</span></label>
+        <select id="ph-deformacion" onchange="phGuardar()"><option value="">—</option>${opciones('deformacion', ['SIN DEFORMACIÓN', 'CON DEFORMACIÓN'])}</select></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="ph-valvula">Válvula de seguridad</label>
+        <select id="ph-valvula" onchange="phGuardar()"><option value="">—</option>${opciones('valvula', ['CALIBRADA Y OPERATIVA', 'NO OPERATIVA', 'SIN VÁLVULA', 'NO APLICA'])}</select></div>
+      ${campo('valvula_disparo', 'Presión de disparo de la válvula', 'inputmode="decimal"')}
+    </div>
+    <div class="field"><label for="ph-observaciones">Observaciones de la prueba</label>
+      <textarea id="ph-observaciones" rows="3" oninput="phGuardar()" placeholder="Lo que notaste durante la prueba (opcional)">${phEsc(d.observaciones)}</textarea></div>
+    <div class="ph-resultado" id="ph-resultado"></div>`;
+  phGuardar(false);
+}
+
+/** Lee el formulario, actualiza los cálculos a la vista y guarda el borrador. */
+function phGuardar(guardar = true) {
+  if (plantillaActual() !== PH_PLANTILLA) return;
+  const v = id => (document.getElementById('ph-' + id)?.value || '').trim();
+  const d = {};
+  ['unidad', 'mawp', 'presion_prueba', 'tiempo', 'medio', 'p_inicial', 'p_final', 'temperatura', 'manometro',
+   'manometro_rango', 'manometro_cal', 'fugas', 'deformacion', 'valvula', 'valvula_disparo', 'observaciones']
+    .forEach(k => { d[k] = v(k); });
+  d.plantilla = PH_PLANTILLA;
+  const u = d.unidad || 'psi';
+  const mawp = phNum(d.mawp), pp = phNum(d.presion_prueba), pi = phNum(d.p_inicial), pf = phNum(d.p_final);
+  const esc = phNum(d.manometro_rango);
+
+  const sug = document.getElementById('ph-sugerida');
+  if (sug) {
+    if (mawp) {
+      const min = mawp * PH_FACTOR_MIN;
+      const f = pp ? pp / mawp : null;
+      sug.innerHTML = `Mínimo recomendado: <b>${phFmt(min)} ${phEsc(u)}</b> (1.3 × MAWP, ASME VIII Div. 1 UG-99)`
+        + (f ? ` · la tuya es <b>${f.toFixed(2)} ×</b> MAWP` : ` <button type="button" class="ph-btn" onclick="phUsarSugerida()">Usar</button>`);
+      sug.className = 'ph-nota' + (f && (pp < mawp || f < PH_FACTOR_MIN - 0.005) ? ' ph-mal' : '');
+    } else {
+      sug.textContent = 'Escribe la presión máxima de trabajo de la placa para ver la presión de prueba recomendada.';
+      sug.className = 'ph-nota';
+    }
+  }
+  const caida = document.getElementById('ph-caida');
+  if (caida) {
+    if (pi !== null && pf !== null) {
+      const c = Math.max(0, pi - pf);
+      caida.textContent = c > 0 ? `La presión bajó ${phFmt(c)} ${u} durante el sostenimiento.` : 'Sin caída de presión durante el sostenimiento.';
+      caida.className = 'ph-nota' + (c > 0 ? ' ph-mal' : ' ph-bien');
+    } else { caida.textContent = ''; caida.className = 'ph-nota'; }
+  }
+  const escala = document.getElementById('ph-escala');
+  if (escala) {
+    if (pp) {
+      const ok = !esc || (esc >= 1.5 * pp - 0.001 && esc <= 4 * pp + 0.001);
+      escala.textContent = `Escala recomendada del manómetro: de ${phFmt(1.5 * pp)} a ${phFmt(4 * pp)} ${u} (1.5 a 4 veces la presión de prueba, UG-102).`;
+      escala.className = 'ph-nota' + (ok ? '' : ' ph-mal');
+    } else { escala.textContent = ''; escala.className = 'ph-nota'; }
+  }
+  let resultado = '';
+  if (d.fugas === 'CON FUGAS' || d.deformacion === 'CON DEFORMACIÓN') resultado = 'NO APROBADA';
+  else if (d.fugas === 'SIN FUGAS' && d.deformacion === 'SIN DEFORMACIÓN' && pp) resultado = 'APROBADA';
+  const res = document.getElementById('ph-resultado');
+  if (res) {
+    res.className = 'ph-resultado' + (resultado === 'APROBADA' ? ' ok' : resultado ? ' mal' : '');
+    res.innerHTML = resultado
+      ? `Resultado: <b>${resultado}</b>`
+      : 'Resultado: <b>pendiente</b> — falta la presión de prueba o marcar fugas y deformación.';
+  }
+  pruebaHidroData = d;
+  if (guardar) guardarBorradorDebounced();
+}
+
+function phUsarSugerida() {
+  const mawp = phNum(document.getElementById('ph-mawp')?.value);
+  if (!mawp) return;
+  document.getElementById('ph-presion_prueba').value = phFmt(mawp * PH_FACTOR_MIN);
+  phGuardar();
+}
+
+/** Lo que se envía: sólo si el equipo es un recipiente y hay algo capturado. */
+function getPruebaHidroData() {
+  if (plantillaActual() !== PH_PLANTILLA) return null;
+  const d = pruebaHidroData || {};
+  const hay = Object.keys(d).some(k => !['plantilla', 'unidad', 'medio'].includes(k) && String(d[k] || '').trim() !== '');
+  return hay ? d : null;
 }
 
 function getPruebaCargaData() {
@@ -5210,6 +5390,13 @@ function renderResumen() {
     <div class="resumen-item"><span class="resumen-key">Fecha</span><span class="resumen-val">${document.getElementById("fecha").value}</span></div>
     <div class="resumen-item"><span class="resumen-key">Lugar de inspección</span><span class="resumen-val">${direccionEscrita('insp') ? escIns(direccionEscrita('insp')) : "<span style='color:var(--texto-hint)'>La del punto marcado en el mapa</span>"}</span></div>
     <div class="resumen-item"><span class="resumen-key">Envío de documentos</span><span class="resumen-val">${direccionEscrita('env') ? escIns(direccionEscrita('env')) : "<span style='color:var(--texto-hint)'>La del punto marcado en el mapa</span>"}</span></div>
+    ${plantillaActual() === PH_PLANTILLA ? `<div class="resumen-item"><span class="resumen-key">Prueba hidrostática</span><span class="resumen-val">${(() => {
+      const d = pruebaHidroData || {}, u = escIns(d.unidad || 'psi');
+      const r = (d.fugas === 'CON FUGAS' || d.deformacion === 'CON DEFORMACIÓN') ? 'NO APROBADA'
+              : (d.fugas === 'SIN FUGAS' && d.deformacion === 'SIN DEFORMACIÓN' && phNum(d.presion_prueba)) ? 'APROBADA' : '';
+      return r ? `<span class="semaforo-badge ${r === 'APROBADA' ? 'badge-verde' : 'badge-rojo'}">${r}</span> ${escIns(d.presion_prueba || '')} ${u}${d.tiempo ? ' · ' + escIns(d.tiempo) + ' min' : ''}`
+               : "<span class='semaforo-badge badge-amarillo'>Pendiente</span>";
+    })()}</span></div>` : ''}
     <div class="resumen-item"><span class="resumen-key">Fotos</span><span class="resumen-val" id="resumen-fotos-val">${fotosData.length} de 9</span></div>
     <div class="resumen-item"><span class="resumen-key">Resultado</span><span class="resumen-val">${semaforo}</span></div>
   `;
@@ -5288,6 +5475,7 @@ async function enviarFormulario() {
         },
         checklist: { ...respuestasCheck },
         prueba_carga: getPruebaCargaData(),
+        prueba_hidrostatica: getPruebaHidroData(),
         horquillas: getHorquillasData(),
         recomendaciones: recomDatos(),
         fotos: fotosData,
@@ -5413,6 +5601,7 @@ async function guardarBorradorInspeccion() {
     checklist: { ...respuestasCheck },
     recomendaciones: recomDatos(),
     prueba_carga: pruebaCargaData || {},
+    prueba_hidrostatica: pruebaHidroData || {},
     horquillas: getHorquillasData(),
     horquillas_aplica: !!document.getElementById('horquilla_aplica')?.checked,
     // Si es una inspección preparada, su id: sin él, una recarga del teléfono
@@ -5555,6 +5744,7 @@ async function restaurarBorradorInspeccion(draft, mensaje) {
   // campo; eran dos copias de la misma lógica y sólo ésta estaba completa, que
   // es por lo que el borrador restauraba bien y volver al paso 5 no.
   pruebaCargaData = draft.prueba_carga || {};
+  pruebaHidroData = draft.prueba_hidrostatica || {};
   renderPruebaCarga();
 
   toggleHorquillasSection();

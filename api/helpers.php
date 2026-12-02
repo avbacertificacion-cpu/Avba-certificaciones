@@ -777,6 +777,22 @@ function qrEsDeSerie(string $qr, string $prefijo): bool {
     return $qr !== '' && $qr[0] === $prefijo;
 }
 
+/**
+ * Placas del lote anterior: 9 dígitos que empiezan con 6. Se imprimieron para
+ * accesorios, pero también quedaron pegadas en equipos (p. ej. recipientes
+ * sujetos a presión), y la placa ya está en el equipo: se aceptan como código
+ * de equipo. El choque con otro registro lo sigue impidiendo la revisión de
+ * dueño del código, igual que con cualquier otro.
+ */
+const QR_PREFIJO_LOTE_ANTERIOR = '6';
+
+/** ¿Sirve como código de un equipo? Serie 4, o placa del lote anterior. */
+function qrSirveParaEquipo(string $qr): bool {
+    $qr = trim($qr);
+    if (qrEsDeSerie($qr, QR_PREFIJO_EQUIPO)) return true;
+    return strlen($qr) === 9 && ctype_digit($qr) && qrEsDeSerie($qr, QR_PREFIJO_LOTE_ANTERIOR);
+}
+
 /** Nombre legible de una serie, para los mensajes de error. */
 function qrNombreSerie(string $prefijo): string {
     return $prefijo === QR_PREFIJO_PERSONAL ? 'personal' : 'equipo';

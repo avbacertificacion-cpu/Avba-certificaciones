@@ -8,6 +8,7 @@ if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
     require_once __DIR__ . '/../vendor/autoload.php';
 }
 require_once __DIR__ . '/ReporteInspeccion.php';
+require_once __DIR__ . '/PruebaHidrostatica.php';
 
 class Inspecciones {
     private PDO $pdo;
@@ -828,6 +829,21 @@ class Inspecciones {
                         ->execute([mb_substr($comentarios, 0, 4000), $equipoId]);
                 } catch (\Throwable $e) {
                     error_log('[Inspecciones] comentarios_inspector: ' . $e->getMessage());
+                }
+            }
+
+            /* Prueba hidrostática (recipientes sujetos a presión): en su propia
+               columna, normalizada aquí —factor, caída y resultado se calculan,
+               no se toman de la pantalla—. */
+            $ph = PruebaHidrostatica::normalizar($payload['prueba_hidrostatica'] ?? null);
+            if ($ph) {
+                try { $this->pdo->exec("ALTER TABLE equipos ADD COLUMN IF NOT EXISTS prueba_hidrostatica JSON NULL"); }
+                catch (\Throwable $e) { /* ya existe o no aplica */ }
+                try {
+                    $this->pdo->prepare("UPDATE equipos SET prueba_hidrostatica = ? WHERE id = ?")
+                        ->execute([json_encode($ph, JSON_UNESCAPED_UNICODE), $equipoId]);
+                } catch (\Throwable $e) {
+                    error_log('[Inspecciones] prueba_hidrostatica: ' . $e->getMessage());
                 }
             }
 

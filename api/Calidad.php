@@ -4,6 +4,8 @@
  * Migración de Codigo.gs (getDataCalidad, aprobarCalidad, actualizarCalidad)
  */
 
+require_once __DIR__ . '/PruebaHidrostatica.php';
+
 class Calidad {
     private PDO $pdo;
 
@@ -18,8 +20,10 @@ class Calidad {
         try { $this->pdo->exec("ALTER TABLE equipos ADD COLUMN IF NOT EXISTS comentarios_inspector TEXT NULL"); }
         catch (\Throwable $e) { /* ya existe o no aplica */ }
         $colComent = 'NULL AS comentarios_inspector';
+        $colHidro  = 'NULL AS prueba_hidrostatica';
         try {
             if ($this->pdo->query("SHOW COLUMNS FROM equipos LIKE 'comentarios_inspector'")->fetch()) $colComent = 'comentarios_inspector';
+            if ($this->pdo->query("SHOW COLUMNS FROM equipos LIKE 'prueba_hidrostatica'")->fetch())   $colHidro  = 'prueba_hidrostatica';
         } catch (\Throwable $e) { /* sin SHOW COLUMNS: sin comentarios */ }
         $stmt = $this->pdo->query(
             "SELECT id, id AS fila,
@@ -31,7 +35,9 @@ class Calidad {
                     disponibilidad, estado, motivo, qr_codigo,
                     certificado_url AS link, dictamen_url AS dictamen,
                     envio_direccion AS envio, coordenadas_envio,
-                    reporte_url, prueba_carga, inspector, {$colComent},
+                    reporte_url, prueba_carga, inspector, {$colComent}, {$colHidro},
+                    -- La plantilla del tipo: dice si el equipo se certifica con prueba hidrostática
+                    (SELECT mt.plantilla_dict_html FROM maquinaria_tipos mt WHERE mt.nombre = equipos.maquinaria LIMIT 1) AS plantilla_dict,
                     -- Resumen del checklist para la revisión: lo que respondió el
                     -- inspector y cuántos puntos tiene la lista de ese tipo
                     (SELECT COUNT(*) FROM inspeccion_checklist ic WHERE ic.equipo_id = equipos.id AND ic.valor = 'C')  AS check_c,
@@ -52,6 +58,7 @@ class Calidad {
             $r['prueba_carga'] = !empty($r['prueba_carga'])
                 ? (json_decode($r['prueba_carga'], true) ?? null)
                 : null;
+            $r['prueba_hidrostatica'] = PruebaHidrostatica::leer($r['prueba_hidrostatica'] ?? null);
         }
         unset($r);
 
@@ -81,9 +88,10 @@ class Calidad {
             }
         }
 
-        if (!qrEsDeSerie($qr, QR_PREFIJO_EQUIPO)) {
+        if (!qrSirveParaEquipo($qr)) {
             return ['status' => 'error', 'message' =>
-                'Los códigos QR de equipo empiezan con ' . QR_PREFIJO_EQUIPO . '. El código indicado no pertenece a esa serie.'];
+                'Los códigos QR de equipo empiezan con ' . QR_PREFIJO_EQUIPO . ' (o son placas del lote anterior: 9 dígitos que empiezan con '
+                . QR_PREFIJO_LOTE_ANTERIOR . '). El código indicado no pertenece a esas series.'];
         }
 
         // El código lo captura Calidad libremente: NO tiene que existir en el
@@ -387,6 +395,21 @@ class Calidad {
             }
         }
 
+        // Prueba hidrostática: Calidad la corrige completa; se normaliza igual
+        // que la del inspector (factor, caída y resultado se recalculan).
+        if (isset($payload['prueba_hidrostatica']) && is_array($payload['prueba_hidrostatica'])) {
+            try { $this->pdo->exec("ALTER TABLE equipos ADD COLUMN IF NOT EXISTS prueba_hidrostatica JSON NULL"); }
+            catch (\Throwable $e) { /* ya existe */ }
+            $ph     = PruebaHidrostatica::normalizar($payload['prueba_hidrostatica']);
+            $phJson = $ph ? json_encode($ph, JSON_UNESCAPED_UNICODE) : null;
+            $antes  = $row['prueba_hidrostatica'] ?? null;
+            if (json_encode(PruebaHidrostatica::leer($antes)) !== json_encode($ph)) {
+                $sets[]   = '`prueba_hidrostatica` = ?';
+                $params[] = $phJson;
+                registrarHistorial($this->pdo, $usuario, $id, 'prueba_hidrostatica', $antes, $phJson);
+            }
+        }
+
         if (empty($sets)) return ['status' => 'success', 'message' => 'Sin cambios.'];
 
         $params[] = $id;
@@ -535,6 +558,18 @@ class Calidad {
             if (!$enKg && $capT > 0 && $pesoMax > $capT) {
                 $h[] = "El peso de prueba ({$pesoMax} TON) es mayor que la capacidad del equipo ({$cap}).";
             }
+        }
+
+        // Recipientes sujetos a presión: la prueba hidrostática es la base.
+        $plantillaTipo = '';
+        try {
+            $pt = $this->pdo->prepare("SELECT plantilla_dict_html FROM maquinaria_tipos WHERE nombre = ? LIMIT 1");
+            $pt->execute([(string)($row['maquinaria'] ?? '')]);
+            $plantillaTipo = (string)($pt->fetchColumn() ?: '');
+        } catch (\Throwable $e) { /* sin catálogo */ }
+        $ph = PruebaHidrostatica::leer($row['prueba_hidrostatica'] ?? null);
+        if ($plantillaTipo === PruebaHidrostatica::PLANTILLA || $ph) {
+            $h = array_merge($h, PruebaHidrostatica::hallazgos($ph, (string)($row['fecha_inspeccion'] ?? '')));
         }
         return $h;
     }

@@ -59,6 +59,11 @@ class Admin {
            seguridad y pruebas funcionales de todos sus movimientos, sin prueba
            de carga. */
         'minicargador' => ['MINICARGADOR', 'dictamen_minicargador.html'],
+
+        /* Recipiente sujeto a presión (tanque de aire, pulmón, cabezal de
+           distribución…). Se certifica con PRUEBA HIDROSTÁTICA, que se captura
+           en su propio paso (PruebaHidrostatica.php), no con prueba de carga. */
+        'recipiente_presion' => ['RECIPIENTE SUJETO A PRESIÓN', 'dictamen_recipiente_presion.html'],
     ];
 
     /**
@@ -889,6 +894,63 @@ class Admin {
                 ['ISO 20474-3',            'referencia'],
             ],
         ],
+
+        /* Recipiente sujeto a presión: identificación y expediente, estado del
+           cuerpo, conexiones, dispositivos de seguridad y la prueba
+           hidrostática —su preparación y lo que se observó—. Los valores de la
+           prueba (presiones, tiempo, manómetro) se capturan aparte; aquí van
+           las verificaciones. Lo que el recipiente no traiga va N/A. */
+        'recipiente_presion' => [
+            'secciones' => [
+                ['A', 'Identificación y documentación'],
+                ['B', 'Cuerpo, cabezas y soldaduras'],
+                ['C', 'Boquillas, conexiones y válvulas'],
+                ['D', 'Dispositivos de seguridad e instrumentos'],
+                ['E', 'Preparación de la prueba hidrostática'],
+                ['F', 'Prueba hidrostática'],
+                ['G', 'Condición final'],
+            ],
+            'items' => [
+                ['A', 'A-01', 'Placa del fabricante legible: presión máxima de trabajo, año, número de serie y volumen'],
+                ['A', 'A-02', 'Número de control del recipiente (NOM-020-STPS) marcado o registrado'],
+                ['A', 'A-03', 'Expediente del recipiente: datos de diseño y constancia o certificado de fabricación'],
+                ['A', 'A-04', 'Registro de la prueba hidrostática anterior'],
+                ['B', 'B-01', 'Cuerpo sin corrosión severa, picaduras ni pérdida de espesor visible'],
+                ['B', 'B-02', 'Sin abolladuras, deformaciones, golpes ni fisuras'],
+                ['B', 'B-03', 'Cabezas (tapas) sin deformación ni corrosión'],
+                ['B', 'B-04', 'Soldaduras sin fisuras, porosidad visible ni reparaciones no autorizadas'],
+                ['B', 'B-05', 'Soportes, patas y asas firmes y sin fisuras en su unión al cuerpo'],
+                ['B', 'B-06', 'Pintura o recubrimiento protector en buen estado'],
+                ['C', 'C-01', 'Boquillas y coples soldados sin fisuras ni corrosión'],
+                ['C', 'C-02', 'Roscas y conexiones sin daño ni fugas'],
+                ['C', 'C-03', 'Válvulas de servicio (de bola u otras) completas, con su manija y operando'],
+                ['C', 'C-04', 'Coples rápidos y tapones completos y sin daño'],
+                ['C', 'C-05', 'Válvula de purga (drenado de condensados) presente y operando'],
+                ['D', 'D-01', 'Válvula de seguridad presente, sin obstruir ni anular, calibrada a no más de la presión máxima de trabajo'],
+                ['D', 'D-02', 'Manómetro del recipiente legible, en rango y sin daños'],
+                ['D', 'D-03', 'Etiquetas de advertencia y de presión máxima de trabajo legibles'],
+                ['E', 'E-01', 'Recipiente aislado de la fuente de presión y despresurizado antes de iniciar'],
+                ['E', 'E-02', 'Válvula de seguridad retirada o bloqueada durante la prueba; conexiones taponadas'],
+                ['E', 'E-03', 'Llenado completo con agua y purgado del aire'],
+                ['E', 'E-04', 'Manómetro de prueba calibrado y con escala adecuada'],
+                ['E', 'E-05', 'Área delimitada y personal fuera de la línea de proyección'],
+                ['F', 'F-01', 'Presurización gradual hasta la presión de prueba'],
+                ['F', 'F-02', 'Presión de prueba sostenida durante el tiempo establecido'],
+                ['F', 'F-03', 'Sin fugas en cuerpo, soldaduras, boquillas ni conexiones'],
+                ['F', 'F-04', 'Sin deformación permanente visible después de la prueba'],
+                ['F', 'F-05', 'Despresurización controlada, drenado y secado del recipiente'],
+                ['G', 'G-01', 'Válvula de seguridad reinstalada y conexiones restituidas'],
+                ['G', 'G-02', 'Recipiente listo para servicio, con su placa de identificación de AVBA'],
+            ],
+            // No es grúa: ampara sólo la 17020. La NOM-020 y los códigos ASME
+            // de diseño y de manómetros se citan como referencia.
+            'normas' => [
+                ['NMX-EC-17020-IMNC-2014',        'acreditada'],
+                ['NOM-020-STPS-2011',             'referencia'],
+                ['ASME BPVC Sección VIII Div. 1', 'referencia'],
+                ['ASME B40.100',                  'referencia'],
+            ],
+        ],
     ];
 
     /**
@@ -1139,6 +1201,7 @@ class Admin {
     private const SEED_CATALOGO_V4    = 'catalogo_normas_v4_excavadora';
     private const SEED_CATALOGO_V5    = 'catalogo_normas_v5_sandblast';
     private const SEED_CATALOGO_V6    = 'catalogo_normas_v6_minicargador';
+    private const SEED_CATALOGO_V7    = 'catalogo_normas_v7_recipiente';
 
     /**
      * Topes por grupo. Son de espacio, no de criterio: con siete normas
@@ -1193,6 +1256,12 @@ class Admin {
      * se usa junto con ella.
      */
     /** Cuarta tanda: maquinaria de movimiento de tierras (excavadoras). */
+    /** Séptima tanda: recipientes sujetos a presión (prueba hidrostática). */
+    private const CATALOGO_NORMAS_V7 = [
+        ['ASME BPVC Sección VIII Div. 1', 'Reglas para la construcción de recipientes a presión (prueba hidrostática, UG-99)'],
+        ['ASME B40.100',                  'Manómetros e instrumentos indicadores de presión'],
+    ];
+
     /** Sexta tanda: cargadoras (minicargador). */
     private const CATALOGO_NORMAS_V6 = [
         ['ISO 20474-3', 'Maquinaria para movimiento de tierras — Seguridad — Parte 3: Cargadoras'],
@@ -1279,6 +1348,7 @@ class Admin {
         $this->agregarAlCatalogo(self::SEED_CATALOGO_V4, self::CATALOGO_NORMAS_V4);
         $this->agregarAlCatalogo(self::SEED_CATALOGO_V5, self::CATALOGO_NORMAS_V5);
         $this->agregarAlCatalogo(self::SEED_CATALOGO_V6, self::CATALOGO_NORMAS_V6);
+        $this->agregarAlCatalogo(self::SEED_CATALOGO_V7, self::CATALOGO_NORMAS_V7);
     }
 
     /**
@@ -2578,7 +2648,7 @@ class Admin {
             // cambiaba la plantilla ya no podía regresarla.
             'dictamen_canastilla.html', 'dictamen_canastilla_sin_puerta.html',
             'dictamen_oreja_carga.html', 'dictamen_excavadora.html', 'dictamen_sandblast.html',
-            'dictamen_minicargador.html',
+            'dictamen_minicargador.html', 'dictamen_recipiente_presion.html',
         ];
         if (!in_array($html, $allowed, true)) {
             return ['status' => 'error', 'message' => 'Plantilla HTML no válida.'];
