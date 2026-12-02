@@ -1110,6 +1110,7 @@ class ControlAccesos {
         return [
             'id' => (int)$f['id'], 'uid' => $f['uid'], 'tipo' => $f['tipo'], 'tipo_nombre' => self::INCIDENCIAS[$f['tipo']] ?? $f['tipo'],
             'detalle' => (string)$f['detalle'], 'capturado' => $f['capturado'], 'hora' => substr((string)$f['capturado'], 11, 8),
+            'recibido' => (string)$f['recibido'],                // cuándo llegó al sistema (una de un turno anterior se anotó después)
             'turno' => $f['turno_fecha'] . '-' . $f['turno'], 'lugar' => $f['lugar'], 'codigo' => (string)$f['codigo'],
             'persona' => (string)$f['nombre'], 'en_base' => $f['en_base'] ?? null, 'origen' => (string)$f['origen'], 'con_foto' => (string)$f['foto'] !== '',
             'leido' => !empty($f['nombre_de_lectura']),          // el nombre es sólo lo que leyó la cámara (no lo escribió el guardia)

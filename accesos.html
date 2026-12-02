@@ -93,6 +93,12 @@
   .inc-quien .campos{flex:1;min-width:0}
   .inc-quien .campo{margin-bottom:8px}
   .inc-tipos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}
+  /* «¿Cuándo pasó?» (Administración y la planta): la incidencia de un turno anterior */
+  .inc-cuando{margin:0 0 12px;padding:10px 12px;border:1.5px solid var(--borde);border-radius:12px;background:#fbfcfe}
+  .inc-cuando .fh{display:flex;gap:8px;flex-wrap:wrap}
+  .inc-cuando input{flex:1 1 130px;min-width:0;padding:10px 12px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:15px;background:#fff;color:var(--texto)}
+  .inc-cuando .ayuda{margin-top:7px;color:var(--texto-sub)}
+  .inc-cuando .ayuda.alerta{color:var(--rojo);font-weight:700}
   .inc-tipos button{border:2px solid var(--borde);background:#fff;border-radius:12px;padding:12px 8px;font-size:14px;font-weight:800;color:var(--texto);
     cursor:pointer;font-family:inherit;min-height:56px;line-height:1.2}
   .inc-tipos button[aria-pressed=true]{border-color:#b45309;background:#FDEBD3;color:#7A3A00}
@@ -471,6 +477,7 @@
   </div>
 
   <div class="aviso-dia" id="aviso-dia" hidden>Estás viendo un turno anterior. Para registrar entradas y salidas, regresa al turno en curso.
+    <span id="aviso-dia-inc" hidden>Las incidencias de este turno sí se pueden anotar aquí: toca <b>INCIDENCIA</b>.</span>
     <br><button class="btn sec" type="button" id="btn-curso" style="margin-top:8px">Ir al turno en curso</button></div>
 
   <!-- Equipo fijo (cuenta de sólo entradas o sólo salidas): lectura continua, sin botones -->
@@ -670,9 +677,18 @@
     <div class="inc-quien">
       <img id="inc-img" alt="Foto de la credencial" hidden>
       <div class="campos">
-        <div class="campo"><label for="inc-id">ID de la credencial</label><input type="text" id="inc-id" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="Ej. 00287"></div>
-        <div class="campo"><label for="inc-nombre">Nombre</label><input type="text" id="inc-nombre" maxlength="150" autocomplete="off" placeholder="Si no trae credencial"></div>
+        <div class="campo"><label for="inc-id">ID de la credencial</label><input type="text" id="inc-id" inputmode="numeric" maxlength="700" autocomplete="off" placeholder="Ej. 00287"></div>
+        <div class="campo" id="inc-campo-nombre"><label for="inc-nombre">Nombre</label><input type="text" id="inc-nombre" maxlength="150" autocomplete="off" placeholder="Si no trae credencial"></div>
       </div>
+    </div>
+    <button class="btn sec" type="button" id="inc-foto" hidden style="margin:0 0 10px;padding:8px 12px;font-size:13.5px">📷 Agregar foto (opcional)</button>
+    <small class="ayuda" id="inc-varios" hidden style="margin:-2px 0 10px">¿Lo mismo a varias personas? Escribe sus IDs separados por coma o espacio (ej. 287, 412, 1105): se registra una incidencia a cada una.</small>
+    <div class="obs-quien" id="inc-ids" hidden></div>
+    <!-- Administración y la planta: la incidencia de un turno anterior (lo de ayer que se anota hoy) cuenta en el turno de esa hora -->
+    <div class="inc-cuando" id="inc-cuando" hidden>
+      <span class="lbl">¿Cuándo pasó?</span>
+      <div class="fh"><input type="date" id="inc-fecha" aria-label="Fecha de la incidencia"><input type="time" id="inc-hora" aria-label="Hora de la incidencia"></div>
+      <small class="ayuda" id="inc-turno"></small>
     </div>
     <span class="lbl" style="font-size:12.5px;font-weight:700;color:var(--texto-sub)">¿Qué pasó?</span>
     <div class="inc-tipos" id="inc-tipos" role="radiogroup" aria-label="Tipo de incidencia">
@@ -1619,7 +1635,7 @@
       (obs ? '<div class="t-obs">' + esc(textoArticulos(it.articulos) || 'Observación') + '</div>' : '') +
       '<div class="n">' + esc(it.persona || (inc && !it.codigo ? 'Sin credencial' : (leidoIt ? leidoIt : 'Nombre no leído'))) + '</div>' +
       (!it.persona && leidoIt ? '<div class="c">leído por la cámara</div>' : '') +
-      '<div class="c">' + (it.codigo ? 'ID ' + esc(it.codigo) + ' · ' : '') + esc(it.capturado.slice(11, 16)) + '</div>' +
+      '<div class="c">' + (it.codigo ? 'ID ' + esc(it.codigo) + ' · ' : '') + (it.capturado.slice(0, 10) !== hoyLocal() ? esc(diaCorto(it.capturado.slice(0, 10))) + ' ' : '') + esc(it.capturado.slice(11, 16)) + '</div>' +
       (avisoIt ? '<div class="prev' + (avisoIt.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(avisoIt) + '</div>' : '') +
       (it.previo ? '<div class="prev' + (it.previo.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(it.previo) + '</div>' : '') +
       (obs ? (it.comentario ? '<div class="prev">«' + esc(it.comentario) + '»</div>' : '') + '<div class="prev">Todos los guardias la verán cada vez que pase su credencial</div>' : avisosPersona(it.codigo)) +
@@ -1637,12 +1653,28 @@
      y en esta ventana el guardia dice qué pasó. Se guarda en la misma cola
      (sin señal se envía después) y no cuenta como entrada ni salida. */
   var incActual = null;
+  /* Administración y la planta anotan también lo de un turno anterior (p. ej. las incidencias de ayer): «¿Cuándo pasó?»
+     (fecha y hora, de los últimos DIAS_INC_ATRAS días, nunca una hora que no ha llegado). La incidencia cuenta en el turno
+     de esa hora (el del reloj, como ControlAccesos::turnoReloj) y al guardarla la pantalla abre ese turno para verla.
+     Cualquiera puede escribir varios IDs (separados por coma o espacio): una incidencia a cada persona. */
+  var GESTOR_INC = ses.rol === 'ADMIN' || ses.rol === 'PLANTA', DIAS_INC_ATRAS = 31, MAX_IDS_INC = 60;
+  /** La hora que propone «¿Cuándo pasó?»: ahora o, si Administración está viendo un turno anterior, el inicio de ese turno */
+  function horaPropuestaInc() {
+    if (!GESTOR_INC || !vista) return ahoraLocal();
+    return vista.slice(0, 10) + ' ' + (vista.slice(-1) === 'D' ? H_DIA : H_NOCHE) + ':00';
+  }
   function abrirIncidencia(d) {
-    incActual = { blob: d.blob || null, mini: d.mini || '', capturado: d.capturado || ahoraLocal(), origen: d.origen || 'manual',
+    incActual = { blob: d.blob || null, mini: d.mini || '', capturado: d.capturado || horaPropuestaInc(), origen: d.origen || 'manual',
                   // lo que dio la lectura: si el guardia cambia el ID en la ventana, ya no es una lectura de la cámara
                   codigoAuto: String(d.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32),
                   leido: String(d.leido || '').replace(/\s+/g, ' ').trim().slice(0, 150), codigoLeido: d.codigoLeido || '', val: d.val || '', sugerido: d.sugerido || '' };
-    $('inc-tit').textContent = incActual.capturado.slice(11, 16) + ' · ' + nombrePunto(normaLugar($('lugar').value));
+    $('inc-cuando').hidden = !GESTOR_INC;
+    if (GESTOR_INC) {
+      $('inc-fecha').max = hoyLocal(); $('inc-fecha').min = sumarDias(hoyLocal(), -DIAS_INC_ATRAS);
+      $('inc-fecha').value = incActual.capturado.slice(0, 10); $('inc-hora').value = incActual.capturado.slice(11, 16);
+    }
+    pintarIncCuando();
+    $('inc-varios').hidden = !!incActual.codigoAuto;     // al escribir los IDs: lo mismo a varias personas
     $('inc-id').value = String(d.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     $('inc-nombre').value = String(d.persona || '').replace(/\s+/g, ' ').trim().slice(0, 150);
     $('inc-nombre').dataset.auto = d.persona ? '1' : '';         // lo puso la página: se cambia si corrigen el ID
@@ -1654,9 +1686,102 @@
     if (incActual.blob) { img.dataset.url = URL.createObjectURL(incActual.blob); img.src = img.dataset.url; img.hidden = false; }
     else if (incActual.mini) { img.src = incActual.mini; img.hidden = false; }
     else { img.removeAttribute('src'); img.hidden = true; }
+    $('inc-foto').hidden = !!(LECTOR || !GESTOR_INC || incActual.blob || incActual.mini);   // sin la app: la foto es opcional
     $('inc-guardar').disabled = false;
+    pintarIncIds();
     $('v-inc').hidden = false;
     if (navigator.vibrate) try { navigator.vibrate([60, 60, 60]); } catch (e) {}
+  }
+  /** La hora de la incidencia: la de la lectura (ahora) o, para Administración y la planta, la que eligieron en «¿Cuándo pasó?» */
+  function capInc() {
+    var c = incActual ? incActual.capturado : ahoraLocal();
+    if (!GESTOR_INC) return c;
+    var f = $('inc-fecha').value, h = String($('inc-hora').value || '').slice(0, 5);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || !/^\d{2}:\d{2}$/.test(h)) return c;
+    return f === c.slice(0, 10) && h === c.slice(11, 16) ? c : f + ' ' + h + ':00';
+  }
+  /** Qué está mal en «¿Cuándo pasó?»: una hora que todavía no llega o una fecha de hace más de DIAS_INC_ATRAS días */
+  function problemaCuando(cap) {
+    if (!GESTOR_INC) return '';
+    if (cap.slice(0, 16) > ahoraLocal().slice(0, 16)) return 'Esa hora todavía no llega.';
+    if (cap.slice(0, 10) < sumarDias(hoyLocal(), -DIAS_INC_ATRAS)) return 'Sólo se anotan las de los últimos ' + DIAS_INC_ATRAS + ' días.';
+    return '';
+  }
+  /** El título de la ventana (la hora y, si no es de hoy, el día) y, para quien la elige, en qué turno cuenta */
+  function pintarIncCuando() {
+    if (!incActual) return;
+    var cap = capInc(), k = turnoReloj(cap), mal = problemaCuando(cap);
+    $('inc-tit').textContent = (cap.slice(0, 10) !== hoyLocal() ? diaCorto(cap.slice(0, 10)) + ' ' : '') + cap.slice(11, 16) + ' · ' + nombrePunto(normaLugar($('lugar').value));
+    if (!GESTOR_INC) return;
+    $('inc-turno').className = 'ayuda' + (mal ? ' alerta' : '');
+    $('inc-turno').textContent = mal || ('Cuenta en el ' + nombreTurno(k).toLowerCase() + ': ' + rangoTurno(k) + (turnosEnCurso().indexOf(k) >= 0 ? ' (el turno en curso)' : ''));
+  }
+  ['change', 'input'].forEach(function (ev) { $('inc-fecha').addEventListener(ev, pintarIncCuando); $('inc-hora').addEventListener(ev, pintarIncCuando); });
+  /** Con varios IDs escritos: quiénes son (nombre y empresa de la base). El nombre escrito a mano sólo sirve para una persona */
+  function pintarIncIds() {
+    var ids = idsDe($('inc-id').value), el = $('inc-ids'), varios = ids.length > 1;
+    $('inc-campo-nombre').hidden = varios;
+    el.hidden = !varios;
+    el.innerHTML = !varios ? '' : '<b>' + ids.length + ' personas</b> · se registra una incidencia a cada una' +
+      (ids.length > MAX_IDS_INC ? ' <span class="fuera">(son muchas: hasta ' + MAX_IDS_INC + ' a la vez)</span>' : '') +
+      '<ul>' + ids.map(function (c) {
+        var p = enPadron(c);
+        return '<li><span class="id">' + esc(p ? p.codigo : c) + '</span> ' + (p ? esc(p.nombre) + (p.empresa ? ' · ' + esc(p.empresa) : '')
+          : PADRON.total ? '<span class="fuera">⚠ no está en la base del personal</span>' : '') + '</li>';
+      }).join('') + '</ul>';
+  }
+  /** «Agregar foto» (sin la app): la foto va a la incidencia que se está escribiendo, sin perder lo escrito */
+  function ponerFotoInc(b, mini) {
+    incActual.blob = b; incActual.mini = mini;
+    var img = $('inc-img');
+    if (img.dataset.url) { URL.revokeObjectURL(img.dataset.url); delete img.dataset.url; }
+    img.dataset.url = URL.createObjectURL(b); img.src = img.dataset.url; img.hidden = false;
+    $('inc-foto').hidden = true;
+  }
+  $('inc-foto').onclick = function () { tipoActual = 'incidencia'; $('archivo').value = ''; $('archivo').click(); };
+  /** Quien la anota con una fecha de otro turno: la pantalla abre ese turno para que la vea en «Incidencias» */
+  function verTurnoDeInc(cap) {
+    if (!GESTOR_INC) return;
+    var k = turnoReloj(cap);
+    if (turnosVista().indexOf(k) >= 0) return;
+    vista = turnosEnCurso().indexOf(k) >= 0 ? null : k;
+    cambioVista();
+  }
+  /** La foto que tomó el lector va con la incidencia como evidencia (se queda en el equipo) */
+  function fotoInc(it, b) {
+    if (!b) return Promise.resolve();
+    return (it.mini ? Promise.resolve() : canvasDeArchivo(b).then(function (c) { it.mini = miniatura(c); }))
+      .then(function () { return b.arrayBuffer(); }).then(function (ab) { it.datos = ab; it.mime = 'image/jpeg'; })
+      .catch(function () { delete it.datos; });    // sin la foto, la incidencia se guarda igual
+  }
+  /** Lo mismo a varias personas: una incidencia a cada una, cada una por la cola, con un solo aviso y «Deshacer» para todas */
+  function guardarVariasInc(ids, tipo, detalle, cap) {
+    if (ids.length > MAX_IDS_INC) { errorInc('Son ' + ids.length + ' IDs: guarda hasta ' + MAX_IDS_INC + ' a la vez.'); $('inc-id').focus(); return; }
+    if (!tipo) { errorInc('Elige qué pasó.'); return; }
+    if (tipo === 'OTRO' && !detalle) { errorInc('Describe qué pasó.'); $('inc-detalle').focus(); return; }
+    var auto = incActual, turno = TURNO_CUENTA ? turnoGuardia(cap) : turnoReloj(cap), lugar = normaLugar($('lugar').value), conFoto = null;
+    var items = ids.map(function (codigo) {
+      var pb = enPadron(codigo);
+      var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: tipo, detalle: detalle, capturado: cap, turno: turno, lugar: lugar,
+                 nota: '', mini: '', codigo: codigo, persona: pb ? pb.nombre : '', origen: 'manual', nombre_leido: '', creado: Date.now() };
+      if (codigo === auto.codigoAuto) {               // el ID que dio la lectura: con su evidencia y la foto de su credencial
+        it.origen = auto.origen; it.nombre_leido = soloNombre(auto.leido); it.mini = auto.mini || '';
+        if (auto.codigoLeido && claveId(auto.codigoLeido) !== claveId(codigo)) it.codigo_leido = auto.codigoLeido;
+        if (auto.val) { it.val = auto.val; if (auto.sugerido) it.sugerido = auto.sugerido; }
+        conFoto = it;
+      }
+      return it;
+    });
+    $('inc-guardar').disabled = true;
+    $('v-inc').hidden = true; incActual = null;
+    (conFoto ? fotoInc(conFoto, auto.blob) : Promise.resolve())
+      .then(function () { return items.reduce(function (pr, it) { return pr.then(function () { return guardarRegistro(it, { sinToast: true, sinEnviar: true }); }); }, Promise.resolve()); })
+      .then(function () {
+        if (!sinCola) enviarCola();
+        pintarIncidencias(); verTurnoDeInc(cap);
+        toast(items.length + ' incidencias guardadas (' + TIPOS_INC[tipo] + ')' + (cap.slice(0, 10) !== hoyLocal() ? ', del ' + diaCorto(cap.slice(0, 10)) + ' a las ' + cap.slice(11, 16) : '') + '.',
+              false, function () { items.forEach(function (it) { deshacerUno(it, true); }); });
+      });
   }
   function tipoInc() { var b = $('inc-tipos').querySelector('button[aria-pressed=true]'); return b ? b.dataset.v : ''; }
   $('inc-tipos').addEventListener('click', function (ev) {
@@ -1672,7 +1797,9 @@
   };
   $('inc-guardar').onclick = function () {
     if (!incActual) return;
-    var tipo = tipoInc(), detalle = $('inc-detalle').value.trim();
+    var tipo = tipoInc(), detalle = $('inc-detalle').value.trim(), cap = capInc(), mal = problemaCuando(cap), ids = idsDe($('inc-id').value);
+    if (mal) { errorInc('¿Cuándo pasó? ' + mal); $('inc-hora').focus(); return; }
+    if (ids.length > 1) { guardarVariasInc(ids, tipo, detalle, cap); return; }
     var codigo = $('inc-id').value.replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     var persona = $('inc-nombre').value.replace(/\s+/g, ' ').trim().slice(0, 150);
     var deBase = codigo && enPadron(codigo);
@@ -1684,7 +1811,6 @@
     if (!tipo) { errorInc('Elige qué pasó.'); return; }
     if (tipo === 'OTRO' && !detalle) { errorInc('Describe qué pasó.'); $('inc-detalle').focus(); return; }
     $('inc-guardar').disabled = true;
-    var cap = incActual.capturado;
     var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: tipo, detalle: detalle, capturado: cap,
                turno: TURNO_CUENTA ? turnoGuardia(cap) : turnoReloj(cap), lugar: normaLugar($('lugar').value), nota: '', mini: incActual.mini || '',
                codigo: codigo, persona: persona, origen: codigo ? incActual.origen : 'manual', creado: Date.now() };
@@ -1693,15 +1819,12 @@
       if (incActual.codigoLeido && claveId(incActual.codigoLeido) !== claveId(codigo)) it.codigo_leido = incActual.codigoLeido;
       if (incActual.val) { it.val = incActual.val; if (incActual.sugerido) it.sugerido = incActual.sugerido; }
     } else if (codigo) { it.origen = 'manual'; it.nombre_leido = ''; }   // el guardia escribió o cambió el ID
-    var b = incActual.blob;
-    var listo = !b ? Promise.resolve() : (it.mini ? Promise.resolve() : canvasDeArchivo(b).then(function (c) { it.mini = miniatura(c); }))
-      .then(function () { return b.arrayBuffer(); }).then(function (ab) { it.datos = ab; it.mime = 'image/jpeg'; })
-      .catch(function () { delete it.datos; });    // sin la foto, la incidencia se guarda igual
-    listo.then(function () {
+    fotoInc(it, incActual.blob).then(function () {
       $('v-inc').hidden = true; incActual = null;
       mostrarHecho(it);
       return guardarRegistro(it);
-    }).catch(function (e) { $('inc-guardar').disabled = false; errorInc('No se pudo guardar: ' + (e.message || e)); });
+    }).then(function () { verTurnoDeInc(cap); })
+      .catch(function (e) { $('inc-guardar').disabled = false; errorInc('No se pudo guardar: ' + (e.message || e)); });
   };
   /* ══ Observaciones (botón OBSERVACIÓN) ════════════════════════════════
      INFORMATIVAS y PERMANENTES. La persona trae algo que no se permite dentro (cadena, pulsera, reloj…) y se le pide
@@ -1713,17 +1836,18 @@
      espacio y se anota una observación a cada una (cada una por la cola, como si se hubiera hecho una por una). */
   var obsActual = null, MAX_IDS_OBS = 60;
   function limpiarId(t) { return String(t || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32); }
-  /** Los IDs escritos en la ventana: uno, o varios separados por coma, espacio, punto y coma o renglón («287, 412 1105»), sin
-   *  repetir (00287 y 287 son el mismo) ni los que son sólo ceros */
-  function idsObs() {
+  /** Los IDs escritos en una ventana: uno, o varios separados por coma, espacio, punto y coma o renglón («287, 412 1105»), sin
+   *  repetir (00287 y 287 son el mismo) ni los que son sólo ceros (observaciones e incidencias) */
+  function idsDe(texto) {
     var vistos = {}, l = [];
-    String($('obs-id').value || '').split(/[\s,;.\/]+/).forEach(function (t) {
+    String(texto || '').split(/[\s,;.\/]+/).forEach(function (t) {
       var c = limpiarId(t), k = claveId(c);
       if (!c || k === '0' || vistos[k]) return;
       vistos[k] = 1; l.push(c);
     });
     return l;
   }
+  function idsObs() { return idsDe($('obs-id').value); }
   function abrirObservacion(d) {
     d = d || {};
     obsActual = { capturado: d.capturado || ahoraLocal(), origen: d.origen || 'manual', codigoAuto: limpiarId(d.codigo),
@@ -2612,6 +2736,8 @@
   // En la ventana de incidencia, el nombre sale de la base al escribir el ID
   $('inc-nombre').addEventListener('input', function () { this.dataset.auto = ''; });   // lo escribió el guardia
   $('inc-id').addEventListener('input', function () {
+    pintarIncIds();
+    if (idsDe($('inc-id').value).length > 1) return;            // varias personas: el nombre de cada una sale de la base
     var p = enPadron($('inc-id').value);
     if (p && (!$('inc-nombre').value || $('inc-nombre').dataset.auto === '1')) { $('inc-nombre').value = p.nombre; $('inc-nombre').dataset.auto = '1'; }
     // …y si el ID nuevo no está en la base, el nombre que puso la página ya no es de esa persona: se quita
@@ -2626,6 +2752,13 @@
     if (m >= CAMBIO_NOCHE) return f + '-N';
     return sumarDias(f, -1) + '-N';
   }
+  /** Una incidencia que llegó al sistema más de una hora después de cuando pasó (se anotó después, p. ej. lo de ayer que
+   *  Administración anota hoy, o un teléfono que estuvo sin señal): se dice cuándo se anotó. */
+  function anotadaDespues(x) {
+    var r = String(x.recibido || ''), c = String(x.capturado || '');
+    if (!r || !c || new Date(r.replace(' ', 'T')).getTime() - new Date(c.replace(' ', 'T')).getTime() < 3600e3) return '';
+    return '<div class="l2">Anotada en el sistema el ' + esc(diaCorto(r.slice(0, 10))) + ' a las ' + esc(r.slice(11, 16)) + '</div>';
+  }
   /* Tarjeta «Incidencias» de los turnos a la vista: lo que está en cola y lo del servidor */
   function filaInc(x, pendiente) {
     var foto = x.mini ? '<img alt="" src="' + esc(x.mini) + '">' : imgRegistro(x, 'data-inc="' + x.id + '"', urlFotoInc(x.id, true));
@@ -2638,6 +2771,7 @@
         (x.codigo ? '<small>' + ((pendiente && !x.persona && limpioLeido(x.nombre_leido)) || (!pendiente && x.leido && x.persona) ? NOTA_LEIDO : '') + '</small>' : '') + id + '</div>' +
       (x.detalle ? '<div class="det">' + esc(x.detalle) + '</div>' : '') +
       '<div class="l2">' + esc(nombrePunto(x.lugar)) + (x.nombre ? ' · ' + esc(x.nombre) : '') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
+      anotadaDespues(x) +
       (pendiente && x.error ? '<div class="mini-acc"><button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button></div>' : '') +
       '</div>' +
       (!pendiente && x.puede_borrar ? '<button class="borrar" type="button" data-borrar-inc="' + x.id + '" aria-label="Eliminar incidencia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' : '') +
@@ -2737,7 +2871,9 @@
     } else { $('t-nombre').textContent = nombreTurno(ks[0]) + ' · en curso'; $('t-sub').textContent = rangoTurno(ks[0]); }
     $('t-sig').disabled = !vista;
     $('aviso-dia').hidden = !vista || modoPlanta;
-    document.querySelectorAll('.cap').forEach(function (b) { b.disabled = !!vista || bloqueado; });
+    // En un turno anterior no se registra nada, salvo que Administración y la planta anoten sus incidencias (con «¿Cuándo pasó?»)
+    document.querySelectorAll('.cap').forEach(function (b) { b.disabled = bloqueado || (!!vista && !(GESTOR_INC && b.dataset.tipo === 'incidencia')); });
+    $('aviso-dia-inc').hidden = !GESTOR_INC;
     if (!modoPlanta) $('tit-lista').textContent = 'Registros' + (ks.length > 1 ? ' de los dos turnos' : ' del turno');
   }
   var firmaVista = '';
@@ -2882,6 +3018,9 @@
     }
     if (tipo === 'tmp_entrada' || tipo === 'tmp_salida') { capturarTmp(tipo === 'tmp_entrada' ? 'entrada' : 'salida'); return; }
     if (tipo === 'observacion' && !LECTOR) { abrirObservacion({}); return; }   // sin la app: se escribe el ID (sin foto)
+    // Administración y la planta sin la app (en la computadora): la ventana directo, para anotar con su ID (también lo de otro
+    // turno); la foto es opcional («Agregar foto» en la ventana)
+    if (tipo === 'incidencia' && !LECTOR && GESTOR_INC) { abrirIncidencia({}); return; }
     if (LECTOR) { leerTarjeta(tipo); return; }              // app: lector de tarjetas
     if (cam.stream) {                                       // cámara continua
       var c = fotoDelVideo();
@@ -2907,7 +3046,8 @@
     var horaFoto = ahoraLocal();
     return canvasDeArchivo(blob).then(function (c) {
       return aBlob(c, 0.8).then(function (b) {
-        if (tipoActual === 'incidencia') abrirIncidencia({ blob: b, mini: miniatura(c), capturado: horaFoto });
+        if (tipoActual === 'incidencia' && incActual && !$('v-inc').hidden) ponerFotoInc(b, miniatura(c));   // «Agregar foto» de la ventana abierta
+        else if (tipoActual === 'incidencia') abrirIncidencia({ blob: b, mini: miniatura(c), capturado: horaFoto });
         else mostrarPrevia(b, miniatura(c), horaFoto, true);
       });
     }).catch(function (e) { toast(e.message, true); });

@@ -265,6 +265,16 @@ sus reportes (`TABLERO_AVBA_…`). Cada guardia tiene su **turno**
    entrada ni salida, ni en «En planta» ni en los PDF), misma cola sin señal, foto como
    evidencia, turno del reloj (sin el margen de 2 h). Sin credencial se reporta con el
    nombre. Si el guardia corrige el ID en la ventana y está en la base, el nombre cambia al de la base. Administración ve una franja naranja con las nuevas y el historial por ID.
+   **Varios IDs a la vez** (separados por coma o espacio, como en OBSERVACIÓN: `idsDe`, hasta `MAX_IDS_INC` 60): una incidencia a cada
+   persona (el nombre de cada una, de la base), cada una por la cola, con un solo aviso y «Deshacer» (`guardarVariasInc`).
+   **Incidencias de un turno anterior** (pedido del usuario: «agregar incidencias del turno de ayer»): Administración y la planta
+   (`GESTOR_INC`) dicen «¿Cuándo pasó?» (`#inc-cuando`: fecha y hora de los últimos `DIAS_INC_ATRAS` 31 días, nunca una hora que no ha
+   llegado: `problemaCuando`; dice en qué turno cuenta) y la incidencia cuenta en el turno de esa hora (`turnoReloj`; el servidor ya
+   tomaba el `capturado` que manda la página). Viendo un turno anterior, INCIDENCIA sigue activa para ellos (las demás no; el aviso lo
+   dice: `#aviso-dia-inc`) y propone el inicio de ese turno (`horaPropuestaInc`); al guardarla la pantalla abre su turno
+   (`verTurnoDeInc`). Sin la app (en la computadora) su ventana se abre directo y la foto es opcional («📷 Agregar foto»: `ponerFotoInc`);
+   el guardia sigue igual (foto primero, la hora es la de ahora). La que llegó al sistema más de 1 h después de su hora dice «Anotada en el
+   sistema el …» (`recibido` en `filaIncidencia`; `anotadaDespues`). Prueba: `incidencias_anteriores_pantalla_test.js`.
 7. **Las fotos de las credenciales se guardan SÓLO en los teléfonos, nunca en el servidor** (decisión del cliente). Cada
    lectura toma la foto de la credencial (de la misma imagen en la que se leyó el ID) y se queda en el equipo (IndexedDB
    `ca_accesos`, almacén `fotos`, `diasFotosLocales` días, luego se borra sola); el guardia la ve en su lista

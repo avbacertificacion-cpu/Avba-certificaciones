@@ -133,10 +133,13 @@ const tarjetaInc = p => p.$$eval('#lista-inc li', l => l.map(x => x.innerText.re
 
   // ── 5) En el navegador sin la app: foto de la cámara y la misma ventana ──
   const N = await equipo(b, ses('admin'), false);
-  const [fc] = await Promise.all([N.p.waitForEvent('filechooser'), N.p.click('.cap.inc')]);
+  // Administración sin la app: la ventana se abre directo (para anotar con el ID, también lo de otro turno); la foto es opcional
+  await N.p.click('.cap.inc'); await N.p.waitForTimeout(600);
+  ok(await N.p.isVisible('#v-inc') && await N.p.isHidden('#inc-img') && await N.p.isVisible('#inc-foto'), 'navegador (Administración): la ventana se abre directo, con «Agregar foto»');
+  const [fc] = await Promise.all([N.p.waitForEvent('filechooser'), N.p.click('#inc-foto')]);
   await fc.setFiles({ name: 'cred.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(foto, 'base64') });
   await N.p.waitForTimeout(1000);
-  ok(await N.p.isVisible('#v-inc') && await N.p.isVisible('#inc-img') && (await N.p.inputValue('#inc-id')) === '', 'navegador: la foto va a la ventana y el ID se escribe a mano');
+  ok(await N.p.isVisible('#v-inc') && await N.p.isVisible('#inc-img') && await N.p.isHidden('#inc-foto') && (await N.p.inputValue('#inc-id')) === '', 'navegador: la foto va a la ventana y el ID se escribe a mano');
   await N.p.fill('#inc-id', '287'); await N.p.click('#inc-tipos [data-v="PERSONA"]');
   await N.p.click('#inc-guardar'); await N.p.waitForTimeout(3500);
   ok(sql("SELECT CONCAT(codigo,'|',origen,'|',(foto<>'')) FROM accesos_incidencias WHERE tipo='PERSONA'") === '287|manual|0', 'guardada con el ID escrito (la foto se queda en el equipo)');
