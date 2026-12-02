@@ -891,7 +891,7 @@ final class Asistencia {
         $deBase = array_flip(array_map('intval', $this->pdo->query("SELECT DISTINCT colaborador_id FROM asis_desde_base")->fetchAll(PDO::FETCH_COLUMN)));
         $nBase = count(array_filter($r, fn($c) => $c['activo'] && isset($deBase[$c['id']])));
         return ['status' => 'success', 'colaboradores' => $r, 'sin_credencial' => $sin, 'por_revisar' => $revisar, 'base_credenciales' => count($this->baseDeCredenciales()),
-                'de_la_base' => $nBase];
+                'de_la_base' => $nBase, 'aviso_planta' => $this->avisoPlanta()];
     }
 
     /* ── La credencial de acceso de cada colaborador ─────────────────────────
@@ -1144,6 +1144,7 @@ final class Asistencia {
             $antes = $this->pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'asis_liga_auto'")->fetchColumn();
             if ((string)$antes === $this->firmaLigas()) return 0;
             $this->traerDeLaBase();                                       // el personal de AVBA de la base, ya ligado
+            $guardarFirma = $this->sinPlantaBase === 0 && !$this->reintentarBase;   // sin su planta, o si no se pudo, se vuelve a intentar en la siguiente consulta
             $hechas = 0;
             $r = $this->propuestas(false);
             if ($r['empresa'] !== '') {
@@ -1161,7 +1162,7 @@ final class Asistencia {
                     if ($this->ligar((int)$f['id'], $clave, $desde . ' 00:00:00', 'auto', ['usuario' => self::USUARIO_AUTO])) { $hechas++; $yaLigadas[$clave] = 0; }
                 }
             }
-            $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('asis_liga_auto', ?, NOW())
+            if ($guardarFirma) $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('asis_liga_auto', ?, NOW())
                                  ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = NOW()")->execute([$this->firmaLigas()]);
             return $hechas;
         } catch (\Throwable $e) { error_log('[asistencia] ligarSeguras: ' . $e->getMessage()); return 0; }
@@ -1170,6 +1171,18 @@ final class Asistencia {
     /** La planta donde trabaja el personal de AVBA de este acceso (el usuario: «el listado… del personal de AVBA es de la planta
      *  ATC III Y IV»). Se crea sola si no hay ninguna planta; después vale la que quedó (aunque se le cambie el nombre). */
     public const PLANTA_DEL_PERSONAL = 'ATC III Y IV';
+
+    /** Cuántas personas de AVBA de la base no se pudieron agregar en esta consulta porque no se sabe su planta (varias plantas
+     *  abiertas y ninguna es la del personal): la pantalla lo avisa (avisoPlanta) en vez de quedarse vacía. */
+    private int $sinPlantaBase = 0;
+    /** traerDeLaBase no pudo terminar (otra consulta lo estaba haciendo, o un error): la firma no se guarda y se reintenta. */
+    private bool $reintentarBase = false;
+    public function avisoPlanta(): string {
+        if (!$this->sinPlantaBase) return '';
+        return 'Hay ' . $this->sinPlantaBase . ($this->sinPlantaBase === 1 ? ' persona' : ' personas') . ' de AVBA en la base del cliente que no se '
+             . ($this->sinPlantaBase === 1 ? 'pudo' : 'pudieron') . ' agregar: hay varias plantas y ninguna se llama «' . self::PLANTA_DEL_PERSONAL
+             . '». En «Plantas», ponle ese nombre a la planta donde trabaja el personal de AVBA (o cierra las que no se usan) y vuelve a abrir esta pantalla.';
+    }
 
     /**
      * El personal de AVBA sale SOLO de la base del cliente (pedido del usuario: «tengo la información arriba, pero no me está
@@ -1191,7 +1204,7 @@ final class Asistencia {
         try {
             // Dos consultas a la vez (dos tabletas) no deben agregar dos veces a la misma persona
             $lock = (string)$this->pdo->query("SELECT CONCAT(DATABASE(), '.asis_desde_base')")->fetchColumn();
-            if ((int)$this->pdo->query("SELECT GET_LOCK(" . $this->pdo->quote($lock) . ", 5)")->fetchColumn() !== 1) { $lock = ''; return 0; }
+            if ((int)$this->pdo->query("SELECT GET_LOCK(" . $this->pdo->quote($lock) . ", 5)")->fetchColumn() !== 1) { $lock = ''; $this->reintentarBase = true; return 0; }
             $hechas = array_flip(array_map('strval', $this->pdo->query("SELECT clave FROM asis_desde_base")->fetchAll(PDO::FETCH_COLUMN)));
             $conHistoria = array_flip(array_map('strval', $this->pdo->query("SELECT DISTINCT clave FROM asis_credenciales")->fetchAll(PDO::FETCH_COLUMN)));
             $grupos = [];                                            // el mismo nombre → sus credenciales
@@ -1217,7 +1230,14 @@ final class Asistencia {
                 $yaEsta = false;                                       // ya es colaborador (con su nombre o uno parecido)
                 foreach ($colabs as $n) if (self::mismoNombre((string)$n, $nombre)) { $yaEsta = true; break; }
                 if ($yaEsta) continue;
-                if (!$planta && !($planta = $this->plantaDelPersonal())) return $agregados;   // varias plantas y ninguna es la suya: no se adivina
+                if (!$planta && !($planta = $this->plantaDelPersonal())) {     // varias plantas y ninguna es la suya: no se adivina (se avisa)
+                    foreach ($grupos as $g2) {                                // los que faltan (aún no son colaboradores)
+                        $ya = false;
+                        foreach ($colabs as $n) if (self::mismoNombre((string)$n, $g2[0]['nombre'])) { $ya = true; break; }
+                        if (!$ya) $this->sinPlantaBase++;
+                    }
+                    return $agregados;
+                }
                 $cargo = '';
                 foreach ($g as $x) if ($x['cargo'] !== '') { $cargo = $x['cargo']; break; }
                 $ins->execute([mb_substr($nombre, 0, 150), $planta, mb_substr($cargo, 0, 100), $ahora, $ahora]);
@@ -1230,6 +1250,7 @@ final class Asistencia {
             return $agregados;
         } catch (\Throwable $e) {
             error_log('[asistencia] traerDeLaBase: ' . $e->getMessage());
+            $this->reintentarBase = true;
             return 0;
         } finally {
             if ($lock !== '') { try { $this->pdo->query("SELECT RELEASE_LOCK(" . $this->pdo->quote($lock) . ")"); } catch (\Throwable $e) { } }
@@ -1270,10 +1291,18 @@ final class Asistencia {
         return (bool)preg_match('/(^|[^A-Z0-9])' . self::EMPRESA_PROPIA . '([^A-Z0-9]|$)/', Personal::claveEmpresa($empresa));
     }
 
-    /** Lo que, si cambia, puede dar otra liga segura: la base del cliente, los colaboradores y las ligas. */
+    /**
+     * La versión de las reglas de lo que se liga o se agrega solo (ligarSeguras, traerDeLaBase). Va en la firma: al publicar
+     * reglas nuevas, la firma que guardó la versión anterior ya no coincide y la siguiente consulta las corre, aunque la base,
+     * los colaboradores y las ligas no hayan cambiado. Subirla cada vez que cambien esas reglas. (En producción, el personal de
+     * AVBA nunca se agregó: la asistencia se había consultado antes de publicar traerDeLaBase y nada cambió después.)
+     */
+    private const REGLAS_LIGAS = 2;
+
+    /** Lo que, si cambia, puede dar otra liga segura: las reglas, la base del cliente, los colaboradores y las ligas. */
     private function firmaLigas(): string {
         $fila = fn(string $sql): string => implode('|', array_map('strval', $this->pdo->query($sql)->fetch(PDO::FETCH_NUM) ?: []));
-        return sha1(Personal::versionActual($this->pdo) . '#' . $fila("SELECT COUNT(*), MAX(actualizado) FROM personal")
+        return sha1('reglas' . self::REGLAS_LIGAS . '#' . Personal::versionActual($this->pdo) . '#' . $fila("SELECT COUNT(*), MAX(actualizado) FROM personal")
                     . '#' . $fila("SELECT COUNT(*), MAX(id), MAX(actualizado), SUM(activo) FROM asis_colaboradores")
                     . '#' . $fila("SELECT COUNT(*), MAX(id), COUNT(vigente) FROM asis_credenciales"));
     }
@@ -2349,7 +2378,9 @@ final class Asistencia {
                  'cifras' => ['dia' => count($grupos['D']), 'noche' => count($grupos['N']), 'sin_entrada' => count($sinEntrada['D']) + count($sinEntrada['N']) + count($sinEntrada['']),
                               'sin_credencial' => count($sinCredencial), 'dentro' => $dentro],
                  // false: no se pudo leer el control de accesos (nadie queda «sin entrada»)
-                 'accesos' => $this->accesosLeidos];
+                 'accesos' => $this->accesosLeidos,
+                 // el personal de AVBA de la base que no se pudo agregar (no se sabe su planta): la pantalla lo dice
+                 'aviso_planta' => $this->avisoPlanta()];
         $resp['firma'] = substr(md5(json_encode($resp)), 0, 16);          // sin cambios: sólo se dice (pocos datos)
         $ahoraTx = self::ahoraTexto();                                     // con ésta la pantalla cuenta cuánto lleva dentro quien sigue
         if ((string)($p['firma'] ?? '') === $resp['firma']) return ['status' => 'success', 'sin_cambios' => true, 'fecha' => $fecha, 'firma' => $resp['firma'], 'ahora' => $ahoraTx];

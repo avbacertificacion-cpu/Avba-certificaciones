@@ -492,7 +492,10 @@ sus reportes (`TABLERO_AVBA_…`). Cada guardia tiene su **turno**
    credencial: se busca por **nombre** en la base del cliente (`personal`). **Sólo lo seguro se liga solo** (pedido del usuario:
    «valida y filtra todos esos ID para que funcione como asistencia»; `ligarSeguras`): al consultar la asistencia (`ASIS_INICIO`,
    `ASIS_LISTA`, `ASIS_SEMANA` y su Excel, `ASIS_COLABORADORES`, `ASIS_CREDENCIALES`; también quien pasa lista) y sólo si cambió la
-   base del cliente, los colaboradores o las ligas (`firmaLigas`, guardada en `ca_ajustes.asis_liga_auto`), la credencial `seguro` de
+   base del cliente, los colaboradores o las ligas (`firmaLigas`, guardada en `ca_ajustes.asis_liga_auto`; lleva la versión de las reglas,
+   `REGLAS_LIGAS`: al publicar reglas nuevas la firma de antes ya no coincide y corren aunque nada más haya cambiado —en producción el
+   personal de AVBA nunca se agregó porque la asistencia se había consultado antes de publicar `traerDeLaBase` y nada cambió después—;
+   subirla cada vez que cambien), la credencial `seguro` de
    cada colaborador se liga con `origen` «auto», usuario «automatica» y `desde` el inicio de la semana de su alta; sólo si la
    empresa de la mayoría se conoce y es la suya, a quien **nunca** ha tenido una liga y con una credencial que **nunca** se ha ligado a
    nadie: lo que quien administra ligó, quitó o anuló no se vuelve a tocar. Lo demás, `ASIS_CREDENCIALES` (`credencialesRevisar`,
@@ -504,7 +507,9 @@ sus reportes (`TABLERO_AVBA_…`). Cada guardia tiene su **turno**
    general»; `traerDeLaBase`, desde `ligarSeguras`, con la misma firma): cada persona de la base con empresa de AVBA
    (`esEmpresaPropia`, la regla del perfil AVBA) es colaborador de la planta del personal (`plantaDelPersonal`:
    `PLANTA_DEL_PERSONAL` «ATC III Y IV», que se crea si no hay ninguna planta; su id queda en `ca_ajustes.asis_planta_base`, así
-   cambiarle el nombre no crea otra; con varias plantas y ninguna de ésas, no se adivina), con su puesto (el cargo de la base) y su
+   cambiarle el nombre no crea otra; con varias plantas y ninguna de ésas, no se adivina: la pantalla lo dice —`aviso_planta` en
+   `ASIS_TURNOS` y `ASIS_COLABORADORES`, «ponle ese nombre a la suya»— y se reintenta en cada consulta: la firma no se guarda, ni si no se
+   pudo tomar el candado o hubo un error, `reintentarBase`), con su puesto (el cargo de la base) y su
    credencial ligada desde el lunes de la semana (origen «auto», usuario «automatica»: «Contar desde antes…» la mueve). **Una sola vez
    por credencial** (tabla `asis_desde_base`: clave → colaborador; nace completa): a quien se da de baja, se le cambia el nombre o se le
    quita la credencial no se le vuelve a agregar, ni a una credencial que ya se ligó alguna vez. No se agrega a quien ya es colaborador

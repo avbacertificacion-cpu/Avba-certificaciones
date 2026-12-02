@@ -44,6 +44,15 @@ const liga = clave => sql(`SELECT CONCAT_WS('|', origen, LEFT(desde, 10), IFNULL
   ok(sql('SELECT COUNT(*) FROM personal') === '7', 'la base del cliente con 7 personas inventadas (5 de AVBA)');
   let r = await get('ASIS_PLANTAS', 'tok-nomina');
   ok(r.status === 'success' && (r.plantas || []).length === 0, 'al principio la asistencia no tiene plantas');
+  // La asistencia ya se había consultado con una versión anterior de la plataforma (antes de que el personal saliera solo de
+  // la base): quedó guardada la «firma» de entonces (la base, los colaboradores y las ligas) y desde entonces nada cambió. Así
+  // pasó en producción («aún no veo nada»): sin esto la firma era igual y el personal nunca se agregaba.
+  const firmaVieja = sql(`SELECT SHA1(CONCAT(
+      CONCAT(IFNULL((SELECT valor FROM ca_ajustes WHERE clave = 'padron_version'), '0'), '.', IFNULL((SELECT valor FROM ca_ajustes WHERE clave = 'permisos_version'), '0')),
+      '#', (SELECT CONCAT(COUNT(*), '|', IFNULL(MAX(actualizado), '')) FROM personal),
+      '#', (SELECT CONCAT(COUNT(*), '|', IFNULL(MAX(id), ''), '|', IFNULL(MAX(actualizado), ''), '|', IFNULL(SUM(activo), '')) FROM asis_colaboradores),
+      '#', (SELECT CONCAT(COUNT(*), '|', IFNULL(MAX(id), ''), '|', COUNT(vigente)) FROM asis_credenciales)))`);
+  sql(`INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('asis_liga_auto', '${firmaVieja}', NOW()) ON DUPLICATE KEY UPDATE valor = VALUES(valor)`);
 
   // ── Al consultar la asistencia, el personal de AVBA de la base se agrega solo ──
   r = await colabs();
@@ -114,6 +123,21 @@ const liga = clave => sql(`SELECT CONCAT_WS('|', origen, LEFT(desde, 10), IFNULL
   // ── El perfil «Personal de AVBA» sigue contando a la misma gente ──
   r = await get('TABLERO', 'tok-admin', { periodo: '7d', personal: 'avba' });
   ok(r.status === 'success' && r.credenciales_personal === 8, 'el tablero del personal de AVBA: las 8 credenciales de AVBA de la base: ' + r.credenciales_personal);
+
+  // ── Varias plantas y ninguna es la del personal: no se adivina, pero la pantalla lo dice (y se vuelve a intentar) ──
+  sql(`DELETE FROM asis_credenciales; DELETE FROM asis_desde_base; DELETE FROM asis_marcas; DELETE FROM asis_cambios_planta; DELETE FROM asis_colaboradores;
+       DELETE FROM asis_plantas; DELETE FROM ca_ajustes WHERE clave IN ('asis_planta_base', 'asis_liga_auto')`);
+  const NORTE = (await post('ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'Planta Norte' })).id;
+  await post('ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'Planta Sur' });
+  r = await get('ASIS_TURNOS', 'tok-nomina', { fecha: hoy });
+  ok(r.status === 'success' && /personas de AVBA en la base del cliente que no se pudieron agregar/.test(r.aviso_planta || '') && /ATC III Y IV/.test(r.aviso_planta || '')
+     && sql('SELECT COUNT(*) FROM asis_colaboradores') === '0', '«Llegadas por turno» avisa por qué no salen: ' + r.aviso_planta);
+  r = await colabs();
+  ok(/no se pudieron agregar/.test(r.aviso_planta || '') && (r.colaboradores || []).length === 0, 'y «Colaboradores» también');
+  x = await post('ASIS_PLANTA_GUARDAR', 'tok-nomina', { id: NORTE, nombre: 'ATC III Y IV' });
+  r = await colabs();
+  ok(x.status === 'success' && (r.colaboradores || []).length >= 6 && (r.colaboradores || []).every(c => c.planta_id === NORTE) && !r.aviso_planta,
+     'al ponerle «ATC III Y IV» a la suya, en la siguiente consulta se agregan solos y el aviso se quita: ' + (r.colaboradores || []).length);
 
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN');
   process.exit(fallas ? 1 : 0);

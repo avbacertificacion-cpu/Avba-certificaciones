@@ -821,8 +821,8 @@
       cifra(c.sin_entrada, esHoy ? 'Todavía no pasan su credencial' : 'Sin entrada', 'var(--ambar)') + cifra(c.sin_credencial, 'Sin credencial (lista a mano)') +
       (esHoy || c.dentro ? cifra(c.dentro, 'Dentro ahora', 'var(--verde)') : '');
     var av = $('t-aviso');
-    av.hidden = r.accesos !== false;
-    av.textContent = 'No se pudo leer el control de accesos: por ahora no se ven las llegadas por la caseta.';
+    av.hidden = r.accesos !== false && !r.aviso_planta;
+    av.textContent = r.aviso_planta || 'No se pudo leer el control de accesos: por ahora no se ven las llegadas por la caseta.';
     var q = sinAcentos($('t-q').value);
     var pasa = function (p) { return !q || sinAcentos(p.nombre).indexOf(q) >= 0 || String(p.numero || '').toUpperCase().indexOf(q) === 0; };
     var h = '', hora = (TUR.ahora || '').slice(11, 16);
@@ -868,12 +868,13 @@
   $('t-listas').addEventListener('click', function (ev) { var b = ev.target.closest('button[data-ir]'); if (b) irDia(+b.dataset.ir); });
 
   /* ── Colaboradores ── */
-  var COLABS = [], editColab = null, SIN_CRED = 0, BASE_CRED = 0, POR_REV = 0, CRED_ANTES = '', DE_LA_BASE = 0;
+  var COLABS = [], editColab = null, SIN_CRED = 0, BASE_CRED = 0, POR_REV = 0, CRED_ANTES = '', DE_LA_BASE = 0, AVISO_PLANTA = '';
   function cargarColaboradores() {
     return Promise.all([traerPlantas(), api('ASIS_COLABORADORES', null, 'GET')]).then(function (x) {
       var r = x[1];
       if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer los colaboradores.');
       COLABS = r.colaboradores; SIN_CRED = r.sin_credencial || 0; BASE_CRED = r.base_credenciales || 0; POR_REV = r.por_revisar || 0; DE_LA_BASE = r.de_la_base || 0;
+      AVISO_PLANTA = r.aviso_planta || '';
       var sel = +$('c-planta').value || 0;
       opcionesPlantas($('c-planta'), true, false, sel);
       pintarColaboradores();
@@ -895,9 +896,10 @@
     av.hidden = !partes.length || !$('c-ligas').hidden;
     av.innerHTML = partes.join(' ') + ' Toca <b>«Ligar credenciales»</b>.';
     // El personal de AVBA sale solo de la base del cliente (la que se carga en Personal y permisos): quién y cómo quitarlo
-    $('c-base').hidden = !DE_LA_BASE;
-    $('c-base').innerHTML = '<b>' + DE_LA_BASE + (DE_LA_BASE === 1 ? ' colaborador se agregó solo' : ' colaboradores se agregaron solos') + '</b> de la base del cliente: el personal ' +
-      'con empresa AVBA, cada uno con su credencial de acceso. Quien entre después a esa base con empresa AVBA se agrega solo. Si alguien no debe estar, dale de baja: no se vuelve a agregar.';
+    $('c-base').hidden = !DE_LA_BASE && !AVISO_PLANTA;
+    $('c-base').innerHTML = (DE_LA_BASE ? '<b>' + DE_LA_BASE + (DE_LA_BASE === 1 ? ' colaborador se agregó solo' : ' colaboradores se agregaron solos') + '</b> de la base del cliente: el personal ' +
+      'con empresa AVBA, cada uno con su credencial de acceso. Quien entre después a esa base con empresa AVBA se agrega solo. Si alguien no debe estar, dale de baja: no se vuelve a agregar.' : '') +
+      (AVISO_PLANTA ? '<span style="display:block;color:var(--ambar);font-weight:700' + (DE_LA_BASE ? ';margin-top:6px' : '') + '">⚠ ' + esc(AVISO_PLANTA) + '</span>' : '');
     $('c-lista').innerHTML = !COLABS.length ? '<p class="nota">Todavía no hay colaboradores. El personal de AVBA se agrega solo en cuanto la base del cliente (Personal y permisos) lo tiene con su empresa (AVBA); también puedes agregarlos con «+ Agregar colaborador».</p>'
       : !v.length ? '<p class="nota">Nadie coincide.</p>' : v.map(function (c) {
       return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' +
