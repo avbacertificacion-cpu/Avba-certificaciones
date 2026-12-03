@@ -13,11 +13,14 @@
       pasaba lo mismo en menor medida: el contenido empezaba en el último
       cuarto de la pantalla.
    4. En teléfono y tablet, un botón para regresar a ese menú.
+   5. En teléfono, las listas como tarjetas en lugar de tablas (sección 7).
+   6. Que el botón «atrás» del teléfono cierre la ventana abierta o regrese
+      un paso, en lugar de sacar de la pantalla (sección 8).
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
 
-  const BARRAS = '.tabs-nav, .tabs-admin, .sub-nav, .tabs-sub, .sub-tabs';
+  const BARRAS = '.tabs-nav, .tabs-admin, .sub-nav, .tabs-sub, .sub-tabs, .modal-tabs, .avba-barra';
 
   /* ── 1. Degradado de "hay más" ── */
   function marcar(barra) {
@@ -212,13 +215,18 @@
   /* El botón de cerrar de cada ventana, agrandado para el dedo. Se busca
      por lo que es —una ×— y no por una clase, porque cada pantalla le puso
      la suya o ninguna. */
+  const POSIBLE_CERRAR = 'button, span[onclick], a[onclick], div[onclick]';
+  function esCerrar(b) {
+    const t = (b.textContent || '').trim();
+    const nombre = (b.className && typeof b.className === 'string' ? b.className : '') + ' ' + (b.id || '');
+    return /^(×|✕|✖|x)$/i.test(t) || /(^|[-_ ])(close|cerrar)([-_ ]|$)/i.test(nombre);
+  }
+
   function agrandarCerrar(ventana) {
     if (!tacto()) return;
-    ventana.querySelectorAll('button, span[onclick], a[onclick], div[onclick]').forEach(b => {
+    ventana.querySelectorAll(POSIBLE_CERRAR).forEach(b => {
       if (b.classList.contains('avba-cerrar')) return;
-      const t = (b.textContent || '').trim();
-      const nombre = (b.className && typeof b.className === 'string' ? b.className : '') + ' ' + (b.id || '');
-      if (!/^(×|✕|✖|x)$/i.test(t) && !/(^|[-_ ])(close|cerrar)([-_ ]|$)/i.test(nombre)) return;
+      if (!esCerrar(b)) return;
       const r = b.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const extra = Math.max(4, Math.ceil((44 - Math.min(r.width, r.height)) / 2));
@@ -238,6 +246,8 @@
         const abiertas = ventanasAbiertas();
         document.documentElement.classList.toggle('avba-ventana-abierta', abiertas.length > 0);
         abiertas.forEach(agrandarCerrar);
+        prepararTarjetas();
+        atras.sincronizar();
       });
     };
     new MutationObserver(revisar).observe(document.body, {
@@ -251,12 +261,303 @@
     revisar();
   }
 
+  /* ── 7. Listas como tarjetas en teléfono (css/movil.css, sección 10) ──
+     El CSS acomoda cada renglón como tarjeta; aquí se le da lo que necesita
+     para hacerlo: a cada celda el título de su columna, cuál es el dato
+     principal, cuáles van a todo lo ancho y cuáles están vacías. No se mueve
+     ni se envuelve nada: las celdas son las mismas, con los mismos botones.
+     Se repite cada vez que la lista se vuelve a pintar, y sólo cambia lo que
+     de verdad cambió, para no despertar otra vez al observador. */
+  const TEL = window.matchMedia('(max-width: 640px)');
+  const CONT_TABLAS = '.tabla-wrap, .table-scroll, .table-wrap, .tbl-wrap';
+  const CON_CONTROL = 'img, svg, button, a, input, select, textarea, canvas';
+  const CON_BLOQUE = 'div, p, ul, ol, table, textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=hidden])';
+
+  function poner(el, nombre, si) {
+    if (el.classList.contains(nombre) !== si) el.classList.toggle(nombre, si);
+  }
+
+  function etiquetasDe(t) {
+    const cab = t.tHead && t.tHead.rows.length ? t.tHead.rows[t.tHead.rows.length - 1] : null;
+    if (!cab) return null;
+    const out = [];
+    [...cab.cells].forEach(th => {
+      // data-etq en el encabezado manda: sirve cuando el título lleva la unidad en otro renglón.
+      const txt = th.dataset.etq !== undefined ? th.dataset.etq
+                : (th.textContent || '').replace(/[▲▼↑↓⇅]/g, '').replace(/\s+/g, ' ').trim();
+      for (let i = 0; i < (th.colSpan || 1); i++) out.push(txt);
+    });
+    return out;
+  }
+
+  // La columna que el encabezado señala como título de la tarjeta
+  // (<th data-avba-titulo>); -1 si no señala ninguna y se elige sola.
+  function columnaTitulo(t) {
+    const cab = t.tHead && t.tHead.rows.length ? t.tHead.rows[t.tHead.rows.length - 1] : null;
+    let col = 0, cual = -1;
+    if (cab) [...cab.cells].forEach(th => {
+      if (cual < 0 && th.dataset.avbaTitulo !== undefined) cual = col;
+      col += th.colSpan || 1;
+    });
+    return cual;
+  }
+
+  // El texto propio de una celda. Las opciones de un <select> no cuentan: una
+  // celda que sólo tiene una lista desplegable no «dice» nada por sí misma.
+  function textoDe(td) {
+    let texto = td.textContent || '';
+    td.querySelectorAll('select').forEach(s => { texto = texto.replace(s.textContent || '', ''); });
+    return texto.replace(/\s+/g, ' ').trim();
+  }
+
+  function tarjetas(t) {
+    if (t.dataset.avbaTabla === 'fija') return;
+    const etqs = etiquetasDe(t);
+    if (!etqs || etqs.length < 2) return;
+    const colTitulo = columnaTitulo(t);
+    poner(t, 'avba-tarjetas', true);
+    // Tablas de captura (la prueba de carga): sus campos van de dos en dos.
+    const compacta = t.dataset.avbaCompacta !== undefined;
+    poner(t, 'avba-compacta', compacta);
+    // El pie (renglón de totales) también: sin esto se quedaba como tabla y
+    // sus ocho columnas empujaban la lista fuera de la pantalla.
+    [...t.tBodies, ...(t.tFoot ? [t.tFoot] : [])].forEach(tb => [...tb.rows].forEach(tr => {
+      const celdas = [...tr.cells];
+      const unica = celdas.length === 1 && (celdas[0].colSpan || 1) > 1;
+      poner(tr, 'avba-fila-unica', unica);
+      if (unica) return;
+      let col = 0, hayTitulo = false, acciones = 0;
+      celdas.forEach(td => {
+        const etq = etqs[col] || '';
+        const estaCol = col;
+        col += td.colSpan || 1;
+        if (td.dataset.etq !== etq) td.dataset.etq = etq;
+        const texto = textoDe(td);
+        const controles = td.querySelector(CON_CONTROL) !== null;
+        const vacia = !controles && (texto === '' || /^[—–-]$/.test(texto));
+        const titulo = colTitulo >= 0 ? estaCol === colTitulo
+                     : !hayTitulo && !vacia && texto.length > 1 && !/^[—–-]$/.test(texto);
+        if (titulo) hayTitulo = true;
+        const accion = !titulo && etq === '' && td.querySelector('button, a') !== null;
+        if (accion) acciones += td.querySelectorAll('button, a').length;
+        poner(td, 'avba-vacia', vacia);
+        poner(td, 'avba-titulo', titulo);
+        poner(td, 'avba-acciones', accion);
+        // En las tablas de captura, una lista con opciones largas («NO CONFORME»)
+        // no cabe en media tarjeta: se cortaba a «CONFORM».
+        const listaLarga = compacta && [...td.querySelectorAll('select')]
+          .some(s => [...s.options].some(o => (o.text || '').trim().length > 10));
+        poner(td, 'avba-ancha', !titulo && !accion && !vacia
+          && (texto.length > 18 || listaLarga || (!compacta && td.querySelector(CON_BLOQUE) !== null)));
+      });
+      // Con una sola acción («Ver detalle»), tocar la tarjeta la ejecuta.
+      poner(tr, 'avba-toca', acciones === 1 && typeof tr.onclick !== 'function');
+    }));
+    ordenMovil(t);
+  }
+
+  /* Los encabezados no se ven en las tarjetas, y con ellos se elegía el
+     orden: se ofrece en un selector encima de la lista. Sólo para las tablas
+     que ya se ordenaban tocando el encabezado (js/tabla-clientes.js). */
+  function ordenMovil(t) {
+    const ths = t.tHead ? [...t.tHead.querySelectorAll('th.tc-th')] : [];
+    let ctl = t._avbaOrden;
+    if (!ths.length) return;
+    if (!ctl) {
+      ctl = document.createElement('div');
+      ctl.className = 'avba-orden';
+      ctl.innerHTML = '<span>Ordenar por</span><select aria-label="Ordenar por"></select>'
+                    + '<button type="button" aria-label="Invertir el orden"></button>';
+      const cont = t.closest(CONT_TABLAS) || t;
+      cont.parentNode.insertBefore(ctl, cont);
+      t._avbaOrden = ctl;
+      ctl.querySelector('select').addEventListener('change', e => {
+        const th = [...t.tHead.querySelectorAll('th.tc-th')].find(x => x.dataset.k === e.target.value);
+        if (th) th.click();
+      });
+      ctl.querySelector('button').addEventListener('click', () => {
+        const th = t.tHead.querySelector('th.tc-act');
+        if (th) th.click();
+      });
+    }
+    const sel = ctl.querySelector('select'), btn = ctl.querySelector('button');
+    const limpio = th => (th.textContent || '').replace(/[▲▼]/g, '').trim();
+    const firma = ths.map(th => th.dataset.k + ':' + limpio(th)).join('|');
+    if (sel.dataset.firma !== firma) {
+      sel.innerHTML = '';
+      ths.forEach(th => { const o = document.createElement('option'); o.value = th.dataset.k; o.textContent = limpio(th); sel.appendChild(o); });
+      sel.dataset.firma = firma;
+    }
+    const act = ths.find(th => th.classList.contains('tc-act'));
+    if (act) {
+      if (sel.value !== act.dataset.k) sel.value = act.dataset.k;
+      const flecha = /▲/.test(act.textContent) ? '▲' : '▼';
+      if (btn.textContent !== flecha) btn.textContent = flecha;
+    }
+  }
+
+  function prepararTarjetas() {
+    if (!TEL.matches) return;
+    document.querySelectorAll(CONT_TABLAS).forEach(c => c.querySelectorAll('table').forEach(tarjetas));
+    document.querySelectorAll('table[data-avba-tabla="tarjetas"]').forEach(tarjetas);
+  }
+
+  // Tocar la tarjeta = tocar su única acción.
+  document.addEventListener('click', e => {
+    if (!TEL.matches || !e.target.closest) return;
+    const tr = e.target.closest('tr.avba-toca');
+    if (!tr || e.target.closest('a, button, input, select, textarea, label, summary')) return;
+    const b = tr.querySelector('td.avba-acciones button, td.avba-acciones a');
+    if (b) b.click();
+  });
+
+  /* ── 8. El botón «atrás» del teléfono ──
+     En el teléfono, «atrás» —el botón de Android, el gesto del iPhone— es
+     como la gente cierra lo que tiene enfrente. Aquí sacaba de la pantalla:
+     con la ficha de un registro abierta, o a media inspección, un «atrás»
+     regresaba al inicio de sesión.
+
+     La idea es una sola: el historial del navegador lleva la cuenta de qué
+     tan «adentro» está la persona. Cada ventana abierta es un nivel, y la
+     pantalla puede declarar los suyos (el inspector: módulo y paso). Al
+     entrar un nivel se agrega una entrada al historial; al salir con los
+     botones de la pantalla, se quita. Y cuando es el teléfono el que
+     retrocede, se cierra un nivel de la interfaz: la ventana de hasta arriba
+     o, si no hay, lo que la pantalla diga. En el nivel cero, «atrás» hace lo
+     de siempre.
+
+     Sólo en teléfono y tablet: con mouse nadie cierra ventanas con «atrás». */
+  const atras = (function () {
+    let H = 0;              // niveles que el historial cree que hay
+    let ocupado = false;    // hay un retroceso nuestro en camino
+    let propio = false;     // el próximo popstate lo provocamos nosotros
+    let pantalla = null;    // { nivel(): número, retroceder(): void }
+    let activo = false;
+
+    const nivelPantalla = () => {
+      try { return pantalla ? Math.max(0, pantalla.nivel() | 0) : 0; } catch (e) { return 0; }
+    };
+    const profundidad = () => ventanasAbiertas().length + nivelPantalla();
+    const marca = () => (history.state && history.state.avbaNivel) | 0;
+
+    function sincronizar() {
+      if (!activo || ocupado) return;
+      const D = profundidad();
+      if (D > H) {
+        for (let i = H + 1; i <= D; i++) history.pushState({ avbaNivel: i }, '');
+        H = D;
+      } else if (D < H) {
+        // Se salió con los botones de la pantalla: sobran entradas. Sólo se
+        // retrocede sobre las nuestras: si la entrada actual es de otro (la
+        // página cambió el #hash, por ejemplo), el historial no se toca y las
+        // nuestras se recogen cuando la persona pase por ellas.
+        const sobran = Math.min(H, marca()) - D;
+        H = D;
+        if (sobran > 0) {
+          ocupado = true; propio = true;
+          history.go(-sobran);
+          setTimeout(() => { if (ocupado) { ocupado = false; propio = false; H = marca(); sincronizar(); } }, 700);
+        }
+      }
+    }
+
+    /* Qué tocar para cerrar una ventana. Va de lo seguro a lo menos seguro, y
+       nunca toca nada que quite, borre o confirme: dentro de las ventanas
+       hay × que eliminan una foto, un correo o un renglón, y un «atrás» no
+       puede costarle a nadie lo que ya capturó. Si no hay nada claro, no se
+       toca nada y la ventana se queda como está. */
+    const quita = oc => /quitar|remov|elimin|borrar|delete|descart|rechaz/i
+      .test(String(oc || '').replace(/classList\.remove\([^)]*\)/g, ''));
+    const cierra = oc => /cerrar|close|cancel|ocultar|hide|classList\.remove\(|display\s*=\s*['"]none/i.test(String(oc || ''));
+
+    function botonDeCierre(v) {
+      const cands = [...v.querySelectorAll(POSIBLE_CERRAR)].filter(b => {
+        if (!visible(b)) return false;
+        const s = getComputedStyle(b);
+        return s.visibility !== 'hidden' && s.pointerEvents !== 'none' && !b.disabled;
+      });
+      const oc = b => b.getAttribute('onclick') || '';
+      const nombre = b => (typeof b.className === 'string' ? b.className : '') + ' ' + (b.id || '');
+      const texto = b => (b.textContent || '').replace(/\s+/g, ' ').trim();
+      // El texto sin la × ni flechas: «Cerrar ✕» es «cerrar», y «✕» sola queda vacío.
+      const palabra = b => texto(b).replace(/[×✕✖←‹]/g, '').trim().toLowerCase();
+      const esEquis = b => palabra(b) === '' && /[×✕✖]/.test(texto(b));
+      // 1. Su clase o su id dicen que cierra: modal-close, btn-close, cerrar…
+      return cands.find(b => /(^|[-_ ])(close|cerrar)([-_ ]|$)/i.test(nombre(b)) && !quita(oc(b)))
+      // 2. Una × cuyo onclick cierra: cerrarExistentes(), cerrarSelectorPlantilla()…
+          || cands.find(b => esEquis(b) && cierra(oc(b)) && !quita(oc(b)))
+      // 3. Un botón que dice Cancelar, Cerrar, Volver o Regresar y cierra.
+          || cands.find(b => b.tagName === 'BUTTON' && /^(cancelar|cerrar|volver|regresar)$/.test(palabra(b))
+                             && (oc(b) === '' || cierra(oc(b))) && !quita(oc(b)))
+          || null;
+    }
+
+    function cerrarVentana(v) {
+      const b = botonDeCierre(v);
+      if (b) { b.click(); return true; }
+      // Las que se cierran tocando el fondo oscuro.
+      if (/event\.target|e\.target|===\s*this|==\s*this/.test(v.getAttribute('onclick') || '')) {
+        v.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        return true;
+      }
+      return false;
+    }
+
+    function bajarUnNivel() {
+      const abiertas = ventanasAbiertas();
+      if (abiertas.length) {
+        const z = e => parseInt(getComputedStyle(e).zIndex, 10) || 0;
+        const arriba = abiertas.map((e, i) => [e, z(e), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).pop()[0];
+        cerrarVentana(arriba);
+      } else if (pantalla && nivelPantalla() > 0) {
+        try { pantalla.retroceder(); } catch (e) {}
+      }
+    }
+
+    function alRetroceder() {
+      const nuevo = marca();
+      if (propio) {                       // lo pedimos nosotros: sólo ponerse al día
+        propio = false; ocupado = false;
+        H = nuevo;
+        setTimeout(sincronizar, 0);
+        return;
+      }
+      if (nuevo < H) {                    // la persona retrocedió: un nivel menos en pantalla
+        H = nuevo;
+        if (profundidad() > nuevo) bajarUnNivel();
+      } else {
+        H = nuevo;                        // «adelante»: la interfaz no sabe rehacerlo
+      }
+      // Si algo no se dejó cerrar, o hubo «adelante», el historial se empareja.
+      setTimeout(sincronizar, 450);
+    }
+
+    function iniciar() {
+      if (activo || !tacto() || window.top !== window) return;
+      activo = true;
+      if (!pantalla && window.AVBA_ATRAS) pantalla = window.AVBA_ATRAS;   // la pantalla declaró sus niveles
+      H = marca();                        // tras recargar pueden quedar entradas nuestras
+      window.addEventListener('popstate', alRetroceder);
+      setTimeout(sincronizar, 300);
+    }
+
+    return {
+      iniciar,
+      sincronizar,
+      /** La pantalla declara sus propios niveles: { nivel(), retroceder() }. */
+      pantalla(p) { pantalla = p; if (activo) setTimeout(sincronizar, 0); },
+    };
+  }());
+  window.AVBAMovil = { atras: { pantalla: atras.pantalla, sincronizar: atras.sincronizar } };
+
   function arrancar() {
     prepararBarras();
     envolver();
     botonMenu();
     atajoAcciones();
+    atras.iniciar();
     vigilarVentanas();
+    if (TEL.addEventListener) TEL.addEventListener('change', prepararTarjetas);
     document.querySelectorAll(BARRAS).forEach(centrarActiva);
     // Barras que se agregan después al documento. Sólo se buscan las nuevas,
     // sin medir nada: esto corre seguido mientras se mueve un mapa.

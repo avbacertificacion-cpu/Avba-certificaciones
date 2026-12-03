@@ -249,7 +249,7 @@
       cursor: pointer;
       flex-shrink: 0;
     }
-    .checkbox-row label {
+    .checkbox-row span {
       font-size: 13px;
       font-weight: 600;
       color: var(--teal-dark);
@@ -355,6 +355,33 @@
       transition: background 0.12s;
     }
     .btn-rm-row:hover { background: var(--rojo-light); }
+
+    /* Teléfono: cada indicación es una tarjeta. Arriba «Indicación N» y, a su
+       derecha, el botón de quitarla; abajo sus campos de dos en dos. */
+    @media (max-width: 640px) {
+      .ind-table-wrap { border: 0; border-radius: 0; overflow: visible; }
+      table.ind-table.avba-tarjetas > tbody { padding: 0; }
+      table.ind-table.avba-tarjetas > tbody > tr { border-color: var(--borde); margin-bottom: 10px; }
+      #ind-tbody > tr > td.avba-titulo {
+        grid-column: 1; grid-row: 1; align-self: center;
+        font-size: 14px !important; font-weight: 700 !important; color: var(--teal-dark) !important;
+      }
+      #ind-tbody > tr > td.avba-titulo::before {
+        content: 'Indicación ' !important; display: inline;
+        font: inherit; letter-spacing: 0; text-transform: none; color: inherit; margin: 0;
+      }
+      #ind-tbody > tr > td.avba-acciones {
+        grid-column: 2; grid-row: 1; justify-content: flex-end;
+        margin: 0; padding-top: 0 !important; border-top: 0 !important;
+      }
+      #ind-tbody > tr > td.avba-acciones > .btn-rm-row {
+        flex: 0 0 auto; width: 36px; height: 36px; min-height: 36px;
+      }
+      /* La ubicación suele ser una frase: a todo lo ancho. Debajo, de dos en dos. */
+      #ind-tbody > tr > td:nth-child(2) { grid-column: 1 / -1; }
+      .ind-table input, .ind-table select { font-size: 16px; min-width: 0 !important; }
+      .btn-add-ind { width: 100%; justify-content: center; min-height: 44px; }
+    }
 
     .btn-add-ind {
       display: inline-flex;
@@ -809,19 +836,23 @@
       <div class="section-body">
 
         <!-- Sin indicaciones checkbox -->
-        <div class="checkbox-row" onclick="toggleSinInd()">
-          <input type="checkbox" id="chk-sin-ind" onchange="toggleSinInd()" onclick="event.stopPropagation()">
-          <label for="chk-sin-ind">Sin indicaciones relevantes detectadas</label>
-        </div>
+        <!-- Es un <label>: toda la franja marca la casilla. Antes parecía un botón,
+             pero sólo respondían el cuadrito y el texto. -->
+        <label class="checkbox-row" for="chk-sin-ind">
+          <input type="checkbox" id="chk-sin-ind" onchange="toggleSinInd()">
+          <span>Sin indicaciones relevantes detectadas</span>
+        </label>
 
         <!-- Tabla de indicaciones -->
         <div id="ind-tabla-wrap">
           <div class="ind-subtitle">Indicaciones encontradas</div>
           <div class="ind-table-wrap">
-            <table class="ind-table">
+            <!-- En teléfono cada indicación es una tarjeta (css/movil.css, sección 10):
+                 la tabla de siete columnas obligaba a deslizarla de lado para capturar. -->
+            <table class="ind-table" data-avba-tabla="tarjetas" data-avba-compacta>
               <thead>
                 <tr>
-                  <th>N°</th>
+                  <th data-avba-titulo>N°</th>
                   <th>Ubicación</th>
                   <th>Tipo</th>
                   <th>Dimensión</th>
@@ -974,6 +1005,16 @@ function toggleSinInd() {
   const chk  = document.getElementById('chk-sin-ind');
   const wrap = document.getElementById('ind-tabla-wrap');
   if (chk.checked) {
+    // Marcar la casilla borra las indicaciones: si ya hay alguna con datos,
+    // se pregunta antes (un toque sin querer se llevaba lo capturado).
+    const capturadas = [...document.querySelectorAll('#ind-tbody tr')]
+      .filter(tr => [...tr.querySelectorAll('input')].some(i => i.value.trim() !== '')).length;
+    if (capturadas && !confirm(capturadas === 1
+          ? 'Ya capturaste una indicación. Si marcas «Sin indicaciones» se borra.\n\n¿Continuar?'
+          : 'Ya capturaste ' + capturadas + ' indicaciones. Si marcas «Sin indicaciones» se borran.\n\n¿Continuar?')) {
+      chk.checked = false;
+      return;
+    }
     wrap.style.display = 'none';
     // clear all indication rows
     document.getElementById('ind-tbody').innerHTML = '';

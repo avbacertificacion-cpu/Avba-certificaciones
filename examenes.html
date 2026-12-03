@@ -126,8 +126,10 @@ async function cargar() {
       `<div class="vacio">Todavía no hay evaluaciones presentadas.</div>`;
     return;
   }
+  // data-avba-tabla: en teléfono cada evaluación es una tarjeta (css/movil.css);
+  // como tabla de seis columnas, la página se salía de la pantalla.
   document.getElementById('tabla').innerHTML = `
-    <table><thead><tr>
+    <table data-avba-tabla="tarjetas"><thead><tr>
       <th>Candidato</th><th>Empresa</th><th>Evaluación</th>
       <th style="text-align:center">Calificación</th><th>Fecha</th><th></th>
     </tr></thead><tbody>${r.map(x => `
@@ -146,7 +148,7 @@ async function cargar() {
             ${Number(x.aprobado) ? 'Aprobado' : 'No aprobado'}</span>
         </td>
         <td style="font-size:12px;color:var(--sub)">${esc((x.terminado_at || '').slice(0, 16).replace('T', ' '))}</td>
-        <td><button class="btn" onclick="detalle(${x.id})">Ver</button></td>
+        <td><button class="btn tactil" onclick="detalle(${x.id})">Ver</button></td>
       </tr>`).join('')}</tbody></table>`;
 }
 

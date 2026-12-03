@@ -229,12 +229,36 @@ class ClienteSubusuarios {
 
         $idsSolicitados = $payload['ids'] ?? [];
         if (!is_array($idsSolicitados)) $idsSolicitados = [];
-        $idsOk = $this->idsValidos($tipo, $this->norm((string)$padre['id_cliente']), $idsSolicitados);
+        // $padre['id_cliente'] llega ya resuelto a UNA empresa: la que la cuenta
+        // principal tiene a la vista (index.php). Una cuenta con varias empresas
+        // traía aquí la lista completa, ningún recurso «era suyo» y la
+        // asignación se guardaba vacía.
+        $idCliente = $this->norm((string)$padre['id_cliente']);
+        $idsOk = $this->idsValidos($tipo, $idCliente, $idsSolicitados);
+
+        // Se reemplaza lo asignado DE ESTA EMPRESA (y lo que apunte a registros
+        // que ya no existen); lo asignado de otra empresa de la misma cuenta no
+        // se toca. Con una sola empresa equivale a reemplazarlo todo, como antes.
+        if ($tipo === 'equipo') {
+            $borrar = "DELETE a FROM cliente_subusuario_acceso a
+                       LEFT JOIN cliente_equipos r ON r.id = a.recurso_id
+                       WHERE a.usuario_id = ? AND a.tipo = ? AND (r.id IS NULL OR r.id_cliente = ?)";
+            $cuales = [$subId, $tipo, $idCliente];
+        } elseif ($tipo === 'personal') {
+            $borrar = "DELETE a FROM cliente_subusuario_acceso a
+                       LEFT JOIN cliente_personal r ON r.id = a.recurso_id
+                       WHERE a.usuario_id = ? AND a.tipo = ? AND (r.id IS NULL OR r.id_cliente = ?)";
+            $cuales = [$subId, $tipo, $idCliente];
+        } else {   // certificacion: equipos certificados, ligados por el control «empresa-folio»
+            $borrar = "DELETE a FROM cliente_subusuario_acceso a
+                       LEFT JOIN equipos r ON r.id = a.recurso_id
+                       WHERE a.usuario_id = ? AND a.tipo = ? AND (r.id IS NULL OR r.control LIKE ?)";
+            $cuales = [$subId, $tipo, $idCliente . '-%'];
+        }
 
         $this->pdo->beginTransaction();
         try {
-            $this->pdo->prepare("DELETE FROM cliente_subusuario_acceso WHERE usuario_id = ? AND tipo = ?")
-                      ->execute([$subId, $tipo]);
+            $this->pdo->prepare($borrar)->execute($cuales);
             if ($idsOk) {
                 $ins = $this->pdo->prepare(
                     "INSERT INTO cliente_subusuario_acceso (usuario_id, tipo, recurso_id) VALUES (?, ?, ?)"

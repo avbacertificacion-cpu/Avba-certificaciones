@@ -34,7 +34,9 @@
   .tabs-admin,
   .sub-nav,
   .tabs-sub,
-  .sub-tabs {
+  .sub-tabs,
+  .modal-tabs,
+  .avba-barra {
     flex-wrap: nowrap !important;
     overflow-x: auto !important;
     overflow-y: hidden;
@@ -46,13 +48,17 @@
   .tabs-admin::-webkit-scrollbar,
   .sub-nav::-webkit-scrollbar,
   .tabs-sub::-webkit-scrollbar,
-  .sub-tabs::-webkit-scrollbar { display: none; }
+  .sub-tabs::-webkit-scrollbar,
+  .modal-tabs::-webkit-scrollbar,
+  .avba-barra::-webkit-scrollbar { display: none; }
 
   .tabs-nav > *,
   .tabs-admin > *,
   .sub-nav > *,
   .tabs-sub > *,
-  .sub-tabs > * {
+  .sub-tabs > *,
+  .modal-tabs > *,
+  .avba-barra > * {
     flex: 0 0 auto !important;
     white-space: nowrap;
   }
@@ -336,4 +342,218 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
   [style*="grid-template-columns: 1fr 1fr 1fr"]:not(.stats) {
     grid-template-columns: 1fr !important;
   }
+}
+
+
+/* ══ 10. Listas: en teléfono, tarjetas en lugar de tablas ══════════════
+   Las listas de registros son tablas de 700 a 900 px de ancho. En un
+   teléfono de 390 px sólo se veía la primera columna y media: el estado y
+   el botón «Ver detalle» quedaban fuera, y había que deslizar cada tabla de
+   lado para llegar a ellos.
+
+   Aquí cada renglón se vuelve una tarjeta: el dato principal arriba, los
+   demás en dos columnas con su etiqueta, y las acciones abajo a todo lo
+   ancho. js/movil.js marca la tabla (avba-tarjetas), copia a cada celda el
+   título de su columna (data-etq) y señala cuál es el título de la tarjeta,
+   cuáles van a todo lo ancho y cuáles están vacías.
+
+   Sólo en teléfono: de 641 px en adelante la tabla queda como estaba. */
+.avba-orden { display: none; }
+@media (max-width: 640px) {
+  table.avba-tarjetas,
+  table.avba-tarjetas > tbody {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    border: 0 !important;
+    background: transparent;
+  }
+  table.avba-tarjetas > thead,
+  table.avba-tarjetas > colgroup { display: none; }
+  table.avba-tarjetas > tbody { padding: 10px 10px 2px; }
+
+  table.avba-tarjetas > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 14px;
+    margin: 0 0 10px;
+    padding: 11px 13px;
+    border: 1px solid #dde5ee;
+    border-radius: 12px;
+    background: #fff !important;      /* le gana al rayado alterno escrito en línea */
+    box-shadow: 0 1px 2px rgba(16, 42, 67, .05);
+  }
+  table.avba-tarjetas > tbody > tr > td,
+  table.avba-tarjetas > tbody > tr > th {
+    display: block;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    text-align: left !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+  /* La etiqueta de la columna, encima del dato */
+  table.avba-tarjetas > tbody > tr > td[data-etq]:not([data-etq=""])::before {
+    content: attr(data-etq);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: #7a8798;
+    font-family: inherit;
+  }
+  table.avba-tarjetas > tbody > tr > td.avba-vacia { display: none; }
+  /* Las etiquetas de estado («Pendiente», «Aprobado») vienen de 10 px, escritas
+     en línea por cada lista: en la tarjeta se leen mejor de 11. */
+  table.avba-tarjetas span[style*="font-size:10px"] { font-size: 11px !important; }
+  /* Tablas de captura: los campos de un mismo renglón quedan a la misma
+     altura aunque el título de uno ocupe dos líneas. */
+  table.avba-tarjetas.avba-compacta > tbody > tr { align-items: end; }
+
+  /* El dato principal: arriba, a todo lo ancho y sin etiqueta */
+  table.avba-tarjetas > tbody > tr > td.avba-titulo {
+    grid-column: 1 / -1;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    color: #0f2540 !important;
+  }
+  table.avba-tarjetas > tbody > tr > td.avba-titulo::before { content: none !important; }
+  table.avba-tarjetas > tbody > tr > td.avba-titulo > span:first-child {
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    color: #0f2540 !important;
+  }
+  /* Datos largos y acciones: a todo lo ancho */
+  table.avba-tarjetas > tbody > tr > td.avba-ancha { grid-column: 1 / -1; }
+  table.avba-tarjetas > tbody > tr > td.avba-acciones {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 1px;
+    padding-top: 9px !important;
+    border-top: 1px solid #edf1f6 !important;
+  }
+  table.avba-tarjetas > tbody > tr > td.avba-acciones > button,
+  table.avba-tarjetas > tbody > tr > td.avba-acciones > a {
+    flex: 1 1 auto;
+    min-height: 40px;
+    justify-content: center;
+    text-align: center;
+  }
+  table.avba-tarjetas > tbody > tr > td button { min-height: 36px; }
+  table.avba-tarjetas > tbody > tr > td input:not([type=checkbox]):not([type=radio]),
+  table.avba-tarjetas > tbody > tr > td select { min-height: 40px; }
+  /* La tarjeta entera abre el registro cuando sólo tiene una acción */
+  table.avba-tarjetas > tbody > tr.avba-toca { cursor: pointer; -webkit-tap-highlight-color: rgba(24, 95, 165, .08); }
+  table.avba-tarjetas > tbody > tr.avba-toca:active { background: #f5f9ff !important; }
+
+  /* Renglones de una sola celda: el nombre del grupo, o «no hay registros» */
+  table.avba-tarjetas > tbody > tr.avba-fila-unica {
+    display: block;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    box-shadow: none;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+  table.avba-tarjetas > tbody > tr.avba-fila-unica > td { font-size: 13px; }
+  table.avba-tarjetas > tbody > tr.avba-fila-unica:not([class*="grupo"]) > td { padding: 22px 12px !important; text-align: center !important; }
+  table.avba-tarjetas > tbody > tr.tc-grupo { background: #eef3f9 !important; border: 1px solid #dde5ee; }
+  table.avba-tarjetas > tbody > tr.tc-grupo .tc-grupo-in { padding: 12px 12px; flex-wrap: wrap; row-gap: 2px; }
+  table.avba-tarjetas > tbody > tr.tc-grupo .tc-resumen { flex: 1 0 100%; margin-left: 22px; }
+  table.avba-tarjetas > tbody > tr.tc-fila { margin-left: 10px; }
+  table.avba-tarjetas > tbody > tr:hover > td { background: transparent !important; }
+
+  /* El pie de la tabla (totales): una tarjeta más, con otro fondo */
+  table.avba-tarjetas > tfoot { display: block; padding: 0 10px 2px; }
+  table.avba-tarjetas > tfoot > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 14px;
+    margin: 0 0 10px;
+    padding: 11px 13px;
+    border: 1px solid #cfdcec;
+    border-radius: 12px;
+    background: #eef3f9 !important;
+  }
+  table.avba-tarjetas > tfoot > tr > td,
+  table.avba-tarjetas > tfoot > tr > th {
+    display: block;
+    width: auto !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    text-align: left !important;
+    white-space: normal !important;
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+  table.avba-tarjetas > tfoot > tr > td[data-etq]:not([data-etq=""])::before {
+    content: attr(data-etq);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: #7a8798;
+  }
+  table.avba-tarjetas > tfoot > tr > td.avba-titulo { grid-column: 1 / -1; font-size: 14px; font-weight: 700; color: #0f2540; }
+  table.avba-tarjetas > tfoot > tr > td.avba-titulo::before { content: none !important; }
+  table.avba-tarjetas > tfoot > tr > td.avba-vacia { display: none; }
+
+  /* Ordenar: los encabezados ya no se ven, así que el orden se elige aquí */
+  .avba-orden {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px 0;
+    font-size: 12.5px;
+    color: #5a6779;
+  }
+  .avba-orden select {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 10px;
+    border: 1.5px solid #d5dde7;
+    border-radius: 8px;
+    background: #fff;
+    color: #1a2940;
+  }
+  .avba-orden button {
+    flex: 0 0 auto;
+    min-width: 44px;
+    min-height: 40px;
+    border: 1.5px solid #d5dde7;
+    border-radius: 8px;
+    background: #fff;
+    color: #185FA5;
+    font-size: 15px;
+    font-weight: 700;
+  }
+}
+
+
+/* ══ 11. Más botones del tamaño de un dedo ═════════════════════════════
+   Pestañas de Admin y Presupuestos (33 px), filtros de envíos, selector de
+   plantilla, «Volver a revisar»… medidos uno por uno en la auditoría. */
+@media (pointer: coarse) {
+  .tab-a, .tab-btn, .btn-crear, .env-btn, .btn-cert-opt, .btn-volver,
+  .btn-guardar, .btn-aprobar, .btn-nc-action, .btn-ant, .btn-sig {
+    min-height: 40px;
+  }
+  select { min-height: 40px; }
 }

@@ -602,6 +602,11 @@ class SolicitudesCert {
     }
 
     private function listado(string $where, array $params): array {
+        // La tabla 'clientes' nació con cotejamiento unicode_ci y las de este
+        // módulo con general_ci, el que la base pone por omisión. Sin igualarlos
+        // en el JOIN, la base rechaza la comparación («Illegal mix of
+        // collations») y el listado salía siempre vacío: en el portal del
+        // cliente y en la bandeja de Calidad.
         try {
             $st = $this->pdo->prepare("
                 SELECT s.id, s.folio, s.id_cliente, s.tipo, s.estado, s.servicio,
@@ -612,7 +617,7 @@ class SolicitudesCert {
                        DATE_FORMAT(s.created_at,'%d/%m/%Y %H:%i') AS fecha,
                        COALESCE(c.nombre_cliente, s.id_cliente)   AS cliente
                 FROM cliente_solicitudes_cert s
-                LEFT JOIN clientes c ON c.primera_parte = s.id_cliente
+                LEFT JOIN clientes c ON c.primera_parte COLLATE utf8mb4_general_ci = s.id_cliente
                 WHERE $where
                 ORDER BY FIELD(s.estado,'ENVIADA','EN_REVISION','PROGRAMADA','ATENDIDA','RECHAZADA','CANCELADA'),
                          s.created_at DESC

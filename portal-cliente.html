@@ -24,6 +24,28 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--gris-bg);}
 .btn-logout{padding:6px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:600;cursor:pointer;}
 .btn-logout:hover{background:rgba(255,255,255,.2);}
 .hdr-empresa-sel{padding:5px 28px 5px 10px;border-radius:7px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-size:12px;font-weight:600;cursor:pointer;outline:none;max-width:200px;appearance:auto;}
+/* La lista desplegada hereda la letra blanca del selector y en computadora se
+   abría con fondo blanco: las empresas no se podían leer. */
+.hdr-empresa-sel option{color:#1a1a2e;background:#fff;}
+/* En teléfono el encabezado medía 60 px fijos y el nombre de la empresa, en tres
+   renglones, se salía por arriba y por abajo. Ahora crece lo necesario, el título
+   va en un renglón y el nombre en dos como máximo. */
+@media(max-width:560px){
+  .header{height:auto;min-height:56px;padding:8px 14px;gap:10px;}
+  .hdr-l{flex:0 0 auto;min-width:0;gap:8px;}
+  .hdr-t{font-size:14px;white-space:nowrap;}
+  .hdr-l .hdr-s{display:none;}
+  .hdr-r{flex:1 1 auto;min-width:0;justify-content:flex-end;gap:8px;}
+  .hdr-r>div{min-width:0;}
+  .hdr-user-t{font-size:11.5px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;}
+  .hdr-user-s{display:none;}
+  .btn-logout{flex:0 0 auto;}
+  /* Con varias empresas lo que importa es el selector: toma el lugar del título
+     y del nombre de la cuenta (el logotipo se queda). */
+  .header.con-empresas .hdr-l>div:not(.hdr-logo){display:none;}
+  .header.con-empresas .hdr-r>div{display:none;}
+  .header.con-empresas .hdr-empresa-sel{flex:1 1 auto;min-width:0;max-width:none;min-height:40px;font-size:13px;}
+}
 .wrap{max-width:1000px;margin:0 auto;padding:20px 16px 60px;}
 /* Stats */
 /* Son cuatro tarjetas: en tres columnas "Reportes PND" quedaba sola abajo. */
@@ -1840,7 +1862,20 @@ body.solo-lectura [onclick="abrirModalEq(null)"],body.solo-lectura [onclick="abr
 <script src="js/chart/chart.umd.min.js"></script>
 <script>
 // ── Fetch interceptor (usa mismo avba_session que los demás módulos) ────────
-const _origFetch = window.fetch.bind(window);
+const _fetchNativo = window.fetch.bind(window);
+/* Las subidas de archivos llaman aquí directo, sin pasar por el interceptor de
+   abajo. Con varias empresas, unas mandaban la empresa elegida y otras no: dar
+   de alta un equipo o subir un documento desde la segunda empresa lo guardaba
+   en la primera. Ahora toda petición con archivos la lleva. */
+function _origFetch(url, opts) {
+  try {
+    if (opts && opts.body instanceof FormData && _clienteActivo && _idsCliente.length > 1
+        && !opts.body.has('id_cliente_sel')) {
+      opts.body.append('id_cliente_sel', _clienteActivo);
+    }
+  } catch (_) {}
+  return _fetchNativo(url, opts);
+}
 
 // Multi-empresa: estado declarado aquí, inicializado tras leer _sesion (más abajo).
 // El interceptor los referencia como closure, por lo que ya están listos al usarse.
@@ -1940,6 +1975,7 @@ async function _initEmpresaSel() {
         `<option value="${e.primera_parte}"${e.primera_parte === _clienteActivo ? ' selected' : ''}>${e.nombre_cliente}</option>`
       ).join('');
       sel.style.display = '';
+      document.querySelector('.header').classList.add('con-empresas');
       const sub = document.getElementById('hdr-sub');
       if (sub) sub.textContent = d.empresas.length + ' empresas';
       return;
@@ -1950,13 +1986,31 @@ async function _initEmpresaSel() {
     `<option value="${id}"${id === _clienteActivo ? ' selected' : ''}>${id}</option>`
   ).join('');
   sel.style.display = '';
+  document.querySelector('.header').classList.add('con-empresas');
 }
 _initEmpresaSel();
 
+/* La fecha de hoy según el reloj del dispositivo (aaaa-mm-dd). toISOString() da
+   la fecha universal: en México, después de las 6 de la tarde ya es «mañana». */
+function hoyLocal() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
 function cambiarEmpresa(id) {
-  if (!_idsCliente.includes(id)) return;
+  if (!_idsCliente.includes(id) || id === _clienteActivo) return;
+  /* Cada sección (Mis equipos, Mi personal, Proveedores, Materiales…) recuerda
+     lo que ya cargó y no lo vuelve a pedir: al cambiar de empresa seguían en
+     pantalla los registros de la anterior. Con la elección guardada, recargar
+     la página deja todo —listas, avisos y permisos— en la empresa nueva. */
+  let guardada = false;
+  try {
+    sessionStorage.setItem('avba_cliente_sel', id);
+    guardada = sessionStorage.getItem('avba_cliente_sel') === id;
+  } catch (_) {}
+  if (guardada) { location.reload(); return; }
+  // Sin almacenamiento de sesión (modo privado antiguo): al menos lo principal.
   _clienteActivo = id;
-  sessionStorage.setItem('avba_cliente_sel', id);
   cargarDatos();
   cargarAlertasVencimiento();
 }
@@ -1983,6 +2037,9 @@ let solCertOcupaCat   = null;   // catálogo de AVBA: operador de grúa, maniobr
 
 function abrirSolCert() {
   volverSolCertForm();
+  // Cada vez que se entra se vuelve a pedir la lista: así aparece quien se
+  // acaba de dar de alta en «Mi Personal» o «Mis Equipos».
+  solCertCatalogo = { personal: null, equipo: null };
   solCertTipo(solCertTipoActual);
 }
 
@@ -2016,13 +2073,28 @@ async function solCertTipo(tipo) {
     `<p style="padding:18px;text-align:center;color:#667;font-size:13px">Cargando…</p>`;
 
   if (!solCertCatalogo[tipo]) {
+    /* Estas dos listas se piden por GET, igual que en «Mi Personal» y «Mis
+       Equipos». Aquí se pedían por POST: el servidor contestaba «acción
+       desconocida» y la pantalla decía «todavía no tienes registros» aunque sí
+       los hubiera, así que no se podía solicitar ninguna certificación. */
     const accion = tipo === 'personal' ? 'GET_MI_PERSONAL' : 'GET_MIS_EQUIPOS';
     try {
-      const res = await fetch(API, { method:'POST', body: JSON.stringify({ action: accion }) });
+      const res = await fetch(API + '?action=' + accion);
       const d   = await res.json();
+      if (d.status !== 'success') throw new Error(d.message || 'respuesta inesperada');
       solCertCatalogo[tipo] = tipo === 'personal' ? (d.personal || []) : (d.equipos || []);
-    } catch (e) { solCertCatalogo[tipo] = []; }
+    } catch (e) {
+      // No se guarda una lista vacía: al reintentar se vuelve a pedir.
+      if (tipo === solCertTipoActual) {
+        document.getElementById('solcert-lista').innerHTML =
+          `<p style="padding:18px;text-align:center;color:var(--rojo);font-size:13px">No se pudo cargar la lista.
+             <a href="#" onclick="event.preventDefault();solCertTipo('${tipo}')" style="color:var(--azul);font-weight:600">Reintentar</a></p>`;
+        actualizarContadorSolCert();
+      }
+      return;
+    }
   }
+  if (tipo !== solCertTipoActual) return;   // cambió de pestaña mientras cargaba
   pintarSolCertLista();
 }
 
@@ -2056,15 +2128,15 @@ function pintarSolCertLista() {
     // portal no la guarda.
     const extra = solCertTipoActual === 'personal' && marcado
       ? `<div style="margin-top:8px;padding-left:26px;display:flex;gap:9px;flex-wrap:wrap;align-items:center">
-           <label style="font-size:11.5px;color:#667">Certificar como
+           <label style="font-size:11.5px;color:#667;flex:1 1 210px;min-width:0">Certificar como
              <select onchange="solCertOcupas[${r.id}]=this.value;pintarSolCertLista()"
-                     style="display:block;margin-top:3px;min-width:210px;padding:6px 9px;border:1.5px solid ${solCertOcupas[r.id] ? '#dde4ec' : '#e8a33d'};border-radius:7px;font-size:12px;background:#fff">
+                     style="display:block;margin-top:3px;width:100%;min-width:0;padding:6px 9px;border:1.5px solid ${solCertOcupas[r.id] ? '#dde4ec' : '#e8a33d'};border-radius:7px;font-size:12px;background:#fff">
                <option value="">— Elige la certificación —</option>
                ${(solCertOcupaCat || []).map(o =>
                  `<option${o === solCertOcupas[r.id] ? ' selected' : ''}>${escH(o)}</option>`).join('')}
              </select>
            </label>
-           <button type="button" onclick="agregarOcupacionSolCert(${r.id})"
+           <button type="button" class="tactil" onclick="agregarOcupacionSolCert(${r.id})"
                    style="align-self:flex-end;margin-bottom:1px;padding:6px 12px;border-radius:7px;
                           border:1.5px solid #185FA5;background:#eef4fb;color:#185FA5;
                           font-size:11.5px;font-weight:600;cursor:pointer">+ No está en la lista</button>
@@ -2077,7 +2149,7 @@ function pintarSolCertLista() {
              : `<label style="font-size:11.5px;color:#667">CURP <span style="color:#c0392b">— falta en su ficha</span>
                   <input type="text" value="${escH(solCertCurps[r.id] || '')}" placeholder="18 caracteres"
                          maxlength="18" oninput="solCertCurps[${r.id}]=this.value.toUpperCase().replace(/\\s/g,'');this.value=solCertCurps[${r.id}]"
-                         style="display:block;margin-top:3px;width:215px;padding:6px 9px;border:1.5px solid #e8a33d;border-radius:7px;font-size:12px;text-transform:uppercase">
+                         style="display:block;margin-top:3px;width:215px;max-width:100%;box-sizing:border-box;padding:6px 9px;border:1.5px solid #e8a33d;border-radius:7px;font-size:12px;text-transform:uppercase">
                   <span style="display:block;font-size:10.5px;color:#667;margin-top:2px">Se guardará en su ficha.</span>
                 </label>`}
          </div>` : '';
@@ -3112,7 +3184,7 @@ function abrirIncidencia(empId) {
   sel.innerHTML = emps.map(e => `<option value="${e.id}">${escQ(e.nombre)}</option>`).join('');
   if (empId) sel.value = empId;
   document.getElementById('inc-tipo').value = 'falta';
-  document.getElementById('inc-fecha').value = new Date().toISOString().slice(0,10);
+  document.getElementById('inc-fecha').value = hoyLocal();
   document.getElementById('inc-justif').checked = false;
   document.getElementById('inc-notas').value = '';
   _incTipoChange();
@@ -4069,7 +4141,7 @@ function abrirModalHora(equipoId, motor) {
   document.getElementById('hora-equipo-id').value = equipoId;
   document.getElementById('hora-motor').value     = motor;
   document.getElementById('hora-horas').value     = '';
-  document.getElementById('hora-fecha').value     = new Date().toISOString().slice(0,10);
+  document.getElementById('hora-fecha').value     = hoyLocal();
   document.getElementById('hora-notas').value     = '';
   const dos = !!(_eqDetActual && _eqDetActual.equipo && _eqDetActual.equipo.dos_motores);
   const t = document.getElementById('hora-modal-title');
@@ -5250,7 +5322,7 @@ async function abrirModalMant() {
   await cargarEquiposSelect();
   if (!_equiposSel.length) { toastEq('Primero registra o vincula un equipo en Mis Equipos.'); return; }
   document.getElementById('mant-equipo').innerHTML = equiposOptions();
-  document.getElementById('mant-fecha').value = new Date().toISOString().slice(0,10);
+  document.getElementById('mant-fecha').value = hoyLocal();
   document.getElementById('mant-tipo').value = 'Preventivo';
   document.getElementById('mant-trabajo').value = '';
   document.getElementById('mant-material').value = '';

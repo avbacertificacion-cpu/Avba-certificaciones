@@ -21,6 +21,18 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--gris-bg);min-h
 .hdr-user{font-size:13px;font-weight:600;color:#fff;}
 .btn-hdr{padding:6px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:600;cursor:pointer;}
 .btn-hdr:hover{background:rgba(255,255,255,.2);}
+/* En teléfono el encabezado ocupaba 123 px: el botón, el título y el nombre se
+   partían en varios renglones. Queda en uno, como el de Administración. */
+@media(max-width:600px){
+  .header{padding:8px 14px;gap:10px;min-height:56px;}
+  .hdr-l{flex:1 1 auto;min-width:0;gap:10px;}
+  .hdr-l>div{min-width:0;}
+  .hdr-t{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hdr-s{display:none;}
+  .hdr-r{flex:0 0 auto;gap:8px;}
+  .btn-hdr{white-space:nowrap;flex:0 0 auto;}
+}
+@media(max-width:480px){.hdr-user{display:none;}}
 /* Wrap */
 .wrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px;}
 /* Stats */

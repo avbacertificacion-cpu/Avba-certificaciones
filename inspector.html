@@ -453,6 +453,77 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
+    /* ─── CHECKLIST: avance siempre a la vista ───
+       Una grúa trae 85 puntos: son nueve pantallas de teléfono. El avance se
+       queda pegado bajo el encabezado mientras se recorre la lista, y su
+       botón lleva al siguiente punto sin responder. */
+    :root { --card-px: 20px; }
+    .ck-largo { display: none; }
+    .check-avance {
+      position: sticky; top: var(--alto-encabezado, 0px); z-index: 20;
+      margin: 0 calc(var(--card-px) * -1) 12px; padding: 9px var(--card-px) 10px;
+      background: #fff; border-bottom: 1px solid var(--borde);
+      box-shadow: 0 6px 10px -8px rgba(16,42,67,.25);
+    }
+    .check-avance[hidden] { display: none; }
+    .ca-fila { display: flex; align-items: center; gap: 10px; }
+    .ca-texto { flex: 1; min-width: 0; font-size: 13px; color: var(--texto-sub); }
+    .ca-texto b { color: var(--texto); font-size: 14px; }
+    .ca-texto .ca-nc { color: #A32D2D; font-weight: 600; }
+    .ca-texto.completo, .ca-texto.completo b { color: #27500A; }
+    .ca-sig {
+      flex-shrink: 0; min-height: 36px; padding: 6px 12px; border-radius: 18px;
+      border: 1.5px solid var(--azul); background: #fff; color: var(--azul);
+      font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .ca-barra { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--gris-bg); overflow: hidden; }
+    .ca-barra i { display: block; height: 100%; width: 0; border-radius: 2px; background: #5DCAA5; transition: width .25s; }
+    .check-item.ck-falta { animation: ckFalta 1.8s ease; }
+    @keyframes ckFalta { 0%, 55% { background: #FFF3CD; } 100% { background: transparent; } }
+
+    /* En teléfono la pregunta va arriba, a todo lo ancho, y las tres
+       respuestas debajo, del tamaño de un dedo. Antes iban a un lado, de
+       24 px de alto, y la pregunta se partía en seis renglones. */
+    @media (max-width: 640px) {
+      .check-seccion-header { flex-wrap: wrap; row-gap: 8px; padding: 10px 12px; }
+      .check-seccion-nombre { flex: 1 0 100%; }
+      .check-bloque-btns { width: 100%; gap: 8px; }
+      .btn-bloque { flex: 1; min-height: 38px; padding: 4px 6px; font-size: 12px; }
+      .check-item { flex-direction: column; align-items: stretch; gap: 9px; padding: 12px; }
+      .check-pregunta { padding-right: 0; font-size: 14px; }
+      .btn-group-check { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .btn-c, .btn-nc, .btn-na {
+        min-height: 44px; padding: 6px 4px; border-radius: 10px;
+        font-size: 13px; line-height: 1.15; white-space: normal;
+      }
+      .btn-c.sel, .btn-nc.sel, .btn-na.sel { border-width: 2px; font-weight: 700; }
+      .ck-corto { display: none; }
+      .ck-largo { display: inline; }
+    }
+    @media (max-width: 640px) {
+      /* Campos de valor único de la prueba (altura total, CML…): el título
+         arriba y el campo a todo lo ancho; a un lado, el campo se salía. */
+      .pc-unicos { flex-direction: column; align-items: stretch !important; gap: 10px !important; }
+      .pc-unico  { flex-direction: column; align-items: stretch !important; gap: 4px !important; }
+      .pc-unico label { white-space: normal !important; }
+      .pc-unico input { width: 100% !important; text-align: left !important; }
+    }
+    @media (max-width: 380px) {
+      .btn-c, .btn-nc, .btn-na { font-size: 12.5px; padding: 6px 2px; }
+    }
+    @media (pointer: coarse) {
+      .offline-banner button, .foto-opt-btn, .ses-continuar-btn { min-height: 40px; }
+    }
+    /* Teléfonos angostos: menos margen muerto y los seis pasos caben sin deslizar */
+    @media (max-width: 480px) {
+      :root { --card-px: 14px; }
+      .contenedor { padding: 0 10px; }
+      .card { padding: 18px var(--card-px); }
+      .header { padding-left: 14px; padding-right: 14px; }
+      .step-connector { min-width: 6px; margin: 0 2px 18px; }
+      .step-name { font-size: 10.5px; }
+    }
+
     /* ─── FOTOS ─── */
     .fotos-grid {
       display: grid;
@@ -709,7 +780,7 @@
       background: #fff; border: 1px solid #A9CCEE; border-radius: 8px;
     }
     .offline-banner .prep-fila span { flex: 1; min-width: 0; font-size: 12.5px; }
-    .offline-banner .prep-fila small { display: block; opacity: .75; }
+    .offline-banner .prep-fila small { display: block; opacity: .8; font-size: 11.5px; }
     .offline-banner .prep-fila button { min-height: 36px; }
     .offline-banner.borrador  { background: #E6F1FB; color: #0C447C; border: 1px solid #A9CCEE; }
     .offline-banner.borrador button.ob-continuar { background: #185FA5; color: #fff; }
@@ -1697,7 +1768,7 @@
     <!-- ══ Sección: Grúas ══ -->
     <div id="hist-gruas" style="display:none">
       <div class="hist-seccion-header">
-        <button onclick="histVolverSubmenu()">
+        <button class="tactil" onclick="histVolverSubmenu()">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M10 3L5 8l5 5"/></svg>
           Volver
         </button>
@@ -1733,7 +1804,7 @@
     <!-- ══ Sección: Accesorios ══ -->
     <div id="hist-accesorios" style="display:none">
       <div class="hist-seccion-header">
-        <button onclick="histVolverSubmenu()">
+        <button class="tactil" onclick="histVolverSubmenu()">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M10 3L5 8l5 5"/></svg>
           Volver
         </button>
@@ -1747,7 +1818,7 @@
     <!-- ══ Sección: Cursos ══ -->
     <div id="hist-cursos" style="display:none">
       <div class="hist-seccion-header">
-        <button onclick="histVolverSubmenu()">
+        <button class="tactil" onclick="histVolverSubmenu()">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M10 3L5 8l5 5"/></svg>
           Volver
         </button>
@@ -1783,7 +1854,7 @@
         <div style="font-size:14px;font-weight:700;color:white" id="modal-titulo">Detalle de inspección</div>
         <div style="font-size:11px;color:rgba(255,255,255,0.75)" id="modal-folio"></div>
       </div>
-      <button onclick="cerrarModal()"
+      <button class="tactil" onclick="cerrarModal()"
               style="background:rgba(255,255,255,0.18);border:none;border-radius:8px;color:white;
                      font-size:12px;padding:6px 12px;cursor:pointer;font-weight:600">
         Cerrar ✕
@@ -1803,7 +1874,7 @@
         <div style="font-size:14px;font-weight:700;color:white" id="modal-acc-titulo">Detalle de sesión</div>
         <div style="font-size:11px;color:rgba(255,255,255,0.8)" id="modal-acc-sub"></div>
       </div>
-      <button onclick="document.getElementById('modal-acc').style.display='none'"
+      <button class="tactil" onclick="document.getElementById('modal-acc').style.display='none'"
               style="background:rgba(255,255,255,0.2);border:none;border-radius:8px;color:white;font-size:12px;padding:6px 12px;cursor:pointer;font-weight:600">
         Cerrar ✕
       </button>
@@ -1823,7 +1894,7 @@
         <div style="font-size:14px;font-weight:700;color:#fff">Clonar accesorio</div>
         <div style="font-size:11px;color:rgba(255,255,255,0.85)" id="iza-clon-sub"></div>
       </div>
-      <button onclick="izaClonarCerrar()"
+      <button class="tactil" onclick="izaClonarCerrar()"
               style="background:rgba(255,255,255,0.2);border:none;border-radius:8px;color:#fff;font-size:12px;padding:6px 12px;cursor:pointer;font-weight:600">Cerrar ✕</button>
     </div>
 
@@ -1877,7 +1948,7 @@
         <div style="font-size:14px;font-weight:700;color:white" id="modal-cur-titulo">Detalle del participante</div>
         <div style="font-size:11px;color:rgba(255,255,255,0.8)" id="modal-cur-sub"></div>
       </div>
-      <button onclick="document.getElementById('modal-cur').style.display='none'"
+      <button class="tactil" onclick="document.getElementById('modal-cur').style.display='none'"
               style="background:rgba(255,255,255,0.2);border:none;border-radius:8px;color:white;font-size:12px;padding:6px 12px;cursor:pointer;font-weight:600">
         Cerrar ✕
       </button>
@@ -2228,7 +2299,7 @@
             <input type="text" class="cur-input" id="cur-capacidad" placeholder="Ej: 2.5 ton"
                    id="cur-capacidad-input">
             <label style="margin-top:6px;font-size:12px;font-weight:500;color:var(--texto-sub);
-                          display:flex;align-items:center;gap:6px;cursor:pointer">
+                          display:flex;align-items:center;gap:6px;cursor:pointer;min-height:36px">
               <input type="checkbox" id="cur-cap-na" onchange="curCapNA(this)"> No aplica
             </label>
           </div>
@@ -2598,7 +2669,14 @@
         Checklist de inspección
       </div>
       <div style="font-size:12px;color:var(--texto-sub);margin-bottom:14px;padding:8px 12px;background:var(--gris-bg);border-radius:8px;">
-        Equipo: <strong id="equipo-label">—</strong> &nbsp;·&nbsp; Marca cada ítem como <strong style="color:#27500A">C</strong> (Conforme) o <strong style="color:#791F1F">NC</strong> (No conforme)
+        Equipo: <strong id="equipo-label">—</strong> &nbsp;·&nbsp; Marca cada punto como <strong style="color:#27500A">C</strong> (Conforme), <strong style="color:#791F1F">NC</strong> (No conforme) o <strong>N/A</strong> (no aplica)
+      </div>
+      <div class="check-avance" id="check-avance" hidden>
+        <div class="ca-fila">
+          <div class="ca-texto" id="ca-texto"></div>
+          <button type="button" class="ca-sig" id="ca-sig" onclick="irAlPendiente()" title="Ir al siguiente punto sin responder">Ir al pendiente ↓</button>
+        </div>
+        <div class="ca-barra"><i id="ca-fill"></i></div>
       </div>
       <div id="contenedorCheck">
         <div class="check-loading">
@@ -2762,7 +2840,7 @@
         <!-- Kit de un equipo: los accesorios son los que trae una grúa determinada.
              El certificado y el informe dicen a qué equipo pertenecen. -->
         <div class="field" style="margin-top:4px">
-          <label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600">
+          <label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600;min-height:40px">
             <input type="checkbox" id="iza-kit-on" onchange="izaKitToggle()" style="width:18px;height:18px">
             Los accesorios pertenecen a un equipo (kit de una grúa)
           </label>
@@ -2783,8 +2861,14 @@
 
         <div class="mapa-info">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5L10 10"/></svg>
-          <span>Arrastra el marcador al lugar exacto de inspección. El GPS se activa automáticamente.</span>
+          <span>La dirección que quede escrita es la que sale en los documentos: escríbela o elígela de la lista. Para marcar el punto exacto, <b>toca el mapa</b> o arrastra el marcador.</span>
         </div>
+        <div class="dir-buscar">
+          <input type="text" id="iza-buscar" placeholder="Dirección de la inspección..." autocomplete="off" enterkeyhint="done">
+          <svg class="buscar-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="width:16px;height:16px"><circle cx="6.5" cy="6.5" r="4"/><path d="M11 11l2.5 2.5"/></svg>
+          <ul class="dir-suger" id="iza-suger"></ul>
+        </div>
+        <div class="dir-oferta" id="iza-oferta"></div>
         <div id="iza-mapa" class="mapa"></div>
 
         <div class="nav-btns" style="margin-top:16px">
@@ -2992,8 +3076,14 @@
 
         <div class="mapa-info">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5L10 10"/></svg>
-          <span>Arrastra el marcador al lugar exacto de inspección. El GPS se activa automáticamente.</span>
+          <span>La dirección que quede escrita es la que sale en los documentos: escríbela o elígela de la lista. Para marcar el punto exacto, <b>toca el mapa</b> o arrastra el marcador.</span>
         </div>
+        <div class="dir-buscar">
+          <input type="text" id="arn-buscar" placeholder="Dirección de la inspección..." autocomplete="off" enterkeyhint="done">
+          <svg class="buscar-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="width:16px;height:16px"><circle cx="6.5" cy="6.5" r="4"/><path d="M11 11l2.5 2.5"/></svg>
+          <ul class="dir-suger" id="arn-suger"></ul>
+        </div>
+        <div class="dir-oferta" id="arn-oferta"></div>
         <div id="arn-mapa" class="mapa"></div>
 
         <div class="nav-btns" style="margin-top:16px">
@@ -3089,7 +3179,7 @@
           Cada pieza lleva su propio certificado, así que necesita su QR.
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <input type="text" id="arn-qr" maxlength="10" placeholder="10 dígitos" style="flex:1;min-width:130px">
+          <input type="text" class="cur-input" id="arn-qr" maxlength="10" inputmode="numeric" placeholder="10 dígitos" style="flex:1;min-width:130px;width:auto">
           <button type="button" class="btn-ant" style="width:auto;padding:9px 14px" onclick="arnSugerirQR()">Siguiente</button>
           <button type="button" class="btn-ant" style="width:auto;padding:9px 14px" onclick="arnEscanearQR()">📷</button>
         </div>
@@ -3238,11 +3328,13 @@ const PASOS_NOMBRE = [
    ESTADO GLOBAL
 ════════════════════════════════════════ */
 let pasoActual      = 1;
-let maps            = { insp: null, env: null };
-let markers         = { insp: null, env: null };
-let dirManual       = { insp: '', env: '' };  // dirección elegida del buscador
-let pendingMapPos   = { insp: null, env: null }; // posición seleccionada antes de que exista el mapa
-let buscarDirInited = { insp: false, env: false }; // evita doble-binding del buscador
+// Los cuatro mapas de la pantalla comparten el mismo manejo de ubicación:
+// inspección, envío de documentos, sesión de accesorios (iza) y de arneses (arn).
+let maps            = { insp: null, env: null, iza: null, arn: null };
+let markers         = { insp: null, env: null, iza: null, arn: null };
+let dirManual       = { insp: '', env: '', iza: '', arn: '' };  // dirección elegida del buscador
+let pendingMapPos   = { insp: null, env: null, iza: null, arn: null }; // posición seleccionada antes de que exista el mapa
+let buscarDirInited = { insp: false, env: false, iza: false, arn: false }; // evita doble-binding del buscador
 let respuestasCheck = {};
 let fotosData       = [];       // [{base64, mimeType, nombre}]
 let inspeccionPreparadaId = null;  // id del borrador que se está completando
@@ -4030,7 +4122,7 @@ function abrirDetalleInspeccion(idx) {
   {
     html += `<div class="det-section"><div class="det-section-title">Documentos</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" onclick="verChecklistPdf(${Number(r.id)}, this)"
+      <button class="tactil" type="button" onclick="verChecklistPdf(${Number(r.id)}, this)"
          style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;
                 background:var(--azul);border:1.5px solid var(--azul);border-radius:8px;
                 color:#fff;font-size:12px;font-weight:600;cursor:pointer;">
@@ -4040,7 +4132,7 @@ function abrirDetalleInspeccion(idx) {
         Checklist completo (PDF)
       </button>`;
     if (r.evidencia_url) {
-      html += `<button onclick="verEvidencia('${r.evidencia_url}')"
+      html += `<button class="tactil" onclick="verEvidencia('${r.evidencia_url}')"
          style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;
                 background:var(--gris-bg);border:1.5px solid var(--borde);border-radius:8px;
                 color:var(--azul);font-size:12px;font-weight:600;cursor:pointer;">
@@ -4207,9 +4299,13 @@ function renderStepsBar(activo) {
   });
   track.innerHTML = html;
 
-  // Scroll para mostrar paso activo
-  const dot = document.getElementById("dot" + activo);
-  if (dot) dot.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  // Si los pasos no caben (teléfonos muy angostos), el activo queda al centro.
+  // Sólo se mueve la barra: scrollIntoView también podía mover la página.
+  const nodo = document.getElementById("dot" + activo)?.parentElement;
+  if (nodo && track.scrollWidth > track.clientWidth + 1) {
+    const izq = track.scrollLeft + nodo.getBoundingClientRect().left - track.getBoundingClientRect().left;
+    track.scrollTo({ left: izq - (track.clientWidth - nodo.offsetWidth) / 2, behavior: "smooth" });
+  }
 
   document.getElementById("header-sub").textContent =
     `Paso ${activo} de 6 — ${activo === 5 && plantillaActual() === PH_PLANTILLA ? 'Prueba Hidrostática' : PASOS_NOMBRE[activo]}`;
@@ -4220,6 +4316,10 @@ function renderStepsBar(activo) {
 ════════════════════════════════════════ */
 function irA(n) {
   if (n > pasoActual && !validarPaso(pasoActual)) return;
+  if (pasoActual === 4 && n > 4) {
+    const a = avanceChecklist(), f = a.total - a.hechos;
+    if (f > 0) mostrarToast(`Quedan ${f} punto${f === 1 ? '' : 's'} del checklist sin responder.`, 'info');
+  }
 
   document.querySelectorAll(".paso").forEach(p => p.classList.remove("activo"));
   document.getElementById("paso" + n).classList.add("activo");
@@ -4416,21 +4516,24 @@ function renderPruebaCarga() {
     </div>`;
   }
   if (tpl.headerFields && tpl.headerFields.length) {
-    html += `<div style="display:flex;align-items:center;gap:16px;margin-bottom:12px;flex-wrap:wrap;padding:10px 12px;background:var(--gris-bg);border-radius:8px">`;
+    html += `<div class="pc-unicos" style="display:flex;align-items:center;gap:16px;margin-bottom:12px;flex-wrap:wrap;padding:10px 12px;background:var(--gris-bg);border-radius:8px">`;
     tpl.headerFields.forEach(f => {
       const val = pcAttr(previo[f.id] || '');
-      html += `<div style="display:flex;align-items:center;gap:6px">
+      html += `<div class="pc-unico" style="display:flex;align-items:center;gap:6px">
         <label style="font-size:12px;font-weight:600;color:var(--texto-sub);white-space:nowrap">${f.label}${f.unit ? ' ('+f.unit+')' : ''}</label>
         <input type="text" id="pc-header-${f.id}" value="${val}" placeholder="${f.placeholder || ''}" oninput="pcGuardar()" style="width:95px;padding:6px 8px;border:1.5px solid var(--borde);border-radius:6px;font-size:13px;text-align:center">
       </div>`;
     });
     html += `<span style="font-size:11px;color:var(--texto-hint)">valor único, no se repite por fila</span></div>`;
   }
-  html += `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">`;
+  // En teléfono cada prueba se acomoda como tarjeta, con sus campos en dos
+  // columnas (css/movil.css, sección 10): la tabla medía 595 px en una pantalla
+  // de 390 y había que deslizarla de lado para llegar al resultado.
+  html += `<div style="overflow-x:auto"><table data-avba-tabla="tarjetas" data-avba-compacta style="width:100%;border-collapse:collapse;font-size:12px">`;
   html += `<thead><tr>`;
   html += `<th style="padding:7px 10px;background:var(--azul-dark);color:#fff;text-align:left;border-right:1px solid rgba(255,255,255,.15);font-size:11px">Prueba</th>`;
   tpl.cols.forEach(c => {
-    html += `<th style="padding:7px 8px;background:var(--azul-dark);color:#fff;text-align:center;border-right:1px solid rgba(255,255,255,.15);font-size:11px">${c.label}${c.unit ? '<br><span style="font-weight:400;opacity:.7">'+c.unit+'</span>' : ''}</th>`;
+    html += `<th data-etq="${pcAttr(c.label + (c.unit ? ' (' + c.unit + ')' : ''))}" style="padding:7px 8px;background:var(--azul-dark);color:#fff;text-align:center;border-right:1px solid rgba(255,255,255,.15);font-size:11px">${c.label}${c.unit ? '<br><span style="font-weight:400;opacity:.7">'+c.unit+'</span>' : ''}</th>`;
   });
   html += `</tr></thead><tbody>`;
 
@@ -4773,6 +4876,50 @@ function getPruebaHidroData() {
   return hay ? d : null;
 }
 
+/* ════════════════════════════════════════
+   EL «ATRÁS» DEL TELÉFONO
+   js/movil.js (sección 8) lleva la cuenta de qué tan adentro está la persona
+   y, cuando el teléfono retrocede, pide regresar un nivel. Aquí se le dice
+   cuántos niveles hay y cómo se regresa uno: un paso de la inspección, a la
+   lista de «Mis inspecciones» o al menú. Antes, un «atrás» a media inspección
+   sacaba al inicio de sesión.
+════════════════════════════════════════ */
+window.AVBA_ATRAS = (function () {
+  const ve = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; };
+  const enviada = () => ve('success-box');
+  return {
+    nivel() {
+      if (ve('pantalla-inspeccion')) return enviada() ? 1 : pasoActual;           // paso 1 = un nivel
+      if (ve('pantalla-historial'))  return ve('hist-submenu') ? 1 : 2;
+      if (ve('pantalla-cursos'))     return ve('cur-submenu') ? 1 : (ve('cur-wrap') && ve('cur-volver-lista-btn') ? 3 : 2);
+      if (ve('pantalla-accesorios') || ve('pantalla-arneses')) return 1;
+      return 0;
+    },
+    retroceder() {
+      if (ve('pantalla-inspeccion')) {
+        if (enviando) return;                                 // a medio envío no se mueve nada
+        return (!enviada() && pasoActual > 1) ? irA(pasoActual - 1) : volverMenu();
+      }
+      if (ve('pantalla-historial') && !ve('hist-submenu')) return histVolverSubmenu();
+      if (ve('pantalla-cursos')) {
+        if (ve('cur-wrap') && ve('cur-volver-lista-btn')) return curMostrar('lista');
+        if (ve('cur-sesion-setup') || ve('cur-wrap'))     return curMostrar('submenu');
+      }
+      volverMenu();
+    },
+  };
+}());
+
+/* Alto del encabezado, para lo que se pega debajo de él (el avance del checklist). */
+(function () {
+  const h = document.querySelector('.header');
+  if (!h) return;
+  const poner = () => document.documentElement.style.setProperty('--alto-encabezado', h.offsetHeight + 'px');
+  poner();
+  if ('ResizeObserver' in window) new ResizeObserver(poner).observe(h);
+  else window.addEventListener('resize', poner);
+}());
+
 function getPruebaCargaData() {
   return Object.keys(pruebaCargaData).length ? pruebaCargaData : null;
 }
@@ -4830,13 +4977,14 @@ async function actualizarChecklist() {
         div.innerHTML = `
           <span class="check-pregunta">${p.pregunta}</span>
           <div class="btn-group-check">
-            <button class="btn-c"  onclick="marcar(this,'${p.tag}','C')">C</button>
-            <button class="btn-nc" onclick="marcar(this,'${p.tag}','NC')">NC</button>
-            <button class="btn-na" onclick="marcar(this,'${p.tag}','NA')">N/A</button>
+            <button class="btn-c"  onclick="marcar(this,'${p.tag}','C')"><span class="ck-corto">C</span><span class="ck-largo">Conforme</span></button>
+            <button class="btn-nc" onclick="marcar(this,'${p.tag}','NC')"><span class="ck-corto">NC</span><span class="ck-largo">No conforme</span></button>
+            <button class="btn-na" onclick="marcar(this,'${p.tag}','NA')"><span class="ck-corto">N/A</span><span class="ck-largo">No aplica</span></button>
           </div>`;
         itemsContainer.appendChild(div);
       });
     });
+    actualizarCheckStats();   // el avance arranca en «0 de N»
 
   } catch (e) {
     contenedor.innerHTML = `<div class="check-loading" style="color:#A32D2D">Error al cargar. Verifica la conexión.</div>`;
@@ -4855,6 +5003,13 @@ function marcar(btn, tag, valor) {
 function marcarBloque(seccion, valor) {
   const secDiv = document.querySelector(`.check-seccion[data-seccion="${seccion}"]`);
   if (!secDiv) return;
+  /* «Todo C» pisa lo que ya se respondió punto por punto, y en el teléfono es
+     fácil tocarlo sin querer: un NC capturado no puede perderse así. Si la
+     sección ya tiene respuestas distintas, se pregunta antes. */
+  const otras = [...secDiv.querySelectorAll(".check-item")]
+    .filter(i => respuestasCheck[i.dataset.tag] && respuestasCheck[i.dataset.tag] !== valor).length;
+  if (otras && !confirm(`Esta sección ya tiene ${otras} respuesta${otras === 1 ? '' : 's'} distinta${otras === 1 ? '' : 's'}. `
+                      + `¿Cambiar todas a ${valor === 'NA' ? 'N/A' : valor}?`)) return;
   secDiv.querySelectorAll(".check-item").forEach(item => {
     const tag = item.dataset.tag;
     const btns = item.querySelectorAll(".btn-c,.btn-nc,.btn-na");
@@ -4867,7 +5022,44 @@ function marcarBloque(seccion, valor) {
   guardarBorradorDebounced();
 }
 
+/** Los puntos del checklist a la vista: cuántos hay, cuántos tienen respuesta y cuáles faltan. */
+function avanceChecklist() {
+  const items = [...document.querySelectorAll('#contenedorCheck .check-item')];
+  const sin   = items.filter(i => !respuestasCheck[i.dataset.tag]);
+  return { total: items.length, hechos: items.length - sin.length, sin,
+           nc: items.filter(i => respuestasCheck[i.dataset.tag] === 'NC').length };
+}
+
+function pintarAvanceChecklist() {
+  const caja = document.getElementById('check-avance');
+  if (!caja) return;
+  const a = avanceChecklist();
+  caja.hidden = a.total === 0;
+  if (!a.total) return;
+  const falta = a.total - a.hechos;
+  const txt = document.getElementById('ca-texto');
+  txt.className = 'ca-texto' + (falta ? '' : ' completo');
+  txt.innerHTML = (falta ? `<b>${a.hechos}</b> de ${a.total} respondidos` : `<b>✓ ${a.total} de ${a.total}</b> respondidos`)
+                + (a.nc ? ` · <span class="ca-nc">${a.nc} NC</span>` : '');
+  document.getElementById('ca-fill').style.width = Math.round(100 * a.hechos / a.total) + '%';
+  document.getElementById('ca-sig').style.display = falta ? '' : 'none';
+}
+
+/** Lleva al siguiente punto sin responder (y da la vuelta al llegar al final). */
+function irAlPendiente() {
+  const a = avanceChecklist();
+  if (!a.sin.length) return;
+  const tope = (document.querySelector('.header')?.offsetHeight || 0)
+             + (document.getElementById('check-avance')?.offsetHeight || 0) + 8;
+  // El que sigue hacia abajo; el que ya quedó justo bajo la barra no cuenta,
+  // para que tocar otra vez avance al siguiente.
+  const item = a.sin.find(i => i.getBoundingClientRect().top > tope + 12) || a.sin[0];
+  window.scrollTo({ top: window.scrollY + item.getBoundingClientRect().top - tope - 4, behavior: 'smooth' });
+  item.classList.remove('ck-falta'); void item.offsetWidth; item.classList.add('ck-falta');
+}
+
 function actualizarCheckStats() {
+  pintarAvanceChecklist();
   const vals  = Object.values(respuestasCheck);
   const total = document.querySelectorAll(".check-item").length;
   const c     = vals.filter(v => v === "C").length;
@@ -4915,12 +5107,19 @@ if (typeof L !== 'undefined') {
    ofrece la del punto con un botón.
    El mapa aparece de inmediato; el GPS (con tiempo límite) sólo lo centra si
    el inspector todavía no ha puesto el punto. */
-const dirOrigen       = { insp: '', env: '' };       // '' · 'mapa' · 'usuario'
-const marcadorPuesto  = { insp: false, env: false }; // el inspector ya eligió el punto
-const pedidoDireccion = { insp: 0, env: 0 };         // descarta respuestas viejas
+const dirOrigen       = { insp: '', env: '', iza: '', arn: '' };               // '' · 'mapa' · 'usuario'
+const marcadorPuesto  = { insp: false, env: false, iza: false, arn: false };   // el inspector ya eligió el punto
+const pedidoDireccion = { insp: 0, env: 0, iza: 0, arn: 0 };                   // descarta respuestas viejas
 const UBIC_IDS = {
   insp: { mapa: 'mapaInsp',  input: 'buscar-insp',  suger: 'suger-insp',  oferta: 'oferta-insp'  },
   env:  { mapa: 'mapaEnvio', input: 'buscar-envio', suger: 'suger-envio', oferta: 'oferta-envio' },
+  iza:  { mapa: 'iza-mapa',  input: 'iza-buscar',   suger: 'iza-suger',   oferta: 'iza-oferta'   },
+  arn:  { mapa: 'arn-mapa',  input: 'arn-buscar',   suger: 'arn-suger',   oferta: 'arn-oferta'   },
+};
+// El borrador que se guarda en el teléfono es el de la inspección de equipo:
+// sólo sus dos mapas lo tocan.
+const guardarUbicacion = tipo => {
+  if ((tipo === 'insp' || tipo === 'env') && typeof guardarBorradorDebounced === 'function') guardarBorradorDebounced();
 };
 const inputDir = tipo => document.getElementById(UBIC_IDS[tipo].input);
 /** La dirección que se manda: lo que está escrito en el cuadro. */
@@ -4934,19 +5133,29 @@ function initMapa(id, tipo) {
   const pend = pendingMapPos[tipo];
   crearMapa(id, tipo, pend ? pend.lat : 19.4326, pend ? pend.lng : -99.1332);
   if (pend) marcadorPuesto[tipo] = true;   // viene de un borrador o de una sugerencia
+  else ubicarConGps(tipo);
+}
 
-  // El GPS sólo centra si nadie ha puesto el punto, y nunca deja el mapa esperando.
-  if (!pend && navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        if (marcadorPuesto[tipo]) return;
-        colocarMarcador(tipo, pos.coords.latitude, pos.coords.longitude, { centrar: true });
-        direccionDelPunto(tipo);
-      },
-      () => {},
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
-  }
+/** El GPS sólo centra si nadie ha puesto el punto, y nunca deja el mapa esperando. */
+function ubicarConGps(tipo) {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      if (marcadorPuesto[tipo]) return;
+      colocarMarcador(tipo, pos.coords.latitude, pos.coords.longitude, { centrar: true });
+      direccionDelPunto(tipo);
+    },
+    () => {},
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+  );
+}
+
+/** Para empezar una sesión nueva: sin dirección escrita y, si hay GPS, de
+ *  vuelta donde está el inspector (la anterior pudo ser en otro sitio). */
+function reiniciarUbicacion(tipo) {
+  ponerDireccion(tipo, '', '', false);
+  marcadorPuesto[tipo] = false;
+  if (maps[tipo]) ubicarConGps(tipo);
 }
 
 function crearMapa(id, tipo, lat, lng) {
@@ -4988,7 +5197,7 @@ function colocarMarcador(tipo, lat, lng, { centrar = false, porUsuario = false, 
   if (porUsuario) marcadorPuesto[tipo] = true;
   if (markers[tipo]) markers[tipo].setLatLng([lat, lng]);
   if (centrar && maps[tipo]) maps[tipo].setView([lat, lng], Math.max(maps[tipo].getZoom() || 16, 16));
-  if (guardar && typeof guardarBorradorDebounced === 'function') guardarBorradorDebounced();
+  if (guardar) guardarUbicacion(tipo);
 }
 
 /** Busca la dirección del punto marcado y la pone u ofrece, según quién escribió el cuadro. */
@@ -5017,7 +5226,7 @@ function ponerDireccion(tipo, texto, origen, guardar = true) {
   dirOrigen[tipo] = texto ? origen : '';
   dirManual[tipo] = texto;
   ofrecerDireccion(tipo, '');
-  if (guardar && typeof guardarBorradorDebounced === 'function') guardarBorradorDebounced();
+  if (guardar) guardarUbicacion(tipo);
 }
 
 /** Muestra (o quita, con '') la dirección del punto como opción, sin cambiar lo escrito. */
@@ -5049,7 +5258,7 @@ function initBuscarDir(inputId, sugerId, tipo) {
     dirOrigen[tipo] = texto.trim() ? 'usuario' : '';
     dirManual[tipo] = texto.trim();
     ofrecerDireccion(tipo, '');
-    guardarBorradorDebounced();
+    guardarUbicacion(tipo);
 
     clearTimeout(timer);
     const q = texto.trim();
@@ -5370,9 +5579,13 @@ function renderResumen() {
   const nc = Object.values(respuestasCheck).filter(v => v === "NC").length;
   const co = Object.values(respuestasCheck).filter(v => v === "C").length;
 
+  const av = avanceChecklist(), sinResp = av.total - av.hechos;
   let semaforo = "";
   if (nc > 0) {
     semaforo = `<span class="semaforo-badge badge-rojo">No conforme (${nc} ítem${nc>1?"s":""})</span>`;
+  } else if (sinResp > 0) {
+    // Con puntos sin responder todavía no se puede decir «Conforme».
+    semaforo = `<span class="semaforo-badge badge-amarillo">Checklist incompleto</span>`;
   } else if (co > 0) {
     semaforo = `<span class="semaforo-badge badge-verde">Conforme</span>`;
   } else {
@@ -5398,6 +5611,9 @@ function renderResumen() {
                : "<span class='semaforo-badge badge-amarillo'>Pendiente</span>";
     })()}</span></div>` : ''}
     <div class="resumen-item"><span class="resumen-key">Fotos</span><span class="resumen-val" id="resumen-fotos-val">${fotosData.length} de 9</span></div>
+    <div class="resumen-item"><span class="resumen-key">Checklist</span><span class="resumen-val">${av.total
+        ? `${av.hechos} de ${av.total} respondidos` + (sinResp ? ` <button type="button" class="ca-sig" style="margin-left:6px" onclick="irA(4);setTimeout(irAlPendiente,500)">Completar</button>` : '')
+        : '—'}</span></div>
     <div class="resumen-item"><span class="resumen-key">Resultado</span><span class="resumen-val">${semaforo}</span></div>
   `;
 }
@@ -5422,6 +5638,11 @@ function esFalloDeRed(err) {
 
 async function enviarFormulario() {
   if (enviando) return;
+  /* Con puntos sin responder el dictamen sale incompleto y Calidad lo
+     regresa: se avisa aquí, que es donde todavía se puede completar. */
+  const pend = avanceChecklist(), sinResp = pend.total - pend.hechos;
+  if (sinResp > 0 && !confirm(`Quedan ${sinResp} punto${sinResp === 1 ? '' : 's'} del checklist sin responder `
+                            + `(de ${pend.total}). ¿Enviar la inspección así?`)) return;
   enviando = true;
 
   const btnEnviar  = document.getElementById("btn-enviar");
@@ -6967,29 +7188,19 @@ async function izaIniciar() {
 
   // Mostrar pantalla de datos e inicializar mapa
   izaMostrar('datos');
+  reiniciarUbicacion('iza');   // cada sesión empieza con su propia ubicación
   setTimeout(() => izaInitMapa(), 300);
 }
 
 // ── Mapa GPS ──────────────────────────────────────────
+/* El mapa es el mismo de la inspección de equipos (initMapa): aparece de
+   inmediato —antes esperaba al GPS sin límite y, si no contestaba, no salía—,
+   el punto se pone tocando el mapa o arrastrando el marcador, y la dirección
+   se puede escribir o elegir de la lista. */
 function izaInitMapa() {
-  if (izaMap) {
-    izaMap.invalidateSize();
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(
-    pos => izaCrearMapa(pos.coords.latitude, pos.coords.longitude),
-    ()  => izaCrearMapa(19.4326, -99.1332)
-  );
-}
-
-function izaCrearMapa(lat, lng) {
-  izaMap = L.map('iza-mapa', { zoomControl: true }).setView([lat, lng], 16);
-  L.tileLayer('tile.php?z={z}&x={x}&y={y}', {
-    maxZoom: 19,
-    attribution: '© OpenStreetMap'
-  }).addTo(izaMap);
-  izaMarker = L.marker([lat, lng], { draggable: true }).addTo(izaMap);
-  [100, 350, 800, 1500].forEach(ms => setTimeout(() => { try { izaMap.invalidateSize(); } catch(e){} }, ms));
+  initMapa('iza-mapa', 'iza');
+  izaMap    = maps.iza;
+  izaMarker = markers.iza;
 }
 
 // ── Paso 1: Continuar → crear sesión en BD ────────────
@@ -7007,9 +7218,9 @@ async function izaContinuar() {
   const pos    = izaMarker ? izaMarker.getLatLng() : null;
   const coords = pos ? `${pos.lat.toFixed(6)},${pos.lng.toFixed(6)}` : '';
 
-  // Intentar geocodificación inversa para la dirección
-  let direccion = '';
-  if (coords) {
+  // La dirección es la que quedó escrita; si no hay, la del punto del mapa.
+  let direccion = direccionEscrita('iza');
+  if (!direccion && coords) {
     try {
       const gr = await fetch(`geocode.php?lat=${pos.lat}&lon=${pos.lng}`);
       const gd = await gr.json();
@@ -8031,6 +8242,13 @@ function arnMostrar(cual) {
   });
 }
 
+/* La fecha de hoy según el reloj del dispositivo (aaaa-mm-dd). toISOString() da
+   la fecha universal: en México, después de las 6 de la tarde ya es «mañana». */
+function hoyLocal() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
 async function arnIniciar() {
   const hoy = new Date();
   document.getElementById('arn-fecha').value =
@@ -8043,25 +8261,17 @@ async function arnIniciar() {
     document.getElementById('arn-cliente-id'),
     { dropdownId: 'drop-arn-cliente' }
   );
+  reiniciarUbicacion('arn');   // cada inspección empieza con su propia ubicación
   arnInitMapa();
   arnRenderNormas();
   await arnCargarTipos();
 }
 
+// Mismo mapa que la inspección de equipos (ver izaInitMapa).
 function arnInitMapa() {
-  if (arnMap) { setTimeout(() => { try { arnMap.invalidateSize(); } catch(e){} }, 200); return; }
-  if (!navigator.geolocation) { arnCrearMapa(19.4326, -99.1332); return; }
-  navigator.geolocation.getCurrentPosition(
-    pos => arnCrearMapa(pos.coords.latitude, pos.coords.longitude),
-    ()  => arnCrearMapa(19.4326, -99.1332)
-  );
-}
-
-function arnCrearMapa(lat, lng) {
-  arnMap = L.map('arn-mapa', { zoomControl: true }).setView([lat, lng], 16);
-  L.tileLayer('tile.php?z={z}&x={x}&y={y}', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(arnMap);
-  arnMarker = L.marker([lat, lng], { draggable: true }).addTo(arnMap);
-  [100, 350, 800, 1500].forEach(ms => setTimeout(() => { try { arnMap.invalidateSize(); } catch(e){} }, ms));
+  initMapa('arn-mapa', 'arn');
+  arnMap    = maps.arn;
+  arnMarker = markers.arn;
 }
 
 
@@ -8114,8 +8324,9 @@ async function arnContinuar() {
 
   const pos    = arnMarker ? arnMarker.getLatLng() : null;
   const coords = pos ? `${pos.lat.toFixed(6)},${pos.lng.toFixed(6)}` : '';
-  let direccion = '';
-  if (coords) {
+  // La dirección es la que quedó escrita; si no hay, la del punto del mapa.
+  let direccion = direccionEscrita('arn');
+  if (!direccion && coords) {
     try {
       const gr = await fetch(`geocode.php?lat=${pos.lat}&lon=${pos.lng}`);
       const gd = await gr.json();
@@ -8131,7 +8342,7 @@ async function arnContinuar() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Token': s.token || '' },
       body: JSON.stringify({ action: 'CREAR_SESION_ARNESES', token: s.token || '',
-        payload: { cliente, fecha: new Date().toISOString().slice(0,10), coordenadas: coords, direccion,
+        payload: { cliente, fecha: hoyLocal(), coordenadas: coords, direccion,
                    correo: (document.getElementById('arn-correo')?.value || '').trim() } })
     });
     const d = await r.json();

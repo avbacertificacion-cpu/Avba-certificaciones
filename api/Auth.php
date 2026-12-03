@@ -41,6 +41,40 @@ class Auth {
         }
     }
 
+    /**
+     * Una cuenta de cliente puede ver varias empresas: sus claves se guardan
+     * separadas por comas en usuarios.id_cliente. La columna nació de 10
+     * caracteres, donde sólo cabe una clave; al asignar la segunda, la base
+     * rechazaba el cambio y el panel mostraba «Error interno del servidor».
+     * Se ensancha una sola vez y sólo cuando hace falta: con una empresa por
+     * cuenta, que es lo común, esto ni siquiera consulta la base.
+     */
+    private function asegurarAnchoIdCliente(string $valor): void {
+        if (strlen($valor) <= 10) return;
+        try {
+            $col  = $this->pdo->query("SHOW COLUMNS FROM usuarios LIKE 'id_cliente'")->fetch(PDO::FETCH_ASSOC);
+            $tipo = (string)($col['Type'] ?? '');
+            if (!preg_match('/^varchar\((\d+)\)/i', $tipo, $m)) return;   // ya es TEXT u otro tipo: cabe
+            if ((int)$m[1] >= 255) return;
+            $this->pdo->exec("ALTER TABLE usuarios MODIFY `id_cliente` VARCHAR(255) NULL DEFAULT NULL");
+        } catch (\Throwable $e) {
+            error_log('[Auth] asegurarAnchoIdCliente: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Deja la lista de empresas de una cuenta en su forma única: claves sin
+     * espacios, sin repetir y separadas por una coma.
+     */
+    private function normalizarIdCliente($valor): string {
+        $claves = [];
+        foreach (explode(',', (string)$valor) as $c) {
+            $c = trim($c);
+            if ($c !== '' && !in_array($c, $claves, true)) $claves[] = $c;
+        }
+        return implode(',', $claves);
+    }
+
     /** Roles válidos (constante de config + roles nuevos garantizados). */
     private function rolesValidos(): array {
         $base = defined('ROLES_VALIDOS') ? ROLES_VALIDOS : ['ADMIN','INSPECTOR','CALIDAD','CERTIFICACIONES','CLIENTE'];
@@ -747,7 +781,7 @@ class Auth {
         $password   = trim($payload['password']  ?? '');
         $rol        = strtoupper(trim($payload['rol']       ?? ''));
         $nombre     = trim($payload['nombre']    ?? '');
-        $idCliente  = trim($payload['id_cliente'] ?? '');
+        $idCliente  = $this->normalizarIdCliente($payload['id_cliente'] ?? '');
 
         if (!$usuario || !$password || !$rol || !$nombre) {
             return ['status' => 'error', 'message' => 'Todos los campos son obligatorios.'];
@@ -768,6 +802,7 @@ class Auth {
 
         $registroStps = trim($payload['registro_stps'] ?? '');
         $hash = password_hash($password, PASSWORD_BCRYPT);
+        $this->asegurarAnchoIdCliente($idCliente);
         // Una cuenta de cliente no acumula roles del personal: es otra frontera.
         // Tampoco la de control de accesos: sólo toma fotos en la caseta.
         $extra = in_array($rol, ['CLIENTE', 'ACCESOS'], true) ? null
@@ -823,8 +858,10 @@ class Auth {
             $params[] = $rol;
         }
         if (isset($payload['id_cliente'])) {
+            $idCliente = $this->normalizarIdCliente($payload['id_cliente']);
+            $this->asegurarAnchoIdCliente($idCliente);
             $sets[] = 'id_cliente = ?';
-            $params[] = $payload['id_cliente'] ?: null;
+            $params[] = $idCliente !== '' ? $idCliente : null;
         }
         if (isset($payload['activo'])) {
             $sets[] = 'activo = ?';

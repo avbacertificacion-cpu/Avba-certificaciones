@@ -10,6 +10,27 @@
 // ── Bootstrap ─────────────────────────────────────────────
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
+
+/*
+ * Un solo reloj para todo el sistema: la hora del centro de México (UTC−6, sin
+ * horario de verano desde 2022). La conexión a la base ya trabaja así (SET
+ * time_zone en config/database.php); PHP, en cambio, tomaba la zona que tuviera
+ * puesta el servidor. Si ésa es UTC —lo habitual en un hospedaje—, de las 6 de
+ * la tarde a la medianoche date('Y-m-d') ya da el día siguiente, y toda
+ * comparación entre una hora de la base y una de PHP se desfasa seis horas: el
+ * bloqueo por intentos fallidos de acceso, por ejemplo, nunca llegaba a
+ * aplicarse.
+ *
+ * 'Etc/GMT+6' es UTC−6 fijo (en esa familia de nombres el signo va invertido):
+ * coincide siempre con el '-06:00' de la base, sin depender de qué tan al día
+ * tenga el servidor sus tablas de husos horarios.
+ *
+ * Va aquí y no en config/: esa carpeta no viaja en el despliegue (el servidor
+ * conserva la suya, con sus credenciales), así que lo que se ponga allá nunca
+ * llega a producción.
+ */
+date_default_timezone_set('Etc/GMT+6');
+
 require_once __DIR__ . '/helpers.php';
 // Con guarda a propósito: el envío al servidor es por SCP y falla a ratos a
 // medio camino. Si este archivo no llegó, el sistema debe seguir en pie con
@@ -317,12 +338,16 @@ function resolveIdc(array $usr): string {
     if (strpos($raw, ',') === false) return $raw; // un solo cliente — ruta rápida
     $ids = array_values(array_filter(array_map('trim', explode(',', $raw))));
     if (!$ids) return '';
-    global $payload;
-    $sel = trim(
+    // El portal manda la empresa elegida en la raíz del cuerpo, junto a
+    // 'action' y 'token'. Aquí sólo se miraba dentro de 'payload', así que al
+    // guardar o borrar desde la segunda empresa todo caía en la primera.
+    global $payload, $body;
+    $sel = trim((string)(
         $_GET['id_cliente_sel'] ??
         $_POST['id_cliente_sel'] ??
-        ($payload['id_cliente_sel'] ?? '')
-    );
+        (is_array($payload ?? null) && isset($payload['id_cliente_sel']) ? $payload['id_cliente_sel']
+            : (is_array($body ?? null) ? ($body['id_cliente_sel'] ?? '') : ''))
+    ));
     if ($sel && in_array($sel, $ids, true)) return $sel;
     return $ids[0]; // por defecto el primero
 }
@@ -3091,7 +3116,8 @@ if ($method === 'POST') {
             $usr = validarToken($pdo, $token);
             if (!$usr || !in_array($usr['rol'], ['CLIENTE','ADMIN'])) respuesta(['status' => 'error', 'message' => 'No autorizado.'], 401);
             // Un sub-usuario de solo lectura sí puede enviar: no modifica nada.
-            respuesta($cliEnvios->enviar($payload, $usr));
+            // Con varias empresas, los documentos son los de la que tiene elegida.
+            respuesta($cliEnvios->enviar($payload, ['id_cliente' => resolveIdc($usr)] + $usr));
 
         case 'SUBIR_DOC_MANUAL_ARNES':  // multipart
             $usr = validarToken($pdo, $token);
@@ -3235,7 +3261,8 @@ if ($method === 'POST') {
             $usr = validarToken($pdo, $token);
             if (!$usr || $usr['rol'] !== 'CLIENTE' || !empty($usr['usuario_padre_id']))
                 respuesta(['status' => 'error', 'message' => 'No autorizado.'], 401);
-            respuesta($cliSub->asignar($payload, $usr));
+            // Los recursos se validan contra la empresa que tiene a la vista.
+            respuesta($cliSub->asignar($payload, ['id_cliente' => resolveIdc($usr)] + $usr));
 
         default:
             respuesta(['status' => 'error', 'message' => "Acción POST desconocida: {$action}"], 400);

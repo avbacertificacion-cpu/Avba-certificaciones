@@ -166,6 +166,53 @@
       color: var(--texto-sub); font-size: 11px; cursor: pointer;
     }
     .btn-edit:hover { border-color: var(--azul); color: var(--azul); }
+    /* Contabilidad usa estos botones y este encabezado de ventana, que aquí no
+       estaban definidos: salían con el aspecto de fábrica del navegador. */
+    .btn-sec {
+      padding: 8px 14px; border-radius: var(--radio);
+      border: 1.5px solid var(--borde); background: var(--blanco);
+      color: var(--texto-sub); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .btn-sec:hover { border-color: var(--azul); color: var(--azul); }
+    .btn-save {
+      padding: 8px 16px; border-radius: var(--radio);
+      border: none; background: var(--verde); color: white;
+      font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .btn-save:hover { filter: brightness(.92); }
+    .btn-save:disabled, .cta-ico:disabled { opacity: .45; cursor: not-allowed; }
+    .modal-hdr {
+      background: var(--azul-dark); padding: 14px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .modal-hdr-l { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .m-avatar {
+      width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
+      border: 1.5px solid rgba(255,255,255,.3);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 16px; color: white;
+    }
+    .m-title { font-size: 15px; font-weight: 600; color: white; }
+    .m-sub   { font-size: 12px; color: rgba(255,255,255,.7); margin-top: 2px; }
+    .btn-close {
+      width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+      border: 1.5px solid rgba(255,255,255,.3); background: rgba(255,255,255,.1);
+      color: white; font-size: 18px; line-height: 1; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .btn-close:hover { background: rgba(255,255,255,.22); }
+    /* La ventana de movimiento trae su propio encabezado de color: sin el
+       relleno general de .modal, y sólo los campos se deslizan. */
+    #overlay-cta-mov .modal { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+    #overlay-cta-mov #cta-mov-campos { flex: 1 1 auto; min-height: 0; }
+    /* Lápiz y bote de cada renglón de Contabilidad */
+    .cta-ico { border: none; border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .cta-ico.ed { background: var(--azul-light); color: var(--azul); }
+    .cta-ico.bo { background: var(--rojo-light); color: var(--rojo); margin-left: 3px; }
+    @media (pointer: coarse) {
+      .cta-ico { min-width: 40px; min-height: 40px; font-size: 14px; }
+      details > summary { padding: 11px 0; }
+    }
 
     /* ── TABLA ── */
     table { width: 100%; border-collapse: collapse; min-width: 500px; }
@@ -373,7 +420,7 @@
 </div>
 
 <!-- ACCESOS RÁPIDOS A OTROS PANELES -->
-<div class="accesos">
+<div class="accesos avba-barra">
   <span class="accesos-label">Acceder a:</span>
   <a class="acceso-btn" href="calidad.html">
     <span class="ico">🔬</span> Calidad
@@ -1890,10 +1937,8 @@ async function ctaRenderMovimientos(cont, tipo) {
                 c === 'fecha' ? ctaFecha(f[c]) : ctaEsc(f[c] || '—')}</td>`).join('')}
               <td style="padding:6px 9px;border-bottom:1px solid #eef2f7;text-align:right;font-weight:600">${ctaFmt(f.monto)}</td>
               <td style="padding:6px 9px;border-bottom:1px solid #eef2f7;text-align:right;white-space:nowrap">
-                <button onclick="ctaAbrirMov('${tipo}',${f.id})" ${cerrado?'disabled':''}
-                        style="background:var(--azul-light,#e8eef8);border:none;color:var(--azul,#0B2545);border-radius:6px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer">✎</button>
-                <button onclick="ctaEliminarMov('${tipo}',${f.id})" ${cerrado?'disabled':''}
-                        style="background:var(--rojo-light,#fdecea);border:none;color:var(--rojo,#c62828);border-radius:6px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer;margin-left:3px">🗑</button>
+                <button class="cta-ico ed" title="Editar" aria-label="Editar" onclick="ctaAbrirMov('${tipo}',${f.id})" ${cerrado?'disabled':''}>✎</button>
+                <button class="cta-ico bo" title="Eliminar" aria-label="Eliminar" onclick="ctaEliminarMov('${tipo}',${f.id})" ${cerrado?'disabled':''}>🗑</button>
               </td>
             </tr>`).join('')
           : `<tr><td colspan="${def.cols.length+2}" style="padding:28px;text-align:center;color:var(--texto-hint)">Sin movimientos${q?' que coincidan':''}.</td></tr>`}
@@ -1913,6 +1958,13 @@ function ctaPeriodoCerrado() {
 }
 
 /* ── Alta y edición ── */
+/* La fecha de hoy según el reloj del dispositivo (aaaa-mm-dd). toISOString() da
+   la fecha universal: en México, después de las 6 de la tarde ya es «mañana». */
+function hoyLocal() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
 function ctaAbrirMov(tipo, id) {
   if (ctaPeriodoCerrado()) { alert('El periodo está cerrado. Ábrelo desde "Editar" para poder capturar.'); return; }
   const def = CTA_DEF[tipo];
@@ -1949,12 +2001,23 @@ function ctaAbrirMov(tipo, id) {
         <input id="cta-f-${c}" type="${t}" ${extra} value="${ctaEsc(tipoCampo==='date' ? String(v).slice(0,10) : v)}"
                style="width:100%;margin-top:4px;padding:8px 10px;border:1.5px solid var(--borde,#d6dce6);border-radius:7px;font-size:13px"></label>`;
     }).join('');
-    if (!id) { const f = document.getElementById('cta-f-fecha'); if (f && !f.value) f.value = new Date().toISOString().slice(0,10); }
-    document.getElementById('overlay-cta-mov').style.display = 'flex';
+    if (!id) { const f = document.getElementById('cta-f-fecha'); if (f && !f.value) f.value = hoyLocal(); }
+    // .overlay es transparente y no recibe clics hasta llevar la clase «open»
+    // (como las demás ventanas de esta pantalla). Sólo se le ponía display:flex:
+    // la ventana quedaba abierta pero invisible y «+ Nuevo» parecía no hacer nada.
+    const ov = document.getElementById('overlay-cta-mov');
+    ov.style.display = 'flex';
+    ov.classList.add('open');
+    const guardar = document.getElementById('cta-mov-btn');
+    guardar.disabled = false; guardar.textContent = 'Guardar';
   });
 }
 
-function ctaCerrarMov() { document.getElementById('overlay-cta-mov').style.display = 'none'; }
+function ctaCerrarMov() {
+  const ov = document.getElementById('overlay-cta-mov');
+  ov.classList.remove('open');
+  ov.style.display = 'none';
+}
 
 async function ctaGuardarMov() {
   const def = CTA_DEF[ctaMov.tipo];
@@ -2115,10 +2178,8 @@ async function ctaRenderConfig(cont) {
             <div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid #eef2f7">
               <span style="flex:1;font-size:13px;${+v.activo ? '' : 'color:var(--texto-hint);text-decoration:line-through'}">${ctaEsc(v.valor)}</span>
               ${+v.activo ? '' : '<span style="font-size:10px;color:var(--texto-hint)">inactivo</span>'}
-              <button onclick="ctaEditarCat(${v.id},'${tipo}',${JSON.stringify(v.valor).replace(/"/g,'&quot;')},${+v.activo})"
-                      style="background:var(--azul-light,#e8eef8);border:none;color:var(--azul,#0B2545);border-radius:5px;padding:3px 7px;font-size:11px;cursor:pointer">✎</button>
-              <button onclick="ctaBorrarCat(${v.id})"
-                      style="background:var(--rojo-light,#fdecea);border:none;color:var(--rojo,#c62828);border-radius:5px;padding:3px 7px;font-size:11px;cursor:pointer">🗑</button>
+              <button class="cta-ico ed" title="Renombrar" aria-label="Renombrar" onclick="ctaEditarCat(${v.id},'${tipo}',${JSON.stringify(v.valor).replace(/"/g,'&quot;')},${+v.activo})">✎</button>
+              <button class="cta-ico bo" title="Borrar" aria-label="Borrar" onclick="ctaBorrarCat(${v.id})">🗑</button>
             </div>`).join('') || '<div style="font-size:12px;color:var(--texto-hint)">Vacío.</div>'}
           <button onclick="ctaEditarCat(0,'${tipo}','',1)" class="btn-sec"
                   style="margin-top:9px;font-size:11.5px;padding:5px 11px">+ Agregar</button>
@@ -2127,10 +2188,11 @@ async function ctaRenderConfig(cont) {
 
     <div style="margin-top:18px;background:#fff;border:1px solid var(--borde,#e0e6ef);border-radius:10px;padding:14px;max-width:720px">
       <div style="font-size:12px;font-weight:700;color:var(--azul-dark,#0B2545);text-transform:uppercase;letter-spacing:.04em;margin-bottom:9px">Periodos</div>
-      <table style="width:100%;border-collapse:collapse;font-size:13px">
-        <tr style="color:var(--texto-sub);font-size:11.5px">
-          <th style="text-align:left;padding:3px 0">Nombre</th><th style="text-align:left">Desde</th>
-          <th style="text-align:left">Hasta</th><th style="text-align:center">Estado</th><th></th></tr>
+      <table data-avba-tabla="tarjetas" style="width:100%;min-width:0;border-collapse:collapse;font-size:13px">
+        <thead><tr style="color:var(--texto-sub);font-size:11.5px">
+          <th data-avba-titulo style="text-align:left;padding:3px 0;background:none">Nombre</th><th style="text-align:left;background:none">Desde</th>
+          <th style="text-align:left;background:none">Hasta</th><th style="text-align:center;background:none">Estado</th><th style="background:none"></th></tr></thead>
+        <tbody>
         ${ctaPeriodos.map(p => `<tr>
           <td style="padding:5px 0;border-bottom:1px solid #eef2f7">${ctaEsc(p.nombre)}</td>
           <td style="padding:5px 0;border-bottom:1px solid #eef2f7">${ctaFecha(p.fecha_ini)}</td>
@@ -2138,9 +2200,10 @@ async function ctaRenderConfig(cont) {
           <td style="padding:5px 0;border-bottom:1px solid #eef2f7;text-align:center">
             <span style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px;background:${+p.cerrado?'#eef2f7':'#e6f7ef'};color:${+p.cerrado?'#5a6472':'#1a7a4a'}">${+p.cerrado?'Cerrado':'Abierto'}</span></td>
           <td style="padding:5px 0;border-bottom:1px solid #eef2f7;text-align:right;white-space:nowrap">
-            <button onclick="ctaAbrirPeriodo(${p.id})" style="background:var(--azul-light,#e8eef8);border:none;color:var(--azul,#0B2545);border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer">✎</button>
-            <button onclick="ctaBorrarPeriodo(${p.id})" style="background:var(--rojo-light,#fdecea);border:none;color:var(--rojo,#c62828);border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer;margin-left:3px">🗑</button>
+            <button class="cta-ico ed" title="Editar" aria-label="Editar" onclick="ctaAbrirPeriodo(${p.id})">✎</button>
+            <button class="cta-ico bo" title="Borrar" aria-label="Borrar" onclick="ctaBorrarPeriodo(${p.id})">🗑</button>
           </td></tr>`).join('')}
+        </tbody>
       </table>
       <button onclick="ctaAbrirPeriodo(0)" class="btn-sec" style="margin-top:9px;font-size:11.5px;padding:5px 11px">+ Nuevo periodo</button>
     </div>`;

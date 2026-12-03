@@ -170,6 +170,11 @@
   .ventana .botones .btn{flex:1 1 140px}
   .check{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px;color:var(--texto-sub)}
   .check input{width:18px;height:18px;accent-color:var(--azul)}
+  /* Con el dedo: las casillas y el desplegable de instrucciones medían 16-18 px de alto. */
+  @media (pointer:coarse){
+    .check{min-height:40px}
+    details>summary{padding:11px 0}
+  }
   .grande-img{max-width:100%;max-height:82vh;border-radius:10px;display:block;margin:0 auto}
   .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));z-index:120;
     background:#1e6b34;color:#fff;border-radius:12px;padding:11px 16px;font-weight:700;font-size:14px;max-width:90vw;text-align:center;

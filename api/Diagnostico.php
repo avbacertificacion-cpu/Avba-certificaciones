@@ -28,12 +28,13 @@ class Diagnostico {
             $this->facturama(),
             $this->smtp(),
             $this->baseDatos(),
+            $this->reloj(),
             $this->almacenamiento(),
         ], 'fecha' => date('d/m/Y H:i')];
     }
 
     public function uno(string $cual): array {
-        $m = ['gemini','claude','facturama','smtp','basedatos','almacenamiento'];
+        $m = ['gemini','claude','facturama','smtp','basedatos','reloj','almacenamiento'];
         $cual = strtolower(trim($cual));
         if (!in_array($cual, $m, true))
             return ['status' => 'error', 'message' => 'Servicio desconocido.'];
@@ -359,6 +360,39 @@ class Diagnostico {
         } catch (\Throwable $e) {
             return self::r('basedatos', $n, 'error', 'No responde: ' . $e->getMessage(),
                 'Revisa las credenciales en config/config.php.');
+        }
+    }
+
+    // ── Reloj ─────────────────────────────────────────────
+    /**
+     * PHP y la base de datos tienen que marcar la misma hora. Las fechas «de
+     * hoy» salen de PHP y los vencimientos (bloqueos, sesiones, vigencias) se
+     * comparan contra la base: con relojes distintos, unas y otros se
+     * contradicen sin que nada truene.
+     */
+    public function reloj(): array {
+        $n = 'Reloj del servidor';
+        try {
+            $t0   = microtime(true);
+            $base = (string)$this->pdo->query("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')")->fetchColumn();
+            $ms   = (int)round((microtime(true) - $t0) * 1000);
+            $php  = date('Y-m-d H:i:s');
+            // Las dos horas, leídas como texto en el mismo huso: lo que difieran
+            // es exactamente el desfase entre PHP y la base.
+            $dif  = abs(strtotime($php) - strtotime($base));
+            $hora = date('d/m/Y H:i', strtotime($php)) . ' (UTC' . date('P') . ')';
+            if ($dif <= 90) {
+                return self::r('reloj', $n, 'ok',
+                    'PHP y la base de datos marcan la misma hora: ' . $hora . '.', '', $ms);
+            }
+            $h = round($dif / 3600, 1);
+            return self::r('reloj', $n, 'error',
+                'PHP marca ' . $php . ' y la base de datos ' . $base . ' (' . $h . ' h de diferencia).',
+                'Las fechas de los documentos y los vencimientos pueden salir corridos. '
+                . 'La hora de PHP la fija api/index.php, que se publica sola; la de la base, config/database.php '
+                . "del servidor, que no se publica: revisa que conserve la línea SET time_zone = '-06:00'.");
+        } catch (\Throwable $e) {
+            return self::r('reloj', $n, 'error', 'No se pudo leer la hora de la base: ' . $e->getMessage());
         }
     }
 

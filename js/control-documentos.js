@@ -77,6 +77,13 @@
       .ctl-ban .ctl-extra{display:none}
       .ctl-item{flex-wrap:wrap}
       .ctl-item .ctl-bt{margin-left:0;width:100%}
+    }
+    /* Con el dedo: «Volver a revisar» medía 18 px de alto. El aviso de «todo en
+       orden» cede su relleno para que el renglón casi no crezca. */
+    @media (pointer:coarse){
+      .ctl-bt{min-height:40px}
+      .ctl-ban.bien{padding-top:0;padding-bottom:0}
+      .ctl-ban.bien .ctl-bt{min-height:40px;padding:2px 8px}
     }`;
   document.head.appendChild(css);
 
