@@ -57,7 +57,6 @@
   <div class="card" id="cargando"><p>Cargando…</p></div>
   <p style="text-align:center;font-size:13px;margin-top:6px"><a href="index.html" style="color:var(--sub)">Inicio</a></p>
   <!-- Otra planta (cada una con sus propias cuentas): CDU, ATC… -->
-  <p id="otras-plantas" style="text-align:center;font-size:14px;margin-top:4px" hidden></p>
 </main>
 
 <script src="js/destinos.js"></script>
@@ -97,17 +96,31 @@
     if (window.CA_PLANTA) CA_PLANTA.recordarEquipo();
     location.replace(destino(r.rol));
   }
-  /* «¿Eres de otra planta?»: cada planta tiene sus propias cuentas (sólo se ve en las carpetas de las plantas) */
-  (function () {
-    var P = window.CA_PLANTA, el = document.getElementById('otras-plantas');
-    if (!P || !el) return;
-    var otras = P.plantas.filter(function (x) { return x.url && x.clave !== (P.clave || 'atc'); });
-    if (!otras.length) return;
-    el.innerHTML = 'Estás en la <b>planta ' + P.nombre + '</b>. ¿Tu cuenta es de otra planta? ' + otras.map(function (x) {
-      return '<a href="' + x.url.replace(/[^/]*$/, 'login.html?cambiar=1').replace(/"/g, '&quot;') + '">Planta ' + x.nombre + '</a>';
-    }).join(' · ');
-    el.hidden = false;
-  })();
+  /* La cuenta es de otra planta (Auth::login → OTRA_PLANTA): se entra ahí sola, sin preguntar. Pedido del usuario: «el personal de
+     ATC y de CDU… cada quien a su planta. Ellos no tienen por qué seleccionar una». La cuenta se crea en su planta: ésa es su
+     asignación. Se entra con el inicio de sesión de esa planta (su servidor abre su sesión), la sesión se guarda con su prefijo
+     y, en la app, la tableta queda de esa planta (al abrirla, va directo a la suya). */
+  function entrarEnOtraPlanta(r, datos) {
+    var b = $('b-login'), P = window.CA_PLANTA;
+    var o = P && P.plantas.filter(function (x) { return x.clave === r.planta && x.url; })[0];
+    var fallo = function (msg, espera) {
+      error('err-login', msg); b.disabled = false; b.textContent = 'Entrar';
+      if (espera > 0) esperar(espera);
+    };
+    if (!o) { fallo((r.message || 'Tu cuenta es de otra planta.') + ' Entra desde la dirección de esa planta.'); return; }
+    var base = o.url.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');      // …/controlaccesos-cdu/
+    b.textContent = 'Entrando a la planta ' + (r.planta_nombre || '') + '…';
+    fetch(base + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'LOGIN', payload: datos }) })
+      .then(function (x) { return x.json().catch(function () { throw new Error('El servidor no respondió bien (' + x.status + ').'); }); })
+      .then(function (s) {
+        if (!s || s.status !== 'success') { fallo((s && s.message) || 'No se pudo entrar.', s && s.espera); return; }
+        P.guardarDe(r.planta, CLAVE, JSON.stringify({ token: s.token, usuario: s.usuario, nombre: s.nombre, rol: s.rol, turno: s.turno || '', modo: s.modo || '',
+                                                      expira: s.expira, llave_envio: s.llave_envio || '' }));
+        P.recordarEquipo(r.planta);
+        location.replace(base + destino(s.rol));
+      })
+      .catch(function (e) { fallo(navigator.onLine === false ? 'Sin conexión a internet.' : e.message || 'No se pudo conectar con el servidor.'); });
+  }
   function error(id, msg) { $(id).textContent = msg || ''; $(id).hidden = !msg; }
 
   // Mostrar / ocultar contraseña
@@ -135,8 +148,10 @@
     ev.preventDefault();
     var b = $('b-login'); if (b.disabled) return;
     error('err-login', ''); b.disabled = true; b.textContent = 'Entrando…';
-    post('LOGIN', { usuario: $('usuario').value.trim(), password: $('password').value, dispositivo_desc: equipo() }).then(function (r) {
+    var datos = { usuario: $('usuario').value.trim(), password: $('password').value, dispositivo_desc: equipo() };
+    post('LOGIN', datos).then(function (r) {
       if (r && r.status === 'success') { entrar(r); return; }
+      if (r && r.codigo === 'OTRA_PLANTA') { entrarEnOtraPlanta(r, datos); return; }
       error('err-login', (r && r.message) || 'No se pudo entrar.');
       b.disabled = false; b.textContent = 'Entrar';
       if (r && r.espera > 0) esperar(r.espera);

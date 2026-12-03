@@ -32,6 +32,9 @@
 
   /* 1) localStorage, sessionStorage e IndexedDB con el prefijo de la planta (sólo fuera de ATC) */
   var prefijo = p.clave ? 'ca_' + p.clave + '_' : 'ca_';
+  // Las funciones de siempre, antes de cambiarlas: para guardar la sesión de OTRA planta (login.html, cuenta de otra planta)
+  var crudo = null;
+  try { var S0 = window.Storage && window.Storage.prototype; if (S0) crudo = { set: S0.__caSet || S0.setItem }; } catch (e) {}
   function mapa(k) {
     k = String(k);
     return p.clave && k.indexOf('ca_') === 0 && k.indexOf(prefijo) !== 0 ? prefijo + k.slice(3) : k;
@@ -41,6 +44,7 @@
       var S = window.Storage && window.Storage.prototype;
       if (S && !S.__caPlanta) {
         var get = S.getItem, set = S.setItem, rem = S.removeItem;
+        S.__caSet = set;
         S.getItem = function (k) { return get.call(this, mapa(k)); };
         S.setItem = function (k, v) { return set.call(this, mapa(k), v); };
         S.removeItem = function (k) { return rem.call(this, mapa(k)); };
@@ -70,9 +74,10 @@
   var CLAVE_EQUIPO = 'caeq_planta';
   function plantaDelEquipo() { try { return localStorage.getItem(CLAVE_EQUIPO) || ''; } catch (e) { return ''; } }
 
-  /* 2) En la app, la tableta se queda en su planta */
-  // (?cambiar=1: el enlace «¿Tu cuenta es de otra planta?» del inicio de sesión; la tableta cambia de planta al entrar ahí)
+  /* 2) En la app, la tableta se queda en su planta (la de la última cuenta que entró en ella: login.html) */
+  // ?cambiar=1: «Pasar esta tableta a la planta …», el enlace del menú de Administración AVBA: desde ahí la tableta es de esta planta
   var aqui = p.clave || 'atc', suya = plantaDelEquipo(), cambiando = /[?&]cambiar=1(&|$)/.test(location.search || '');
+  if (enApp() && cambiando) { try { localStorage.setItem(CLAVE_EQUIPO, aqui); } catch (e) {} suya = aqui; }
   if (enApp() && suya && suya !== aqui && !cambiando) {
     var destino = urlDe(suya);
     if (destino && destino !== location.href) {
@@ -90,8 +95,14 @@
     lector: p.lector,                   // 'ocr' (la credencial con texto) | 'qr'
     prefijo: prefijo,                   // el de sus datos en el navegador
     plantas: PLANTAS.map(function (x) { return { clave: x.clave || 'atc', nombre: x.nombre, url: urlDe(x.clave || 'atc') }; }),
-    /** Al entrar con una cuenta (login): en la app, esta tableta queda de esta planta. */
-    recordarEquipo: function () { if (!enApp()) return; try { localStorage.setItem(CLAVE_EQUIPO, aqui); } catch (e) {} },
+    /** Al entrar con una cuenta (login): en la app, esta tableta queda de la planta de esa cuenta (ésta, u `otra`). */
+    recordarEquipo: function (otra) { if (!enApp()) return; try { localStorage.setItem(CLAVE_EQUIPO, otra || aqui); } catch (e) {} },
+    /** Guarda algo de OTRA planta con el prefijo de ella («ca_sesion» → «ca_cdu_sesion»; en ATC, tal cual). */
+    guardarDe: function (otra, k, v) {
+      var pre = otra && otra !== 'atc' ? 'ca_' + otra + '_' : 'ca_';
+      k = String(k);
+      try { (crudo ? crudo.set : localStorage.setItem).call(localStorage, k.indexOf('ca_') === 0 ? pre + k.slice(3) : k, v); } catch (e) {}
+    },
     enApp: enApp
   };
 

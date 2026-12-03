@@ -54,6 +54,10 @@ async function equipo(b, raiz, s, op = {}) {
 (async () => {
   const b = await chromium.launch();
   try {
+    // Una cuenta de guardia propia de cada planta (para la tableta del paso 8: la cuenta dice la planta)
+    let c1 = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'cdu.caseta', nombre: 'Caseta CDU', rol: 'ACCESOS', turno: 'D', password: 'clave-cdu-123' });
+    let c2 = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'atc.caseta', nombre: 'Caseta ATC', rol: 'ACCESOS', turno: 'D', password: 'clave-atc-123' });
+    ok(c1.status === 'success' && c2.status === 'success', 'una cuenta de guardia propia de cada planta');
     // ── Las bases: el mismo ID, una persona distinta en cada planta (cada una tiene la suya) ──
     let r = await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'CONSTRUCTORA DEL NORTE', cargo: 'SOLDADOR' });
     ok(r.status === 'success', 'CDU: se agrega una persona a su base (' + (r.message || '') + ')');
@@ -196,38 +200,32 @@ async function equipo(b, raiz, s, op = {}) {
     await q.waitForURL(/controlaccesos-cdu\/login\.html/);
     const ks2 = await q.evaluate(() => { const ks = []; for (let i = 0; i < localStorage.length; i++) ks.push(localStorage.key(i)); return ks; });
     ok(!ks2.includes('ca_cdu_sesion') && ks2.includes('ca_sesion'), 'cerrar sesión en CDU no cierra la de ATC');
-    ok(/Planta ATC/.test(await q.textContent('#otras-plantas')), 'el inicio de sesión de CDU ofrece ir a la planta ATC');
+    ok(await q.$('#otras-plantas') === null && /Planta CDU/.test(await q.textContent('h1')), 'el inicio de sesión de CDU dice «Planta CDU» y no pregunta de qué planta eres (la cuenta lo dice)');
     await q.goto(ATC + 'index.html');
     await q.waitForFunction(() => !document.getElementById('dentro').hidden);
     ok((await q.textContent('h1')).includes('Planta ATC'), 'la sesión de ATC sigue y su menú dice «Planta ATC»');
     ok(await q.evaluate(() => CA_PLANTA.lector === 'ocr' && !window.jsQR), 'ATC no carga el lector de QR');
     await ctx2.close();
 
-    // ── 8) La app abre ATC; en una tableta de CDU se queda en CDU ──
+    // ── 8) La app abre ATC; la cuenta dice la planta: una de CDU entra directo a CDU y la tableta se queda en CDU ──
     const t = await equipo(b, ATC, null, { app: true });
     await t.goto(ATC + 'login.html');
     ok(t.url().includes('/controlaccesos/login.html'), 'una tableta nueva abre ATC (como siempre)');
-    await t.click('#otras-plantas a');
-    await t.waitForURL(/controlaccesos-cdu\/login\.html/);
     await t.waitForSelector('#f-login:not([hidden])');
-    await t.fill('#usuario', 'punto2'); await t.fill('#password', 'prueba-local');
+    await t.fill('#usuario', 'cdu.caseta'); await t.fill('#password', 'clave-cdu-123');
     await t.click('#b-login');
     await t.waitForURL(/controlaccesos-cdu\/accesos\.html/);
-    ok(await t.evaluate(() => localStorage.getItem('caeq_planta')) === 'cdu', 'al entrar con una cuenta de CDU en la app, la tableta queda de CDU');
+    ok(await t.evaluate(() => localStorage.getItem('caeq_planta')) === 'cdu', 'con una cuenta de CDU entra directo a CDU (sin elegir) y la tableta queda de CDU');
     await t.goto(ATC + 'accesos.html');                 // la app siempre abre ATC…
     await t.waitForURL(/controlaccesos-cdu\/accesos\.html/);
     ok(true, '…y la página de ATC se cambia sola a la de CDU');
     await t.waitForFunction(() => window.CA_PLANTA && CA_PLANTA.clave === 'cdu' && document.getElementById('sub-usuario').textContent.length > 0);
-    ok(/CASETA PUNTO 2/i.test(await t.textContent('#sub-usuario')), 'con la sesión de CDU');
-    // La tableta vuelve a ATC: sin sesión, en el inicio de sesión de CDU, «Planta ATC» (no se regresa sola a CDU)
+    ok(/CASETA CDU/i.test(await t.textContent('#sub-usuario')), 'con la sesión de CDU');
+    // Una cuenta de ATC en esa tableta: entra a ATC y la tableta vuelve a ser de ATC
     await t.evaluate(() => localStorage.removeItem('ca_sesion'));
     await t.goto(CDU + 'login.html');
-    await t.waitForSelector('#otras-plantas:not([hidden])');
-    await t.click('#otras-plantas a');
-    await t.waitForURL(/\/controlaccesos\/login\.html/);
     await t.waitForSelector('#f-login:not([hidden])');
-    ok(t.url().includes('/controlaccesos/login.html'), 'desde el inicio de sesión de CDU se puede ir a ATC aunque la tableta sea de CDU');
-    await t.fill('#usuario', 'punto2'); await t.fill('#password', 'prueba-local');
+    await t.fill('#usuario', 'atc.caseta'); await t.fill('#password', 'clave-atc-123');
     await t.click('#b-login');
     await t.waitForURL(/\/controlaccesos\/accesos\.html/);
     ok(await t.evaluate(() => localStorage.getItem('caeq_planta')) === 'atc', '…y al entrar con una cuenta de ATC la tableta vuelve a ser de ATC');

@@ -89,6 +89,74 @@ final class Planta {
         return $r;
     }
 
+    /* ── Las demás plantas instaladas junto a ésta (en el mismo hosting) ────────────────────────────────
+       Pedido del usuario: «necesito que el personal de ATC y de CDU estén ya cada quien a su planta. Ellos no tienen por qué
+       seleccionar una. Nosotros con antelación se las debemos de asignar». La cuenta se crea en su planta (eso es asignarla) y
+       al entrar el sistema reconoce de qué planta es (Auth::login → OTRA_PLANTA: login.html entra ahí sola); además un usuario
+       no se repite entre plantas (Auth::crear). Para eso una planta consulta las CUENTAS de las otras: sólo lectura y sólo las
+       tablas usuarios y login_intentos. Cada planta vive en su carpeta (public_html/controlaccesos, …-cdu) con su config.php. */
+
+    /** Las otras plantas con su config.php (las instaladas): [{clave '' | 'cdu', nombre, carpeta, config}]. */
+    public static function otras(): array {
+        static $cache = null;
+        if ($cache !== null) return $cache;
+        $claves = [''];
+        foreach (glob(__DIR__ . '/plantas/*.json') ?: [] as $f) {
+            $c = strtolower(basename($f, '.json'));
+            if (preg_match('/^[a-z0-9]{1,20}$/', $c) && $c !== 'atc') $claves[] = $c;
+        }
+        $mia = realpath(dirname(__DIR__) . '/config/config.php') ?: '';
+        $r = [];
+        foreach (array_unique($claves) as $c) {
+            if ($c === self::clave()) continue;
+            $carpeta = $c === '' ? 'controlaccesos' : 'controlaccesos-' . $c;
+            $cfg = dirname(__DIR__, 2) . '/' . $carpeta . '/config/config.php';
+            if (!is_file($cfg) || (realpath($cfg) ?: '') === $mia) continue;
+            $j = $c === '' ? [] : json_decode((string)@file_get_contents(__DIR__ . '/plantas/' . $c . '.json'), true);
+            $nombre = trim((string)(is_array($j) ? ($j['nombre'] ?? '') : ''));
+            $r[] = ['clave' => $c, 'nombre' => $nombre !== '' ? mb_substr($nombre, 0, 40) : ($c === '' ? 'ATC' : strtoupper($c)), 'carpeta' => $carpeta, 'config' => $cfg];
+        }
+        return $cache = $r;
+    }
+
+    /** La conexión a la base de otra planta (sus datos, de su config.php: se lee sin ejecutarlo), o null si no se puede. */
+    public static function conexionDe(array $otra): ?PDO {
+        static $cache = [];
+        $k = (string)($otra['carpeta'] ?? '');
+        if (array_key_exists($k, $cache)) return $cache[$k];
+        $d = self::datosDeConfig((string)($otra['config'] ?? ''));
+        $host = (string)($d['DB_HOST'] ?? ''); $base = (string)($d['DB_NAME'] ?? '');
+        if (!preg_match('/^[A-Za-z0-9_.-]{1,100}$/', $host) || !preg_match('/^[A-Za-z0-9_]{1,64}$/', $base)) return $cache[$k] = null;
+        // Nunca la base de esta misma planta (una copia mal configurada)
+        if (defined('DB_NAME') && defined('DB_HOST') && strcasecmp($base, (string)DB_NAME) === 0 && strcasecmp($host, (string)DB_HOST) === 0) return $cache[$k] = null;
+        try {
+            return $cache[$k] = new PDO('mysql:host=' . $host . ';dbname=' . $base . ';charset=utf8mb4', (string)($d['DB_USER'] ?? ''), (string)($d['DB_PASS'] ?? ''),
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_TIMEOUT => 3]);
+        } catch (\Throwable $e) {
+            error_log('[planta] no se pudo abrir la base de la planta ' . ($otra['nombre'] ?? '') . ': ' . $e->getMessage());
+            return $cache[$k] = null;
+        }
+    }
+
+    /** Las define('X', 'texto') de un config.php, sin ejecutarlo (con el analizador de PHP: sólo textos fijos). */
+    private static function datosDeConfig(string $archivo): array {
+        $src = $archivo !== '' ? @file_get_contents($archivo) : false;
+        if (!is_string($src) || $src === '') return [];
+        $t = array_values(array_filter(token_get_all($src), fn($x) => !is_array($x) || !in_array($x[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+        $txt = fn($x) => is_array($x) && $x[0] === T_CONSTANT_ENCAPSED_STRING;
+        $r = [];
+        for ($i = 0, $n = count($t); $i + 5 < $n; $i++) {
+            if (!is_array($t[$i]) || $t[$i][0] !== T_STRING || strcasecmp($t[$i][1], 'define') !== 0) continue;
+            if ($t[$i + 1] !== '(' || !$txt($t[$i + 2]) || $t[$i + 3] !== ',' || !$txt($t[$i + 4]) || $t[$i + 5] !== ')') continue;
+            $r[self::literal($t[$i + 2][1])] = self::literal($t[$i + 4][1]);
+        }
+        return $r;
+    }
+    private static function literal(string $s): string {
+        $c = substr($s, 1, -1);
+        return $s[0] === "'" ? strtr($c, ['\\\\' => '\\', "\\'" => "'"]) : stripcslashes($c);
+    }
+
     /** Sólo para las pruebas (php/*.php): olvidar lo calculado. */
     public static function reiniciar(): void { self::$clave = null; self::$datos = null; }
 }
