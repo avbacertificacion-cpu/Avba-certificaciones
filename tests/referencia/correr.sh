@@ -155,6 +155,10 @@ correr sigue pantalla/cdu_ids    "( bash $T/plantas.sh >/dev/null && node $T/pan
 # La asistencia de AVBA en CDU: el personal de AVBA con sus IDs, «Darles credencial» a quien no tiene, su entrada por la caseta y sus QR
 correr sigue api/cdu_asistencia  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_asistencia_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/cdu_asistencia "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_asistencia_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# La copia automática de la base desde Drive: lo que manda el script de Google, la carga sola de lo seguro (ATC y CDU) y la tarjeta
+# de Personal y permisos con el script generado corriendo en un Google simulado
+correr sigue api/drive           "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_drive_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/drive      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/drive_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

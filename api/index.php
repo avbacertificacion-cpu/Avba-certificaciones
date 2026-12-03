@@ -30,6 +30,7 @@ require_once __DIR__ . '/Tablero.php';
 require_once __DIR__ . '/Personal.php';
 require_once __DIR__ . '/Asistencia.php';
 require_once __DIR__ . '/Diagnostico.php';
+require_once __DIR__ . '/Drive.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -79,6 +80,12 @@ try {
             // rato para avisar que hay que actualizar, en cualquier pantalla y con cualquier cuenta (o sin sesión). Sólo el número.
             $r = ControlAccesos::reglasTarjeta()['reglas'] ?? [];
             respuesta(['status' => 'success', 'version' => (int)(is_array($r) ? ($r['appMinima'] ?? 0) : 0)]);
+        case 'DRIVE_COPIA':
+            // La copia de la base del personal que manda cada hora el script de Google (sólo lee el archivo del cliente en
+            // Drive): sin sesión, con la clave de la copia automática que da Administración AVBA (api/Drive.php).
+            if ($metodo !== 'POST') respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
+            $r = (new CopiaDrive($pdo))->recibir($datos, $_FILES['archivo'] ?? []);
+            respuesta($r, ($r['codigo'] ?? '') === 'CLAVE' ? 403 : 200);
     }
 
     // ── Con sesión ────────────────────────────────────────
@@ -159,6 +166,7 @@ try {
                  'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
                  'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
+                 'DRIVE_CLAVE', 'DRIVE_PAUSA',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'APP_DIAGNOSTICO'];
@@ -228,6 +236,10 @@ try {
         case 'PADRON_GUARDAR':    respuesta((new Personal($pdo))->guardar($datos, $usr));
         case 'PADRON_ELIMINAR':   respuesta((new Personal($pdo))->eliminar($datos, $usr));
         case 'PADRON_IMPORTAR':   respuesta((new Personal($pdo))->importar($datos, $_FILES['archivo'] ?? [], $usr));
+        // Copia automática de la base desde Drive (api/Drive.php): el estado y las copias (ADMIN y PLANTA), la clave y la pausa (ADMIN)
+        case 'DRIVE_ESTADO':      respuesta((new CopiaDrive($pdo))->estado($usr));
+        case 'DRIVE_CLAVE':       respuesta((new CopiaDrive($pdo))->nuevaClave($datos, $usr));
+        case 'DRIVE_PAUSA':       respuesta((new CopiaDrive($pdo))->pausa($datos, $usr));
         case 'PERMISOS_IMPORTAR': respuesta((new Personal($pdo))->importarPermisos($datos, $_FILES['archivo'] ?? [], $usr));
         case 'PADRON_EXCEL':      respuesta((new Personal($pdo))->excel($usr));
         // Etiquetas con el código QR para imprimir (la planta que lee QR: qr.html)

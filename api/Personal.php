@@ -1191,9 +1191,20 @@ class Personal {
      * Cargar el Excel (o CSV) del personal. modo=revisar: dice qué columnas encontró y qué va a pasar (nuevos,
      * con cambios, iguales, renglones con problema), sin cambiar nada. modo=aplicar: lo guarda (agrega los nuevos
      * y actualiza a los que cambian; no quita a nadie). mapa (opcional): qué columna es qué, si se corrigió a mano.
+     * copia_drive (id): en lugar del archivo, la copia que llegó de Drive (api/Drive.php: «Revisar y cargar», sólo la más
+     * nueva). solo_seguro (lo usa la copia automática de Drive al aplicar): guarda sólo lo seguro —personas nuevas y
+     * cambios de empresa o cargo— y deja en `retenidos` lo que hay que revisar (ver motivoParaRevisar).
      */
     public function importar(array $p, array $archivo, array $usr): array {
         if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        $copiaDrive = (int)($p['copia_drive'] ?? 0);
+        if ($copiaDrive > 0) {
+            if (!class_exists('CopiaDrive')) require_once __DIR__ . '/Drive.php';
+            $c = CopiaDrive::copia($this->pdo, $copiaDrive);
+            if (!$c) return ['status' => 'error', 'message' => 'Esa copia de Drive ya no está en el servidor (se guardan ' . CopiaDrive::DIAS_COPIAS . ' días).'];
+            if (!CopiaDrive::esLaUltima($this->pdo, $copiaDrive)) return ['status' => 'error', 'message' => 'Ya llegó una copia más nueva de Drive: revisa ésa (cierra esta ventana y vuelve a abrirla).'];
+            $archivo = ['tmp_name' => $c['ruta'], 'name' => $c['archivo'], 'error' => UPLOAD_ERR_OK, 'size' => (int)@filesize($c['ruta'])];
+        }
         if (empty($archivo['tmp_name']) || (int)($archivo['error'] ?? 1) !== UPLOAD_ERR_OK) return ['status' => 'error', 'message' => 'Elige el archivo de Excel.'];
         if (function_exists('set_time_limit')) @set_time_limit(180);
         $l = LectorTabla::leer((string)$archivo['tmp_name'], (string)($archivo['name'] ?? ''));
@@ -1276,6 +1287,8 @@ class Personal {
         // IDs automáticos (CDU): quien ya está en la base por su nombre conserva su ID; los demás reciben el siguiente, en el
         // orden del archivo. Al guardar, con el candado tomado (dos cargas a la vez no ponen el mismo ID)
         $aplicar = ($p['modo'] ?? 'revisar') === 'aplicar';
+        $seguro = $aplicar && !empty($p['solo_seguro']);                 // copia automática de Drive: sola, sólo lo seguro
+        $retenidos = [];                                                  // lo que no se guarda solo: [tipo, codigo, nombre, renglon, motivo]
         $candado = ''; $asignados = []; $porNombreBase = 0; $homonimos = []; $parecidos = [];
         if ($sinId) {
             if ($aplicar && ($candado = $this->candadoIds()) === '')
@@ -1287,9 +1300,22 @@ class Personal {
             $siguiente = $this->siguienteId();
             foreach ($nuevos as $c => $x) if (ctype_digit((string)$c)) $siguiente = max($siguiente, (int)$c + 1);
             $vistos = [];                                                 // nombre → clave que se le puso en este archivo
+            // La copia automática no decide si el mismo nombre con otro puesto o empresa son dos personas: se aparta todo ese
+            // nombre (si se cargara uno solo, al revisar el otro ya parecería la misma persona de la base)
+            $dobles = [];
+            if ($seguro) {
+                $formas = [];
+                foreach ($sinId as $x) $formas[self::letras($x['nombre'])][$x['empresa'] . '|' . $x['cargo']] = 1;
+                foreach ($formas as $k => $f) if (count($f) > 1) $dobles[$k] = true;
+            }
             foreach ($sinId as $x) {
                 $k = self::letras($x['nombre']);
                 if (isset($conId[$k])) { $repetidos++; continue; }        // en otro renglón viene con su ID
+                if (isset($dobles[$k])) {
+                    $retenidos[] = ['tipo' => 'mismo', 'codigo' => '', 'nombre' => $x['nombre'], 'renglon' => $x['renglon'],
+                                    'motivo' => 'Viene en varios renglones con distinto puesto o empresa (' . ($x['cargo'] !== '' ? $x['cargo'] : 'sin puesto') . '): ¿son personas distintas?'];
+                    continue;
+                }
                 $enBase = array_keys($porNombre[$k] ?? []);
                 if (count($enBase) > 1) {
                     $problemas[] = ['renglon' => $x['renglon'], 'motivo' => 'En la base hay ' . count($enBase) . ' personas con ese nombre: escribe su ID en el Excel', 'texto' => $x['nombre']];
@@ -1307,6 +1333,15 @@ class Personal {
                     $a = $nuevos[$vistos[$k]];
                     if ($a['empresa'] === $x['empresa'] && $a['cargo'] === $x['cargo']) { $repetidos++; continue; }   // el mismo renglón dos veces
                     $homonimos[] = ['renglon' => $x['renglon'], 'nombre' => $x['nombre'], 'otro' => $a['codigo']];  // otra persona: su propio ID
+                }
+                if ($seguro && $existen) {                                // ¿la misma persona de la base escrita distinto? Antes de darle ID
+                    $parecida = null;
+                    foreach ($existen as $e) if (self::nombreParecido($x['nombre'], (string)$e['nombre'])) { $parecida = $e; break; }
+                    if ($parecida) {
+                        $retenidos[] = ['tipo' => 'parecido', 'codigo' => '', 'nombre' => $x['nombre'], 'renglon' => $x['renglon'],
+                                        'motivo' => 'Se parece a ' . $parecida['nombre'] . ' (' . $parecida['codigo'] . ') de la base: ¿es la misma persona?'];
+                        continue;
+                    }
                 }
                 while (isset($nuevos[(string)$siguiente]) || isset($existen[(string)$siguiente])) $siguiente++;
                 if ($siguiente > self::ID_MAXIMO) { $problemas[] = ['renglon' => $x['renglon'], 'motivo' => 'Ya no quedan IDs de 5 números libres', 'texto' => $x['nombre']]; continue; }
@@ -1366,26 +1401,64 @@ class Personal {
                actualizado = NOW(), actualizado_por = VALUES(actualizado_por)");
         // El ID que puso el sistema entra como nuevo (nunca encima de alguien: si ya existiera, no se guarda nada)
         $insNuevo = $this->pdo->prepare("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), ?)");
+        $maxBase = 0;
+        foreach ($existen as $c => $_) if (ctype_digit((string)$c)) $maxBase = max($maxBase, (int)$c);
+        $hechos = ['nuevos' => 0, 'actualizados' => 0];
         $this->pdo->beginTransaction();
         try {
             foreach ($nuevos as $c => $x) {
                 $e = $existen[$c] ?? null;
                 if ($e && $e['nombre'] === $x['nombre'] && $e['codigo'] === $x['codigo']
                     && ($x['empresa'] === '' || $e['empresa'] === $x['empresa']) && ($x['cargo'] === '' || $e['cargo'] === $x['cargo'])) continue;
+                if ($seguro && ($r = self::motivoParaRevisar($e, $x, (string)$c, $maxBase))) { $retenidos[] = $r; continue; }
                 if (!empty($x['asignado'])) $insNuevo->execute([$c, $x['codigo'], $x['nombre'], $x['empresa'], $x['cargo'], $quien]);
                 else $ins->execute([$c, $x['codigo'], $x['nombre'], $x['empresa'], $x['cargo'], $quien]);
+                $hechos[$e ? 'actualizados' : 'nuevos']++;
             }
             if ($asignados) $this->anotarUltimoId((int)end($asignados));
             $this->pdo->commit();
         } catch (\Throwable $e) { $this->pdo->rollBack(); $this->soltarCandado($candado); throw $e; }
         $this->soltarCandado($candado);
-        $this->tocarVersion();
-        // Control de asistencia: si algún ID ligado a un colaborador cambió de persona, esa liga deja de contar desde ahora
-        if (class_exists('Asistencia')) Asistencia::alCambiarBase($this->pdo);
-        return ['aplicado' => true, 'message' => 'Base actualizada: ' . $cuenta['nuevos'] . ' nuevos, ' . $cuenta['cambian'] . ' con cambios y '
-                . $cuenta['iguales'] . ' sin cambios.'
-                . ($asignados ? ' IDs nuevos: ' . (count($asignados) === 1 ? 'el ' . $asignados[0] : 'del ' . $asignados[0] . ' al ' . end($asignados)) . '.' : '')
-                . (count($problemas) ? ' ' . count($problemas) . (count($problemas) === 1 ? ' renglón no se cargó' : ' renglones no se cargaron') . ' (ver la lista).' : '')] + $info;
+        if ($hechos['nuevos'] || $hechos['actualizados']) {
+            $this->tocarVersion();                                        // sólo si cambió algo: si no, las tabletas no vuelven a bajar la base
+            // Control de asistencia: si algún ID ligado a un colaborador cambió de persona, esa liga deja de contar desde ahora
+            if (class_exists('Asistencia')) Asistencia::alCambiarBase($this->pdo);
+        }
+        usort($retenidos, fn($a, $b) => $a['renglon'] <=> $b['renglon']);
+        $idsNuevos = $asignados ? ' IDs nuevos: ' . (count($asignados) === 1 ? 'el ' . $asignados[0] : 'del ' . $asignados[0] . ' al ' . end($asignados)) . '.' : '';
+        $noSeCargaron = count($problemas) ? ' ' . count($problemas) . (count($problemas) === 1 ? ' renglón no se cargó' : ' renglones no se cargaron') . ' (ver la lista).' : '';
+        $mensaje = $seguro
+            ? 'Base actualizada: ' . $hechos['nuevos'] . ' nuevos y ' . $hechos['actualizados'] . ' con cambios de empresa o cargo.' . $idsNuevos
+              . ($retenidos ? ' ' . count($retenidos) . (count($retenidos) === 1 ? ' queda' : ' quedan') . ' por revisar.' : '') . $noSeCargaron
+            : 'Base actualizada: ' . $cuenta['nuevos'] . ' nuevos, ' . $cuenta['cambian'] . ' con cambios y ' . $cuenta['iguales'] . ' sin cambios.' . $idsNuevos . $noSeCargaron;
+        // «Revisar y cargar» de una copia de Drive: queda cargada, con quién lo hizo
+        if ($copiaDrive > 0) CopiaDrive::marcarCargada($this->pdo, $copiaDrive, $usr, $mensaje);
+        return ['aplicado' => true, 'aplicados' => $hechos, 'message' => $mensaje] + ($seguro ? ['retenidos' => $retenidos] : []) + $info;
+    }
+
+    /**
+     * La copia automática de Drive no guarda sola (solo_seguro) lo que puede ser un error del archivo o cambiar a quién es
+     * un ID: el cambio de nombre de alguien de la base (salvo acentos, espacios o puntos: puede ser OTRA persona con ese ID,
+     * y el nombre valida cada lectura y liga la asistencia), un cambio en cómo se escribe su ID, y una persona nueva cuyo ID
+     * no parece de credencial (letras, más de 6 números o muy arriba del más alto de la base: ¿se movieron las columnas?,
+     * ¿un error de dedo?; un ID así haría creíbles lecturas imposibles en la caseta). Lo demás es seguro: personas nuevas
+     * con un ID normal (o el que pone el sistema) y los cambios de empresa o cargo. null = se guarda.
+     */
+    private static function motivoParaRevisar(?array $e, array $x, string $clave, int $maxBase): ?array {
+        $r = ['codigo' => $x['codigo'], 'nombre' => $x['nombre'], 'renglon' => $x['renglon']];
+        if ($e) {
+            if ($e['nombre'] !== $x['nombre'] && self::letras((string)$e['nombre']) !== self::letras($x['nombre']))
+                return $r + ['tipo' => 'nombre', 'antes' => (string)$e['nombre'], 'motivo' => 'Cambia el nombre: ' . $e['nombre'] . ' → ' . $x['nombre']];
+            if ($e['codigo'] !== $x['codigo'])
+                return $r + ['tipo' => 'codigo', 'antes' => (string)$e['codigo'], 'motivo' => 'Cambia cómo se escribe su ID: ' . $e['codigo'] . ' → ' . $x['codigo']];
+            return null;
+        }
+        if (!empty($x['asignado'])) return null;
+        if (!ctype_digit($clave) || strlen($clave) > 6)
+            return $r + ['tipo' => 'id', 'motivo' => 'El ID ' . $x['codigo'] . ' no parece de credencial'];
+        if ($maxBase > 0 && (int)$clave > $maxBase + self::MARGEN_NUEVOS)
+            return $r + ['tipo' => 'id', 'motivo' => 'El ID ' . $x['codigo'] . ' es mucho más alto que los de la base (el más alto es el ' . self::idMostrado((string)$maxBase) . ')'];
+        return null;
     }
 
     /** La base completa con sus permisos, en Excel. */

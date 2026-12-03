@@ -12,6 +12,7 @@
      descargar.php?tipo=permiso_foto&id=<permiso>[&m=1][&que=equipo]&token=<sesión>   (pase o resguardo; o el equipo)
      descargar.php?tipo=personal&f=<archivo>&token=<sesión>     (Excel de la base del personal)
      descargar.php?tipo=asistencia&f=<archivo>&token=<sesión>   (Excel de la semana de asistencia)
+     descargar.php?tipo=drive&id=<copia>&token=<sesión>         (copia de la base que llegó de Drive: api/Drive.php)
 
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
@@ -37,6 +38,7 @@ require_once __DIR__ . '/api/ControlAccesos.php';
 require_once __DIR__ . '/api/Tablero.php';
 require_once __DIR__ . '/api/Personal.php';
 require_once __DIR__ . '/api/Asistencia.php';
+require_once __DIR__ . '/api/Drive.php';
 
 $tipo = (string)($_GET['tipo'] ?? '');
 $pdo = Database::conexion();
@@ -81,6 +83,16 @@ if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     if (!$abs) fallo(404, 'El archivo ya no está disponible. Vuelve a generarlo.');
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     header('Content-Disposition: attachment; filename="' . $archivo . '"');
+    header('Cache-Control: no-store');
+} elseif ($tipo === 'drive') {
+    // Las copias de la base del personal que manda el script de Google cada vez que el cliente cambia su archivo
+    if (!Personal::puedeAdministrar($usr)) fallo(403, 'Sólo Administración y el administrador de la planta.');
+    $c = CopiaDrive::copia($pdo, (int)($_GET['id'] ?? 0));
+    if (!$c) fallo(404, 'Esa copia ya no está en el servidor (se guardan ' . CopiaDrive::DIAS_COPIAS . ' días).');
+    $abs = $c['ruta'];
+    $csv = str_ends_with($c['archivo'], '.csv');
+    header('Content-Type: ' . ($csv ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
+    header('Content-Disposition: attachment; filename="' . $c['archivo'] . '"');
     header('Cache-Control: no-store');
 } elseif ($tipo === 'asistencia') {
     if (!Asistencia::puedeAdministrar($usr)) fallo(403, 'Sólo quien administra el control de asistencia.');

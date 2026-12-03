@@ -73,6 +73,20 @@
   .resumen-imp div{background:#f3f6fa;border-radius:10px;padding:10px;font-size:12.5px;color:var(--sub)}
   .resumen-imp b{display:block;font-size:22px;color:var(--marino)}
   .grande{max-width:100%;max-height:80vh;border-radius:10px;display:block;margin:0 auto}
+  /* Copia automática desde Drive */
+  .dr-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .dr-cab h2{margin:0}
+  .dr-texto{font-size:13px;color:var(--sub);margin-top:8px;line-height:1.5}
+  .dr-copia{border:1px solid var(--borde);border-radius:12px;padding:10px 12px;margin-top:10px}
+  .dr-linea{border-top:1px solid var(--borde);padding:9px 0}
+  .dr-linea:first-child{border-top:0}
+  .dr-copia .m,.dr-linea .m{font-size:12.5px;color:var(--sub);margin-top:4px;line-height:1.45}
+  .etq.roja{background:var(--rojo-claro);color:var(--rojo)}
+  textarea.codigo{width:100%;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border:1.5px solid var(--borde);border-radius:10px;
+    padding:10px;margin:8px 0 6px;background:#f7f9fc;color:var(--texto);resize:vertical;white-space:pre}
+  ol.pasos{padding-left:20px;font-size:13.5px;line-height:1.55}
+  ol.pasos li{margin-bottom:12px}
+  .dr-ayuda{font-size:13.5px;color:var(--sub);line-height:1.5;margin-bottom:12px}
 </style>
 </head>
 <body>
@@ -99,6 +113,19 @@
         <button class="btn sec chico" type="button" id="b-imp-perm">Cargar permisos</button>
         <button class="btn sec chico" type="button" id="b-excel">Descargar Excel</button>
         <a class="btn sec chico" id="b-qr" href="qr.html" hidden>Imprimir QR</a>
+      </div>
+    </div>
+
+    <!-- Copia automática de la base desde Drive (api/Drive.php): un script de Google manda el archivo del cliente cuando cambia -->
+    <div class="card" id="c-drive" hidden>
+      <div class="dr-cab"><h2>Copia automática desde Drive</h2><span class="etq gris" id="dr-chip">Sin activar</span></div>
+      <p class="dr-texto" id="dr-texto"></p>
+      <div class="aviso mal" id="dr-aviso" hidden role="alert" style="margin:10px 0 0"></div>
+      <div id="dr-ultima"></div>
+      <details id="dr-hist" hidden><summary id="dr-hist-tit">Copias anteriores</summary><div id="dr-copias"></div></details>
+      <div class="acciones" id="dr-acciones" hidden>
+        <button class="btn sec chico" type="button" id="dr-activar">Activar</button>
+        <button class="btn sec chico" type="button" id="dr-pausa" hidden>Pausar</button>
       </div>
     </div>
 
@@ -177,7 +204,8 @@
     <h2 id="imp-tit">Cargar Excel del personal</h2>
     <p style="font-size:13.5px;color:var(--sub);line-height:1.5" id="imp-ayuda">El Excel (.xlsx o .csv) debe tener una columna con el <b>ID</b> de la credencial y otra con el <b>nombre</b> (o nombres y apellidos en columnas separadas). Empresa y cargo son opcionales. Primero se revisa y te dice qué va a pasar; nada cambia hasta que tocas «Cargar a la base». No se quita a nadie que ya esté.</p>
     <p style="font-size:13.5px;line-height:1.5" class="aviso info" id="imp-ayuda-auto" hidden><b>En esta planta el ID lo pone el sistema.</b> Basta con el <b>nombre</b> (o nombres y apellidos en columnas separadas); puesto y empresa son opcionales y lo demás (NSS, CURP…) no se guarda. Quien ya está en la base (por su nombre) conserva su ID; a los nuevos se les pone el siguiente, en el orden del archivo (10001, 10002…). Si alguien ya trae ID en el Excel, se respeta.</p>
-    <div class="campo" style="margin-top:12px"><label for="imp-archivo">Archivo</label><input type="file" id="imp-archivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></div>
+    <p style="font-size:13.5px;color:var(--sub);line-height:1.5" id="imp-ayuda-drive" hidden></p>
+    <div class="campo" style="margin-top:12px" id="imp-campo-archivo"><label for="imp-archivo">Archivo</label><input type="file" id="imp-archivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></div>
     <div class="aviso" id="imp-msg" hidden role="status"></div>
     <div id="imp-res" hidden>
       <h3>Columnas</h3>
@@ -207,6 +235,39 @@
     </div>
     <div class="fila" style="margin-top:12px">
       <button class="btn" type="button" id="ip-aplicar" hidden>Guardar permisos</button>
+    </div>
+  </div>
+</div>
+
+<!-- Activar la copia automática desde Drive: la clave y el script de Google (se ven una sola vez) -->
+<div class="fondo" id="v-drive" hidden>
+  <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="dr-tit" style="max-width:720px">
+    <button class="cerrar" type="button" data-cerrar aria-label="Cerrar">×</button>
+    <h2 id="dr-tit">Copia automática desde Drive</h2>
+    <div id="dr-paso1">
+      <p class="dr-ayuda">Cada hora, un script de Google de la cuenta que tiene acceso al archivo del cliente lo revisa y, si cambió, manda aquí una copia. <b>Sólo lo lee</b>: no puede cambiarlo ni borrarlo. Aquí se carga solo lo seguro (personas nuevas y cambios de empresa o puesto); lo demás (un nombre distinto en un ID, un ID raro…) te lo deja para revisar. Nunca se quita a nadie de la base.</p>
+      <p class="aviso info" id="dr-cambiar" hidden>Al generar otra clave, la anterior deja de servir: pega el script nuevo en el mismo proyecto de Google y vuelve a ejecutar «instalar».</p>
+      <div class="campo"><label for="dr-enlace">Enlace del archivo en Drive (si no lo tienes a la mano, lo pegas después en el script)</label>
+        <input id="dr-enlace" maxlength="240" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off"></div>
+      <div class="aviso mal" id="dr-err" hidden role="alert"></div>
+      <button class="btn" type="button" id="dr-generar">Generar la clave y el script</button>
+    </div>
+    <div id="dr-paso2" hidden>
+      <div class="aviso bien" id="dr-listo"></div>
+      <ol class="pasos">
+        <li>Entra a <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> con la cuenta que tiene acceso al archivo y crea un <b>proyecto nuevo</b>. Arriba, cámbiale el nombre a <b>AVBA copia de la base</b>.</li>
+        <li>En <b>Configuración del proyecto</b> (el engrane de la izquierda) activa <b>«Mostrar el archivo de manifiesto "appsscript.json" en el editor»</b>.</li>
+        <li>Regresa al <b>Editor</b> (el ícono &lt;&gt;), abre <b>appsscript.json</b>, borra lo que tiene, pega esto y guarda (💾):
+          <textarea class="codigo" id="dr-manifiesto" readonly rows="7" aria-label="Manifiesto"></textarea>
+          <button class="btn sec chico" type="button" data-copiar="dr-manifiesto">Copiar</button></li>
+        <li>Abre <b>Código.gs</b>, borra lo que tiene, pega el script y guarda (💾).<span id="dr-falta-enlace"> Antes, pon el enlace del archivo en la línea <b>ARCHIVO</b> (entre las comillas).</span>
+          <textarea class="codigo" id="dr-script" readonly rows="12" aria-label="Script de Google"></textarea>
+          <button class="btn sec chico" type="button" data-copiar="dr-script">Copiar</button></li>
+        <li>Arriba del código, elige la función <b>instalar</b> y toca <b>Ejecutar</b>.</li>
+        <li>Google pide permiso: <b>Revisar permisos</b> → elige la cuenta → <b>Configuración avanzada</b> → <b>Ir a AVBA copia de la base (no seguro)</b> → <b>Permitir</b>. Dice «no seguro» porque Google no revisa los scripts que hace cada quien: éste sólo pide <b>ver</b> los archivos de Drive, conectarse a la plataforma y correr cada hora.</li>
+        <li>Listo: en unos segundos esta tarjeta dice «Última revisión: hace un momento» y llega la primera copia. Después revisa él solo cada hora.</li>
+      </ol>
+      <p class="aviso info">La clave va dentro del script y <b>sólo se ve ahora</b>: si cierras sin copiarlo, genera otra. No la compartas. Si Google dice que la app está bloqueada (cuentas de empresa), el administrador de Google de la cuenta debe permitirla.</p>
     </div>
   </div>
 </div>
@@ -558,11 +619,21 @@
 
   /* ══ Cargar Excel ══ */
   var imp = null;                                   // lo último que respondió el servidor
-  $('b-importar').onclick = function () {
+  var impDrive = null;                              // «Revisar y cargar» una copia de Drive: la del servidor en lugar de un archivo
+  function abrirImp(copia) {
+    impDrive = copia || null;
     $('imp-archivo').value = ''; $('imp-msg').hidden = true; $('imp-res').hidden = true; $('imp-aplicar').hidden = true; imp = null;
-    $('imp-ayuda').hidden = !!IDS.automaticos; $('imp-ayuda-auto').hidden = !IDS.automaticos;
+    $('imp-tit').textContent = copia ? 'Revisar y cargar la copia de Drive' : 'Cargar Excel del personal';
+    $('imp-ayuda').hidden = !!copia || !!IDS.automaticos; $('imp-ayuda-auto').hidden = !!copia || !IDS.automaticos;
+    $('imp-ayuda-drive').hidden = !copia;
+    if (copia) $('imp-ayuda-drive').innerHTML = 'La copia del archivo del cliente que llegó ' + esc(cuando(copia.recibido)) + '. Revisa lo que va a pasar: «Cargar a la base» ' +
+      'carga <b>todo</b>, también lo que la copia automática dejó para revisar (un nombre distinto en un ID, un ID raro…). Si algo no debe cargarse, ' +
+      'que lo corrijan en el archivo de Drive y espera la siguiente copia, o cámbialo a mano en la persona.';
+    $('imp-campo-archivo').hidden = !!copia;
     abrirV('v-imp');
-  };
+    if (copia) enviarImp('revisar');
+  }
+  $('b-importar').onclick = function () { abrirImp(null); };
   $('imp-archivo').addEventListener('change', function () { imp = null; $('imp-res').hidden = true; $('imp-aplicar').hidden = true; if ($('imp-archivo').files[0]) enviarImp('revisar'); });
   function mapaElegido() {
     if (!imp) return null;
@@ -573,9 +644,10 @@
   function msgImp(t, tipo) { $('imp-msg').innerHTML = t; $('imp-msg').className = 'aviso ' + (tipo || 'info'); $('imp-msg').hidden = !t; }
   function enviarImp(modo) {
     var f = $('imp-archivo').files[0];
-    if (!f) { msgImp('Elige el archivo de Excel.', 'mal'); return; }
+    if (!impDrive && !f) { msgImp('Elige el archivo de Excel.', 'mal'); return; }
     var fd = new FormData();
-    fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', modo); fd.append('archivo', f, f.name);
+    fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', modo);
+    if (impDrive) fd.append('copia_drive', String(impDrive.id)); else fd.append('archivo', f, f.name);
     var m = mapaElegido(); if (m) fd.append('mapa', JSON.stringify(m));
     $('imp-revisar').disabled = $('imp-aplicar').disabled = true;
     msgImp(modo === 'aplicar' ? 'Cargando a la base…' : 'Revisando el archivo…');
@@ -589,6 +661,7 @@
           encodeURIComponent(rangoIds(r.ids_asignados)) + '">Imprimir los QR de ' + (r.ids_asignados.length === 1 ? 'la persona nueva' : 'las ' + r.ids_asignados.length + ' personas nuevas') + '</a>' : ''), 'bien');
         $('imp-aplicar').hidden = true;
         cargar(); cargarFaltan();
+        if (impDrive) cargarDrive();                // la copia queda «cargada», con quién
       } else {
         msgImp('Revisa lo que va a pasar. Si las columnas no son las correctas, cámbialas y toca «Revisar».');
         $('imp-aplicar').hidden = !r.renglones;
@@ -705,6 +778,202 @@
     $('ip-detalle').innerHTML = h;
   }
 
+  /* ══ Copia automática desde Drive (api/Drive.php) ══
+     Un script de Google de la cuenta que tiene el archivo del cliente lo revisa cada hora y, si cambió, manda aquí una copia;
+     el servidor carga solo lo seguro y deja lo demás para «Revisar y cargar». Administración AVBA la activa (la clave y el
+     script se ven una sola vez) y la pausa; la planta ve las copias, las revisa y las descarga. */
+  var drive = null, ultimaCopia = -1;
+  var RES_DRIVE = { cargada: ['✓ Cargada', 'verde'], revisar: ['⚠ Falta revisar algo', ''], retenida: ['⏸ Sin cargar: revísala', ''],
+                    error: ['✗ No se pudo leer', 'roja'], recibida: ['Recibida', 'gris'] };
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  /** «hoy a las 10:14», «ayer a las 22:05» o «el 03/12/2026 a las 10:14» (con la fecha del servidor) */
+  function cuando(t) {
+    if (!t) return '';
+    var hoy = drive && drive.ahora ? drive.ahora.slice(0, 10) : '', ay = '';
+    if (hoy) { var a = new Date(Date.parse(hoy + 'T12:00:00') - 864e5); ay = a.getFullYear() + '-' + pad2(a.getMonth() + 1) + '-' + pad2(a.getDate()); }
+    var d = t.slice(0, 10);
+    return (d === hoy ? 'hoy a las ' : d === ay ? 'ayer a las ' : 'el ' + fecha(t) + ' a las ') + t.slice(11, 16);
+  }
+  function hace(t) {
+    if (!t || !drive || !drive.ahora) return '';
+    var m = Math.round((Date.parse(drive.ahora.replace(' ', 'T')) - Date.parse(t.replace(' ', 'T'))) / 6e4);
+    if (m < 1) return 'hace un momento';
+    if (m < 60) return 'hace ' + m + ' min';
+    var h = Math.floor(m / 60);
+    return h < 48 ? 'hace ' + h + (h === 1 ? ' hora' : ' horas') : 'hace ' + Math.floor(h / 24) + ' días';
+  }
+  /** La hora en que el cliente cambió el archivo (Drive la da en UTC): en la hora de este equipo */
+  function fechaIso(iso) { var d = new Date(iso); return isNaN(d) ? '' : pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + ' a las ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function cargarDrive() {
+    return get('DRIVE_ESTADO').then(function (r) {
+      if (!r || r.status !== 'success') return;
+      drive = r;
+      var u = r.copias.length ? r.copias[0].id : 0;
+      if (ultimaCopia >= 0 && u !== ultimaCopia) { cargar(); cargarFaltan(); }   // llegó otra copia: la base pudo cambiar
+      ultimaCopia = u;
+      pintarDrive();
+    }).catch(function () {});
+  }
+  function pintarDrive() {
+    var r = drive, admin = r.puede_configurar, c0 = r.copias[0];
+    $('c-drive').hidden = !admin && !r.activa && !r.copias.length;
+    var chip = !r.activa ? ['Sin activar', 'gris'] : r.pausa ? ['En pausa', ''] : r.sin_noticias ? ['Sin noticias', 'roja'] : r.revisado ? ['Activa', 'verde'] : ['Esperando al script', 'azul'];
+    $('dr-chip').textContent = chip[0]; $('dr-chip').className = 'etq ' + chip[1];
+    var t;
+    if (!r.activa) t = admin ? 'Todavía no está activa. Al activarla, un script de Google de la cuenta que tiene el archivo del cliente lo revisa cada hora y, si cambió, ' +
+                               'manda aquí una copia: lo seguro se carga solo y lo demás te lo deja para revisar. Sólo lee el archivo.' : 'Administración AVBA no la ha activado.';
+    else if (!r.revisado) t = 'Se activó ' + cuando(r.clave_fecha) + '. Falta pegar el script en Google y ejecutar «instalar»: en cuanto revise el archivo, aquí lo dice.';
+    else t = 'Revisa ' + (r.nombre ? '«' + r.nombre + '»' : 'el archivo del cliente') + ' cada hora. Última revisión: ' + cuando(r.revisado) + ' (' + hace(r.revisado) + ')' +
+             (r.modificado ? '. El cliente lo cambió por última vez el ' + fechaIso(r.modificado) : '') + '.';
+    if (r.activa && r.pausa) t += ' En pausa: lo que manda Drive no se carga hasta que se reanude.';
+    $('dr-texto').textContent = t;
+    var sinNoticias = r.activa && r.sin_noticias && !r.pausa;
+    $('dr-aviso').hidden = !sinNoticias;
+    if (sinNoticias) $('dr-aviso').textContent = 'El script de Google no ha revisado el archivo desde ' + cuando(r.revisado) + '. Con la cuenta del archivo, revisa en ' +
+      'script.google.com que siga en «Activadores» o vuelve a ejecutar «instalar». Google le manda un correo a esa cuenta cuando el script falla.';
+    $('dr-ultima').innerHTML = c0 ? htmlCopia(c0, true)
+      : (r.activa && r.revisado ? '<p class="cifras" style="margin-top:8px">Todavía no llega ninguna copia: el archivo no ha cambiado desde que se activó.</p>' : '');
+    var viejas = r.copias.slice(1);
+    $('dr-hist').hidden = !viejas.length;
+    $('dr-hist-tit').textContent = 'Copias anteriores (' + viejas.length + ')';
+    $('dr-copias').innerHTML = viejas.map(function (c) { return htmlCopia(c, false); }).join('') + '<p class="cifras">Los archivos se guardan ' + r.dias_copias + ' días.</p>';
+    $('dr-acciones').hidden = !admin;
+    $('dr-activar').textContent = r.activa ? 'Cambiar la clave' : 'Activar';
+    $('dr-pausa').hidden = !r.activa; $('dr-pausa').textContent = r.pausa ? 'Reanudar' : 'Pausar';
+  }
+  function htmlCopia(c, ultima) {
+    var res = RES_DRIVE[c.resultado] || [c.resultado, 'gris'];
+    var h = '<div class="' + (ultima ? 'dr-copia' : 'dr-linea') + '" data-copia="' + c.id + '"><div><b>Copia que llegó ' + esc(cuando(c.recibido)) + '</b> <span class="etq ' + res[1] + '">' + esc(res[0]) + '</span></div>' +
+      '<div class="m">' + esc(c.mensaje) + (c.cargada_por ? ' Revisada y cargada por ' + esc(c.cargada_por) + ' ' + esc(cuando(c.cargada)) + '.' : '') + '</div>';
+    if (ultima && c.retenidos && c.retenidos.length && !c.cargada_por) {
+      h += '<div class="tabla-env"><table class="t" style="margin-top:8px"><thead><tr><th>Renglón</th><th>ID</th><th>Nombre</th><th>Por qué no se cargó solo</th></tr></thead><tbody>' +
+        c.retenidos.map(function (x) { return '<tr><td>' + x.renglon + '</td><td><b>' + esc(x.codigo || '—') + '</b></td><td>' + esc(x.nombre) + '</td><td>' + esc(x.motivo) + '</td></tr>'; }).join('') +
+        '</tbody></table></div>' + (c.total_retenidos > c.retenidos.length ? '<p class="cifras">Y ' + (c.total_retenidos - c.retenidos.length) + ' más.</p>' : '');
+    }
+    var botones = '';
+    if (ultima && c.hay_archivo && c.resultado !== 'cargada') botones += '<button class="btn chico" type="button" data-revisar="' + c.id + '">Revisar y cargar</button>';
+    if (c.hay_archivo) botones += '<a class="btn sec chico" href="' + esc('descargar.php?tipo=drive&id=' + c.id + '&token=' + encodeURIComponent(ses.token)) + '" download>Descargar</a>';
+    return h + (botones ? '<div class="acciones" style="margin-top:8px">' + botones + '</div>' : '') + '</div>';
+  }
+  $('c-drive').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-revisar]'); if (!b || !drive) return;
+    var c = drive.copias.filter(function (x) { return String(x.id) === b.dataset.revisar; })[0];
+    if (c) abrirImp(c);
+  });
+  // Activar o cambiar la clave: la clave sólo existe en el script que se pega en Google (aquí no se guarda)
+  $('dr-activar').onclick = function () {
+    $('dr-enlace').value = (drive && drive.enlace) || '';
+    $('dr-err').hidden = true; $('dr-paso1').hidden = false; $('dr-paso2').hidden = true;
+    $('dr-cambiar').hidden = !(drive && drive.activa);
+    $('dr-generar').textContent = drive && drive.activa ? 'Generar otra clave y el script' : 'Generar la clave y el script';
+    $('dr-script').value = ''; $('dr-manifiesto').value = '';
+    abrirV('v-drive');
+  };
+  $('dr-generar').onclick = function () {
+    var b = $('dr-generar'), enlace = $('dr-enlace').value.trim();
+    b.disabled = true; $('dr-err').hidden = true;
+    post('DRIVE_CLAVE', { enlace: enlace }).then(function (r) {
+      b.disabled = false;
+      if (!r || r.status !== 'success') { $('dr-err').textContent = (r && r.message) || 'No se pudo generar la clave.'; $('dr-err').hidden = false; return; }
+      $('dr-script').value = scriptDrive(r.clave, enlace, r.planta);
+      $('dr-manifiesto').value = MANIFIESTO_DRIVE;
+      $('dr-falta-enlace').hidden = !!enlace;
+      $('dr-listo').textContent = r.message;
+      $('dr-paso1').hidden = true; $('dr-paso2').hidden = false;
+      cargarDrive();
+    }).catch(function (e) { b.disabled = false; $('dr-err').textContent = e.message; $('dr-err').hidden = false; });
+  };
+  $('dr-pausa').onclick = function () {
+    var pausar = !drive.pausa;
+    if (pausar && !confirm('¿Pausar la copia automática? Mientras esté en pausa, lo que mande Drive no se carga. Al reanudarla, lo más nuevo llega en la siguiente revisión.')) return;
+    post('DRIVE_PAUSA', { pausa: pausar ? 1 : 0 }).then(function (r) { toast(r.message || 'Listo.', r.status !== 'success'); cargarDrive(); })
+      .catch(function (e) { toast(e.message, true); });
+  };
+  document.querySelectorAll('[data-copiar]').forEach(function (b) {
+    b.onclick = function () {
+      var ta = $(b.dataset.copiar), hecho = function () { toast('Copiado: ahora pégalo en Google.'); };
+      var aMano = function () { ta.focus(); ta.select(); try { document.execCommand('copy'); hecho(); } catch (e) { toast('Selecciónalo y cópialo a mano.', true); } };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(hecho, aMano); else aMano();
+    };
+  });
+  // El manifiesto del proyecto de Google: SÓLO LECTURA de Drive (drive.readonly), conectarse a la plataforma y correr cada
+  // hora. La API de Drive se enciende con su servicio (no se usa: el script la llama directo con su permiso de lectura).
+  var MANIFIESTO_DRIVE = JSON.stringify({
+    timeZone: 'America/Mexico_City', exceptionLogging: 'STACKDRIVER', runtimeVersion: 'V8',
+    oauthScopes: ['https://www.googleapis.com/auth/drive.readonly', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp'],
+    dependencies: { enabledAdvancedServices: [{ userSymbol: 'Drive', version: 'v3', serviceId: 'drive' }] }
+  }, null, 2);
+  /** El script de Google, con la dirección de esta planta y su clave */
+  function scriptDrive(clave, enlace, planta) {
+    var api = location.origin + location.pathname.replace(/[^\/]*$/, '') + 'api/index.php';
+    return [
+      '/**',
+      ' * AVBA · Control de Accesos — copia automática de la base del personal (Planta ' + planta + ')',
+      ' *',
+      ' * Cada hora revisa el archivo del cliente en Drive y, si cambió, manda una copia a la plataforma',
+      ' * (Personal y permisos → Copia automática desde Drive). SÓLO LEE el archivo: el permiso que pide es',
+      ' * «ver tus archivos de Google Drive»; no puede cambiarlo ni borrarlo.',
+      ' *',
+      ' * Instalar: elige arriba la función «instalar» y toca «Ejecutar». Para dejar de revisar: «desinstalar».',
+      ' */',
+      'var ARCHIVO = ' + JSON.stringify(enlace || '') + ';   // el enlace (o el ID) del archivo en Drive',
+      'var PLATAFORMA = ' + JSON.stringify(api) + ';',
+      'var CLAVE = ' + JSON.stringify(clave) + ';   // no la compartas',
+      '',
+      'var XLSX = \'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\';',
+      '',
+      '/** Revisa el archivo: si cambió, manda la copia; si no, sólo avisa que revisó. */',
+      'function revisar() {',
+      '  var id = idDelArchivo_(ARCHIVO);',
+      '  var cab = { Authorization: \'Bearer \' + ScriptApp.getOAuthToken() };',
+      '  var drive = \'https://www.googleapis.com/drive/v3/files/\' + encodeURIComponent(id);',
+      '  var meta = JSON.parse(UrlFetchApp.fetch(drive + \'?fields=name,mimeType,modifiedTime,md5Checksum&supportsAllDrives=true\', { headers: cab }).getContentText());',
+      '  var version = meta.modifiedTime + \'|\' + (meta.md5Checksum || \'\');',
+      '  var props = PropertiesService.getScriptProperties();',
+      '  var datos = { action: \'DRIVE_COPIA\', clave: CLAVE, nombre: meta.name, modificado: meta.modifiedTime };',
+      '  if (props.getProperty(\'enviada\') !== version) {',
+      '    var hoja = meta.mimeType === \'application/vnd.google-apps.spreadsheet\';',
+      '    var url = hoja ? drive + \'/export?mimeType=\' + encodeURIComponent(XLSX) : drive + \'?alt=media&supportsAllDrives=true\';',
+      '    var archivo = UrlFetchApp.fetch(url, { headers: cab }).getBlob();',
+      '    archivo.setName(hoja ? \'base.xlsx\' : /\\.csv$/i.test(meta.name) || meta.mimeType === \'text/csv\' ? \'base.csv\'',
+      '                  : meta.mimeType === \'application/vnd.ms-excel\' ? \'base.xls\' : \'base.xlsx\');',
+      '    datos.archivo = archivo;',
+      '  }',
+      '  var r = UrlFetchApp.fetch(PLATAFORMA, { method: \'post\', payload: datos, muteHttpExceptions: true });',
+      '  var j = null;',
+      '  try { j = JSON.parse(r.getContentText()); } catch (e) {}',
+      '  if (r.getResponseCode() !== 200 || !j || j.status !== \'success\') {',
+      '    throw new Error(\'La plataforma respondió \' + r.getResponseCode() + \': \' + (j && j.message ? j.message : r.getContentText().slice(0, 300)));',
+      '  }',
+      '  if (datos.archivo && j.recibido) props.setProperty(\'enviada\', version);',
+      '  console.log(j.message);',
+      '}',
+      '',
+      '/** Revisar cada hora (y ahora mismo). */',
+      'function instalar() {',
+      '  desinstalar();',
+      '  PropertiesService.getScriptProperties().deleteProperty(\'enviada\');',
+      '  ScriptApp.newTrigger(\'revisar\').timeBased().everyHours(1).create();',
+      '  revisar();',
+      '  console.log(\'Listo: revisa el archivo cada hora.\');',
+      '}',
+      '',
+      '/** Dejar de revisar. */',
+      'function desinstalar() {',
+      '  ScriptApp.getProjectTriggers().forEach(function (t) {',
+      '    if (t.getHandlerFunction() === \'revisar\') ScriptApp.deleteTrigger(t);',
+      '  });',
+      '}',
+      '',
+      'function idDelArchivo_(a) {',
+      '  var m = String(a).match(/\\/d\\/([\\w-]{20,})/) || String(a).match(/[?&]id=([\\w-]{20,})/) || String(a).trim().match(/^([\\w-]{20,})$/);',
+      '  if (!m) throw new Error(\'Pon en ARCHIVO el enlace del archivo de Drive (o su ID), entre las comillas.\');',
+      '  return m[1];',
+      '}',
+      ''
+    ].join('\n');
+  }
+
   /* ══ Descargar Excel ══ */
   $('b-excel').onclick = function () {
     var b = $('b-excel'); b.disabled = true;
@@ -729,6 +998,9 @@
     });
   });
   cargarFaltan();
+  // La copia automática desde Drive: su estado y sus copias (cada minuto, para ver la revisión de cada hora y lo que llegue)
+  cargarDrive();
+  setInterval(function () { if (!document.hidden && !$('c-drive').hidden) cargarDrive(); }, 60000);
 })();
 </script>
 </body>
