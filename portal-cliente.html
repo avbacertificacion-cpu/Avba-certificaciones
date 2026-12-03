@@ -422,6 +422,8 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--gris-bg);}
 .fhs-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;}
 .fhs-score-n{font-size:26px;font-weight:900;line-height:1;}
 .fhs-score-l{font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--texto-hint);margin-top:1px;}
+/* En teléfono, las etiquetas más chicas del tablero (8 y 9 px) suben un punto. */
+@media(max-width:640px){.fhs-score-l{font-size:9px;}.eq-met-l,.eq-upc-tag{font-size:10px;}}
 .fhs-title{font-size:12px;font-weight:800;color:var(--texto);margin-bottom:8px;}
 .fhs-legend-row{display:flex;align-items:center;gap:6px;font-size:11px;margin-bottom:4px;color:var(--texto-sub);}
 .fhs-leg-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}

@@ -1198,7 +1198,7 @@
 
   <div class="filtros-card" style="gap:8px">
     <input id="per-c-buscar"  placeholder="Buscar curso o empresa..." oninput="filtrarCursosSesiones()">
-    <input id="per-c-fecha"   placeholder="Fecha del curso..." oninput="filtrarCursosSesiones()">
+    <input id="per-c-fecha"   placeholder="Fecha del curso (dd/mm/aaaa)" oninput="filtrarCursosSesiones()">
   </div>
 
   <div class="tabla-card">
@@ -5019,6 +5019,13 @@ async function guardarAccTipo() {
   }
 }
 
+/* Fecha para leer: 2026-11-30 → 30/11/2026. Lo que no venga así se deja igual.
+   El dato original no se toca: con él se agrupa, se filtra y se manda al servidor. */
+function fechaMx(f) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(f || '');
+}
+
 function escH(s) {
   return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
@@ -5980,7 +5987,7 @@ function filtrarCursosSesiones() {
   });
   let lista = Object.values(grupos).sort((a,b)=>b.fecha_curso.localeCompare(a.fecha_curso));
   if (q)  lista = lista.filter(g=>g.curso_nombre.toLowerCase().includes(q)||(g.empresa||'').toLowerCase().includes(q));
-  if (qf) lista = lista.filter(g=>(g.fecha_curso||'').includes(qf));
+  if (qf) lista = lista.filter(g=>((g.fecha_curso||'') + ' ' + fechaMx(g.fecha_curso)).includes(qf));
   renderCursosSesiones(lista);
 }
 
@@ -6002,7 +6009,7 @@ function renderCursosSesiones(lista) {
     return `
     <tr>
       <td style="font-weight:600;color:var(--texto)">${escH(g.curso_nombre)}</td>
-      <td>${escH(g.fecha_curso)}</td>
+      <td>${escH(fechaMx(g.fecha_curso))}</td>
       <td style="font-size:12px;color:var(--texto-sub)">${escH(g.empresa||'—')}</td>
       <td style="text-align:center">
         ${pend ? `<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--ambar-light);color:var(--ambar)">${pend} pend.</span> ` : ''}
@@ -6054,7 +6061,7 @@ function renderIndep(data) {
       <td style="font-weight:600">${escH(p.nombre_completo)}</td>
       <td style="font-size:11px;color:var(--texto-sub);letter-spacing:.03em">${escH(p.curp||'—')}</td>
       <td style="font-size:12px">${escH(p.curso_nombre||'—')}</td>
-      <td style="font-size:12px">${escH(p.fecha_curso||'—')}</td>
+      <td style="font-size:12px">${escH(fechaMx(p.fecha_curso)||'—')}</td>
       <td style="font-size:12px;color:var(--texto-sub)">${escH(p.empresa_nombre||'—')}</td>
       <td>${estatusPerBadge(p.estatus)}</td>
       <td style="text-align:right">
@@ -6207,7 +6214,7 @@ async function calAbrirAgregarPart(idx, modo) {
   document.getElementById('calp-titulo').textContent =
     modo === 'nuevo' ? 'Agregar participante nuevo' : 'Agregar participantes ya registrados';
   document.getElementById('calp-sub').innerHTML =
-    `<strong>${escH(g.curso_nombre)}</strong> · ${escH(g.fecha_curso||'')}` +
+    `<strong>${escH(g.curso_nombre)}</strong> · ${escH(fechaMx(g.fecha_curso))}` +
     (g.empresa ? ` · ${escH(g.empresa)}` : '');
 
   document.getElementById('calp-existentes').style.display = modo === 'existente' ? '' : 'none';
@@ -6482,7 +6489,7 @@ async function abrirDetPer(id) {
     document.getElementById('per-det-nombre').textContent = p.nombre_completo;
     const folioP = p.control ? 'AB.'+p.control+'-'+new Date().getFullYear()+'MX' : '';
     document.getElementById('per-det-sub').textContent =
-      (p.curso_nombre||'') + ' · ' + (p.fecha_curso||'') + (folioP ? ' · ' + folioP : '');
+      (p.curso_nombre||'') + ' · ' + fechaMx(p.fecha_curso) + (folioP ? ' · ' + folioP : '');
     const puedAprobarP = !p.estatus || p.estatus === 'PENDIENTE' || p.estatus === 'DEVUELTO';
     document.getElementById('per-det-body').innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;flex-wrap:wrap">

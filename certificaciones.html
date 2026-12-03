@@ -1181,6 +1181,13 @@
 /* ═══════════════════════════════
    CONFIGURACIÓN
 ═══════════════════════════════ */
+/* Fecha para leer: 2026-11-30 → 30/11/2026. Lo que no venga así se deja igual.
+   El dato original no se toca: con él se agrupa, se filtra y se manda al servidor. */
+function fechaMx(f) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(f || '');
+}
+
 function escH(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
@@ -3670,7 +3677,7 @@ function filtrarPerCursosCert() {
   const fech = document.getElementById('pc-fFecha').value;
   renderCursosCert(agruparCursosCert(perCertData).filter(g =>
     (!bus  || g.curso.toLowerCase().includes(bus) || g.empresa.toLowerCase().includes(bus)) &&
-    (!fech || g.fecha.includes(fech))
+    (!fech || (g.fecha + ' ' + fechaMx(g.fecha)).includes(fech))
   ));
 }
 
@@ -3697,7 +3704,7 @@ function renderCursosCert(grupos) {
     const total    = g.participantes.length;
     return `<tr>
     <td style="font-weight:600">${escH(g.curso)}</td>
-    <td style="color:var(--texto-sub);font-size:12px">${escH(g.fecha)}</td>
+    <td style="color:var(--texto-sub);font-size:12px">${escH(fechaMx(g.fecha))}</td>
     <td style="font-size:12px;color:var(--texto-sub)">${escH(g.empresa||'—')}</td>
     <td style="text-align:center">
       <span class="badge b-apro" style="font-size:11px">${total} participante${total!==1?'s':''}</span>
@@ -3737,7 +3744,7 @@ function abrirCursoCert(idx) {
   if (!g) return;
   window._pcDetIdx = idx;
   document.getElementById('pc-det-curso').textContent = g.curso;
-  document.getElementById('pc-det-info').textContent  = g.fecha + (g.empresa ? ' · ' + g.empresa : '') + ' · ' + g.participantes.length + ' participante' + (g.participantes.length !== 1 ? 's' : '');
+  document.getElementById('pc-det-info').textContent  = fechaMx(g.fecha) + (g.empresa ? ' · ' + g.empresa : '') + ' · ' + g.participantes.length + ' participante' + (g.participantes.length !== 1 ? 's' : '');
 
   const btnEnvio = `
     <div style="padding:10px 0 14px;display:flex;gap:6px;flex-wrap:wrap;border-bottom:2px solid var(--borde);margin-bottom:4px">
@@ -3897,7 +3904,7 @@ function abrirEnviarSesionPer(idx, tipo) {
   _envSesGrupIdx = idx;
   const count = g.participantes.length;
   document.getElementById('envSes-t').textContent = 'Enviar documentos de la sesión';
-  document.getElementById('envSes-s').textContent = `${count} participante${count!==1?'s':''} · ${escH(g.curso)} · ${escH(g.fecha)}${g.empresa ? ' · ' + escH(g.empresa) : ''}`;
+  document.getElementById('envSes-s').textContent = `${count} participante${count!==1?'s':''} · ${escH(g.curso)} · ${escH(fechaMx(g.fecha))}${g.empresa ? ' · ' + escH(g.empresa) : ''}`;
   // Casillas: el botón con que se abrió marca lo suyo ("Todo" = DC-3, diploma
   // y certificado, como antes); el resto se marca o desmarca a gusto.
   marcarDocsEnvio('envSes', tipo === 'todo' || !tipo ? ['dc3', 'diploma', 'certificado'] : [tipo]);
@@ -4150,7 +4157,7 @@ function renderIndepCert(data) {
       <td style="font-weight:600">${p.nombre_completo||'—'}</td>
       <td style="font-size:12px;font-family:monospace;color:var(--texto-sub)">${p.curp||'—'}</td>
       <td style="font-size:12px">${p.curso_nombre||'—'}</td>
-      <td style="font-size:12px;color:var(--texto-sub)">${p.fecha_curso||'—'}</td>
+      <td style="font-size:12px;color:var(--texto-sub)">${escH(fechaMx(p.fecha_curso)||'—')}</td>
       <td style="text-align:center">${emitido
         ? `<span class="badge b-env" style="font-size:10px">Emitido</span>`
         : `<span class="badge b-apro" style="font-size:10px">Aprobado</span>`}${window.CtlDocs ? CtlDocs.marca('personal', p.id) : ''}</td>

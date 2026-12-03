@@ -93,6 +93,11 @@ if (!_s.token || !['ADMIN','CALIDAD','CERTIFICACIONES'].includes(_s.rol)) {
   localStorage.removeItem('avba_session');
   location.href = 'login.html';
 }
+/* 2026-12-02 13:05:09 → 02/12/2026 13:05 */
+function fechaHoraMx(f) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2})/.exec(String(f || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : String(f || '').slice(0, 16);
+}
 const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -147,7 +152,7 @@ async function cargar() {
           <span class="pill ${Number(x.aprobado) ? 'ok' : 'no'}">
             ${Number(x.aprobado) ? 'Aprobado' : 'No aprobado'}</span>
         </td>
-        <td style="font-size:12px;color:var(--sub)">${esc((x.terminado_at || '').slice(0, 16).replace('T', ' '))}</td>
+        <td style="font-size:12px;color:var(--sub)">${esc(fechaHoraMx(x.terminado_at))}</td>
         <td><button class="btn tactil" onclick="detalle(${x.id})">Ver</button></td>
       </tr>`).join('')}</tbody></table>`;
 }

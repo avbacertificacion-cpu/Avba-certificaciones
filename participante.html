@@ -31,7 +31,7 @@
       display: flex; align-items: center; gap: 12px; color: white;
     }
     .header-logo {
-      width: 36px; height: 36px; background: rgba(255,255,255,0.15);
+      width: 36px; height: 36px; background: #fff;
       border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
     .header-logo img { width: 26px; height: 26px; object-fit: contain; display: block; }
@@ -79,8 +79,10 @@
     .field input:focus, .field select:focus { border-color: var(--azul); box-shadow: 0 0 0 3px rgba(24,95,165,0.1); }
     .field input.err, .field select.err { border-color: var(--rojo); }
     .field .hint    { font-size: 11px; color: var(--texto-sub); margin-top: 4px; }
-    .field .err-msg { font-size: 11px; color: var(--rojo); margin-top: 4px; display: none; }
-    .field .err-msg.show { display: block; }
+    /* Sin el «.field» por delante: el aviso de la fotografía vive fuera de un
+       campo y por eso se veía siempre, en negro y grande, antes de tocar nada. */
+    .err-msg { font-size: 12px; color: var(--rojo); margin-top: 4px; display: none; }
+    .err-msg.show { display: block; }
 
     /* Upload zones */
     .upload-zone {
@@ -104,6 +106,7 @@
     }
     .doc-item-name { flex: 1; font-size: 12px; color: var(--texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .doc-rm { color: var(--rojo); background: none; border: none; font-size: 16px; cursor: pointer; padding: 0 4px; }
+    @media (pointer: coarse) { .doc-rm { min-width: 40px; min-height: 40px; } }
 
     /* Buttons */
     .btn-primary {
@@ -176,8 +179,7 @@
     <div style="font-weight:700;font-size:15px;color:#0d3a8f;margin-bottom:4px"
          id="exm-nombre">Evaluación disponible</div>
     <div style="font-size:13px;color:#5d7794;margin-bottom:11px" id="exm-desc"></div>
-    <button class="btn" onclick="location.href='examen.html'"
-            style="width:100%">Presentar evaluación</button>
+    <button class="btn-primary" id="exm-btn" onclick="location.href='examen.html'">Presentar evaluación</button>
   </div>
 
   <!-- Cargando -->
@@ -405,7 +407,14 @@ async function guardar() {
     document.getElementById('zone-foto').classList.add('err-border');
     ok = false;
   }
-  if (!ok) { toast('Corrige los campos marcados.', 'err'); return; }
+  if (!ok) {
+    toast('Corrige los campos marcados.', 'err');
+    // En teléfono el campo que falta suele quedar fuera de la pantalla (el botón
+    // de enviar está hasta abajo): se lleva la vista al primero.
+    const primero = document.querySelector('.err-msg.show');
+    if (primero) (primero.closest('.field, .card') || primero).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
 
   const btn = document.getElementById('btn-guardar');
   btn.disabled = true;
@@ -517,6 +526,18 @@ init();
     document.getElementById('exm-desc').textContent =
       ex.num_preguntas + ' preguntas · ' +
       (Number(ex.minutos) > 0 ? ex.minutos + ' minutos' : 'sin límite de tiempo');
+    // Si dejó una evaluación a medias en este dispositivo, se le dice aquí mismo
+    // (examen.html guarda el avance en cada respuesta y lo retoma).
+    try {
+      const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
+      const a = JSON.parse(localStorage.getItem('avba_examen_en_curso') || 'null');
+      if (a && a.token && (a.sesion || '') === (s.usuario || '')) {
+        const hechas = Object.keys(a.respuestas || {}).length;
+        document.getElementById('exm-desc').textContent =
+          'Tienes una evaluación a medias en este dispositivo: ' + hechas + ' de ' + (a.preguntas || []).length + ' preguntas contestadas.';
+        document.getElementById('exm-btn').textContent = 'Continuar mi evaluación';
+      }
+    } catch (_) {}
     document.getElementById('sec-examen').style.display = '';
   } catch (_) { /* silencio: es un extra */ }
 })();

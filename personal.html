@@ -211,6 +211,13 @@ document.getElementById('hdr-user').textContent = (_s.nombre || _s.usuario || '�
 function logout() { localStorage.removeItem('avba_session'); location.href = 'login.html'; }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
+/* Fecha para leer: 2026-11-30 → 30/11/2026. Lo que no venga así se deja igual.
+   El dato original no se toca: con él se agrupa, se filtra y se manda al servidor. */
+function fechaMx(f) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(f || '');
+}
+
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
 function badgeEstatus(e) {
@@ -276,7 +283,7 @@ function renderTabla(rows) {
       <td style="font-family:monospace;font-size:11px">${esc(r.curp || '—')}</td>
       <td>${esc(r.empresa_nombre || '—')}</td>
       <td>${esc(r.curso_nombre || '—')}</td>
-      <td>${esc(r.fecha_curso || '—')}</td>
+      <td>${esc(fechaMx(r.fecha_curso) || '—')}</td>
       <td>${badgeEstatus(r.estatus)}</td>
       <td style="font-size:16px">${r.estatus === 'EMITIDO' ? '✅' : '—'}</td>
     </tr>`;
@@ -352,7 +359,7 @@ function renderDetalle(d) {
     <div class="sec-title">Curso</div>
     <div class="grid2">
       ${campo('Curso', d.curso_nombre || d.nombre_curso || d.curso)}
-      ${campo('Fecha', d.fecha_curso || d.fecha)}
+      ${campo('Fecha', fechaMx(d.fecha_curso || d.fecha))}
       ${campo('Duración', d.duracion_horas ? d.duracion_horas + ' hrs' : '')}
       ${campo('Capacidad adquirida', d.capacidad_na ? 'N/A' : (d.capacidad || ''))}
     </div>

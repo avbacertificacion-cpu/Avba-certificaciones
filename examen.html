@@ -19,7 +19,8 @@
          padding:0 0 60px; }
   .barra { background:var(--azul); color:#fff; padding:14px 18px; display:flex;
            align-items:center; gap:12px; position:sticky; top:0; z-index:20; }
-  .barra img { height:28px; }
+  /* El logotipo a color no se distinguía sobre el azul: va en su recuadro blanco, como en el resto del sistema. */
+  .barra img { height:34px; width:34px; flex:none; border-radius:8px; background:#fff; padding:3px; object-fit:contain; }
   .barra .t { font-weight:700; font-size:15px; letter-spacing:.2px; }
   .barra .s { font-size:11.5px; opacity:.8; }
   .wrap { max-width:720px; margin:0 auto; padding:18px 16px; }
@@ -47,11 +48,16 @@
   .error { background:var(--rojo-bg); border-left:3px solid var(--rojo); border-radius:7px;
            padding:11px 13px; font-size:13px; color:var(--rojo); margin-bottom:12px; }
   /* Examen */
-  .cronometro { position:sticky; top:56px; z-index:15; background:var(--azul-bg);
+  .cronometro { position:sticky; top:calc(var(--alto-barra, 56px) + 6px); z-index:15; background:var(--azul-bg);
                 border:1px solid var(--borde); border-radius:9px; padding:9px 13px;
                 display:flex; justify-content:space-between; align-items:center;
                 font-size:13px; font-weight:600; color:var(--azul); margin-bottom:12px; }
   .cronometro.poco { background:var(--rojo-bg); color:var(--rojo); border-color:var(--rojo); }
+  /* El contador es un botón: lleva a la pregunta que falta. */
+  .cronometro button { background:none; border:none; padding:6px 0 6px 10px; margin:-6px 0; font:inherit; color:inherit;
+                       cursor:pointer; text-align:right; min-height:40px; }
+  .cronometro button.lista { color:var(--verde); }
+  .cronometro.poco button.lista { color:inherit; }
   .preg { background:var(--tarjeta); border:1px solid var(--borde); border-radius:11px;
           padding:15px; margin-bottom:12px; }
   .preg.sin { border-color:var(--ambar); }
@@ -60,8 +66,14 @@
   .preg .q { font-size:14.5px; font-weight:600; margin-bottom:11px; line-height:1.45; }
   .op { display:flex; gap:10px; align-items:flex-start; padding:10px 11px; border-radius:8px;
         border:1px solid var(--borde); margin-bottom:7px; cursor:pointer; font-size:13.5px; }
-  .op:has(input:checked) { border-color:var(--azul-claro); background:var(--azul-bg); }
-  .op input { width:17px; height:17px; flex:none; margin-top:1px; accent-color:var(--azul); }
+  /* .elegida la pone el código: :has() no existe en teléfonos de hace unos años. */
+  .op.elegida, .op:has(input:checked) { border-color:var(--azul-claro); background:var(--azul-bg); }
+  .op input { width:19px; height:19px; flex:none; margin-top:1px; accent-color:var(--azul); }
+  .op { min-height:46px; }
+  /* Evaluación a medias que se puede retomar */
+  .reanuda { background:var(--azul-bg); border:1px solid var(--borde); border-radius:9px; padding:12px 14px;
+             margin-bottom:14px; font-size:13.5px; color:var(--texto); line-height:1.6; }
+  .reanuda .rn-nombre { font-weight:700; color:var(--azul); font-size:14.5px; }
   /* Resultado */
   .res { text-align:center; padding:26px 18px; }
   .res .icono { font-size:44px; margin-bottom:8px; }
@@ -80,13 +92,16 @@
 </head>
 <body>
 
-<div class="barra">
-  <img src="assets/logos/avba.png" alt="AVBA" onerror="this.style.display='none'">
+<div class="barra" id="barra">
+  <img src="assets/logos/avba_icono.png" alt="AVBA" onerror="this.style.display='none'">
   <div><div class="t">Evaluación de candidatos</div>
        <div class="s">AVBA Inspections · Unidad de Verificación</div></div>
 </div>
 
 <div class="wrap">
+
+  <!-- ── Cargando ── -->
+  <div id="p-carga" class="card" style="text-align:center;color:var(--sub);font-size:13.5px">Cargando la evaluación…</div>
 
   <!-- ── Sin sesión ── -->
   <div id="p-sin" class="card oculto">
@@ -94,6 +109,26 @@
     <p>Para presentar la evaluación, entra con el código que te compartió AVBA
        (tiene la forma <strong>CUR-XXXXXX</strong>) y su contraseña.</p>
     <button class="btn" onclick="location.href='login.html'">Ir a iniciar sesión</button>
+  </div>
+
+  <!-- ── No se pudo cargar (sin señal, por ejemplo) ── -->
+  <div id="p-error" class="card oculto">
+    <h1>No se pudo cargar la evaluación</h1>
+    <p id="pe-msg">Revisa tu conexión e inténtalo de nuevo.</p>
+    <button class="btn" onclick="cargarDisponibles()">Reintentar</button>
+  </div>
+
+  <!-- ── Hay una evaluación a medias guardada en este dispositivo ── -->
+  <div id="p-reanudar" class="card oculto">
+    <h1>Tienes una evaluación en curso</h1>
+    <p>Quedó guardada en este dispositivo. Puedes seguir donde te quedaste.</p>
+    <div class="reanuda">
+      <div class="rn-nombre" id="rn-nombre"></div>
+      <div id="rn-avance"></div>
+      <div id="rn-tiempo"></div>
+    </div>
+    <button class="btn" id="rn-continuar" onclick="reanudar()">Continuar mi evaluación</button>
+    <button class="btn btn-sec" style="margin-top:9px" onclick="descartarAvance()">No soy yo: empezar otra evaluación</button>
   </div>
 
   <!-- ── Datos del candidato ── -->
@@ -107,20 +142,20 @@
       <h2>Tus datos</h2>
       <p>Se usan para identificar tu evaluación. Captúralos como aparecen en tu identificación.</p>
       <div id="d-error" class="error oculto"></div>
-      <div class="campo"><label class="req">Nombre completo</label>
+      <div class="campo"><label class="req" for="f-nombre">Nombre completo</label>
         <input id="f-nombre" autocomplete="name" placeholder="Nombre y apellidos"></div>
-      <div class="campo"><label>CURP</label>
+      <div class="campo"><label for="f-curp">CURP</label>
         <input id="f-curp" maxlength="18" style="text-transform:uppercase" autocomplete="off"
-               placeholder="18 caracteres">
+               autocapitalize="characters" placeholder="18 caracteres">
         <div class="hint">Opcional, pero es lo que permite identificarte sin confusión.</div></div>
-      <div class="campo"><label>Puesto</label>
+      <div class="campo"><label for="f-puesto">Puesto</label>
         <input id="f-puesto" placeholder="Ej. Operador de grúa torre"></div>
-      <div class="campo"><label>Empresa</label>
+      <div class="campo"><label for="f-empresa">Empresa</label>
         <input id="f-empresa" placeholder="Si aplica"></div>
-      <div class="campo"><label>Correo</label>
-        <input id="f-correo" type="email" autocomplete="email" placeholder="tucorreo@ejemplo.com"></div>
-      <div class="campo"><label>Teléfono</label>
-        <input id="f-tel" type="tel" autocomplete="tel" placeholder="10 dígitos"></div>
+      <div class="campo"><label for="f-correo">Correo</label>
+        <input id="f-correo" type="email" inputmode="email" autocomplete="email" placeholder="tucorreo@ejemplo.com"></div>
+      <div class="campo"><label for="f-tel">Teléfono</label>
+        <input id="f-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="10 dígitos"></div>
       <button class="btn" id="b-iniciar" onclick="iniciar()">Comenzar la evaluación</button>
     </div>
   </div>
@@ -129,7 +164,7 @@
   <div id="p-examen" class="oculto">
     <div class="cronometro" id="crono">
       <span id="crono-t">—</span>
-      <span id="crono-p">0 de 0 contestadas</span>
+      <button type="button" id="crono-p" onclick="irASinContestar()">0 de 0 contestadas</button>
     </div>
     <div id="preguntas"></div>
     <div class="card">
@@ -149,6 +184,7 @@
       <p id="r-detalle" style="margin-top:12px"></p>
       <p id="r-nota" style="font-size:12.5px"></p>
     </div>
+    <button class="btn btn-sec" onclick="location.href='participante.html'">Salir</button>
   </div>
 
 </div>
@@ -156,14 +192,28 @@
 <script>
 const API = 'api/index.php';
 const _sesion = JSON.parse(localStorage.getItem('avba_session') || '{}');
-let _examen = null, _preguntas = [], _token = '', _restan = 0, _reloj = null, _entregando = false;
+let _examen = null, _info = {}, _preguntas = [], _token = '', _candidato = '';
+let _fin = 0;               // hora (ms) en que se acaba el tiempo; 0 = sin límite
+let _reloj = null, _reintento = null;
+let _enCurso = false, _entregando = false;
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ver = (id, s = true) => $(id).classList.toggle('oculto', !s);
+const SECCIONES = ['p-carga', 'p-sin', 'p-error', 'p-reanudar', 'p-datos', 'p-examen', 'p-fin'];
+function mostrar(id) { SECCIONES.forEach(s => ver(s, s === id)); window.scrollTo(0, 0); }
 
-/* El token del participante viaja en la cabecera, como en el resto del sistema. */
+/* El cronómetro se queda pegado justo debajo de la barra, mida lo que mida
+   (en teléfono el título ocupa dos renglones y lo tapaba a medias). */
+function medirBarra() {
+  document.documentElement.style.setProperty('--alto-barra', $('barra').offsetHeight + 'px');
+}
+medirBarra();
+window.addEventListener('resize', medirBarra);
+
+/* El token del participante viaja en la cabecera, como en el resto del sistema.
+   Si no hay conexión, fetch lanza un error: cada llamada lo atrapa. */
 async function api(action, payload, metodo = 'POST') {
   const t = _sesion.token || '';
   if (metodo === 'GET') {
@@ -177,16 +227,112 @@ async function api(action, payload, metodo = 'POST') {
   return r.json();
 }
 
-// ══════════ ARRANQUE ══════════
-(async () => {
-  if (!_sesion.token || _sesion.rol !== 'PARTICIPANTE') { ver('p-sin'); return; }
+/* ══════════ AVANCE GUARDADO EN EL DISPOSITIVO ══════════
+   En un teléfono es fácil perder la página a media evaluación: un «atrás» sin
+   querer, jalar para recargar, una llamada, o el navegador que la cierra por
+   falta de memoria. Antes eso costaba todas las respuestas. Ahora el intento
+   (sus preguntas, lo contestado y la hora en que termina) se guarda aquí en
+   cada respuesta, y al volver se ofrece continuar. El reloj no se detiene: se
+   guarda la hora de término, no los minutos que faltan. */
+const CLAVE_AVANCE = 'avba_examen_en_curso';
 
-  const d = await api('EXAMENES_DISPONIBLES', null, 'GET');
-  if (d.status !== 'success' || !(d.examenes || []).length) {
-    ver('p-sin');
+function elegidas() {
+  const r = {};
+  _preguntas.forEach(p => {
+    const s = document.querySelector(`input[name="p${p.id}"]:checked`);
+    if (s) r[p.id] = Number(s.value);
+  });
+  return r;
+}
+
+function guardarAvance() {
+  if (!_enCurso) return;
+  try {
+    localStorage.setItem(CLAVE_AVANCE, JSON.stringify({
+      v: 1, sesion: _sesion.usuario || '', token: _token, nombre: _candidato, info: _info,
+      preguntas: _preguntas, respuestas: elegidas(), fin: _fin, guardado: Date.now(),
+    }));
+  } catch (e) { /* sin espacio o en modo privado: se sigue sin guardar */ }
+}
+
+function leerAvance() {
+  try {
+    const a = JSON.parse(localStorage.getItem(CLAVE_AVANCE) || 'null');
+    if (!a || a.v !== 1 || !a.token || !Array.isArray(a.preguntas) || !a.preguntas.length) return null;
+    if ((a.sesion || '') !== (_sesion.usuario || '')) return null;   // es de otro código de acceso
+    return a;
+  } catch (e) { return null; }
+}
+
+function borrarAvance() { try { localStorage.removeItem(CLAVE_AVANCE); } catch (e) {} }
+
+const mmss = seg => `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}`;
+
+function ofrecerReanudar(a) {
+  const hechas = Object.keys(a.respuestas || {}).length;
+  const resta  = a.fin ? Math.round((a.fin - Date.now()) / 1000) : null;
+  $('rn-nombre').textContent = a.nombre || 'Candidato';
+  $('rn-avance').textContent = `${hechas} de ${a.preguntas.length} preguntas contestadas`;
+  $('rn-tiempo').textContent = resta === null ? 'Sin límite de tiempo'
+    : resta > 0 ? `Quedan ${mmss(resta)} minutos`
+    : 'El tiempo ya terminó: sólo queda entregar lo contestado.';
+  $('rn-continuar').textContent = resta !== null && resta <= 0 ? 'Entregar lo contestado' : 'Continuar mi evaluación';
+  mostrar('p-reanudar');
+}
+
+function reanudar() {
+  const a = leerAvance();
+  if (!a) { cargarDisponibles(); return; }
+  _token = a.token; _preguntas = a.preguntas; _fin = a.fin || 0;
+  _candidato = a.nombre || ''; _info = a.info || {};
+  _enCurso = true; _entregando = false;
+  pintarPreguntas(a.respuestas || {});
+  mostrar('p-examen');
+  window.addEventListener('beforeunload', avisarSalida);
+  if (!_fin) { $('crono-t').textContent = 'Sin límite de tiempo'; return; }
+  if (_fin <= Date.now()) { $('crono-t').textContent = 'Tiempo agotado'; entregar(true); }
+  else arrancarReloj();
+}
+
+function descartarAvance() {
+  const a = leerAvance();
+  if (a && !confirm(`Se descartará la evaluación que quedó a medias en este dispositivo`
+        + (a.nombre ? ` (${a.nombre})` : '') + `.\n\nSus respuestas no se entregan. ¿Empezar una evaluación nueva?`)) return;
+  borrarAvance();
+  cargarDisponibles();
+}
+
+// ══════════ ARRANQUE ══════════
+(function () {
+  if (!_sesion.token || _sesion.rol !== 'PARTICIPANTE') { mostrar('p-sin'); return; }
+  const a = leerAvance();
+  if (a) ofrecerReanudar(a); else cargarDisponibles();
+})();
+
+async function cargarDisponibles() {
+  mostrar('p-carga');
+  let d;
+  try { d = await api('EXAMENES_DISPONIBLES', null, 'GET'); }
+  catch (e) {
+    $('pe-msg').textContent = 'No hay conexión con el servidor. Revisa tu señal e inténtalo de nuevo.';
+    mostrar('p-error');
+    return;
+  }
+
+  if (d.status !== 'success') {
+    // Sesión vencida o cerrada por el instructor: no es que falte la evaluación.
+    $('p-sin').innerHTML = `<h1>Tu sesión terminó</h1>
+      <p>${esc(d.message || 'La sesión expiró o fue cerrada.')} Vuelve a entrar con tu código de acceso.</p>
+      <button class="btn" onclick="localStorage.removeItem('avba_session');location.href='login.html'">Ir a iniciar sesión</button>`;
+    mostrar('p-sin');
+    return;
+  }
+  if (!(d.examenes || []).length) {
     $('p-sin').innerHTML = `<h1>No hay evaluaciones disponibles</h1>
       <p>Tu código de acceso es válido, pero no hay ninguna evaluación activa en este momento.
-         Comunícate con AVBA.</p>`;
+         Comunícate con AVBA.</p>
+      <button class="btn btn-sec" onclick="location.href='participante.html'">Volver</button>`;
+    mostrar('p-sin');
     return;
   }
 
@@ -199,8 +345,8 @@ async function api(action, payload, metodo = 'POST') {
     `tiempo: <strong>${Number(_examen.minutos) > 0 ? _examen.minutos + ' minutos' : 'sin límite'}</strong> · ` +
     `calificación mínima para aprobar: <strong>${Number(_examen.calificacion_minima)}</strong>.<br>` +
     `Esta evaluación es teórica y no sustituye la evaluación práctica ni constituye una certificación.`;
-  ver('p-datos');
-})();
+  mostrar('p-datos');
+}
 
 // ══════════ INICIAR ══════════
 async function iniciar() {
@@ -209,81 +355,127 @@ async function iniciar() {
   if (!nombre) { errDatos('Captura tu nombre completo.'); return; }
 
   b.disabled = true; b.innerHTML = '<span class="spin"></span> Preparando…';
-  const d = await api('EXAMEN_INICIAR', {
-    examen_id: _examen.id,
-    nombre_completo: nombre,
-    curp:    $('f-curp').value.trim().toUpperCase(),
-    puesto:  $('f-puesto').value.trim(),
-    empresa_nombre: $('f-empresa').value.trim(),
-    correo:  $('f-correo').value.trim(),
-    telefono: $('f-tel').value.trim(),
-  });
+  let d;
+  try {
+    d = await api('EXAMEN_INICIAR', {
+      examen_id: _examen.id,
+      nombre_completo: nombre,
+      curp:    $('f-curp').value.trim().toUpperCase(),
+      puesto:  $('f-puesto').value.trim(),
+      empresa_nombre: $('f-empresa').value.trim(),
+      correo:  $('f-correo').value.trim(),
+      telefono: $('f-tel').value.trim(),
+    });
+  } catch (e) {
+    d = { status: 'error', message: 'No hay conexión. Revisa tu señal y vuelve a intentarlo: todavía no empieza a correr el tiempo.' };
+  }
   b.disabled = false; b.textContent = 'Comenzar la evaluación';
 
   if (d.status !== 'success') { errDatos(d.message || 'No se pudo iniciar.'); return; }
 
   _token     = d.token;
   _preguntas = d.preguntas;
-  pintarPreguntas();
-  ver('p-datos', false);
-  ver('p-examen');
-  window.scrollTo(0, 0);
+  _candidato = nombre;
+  _info      = { nombre: d.examen.nombre, minutos: Number(d.examen.minutos) || 0 };
+  _fin       = _info.minutos > 0 ? Date.now() + _info.minutos * 60000 : 0;
+  _enCurso   = true; _entregando = false;
+  pintarPreguntas({});
+  guardarAvance();
+  mostrar('p-examen');
 
-  if (Number(d.examen.minutos) > 0) arrancarReloj(Number(d.examen.minutos) * 60);
+  if (_fin) arrancarReloj();
   else $('crono-t').textContent = 'Sin límite de tiempo';
 
-  // Salirse a media evaluación cuesta el intento: vale la pena advertirlo.
+  // En computadora, cerrar o recargar la pestaña pide confirmación. En teléfono
+  // ese aviso casi nunca aparece: por eso el avance se guarda.
   window.addEventListener('beforeunload', avisarSalida);
 }
 
 function errDatos(m) { $('d-error').textContent = m; ver('d-error'); window.scrollTo(0,0); }
-function avisarSalida(e) { if (!_entregando) { e.preventDefault(); e.returnValue = ''; } }
+function avisarSalida(e) { if (_enCurso && !_entregando) { e.preventDefault(); e.returnValue = ''; } }
 
 // ══════════ EXAMEN ══════════
-function pintarPreguntas() {
+function pintarPreguntas(marcadas) {
   $('preguntas').innerHTML = _preguntas.map((p, i) => `
     <div class="preg" id="preg-${p.id}">
       <div class="n">Pregunta ${i + 1} de ${_preguntas.length}</div>
       <div class="q">${esc(p.texto)}</div>
-      ${p.opciones.map(o => `
-        <label class="op">
-          <input type="radio" name="p${p.id}" value="${o.id}" onchange="contar()">
+      ${p.opciones.map(o => {
+        const m = Number(marcadas[p.id]) === Number(o.id);
+        return `
+        <label class="op${m ? ' elegida' : ''}">
+          <input type="radio" name="p${p.id}" value="${o.id}"${m ? ' checked' : ''} onchange="alElegir(this)">
           <span>${esc(o.texto)}</span>
-        </label>`).join('')}
+        </label>`; }).join('')}
     </div>`).join('');
   contar();
 }
 
-function contar() {
-  const n = _preguntas.filter(p => document.querySelector(`input[name="p${p.id}"]:checked`)).length;
-  $('crono-p').textContent = `${n} de ${_preguntas.length} contestadas`;
+function alElegir(inp) {
+  const preg = inp.closest('.preg');
+  preg.querySelectorAll('.op').forEach(l => l.classList.toggle('elegida', l.contains(inp)));
+  preg.classList.remove('sin');
+  contar();
+  guardarAvance();
 }
 
-function arrancarReloj(segundos) {
-  _restan = segundos;
-  const pinta = () => {
-    const m = Math.floor(_restan / 60), s = _restan % 60;
-    $('crono-t').textContent = `Tiempo restante ${m}:${String(s).padStart(2, '0')}`;
-    $('crono').classList.toggle('poco', _restan <= 300);
-  };
-  pinta();
-  _reloj = setInterval(() => {
-    _restan--;
-    if (_restan <= 0) {
-      clearInterval(_reloj);
-      $('crono-t').textContent = 'Tiempo agotado';
-      // Se entrega sola con lo contestado: perder el examen por unos segundos
-      // sería castigar al candidato por algo que no controla.
-      entregar(true);
-      return;
-    }
-    pinta();
-  }, 1000);
+function sinContestar() {
+  return _preguntas.filter(p => !document.querySelector(`input[name="p${p.id}"]:checked`));
 }
+
+function contar() {
+  const faltan = sinContestar().length, n = _preguntas.length - faltan;
+  const b = $('crono-p');
+  b.textContent = faltan ? `${n} de ${_preguntas.length} contestadas ›` : `${n} de ${_preguntas.length} contestadas ✓`;
+  b.title = faltan ? 'Ir a la siguiente pregunta sin contestar' : 'Todas contestadas';
+  b.classList.toggle('lista', !faltan);
+}
+
+/* El contador lleva a la primera pregunta sin contestar (o al botón de
+   entregar, si ya están todas): con 20 preguntas, buscarla a mano es lento. */
+function irASinContestar() {
+  const p = sinContestar()[0];
+  const el = p ? $('preg-' + p.id) : $('b-entregar');
+  if (p) { el.classList.add('sin'); }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/* El reloj se calcula contra la hora de término, no restando de segundo en
+   segundo: con la pantalla apagada el navegador detiene los contadores y el
+   candidato veía más tiempo del que en realidad le quedaba. */
+const restan = () => Math.max(0, Math.round((_fin - Date.now()) / 1000));
+
+function pintarReloj() {
+  const r = restan();
+  $('crono-t').textContent = `Tiempo restante ${mmss(r)}`;
+  $('crono').classList.toggle('poco', r <= 300);
+}
+
+function arrancarReloj() {
+  clearInterval(_reloj);
+  pintarReloj();
+  _reloj = setInterval(revisarReloj, 1000);
+}
+
+function revisarReloj() {
+  if (!_enCurso || _entregando || !_fin) return;
+  if (restan() <= 0) {
+    clearInterval(_reloj);
+    $('crono-t').textContent = 'Tiempo agotado';
+    // Se entrega sola con lo contestado: perder el examen por unos segundos
+    // sería castigar al candidato por algo que no controla.
+    entregar(true);
+    return;
+  }
+  pintarReloj();
+}
+// Al volver a la pestaña (o encender la pantalla) el reloj se pone al día al instante.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarReloj(); });
 
 // ══════════ ENTREGAR ══════════
 async function entregar(porTiempo = false) {
-  if (_entregando) return;
+  if (_entregando || !_enCurso) return;
+  clearTimeout(_reintento);
 
   const respuestas = _preguntas.map(p => {
     const sel = document.querySelector(`input[name="p${p.id}"]:checked`);
@@ -297,32 +489,62 @@ async function entregar(porTiempo = false) {
       $('preg-' + p.id).classList.toggle('sin', c);
     });
     if (!confirm(`Te faltan ${sin} pregunta(s) por contestar.\n\nLas no contestadas cuentan como incorrectas. ¿Entregar de todas formas?`)) {
-      const primera = _preguntas.find(p => !document.querySelector(`input[name="p${p.id}"]:checked`));
+      const primera = sinContestar()[0];
       if (primera) $('preg-' + primera.id).scrollIntoView({behavior:'smooth', block:'center'});
       return;
     }
   }
 
   _entregando = true;
-  if (_reloj) clearInterval(_reloj);
-  window.removeEventListener('beforeunload', avisarSalida);
-
   const b = $('b-entregar');
   b.disabled = true; b.innerHTML = '<span class="spin"></span> Entregando…';
+  ver('e-error', false);
 
-  const d = await api('EXAMEN_ENVIAR', { token: _token, respuestas });
-  if (d.status !== 'success') {
-    _entregando = false;
-    b.disabled = false; b.textContent = 'Entregar evaluación';
-    $('e-error').textContent = d.message || 'No se pudo entregar. Intenta de nuevo.';
-    ver('e-error');
+  let d;
+  try { d = await api('EXAMEN_ENVIAR', { token: _token, respuestas }); }
+  catch (e) { d = null; }                       // sin conexión
+
+  if (d && d.status === 'success') {
+    terminar();
+    mostrarResultado(d);
     return;
   }
-  mostrarResultado(d);
+
+  // Ya estaba entregada (por ejemplo, desde otra pestaña): no hay nada más que mandar.
+  if (d && /ya fue entregad/i.test(d.message || '')) {
+    terminar();
+    const caja = $('r-caja');
+    caja.className = 'res';
+    $('r-icono').textContent = '✓'; $('r-calif').textContent = ''; $('r-lbl').textContent = 'Evaluación entregada';
+    $('r-detalle').textContent = 'Esta evaluación ya había sido entregada. Tu resultado quedó registrado.';
+    $('r-nota').textContent = '';
+    mostrar('p-fin');
+    return;
+  }
+
+  // No se pudo entregar. Las respuestas siguen en pantalla y guardadas.
+  _entregando = false;
+  b.disabled = false; b.textContent = 'Entregar evaluación';
+  const agotado = _fin && restan() <= 0;
+  $('e-error').textContent = d
+    ? (d.message || 'No se pudo entregar. Intenta de nuevo.')
+    : (agotado
+        ? 'Tiempo agotado y sin conexión. Tus respuestas están guardadas en este dispositivo: se entregan solas en cuanto vuelva la señal. No cierres esta página.'
+        : 'No hay conexión. Tus respuestas están guardadas en este dispositivo: revisa tu señal y vuelve a tocar «Entregar evaluación».');
+  ver('e-error');
+  if (agotado || porTiempo) _reintento = setTimeout(() => entregar(true), 6000);
+  else b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/** La evaluación quedó entregada: se suelta todo lo que la protegía. */
+function terminar() {
+  _enCurso = false; _entregando = false;
+  clearInterval(_reloj); clearTimeout(_reintento);
+  window.removeEventListener('beforeunload', avisarSalida);
+  borrarAvance();
 }
 
 function mostrarResultado(d) {
-  ver('p-examen', false);
   const caja = $('r-caja');
   caja.className = 'res ' + (d.aprobado ? 'ok' : 'no');
   $('r-icono').textContent = d.aprobado ? '✓' : '✕';
@@ -334,9 +556,23 @@ function mostrarResultado(d) {
     ? 'Tu resultado quedó registrado. AVBA revisará tu caso y se pondrá en contacto contigo. '
     + 'Esta evaluación es teórica: no constituye una certificación.'
     : 'Tu resultado quedó registrado. Si deseas presentarla de nuevo, solicítalo a AVBA.';
-  ver('p-fin');
-  window.scrollTo(0, 0);
+  mostrar('p-fin');
 }
+
+/* ══════════ EL BOTÓN «ATRÁS» DEL TELÉFONO ══════════
+   A media evaluación, «atrás» no saca de la página sin preguntar (js/movil.js
+   lleva la cuenta). Si la persona decide salir, su avance queda guardado y
+   puede volver mientras le quede tiempo. */
+window.AVBA_ATRAS = {
+  nivel: () => (_enCurso && !_entregando ? 1 : 0),
+  retroceder: () => {
+    if (!confirm('¿Salir de la evaluación?\n\nTus respuestas quedan guardadas en este dispositivo y puedes volver mientras quede tiempo, pero el reloj sigue corriendo.')) return;
+    guardarAvance();
+    window.removeEventListener('beforeunload', avisarSalida);
+    _enCurso = false;
+    location.href = 'participante.html';
+  },
+};
 </script>
 <script src="js/movil.js"></script>
 </body>
