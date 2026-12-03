@@ -163,6 +163,45 @@ class Personal {
         if ($nombre !== '') try { $this->pdo->query("SELECT RELEASE_LOCK(" . $this->pdo->quote($nombre) . ")"); } catch (\Throwable $e) {}
     }
 
+    /**
+     * Agrega a la base a personas nuevas con los siguientes IDs, en el orden dado y con el candado (nunca dos con el mismo):
+     * la planta que pone sus IDs (CDU). Lo usa el control de asistencia para darle su credencial al personal de AVBA que no
+     * la tiene (Asistencia::credencialesNuevas), que ya revisó los permisos y que nadie de la base se llame igual.
+     * $alAgregar(int $i, string $clave) corre después de agregar a cada una (para ligarla); si falla, esa persona ya quedó en
+     * la base con su ID y se detiene ahí. @param array $personas [['nombre' => …, 'empresa' => …, 'cargo' => …], …]
+     * @return array ['codigos' => [i => '10006', …]] (las que quedaron) y, si algo falló, 'error'
+     */
+    public function agregarConIdsNuevos(array $personas, string $quien, ?callable $alAgregar = null): array {
+        if (!Planta::ids()['automaticos']) return ['codigos' => [], 'error' => 'En esta planta el ID es el de la credencial del cliente: no lo pone el sistema.'];
+        if (!$personas) return ['codigos' => []];
+        self::asegurarTablas($this->pdo);
+        $candado = $this->candadoIds();
+        if ($candado === '') return ['codigos' => [], 'error' => 'En este momento se están poniendo otros IDs: inténtalo de nuevo.'];
+        $codigos = [];
+        try {
+            $n = $this->siguienteId();
+            if ($n + count($personas) - 1 > self::ID_MAXIMO) return ['codigos' => [], 'error' => 'Ya no quedan IDs de 5 números libres.'];
+            $ins = $this->pdo->prepare("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), ?)");
+            foreach (array_values($personas) as $i => $x) {
+                $codigo = self::idMostrado((string)$n);
+                $clave = ControlAccesos::claveId($codigo);
+                $ins->execute([$clave, $codigo, mb_substr(textoEstandar((string)($x['nombre'] ?? '')), 0, 150), mb_substr(textoEstandar((string)($x['empresa'] ?? '')), 0, 150),
+                               mb_substr(textoEstandar((string)($x['cargo'] ?? '')), 0, 150), mb_substr($quien, 0, 150)]);
+                $this->anotarUltimoId($n);
+                $codigos[$i] = $codigo;
+                $n++;
+                if ($alAgregar) $alAgregar($i, $clave);
+            }
+            return ['codigos' => $codigos];
+        } catch (\Throwable $e) {
+            error_log('[personal] IDs nuevos: ' . $e->getMessage());
+            return ['codigos' => $codigos, 'error' => 'No se pudieron poner todos los IDs' . ($codigos ? ' (sí quedaron ' . count($codigos) . ')' : '') . ': inténtalo de nuevo.'];
+        } finally {
+            $this->soltarCandado($candado);
+            if ($codigos) $this->tocarVersion();               // las tabletas de la caseta bajan a las personas nuevas en menos de un minuto
+        }
+    }
+
     /* ── Empresas (para filtrar las listas por empresa) ───────────────────── */
     /** La empresa para compararla: mayúsculas, sin acentos, sin puntos ni comas y con un solo espacio («S.A. de C.V.» = «SA DE CV»). */
     public static function claveEmpresa(string $e): string {
@@ -1386,19 +1425,30 @@ class Personal {
      * temporal, sus letras y su número («CDU-0100», regla temporal). Corrección de errores alta (H: se lee aunque se raye o se
      * ensucie un poco); con textos así de cortos sigue siendo el QR más chico (21×21 módulos), el que se lee de más lejos.
      *   quien: todos | empresa (empresa: su clave o el nombre) | ids (ids: «287, 412…») | temporales (desde, hasta, digitos)
+     *          | asistencia (el personal de AVBA: las credenciales ligadas a los colaboradores del control de asistencia;
+     *            planta_id: sólo los de esa planta)
      *   desde_n: de la lista, desde cuál (la página pide de QR_LOTE en QR_LOTE: cada QR cuesta unos milisegundos).
+     * Nómina (control de asistencia; en CDU les da su credencial a los colaboradores: Asistencia::credencialesNuevas) sólo
+     * imprime los de su personal: quien=asistencia, o unos IDs de ese personal (los demás van en no_son, sin decir de quién son).
      */
     public const QR_LOTE = 300;
     public function etiquetasQr(array $p, array $usr): array {
-        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
-        $quien = (string)($p['quien'] ?? 'todos');
+        $soloAsistencia = !self::puedeAdministrar($usr);
+        if ($soloAsistencia && !Asistencia::puedeAdministrar($usr)) return self::sinPermiso();
+        $quien = (string)($p['quien'] ?? ($soloAsistencia ? 'asistencia' : 'todos'));
         if ($quien === 'empresas') {                    // para elegir: las empresas de la base, con cuántas personas
-            [, $lista] = self::empresas($this->pdo);
+            [, $lista] = $soloAsistencia ? [null, []] : self::empresas($this->pdo);
             $r = Temporales::reglas();
-            return ['status' => 'success', 'empresas' => $lista, 'planta' => Planta::nombre(),
+            return ['status' => 'success', 'empresas' => $lista, 'planta' => Planta::nombre(), 'solo_asistencia' => $soloAsistencia,
+                    'asistencia' => count(Asistencia::clavesDeColaboradores($this->pdo)),
                     'temporal' => ['prefijo' => (string)$r['prefijos'][0], 'digitos' => (int)$r['digitos'], 'digitosMax' => (int)$r['digitosMax']]];
         }
-        $lista = []; $noEstan = [];
+        if ($soloAsistencia && !in_array($quien, ['asistencia', 'ids'], true)) {
+            return ['status' => 'error', 'message' => 'Desde el control de asistencia sólo se imprimen los QR del personal de AVBA.'];
+        }
+        // El personal de AVBA (las credenciales ligadas a sus colaboradores): la lista de «asistencia» y lo único que Nómina imprime
+        $deAsistencia = $quien === 'asistencia' || $soloAsistencia ? Asistencia::clavesDeColaboradores($this->pdo, $quien === 'asistencia' ? (int)($p['planta_id'] ?? 0) : 0) : null;
+        $lista = []; $noEstan = []; $noSon = [];
         if ($quien === 'temporales') {
             $r = Temporales::reglas();
             $pre = (string)$r['prefijos'][0];
@@ -1437,9 +1487,11 @@ class Personal {
                 if ($emp !== '' && self::claveEmpresa((string)$f['empresa']) !== $emp) continue;
                 if ($pedidos && !isset($pedidos[(string)$f['clave']])) continue;
                 $vistos[(string)$f['clave']] = 1;
+                if ($deAsistencia !== null && !isset($deAsistencia[(string)$f['clave']])) { if ($pedidos) $noSon[] = $pedidos[(string)$f['clave']]; continue; }
                 $lista[] = ['texto' => (string)$f['codigo'], 'titulo' => 'ID ' . $f['codigo'], 'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']];
             }
-            foreach ($pedidos as $k => $x) if (!isset($vistos[$k])) $noEstan[] = $x;
+            // Nómina no sabe quién está en la base: un ID que no es de su personal va con los que no son, esté o no en la base
+            foreach ($pedidos as $k => $x) if (!isset($vistos[$k])) { if ($soloAsistencia) $noSon[] = $x; else $noEstan[] = $x; }
         }
         $total = count($lista);
         $desdeN = max(0, (int)($p['desde_n'] ?? 0));
@@ -1464,7 +1516,7 @@ class Personal {
         }
         return ['status' => 'success', 'etiquetas' => $lote, 'total' => $total, 'desde_n' => $desdeN,
                 'siguiente' => $desdeN + count($lote) < $total ? $desdeN + count($lote) : null, 'no_estan' => array_slice($noEstan, 0, 200),
-                'planta' => Planta::nombre()];
+                'no_son' => array_slice($noSon, 0, 200), 'planta' => Planta::nombre()];
     }
 
     private static function sinPermiso(): array {

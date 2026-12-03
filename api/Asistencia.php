@@ -892,7 +892,9 @@ final class Asistencia {
         $deBase = array_flip(array_map('intval', $this->pdo->query("SELECT DISTINCT colaborador_id FROM asis_desde_base")->fetchAll(PDO::FETCH_COLUMN)));
         $nBase = count(array_filter($r, fn($c) => $c['activo'] && isset($deBase[$c['id']])));
         return ['status' => 'success', 'colaboradores' => $r, 'sin_credencial' => $sin, 'por_revisar' => $revisar, 'base_credenciales' => count($this->baseDeCredenciales()),
-                'de_la_base' => $nBase, 'aviso_planta' => $this->avisoPlanta()];
+                'de_la_base' => $nBase, 'aviso_planta' => $this->avisoPlanta(),
+                // La planta que pone sus IDs y lee QR (CDU): a quien no tiene credencial se le da una («Darles credencial») y se imprime su QR
+                'ids_automaticos' => Planta::ids()['automaticos'], 'qr' => Planta::lector() === 'qr'];
     }
 
     /* ── La credencial de acceso de cada colaborador ─────────────────────────
@@ -991,6 +993,147 @@ final class Asistencia {
         $hoy = self::hoy();
         return ['status' => 'success', 'base' => count($r['base']), 'empresa' => $r['empresa'], 'cuenta' => $r['cuenta'], 'colaboradores' => $r['filas'],
                 'hoy' => $hoy, 'desde' => self::inicioDeSemana($hoy)];
+    }
+
+    /**
+     * «Darles credencial»: la planta que pone sus IDs (CDU; Planta::ids). Pedido del usuario: la asistencia de AVBA se va a
+     * llevar en CDU, donde AVBA pone los IDs y sus QR. Cada colaborador activo sin credencial ligada, y sin nadie con su nombre
+     * en la base del personal, entra a esa base (Personal y permisos) con el siguiente ID, su nombre, la empresa de AVBA
+     * (empresaParaNuevas) y su puesto, y su credencial queda ligada (origen «nueva»): desde que pase su QR por la caseta, su
+     * asistencia se marca sola. Quien se llama igual o parecido a alguien de la base (como en «Ligar credenciales») puede ser
+     * esa misma persona: no se le da otra salvo que se confirme que es otra persona (otra_persona). Después se imprimen sus QR.
+     *   {ids: [colaborador_id…] (sin ids: todos los que no tienen), modo: revisar | aplicar, otra_persona: [colaborador_id…]}
+     * Responde nuevas [{id, nombre, planta, puesto, codigo}] (al revisar, el ID que le tocaría; al aplicar, el que quedó),
+     * en_base [{id, nombre, planta, puesto, nota, candidatos}] (a quién se parece: ID, nombre y empresa), omitidos
+     * [{id, nombre, motivo}] y, al aplicar, qr (sus IDs para qr.html: «10006-10013»).
+     */
+    public const MAX_NUEVAS = 300;
+    /** La empresa del personal de AVBA al que se le da credencial cuando la base no tiene a nadie de AVBA (ver empresaParaNuevas). */
+    public const EMPRESA_NUEVAS = 'AVBA INSPECTIONS';
+    public function credencialesNuevas(array $p, array $usr): array {
+        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        if (!Planta::ids()['automaticos']) {
+            return ['status' => 'error', 'message' => 'En esta planta el ID es el de la credencial que da el cliente: búscala con «Ligar credenciales» o escribe su número en la ficha del colaborador.'];
+        }
+        $aplicar = ($p['modo'] ?? '') === 'aplicar';
+        $pedidos = array_values(array_unique(array_filter(array_map('intval', (array)($p['ids'] ?? [])), fn($x) => $x > 0)));
+        if (count($pedidos) > self::MAX_NUEVAS) return ['status' => 'error', 'message' => 'Hasta ' . self::MAX_NUEVAS . ' colaboradores a la vez.'];
+        $otra = array_flip(array_map('intval', (array)($p['otra_persona'] ?? [])));
+        // Dos personas que tocan «Darles credencial» a la vez: la segunda espera y ya ve ligados a los que la primera les dio
+        // la suya (si no, alguien quedaría con dos credenciales y dos veces en la base)
+        $candado = '';
+        if ($aplicar) {
+            $candado = (string)$this->pdo->query("SELECT CONCAT(DATABASE(), '.asis_credencial_nueva')")->fetchColumn();
+            if ((int)$this->pdo->query("SELECT GET_LOCK(" . $this->pdo->quote($candado) . ", 15)")->fetchColumn() !== 1) {
+                return ['status' => 'error', 'message' => 'En este momento alguien más está dando credenciales: inténtalo de nuevo en un momento.'];
+            }
+        }
+        try {
+            return $this->credencialesNuevasCon($p, $usr, $aplicar, $pedidos, $otra);
+        } finally {
+            if ($candado !== '') { try { $this->pdo->query("SELECT RELEASE_LOCK(" . $this->pdo->quote($candado) . ")"); } catch (\Throwable $e) { } }
+        }
+    }
+    private function credencialesNuevasCon(array $p, array $usr, bool $aplicar, array $pedidos, array $otra): array {
+        $this->ligarSeguras();                         // lo seguro primero: quien ya está en la base con su mismo nombre queda ligado
+        $r = $this->propuestas(false);
+        $filas = [];
+        foreach ($r['filas'] as $f) $filas[(int)$f['id']] = $f;
+        $todos = [];
+        foreach ($this->pdo->query("SELECT id, nombre, activo FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC) as $c) $todos[(int)$c['id']] = $c;
+        if (!$pedidos) foreach ($filas as $cid => $f) if ($f['estado'] !== 'ligado') $pedidos[] = $cid;
+        $nuevas = []; $enBase = []; $omitidos = [];
+        foreach ($pedidos as $cid) {
+            $c = $todos[$cid] ?? null;
+            $f = $filas[$cid] ?? null;                 // sólo los activos
+            if (!$c) { $omitidos[] = ['id' => $cid, 'nombre' => '', 'motivo' => 'Ese colaborador ya no existe.']; continue; }
+            if (!$f) { $omitidos[] = ['id' => $cid, 'nombre' => (string)$c['nombre'], 'motivo' => 'Está dado de baja.']; continue; }
+            if ($f['estado'] === 'ligado') {
+                $omitidos[] = ['id' => $cid, 'nombre' => $f['nombre'], 'motivo' => 'Ya tiene su credencial (' . implode(', ', array_column($f['ligadas'], 'id')) . ').'];
+                continue;
+            }
+            if (($f['candidatos'] || $f['muchos']) && !isset($otra[$cid])) {
+                $enBase[] = ['id' => $cid, 'nombre' => $f['nombre'], 'planta' => $f['planta'], 'puesto' => $f['puesto'],
+                             'nota' => $f['muchos'] ? 'Hay varias personas en la base con un nombre parecido.' : '',
+                             'candidatos' => array_map(fn($x) => ['id' => $x['id'], 'nombre' => $x['nombre'], 'empresa' => $x['empresa'], 'igual' => $x['igual'],
+                                                                  'de_otro' => $x['de_otro']], $f['candidatos'])];
+                continue;
+            }
+            $nuevas[] = ['id' => $cid, 'nombre' => $f['nombre'], 'planta' => $f['planta'], 'puesto' => $f['puesto'], 'codigo' => ''];
+        }
+        // Los IDs van en el orden de sus nombres (como la lista de colaboradores): la hoja de sus QR sale en ese orden. Los que se
+        // confirmaron como otra persona van al final: así los de la revisión reciben justo el ID que se les enseñó
+        usort($nuevas, fn($a, $b) => (isset($otra[$a['id']]) <=> isset($otra[$b['id']])) ?: strcmp(self::claveNombre($a['nombre']), self::claveNombre($b['nombre'])) ?: $a['id'] <=> $b['id']);
+        $empresa = $this->empresaParaNuevas();
+        $per = new Personal($this->pdo);
+        $res = ['status' => 'success', 'modo' => $aplicar ? 'aplicar' : 'revisar', 'empresa' => $empresa, 'en_base' => $enBase, 'omitidos' => $omitidos];
+        if (!$aplicar || !$nuevas) {
+            $sig = $per->siguienteId();
+            foreach ($nuevas as $i => &$x) $x['codigo'] = Personal::idMostrado((string)($sig + $i));
+            unset($x);
+            return $res + ['nuevas' => $nuevas, 'message' => $aplicar ? 'No hay a quién darle credencial.' : ''];
+        }
+        // A cada uno su ID (en el orden de la lista) y, en cuanto queda en la base, su credencial ligada
+        $desde = self::desdeDeLiga(null);
+        $quien = (string)($usr['nombre'] ?? $usr['usuario'] ?? '');
+        $sinLigar = [];                                // quedó en la base con su ID, pero su liga no se pudo guardar (se dice)
+        $hechas = $per->agregarConIdsNuevos(array_map(fn($x) => ['nombre' => $x['nombre'], 'empresa' => $empresa, 'cargo' => $x['puesto']], $nuevas), $quien,
+            function (int $i, string $clave) use ($nuevas, $desde, $empresa, $usr, &$sinLigar) {
+                $this->baseDeCredenciales();
+                $this->base[$clave] = ['clave' => $clave, 'id' => Personal::idMostrado($clave), 'nombre' => mb_substr(textoEstandar($nuevas[$i]['nombre']), 0, 150), 'empresa' => $empresa];
+                try {
+                    if (!$this->ligar((int)$nuevas[$i]['id'], $clave, $desde, 'nueva', $usr)) $sinLigar[$i] = true;
+                } catch (\Throwable $e) { error_log('[asistencia] credencial nueva sin ligar: ' . $e->getMessage()); $sinLigar[$i] = true; }
+            });
+        $quedaron = [];
+        foreach ($hechas['codigos'] as $i => $codigo) $quedaron[] = ['codigo' => $codigo, 'ligada' => !isset($sinLigar[$i])] + $nuevas[$i];
+        if ($sinLigar) {
+            $hechas['error'] = trim(($hechas['error'] ?? '') . ' ' . (count($sinLigar) === 1 ? 'A 1 no se le pudo ligar su credencial' : 'A ' . count($sinLigar) . ' no se les pudo ligar su credencial')
+                                  . ' (ya está en la base con su ID): hazlo en «Ligar credenciales».');
+        }
+        $nums = array_map(fn($x) => (int)$x['codigo'], $quedaron);
+        $seguidos = $nums && max($nums) - min($nums) + 1 === count($nums);
+        $qr = !$nums ? '' : ($seguidos && count($nums) > 2 ? min($nums) . '-' . max($nums) : implode(',', $nums));
+        $n = count($quedaron);
+        $cuales = $n > 2 && $seguidos ? 'de la ' . $quedaron[0]['codigo'] . ' a la ' . $quedaron[$n - 1]['codigo']
+                : ($n > 1 ? 'la ' . implode(', la ', array_column(array_slice($quedaron, 0, -1), 'codigo')) . ' y la ' . $quedaron[$n - 1]['codigo'] : '');
+        $msg = !$n ? '' : ($n === 1 ? 'Listo: ' . $quedaron[0]['nombre'] . ' ya tiene su credencial, la ' . $quedaron[0]['codigo'] . '. Imprime su QR y pégalo en su credencial: desde que lo pase por la caseta, su asistencia se marca sola.'
+                                    : 'Listo: ' . $n . ' credenciales nuevas, ' . $cuales . '. Imprime sus QR y pégalos en sus credenciales: desde que los pasen por la caseta, su asistencia se marca sola.');
+        if (!empty($hechas['error'])) {
+            return ['status' => $n ? 'success' : 'error', 'nuevas' => $quedaron, 'qr' => $qr, 'message' => trim($msg . ' ' . $hechas['error'])] + $res;
+        }
+        return ['nuevas' => $quedaron, 'qr' => $qr, 'message' => $msg] + $res;
+    }
+
+    /** La empresa con la que entra a la base el personal de AVBA al que se le da credencial: la de AVBA que más se repite en la
+     *  base, como la escribe el cliente («AVBA INSPECTIONS»), o EMPRESA_NUEVAS si todavía no hay nadie de AVBA. Con ella el
+     *  perfil «Personal de AVBA» y la asistencia los reconocen (esEmpresaPropia). */
+    private function empresaParaNuevas(): string {
+        $c = [];
+        foreach ($this->baseDeCredenciales() as $b) { $e = trim((string)$b['empresa']); if ($e !== '' && self::esEmpresaPropia($e)) $c[$e] = ($c[$e] ?? 0) + 1; }
+        arsort($c);
+        return $c ? (string)array_key_first($c) : self::EMPRESA_NUEVAS;
+    }
+
+    /**
+     * Las credenciales de acceso del personal de AVBA: las ligadas hoy a un colaborador activo (de la planta que se diga),
+     * sin las que la base del cliente ya dio a otra persona. [clave => nombre del colaborador]. Para imprimir sus QR desde el
+     * control de asistencia (Personal::etiquetasQr con quien=asistencia; Nómina sólo imprime éstas).
+     */
+    public static function clavesDeColaboradores(PDO $pdo, int $plantaId = 0): array {
+        try {
+            $a = new self($pdo);
+            $activos = [];
+            $st = $pdo->prepare("SELECT id, nombre FROM asis_colaboradores WHERE activo = 1" . ($plantaId > 0 ? " AND planta_id = ?" : ''));
+            $st->execute($plantaId > 0 ? [$plantaId] : []);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $activos[(int)$c['id']] = (string)$c['nombre'];
+            $r = [];
+            foreach ($a->credencialesConEstado() as $cid => $l) {
+                if (!isset($activos[(int)$cid])) continue;
+                foreach ($l as $x) if ($x['estado'] !== 'otra') $r[(string)$x['clave']] = $activos[(int)$cid];
+            }
+            return $r;
+        } catch (\Throwable $e) { error_log('[asistencia] credenciales del personal: ' . $e->getMessage()); return []; }
     }
 
     /**
@@ -1093,7 +1236,7 @@ final class Asistencia {
                 }
             }
             $filas[] = ['id' => $cid, 'numero' => (string)($c['numero'] ?? ''), 'nombre' => $nombre, 'puesto' => (string)$c['puesto'], 'planta' => (string)($c['planta'] ?? ''),
-                        'estado' => $estado, 'nota' => $nota, 'ligadas' => $suyas, 'candidatos' => $cand];
+                        'estado' => $estado, 'nota' => $nota, 'ligadas' => $suyas, 'candidatos' => $cand, 'muchos' => $muchos];
         }
         // El uso de cada credencial en la caseta decide entre dos con el mismo nombre: si las dos entran los mismos días son
         // dos personas; si una no se usa, la suya es la otra. Sólo se dice «usada» o no (sin fechas: no es su base).

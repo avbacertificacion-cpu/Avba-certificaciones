@@ -151,6 +151,9 @@ correr sigue api/cdu_instalar    "( bash $T/plantas.sh >/dev/null && node $T/pan
 # CDU pone sus propios IDs (10001, 10002…): el Excel sin ID, agregar a alguien sin ID e imprimir los QR de los nuevos
 correr sigue api/cdu_ids         "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_ids_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/cdu_ids    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_ids_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# La asistencia de AVBA en CDU: el personal de AVBA con sus IDs, «Darles credencial» a quien no tiene, su entrada por la caseta y sus QR
+correr sigue api/cdu_asistencia  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_asistencia_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/cdu_asistencia "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_asistencia_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

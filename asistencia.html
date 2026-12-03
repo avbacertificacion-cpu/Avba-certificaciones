@@ -234,6 +234,9 @@
       <div class="card">
         <div class="barra-h"><h2>Colaboradores</h2><div class="bts"><button class="btn sec chico" type="button" id="c-excel">Cargar Excel</button>
           <button class="btn sec chico" type="button" id="c-ligar">Ligar credenciales</button>
+          <!-- La planta que pone sus IDs y lee QR (CDU): credencial nueva a quien no tiene y sus QR para imprimir -->
+          <button class="btn sec chico" type="button" id="c-dar" hidden>Darles credencial</button>
+          <a class="btn sec chico" id="c-qr" href="qr.html?quien=asistencia" hidden>Imprimir QR</a>
           <button class="btn chico" type="button" id="c-nuevo">+ Agregar colaborador</button></div></div>
         <p class="aviso info" id="c-cred-aviso" hidden style="margin-top:10px"></p>
         <input type="file" id="c-archivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
@@ -256,6 +259,16 @@
           <div class="campo fecha" id="lg-campo-desde" hidden style="margin:12px 0 0;max-width:270px"><label for="lg-desde">Contar sus entradas desde</label><input type="date" id="lg-desde">
             <small>Lo que la caseta les registró antes de ese día no cuenta.</small></div>
           <div class="fila" style="margin-top:12px"><button class="btn" type="button" id="lg-guardar" hidden>Guardar</button><button class="btn sec" type="button" id="lg-cerrar">Cerrar</button></div>
+        </div>
+        <div class="carga" id="c-nuevas" hidden>
+          <h2>Darles su credencial de acceso</h2>
+          <p class="nota" style="margin-top:4px">En esta planta los IDs los pone el sistema. A cada quien se le pone <b>el siguiente ID</b>, entra a la base del personal
+            (Personal y permisos) con la empresa de AVBA y su puesto, y su credencial queda ligada: <b>desde que pase su QR por la caseta, su asistencia se marca sola</b>.
+            Después imprimes sus QR y los pegas en su credencial. Nada cambia hasta que toques el botón de abajo.</p>
+          <div class="aviso mal" id="cn-err" hidden role="alert" style="margin-top:10px"></div>
+          <div id="cn-res" style="margin-top:10px"></div>
+          <div class="fila" style="margin-top:12px"><button class="btn" type="button" id="cn-guardar" hidden>Darles credencial</button>
+            <a class="btn" id="cn-imprimir" href="qr.html" hidden>Imprimir sus QR</a><button class="btn sec" type="button" id="cn-cerrar">Cancelar</button></div>
         </div>
         <form id="f-colab" hidden autocomplete="off" style="margin-top:12px">
           <h2 id="fc-tit">Nuevo colaborador</h2>
@@ -870,12 +883,14 @@
 
   /* ── Colaboradores ── */
   var COLABS = [], editColab = null, SIN_CRED = 0, BASE_CRED = 0, POR_REV = 0, CRED_ANTES = '', DE_LA_BASE = 0, AVISO_PLANTA = '';
+  // La planta que pone sus IDs (CDU): a quien no tiene credencial se le da una («Darles credencial»); la que lee QR: se imprimen
+  var IDS_AUTO = false, PLANTA_QR = false;
   function cargarColaboradores() {
     return Promise.all([traerPlantas(), api('ASIS_COLABORADORES', null, 'GET')]).then(function (x) {
       var r = x[1];
       if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer los colaboradores.');
       COLABS = r.colaboradores; SIN_CRED = r.sin_credencial || 0; BASE_CRED = r.base_credenciales || 0; POR_REV = r.por_revisar || 0; DE_LA_BASE = r.de_la_base || 0;
-      AVISO_PLANTA = r.aviso_planta || '';
+      AVISO_PLANTA = r.aviso_planta || ''; IDS_AUTO = !!r.ids_automaticos; PLANTA_QR = !!r.qr;
       var sel = +$('c-planta').value || 0;
       opcionesPlantas($('c-planta'), true, false, sel);
       pintarColaboradores();
@@ -892,10 +907,16 @@
     $('c-n').textContent = activos + (activos === 1 ? ' colaborador activo' : ' colaboradores activos') + (v.length !== activos ? ' · ' + v.length + ' en la lista' : '');
     // Quien no tiene su credencial ligada sigue con pase de lista a mano; una liga que dejó de valer se avisa
     var av = $('c-cred-aviso'), partes = [];
-    if (SIN_CRED && BASE_CRED) partes.push('<b>' + SIN_CRED + (SIN_CRED === 1 ? ' colaborador no tiene' : ' colaboradores no tienen') + ' ligada su credencial de acceso</b>: su asistencia no se marca sola con la caseta y hay que pasarle' + (SIN_CRED === 1 ? '' : 's') + ' lista.');
+    if (SIN_CRED && (BASE_CRED || IDS_AUTO)) partes.push('<b>' + SIN_CRED + (SIN_CRED === 1 ? ' colaborador no tiene' : ' colaboradores no tienen') + ' ligada su credencial de acceso</b>: su asistencia no se marca sola con la caseta y hay que pasarle' + (SIN_CRED === 1 ? '' : 's') + ' lista.');
     if (POR_REV) partes.push('<b>' + POR_REV + (POR_REV === 1 ? ' credencial ligada necesita' : ' credenciales ligadas necesitan') + ' revisión</b>.');
-    av.hidden = !partes.length || !$('c-ligas').hidden;
-    av.innerHTML = partes.join(' ') + ' Toca <b>«Ligar credenciales»</b>.';
+    av.hidden = !partes.length || !$('c-ligas').hidden || !$('c-nuevas').hidden;
+    // En la planta que pone sus IDs, a quien no tiene credencial se le da una (si ya estaba en la base del cliente, se liga)
+    av.innerHTML = partes.join(' ') + (IDS_AUTO && SIN_CRED ? ' Toca <b>«Darles credencial»</b>: el sistema le' + (SIN_CRED === 1 ? '' : 's') + ' pone su ID y después imprimes ' + (SIN_CRED === 1 ? 'su QR' : 'sus QR') + '.' +
+                                     (POR_REV ? ' Lo demás, en <b>«Ligar credenciales»</b>.' : '')
+                                   : ' Toca <b>«Ligar credenciales»</b>.');
+    $('c-dar').hidden = !IDS_AUTO || !SIN_CRED;
+    $('c-dar').textContent = SIN_CRED > 1 ? 'Darles credencial (' + SIN_CRED + ')' : 'Darle credencial';
+    $('c-qr').hidden = !PLANTA_QR || !COLABS.some(function (c) { return c.activo && (c.credenciales || []).length; });
     // El personal de AVBA sale solo de la base del cliente (la que se carga en Personal y permisos): quién y cómo quitarlo
     $('c-base').hidden = !DE_LA_BASE && !AVISO_PLANTA;
     $('c-base').innerHTML = (DE_LA_BASE ? '<b>' + DE_LA_BASE + (DE_LA_BASE === 1 ? ' colaborador se agregó solo' : ' colaboradores se agregaron solos') + '</b> de la base del cliente: el personal ' +
@@ -907,7 +928,8 @@
         (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.activo ? '' : ' · <span class="etq gris">De baja</span>') +
         ((c.credenciales || []).length ? ' · <span class="etq auto">Credencial ' + esc(c.credenciales.join(', ')) + '</span>' : c.activo ? ' · <span class="etq gris">Sin credencial</span>' : '') +
         (c.credencial_mal ? ' · <span class="etq">Revisar credencial</span>' : '') + '</div></div>' +
-        '<div class="acc"><button class="btn sec chico" type="button" data-c="' + c.id + '">Editar</button></div></div>';
+        '<div class="acc">' + (IDS_AUTO && c.activo && !(c.credenciales || []).length ? '<button class="btn sec chico" type="button" data-dar="' + c.id + '">Darle credencial</button>' : '') +
+        '<button class="btn sec chico" type="button" data-c="' + c.id + '">Editar</button></div></div>';
     }).join('');
   }
   ['c-q', 'c-planta', 'c-bajas'].forEach(function (k) { $(k).addEventListener(k === 'c-q' ? 'input' : 'change', pintarColaboradores); });
@@ -1068,6 +1090,8 @@
   });
   $('fc-cancelar').addEventListener('click', function () { $('f-colab').hidden = true; editColab = null; });
   $('c-lista').addEventListener('click', function (ev) {
+    var d = ev.target.closest('button[data-dar]');
+    if (d) { abrirNuevas([+d.dataset.dar]); return; }
     var b = ev.target.closest('button[data-c]'); if (!b) return;
     abrirColab(COLABS.filter(function (c) { return String(c.id) === b.dataset.c; })[0]);
     $('f-colab').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1154,12 +1178,13 @@
   function pintarLigas(r) {
     var de = function (e) { return r.colaboradores.filter(function (c) { return c.estado === e; }); };
     if (!r.base) {
-      $('lg-res').innerHTML = '<p class="aviso mal">La base de credenciales del control de accesos está vacía: primero hay que cargarla (Control de accesos → Personal y permisos).</p>';
+      $('lg-res').innerHTML = '<p class="aviso mal">La base de credenciales del control de accesos está vacía: primero hay que cargarla (Control de accesos → Personal y permisos).' +
+        (IDS_AUTO ? ' En esta planta los IDs los pone el sistema: con <b>«Darles credencial»</b> cada colaborador recibe la suya.' : '') + '</p>';
       $('lg-guardar').hidden = true; $('lg-campo-desde').hidden = true; return;
     }
     var lista = function (f) { return '<div style="margin-top:6px">' + f.map(htmlLiga).join('') + '</div>'; };
     var nombres = function (f) { return '<ul>' + f.map(function (c) { return '<li>' + esc(c.nombre) + ' · ' + esc(c.planta) + (c.nota ? ' — ' + esc(c.nota) : '') + '</li>'; }).join('') + '</ul>'; };
-    var ligados = function (f) { return '<ul>' + f.map(function (c) { return '<li>' + esc(c.nombre) + ' · credencial ' + c.ligadas.map(function (l) { return esc(l.id) + (l.origen === 'auto' ? ' <span class="etq auto">se ligó sola</span>' : ''); }).join(', ') +
+    var ligados = function (f) { return '<ul>' + f.map(function (c) { return '<li>' + esc(c.nombre) + ' · credencial ' + c.ligadas.map(function (l) { return esc(l.id) + (l.origen === 'auto' ? ' <span class="etq auto">se ligó sola</span>' : l.origen === 'nueva' ? ' <span class="etq auto">nueva</span>' : ''); }).join(', ') +
       (c.candidatos.filter(function (x) { return !x.de_otro; }).length ? ' — hay otra credencial con su nombre: si también es suya, agrégala en su ficha' : '') + '</li>'; }).join('') + '</ul>'; };
     var n = r.cuenta, conAviso = de('ligado').filter(function (c) { return c.nota; }), bien = de('ligado').filter(function (c) { return !c.nota; });
     // Las seguras (una sola credencial con su mismo nombre, de la empresa de la mayoría) se ligan solas: se dice cuántas y
@@ -1184,7 +1209,8 @@
       grupoLigas('Elige tú: hay duda, marca la credencial de cada uno', de('elegir'), true, 'mal', lista) +
       grupoLigas('No los encontramos en la base de credenciales: siguen con pase de lista a mano', de('sin'), true, '', nombres) +
       grupoLigas('Ya tienen su credencial ligada', bien, false, '', ligados) +
-      (de('sin').length ? '<p class="nota">Si alguno de los que no encontramos sí tiene credencial, pídesela y escribe su número en su ficha (botón «Editar»).</p>' : '');
+      (de('sin').length ? '<p class="nota">Si alguno de los que no encontramos sí tiene credencial, pídesela y escribe su número en su ficha (botón «Editar»).' +
+                          (IDS_AUTO ? ' Si no tiene, en esta planta el sistema le pone una: toca <b>«Darles credencial»</b>.' : '') + '</p>' : '');
     contarLigas();
   }
   function marcadas() {
@@ -1224,7 +1250,7 @@
       return Promise.all([cargarColaboradores(), abrirLigas(), cargarInicio()]);
     }).catch(function (e) { t.disabled = false; $('lg-err').textContent = msgError(e); $('lg-err').hidden = false; });
   });
-  $('c-ligar').addEventListener('click', function () { $('f-colab').hidden = true; abrirLigas().then(function () { $('c-ligas').scrollIntoView({ behavior: 'smooth', block: 'start' }); }); });
+  $('c-ligar').addEventListener('click', function () { $('f-colab').hidden = true; if (!$('c-nuevas').hidden) cerrarNuevas(); abrirLigas().then(function () { $('c-ligas').scrollIntoView({ behavior: 'smooth', block: 'start' }); }); });
   $('lg-cerrar').addEventListener('click', cerrarLigas);
   $('lg-guardar').addEventListener('click', function () {
     var b = this, ligas = marcadas(); if (!ligas.length) return;
@@ -1243,6 +1269,91 @@
       return Promise.all([cargarColaboradores(), abrirLigas(), cargarInicio()]).then(mal, mal);
     }).catch(function (e) { b.disabled = false; $('lg-err').textContent = msgError(e); $('lg-err').hidden = false; });
   });
+
+  /* ── Darles credencial (la planta que pone sus IDs: CDU). Primero se revisa (ASIS_CREDENCIAL_NUEVA sin modo): quién recibe
+     qué ID, quién se llama como alguien de la base del personal (puede ser la misma persona: se liga con «Ligar
+     credenciales»; si es otra, se marca y recibe la suya) y a quién no se le da. El botón les pone su ID, los liga y ofrece
+     imprimir sus QR (qr.html?ids=…). */
+  var NUEVAS = null;                      // { ids: [colaborador_id] | null (todos los que no tienen), r: la revisión }
+  function cerrarNuevas() {
+    NUEVAS = null; $('c-nuevas').hidden = true; $('cn-err').hidden = true; $('cn-res').innerHTML = '';
+    $('cn-guardar').hidden = true; $('cn-imprimir').hidden = true; $('cn-cerrar').textContent = 'Cancelar';
+    pintarColaboradores();
+  }
+  function abrirNuevas(ids) {
+    $('f-colab').hidden = true; editColab = null;
+    if (!$('c-ligas').hidden) { LIGAS = null; $('c-ligas').hidden = true; }
+    var pedido = NUEVAS = { ids: ids || null, r: null };
+    $('c-nuevas').hidden = false; $('cn-err').hidden = true; $('cn-guardar').hidden = true; $('cn-imprimir').hidden = true; $('cn-cerrar').textContent = 'Cancelar';
+    $('cn-res').innerHTML = '<p class="nota">Revisando…</p>';
+    pintarColaboradores();
+    $('c-nuevas').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return api('ASIS_CREDENCIAL_NUEVA', ids ? { ids: ids } : {}).then(function (r) {
+      if (NUEVAS !== pedido) return;
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo revisar.');
+      pedido.r = r;
+      pintarNuevas(r);
+    }).catch(function (e) { if (NUEVAS !== pedido) return; $('cn-res').innerHTML = ''; $('cn-err').textContent = msgError(e); $('cn-err').hidden = false; });
+  }
+  /** «la 10006», «la 10006 y la 10007», «de la 10006 a la 10013» (en orden; los IDs nuevos van seguidos). */
+  function cualesIds(l) {
+    return l.length === 1 ? 'la ' + l[0].codigo : l.length === 2 ? 'la ' + l[0].codigo + ' y la ' + l[1].codigo : 'de la ' + l[0].codigo + ' a la ' + l[l.length - 1].codigo;
+  }
+  function tablaNuevas(l) {
+    return '<div class="tabla"><table><thead><tr><th>ID</th><th class="n">Nombre</th><th>Planta</th><th>Puesto</th></tr></thead><tbody>' +
+      l.map(function (x) { return '<tr><td class="num"><b>' + esc(x.codigo) + '</b></td><td class="n">' + esc(x.nombre) + '</td><td>' + esc(x.planta) + '</td><td>' + esc(x.puesto || '—') + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+  }
+  function pintarNuevas(r) {
+    var n = r.nuevas.length, h = '';
+    if (n) h += '<p style="margin:0"><b>' + (n === 1 ? esc(r.nuevas[0].nombre) + ' recibe' : n + ' colaboradores reciben') + ' credencial nueva: ' + cualesIds(r.nuevas) +
+      '</b>, con la empresa <b>' + esc(r.empresa) + '</b> en la base del personal.</p>' + tablaNuevas(r.nuevas);
+    if (r.en_base.length) h += '<details open class="mal"' + (n ? ' style="margin-top:10px"' : '') + '><summary>Se llaman como alguien de la base del personal (' + r.en_base.length + ')</summary>' +
+      '<p class="nota" style="margin:6px 0 0">Puede ser la misma persona: entonces no le des otra credencial, lígala con <b>«Ligar credenciales»</b>. ' +
+      'Si es <b>otra persona</b> que se llama igual, márcala y recibe la suya.</p>' +
+      r.en_base.map(function (c) {
+        return '<div class="liga"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + '</div>' +
+          (c.nota ? '<div class="mot">' + esc(c.nota) + '</div>' : '') +
+          c.candidatos.map(function (x) {
+            return '<div class="nota" style="margin:3px 0 0">En la base: ID <b>' + esc(x.id) + '</b> · ' + esc(x.nombre) + (x.empresa ? ' · ' + esc(x.empresa) : '') +
+              (x.igual ? '' : ' · <span class="etq">nombre parecido</span>') + (x.de_otro ? ' · <span class="etq gris">ya es la credencial de ' + esc(x.de_otro) + '</span>' : '') + '</div>';
+          }).join('') +
+          '<label><input type="checkbox" data-otra="' + c.id + '"><span>Es otra persona: darle su propia credencial</span></label></div>';
+      }).join('') + '</details>';
+    if (r.omitidos.length) h += '<details><summary>No se les da (' + r.omitidos.length + ')</summary><ul>' +
+      r.omitidos.map(function (o) { return '<li>' + esc(o.nombre || 'Colaborador') + ' — ' + esc(o.motivo) + '</li>'; }).join('') + '</ul></details>';
+    if (!n && !r.en_base.length) h += '<p class="nota">No hay a quién darle credencial: ya todos tienen la suya.</p>';
+    $('cn-res').innerHTML = h;
+    contarNuevas();
+  }
+  function otrasMarcadas() { return Array.prototype.map.call(document.querySelectorAll('#cn-res input[data-otra]:checked'), function (i) { return +i.dataset.otra; }); }
+  function contarNuevas() {
+    var r = NUEVAS && NUEVAS.r, k = r ? r.nuevas.length + otrasMarcadas().length : 0;
+    $('cn-guardar').hidden = !k;
+    $('cn-guardar').textContent = k === 1 ? 'Darle su credencial' : 'Darles credencial (' + k + ')';
+  }
+  $('cn-res').addEventListener('change', contarNuevas);
+  $('cn-guardar').addEventListener('click', function () {
+    var b = this, pedido = NUEVAS, r = pedido && pedido.r; if (!r) return;
+    var otras = otrasMarcadas(), ids = r.nuevas.map(function (x) { return x.id; }).concat(otras);
+    if (!ids.length) return;
+    b.disabled = true; $('cn-err').hidden = true;
+    api('ASIS_CREDENCIAL_NUEVA', { modo: 'aplicar', ids: ids, otra_persona: otras }).then(function (x) {
+      b.disabled = false;
+      if (!x || !(x.nuevas || []).length) throw errorPropio((x && x.message) || 'No se pudo dar la credencial.');
+      pedido.r = null;
+      $('cn-guardar').hidden = true; $('cn-cerrar').textContent = 'Cerrar';
+      // Lo que quedó (si algo falló a medio camino, lo que sí quedó y por qué no lo demás)
+      $('cn-res').innerHTML = '<p class="aviso ' + (x.status === 'success' ? 'bien' : 'mal') + '" style="margin:0">' + esc(x.message) + '</p>' + tablaNuevas(x.nuevas) +
+        ((x.omitidos || []).length ? '<details><summary>No se les dio (' + x.omitidos.length + ')</summary><ul>' +
+          x.omitidos.map(function (o) { return '<li>' + esc(o.nombre || 'Colaborador') + ' — ' + esc(o.motivo) + '</li>'; }).join('') + '</ul></details>' : '');
+      if (PLANTA_QR && x.qr) { $('cn-imprimir').href = 'qr.html?ids=' + encodeURIComponent(x.qr); $('cn-imprimir').hidden = false; }
+      toast(x.nuevas.length === 1 ? 'Credencial ' + x.nuevas[0].codigo + ' lista.' : x.nuevas.length + ' credenciales listas.');
+      return Promise.all([cargarColaboradores(), cargarInicio()]);
+    }).catch(function (e) { b.disabled = false; $('cn-err').textContent = msgError(e); $('cn-err').hidden = false; });
+  });
+  $('cn-cerrar').addEventListener('click', cerrarNuevas);
+  $('c-dar').addEventListener('click', function () { abrirNuevas(null); });
 
   /* ── Plantas ── */
   var editPlanta = null;

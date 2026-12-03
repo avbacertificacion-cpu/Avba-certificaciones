@@ -129,8 +129,9 @@ try {
     }
     if (Asistencia::esNomina($usr) && !in_array($accion, array_merge($asisLista, [
             'ASIS_PLANTAS', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADORES', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR',
-            'ASIS_CREDENCIALES', 'ASIS_CREDENCIALES_GUARDAR',
+            'ASIS_CREDENCIALES', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA',
             'ASIS_CUENTAS', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_TURNOS',
+            'QR_ETIQUETAS',                      // sólo los QR de su personal (Personal::etiquetasQr): en CDU les da su credencial
         ]), true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo maneja el control de asistencia.'], 403);
     }
@@ -152,7 +153,7 @@ try {
                  'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
-                 'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
+                 'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'APP_DIAGNOSTICO'];
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
@@ -259,6 +260,7 @@ try {
         case 'ASIS_IMPORTAR':            respuesta((new Asistencia($pdo))->importar($datos, $_FILES['archivo'] ?? [], $usr));
         case 'ASIS_CREDENCIALES':        respuesta((new Asistencia($pdo))->credencialesRevisar($datos, $usr));
         case 'ASIS_CREDENCIALES_GUARDAR': respuesta((new Asistencia($pdo))->credencialesGuardar($datos, $usr));
+        case 'ASIS_CREDENCIAL_NUEVA':    respuesta((new Asistencia($pdo))->credencialesNuevas($datos, $usr));
         case 'ASIS_CUENTAS':             respuesta((new Asistencia($pdo))->cuentas($usr));
         case 'ASIS_CUENTA_CREAR':        respuesta((new Asistencia($pdo))->cuentaCrear($datos, $usr, $auth));
         case 'ASIS_CUENTA_EDITAR':       respuesta((new Asistencia($pdo))->cuentaEditar($datos, $usr, $auth));

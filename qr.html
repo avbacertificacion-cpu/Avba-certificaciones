@@ -59,23 +59,25 @@
 </head>
 <body>
 <header class="barra">
-  <a class="atras" href="personal.html" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <a class="atras" id="atras" href="personal.html" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
   <div><h1>Imprimir QR <span class="planta-nombre" data-planta hidden></span></h1><div class="sub">Etiquetas para pegar en las credenciales</div></div>
 </header>
 <main class="ancho">
-  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Sólo Administración AVBA y el administrador de la planta imprimen los QR.</p><a class="btn sec" href="index.html">Regresar</a></div>
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Sólo Administración AVBA, el administrador de la planta y Nómina (los de su personal) imprimen los QR.</p><a class="btn sec" href="index.html">Regresar</a></div>
 
   <div id="controles" hidden>
     <form class="card" id="f-qr">
       <h2>¿De quién?</h2>
       <p class="cifras">Cada etiqueta lleva el QR, el ID y el nombre. Se imprimen, se recortan por la línea punteada y se pegan en la credencial.</p>
       <div class="opciones" id="opciones">
-        <label class="opcion sel"><input type="radio" name="quien" value="todos" checked><div><b>Todo el personal de la base</b><span class="cifras" id="c-todos"></span></div></label>
-        <label class="opcion"><input type="radio" name="quien" value="empresa"><div style="flex:1"><b>Una empresa</b>
+        <label class="opcion sel" id="op-todos"><input type="radio" name="quien" value="todos" checked><div><b>Todo el personal de la base</b><span class="cifras" id="c-todos"></span></div></label>
+        <!-- El personal de AVBA del control de asistencia (Administración y Nómina; Nómina sólo imprime éstos) -->
+        <label class="opcion" id="op-asis" hidden><input type="radio" name="quien" value="asistencia"><div><b>El personal de AVBA (control de asistencia)</b><span class="cifras" id="c-asis"></span></div></label>
+        <label class="opcion" id="op-empresa"><input type="radio" name="quien" value="empresa"><div style="flex:1"><b>Una empresa</b>
           <div class="mas"><select id="empresa" aria-label="Empresa"></select></div></div></label>
         <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1"><b>Unos IDs</b>
           <div class="mas"><textarea id="ids" placeholder="Ej. 10001, 10002 10015 · o de corrido: 10001-10050" aria-label="IDs"></textarea></div></div></label>
-        <label class="opcion"><input type="radio" name="quien" value="temporales"><div style="flex:1"><b>Credenciales temporales</b><span class="cifras" id="c-tmp"></span>
+        <label class="opcion" id="op-tmp"><input type="radio" name="quien" value="temporales"><div style="flex:1"><b>Credenciales temporales</b><span class="cifras" id="c-tmp"></span>
           <div class="mas fila">
             <div><small>Desde el número</small><input type="number" id="t-desde" min="0" value="1" aria-label="Desde"></div>
             <div><small>Hasta el número</small><input type="number" id="t-hasta" min="0" value="20" aria-label="Hasta"></div>
@@ -110,8 +112,17 @@
   var ses = null;
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   if (!ses || !ses.token) { location.replace('login.html?volver=qr.html'); return; }
-  if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA') { $('sin-permiso').hidden = false; return; }
+  if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA' && ses.rol !== 'NOMINA') { $('sin-permiso').hidden = false; return; }
   $('controles').hidden = false;
+  // Nómina (control de asistencia) sólo imprime los QR de su personal: las credenciales ligadas a sus colaboradores
+  var NOMINA = ses.rol === 'NOMINA', URL_Q = new URLSearchParams(location.search);
+  if (NOMINA || URL_Q.get('quien') === 'asistencia') $('atras').href = 'asistencia.html';
+  if (NOMINA) {
+    ['op-todos', 'op-empresa', 'op-tmp'].forEach(function (k) { $(k).hidden = true; });
+    $('op-asis').hidden = false;
+    var ra = document.querySelector('#opciones input[value=asistencia]'); ra.checked = true;
+    document.querySelectorAll('#opciones .opcion').forEach(function (o) { o.classList.toggle('sel', o.querySelector('input').checked); });
+  }
   var PLANTA = (window.CA_PLANTA && CA_PLANTA.nombre) || '';
 
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -134,6 +145,8 @@
   });
   post('QR_ETIQUETAS', { quien: 'empresas' }).then(function (r) {
     if (r.status !== 'success') throw new Error(r.message);
+    if (!NOMINA && ses.rol === 'ADMIN' && r.asistencia) $('op-asis').hidden = false;
+    $('c-asis').textContent = ' · ' + (r.asistencia ? r.asistencia + (r.asistencia === 1 ? ' credencial ligada' : ' credenciales ligadas') : 'todavía nadie tiene su credencial ligada');
     var total = 0;
     $('empresa').innerHTML = '<option value="">Elige la empresa…</option>' + r.empresas.map(function (e) {
       total += e.personas;
@@ -164,7 +177,7 @@
     if (quien === 'empresa') { p.empresa = $('empresa').value; if (!p.empresa) { toast('Elige la empresa.', true); return; } }
     if (quien === 'ids') { p.ids = $('ids').value; if (!p.ids.trim()) { toast('Escribe los IDs.', true); $('ids').focus(); return; } }
     if (quien === 'temporales') { p.desde = +$('t-desde').value || 0; p.hasta = +$('t-hasta').value || 0; p.digitos = +$('t-dig').value || 4; }
-    var b = $('b-preparar'), hoja = $('hoja'), html = [], noEstan = [];
+    var b = $('b-preparar'), hoja = $('hoja'), html = [], noEstan = [], noSon = [];
     b.disabled = true; $('b-imprimir').hidden = true; $('no-estan').hidden = true; hoja.innerHTML = '';
     $('estado').textContent = 'Preparando…';
     (function lote(desde) {
@@ -172,16 +185,20 @@
       return post('QR_ETIQUETAS', p).then(function (r) {
         if (r.status !== 'success') throw new Error(r.message);
         r.etiquetas.forEach(function (e) { html.push(etiqueta(e, tam)); });
-        if (desde === 0) noEstan = r.no_estan || [];
+        if (desde === 0) { noEstan = r.no_estan || []; noSon = r.no_son || []; }
         if (r.siguiente != null) { $('estado').textContent = 'Preparando… ' + html.length + ' de ' + r.total; return lote(r.siguiente); }
         return r.total;
       });
     })(0).then(function (total) {
       b.disabled = false;
       hoja.innerHTML = html.join('');
-      $('estado').textContent = total ? total + (total === 1 ? ' etiqueta lista' : ' etiquetas listas') + '.' : 'No hay nadie con eso en la base.';
+      $('estado').textContent = total ? total + (total === 1 ? ' etiqueta lista' : ' etiquetas listas') + '.'
+                              : p.quien === 'asistencia' ? 'Nadie del personal de AVBA tiene todavía su credencial ligada.' : 'No hay nadie con eso en la base.';
       $('b-imprimir').hidden = !total;
-      if (noEstan.length) { $('no-estan').textContent = 'No están en la base (no se imprimen): ' + noEstan.join(', ') + '.'; $('no-estan').hidden = false; }
+      var av = [];
+      if (noEstan.length) av.push('No están en la base (no se imprimen): ' + noEstan.join(', ') + '.');
+      if (noSon.length) av.push('No son credenciales del personal de AVBA (no se imprimen): ' + noSon.join(', ') + '.');
+      if (av.length) { $('no-estan').textContent = av.join(' '); $('no-estan').hidden = false; }
     }).catch(function (e) {
       b.disabled = false; $('estado').textContent = '';
       toast(e.message || 'No se pudo preparar la hoja.', true);
@@ -190,7 +207,12 @@
   $('b-imprimir').addEventListener('click', function () { window.print(); });
 
   /* Desde «Cargar Excel» (los IDs nuevos que puso el sistema: qr.html?ids=10001-10245): la hoja de esas personas, lista */
-  var pedidos = new URLSearchParams(location.search).get('ids');
+  var pedidos = URL_Q.get('ids');
+  if (!pedidos && URL_Q.get('quien') === 'asistencia') {        // desde el control de asistencia: todo su personal, la hoja lista
+    var rq = document.querySelector('#opciones input[value=asistencia]');
+    $('op-asis').hidden = false; rq.checked = true; rq.dispatchEvent(new Event('change'));
+    $('b-preparar').click();
+  }
   if (pedidos) {
     var r = document.querySelector('#opciones input[value=ids]');
     r.checked = true; r.dispatchEvent(new Event('change'));
