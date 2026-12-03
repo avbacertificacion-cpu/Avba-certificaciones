@@ -41,7 +41,7 @@ class Inspecciones {
                                 self::PRECARGA_TORRE_21LC550, self::PRECARGA_EXC_DX220LCA,
                                self::PRECARGA_EXC_DX220LCA_030335, self::PRECARGA_GRUA_GMK5240,
                                self::PRECARGA_MINI_ZS080V, self::PRECARGA_EXC_DX220LCA2_021112,
-                               self::PRECARGA_RSP_635261070];
+                               self::PRECARGA_RSP_635261070, self::PRECARGA_MINI_ZS080V_02439];
 
     private const PRECARGA_GRUA_AC18 = [
         'clave'      => 'precarga_grua_ac18_michel',
@@ -340,6 +340,33 @@ class Inspecciones {
                        . 'Placa QR de AVBA: 4352617906 (va en los comentarios para Calidad; pégala en el equipo). '
                        . 'Ya vienen la foto de la placa del fabricante y la de la placa QR; toma las del equipo. '
                        . 'Faltan y los pones tú: CLIENTE, dirección y número económico.',
+    ];
+
+    /* Segundo minicargador ZOOMLION ZS080V para Marcos. Datos de la lista de
+       equipos del cliente: serie ZLHZS080JR0D02439, año 2024. La capacidad
+       nominal es la del modelo (837 kg, la de la placa del otro ZS080V): que
+       Marcos la confirme en la placa. Sin placa QR todavía. Las fotos son sólo
+       las del equipo; la hoja de datos no va como evidencia. Sin fecha: es la
+       del envío. */
+    private const PRECARGA_MINI_ZS080V_02439 = [
+        'clave'       => 'precarga_mini_zs080v_02439_marcos',
+        'busca'       => 'MARCOS',
+        'fotos'       => 'assets/precarga/minicargador_zs080v_02439/',
+        'maquinaria'  => 'MINICARGADOR',
+        'cliente'     => '',
+        'marca'       => 'ZOOMLION',
+        'modelo'      => 'ZS080V',
+        'serie'       => 'ZLHZS080JR0D02439',
+        'id_equipo'   => '',
+        'capacidad'   => '837 KG (CAPACIDAD NOMINAL)',
+        'comentarios' => 'Minicargador frontal ZOOMLION ZS080V, año 2024.',
+        'nota'        => 'Minicargador frontal (skid steer) ZOOMLION ZS080V, serie ZLHZS080JR0D02439, año 2024 '
+                       . '(datos de la lista de equipos). '
+                       . 'CONFIRMA EN LA PLACA DEL FABRICANTE la serie y la capacidad nominal: se puso 837 kg, la del modelo. '
+                       . 'NO lleva prueba de carga: sólo PRUEBAS FUNCIONALES en la sección F (traslación, brazos, inclinación, '
+                       . 'freno y que con la barra de seguridad arriba no respondan brazos ni traslación). '
+                       . 'Ya vienen 5 fotos del equipo; agrega la de la placa del fabricante. '
+                       . 'Faltan y los pones tú: CLIENTE, dirección, número económico y la placa QR de AVBA.',
     ];
 
     /* Excavadora DOOSAN DX220LCA-2 para Marcos. La placa trae sólo el número
