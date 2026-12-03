@@ -120,7 +120,8 @@
     <form id="f-per" autocomplete="off">
       <div class="aviso mal" id="per-err" hidden role="alert"></div>
       <div class="fila">
-        <div class="campo" style="flex:0 1 150px"><label for="p-codigo">ID de la credencial</label><input id="p-codigo" maxlength="32" inputmode="numeric" required placeholder="Ej. 00287"></div>
+        <div class="campo" style="flex:0 1 170px"><label for="p-codigo">ID de la credencial</label><input id="p-codigo" maxlength="32" inputmode="numeric" required placeholder="Ej. 00287">
+          <small id="p-codigo-ayuda" hidden>Déjalo vacío: el sistema le pone el siguiente.</small></div>
         <div class="campo"><label for="p-nombre">Nombre completo</label><input id="p-nombre" maxlength="150" required placeholder="Como viene en la credencial"></div>
       </div>
       <div class="fila">
@@ -174,7 +175,8 @@
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="imp-tit">
     <button class="cerrar" type="button" data-cerrar aria-label="Cerrar">×</button>
     <h2 id="imp-tit">Cargar Excel del personal</h2>
-    <p style="font-size:13.5px;color:var(--sub);line-height:1.5">El Excel (.xlsx o .csv) debe tener una columna con el <b>ID</b> de la credencial y otra con el <b>nombre</b> (o nombres y apellidos en columnas separadas). Empresa y cargo son opcionales. Primero se revisa y te dice qué va a pasar; nada cambia hasta que tocas «Cargar a la base». No se quita a nadie que ya esté.</p>
+    <p style="font-size:13.5px;color:var(--sub);line-height:1.5" id="imp-ayuda">El Excel (.xlsx o .csv) debe tener una columna con el <b>ID</b> de la credencial y otra con el <b>nombre</b> (o nombres y apellidos en columnas separadas). Empresa y cargo son opcionales. Primero se revisa y te dice qué va a pasar; nada cambia hasta que tocas «Cargar a la base». No se quita a nadie que ya esté.</p>
+    <p style="font-size:13.5px;line-height:1.5" class="aviso info" id="imp-ayuda-auto" hidden><b>En esta planta el ID lo pone el sistema.</b> Basta con el <b>nombre</b> (o nombres y apellidos en columnas separadas); puesto y empresa son opcionales y lo demás (NSS, CURP…) no se guarda. Quien ya está en la base (por su nombre) conserva su ID; a los nuevos se les pone el siguiente, en el orden del archivo (10001, 10002…). Si alguien ya trae ID en el Excel, se respeta.</p>
     <div class="campo" style="margin-top:12px"><label for="imp-archivo">Archivo</label><input type="file" id="imp-archivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></div>
     <div class="aviso" id="imp-msg" hidden role="status"></div>
     <div id="imp-res" hidden>
@@ -272,6 +274,7 @@
       if (yo !== pedido) return;
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo leer la base.');
       estado.personas = mas ? estado.personas.concat(r.personas) : r.personas;
+      if (r.ids) IDS = r.ids;
       $('sub').textContent = r.total_base + (r.total_base === 1 ? ' persona' : ' personas') + ' en la base';
       $('cifras').textContent = (estado.q || estado.filtro ? r.total + (r.total === 1 ? ' coincide' : ' coinciden') + ' · ' : '') +
         r.total_base + ' en la base · ' + r.con_permisos + (r.con_permisos === 1 ? ' con permisos' : ' con permisos');
@@ -341,12 +344,22 @@
   });
 
   /* ══ Persona ══ */
+  /* La planta que pone sus IDs (CDU, regla ids de api/plantas): el ID de alguien nuevo puede quedar vacío; el sistema le pone
+     el siguiente (siempre 5 números, sin repetir nunca uno) */
+  var IDS = { automaticos: false };
+  var mismoNombre = '';                              // ya se avisó que hay alguien con ese nombre: el segundo «Guardar» lo agrega
   var actual = null;                                // la persona abierta (null = nueva)
   function abrirPersona(p, sugerido) {
     actual = p || null;
     $('per-err').hidden = true; $('f-permiso').hidden = true;
     $('per-tit').textContent = p ? p.nombre : 'Agregar persona';
     $('p-codigo').value = p ? p.codigo : (sugerido && sugerido.codigo) || '';
+    mismoNombre = '';
+    // CDU: el ID lo pone el sistema (se puede escribir uno, si ya lo tiene)
+    var auto = IDS.automaticos && !p;
+    $('p-codigo').required = !auto;
+    $('p-codigo').placeholder = auto ? 'Lo pone el sistema' + (IDS.siguiente ? ' (' + IDS.siguiente + ')' : '') : 'Ej. 00287';
+    $('p-codigo-ayuda').hidden = !auto;
     $('p-nombre').value = p ? p.nombre : (sugerido && sugerido.nombre) || '';
     $('p-empresa').value = p ? p.empresa : ''; $('p-cargo').value = p ? p.cargo : '';
     $('p-eliminar').hidden = !p;
@@ -354,7 +367,7 @@
     $('sec-permisos').hidden = !p;
     if (p) cargarFicha(p.codigo);
     abrirV('v-per');
-    (p ? $('p-nombre') : ($('p-codigo').value ? $('p-nombre') : $('p-codigo'))).focus();
+    (p || auto ? $('p-nombre') : ($('p-codigo').value ? $('p-nombre') : $('p-codigo'))).focus();
   }
   function cargarFicha(codigo) {
     $('permisos').innerHTML = '<p class="cifras">Cargando permisos…</p>';
@@ -397,9 +410,13 @@
     ev.preventDefault();
     $('per-err').hidden = true;
     $('p-guardar').disabled = true;
-    post('PADRON_GUARDAR', { id: actual ? actual.id : 0, codigo: $('p-codigo').value, nombre: $('p-nombre').value, empresa: $('p-empresa').value, cargo: $('p-cargo').value })
+    var nombreAhora = $('p-nombre').value.trim().toUpperCase();
+    post('PADRON_GUARDAR', { id: actual ? actual.id : 0, codigo: $('p-codigo').value, nombre: $('p-nombre').value, empresa: $('p-empresa').value, cargo: $('p-cargo').value,
+                             aunque_exista: !actual && mismoNombre && mismoNombre === nombreAhora ? 1 : 0 })
       .then(function (r) {
         $('p-guardar').disabled = false;
+        // CDU: ya hay alguien con ese nombre; si es otra persona, el segundo «Guardar» la agrega con su propio ID
+        if (r && r.mismo_nombre) mismoNombre = nombreAhora;
         if (!r || r.status !== 'success') { $('per-err').textContent = (r && r.message) || 'No se pudo guardar.'; $('per-err').hidden = false; return; }
         toast(r.message);
         var nueva = !actual;
@@ -543,6 +560,7 @@
   var imp = null;                                   // lo último que respondió el servidor
   $('b-importar').onclick = function () {
     $('imp-archivo').value = ''; $('imp-msg').hidden = true; $('imp-res').hidden = true; $('imp-aplicar').hidden = true; imp = null;
+    $('imp-ayuda').hidden = !!IDS.automaticos; $('imp-ayuda-auto').hidden = !IDS.automaticos;
     abrirV('v-imp');
   };
   $('imp-archivo').addEventListener('change', function () { imp = null; $('imp-res').hidden = true; $('imp-aplicar').hidden = true; if ($('imp-archivo').files[0]) enviarImp('revisar'); });
@@ -566,7 +584,10 @@
       if (r && r.titulos) { imp = r; pintarImp(r); }
       if (!r || r.status !== 'success') { msgImp(esc((r && r.message) || 'No se pudo leer el archivo.'), 'mal'); $('imp-aplicar').hidden = true; return; }
       if (r.aplicado) {
-        msgImp(esc(r.message), 'bien'); $('imp-aplicar').hidden = true;
+        // Con IDs nuevos (CDU): imprimir sus QR de una vez
+        msgImp(esc(r.message) + (r.ids_asignados && r.ids_asignados.length ? ' <a class="btn chico" style="margin-left:6px" href="qr.html?ids=' +
+          encodeURIComponent(rangoIds(r.ids_asignados)) + '">Imprimir los QR de ' + (r.ids_asignados.length === 1 ? 'la persona nueva' : 'las ' + r.ids_asignados.length + ' personas nuevas') + '</a>' : ''), 'bien');
+        $('imp-aplicar').hidden = true;
         cargar(); cargarFaltan();
       } else {
         msgImp('Revisa lo que va a pasar. Si las columnas no son las correctas, cámbialas y toca «Revisar».');
@@ -576,9 +597,15 @@
   }
   $('imp-revisar').onclick = function () { enviarImp('revisar'); };
   $('imp-aplicar').onclick = function () {
-    if (!imp || !confirm('¿Cargar a la base? Se agregan ' + imp.cuenta.nuevos + ' personas y se actualizan ' + imp.cuenta.cambian + '.')) return;
+    if (!imp || !confirm('¿Cargar a la base? Se agregan ' + imp.cuenta.nuevos + ' personas y se actualizan ' + imp.cuenta.cambian + '.' +
+                         (imp.asignados ? ' A ' + imp.asignados + ' se les pone su ID.' : ''))) return;
     enviarImp('aplicar');
   };
+  /** Los IDs nuevos como los pide «Imprimir QR»: «10001-10245» si van seguidos; si no, separados por coma */
+  function rangoIds(l) {
+    var n = l.map(Number), seguidos = n.every(function (x, i) { return !i || x === n[i - 1] + 1; });
+    return seguidos && l.length > 2 ? l[0] + '-' + l[l.length - 1] : l.join(',');
+  }
   var NOM_COL = { id: 'ID de la credencial', nombre: 'Nombre (o nombres)', paterno: 'Apellido paterno', materno: 'Apellido materno', empresa: 'Empresa', cargo: 'Cargo' };
   function pintarImp(r) {
     $('imp-res').hidden = false;
@@ -591,8 +618,29 @@
     var c = r.cuenta;
     $('imp-cuenta').innerHTML = '<div><b>' + r.renglones + '</b>personas en el archivo</div><div><b>' + c.nuevos + '</b>nuevas</div><div><b>' + c.cambian + '</b>con cambios</div>' +
       '<div><b>' + c.iguales + '</b>sin cambios</div>' + (r.total_problemas ? '<div><b>' + r.total_problemas + '</b>' + (r.total_problemas === 1 ? 'renglón con problema' : 'renglones con problema') + '</div>' : '') +
-      (r.repetidos ? '<div><b>' + r.repetidos + '</b>IDs repetidos (queda el último)</div>' : '');
+      (r.repetidos ? '<div><b>' + r.repetidos + '</b>' + (r.ids_automaticos ? 'renglones repetidos (se carga una vez)' : 'IDs repetidos (queda el último)') + '</div>' : '') +
+      (r.asignados ? '<div><b>' + r.asignados + '</b>IDs nuevos que pone el sistema</div>' : '') +
+      (r.por_nombre ? '<div><b>' + r.por_nombre + '</b>ya estaban (conservan su ID)</div>' : '');
     var h = '';
+    // CDU: los IDs que se van a poner (del primero al último) y los nombres que conviene revisar antes de cargar
+    if (r.asignados) {
+      h += '<div class="aviso info" style="margin-top:10px">Se les va a poner ID a <b>' + r.asignados + (r.asignados === 1 ? ' persona' : ' personas') + '</b>: ' +
+        (r.asignados === 1 ? 'el <b>' + esc(r.asignado_desde) + '</b>' : 'del <b>' + esc(r.asignado_desde) + '</b> al <b>' + esc(r.asignado_hasta) + '</b>') +
+        ', en el orden del archivo. Al cargar, te ofrece imprimir sus QR.</div>';
+      if (r.muestra_asignados && r.muestra_asignados.length)
+        h += '<h3>Sus IDs nuevos (primeros)</h3><div class="tabla-env"><table class="t"><thead><tr><th>Renglón</th><th>ID nuevo</th><th>Nombre</th><th>Puesto</th></tr></thead><tbody>' +
+          r.muestra_asignados.map(function (x) { return '<tr><td>' + x.renglon + '</td><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.nombre) + '</td><td>' + esc(x.cargo) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    }
+    if (r.parecidos && r.parecidos.length) {
+      h += '<h3>¿Es la misma persona? Revisa antes de cargar</h3><p class="cifras">Su nombre se parece al de alguien que ya está en la base: si es la misma persona, corrige el nombre en el Excel (así conserva su ID) y vuelve a revisar.</p>' +
+        '<div class="tabla-env"><table class="t"><thead><tr><th>Renglón</th><th>En el Excel (ID nuevo)</th><th>Ya en la base</th></tr></thead><tbody>' +
+        r.parecidos.map(function (x) { return '<tr><td>' + x.renglon + '</td><td>' + esc(x.nombre) + ' <b>(' + esc(x.codigo) + ')</b></td><td>' + esc(x.base_nombre) + ' <b>(' + esc(x.base_codigo) + ')</b></td></tr>'; }).join('') + '</tbody></table></div>';
+    }
+    if (r.homonimos && r.homonimos.length) {
+      h += '<h3>Mismo nombre, otro puesto o empresa</h3><p class="cifras">Se cargan como personas distintas, cada una con su ID. Si es la misma persona, deja un solo renglón en el Excel.</p>' +
+        '<div class="tabla-env"><table class="t"><thead><tr><th>Renglón</th><th>Nombre</th><th>El otro (ID)</th></tr></thead><tbody>' +
+        r.homonimos.map(function (x) { return '<tr><td>' + x.renglon + '</td><td>' + esc(x.nombre) + '</td><td><b>' + esc(x.otro) + '</b></td></tr>'; }).join('') + '</tbody></table></div>';
+    }
     if (r.muestra && r.muestra.length) {
       h += '<h3>Así se van a guardar (primeros renglones)</h3><div class="tabla-env"><table class="t"><thead><tr><th>Renglón</th><th>ID</th><th>Nombre</th><th>Empresa</th><th>Cargo</th></tr></thead><tbody>' +
         r.muestra.map(function (x) { return '<tr><td>' + x.renglon + '</td><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.nombre) + '</td><td>' + esc(x.empresa) + '</td><td>' + esc(x.cargo) + '</td></tr>'; }).join('') + '</tbody></table></div>';

@@ -148,6 +148,9 @@ correr nueva pantalla/lecturas   "node $T/pantalla/lecturas_pantalla_test.js"
 # Las plantas: ATC y CDU en el mismo dominio, cada una en su carpeta con su base (tests/referencia/plantas.sh); CDU lee QR
 correr sigue pantalla/cdu_qr     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_qr_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/cdu_instalar    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_instalar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# CDU pone sus propios IDs (10001, 10002…): el Excel sin ID, agregar a alguien sin ID e imprimir los QR de los nuevos
+correr sigue api/cdu_ids         "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_ids_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/cdu_ids    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_ids_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

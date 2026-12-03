@@ -137,6 +137,32 @@ class Personal {
         return ctype_digit($id) && strlen($id) < 5 ? str_pad($id, 5, '0', STR_PAD_LEFT) : $id;
     }
 
+    /* ── IDs que pone el sistema (la planta que controla sus credenciales: CDU; Planta::ids) ──────────────
+       Siempre 5 números (10001, 10002…), en orden y sin repetir nunca uno: el siguiente va después del más alto de la base
+       y del último que el sistema puso (ca_ajustes.ids_ultimo), así el de alguien a quien se quitó de la base no se le da
+       a otra persona (sus entradas y salidas siguen con él). Quien pone IDs toma un candado (GET_LOCK): dos cargas a la vez
+       no ponen el mismo. */
+    public const ID_MAXIMO = 99999;
+    public function siguienteId(): int {
+        self::asegurarTablas($this->pdo);
+        $max = (int)$this->pdo->query("SELECT COALESCE(MAX(CAST(clave AS UNSIGNED)), 0) FROM personal WHERE clave REGEXP '^[0-9]{1,9}$'")->fetchColumn();
+        $ult = (int)($this->pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'ids_ultimo'")->fetchColumn() ?: 0);
+        return max(Planta::ids()['desde'], $max + 1, $ult + 1);
+    }
+    private function anotarUltimoId(int $n): void {
+        $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('ids_ultimo', ?, NOW())
+                             ON DUPLICATE KEY UPDATE valor = GREATEST(CAST(valor AS UNSIGNED), CAST(VALUES(valor) AS UNSIGNED)), actualizado = NOW()")
+            ->execute([(string)$n]);
+    }
+    /** El candado para poner IDs ('' si no se pudo tomar en 10 s). */
+    private function candadoIds(): string {
+        $nombre = 'ca_ids_' . substr(sha1((string)$this->pdo->query('SELECT DATABASE()')->fetchColumn()), 0, 16);
+        return (int)$this->pdo->query("SELECT GET_LOCK(" . $this->pdo->quote($nombre) . ", 10)")->fetchColumn() === 1 ? $nombre : '';
+    }
+    private function soltarCandado(string $nombre): void {
+        if ($nombre !== '') try { $this->pdo->query("SELECT RELEASE_LOCK(" . $this->pdo->quote($nombre) . ")"); } catch (\Throwable $e) {}
+    }
+
     /* ── Empresas (para filtrar las listas por empresa) ───────────────────── */
     /** La empresa para compararla: mayúsculas, sin acentos, sin puntos ni comas y con un solo espacio («S.A. de C.V.» = «SA DE CV»). */
     public static function claveEmpresa(string $e): string {
@@ -706,7 +732,9 @@ class Personal {
                 'total_base' => (int)$this->pdo->query("SELECT COUNT(*) FROM personal")->fetchColumn(),
                 'con_permisos' => (int)$this->pdo->query("SELECT COUNT(DISTINCT clave) FROM personal_permisos WHERE activo = 1")->fetchColumn(),
                 'personas' => array_map(fn($f) => self::filaPersona($f) + ['permisos' => $perm[$f['clave']] ?? []], $filas),
-                'tipos' => self::TIPOS];
+                'tipos' => self::TIPOS,
+                // La planta que pone sus IDs (CDU): el ID de alguien nuevo puede quedar vacío (se le pone éste)
+                'ids' => Planta::ids()['automaticos'] ? ['automaticos' => true, 'siguiente' => (string)$this->siguienteId()] : ['automaticos' => false]];
     }
     private static function filaPersona(array $f): array {
         return ['id' => (int)$f['id'], 'clave' => (string)$f['clave'], 'codigo' => (string)$f['codigo'], 'nombre' => (string)$f['nombre'],
@@ -811,12 +839,31 @@ class Personal {
         $nombre = mb_substr(textoEstandar($p['nombre'] ?? ''), 0, 150);
         $empresa = mb_substr(textoEstandar($p['empresa'] ?? ''), 0, 150);
         $cargo = mb_substr(textoEstandar($p['cargo'] ?? ''), 0, 150);
+        // La planta que pone sus IDs (CDU): a alguien nuevo sin ID se le pone el siguiente (con el candado: nunca dos iguales)
+        $candado = ''; $asignado = 0;
+        if ($clave === '' && $id === 0 && Planta::ids()['automaticos']) {
+            if ($nombre === '') return ['status' => 'error', 'message' => 'Escribe el nombre completo.'];
+            // ¿Ya está? Con el mismo nombre se pregunta antes de darle otro ID (puede ser la misma persona dos veces)
+            $ya = array_values(array_filter($this->pdo->query("SELECT codigo, nombre FROM personal")->fetchAll(PDO::FETCH_ASSOC),
+                                            fn($f) => in_array(self::letras($nombre), self::formasDeNombre((string)$f['nombre']), true)));
+            if ($ya && empty($p['aunque_exista'])) {
+                return ['status' => 'error', 'mismo_nombre' => ['codigo' => $ya[0]['codigo'], 'nombre' => $ya[0]['nombre']],
+                        'message' => 'Ya hay alguien en la base con ese nombre: ' . $ya[0]['nombre'] . ' (ID ' . $ya[0]['codigo'] . '). Si es otra persona, toca «Guardar» otra vez y se agrega con su propio ID.'];
+            }
+            $candado = $this->candadoIds();
+            if ($candado === '') return ['status' => 'error', 'message' => 'En este momento se están poniendo otros IDs: inténtalo de nuevo.'];
+            $asignado = $this->siguienteId();
+            if ($asignado > self::ID_MAXIMO) { $this->soltarCandado($candado); return ['status' => 'error', 'message' => 'Ya no quedan IDs de 5 números libres.']; }
+            $codigo = self::idMostrado((string)$asignado);
+            $clave = ControlAccesos::claveId($codigo);
+        }
         if ($clave === '') return ['status' => 'error', 'message' => 'Escribe el ID de la credencial.'];
         if ($nombre === '') return ['status' => 'error', 'message' => 'Escribe el nombre completo.'];
         $st = $this->pdo->prepare("SELECT * FROM personal WHERE clave = ?");
         $st->execute([$clave]);
         $otro = $st->fetch(PDO::FETCH_ASSOC);
         if ($otro && (int)$otro['id'] !== $id) {
+            $this->soltarCandado($candado);
             return ['status' => 'error', 'message' => 'El ID ' . $otro['codigo'] . ' ya es de ' . $otro['nombre'] . '.'];
         }
         $quien = mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 150);
@@ -824,7 +871,8 @@ class Personal {
             $this->pdo->prepare("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), ?)")
                 ->execute([$clave, $codigo, $nombre, $empresa, $cargo, $quien]);
             $id = (int)$this->pdo->lastInsertId();
-            $msg = 'Se agregó ' . $nombre . ' (ID ' . $codigo . ').';
+            if ($asignado) { $this->anotarUltimoId($asignado); $this->soltarCandado($candado); }
+            $msg = $asignado ? 'Se agregó ' . $nombre . ' con el ID ' . $codigo . '.' : 'Se agregó ' . $nombre . ' (ID ' . $codigo . ').';
         } else {
             $st = $this->pdo->prepare("SELECT * FROM personal WHERE id = ?");
             $st->execute([$id]);
@@ -847,7 +895,7 @@ class Personal {
         // con ese ID), esa liga deja de contar desde ahora (queda anotado)
         if (class_exists('Asistencia')) Asistencia::alCambiarBase($this->pdo);
         $this->tocarVersion();
-        return ['status' => 'success', 'id' => $id, 'codigo' => $codigo, 'message' => $msg];
+        return ['status' => 'success', 'id' => $id, 'codigo' => $codigo, 'message' => $msg] + ($asignado ? ['asignado' => true] : []);
     }
 
     /** Quitar a una persona de la base. Sus permisos se dan de baja (quedan en el historial). */
@@ -1114,11 +1162,14 @@ class Personal {
         $ren = array_values(array_filter($l['renglones'], fn($r) => implode('', $r) !== ''));
         $numeros = array_values(array_keys(array_filter($l['renglones'], fn($r) => implode('', $r) !== '')));   // renglón de Excel de cada uno
         if (!$ren) return ['status' => 'error', 'message' => 'El archivo está vacío.'];
-        // El renglón de títulos: el primero (de los primeros 10) donde se reconoce el ID y el nombre
+        // La planta que pone sus IDs (CDU): el Excel puede no traer ID; a quien venga sin él se le pone el siguiente
+        $auto = Planta::ids()['automaticos'];
+        // El renglón de títulos: el primero (de los primeros 10) donde se reconoce el ID y el nombre (con IDs automáticos,
+        // basta el nombre)
         $fila = 0; $mapa = self::adivinarColumnas($ren[0]);
         for ($i = 0; $i < min(10, count($ren)); $i++) {
             $m = self::adivinarColumnas($ren[$i]);
-            if ($m['id'] >= 0 && ($m['nombre'] >= 0 || $m['paterno'] >= 0)) { $fila = $i; $mapa = $m; break; }
+            if (($m['id'] >= 0 || $auto) && ($m['nombre'] >= 0 || $m['paterno'] >= 0)) { $fila = $i; $mapa = $m; break; }
         }
         $titulos = $ren[$fila];
         $pedido = is_array($p['mapa'] ?? null) ? $p['mapa'] : (is_string($p['mapa'] ?? null) ? json_decode((string)$p['mapa'], true) : null);
@@ -1126,15 +1177,18 @@ class Personal {
             foreach (array_keys($mapa) as $k) if (isset($pedido[$k]) && is_numeric($pedido[$k]) && (int)$pedido[$k] < max(count($titulos), 200)) $mapa[$k] = (int)$pedido[$k];
             if (isset($pedido['fila']) && is_numeric($pedido['fila'])) { $fila = max(0, min(count($ren) - 1, (int)$pedido['fila'])); $titulos = $ren[$fila]; }
         }
-        $base = ['status' => 'success', 'titulos' => $titulos, 'fila_titulos' => $fila, 'renglon_titulos' => $numeros[$fila] ?? $fila + 1, 'mapa' => $mapa];
-        if ($mapa['id'] < 0 || ($mapa['nombre'] < 0 && $mapa['paterno'] < 0)) {
-            return ['status' => 'error', 'necesita_columnas' => true, 'message' => 'No encontré qué columna es el ID y cuál el nombre. Elígelas abajo.'] + $base;
+        $base = ['status' => 'success', 'titulos' => $titulos, 'fila_titulos' => $fila, 'renglon_titulos' => $numeros[$fila] ?? $fila + 1, 'mapa' => $mapa,
+                 'ids_automaticos' => $auto];
+        if ((!$auto && $mapa['id'] < 0) || ($mapa['nombre'] < 0 && $mapa['paterno'] < 0)) {
+            return ['status' => 'error', 'necesita_columnas' => true, 'message' => $auto ? 'No encontré la columna del nombre. Elígela abajo.'
+                                                                                          : 'No encontré qué columna es el ID y cuál el nombre. Elígelas abajo.'] + $base;
         }
         $datos = array_slice($ren, $fila + 1);
         if (count($datos) > LectorTabla::MAX_RENGLONES) return ['status' => 'error', 'message' => 'El archivo tiene más de ' . LectorTabla::MAX_RENGLONES . ' renglones.'];
 
         $col = fn(array $r, int $i) => $i >= 0 ? trim((string)($r[$i] ?? '')) : '';
         $nuevos = []; $problemas = []; $repetidos = 0;
+        $sinId = [];                                                      // IDs automáticos: los que vienen sin ID
         $choques = [];                                                    // ID repetido con OTRA persona: clave → renglones
         foreach ($datos as $n => $r) {
             $num = $numeros[$fila + 1 + $n] ?? $fila + $n + 2;            // renglón como lo ve Excel
@@ -1142,6 +1196,12 @@ class Personal {
             $nombre = trim(implode(' ', array_filter([$col($r, $mapa['nombre']), $col($r, $mapa['paterno']), $col($r, $mapa['materno'])])));
             $nombre = mb_substr(textoEstandar($nombre), 0, 150);
             if ($id === '' && $nombre === '') continue;
+            // IDs automáticos: sin ID (o con algo que no es un número, como «PENDIENTE») se le pone uno después
+            if ($auto && $nombre !== '' && !preg_match('/\d/', $id)) {
+                $sinId[] = ['nombre' => $nombre, 'empresa' => mb_substr(textoEstandar($col($r, $mapa['empresa'])), 0, 150),
+                            'cargo' => mb_substr(textoEstandar($col($r, $mapa['cargo'])), 0, 150), 'renglon' => $num];
+                continue;
+            }
             if ($id === '') { $problemas[] = ['renglon' => $num, 'motivo' => 'Sin ID', 'texto' => $nombre]; continue; }
             if ($nombre === '') { $problemas[] = ['renglon' => $num, 'motivo' => 'Sin nombre', 'texto' => $id]; continue; }
             // El ID de la credencial es un número: un nombre o un texto en la columna del ID es un error del archivo
@@ -1172,10 +1232,63 @@ class Personal {
                 $problemas[] = ['renglon' => $f['renglon'], 'motivo' => 'ID ' . $codigo . ' repetido con otra persona (renglón ' . $otros . ')', 'texto' => $f['nombre']];
             }
         }
-        usort($problemas, fn($a, $b) => $a['renglon'] <=> $b['renglon']);
-        // Qué pasaría con cada uno
         $existen = [];
         foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa, cargo FROM personal")->fetchAll(PDO::FETCH_ASSOC) as $f) $existen[$f['clave']] = $f;
+        // IDs automáticos (CDU): quien ya está en la base por su nombre conserva su ID; los demás reciben el siguiente, en el
+        // orden del archivo. Al guardar, con el candado tomado (dos cargas a la vez no ponen el mismo ID)
+        $aplicar = ($p['modo'] ?? 'revisar') === 'aplicar';
+        $candado = ''; $asignados = []; $porNombreBase = 0; $homonimos = []; $parecidos = [];
+        if ($sinId) {
+            if ($aplicar && ($candado = $this->candadoIds()) === '')
+                return ['status' => 'error', 'message' => 'En este momento se están poniendo otros IDs: inténtalo de nuevo.'] + $base;
+            $porNombre = [];                                              // nombre (sólo letras) → claves de la base
+            foreach ($existen as $c => $e) foreach (self::formasDeNombre((string)$e['nombre']) as $k) $porNombre[$k][(string)$c] = 1;
+            $conId = [];                                                  // lo del archivo que ya trae ID, por nombre
+            foreach ($nuevos as $c => $x) $conId[self::letras($x['nombre'])] = (string)$c;
+            $siguiente = $this->siguienteId();
+            foreach ($nuevos as $c => $x) if (ctype_digit((string)$c)) $siguiente = max($siguiente, (int)$c + 1);
+            $vistos = [];                                                 // nombre → clave que se le puso en este archivo
+            foreach ($sinId as $x) {
+                $k = self::letras($x['nombre']);
+                if (isset($conId[$k])) { $repetidos++; continue; }        // en otro renglón viene con su ID
+                $enBase = array_keys($porNombre[$k] ?? []);
+                if (count($enBase) > 1) {
+                    $problemas[] = ['renglon' => $x['renglon'], 'motivo' => 'En la base hay ' . count($enBase) . ' personas con ese nombre: escribe su ID en el Excel', 'texto' => $x['nombre']];
+                    continue;
+                }
+                if ($enBase) {                                            // ya está: conserva su ID (y se le actualiza puesto y empresa)
+                    $c = (string)$enBase[0];
+                    if (isset($nuevos[$c])) { $repetidos++; continue; }
+                    $nuevos[$c] = ['clave' => $c, 'codigo' => (string)$existen[$c]['codigo'], 'nombre' => $x['nombre'], 'empresa' => $x['empresa'],
+                                   'cargo' => $x['cargo'], 'renglon' => $x['renglon']];
+                    $porNombreBase++;
+                    continue;
+                }
+                if (isset($vistos[$k])) {                                 // el mismo nombre otra vez en el archivo
+                    $a = $nuevos[$vistos[$k]];
+                    if ($a['empresa'] === $x['empresa'] && $a['cargo'] === $x['cargo']) { $repetidos++; continue; }   // el mismo renglón dos veces
+                    $homonimos[] = ['renglon' => $x['renglon'], 'nombre' => $x['nombre'], 'otro' => $a['codigo']];  // otra persona: su propio ID
+                }
+                while (isset($nuevos[(string)$siguiente]) || isset($existen[(string)$siguiente])) $siguiente++;
+                if ($siguiente > self::ID_MAXIMO) { $problemas[] = ['renglon' => $x['renglon'], 'motivo' => 'Ya no quedan IDs de 5 números libres', 'texto' => $x['nombre']]; continue; }
+                $c = (string)$siguiente++;
+                $codigo = self::idMostrado($c);
+                $nuevos[ControlAccesos::claveId($codigo)] = ['clave' => ControlAccesos::claveId($codigo), 'codigo' => $codigo, 'nombre' => $x['nombre'],
+                                                              'empresa' => $x['empresa'], 'cargo' => $x['cargo'], 'renglon' => $x['renglon'], 'asignado' => true];
+                $vistos[$k] = ControlAccesos::claveId($codigo);
+                $asignados[] = $codigo;
+                // ¿Se parece a alguien de la base? Puede ser la misma persona escrita distinto: se avisa para revisarlo
+                if ($existen && count($parecidos) < 30) {
+                    foreach ($existen as $e) {
+                        if (!self::nombreParecido($x['nombre'], (string)$e['nombre'])) continue;
+                        $parecidos[] = ['codigo' => $codigo, 'nombre' => $x['nombre'], 'renglon' => $x['renglon'], 'base_codigo' => (string)$e['codigo'], 'base_nombre' => (string)$e['nombre']];
+                        break;
+                    }
+                }
+            }
+        }
+        usort($problemas, fn($a, $b) => $a['renglon'] <=> $b['renglon']);
+        // Qué pasaría con cada uno
         $cuenta = ['nuevos' => 0, 'cambian' => 0, 'iguales' => 0];
         $cambios = [];
         foreach ($nuevos as $c => $x) {
@@ -1196,10 +1309,15 @@ class Personal {
         }
         $info = $base + ['renglones' => count($nuevos), 'repetidos' => $repetidos, 'problemas' => array_slice($problemas, 0, 50),
                          'total_problemas' => count($problemas), 'cuenta' => $cuenta, 'cambios' => $cambios,
-                         'muestra' => array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1]), $nuevos)), 0, 8),
+                         'muestra' => array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1]), $nuevos)), 0, 8),
                          'en_base' => count($existen)];
-        if (($p['modo'] ?? 'revisar') !== 'aplicar') return $info + ['aplicado' => false];
-        if (!$nuevos) return ['status' => 'error', 'message' => 'No hay renglones con ID y nombre para guardar.'] + $info;
+        if ($auto) $info += ['asignados' => count($asignados), 'asignado_desde' => $asignados[0] ?? '', 'asignado_hasta' => $asignados ? end($asignados) : '',
+                             'ids_asignados' => $asignados, 'por_nombre' => $porNombreBase, 'homonimos' => array_slice($homonimos, 0, 30),
+                             'parecidos' => $parecidos,
+                             'muestra_asignados' => array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1]),
+                                                                                       array_filter($nuevos, fn($x) => !empty($x['asignado'])))), 0, 8)];
+        if (!$aplicar) return $info + ['aplicado' => false];
+        if (!$nuevos) { $this->soltarCandado($candado); return ['status' => 'error', 'message' => 'No hay renglones con ID y nombre para guardar.'] + $info; }
 
         $quien = mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 150);
         $ins = $this->pdo->prepare(
@@ -1207,21 +1325,28 @@ class Personal {
              ON DUPLICATE KEY UPDATE codigo = VALUES(codigo), nombre = VALUES(nombre),
                empresa = IF(VALUES(empresa) = '', empresa, VALUES(empresa)), cargo = IF(VALUES(cargo) = '', cargo, VALUES(cargo)),
                actualizado = NOW(), actualizado_por = VALUES(actualizado_por)");
+        // El ID que puso el sistema entra como nuevo (nunca encima de alguien: si ya existiera, no se guarda nada)
+        $insNuevo = $this->pdo->prepare("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), ?)");
         $this->pdo->beginTransaction();
         try {
             foreach ($nuevos as $c => $x) {
                 $e = $existen[$c] ?? null;
                 if ($e && $e['nombre'] === $x['nombre'] && $e['codigo'] === $x['codigo']
                     && ($x['empresa'] === '' || $e['empresa'] === $x['empresa']) && ($x['cargo'] === '' || $e['cargo'] === $x['cargo'])) continue;
-                $ins->execute([$c, $x['codigo'], $x['nombre'], $x['empresa'], $x['cargo'], $quien]);
+                if (!empty($x['asignado'])) $insNuevo->execute([$c, $x['codigo'], $x['nombre'], $x['empresa'], $x['cargo'], $quien]);
+                else $ins->execute([$c, $x['codigo'], $x['nombre'], $x['empresa'], $x['cargo'], $quien]);
             }
+            if ($asignados) $this->anotarUltimoId((int)end($asignados));
             $this->pdo->commit();
-        } catch (\Throwable $e) { $this->pdo->rollBack(); throw $e; }
+        } catch (\Throwable $e) { $this->pdo->rollBack(); $this->soltarCandado($candado); throw $e; }
+        $this->soltarCandado($candado);
         $this->tocarVersion();
         // Control de asistencia: si algún ID ligado a un colaborador cambió de persona, esa liga deja de contar desde ahora
         if (class_exists('Asistencia')) Asistencia::alCambiarBase($this->pdo);
         return ['aplicado' => true, 'message' => 'Base actualizada: ' . $cuenta['nuevos'] . ' nuevos, ' . $cuenta['cambian'] . ' con cambios y '
-                . $cuenta['iguales'] . ' sin cambios.' . (count($problemas) ? ' ' . count($problemas) . (count($problemas) === 1 ? ' renglón no se cargó' : ' renglones no se cargaron') . ' (sin ID o sin nombre).' : '')] + $info;
+                . $cuenta['iguales'] . ' sin cambios.'
+                . ($asignados ? ' IDs nuevos: ' . (count($asignados) === 1 ? 'el ' . $asignados[0] : 'del ' . $asignados[0] . ' al ' . end($asignados)) . '.' : '')
+                . (count($problemas) ? ' ' . count($problemas) . (count($problemas) === 1 ? ' renglón no se cargó' : ' renglones no se cargaron') . ' (ver la lista).' : '')] + $info;
     }
 
     /** La base completa con sus permisos, en Excel. */
@@ -1294,7 +1419,13 @@ class Personal {
             if ($quien === 'empresa' && $emp === '') return ['status' => 'error', 'message' => 'Elige la empresa.'];
             $pedidos = [];
             if ($quien === 'ids') {
+                // Separados por coma o espacio; también de corrido: «10001-10050» (los IDs nuevos de una carga)
                 foreach (preg_split('/[\s,;]+/', (string)($p['ids'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $x) {
+                    if (preg_match('/^(\d{1,9})-(\d{1,9})$/', $x, $m) && (int)$m[2] >= (int)$m[1]) {
+                        if ((int)$m[2] - (int)$m[1] >= 3000) return ['status' => 'error', 'message' => 'Hasta 3,000 IDs a la vez.'];
+                        for ($n = (int)$m[1]; $n <= (int)$m[2]; $n++) { $k = (string)$n; if (!isset($pedidos[$k])) $pedidos[$k] = self::idMostrado($k); }
+                        continue;
+                    }
                     $k = ControlAccesos::claveId(self::limpiarId($x));
                     if ($k !== '' && !isset($pedidos[$k])) $pedidos[$k] = mb_substr($x, 0, 20);
                 }

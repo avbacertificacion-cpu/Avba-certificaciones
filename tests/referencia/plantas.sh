@@ -66,7 +66,8 @@ done
 
 # ── El servidor ──────────────────────────────────────────────────────
 if ! curl -s -o /dev/null "http://localhost:$PUERTO/controlaccesos/index.html"; then
-  php -S localhost:$PUERTO -t $DIR > /tmp/ca-php-$PUERTO.log 2>&1 &
+  # Varios procesos, como el hosting: dos peticiones a la vez corren a la vez (p. ej. dos cargas que ponen IDs)
+  PHP_CLI_SERVER_WORKERS=4 php -S localhost:$PUERTO -t $DIR > /tmp/ca-php-$PUERTO.log 2>&1 &
   echo $! > $PID
   for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://localhost:$PUERTO/controlaccesos/index.html" && break; sleep 0.3; done
 fi

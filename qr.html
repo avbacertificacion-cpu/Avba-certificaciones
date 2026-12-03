@@ -74,7 +74,7 @@
         <label class="opcion"><input type="radio" name="quien" value="empresa"><div style="flex:1"><b>Una empresa</b>
           <div class="mas"><select id="empresa" aria-label="Empresa"></select></div></div></label>
         <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1"><b>Unos IDs</b>
-          <div class="mas"><textarea id="ids" placeholder="Ej. 00287, 00412 1105" aria-label="IDs"></textarea></div></div></label>
+          <div class="mas"><textarea id="ids" placeholder="Ej. 10001, 10002 10015 · o de corrido: 10001-10050" aria-label="IDs"></textarea></div></div></label>
         <label class="opcion"><input type="radio" name="quien" value="temporales"><div style="flex:1"><b>Credenciales temporales</b><span class="cifras" id="c-tmp"></span>
           <div class="mas fila">
             <div><small>Desde el número</small><input type="number" id="t-desde" min="0" value="1" aria-label="Desde"></div>
@@ -188,6 +188,15 @@
     });
   });
   $('b-imprimir').addEventListener('click', function () { window.print(); });
+
+  /* Desde «Cargar Excel» (los IDs nuevos que puso el sistema: qr.html?ids=10001-10245): la hoja de esas personas, lista */
+  var pedidos = new URLSearchParams(location.search).get('ids');
+  if (pedidos) {
+    var r = document.querySelector('#opciones input[value=ids]');
+    r.checked = true; r.dispatchEvent(new Event('change'));
+    $('ids').value = pedidos.slice(0, 20000);
+    $('b-preparar').click();
+  }
 })();
 </script>
 </body>

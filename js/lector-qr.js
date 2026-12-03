@@ -248,17 +248,22 @@
     if (st !== s || s.cerrado) return;
     var v = el.video;
     if (window.jsQR && !s.escribiendo && Date.now() >= s.pausaHasta && v.readyState >= 2 && v.videoWidth) {
-      var w = v.videoWidth, h = v.videoHeight, k = Math.min(1, MAX_LADO / Math.max(w, h));
-      var cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+      s.n = (s.n || 0) + 1;
+      // Casi siempre la credencial está en el recuadro: se revisa el CENTRO de la imagen a su tamaño real (más detalle en
+      // cada cuadrito del QR y menos imagen que revisar: lee de más lejos y más rápido); cada tercera vez, la imagen completa
+      // (por si la acercan fuera del recuadro)
+      var w = v.videoWidth, h = v.videoHeight, completa = s.n % 3 === 0, lado = Math.round(Math.min(w, h) * 0.8);
+      var sx = completa ? 0 : Math.round((w - lado) / 2), sy = completa ? 0 : Math.round((h - lado) / 2);
+      var sw = completa ? w : lado, sh = completa ? h : lado, k = Math.min(1, MAX_LADO / Math.max(sw, sh));
+      var cw = Math.max(1, Math.round(sw * k)), ch = Math.max(1, Math.round(sh * k));
       if (!s.canvas) { s.canvas = document.createElement('canvas'); s.ctx = s.canvas.getContext('2d', { willReadFrequently: true }); }
       if (s.canvas.width !== cw || s.canvas.height !== ch) { s.canvas.width = cw; s.canvas.height = ch; }
       var r = null;
       try {
-        s.ctx.drawImage(v, 0, 0, cw, ch);
+        s.ctx.drawImage(v, sx, sy, sw, sh, 0, 0, cw, ch);
         var img = s.ctx.getImageData(0, 0, cw, ch);
-        s.n = (s.n || 0) + 1;
         // Casi siempre el QR es oscuro sobre claro; de vez en cuando se prueba al revés (blanco sobre negro)
-        r = window.jsQR(img.data, cw, ch, { inversionAttempts: s.n % 4 === 0 ? 'onlyInvert' : 'dontInvert' });
+        r = window.jsQR(img.data, cw, ch, { inversionAttempts: s.n % 4 === 1 ? 'onlyInvert' : 'dontInvert' });
       } catch (e) { r = null; }
       if (r && typeof r.data === 'string' && r.data) alLeer(s, r.data);
     }

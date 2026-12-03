@@ -56,6 +56,17 @@ final class Planta {
         return $n !== '' ? mb_substr($n, 0, 80) : $porOmision;
     }
 
+    /**
+     * Los IDs los pone el sistema (la planta que controla sus credenciales: CDU). `automaticos`: al cargar el Excel, quien
+     * viene sin ID recibe el siguiente; al agregar a alguien, el ID puede quedar vacío. `desde`: el primer número (10001:
+     * siempre 5 números, sin ceros a la izquierda). En ATC el ID es el de la credencial del cliente: nada de esto.
+     */
+    public static function ids(): array {
+        $i = self::datos()['ids'] ?? null;
+        $desde = is_array($i) ? (int)($i['desde'] ?? 0) : 0;
+        return ['automaticos' => is_array($i) && !empty($i['automaticos']), 'desde' => $desde >= 1 && $desde <= 99999 ? $desde : 10001];
+    }
+
     /** « · Planta CDU» para los títulos de los reportes de otra planta ('' en ATC: sus reportes no cambian). */
     public static function enTitulo(): string {
         return self::clave() === '' ? '' : ' · Planta ' . self::nombre();
