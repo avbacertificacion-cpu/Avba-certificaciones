@@ -258,6 +258,12 @@ class Accesorios {
                 }
             }
 
+            // Las columnas del código QR, antes de consultarlas: en una base
+            // recién creada todavía no existen, la consulta de abajo fallaba y
+            // el lote se reintentaba (y fallaba) en cada petición.
+            $this->ensureAccSesionesColumns();
+            $this->ensureAccIzajeQrColumn();
+
             // Todos o ninguno. Un lote a medias deja piezas sin placa y obliga a
             // adivinar cuáles faltaron.
             foreach ($codigos as $c) {
@@ -266,9 +272,6 @@ class Accesorios {
                     return;
                 }
             }
-
-            $this->ensureAccSesionesColumns();
-            $this->ensureAccIzajeQrColumn();
 
             // Si el lote continúa a otro, se suma a su sesión en vez de abrir
             // una nueva: un mismo trabajo no debe quedar partido en dos

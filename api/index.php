@@ -28,8 +28,14 @@ require_once __DIR__ . '/../config/database.php';
  * Va aquí y no en config/: esa carpeta no viaja en el despliegue (el servidor
  * conserva la suya, con sus credenciales), así que lo que se ponga allá nunca
  * llega a producción.
+ *
+ * Si la instalación de PHP no conociera ese nombre (devuelve false y no cambia
+ * nada), se usa el de la ciudad. Administración → Diagnóstico → «Reloj del
+ * servidor» dice si PHP y la base marcan la misma hora.
  */
-date_default_timezone_set('Etc/GMT+6');
+if (!@date_default_timezone_set('Etc/GMT+6')) {
+    @date_default_timezone_set('America/Mexico_City');
+}
 
 require_once __DIR__ . '/helpers.php';
 // Con guarda a propósito: el envío al servidor es por SCP y falla a ratos a
