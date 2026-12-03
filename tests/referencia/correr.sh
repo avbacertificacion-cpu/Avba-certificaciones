@@ -140,6 +140,7 @@ correr nueva pantalla/asistencia "node $T/pantalla/asistencia_pantalla_test.js"
 correr nueva pantalla/asis_excel "node $T/pantalla/asistencia_excel_pantalla_test.js"
 correr nueva pantalla/asis_accesos "node $T/pantalla/asistencia_accesos_pantalla_test.js"
 correr nueva pantalla/asis_turnos "node $T/pantalla/asistencia_turnos_pantalla_test.js"
+correr nueva pantalla/asis_previa "node $T/pantalla/asistencia_vista_previa_pantalla_test.js"
 correr nueva pantalla/avba       "node $T/pantalla/personal_avba_pantalla_test.js"
 correr nueva pantalla/app_actualizar "node $T/pantalla/app_actualizar_test.js"
 # La llave de firma de la app: el paso de la compilación, con un servidor simulado y llaves de prueba (no usa la base)

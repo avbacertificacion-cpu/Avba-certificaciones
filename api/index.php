@@ -97,6 +97,13 @@ try {
     if (!$usr) respuesta(['status' => 'error', 'codigo' => 'SIN_SESION', 'message' => 'Tu sesión venció. Vuelve a iniciar sesión.'], 401);
     $usr['token'] = $token;
     if (!ControlAccesos::permitido($usr)) respuesta(['status' => 'error', 'message' => 'Tu cuenta no tiene un perfil válido.'], 403);
+    // Vista previa del control de asistencia: quien lo administra ve la pantalla como una de sus cuentas (sólo consultas).
+    // Desde aquí todo responde como esa cuenta, con sus mismas reglas (Asistencia::vistaPrevia).
+    if ((int)($datos['como'] ?? 0) > 0) {
+        $vp = Asistencia::vistaPrevia($pdo, $usr, (int)$datos['como'], $accion);
+        if (isset($vp['error'])) respuesta(['status' => 'error', 'codigo' => 'VISTA_PREVIA', 'message' => $vp['error']], 403);
+        $usr = $vp['usr'];
+    }
 
     // El guardia de caseta sólo registra: todo lo demás se rechaza aquí, sin
     // depender de que cada acción revise el perfil por su cuenta.

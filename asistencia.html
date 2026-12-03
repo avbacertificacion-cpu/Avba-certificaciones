@@ -33,6 +33,13 @@
   .senal .punto{width:9px;height:9px;border-radius:50%;background:var(--verde);display:inline-block}
   .senal.sin .punto{background:var(--ambar)}
   .senal b{color:var(--texto)}
+  /* Vista previa: Administración ve la pantalla como una de sus cuentas de asistencia (sólo ver) */
+  .previa{position:sticky;top:0;z-index:20;display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;justify-content:space-between;
+          background:#FFF4D6;color:#7A4B00;border:1.5px solid #E8B64C;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:14px;line-height:1.4}
+  .previa b{color:#5C3800}
+  .vp-elegir{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13.5px;color:var(--sub);margin:-4px 2px 12px}
+  .vp-elegir label{font-weight:700}
+  .vp-elegir select{flex:0 1 340px;min-width:0;padding:8px 10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;background:#fff}
   .pestanas{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px;-webkit-overflow-scrolling:touch}
   .pestanas button{flex:none;border:1.5px solid var(--borde);background:#fff;color:var(--sub);border-radius:20px;padding:8px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
   .pestanas button[aria-selected=true]{background:var(--azul);border-color:var(--azul);color:#fff}
@@ -152,7 +159,11 @@
   <div class="card" id="sin-permiso" hidden><p class="aviso mal">Esta pantalla es del control de asistencia.</p><a class="btn sec" href="index.html">Regresar</a></div>
 
   <div id="todo" hidden>
+    <!-- Vista previa: la pantalla tal como la ve otra cuenta de asistencia; aquí sólo se ve (Asistencia::vistaPrevia) -->
+    <div class="previa" id="previa" hidden role="status"><span id="previa-tx"></span><button class="btn sec chico" type="button" id="vp-salir">Salir de la vista previa</button></div>
     <div class="senal" id="senal"><span class="punto"></span><span id="senal-tx">Con señal</span></div>
+    <div class="vp-elegir" id="vp-elegir" hidden><label for="vp-cuenta">👁 Ver la pantalla como la ve:</label>
+      <select id="vp-cuenta"><option value="">Elige una cuenta…</option></select></div>
     <nav class="pestanas" id="pestanas" role="tablist" hidden>
       <button type="button" role="tab" data-v="turnos" aria-selected="false">Llegadas por turno</button>
       <button type="button" role="tab" data-v="lista" aria-selected="true">Pase de lista</button>
@@ -366,16 +377,52 @@
   var $ = function (id) { return document.getElementById(id); };
   var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
   var CLAVE_COLA = 'ca_asis_cola', CLAVE_CACHE = 'ca_asis_cache', CLAVE_PLANTA = 'ca_asis_planta', CLAVE_VISTA = 'ca_asis_vista';
-  function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
-  function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  // Vista previa (pedido del usuario: «ver exactamente cómo lo vería la persona que ve todos los temas de asistencia por
+  // planta»): quien administra ve la pantalla como una de sus cuentas (asistencia.html?como=id; Asistencia::vistaPrevia). Lo
+  // de la asistencia no se lee ni se guarda en el equipo (sólo en la memoria de la página): no se mezcla con lo suyo ni con
+  // lo de esa cuenta. La sesión sí es la de quien administra.
+  var CLAVE_COMO = 'ca_asis_como', PREVIA = null, MEMORIA = {};
+  function poner(k, texto) { if (PREVIA && k !== CLAVE) MEMORIA[k] = texto; else localStorage.setItem(k, texto); }    // lanza si no cabe
+  function quitar(k) { if (PREVIA && k !== CLAVE) delete MEMORIA[k]; else localStorage.removeItem(k); }
+  function leer(k, d) { try { var v = JSON.parse((PREVIA && k !== CLAVE ? MEMORIA[k] : localStorage.getItem(k)) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
+  function guardar(k, v) { try { poner(k, JSON.stringify(v)); } catch (e) {} }
   var ses = leer(CLAVE, null);
   if (!ses || !ses.token) { location.replace('login.html?volver=asistencia.html'); return; }
   if (['ASISTENCIA', 'NOMINA', 'ADMIN'].indexOf(ses.rol) < 0) { $('sin-permiso').hidden = false; return; }
+  var COMO = +(new URLSearchParams(location.search).get('como') || 0) || 0;
+  if (COMO) {
+    if (ses.rol !== 'ADMIN' && ses.rol !== 'NOMINA') { location.replace('asistencia.html'); return; }
+    try { PREVIA = JSON.parse(sessionStorage.getItem(CLAVE_COMO) || 'null'); } catch (e) {}
+    // Abierta con la dirección (no se eligió en esta pestaña): primero se le pregunta al servidor quién es esa cuenta
+    if (!PREVIA || PREVIA.id !== COMO) { PREVIA = null; abrirPrevia(COMO, ''); return; }
+    ses = { token: ses.token, rol: PREVIA.rol, usuario: PREVIA.usuario, nombre: PREVIA.nombre };
+  }
   var ADMINISTRA = ses.rol !== 'ASISTENCIA', ES_ADMIN = ses.rol === 'ADMIN';
   $('todo').hidden = false;
   $('b-atras').hidden = !ES_ADMIN;                      // las cuentas de asistencia no tienen otro menú
   $('sub').textContent = (ses.nombre || ses.usuario) + ' · ' + (ADMINISTRA ? 'Administración' : 'Pase de lista');
   $('pestanas').hidden = !ADMINISTRA;
+  if (PREVIA) {
+    $('previa').hidden = false;
+    $('previa-tx').innerHTML = '👁 <b>Vista previa</b>: así ve la asistencia <b>' + esc(PREVIA.nombre || PREVIA.usuario) + '</b> (' + esc(PREVIA.usuario) +
+      (PREVIA.donde ? ' · ' + esc(PREVIA.donde) : '') + '). Aquí sólo se ve: no se marca ni se cambia nada.';
+    // «Salir» y «Cambiar mi contraseña» serían de quien administra: aquí se sale de la vista previa
+    $('b-salir').hidden = true; $('b-pass').parentNode.hidden = true;
+    $('vp-salir').addEventListener('click', salirPrevia);
+  }
+  /** Entra a la vista previa de una cuenta: el servidor dice quién es (con su perfil) y la página se vuelve a abrir como la suya. */
+  function abrirPrevia(id, donde) {
+    return fetch(API + '?action=SESION&como=' + encodeURIComponent(id), { headers: { Authorization: 'Bearer ' + ses.token } })
+      .then(function (r) { return r.json(); }).then(function (r) {
+        if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo abrir la vista previa.');
+        try { sessionStorage.setItem(CLAVE_COMO, JSON.stringify({ id: +id, usuario: r.usuario, nombre: r.nombre, rol: r.rol, donde: donde || '' })); } catch (e) {}
+        location.href = 'asistencia.html?como=' + encodeURIComponent(id);
+      }).catch(function (e) {
+        if (COMO) { location.replace('asistencia.html'); return; }          // abierta con la dirección: regresa a la de quien administra
+        toast(msgError(e), true);
+      });
+  }
+  function salirPrevia() { try { sessionStorage.removeItem(CLAVE_COMO); } catch (e) {} location.href = 'asistencia.html'; }
 
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function dos(n) { return (n < 10 ? '0' : '') + n; }
@@ -395,7 +442,14 @@
   function msgError(e) { return e && e.propio && e.message ? e.message : 'No se pudo conectar con el servidor.'; }
   var tToast;
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 3500); }
+  // En la vista previa sólo se consulta (lo demás ni se manda) y cada consulta dice como quién: el servidor responde como esa cuenta
+  var CONSULTAS = ['SESION', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_PLANTAS', 'ASIS_COLABORADORES', 'ASIS_CREDENCIALES', 'ASIS_CUENTAS'];
+  function soloVer() { return 'Vista previa: aquí sólo se ve cómo lo ve ' + (PREVIA.nombre || PREVIA.usuario) + '; no se marca ni se cambia nada.'; }
   function api(accion, payload, metodo) {
+    if (PREVIA) {
+      if (CONSULTAS.indexOf(accion) < 0) return Promise.resolve({ status: 'error', codigo: 'VISTA_PREVIA', message: soloVer() });
+      payload = Object.assign({}, payload || {}, { como: PREVIA.id });
+    }
     var h = { Authorization: 'Bearer ' + ses.token };
     var p = metodo === 'GET'
       ? fetch(API + '?action=' + accion + (payload ? '&' + new URLSearchParams(payload) : ''), { headers: h })
@@ -424,11 +478,11 @@
   function plantas() { return (CACHE.inicio && CACHE.inicio.plantas) || []; }
   /** Guarda la cola en el teléfono. Con la memoria llena suelta primero las listas guardadas (se vuelven a bajar). */
   function guardarCola() {
-    try { localStorage.setItem(CLAVE_COLA, JSON.stringify(COLA)); return true; } catch (e) {}
+    try { poner(CLAVE_COLA, JSON.stringify(COLA)); return true; } catch (e) {}
     var actual = CACHE.listas[claveLista()];
     CACHE.listas = {}; if (actual) CACHE.listas[claveLista()] = actual;
-    try { localStorage.setItem(CLAVE_CACHE, JSON.stringify(CACHE)); } catch (e) { try { localStorage.removeItem(CLAVE_CACHE); } catch (e2) {} }
-    try { localStorage.setItem(CLAVE_COLA, JSON.stringify(COLA)); return true; } catch (e) { return false; }
+    try { poner(CLAVE_CACHE, JSON.stringify(CACHE)); } catch (e) { try { quitar(CLAVE_CACHE); } catch (e2) {} }
+    try { poner(CLAVE_COLA, JSON.stringify(COLA)); return true; } catch (e) { return false; }
   }
 
   /* ══ Pase de lista ══ */
@@ -595,6 +649,7 @@
   /* Marcar: se guarda en el teléfono al instante y se manda en cuanto se puede */
   $('lista').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-e]'); if (!b) return;
+    if (PREVIA) { toast(soloVer()); return; }             // vista previa: se ven los botones, pero aquí no se marca
     var fila = b.closest('.col'), id = +fila.dataset.id;
     if (revisarDia()) { toast('Cambió el día: ahora es la lista de ' + fechaCorta(FECHA) + '.', true); return; }
     var col = (datosLista().filas || []).filter(function (x) { return x.id === id; })[0]; if (!col) return;
@@ -627,6 +682,7 @@
   var tEnvio, enviando = false;
   function programarEnvio() { clearTimeout(tEnvio); tEnvio = setTimeout(enviar, 700); }
   function enviar() {
+    if (PREVIA) { pintarSenal(); return Promise.resolve(); }   // vista previa: nada que mandar (y lo del equipo es de quien administra)
     COLA = leer(CLAVE_COLA, []);
     var ll = llave(), cambio = false;
     COLA.forEach(function (m) { if (!m.llave && m.usuario === ses.usuario && ll) { m.llave = ll; cambio = true; } });
@@ -975,6 +1031,7 @@
   }
   function enviarCarga(modo) {
     if (!CARGA || !CARGA.archivo) return Promise.resolve();
+    if (PREVIA) { errorCarga(soloVer()); return Promise.resolve(); }     // la carga va directo al servidor: en la vista previa, no
     var fd = new FormData();
     fd.append('action', 'ASIS_IMPORTAR'); fd.append('modo', modo);
     if (CARGA.elegidas) fd.append('plantas', JSON.stringify(CARGA.elegidas));
@@ -1400,13 +1457,43 @@
     }).catch(function (e) { $('u-lista').innerHTML = '<p class="aviso mal">' + esc(msgError(e)) + '</p>'; });
   }
   function nombrePlanta(id) { var p = TODAS_PLANTAS.filter(function (x) { return x.id === id; })[0]; return p ? p.nombre : '?'; }
+  /** Qué ve esa cuenta, en palabras (para la vista previa). */
+  function dondeDe(c) {
+    return c.rol === 'NOMINA' ? 'Administración de asistencia (todas las plantas)'
+      : c.plantas.length ? 'Pasa lista en ' + c.plantas.map(nombrePlanta).join(', ') : 'Pasa lista en todas las plantas';
+  }
+  /** «Ver la pantalla como la ve:» las cuentas activas que maneja quien administra, por planta (una cuenta con varias plantas
+   *  sale en cada una), luego las de todas las plantas y las de Nómina (sólo Administración AVBA las maneja). */
+  function pintarElegirPrevia() {
+    if (PREVIA || !ADMINISTRA) return;
+    var act = CUENTAS.filter(function (c) { return c.activo; }), grupos = [];
+    var op = function (c) { return '<option value="' + c.id + '" data-donde="' + esc(dondeDe(c)) + '">' + esc(c.nombre) + ' (' + esc(c.usuario) + ')</option>'; };
+    TODAS_PLANTAS.filter(function (p) { return p.activo; }).forEach(function (p) {
+      var de = act.filter(function (c) { return c.rol === 'ASISTENCIA' && c.plantas.indexOf(p.id) >= 0; });
+      if (de.length) grupos.push('<optgroup label="Pasa lista en ' + esc(p.nombre) + '">' + de.map(op).join('') + '</optgroup>');
+    });
+    var todas = act.filter(function (c) { return c.rol === 'ASISTENCIA' && !c.plantas.length; });
+    if (todas.length) grupos.push('<optgroup label="Pasa lista en todas las plantas">' + todas.map(op).join('') + '</optgroup>');
+    var nom = act.filter(function (c) { return c.rol === 'NOMINA'; });
+    if (nom.length) grupos.push('<optgroup label="Administración de asistencia (Nómina)">' + nom.map(op).join('') + '</optgroup>');
+    $('vp-cuenta').innerHTML = '<option value="">' + (grupos.length ? 'Elige una cuenta…' : 'Todavía no hay cuentas: créalas en «Cuentas»') + '</option>' + grupos.join('');
+    $('vp-elegir').hidden = false;
+  }
+  $('vp-cuenta').addEventListener('change', function () {
+    var o = this.options[this.selectedIndex];
+    if (!this.value) return;
+    abrirPrevia(+this.value, o.getAttribute('data-donde') || '');
+    this.value = '';
+  });
   function pintarCuentas() {
+    pintarElegirPrevia();
     $('u-lista').innerHTML = !CUENTAS.length ? '<p class="nota">Todavía no hay cuentas de pase de lista.</p>' : CUENTAS.map(function (c) {
       var donde = c.rol === 'NOMINA' ? '<span class="etq azul">Administración de asistencia</span>'
         : (c.plantas.length ? 'Pasa lista en: ' + c.plantas.map(function (id) { return esc(nombrePlanta(id)); }).join(', ') : 'Pasa lista en todas las plantas');
       return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b> <span class="nota" style="font-family:ui-monospace,Consolas,monospace">' + esc(c.usuario) + '</span>' +
         '<div class="nota" style="margin:2px 0 0">' + donde + (c.activo ? '' : ' · <span class="etq gris">Desactivada</span>') + ' · último acceso: ' + esc(fechaHora(c.ultimo_acceso)) + '</div></div>' +
-        '<div class="acc"><button class="btn sec chico" type="button" data-u="' + c.id + '" data-a="editar">Editar</button>' +
+        '<div class="acc">' + (c.activo && !PREVIA ? '<button class="btn sec chico" type="button" data-u="' + c.id + '" data-a="ver" title="Ver la pantalla como la ve esta cuenta">👁 Ver como</button>' : '') +
+        '<button class="btn sec chico" type="button" data-u="' + c.id + '" data-a="editar">Editar</button>' +
         '<button class="btn ' + (c.activo ? 'peligro' : 'sec') + ' chico" type="button" data-u="' + c.id + '" data-a="activo">' + (c.activo ? 'Desactivar' : 'Activar') + '</button></div></div>';
     }).join('');
   }
@@ -1448,6 +1535,7 @@
   $('u-lista').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-u]'); if (!b) return;
     var c = CUENTAS.filter(function (x) { return String(x.id) === b.dataset.u; })[0]; if (!c) return;
+    if (b.dataset.a === 'ver') { abrirPrevia(c.id, dondeDe(c)); return; }
     if (b.dataset.a === 'editar') { abrirCuenta(c); $('f-cuenta').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (c.activo && !confirm('¿Desactivar la cuenta «' + c.usuario + '»? Ya no podrá entrar y se cierran sus sesiones abiertas. Sus marcas se conservan, pero si su teléfono tiene marcas sin enviar ya no se podrán subir.')) return;
     b.disabled = true;
@@ -1502,6 +1590,8 @@
   if (VISTA_INICIAL !== 'lista') cargarInicio();
   verVista(VISTA_INICIAL);
   enviar();
+  // Quien administra: «Ver la pantalla como la ve:» con sus cuentas (en la vista previa no: se sale primero)
+  if (ADMINISTRA && !PREVIA && VISTA_INICIAL !== 'cuentas') cargarCuentas();
 })();
   // Lo guardado en este equipo sin señal en la caseta o en el servicio médico (de cualquier cuenta) se sube en cuanto hay internet
   if (window.CA_PENDIENTES) CA_PENDIENTES.vigilar({ caseta: true, medico: true });

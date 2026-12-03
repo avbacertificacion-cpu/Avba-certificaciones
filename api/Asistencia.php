@@ -2260,6 +2260,28 @@ final class Asistencia {
         return ($usr['rol'] ?? '') === 'ADMIN' ? [self::ROL_LISTA, self::ROL_NOMINA] : (self::esNomina($usr) ? [self::ROL_LISTA] : []);
     }
 
+    /**
+     * Vista previa (pedido del usuario: «En control de asistencia necesito que haya una manera de ver exactamente cómo lo
+     * vería la persona que ve todos los temas de asistencia por planta»): quien administra la asistencia ve la pantalla como
+     * una de las cuentas que maneja (rolesQueManeja: ADMIN las de pase de lista y las de Nómina; NOMINA las de pase de lista).
+     * La página manda «como» (el id de esa cuenta) y el enrutador responde como si fuera ella: sus plantas, sus días y lo que
+     * su perfil deja ver, también lo que le rechaza. Sólo consultas (VISTA_PREVIA): no se marca ni se guarda nada, ni se le da
+     * su llave de subida. Sirve igual en todas las plantas (es el mismo código).
+     * @return array ['usr' => la cuenta, como la usa el enrutador] o ['error' => '…']
+     */
+    public const VISTA_PREVIA = ['SESION', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_PLANTAS', 'ASIS_COLABORADORES', 'ASIS_CREDENCIALES', 'ASIS_CUENTAS'];
+    public static function vistaPrevia(PDO $pdo, array $usr, int $id, string $accion): array {
+        $roles = self::rolesQueManeja($usr);
+        if (!$roles || !empty($usr['por_llave'])) return ['error' => 'Sólo quien administra la asistencia puede ver la pantalla como otra cuenta.'];
+        if (!in_array($accion, self::VISTA_PREVIA, true)) return ['error' => 'Vista previa: aquí sólo se ve cómo lo ve esa cuenta; no se marca ni se cambia nada.'];
+        $st = $pdo->prepare("SELECT id, usuario, rol, nombre FROM usuarios WHERE id = ? AND activo = 1");
+        $st->execute([$id]);
+        $f = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$f || !in_array((string)$f['rol'], $roles, true)) return ['error' => 'Esa cuenta no existe, está desactivada o no es de las que manejas.'];
+        return ['usr' => ['id' => (int)$f['id'], 'usuario' => (string)$f['usuario'], 'rol' => (string)$f['rol'], 'nombre' => (string)$f['nombre'],
+                          'turno' => null, 'modo' => null, 'token' => '', 'vista_previa' => (string)($usr['usuario'] ?? '')]];
+    }
+
     public function cuentas(array $usr): array {
         $roles = self::rolesQueManeja($usr);
         if (!$roles) return self::sinPermiso();
