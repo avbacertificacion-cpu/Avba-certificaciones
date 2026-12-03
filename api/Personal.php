@@ -716,8 +716,10 @@ class Personal {
             $stmtQR = $this->pdo->prepare("SELECT usado FROM qr_codigos WHERE identificador = ?");
             $stmtQR->execute([$qr]);
             $qrRow = $stmtQR->fetch();
-            if ($qrRow && $qrRow['usado'] && !$mismoQr) {
-                $excepto = ['tabla' => 'participantes_cursos', 'id' => $id];
+            $excepto = ['tabla' => 'participantes_cursos', 'id' => $id];
+            // Igual que en equipos: el código puede estar en otro registro sin
+            // que el banco lo tenga como usado; se busca al dueño en las tablas.
+            if (!$mismoQr && (($qrRow && $qrRow['usado']) || duenoDelQR($this->pdo, $qr, $excepto) !== null)) {
                 if ($sustituir) {
                     $sus = sustituirQrDePersonal($this->pdo, $qr, $usuario);
                     if (!$sus['ok']) return ['status' => 'error', 'message' => $sus['message']];

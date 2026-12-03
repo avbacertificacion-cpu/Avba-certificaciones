@@ -105,8 +105,18 @@ class Calidad {
 
         $qrYaEsDeEsteEquipo = $qrRow && $qrRow['usado'] && (int)$qrRow['equipo_id'] === $id;
         $avisoSustitucion = '';
-        if ($qrRow && $qrRow['usado'] && !$qrYaEsDeEsteEquipo) {
-            $excepto = ['tabla' => 'equipos', 'id' => $id];
+        $excepto = ['tabla' => 'equipos', 'id' => $id];
+
+        /* El banco tampoco basta para dar una placa por libre. Un código puede
+           estar puesto en otro registro sin que el banco lo tenga como usado:
+           una pieza de accesorios capturada con su placa y todavía sin aprobar,
+           un lote precargado, un registro anterior al banco. Aprobar así dejaba
+           el mismo número en dos registros, y al escanearlo la validación
+           pública contesta «código duplicado». Por eso al dueño se le busca en
+           las seis tablas, diga lo que diga el banco. */
+        $ocupadoEnBanco = $qrRow && $qrRow['usado'] && !$qrYaEsDeEsteEquipo;
+        $dueno = $qrYaEsDeEsteEquipo ? null : duenoDelQR($this->pdo, $qr, $excepto);
+        if ($ocupadoEnBanco || $dueno !== null) {
 
             /* La marca del banco no basta para negarse. Un registro que soltó
                su código por un camino que no lo devolvió al banco deja la placa
@@ -115,7 +125,7 @@ class Calidad {
                nadie. Si ninguna de las seis tablas lo trae, la placa está
                libre y se sigue; al aprobar, qrRegistrarUsado reescribe el
                renglón del banco a nombre de este equipo. */
-            if (qrHuerfano($this->pdo, $qr, $excepto)) {
+            if ($dueno === null && qrHuerfano($this->pdo, $qr, $excepto)) {
                 error_log("[QR] $usuario asignó $qr al equipo $id: el banco lo tenía "
                         . 'como usado pero ningún registro lo traía.');
                 $avisoSustitucion = ' El código figuraba como ocupado en el banco de placas '
