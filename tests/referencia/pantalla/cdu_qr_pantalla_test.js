@@ -34,6 +34,17 @@ function camara() {
     if (!url) { window.__cam.img = null; ok(); return; }
     const i = new Image(); i.onload = () => { window.__cam.img = i; ok(); }; i.src = url;
   });
+  // «Que la pantalla no se apague» (Screen Wake Lock), simulado: cuántas veces se pidió y cuántas siguen activas
+  const wl = window.__wl = { pedidas: 0, activas: 0, ultima: null };
+  try {
+    Object.defineProperty(Navigator.prototype, 'wakeLock', { configurable: true, get: () => ({
+      request: async () => {
+        wl.pedidas++; wl.activas++;
+        const t = new EventTarget(); let libre = false;
+        t.release = async () => { if (!libre) { libre = true; wl.activas--; t.dispatchEvent(new Event('release')); } };
+        return (wl.ultima = t);
+      } }) });
+  } catch (e) {}
   if (!navigator.mediaDevices) return;
   navigator.mediaDevices.getUserMedia = async c => { window.__cam.abiertas++; window.__cam.pedidas.push(c); return lienzo.captureStream(15); };
 }
@@ -82,6 +93,8 @@ async function equipo(b, raiz, s, op = {}) {
     await p.click('.cap.ent');
     await p.waitForSelector('#lqr:not([hidden])');
     ok((await p.textContent('#lqr .lqr-tit')).includes('ENTRADA'), 'ENTRADA abre la cámara con su título');
+    await p.waitForFunction(() => window.__wl.activas === 1, null, { timeout: 2000 }).catch(() => {});
+    ok(await p.evaluate(() => window.__wl.activas === 1), 'con la cámara abierta se le pide al navegador que no apague la pantalla');
     await espera(500); await p.screenshot({ path: 'tests/referencia/pantalla/cdu_lector.png' });
     await p.evaluate(u => window.__qr(u), svgQR('00287'));
     await p.waitForSelector('#hecho:not([hidden])', { timeout: 8000 });
@@ -89,6 +102,7 @@ async function equipo(b, raiz, s, op = {}) {
     ok(/ENTRADA REGISTRADA/.test(hecho) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(hecho) && /00287/.test(hecho),
        'al leer el QR se registra la ENTRADA con el nombre de la base de CDU');
     ok(await p.isHidden('#lqr'), 'la cámara se cierra después de leer');
+    ok(await p.evaluate(() => window.__wl.activas === 0), '…y la pantalla ya se puede apagar como siempre');
     ok(/Foto guardada sólo en este equipo/.test(hecho), 'la foto de la credencial se queda en el equipo (como en ATC)');
     await p.evaluate(() => window.__qr(null));
     for (let i = 0; i < 40 && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00287' AND tipo='entrada'") !== '1'; i++) await espera(250);
@@ -153,6 +167,13 @@ async function equipo(b, raiz, s, op = {}) {
     await p.click('#btn-carril-ent');
     await p.waitForSelector('#lqr:not([hidden])');
     ok(await p.isVisible('#lqr [data-a=salir]') && await p.isHidden('#lqr [data-a=cancelar]'), 'la lectura continua se sale manteniendo el botón (no hay «Cancelar»)');
+    // La pantalla no se apaga mientras lee; el navegador la suelta cuando la página se oculta: al volver se pide otra vez
+    await p.waitForFunction(() => window.__wl.activas === 1, null, { timeout: 2000 }).catch(() => {});
+    const pedidas0 = await p.evaluate(() => window.__wl.pedidas);
+    await p.evaluate(async () => { await window.__wl.ultima.release(); document.dispatchEvent(new Event('visibilitychange')); });
+    await p.waitForFunction(n => window.__wl.activas === 1 && window.__wl.pedidas === n + 1, pedidas0, { timeout: 2000 }).catch(() => {});
+    ok(await p.evaluate(n => window.__wl.activas === 1 && window.__wl.pedidas === n + 1, pedidas0),
+       'lectura continua: la pantalla no se apaga, y si el navegador la suelta (se ocultó la página) al volver se pide otra vez');
     const n0 = +sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE tipo='entrada'");
     await p.evaluate(u => window.__qr(u), svgQR('00412'));
     await p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && /REGISTRADA/.test(x.textContent); }, null, { timeout: 8000 });
@@ -211,6 +232,7 @@ async function equipo(b, raiz, s, op = {}) {
     ok(await p.isVisible('#fijo-elegir'), '…y se vuelve a elegir entrada o salida');
     ok(await p.evaluate(() => !document.documentElement.classList.contains('lqr-abierto') && getComputedStyle(document.querySelector('h1')).userSelect !== 'none'),
        'fuera de la cámara, el texto de la página se puede seleccionar como siempre');
+    ok(await p.evaluate(() => window.__wl.activas === 0), '…y la pantalla ya se puede apagar');
     // Con el ratón (una computadora), igual
     await p.click('#btn-carril-ent');
     await p.waitForSelector('#lqr:not([hidden])');

@@ -198,12 +198,35 @@
       // Al volver a la app la cámara puede haberse apagado: se vuelve a abrir
       if (document.visibilityState === 'visible' && st && !st.cerrado && (!st.stream || st.stream.getVideoTracks().every(function (t) { return t.readyState === 'ended'; })))
         abrirCamara(st).catch(function () {});
+      if (document.visibilityState === 'visible' && st) pantallaEncendida();   // el navegador la soltó al ocultarse
     });
+    d.addEventListener('pointerup', function () { pantallaEncendida(); });   // por si el navegador sólo la da tras un toque
   }
   function estado(txt, mal) { el.estado.textContent = txt || ''; el.estado.hidden = !txt; el.estado.className = 'lqr-estado' + (mal ? ' mal' : ''); }
   function quitarSeleccion() {
     try { var s = window.getSelection && window.getSelection(); if (s && s.rangeCount) s.removeAllRanges(); } catch (e) {}
   }
+
+  /* ── Que la pantalla no se apague con la cámara abierta. La app lo hace sola; en el navegador (un iPhone con Chrome o
+     Safari, desde iOS 16.4) se le pide al navegador. Si no sabe o no deja, todo sigue igual. El navegador la suelta
+     cuando la página se oculta: al volver (o al tocar la cámara) se pide otra vez. ── */
+  var pantalla = { lock: null, pidiendo: false };
+  function liberar(l) { try { var r = l.release(); if (r && r.catch) r.catch(function () {}); } catch (e) {} }
+  function pantallaEncendida() {
+    var wl = navigator.wakeLock;
+    if (pantalla.lock || pantalla.pidiendo || !st || !wl || typeof wl.request !== 'function' || document.visibilityState !== 'visible') return;
+    var p;
+    try { p = wl.request('screen'); } catch (e) { return; }
+    pantalla.pidiendo = true;
+    Promise.resolve(p).then(function (l) {
+      pantalla.pidiendo = false;
+      if (!l) return;
+      if (!st) { liberar(l); return; }                   // la cámara se cerró mientras se pedía
+      pantalla.lock = l;
+      if (l.addEventListener) l.addEventListener('release', function () { if (pantalla.lock === l) pantalla.lock = null; });
+    }, function () { pantalla.pidiendo = false; });
+  }
+  function pantallaLibre() { var l = pantalla.lock; pantalla.lock = null; if (l) liberar(l); }
 
   /* ── «Mantén para salir» (lectura continua): mantener presionado 3 segundos, como en la app (que nadie salga por un
      toque). En iPhone y iPad (Safari y Chrome usan el mismo motor) mantener el dedo empezaba a seleccionar texto y el
@@ -430,6 +453,7 @@
     document.documentElement.style.overflow = 'hidden';
     document.documentElement.classList.add('lqr-abierto');
     quitarSeleccion();
+    pantallaEncendida();
     cargarJsQR().catch(function (e) { if (st === s) estado(e.message, true); });
     return abrirCamara(s);
   }
@@ -441,6 +465,7 @@
     clearTimeout(s.timer); clearTimeout(s.tProv); clearTimeout(s.tPanel);
     apagar(s);
     st = null;
+    pantallaLibre();
     if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; el.panel.hidden = true; }
     document.documentElement.style.overflow = '';
     document.documentElement.classList.remove('lqr-abierto');
