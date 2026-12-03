@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Control de asistencia · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
@@ -144,7 +145,7 @@
 <body>
 <header class="barra">
   <a class="atras" href="index.html" aria-label="Menú" id="b-atras" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
-  <div class="tit"><h1>Control de asistencia</h1><div class="sub" id="sub">AVBA</div></div>
+  <div class="tit"><h1>Control de asistencia <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="sub">AVBA</div></div>
   <button class="salir" type="button" id="b-salir">Salir</button>
 </header>
 <main class="ancho">

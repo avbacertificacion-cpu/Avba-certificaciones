@@ -18,7 +18,8 @@ ob_start();
 if (!is_file(__DIR__ . '/../config/config.php')) {
     header('Content-Type: application/json; charset=utf-8');
     http_response_code(500);
-    echo json_encode(['status' => 'error', 'message' => 'Falta config/config.php en el servidor (ver config/config.example.php).'], JSON_UNESCAPED_UNICODE);
+    // Una planta nueva (CDU…) se instala con instalar.php: escribe su config/config.php con los datos de su base
+    echo json_encode(['status' => 'error', 'message' => 'Esta planta todavía no está instalada: falta config/config.php en el servidor.', 'sin_config' => true], JSON_UNESCAPED_UNICODE);
     exit;
 }
 require_once __DIR__ . '/../config/config.php';
@@ -221,6 +222,8 @@ try {
         case 'PADRON_IMPORTAR':   respuesta((new Personal($pdo))->importar($datos, $_FILES['archivo'] ?? [], $usr));
         case 'PERMISOS_IMPORTAR': respuesta((new Personal($pdo))->importarPermisos($datos, $_FILES['archivo'] ?? [], $usr));
         case 'PADRON_EXCEL':      respuesta((new Personal($pdo))->excel($usr));
+        // Etiquetas con el código QR para imprimir (la planta que lee QR: qr.html)
+        case 'QR_ETIQUETAS':      respuesta((new Personal($pdo))->etiquetasQr($datos, $usr));
 
         // ── Días omitidos (Omitidos.php): lo de las pruebas no cuenta. Sólo Administración AVBA ──
         case 'OMITIDOS_LISTAR':   respuesta((new Omitidos($pdo))->listar($usr));

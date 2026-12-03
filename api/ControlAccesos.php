@@ -35,6 +35,7 @@ require_once __DIR__ . '/Omitidos.php';      // días omitidos (pruebas): no cue
 require_once __DIR__ . '/Medico.php';        // servicio médico: toma de tensión arterial
 require_once __DIR__ . '/Observaciones.php'; // botón OBSERVACIÓN: lo que se le pidió quitarse a alguien (cadena, pulsera, reloj…)
 require_once __DIR__ . '/Temporales.php';    // INGRESO TEMPORAL / SALIDA TEMPORAL: credencial temporal y nombre de la INE
+require_once __DIR__ . '/Planta.php';        // de qué planta es esta copia (ATC, CDU) y sus reglas propias
 
 class ControlAccesos {
     private PDO $pdo;
@@ -1585,7 +1586,9 @@ class ControlAccesos {
         $j = @file_get_contents(__DIR__ . '/accesos-tarjeta.json');
         $r = is_string($j) ? json_decode($j, true) : null;
         if (is_array($r)) unset($r['subirFotos']);        // ya no existe: las fotos de las credenciales nunca se suben
-        return ['status' => 'success', 'reglas' => is_array($r) ? $r : new \stdClass()];
+        // Las de esta planta encima (api/plantas/<clave>.json; ATC no tiene: todo igual) y cuál es (planta: clave, nombre, lector)
+        $r = Planta::conReglas(is_array($r) ? $r : []);
+        return ['status' => 'success', 'reglas' => $r];
     }
 
     public function generarPdfDatos(array $p, array $usr): array {
@@ -1670,7 +1673,7 @@ class ControlAccesos {
         $conLugar = $lugar === '';
         $h = '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>'
            . '<td style="width:42mm;vertical-align:middle">' . ($logo ? '<img src="' . self::h($logo) . '" style="width:38mm">' : '') . '</td>'
-           . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">CONTROL DE ACCESOS</div>'
+           . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">CONTROL DE ACCESOS' . mb_strtoupper(Planta::enTitulo(), 'UTF-8') . '</div>'
            . '<div style="font-size:11pt;color:#1a1a2e">Entradas y salidas · ' . self::h(self::nombreTurno($fecha, $info['turno'])) . '</div></td></tr></table>'
            . '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:3mm;font-size:9.5pt">'
            . '<tr><td style="background:#f3f6fa;padding:2mm 3mm;width:36%"><b>Punto de control:</b> ' . self::h($lugar !== '' ? $lugar : 'Todos') . '</td>'
@@ -1822,7 +1825,7 @@ class ControlAccesos {
         $conLugar = $lugar === '';
         $h = '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>'
            . '<td style="width:42mm;vertical-align:middle">' . ($logo ? '<img src="' . self::h($logo) . '" style="width:38mm">' : '') . '</td>'
-           . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">CONTROL DE ACCESOS</div>'
+           . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">CONTROL DE ACCESOS' . mb_strtoupper(Planta::enTitulo(), 'UTF-8') . '</div>'
            . '<div style="font-size:11pt;color:#1a1a2e">' . self::h(self::nombreTurno($fecha, $info['turno'])) . '</div></td></tr></table>'
            . '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:3mm;font-size:9.5pt">'
            . '<tr><td style="background:#f3f6fa;padding:2mm 3mm;width:44%"><b>Punto de control:</b> ' . self::h($lugar !== '' ? $lugar : 'Todos') . '</td>'

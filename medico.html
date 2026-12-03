@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Servicio médico · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
@@ -88,7 +89,7 @@
 <body>
 <header class="barra">
   <a class="atras" href="index.html" aria-label="Menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
-  <div class="tit"><h1>Servicio médico</h1><div class="sub" id="sub">Toma de tensión arterial</div></div>
+  <div class="tit"><h1>Servicio médico <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="sub">Toma de tensión arterial</div></div>
   <button class="salir" type="button" id="b-salir">Salir</button>
 </header>
 <main class="ancho">
@@ -167,6 +168,7 @@
 <script src="js/pendientes.js"></script>
 <script src="js/lectura.js"></script>
 <script src="js/app-actualizar.js"></script>
+<script src="js/lector-qr.js"></script>
 <script>
 (function () {
   'use strict';
@@ -182,6 +184,8 @@
   $('quien').textContent = 'La hora y quién tomó se guardan solos: ' + (ses.nombre || ses.usuario) + '.';
 
   var LECTOR = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta) || null;
+  // La planta que lee QR (CDU) usa el lector de QR de la página (js/lector-qr.js), con o sin la app
+  if (window.CA_PLANTA && CA_PLANTA.lector === 'qr' && window.CA_LECTOR_QR) LECTOR = window.CA_LECTOR_QR;
   function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
   function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -238,7 +242,7 @@
   if (LECTOR) { $('b-escanear').hidden = false; $('o-sep').hidden = false; }
   function reglasLector() {
     var o = Object.assign({ minDigitos: 5, maxDigitos: 12, longitud: 0, digitosId: 5, confirmar: 3, orientacion: 'vertical', camara: 'frontal' }, leer('ca_tarjeta_reglas', {}));
-    o.titulo = 'SERVICIO MÉDICO'; o.subtitulo = 'Acomoda la credencial dentro del recuadro, sin reflejos.';
+    o.titulo = 'SERVICIO MÉDICO'; o.subtitulo = LECTOR && LECTOR.qr ? 'Acerca el QR de la credencial al recuadro.' : 'Acomoda la credencial dentro del recuadro, sin reflejos.';
     o.simular = false; o.foto = false; o.esperaNombre = 0;   // el ID nunca espera al nombre (sale de la base)
     o.ids = Object.keys(PADRON.personas || {}).filter(function (k) { return /^\d+$/.test(k); }).slice(0, 30000);   // sólo IDs de números
     // Los nombres desempatan un ID dudoso, pero sólo a la app que los procesa fuera del hilo de la pantalla (regla
@@ -459,7 +463,7 @@
     if (!LECTOR || !LECTOR.disponible) return;
     Promise.resolve(LECTOR.disponible()).then(function (r) {
       VERSION_APP = (r && +r.version) || 0;
-      $('nota-app').hidden = VERSION_APP >= (+(leer('ca_tarjeta_reglas', {}) || {}).appMinima || 0);
+      $('nota-app').hidden = !!LECTOR.web || VERSION_APP >= (+(leer('ca_tarjeta_reglas', {}) || {}).appMinima || 0);   // el lector de QR es de la página
       pintarSenal();
     }, function () {});
   }

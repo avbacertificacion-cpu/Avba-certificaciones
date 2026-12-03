@@ -1254,6 +1254,88 @@ class Personal {
         return is_file($abs) ? $abs : null;
     }
 
+    /**
+     * Etiquetas con el código QR para imprimir (la planta que lee QR, CDU: qr.html, desde «Personal y permisos»). Cada una trae
+     * el texto del QR, lo que se imprime junto y el dibujo del QR (n: módulos por lado; d: un «path» de SVG, un renglón de
+     * módulos oscuros seguidos por trazo). El QR de una persona trae su ID como está en la base («00287»); el de una credencial
+     * temporal, sus letras y su número («CDU-0100», regla temporal). Corrección de errores alta (H: se lee aunque se raye o se
+     * ensucie un poco); con textos así de cortos sigue siendo el QR más chico (21×21 módulos), el que se lee de más lejos.
+     *   quien: todos | empresa (empresa: su clave o el nombre) | ids (ids: «287, 412…») | temporales (desde, hasta, digitos)
+     *   desde_n: de la lista, desde cuál (la página pide de QR_LOTE en QR_LOTE: cada QR cuesta unos milisegundos).
+     */
+    public const QR_LOTE = 300;
+    public function etiquetasQr(array $p, array $usr): array {
+        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        $quien = (string)($p['quien'] ?? 'todos');
+        if ($quien === 'empresas') {                    // para elegir: las empresas de la base, con cuántas personas
+            [, $lista] = self::empresas($this->pdo);
+            $r = Temporales::reglas();
+            return ['status' => 'success', 'empresas' => $lista, 'planta' => Planta::nombre(),
+                    'temporal' => ['prefijo' => (string)$r['prefijos'][0], 'digitos' => (int)$r['digitos'], 'digitosMax' => (int)$r['digitosMax']]];
+        }
+        $lista = []; $noEstan = [];
+        if ($quien === 'temporales') {
+            $r = Temporales::reglas();
+            $pre = (string)$r['prefijos'][0];
+            $dig = max((int)$r['digitos'], min((int)$r['digitosMax'], (int)($p['digitos'] ?? $r['digitosMax'])));
+            $desde = max(0, (int)($p['desde'] ?? 1));
+            $hasta = max(0, (int)($p['hasta'] ?? $desde));
+            if ($hasta < $desde) [$desde, $hasta] = [$hasta, $desde];
+            if ($hasta >= 10 ** $dig) return ['status' => 'error', 'message' => 'Con ' . $dig . ' números, la credencial temporal más alta es la ' . str_repeat('9', $dig) . '.'];
+            if ($hasta - $desde + 1 > 1000) return ['status' => 'error', 'message' => 'Hasta 1,000 credenciales temporales a la vez.'];
+            for ($i = $desde; $i <= $hasta; $i++) {
+                $t = $pre . '-' . str_pad((string)$i, $dig, '0', STR_PAD_LEFT);
+                $lista[] = ['texto' => $t, 'titulo' => $t, 'nombre' => 'CREDENCIAL TEMPORAL', 'empresa' => ''];
+            }
+        } else {
+            self::asegurarTablas($this->pdo);
+            $filas = $this->pdo->query("SELECT clave, codigo, nombre, empresa FROM personal WHERE nombre <> '' ORDER BY CAST(clave AS UNSIGNED), clave")->fetchAll(PDO::FETCH_ASSOC);
+            $emp = $quien === 'empresa' ? self::claveEmpresa(mb_substr((string)($p['empresa'] ?? ''), 0, 150)) : '';
+            if ($quien === 'empresa' && $emp === '') return ['status' => 'error', 'message' => 'Elige la empresa.'];
+            $pedidos = [];
+            if ($quien === 'ids') {
+                foreach (preg_split('/[\s,;]+/', (string)($p['ids'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $x) {
+                    $k = ControlAccesos::claveId(self::limpiarId($x));
+                    if ($k !== '' && !isset($pedidos[$k])) $pedidos[$k] = mb_substr($x, 0, 20);
+                }
+                if (!$pedidos) return ['status' => 'error', 'message' => 'Escribe los IDs (separados por coma o espacio).'];
+                if (count($pedidos) > 3000) return ['status' => 'error', 'message' => 'Hasta 3,000 IDs a la vez.'];
+            }
+            $vistos = [];
+            foreach ($filas as $f) {
+                if ($emp !== '' && self::claveEmpresa((string)$f['empresa']) !== $emp) continue;
+                if ($pedidos && !isset($pedidos[(string)$f['clave']])) continue;
+                $vistos[(string)$f['clave']] = 1;
+                $lista[] = ['texto' => (string)$f['codigo'], 'titulo' => 'ID ' . $f['codigo'], 'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']];
+            }
+            foreach ($pedidos as $k => $x) if (!isset($vistos[$k])) $noEstan[] = $x;
+        }
+        $total = count($lista);
+        $desdeN = max(0, (int)($p['desde_n'] ?? 0));
+        $lote = array_slice($lista, $desdeN, self::QR_LOTE);
+        if ($lote) {
+            require_once __DIR__ . '/lib/qrcode.php';
+            if (function_exists('set_time_limit')) @set_time_limit(120);
+            foreach ($lote as &$e) {
+                $qr = \QRCode::getMinimumQRCode($e['texto'], QR_ERROR_CORRECT_LEVEL_H);
+                $n = $qr->getModuleCount(); $d = '';
+                for ($r = 0; $r < $n; $r++) {
+                    for ($c = 0; $c < $n; ) {
+                        if (!$qr->isDark($r, $c)) { $c++; continue; }
+                        $s = $c;
+                        while ($c < $n && $qr->isDark($r, $c)) $c++;
+                        $d .= 'M' . $s . ' ' . $r . 'h' . ($c - $s) . 'v1H' . $s . 'z';
+                    }
+                }
+                $e['n'] = $n; $e['d'] = $d;
+            }
+            unset($e);
+        }
+        return ['status' => 'success', 'etiquetas' => $lote, 'total' => $total, 'desde_n' => $desdeN,
+                'siguiente' => $desdeN + count($lote) < $total ? $desdeN + count($lote) : null, 'no_estan' => array_slice($noEstan, 0, 200),
+                'planta' => Planta::nombre()];
+    }
+
     private static function sinPermiso(): array {
         return ['status' => 'error', 'message' => 'Sólo Administración y el administrador de la planta manejan la base del personal.'];
     }

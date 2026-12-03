@@ -145,6 +145,9 @@ correr nueva pantalla/app_actualizar "node $T/pantalla/app_actualizar_test.js"
 # La llave de firma de la app: el paso de la compilación, con un servidor simulado y llaves de prueba (no usa la base)
 correr sigue app/llave_firma     "bash $T/../../mobile/caseta/scripts/probar-llave-firma.sh | tail -4"
 correr nueva pantalla/lecturas   "node $T/pantalla/lecturas_pantalla_test.js"
+# Las plantas: ATC y CDU en el mismo dominio, cada una en su carpeta con su base (tests/referencia/plantas.sh); CDU lee QR
+correr sigue pantalla/cdu_qr     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_qr_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue api/cdu_instalar    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_instalar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

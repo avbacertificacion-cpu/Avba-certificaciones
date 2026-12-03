@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Control de accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
 <meta name="theme-color" content="#0B2545">
 <link rel="icon" href="assets/logos/avba.png">
 <link rel="manifest" href="manifest.json">
@@ -456,7 +457,7 @@
   <a class="atras" id="atras" href="login.html" aria-label="Regresar">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
   </a>
-  <div><h1>Control de accesos</h1><div class="sub" id="sub-usuario"></div></div>
+  <div><h1>Control de accesos <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="sub-usuario"></div></div>
   <button class="chip-cola" id="chip-cola" type="button" hidden></button>
   <!-- Dentro de la app: el aviso de versión nueva, fijo con el encabezado (o la versión y «Buscar actualización»): js/app-actualizar.js -->
   <div id="app-aviso" hidden></div>
@@ -828,6 +829,7 @@
 <script src="js/lectura.js"></script>
 <script src="js/ine.js"></script>
 <script src="js/app-actualizar.js"></script>
+<script src="js/lector-qr.js"></script>
 <script>
 (function () {
   'use strict';
@@ -859,6 +861,9 @@
      internet (la imagen no sale del equipo) y el registro queda guardado al
      instante, sin foto. En el navegador sigue la foto de la identificación. */
   var LECTOR = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta) || null;
+  // La planta que lee QR (CDU: js/planta.js) usa el lector de QR de la página (js/lector-qr.js), con o sin la app: tiene la
+  // misma forma que el de la app (leer, continuo, mostrar…) y lo demás de la caseta no cambia
+  if (window.CA_PLANTA && CA_PLANTA.lector === 'qr' && window.CA_LECTOR_QR) LECTOR = window.CA_LECTOR_QR;
   // La versión de la app (disponible().version; las de antes no la dicen: 0). A la que es anterior a la regla nombresDesde
   // no se le mandan los nombres de la base: los indexaba y comparaba en el hilo de la pantalla y, con la base completa
   // (más de mil personas), Android la cerraba con «no responde» al abrir la cámara (ver conNombresLector)
@@ -912,7 +917,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
   }
@@ -945,7 +950,7 @@
   function corregirLectura(r) {
     if (!r || !r.codigo || r.__val) return r;
     var leido = String(r.codigo).replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
-    if (!r.manual) r.codigo = corregirConBase(r.codigo);
+    if (!r.manual && !r.qr) r.codigo = corregirConBase(r.codigo);    // el QR se lee exacto: no lleva rayas que quitar
     // El lector puede entregar un nombre que no es de esta credencial (en la lectura continua la cámara no se cierra entre
     // una persona y otra: puede ser el de la anterior). «junto»: el nombre se leyó con ese ID (la app nueva lo dice con
     // nombreConId; si no, se busca completo en el texto de la imagen del ID, r.texto)
@@ -1531,7 +1536,9 @@
     var o = {};
     for (var k in REGLAS_TARJETA) o[k] = REGLAS_TARJETA[k];
     o.titulo = (tipo === 'entrada' ? 'ENTRADA' : tipo === 'salida' ? 'SALIDA' : tipo === 'observacion' ? 'OBSERVACIÓN' : 'INCIDENCIA') + ' · ' + normaLugar($('lugar').value);
-    o.subtitulo = 'Acomoda la credencial dentro del recuadro, sin reflejos. Se lee en este teléfono, sin internet.';
+    o.subtitulo = LECTOR && LECTOR.qr ? 'Acerca el QR de la credencial al recuadro. Se lee en este equipo, sin internet.'
+                                      : 'Acomoda la credencial dentro del recuadro, sin reflejos. Se lee en este teléfono, sin internet.';
+    o.prefijosTmp = REGLAS_TMP.prefijos.slice();   // el lector de QR reconoce la credencial temporal (la caseta la rechaza aquí)
     o.simular = false;
     // El ID nunca espera al nombre (el nombre lo da la base, y lo leído viaja sólo como evidencia)
     o.esperaNombre = typeof REGLAS_TARJETA.esperaNombre === 'number' ? REGLAS_TARJETA.esperaNombre : 0;
@@ -2043,7 +2050,9 @@
              // Las letras de la credencial (con la raya de la impresora quizá pegada) y sus números: una raya leída «|» o «I» se
              // quita; leída como un «1» de más, decide la página (credDeLectura)
              patron: REGLAS_TMP.patron || '(?i)(?:' + letrasTmp('[\\W|]?') + ')\\W{0,3}([0-9|!Il\\s]{' + d + ',' + (dm + 5) + '})',
-             minDigitos: d, maxDigitos: dm + 1, longitud: 0, digitosId: 0, confirmar: +REGLAS_TARJETA.confirmar || 3, esperaNombre: 0, ids: [], nombres: [] };
+             minDigitos: d, maxDigitos: dm + 1, longitud: 0, digitosId: 0, confirmar: +REGLAS_TARJETA.confirmar || 3, esperaNombre: 0, ids: [], nombres: [],
+             // El lector de QR (planta CDU): sólo vale el QR de una credencial temporal (sus letras y su número)
+             tmp: true, prefijosTmp: REGLAS_TMP.prefijos.slice() };
   }
   /**
    * Lo que leyó la app en la credencial temporal: los números que puede ser. Vienen impresas con 3 dígitos («ATC-003») o con
@@ -4358,9 +4367,9 @@
       e.innerHTML = 'Si este equipo se queda fijo en el acceso, elige dónde está: la cámara queda abierta y cada credencial se registra sola, sin tocar la pantalla.';
       el.hidden = false;
     }
-    if (LECTOR && CONTINUO.soportado && CONTINUO.version < (+REGLAS_TARJETA.appMinima || 0))
+    if (LECTOR && !LECTOR.web && CONTINUO.soportado && CONTINUO.version < (+REGLAS_TARJETA.appMinima || 0))
       e.innerHTML += '<span class="nota-app">Hay una <b>versión nueva de la app</b> que lee mejor el ID de las credenciales (también las que tienen rayas de la impresora): instálala con el botón «Actualizar» de la línea amarilla de arriba.</span>';
-    if (LECTOR && CONTINUO.version) e.innerHTML += '<span class="ver-app">App versión ' + CONTINUO.version + '</span>';
+    if (LECTOR && !LECTOR.web && CONTINUO.version) e.innerHTML += '<span class="ver-app">App versión ' + CONTINUO.version + '</span>';
   }
   function soportaContinuo() {
     if (CONTINUO.soportado !== null) return Promise.resolve(CONTINUO.soportado);
@@ -4396,7 +4405,7 @@
       var o = opcionesLector(c);
       o.tipo = c;
       o.titulo = c === 'entrada' ? 'ENTRADA' : 'SALIDA';
-      o.subtitulo = 'Acerca tu credencial al recuadro';
+      o.subtitulo = LECTOR.qr ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca tu credencial al recuadro';
       return Promise.resolve(LECTOR.continuo(o)).then(function () { CONTINUO.activo = true; pintarFijo(); });
     }).catch(function (e) { toast((e && e.message) || 'No se pudo abrir la cámara.', true); pintarFijo(); });
   }

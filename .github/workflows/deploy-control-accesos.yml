@@ -15,6 +15,12 @@ name: Deploy Control de Accesos a Hostinger
 #
 # El SCP a Hostinger a veces no conecta a la primera: se intenta hasta 3 veces,
 # con pausas de 1 y 3 minutos (ver deploy-proyecto1.yml del sistema principal).
+#
+# PLANTAS: el mismo código se publica en una carpeta por planta, cada una con su
+# propia base de datos y sus cuentas (su config/config.php, que vive sólo en el
+# servidor): controlaccesos = ATC, controlaccesos-cdu = CDU (lee QR). La carpeta
+# dice cuál es (api/Planta.php, js/planta.js). Una planta nueva se instala con
+# instalar.php (crea su config.php). Primero ATC; si una falla, la otra sigue.
 
 on:
   workflow_dispatch:
@@ -28,7 +34,13 @@ concurrency:
 
 jobs:
   deploy:
+    name: Publicar en ${{ matrix.carpeta }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1          # una carpeta después de la otra (ATC primero)
+      matrix:
+        carpeta: [controlaccesos, controlaccesos-cdu]
     steps:
       - name: Checkout del repo
         uses: actions/checkout@v4
@@ -59,7 +71,7 @@ jobs:
           username: ${{ secrets.SSH_USERNAME }}
           password: ${{ secrets.SSH_PASSWORD }}
           source: "."
-          target: "/home/u218429682/domains/gestion.avba.com.mx/public_html/controlaccesos"
+          target: "/home/u218429682/domains/gestion.avba.com.mx/public_html/${{ matrix.carpeta }}"
           strip_components: 0
           overwrite: true
           timeout: 60s
@@ -79,7 +91,7 @@ jobs:
           username: ${{ secrets.SSH_USERNAME }}
           password: ${{ secrets.SSH_PASSWORD }}
           source: "."
-          target: "/home/u218429682/domains/gestion.avba.com.mx/public_html/controlaccesos"
+          target: "/home/u218429682/domains/gestion.avba.com.mx/public_html/${{ matrix.carpeta }}"
           strip_components: 0
           overwrite: true
           timeout: 60s
@@ -97,7 +109,7 @@ jobs:
           username: ${{ secrets.SSH_USERNAME }}
           password: ${{ secrets.SSH_PASSWORD }}
           source: "."
-          target: "/home/u218429682/domains/gestion.avba.com.mx/public_html/controlaccesos"
+          target: "/home/u218429682/domains/gestion.avba.com.mx/public_html/${{ matrix.carpeta }}"
           strip_components: 0
           overwrite: true
           timeout: 60s

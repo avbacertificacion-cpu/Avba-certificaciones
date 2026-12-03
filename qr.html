@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Imprimir QR · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Imprimir los códigos QR de las credenciales (la planta que lee QR: CDU). Administración AVBA y el administrador
+  de la planta eligen de quién (todo el personal de la base, una empresa, unos IDs o credenciales temporales) y el
+  tamaño; la página arma la hoja con una etiqueta por credencial (el QR, el ID y el nombre) para imprimirla,
+  recortarla y pegarla en la credencial. El QR de una persona trae su ID como está en la base («00287»); el de una
+  credencial temporal, sus letras y su número («CDU-0100»). Los dibuja el servidor (QR_ETIQUETAS, en lotes).
+-->
+<style>
+  .opciones{display:grid;gap:8px;margin-top:6px}
+  .opcion{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--borde);border-radius:12px;padding:10px 12px;cursor:pointer}
+  .opcion input[type=radio]{margin-top:4px;width:18px;height:18px;flex-shrink:0}
+  .opcion b{display:block}
+  .opcion .mas{margin-top:8px;display:none}
+  .opcion.sel{border-color:var(--azul);background:#f2f7ff}
+  .opcion.sel .mas{display:block}
+  .opcion select,.opcion textarea,.opcion input[type=number]{font:inherit;font-size:15px;border:1.5px solid var(--borde);border-radius:10px;padding:9px 10px;width:100%;box-sizing:border-box}
+  .opcion textarea{min-height:70px;resize:vertical}
+  .fila{display:flex;gap:8px;flex-wrap:wrap}.fila>*{flex:1 1 120px}
+  .tamanos{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .tamanos label{border:1.5px solid var(--borde);border-radius:999px;padding:7px 12px;font-weight:600;font-size:14px;cursor:pointer}
+  .tamanos input{margin-right:6px}
+  .listo{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  .cifras{font-size:14px;color:var(--sub)}
+  /* La hoja: etiquetas para recortar */
+  #hoja{display:flex;flex-wrap:wrap;gap:0;margin-top:14px;background:#fff}
+  /* --u: la medida de la letra (en la horizontal, el alto de la etiqueta) */
+  .etq{--w:6cm;--h:3cm;--u:3cm;width:var(--w);height:var(--h);box-sizing:border-box;border:1px dashed #b9b9b9;display:flex;align-items:center;gap:.18cm;
+    padding:.18cm;overflow:hidden;break-inside:avoid;page-break-inside:avoid;background:#fff;color:#000}
+  .etq svg{height:100%;width:auto;aspect-ratio:1/1;flex-shrink:0}
+  .etq .tx{min-width:0;display:flex;flex-direction:column;gap:.04cm;line-height:1.12}
+  .etq .tx b{font-size:calc(var(--u) * .15);letter-spacing:.01em;white-space:nowrap}
+  .etq .tx .nom{font-size:calc(var(--u) * .085);font-weight:700;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+  .etq .tx .emp{font-size:calc(var(--u) * .068);color:#333;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .etq .tx .pl{font-size:calc(var(--u) * .058);color:#555}
+  .etq.chica{--w:4.6cm;--h:2.3cm;--u:2.3cm}
+  /* Para el reverso de una credencial vertical (5.4 × 8.6 cm): el QR grande arriba, se lee de más lejos */
+  .etq.vertical{--w:5cm;--h:7cm;--u:3cm;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:center;gap:.1cm;padding:.25cm}
+  .etq.vertical svg{width:100%;height:auto}
+  .etq.vertical .tx{align-items:center}
+  .etq.vertical .tx .nom{-webkit-line-clamp:2}
+  @media print {
+    @page{margin:8mm}
+    body{background:#fff}
+    header.barra,#controles,#toast,.no-imprimir,#app-aviso,#app-version{display:none!important}
+    main{margin:0!important;padding:0!important;max-width:none!important}
+    #hoja{margin:0}
+  }
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="personal.html" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Imprimir QR <span class="planta-nombre" data-planta hidden></span></h1><div class="sub">Etiquetas para pegar en las credenciales</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Sólo Administración AVBA y el administrador de la planta imprimen los QR.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="controles" hidden>
+    <form class="card" id="f-qr">
+      <h2>¿De quién?</h2>
+      <p class="cifras">Cada etiqueta lleva el QR, el ID y el nombre. Se imprimen, se recortan por la línea punteada y se pegan en la credencial.</p>
+      <div class="opciones" id="opciones">
+        <label class="opcion sel"><input type="radio" name="quien" value="todos" checked><div><b>Todo el personal de la base</b><span class="cifras" id="c-todos"></span></div></label>
+        <label class="opcion"><input type="radio" name="quien" value="empresa"><div style="flex:1"><b>Una empresa</b>
+          <div class="mas"><select id="empresa" aria-label="Empresa"></select></div></div></label>
+        <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1"><b>Unos IDs</b>
+          <div class="mas"><textarea id="ids" placeholder="Ej. 00287, 00412 1105" aria-label="IDs"></textarea></div></div></label>
+        <label class="opcion"><input type="radio" name="quien" value="temporales"><div style="flex:1"><b>Credenciales temporales</b><span class="cifras" id="c-tmp"></span>
+          <div class="mas fila">
+            <div><small>Desde el número</small><input type="number" id="t-desde" min="0" value="1" aria-label="Desde"></div>
+            <div><small>Hasta el número</small><input type="number" id="t-hasta" min="0" value="20" aria-label="Hasta"></div>
+            <div><small>Números que trae</small><select id="t-dig" aria-label="Dígitos"></select></div>
+          </div></div></label>
+      </div>
+      <h2 style="margin-top:14px">Tamaño de cada etiqueta</h2>
+      <div class="tamanos" role="radiogroup" aria-label="Tamaño">
+        <label><input type="radio" name="tam" value="chica">Chica (4.6 × 2.3 cm)</label>
+        <label><input type="radio" name="tam" value="" checked>Mediana (6 × 3 cm)</label>
+        <label><input type="radio" name="tam" value="vertical">Reverso de la credencial (5 × 7 cm)</label>
+      </div>
+      <p class="cifras" style="margin-top:6px">Entre más grande el QR, de más lejos lo lee la cámara: para los equipos fijos de la caseta conviene «Reverso de la credencial».</p>
+      <div class="listo">
+        <button class="btn" type="submit" id="b-preparar">Preparar la hoja</button>
+        <button class="btn sec" type="button" id="b-imprimir" hidden>Imprimir</button>
+        <span class="cifras" id="estado" aria-live="polite"></span>
+      </div>
+      <div class="aviso info" id="no-estan" hidden style="margin-top:10px"></div>
+    </form>
+  </div>
+  <div id="hoja" aria-label="Etiquetas"></div>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/destinos.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=qr.html'); return; }
+  if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA') { $('sin-permiso').hidden = false; return; }
+  $('controles').hidden = false;
+  var PLANTA = (window.CA_PLANTA && CA_PLANTA.nombre) || '';
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4500); }
+  function json(r) {
+    if (r.status === 401) { location.replace('login.html?volver=qr.html'); throw new Error('Tu sesión venció.'); }
+    return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); });
+  }
+  function post(accion, payload) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token },
+                        body: JSON.stringify({ action: accion, payload: payload || {} }) }).then(json);
+  }
+
+  /* Las opciones */
+  document.querySelectorAll('#opciones input[name=quien]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      document.querySelectorAll('#opciones .opcion').forEach(function (o) { o.classList.toggle('sel', o.querySelector('input').checked); });
+    });
+  });
+  post('QR_ETIQUETAS', { quien: 'empresas' }).then(function (r) {
+    if (r.status !== 'success') throw new Error(r.message);
+    var total = 0;
+    $('empresa').innerHTML = '<option value="">Elige la empresa…</option>' + r.empresas.map(function (e) {
+      total += e.personas;
+      return '<option value="' + esc(e.clave) + '">' + esc(e.nombre) + ' (' + e.personas + ')</option>';
+    }).join('');
+    $('c-todos').textContent = ' · ' + (r.empresas.length ? 'de ' + r.empresas.length + (r.empresas.length === 1 ? ' empresa' : ' empresas') : 'la base de esta planta');
+    var t = r.temporal || {};
+    $('c-tmp').textContent = ' · ' + (t.prefijo || '') + '-' + '0'.repeat(Math.max(1, (t.digitosMax || 4) - 3)) + '100, para visitas';
+    var d = [];
+    for (var i = t.digitos || 3; i <= (t.digitosMax || 4); i++) d.push('<option value="' + i + '"' + (i === (t.digitosMax || 4) ? ' selected' : '') + '>' + i + ' (' + (t.prefijo || '') + '-' + '1'.padStart(i, '0') + ')</option>');
+    $('t-dig').innerHTML = d.join('');
+  }).catch(function (e) { toast(e.message || 'No se pudo conectar con el servidor.', true); });
+
+  /* Una etiqueta: el QR (con su margen blanco de 2 módulos), el ID o número y el nombre */
+  function etiqueta(e, tam) {
+    var n = e.n, svg = '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges" role="img" aria-label="QR ' + esc(e.texto) + '">' +
+      '<rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path fill="#000" d="' + esc(e.d) + '"/></svg>';
+    return '<div class="etq' + (tam ? ' ' + tam : '') + '" data-qr="' + esc(e.texto) + '">' + svg + '<div class="tx"><b>' + esc(e.titulo) + '</b>' +
+      '<span class="nom">' + esc(e.nombre) + '</span>' + (e.empresa ? '<span class="emp">' + esc(e.empresa) + '</span>' : '') +
+      (PLANTA ? '<span class="pl">AVBA · Planta ' + esc(PLANTA) + '</span>' : '') + '</div></div>';
+  }
+
+  $('f-qr').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var quien = document.querySelector('#opciones input[name=quien]:checked').value;
+    var tam = document.querySelector('input[name=tam]:checked').value;
+    var p = { quien: quien };
+    if (quien === 'empresa') { p.empresa = $('empresa').value; if (!p.empresa) { toast('Elige la empresa.', true); return; } }
+    if (quien === 'ids') { p.ids = $('ids').value; if (!p.ids.trim()) { toast('Escribe los IDs.', true); $('ids').focus(); return; } }
+    if (quien === 'temporales') { p.desde = +$('t-desde').value || 0; p.hasta = +$('t-hasta').value || 0; p.digitos = +$('t-dig').value || 4; }
+    var b = $('b-preparar'), hoja = $('hoja'), html = [], noEstan = [];
+    b.disabled = true; $('b-imprimir').hidden = true; $('no-estan').hidden = true; hoja.innerHTML = '';
+    $('estado').textContent = 'Preparando…';
+    (function lote(desde) {
+      p.desde_n = desde;
+      return post('QR_ETIQUETAS', p).then(function (r) {
+        if (r.status !== 'success') throw new Error(r.message);
+        r.etiquetas.forEach(function (e) { html.push(etiqueta(e, tam)); });
+        if (desde === 0) noEstan = r.no_estan || [];
+        if (r.siguiente != null) { $('estado').textContent = 'Preparando… ' + html.length + ' de ' + r.total; return lote(r.siguiente); }
+        return r.total;
+      });
+    })(0).then(function (total) {
+      b.disabled = false;
+      hoja.innerHTML = html.join('');
+      $('estado').textContent = total ? total + (total === 1 ? ' etiqueta lista' : ' etiquetas listas') + '.' : 'No hay nadie con eso en la base.';
+      $('b-imprimir').hidden = !total;
+      if (noEstan.length) { $('no-estan').textContent = 'No están en la base (no se imprimen): ' + noEstan.join(', ') + '.'; $('no-estan').hidden = false; }
+    }).catch(function (e) {
+      b.disabled = false; $('estado').textContent = '';
+      toast(e.message || 'No se pudo preparar la hoja.', true);
+    });
+  });
+  $('b-imprimir').addEventListener('click', function () { window.print(); });
+})();
+</script>
+</body>
+</html>

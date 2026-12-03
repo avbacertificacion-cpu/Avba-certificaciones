@@ -49,8 +49,10 @@
   var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta;
   if (!P || typeof P.disponible !== 'function') return;
 
-  var APK = new URL('descargas/avba-control-accesos.apk', location.href).href;
-  var INFO = new URL('descargas/avba-control-accesos.json', location.href).href;
+  // La app se publica sólo en la carpeta de ATC (controlaccesos/descargas): desde otra planta (controlaccesos-cdu) se baja de ahí
+  var DESCARGAS = (function () { var m = /^(.*\/)controlaccesos-[a-z0-9]+\//i.exec(location.pathname); return (m ? m[1] + 'controlaccesos/' : '') + 'descargas/'; })();
+  var APK = new URL(DESCARGAS + 'avba-control-accesos.apk', location.href).href;
+  var INFO = new URL(DESCARGAS + 'avba-control-accesos.json', location.href).href;
   var API = new URL('api/index.php', location.href).href;
   var CADA = 10 * 60000, HORAS_DESPUES = 8, SIN_NOTICIAS = 2 * 60000, MIN_PERMISO = 10;
   var ESPERA_LEER = +window.CA_APP_ESPERA_LEER || 60000;                     // (las pruebas lo acortan)

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
@@ -16,7 +17,7 @@
 <body>
 <header class="cab">
   <img src="assets/logos/avba.png" alt="AVBA">
-  <h1>Control de Accesos</h1>
+  <h1>Control de Accesos <span class="planta-nombre" data-planta="siempre" hidden></span></h1>
   <p id="saludo">Entradas y salidas de la planta con la credencial de acceso</p>
 </header>
 <main>

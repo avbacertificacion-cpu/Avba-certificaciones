@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Personal y permisos · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
@@ -77,7 +78,7 @@
 <body>
 <header class="barra">
   <a class="atras" href="index.html" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
-  <div><h1>Personal y permisos</h1><div class="sub" id="sub">Base de IDs y nombres de la planta</div></div>
+  <div><h1>Personal y permisos <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="sub">Base de IDs y nombres de la planta</div></div>
 </header>
 <main class="ancho">
   <div class="card" id="sin-permiso" hidden><p class="aviso mal">Sólo Administración AVBA y el administrador de la planta manejan la base del personal.</p><a class="btn sec" href="index.html">Regresar</a></div>
@@ -97,6 +98,7 @@
         <button class="btn sec chico" type="button" id="b-importar">Cargar Excel</button>
         <button class="btn sec chico" type="button" id="b-imp-perm">Cargar permisos</button>
         <button class="btn sec chico" type="button" id="b-excel">Descargar Excel</button>
+        <a class="btn sec chico" id="b-qr" href="qr.html" hidden>Imprimir QR</a>
       </div>
     </div>
 
@@ -224,6 +226,8 @@
   if (!ses || !ses.token) { location.replace('login.html?volver=personal.html'); return; }
   if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA') { $('sin-permiso').hidden = false; return; }
   $('todo').hidden = false;
+  // La planta que lee QR (CDU): las etiquetas QR de las credenciales se imprimen desde aquí (qr.html)
+  if (window.CA_PLANTA && CA_PLANTA.lector === 'qr') $('b-qr').hidden = false;
 
   var TIPOS = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
   var ICONO = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', RADIO: '📻', OTRO: '📄' };

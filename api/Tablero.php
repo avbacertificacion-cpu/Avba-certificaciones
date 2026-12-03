@@ -1081,7 +1081,7 @@ class Tablero {
                 'margin_top' => 10, 'margin_bottom' => 14, 'margin_left' => 10, 'margin_right' => 10,
                 'margin_header' => 0, 'margin_footer' => 6,
             ]);
-            $mpdf->SetTitle(($c['solo_personal'] ? 'Personal de AVBA · ' : 'Control de accesos · ') . self::periodoTexto($c));
+            $mpdf->SetTitle(($c['solo_personal'] ? 'Personal de AVBA · ' : 'Control de accesos · ') . self::periodoTexto($c) . Planta::enTitulo());
             $mpdf->SetAuthor('AVBA Control de Accesos');
             $mpdf->SetFooter(($c['solo_personal'] ? 'Personal de AVBA' : 'Control de accesos') . '|' . self::periodoTexto($c, true) . '|Página {PAGENO} de {nbpg}');
             $mpdf->WriteHTML($this->htmlPdf($c, $graficas, $usr));
@@ -1112,7 +1112,7 @@ class Tablero {
               . '.nota{font-size:8.3pt;color:#5a6072}</style>';
         $html .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>'
                . '<td style="width:42mm;vertical-align:middle">' . ($logo ? '<img src="' . $h($logo) . '" style="width:38mm">' : '') . '</td>'
-               . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">CONTROL DE ACCESOS</div>'
+               . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">CONTROL DE ACCESOS' . mb_strtoupper(Planta::enTitulo(), 'UTF-8') . '</div>'
                . '<div style="font-size:11pt">' . ($c['solo_personal'] ? 'Personal de AVBA' : 'Tablero') . ' · ' . $h(self::periodoTexto($c)) . '</div>'
                . '<div class="nota">' . $h(self::generadoTexto($c, $usr)) . '</div>'
                . ($c['solo_personal'] ? '<div class="nota">' . $h(self::textoSoloPersonal($c)) . '</div>' : '') . '</td></tr></table>';
@@ -1341,7 +1341,7 @@ class Tablero {
     }
     /** El título de los reportes: el del tablero o, sólo con la gente de AVBA, el suyo. */
     private static function tituloReporte(array $c): string {
-        return !empty($c['solo_personal']) ? 'Control de accesos · Personal de AVBA (sólo su gente)' : 'Control de accesos · Tablero';
+        return (!empty($c['solo_personal']) ? 'Control de accesos · Personal de AVBA (sólo su gente)' : 'Control de accesos · Tablero') . Planta::enTitulo();
     }
     public static function borrarCarpeta(string $dir): void {
         if (!is_dir($dir)) return;

@@ -1,0 +1,15 @@
+{
+  "_nota": "Reglas propias de la planta CDU: la copia del sistema en public_html/controlaccesos-cdu (gestion.avba.com.mx/controlaccesos-cdu/), con su propia base de datos y sus cuentas. Van ENCIMA de api/accesos-tarjeta.json: lo que no está aquí es igual que en ATC (y el resto de ese archivo, como appMinima, aplica también aquí). lector: qr — la credencial de acceso se lee por su código QR con la cámara del equipo; lo lee la página (js/lector-qr.js), así que sirve la app que ya está instalada y también el navegador. tarjeta.qr.patron: qué trae el QR de la credencial de acceso, una expresión regular de JavaScript; el ID es su primer grupo y, si trae menos números que digitosId (5), se completa con ceros a la izquierda («287» → 00287). Los QR que imprime el sistema (personal.html → Imprimir QR) traen el ID como está en la base («00287»). tarjeta.temporal: las credenciales temporales (visitas, inducción) de CDU; su QR trae el número con sus letras («CDU-0100»): los botones INGRESO TEMPORAL y SALIDA TEMPORAL las leen y ENTRADA y SALIDA las rechazan. Un QR que no es de ninguno de los dos no se registra: la cámara dice lo que leyó. plantaDelPersonal: la planta del personal de AVBA de este acceso en el control de asistencia.",
+  "nombre": "CDU",
+  "lector": "qr",
+  "plantaDelPersonal": "CDU",
+  "tarjeta": {
+    "qr": {
+      "patron": "^\\s*(?:ID[\\s:.#-]*)?([0-9]{1,9})\\s*$"
+    },
+    "temporal": {
+      "prefijos": ["CDU"],
+      "digitos": [3, 4]
+    }
+  }
+}

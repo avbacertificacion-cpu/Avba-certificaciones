@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/lib/xlsx_lector.php';
+require_once __DIR__ . '/Planta.php';       // la planta del personal de AVBA en esta copia (ATC III Y IV, CDU)
 /**
  * Control de asistencia AVBA: plantas, colaboradores y pase de lista diario.
  *
@@ -1171,6 +1172,8 @@ final class Asistencia {
     /** La planta donde trabaja el personal de AVBA de este acceso (el usuario: «el listado… del personal de AVBA es de la planta
      *  ATC III Y IV»). Se crea sola si no hay ninguna planta; después vale la que quedó (aunque se le cambie el nombre). */
     public const PLANTA_DEL_PERSONAL = 'ATC III Y IV';
+    /** La de esta copia del sistema: en otra planta (CDU), la de su archivo de reglas (Planta::plantaDelPersonal). */
+    public static function plantaDelPersonalNombre(): string { return Planta::plantaDelPersonal(self::PLANTA_DEL_PERSONAL); }
 
     /** Cuántas personas de AVBA de la base no se pudieron agregar en esta consulta porque no se sabe su planta (varias plantas
      *  abiertas y ninguna es la del personal): la pantalla lo avisa (avisoPlanta) en vez de quedarse vacía. */
@@ -1180,7 +1183,7 @@ final class Asistencia {
     public function avisoPlanta(): string {
         if (!$this->sinPlantaBase) return '';
         return 'Hay ' . $this->sinPlantaBase . ($this->sinPlantaBase === 1 ? ' persona' : ' personas') . ' de AVBA en la base del cliente que no se '
-             . ($this->sinPlantaBase === 1 ? 'pudo' : 'pudieron') . ' agregar: hay varias plantas y ninguna se llama «' . self::PLANTA_DEL_PERSONAL
+             . ($this->sinPlantaBase === 1 ? 'pudo' : 'pudieron') . ' agregar: hay varias plantas y ninguna se llama «' . self::plantaDelPersonalNombre()
              . '». En «Plantas», ponle ese nombre a la planta donde trabaja el personal de AVBA (o cierra las que no se usan) y vuelve a abrir esta pantalla.';
     }
 
@@ -1267,12 +1270,12 @@ final class Asistencia {
         $id = (int)($this->pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'asis_planta_base'")->fetchColumn() ?: 0);
         if (!isset($abiertas[$id])) {
             $id = 0;
-            foreach ($abiertas as $pid => $n) if (self::clavePlanta($n) === self::clavePlanta(self::PLANTA_DEL_PERSONAL)) $id = (int)$pid;
+            foreach ($abiertas as $pid => $n) if (self::clavePlanta($n) === self::clavePlanta(self::plantaDelPersonalNombre())) $id = (int)$pid;
             if (!$id && count($abiertas) === 1) $id = (int)array_key_first($abiertas);
             if (!$id && !$abiertas) {
                 try {
                     $ahora = self::ahoraTexto();
-                    $this->pdo->prepare("INSERT INTO asis_plantas (nombre, activo, creado, actualizado) VALUES (?, 1, ?, ?)")->execute([self::PLANTA_DEL_PERSONAL, $ahora, $ahora]);
+                    $this->pdo->prepare("INSERT INTO asis_plantas (nombre, activo, creado, actualizado) VALUES (?, 1, ?, ?)")->execute([self::plantaDelPersonalNombre(), $ahora, $ahora]);
                     $id = (int)$this->pdo->lastInsertId();
                 } catch (\PDOException $e) {
                     if ($e->getCode() !== '23000') throw $e;

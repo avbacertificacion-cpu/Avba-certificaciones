@@ -389,7 +389,7 @@ final class Medico {
         try {
             $mpdf = new \Mpdf\Mpdf(['mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'L', 'margin_top' => 10, 'margin_bottom' => 16,
                                     'margin_left' => 10, 'margin_right' => 10, 'margin_header' => 0, 'margin_footer' => 6]);
-            $mpdf->SetTitle('Servicio médico · ' . self::periodoTexto($c));
+            $mpdf->SetTitle('Servicio médico · ' . self::periodoTexto($c) . Planta::enTitulo());
             $mpdf->SetAuthor('AVBA Control de Accesos');
             $mpdf->SetHTMLFooter('<table width="100%" style="font-size:7.5pt;color:#5a6072;border-top:0.2mm solid #c9d3e2"><tr><td style="padding-top:1mm">'
                 . htmlspecialchars(self::limitesTexto($c['reglas']), ENT_QUOTES, 'UTF-8') . '</td><td style="text-align:right;padding-top:1mm">Página {PAGENO} de {nbpg}</td></tr></table>');

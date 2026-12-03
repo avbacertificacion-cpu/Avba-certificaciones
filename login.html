@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Iniciar sesión · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
@@ -17,7 +18,7 @@
 <body>
 <header class="cab">
   <img src="assets/logos/avba.png" alt="AVBA">
-  <h1>Control de Accesos</h1>
+  <h1>Control de Accesos <span class="planta-nombre" data-planta="siempre" hidden></span></h1>
   <p>Entradas y salidas de la planta con la credencial de acceso</p>
 </header>
 <main>
@@ -55,6 +56,8 @@
 
   <div class="card" id="cargando"><p>Cargando…</p></div>
   <p style="text-align:center;font-size:13px;margin-top:6px"><a href="index.html" style="color:var(--sub)">Inicio</a></p>
+  <!-- Otra planta (cada una con sus propias cuentas): CDU, ATC… -->
+  <p id="otras-plantas" style="text-align:center;font-size:14px;margin-top:4px" hidden></p>
 </main>
 
 <script src="js/destinos.js"></script>
@@ -90,8 +93,21 @@
   }
   function entrar(r) {
     try { localStorage.setItem(CLAVE, JSON.stringify({ token: r.token, usuario: r.usuario, nombre: r.nombre, rol: r.rol, turno: r.turno || '', modo: r.modo || '', expira: r.expira, llave_envio: r.llave_envio || '' })); } catch (e) {}
+    // En la app, esta tableta queda de la planta de esta cuenta: al abrir la app (que abre ATC) se cambia sola a la suya
+    if (window.CA_PLANTA) CA_PLANTA.recordarEquipo();
     location.replace(destino(r.rol));
   }
+  /* «¿Eres de otra planta?»: cada planta tiene sus propias cuentas (sólo se ve en las carpetas de las plantas) */
+  (function () {
+    var P = window.CA_PLANTA, el = document.getElementById('otras-plantas');
+    if (!P || !el) return;
+    var otras = P.plantas.filter(function (x) { return x.url && x.clave !== (P.clave || 'atc'); });
+    if (!otras.length) return;
+    el.innerHTML = 'Estás en la <b>planta ' + P.nombre + '</b>. ¿Tu cuenta es de otra planta? ' + otras.map(function (x) {
+      return '<a href="' + x.url.replace(/[^/]*$/, 'login.html?cambiar=1').replace(/"/g, '&quot;') + '">Planta ' + x.nombre + '</a>';
+    }).join(' · ');
+    el.hidden = false;
+  })();
   function error(id, msg) { $(id).textContent = msg || ''; $(id).hidden = !msg; }
 
   // Mostrar / ocultar contraseña
@@ -160,6 +176,10 @@
       if (r && r.status === 'success' && r.instalar) {
         $('f-instalar').hidden = false; $('sin-clave').hidden = !!r.con_clave; $('b-instalar').disabled = !r.con_clave;
         $('i-clave').focus();
+      } else if (r && r.sin_config) {           // planta nueva sin instalar (CDU…): su base se da de alta en instalar.php
+        $('f-login').hidden = false;
+        $('err-login').innerHTML = 'Esta planta todavía no está instalada. <a href="instalar.php">Instalar la planta</a>';
+        $('err-login').hidden = false;
       } else {
         $('f-login').hidden = false; $('usuario').focus();
         if (r && r.status === 'error') error('err-login', r.message);

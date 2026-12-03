@@ -1,0 +1,438 @@
+/* ══════════════════════════════════════════════════════════════
+   AVBA Control de Accesos — lector de QR en la página (las plantas que leen QR: CDU)
+
+   Tiene la misma forma que el lector de la app (Capacitor.Plugins.LectorTarjeta), así la caseta (accesos.html) y el
+   servicio médico (medico.html) lo usan sin cambiar lo demás:
+     disponible()      → { continuo, qr, web, grande, observaciones, pitido: false, version: 0 }
+     leer(o)           → abre la cámara hasta leer un QR: { codigo, texto, qr, foto } · escrito a mano { codigo, manual }
+                         · { cancelado: true }
+     continuo(o)       → la cámara queda abierta: cada credencial se avisa con el evento «lectura»; al salir (mantener
+                         3 s «Mantén para salir»), «cerrado»
+     mostrar(d)        → el panel con lo que la página dice de cada lectura (color, título, nombre, renglones, iconos
+                         grandes y la observación en su recuadro), con su tono
+     addListener(e, f), base(), detener(), abrir({ url })
+   La cámara es la del equipo (getUserMedia; dentro de la app también, con su permiso de cámara) y el QR lo lee jsQR
+   (js/qr/jsQR.min.js: se baja al abrir la página, para que después funcione sin señal). La imagen no sale del equipo: la
+   foto de la credencial (la misma imagen en la que se leyó el QR) se queda en el teléfono, como en ATC (cuidado 7).
+
+   Qué trae el QR (reglas de la planta, api/plantas/<clave>.json → tarjeta):
+     · la credencial de acceso: qr.patron (el ID es su primer grupo; con menos números que digitosId se completan con
+       ceros: «287» → 00287);
+     · una credencial temporal: sus letras (temporal.prefijos) y su número, «CDU-0100»: con ENTRADA y SALIDA se entrega
+       como tal (la caseta la rechaza: es de INGRESO TEMPORAL), con INGRESO/SALIDA TEMPORAL (o.tmp) es lo único que vale;
+     · cualquier otro QR no se entrega: la cámara dice lo que leyó y sigue buscando.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  var NATIVO = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta) || null;
+  var BASE_JS = (function () {
+    try { return new URL('.', document.currentScript.src).href; } catch (e) { return 'js/'; }
+  })();
+  var MAX_LADO = 960;              // la imagen que se le pasa a jsQR (lado mayor, en píxeles)
+  var CICLO_MS = 90;               // pausa entre una imagen y la siguiente
+  var MISMA_MS = 6000;             // la misma credencial frente a la cámara no se vuelve a entregar (como la app)
+  var oyentes = { lectura: [], cerrado: [] };
+  var st = null;                   // la cámara abierta
+  var jsqr = null;
+
+  /* ── jsQR: se baja en cuanto se abre la página (con señal), no al abrir la cámara ── */
+  function cargarJsQR() {
+    if (window.jsQR) return Promise.resolve(window.jsQR);
+    if (jsqr) return jsqr;
+    jsqr = new Promise(function (ok, mal) {
+      var s = document.createElement('script');
+      s.src = BASE_JS + 'qr/jsQR.min.js';
+      s.onload = function () { if (window.jsQR) ok(window.jsQR); else { jsqr = null; mal(new Error('No se pudo preparar el lector de QR.')); } };
+      s.onerror = function () { jsqr = null; mal(new Error('No se pudo bajar el lector de QR: revisa la señal y vuelve a abrir la página.')); };
+      (document.head || document.documentElement).appendChild(s);
+    });
+    return jsqr;
+  }
+
+  /* ── Qué es lo leído ── */
+  function sinAcentos(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  function clasificar(texto, o) {
+    var t = String(texto || '').replace(/[\u0000-\u001f]/g, ' ').trim(), T = sinAcentos(t).toUpperCase();
+    var pre = (Array.isArray(o.prefijosTmp) ? o.prefijosTmp : []).map(function (x) { return String(x || '').toUpperCase(); })
+      .filter(function (x) { return /^[A-Z]{1,6}$/.test(x); });
+    for (var i = 0; i < pre.length; i++) {
+      var m = new RegExp('^(?:ID[\\s:.#-]*)?' + pre[i] + '[\\s:.#-]*([0-9]{1,8})$').exec(T);
+      if (m) return { clase: 'temporal', digitos: m[1], codigo: pre[i] + '-' + m[1], texto: pre[i] + '-' + m[1] };
+    }
+    var re = null, patron = o.qr && typeof o.qr.patron === 'string' && o.qr.patron ? o.qr.patron : '';
+    if (patron) try { re = new RegExp(patron, 'i'); } catch (e) { re = null; }
+    if (!re) re = /^\s*(?:ID[\s:.#-]*)?([0-9]{1,9})\s*$/i;
+    var r = re.exec(t), d = r && r[1] ? String(r[1]).replace(/\D/g, '') : '';
+    if (d && /[1-9]/.test(d)) {
+      var L = +o.digitosId || 0;
+      while (L && d.length < L) d = '0' + d;
+      return { clase: 'id', codigo: d, texto: t };
+    }
+    return { clase: 'otro', texto: t };
+  }
+  function corto(t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 57) + '…' : t; }
+
+  /* ── Tono (el mismo de la caseta): uno normal; dos si hay algo que ver ── */
+  var AC = null;
+  function tono(atencion) {
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === 'suspended') AC.resume();
+      var t = AC.currentTime + 0.01, tonos = atencion ? [[1100, 0, 0.13], [740, 0.17, 0.2]] : [[1650, 0, 0.12]];
+      tonos.forEach(function (x) {
+        var o = AC.createOscillator(), g = AC.createGain();
+        o.type = 'square'; o.frequency.value = x[0];
+        g.gain.setValueAtTime(0.0001, t + x[1]);
+        g.gain.exponentialRampToValueAtTime(0.3, t + x[1] + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + x[1] + x[2]);
+        o.connect(g); g.connect(AC.destination);
+        o.start(t + x[1]); o.stop(t + x[1] + x[2] + 0.03);
+      });
+    } catch (e) {}
+  }
+
+  /* ── La pantalla de la cámara ── */
+  var CSS = '' +
+    '#lqr{position:fixed;inset:0;z-index:2147483000;background:#000;color:#fff;font:16px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden;touch-action:manipulation}' +
+    '#lqr[hidden]{display:none}' +
+    '#lqr video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}' +
+    '#lqr video.espejo{transform:scaleX(-1)}' +
+    '#lqr .lqr-arriba{position:relative;z-index:2;padding:14px 16px 10px;background:linear-gradient(#000c,#0000);text-align:center}' +
+    '#lqr .lqr-tit{font-size:22px;font-weight:800;letter-spacing:.02em}' +
+    '#lqr .lqr-sub{font-size:15px;opacity:.9;margin-top:4px}' +
+    '#lqr .lqr-centro{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}' +
+    '#lqr .lqr-marco{width:min(62vw,46vh);height:min(62vw,46vh);border-radius:18px;box-shadow:0 0 0 9999px #0006;border:4px solid #ffffffd9;position:relative}' +
+    '#lqr .lqr-marco.bien{border-color:#3ddc84}' +
+    '#lqr .lqr-marco::after{content:"";position:absolute;left:8%;right:8%;top:50%;height:3px;background:#3ddc84cc;animation:lqrbarre 2.2s ease-in-out infinite}' +
+    '@keyframes lqrbarre{0%,100%{top:12%}50%{top:86%}}' +
+    '#lqr .lqr-estado{position:relative;margin-top:14px;padding:8px 14px;border-radius:12px;background:#000a;font-size:17px;font-weight:600;max-width:92vw;text-align:center}' +
+    '#lqr .lqr-estado.mal{background:#b3261ee6}' +
+    '#lqr .lqr-abajo{position:relative;z-index:2;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c)}' +
+    '#lqr button{font:inherit;font-weight:700;font-size:17px;min-height:54px;padding:0 20px;border-radius:14px;border:0;background:#ffffff26;color:#fff;position:relative;overflow:hidden}' +
+    '#lqr button.prim{background:#fff;color:#111}' +
+    '#lqr button .lleno{position:absolute;left:0;top:0;bottom:0;width:0;background:#ffffff40}' +
+    '#lqr .lqr-panel{position:absolute;z-index:3;left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom));border-radius:18px;padding:16px 18px;background:#333;box-shadow:0 8px 30px #0008;max-height:64vh;overflow:auto}' +
+    '#lqr .lqr-panel[hidden]{display:none}' +
+    '#lqr .lqr-panel.verde{background:#16733a}#lqr .lqr-panel.azul{background:#1557b0}#lqr .lqr-panel.amarillo{background:#f6c026;color:#1d1600}#lqr .lqr-panel.rojo{background:#b3261e}' +
+    '#lqr .lqr-p-tit{font-size:24px;font-weight:900;letter-spacing:.02em}' +
+    '#lqr .lqr-p-nom{font-size:21px;font-weight:700;margin-top:4px}' +
+    '#lqr .lqr-p-lin{margin:8px 0 0;padding:0;list-style:none;font-size:17px}#lqr .lqr-p-lin li{margin-top:3px}' +
+    '#lqr .lqr-p-grande{font-size:56px;line-height:1.15;margin-top:8px}#lqr .lqr-p-gtxt{font-size:16px;font-weight:800}' +
+    '#lqr .lqr-p-obs{margin-top:10px;border-radius:12px;padding:10px 12px;background:#ffd54f;color:#2b1d00;border:3px solid #ff8f00}' +
+    '#lqr .lqr-p-obs b{display:block;font-size:18px}#lqr .lqr-p-obs .ic{font-size:34px}#lqr .lqr-p-obs .tx{font-weight:800;white-space:pre-line}#lqr .lqr-p-obs .de{font-size:14px;white-space:pre-line;margin-top:2px}' +
+    '#lqr .lqr-escribir{position:absolute;z-index:4;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);background:#fff;color:#111;border-radius:18px;padding:18px;box-shadow:0 10px 40px #000a}' +
+    '#lqr .lqr-escribir[hidden]{display:none}' +
+    '#lqr .lqr-escribir label{display:block;font-weight:800;font-size:18px;margin-bottom:8px}' +
+    '#lqr .lqr-escribir input{width:100%;box-sizing:border-box;font:inherit;font-size:30px;font-weight:800;letter-spacing:.12em;text-align:center;padding:10px;border:2px solid #888;border-radius:12px}' +
+    '#lqr .lqr-escribir .err{color:#b3261e;font-weight:700;min-height:1.3em;margin-top:6px}' +
+    '#lqr .lqr-escribir .bts{display:flex;gap:10px;margin-top:10px}#lqr .lqr-escribir .bts button{flex:1;background:#e8e8e8;color:#111}#lqr .lqr-escribir .bts button.prim{background:#1557b0;color:#fff}';
+
+  var el = {};
+  function armar() {
+    if (el.raiz) return;
+    var st0 = document.createElement('style'); st0.textContent = CSS; document.head.appendChild(st0);
+    var d = document.createElement('div');
+    d.id = 'lqr'; d.hidden = true;
+    d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Lector de QR');
+    d.innerHTML = '<video playsinline muted autoplay></video>' +
+      '<div class="lqr-arriba"><div class="lqr-tit"></div><div class="lqr-sub"></div></div>' +
+      '<div class="lqr-centro"><div class="lqr-marco"></div><div class="lqr-estado" aria-live="polite"></div></div>' +
+      '<div class="lqr-panel" hidden aria-live="assertive"></div>' +
+      '<div class="lqr-abajo">' +
+        '<button type="button" data-a="escribir">Escribir ID</button>' +
+        '<button type="button" data-a="camara">Cambiar cámara</button>' +
+        '<button type="button" data-a="cancelar" class="prim">Cancelar</button>' +
+        '<button type="button" data-a="salir" class="prim"><span class="lleno"></span><span class="tx">Mantén para salir</span></button>' +
+      '</div>' +
+      '<form class="lqr-escribir" hidden autocomplete="off"><label></label><input inputmode="numeric" autocomplete="off" enterkeyhint="done">' +
+        '<div class="err" aria-live="polite"></div><div class="bts"><button type="button" data-a="no-escribir">Cancelar</button><button type="submit" class="prim">Registrar</button></div></form>';
+    document.body.appendChild(d);
+    el.raiz = d;
+    el.video = d.querySelector('video');
+    el.tit = d.querySelector('.lqr-tit');
+    el.sub = d.querySelector('.lqr-sub');
+    el.marco = d.querySelector('.lqr-marco');
+    el.estado = d.querySelector('.lqr-estado');
+    el.panel = d.querySelector('.lqr-panel');
+    el.form = d.querySelector('.lqr-escribir');
+    el.input = el.form.querySelector('input');
+    el.label = el.form.querySelector('label');
+    el.err = el.form.querySelector('.err');
+    el.btEscribir = d.querySelector('[data-a=escribir]');
+    el.btCamara = d.querySelector('[data-a=camara]');
+    el.btCancelar = d.querySelector('[data-a=cancelar]');
+    el.btSalir = d.querySelector('[data-a=salir]');
+    el.btEscribir.onclick = function () { abrirEscribir(); };
+    el.btCamara.onclick = function () { cambiarCamara(); };
+    el.btCancelar.onclick = function () { if (st && st.modo === 'leer') entregar({ cancelado: true }, true); };
+    d.querySelector('[data-a=no-escribir]').onclick = function () { cerrarEscribir(); };
+    el.form.onsubmit = function (e) { e.preventDefault(); escrito(); };
+    // Salir de la lectura continua: mantener presionado 3 segundos (como en la app: que no se cierre por un toque)
+    var t0 = 0, rel = null;
+    function suelta() { t0 = 0; clearInterval(rel); el.btSalir.querySelector('.lleno').style.width = '0'; }
+    el.btSalir.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); suelta(); t0 = Date.now();
+      rel = setInterval(function () {
+        var f = Math.min(1, (Date.now() - t0) / 3000);
+        el.btSalir.querySelector('.lleno').style.width = (f * 100) + '%';
+        if (f >= 1) { suelta(); if (st && st.modo === 'continuo') cerrar(true); }
+      }, 50);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { el.btSalir.addEventListener(ev, suelta); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && st && !el.form.hidden) { cerrarEscribir(); return; }
+      if (e.key === 'Escape' && st && st.modo === 'leer') entregar({ cancelado: true }, true);
+    });
+    document.addEventListener('visibilitychange', function () {
+      // Al volver a la app la cámara puede haberse apagado: se vuelve a abrir
+      if (document.visibilityState === 'visible' && st && !st.cerrado && (!st.stream || st.stream.getVideoTracks().every(function (t) { return t.readyState === 'ended'; })))
+        abrirCamara(st).catch(function () {});
+    });
+  }
+  function estado(txt, mal) { el.estado.textContent = txt || ''; el.estado.hidden = !txt; el.estado.className = 'lqr-estado' + (mal ? ' mal' : ''); }
+
+  /* ── Cámara ── */
+  var CLAVE_CAMARA = 'ca_qr_camara';               // {regla, elegida}: la que eligió el guardia mientras la regla no cambie
+  function camaraDe(o) {
+    var regla = o.camara === 'trasera' ? 'trasera' : 'frontal', g = null;
+    try { g = JSON.parse(localStorage.getItem(CLAVE_CAMARA) || 'null'); } catch (e) {}
+    return g && g.regla === regla && (g.elegida === 'frontal' || g.elegida === 'trasera') ? g.elegida : regla;
+  }
+  function cambiarCamara() {
+    if (!st) return;
+    st.camara = st.camara === 'trasera' ? 'frontal' : 'trasera';
+    try { localStorage.setItem(CLAVE_CAMARA, JSON.stringify({ regla: st.o.camara === 'trasera' ? 'trasera' : 'frontal', elegida: st.camara })); } catch (e) {}
+    abrirCamara(st).catch(function () {});
+  }
+  function apagar(s) {
+    if (s && s.stream) s.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+    if (s) s.stream = null;
+    try { el.video.srcObject = null; } catch (e) {}
+  }
+  function msgCamara(e) {
+    var n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') return 'No hay permiso para usar la cámara: permítelo en los ajustes del equipo.';
+    if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'Este equipo no tiene una cámara disponible.';
+    if (n === 'NotReadableError' || n === 'AbortError') return 'La cámara está ocupada (otra app la está usando).';
+    return 'No se pudo abrir la cámara' + (e && e.message ? ': ' + e.message : '.');
+  }
+  function abrirCamara(s) {
+    apagar(s);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+      return Promise.reject(new Error('Este navegador no deja usar la cámara (se necesita https).'));
+    var pide = function (conLado) {
+      var v = { width: { ideal: 1280 }, height: { ideal: 720 } };
+      if (conLado) v.facingMode = { ideal: s.camara === 'trasera' ? 'environment' : 'user' };
+      return navigator.mediaDevices.getUserMedia({ audio: false, video: v });
+    };
+    estado('Abriendo la cámara…');
+    return pide(true).catch(function (e) { if (e && e.name === 'OverconstrainedError') return pide(false); throw e; }).then(function (stream) {
+      if (st !== s || s.cerrado) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      s.stream = stream;
+      var tr = stream.getVideoTracks()[0], ajustes = tr && tr.getSettings ? tr.getSettings() : {};
+      // La frontal se ve como espejo (más natural); la imagen que se lee y la foto van sin voltear
+      var frontal = ajustes.facingMode ? ajustes.facingMode === 'user' : s.camara !== 'trasera';
+      el.video.className = frontal ? 'espejo' : '';
+      try { if (tr && tr.applyConstraints) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {}); } catch (e) {}
+      el.video.srcObject = stream;
+      var p = el.video.play();
+      if (p && p.catch) p.catch(function () {});
+      estado(s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
+      if (!s.timer) s.timer = setTimeout(function () { ciclo(s); }, 300);
+    }, function (e) { estado(msgCamara(e), true); throw e; });
+  }
+
+  /* ── Leer: una imagen tras otra ── */
+  function ciclo(s) {
+    s.timer = null;
+    if (st !== s || s.cerrado) return;
+    var v = el.video;
+    if (window.jsQR && !s.escribiendo && Date.now() >= s.pausaHasta && v.readyState >= 2 && v.videoWidth) {
+      var w = v.videoWidth, h = v.videoHeight, k = Math.min(1, MAX_LADO / Math.max(w, h));
+      var cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+      if (!s.canvas) { s.canvas = document.createElement('canvas'); s.ctx = s.canvas.getContext('2d', { willReadFrequently: true }); }
+      if (s.canvas.width !== cw || s.canvas.height !== ch) { s.canvas.width = cw; s.canvas.height = ch; }
+      var r = null;
+      try {
+        s.ctx.drawImage(v, 0, 0, cw, ch);
+        var img = s.ctx.getImageData(0, 0, cw, ch);
+        s.n = (s.n || 0) + 1;
+        // Casi siempre el QR es oscuro sobre claro; de vez en cuando se prueba al revés (blanco sobre negro)
+        r = window.jsQR(img.data, cw, ch, { inversionAttempts: s.n % 4 === 0 ? 'onlyInvert' : 'dontInvert' });
+      } catch (e) { r = null; }
+      if (r && typeof r.data === 'string' && r.data) alLeer(s, r.data);
+    }
+    if (st === s && !s.cerrado) s.timer = setTimeout(function () { ciclo(s); }, CICLO_MS);
+  }
+  /** La foto de la credencial: la misma imagen en la que se leyó (sin voltear), JPEG en base64 como la de la app. */
+  function foto(s) {
+    try {
+      var v = el.video, w = v.videoWidth, h = v.videoHeight, k = Math.min(1, 960 / Math.max(w, h));
+      var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      var u = c.toDataURL('image/jpeg', 0.72), i = u.indexOf(',');
+      return i > 0 ? u.slice(i + 1) : undefined;
+    } catch (e) { return undefined; }
+  }
+  function marcoBien() { el.marco.classList.add('bien'); setTimeout(function () { el.marco.classList.remove('bien'); }, 700); }
+  function noEs(texto) { return 'Ese QR no es de una credencial: «' + corto(texto) + '»'; }
+  function alLeer(s, texto) {
+    var o = s.o, c = clasificar(texto, o), ahora = Date.now();
+    if (s.modo === 'leer') {
+      if (o.tmp) {
+        if (c.clase === 'temporal') { marcoBien(); entregar({ codigo: c.digitos, texto: c.texto, qr: texto }); return; }
+        s.leido = texto;
+        estado(c.clase === 'id' ? 'Ese QR es de una credencial de acceso (ID ' + c.codigo + '): aquí va el de la CREDENCIAL TEMPORAL.' : noEs(texto), true);
+        return;
+      }
+      if (c.clase === 'otro') { s.leido = texto; estado(noEs(texto), true); return; }
+      marcoBien();
+      entregar({ codigo: c.codigo, texto: c.texto, qr: texto, foto: o.foto === false ? undefined : foto(s) });
+      return;
+    }
+    // Lectura continua: la misma credencial que sigue frente a la cámara no se vuelve a entregar
+    if (s.ultimo && s.ultimo.texto === texto && ahora - s.ultimo.visto < MISMA_MS) { s.ultimo.visto = ahora; return; }
+    s.ultimo = { texto: texto, visto: ahora };
+    if (c.clase === 'otro') { s.leido = texto; estado(noEs(texto), true); return; }
+    marcoBien();
+    s.pausaHasta = ahora + 900;
+    estado('Leído: ' + c.codigo);
+    var r = { codigo: c.codigo, texto: c.texto, qr: texto, continuo: true, foto: o.foto === false ? undefined : foto(s) };
+    provisional(s, c.codigo);
+    emitir('lectura', r);
+  }
+  /* Si la página no dice nada de esa lectura en 2.5 s, el panel dice «Leída» (como la app) */
+  function provisional(s, codigo) {
+    clearTimeout(s.tProv);
+    s.tProv = setTimeout(function () {
+      if (st !== s || s.cerrado) return;
+      mostrarPanel({ titulo: 'LEÍDA', nombre: '', lineas: ['ID ' + codigo], color: 'gris', segundos: 2.5, sonido: 'ok' });
+    }, 2500);
+  }
+
+  /* ── Escribir el ID (la credencial no se lee) ── */
+  function abrirEscribir() {
+    if (!st) return;
+    var o = st.o, n = +o.digitosId || 0;
+    st.escribiendo = true;
+    el.label.textContent = o.tmp ? 'Número de la credencial temporal' : (n ? 'Escribe los ' + n + ' números del ID' : 'Escribe el ID');
+    el.input.value = ''; el.err.textContent = '';
+    el.input.maxLength = o.tmp ? 8 : (n || 12);
+    el.form.hidden = false;
+    setTimeout(function () { try { el.input.focus(); } catch (e) {} }, 50);
+  }
+  function cerrarEscribir() { el.form.hidden = true; if (st) st.escribiendo = false; }
+  function escrito() {
+    if (!st) return;
+    var o = st.o, v = String(el.input.value || '').replace(/\D/g, ''), n = +o.digitosId || 0;
+    if (!v || !/[1-9]/.test(v)) { el.err.textContent = 'Escribe el número.'; return; }
+    if (!o.tmp && n && v.length !== n) { el.err.textContent = 'El ID trae ' + n + ' números (van ' + v.length + ').'; return; }
+    var r = { codigo: v, manual: true, leido: st.leido || '' };
+    cerrarEscribir();
+    if (st.modo === 'leer') { entregar(r); return; }
+    r.continuo = true;
+    st.ultimo = null;
+    provisional(st, v);
+    emitir('lectura', r);
+  }
+
+  /* ── El panel de cada lectura (lo que manda la página con mostrar) ── */
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function mostrarPanel(d) {
+    var s = st;
+    if (!s || s.cerrado) return;
+    clearTimeout(s.tProv); clearTimeout(s.tPanel);
+    var color = { verde: 'verde', azul: 'azul', amarillo: 'amarillo', rojo: 'rojo' }[d.color] || '';
+    var h = '<div class="lqr-p-tit">' + esc(d.titulo || '') + '</div>' + (d.nombre ? '<div class="lqr-p-nom">' + esc(d.nombre) + '</div>' : '');
+    if (d.obsTitulo || d.obsTexto) h += '<div class="lqr-p-obs"><b>' + esc(d.obsTitulo || '⚠ OBSERVACIÓN') + '</b>' + (d.obsIconos ? '<div class="ic">' + esc(d.obsIconos) + '</div>' : '') +
+      (d.obsTexto ? '<div class="tx">' + esc(d.obsTexto) + '</div>' : '') + (d.obsDetalle ? '<div class="de">' + esc(d.obsDetalle) + '</div>' : '') + '</div>';
+    if (d.grande) h += '<div class="lqr-p-grande">' + esc(d.grande) + '</div>' + (d.grandeTexto ? '<div class="lqr-p-gtxt">' + esc(d.grandeTexto) + '</div>' : '');
+    var lin = Array.isArray(d.lineas) ? d.lineas : [];
+    if (lin.length) h += '<ul class="lqr-p-lin">' + lin.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    el.panel.className = 'lqr-panel ' + color;
+    el.panel.innerHTML = h;
+    el.panel.hidden = false;
+    if (d.sonido === 'ok' || d.sonido === 'aviso') tono(d.sonido === 'aviso');
+    if (navigator.vibrate) try { navigator.vibrate(d.sonido === 'aviso' ? [120, 80, 120] : 60); } catch (e) {}
+    var seg = Math.max(1, Math.min(8, +d.segundos || 2.5));
+    s.tPanel = setTimeout(function () { if (st === s) { el.panel.hidden = true; estado('Acerca el QR de tu credencial al recuadro'); } }, seg * 1000);
+  }
+
+  /* ── Abrir y cerrar ── */
+  function emitir(ev, datos) { (oyentes[ev] || []).slice().forEach(function (f) { try { f(datos); } catch (e) { setTimeout(function () { throw e; }); } }); }
+  function abrir(modo, o, resolver) {
+    armar();
+    var s = { modo: modo, o: o || {}, resolver: resolver || null, pausaHasta: 0, n: 0, cerrado: false, escribiendo: false };
+    s.camara = camaraDe(s.o);
+    st = s;
+    el.tit.textContent = s.o.titulo || (modo === 'continuo' ? 'LECTURA CONTINUA' : 'LEER QR');
+    el.sub.textContent = s.o.subtitulo || '';
+    el.panel.hidden = true; el.form.hidden = true;
+    el.btCancelar.hidden = modo !== 'leer';
+    el.btSalir.hidden = modo !== 'continuo';
+    el.raiz.hidden = false;
+    document.documentElement.style.overflow = 'hidden';
+    cargarJsQR().catch(function (e) { if (st === s) estado(e.message, true); });
+    return abrirCamara(s);
+  }
+  function cerrar(avisar) {
+    var s = st;
+    if (!s) return;
+    s.cerrado = true;
+    clearTimeout(s.timer); clearTimeout(s.tProv); clearTimeout(s.tPanel);
+    apagar(s);
+    st = null;
+    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; el.panel.hidden = true; }
+    document.documentElement.style.overflow = '';
+    if (avisar && s.modo === 'continuo') emitir('cerrado', {});
+  }
+  /** leer: entrega lo leído (o cancelado) y cierra la cámara */
+  function entregar(r, cancelado) {
+    var s = st;
+    if (!s || s.modo !== 'leer') return;
+    var res = s.resolver;
+    cerrar(false);
+    if (res) res.ok(cancelado ? { cancelado: true } : r);
+  }
+
+  var LECTOR = {
+    web: true, qr: true,
+    disponible: function () {
+      return Promise.resolve({ continuo: true, qr: true, web: true, base: false, grande: true, observaciones: true, pitido: false,
+                               rayas: false, version: 0, camara: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) });
+    },
+    leer: function (o) {
+      if (st) return Promise.reject(new Error('La cámara ya está abierta.'));
+      return new Promise(function (ok, mal) {
+        abrir('leer', o, { ok: ok, mal: mal }).catch(function () {
+          // Sin cámara la ventana se queda abierta con el aviso: se puede escribir el ID o cancelar
+        });
+      });
+    },
+    continuo: function (o) {
+      if (st && st.modo === 'continuo') {           // ya está leyendo: sólo cambian el título y lo que se lee
+        st.o = o || st.o; el.tit.textContent = st.o.titulo || el.tit.textContent; el.sub.textContent = st.o.subtitulo || '';
+        return Promise.resolve();
+      }
+      if (st) return Promise.reject(new Error('La cámara ya está abierta.'));
+      return abrir('continuo', o).catch(function (e) { cerrar(false); throw new Error(msgCamara(e)); });
+    },
+    mostrar: function (d) { mostrarPanel(d || {}); return Promise.resolve(); },
+    base: function () { return Promise.resolve(); },
+    detener: function () { cerrar(true); return Promise.resolve(); },
+    addListener: function (ev, f) {
+      (oyentes[ev] = oyentes[ev] || []).push(f);
+      var h = { remove: function () { oyentes[ev] = (oyentes[ev] || []).filter(function (x) { return x !== f; }); return Promise.resolve(); } };
+      return h;
+    },
+    abrir: function (o) {
+      if (NATIVO && NATIVO.abrir) return NATIVO.abrir(o);
+      try { window.open(o && o.url, '_blank'); } catch (e) {}
+      return Promise.resolve();
+    },
+    clasificar: clasificar           // para las pruebas
+  };
+  window.CA_LECTOR_QR = LECTOR;
+  // En la planta que lee QR, el lector se baja desde ya (después puede no haber señal)
+  if (window.CA_PLANTA && window.CA_PLANTA.lector === 'qr') cargarJsQR().catch(function () {});
+})();
