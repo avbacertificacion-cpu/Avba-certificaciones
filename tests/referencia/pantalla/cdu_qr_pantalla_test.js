@@ -168,14 +168,60 @@ async function equipo(b, raiz, s, op = {}) {
     await p.waitForFunction(() => /YA REGISTRADA/.test(document.querySelector('#lqr .lqr-panel').textContent), null, { timeout: 8000 });
     ok(true, 'quien ya entró hace un momento por este equipo: «ENTRADA YA REGISTRADA»');
     await p.evaluate(() => window.__qr(null));
+    // «Mantén para salir» con el dedo. En iPhone y iPad (Safari y Chrome), mantener el dedo empieza a seleccionar texto y el
+    // sistema cancela el toque si la página no se quedó con él (touchstart sin preventDefault): el botón nunca llegaba a los
+    // 3 s (lo reportó el usuario). Chromium no hace eso: aquí se imita a iPhone.
+    const estilos = await p.evaluate(() => {
+      const us = x => { const c = getComputedStyle(x); return c.userSelect || c.webkitUserSelect; };
+      const bt = document.querySelector('#lqr [data-a=salir]');
+      return { boton: us(bt), titulo: us(document.querySelector('#lqr .lqr-tit')), pagina: us(document.querySelector('h1')),
+               campo: us(document.querySelector('#lqr .lqr-escribir input')), toque: getComputedStyle(bt).touchAction };
+    });
+    ok(estilos.boton === 'none' && estilos.titulo === 'none' && estilos.pagina === 'none' && estilos.toque === 'none',
+       'con la cámara abierta no se puede seleccionar texto, ni el de la página de atrás, y el botón se queda con el toque (' + JSON.stringify(estilos) + ')');
+    ok(estilos.campo !== 'none', '…salvo el campo para escribir el ID');
+    await p.evaluate(() => {
+      window.__ios = { cancelados: 0 };
+      window.addEventListener('touchstart', e => {
+        if (e.defaultPrevented) return;                  // la página se quedó con el toque: el sistema no hace nada
+        const t = e.target;
+        setTimeout(() => {
+          const r = document.createRange(); r.selectNodeContents(document.querySelector('h1'));
+          getSelection().removeAllRanges(); getSelection().addRange(r);
+          t.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerType: 'touch', isPrimary: true }));
+          window.__ios.cancelados++;
+        }, 500);
+      });
+    });
     const caja = await p.locator('#lqr [data-a=salir]').boundingBox();
-    await p.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
+    const cdp = await p.context().newCDPSession(p);
+    const dedo = tipo => cdp.send('Input.dispatchTouchEvent', { type: tipo, touchPoints: tipo === 'touchEnd' ? [] : [{ x: caja.x + caja.width / 2, y: caja.y + caja.height / 2 }] });
+    await dedo('touchStart'); await espera(1200);
+    const durante = await p.textContent('#lqr [data-a=salir]');
+    await dedo('touchEnd'); await espera(200);
+    ok(await p.isVisible('#lqr') && /Sigue presionando/.test(durante), 'con el dedo: mientras se mantiene dice «Sigue presionando…» (como la app) y soltar antes de 3 s no sale');
+    ok(/Para salir, mantén presionado/.test(await p.textContent('#lqr .lqr-estado')) && /^Mantén para salir$/.test((await p.textContent('#lqr [data-a=salir]')).trim()),
+       '…y la cámara dice cómo se sale');
+    await dedo('touchStart');
+    const salio = await p.waitForSelector('#lqr', { state: 'hidden', timeout: 4500 }).then(() => true, () => false);
+    await dedo('touchEnd');
+    const ios = await p.evaluate(() => ({ cancelados: window.__ios.cancelados, seleccion: String(getSelection()) }));
+    ok(salio && ios.cancelados === 0 && ios.seleccion === '',
+       'mantener el dedo 3 s sale de la cámara aunque sea un iPhone: el sistema no cancela el toque ni selecciona texto (' + JSON.stringify(ios) + ')');
+    ok(await p.isVisible('#fijo-elegir'), '…y se vuelve a elegir entrada o salida');
+    ok(await p.evaluate(() => !document.documentElement.classList.contains('lqr-abierto') && getComputedStyle(document.querySelector('h1')).userSelect !== 'none'),
+       'fuera de la cámara, el texto de la página se puede seleccionar como siempre');
+    // Con el ratón (una computadora), igual
+    await p.click('#btn-carril-ent');
+    await p.waitForSelector('#lqr:not([hidden])');
+    const caja2 = await p.locator('#lqr [data-a=salir]').boundingBox();
+    await p.mouse.move(caja2.x + caja2.width / 2, caja2.y + caja2.height / 2);
     await p.mouse.down(); await espera(1200); await p.mouse.up();
-    ok(await p.isVisible('#lqr'), 'soltar antes de 3 s no sale');
+    ok(await p.isVisible('#lqr'), 'con el ratón: soltar antes de 3 s no sale');
     await p.mouse.down(); await espera(3400); await p.mouse.up();
     await p.waitForSelector('#lqr', { state: 'hidden', timeout: 3000 });
     ok(await p.isVisible('#fijo-elegir'), 'mantener 3 s: sale de la cámara y se vuelve a elegir entrada o salida');
-    ok(await p.evaluate(() => window.__cam.abiertas) >= 4, 'la cámara se abrió para cada lectura (' + await p.evaluate(() => window.__cam.abiertas) + ' veces)');
+    ok(await p.evaluate(() => window.__cam.abiertas) >= 5, 'la cámara se abrió para cada lectura (' + await p.evaluate(() => window.__cam.abiertas) + ' veces)');
 
     // ── 6) Los datos de cada planta en el navegador: CDU con su prefijo, ATC como siempre ──
     const datos = await p.evaluate(async () => {

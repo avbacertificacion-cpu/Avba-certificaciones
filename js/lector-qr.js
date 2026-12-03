@@ -95,6 +95,11 @@
   var CSS = '' +
     '#lqr{position:fixed;inset:0;z-index:2147483000;background:#000;color:#fff;font:16px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden;touch-action:manipulation}' +
     '#lqr[hidden]{display:none}' +
+    // Con la cámara abierta nada se puede seleccionar, salvo el campo para escribir el ID: en iPhone y iPad mantener el
+    // dedo selecciona texto (también el de la página de atrás) y eso cancela el toque de «Mantén para salir»
+    'html.lqr-abierto,html.lqr-abierto *,#lqr,#lqr *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
+    '#lqr input{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}' +
+    '#lqr button[data-a=salir]{touch-action:none}' +
     '#lqr video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}' +
     '#lqr video.espejo{transform:scaleX(-1)}' +
     '#lqr .lqr-arriba{position:relative;z-index:2;padding:14px 16px 10px;background:linear-gradient(#000c,#0000);text-align:center}' +
@@ -111,6 +116,7 @@
     '#lqr button{font:inherit;font-weight:700;font-size:17px;min-height:54px;padding:0 20px;border-radius:14px;border:0;background:#ffffff26;color:#fff;position:relative;overflow:hidden}' +
     '#lqr button.prim{background:#fff;color:#111}' +
     '#lqr button .lleno{position:absolute;left:0;top:0;bottom:0;width:0;background:#ffffff40}' +
+    '#lqr button.prim .lleno{background:#3ddc8480}#lqr button .tx{position:relative}' +   // el avance se ve en el botón blanco
     '#lqr .lqr-panel{position:absolute;z-index:3;left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom));border-radius:18px;padding:16px 18px;background:#333;box-shadow:0 8px 30px #0008;max-height:64vh;overflow:auto}' +
     '#lqr .lqr-panel[hidden]{display:none}' +
     '#lqr .lqr-panel.verde{background:#16733a}#lqr .lqr-panel.azul{background:#1557b0}#lqr .lqr-panel.amarillo{background:#f6c026;color:#1d1600}#lqr .lqr-panel.rojo{background:#b3261e}' +
@@ -167,18 +173,23 @@
     el.btCancelar.onclick = function () { if (st && st.modo === 'leer') entregar({ cancelado: true }, true); };
     d.querySelector('[data-a=no-escribir]').onclick = function () { cerrarEscribir(); };
     el.form.onsubmit = function (e) { e.preventDefault(); escrito(); };
-    // Salir de la lectura continua: mantener presionado 3 segundos (como en la app: que no se cierre por un toque)
-    var t0 = 0, rel = null;
-    function suelta() { t0 = 0; clearInterval(rel); el.btSalir.querySelector('.lleno').style.width = '0'; }
+    // «Mantén para salir» (lectura continua): ver empiezaSalir. Llegan el puntero (pointer) y el toque (touch): el toque se
+    // queda con la página (preventDefault en touchstart, que por eso no es pasivo) para que el sistema no lo cancele
+    el.salirLleno = el.btSalir.querySelector('.lleno');
+    el.salirTx = el.btSalir.querySelector('.tx');
     el.btSalir.addEventListener('pointerdown', function (e) {
-      e.preventDefault(); suelta(); t0 = Date.now();
-      rel = setInterval(function () {
-        var f = Math.min(1, (Date.now() - t0) / 3000);
-        el.btSalir.querySelector('.lleno').style.width = (f * 100) + '%';
-        if (f >= 1) { suelta(); if (st && st.modo === 'continuo') cerrar(true); }
-      }, 50);
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      try { el.btSalir.setPointerCapture(e.pointerId); } catch (x) {}
+      empiezaSalir();
     });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { el.btSalir.addEventListener(ev, suelta); });
+    el.btSalir.addEventListener('touchstart', function (e) { if (e.cancelable) e.preventDefault(); empiezaSalir(); }, { passive: false });
+    ['pointerup', 'pointercancel', 'lostpointercapture', 'touchend', 'touchcancel'].forEach(function (ev) { el.btSalir.addEventListener(ev, sueltaSalir); });
+    el.btSalir.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') sueltaSalir(); });
+    // Con la cámara abierta, ni el menú de mantener presionado ni seleccionar texto (salvo en el campo del ID)
+    ['contextmenu', 'selectstart'].forEach(function (ev) {
+      document.addEventListener(ev, function (e) { if (st && e.target !== el.input) e.preventDefault(); }, true);
+    });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && st && !el.form.hidden) { cerrarEscribir(); return; }
       if (e.key === 'Escape' && st && st.modo === 'leer') entregar({ cancelado: true }, true);
@@ -190,6 +201,46 @@
     });
   }
   function estado(txt, mal) { el.estado.textContent = txt || ''; el.estado.hidden = !txt; el.estado.className = 'lqr-estado' + (mal ? ' mal' : ''); }
+  function quitarSeleccion() {
+    try { var s = window.getSelection && window.getSelection(); if (s && s.rangeCount) s.removeAllRanges(); } catch (e) {}
+  }
+
+  /* ── «Mantén para salir» (lectura continua): mantener presionado 3 segundos, como en la app (que nadie salga por un
+     toque). En iPhone y iPad (Safari y Chrome usan el mismo motor) mantener el dedo empezaba a seleccionar texto y el
+     sistema cancelaba el toque: el botón «se soltaba» solo antes de los 3 s y nunca salía. Por eso el toque del botón se
+     queda con la página (touchstart, arriba) y con la cámara abierta no se puede seleccionar nada (CSS y lqr-abierto).
+     Empezar dos veces (pointer y touch) no reinicia la cuenta; soltar con cualquiera de los dos la detiene. ── */
+  var MANTENER_MS = 3000;
+  var AVISO_SALIR = 'Para salir, mantén presionado «Mantén para salir» 3 segundos';
+  var salir = { t0: 0, rel: null, tAviso: null, previo: null };
+  function empiezaSalir() {
+    if (salir.t0 || !st || st.modo !== 'continuo') return;
+    quitarSeleccion();
+    salir.t0 = Date.now();
+    el.salirTx.textContent = 'Sigue presionando…';
+    salir.rel = setInterval(function () {
+      var f = Math.min(1, (Date.now() - salir.t0) / MANTENER_MS);
+      el.salirLleno.style.width = (f * 100) + '%';
+      if (f >= 1) { sueltaSalir(true); if (st && st.modo === 'continuo') cerrar(true); }
+    }, 50);
+  }
+  /** Soltar (también es el oyente de los eventos: sinAviso es el evento). Antes de tiempo, la cámara dice cómo se sale. */
+  function sueltaSalir(sinAviso) {
+    if (!salir.t0) return;
+    var antes = Date.now() - salir.t0 < MANTENER_MS;
+    salir.t0 = 0; clearInterval(salir.rel); salir.rel = null;
+    el.salirLleno.style.width = '0'; el.salirTx.textContent = 'Mantén para salir';
+    if (antes && sinAviso !== true && st && st.modo === 'continuo') avisoSalir();
+  }
+  /** Como el aviso de la app: lo dice 3 s y vuelve a lo que decía la cámara */
+  function avisoSalir() {
+    if (el.estado.textContent !== AVISO_SALIR) salir.previo = { t: el.estado.textContent, mal: el.estado.classList.contains('mal') };
+    estado(AVISO_SALIR);
+    clearTimeout(salir.tAviso);
+    salir.tAviso = setTimeout(function () {
+      if (st && el.estado.textContent === AVISO_SALIR && salir.previo) estado(salir.previo.t, salir.previo.mal);
+    }, 3000);
+  }
 
   /* ── Cámara ── */
   var CLAVE_CAMARA = 'ca_qr_camara';               // {regla, elegida}: la que eligió el guardia mientras la regla no cambie
@@ -377,18 +428,22 @@
     el.btSalir.hidden = modo !== 'continuo';
     el.raiz.hidden = false;
     document.documentElement.style.overflow = 'hidden';
+    document.documentElement.classList.add('lqr-abierto');
+    quitarSeleccion();
     cargarJsQR().catch(function (e) { if (st === s) estado(e.message, true); });
     return abrirCamara(s);
   }
   function cerrar(avisar) {
     var s = st;
     if (!s) return;
+    sueltaSalir(true); clearTimeout(salir.tAviso);
     s.cerrado = true;
     clearTimeout(s.timer); clearTimeout(s.tProv); clearTimeout(s.tPanel);
     apagar(s);
     st = null;
     if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; el.panel.hidden = true; }
     document.documentElement.style.overflow = '';
+    document.documentElement.classList.remove('lqr-abierto');
     if (avisar && s.modo === 'continuo') emitir('cerrado', {});
   }
   /** leer: entrega lo leído (o cancelado) y cierra la cámara */
