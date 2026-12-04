@@ -62,6 +62,7 @@
 <script src="js/destinos.js"></script>
 <script src="js/pendientes.js"></script>
 <script src="js/app-actualizar.js"></script>
+<script src="js/base-local.js"></script>
 <script>
 (function () {
   'use strict';
@@ -94,7 +95,12 @@
     try { localStorage.setItem(CLAVE, JSON.stringify({ token: r.token, usuario: r.usuario, nombre: r.nombre, rol: r.rol, turno: r.turno || '', modo: r.modo || '', expira: r.expira, llave_envio: r.llave_envio || '' })); } catch (e) {}
     // En la app, esta tableta queda de la planta de esta cuenta: al abrir la app (que abre ATC) se cambia sola a la suya
     if (window.CA_PLANTA) CA_PLANTA.recordarEquipo();
-    location.replace(destino(r.rol));
+    var ir = function () { location.replace(destino(r.rol)); };
+    // Pedido del usuario: «al iniciar sesión se debe descargar una base de datos local para que las consultas sean rápidas
+    // y no dependamos del internet». La caseta, Administración, la planta y el servicio médico bajan aquí, con su avance a
+    // la vista, la base del personal, los avisos y las fotografías (js/base-local.js); después entran a su pantalla.
+    if (window.CA_BASE && CA_BASE.necesita(r.rol)) CA_BASE.preparar({ rol: r.rol, token: r.token, alTerminar: ir });
+    else ir();
   }
   /* La cuenta es de otra planta (Auth::login → OTRA_PLANTA): se entra ahí sola, sin preguntar. Pedido del usuario: «el personal de
      ATC y de CDU… cada quien a su planta. Ellos no tienen por qué seleccionar una». La cuenta se crea en su planta: ésa es su
@@ -117,7 +123,8 @@
         P.guardarDe(r.planta, CLAVE, JSON.stringify({ token: s.token, usuario: s.usuario, nombre: s.nombre, rol: s.rol, turno: s.turno || '', modo: s.modo || '',
                                                       expira: s.expira, llave_envio: s.llave_envio || '' }));
         P.recordarEquipo(r.planta);
-        location.replace(base + destino(s.rol));
+        // La base local se baja en la primera página de esa planta (con sus datos y su prefijo): ?base=1 (js/base-local.js)
+        location.replace(base + destino(s.rol) + (window.CA_BASE && CA_BASE.necesita(s.rol) ? '?base=1' : ''));
       })
       .catch(function (e) { fallo(navigator.onLine === false ? 'Sin conexión a internet.' : e.message || 'No se pudo conectar con el servidor.'); });
   }

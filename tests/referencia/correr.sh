@@ -129,6 +129,7 @@ correr nueva pantalla/inc_anteriores "node $T/pantalla/incidencias_anteriores_pa
 correr nueva pantalla/observaciones "node $T/pantalla/observaciones_pantalla_test.js"
 correr nueva pantalla/temporales "node $T/pantalla/temporales_pantalla_test.js"
 correr nueva pantalla/persona     "node $T/pantalla/persona_pantalla_test.js"
+correr nueva pantalla/base_local  "node $T/pantalla/base_local_pantalla_test.js"
 correr nueva pantalla/admin_registra "node $T/pantalla/admin_registra_test.js"
 correr nueva pantalla/empresas   "node $T/pantalla/empresas_pantalla_test.js"
 correr nueva pantalla/entrada_previa "node $T/pantalla/entrada_previa_test.js"

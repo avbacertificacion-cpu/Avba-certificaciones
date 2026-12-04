@@ -91,6 +91,7 @@
 <script src="js/destinos.js"></script>
 <script src="js/pendientes.js"></script>
 <script src="js/app-actualizar.js"></script>
+<script src="js/base-local.js"></script>
 <script>
 (function () {
   'use strict';
@@ -131,6 +132,9 @@
       return '<a href="' + url + '">' + (P.enApp() ? 'Pasarla a la planta ' : 'Ir a la planta ') + x.nombre + '</a>';
     }).join(' · ');
   }
+  // Desde la otra planta (?base=1): la base local se baja aquí, con su avance (js/base-local.js). Administración y la planta
+  // siguen bajando en segundo plano las fotografías que le falten al equipo
+  if (ses && ses.token && window.CA_BASE && !CA_BASE.alAbrir() && (ses.rol === 'ADMIN' || ses.rol === 'PLANTA')) CA_BASE.sincronizarFotos();
   if (ses && ses.token) {
     mostrar(ses);                                  // al instante con lo guardado; el servidor lo confirma
     fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); }).then(function (r) {

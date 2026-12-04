@@ -169,6 +169,7 @@
 <script src="js/lectura.js"></script>
 <script src="js/app-actualizar.js"></script>
 <script src="js/lector-qr.js"></script>
+<script src="js/base-local.js"></script>
 <script>
 (function () {
   'use strict';
@@ -179,6 +180,7 @@
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   if (!ses || !ses.token) { location.replace('login.html?volver=medico.html'); return; }
   if (ses.rol !== 'MEDICO' && ses.rol !== 'ADMIN') { $('sin-permiso').hidden = false; return; }
+  if (window.CA_BASE) CA_BASE.alAbrir();          // desde la otra planta (?base=1): la base local se baja aquí, con su avance
   $('todo').hidden = false;
   $('sub').textContent = (ses.nombre || ses.usuario) + ' · Toma de tensión arterial';
   $('quien').textContent = 'La hora y quién tomó se guardan solos: ' + (ses.nombre || ses.usuario) + '.';

@@ -63,6 +63,7 @@
   textarea{min-height:64px;resize:vertical}
   input:focus,textarea:focus{border-color:var(--azul);box-shadow:0 0 0 3px rgba(24,95,165,.12)}
   small.ayuda{display:block;font-size:12px;color:var(--texto-hint);margin-top:5px;line-height:1.45}
+  small.ayuda.base-local{margin-top:8px;color:var(--texto-sub)}
 
   /* Botones grandes de captura */
   .captura{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
@@ -626,6 +627,7 @@
       <button class="btn sec" type="button" id="buscar-leer" hidden>📷 Leer credencial</button>
     </form>
     <small class="ayuda" style="display:block;margin-top:6px">Sus entradas y salidas, cuánto lleva dentro o fuera, sus requisitos de ingreso y cursos, sus permisos, observaciones e incidencias.</small>
+    <small class="ayuda base-local" id="base-local-txt" hidden></small>
     <ul class="buscar-res" id="buscar-res" hidden></ul>
   </div>
 
@@ -917,6 +919,7 @@
 <script src="js/ine.js"></script>
 <script src="js/app-actualizar.js"></script>
 <script src="js/lector-qr.js"></script>
+<script src="js/base-local.js"></script>
 <script>
 (function () {
   'use strict';
@@ -1477,7 +1480,10 @@
         return r.json().then(function (j) {
           if (j.status === 'success') {
             enviados[it.uid] = j.id;
-            if (esFotoPer(it) && j.id) FOTOS_SUBIDAS[claveId(it.codigo)] = { id: j.id, mini: j.ya_tenia ? '' : it.mini || '' };
+            if (esFotoPer(it) && j.id) {
+              FOTOS_SUBIDAS[claveId(it.codigo)] = { id: j.id, mini: j.ya_tenia ? '' : it.mini || '' };
+              if (!j.ya_tenia && it.mini && window.CA_BASE) CA_BASE.guardarFoto('p:' + j.id, it.mini);   // ya está en el equipo: no se vuelve a bajar
+            }
             // Entró alguien vetado desde un teléfono que no tenía el veto (sin señal): ya está registrado; se avisa
             if (j.vetado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que está VETADO: ' + j.vetado, true);
             if (j.codigo && it.codigo && claveId(j.codigo) !== claveId(it.codigo)) {
@@ -2584,16 +2590,27 @@
       if (r.incp) FICHAS.inc = r.incp; else if (r.incp_nuevas) FICHAS.inc = FICHAS.inc.concat(r.incp_nuevas);
       FICHAS.incp_v = r.incp_v;
     }
-    if ([FICHAS.fotos_v, FICHAS.vetos_v, FICHAS.incp_v].join('|') !== antes) { guardarFichas(); pintarUltima(); pintarVetados(); }
+    if ([FICHAS.fotos_v, FICHAS.vetos_v, FICHAS.incp_v].join('|') !== antes) { guardarFichas(); pintarUltima(); pintarVetados(); fotosAlDia(); }
   }
   function urlFotoPersona(id, mini) { return 'descargar.php?tipo=persona_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
+  /** La foto de la base local del equipo (js/base-local.js): «p:<id>» de una persona, «pf:<id>» del pase de un permiso,
+      «pe:<id>» del equipo. '' si el equipo todavía no la tiene (se pide al servidor). */
+  function fotoBase(k) { return window.CA_BASE ? CA_BASE.urlLocal(k) : ''; }
+  /** La foto en grande: la del servidor (completa) con señal; sin señal, o si no llega, la del equipo */
+  function verFotoGrande(url, k, pie) {
+    var im = $('foto-grande'), loc = fotoBase(k), quiero = enLinea() || !loc ? url : loc;
+    // si la del servidor no llega (sin señal), la del equipo; sólo para ESTA foto (la ventana también enseña otras)
+    im.onerror = function () { im.onerror = null; if (loc && im.getAttribute('src') === quiero && quiero !== loc) im.src = loc; };
+    im.src = quiero;
+    $('foto-pie').textContent = pie; $('v-foto').hidden = false;
+  }
   /** Su fotografía: la que espera en la cola de este equipo o la del servidor; null si no tiene. */
   function fotoPersona(codigo) {
     var k = claveId(codigo);
     if (!k) return null;
     var loc = colaTodo.filter(function (x) { return esFotoPer(x) && claveId(x.codigo) === k; })[0];
     if (loc && loc.mini) return { src: loc.mini, local: true };
-    if (FICHAS.fotos[k]) return { src: urlFotoPersona(FICHAS.fotos[k], true), id: FICHAS.fotos[k] };
+    if (FICHAS.fotos[k]) return { src: fotoBase('p:' + FICHAS.fotos[k]) || urlFotoPersona(FICHAS.fotos[k], true), id: FICHAS.fotos[k] };
     var su = FOTOS_SUBIDAS[k];
     return su ? { src: su.mini || urlFotoPersona(su.id, true), id: su.id } : null;
   }
@@ -2723,7 +2740,7 @@
   function pintarFichaPersona(codigo, srv) {
     var el = $('per-ficha'), pb = enPadron(codigo), f = fotoPersona(codigo);
     var v = srv ? srv.veto : vetoDe(codigo), fotoId = srv && srv.foto ? srv.foto.id : (f && f.id) || 0;
-    var src = srv && srv.foto ? urlFotoPersona(srv.foto.id, true) : f ? f.src : '';
+    var src = srv && srv.foto ? fotoBase('p:' + srv.foto.id) || urlFotoPersona(srv.foto.id, true) : f ? f.src : '';
     var h = '<div class="fila">' + (src ? '<img class="foto" alt="Fotografía de la persona" src="' + esc(src) + '" data-foto-per-grande="' + fotoId + '" onerror="this.outerHTML=\'<div class=&quot;foto sin&quot;>Sin señal para ver su fotografía</div>\'">'
                                         : '<div class="foto sin">Sin fotografía</div>') + '<div class="acc">' +
       (srv && srv.foto ? '<small>Fotografía tomada ' + esc(cuandoObs(srv.foto.tomada)) + (srv.foto.por ? ' · ' + esc(srv.foto.por) : '') + '</small>' : '') +
@@ -2739,7 +2756,7 @@
     if ((t = ev.target.closest('[data-per-tomar]'))) { tomarFotoPersona(t.dataset.perTomar); return; }
     if ((t = ev.target.closest('[data-per-vetar]'))) { abrirVeto(t.dataset.perVetar); return; }
     if ((t = ev.target.closest('[data-foto-per-grande]')) && +t.dataset.fotoPerGrande) {
-      $('foto-grande').src = urlFotoPersona(t.dataset.fotoPerGrande, false); $('foto-pie').textContent = 'Fotografía de la persona'; $('v-foto').hidden = false; return;
+      verFotoGrande(urlFotoPersona(t.dataset.fotoPerGrande, false), 'p:' + t.dataset.fotoPerGrande, 'Fotografía de la persona'); return;
     }
     var hecho = function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo.');
@@ -2936,10 +2953,33 @@
                                : { version: String(r.version || ''), total: r.total || 0, personas: r.personas || {}, permisos: r.permisos || {} };
       try { localStorage.setItem(CLAVE_PADRON, JSON.stringify(PADRON)); } catch (e) {}
       if (!r.solo_permisos) baseAlLector();
-      pintarUltima(); pintarBandaBase();
+      pintarUltima(); pintarBandaBase(); fotosAlDia(); pintarBaseLocal();
       if (!r.solo_permisos && !vista && !modoPlanta) pintarDesdeCopia();     // las empresas del filtro salen de la base
     }).catch(function () { pidiendoPadron = null; });
     return pidiendoPadron;
+  }
+  /* ══ La base local del equipo (js/base-local.js) ══════════════════════════════════════════════════════════════════
+     Pedido del usuario: «al iniciar sesión se debe descargar una base de datos local para que las consultas sean rápidas y no
+     dependamos del internet». Al entrar (login.html) el equipo baja la base, los avisos y las FOTOGRAFÍAS de las personas y de
+     los equipos con permiso; aquí se enseñan desde el equipo (fotoBase), al momento y sin señal. Las que falten se bajan solas:
+     al abrir, cuando cambia la base o quién tiene foto (la consulta de cada minuto) y al volver la señal. */
+  var tFotos = null, BASE_AL_DIA = '';
+  function fotosAlDia() {
+    if (!window.CA_BASE) return;
+    clearTimeout(tFotos);
+    tFotos = setTimeout(function () { CA_BASE.sincronizarFotos().then(function () { pintarBaseLocal(); pintarUltima(); }); }, 1500);
+  }
+  /** «En este equipo (sirve sin internet): 1,307 personas · 265 fotografías · al día a las 10:32» */
+  function pintarBaseLocal() {
+    var el = $('base-local-txt');
+    if (!el) return;
+    var n = PADRON.total || 0, e = window.CA_BASE ? CA_BASE.estado() : null, mx = function (x) { return (+x || 0).toLocaleString('es-MX'); };
+    el.hidden = !n;
+    if (!n) return;
+    el.textContent = '📦 En este equipo (sirve sin internet): ' + mx(n) + (n === 1 ? ' persona' : ' personas') +
+      (e && e.fotosTotal ? ' · ' + (e.fotos >= e.fotosTotal ? mx(e.fotos) : mx(e.fotos) + ' de ' + mx(e.fotosTotal)) + (e.fotosTotal === 1 ? ' fotografía' : ' fotografías') +
+        (e.bajando ? ' (bajando…)' : '') : '') +
+      (BASE_AL_DIA ? ' · al día a las ' + BASE_AL_DIA : '');
   }
   /* Sin la base del personal no hay nombre correcto que poner: se avisa en grande (el servidor ya contestó y no hay nadie) */
   var baseConsultada = false;
@@ -3089,7 +3129,7 @@
     return '<div class="pms2" role="list" aria-label="Permisos de la persona">' + l.slice(0, 6).map(function (p) {
       var cl = clasePermiso(p), herr = esHerramienta(p), deHerr = deHerramienta(p);
       var img = p.mini_equipo ? '<img alt="Foto del equipo" src="' + esc(p.mini_equipo) + '">'
-              : p.con_foto_equipo && p.id ? '<img alt="Foto del equipo" src="' + esc(urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
+              : p.con_foto_equipo && p.id ? '<img alt="Foto del equipo" src="' + esc(fotoBase('pe:' + p.id) || urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
       return '<div class="pm2' + (p.vencido ? ' venc' : '') + '" role="listitem" data-permiso="' + cl + '"><div class="ft">' + img + SVG_PERM[cl] + '</div>' +
         '<div class="tx">' + (herr ? '<b>' + esc(p.detalle.toUpperCase()) + '</b><span>Herramienta o material autorizado</span>'
           : '<b>' + esc((p.tipos || []).map(function (t) { t = tipoVisto(t, p); return LETRERO_PERM[t] || TIPOS_PERM[t] || t; }).join(' · ').toUpperCase()) + '</b>' +
@@ -3112,9 +3152,9 @@
   function urlFotoPermiso(id, mini, equipo) { return 'descargar.php?tipo=permiso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + (equipo ? '&que=equipo' : '') + '&token=' + encodeURIComponent(token()); }
   function htmlPermisoCaseta(p) {
     var foto = p.mini ? '<img alt="Foto del permiso" src="' + esc(p.mini) + '">'
-             : p.con_foto ? '<img alt="Foto del permiso" loading="lazy" data-foto-permiso="' + p.id + '" src="' + esc(urlFotoPermiso(p.id, true)) + '" onerror="this.remove()">' : '';
+             : p.con_foto ? '<img alt="Foto del permiso" loading="lazy" data-foto-permiso="' + p.id + '" src="' + esc(fotoBase('pf:' + p.id) || urlFotoPermiso(p.id, true)) + '" onerror="this.remove()">' : '';
     var equipo = p.mini_equipo ? '<img alt="Foto del equipo" src="' + esc(p.mini_equipo) + '">'
-               : p.con_foto_equipo ? '<img alt="Foto del equipo" loading="lazy" data-foto-equipo="' + p.id + '" src="' + esc(urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
+               : p.con_foto_equipo ? '<img alt="Foto del equipo" loading="lazy" data-foto-equipo="' + p.id + '" src="' + esc(fotoBase('pe:' + p.id) || urlFotoPermiso(p.id, true, true)) + '" onerror="this.remove()">' : '';
     return '<div class="pmc' + (p.vencido ? ' venc' : '') + '">' + (foto || equipo ? '<div class="fotos">' + foto + equipo + '</div>' : '') + '<div style="flex:1;min-width:0">' +
       '<div class="t">' + p.tipos.map(function (t) { t = tipoVisto(t, p); return (ICONO_PERM[t] || '') + ' ' + esc(TIPOS_PERM[t] || t); }).join(' · ') + '</div>' +
       (p.detalle ? '<div class="d"' + (esHerramienta(p) ? ' style="font-weight:800;font-size:15px"' : '') + '>' + esc(esHerramienta(p) ? p.detalle.toUpperCase() : p.detalle) + '</div>' : '') +
@@ -3152,8 +3192,8 @@
     var tf = ev.target.closest('[data-foto-per]');
     if (tf) { tomarFotoPersona(tf.dataset.fotoPer); return; }
     var im = ev.target.closest('[data-foto-permiso]'), eq = ev.target.closest('[data-foto-equipo]');
-    if (im) { $('foto-grande').src = urlFotoPermiso(im.dataset.fotoPermiso, false); $('foto-pie').textContent = 'Foto del permiso (pase o resguardo)'; $('v-foto').hidden = false; }
-    if (eq) { $('foto-grande').src = urlFotoPermiso(eq.dataset.fotoEquipo, false, true); $('foto-pie').textContent = 'Foto del equipo'; $('v-foto').hidden = false; }
+    if (im) verFotoGrande(urlFotoPermiso(im.dataset.fotoPermiso, false), 'pf:' + im.dataset.fotoPermiso, 'Foto del permiso (pase o resguardo)');
+    if (eq) verFotoGrande(urlFotoPermiso(eq.dataset.fotoEquipo, false, true), 'pe:' + eq.dataset.fotoEquipo, 'Foto del equipo');
   });
 
   /* Ventana «Agregar permiso o resguardo»: el guardia toma UNA foto del pase o resguardo y, de cada equipo que trae la
@@ -4218,6 +4258,7 @@
       if (r.movs) aplicarMovs(r.movs);
       aplicarObs(r, n0);
       aplicarFichas(r);
+      BASE_AL_DIA = ahoraLocal().slice(11, 16); pintarBaseLocal();
       if (r.padron_version && r.padron_version !== PADRON.version) actualizarPadron();
       HORAS_LIMITE = r.horas_limite || 16;
       alertas16 = r.personas || [];
@@ -5055,6 +5096,15 @@
 
 
   /* ── Arranque ── */
+  // La base local del equipo: si se entró desde la otra planta (?base=1), aquí se baja con su avance (la página se pone al día
+  // sola con lo mismo); las fotos guardadas en el equipo se enseñan al momento y las que falten se bajan en segundo plano
+  if (window.CA_BASE) {
+    CA_BASE.alAbrir();
+    CA_BASE.alCambiar(pintarBaseLocal);
+    CA_BASE.cargarFotos().then(function () { pintarUltima(); pintarBaseLocal(); fotosAlDia(); });
+    window.addEventListener('online', fotosAlDia);
+  }
+  pintarBaseLocal();
   // Lo que quedó en cola y el servidor ya tiene (se cortó la señal a medio envío) sale sin volver a subir la foto
   cargarFotosLocales().then(function () { try { pintarLista(); } catch (e) {} });
   leerCola().then(function (c) {
