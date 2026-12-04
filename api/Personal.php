@@ -26,6 +26,7 @@
 
 require_once __DIR__ . '/lib/xlsx_lector.php';
 require_once __DIR__ . '/lib/xlsx.php';
+require_once __DIR__ . '/Planta.php';            // los IDs que pone la planta y el número de su carnet (CDU: «AVBA-0001»)
 
 class Personal {
     private PDO $pdo;
@@ -128,9 +129,13 @@ class Personal {
     private function version(): string { return self::versionActual($this->pdo); }
 
     /* ── Utilidades ──────────────────────────────────────────────────────── */
-    /** El ID como se escribe: mayúsculas, números, letras y guion. */
+    /** El ID como se escribe: mayúsculas, números, letras y guion. El número del carnet de ingreso con sus letras
+     *  («AVBA-0001», regla tarjeta.qr.carnet de la planta: CDU) es su número: «0001». */
     public static function limpiarId($v): string {
-        return strtoupper(substr((string)preg_replace('/[^0-9A-Za-z-]/', '', trim((string)$v)), 0, 32));
+        $id = strtoupper(substr((string)preg_replace('/[^0-9A-Za-z-]/', '', trim((string)$v)), 0, 32));
+        $c = Planta::carnet();
+        if ($c && strncmp($id, $c['prefijo'], strlen($c['prefijo'])) === 0 && preg_match('/^' . $c['prefijo'] . '-?([0-9]{1,9})$/', $id, $m)) return $m[1];
+        return $id;
     }
     /** Cómo se muestra el ID: un número corto lleva ceros a la izquierda hasta 5 dígitos (como en la credencial). */
     public static function idMostrado(string $id): string {
@@ -1050,7 +1055,7 @@ class Personal {
         foreach ($titulos as $i => $t) {
             $t = ' ' . trim((string)preg_replace('/[^A-Z0-9Ñ ]+/u', ' ', textoEstandar($t))) . ' ';
             if (preg_match('/ (NSS|SEGURO|IMSS|CURP|RFC|TELEFONO|CELULAR|CORREO|SANGRE|ALERGIA|FECHA|EDAD) /', $t)) continue;
-            if ($mapa['id'] < 0 && preg_match('/ (ID|IDS|CREDENCIAL|GAFETE|FOLIO|NO|NUM|NUMERO|N|CLAVE) /', $t)) { $mapa['id'] = $i; continue; }
+            if ($mapa['id'] < 0 && preg_match('/ (ID|IDS|CREDENCIAL|GAFETE|CARNET|CARNE|FOLIO|NO|NUM|NUMERO|N|CLAVE) /', $t)) { $mapa['id'] = $i; continue; }
             if ($mapa['paterno'] < 0 && preg_match('/ (PATERNO|APELLIDO PATERNO|PRIMER APELLIDO|1ER APELLIDO) /', $t)) { $mapa['paterno'] = $i; continue; }
             if ($mapa['materno'] < 0 && preg_match('/ (MATERNO|APELLIDO MATERNO|SEGUNDO APELLIDO|2DO APELLIDO) /', $t)) { $mapa['materno'] = $i; continue; }
             if ($mapa['paterno'] < 0 && preg_match('/ APELLIDOS? /', $t)) { $mapa['paterno'] = $i; continue; }
@@ -1085,7 +1090,7 @@ class Personal {
                 'vigencia'   => '/ (VIGENCIA|VENCE|VENCIMIENTO|HASTA) /',
                 'referencia' => '/ (REFERENCIA|AUTORIZACION|AUTORIZO|FOLIO|OFICIO|VOBO|OBSERVACIONES|NOTA) /',
                 'nombre'     => '/ NOMBRE /',
-                'id'         => '/ (ID|CREDENCIAL|GAFETE|CLAVE) /',
+                'id'         => '/ (ID|CREDENCIAL|GAFETE|CARNET|CARNE|CLAVE) /',
             ];
             foreach ($prueba as $k => $re) if ($m[$k] < 0 && preg_match($re, $t)) { $m[$k] = $i; break; }
         }
@@ -1240,12 +1245,16 @@ class Personal {
         $nuevos = []; $problemas = []; $repetidos = 0;
         $sinId = [];                                                      // IDs automáticos: los que vienen sin ID
         $choques = [];                                                    // ID repetido con OTRA persona: clave → renglones
+        $soloId = 0;                                                      // números de carnet ya puestos a renglones sin persona
         foreach ($datos as $n => $r) {
             $num = $numeros[$fila + 1 + $n] ?? $fila + $n + 2;            // renglón como lo ve Excel
             $id = self::limpiarId($col($r, $mapa['id']));
             $nombre = trim(implode(' ', array_filter([$col($r, $mapa['nombre']), $col($r, $mapa['paterno']), $col($r, $mapa['materno'])])));
             $nombre = mb_substr(textoEstandar($nombre), 0, 150);
             if ($id === '' && $nombre === '') continue;
+            // Un renglón que sólo trae el número (el Excel ya numera los carnets que todavía no son de nadie: «AVBA-0266»…):
+            // no es un error del archivo, simplemente todavía no hay persona; se cuenta y no se carga
+            if ($nombre === '' && $col($r, $mapa['empresa']) === '' && $col($r, $mapa['cargo']) === '') { $soloId++; continue; }
             // IDs automáticos: sin ID (o con algo que no es un número, como «PENDIENTE») se le pone uno después
             if ($auto && $nombre !== '' && !preg_match('/\d/', $id)) {
                 $sinId[] = ['nombre' => $nombre, 'empresa' => mb_substr(textoEstandar($col($r, $mapa['empresa'])), 0, 150),
@@ -1382,7 +1391,7 @@ class Personal {
             }
         }
         $info = $base + ['renglones' => count($nuevos), 'repetidos' => $repetidos, 'problemas' => array_slice($problemas, 0, 50),
-                         'total_problemas' => count($problemas), 'cuenta' => $cuenta, 'cambios' => $cambios,
+                         'total_problemas' => count($problemas), 'solo_id' => $soloId, 'cuenta' => $cuenta, 'cambios' => $cambios,
                          'muestra' => array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1]), $nuevos)), 0, 8),
                          'en_base' => count($existen)];
         if ($auto) $info += ['asignados' => count($asignados), 'asignado_desde' => $asignados[0] ?? '', 'asignado_hasta' => $asignados ? end($asignados) : '',
@@ -1494,7 +1503,8 @@ class Personal {
     /**
      * Etiquetas con el código QR para imprimir (la planta que lee QR, CDU: qr.html, desde «Personal y permisos»). Cada una trae
      * el texto del QR, lo que se imprime junto y el dibujo del QR (n: módulos por lado; d: un «path» de SVG, un renglón de
-     * módulos oscuros seguidos por trazo). El QR de una persona trae su ID como está en la base («00287»); el de una credencial
+     * módulos oscuros seguidos por trazo). El QR de una persona trae su ID como está en la base («00287») o, en la planta con
+     * carnet de ingreso (tarjeta.qr.carnet: CDU), el número como va impreso en el carnet («AVBA-0001»); el de una credencial
      * temporal, sus letras y su número («CDU-0100», regla temporal). Corrección de errores alta (H: se lee aunque se raye o se
      * ensucie un poco); con textos así de cortos sigue siendo el QR más chico (21×21 módulos), el que se lee de más lejos.
      *   quien: todos | empresa (empresa: su clave o el nombre) | ids (ids: «287, 412…») | temporales (desde, hasta, digitos)
@@ -1561,7 +1571,9 @@ class Personal {
                 if ($pedidos && !isset($pedidos[(string)$f['clave']])) continue;
                 $vistos[(string)$f['clave']] = 1;
                 if ($deAsistencia !== null && !isset($deAsistencia[(string)$f['clave']])) { if ($pedidos) $noSon[] = $pedidos[(string)$f['clave']]; continue; }
-                $lista[] = ['texto' => (string)$f['codigo'], 'titulo' => 'ID ' . $f['codigo'], 'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']];
+                // Con carnet de ingreso (CDU), el QR y la etiqueta llevan el número como va impreso en el carnet («AVBA-0001»)
+                $t = Planta::textoCarnet((string)$f['codigo']);
+                $lista[] = ['texto' => $t, 'titulo' => $t !== (string)$f['codigo'] ? $t : 'ID ' . $f['codigo'], 'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']];
             }
             // Nómina no sabe quién está en la base: un ID que no es de su personal va con los que no son, esté o no en la base
             foreach ($pedidos as $k => $x) if (!isset($vistos[$k])) { if ($soloAsistencia) $noSon[] = $x; else $noEstan[] = $x; }

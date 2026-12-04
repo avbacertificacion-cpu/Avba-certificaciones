@@ -1,0 +1,118 @@
+// CDU: el carnet de ingreso (regla tarjeta.qr.carnet de api/plantas/cdu.json: «AVBA-0001»). El Excel de ingreso del cliente
+// (personal de GE y sus contratistas): encabezados agrupados arriba y los títulos en el renglón 5, la columna CARNET con
+// «AVBA-0001» (los siguientes, con fórmula, como en el del cliente) y renglones con el carnet ya numerado pero todavía sin
+// persona. El ID es el número del carnet (AVBA-0001 = ID 00001); el QR y la etiqueta que imprime el sistema llevan «AVBA-0001».
+// Contra las dos plantas en el mismo dominio (tests/referencia/plantas.sh). Personas, NSS y fechas inventados.
+import { execSync } from 'child_process';
+import fs from 'fs';
+const B = 'http://localhost:8796/';
+const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const D = '/tmp/ca_carnet_prueba/';
+let fallas = 0;
+const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
+const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const post = async (raiz, accion, payload, tok = 'tok-admin') => (await fetch(raiz + 'api/index.php', {
+  method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload })
+})).json();
+const get = async (raiz, accion, q = {}, tok = 'tok-admin') => (await fetch(raiz + 'api/index.php?action=' + accion + Object.entries(q).map(([k, v]) => '&' + k + '=' + encodeURIComponent(v)).join(''), {
+  headers: { Authorization: 'Bearer ' + tok } })).json();
+const cargar = async (raiz, archivo, modo) => {
+  const fd = new FormData();
+  fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', modo);
+  fd.append('archivo', new Blob([fs.readFileSync(archivo)]), 'BASE_DE_INGRESO.xlsx');
+  return (await fetch(raiz + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
+};
+
+// El Excel como el del cliente: la columna del carnet con fórmula guarda su resultado como texto (t="str")
+fs.mkdirSync(D, { recursive: true });
+execSync(`python3 - "${D}ingreso.xlsx" <<'EOF'
+import sys, re, zipfile, shutil, datetime, openpyxl
+ruta = sys.argv[1]
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'GE Y SUS CONTRATISTAS'
+ws['A3'] = 'DATOS GENERALES'; ws.merge_cells('A3:H4')
+ws['I3'] = 'SALUD (EXAMENES MEDICOS)'; ws.merge_cells('I3:J4')
+ws['K3'] = 'INDUCCION INGRESO'; ws.merge_cells('K3:M4')
+ws.append([])
+titulos = ['CARNET', 'N° IMSS', 'SUA OCTUBRE  2026', 'NOMBRE COMPLETO', 'PUESTO', 'N° TELEFONO (Supervisor o Supervisor HSE', 'EMPRESA', 'Tipo de Trabajo',
+           'CERTIFICADO APROBADO', 'Antidoping', 'FECHA INDUCCION ', 'CALIFICACIÓN INDUCCIÓN', 'VIGENCIA DE\\n INDUCCION']
+for i, t in enumerate(titulos): ws.cell(5, i + 1, t)
+f = datetime.datetime
+ws.append(['AVBA-0001', '12-34-56-7890-1', 'OK', 'RAMIRO ESTEBAN VILLARREAL DUARTE ', None, None, 'GE VERNOVA ', 'INSPECCION C U11', f(2026, 9, 1), 'VENCIDO ', f(2026, 12, 1), 'APROBADO', f(2027, 5, 31)])
+ws.append(['AVBA-0002', '12345678902', 'ALTA 02-12-26', 'LUCIA FERNANDA OCHOA MIRELES', None, None, 'GE-ATENSA', 'INSPECCION C U11', f(2026, 11, 3), f(2026, 11, 3)])
+ws.append(['=LEFT(A7,5)&TEXT(RIGHT(A7,4)+1,"0000")', None, 'OK', 'JUAN CARLOS PEREZ LOPEZ', None, None, 'GE-OLAGUE', 'INSPECCION C U11'])
+for r in range(9, 13): ws.cell(r, 1, '=LEFT(A%d,5)&TEXT(RIGHT(A%d,4)+1,"0000")' % (r - 1, r - 1))
+wb.save(ruta)
+# El resultado de cada fórmula, como lo guarda Excel: <c r="A8" t="str"><f>…</f><v>AVBA-0003</v></c>
+tmp = ruta + '.tmp'; shutil.copy(ruta, tmp)
+with zipfile.ZipFile(tmp) as zi, zipfile.ZipFile(ruta, 'w', zipfile.ZIP_DEFLATED) as zo:
+    for it in zi.infolist():
+        datos = zi.read(it.filename)
+        if it.filename == 'xl/worksheets/sheet1.xml':
+            x = datos.decode('utf-8')
+            def poner(m):
+                n = int(m.group(1)) - 5
+                return '<c r="A%s" t="str"><f>%s</f><v>AVBA-%04d</v></c>' % (m.group(1), m.group(2), n)
+            x = re.sub(r'<c r="A(\\d+)"[^>]*><f>(.*?)</f>(?:<v\\s*/>|<v></v>)?</c>', poner, x)
+            datos = x.encode('utf-8')
+        zo.writestr(it, datos)
+EOF`);
+
+try {
+  // ── Revisar en CDU: el CARNET es el ID; los carnets sin persona no son un error ──
+  let r = await cargar(CDU, D + 'ingreso.xlsx', 'revisar');
+  ok(r.status === 'success' && r.renglon_titulos === 5, 'encuentra los títulos en el renglón 5, debajo de los encabezados agrupados (' + (r.message || r.renglon_titulos) + ')');
+  ok(r.mapa && r.mapa.id === 0 && r.mapa.nombre === 3 && r.mapa.cargo === 4 && r.mapa.empresa === 6,
+     'reconoce CARNET como la columna del ID (no el N° IMSS ni el teléfono), NOMBRE COMPLETO, PUESTO y EMPRESA');
+  ok(r.renglones === 3 && r.cuenta.nuevos === 3 && !r.asignados, '3 personas nuevas con su número de carnet: el sistema no les pone otro ID');
+  ok(r.solo_id === 4 && r.total_problemas === 0, 'los 4 carnets ya numerados sin persona no se cargan y no son «renglones con problema»');
+  ok(r.muestra.map(x => x.codigo + ' ' + x.nombre).join(' / ') === '00001 RAMIRO ESTEBAN VILLARREAL DUARTE / 00002 LUCIA FERNANDA OCHOA MIRELES / 00003 JUAN CARLOS PEREZ LOPEZ',
+     '«AVBA-0001» es el ID 00001 (también el que viene de una fórmula: AVBA-0003 → 00003): ' + r.muestra.map(x => x.codigo).join(', '));
+  ok(JSON.stringify(r).indexOf('12-34-56-7890-1') < 0 && JSON.stringify(r).indexOf('12345678902') < 0, 'el N° IMSS no sale en la respuesta');
+
+  // ── Cargar ──
+  r = await cargar(CDU, D + 'ingreso.xlsx', 'aplicar');
+  ok(r.status === 'success' && r.aplicado, 'se carga: ' + r.message);
+  ok(sql('ca_prueba_cdu', "SELECT GROUP_CONCAT(CONCAT_WS('|', codigo, nombre, empresa) ORDER BY CAST(clave AS UNSIGNED) SEPARATOR ' / ') FROM personal") ===
+     '00001|RAMIRO ESTEBAN VILLARREAL DUARTE|GE VERNOVA / 00002|LUCIA FERNANDA OCHOA MIRELES|GE-ATENSA / 00003|JUAN CARLOS PEREZ LOPEZ|GE-OLAGUE',
+     'la base de CDU: cada quien con el número de su carnet y su empresa');
+  ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE CONCAT_WS(' ', codigo, nombre, empresa, cargo) LIKE '%7890%' OR CONCAT_WS(' ', codigo, nombre, empresa, cargo) LIKE '%12345678902%'") === '0',
+     'el N° IMSS no se guarda');
+
+  // ── Agregar a mano: con el número del carnet escrito como va impreso, o sin ID ──
+  r = await post(CDU, 'PADRON_GUARDAR', { codigo: 'AVBA-0007', nombre: 'NORMA ISELA TREVIÑO GARZA', empresa: 'GE-AURIGA' });
+  ok(r.status === 'success' && r.codigo === '00007', 'escrito «AVBA-0007», queda con el ID 00007 (' + (r.message || '') + ')');
+  r = await post(CDU, 'PADRON_GUARDAR', { codigo: '', nombre: 'HECTOR IVAN SALAS RUIZ', empresa: 'GE VERNOVA' });
+  ok(r.status === 'success' && r.codigo === '10001', 'sin ID, el sistema le pone el siguiente de los suyos (10001): nunca choca con un carnet');
+  r = await get(CDU, 'PADRON_LISTAR', { q: 'AVBA-0007', limite: 5 });
+  const lista = r.personas || r.lista || [];
+  ok(r.status === 'success' && lista.length >= 1 && lista[0].codigo === '00007', 'buscar «AVBA-0007» en Personal encuentra el ID 00007');
+
+  // ── Imprimir QR: el QR y la etiqueta llevan el número como va en el carnet ──
+  r = await get(CDU, 'QR_ETIQUETAS', { quien: 'ids', ids: 'AVBA-0001, 7, 10001' });
+  ok(r.status === 'success' && r.etiquetas.map(e => e.texto).join(',') === 'AVBA-0001,AVBA-0007,10001',
+     'el QR trae «AVBA-0001» (como el carnet); un ID de los que pone el sistema va tal cual (10001): ' + (r.etiquetas || []).map(e => e.texto).join(','));
+  ok(r.etiquetas.map(e => e.titulo).join(',') === 'AVBA-0001,AVBA-0007,ID 10001' && r.etiquetas.every(e => e.n === 21),
+     'la etiqueta dice «AVBA-0001» y cada QR sigue siendo el más chico (21×21)');
+
+  // ── La caseta: el QR del carnet llega como el ID 00001 (lo lee js/lector-qr.js con qr.patron); se registra con el nombre de la base ──
+  const reglas = await get(CDU, 'ACCESOS_TARJETA_REGLAS', {}, 'tok-punto1');
+  const re = new RegExp(reglas.reglas ? reglas.reglas.qr.patron : reglas.qr.patron, 'i');
+  const carnetRegla = (reglas.reglas || reglas).qr.carnet;
+  ok(re.exec('AVBA-0001') && re.exec('AVBA-0001')[1] === '0001' && re.exec('10001')[1] === '10001' && !re.exec('CDU-0100') && !re.exec('ATC-0100'),
+     'la regla del QR de CDU toma el número de «AVBA-0001» y de «10001», y no el de una credencial temporal');
+  ok(carnetRegla && carnetRegla.prefijo === 'AVBA' && carnetRegla.digitos === 4, 'la caseta recibe la regla del carnet (para «Escribir ID»)');
+  const hace1min = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(Date.now() - 60000));
+  r = await post(CDU, 'ACCESO_REGISTRAR', { uid: 'carnet-0001-e', tipo: 'entrada', codigo: '00001', lugar: 'ACCESO', capturado: hace1min, origen: 'tarjeta' }, 'tok-punto1');
+  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT CONCAT(codigo, '|', nombre) FROM accesos_registros WHERE uid='carnet-0001-e'") === '00001|RAMIRO ESTEBAN VILLARREAL DUARTE',
+     'la entrada del carnet AVBA-0001 queda con el ID 00001 y el nombre de la base');
+
+  // ── ATC no cambia: no tiene carnet de ingreso (su ID es el de la credencial del cliente) ──
+  r = await get(ATC, 'ACCESOS_TARJETA_REGLAS', {}, 'tok-punto1');
+  ok(!((r.reglas || r).qr && (r.reglas || r).qr.carnet), 'ATC no tiene la regla del carnet');
+  r = await cargar(ATC, D + 'ingreso.xlsx', 'revisar');
+  ok(r.status === 'success' && r.muestra && r.muestra[0].codigo === 'AVBA-0001', 'en ATC, un ID con letras se queda como viene (no se le quita nada)');
+} catch (e) {
+  fallas++; console.log('FALLA ' + (e && e.stack || e));
+}
+console.log(fallas ? '\n' + fallas + ' FALLA(S)' : '\nTODO BIEN');
+process.exit(fallas ? 1 : 0);

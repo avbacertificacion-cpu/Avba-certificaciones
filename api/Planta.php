@@ -67,6 +67,29 @@ final class Planta {
         return ['automaticos' => is_array($i) && !empty($i['automaticos']), 'desde' => $desde >= 1 && $desde <= 99999 ? $desde : 10001];
     }
 
+    /**
+     * El carnet de ingreso (tarjeta.qr.carnet de la planta; CDU: «AVBA-0001»): las letras que lleva impresas antes del número
+     * y cuántos dígitos trae el número. El ID en el sistema es el número: «AVBA-0001» es el ID 00001. null sin la regla (ATC).
+     */
+    public static function carnet(): ?array {
+        static $c = false;
+        if ($c !== false) return $c;
+        $r = self::datos()['tarjeta']['qr']['carnet'] ?? null;
+        $pre = is_array($r) ? strtoupper((string)preg_replace('/[^A-Za-z]/', '', (string)($r['prefijo'] ?? ''))) : '';
+        $dig = is_array($r) ? (int)($r['digitos'] ?? 4) : 0;
+        return $c = ($pre !== '' && strlen($pre) <= 8 ? ['prefijo' => $pre, 'digitos' => max(1, min(9, $dig ?: 4))] : null);
+    }
+
+    /** El número como va impreso en el carnet y en su QR («00001» → «AVBA-0001»); un ID que no cabe en sus dígitos (10001,
+     *  de los que pone el sistema) o con letras va tal cual. Sin la regla, el ID tal cual. */
+    public static function textoCarnet(string $codigo): string {
+        $c = self::carnet();
+        if (!$c || !ctype_digit($codigo)) return $codigo;
+        $n = ltrim($codigo, '0');
+        if ($n === '' || strlen($n) > $c['digitos']) return $codigo;
+        return $c['prefijo'] . '-' . str_pad($n, $c['digitos'], '0', STR_PAD_LEFT);
+    }
+
     /** « · Planta CDU» para los títulos de los reportes de otra planta ('' en ATC: sus reportes no cambian). */
     public static function enTitulo(): string {
         return self::clave() === '' ? '' : ' · Planta ' . self::nombre();

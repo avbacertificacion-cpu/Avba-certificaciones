@@ -415,11 +415,19 @@
   }
 
   /* ── Escribir el ID (la credencial no se lee) ── */
+  /** El carnet de ingreso de la planta (regla qr.carnet: CDU «AVBA-0001»): {prefijo, digitos} o null. */
+  function carnetDe(o) {
+    var c = o && o.qr && o.qr.carnet, pre = c && String(c.prefijo || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+    return pre ? { prefijo: pre, digitos: Math.max(1, Math.min(9, +c.digitos || 4)) } : null;
+  }
   function abrirEscribir() {
     if (!st) return;
-    var o = st.o, n = +o.digitosId || 0;
+    var o = st.o, n = +o.digitosId || 0, c = carnetDe(o);
     st.escribiendo = true;
-    el.label.textContent = o.tmp ? 'Número de la credencial temporal' : (n ? 'Escribe los ' + n + ' números del ID' : 'Escribe el ID');
+    // Con carnet de ingreso se escribe el número como va impreso («0001» de AVBA-0001; también sin los ceros: «1»)
+    el.label.textContent = o.tmp ? 'Número de la credencial temporal'
+      : c ? 'Número del carnet, sin «' + c.prefijo + '-»'
+      : (n ? 'Escribe los ' + n + ' números del ID' : 'Escribe el ID');
     el.input.value = ''; el.err.textContent = '';
     el.input.maxLength = o.tmp ? 8 : (n || 12);
     el.form.hidden = false;
@@ -428,9 +436,13 @@
   function cerrarEscribir() { el.form.hidden = true; if (st) st.escribiendo = false; }
   function escrito() {
     if (!st) return;
-    var o = st.o, v = String(el.input.value || '').replace(/\D/g, ''), n = +o.digitosId || 0;
+    var o = st.o, v = String(el.input.value || '').replace(/\D/g, ''), n = +o.digitosId || 0, c = carnetDe(o);
     if (!v || !/[1-9]/.test(v)) { el.err.textContent = 'Escribe el número.'; return; }
-    if (!o.tmp && n && v.length !== n) { el.err.textContent = 'El ID trae ' + n + ' números (van ' + v.length + ').'; return; }
+    if (!o.tmp && n && c) {
+      // Carnet de ingreso: de 1 a digitosId números; se completa con ceros como el QR («1» y «0001» → 00001)
+      if (v.length > n) { el.err.textContent = 'Son ' + v.length + ' números: el carnet o el ID trae a lo más ' + n + '.'; return; }
+      while (v.length < n) v = '0' + v;
+    } else if (!o.tmp && n && v.length !== n) { el.err.textContent = 'El ID trae ' + n + ' números (van ' + v.length + ').'; return; }
     var r = { codigo: v, manual: true, leido: st.leido || '' };
     cerrarEscribir();
     if (st.modo === 'leer') { entregar(r); return; }

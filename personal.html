@@ -693,7 +693,9 @@
       '<div><b>' + c.iguales + '</b>sin cambios</div>' + (r.total_problemas ? '<div><b>' + r.total_problemas + '</b>' + (r.total_problemas === 1 ? 'renglón con problema' : 'renglones con problema') + '</div>' : '') +
       (r.repetidos ? '<div><b>' + r.repetidos + '</b>' + (r.ids_automaticos ? 'renglones repetidos (se carga una vez)' : 'IDs repetidos (queda el último)') + '</div>' : '') +
       (r.asignados ? '<div><b>' + r.asignados + '</b>IDs nuevos que pone el sistema</div>' : '') +
-      (r.por_nombre ? '<div><b>' + r.por_nombre + '</b>ya estaban (conservan su ID)</div>' : '');
+      (r.por_nombre ? '<div><b>' + r.por_nombre + '</b>ya estaban (conservan su ID)</div>' : '') +
+      // El Excel ya numera carnets que todavía no son de nadie (sólo traen el número): no se cargan y no son un error
+      (r.solo_id ? '<div><b>' + r.solo_id + '</b>' + (r.solo_id === 1 ? 'número sin persona todavía (no se carga)' : 'números sin persona todavía (no se cargan)') + '</div>' : '');
     var h = '';
     // CDU: los IDs que se van a poner (del primero al último) y los nombres que conviene revisar antes de cargar
     if (r.asignados) {

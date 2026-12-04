@@ -130,15 +130,27 @@ async function equipo(b, raiz, s, op = {}) {
     await p.click('.cap.sal');
     await p.waitForSelector('#lqr:not([hidden])');
     await p.click('#lqr [data-a=escribir]');
+    ok(/Número del carnet, sin «AVBA-»/.test(await p.textContent('#lqr .lqr-escribir label')), 'con carnet de ingreso, la ventana pide el número del carnet (sin «AVBA-»)');
+    ok(await p.getAttribute('#lqr .lqr-escribir input', 'maxlength') === '5', 'el campo acepta a lo más 5 números (los del ID)');
+    // El número como va impreso en el carnet («AVBA-0412» → 0412) o sin sus ceros: se completa con ceros como el QR
     await p.fill('#lqr .lqr-escribir input', '412');
-    await p.click('#lqr .lqr-escribir button[type=submit]');
-    ok(/5 números/.test(await p.textContent('#lqr .lqr-escribir .err')), 'escrito a mano, el ID debe traer sus 5 números');
-    await p.fill('#lqr .lqr-escribir input', '00412');
     await p.click('#lqr .lqr-escribir button[type=submit]');
     await p.waitForFunction(() => /SALIDA REGISTRADA/.test(document.getElementById('hecho').textContent) && !document.getElementById('hecho').hidden, null, { timeout: 6000 });
     ok(/LUCIA FERNANDA OCHOA MIRELES/.test(await p.textContent('#hecho')), 'con el ID escrito se registra la SALIDA con el nombre de la base');
     for (let i = 0; i < 40 && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00412'") !== '1'; i++) await espera(250);
     ok(sql('ca_prueba_cdu', "SELECT origen FROM accesos_registros WHERE codigo='00412' LIMIT 1") === 'manual', '…y queda como escrito a mano');
+    ok(/SALIDA/.test(sql('ca_prueba_cdu', "SELECT tipo FROM accesos_registros WHERE codigo='00412' LIMIT 1").toUpperCase()), '«412» escrito es el ID 00412 (se completa con ceros, como el QR)');
+
+    // ── 3b) El QR del carnet de ingreso trae el número como va impreso («AVBA-0287»): es el ID 00287 ──
+    await p.waitForSelector('#hecho', { state: 'hidden', timeout: 9000 }).catch(() => {});
+    await p.click('.cap.sal');
+    await p.waitForSelector('#lqr:not([hidden])');
+    await p.evaluate(u => window.__qr(u), svgQR('AVBA-0287'));
+    await p.waitForFunction(() => /SALIDA REGISTRADA/.test(document.getElementById('hecho').textContent) && !document.getElementById('hecho').hidden, null, { timeout: 8000 });
+    ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(await p.textContent('#hecho')), 'el QR del carnet «AVBA-0287» registra la SALIDA de RAMIRO (ID 00287 de la base)');
+    for (let i = 0; i < 40 && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00287' AND tipo='salida'") !== '1'; i++) await espera(250);
+    ok(sql('ca_prueba_cdu', "SELECT CONCAT(origen, '|', codigo) FROM accesos_registros WHERE codigo='00287' AND tipo='salida' LIMIT 1") === 'tarjeta|00287', '…con el ID 00287, leído (no escrito a mano)');
+    await p.evaluate(() => window.__qr(null));
 
     // ── 4) INGRESO TEMPORAL: sólo vale el QR de la credencial temporal; después, la foto de la INE ──
     await p.waitForSelector('#hecho', { state: 'hidden', timeout: 9000 }).catch(() => {});
@@ -351,8 +363,8 @@ async function equipo(b, raiz, s, op = {}) {
     await a.waitForFunction(() => /etiquetas? listas?/.test(document.getElementById('estado').textContent));
     await a.addScriptTag({ url: CDU + 'js/qr/jsQR.min.js' });
     var et = await leerEtiquetas(a);
-    ok(et.length === 2 && et.every(x => x.leido === x.qr) && et[0].qr === '00287' && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(et[0].txt) && /CONSTRUCTORA DEL NORTE/.test(et[0].txt),
-       'la hoja de todo el personal: una etiqueta por persona, con su nombre y empresa, y cada QR se lee con su ID (' + et.map(x => x.leido).join(', ') + ')');
+    ok(et.length === 2 && et.every(x => x.leido === x.qr) && et[0].qr === 'AVBA-0287' && /AVBA-0287/.test(et[0].txt) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(et[0].txt) && /CONSTRUCTORA DEL NORTE/.test(et[0].txt),
+       'la hoja de todo el personal: una etiqueta por persona, con su nombre y empresa; cada QR trae el número como va en el carnet de ingreso («AVBA-0287») y se lee (' + et.map(x => x.leido).join(', ') + ')');
     await a.screenshot({ path: 'tests/referencia/pantalla/cdu_imprimir.png', fullPage: true });
     await a.check('input[name=tam][value=vertical]');
     await a.click('#b-preparar');
@@ -366,7 +378,7 @@ async function equipo(b, raiz, s, op = {}) {
     await a.click('#b-preparar');
     await a.waitForFunction(() => /etiqueta lista/.test(document.getElementById('estado').textContent));
     et = await leerEtiquetas(a);
-    ok(et.length === 1 && et[0].leido === '00412' && /No están en la base.*99999/.test(await a.textContent('#no-estan')), 'por IDs: los que están, y avisa de los que no');
+    ok(et.length === 1 && et[0].leido === 'AVBA-0412' && /No están en la base.*99999/.test(await a.textContent('#no-estan')), 'por IDs: los que están, y avisa de los que no');
     await a.check('#opciones input[value=temporales]');
     await a.fill('#t-desde', '1'); await a.fill('#t-hasta', '3'); await a.selectOption('#t-dig', '3');
     await a.click('#b-preparar');
