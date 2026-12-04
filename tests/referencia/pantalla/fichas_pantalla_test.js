@@ -177,7 +177,8 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     ok(await p.isVisible('#lqr .lqr-p-foto') && (await p.getAttribute('#lqr .lqr-panel', 'class')).includes('verde'), 'con fotografía: el panel la enseña (verde, sin avisos)');
     await p.screenshot({ path: 'tests/referencia/pantalla/fichas_continua_foto.png' });
     await p.evaluate(() => window.__qr(null));
-    // Si nadie toca nada, el equipo fijo sigue leyendo (no se detiene la fila): a los 15 s vuelve a leer, sin foto
+    // Si nadie toca nada (la tableta sola: «Es tomar QR, tomar la foto»), la foto se toma sola tras contar 3, 2, 1 y se guarda sola
+    // a los 4 s: la fila no se detiene
     await p.evaluate(() => window.__qr(null)); await espera(800);
     await p.evaluate(u => window.__qr(u), svgQR('00999'));
     await p.waitForSelector('#lqr.modo-foto', { timeout: 8000 });
@@ -185,8 +186,9 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     const t0 = Date.now();
     await p.waitForFunction(() => { const x = document.getElementById('lqr'); return !x.hidden && !x.classList.contains('modo-foto'); }, null, { timeout: 25000 });
     const seg = (Date.now() - t0) / 1000;
-    ok(seg > 12 && seg < 20 && sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='999'") === '0' && sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo='00999' AND tipo='entrada'") === '1',
-       'si nadie toca nada, a los ' + seg.toFixed(1) + ' s sigue leyendo sin foto (la entrada sí quedó): la fila no se detiene');
+    ok(seg > 5 && seg < 11 && await hasta(() => sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='999' AND vigente=1") === '1') &&
+       sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo='00999' AND tipo='entrada'") === '1',
+       'si nadie toca nada, la foto se toma sola (cuenta 3, 2, 1) y se guarda sola: a los ' + seg.toFixed(1) + ' s sigue leyendo (la entrada y la foto quedaron)');
     await p.evaluate(u => window.__qr(u), svgQR('00888'));
     await p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && /JORGE/.test(x.textContent); }, null, { timeout: 8000 });
     ok(true, '…y lee a la siguiente persona');

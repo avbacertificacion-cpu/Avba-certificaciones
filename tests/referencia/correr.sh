@@ -172,6 +172,9 @@ correr sigue pantalla/app_cdu     "( bash $T/plantas.sh >/dev/null && node $T/pa
 # La ficha de cada persona en la caseta (CDU, QR): la fotografía de la primera vez, incidencias en amarillo y vetos en rojo
 correr sigue pantalla/fichas      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/fichas_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/requisitos  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/requisitos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# La entrada continua con la tableta sola (CDU): toda la pantalla verde, amarillo o rojo, la foto de la primera vez sola y, después,
+# la foto registrada junto a la cámara; el equipo fijo vuelve a leer solo
+correr sigue pantalla/tableta_sola "( bash $T/plantas.sh >/dev/null && node $T/pantalla/tableta_sola_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

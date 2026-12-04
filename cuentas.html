@@ -168,7 +168,7 @@
     $('nota-avba').hidden = $('c-rol').value !== 'AVBA';
     var fijo = $('c-modo').value !== '';
     $('campo-turno').hidden = fijo;                  // el equipo fijo trabaja día y noche: va por el reloj
-    $('s-modo').textContent = fijo ? 'Para el teléfono o tableta fijo del carril: lee las credenciales solo, día y noche. Su turno es el del reloj (día 06:00–18:00, noche 18:00–06:00).'
+    $('s-modo').textContent = fijo ? 'Para el teléfono o tableta fijo del carril (también la tableta sola: cada quien pasa su credencial): lee las credenciales solo, día y noche, y si alguien sale de la cámara vuelve a leer sola al minuto. Su turno es el del reloj (día 05:30–17:30, noche 17:30–05:30).'
                                    : 'Con botones, o dejando el equipo leyendo solo (eligiendo en el equipo si está en la entrada o en la salida).';
   }
   $('c-rol').addEventListener('change', camposGuardia);

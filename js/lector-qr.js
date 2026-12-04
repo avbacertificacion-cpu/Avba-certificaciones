@@ -8,11 +8,14 @@
                          · { cancelado: true }
      continuo(o)       → la cámara queda abierta: cada credencial se avisa con el evento «lectura»; al salir (mantener
                          3 s «Mantén para salir»), «cerrado»
-     mostrar(d)        → el panel con lo que la página dice de cada lectura (color, título, nombre, renglones, iconos
-                         grandes, la observación y las incidencias en su recuadro, y la fotografía de la persona), con su tono
+     mostrar(d)        → el resultado de cada lectura, a PANTALLA COMPLETA de su color (verde entrada, azul salida, amarillo
+                         con algo que ver, rojo vetado, gris «leída»): título, la fotografía registrada en grande junto a la
+                         cámara en vivo (para comparar), nombre y empresa, la observación y las incidencias en su recuadro,
+                         iconos grandes y renglones, con su tono; los botones de abajo siguen a la mano y tocarla la quita
      foto(o)           → la fotografía de la persona (la primera vez que pasa su credencial): la misma cámara con un óvalo
                          para la cara, «Tomar foto», «Guardar» o «Repetir» → { foto } (JPEG en base64) · { cancelado: true }.
-                         En la lectura continua la lectura se pausa mientras tanto y sigue sola al terminar
+                         En la lectura continua (la tableta sola) se toma sola tras una cuenta de 3, se guarda sola salvo
+                         «Repetir», la lectura se pausa mientras tanto y sigue sola al terminar
      addListener(e, f), base(), detener(), abrir({ url })
    La cámara es la del equipo (getUserMedia; dentro de la app también, con su permiso de cámara) y el QR lo lee jsQR
    (js/qr/jsQR.min.js: se baja al abrir la página, para que después funcione sin señal). La imagen no sale del equipo: la
@@ -103,8 +106,8 @@
     'html.lqr-abierto,html.lqr-abierto *,#lqr,#lqr *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
     '#lqr input{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}' +
     '#lqr button[data-a=salir]{touch-action:none}' +
-    '#lqr video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}' +
-    '#lqr video.espejo{transform:scaleX(-1)}' +
+    '#lqr > video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}' +   // la cámara, de fondo
+    '#lqr > video.espejo{transform:scaleX(-1)}' +
     '#lqr .lqr-arriba{position:relative;z-index:2;padding:14px 16px 10px;background:linear-gradient(#000c,#0000);text-align:center}' +
     '#lqr .lqr-tit{font-size:22px;font-weight:800;letter-spacing:.02em}' +
     '#lqr .lqr-sub{font-size:15px;opacity:.9;margin-top:4px}' +
@@ -115,29 +118,47 @@
     '@keyframes lqrbarre{0%,100%{top:12%}50%{top:86%}}' +
     '#lqr .lqr-estado{position:relative;margin-top:14px;padding:8px 14px;border-radius:12px;background:#000a;font-size:17px;font-weight:600;max-width:92vw;text-align:center}' +
     '#lqr .lqr-estado.mal{background:#b3261ee6}' +
-    '#lqr .lqr-abajo{position:relative;z-index:2;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c)}' +
+    '#lqr .lqr-abajo{position:relative;z-index:6;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c)}' +
+    '#lqr.con-panel .lqr-abajo{background:none}' +
     '#lqr button{font:inherit;font-weight:700;font-size:17px;min-height:54px;padding:0 20px;border-radius:14px;border:0;background:#ffffff26;color:#fff;position:relative;overflow:hidden}' +
     '#lqr button.prim{background:#fff;color:#111}' +
     '#lqr button .lleno{position:absolute;left:0;top:0;bottom:0;width:0;background:#ffffff40}' +
     '#lqr button.prim .lleno{background:#3ddc8480}#lqr button .tx{position:relative}' +   // el avance se ve en el botón blanco
-    '#lqr .lqr-panel{position:absolute;z-index:3;left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom));border-radius:18px;padding:16px 18px;background:#333;box-shadow:0 8px 30px #0008;max-height:64vh;overflow:auto}' +
-    '#lqr .lqr-panel[hidden]{display:none}' +
-    '#lqr .lqr-panel.verde{background:#16733a}#lqr .lqr-panel.azul{background:#1557b0}#lqr .lqr-panel.amarillo{background:#f6c026;color:#1d1600}#lqr .lqr-panel.rojo{background:#b3261e}' +
-    '#lqr .lqr-p-tit{font-size:24px;font-weight:900;letter-spacing:.02em}' +
-    '#lqr .lqr-p-nom{font-size:21px;font-weight:700;margin-top:4px}' +
-    '#lqr .lqr-p-lin{margin:8px 0 0;padding:0;list-style:none;font-size:17px}#lqr .lqr-p-lin li{margin-top:3px}' +
+    // El resultado de cada lectura: TODA la pantalla de su color (los botones de abajo quedan encima, a la mano)
+    '#lqr .lqr-panel{position:absolute;z-index:5;inset:0;display:flex;flex-direction:column;overflow:auto;text-align:center;background:#333;' +
+      'padding:calc(22px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom));cursor:pointer}' +
+    '#lqr .lqr-panel[hidden]{display:none}#lqr .lqr-p-in{margin:auto;width:100%;max-width:980px}' +
+    '#lqr .lqr-panel.verde{background:#16733a}#lqr .lqr-panel.azul{background:#1557b0}#lqr .lqr-panel.amarillo{background:#f6c026;color:#1d1600}#lqr .lqr-panel.rojo{background:#b3261e}#lqr .lqr-panel.gris{background:#3a3f47}' +
+    '#lqr .lqr-p-tit{font-size:clamp(28px,6vw,48px);font-weight:900;letter-spacing:.02em;line-height:1.1}' +
+    '#lqr .lqr-p-nom{font-size:clamp(22px,4.4vw,36px);font-weight:800;margin-top:10px;line-height:1.15}' +
+    '#lqr .lqr-p-emp{font-size:clamp(15px,2.6vw,20px);font-weight:600;opacity:.9;margin-top:3px}' +
+    '#lqr .lqr-p-lin{margin:10px auto 0;padding:0;list-style:none;font-size:clamp(16px,2.8vw,22px);font-weight:600;max-width:900px}#lqr .lqr-p-lin li{margin-top:4px}' +
+    // Las dos fotos para comparar: la registrada (la primera que se le tomó) y la cámara en vivo
+    '#lqr .lqr-p-fotos{display:flex;gap:clamp(10px,3vw,28px);justify-content:center;align-items:flex-start;margin:16px 0 4px}' +
+    '#lqr .lqr-p-fig{margin:0;display:flex;flex-direction:column;align-items:center}' +
+    '#lqr .lqr-p-fig img,#lqr .lqr-p-fig video{display:block;width:min(36vw,28vh);aspect-ratio:3/4;height:auto;object-fit:cover;border-radius:18px;border:5px solid #fff;background:#0004;box-shadow:0 6px 24px #0006}' +
+    '#lqr .lqr-p-fig video.espejo{transform:scaleX(-1)}#lqr .lqr-p-fig.sin img{opacity:.15}' +
+    '#lqr .lqr-p-fig figcaption{font-size:clamp(14px,2.4vw,19px);font-weight:900;margin-top:6px;letter-spacing:.05em;text-transform:uppercase}' +
+    '#lqr .lqr-p-barra{position:absolute;left:0;right:0;top:0;height:8px;background:#0003}' +
+    '#lqr .lqr-p-barra i{display:block;height:100%;width:100%;background:#fffc;transform-origin:left;animation:lqrbarra linear forwards}' +
+    '#lqr .lqr-panel.amarillo .lqr-p-barra i{background:#1d1600aa}' +
+    '@keyframes lqrbarra{from{transform:scaleX(1)}to{transform:scaleX(0)}}' +
+    '#lqr .lqr-p-toca{font-size:14px;font-weight:600;opacity:.8;margin-top:14px}' +
+    // La cuenta de la foto de la primera vez (la tableta sola: se toma sola)
+    '#lqr .lqr-cuenta{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;pointer-events:none;font-size:min(30vw,22vh);font-weight:900;line-height:1;color:#fff;text-shadow:0 4px 28px #000d}' +
+    '#lqr .lqr-cuenta[hidden]{display:none}' +
     '#lqr .lqr-p-grande{font-size:56px;line-height:1.15;margin-top:8px}#lqr .lqr-p-gtxt{font-size:16px;font-weight:800}' +
-    '#lqr .lqr-p-obs{margin-top:10px;border-radius:12px;padding:10px 12px;background:#ffd54f;color:#2b1d00;border:3px solid #ff8f00}' +
+    '#lqr .lqr-p-obs{margin:12px auto 0;max-width:900px;border-radius:12px;padding:10px 12px;background:#ffd54f;color:#2b1d00;border:3px solid #ff8f00}' +
+    '#lqr .lqr-panel.amarillo .lqr-p-obs{background:#fff;border-color:#b45309}' +
     '#lqr .lqr-p-obs b{display:block;font-size:18px}#lqr .lqr-p-obs .ic{font-size:34px}#lqr .lqr-p-obs .tx{font-weight:800;white-space:pre-line}#lqr .lqr-p-obs .de{font-size:14px;white-space:pre-line;margin-top:2px}' +
-    '#lqr .lqr-escribir{position:absolute;z-index:4;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);background:#fff;color:#111;border-radius:18px;padding:18px;box-shadow:0 10px 40px #000a}' +
+    '#lqr .lqr-escribir{position:absolute;z-index:7;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);background:#fff;color:#111;border-radius:18px;padding:18px;box-shadow:0 10px 40px #000a}' +
     '#lqr .lqr-escribir[hidden]{display:none}' +
     // La fotografía de la persona: un óvalo para la cara y, al tomarla, la imagen congelada para guardarla o repetirla
     '#lqr.modo-foto .lqr-marco{width:min(56vw,38vh);height:min(75vw,51vh);border-radius:50%;border-color:#fff}' +
     '#lqr.modo-foto .lqr-marco::after{display:none}' +
     '#lqr .lqr-foto-prev{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none;z-index:1}' +
     '#lqr.congelada .lqr-foto-prev{display:block}#lqr.congelada .lqr-marco{visibility:hidden}' +
-    '#lqr .lqr-p-foto{display:block;width:124px;height:156px;object-fit:cover;border-radius:14px;border:4px solid #fff;margin:0 auto 10px;background:#0003}' +
-    '#lqr .lqr-p-inc{margin-top:10px;border-radius:12px;padding:10px 12px;background:#fff;color:#5c1d00;border:3px solid #c2410c}' +
+    '#lqr .lqr-p-inc{margin:12px auto 0;max-width:900px;border-radius:12px;padding:10px 12px;background:#fff;color:#5c1d00;border:3px solid #c2410c}' +
     '#lqr .lqr-p-inc b{display:block;font-size:18px;color:#9a3412}#lqr .lqr-p-inc .tx{font-weight:800;white-space:pre-line}#lqr .lqr-p-inc .de{font-size:14px;white-space:pre-line;margin-top:2px}' +
     '#lqr .lqr-escribir label{display:block;font-weight:800;font-size:18px;margin-bottom:8px}' +
     '#lqr .lqr-escribir input{width:100%;box-sizing:border-box;font:inherit;font-size:30px;font-weight:800;letter-spacing:.12em;text-align:center;padding:10px;border:2px solid #888;border-radius:12px}' +
@@ -153,7 +174,7 @@
     d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Lector de QR');
     d.innerHTML = '<video playsinline muted autoplay></video><img class="lqr-foto-prev" alt="Fotografía tomada">' +
       '<div class="lqr-arriba"><div class="lqr-tit"></div><div class="lqr-sub"></div></div>' +
-      '<div class="lqr-centro"><div class="lqr-marco"></div><div class="lqr-estado" aria-live="polite"></div></div>' +
+      '<div class="lqr-centro"><div class="lqr-marco"></div><div class="lqr-cuenta" hidden aria-hidden="true"></div><div class="lqr-estado" aria-live="polite"></div></div>' +
       '<div class="lqr-panel" hidden aria-live="assertive"></div>' +
       '<div class="lqr-abajo">' +
         '<button type="button" data-a="escribir">Escribir ID</button>' +
@@ -175,6 +196,12 @@
     el.marco = d.querySelector('.lqr-marco');
     el.estado = d.querySelector('.lqr-estado');
     el.panel = d.querySelector('.lqr-panel');
+    el.cuenta = d.querySelector('.lqr-cuenta');
+    // Tocar el resultado lo quita antes (y vuelve la cámara); el rojo (vetado) se queda su tiempo
+    el.panel.addEventListener('click', function () {
+      if (!st || el.panel.hidden || el.panel.classList.contains('rojo')) return;
+      clearTimeout(st.tPanel); ocultarPanel(); estado('Acerca el QR de tu credencial al recuadro');
+    });
     el.form = d.querySelector('.lqr-escribir');
     el.input = el.form.querySelector('input');
     el.label = el.form.querySelector('label');
@@ -452,15 +479,27 @@
     emitir('lectura', r);
   }
 
-  /* ── El panel de cada lectura (lo que manda la página con mostrar) ── */
+  /* ── El resultado de cada lectura (lo que manda la página con mostrar): TODA la pantalla de su color. Pedido del usuario
+     («entrada continua para que cuando la tablet se quede sola, ellos mismos puedan ir haciendo su registro… Toda la pantalla
+     debe aparecer en verde si está autorizado, en amarillo si tenemos alguna observación, o en rojo si está vetado»). Con su
+     fotografía registrada, ésta en grande junto a la cámara en vivo, para comparar («muestre la primera foto que se le tomó
+     para que la persona pueda hacer el comparativo»): la del equipo al momento y, con señal, la completa en cuanto llega
+     (fotoGrande). La barra de arriba dice cuánto falta para volver a la cámara; la siguiente credencial la reemplaza. ── */
+  function ocultarPanel() { if (el.panel) el.panel.hidden = true; if (el.raiz) el.raiz.classList.remove('con-panel'); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function mostrarPanel(d) {
     var s = st;
     if (!s || s.cerrado) return;
     clearTimeout(s.tProv); clearTimeout(s.tPanel);
-    var color = { verde: 'verde', azul: 'azul', amarillo: 'amarillo', rojo: 'rojo' }[d.color] || '';
-    var h = (d.foto ? '<img class="lqr-p-foto" alt="Fotografía de la persona" src="' + esc(d.foto) + '" onerror="this.remove()">' : '') +
-      '<div class="lqr-p-tit">' + esc(d.titulo || '') + '</div>' + (d.nombre ? '<div class="lqr-p-nom">' + esc(d.nombre) + '</div>' : '');
+    var color = { verde: 'verde', azul: 'azul', amarillo: 'amarillo', rojo: 'rojo', gris: 'gris' }[d.color] || '';
+    var seg = Math.max(1, Math.min(8, +d.segundos || 2.5));
+    var h = '<div class="lqr-p-barra"><i style="animation-duration:' + seg + 's"></i></div><div class="lqr-p-in">' +
+      '<div class="lqr-p-tit">' + esc(d.titulo || '') + '</div>';
+    if (d.foto) h += '<div class="lqr-p-fotos"><figure class="lqr-p-fig"><img class="lqr-p-foto" alt="Su fotografía registrada" src="' + esc(d.foto) + '"' +
+        ' onerror="this.parentNode.classList.add(\'sin\');this.nextSibling.textContent=\'Sin señal para su foto\'"><figcaption>Foto registrada</figcaption></figure>' +
+      (s.stream ? '<figure class="lqr-p-fig"><video class="lqr-p-vivo" playsinline muted autoplay></video><figcaption>Ahora</figcaption></figure>' : '') + '</div>';
+    if (d.nombre) h += '<div class="lqr-p-nom">' + esc(d.nombre) + '</div>';
+    if (d.empresa) h += '<div class="lqr-p-emp">' + esc(d.empresa) + '</div>';
     if (d.incTitulo || d.incTexto) h += '<div class="lqr-p-inc"><b>' + esc(d.incTitulo || '⚠ INCIDENCIA') + '</b>' + (d.incTexto ? '<div class="tx">' + esc(d.incTexto) + '</div>' : '') +
       (d.incDetalle ? '<div class="de">' + esc(d.incDetalle) + '</div>' : '') + '</div>';
     if (d.obsTitulo || d.obsTexto) h += '<div class="lqr-p-obs"><b>' + esc(d.obsTitulo || '⚠ OBSERVACIÓN') + '</b>' + (d.obsIconos ? '<div class="ic">' + esc(d.obsIconos) + '</div>' : '') +
@@ -468,13 +507,28 @@
     if (d.grande) h += '<div class="lqr-p-grande">' + esc(d.grande) + '</div>' + (d.grandeTexto ? '<div class="lqr-p-gtxt">' + esc(d.grandeTexto) + '</div>' : '');
     var lin = Array.isArray(d.lineas) ? d.lineas : [];
     if (lin.length) h += '<ul class="lqr-p-lin">' + lin.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    h += color !== 'rojo' ? '<div class="lqr-p-toca">Toca la pantalla para seguir</div></div>' : '</div>';
     el.panel.className = 'lqr-panel ' + color;
     el.panel.innerHTML = h;
+    el.panel.scrollTop = 0;
     el.panel.hidden = false;
+    el.raiz.classList.add('con-panel');
+    // «Ahora»: la misma cámara, en vivo (como se ve en la cámara: la frontal en espejo)
+    var vivo = el.panel.querySelector('.lqr-p-vivo');
+    if (vivo) {
+      if (el.video.classList.contains('espejo')) vivo.classList.add('espejo');
+      try { vivo.srcObject = s.stream; var pv = vivo.play(); if (pv && pv.catch) pv.catch(function () {}); } catch (e) {}
+    }
+    // Con señal, la foto completa en cuanto llega (mientras, la del equipo: sale al momento y sin señal)
+    var im = el.panel.querySelector('.lqr-p-foto');
+    if (im && d.fotoGrande && d.fotoGrande !== d.foto) {
+      var g = new Image();
+      g.onload = function () { if (im.isConnected) { im.src = d.fotoGrande; im.parentNode.classList.remove('sin'); } };
+      g.src = d.fotoGrande;
+    }
     if (d.sonido === 'ok' || d.sonido === 'aviso') tono(d.sonido === 'aviso');
     if (navigator.vibrate) try { navigator.vibrate(d.sonido === 'aviso' ? [120, 80, 120] : 60); } catch (e) {}
-    var seg = Math.max(1, Math.min(8, +d.segundos || 2.5));
-    s.tPanel = setTimeout(function () { if (st === s) { el.panel.hidden = true; estado('Acerca el QR de tu credencial al recuadro'); } }, seg * 1000);
+    s.tPanel = setTimeout(function () { if (st === s) { ocultarPanel(); estado('Acerca el QR de tu credencial al recuadro'); } }, seg * 1000);
   }
 
   /* ── Abrir y cerrar ── */
@@ -486,7 +540,7 @@
     st = s;
     el.tit.textContent = s.o.titulo || (modo === 'continuo' ? 'LECTURA CONTINUA' : 'LEER QR');
     el.sub.textContent = s.o.subtitulo || '';
-    el.panel.hidden = true; el.form.hidden = true;
+    ocultarPanel(); el.form.hidden = true;
     pintarBotones();
     el.raiz.hidden = false;
     document.documentElement.style.overflow = 'hidden';
@@ -500,13 +554,13 @@
     var s = st;
     if (!s) return;
     sueltaSalir(true); clearTimeout(salir.tAviso);
-    if (s.foto) clearTimeout(s.foto.t);
+    if (s.foto) { clearTimeout(s.foto.t); clearInterval(s.foto.cuenta); }
     s.cerrado = true;
     clearTimeout(s.timer); clearTimeout(s.tProv); clearTimeout(s.tPanel);
     apagar(s);
     st = null;
     pantallaLibre();
-    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; el.panel.hidden = true; el.raiz.classList.remove('modo-foto', 'congelada'); }
+    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; ocultarPanel(); el.cuenta.hidden = true; el.raiz.classList.remove('modo-foto', 'congelada'); }
     document.documentElement.style.overflow = '';
     document.documentElement.classList.remove('lqr-abierto');
     if (avisar && s.modo === 'continuo') emitir('cerrado', {});
@@ -517,8 +571,24 @@
      aviso le habla a la persona, la lectura se pausa sólo FOTO_ESPERA_CONTINUO_MS (si nadie toca, sigue leyendo sin foto:
      la fila no se detiene) y la foto tomada se guarda sola a los FOTO_AUTO_GUARDAR_MS salvo que toque «Repetir». */
   var FOTO_ESPERA_MS = 45000, FOTO_ESPERA_CONTINUO_MS = 15000, FOTO_AUTO_GUARDAR_MS = 4000;
-  var AVISO_FOTO = 'Pon su cara dentro del óvalo y toca «Tomar foto»', AVISO_FOTO_CONTINUO = 'Primera vez: mira a la cámara y toca «Tomar foto»';
-  function avisoFoto(s) { return s && s.modo === 'continuo' ? AVISO_FOTO_CONTINUO : AVISO_FOTO; }
+  // La tableta sola (lectura continua): la foto se toma sola después de contar (pedido del usuario: «Es tomar QR, tomar la
+  // foto»); «Tomar foto» la toma antes y «Ahora no» la salta
+  var FOTO_CUENTA_S = +window.CA_QR_FOTO_CUENTA_S || 3;
+  var AVISO_FOTO = 'Pon su cara dentro del óvalo y toca «Tomar foto»', AVISO_FOTO_CONTINUO = 'Primera vez: mira a la cámara, la foto se toma sola en';
+  function avisoFoto(s, n) { return s && s.modo === 'continuo' ? AVISO_FOTO_CONTINUO + ' ' + (n || FOTO_CUENTA_S) + '…' : AVISO_FOTO; }
+  function cuentaFoto(s) {
+    var f = s && s.foto;
+    if (!f || s.modo !== 'continuo') return;
+    clearInterval(f.cuenta);
+    var n = FOTO_CUENTA_S;
+    var pinta = function () { el.cuenta.textContent = n > 0 ? String(n) : ''; el.cuenta.hidden = n <= 0; if (n > 0) estado(avisoFoto(s, n)); };
+    pinta();
+    f.cuenta = setInterval(function () {
+      if (st !== s || s.foto !== f || f.img) { clearInterval(f.cuenta); el.cuenta.hidden = true; return; }
+      n--; pinta();
+      if (n <= 0) { clearInterval(f.cuenta); tomarFoto(); }
+    }, 1000);
+  }
   function pintarBotones() {
     var s = st, f = s && s.foto, cong = !!(f && f.img);
     el.btEscribir.hidden = !!f;
@@ -541,29 +611,31 @@
     var s = st;
     s.foto = { img: '', t: null, fin: function (r) {
       if (!s.foto || st !== s) return;
-      clearTimeout(s.foto.t);
+      clearTimeout(s.foto.t); clearInterval(s.foto.cuenta); el.cuenta.hidden = true;
       s.foto = null;
       el.raiz.classList.remove('modo-foto', 'congelada');
       if (s.modo === 'foto') cerrar(false);
       else {                                                          // la lectura continua sigue
         el.tit.textContent = s.o.titulo || el.tit.textContent; el.sub.textContent = s.o.subtitulo || '';
-        estado('Acerca el QR de tu credencial al recuadro');
+        estado(r && r.foto ? '✔ Foto guardada. Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de tu credencial al recuadro');
         s.pausaHasta = Date.now() + 1200;
         pintarBotones();
       }
       ok(r);
     } };
     esperaFoto(s);
-    el.panel.hidden = true; clearTimeout(s.tProv); clearTimeout(s.tPanel); cerrarEscribir();
+    ocultarPanel(); clearTimeout(s.tProv); clearTimeout(s.tPanel); cerrarEscribir();
     el.raiz.classList.add('modo-foto'); el.raiz.classList.remove('congelada');
     el.tit.textContent = o.titulo || 'FOTOGRAFÍA';
     el.sub.textContent = o.subtitulo || '';
     estado(avisoFoto(s));
     pintarBotones();
+    cuentaFoto(s);
   }
   function tomarFoto() {
     var s = st, v = el.video;
     if (!s || !s.foto) return;
+    clearInterval(s.foto.cuenta); el.cuenta.hidden = true;
     var w = v.videoWidth, h = v.videoHeight;
     if (!w || !h) { estado('La cámara todavía no está lista.', true); return; }
     var ch = Math.min(h, Math.round(w * 4 / 3)), cw = Math.round(ch * 3 / 4), k = Math.min(1, 720 / ch), c = document.createElement('canvas');
@@ -592,6 +664,7 @@
     estado(avisoFoto(s));
     esperaFoto(s);
     pintarBotones();
+    cuentaFoto(s);
   }
 
   /** leer: entrega lo leído (o cancelado) y cierra la cámara */
