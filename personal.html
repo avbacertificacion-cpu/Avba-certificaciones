@@ -697,6 +697,17 @@
       // El Excel ya numera carnets que todavía no son de nadie (sólo traen el número): no se cargan y no son un error
       (r.solo_id ? '<div><b>' + r.solo_id + '</b>' + (r.solo_id === 1 ? 'número sin persona todavía (no se carga)' : 'números sin persona todavía (no se cargan)') + '</div>' : '');
     var h = '';
+    // Requisitos de ingreso que trae el archivo (inducción, certificado médico, antidoping, cursos): la caseta los avisa al leer
+    if (r.requisitos) {
+      var q = r.requisitos, que = [q.induccion ? 'inducción' : '', q.medico ? 'certificado médico' : '', q.antidoping ? 'antidoping' : '',
+                                  q.tipos_curso ? q.tipos_curso + ' cursos (DC-3)' : '', q.sanciones ? 'sanciones' : ''].filter(Boolean);
+      var hoy = [q.induccion ? '<b>' + q.induccion_vigente + '</b> con inducción vigente · <b>' + q.sin_induccion + '</b> sin inducción' + (q.induccion_vencida ? ' · <b>' + q.induccion_vencida + '</b> con inducción vencida o no aprobada' : '') : '',
+                 q.medico ? '<b>' + q.medico_vencido + '</b> con certificado médico vencido · <b>' + q.sin_medico + '</b> sin certificado' : '',
+                 q.antidoping ? '<b>' + q.antidoping_vencido + '</b> con antidoping vencido · <b>' + q.sin_antidoping + '</b> sin antidoping' : '',
+                 q.cursos ? '<b>' + q.cursos + '</b> cursos registrados' : '', q.con_sancion ? '<b>' + q.con_sancion + '</b> con sanción' : ''].filter(Boolean);
+      h += '<div class="aviso info" id="imp-req" style="margin-top:10px"><b>Requisitos de ingreso</b> (' + esc(que.join(', ')) + '): la caseta los avisa al leer la credencial en una ENTRADA. ' +
+        'Hoy: ' + hoy.join(' · ') + '. ' + (q.cambian ? '<b>' + q.cambian + '</b> ' + (q.cambian === 1 ? 'persona con cambios en sus requisitos.' : 'personas con cambios en sus requisitos.') : 'Sin cambios en los requisitos.') + '</div>';
+    }
     // CDU: los IDs que se van a poner (del primero al último) y los nombres que conviene revisar antes de cargar
     if (r.asignados) {
       h += '<div class="aviso info" style="margin-top:10px">Se les va a poner ID a <b>' + r.asignados + (r.asignados === 1 ? ' persona' : ' personas') + '</b>: ' +

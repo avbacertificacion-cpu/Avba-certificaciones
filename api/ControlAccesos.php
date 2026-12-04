@@ -37,6 +37,7 @@ require_once __DIR__ . '/Observaciones.php'; // botón OBSERVACIÓN: lo que se l
 require_once __DIR__ . '/Temporales.php';    // INGRESO TEMPORAL / SALIDA TEMPORAL: credencial temporal y nombre de la INE
 require_once __DIR__ . '/Planta.php';        // de qué planta es esta copia (ATC, CDU) y sus reglas propias
 require_once __DIR__ . '/Personas.php';      // la fotografía de cada persona, los vetos y las incidencias para los teléfonos
+require_once __DIR__ . '/Requisitos.php';    // requisitos de ingreso: inducción, examen médico, antidoping y cursos DC-3
 
 class ControlAccesos {
     private PDO $pdo;
@@ -1538,6 +1539,7 @@ class ControlAccesos {
                  'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias,
                  'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $usr),
                  'ficha' => (new Personas($this->pdo))->dePersona($clave, $usr),        // su fotografía y sus vetos
+                 'requisitos' => Requisitos::dePersona($this->pdo, $clave),              // inducción, examen médico, antidoping y cursos
                  'ahora' => date('Y-m-d H:i:s', $ahora), 'estado' => ['tipo' => 'sin_registros', 'desde' => '', 'lugar' => '', 'minutos' => null],
                  'resumen' => ['entradas' => 0, 'salidas' => 0, 'visitas' => 0, 'minutos_dentro' => 0, 'dias_con_entrada' => 0]];
         if (!self::conTarjeta($this->pdo)) return $base;

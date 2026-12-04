@@ -27,6 +27,7 @@
 require_once __DIR__ . '/lib/xlsx_lector.php';
 require_once __DIR__ . '/lib/xlsx.php';
 require_once __DIR__ . '/Planta.php';            // los IDs que pone la planta y el número de su carnet (CDU: «AVBA-0001»)
+require_once __DIR__ . '/Requisitos.php';        // requisitos de ingreso de cada persona (inducción, examen médico, cursos)
 
 class Personal {
     private PDO $pdo;
@@ -820,8 +821,9 @@ class Personal {
             return ['status' => 'success', 'version' => $v, 'solo_permisos' => true, 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::TIPOS];
         }
         $personas = [];
+        $req = Requisitos::de($this->pdo);                // requisitos de ingreso (inducción, examen médico, cursos): la caseta avisa sin señal
         foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa FROM personal")->fetchAll(PDO::FETCH_NUM) as [$c, $cod, $n, $e]) {
-            $personas[$c] = [$cod, $n, $e];
+            $personas[$c] = isset($req[(string)$c]) ? [$cod, $n, $e, $req[(string)$c]] : [$cod, $n, $e];
         }
         return ['status' => 'success', 'version' => $v, 'total' => count($personas),
                 'personas' => $personas ?: new \stdClass(), 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::TIPOS];
@@ -1234,6 +1236,9 @@ class Personal {
         }
         $base = ['status' => 'success', 'titulos' => $titulos, 'fila_titulos' => $fila, 'renglon_titulos' => $numeros[$fila] ?? $fila + 1, 'mapa' => $mapa,
                  'ids_automaticos' => $auto];
+        // Los requisitos de ingreso que traiga el archivo (inducción, certificado médico, antidoping, cursos DC-3): el renglón
+        // de arriba de los títulos trae el grupo de cada columna («SALUD (EXAMENES MEDICOS)», «IZAJE», «OTROS»)
+        $colsReq = Requisitos::columnas($titulos, $fila > 0 ? $ren[$fila - 1] : []);
         if ((!$auto && $mapa['id'] < 0) || ($mapa['nombre'] < 0 && $mapa['paterno'] < 0)) {
             return ['status' => 'error', 'necesita_columnas' => true, 'message' => $auto ? 'No encontré la columna del nombre. Elígela abajo.'
                                                                                           : 'No encontré qué columna es el ID y cuál el nombre. Elígelas abajo.'] + $base;
@@ -1258,7 +1263,8 @@ class Personal {
             // IDs automáticos: sin ID (o con algo que no es un número, como «PENDIENTE») se le pone uno después
             if ($auto && $nombre !== '' && !preg_match('/\d/', $id)) {
                 $sinId[] = ['nombre' => $nombre, 'empresa' => mb_substr(textoEstandar($col($r, $mapa['empresa'])), 0, 150),
-                            'cargo' => mb_substr(textoEstandar($col($r, $mapa['cargo'])), 0, 150), 'renglon' => $num];
+                            'cargo' => mb_substr(textoEstandar($col($r, $mapa['cargo'])), 0, 150), 'renglon' => $num,
+                            'req' => $colsReq ? Requisitos::deRenglon($r, $colsReq) : null];
                 continue;
             }
             if ($id === '') { $problemas[] = ['renglon' => $num, 'motivo' => 'Sin ID', 'texto' => $nombre]; continue; }
@@ -1281,7 +1287,8 @@ class Personal {
             }
             $nuevos[$clave] = ['clave' => $clave, 'codigo' => self::idMostrado($id), 'nombre' => $nombre,
                                'empresa' => mb_substr(textoEstandar($col($r, $mapa['empresa'])), 0, 150),
-                               'cargo' => mb_substr(textoEstandar($col($r, $mapa['cargo'])), 0, 150), 'renglon' => $num];
+                               'cargo' => mb_substr(textoEstandar($col($r, $mapa['cargo'])), 0, 150), 'renglon' => $num,
+                               'req' => $colsReq ? Requisitos::deRenglon($r, $colsReq) : null];
         }
         foreach ($choques as $clave => $filas) {
             $codigo = $nuevos[$clave]['codigo'];
@@ -1334,7 +1341,7 @@ class Personal {
                     $c = (string)$enBase[0];
                     if (isset($nuevos[$c])) { $repetidos++; continue; }
                     $nuevos[$c] = ['clave' => $c, 'codigo' => (string)$existen[$c]['codigo'], 'nombre' => $x['nombre'], 'empresa' => $x['empresa'],
-                                   'cargo' => $x['cargo'], 'renglon' => $x['renglon']];
+                                   'cargo' => $x['cargo'], 'renglon' => $x['renglon'], 'req' => $x['req']];
                     $porNombreBase++;
                     continue;
                 }
@@ -1357,7 +1364,8 @@ class Personal {
                 $c = (string)$siguiente++;
                 $codigo = self::idMostrado($c);
                 $nuevos[ControlAccesos::claveId($codigo)] = ['clave' => ControlAccesos::claveId($codigo), 'codigo' => $codigo, 'nombre' => $x['nombre'],
-                                                              'empresa' => $x['empresa'], 'cargo' => $x['cargo'], 'renglon' => $x['renglon'], 'asignado' => true];
+                                                              'empresa' => $x['empresa'], 'cargo' => $x['cargo'], 'renglon' => $x['renglon'], 'asignado' => true,
+                                                              'req' => $x['req']];
                 $vistos[$k] = ControlAccesos::claveId($codigo);
                 $asignados[] = $codigo;
                 // ¿Se parece a alguien de la base? Puede ser la misma persona escrita distinto: se avisa para revisarlo
@@ -1392,12 +1400,19 @@ class Personal {
         }
         $info = $base + ['renglones' => count($nuevos), 'repetidos' => $repetidos, 'problemas' => array_slice($problemas, 0, 50),
                          'total_problemas' => count($problemas), 'solo_id' => $soloId, 'cuenta' => $cuenta, 'cambios' => $cambios,
-                         'muestra' => array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1]), $nuevos)), 0, 8),
+                         'muestra' => array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]), $nuevos)), 0, 8),
                          'en_base' => count($existen)];
+        // Requisitos de ingreso: qué trae el archivo, cómo están hoy y a cuántos les cambian
+        $reqs = [];
+        if ($colsReq) foreach ($nuevos as $c => $x) if (is_array($x['req'] ?? null)) $reqs[(string)$c] = [$x['codigo'], $x['req']];
+        if ($colsReq) $info['requisitos'] = Requisitos::resumen(array_column($reqs, 1), date('Y-m-d', ControlAccesos::ahora())) + [
+            'cambian' => Requisitos::cuantosCambian($this->pdo, $reqs),
+            'induccion' => (bool)$colsReq['in'], 'medico' => $colsReq['me'] >= 0, 'antidoping' => $colsReq['ad'] >= 0,
+            'tipos_curso' => count($colsReq['cu']), 'sanciones' => (bool)$colsReq['sa']];
         if ($auto) $info += ['asignados' => count($asignados), 'asignado_desde' => $asignados[0] ?? '', 'asignado_hasta' => $asignados ? end($asignados) : '',
                              'ids_asignados' => $asignados, 'por_nombre' => $porNombreBase, 'homonimos' => array_slice($homonimos, 0, 30),
                              'parecidos' => $parecidos,
-                             'muestra_asignados' => array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1]),
+                             'muestra_asignados' => array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]),
                                                                                        array_filter($nuevos, fn($x) => !empty($x['asignado'])))), 0, 8)];
         if (!$aplicar) return $info + ['aplicado' => false];
         if (!$nuevos) { $this->soltarCandado($candado); return ['status' => 'error', 'message' => 'No hay renglones con ID y nombre para guardar.'] + $info; }
@@ -1419,15 +1434,17 @@ class Personal {
                 $e = $existen[$c] ?? null;
                 if ($e && $e['nombre'] === $x['nombre'] && $e['codigo'] === $x['codigo']
                     && ($x['empresa'] === '' || $e['empresa'] === $x['empresa']) && ($x['cargo'] === '' || $e['cargo'] === $x['cargo'])) continue;
-                if ($seguro && ($r = self::motivoParaRevisar($e, $x, (string)$c, $maxBase))) { $retenidos[] = $r; continue; }
+                if ($seguro && ($r = self::motivoParaRevisar($e, $x, (string)$c, $maxBase))) { $retenidos[] = $r; unset($reqs[(string)$c]); continue; }
                 if (!empty($x['asignado'])) $insNuevo->execute([$c, $x['codigo'], $x['nombre'], $x['empresa'], $x['cargo'], $quien]);
                 else $ins->execute([$c, $x['codigo'], $x['nombre'], $x['empresa'], $x['cargo'], $quien]);
                 $hechos[$e ? 'actualizados' : 'nuevos']++;
             }
             if ($asignados) $this->anotarUltimoId((int)end($asignados));
+            $hechos['requisitos'] = Requisitos::guardar($this->pdo, $reqs, $quien);
             $this->pdo->commit();
         } catch (\Throwable $e) { $this->pdo->rollBack(); $this->soltarCandado($candado); throw $e; }
         $this->soltarCandado($candado);
+        if ($hechos['requisitos'] && !$hechos['nuevos'] && !$hechos['actualizados']) $this->tocarVersion();   // las tabletas bajan los requisitos nuevos
         if ($hechos['nuevos'] || $hechos['actualizados']) {
             $this->tocarVersion();                                        // sólo si cambió algo: si no, las tabletas no vuelven a bajar la base
             // Control de asistencia: si algún ID ligado a un colaborador cambió de persona, esa liga deja de contar desde ahora
@@ -1436,10 +1453,11 @@ class Personal {
         usort($retenidos, fn($a, $b) => $a['renglon'] <=> $b['renglon']);
         $idsNuevos = $asignados ? ' IDs nuevos: ' . (count($asignados) === 1 ? 'el ' . $asignados[0] : 'del ' . $asignados[0] . ' al ' . end($asignados)) . '.' : '';
         $noSeCargaron = count($problemas) ? ' ' . count($problemas) . (count($problemas) === 1 ? ' renglón no se cargó' : ' renglones no se cargaron') . ' (ver la lista).' : '';
+        $req = $hechos['requisitos'] ? ' Requisitos de ingreso al día de ' . $hechos['requisitos'] . ($hechos['requisitos'] === 1 ? ' persona.' : ' personas.') : '';
         $mensaje = $seguro
-            ? 'Base actualizada: ' . $hechos['nuevos'] . ' nuevos y ' . $hechos['actualizados'] . ' con cambios de empresa o cargo.' . $idsNuevos
+            ? 'Base actualizada: ' . $hechos['nuevos'] . ' nuevos y ' . $hechos['actualizados'] . ' con cambios de empresa o cargo.' . $idsNuevos . $req
               . ($retenidos ? ' ' . count($retenidos) . (count($retenidos) === 1 ? ' queda' : ' quedan') . ' por revisar.' : '') . $noSeCargaron
-            : 'Base actualizada: ' . $cuenta['nuevos'] . ' nuevos, ' . $cuenta['cambian'] . ' con cambios y ' . $cuenta['iguales'] . ' sin cambios.' . $idsNuevos . $noSeCargaron;
+            : 'Base actualizada: ' . $cuenta['nuevos'] . ' nuevos, ' . $cuenta['cambian'] . ' con cambios y ' . $cuenta['iguales'] . ' sin cambios.' . $idsNuevos . $req . $noSeCargaron;
         // «Revisar y cargar» de una copia de Drive: queda cargada, con quién lo hizo
         if ($copiaDrive > 0) CopiaDrive::marcarCargada($this->pdo, $copiaDrive, $usr, $mensaje);
         return ['aplicado' => true, 'aplicados' => $hechos, 'message' => $mensaje] + ($seguro ? ['retenidos' => $retenidos] : []) + $info;

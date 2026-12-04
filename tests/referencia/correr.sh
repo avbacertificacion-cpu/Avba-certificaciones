@@ -103,6 +103,7 @@ correr nueva api/copia           "node $T/pantalla/api_copia_test.mjs"
 correr nueva api/temporales      "node $T/pantalla/api_temporales_test.mjs"
 correr nueva api/datos           "node $T/pantalla/api_datos_test.mjs"
 correr nueva api/personal        "node $T/pantalla/api_personal_test.mjs"
+correr nueva api/requisitos      "node $T/pantalla/api_requisitos_test.mjs"
 correr nueva api/fijo            "node $T/pantalla/api_fijo_test.mjs"
 correr nueva api/omitidos        "node $T/pantalla/api_omitidos_test.mjs"
 correr nueva api/medico          "node $T/pantalla/api_medico_test.mjs"
@@ -167,6 +168,7 @@ correr sigue api/plantas_login   "( bash $T/plantas.sh >/dev/null && node $T/pan
 correr sigue pantalla/plantas_login "( bash $T/plantas.sh >/dev/null && node $T/pantalla/plantas_login_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La ficha de cada persona en la caseta (CDU, QR): la fotografía de la primera vez, incidencias en amarillo y vetos en rojo
 correr sigue pantalla/fichas      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/fichas_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/requisitos  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/requisitos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

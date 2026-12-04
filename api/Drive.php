@@ -158,7 +158,9 @@ final class CopiaDrive {
             if ($nuevos > $limite) {
                 return $this->resultado($id, 'retenida', $cifras + ['mensaje' => 'Trae ' . $nuevos . ' personas nuevas de golpe (más de ' . $limite . '): revísala antes de cargarla; puede que el archivo haya cambiado de columnas.']);
             }
-            if (!$nuevos && !$cifras['cambian']) {
+            // Los requisitos de ingreso (inducción, examen médico, cursos) cambian casi a diario aunque la gente sea la misma
+            $cifras['requisitos'] = (int)($rev['requisitos']['cambian'] ?? 0);
+            if (!$nuevos && !$cifras['cambian'] && !$cifras['requisitos']) {
                 return $this->resultado($id, 'cargada', $cifras + ['cargados' => 0, 'actualizados' => 0, 'mensaje' => 'Sin nada nuevo: la base ya estaba igual que el archivo.']);
             }
             $ap = $per->importar(['modo' => 'aplicar', 'solo_seguro' => 1], $arch, $usr);
@@ -168,6 +170,7 @@ final class CopiaDrive {
             $partes = [];
             if ($hecho['nuevos']) $partes[] = $hecho['nuevos'] . ($hecho['nuevos'] === 1 ? ' persona nueva' : ' personas nuevas');
             if ($hecho['actualizados']) $partes[] = $hecho['actualizados'] . ($hecho['actualizados'] === 1 ? ' con cambio de empresa o cargo' : ' con cambios de empresa o cargo');
+            if (!empty($hecho['requisitos'])) $partes[] = $hecho['requisitos'] . ($hecho['requisitos'] === 1 ? ' con sus requisitos de ingreso al día' : ' con sus requisitos de ingreso al día');
             $ids = $ap['ids_asignados'] ?? [];
             $msg = ($partes ? 'Se cargó sola: ' . implode(' y ', $partes) . '.' : 'No se cargó nada solo.')
                  . ($ids ? ' IDs nuevos: ' . (count($ids) === 1 ? 'el ' . $ids[0] : 'del ' . $ids[0] . ' al ' . end($ids)) . '.' : '')
