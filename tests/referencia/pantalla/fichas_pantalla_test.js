@@ -73,11 +73,12 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00555', nombre: 'PEDRO VEGA CRUZ', empresa: 'MONTAJES DEL BAJIO' });
     await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00777', nombre: 'MARIA JOSE TREVIÑO SALAS', empresa: 'SERVICIOS DEL NORTE' });
     await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00888', nombre: 'JORGE ALBERTO RIOS LARA', empresa: 'SERVICIOS DEL NORTE' });
+    await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00999', nombre: 'ANA LUISA PEREZ GUERRA', empresa: 'SERVICIOS DEL NORTE' });
 
     const p = await equipo(b, ses('punto1', { turno: 'D' }));
     await p.goto(CDU + 'accesos.html');
     await p.waitForFunction(() => !!window.jsQR && !!window.CA_LECTOR_QR, null, { timeout: 10000 });
-    await p.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || 'null').total === 5; } catch (e) { return false; } }, null, { timeout: 10000 });
+    await p.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || 'null').total === 6; } catch (e) { return false; } }, null, { timeout: 10000 });
     ok(await alDia(p, `${fichas}.fotos_v !== undefined && ${fichas}.fotos_v !== ''`), 'el teléfono recibe la ficha de las personas (quién tiene foto, vetos, incidencias) en la consulta de cada minuto');
 
     // ── 1) Primera vez: falta su fotografía → se toma con la misma cámara (un óvalo para la cara) y se sube una vez ──
@@ -159,9 +160,11 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     await p.evaluate(() => window.__qr(null));
     await p.waitForSelector('#lqr.modo-foto', { timeout: 6000 });
     ok(/MARIA JOSE/.test(await p.textContent('#lqr .lqr-sub')), 'sin fotografía: la cámara pasa sola a tomarla («FOTOGRAFÍA», su nombre)');
-    await p.click('#lqr [data-a=foto-tomar]'); await p.waitForSelector('#lqr.congelada'); await p.click('#lqr [data-a=foto-guardar]');
-    await p.waitForFunction(() => { const x = document.getElementById('lqr'); return !x.hidden && !x.classList.contains('modo-foto'); });
-    ok(await p.isVisible('#lqr [data-a=salir]'), '…y al guardarla sigue leyendo');
+    ok(/Primera vez: mira a la cámara/.test(await p.textContent('#lqr .lqr-estado')), '…el aviso le habla a la persona («Primera vez: mira a la cámara…»)');
+    await p.click('#lqr [data-a=foto-tomar]'); await p.waitForSelector('#lqr.congelada');
+    ok(/Se guarda sola/.test(await p.textContent('#lqr .lqr-estado')), 'tomada: «Se guarda sola en 4 s» (el equipo fijo no espera a nadie)');
+    await p.waitForFunction(() => { const x = document.getElementById('lqr'); return !x.hidden && !x.classList.contains('modo-foto'); }, null, { timeout: 8000 });
+    ok(await p.isVisible('#lqr [data-a=salir]'), '…se guardó sola y sigue leyendo');
     ok(await hasta(() => sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='777' AND vigente=1") === '1'), 'su fotografía llega al servidor');
     await espera(1500);
     await p.evaluate(u => window.__qr(u), svgQR('00555'));
@@ -174,17 +177,32 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     ok(await p.isVisible('#lqr .lqr-p-foto') && (await p.getAttribute('#lqr .lqr-panel', 'class')).includes('verde'), 'con fotografía: el panel la enseña (verde, sin avisos)');
     await p.screenshot({ path: 'tests/referencia/pantalla/fichas_continua_foto.png' });
     await p.evaluate(() => window.__qr(null));
+    // Si nadie toca nada, el equipo fijo sigue leyendo (no se detiene la fila): a los 15 s vuelve a leer, sin foto
+    await p.evaluate(() => window.__qr(null)); await espera(800);
+    await p.evaluate(u => window.__qr(u), svgQR('00999'));
+    await p.waitForSelector('#lqr.modo-foto', { timeout: 8000 });
+    await p.evaluate(() => window.__qr(null));
+    const t0 = Date.now();
+    await p.waitForFunction(() => { const x = document.getElementById('lqr'); return !x.hidden && !x.classList.contains('modo-foto'); }, null, { timeout: 25000 });
+    const seg = (Date.now() - t0) / 1000;
+    ok(seg > 12 && seg < 20 && sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='999'") === '0' && sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo='00999' AND tipo='entrada'") === '1',
+       'si nadie toca nada, a los ' + seg.toFixed(1) + ' s sigue leyendo sin foto (la entrada sí quedó): la fila no se detiene');
+    await p.evaluate(u => window.__qr(u), svgQR('00888'));
+    await p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && /JORGE/.test(x.textContent); }, null, { timeout: 8000 });
+    ok(true, '…y lee a la siguiente persona');
+    await p.evaluate(() => window.__qr(null));
     const caja = await p.locator('#lqr [data-a=salir]').boundingBox();
     await p.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
     await p.mouse.down(); await espera(3400); await p.mouse.up();
     await p.waitForSelector('#lqr', { state: 'hidden', timeout: 3000 });
     ok(sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo='00555' AND tipo='entrada'") === '0', 'la persona vetada nunca quedó registrada como dentro');
+
     await p.context().close();
 
     // ── 6) Administración: la lista de vetados y, en «Buscar persona», su fotografía, vetar y quitar el veto ──
     const a = await equipo(b, ses('admin', { rol: 'ADMIN' }), { escritorio: true });
     await a.goto(CDU + 'accesos.html');
-    await a.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || 'null').total === 5; } catch (e) { return false; } }, null, { timeout: 10000 });
+    await a.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || 'null').total === 6; } catch (e) { return false; } }, null, { timeout: 10000 });
     ok(await alDia(a, `(${fichas}.vetos || []).length === 1`), 'Administración recibe la ficha');
     await a.waitForSelector('#tarjeta-vetos:not([hidden])', { timeout: 5000 }).catch(() => {});
     ok(/Personas vetadas/.test(await a.textContent('#tarjeta-vetos')) && /PEDRO VEGA CRUZ/.test(await a.textContent('#lista-vetos')) && /Agresión a un guardia/.test(await a.textContent('#lista-vetos')),

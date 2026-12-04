@@ -336,7 +336,7 @@
       el.video.srcObject = stream;
       var p = el.video.play();
       if (p && p.catch) p.catch(function () {});
-      estado(s.foto ? AVISO_FOTO : s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
+      estado(s.foto ? avisoFoto(s) : s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
       if (!s.timer) s.timer = setTimeout(function () { ciclo(s); }, 300);
     }, function (e) { estado(msgCamara(e), true); throw e; });
   }
@@ -501,9 +501,12 @@
   }
   /* ── La fotografía de la persona (accesos.html la pide la primera vez que pasa su credencial) ──
      La misma cámara con un óvalo para la cara: «Tomar foto» congela la imagen (un recorte vertical del centro, 3:4, de
-     hasta 720 px de alto) y se guarda o se repite. En la lectura continua la lectura se pausa y sigue al terminar; si
-     nadie hace nada en FOTO_ESPERA_MS se sigue leyendo sin foto (el equipo fijo no se queda trabado). */
-  var FOTO_ESPERA_MS = 45000, AVISO_FOTO = 'Pon su cara dentro del óvalo y toca «Tomar foto»';
+     hasta 720 px de alto) y se guarda o se repite. En la lectura continua (un equipo fijo, quizá sin guardia al lado) el
+     aviso le habla a la persona, la lectura se pausa sólo FOTO_ESPERA_CONTINUO_MS (si nadie toca, sigue leyendo sin foto:
+     la fila no se detiene) y la foto tomada se guarda sola a los FOTO_AUTO_GUARDAR_MS salvo que toque «Repetir». */
+  var FOTO_ESPERA_MS = 45000, FOTO_ESPERA_CONTINUO_MS = 15000, FOTO_AUTO_GUARDAR_MS = 4000;
+  var AVISO_FOTO = 'Pon su cara dentro del óvalo y toca «Tomar foto»', AVISO_FOTO_CONTINUO = 'Primera vez: mira a la cámara y toca «Tomar foto»';
+  function avisoFoto(s) { return s && s.modo === 'continuo' ? AVISO_FOTO_CONTINUO : AVISO_FOTO; }
   function pintarBotones() {
     var s = st, f = s && s.foto, cong = !!(f && f.img);
     el.btEscribir.hidden = !!f;
@@ -517,7 +520,7 @@
   }
   function esperaFoto(s) {
     clearTimeout(s.foto.t);
-    s.foto.t = setTimeout(function () { if (s.foto) s.foto.fin({ cancelado: true }); }, FOTO_ESPERA_MS);
+    s.foto.t = setTimeout(function () { if (s.foto) s.foto.fin({ cancelado: true }); }, s.modo === 'continuo' ? FOTO_ESPERA_CONTINUO_MS : FOTO_ESPERA_MS);
   }
   function abrirFoto(o, ok) {
     armar();
@@ -543,7 +546,7 @@
     el.raiz.classList.add('modo-foto'); el.raiz.classList.remove('congelada');
     el.tit.textContent = o.titulo || 'FOTOGRAFÍA';
     el.sub.textContent = o.subtitulo || '';
-    estado(AVISO_FOTO);
+    estado(avisoFoto(s));
     pintarBotones();
   }
   function tomarFoto() {
@@ -559,8 +562,14 @@
     s.foto.img = u.slice(u.indexOf(',') + 1);
     el.fotoPrev.src = u;
     el.raiz.classList.add('congelada');
-    estado('¿Se ve bien su cara? Toca «Guardar» o «Repetir».');
-    esperaFoto(s);
+    if (s.modo === 'continuo') {                      // el equipo fijo no espera: se guarda sola, salvo «Repetir»
+      estado('¿Se ve bien? Se guarda sola en ' + Math.round(FOTO_AUTO_GUARDAR_MS / 1000) + ' s; toca «Repetir» si no.');
+      clearTimeout(s.foto.t);
+      s.foto.t = setTimeout(function () { if (s.foto && s.foto.img) s.foto.fin({ foto: s.foto.img }); }, FOTO_AUTO_GUARDAR_MS);
+    } else {
+      estado('¿Se ve bien su cara? Toca «Guardar» o «Repetir».');
+      esperaFoto(s);
+    }
     pintarBotones();
   }
   function repetirFoto() {
@@ -568,7 +577,7 @@
     if (!s || !s.foto) return;
     s.foto.img = '';
     el.raiz.classList.remove('congelada');
-    estado(AVISO_FOTO);
+    estado(avisoFoto(s));
     esperaFoto(s);
     pintarBotones();
   }

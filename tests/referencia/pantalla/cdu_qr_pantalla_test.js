@@ -181,7 +181,12 @@ async function equipo(b, raiz, s, op = {}) {
     ok(/ENTRADA REGISTRADA/.test(panel) && /LUCIA FERNANDA OCHOA MIRELES/.test(panel), 'lectura continua: el panel dice ENTRADA REGISTRADA con el nombre');
     ok((await p.getAttribute('#lqr .lqr-panel', 'class')).includes('verde'), '…en verde');
     await p.screenshot({ path: 'tests/referencia/pantalla/cdu_continua.png' });
-    await espera(2500);                              // la misma credencial sigue frente a la cámara: no se vuelve a registrar
+    // Sin fotografía: la cámara pasa a tomarla (la ficha de la persona: fichas_pantalla_test.js); aquí «Ahora no» y sigue leyendo
+    await p.waitForSelector('#lqr.modo-foto', { timeout: 6000 });
+    ok(/Primera vez: mira a la cámara/.test(await p.textContent('#lqr .lqr-estado')), 'sin fotografía, la cámara le pide a la persona su foto («Primera vez: mira a la cámara…»)');
+    await p.click('#lqr [data-a=foto-no]');
+    await p.waitForFunction(() => !document.getElementById('lqr').classList.contains('modo-foto'));
+    await espera(800);                               // la misma credencial sigue frente a la cámara: no se vuelve a registrar
     for (let i = 0; i < 20 && +sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE tipo='entrada'") < n0 + 1; i++) await espera(250);
     ok(+sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE tipo='entrada'") === n0 + 1, 'la misma credencial frente a la cámara se registra una sola vez');
     await p.evaluate(() => window.__qr(null)); await espera(400);
