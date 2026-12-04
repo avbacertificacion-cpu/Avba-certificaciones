@@ -3,7 +3,10 @@
 // ingresar, muestre la primera foto que se le tomó para que la persona pueda hacer el comparativo. Toda la pantalla debe aparecer en
 // verde si está autorizado, en amarillo si tenemos alguna observación, o en rojo si está vetado».
 // Una cuenta de equipo fijo («Siempre ENTRADA») en una tableta de CDU: la cámara se abre sola y cada quien pasa su QR.
-//  1) La primera vez: TODA la pantalla en verde, «Primera vez…», y la cámara toma la foto sola (cuenta 3, 2, 1) y la guarda sola.
+// El recuadro va abajo, a la altura del pecho (pedido del usuario, con la foto de la tableta: «La primera vez que el código QR se lea
+// un poquito más abajo… Cuando lo lee, toma la fotografía y así ya no le tapamos la cara»).
+//  1) La primera vez: TODA la pantalla en verde y su foto sale de la MISMA lectura (la cara, arriba del QR), sin otro paso; si el QR
+//     quedó muy arriba (no cabe la cara), la cámara la toma sola tras contar 3, 2, 1 y la guarda sola.
 //  2) La siguiente vez: verde, con la foto registrada en grande junto a la cámara en vivo («Foto registrada» / «Ahora»).
 //  3) Con la foto que tomó otra tableta: la del equipo al momento y, con señal, la completa del servidor.
 //  4) Con una observación: TODA la pantalla en amarillo, con la observación. 5) Vetado: en rojo, «ACCESO NEGADO» (no se registra).
@@ -27,23 +30,28 @@ const hasta = async (f, ms = 10000) => { const t = Date.now(); while (Date.now()
 const hoy = execSync("php -r 'date_default_timezone_set(\"America/Mexico_City\"); echo date(\"Y-m-d\");'").toString().trim();
 const VERDE = 'rgb(22, 115, 58)', AMARILLO = 'rgb(246, 192, 38)', ROJO = 'rgb(179, 38, 30)';
 
-/* La cámara de la tableta, simulada: una persona frente a ella (cabeza y hombros) y, cuando la enseña, el QR de su credencial */
+/* La cámara de la tableta, simulada (vertical, como la tableta): una persona frente a ella —la cara arriba, los hombros abajo— y,
+   cuando la enseña, el QR de su credencial: «abajo» a la altura del pecho (en el recuadro) o «arriba», frente a la cara */
 function camara() {
-  const lienzo = document.createElement('canvas'); lienzo.width = 1280; lienzo.height = 720;
+  const lienzo = document.createElement('canvas'); lienzo.width = 720; lienzo.height = 1280;
   const g = lienzo.getContext('2d');
-  window.__cam = { img: null, abiertas: 0 };
+  window.__cam = { img: null, abiertas: 0, donde: 'abajo' };
   (function pinta() {
-    g.fillStyle = '#c9d3dc'; g.fillRect(0, 0, 1280, 720);
-    g.fillStyle = '#2f4f7f'; g.beginPath(); g.ellipse(640, 760, 330, 230, 0, 0, Math.PI * 2); g.fill();          // hombros
-    g.fillStyle = '#c68e64'; g.beginPath(); g.ellipse(640, 330, 118, 150, 0, 0, Math.PI * 2); g.fill();          // cara
-    g.fillStyle = '#2b1d14'; g.beginPath(); g.ellipse(640, 220, 125, 70, 0, Math.PI, Math.PI * 2); g.fill();     // pelo
-    g.fillStyle = '#1b1b1b'; [596, 684].forEach(x => { g.beginPath(); g.arc(x, 320, 11, 0, Math.PI * 2); g.fill(); });
-    g.strokeStyle = '#6b3a2a'; g.lineWidth = 7; g.beginPath(); g.arc(640, 380, 42, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+    g.fillStyle = '#c9d3dc'; g.fillRect(0, 0, 720, 1280);
+    g.fillStyle = '#2f4f7f'; g.beginPath(); g.ellipse(360, 1180, 330, 420, 0, 0, Math.PI * 2); g.fill();         // hombros y pecho
+    g.fillStyle = '#c68e64'; g.beginPath(); g.ellipse(360, 420, 125, 160, 0, 0, Math.PI * 2); g.fill();          // cara
+    g.fillStyle = '#2b1d14'; g.beginPath(); g.ellipse(360, 300, 132, 75, 0, Math.PI, Math.PI * 2); g.fill();     // pelo
+    g.fillStyle = '#1b1b1b'; [314, 406].forEach(x => { g.beginPath(); g.arc(x, 410, 12, 0, Math.PI * 2); g.fill(); });
+    g.strokeStyle = '#6b3a2a'; g.lineWidth = 8; g.beginPath(); g.arc(360, 470, 44, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
     const i = window.__cam.img;
-    if (i) { const s = 300; g.fillStyle = '#fff'; g.fillRect(640 - s / 2 - 24, 360 - s / 2 - 24, s + 48, s + 48); g.drawImage(i, 640 - s / 2, 360 - s / 2, s, s); }
+    if (i) {
+      const s = 280, cy = window.__cam.donde === 'arriba' ? 420 : 930;
+      g.fillStyle = '#fff'; g.fillRect(360 - s / 2 - 22, cy - s / 2 - 22, s + 44, s + 44); g.drawImage(i, 360 - s / 2, cy - s / 2, s, s);
+    }
     setTimeout(pinta, 50);
   })();
-  window.__qr = url => new Promise(ok => {
+  window.__qr = (url, donde) => new Promise(ok => {
+    window.__cam.donde = donde || 'abajo';
     if (!url) { window.__cam.img = null; ok(); return; }
     const i = new Image(); i.onload = () => { window.__cam.img = i; ok(); }; i.src = url;
   });
@@ -75,7 +83,8 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
   try {
     // ── La base de CDU: cuatro personas inventadas ──
     for (const [codigo, nombre, empresa] of [['00301', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'CONSTRUCTORA DEL NORTE'], ['00302', 'LUCIA FERNANDA OCHOA MIRELES', 'MONTAJES DEL BAJIO'],
-                                             ['00303', 'NORMA ISELA TREVIÑO GARZA', 'SERVICIOS INDUSTRIALES'], ['00304', 'JORGE ALBERTO CANTU SALAZAR', 'CONSTRUCTORA DEL NORTE']])
+                                             ['00303', 'NORMA ISELA TREVIÑO GARZA', 'SERVICIOS INDUSTRIALES'], ['00304', 'JORGE ALBERTO CANTU SALAZAR', 'CONSTRUCTORA DEL NORTE'],
+                                             ['00305', 'ANA PAULINA ESCOBEDO RIVAS', 'MONTAJES DEL BAJIO']])
       ok((await post('PADRON_GUARDAR', 'tok-admin', { codigo, nombre, empresa, cargo: 'AYUDANTE' })).status === 'success', 'en la base de CDU: ' + nombre);
     ok(await subirFoto('00304', 'fp-tableta-304') === 'success' && await subirFoto('00303', 'fp-tableta-303') === 'success', 'otra tableta ya les tomó su foto a 00304 y a 00303');
     let r = await post('ACCESO_OBSERVACION', 'tok-punto2', { uid: 'obs-tableta-302', codigo: '00302', articulos: 'CASQUILLO', comentario: 'Botas con casquillo metálico', capturado: hoy + ' 06:00:00', origen: 'tarjeta' });
@@ -100,37 +109,41 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
     await p.waitForSelector('#lqr:not([hidden])', { timeout: 15000 });
     ok(/ENTRADA/.test(await p.textContent('#lqr .lqr-tit')) && /Acerca el QR de tu credencial/.test(await p.textContent('#lqr .lqr-sub')),
        'la tableta del equipo fijo abre sola la cámara de ENTRADA y le habla a la persona («Acerca el QR de tu credencial…»)');
-    await p.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.total === 4; } catch (e) { return false; } }, null, { timeout: 10000 });
+    await p.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.total === 5; } catch (e) { return false; } }, null, { timeout: 10000 });
+    // El recuadro va abajo, a la altura del pecho: la cara queda arriba, visible
+    const marco = await p.evaluate(() => { const r = document.querySelector('#lqr .lqr-marco').getBoundingClientRect(); return { arriba: r.top / innerHeight, abajo: r.bottom / innerHeight }; });
+    ok(marco.arriba > 0.45 && marco.abajo < 0.93, 'el recuadro del QR va abajo, a la altura del pecho (de ' + Math.round(marco.arriba * 100) + ' % a ' + Math.round(marco.abajo * 100) + ' % de la pantalla): la cara queda arriba');
+    await p.evaluate(u => window.__qr(u, 'abajo'), svgQR('AVBA-0999'));    // (un QR que no es de nadie, sólo para la captura)
+    await espera(150); await p.screenshot({ path: 'tests/referencia/pantalla/tableta_sola_camara.png' });
+    await p.evaluate(() => window.__qr(null)); await espera(1200);
     await p.waitForFunction(() => { try { const f = JSON.parse(localStorage.getItem('ca_accesos_fichas') || 'null'); return f && f.vetos && f.vetos.length === 1 && f.fotos && f.fotos['304'] > 0; } catch (e) { return false; } }, null, { timeout: 15000 });
     await p.waitForFunction(() => { try { const o = JSON.parse(localStorage.getItem('ca_accesos_obs') || 'null'); return o && JSON.stringify(o).includes('00302'); } catch (e) { return false; } }, null, { timeout: 15000 });
     ok(true, 'el equipo tiene la base, los vetos, las fotos y las observaciones');
 
-    // ── 1) La primera vez: toda la pantalla verde y la foto se toma sola ──
-    await p.evaluate(u => window.__qr(u), svgQR('AVBA-0301'));
+    // ── 1) La primera vez: toda la pantalla verde y su foto sale de la misma lectura (la cara, arriba del QR) ──
+    await p.evaluate(u => window.__qr(u, 'abajo'), svgQR('AVBA-0301'));     // enseña su QR a la altura del pecho, en el recuadro
     await esperaPanel(p, 'ENTRADA REGISTRADA');
     let x = await panel(p);
     ok(x.completa && x.color === VERDE, 'la primera vez: TODA la pantalla en verde (' + x.color + ')');
-    ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(x.texto) && /CONSTRUCTORA DEL NORTE/.test(x.texto) && /Primera vez: en un momento la cámara te toma tu foto/.test(x.texto) && !x.foto,
-       '…con su nombre, su empresa y «Primera vez: en un momento la cámara te toma tu foto» (todavía no tiene foto)');
-    await p.evaluate(() => window.__qr(null));                            // baja su credencial y mira a la cámara
-    await p.waitForSelector('#lqr.modo-foto', { timeout: 6000 });
-    ok(/Primera vez: mira a la cámara, la foto se toma sola en 3…/.test(await p.textContent('#lqr .lqr-estado')) && (await p.textContent('#lqr .lqr-cuenta')) === '3',
-       'la cámara pasa sola a la foto (el óvalo) y cuenta en grande: «…la foto se toma sola en 3…»');
-    await p.screenshot({ path: 'tests/referencia/pantalla/tableta_sola_cuenta.png' });
-    const t0 = Date.now();
-    await p.waitForSelector('#lqr.congelada', { timeout: 6000 });
-    ok((Date.now() - t0) > 1500 && await p.isHidden('#lqr .lqr-cuenta'), 'a los 3 s toma la foto sola, sin tocar nada (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
-    ok(/Se guarda sola/.test(await p.textContent('#lqr .lqr-estado')) && await p.isVisible('#lqr [data-a=foto-repetir]'), '…y la enseña: «Se guarda sola…» o «Repetir»');
-    await esperaPanel(p, 'FOTO GUARDADA', 8000);
-    x = await panel(p);
-    ok(x.completa && x.color === VERDE && x.foto.startsWith('data:image/jpeg') && x.vivo && x.figuras.join('|') === 'Foto registrada|Ahora',
-       'se guarda sola: «✔ FOTO GUARDADA» en verde, con la foto tomada junto a la cámara en vivo');
+    ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(x.texto) && /CONSTRUCTORA DEL NORTE/.test(x.texto) && /Primera vez: se tomó tu foto/.test(x.texto) &&
+       x.foto.startsWith('data:image/jpeg') && x.vivo && x.figuras.join('|') === 'Foto registrada|Ahora',
+       'su foto sale de la misma lectura del QR, sin otro paso: «Primera vez: se tomó tu foto», junto a la cámara en vivo');
+    const color = await p.evaluate(async () => {                          // ¿es su cara? (no la credencial)
+      const i = new Image(); i.src = document.querySelector('#lqr .lqr-p-foto').src; await i.decode();
+      const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+      const d = g.getImageData(Math.round(c.width / 2), Math.round(c.height * 0.62), 1, 1).data;
+      return { r: d[0], g: d[1], b: d[2], alto: c.height, ancho: c.width };
+    });
+    ok(Math.abs(color.r - 198) < 30 && Math.abs(color.g - 142) < 30 && Math.abs(color.b - 100) < 30 && color.alto > color.ancho,
+       '…y es su CARA (vertical, sin la credencial encima): ' + JSON.stringify(color));
+    ok(await p.isHidden('#lqr.modo-foto') && !(await p.evaluate(() => document.getElementById('lqr').classList.contains('modo-foto'))), '…y no hay que posar otra vez (no pasa al óvalo)');
     ok(await hasta(() => sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='301' AND vigente=1") === '1'), 'su foto llega al servidor (una sola vez)');
+    await p.evaluate(() => window.__qr(null));
 
     // ── 2) La siguiente vez: su foto registrada en grande junto a la cámara, para comparar ──
     await p.click('#lqr .lqr-panel');                                     // tocar la pantalla verde la quita
     ok(await p.evaluate(() => document.querySelector('#lqr .lqr-panel').hidden), 'tocar la pantalla verde la quita y vuelve la cámara');
-    await espera(2200);
+    await espera(6500);                                                   // (la misma credencial no se vuelve a leer en 6 s)
     await p.evaluate(u => window.__qr(u), svgQR('AVBA-0301'));
     await esperaPanel(p, 'ENTRADA REGISTRADA');
     x = await panel(p);
@@ -153,18 +166,26 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
 
     // ── 4) Con una observación: toda la pantalla en amarillo ──
     await espera(600);
-    await p.evaluate(u => window.__qr(u), svgQR('AVBA-0302'));
+    await p.evaluate(u => window.__qr(u, 'arriba'), svgQR('AVBA-0302'));   // ésta lo enseña frente a la cara: no queda su cara
     await esperaPanel(p, 'LUCIA FERNANDA OCHOA MIRELES');
     x = await panel(p);
     ok(x.completa && x.color === AMARILLO && /ENTRADA REGISTRADA/.test(x.texto) && /OBSERVACI/.test(x.texto) && /CASQUILLO/i.test(x.texto),
        'con una observación: TODA la pantalla en amarillo, con la observación (' + x.color + ')');
+    ok(/Primera vez: en un momento la cámara te toma tu foto/.test(x.texto) && !x.foto, '…con el QR frente a la cara no queda su cara: «en un momento la cámara te toma tu foto»');
     await p.screenshot({ path: 'tests/referencia/pantalla/tableta_sola_amarillo.png' });
-    await p.evaluate(() => window.__qr(null));
-    // (la primera vez también se le toma su foto: aquí «Ahora no»)
+    await p.evaluate(() => window.__qr(null));                            // baja su credencial y mira a la cámara
     await p.waitForSelector('#lqr.modo-foto', { timeout: 8000 });
-    await p.click('#lqr [data-a=foto-no]');
-    await p.waitForFunction(() => !document.getElementById('lqr').classList.contains('modo-foto'));
-    ok(sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='302'") === '0', '«Ahora no» salta la foto (se le pide la próxima vez)');
+    ok(/Primera vez: mira a la cámara, la foto se toma sola en 3…/.test(await p.textContent('#lqr .lqr-estado')) && (await p.textContent('#lqr .lqr-cuenta')) === '3',
+       'la cámara pasa sola a la foto (el óvalo) y cuenta en grande: «…la foto se toma sola en 3…»');
+    await p.screenshot({ path: 'tests/referencia/pantalla/tableta_sola_cuenta.png' });
+    const t0 = Date.now();
+    await p.waitForSelector('#lqr.congelada', { timeout: 6000 });
+    ok((Date.now() - t0) > 1500 && await p.isHidden('#lqr .lqr-cuenta'), 'a los 3 s toma la foto sola, sin tocar nada (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
+    ok(/Se guarda sola/.test(await p.textContent('#lqr .lqr-estado')) && await p.isVisible('#lqr [data-a=foto-repetir]'), '…y la enseña: «Se guarda sola…» o «Repetir»');
+    await esperaPanel(p, 'FOTO GUARDADA', 8000);
+    x = await panel(p);
+    ok(x.completa && x.color === VERDE && x.foto.startsWith('data:image/jpeg') && x.vivo, 'se guarda sola: «✔ FOTO GUARDADA» en verde, con la foto junto a la cámara en vivo');
+    ok(await hasta(() => sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='302' AND vigente=1") === '1'), 'su foto llega al servidor');
 
     // ── 5) Vetado: toda la pantalla en rojo, «ACCESO NEGADO», no se registra su entrada; tocarla no la quita ──
     await espera(600);
@@ -193,6 +214,27 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
     await p.evaluate(u => window.__qr(u), svgQR('AVBA-0304'));
     await esperaPanel(p, 'JORGE ALBERTO CANTU SALAZAR');
     ok(true, '…y sigue registrando');
+
+    // ── 7) Con los botones (un guardia: ENTRADA), igual: la confirmación ya trae su foto, sin «Tomar su fotografía» ──
+    const ctx2 = await b.newContext({ viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
+    await ctx2.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } },
+      { token: 'tok-punto1', rol: 'ACCESOS', usuario: 'punto1', nombre: 'CASETA PUNTO 1', turno: 'D', modo: '', llave_envio: llave('punto1') });
+    await ctx2.addInitScript(camara);
+    const g2 = await ctx2.newPage();
+    g2.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
+    await g2.goto(CDU + 'accesos.html');
+    await g2.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.total === 5; } catch (e) { return false; } }, null, { timeout: 10000 });
+    await g2.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
+    await g2.click('.cap.ent');
+    await g2.waitForSelector('#lqr:not([hidden])');
+    await g2.evaluate(u => window.__qr(u, 'abajo'), svgQR('AVBA-0305'));
+    await g2.waitForSelector('#hecho:not([hidden])', { timeout: 8000 });
+    const hecho = await g2.textContent('#hecho');
+    ok(/ENTRADA REGISTRADA/.test(hecho) && /ANA PAULINA ESCOBEDO RIVAS/.test(hecho) && /Primera vez: se tomó su fotografía/.test(hecho) &&
+       await g2.isVisible('#hecho .per-foto img') && !(await g2.$('#hecho [data-foto-per]')),
+       'con el botón ENTRADA: la confirmación ya trae su foto («Primera vez: se tomó su fotografía»), sin pedir «Tomar su fotografía»');
+    await g2.screenshot({ path: 'tests/referencia/pantalla/tableta_sola_botones.png' });
+    ok(await hasta(() => sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='305' AND vigente=1") === '1'), '…y su foto llega al servidor');
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

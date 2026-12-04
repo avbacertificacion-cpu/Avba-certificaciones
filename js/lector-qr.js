@@ -16,6 +16,9 @@
                          para la cara, «Tomar foto», «Guardar» o «Repetir» → { foto } (JPEG en base64) · { cancelado: true }.
                          En la lectura continua (la tableta sola) se toma sola tras una cuenta de 3, se guarda sola salvo
                          «Repetir», la lectura se pausa mientras tanto y sigue sola al terminar
+     caraDeLectura(id) → la foto de la cara de quien se acaba de leer (JPEG en base64) o '': el recuadro del QR va abajo, a la
+                         altura del pecho, y la cara queda arriba en la MISMA imagen en la que se leyó el QR (la caseta la usa
+                         como su fotografía la primera vez: sin otro paso y sin que la credencial le tape la cara)
      addListener(e, f), base(), detener(), abrir({ url })
    La cámara es la del equipo (getUserMedia; dentro de la app también, con su permiso de cámara) y el QR lo lee jsQR
    (js/qr/jsQR.min.js: se baja al abrir la página, para que después funcione sin señal). La imagen no sale del equipo: la
@@ -111,8 +114,11 @@
     '#lqr .lqr-arriba{position:relative;z-index:2;padding:14px 16px 10px;background:linear-gradient(#000c,#0000);text-align:center}' +
     '#lqr .lqr-tit{font-size:22px;font-weight:800;letter-spacing:.02em}' +
     '#lqr .lqr-sub{font-size:15px;opacity:.9;margin-top:4px}' +
-    '#lqr .lqr-centro{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}' +
-    '#lqr .lqr-marco{width:min(62vw,46vh);height:min(62vw,46vh);border-radius:18px;box-shadow:0 0 0 9999px #0006;border:4px solid #ffffffd9;position:relative}' +
+    // El recuadro va ABAJO, a la altura del pecho (pedido del usuario: «que el código QR se lea un poquito más abajo… así ya no le
+    // tapamos la cara a la persona»): la cara queda arriba, visible, y de esa misma imagen sale su foto la primera vez
+    '#lqr .lqr-centro{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:0;padding-bottom:clamp(8px,3vh,40px)}' +
+    '#lqr.modo-foto .lqr-centro{justify-content:center;padding-bottom:0}' +
+    '#lqr .lqr-marco{width:min(58vw,40vh);height:min(58vw,40vh);border-radius:18px;box-shadow:0 0 0 9999px #0006;border:4px solid #ffffffd9;position:relative}' +
     '#lqr .lqr-marco.bien{border-color:#3ddc84}' +
     '#lqr .lqr-marco::after{content:"";position:absolute;left:8%;right:8%;top:50%;height:3px;background:#3ddc84cc;animation:lqrbarre 2.2s ease-in-out infinite}' +
     '@keyframes lqrbarre{0%,100%{top:12%}50%{top:86%}}' +
@@ -375,12 +381,12 @@
     var v = el.video;
     if (window.jsQR && !s.escribiendo && !s.foto && Date.now() >= s.pausaHasta && v.readyState >= 2 && v.videoWidth) {
       s.n = (s.n || 0) + 1;
-      // Casi siempre la credencial está en el recuadro: se revisa el CENTRO de la imagen a su tamaño real (más detalle en
-      // cada cuadrito del QR y menos imagen que revisar: lee de más lejos y más rápido); cada tercera vez, la imagen completa
-      // (por si la acercan fuera del recuadro)
-      var w = v.videoWidth, h = v.videoHeight, completa = s.n % 3 === 0, lado = Math.round(Math.min(w, h) * 0.8);
-      var sx = completa ? 0 : Math.round((w - lado) / 2), sy = completa ? 0 : Math.round((h - lado) / 2);
-      var sw = completa ? w : lado, sh = completa ? h : lado, k = Math.min(1, MAX_LADO / Math.max(sw, sh));
+      // Casi siempre la credencial está en el recuadro: se revisa la parte de la imagen DONDE ESTÁ EL RECUADRO (abajo), a su
+      // tamaño real (más detalle en cada cuadrito del QR y menos imagen que revisar: lee de más lejos y más rápido); cada tercera
+      // vez, la imagen completa (por si la acercan fuera del recuadro)
+      var w = v.videoWidth, h = v.videoHeight, completa = s.n % 3 === 0, z = completa ? null : zonaDelMarco(v);
+      var sx = completa ? 0 : z.x, sy = completa ? 0 : z.y;
+      var sw = completa ? w : z.w, sh = completa ? h : z.h, k = Math.min(1, MAX_LADO / Math.max(sw, sh));
       var cw = Math.max(1, Math.round(sw * k)), ch = Math.max(1, Math.round(sh * k));
       if (!s.canvas) { s.canvas = document.createElement('canvas'); s.ctx = s.canvas.getContext('2d', { willReadFrequently: true }); }
       if (s.canvas.width !== cw || s.canvas.height !== ch) { s.canvas.width = cw; s.canvas.height = ch; }
@@ -391,9 +397,57 @@
         // Casi siempre el QR es oscuro sobre claro; de vez en cuando se prueba al revés (blanco sobre negro)
         r = window.jsQR(img.data, cw, ch, { inversionAttempts: s.n % 4 === 1 ? 'onlyInvert' : 'dontInvert' });
       } catch (e) { r = null; }
-      if (r && typeof r.data === 'string' && r.data) alLeer(s, r.data);
+      if (r && typeof r.data === 'string' && r.data) {
+        s.ultimoQr = { loc: r.location, sx: sx, sy: sy, kx: cw / sw, ky: ch / sh };     // dónde quedó el QR (para la foto de la cara)
+        alLeer(s, r.data);
+      }
     }
     if (st === s && !s.cerrado) s.timer = setTimeout(function () { ciclo(s); }, CICLO_MS);
+  }
+  /** La parte de la imagen de la cámara que se ve dentro del recuadro (con un margen), en píxeles de la imagen. El video llena la
+      pantalla (object-fit: cover): se pasa de la pantalla a la imagen con su escala y lo que queda fuera; la frontal va en espejo. */
+  function zonaDelMarco(v) {
+    var W = v.videoWidth, H = v.videoHeight, lado = Math.round(Math.min(W, H) * 0.8);
+    var centro = { x: Math.round((W - lado) / 2), y: Math.round((H - lado) / 2), w: lado, h: lado };
+    try {
+      var vr = v.getBoundingClientRect(), mr = el.marco.getBoundingClientRect();
+      if (!vr.width || !vr.height || !mr.width || !mr.height) return centro;
+      var k = Math.max(vr.width / W, vr.height / H), ox = (vr.width - W * k) / 2, oy = (vr.height - H * k) / 2;
+      var x = (mr.left - vr.left - ox) / k, y = (mr.top - vr.top - oy) / k, w = mr.width / k, hh = mr.height / k;
+      if (v.classList.contains('espejo')) x = W - x - w;
+      var m = Math.max(w, hh) * 0.25;                               // un margen: el QR puede asomar del recuadro
+      var x0 = Math.max(0, Math.round(x - m)), y0 = Math.max(0, Math.round(y - m));
+      var x1 = Math.min(W, Math.round(x + w + m)), y1 = Math.min(H, Math.round(y + hh + m));
+      return x1 - x0 > 40 && y1 - y0 > 40 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : centro;
+    } catch (e) { return centro; }
+  }
+  /* ── La foto de la cara al leer el QR (pedido del usuario: «La primera vez que el código QR se lea un poquito más abajo. Así la
+     persona intenta poner el código QR en el cuadro de abajo. Cuando lo lee, toma la fotografía y así ya no le tapamos la cara»).
+     De la MISMA imagen en la que se leyó el QR se guarda (en memoria, sin comprimir todavía) lo que queda ARRIBA del QR, en
+     vertical 3:4 y centrado en él: ahí está su cara. La caseta la pide (caraDeLectura) sólo si la persona no tiene foto. Si el
+     QR quedó muy arriba (no cabe la cara), no hay: la caseta la toma como siempre (el óvalo). ── */
+  var ultimaCara = null, CARA_VIGENTE_MS = 30000;
+  function capturarCara(s, codigo) {
+    ultimaCara = null;
+    var q = s.ultimoQr, v = el.video, W = v.videoWidth, H = v.videoHeight;
+    if (!q || !q.loc || !W || !H) return;
+    var L = q.loc, esq = [L.topLeftCorner, L.topRightCorner, L.bottomLeftCorner, L.bottomRightCorner].filter(Boolean);
+    if (esq.length < 4) return;
+    var arriba = q.sy + Math.min.apply(null, esq.map(function (p) { return p.y; })) / q.ky;      // la orilla de arriba del QR
+    var cx = q.sx + esq.reduce(function (a, p) { return a + p.x; }, 0) / 4 / q.kx;           // su centro, de lado a lado
+    var alto = Math.round(arriba - H * 0.03);
+    if (alto < H * 0.35) return;                                    // el QR muy arriba: no queda la cara
+    var ancho = Math.min(W, Math.round(alto * 3 / 4));
+    var x = Math.round(Math.max(0, Math.min(W - ancho, cx - ancho / 2)));
+    var k = Math.min(1, 720 / alto), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(ancho * k)); c.height = Math.max(1, Math.round(alto * k));
+    try { c.getContext('2d').drawImage(v, x, 0, ancho, alto, 0, 0, c.width, c.height); } catch (e) { return; }
+    ultimaCara = { codigo: String(codigo || ''), t: Date.now(), canvas: c };
+  }
+  function caraDeLectura(codigo) {
+    var u = ultimaCara, sin0 = function (x) { return String(x || '').replace(/^0+/, ''); };
+    if (!u || Date.now() - u.t > CARA_VIGENTE_MS || (codigo && sin0(codigo) !== sin0(u.codigo))) return '';
+    try { var d = u.canvas.toDataURL('image/jpeg', 0.85); ultimaCara = null; return d.slice(d.indexOf(',') + 1); } catch (e) { return ''; }
   }
   /** La foto de la credencial: la misma imagen en la que se leyó (sin voltear), JPEG en base64 como la de la app. */
   function foto(s) {
@@ -418,6 +472,7 @@
       }
       if (c.clase === 'otro') { s.leido = texto; estado(noEs(texto), true); return; }
       marcoBien();
+      capturarCara(s, c.codigo);
       entregar({ codigo: c.codigo, texto: c.texto, qr: texto, foto: o.foto === false ? undefined : foto(s) });
       return;
     }
@@ -428,6 +483,7 @@
     marcoBien();
     s.pausaHasta = ahora + 900;
     estado('Leído: ' + c.codigo);
+    if (c.clase === 'id') capturarCara(s, c.codigo);
     var r = { codigo: c.codigo, texto: c.texto, qr: texto, continuo: true, foto: o.foto === false ? undefined : foto(s) };
     provisional(s, c.codigo);
     emitir('lectura', r);
@@ -679,7 +735,7 @@
   var LECTOR = {
     web: true, qr: true,
     disponible: function () {
-      return Promise.resolve({ continuo: true, qr: true, web: true, base: false, grande: true, observaciones: true, pitido: false, foto: true,
+      return Promise.resolve({ continuo: true, qr: true, web: true, base: false, grande: true, observaciones: true, pitido: false, foto: true, cara: true,
                                rayas: false, version: 0, camara: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) });
     },
     leer: function (o) {
@@ -700,6 +756,7 @@
     },
     mostrar: function (d) { mostrarPanel(d || {}); return Promise.resolve(); },
     foto: function (o) { return new Promise(function (ok) { abrirFoto(o || {}, ok); }); },
+    caraDeLectura: caraDeLectura,
     base: function () { return Promise.resolve(); },
     detener: function () { cerrar(true); return Promise.resolve(); },
     addListener: function (ev, f) {

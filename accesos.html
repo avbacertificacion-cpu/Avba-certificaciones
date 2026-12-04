@@ -1724,6 +1724,7 @@
     var codigo = String(r.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!codigo) { toast('No se leyó el ID de la credencial. Inténtalo de nuevo o escríbelo.', true); return; }
     if (r.manual && idDeMas(codigo)) return;
+    fotoDeLaLectura(codigo, r);                    // la primera vez: su foto, de la misma imagen del QR (la cara arriba, sin tapar)
     var vetoR = tipo === 'entrada' ? vetoDe(codigo) : null;
     if (vetoR) {                                   // vetada: no se registra su entrada; la pantalla en rojo y el intento queda anotado
       ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
@@ -1785,7 +1786,7 @@
     el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
       '<b>' + (obs ? 'OBSERVACIÓN GUARDADA' : (inc ? 'INCIDENCIA' : ent ? 'ENTRADA' : 'SALIDA') + ' REGISTRADA') + '</b>' + (inc ? '<div class="t-inc">' + esc(TIPOS_INC[it.incidencia]) + '</div>' : '') +
       (obs ? '<div class="t-obs">' + esc(textoArticulos(it.articulos) || 'Observación') + '</div>' : '') +
-      (lectura ? htmlFotoPersona(it.codigo) : '') +
+      (lectura ? htmlFotoPersona(it.codigo, (fotoPersona(it.codigo) || {}).nueva ? '📷 Primera vez: se tomó su fotografía' : '') : '') +
       '<div class="n">' + esc(it.persona || (inc && !it.codigo ? 'Sin credencial' : (leidoIt ? leidoIt : 'Nombre no leído'))) + '</div>' +
       (!it.persona && leidoIt ? '<div class="c">leído por la cámara</div>' : '') +
       '<div class="c">' + (it.codigo ? 'ID ' + esc(it.codigo) + ' · ' : '') + (it.capturado.slice(0, 10) !== hoyLocal() ? esc(diaCorto(it.capturado.slice(0, 10))) + ' ' : '') + esc(it.capturado.slice(11, 16)) + '</div>' +
@@ -2573,6 +2574,7 @@
   FICHAS = { fotos_v: FICHAS.fotos_v || '', fotos: FICHAS.fotos || {}, vetos_v: FICHAS.vetos_v || '', vetos: FICHAS.vetos || [],
              incp_v: FICHAS.incp_v || '', inc: FICHAS.inc || [] };
   var FOTOS_SUBIDAS = {};                          // clave → {id, mini}: las que subió este equipo y la lista todavía no trae
+  var FOTOS_NUEVAS = {};                           // clave → {src, t}: la que se acaba de tomar de la lectura (mientras llega a la cola)
   var INTENTOS_VETO = {};                          // clave → hora: el intento de entrar de alguien vetado se anota una vez cada 2 min
   function guardarFichas() { guardar(CLAVE_FICHAS, FICHAS); }
   function mayorDe(l) { return l.reduce(function (m, x) { return Math.max(m, +x || 0); }, 0); }
@@ -2611,6 +2613,7 @@
   function fotoPersona(codigo) {
     var k = claveId(codigo);
     if (!k) return null;
+    if (FOTOS_NUEVAS[k]) return { src: FOTOS_NUEVAS[k].src, local: true, nueva: Date.now() - FOTOS_NUEVAS[k].t < 60000 };
     var loc = colaTodo.filter(function (x) { return esFotoPer(x) && claveId(x.codigo) === k; })[0];
     if (loc && loc.mini) return { src: loc.mini, local: true };
     if (FICHAS.fotos[k]) return { src: fotoBase('p:' + FICHAS.fotos[k]) || urlFotoPersona(FICHAS.fotos[k], true), id: FICHAS.fotos[k] };
@@ -2619,6 +2622,20 @@
   }
   /** La foto completa del servidor (con señal) de su fotografía, para verla en grande; '' si no hay o no hay señal. */
   function fotoGrandeDe(f) { return f && f.id && enLinea() ? urlFotoPersona(f.id, false) : ''; }
+  /** La primera vez (no tiene fotografía), con el lector de QR de la página: su foto sale de la MISMA imagen en la que se leyó el
+      QR. El recuadro va abajo, a la altura del pecho, y la cara queda arriba, sin tapar (pedido del usuario: «La primera vez que el
+      código QR se lea un poquito más abajo… Cuando lo lee, toma la fotografía y así ya no le tapamos la cara a la persona y se ve
+      completa… ya que se tenga la fotografía, ya simplemente es escaneo de QR»). Se guarda sola, sin otro paso. Devuelve su foto
+      (data URL) o '' si no hubo: el ID escrito a mano, el QR muy arriba (entonces se toma como siempre) o la app de ATC. */
+  function fotoDeLaLectura(codigo, r) {
+    if (!r || r.manual || !LECTOR || !LECTOR.web || typeof LECTOR.caraDeLectura !== 'function' || !faltaFoto(codigo)) return '';
+    var pb = enPadron(codigo), b64 = pb ? LECTOR.caraDeLectura(codigo) : '', blob = b64 ? fotoDeLectura({ foto: b64 }) : null;
+    if (!blob) return '';
+    var src = 'data:image/jpeg;base64,' + b64;
+    FOTOS_NUEVAS[claveId(codigo)] = { src: src, t: Date.now() };
+    guardarFotoPersona(pb, blob);
+    return src;
+  }
   /** ¿Se le toma su fotografía? A quien está en la base y no tiene: la primera vez que pasa su credencial. */
   function faltaFoto(codigo) {
     if (REGLAS_TARJETA.fotoPersona === false) return false;     // regla de la planta: no pedirla (api/accesos-tarjeta.json o api/plantas/<clave>.json)
@@ -5001,6 +5018,7 @@
       return;
     }
     var leidoC = r.__leido !== undefined ? r.__leido : r.nombre;
+    var fotoNueva = fotoDeLaLectura(codigo, r);     // la primera vez: su foto, de esta misma lectura (la cara arriba del QR)
     var pb = enPadron(codigo), v = r.__val || {};
     // En grande va el nombre de la base. De quien no está en ella no hay nombre: lo que leyó la cámara va en chico, como tal
     var soloLeido = pb ? '' : limpioLeido(leidoC);
@@ -5074,6 +5092,7 @@
     var falta = faltaFoto(codigo), conFotoAqui = !!(LECTOR && LECTOR.web && LECTOR.foto);
     if (falta && !conFotoAqui) lineas.push('📷 Falta su fotografía: tómala en «Última credencial leída»');
     if (falta && conFotoAqui) lineas.push('📷 Primera vez: en un momento la cámara te toma tu foto');
+    if (fotoNueva) lineas.push('📷 Primera vez: se tomó tu foto (la verás cada vez que pases)');
     var segs = veto || incC.length || obsC.length || clases.length || reqMalC.length ? 6 : aviso ? 3.5 : 2.5;
     if (web && fotoUrl) segs = Math.max(segs, 4);      // con su foto en grande: tiempo para comparar
     mostrarEnApp(Object.assign({ titulo: T + ' REGISTRADA', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: lineas, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP),
