@@ -78,7 +78,7 @@ async function leer(p, lectura, tipo = 'ent') {
   // 1) Lectura con foto
   await leer(K.p, { codigo: '00287', nombre: 'Ramiro Esteban Villarreal Duarte', foto, ms: 900 });
   const hecho = await K.p.$eval('#hecho', e => ({ vis: !e.hidden, txt: e.innerText.replace(/\s+/g, ' '), img: !!e.querySelector('img.foto') }));
-  ok(hecho.vis && hecho.img && /Foto guardada sólo en este equipo/.test(hecho.txt), 'confirmación con la miniatura: «' + hecho.txt + '»');
+  ok(hecho.vis && hecho.img && /Foto de la credencial · guardada sólo en este equipo/.test(hecho.txt), 'confirmación con la miniatura: «' + hecho.txt + '»');
   await K.p.screenshot({ path: D + 'evid_hecho.png' });
   ok((await K.p.evaluate(() => window.__opciones[0] && window.__opciones[0].foto)) === true, 'la pantalla le pide la foto al lector (reglas: foto)');
   await K.p.waitForTimeout(3500);

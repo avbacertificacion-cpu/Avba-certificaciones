@@ -1750,8 +1750,11 @@
     if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
     // Con observaciones o permisos se queda más tiempo para verlo (se quita antes tocándola); con otro aviso, un poco más
     var mucho = !obs && !inc && it.codigo && (observacionesDe(it.codigo).length || permisosDe(it.codigo).length || incs.length || veto);
-    // La primera vez se queda hasta que se toma la foto o se dice «Ahora no» (o 20 s)
-    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, pideFoto ? 20000 : obs ? 2500 : veto ? 8000 : mucho ? 6000 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500);
+    var dura = obs ? 2500 : veto ? 8000 : mucho ? 5500 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500;
+    // La primera vez, un poco más para tocar «Tomar su fotografía» (no tapa la caseta: si no se toca, se quita sola y el botón
+    // sigue en «Última credencial leída»)
+    if (pideFoto) dura = Math.max(dura, 4500);
+    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, dura);
   }
   $('hecho').onclick = function (ev) {
     var t = ev.target.closest && ev.target.closest('[data-foto-per]');
@@ -2555,7 +2558,10 @@
     return su ? { src: su.mini || urlFotoPersona(su.id, true), id: su.id } : null;
   }
   /** ¿Se le toma su fotografía? A quien está en la base y no tiene: la primera vez que pasa su credencial. */
-  function faltaFoto(codigo) { return !!codigo && PADRON.total > 0 && !!enPadron(codigo) && !fotoPersona(codigo); }
+  function faltaFoto(codigo) {
+    if (REGLAS_TARJETA.fotoPersona === false) return false;     // regla de la planta: no pedirla (api/accesos-tarjeta.json o api/plantas/<clave>.json)
+    return !!codigo && PADRON.total > 0 && !!enPadron(codigo) && !fotoPersona(codigo);
+  }
   /** Su veto vigente (sin fecha «hasta» o con ella por llegar), o null */
   function vetoDe(codigo) {
     var k = claveId(codigo), hoy = hoyLocal();

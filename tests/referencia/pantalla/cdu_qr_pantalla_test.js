@@ -103,7 +103,7 @@ async function equipo(b, raiz, s, op = {}) {
        'al leer el QR se registra la ENTRADA con el nombre de la base de CDU');
     ok(await p.isHidden('#lqr'), 'la cámara se cierra después de leer');
     ok(await p.evaluate(() => window.__wl.activas === 0), '…y la pantalla ya se puede apagar como siempre');
-    ok(/Foto guardada sólo en este equipo/.test(hecho), 'la foto de la credencial se queda en el equipo (como en ATC)');
+    ok(/Foto de la credencial · guardada sólo en este equipo/.test(hecho), 'la foto de la credencial se queda en el equipo (como en ATC)');
     await p.evaluate(() => window.__qr(null));
     for (let i = 0; i < 40 && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00287' AND tipo='entrada'") !== '1'; i++) await espera(250);
     ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00287' AND tipo='entrada'") === '1', 'la entrada llega a la base de CDU');
