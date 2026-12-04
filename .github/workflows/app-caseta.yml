@@ -21,12 +21,27 @@ name: App Control de Accesos (Android)
 # (mx.com.avba.controlaccesos) y su propia llave, así se instala junto a ella
 # mientras dura el cambio y nunca choca con su firma.
 #
+# DOS APPS con el mismo código (sabores de android/app/build.gradle; pedido del usuario: «La aplicación de CDU no
+# tiene nada que ver con la de ATC… una actualización para CDU no tiene por qué afectar a ATC»):
+#   · atc: «AVBA Control de Accesos» (mx.com.avba.controlaccesos), la de siempre: avba-control-accesos.apk y .json
+#   · cdu: «AVBA CDU» (mx.com.avba.controlaccesos.cdu), abre la planta CDU y lee el QR: avba-control-accesos-cdu.apk y .json
+# Cada una con su propio número de versión y su propio anuncio (appMinima y appMinimaCdu de api/accesos-tarjeta.json).
+# Qué se compila y publica: lo que diga el mensaje del commit ([app: cdu], [app: atc] o [app: ambas]); si no dice,
+# por lo que cambió (sólo android/app/src/cdu o scripts/app-cdu.mjs → sólo la de CDU; sólo android/app/src/atc → sólo
+# la de ATC; lo demás es de las dos). A mano («Run workflow»), la que se elija. Las dos se firman con la misma llave.
+#
 # Encendido desde la fase 1 (docs/PLAN.md): compila cuando cambia mobile/caseta
 # o este archivo. (El botón «Run workflow» de GitHub sólo aparece para flujos
 # que están en la rama por omisión, main.)
 
 on:
   workflow_dispatch:
+    inputs:
+      app:
+        description: 'Qué app compilar y publicar'
+        type: choice
+        options: [ambas, atc, cdu]
+        default: ambas
   push:
     branches:
       - claude/control-accesos
@@ -54,6 +69,48 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # para saber qué cambió desde la corrida anterior (qué app compilar)
+
+      - name: Qué apps compilar
+        id: apps
+        working-directory: ${{ github.workspace }}
+        env:
+          EVENTO: ${{ github.event_name }}
+          ELEGIDA: ${{ inputs.app }}
+          ANTES: ${{ github.event.before }}
+          MENSAJE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          apps=""
+          case "$MENSAJE" in
+            *"[app: cdu]"*) apps="cdu" ;;
+            *"[app: atc]"*) apps="atc" ;;
+            *"[app: ambas]"*) apps="atc cdu" ;;
+          esac
+          if [ -z "$apps" ] && [ "$EVENTO" = "workflow_dispatch" ]; then
+            case "${ELEGIDA:-ambas}" in cdu) apps="cdu" ;; atc) apps="atc" ;; *) apps="atc cdu" ;; esac
+          fi
+          if [ -z "$apps" ]; then
+            cambios="todo"
+            if [ -n "${ANTES:-}" ] && [ "$ANTES" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$ANTES^{commit}" 2>/dev/null; then
+              cambios="$(git diff --name-only "$ANTES" "$GITHUB_SHA" -- mobile/caseta .github/workflows/app-caseta.yml)"
+            fi
+            cdu=0; atc=0; comun=0
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                mobile/caseta/android/app/src/cdu/*|mobile/caseta/scripts/app-cdu.mjs) cdu=1 ;;
+                mobile/caseta/android/app/src/atc/*) atc=1 ;;
+                *) comun=1 ;;
+              esac
+            done <<< "$cambios"
+            if [ "$comun" = 0 ] && [ "$cdu" = 1 ] && [ "$atc" = 0 ]; then apps="cdu"
+            elif [ "$comun" = 0 ] && [ "$atc" = 1 ] && [ "$cdu" = 0 ]; then apps="atc"
+            else apps="atc cdu"; fi
+          fi
+          echo "APPS=$apps" >> "$GITHUB_ENV"
+          echo "Se compilan y publican: $apps"
 
       - uses: actions/setup-node@v4
         with:
@@ -105,23 +162,31 @@ jobs:
       # La versión es 100 + el número de corrida de este flujo. Ese número vuelve a 1 si este
       # archivo se renombra o se crea de nuevo: Android no instala una versión menor y el botón
       # diría «ya tienes la más nueva» para siempre. Por eso nunca se publica una versión que no
-      # sea mayor que la que ya está en el sitio.
+      # sea mayor que la que ya está en el sitio. Cada app con la suya (AVBA_VERSION_CODE_ATC, _CDU).
       - name: Número de versión
         run: |
-          v=$((100 + GITHUB_RUN_NUMBER))
-          publicada="$(curl -fsS -m 25 "https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos.json?t=$GITHUB_RUN_ID" 2>/dev/null \
-            | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("version", 0)))' 2>/dev/null || true)"
-          case "$publicada" in ''|*[!0-9]*) publicada=0 ;; esac
-          if [ "$v" -le "$publicada" ]; then
-            echo "::warning title=Número de versión::La versión publicada es la $publicada y a esta corrida le tocaba la $v: se usa la $((publicada + 1))."
-            v=$((publicada + 1))
-          fi
-          echo "AVBA_VERSION_CODE=$v" >> "$GITHUB_ENV"
-          echo "versionCode: $v (publicada: $publicada)"
+          for app in $APPS; do
+            sufijo=""; [ "$app" = cdu ] && sufijo="-cdu"
+            v=$((100 + GITHUB_RUN_NUMBER))
+            publicada="$(curl -fsS -m 25 "https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos${sufijo}.json?t=$GITHUB_RUN_ID" 2>/dev/null \
+              | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("version", 0)))' 2>/dev/null || true)"
+            case "$publicada" in ''|*[!0-9]*) publicada=0 ;; esac
+            if [ "$v" -le "$publicada" ]; then
+              echo "::warning title=Número de versión ($app)::La versión publicada es la $publicada y a esta corrida le tocaba la $v: se usa la $((publicada + 1))."
+              v=$((publicada + 1))
+            fi
+            echo "AVBA_VERSION_CODE_${app^^}=$v" >> "$GITHUB_ENV"
+            echo "$app · versionCode: $v (publicada: $publicada)"
+          done
 
+      # Las pruebas del lector son las mismas para las dos (código común): corren con la de ATC
       - name: Pruebas del lector y APK
         working-directory: mobile/caseta/android
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: |
+          tareas="testAtcDebugUnitTest"
+          for app in $APPS; do tareas="$tareas assemble${app^}Debug"; done
+          echo "./gradlew $tareas"
+          ./gradlew --no-daemon $tareas
 
       # Lo que se publica tiene que estar firmado con la llave de siempre. (Si Gradle no
       # encuentra la llave firma con una de prueba que inventa en el momento: esa APK no se
@@ -129,19 +194,21 @@ jobs:
       - name: Comprobar la firma de la APK
         run: |
           set -euo pipefail
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
           herramientas="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           [ -x "$herramientas/apksigner" ] || { echo "::error title=Firma de la APK::No encontré apksigner para comprobar la firma."; exit 1; }
-          salida="$("$herramientas/apksigner" verify --print-certs "$apk" 2>&1 || true)"
-          firmas="$(printf '%s\n' "$salida" | { grep -i 'certificate SHA-256 digest:' || true; } | awk '{ print toupper($NF) }' | sort -u)"
           esperada="$(printf '%s' "$AVBA_HUELLA_FIRMA" | tr -d ': \n' | tr 'a-f' 'A-F')"
-          echo "Firma de la APK: ${firmas:-no se pudo leer}"
-          if [ "$firmas" != "$esperada" ]; then
-            echo "::error title=Firma de la APK::La APK NO quedó firmada con la llave de la app. No se publica: no se podría instalar encima de la que ya tienen los teléfonos."
-            exit 1
-          fi
+          for app in $APPS; do
+            apk="android/app/build/outputs/apk/$app/debug/app-$app-debug.apk"
+            salida="$("$herramientas/apksigner" verify --print-certs "$apk" 2>&1 || true)"
+            firmas="$(printf '%s\n' "$salida" | { grep -i 'certificate SHA-256 digest:' || true; } | awk '{ print toupper($NF) }' | sort -u)"
+            echo "Firma de la APK de $app: ${firmas:-no se pudo leer}"
+            if [ "$firmas" != "$esperada" ]; then
+              echo "::error title=Firma de la APK ($app)::La APK NO quedó firmada con la llave de la app. No se publica: no se podría instalar encima de la que ya tienen los teléfonos."
+              exit 1
+            fi
+          done
           # Para el archivo .json que se publica junto a la APK (la huella, sin los dos puntos)
-          echo "AVBA_HUELLA_APK=$firmas" >> "$GITHUB_ENV"
+          echo "AVBA_HUELLA_APK=$esperada" >> "$GITHUB_ENV"
 
       # Junto a la APK va avba-control-accesos.json: qué versión es, cuánto pesa y con qué llave
       # está firmada. Lo leen las pantallas (js/app-actualizar.js) para avisar dentro de la app
@@ -151,18 +218,23 @@ jobs:
           set -euo pipefail
           d="$GITHUB_WORKSPACE/publicar/descargas"
           mkdir -p "$d"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$d/avba-control-accesos.apk"
-          printf '{"version":%s,"bytes":%s,"sha256":"%s","firma":"%s","fecha":"%s"}\n' \
-            "$AVBA_VERSION_CODE" "$(stat -c %s "$d/avba-control-accesos.apk")" \
-            "$(sha256sum "$d/avba-control-accesos.apk" | cut -d' ' -f1)" "$AVBA_HUELLA_APK" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            > "$d/avba-control-accesos.json"
-          python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); assert j["version"]>100 and j["bytes"]>1000000 and len(j["firma"])==64, j; print(j)' "$d/avba-control-accesos.json"
+          for app in $APPS; do
+            sufijo=""; [ "$app" = cdu ] && sufijo="-cdu"
+            nombre="avba-control-accesos$sufijo"
+            var="AVBA_VERSION_CODE_${app^^}"
+            cp "android/app/build/outputs/apk/$app/debug/app-$app-debug.apk" "$d/$nombre.apk"
+            printf '{"version":%s,"bytes":%s,"sha256":"%s","firma":"%s","fecha":"%s"}\n' \
+              "${!var}" "$(stat -c %s "$d/$nombre.apk")" \
+              "$(sha256sum "$d/$nombre.apk" | cut -d' ' -f1)" "$AVBA_HUELLA_APK" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              > "$d/$nombre.json"
+            python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); assert j["version"]>100 and j["bytes"]>1000000 and len(j["firma"])==64, j; print(sys.argv[1], j)' "$d/$nombre.json"
+          done
           ls -l "$d"
 
       - uses: actions/upload-artifact@v4
         with:
           name: avba-control-accesos-apk
-          path: publicar/descargas/avba-control-accesos.apk
+          path: publicar/descargas/*.apk
           retention-days: 30
 
       # Hostinger a veces no acepta la conexión al primer intento
@@ -175,7 +247,7 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           username: ${{ secrets.SSH_USERNAME }}
           password: ${{ secrets.SSH_PASSWORD }}
-          source: "publicar/descargas/avba-control-accesos.apk,publicar/descargas/avba-control-accesos.json"
+          source: "publicar/descargas/*"
           target: "/home/u218429682/domains/gestion.avba.com.mx/public_html/controlaccesos/descargas"
           strip_components: 2
           overwrite: true
@@ -193,7 +265,7 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           username: ${{ secrets.SSH_USERNAME }}
           password: ${{ secrets.SSH_PASSWORD }}
-          source: "publicar/descargas/avba-control-accesos.apk,publicar/descargas/avba-control-accesos.json"
+          source: "publicar/descargas/*"
           target: "/home/u218429682/domains/gestion.avba.com.mx/public_html/controlaccesos/descargas"
           strip_components: 2
           overwrite: true

@@ -32,8 +32,8 @@ import java.util.TreeSet;
  * y se la entrega al instalador de Android.
  *
  * <ul>
- *   <li>Las direcciones están fijas aquí ({@link #URL_APK}, {@link #URL_INFO}): la página no puede pedir que se instale
- *       otra cosa.</li>
+ *   <li>Las direcciones están fijas en la app ({@link #URL_APK}, {@link #URL_INFO}; cada app las suyas: la de ATC y la de
+ *       CDU, de su sabor en build.gradle): la página no puede pedir que se instale otra cosa.</li>
  *   <li>Primero lee el archivo de la versión publicada (versión, tamaño y suma sha256 de la APK): si no hay una más
  *       nueva, no descarga nada. Una descarga que se cortó sigue donde se quedó, y lo descargado se compara con ese
  *       tamaño y esa suma.</li>
@@ -50,9 +50,10 @@ import java.util.TreeSet;
  */
 final class Actualizador {
 
-    /** La única dirección de la que se baja la app, y la del archivo que dice qué versión es. */
-    static final String URL_APK = "https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos.apk";
-    static final String URL_INFO = "https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos.json";
+    /** La única dirección de la que se baja la app, y la del archivo que dice qué versión es (cada app, la de ATC y la de
+        CDU, las suyas: build.gradle, productFlavors). */
+    static final String URL_APK = BuildConfig.URL_APK;
+    static final String URL_INFO = BuildConfig.URL_INFO;
     /** Acción del aviso con el resultado de la instalación ({@link ActualizacionReceiver}). */
     static final String ACCION_RESULTADO = "mx.com.avba.caseta.ACTUALIZACION";
 
@@ -193,7 +194,7 @@ final class Actualizador {
         }
     }
 
-    private static final String NOMBRE = "avba-control-accesos.apk";
+    private static final String NOMBRE = BuildConfig.NOMBRE_APK;
 
     private static File carpeta(Context c) {
         return new File(c.getCacheDir(), "actualizacion");

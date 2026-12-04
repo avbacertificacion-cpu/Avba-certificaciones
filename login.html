@@ -71,7 +71,8 @@
 
   function equipo() {
     var ua = navigator.userAgent || '', m = /Android [\d.]+; ([^;)]+)/.exec(ua);
-    var app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta ? 'App Control de Accesos · ' : '';
+    var app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta
+      ? (window.CA_PLANTA && CA_PLANTA.app === 'cdu' ? 'App AVBA CDU · ' : 'App Control de Accesos · ') : '';
     return app + (m ? 'Android · ' + m[1].replace(/ Build.*/, '').trim()
       : (/iPhone|iPad/.test(ua) ? 'iPhone/iPad' : (/Windows/.test(ua) ? 'Computadora Windows' : (/Mac OS X/.test(ua) ? 'Mac' : 'Navegador'))));
   }
@@ -114,6 +115,12 @@
       if (espera > 0) esperar(espera);
     };
     if (!o) { fallo((r.message || 'Tu cuenta es de otra planta.') + ' Entra desde la dirección de esa planta.'); return; }
+    // La app propia de una planta (la de CDU) es sólo de esa planta: una cuenta de otra planta no entra aquí
+    if (P.app && P.app !== 'atc' && r.planta !== P.app) {
+      fallo('Tu cuenta es de la planta ' + (r.planta_nombre || r.planta) + '. Esta app es sólo de la planta ' + P.nombre + ': aquí sólo entran sus cuentas. ' +
+            'Para la planta ' + (r.planta_nombre || r.planta) + ' usa su app' + (r.planta === 'atc' ? ' («AVBA Control de Accesos»)' : '') + '.');
+      return;
+    }
     var base = o.url.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');      // …/controlaccesos-cdu/
     b.textContent = 'Entrando a la planta ' + (r.planta_nombre || '') + '…';
     fetch(base + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'LOGIN', payload: datos }) })

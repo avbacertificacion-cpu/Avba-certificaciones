@@ -5,7 +5,7 @@
   "description": "App de Android para el guardia de caseta: lee la tarjeta de identificación en el propio teléfono (sin internet) y registra entradas y salidas",
   "scripts": {
     "build": "node scripts/build-www.mjs",
-    "sync": "npm run build && cap sync android",
+    "sync": "npm run build && cap sync android && node scripts/app-cdu.mjs",
     "open": "cap open android"
   },
   "dependencies": {

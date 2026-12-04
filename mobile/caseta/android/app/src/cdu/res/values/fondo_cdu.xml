@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El fondo del ícono de la app de CDU: verde claro (la de ATC es blanco), para distinguirlas en la tableta -->
+<resources>
+    <color name="fondo_icono_cdu">#D6F0E3</color>
+</resources>

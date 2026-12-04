@@ -10,6 +10,9 @@ El análisis se hace en el perfil de administrador.
   principal): se instala junto a ella mientras dura el cambio, con su propia
   llave de firma. El paquete Java sigue siendo `mx.com.avba.caseta`.
 - **Descarga (APK):** `https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos.apk`
+- **La planta CDU tiene SU app, «AVBA CDU»** (`mx.com.avba.controlaccesos.cdu`): el mismo código
+  (sabor `cdu` de `android/app/build.gradle`), pero otra app. Ver «Dos apps: ATC y CDU» abajo.
+  Descarga: `https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos-cdu.apk`
 - **Compilación:** `.github/workflows/app-caseta.yml` (apagada hasta la fase 1; ver docs/PLAN.md)
 
 ## Cómo funciona
@@ -130,14 +133,38 @@ A las versiones anteriores la página ya no les manda los nombres de la base, s�
 `nombresDesde` de `api/accesos-tarjeta.json`). Si una versión nueva se trabara, subir esa regla la deja
 leer sólo con los IDs sin reinstalar nada.
 
+## Dos apps: ATC y CDU
+
+Pedido del usuario: «La aplicación de CDU no tiene nada que ver con la de ATC, solo comparten
+funcionalidad, pero cuando yo emita una actualización para CDU no tiene por qué afectar a ATC… en CDU
+estamos manejando códigos QR». Las dos salen de esta carpeta (sabores de `android/app/build.gradle`):
+
+| | ATC (`atc`) | CDU (`cdu`) |
+|---|---|---|
+| Nombre en la tableta | AVBA Control de Accesos | AVBA CDU (icono con fondo verde claro) |
+| Identificador | `mx.com.avba.controlaccesos` | `mx.com.avba.controlaccesos.cdu` (se instala junto a la de ATC) |
+| Abre | `controlaccesos/accesos.html` | `controlaccesos-cdu/accesos.html`, y sólo CDU |
+| Lee la credencial | con su lector (cámara + texto, en el teléfono) | el QR, con la página (`js/lector-qr.js`) |
+| Se actualiza con | `descargas/avba-control-accesos.apk` y `.json` | `descargas/avba-control-accesos-cdu.apk` y `.json` |
+| Se anuncia con | `appMinima` | `appMinimaCdu` |
+
+Lo propio de la de CDU: `android/app/src/cdu/res` (nombre e icono) y, al sincronizar,
+`scripts/app-cdu.mjs` arma `android/app/src/cdu/assets` (su `capacitor.config.json`, que abre CDU y le agrega
+`AVBAPlanta/cdu` al agente del navegador para que las páginas sepan que están en ella, y sus páginas sin
+conexión) a partir de lo que `cap sync` dejó para la de ATC; no se sube al repositorio. Las dos se firman
+con la misma llave.
+
 ## Compilar en una computadora
 
 ```bash
 cd mobile/caseta
 npm install
-npm run sync          # páginas locales (sin conexión) y sincroniza Android
-npm run open          # abre Android Studio
+npm run sync          # páginas locales (sin conexión), sincroniza Android y arma lo de la app de CDU
+npm run open          # abre Android Studio (en «Build Variants» se elige atcDebug o cduDebug)
 ```
+
+Sin Android Studio: `cd android && ./gradlew assembleAtcDebug` (la de ATC) o `./gradlew assembleCduDebug`
+(la de CDU); las pruebas del lector, `./gradlew testAtcDebugUnitTest`.
 
 ## Actualizar la app
 
@@ -149,9 +176,15 @@ actualiza **con un botón**:
 
 1. Cada compilación publica en el sitio la APK y, junto a ella,
    `descargas/avba-control-accesos.json` (versión, tamaño, suma y huella de la firma).
+   **Cada app por separado** (`.github/workflows/app-caseta.yml`): se compila la que diga el
+   mensaje del commit (`[app: cdu]`, `[app: atc]` o `[app: ambas]`) o, si no dice, por lo que
+   cambió (sólo `android/app/src/cdu` o `scripts/app-cdu.mjs`: la de CDU; sólo
+   `android/app/src/atc`: la de ATC; lo demás es de las dos). La de CDU publica
+   `avba-control-accesos-cdu.apk` y su `.json`.
 2. **Probarla en un teléfono:** abajo de cualquier pantalla de la app dice «App
    versión N · Buscar actualización». Ese botón ofrece la última publicada.
-3. **Anunciarla:** subir `appMinima` en `api/accesos-tarjeta.json` a esa versión.
+3. **Anunciarla:** subir `appMinima` (la de ATC) o `appMinimaCdu` (la de CDU) en
+   `api/accesos-tarjeta.json` a esa versión: anunciar una no toca a la otra.
    Sólo entonces le sale a todo el personal la franja amarilla «Hay una versión
    nueva de la app · Actualizar ahora» (`js/app-actualizar.js`).
 

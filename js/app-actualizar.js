@@ -49,10 +49,16 @@
   var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta;
   if (!P || typeof P.disponible !== 'function') return;
 
-  // La app se publica sólo en la carpeta de ATC (controlaccesos/descargas): desde otra planta (controlaccesos-cdu) se baja de ahí
+  // Las apps se publican sólo en la carpeta de ATC (controlaccesos/descargas): desde otra planta (controlaccesos-cdu) se bajan de ahí.
+  // La app propia de una planta (la de CDU, js/planta.js: CA_PLANTA.app 'cdu') tiene SUS archivos (avba-control-accesos-cdu.apk y
+  // .json) y SU versión anunciada (APP_ANUNCIADA con app=cdu: la regla appMinimaCdu): una versión de una no toca a la otra.
   var DESCARGAS = (function () { var m = /^(.*\/)controlaccesos-[a-z0-9]+\//i.exec(location.pathname); return (m ? m[1] + 'controlaccesos/' : '') + 'descargas/'; })();
-  var APK = new URL(DESCARGAS + 'avba-control-accesos.apk', location.href).href;
-  var INFO = new URL(DESCARGAS + 'avba-control-accesos.json', location.href).href;
+  var APP_DE = window.CA_PLANTA && CA_PLANTA.app && CA_PLANTA.app !== 'atc' ? CA_PLANTA.app : '';
+  var ARCHIVO = 'avba-control-accesos' + (APP_DE ? '-' + APP_DE : '');
+  var REGLA = 'appMinima' + (APP_DE ? APP_DE.charAt(0).toUpperCase() + APP_DE.slice(1) : '');     // appMinima | appMinimaCdu
+  var NOMBRE_APP = APP_DE ? 'AVBA ' + APP_DE.toUpperCase() : 'AVBA Control de Accesos';            // como sale en la tableta
+  var APK = new URL(DESCARGAS + ARCHIVO + '.apk', location.href).href;
+  var INFO = new URL(DESCARGAS + ARCHIVO + '.json', location.href).href;
   var API = new URL('api/index.php', location.href).href;
   var CADA = 10 * 60000, HORAS_DESPUES = 8, SIN_NOTICIAS = 2 * 60000, MIN_PERMISO = 10;
   var ESPERA_LEER = +window.CA_APP_ESPERA_LEER || 60000;                     // (las pruebas lo acortan)
@@ -81,14 +87,14 @@
   }
   /** La versión anunciada según el servidor (un número), o null si no se pudo saber. */
   function anunciadaServidor() {
-    return pedirJson(API + '?action=APP_ANUNCIADA&t=' + Date.now()).then(function (j) {
+    return pedirJson(API + '?action=APP_ANUNCIADA' + (APP_DE ? '&app=' + APP_DE : '') + '&t=' + Date.now()).then(function (j) {
       return j && j.status === 'success' && isFinite(+j.version) ? +j.version : null;
     });
   }
   /** La versión anunciada: la que dijo el servidor; sin señal, la última que se supo o la de las reglas del lector. */
   function anunciada() {
     if (anun !== null) return anun;
-    return Math.max(+leer(CLAVE_ANUNCIADA) || 0, +((leer('ca_tarjeta_reglas') || {}).appMinima) || 0);
+    return Math.max(+leer(CLAVE_ANUNCIADA) || 0, +((leer('ca_tarjeta_reglas') || {})[REGLA]) || 0);
   }
   /**
    * Qué ofrecer: 0 nada; N la versión publicada (más nueva que la instalada y ya anunciada, o buscada a mano);
@@ -266,7 +272,7 @@
       pie.addEventListener('click', function (ev) { if (ev.target.closest('button')) revisar(true); });
       document.body.appendChild(pie);
     }
-    pie.firstChild.textContent = 'App AVBA Control de Accesos' + (+app.version ? ' · versión ' + (+app.version) : '');
+    pie.firstChild.textContent = 'App ' + NOMBRE_APP + (+app.version ? ' · versión ' + (+app.version) : '');
   }
   /** Un mensaje corto, abajo y (donde la página le dio lugar arriba) junto a «Buscar actualización». */
   function avisar(t, ms) {

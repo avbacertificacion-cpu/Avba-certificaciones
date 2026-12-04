@@ -1131,7 +1131,10 @@
     var ua = navigator.userAgent || '', m = /Android [\d.]+; ([^;)]+)/.exec(ua);
     var desc = m ? 'Android · ' + m[1].replace(/ Build.*/, '').trim()
                  : (/iPhone|iPad/.test(ua) ? 'iPhone/iPad' : (/Windows/.test(ua) ? 'Computadora Windows' : (/Mac OS X/.test(ua) ? 'Mac' : 'Navegador')));
-    return { id: id, desc: (LECTOR ? 'App Control de Accesos · ' : '') + desc };
+    // (en la planta que lee QR, LECTOR es el de la página también sin la app: la app se reconoce por su plugin)
+    var enApp = !!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta);
+    var nomApp = window.CA_PLANTA && CA_PLANTA.app === 'cdu' ? 'App AVBA CDU · ' : 'App Control de Accesos · ';
+    return { id: id, desc: (enApp ? nomApp : '') + desc };
   })();
   var REGLAS_LISTAS = Promise.resolve();          // se cumple cuando llegaron (o no se pudieron bajar) las reglas del lector
   if (LECTOR) {

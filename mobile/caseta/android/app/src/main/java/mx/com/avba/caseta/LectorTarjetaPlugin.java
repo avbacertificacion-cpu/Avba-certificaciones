@@ -140,6 +140,7 @@ public class LectorTarjetaPlugin extends Plugin {
         r.put("instala", Actualizador.puedeInstalar(getContext()));   // false: falta que el usuario le permita instalar apps
         r.put("firma", Actualizador.firmaInstalada(getContext()));
         r.put("sdk", Build.VERSION.SDK_INT);
+        r.put("app", BuildConfig.PLANTA);   // qué app es: 'atc' (la de siempre) o 'cdu' (la propia de CDU, que lee el QR)
         call.resolve(r);
     }
 

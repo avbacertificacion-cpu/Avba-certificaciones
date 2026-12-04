@@ -11,24 +11,30 @@
       la otra planta con el suyo («ca_cdu_sesion», base IndexedDB «ca_cdu_accesos»): la sesión, la copia de la
       base, la cola sin señal y las fotos de CDU nunca se mezclan con las de ATC (ni se suben al servidor de
       la otra). ATC no cambia: sigue con «ca_», lo que ya tienen guardado sus teléfonos.
-   2) La app abre siempre ATC (su dirección está fija en la app). En una tableta de CDU, después de entrar
-      con una cuenta de CDU, la app se queda en CDU: el equipo recuerda su planta (caeq_planta, sin «ca_» a
-      propósito: lo leen las dos) y, al abrir, cada página de la otra planta se cambia sola a la de la suya.
-      Sólo dentro de la app; en una computadora se abre la que se escriba.
+   2) La app de ATC («AVBA Control de Accesos») abre siempre ATC (su dirección está fija en la app). En una
+      tableta que la usa en CDU, después de entrar con una cuenta de CDU, la app se queda en CDU: el equipo
+      recuerda su planta (caeq_planta, sin «ca_» a propósito: lo leen las dos) y, al abrir, cada página de la
+      otra planta se cambia sola a la de la suya. Sólo dentro de la app; en una computadora se abre la que se escriba.
+   3) CDU tiene SU PROPIA app («AVBA CDU», mx.com.avba.controlaccesos.cdu; pedido del usuario: «La aplicación de CDU
+      no tiene nada que ver con la de ATC, solo comparten funcionalidad… una actualización para CDU no tiene por qué
+      afectar a ATC… en CDU estamos manejando códigos QR»). Se reconoce por su agente («AVBAPlanta/cdu», lo agrega su
+      capacitor.config) y es SÓLO de CDU: una página de otra planta se cambia sola a la de CDU y nunca sale de ella
+      (CA_PLANTA.app 'cdu'; la de ATC, 'atc'; en un navegador, ''). Se actualiza con sus propios archivos
+      (descargas/avba-control-accesos-cdu.apk y .json) y su propia versión anunciada (appMinimaCdu).
    Va PRIMERO en cada página (en <head>, antes de cualquier otro programa).
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
   var PLANTAS = [
-    { clave: '',    nombre: 'ATC', carpeta: 'controlaccesos',     lector: 'ocr' },
-    { clave: 'cdu', nombre: 'CDU', carpeta: 'controlaccesos-cdu', lector: 'qr' }
+    { clave: '',    nombre: 'ATC', carpeta: 'controlaccesos',     lector: 'ocr', apk: 'avba-control-accesos',     appNombre: 'AVBA Control de Accesos' },
+    { clave: 'cdu', nombre: 'CDU', carpeta: 'controlaccesos-cdu', lector: 'qr',  apk: 'avba-control-accesos-cdu', appNombre: 'AVBA CDU' }
   ];
   var ruta = String(location.pathname || '');
   var m = /^(.*\/)(controlaccesos(?:-([a-z0-9]+))?)\/(.*)$/i.exec(ruta);
   var clave = m && m[3] ? m[3].toLowerCase() : '';
   var p = null;
   PLANTAS.forEach(function (x) { if (x.clave === clave) p = x; });
-  if (!p) p = { clave: clave, nombre: clave.toUpperCase(), carpeta: 'controlaccesos-' + clave, lector: 'ocr' };
+  if (!p) p = { clave: clave, nombre: clave.toUpperCase(), carpeta: 'controlaccesos-' + clave, lector: 'ocr', apk: 'avba-control-accesos', appNombre: 'AVBA Control de Accesos' };
 
   /* 1) localStorage, sessionStorage e IndexedDB con el prefijo de la planta (sólo fuera de ATC) */
   var prefijo = p.clave ? 'ca_' + p.clave + '_' : 'ca_';
@@ -73,12 +79,23 @@
   }
   var CLAVE_EQUIPO = 'caeq_planta';
   function plantaDelEquipo() { try { return localStorage.getItem(CLAVE_EQUIPO) || ''; } catch (e) { return ''; } }
+  // 3) La app propia de una planta (la de CDU): su agente lo dice. Es sólo de esa planta
+  var appPlanta = ((/\bAVBAPlanta\/([a-z0-9]+)/i.exec(navigator.userAgent || '') || [])[1] || '').toLowerCase();
+  if (appPlanta === 'atc') appPlanta = '';
+  if (appPlanta && (p.clave || 'atc') !== appPlanta) {
+    var suyaApp = urlDe(appPlanta);
+    if (suyaApp && suyaApp !== location.href) {
+      location.replace(suyaApp);
+      try { document.write('<plaintext style="display:none">'); } catch (e) {}
+      return;
+    }
+  }
 
-  /* 2) En la app, la tableta se queda en su planta (la de la última cuenta que entró en ella: login.html) */
+  /* 2) En la app de ATC, la tableta se queda en su planta (la de la última cuenta que entró en ella: login.html) */
   // ?cambiar=1: «Pasar esta tableta a la planta …», el enlace del menú de Administración AVBA: desde ahí la tableta es de esta planta
   var aqui = p.clave || 'atc', suya = plantaDelEquipo(), cambiando = /[?&]cambiar=1(&|$)/.test(location.search || '');
-  if (enApp() && cambiando) { try { localStorage.setItem(CLAVE_EQUIPO, aqui); } catch (e) {} suya = aqui; }
-  if (enApp() && suya && suya !== aqui && !cambiando) {
+  if (enApp() && cambiando && !appPlanta) { try { localStorage.setItem(CLAVE_EQUIPO, aqui); } catch (e) {} suya = aqui; }
+  if (enApp() && !appPlanta && suya && suya !== aqui && !cambiando) {
     var destino = urlDe(suya);
     if (destino && destino !== location.href) {
       location.replace(destino);
@@ -95,8 +112,16 @@
     lector: p.lector,                   // 'ocr' (la credencial con texto) | 'qr'
     prefijo: prefijo,                   // el de sus datos en el navegador
     plantas: PLANTAS.map(function (x) { return { clave: x.clave || 'atc', nombre: x.nombre, url: urlDe(x.clave || 'atc') }; }),
-    /** Al entrar con una cuenta (login): en la app, esta tableta queda de la planta de esa cuenta (ésta, u `otra`). */
-    recordarEquipo: function (otra) { if (!enApp()) return; try { localStorage.setItem(CLAVE_EQUIPO, otra || aqui); } catch (e) {} },
+    /** En qué app está esta página: 'cdu' la app propia de CDU (sólo CDU), 'atc' la de ATC (abre ATC; también puede quedarse en
+        CDU), '' un navegador. */
+    app: appPlanta || (enApp() ? 'atc' : ''),
+    /** El nombre de la APK de la app de esta planta (sin «.apk»): la de CDU tiene la suya. */
+    apk: p.apk || 'avba-control-accesos',
+    /** El nombre de la app de esta planta, como sale en la tableta («AVBA Control de Accesos», «AVBA CDU»). */
+    appNombre: p.appNombre || 'AVBA Control de Accesos',
+    /** Al entrar con una cuenta (login): en la app de ATC, esta tableta queda de la planta de esa cuenta (ésta, u `otra`).
+        La app propia de una planta no cambia de planta. */
+    recordarEquipo: function (otra) { if (!enApp() || appPlanta) return; try { localStorage.setItem(CLAVE_EQUIPO, otra || aqui); } catch (e) {} },
     /** Guarda algo de OTRA planta con el prefijo de ella («ca_sesion» → «ca_cdu_sesion»; en ATC, tal cual). */
     guardarDe: function (otra, k, v) {
       var pre = otra && otra !== 'atc' ? 'ca_' + otra + '_' : 'ca_';
@@ -123,10 +148,14 @@
       el.hidden = !el.textContent;
     }
     if (p.clave && document.title.indexOf(p.nombre) < 0) document.title = document.title + ' · ' + p.nombre;
-    // La app (APK) se publica sólo en la carpeta de ATC: en otra planta, su enlace va a la de ATC
+    // Las apps (APK) se publican sólo en la carpeta de ATC: en otra planta, su enlace va a la de ATC y, si la planta tiene su
+    // propia app (CDU), a la suya («Descargar la app» en CDU baja la app de CDU)
     if (p.clave && m) {
       var ls = document.querySelectorAll('a[href^="descargas/"]');
-      for (var j = 0; j < ls.length; j++) ls[j].setAttribute('href', m[1] + 'controlaccesos/' + ls[j].getAttribute('href'));
+      for (var j = 0; j < ls.length; j++) {
+        var h = ls[j].getAttribute('href').replace(/^descargas\/avba-control-accesos\.apk$/, 'descargas/' + (p.apk || 'avba-control-accesos') + '.apk');
+        ls[j].setAttribute('href', m[1] + 'controlaccesos/' + h);
+      }
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pintar); else pintar();

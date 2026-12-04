@@ -6,3 +6,6 @@ www/
 *.jks
 keystore.properties
 .capacitor/
+
+# Lo propio de la app de CDU que se arma al sincronizar (scripts/app-cdu.mjs)
+android/app/src/cdu/assets/

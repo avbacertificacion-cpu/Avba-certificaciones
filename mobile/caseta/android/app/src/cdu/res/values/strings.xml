@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- La app propia de CDU (sabor «cdu» de build.gradle): otro nombre en la tableta y otro identificador que la de ATC -->
+<resources>
+    <string name="app_name">AVBA CDU</string>
+    <string name="title_activity_main">AVBA CDU</string>
+    <string name="package_name">mx.com.avba.controlaccesos.cdu</string>
+    <string name="custom_url_scheme">mx.com.avba.controlaccesos.cdu</string>
+</resources>

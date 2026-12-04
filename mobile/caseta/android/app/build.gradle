@@ -7,6 +7,8 @@ apply plugin: 'com.android.application'
 def almacenFirma = System.getenv('AVBA_KEYSTORE_PATH')
 def firmaPrueba = System.getenv('AVBA_FIRMA_PRUEBA')
 def codigoVersion = (System.getenv('AVBA_VERSION_CODE') ?: '1').toInteger()
+// Cada app lleva su propio número de versión (AVBA_VERSION_CODE_ATC, AVBA_VERSION_CODE_CDU; si no, el general)
+def codigoDe = { String planta -> (System.getenv('AVBA_VERSION_CODE_' + planta.toUpperCase()) ?: System.getenv('AVBA_VERSION_CODE') ?: '1').toInteger() }
 
 android {
     namespace = "mx.com.avba.caseta"
@@ -24,6 +26,38 @@ android {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildFeatures {
+        buildConfig true
+    }
+    // DOS APPS con el mismo código (pedido del usuario: «La aplicación de CDU no tiene nada que ver con la de ATC, solo comparten
+    // funcionalidad… una actualización para CDU no tiene por qué afectar a ATC… en CDU estamos manejando códigos QR»):
+    //   · atc: «AVBA Control de Accesos», la de siempre (mismo identificador, nombre y direcciones que antes): abre ATC y lee la
+    //     credencial con su lector (cámara + texto).
+    //   · cdu: «AVBA CDU», otra app (otro identificador: se instala junto a la de ATC). Abre CDU (su capacitor.config.json en
+    //     src/cdu/assets, que arma scripts/app-cdu.mjs al sincronizar), la página lee el QR (js/lector-qr.js) y se actualiza con
+    //     sus propios archivos (avba-control-accesos-cdu.apk y .json): una versión de una no toca a la otra.
+    // Las dos se firman con la misma llave (cuidado 14).
+    flavorDimensions "planta"
+    productFlavors {
+        atc {
+            dimension "planta"
+            applicationId "mx.com.avba.controlaccesos"
+            versionCode codigoDe('atc')
+            buildConfigField "String", "PLANTA", '"atc"'
+            buildConfigField "String", "URL_APK", '"https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos.apk"'
+            buildConfigField "String", "URL_INFO", '"https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos.json"'
+            buildConfigField "String", "NOMBRE_APK", '"avba-control-accesos.apk"'
+        }
+        cdu {
+            dimension "planta"
+            applicationId "mx.com.avba.controlaccesos.cdu"
+            versionCode codigoDe('cdu')
+            buildConfigField "String", "PLANTA", '"cdu"'
+            buildConfigField "String", "URL_APK", '"https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos-cdu.apk"'
+            buildConfigField "String", "URL_INFO", '"https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos-cdu.json"'
+            buildConfigField "String", "NOMBRE_APK", '"avba-control-accesos-cdu.apk"'
         }
     }
     signingConfigs {

@@ -30,7 +30,7 @@
     </div>
     <div class="card">
       <h2>App para la caseta</h2>
-      <p>El guardia usa la app «AVBA Control de Accesos» en el teléfono: lee la credencial con la cámara, sin internet. La foto de la credencial se queda sólo en el teléfono: no se sube.</p>
+      <p id="app-txt">El guardia usa la app «AVBA Control de Accesos» en el teléfono: lee la credencial con la cámara, sin internet. La foto de la credencial se queda sólo en el teléfono: no se sube.</p>
       <a class="btn sec" href="descargas/avba-control-accesos.apk" style="margin-top:12px">Descargar la app (Android)</a>
     </div>
   </div>
@@ -100,6 +100,9 @@
   var NOMBRES = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de accesos de la planta', ACCESOS: 'Guardia de caseta', CLIENTE: 'Cliente', MEDICO: 'Servicio médico', NOMINA: 'Control de asistencia AVBA', ASISTENCIA: 'Control de asistencia AVBA', AVBA: 'Personal de AVBA' };
   var ses = null;
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  // La planta que lee QR (CDU) tiene su propia app («AVBA CDU»); el enlace «Descargar la app» ya baja la suya (js/planta.js)
+  if (window.CA_PLANTA && CA_PLANTA.lector === 'qr') $('app-txt').textContent = 'El guardia usa la app «' + CA_PLANTA.appNombre +
+    '» en el teléfono o la tableta: lee el código QR de la credencial con la cámara. Es otra app que la de la planta ATC: se instala aparte.';
   function api(accion, payload) {
     return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token },
                         body: JSON.stringify({ action: accion, payload: payload || {} }) }).then(function (r) { return r.json(); });
@@ -125,7 +128,8 @@
     // Las otras plantas, sólo para Administración AVBA: en la app, «Pasar esta tableta a la planta CDU» (la deja de esa planta);
     // en una computadora, ir a la otra. El personal nunca elige: su cuenta es de su planta y entra directo a ella (login.html)
     var P = window.CA_PLANTA, op = $('otra-planta');
-    var otras = s.rol === 'ADMIN' && P ? P.plantas.filter(function (x) { return x.url && x.clave !== (P.clave || 'atc'); }) : [];
+    // (la app propia de una planta, la de CDU, es sólo de esa planta: no ofrece la otra)
+    var otras = s.rol === 'ADMIN' && P && !(P.app && P.app !== 'atc') ? P.plantas.filter(function (x) { return x.url && x.clave !== (P.clave || 'atc'); }) : [];
     op.hidden = !otras.length;
     if (otras.length) op.innerHTML = (P.enApp() ? 'Esta tableta es de la <b>planta ' + P.nombre + '</b>. ' : '') + otras.map(function (x) {
       var url = x.url.replace(/[?#].*$/, '').replace(/[^\/]*$/, 'login.html?cambiar=1').replace(/"/g, '&quot;');

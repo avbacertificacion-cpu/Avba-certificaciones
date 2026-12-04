@@ -78,8 +78,11 @@ try {
         case 'APP_ANUNCIADA':
             // La versión de la app que ya se anunció (regla appMinima de api/accesos-tarjeta.json): la app la pregunta cada
             // rato para avisar que hay que actualizar, en cualquier pantalla y con cualquier cuenta (o sin sesión). Sólo el número.
+            // La app propia de CDU (app=cdu) tiene la suya, appMinimaCdu: anunciar una no toca a la otra.
             $r = ControlAccesos::reglasTarjeta()['reglas'] ?? [];
-            respuesta(['status' => 'success', 'version' => (int)(is_array($r) ? ($r['appMinima'] ?? 0) : 0)]);
+            $app = strtolower((string)($datos['app'] ?? '')) === 'cdu' ? 'cdu' : 'atc';
+            $regla = $app === 'cdu' ? 'appMinimaCdu' : 'appMinima';
+            respuesta(['status' => 'success', 'app' => $app, 'version' => (int)(is_array($r) ? ($r[$regla] ?? 0) : 0)]);
         case 'DRIVE_COPIA':
             // La copia de la base del personal que manda cada hora el script de Google (sólo lee el archivo del cliente en
             // Drive): sin sesión, con la clave de la copia automática que da Administración AVBA (api/Drive.php).
