@@ -10,6 +10,7 @@
      descargar.php?tipo=accesos_pdf&f=<archivo>&token=<sesión>
      descargar.php?tipo=reporte&f=<archivo>&token=<sesión>      (Excel y PDF del tablero)
      descargar.php?tipo=permiso_foto&id=<permiso>[&m=1][&que=equipo]&token=<sesión>   (pase o resguardo; o el equipo)
+     descargar.php?tipo=persona_foto&id=<foto>[&m=1]&token=<sesión> (la fotografía de una persona: api/Personas.php)
      descargar.php?tipo=personal&f=<archivo>&token=<sesión>     (Excel de la base del personal)
      descargar.php?tipo=asistencia&f=<archivo>&token=<sesión>   (Excel de la semana de asistencia)
      descargar.php?tipo=drive&id=<copia>&token=<sesión>         (copia de la base que llegó de Drive: api/Drive.php)
@@ -76,6 +77,12 @@ if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     $mime = (@getimagesize($abs)['mime'] ?? '') ?: 'image/jpeg';
     header('Content-Type: ' . (in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true) ? $mime : 'image/jpeg'));
     header('Cache-Control: private, max-age=86400');
+} elseif ($tipo === 'persona_foto') {
+    // La fotografía de una persona (api/Personas.php): la caseta la ve en cada lectura para validar que sea ella
+    $abs = (new Personas($pdo))->rutaFoto((int)($_GET['id'] ?? 0), !empty($_GET['m']), $usr);
+    if (!$abs) fallo(404, 'La fotografía ya no está disponible.');
+    header('Content-Type: image/jpeg');
+    header('Cache-Control: private, max-age=604800');      // una foto no cambia: cada una tiene su id
 } elseif ($tipo === 'personal') {
     if (!Personal::puedeAdministrar($usr)) fallo(403, 'Sólo Administración y el administrador de la planta.');
     $archivo = basename((string)($_GET['f'] ?? ''));

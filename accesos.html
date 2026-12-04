@@ -378,7 +378,7 @@
   .reg .persona span{font-weight:800;color:var(--azul-dark);white-space:nowrap}
   .reg .persona.sin{color:var(--texto-hint);font-weight:600}
   .hecho{position:fixed;inset:0;z-index:130;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px}
-  .hecho.entrada{background:var(--verde)} .hecho.salida{background:var(--rojo)}
+  .hecho.entrada{background:var(--verde)} .hecho.salida{background:var(--azul)}   /* el rojo es del veto (acceso negado) */
   .hecho svg{width:84px;height:84px}
   .hecho b{font-size:28px;font-weight:900;letter-spacing:.5px;margin-top:8px}
   .hecho .n{font-size:22px;font-weight:800;margin-top:16px;line-height:1.25;overflow-wrap:anywhere}
@@ -386,6 +386,47 @@
   .hecho .foto{width:auto;height:120px;max-width:70vw;object-fit:cover;border-radius:12px;border:3px solid rgba(255,255,255,.9);margin-top:14px;background:#0003}
   .hecho .ev{font-size:13px;margin-top:6px;opacity:.9;font-weight:700}
   .hecho{overflow:auto}
+  /* La ficha de la persona en la confirmación: su fotografía (para validar que sea ella), sus incidencias (la pantalla en
+     amarillo: pon atención) y si está vetada (en rojo: acceso negado) */
+  .hecho.atencion{background:#E0A100;color:#241800}
+  .hecho.vetado{background:#8f1010;animation:vetoLatido 1.1s ease-in-out infinite}
+  @keyframes vetoLatido{0%,100%{box-shadow:inset 0 0 0 0 rgba(255,255,255,0)}50%{box-shadow:inset 0 0 0 14px rgba(255,255,255,.5)}}
+  @media (prefers-reduced-motion:reduce){.hecho.vetado{animation:none;box-shadow:inset 0 0 0 10px rgba(255,255,255,.5)}}
+  .hecho .veto-ico{font-size:80px;line-height:1}
+  .hecho .per-foto{margin-top:14px;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .hecho .per-foto img{width:min(46vw,200px);height:min(58vw,250px);object-fit:cover;border-radius:18px;border:5px solid #fff;background:#0003;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+  .hecho .per-foto span{font-size:14px;font-weight:800;letter-spacing:.3px}
+  .hecho .per-foto.sin img{display:none}
+  .inc-caja{background:#fff;color:#5c1d00;border:4px solid #C2410C;border-radius:18px;padding:12px 14px;margin-top:14px;width:100%;max-width:520px;text-align:left}
+  .inc-caja .cab{display:flex;align-items:center;gap:8px;font-weight:900;font-size:19px;letter-spacing:.4px;color:#9a3412}
+  .inc-caja .cab svg{width:26px;height:26px;stroke:#c2410c;flex-shrink:0}
+  .inc-caja .it{margin-top:8px;font-size:16px;line-height:1.3}
+  .inc-caja .it b{display:block;font-weight:900}
+  .inc-caja .it span{display:block}
+  .inc-caja .it small{display:block;color:#7c2d12;font-size:13px}
+  .veto-caja{background:#fff;color:#7f1010;border:4px solid #7f1010;border-radius:18px;padding:12px 14px;margin-top:14px;width:100%;max-width:520px;text-align:left}
+  .veto-caja .cab{font-weight:900;font-size:19px;letter-spacing:.4px}
+  .veto-caja .mot{font-size:18px;font-weight:800;margin-top:6px;overflow-wrap:anywhere}
+  .veto-caja small{display:block;margin-top:4px;font-size:13px;color:#5f1111}
+  .pide-foto{margin-top:16px;background:#fff;color:#0b2545;border-radius:18px;padding:14px 16px;width:100%;max-width:520px}
+  .pide-foto b{display:block;font-size:18px;font-weight:900}
+  .pide-foto small{display:block;font-size:13.5px;margin:4px 0 10px;color:#334}
+  .pide-foto .bts{display:flex;gap:10px}
+  .pide-foto button{flex:1;min-height:56px;border:0;border-radius:14px;font:inherit;font-size:17px;font-weight:900;background:#185FA5;color:#fff;cursor:pointer}
+  .pide-foto button.no{flex:0 0 auto;padding:0 16px;background:#e5e7eb;color:#111}
+  .ult-foto{display:flex;align-items:center;gap:12px;margin-top:10px}
+  .ult-foto img{width:96px;height:120px;object-fit:cover;border-radius:12px;border:2px solid var(--borde,#d7dce3);background:#eef1f6}
+  .ult-foto span{font-size:13px;font-weight:800;color:var(--texto-sub,#555)}
+  .ult-tomar{margin-top:10px;width:100%}
+  .per-ficha{margin:8px 0}
+  .per-ficha .fila{display:flex;gap:12px;align-items:flex-start}
+  .per-ficha .foto{width:110px;height:138px;object-fit:cover;border-radius:12px;border:2px solid var(--borde,#d7dce3);background:#eef1f6;flex-shrink:0;cursor:zoom-in}
+  .per-ficha .foto.sin{display:flex;align-items:center;justify-content:center;text-align:center;font-size:12.5px;font-weight:700;color:#777;cursor:default;padding:6px}
+  .per-ficha .acc{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
+  .per-ficha .acc .btn{width:100%}
+  .per-ficha .acc small{font-size:12px;color:var(--texto-sub,#555)}
+  .per-ficha .veto-caja{max-width:none}
+  .badge.vetado{background:#8f1010;color:#fff}
   /* Los permisos de la persona, MUY a la vista: un cuadro por permiso con su icono grande (herramienta, celular,
      computadora o tablet) y su letrero; en rojo y con «VENCIDO» si ya venció */
   .pms{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
@@ -578,6 +619,12 @@
     <ul class="lista" id="lista-inc"></ul>
   </div>
 
+  <!-- Administración y la planta: quiénes tienen negado el acceso (la caseta los ve en rojo al leer su credencial) -->
+  <div class="tarjeta" id="tarjeta-vetos" hidden>
+    <h2>⛔ Personas vetadas <em id="n-vetos"></em></h2>
+    <small class="ayuda" style="margin-top:0">La caseta les niega la entrada: al leer su credencial la pantalla se pone en rojo, no se registra su entrada y el intento queda en las incidencias. Para vetar o quitar un veto, abre a la persona (toca su ID o búscala).</small>
+    <ul class="lista" id="lista-vetos"></ul>
+  </div>
   <div class="tarjeta" id="tarjeta-obs" hidden>
     <h2 id="tit-obs">Observaciones del turno</h2>
     <small class="ayuda" style="margin-top:0">Lo que se le pidió quitarse y guardar a cada persona (cadena, pulsera, reloj…). Quedan para siempre: salen en grande cada vez que esa persona pasa su credencial, en todos los teléfonos de la caseta. Si se lo vuelve a poner dentro, levanta una INCIDENCIA.</small>
@@ -757,6 +804,22 @@
   </div>
 </div>
 <input type="file" id="tmp-archivo" accept="image/*" capture="environment" hidden>
+<!-- La fotografía de la persona (la primera vez): la cámara del teléfono cuando no hay lector de la página -->
+<input type="file" id="per-archivo" accept="image/*" capture="user" hidden>
+<div class="fondo" id="v-veto" hidden style="z-index:125">   <!-- encima de «Buscar persona» -->
+  <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="veto-tit">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="badge vetado">VETO</span><b id="veto-tit" style="font-size:16px">Negarle el acceso</b></div>
+    <p class="ayuda" id="veto-quien" style="margin-top:0"></p>
+    <div class="campo"><label for="veto-motivo">Motivo (lo verá la caseta)</label>
+      <textarea id="veto-motivo" maxlength="500" placeholder="Ej. Alcoholímetro positivo reincidente; agresión a un guardia…"></textarea></div>
+    <div class="campo"><label for="veto-hasta">Hasta (opcional: sin fecha, hasta que se quite)</label><input type="date" id="veto-hasta"></div>
+    <p class="nota mal" id="veto-err" hidden></p>
+    <div class="botones">
+      <button class="btn sec" type="button" id="veto-cancelar">Cancelar</button>
+      <button class="btn rojo" type="button" id="veto-guardar">Vetar: negarle el acceso</button>
+    </div>
+  </div>
+</div>
 
 <!-- Agregar permisos (resguardo de herramienta, celular, computadora, radio…): UNA foto del pase o resguardo y, de cada equipo
      que trae la persona, su tipo, su foto y sus datos. Se guarda un permiso por equipo (cada uno con su evidencia) -->
@@ -806,6 +869,7 @@
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="per-nombre">
     <div class="per-cab"><span class="id-azul" id="per-id"></span><div><b id="per-nombre"></b><span id="per-estado"></span></div></div>
     <p class="ayuda" id="per-sub" style="font-size:12.5px;color:var(--texto-sub)"></p>
+    <div class="per-ficha" id="per-ficha" hidden></div>
     <div id="per-ahora" hidden></div>
     <p class="per-resumen" id="per-resumen" hidden></p>
     <ul class="movs" id="per-movs"></ul>
@@ -1209,13 +1273,14 @@
     return r.json();
   }
   function sesionVencida() { $('banda-sesion').hidden = false; }
-  var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', OTRO: 'Otro' };
+  var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado' };
   function esInc(x) { return x && x.clase === 'incidencia'; }
   function esPermiso(x) { return x && x.clase === 'permiso'; }
   function esRegistro(x) { return x && !x.clase; }             // entrada o salida
   function esObs(x) { return x && x.clase === 'observacion'; }  // botón OBSERVACIÓN (se revisa a la salida)
   function esRev(x) { return x && x.clase === 'revision'; }     // la revisión de una observación: cumplió / no cumplió
   function esTmp(x) { return x && x.clase === 'temporal'; }     // INGRESO TEMPORAL / SALIDA TEMPORAL (credencial temporal y nombre de la INE)
+  function esFotoPer(x) { return x && x.clase === 'fotopersona'; } // la fotografía de la persona (la primera vez que pasa su credencial)
   function urlFotoInc(id, mini) { return 'descargar.php?tipo=incidencia_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
   function urlFoto(id, mini) { return 'descargar.php?tipo=acceso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
 
@@ -1276,8 +1341,9 @@
      nombre que leyó la cámara: sólo si es un nombre); la foto de la credencial de cada entrada,
      salida o incidencia se queda en el teléfono (diasFotosLocales días, luego se borra sola) para
      consultarla aquí. No hay regla que las suba y el servidor tampoco las guarda. Lo único que se
-     sube son las fotos de un permiso, la del pase y la del equipo (no son credenciales: los demás guardias deben verlas). */
-  function subeFoto(it) { return esPermiso(it); }
+     sube son las fotos de un permiso, la del pase y la del equipo (no son credenciales: los demás guardias deben verlas), y la
+     fotografía de la persona: se toma la primera vez que pasa su credencial y se sube UNA vez (api/Personas.php). */
+  function subeFoto(it) { return esPermiso(it) || esFotoPer(it); }
   var fotosLocales = {};                           // uid → miniatura
   function guardarFotoLocal(it) {
     var f = { uid: it.uid, creado: Date.now(), capturado: it.capturado, tipo: it.tipo, codigo: it.codigo || '', persona: it.persona || '',
@@ -1358,7 +1424,7 @@
     return fd;
   }
   function accionDe(it) {
-    return esPermiso(it) ? 'PERMISO_AGREGAR' : esInc(it) ? 'ACCESO_INCIDENCIA' : esObs(it) ? 'ACCESO_OBSERVACION' : esRev(it) ? 'OBSERVACION_REVISAR'
+    return esFotoPer(it) ? 'PERSONA_FOTO' : esPermiso(it) ? 'PERMISO_AGREGAR' : esInc(it) ? 'ACCESO_INCIDENCIA' : esObs(it) ? 'ACCESO_OBSERVACION' : esRev(it) ? 'OBSERVACION_REVISAR'
          : esTmp(it) ? 'ACCESO_TEMPORAL' : 'ACCESO_REGISTRAR';
   }
   /* Envía uno. Devuelve 'ok' | 'red' (reintentar después) | 'sesion' | 'rechazo' */
@@ -1374,6 +1440,9 @@
         return r.json().then(function (j) {
           if (j.status === 'success') {
             enviados[it.uid] = j.id;
+            if (esFotoPer(it) && j.id) FOTOS_SUBIDAS[claveId(it.codigo)] = { id: j.id, mini: j.ya_tenia ? '' : it.mini || '' };
+            // Entró alguien vetado desde un teléfono que no tenía el veto (sin señal): ya está registrado; se avisa
+            if (j.vetado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que está VETADO: ' + j.vetado, true);
             if (j.codigo && it.codigo && claveId(j.codigo) !== claveId(it.codigo)) {
               if (!it.codigo_leido) it.codigo_leido = it.codigo;
               it.codigo = j.codigo; it.persona = j.persona || ''; it.val = j.validacion || it.val;
@@ -1416,8 +1485,8 @@
                 return quitarDeCola(it.uid).then(function () { return true; });
               }, function () { return false; });                             // sin confirmar: se queda y se reintenta (no duplica)
             }
-            if (r === 'rechazo' && esPermiso(it)) {                         // un permiso rechazado no se queda trabado en la cola
-              toast('No se guardó el permiso del ID ' + it.codigo + ': ' + it.error, true);
+            if (r === 'rechazo' && (esPermiso(it) || esFotoPer(it))) {      // un permiso o una fotografía rechazados no se quedan trabados en la cola
+              toast('No se guardó ' + (esFotoPer(it) ? 'la fotografía' : 'el permiso') + ' del ID ' + it.codigo + ': ' + it.error, true);
               return quitarDeCola(it.uid).then(function () { pintarUltima(); return true; });
             }
             if (r === 'rechazo') return ponerEnCola(it).then(function () { return true; });
@@ -1609,6 +1678,13 @@
     var codigo = String(r.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!codigo) { toast('No se leyó el ID de la credencial. Inténtalo de nuevo o escríbelo.', true); return; }
     if (r.manual && idDeMas(codigo)) return;
+    var vetoR = tipo === 'entrada' ? vetoDe(codigo) : null;
+    if (vetoR) {                                   // vetada: no se registra su entrada; la pantalla en rojo y el intento queda anotado
+      ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
+      anotarIntentoVetado(codigo, vetoR, r);
+      mostrarVetado(codigo, vetoR);
+      return;
+    }
     var capturado = r.capturado || ahoraLocal();
     var it = { uid: nuevoUid(), tipo: tipo, capturado: capturado, turno: turnoLectura(tipo, codigo, capturado), lugar: normaLugar($('lugar').value),
                // ID escrito a mano: qué veía la cámara en el recuadro (para saber qué credenciales no se leen)
@@ -1654,24 +1730,34 @@
     if (esTmp(it)) { mostrarHechoTmp(it); return; }
     var el = $('hecho'), ent = it.tipo === 'entrada', inc = esInc(it), obs = esObs(it);
     var leidoIt = it.codigo ? limpioLeido(it.nombre_leido) : '', avisoIt = avisoLectura(it);
-    el.className = 'hecho ' + it.tipo;
+    // La ficha de la persona: su fotografía; en rojo si está vetada, en amarillo si tiene incidencias (pon atención)
+    var lectura = !inc && !obs && !!it.codigo, veto = lectura ? vetoDe(it.codigo) : null, incs = lectura ? incidenciasDe(it.codigo) : [];
+    var pideFoto = lectura && faltaFoto(it.codigo);
+    el.className = 'hecho ' + it.tipo + (veto ? ' vetado' : incs.length ? ' atencion' : '');
     el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
       '<b>' + (obs ? 'OBSERVACIÓN GUARDADA' : (inc ? 'INCIDENCIA' : ent ? 'ENTRADA' : 'SALIDA') + ' REGISTRADA') + '</b>' + (inc ? '<div class="t-inc">' + esc(TIPOS_INC[it.incidencia]) + '</div>' : '') +
       (obs ? '<div class="t-obs">' + esc(textoArticulos(it.articulos) || 'Observación') + '</div>' : '') +
+      (lectura ? htmlFotoPersona(it.codigo) : '') +
       '<div class="n">' + esc(it.persona || (inc && !it.codigo ? 'Sin credencial' : (leidoIt ? leidoIt : 'Nombre no leído'))) + '</div>' +
       (!it.persona && leidoIt ? '<div class="c">leído por la cámara</div>' : '') +
       '<div class="c">' + (it.codigo ? 'ID ' + esc(it.codigo) + ' · ' : '') + (it.capturado.slice(0, 10) !== hoyLocal() ? esc(diaCorto(it.capturado.slice(0, 10))) + ' ' : '') + esc(it.capturado.slice(11, 16)) + '</div>' +
       (avisoIt ? '<div class="prev' + (avisoIt.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(avisoIt) + '</div>' : '') +
       (it.previo ? '<div class="prev' + (it.previo.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(it.previo) + '</div>' : '') +
       (obs ? (it.comentario ? '<div class="prev">«' + esc(it.comentario) + '»</div>' : '') + '<div class="prev">Todos los guardias la verán cada vez que pase su credencial</div>' : avisosPersona(it.codigo)) +
-      (it.mini ? '<img class="foto" alt="Foto de la credencial" src="' + esc(it.mini) + '"><div class="ev">Foto guardada sólo en este equipo</div>' : '');
+      (pideFoto ? htmlPideFoto(it.codigo) : '') +
+      (it.mini ? '<img class="foto" alt="Foto de la credencial" src="' + esc(it.mini) + '"><div class="ev">Foto de la credencial · guardada sólo en este equipo</div>' : '');
     el.hidden = false;
     if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
     // Con observaciones o permisos se queda más tiempo para verlo (se quita antes tocándola); con otro aviso, un poco más
-    var mucho = !obs && !inc && it.codigo && (observacionesDe(it.codigo).length || permisosDe(it.codigo).length);
-    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, obs ? 2500 : mucho ? 5500 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500);
+    var mucho = !obs && !inc && it.codigo && (observacionesDe(it.codigo).length || permisosDe(it.codigo).length || incs.length || veto);
+    // La primera vez se queda hasta que se toma la foto o se dice «Ahora no» (o 20 s)
+    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, pideFoto ? 20000 : obs ? 2500 : veto ? 8000 : mucho ? 6000 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500);
   }
-  $('hecho').onclick = function () { clearTimeout(tHecho); $('hecho').hidden = true; };
+  $('hecho').onclick = function (ev) {
+    var t = ev.target.closest && ev.target.closest('[data-foto-per]');
+    clearTimeout(tHecho); $('hecho').hidden = true;
+    if (t) tomarFotoPersona(t.dataset.fotoPer);         // «Tomar su fotografía» (la primera vez)
+  };
 
   /* ══ Incidencias (botón INCIDENCIA) ══════════════════════════════════
      Se lee la credencial como en una entrada (ID, nombre y foto de evidencia)
@@ -2424,6 +2510,232 @@
   }
   function ultimoIdObs() { return OBS.lista.reduce(function (m, x) { return Math.max(m, +x.id || 0); }, 0); }
 
+  /* ══ La ficha de cada persona: su FOTOGRAFÍA, sus INCIDENCIAS y si está VETADA (api/Personas.php) ══════════════════════
+     Pedido del usuario: «Todas las personas deberán de tener una fotografía. En el primer acceso se les tomará… en los
+     consiguientes se muestre el ingreso y su fotografía para validar que sí sea esa persona» (sólo la pide cuando no tiene: se
+     sube una vez) y «al ingreso muestre claramente si se registró alguna incidencia… amarillo… o rojo si… se vetó a la
+     persona… negar el acceso». El teléfono tiene quién tiene foto, los vetos vigentes y las incidencias del último año: llegan
+     con la consulta de cada minuto (revisar16), sólo lo que le falta, y sirven aunque no haya señal. */
+  var CLAVE_FICHAS = 'ca_accesos_fichas';
+  var FICHAS = leer(CLAVE_FICHAS, null) || {};
+  FICHAS = { fotos_v: FICHAS.fotos_v || '', fotos: FICHAS.fotos || {}, vetos_v: FICHAS.vetos_v || '', vetos: FICHAS.vetos || [],
+             incp_v: FICHAS.incp_v || '', inc: FICHAS.inc || [] };
+  var FOTOS_SUBIDAS = {};                          // clave → {id, mini}: las que subió este equipo y la lista todavía no trae
+  var INTENTOS_VETO = {};                          // clave → hora: el intento de entrar de alguien vetado se anota una vez cada 2 min
+  function guardarFichas() { guardar(CLAVE_FICHAS, FICHAS); }
+  function mayorDe(l) { return l.reduce(function (m, x) { return Math.max(m, +x || 0); }, 0); }
+  /** Lo que tiene este teléfono (el servidor sólo manda lo que le falta) */
+  function paramsFichas() {
+    return { fotos_v: FICHAS.fotos_v, fotos_desde: mayorDe(Object.keys(FICHAS.fotos).map(function (k) { return FICHAS.fotos[k]; })),
+             vetos_v: FICHAS.vetos_v, incp_v: FICHAS.incp_v, incp_desde: mayorDe(FICHAS.inc.map(function (x) { return x.id; })) };
+  }
+  function aplicarFichas(r) {
+    var antes = [FICHAS.fotos_v, FICHAS.vetos_v, FICHAS.incp_v].join('|');
+    if (r.fotos_v && (r.fotos || r.fotos_nuevas || r.fotos_sin_cambios)) {
+      if (r.fotos) FICHAS.fotos = {};
+      (r.fotos || r.fotos_nuevas || []).forEach(function (x) { FICHAS.fotos[x[0]] = x[1]; delete FOTOS_SUBIDAS[x[0]]; });
+      FICHAS.fotos_v = r.fotos_v;
+    }
+    if (r.vetos_v && (r.vetos || r.vetos_sin_cambios)) { if (r.vetos) FICHAS.vetos = r.vetos; FICHAS.vetos_v = r.vetos_v; }
+    if (r.incp_v && (r.incp || r.incp_nuevas || r.incp_sin_cambios)) {
+      if (r.incp) FICHAS.inc = r.incp; else if (r.incp_nuevas) FICHAS.inc = FICHAS.inc.concat(r.incp_nuevas);
+      FICHAS.incp_v = r.incp_v;
+    }
+    if ([FICHAS.fotos_v, FICHAS.vetos_v, FICHAS.incp_v].join('|') !== antes) { guardarFichas(); pintarUltima(); pintarVetados(); }
+  }
+  function urlFotoPersona(id, mini) { return 'descargar.php?tipo=persona_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
+  /** Su fotografía: la que espera en la cola de este equipo o la del servidor; null si no tiene. */
+  function fotoPersona(codigo) {
+    var k = claveId(codigo);
+    if (!k) return null;
+    var loc = colaTodo.filter(function (x) { return esFotoPer(x) && claveId(x.codigo) === k; })[0];
+    if (loc && loc.mini) return { src: loc.mini, local: true };
+    if (FICHAS.fotos[k]) return { src: urlFotoPersona(FICHAS.fotos[k], true), id: FICHAS.fotos[k] };
+    var su = FOTOS_SUBIDAS[k];
+    return su ? { src: su.mini || urlFotoPersona(su.id, true), id: su.id } : null;
+  }
+  /** ¿Se le toma su fotografía? A quien está en la base y no tiene: la primera vez que pasa su credencial. */
+  function faltaFoto(codigo) { return !!codigo && PADRON.total > 0 && !!enPadron(codigo) && !fotoPersona(codigo); }
+  /** Su veto vigente (sin fecha «hasta» o con ella por llegar), o null */
+  function vetoDe(codigo) {
+    var k = claveId(codigo), hoy = hoyLocal();
+    return k ? FICHAS.vetos.filter(function (v) { return claveId(v.codigo) === k && (!v.hasta || v.hasta >= hoy); })[0] || null : null;
+  }
+  /** Sus incidencias: las de todas las casetas (del último año) y las de este equipo por enviar, las más nuevas primero */
+  function incidenciasDe(codigo) {
+    var k = claveId(codigo), vistas = {}, l = [];
+    if (!k) return l;
+    colaTodo.filter(function (x) { return esInc(x) && x.codigo && claveId(x.codigo) === k; })
+      .map(function (x) { return { uid: x.uid, codigo: x.codigo, tipo: x.incidencia, detalle: x.detalle || '', capturado: x.capturado, por: '', local: true }; })
+      .concat(FICHAS.inc.filter(function (x) { return claveId(x.codigo) === k; }))
+      .forEach(function (x) { if (x.uid && !vistas[x.uid]) { vistas[x.uid] = 1; l.push(x); } });
+    return l.sort(function (a, b) { return a.capturado < b.capturado ? 1 : a.capturado > b.capturado ? -1 : 0; });
+  }
+  function htmlFotoPersona(codigo, pie) {
+    var f = fotoPersona(codigo);
+    if (!f) return '';
+    return '<div class="per-foto"><img alt="Fotografía de la persona" src="' + esc(f.src) + '" onerror="this.parentNode.classList.add(\'sin\');this.nextSibling.textContent=\'Sin señal para ver su fotografía\'">' +
+      '<span>' + esc(pie || 'Verifica que sea la persona') + '</span></div>';
+  }
+  /** Sus incidencias MUY a la vista (la confirmación grande va en amarillo y «Última credencial leída» las enseña igual) */
+  function htmlIncidencias(codigo) {
+    var l = incidenciasDe(codigo), max = 3;
+    if (!l.length) return '';
+    return '<div class="inc-caja" role="alert"><div class="cab">' + SVG_ALERTA + (l.length === 1 ? 'TIENE UNA INCIDENCIA' : 'TIENE ' + l.length + ' INCIDENCIAS') + '</div>' +
+      l.slice(0, max).map(function (x) {
+        return '<div class="it"><b>' + esc((TIPOS_INC[x.tipo] || 'Incidencia').toUpperCase()) + '</b>' + (x.detalle ? '<span>«' + esc(x.detalle) + '»</span>' : '') +
+          '<small>' + esc(cuandoObs(x.capturado)) + (x.por ? ' · ' + esc(x.por) : '') + (x.local ? ' · por enviar' : '') + '</small></div>';
+      }).join('') + (l.length > max ? '<div class="it"><small>… y ' + (l.length - max) + (l.length - max === 1 ? ' incidencia más' : ' incidencias más') + '</small></div>' : '') + '</div>';
+  }
+  function textoVeto(v) { return 'Vetada ' + cuandoObs(v.creado) + (v.por ? ' · ' + v.por : '') + (v.hasta ? ' · hasta el ' + fechaCorta(v.hasta) : ' · sin fecha de fin'); }
+  function htmlVeto(v) {
+    return '<div class="veto-caja" role="alert"><div class="cab">⛔ PERSONA VETADA: NO PUEDE ENTRAR</div><div class="mot">«' + esc(v.motivo) + '»</div><small>' + esc(textoVeto(v)) + '</small></div>';
+  }
+  /** La primera vez: en la confirmación grande, tomarle su fotografía */
+  function htmlPideFoto(codigo) {
+    return '<div class="pide-foto"><b>📷 Primera vez: falta su fotografía</b><small>Tómala de frente, sólo esta vez: en las siguientes lecturas se verá para validar que sea la persona.</small>' +
+      '<div class="bts"><button type="button" data-foto-per="' + esc(codigo) + '">Tomar su fotografía</button><button type="button" class="no" data-foto-no>Ahora no</button></div></div>';
+  }
+  /** El intento de entrar de alguien vetado: su entrada no se registra; queda como incidencia (una vez cada 2 min por persona) */
+  function anotarIntentoVetado(codigo, v, r) {
+    var k = claveId(codigo), ahora = Date.now();
+    if (INTENTOS_VETO[k] && ahora - INTENTOS_VETO[k] < 120000) return;
+    INTENTOS_VETO[k] = ahora;
+    var pb = enPadron(codigo), cap = ahoraLocal();
+    var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: 'VETADO', detalle: ('Veto: ' + String(v.motivo || '')).slice(0, 500),
+               capturado: cap, turno: TURNO_CUENTA ? turnoGuardia(cap) : turnoReloj(cap), lugar: normaLugar($('lugar').value), nota: '', mini: '',
+               codigo: pb ? pb.codigo : codigo, persona: pb ? pb.nombre : '', origen: r && r.manual ? 'manual' : 'tarjeta',
+               nombre_leido: r ? soloNombre(r.__leido !== undefined ? r.__leido : r.nombre) : '', creado: Date.now() };
+    guardarRegistro(it, { sinToast: true }).then(function () { pintarIncidencias(); });
+  }
+  /** ENTRADA de alguien vetado: la pantalla en rojo, «ACCESO NEGADO». No se registra su entrada (se anota el intento). */
+  function mostrarVetado(codigo, v) {
+    var el = $('hecho'), pb = enPadron(codigo);
+    el.className = 'hecho vetado';
+    el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ACCESO NEGADO</b>' + htmlFotoPersona(codigo, 'Su fotografía') +
+      '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
+      '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' + htmlVeto(v) +
+      '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div><div class="ev">Toca para cerrar</div>';
+    el.hidden = false;
+    if (navigator.vibrate) try { navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) {}
+    pitido(true); setTimeout(function () { pitido(true); }, 520);
+    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
+  }
+  /* ── Tomar la fotografía (la primera vez). Con el lector de QR de la página, la misma cámara (un óvalo para la cara); si
+     no, la cámara del teléfono (o un archivo, en una computadora). Se achica aquí y va por la cola: se sube UNA vez. ── */
+  function tomarFotoPersona(codigo) {
+    var pb = enPadron(codigo);
+    if (!pb) { toast('Ese ID no está en la base del personal: sólo se toma la fotografía de las personas de la base.', true); return; }
+    if (LECTOR && LECTOR.web && LECTOR.foto) {
+      Promise.resolve(LECTOR.foto({ titulo: 'FOTOGRAFÍA', subtitulo: pb.nombre + ' · ID ' + pb.codigo, camara: REGLAS_TARJETA.camara }))
+        .then(function (r) { var b = r && r.foto ? fotoDeLectura({ foto: r.foto }) : null; if (b) guardarFotoPersona(pb, b); })
+        .catch(function (e) { toast((e && e.message) || 'No se pudo abrir la cámara.', true); });
+      return;
+    }
+    var inp = $('per-archivo');
+    inp.value = '';
+    inp.onchange = function () { var f = inp.files && inp.files[0]; if (f) guardarFotoPersona(pb, f); };
+    inp.click();
+  }
+  function lienzoA(c, lado) {
+    var k = Math.min(1, lado / Math.max(c.width, c.height)), x = document.createElement('canvas');
+    x.width = Math.round(c.width * k); x.height = Math.round(c.height * k);
+    x.getContext('2d').drawImage(c, 0, 0, x.width, x.height);
+    return x;
+  }
+  function guardarFotoPersona(pb, blob) {
+    return canvasDeArchivo(blob).then(function (c) {
+      var mini = lienzoA(c, 320).toDataURL('image/jpeg', 0.8), g = lienzoA(c, 960);
+      return new Promise(function (ok) { g.toBlob(ok, 'image/jpeg', 0.85); }).then(function (b) { return (b || blob).arrayBuffer(); }).then(function (ab) {
+        var it = { uid: nuevoUid(), clase: 'fotopersona', tipo: 'foto', codigo: pb.codigo, persona: pb.nombre, capturado: ahoraLocal(),
+                   lugar: normaLugar($('lugar').value), nota: '', mini: mini, datos: ab, mime: 'image/jpeg', creado: Date.now() };
+        return guardarRegistro(it, { sinToast: true });
+      });
+    }).then(function () {
+      toast('Fotografía de ' + pb.nombre + ' guardada: se verá cada vez que pase su credencial.');
+      pintarUltima();
+      if (personaAbierta && claveId(personaAbierta) === claveId(pb.codigo)) pintarFichaPersona(pb.codigo, null);
+    }).catch(function (e) { toast('No se pudo guardar la fotografía: ' + ((e && e.message) || e), true); });
+  }
+  /* ── Tarjeta «Personas vetadas» (Administración y la planta) ── */
+  function pintarVetados() {
+    var t = $('tarjeta-vetos');
+    if (!t) return;
+    var hoy = hoyLocal(), l = FICHAS.vetos.filter(function (v) { return !v.hasta || v.hasta >= hoy; });
+    t.hidden = !GESTOR_INC || !l.length;
+    if (t.hidden) return;
+    $('n-vetos').textContent = l.length;
+    $('lista-vetos').innerHTML = l.map(function (v) {
+      var pb = enPadron(v.codigo);
+      return '<li class="reg"><div class="info"><div class="l1"><span class="badge vetado">VETADO</span>' + esc(textoVeto(v)) + '</div>' +
+        '<div class="persona"><button type="button" class="ver-id" data-persona="' + esc(pb ? pb.codigo : v.codigo) + '">' + esc(pb ? pb.codigo : v.codigo) + '</button> ' +
+        esc(pb ? pb.nombre : v.nombre || '') + '</div><div class="det">«' + esc(v.motivo) + '»</div></div></li>';
+    }).join('');
+  }
+  $('lista-vetos').addEventListener('click', function (ev) { var t = ev.target.closest('[data-persona]'); if (t) abrirPersona(t.dataset.persona); });
+  /* ── En «Buscar persona»: su fotografía (tomarla si no tiene; Administración y la planta la pueden quitar) y su veto ── */
+  function pintarFichaPersona(codigo, srv) {
+    var el = $('per-ficha'), pb = enPadron(codigo), f = fotoPersona(codigo);
+    var v = srv ? srv.veto : vetoDe(codigo), fotoId = srv && srv.foto ? srv.foto.id : (f && f.id) || 0;
+    var src = srv && srv.foto ? urlFotoPersona(srv.foto.id, true) : f ? f.src : '';
+    var h = '<div class="fila">' + (src ? '<img class="foto" alt="Fotografía de la persona" src="' + esc(src) + '" data-foto-per-grande="' + fotoId + '" onerror="this.outerHTML=\'<div class=&quot;foto sin&quot;>Sin señal para ver su fotografía</div>\'">'
+                                        : '<div class="foto sin">Sin fotografía</div>') + '<div class="acc">' +
+      (srv && srv.foto ? '<small>Fotografía tomada ' + esc(cuandoObs(srv.foto.tomada)) + (srv.foto.por ? ' · ' + esc(srv.foto.por) : '') + '</small>' : '') +
+      (!src && pb ? '<button class="btn sec" type="button" data-per-tomar="' + esc(pb.codigo) + '">📷 Tomar su fotografía</button>' : '') +
+      (src && fotoId && GESTOR_INC ? '<button class="btn sec" type="button" data-per-quitar-foto="' + fotoId + '">Quitar la fotografía</button>' : '') +
+      (GESTOR_INC && !v ? '<button class="btn rojo" type="button" data-per-vetar="' + esc(pb ? pb.codigo : codigo) + '">⛔ Vetar: negarle el acceso</button>' : '') +
+      '</div></div>' +
+      (v ? htmlVeto(v) + (GESTOR_INC && v.id ? '<button class="btn sec" type="button" data-per-quitar-veto="' + v.id + '" style="margin-top:8px;width:100%">Quitar el veto</button>' : '') : '');
+    el.innerHTML = h; el.hidden = false;
+  }
+  $('per-ficha').addEventListener('click', function (ev) {
+    var t;
+    if ((t = ev.target.closest('[data-per-tomar]'))) { tomarFotoPersona(t.dataset.perTomar); return; }
+    if ((t = ev.target.closest('[data-per-vetar]'))) { abrirVeto(t.dataset.perVetar); return; }
+    if ((t = ev.target.closest('[data-foto-per-grande]')) && +t.dataset.fotoPerGrande) {
+      $('foto-grande').src = urlFotoPersona(t.dataset.fotoPerGrande, false); $('foto-pie').textContent = 'Fotografía de la persona'; $('v-foto').hidden = false; return;
+    }
+    var hecho = function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo.');
+      toast(r.message); revisar16(); if (personaAbierta) abrirPersona(personaAbierta);
+    }, falla = function (e) { toast((e && e.message) || 'No se pudo.', true); };
+    if ((t = ev.target.closest('[data-per-quitar-veto]'))) {
+      if (!enLinea()) { toast('Para quitar el veto se necesita señal.', true); return; }
+      var motivo = prompt('¿Por qué se quita el veto? (opcional)', '');
+      if (motivo === null) return;
+      api('VETO_QUITAR', { id: +t.dataset.perQuitarVeto, motivo: motivo }).then(hecho).catch(falla);
+      return;
+    }
+    if ((t = ev.target.closest('[data-per-quitar-foto]'))) {
+      if (!enLinea()) { toast('Para quitar la fotografía se necesita señal.', true); return; }
+      if (!confirm('¿Quitar su fotografía? La caseta le tomará otra la próxima vez que pase su credencial.')) return;
+      api('PERSONA_FOTO_QUITAR', { id: +t.dataset.perQuitarFoto }).then(hecho).catch(falla);
+    }
+  });
+  /* ── Ventana «Negarle el acceso» (Administración y la planta, con señal) ── */
+  var vetoCodigo = '';
+  function abrirVeto(codigo) {
+    if (!enLinea()) { toast('Para vetar a una persona se necesita señal.', true); return; }
+    var pb = enPadron(codigo);
+    vetoCodigo = pb ? pb.codigo : codigo;
+    $('veto-quien').textContent = (pb ? pb.nombre + ' · ' : '') + 'ID ' + vetoCodigo + '. Todas las tabletas de la caseta le negarán la entrada (pantalla en rojo); su salida sí se registra.';
+    $('veto-motivo').value = ''; $('veto-hasta').value = ''; $('veto-hasta').min = hoyLocal();
+    $('veto-err').hidden = true; $('veto-guardar').disabled = false;
+    $('v-veto').hidden = false;
+    setTimeout(function () { try { $('veto-motivo').focus(); } catch (e) {} }, 50);
+  }
+  $('veto-cancelar').onclick = function () { $('v-veto').hidden = true; };
+  $('veto-guardar').onclick = function () {
+    var motivo = $('veto-motivo').value.replace(/\s+/g, ' ').trim(), err = $('veto-err');
+    if (motivo.length < 3) { err.textContent = 'Escribe el motivo del veto (lo verá la caseta).'; err.hidden = false; $('veto-motivo').focus(); return; }
+    $('veto-guardar').disabled = true;
+    api('VETO_AGREGAR', { codigo: vetoCodigo, motivo: motivo, hasta: $('veto-hasta').value || '' }).then(function (r) {
+      $('veto-guardar').disabled = false;
+      if (!r || r.status !== 'success') { err.textContent = (r && r.message) || 'No se pudo vetar.'; err.hidden = false; return; }
+      $('v-veto').hidden = true; toast(r.message); revisar16(); if (personaAbierta) abrirPersona(personaAbierta);
+    }).catch(function (e) { $('veto-guardar').disabled = false; err.textContent = (e && e.message) || 'Sin conexión.'; err.hidden = false; });
+  };
+
   /* ── Tarjeta «Observaciones del turno»: las hechas en el turno (de todos los guardias) y las de este teléfono por enviar ── */
   var SVG_OBS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1z"/><path d="M16 5h2a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h2"/><path d="M8 12h8M8 16h5"/></svg>';
   function filaObs(x) {
@@ -2507,7 +2819,8 @@
   }
   /** ¿Hay algo que ver de esta persona? (observación, permiso vencido o fuera de la base) */
   function hayQueVer(codigo) {
-    return !!codigo && (observacionesDe(codigo).length > 0 || clasesDePermiso(codigo).some(function (x) { return x.vencido; }) || (PADRON.total > 0 && !enPadron(codigo)));
+    return !!codigo && (observacionesDe(codigo).length > 0 || incidenciasDe(codigo).length > 0 || !!vetoDe(codigo) ||
+                        clasesDePermiso(codigo).some(function (x) { return x.vencido; }) || (PADRON.total > 0 && !enPadron(codigo)));
   }
   /** Al leer una credencial (botones o la cámara del navegador): un pitido; dos si hay algo que ver. */
   function pitidoLectura(codigo) {
@@ -2615,7 +2928,8 @@
       está en la base. */
   function avisosPersona(codigo) {
     if (!codigo) return '';
-    var h = htmlObservaciones(codigo) + htmlPermisosHecho(codigo);
+    var v = vetoDe(codigo);
+    var h = (v ? htmlVeto(v) : '') + htmlIncidencias(codigo) + htmlObservaciones(codigo) + htmlPermisosHecho(codigo);
     if (PADRON.total && !enPadron(codigo)) h += '<div class="fuera">⚠ Este ID no está en la base del personal</div>';
     return h;
   }
@@ -2688,13 +3002,22 @@
       '<button type="button" class="liga-persona" data-persona="' + esc(p ? p.codigo : ULTIMA.codigo) + '">Ver sus entradas y salidas ›</button></div></div>' +
       (ULTIMA.aviso ? '<div class="' + (ULTIMA.aviso.charAt(0) === '⚠' ? 'fuera-base' : 'm') + '">' + esc(ULTIMA.aviso) + '</div>' : '') +
       (PADRON.total && !p ? '<div class="fuera-base">⚠ Este ID no está en la base del personal. Revisa que el número sea correcto; avisa a Administración si es alguien nuevo.</div>' : '') +
-      htmlObservaciones(ULTIMA.codigo) +
+      htmlFichaUltima(ULTIMA.codigo) + htmlObservaciones(ULTIMA.codigo) +
       (pms.length ? htmlPermisosGrandes(ULTIMA.codigo) + pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular, computadora, tablet o radio).</p>');
     t.hidden = false;
+  }
+  /** En «Última credencial leída»: su fotografía (o el botón para tomarla, la primera vez), su veto y sus incidencias */
+  function htmlFichaUltima(codigo) {
+    var f = fotoPersona(codigo), v = vetoDe(codigo);
+    return (f ? '<div class="ult-foto"><img alt="Fotografía de la persona" src="' + esc(f.src) + '" onerror="this.parentNode.remove()"><span>Su fotografía: verifica que sea la persona</span></div>'
+              : faltaFoto(codigo) ? '<button type="button" class="btn sec ult-tomar" data-foto-per="' + esc(codigo) + '">📷 Falta su fotografía: tómala (sólo la primera vez)</button>' : '') +
+      (v ? htmlVeto(v) : '') + htmlIncidencias(codigo);
   }
   $('tarjeta-ultima').addEventListener('click', function (ev) {
     var per = ev.target.closest('[data-persona]');
     if (per) { abrirPersona(per.dataset.persona); return; }
+    var tf = ev.target.closest('[data-foto-per]');
+    if (tf) { tomarFotoPersona(tf.dataset.fotoPer); return; }
     var im = ev.target.closest('[data-foto-permiso]'), eq = ev.target.closest('[data-foto-equipo]');
     if (im) { $('foto-grande').src = urlFotoPermiso(im.dataset.fotoPermiso, false); $('foto-pie').textContent = 'Foto del permiso (pase o resguardo)'; $('v-foto').hidden = false; }
     if (eq) { $('foto-grande').src = urlFotoPermiso(eq.dataset.fotoEquipo, false, true); $('foto-pie').textContent = 'Foto del equipo'; $('v-foto').hidden = false; }
@@ -3757,10 +4080,11 @@
     if (!enLinea()) return;
     var viejo = !MOVS.sinc || Date.now() - MOVS.sinc > 6 * 3600000;     // cada 6 h, la foto completa
     var n0 = OBS.n;                                  // lo subido hasta aquí ya va en la respuesta
-    api('ACCESOS_ALERTAS_16H', { movs_desde: viejo ? 0 : MOVS.ultimo || 0, obs_v: OBS.v || '', obs_desde: ultimoIdObs() }, 'GET').then(function (r) {
+    api('ACCESOS_ALERTAS_16H', Object.assign({ movs_desde: viejo ? 0 : MOVS.ultimo || 0, obs_v: OBS.v || '', obs_desde: ultimoIdObs() }, paramsFichas()), 'GET').then(function (r) {
       if (!r || r.status !== 'success') return;
       if (r.movs) aplicarMovs(r.movs);
       aplicarObs(r, n0);
+      aplicarFichas(r);
       if (r.padron_version && r.padron_version !== PADRON.version) actualizarPadron();
       HORAS_LIMITE = r.horas_limite || 16;
       alertas16 = r.personas || [];
@@ -4000,6 +4324,7 @@
     pintarEstadoPersona(e);
     $('per-movs').innerHTML = htmlMovs(paresLocales(regs), e && e.tipo === 'dentro', false);
     $('per-obs').innerHTML = htmlObsPersona(ob); $('per-obs').hidden = !ob.length;
+    pintarFichaPersona(id, null);
     pintarPermisosPersona(id);
     $('per-personal').hidden = !ES_GESTOR;
     $('per-personal').href = 'personal.html?id=' + encodeURIComponent(pb ? pb.codigo : id);
@@ -4039,6 +4364,7 @@
       if (!r.registros && inc.length) $('per-resumen').textContent = 'Sin entradas ni salidas en los últimos ' + r.dias + ' días; tiene incidencias.';
       var ob2 = r.observaciones || [];
       $('per-obs').innerHTML = htmlObsPersona(ob2); $('per-obs').hidden = !ob2.length;
+      if (r.ficha) pintarFichaPersona(r.id, r.ficha);
     }).catch(function (e) {
       if (personaAbierta !== id) return;
       local('No se pudo consultar el servidor' + (e && e.message ? ' (' + e.message + ')' : '') + '.');
@@ -4450,11 +4776,22 @@
     // En grande va el nombre de la base. De quien no está en ella no hay nombre: lo que leyó la cámara va en chico, como tal
     var soloLeido = pb ? '' : limpioLeido(leidoC);
     var nombre = pb ? pb.nombre : (PADRON.total ? 'No está en la base' : (soloLeido || 'Nombre no leído'));
+    var veto = vetoDe(codigo), fotoP = fotoPersona(codigo), fotoUrl = fotoP ? fotoP.src : '';
+    if (veto && tipo === 'entrada') {               // vetada: no se registra su entrada (se anota el intento) y el panel va en rojo
+      ponerUltima(codigo, leidoC, v);
+      anotarIntentoVetado(codigo, veto, r);
+      mostrarVetado(codigo, veto);
+      mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, lineas: ['PERSONA VETADA: NO PUEDE ENTRAR', '«' + veto.motivo + '»', textoVeto(veto), 'No se registró su entrada'],
+                     color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl });
+      return;
+    }
     var ya = repetida(codigo, tipo);
     if (ya) {                                       // ya pasó hace poco: no se registra dos veces
       ponerUltima(codigo, leidoC, v);
-      mostrarEnApp({ titulo: T + ' YA REGISTRADA', nombre: nombre, lineas: ['ID ' + (pb ? pb.codigo : codigo) + ' · registrada a las ' + ya.slice(11, 16)],
-                     color: 'amarillo', segundos: 2.5, sonido: 'aviso', codigo: codigo });
+      var linY = ['ID ' + (pb ? pb.codigo : codigo) + ' · registrada a las ' + ya.slice(11, 16)], incY = incParaPanel(incidenciasDe(codigo), linY);
+      if (veto) linY.unshift('⛔ PERSONA VETADA: «' + veto.motivo + '»');
+      mostrarEnApp(Object.assign({ titulo: T + ' YA REGISTRADA', nombre: nombre, lineas: linY, foto: fotoUrl,
+                     color: veto ? 'rojo' : 'amarillo', segundos: 3, sonido: 'aviso', codigo: codigo }, incY));
       return;
     }
     LEIDAS_FIJO[claveId(codigo) + '|' + tipo] = ahoraLocal();
@@ -4473,6 +4810,10 @@
         .concat(obsC[0].comentario ? ['«' + obsC[0].comentario + '»'] : [], lineas);
     }
     if (obsC.length) aviso = true;
+    // Sus incidencias: el panel en amarillo (pon atención); el lector de la página las pinta en su recuadro, a la app van en renglones
+    var incC = incidenciasDe(codigo), incApp = incParaPanel(incC, lineas);
+    if (incC.length) aviso = true;
+    if (veto) { lineas.unshift('⛔ PERSONA VETADA: «' + veto.motivo + '»'); aviso = true; }      // su salida sí se registra
     if (!pb && soloLeido && PADRON.total) lineas.push('La cámara leyó: ' + soloLeido);
     if (txtPrevio) lineas.push(txtPrevio);
     // Sus permisos, MUY a la vista: iconos grandes en el panel de la app (grande, grandeTexto). La app anterior no los
@@ -4491,13 +4832,27 @@
     if (PADRON.total && !pb) { lineas.push('⚠ No está en la base del personal: pasa con el guardia'); aviso = true; }
     // Con observación o permisos, el panel se queda más tiempo (la siguiente credencial lo reemplaza). Con la app que pinta la
     // observación en su recuadro, el panel queda de su color (verde o azul) y el recuadro se ve en ámbar
-    var amarillo = aviso && !(CONTINUO.obsApp && obsC.length && !avisoOtro(lineas, clases, pb));
-    mostrarEnApp(Object.assign({ titulo: T + ' REGISTRADA', nombre: nombre, lineas: lineas,
+    var amarillo = incC.length > 0 || (aviso && !(CONTINUO.obsApp && obsC.length && !avisoOtro(lineas, clases, pb)));
+    var falta = faltaFoto(codigo), conFotoAqui = !!(LECTOR && LECTOR.web && LECTOR.foto);
+    if (falta && !conFotoAqui) lineas.push('📷 Falta su fotografía: tómala en «Última credencial leída»');
+    mostrarEnApp(Object.assign({ titulo: T + ' REGISTRADA', nombre: nombre, lineas: lineas, foto: fotoUrl,
                    grande: iconos, grandeTexto: letreros,
-                   color: amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'), segundos: obsC.length || clases.length ? 6 : aviso ? 3.5 : 2.5,
-                   sonido: aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp));
+                   color: veto ? 'rojo' : amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'),
+                   segundos: veto || incC.length || obsC.length || clases.length ? 6 : aviso ? 3.5 : 2.5,
+                   sonido: aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp, incApp));
+    // La primera vez (no tiene fotografía): con la cámara de la página se le toma ahí mismo, en cuanto se ve el panel
+    if (falta && conFotoAqui) setTimeout(function () { if (CONTINUO.activo && faltaFoto(codigo)) tomarFotoPersona(codigo); }, 1800);
   }
   /** ¿Hay otro aviso (además de la observación) que pinte el panel de amarillo? Permiso vencido, fuera de la base o un ⚠. */
+  /** Sus incidencias en el panel de la lectura continua: el lector de la página las pinta en su recuadro; a la app van en renglones */
+  function incParaPanel(l, lineas) {
+    if (!l.length) return {};
+    if (LECTOR && LECTOR.web) return { incTitulo: l.length === 1 ? '⚠ TIENE UNA INCIDENCIA' : '⚠ TIENE ' + l.length + ' INCIDENCIAS',
+      incTexto: l.slice(0, 2).map(function (x) { return (TIPOS_INC[x.tipo] || 'Incidencia').toUpperCase(); }).join('\n'),
+      incDetalle: l.slice(0, 2).map(function (x) { return (x.detalle ? '«' + x.detalle + '» · ' : '') + cuandoObs(x.capturado) + (x.por ? ' · ' + x.por : ''); }).join('\n') };
+    lineas.unshift('⚠ ' + (l.length === 1 ? 'INCIDENCIA' : l.length + ' INCIDENCIAS') + ': ' + l.slice(0, 2).map(function (x) { return (TIPOS_INC[x.tipo] || 'Incidencia') + ' (' + cuandoObs(x.capturado) + ')'; }).join(' · '));
+    return {};
+  }
   function avisoOtro(lineas, clases, pb) {
     return clases.some(function (x) { return x.vencido; }) || (PADRON.total && !pb) || lineas.some(function (l) { return l.charAt(0) === '⚠'; });
   }
@@ -4555,6 +4910,7 @@
   // La base y los permisos se revisan cada minuto con los avisos de 16 h (revisar16): sólo bajan si cambiaron
   firmaVista = turnosVista().join(',');
   pintarTurno(); pintarLista(); cargar(true);
+  pintarVetados();                                 // Administración y la planta: quiénes tienen negado el acceso
 })();
 </script>
 <script src="js/movil.js"></script>

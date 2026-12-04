@@ -9,7 +9,10 @@
      continuo(o)       → la cámara queda abierta: cada credencial se avisa con el evento «lectura»; al salir (mantener
                          3 s «Mantén para salir»), «cerrado»
      mostrar(d)        → el panel con lo que la página dice de cada lectura (color, título, nombre, renglones, iconos
-                         grandes y la observación en su recuadro), con su tono
+                         grandes, la observación y las incidencias en su recuadro, y la fotografía de la persona), con su tono
+     foto(o)           → la fotografía de la persona (la primera vez que pasa su credencial): la misma cámara con un óvalo
+                         para la cara, «Tomar foto», «Guardar» o «Repetir» → { foto } (JPEG en base64) · { cancelado: true }.
+                         En la lectura continua la lectura se pausa mientras tanto y sigue sola al terminar
      addListener(e, f), base(), detener(), abrir({ url })
    La cámara es la del equipo (getUserMedia; dentro de la app también, con su permiso de cámara) y el QR lo lee jsQR
    (js/qr/jsQR.min.js: se baja al abrir la página, para que después funcione sin señal). La imagen no sale del equipo: la
@@ -128,6 +131,14 @@
     '#lqr .lqr-p-obs b{display:block;font-size:18px}#lqr .lqr-p-obs .ic{font-size:34px}#lqr .lqr-p-obs .tx{font-weight:800;white-space:pre-line}#lqr .lqr-p-obs .de{font-size:14px;white-space:pre-line;margin-top:2px}' +
     '#lqr .lqr-escribir{position:absolute;z-index:4;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);background:#fff;color:#111;border-radius:18px;padding:18px;box-shadow:0 10px 40px #000a}' +
     '#lqr .lqr-escribir[hidden]{display:none}' +
+    // La fotografía de la persona: un óvalo para la cara y, al tomarla, la imagen congelada para guardarla o repetirla
+    '#lqr.modo-foto .lqr-marco{width:min(56vw,38vh);height:min(75vw,51vh);border-radius:50%;border-color:#fff}' +
+    '#lqr.modo-foto .lqr-marco::after{display:none}' +
+    '#lqr .lqr-foto-prev{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none;z-index:1}' +
+    '#lqr.congelada .lqr-foto-prev{display:block}#lqr.congelada .lqr-marco{visibility:hidden}' +
+    '#lqr .lqr-p-foto{display:block;width:124px;height:156px;object-fit:cover;border-radius:14px;border:4px solid #fff;margin:0 auto 10px;background:#0003}' +
+    '#lqr .lqr-p-inc{margin-top:10px;border-radius:12px;padding:10px 12px;background:#fff;color:#5c1d00;border:3px solid #c2410c}' +
+    '#lqr .lqr-p-inc b{display:block;font-size:18px;color:#9a3412}#lqr .lqr-p-inc .tx{font-weight:800;white-space:pre-line}#lqr .lqr-p-inc .de{font-size:14px;white-space:pre-line;margin-top:2px}' +
     '#lqr .lqr-escribir label{display:block;font-weight:800;font-size:18px;margin-bottom:8px}' +
     '#lqr .lqr-escribir input{width:100%;box-sizing:border-box;font:inherit;font-size:30px;font-weight:800;letter-spacing:.12em;text-align:center;padding:10px;border:2px solid #888;border-radius:12px}' +
     '#lqr .lqr-escribir .err{color:#b3261e;font-weight:700;min-height:1.3em;margin-top:6px}' +
@@ -140,7 +151,7 @@
     var d = document.createElement('div');
     d.id = 'lqr'; d.hidden = true;
     d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Lector de QR');
-    d.innerHTML = '<video playsinline muted autoplay></video>' +
+    d.innerHTML = '<video playsinline muted autoplay></video><img class="lqr-foto-prev" alt="Fotografía tomada">' +
       '<div class="lqr-arriba"><div class="lqr-tit"></div><div class="lqr-sub"></div></div>' +
       '<div class="lqr-centro"><div class="lqr-marco"></div><div class="lqr-estado" aria-live="polite"></div></div>' +
       '<div class="lqr-panel" hidden aria-live="assertive"></div>' +
@@ -149,6 +160,10 @@
         '<button type="button" data-a="camara">Cambiar cámara</button>' +
         '<button type="button" data-a="cancelar" class="prim">Cancelar</button>' +
         '<button type="button" data-a="salir" class="prim"><span class="lleno"></span><span class="tx">Mantén para salir</span></button>' +
+        '<button type="button" data-a="foto-tomar" class="prim" hidden>📷 Tomar foto</button>' +
+        '<button type="button" data-a="foto-no" hidden>Ahora no</button>' +
+        '<button type="button" data-a="foto-guardar" class="prim" hidden>Guardar</button>' +
+        '<button type="button" data-a="foto-repetir" hidden>Repetir</button>' +
       '</div>' +
       '<form class="lqr-escribir" hidden autocomplete="off"><label></label><input inputmode="numeric" autocomplete="off" enterkeyhint="done">' +
         '<div class="err" aria-live="polite"></div><div class="bts"><button type="button" data-a="no-escribir">Cancelar</button><button type="submit" class="prim">Registrar</button></div></form>';
@@ -168,6 +183,15 @@
     el.btCamara = d.querySelector('[data-a=camara]');
     el.btCancelar = d.querySelector('[data-a=cancelar]');
     el.btSalir = d.querySelector('[data-a=salir]');
+    el.btFoto = d.querySelector('[data-a=foto-tomar]');
+    el.btFotoNo = d.querySelector('[data-a=foto-no]');
+    el.btGuardar = d.querySelector('[data-a=foto-guardar]');
+    el.btRepetir = d.querySelector('[data-a=foto-repetir]');
+    el.fotoPrev = d.querySelector('.lqr-foto-prev');
+    el.btFoto.onclick = function () { tomarFoto(); };
+    el.btFotoNo.onclick = function () { if (st && st.foto) st.foto.fin({ cancelado: true }); };
+    el.btGuardar.onclick = function () { if (st && st.foto && st.foto.img) st.foto.fin({ foto: st.foto.img }); };
+    el.btRepetir.onclick = function () { repetirFoto(); };
     el.btEscribir.onclick = function () { abrirEscribir(); };
     el.btCamara.onclick = function () { cambiarCamara(); };
     el.btCancelar.onclick = function () { if (st && st.modo === 'leer') entregar({ cancelado: true }, true); };
@@ -191,6 +215,7 @@
       document.addEventListener(ev, function (e) { if (st && e.target !== el.input) e.preventDefault(); }, true);
     });
     document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && st && st.foto) { st.foto.fin({ cancelado: true }); return; }
       if (e.key === 'Escape' && st && !el.form.hidden) { cerrarEscribir(); return; }
       if (e.key === 'Escape' && st && st.modo === 'leer') entregar({ cancelado: true }, true);
     });
@@ -311,7 +336,7 @@
       el.video.srcObject = stream;
       var p = el.video.play();
       if (p && p.catch) p.catch(function () {});
-      estado(s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
+      estado(s.foto ? AVISO_FOTO : s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
       if (!s.timer) s.timer = setTimeout(function () { ciclo(s); }, 300);
     }, function (e) { estado(msgCamara(e), true); throw e; });
   }
@@ -321,7 +346,7 @@
     s.timer = null;
     if (st !== s || s.cerrado) return;
     var v = el.video;
-    if (window.jsQR && !s.escribiendo && Date.now() >= s.pausaHasta && v.readyState >= 2 && v.videoWidth) {
+    if (window.jsQR && !s.escribiendo && !s.foto && Date.now() >= s.pausaHasta && v.readyState >= 2 && v.videoWidth) {
       s.n = (s.n || 0) + 1;
       // Casi siempre la credencial está en el recuadro: se revisa el CENTRO de la imagen a su tamaño real (más detalle en
       // cada cuadrito del QR y menos imagen que revisar: lee de más lejos y más rápido); cada tercera vez, la imagen completa
@@ -422,7 +447,10 @@
     if (!s || s.cerrado) return;
     clearTimeout(s.tProv); clearTimeout(s.tPanel);
     var color = { verde: 'verde', azul: 'azul', amarillo: 'amarillo', rojo: 'rojo' }[d.color] || '';
-    var h = '<div class="lqr-p-tit">' + esc(d.titulo || '') + '</div>' + (d.nombre ? '<div class="lqr-p-nom">' + esc(d.nombre) + '</div>' : '');
+    var h = (d.foto ? '<img class="lqr-p-foto" alt="Fotografía de la persona" src="' + esc(d.foto) + '" onerror="this.remove()">' : '') +
+      '<div class="lqr-p-tit">' + esc(d.titulo || '') + '</div>' + (d.nombre ? '<div class="lqr-p-nom">' + esc(d.nombre) + '</div>' : '');
+    if (d.incTitulo || d.incTexto) h += '<div class="lqr-p-inc"><b>' + esc(d.incTitulo || '⚠ INCIDENCIA') + '</b>' + (d.incTexto ? '<div class="tx">' + esc(d.incTexto) + '</div>' : '') +
+      (d.incDetalle ? '<div class="de">' + esc(d.incDetalle) + '</div>' : '') + '</div>';
     if (d.obsTitulo || d.obsTexto) h += '<div class="lqr-p-obs"><b>' + esc(d.obsTitulo || '⚠ OBSERVACIÓN') + '</b>' + (d.obsIconos ? '<div class="ic">' + esc(d.obsIconos) + '</div>' : '') +
       (d.obsTexto ? '<div class="tx">' + esc(d.obsTexto) + '</div>' : '') + (d.obsDetalle ? '<div class="de">' + esc(d.obsDetalle) + '</div>' : '') + '</div>';
     if (d.grande) h += '<div class="lqr-p-grande">' + esc(d.grande) + '</div>' + (d.grandeTexto ? '<div class="lqr-p-gtxt">' + esc(d.grandeTexto) + '</div>' : '');
@@ -447,8 +475,7 @@
     el.tit.textContent = s.o.titulo || (modo === 'continuo' ? 'LECTURA CONTINUA' : 'LEER QR');
     el.sub.textContent = s.o.subtitulo || '';
     el.panel.hidden = true; el.form.hidden = true;
-    el.btCancelar.hidden = modo !== 'leer';
-    el.btSalir.hidden = modo !== 'continuo';
+    pintarBotones();
     el.raiz.hidden = false;
     document.documentElement.style.overflow = 'hidden';
     document.documentElement.classList.add('lqr-abierto');
@@ -461,16 +488,91 @@
     var s = st;
     if (!s) return;
     sueltaSalir(true); clearTimeout(salir.tAviso);
+    if (s.foto) clearTimeout(s.foto.t);
     s.cerrado = true;
     clearTimeout(s.timer); clearTimeout(s.tProv); clearTimeout(s.tPanel);
     apagar(s);
     st = null;
     pantallaLibre();
-    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; el.panel.hidden = true; }
+    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; el.panel.hidden = true; el.raiz.classList.remove('modo-foto', 'congelada'); }
     document.documentElement.style.overflow = '';
     document.documentElement.classList.remove('lqr-abierto');
     if (avisar && s.modo === 'continuo') emitir('cerrado', {});
   }
+  /* ── La fotografía de la persona (accesos.html la pide la primera vez que pasa su credencial) ──
+     La misma cámara con un óvalo para la cara: «Tomar foto» congela la imagen (un recorte vertical del centro, 3:4, de
+     hasta 720 px de alto) y se guarda o se repite. En la lectura continua la lectura se pausa y sigue al terminar; si
+     nadie hace nada en FOTO_ESPERA_MS se sigue leyendo sin foto (el equipo fijo no se queda trabado). */
+  var FOTO_ESPERA_MS = 45000, AVISO_FOTO = 'Pon su cara dentro del óvalo y toca «Tomar foto»';
+  function pintarBotones() {
+    var s = st, f = s && s.foto, cong = !!(f && f.img);
+    el.btEscribir.hidden = !!f;
+    el.btCamara.hidden = cong;
+    el.btCancelar.hidden = !!f || !s || s.modo !== 'leer';
+    el.btSalir.hidden = !!f || !s || s.modo !== 'continuo';
+    el.btFoto.hidden = !f || cong;
+    el.btFotoNo.hidden = !f || cong;
+    el.btGuardar.hidden = !cong;
+    el.btRepetir.hidden = !cong;
+  }
+  function esperaFoto(s) {
+    clearTimeout(s.foto.t);
+    s.foto.t = setTimeout(function () { if (s.foto) s.foto.fin({ cancelado: true }); }, FOTO_ESPERA_MS);
+  }
+  function abrirFoto(o, ok) {
+    armar();
+    if (st && st.foto) { ok({ cancelado: true }); return; }          // ya se está tomando una
+    if (!st) abrir('foto', o, null).catch(function () {});           // sin cámara, la pantalla dice por qué; «Ahora no» la cierra
+    var s = st;
+    s.foto = { img: '', t: null, fin: function (r) {
+      if (!s.foto || st !== s) return;
+      clearTimeout(s.foto.t);
+      s.foto = null;
+      el.raiz.classList.remove('modo-foto', 'congelada');
+      if (s.modo === 'foto') cerrar(false);
+      else {                                                          // la lectura continua sigue
+        el.tit.textContent = s.o.titulo || el.tit.textContent; el.sub.textContent = s.o.subtitulo || '';
+        estado('Acerca el QR de tu credencial al recuadro');
+        s.pausaHasta = Date.now() + 1200;
+        pintarBotones();
+      }
+      ok(r);
+    } };
+    esperaFoto(s);
+    el.panel.hidden = true; clearTimeout(s.tProv); clearTimeout(s.tPanel); cerrarEscribir();
+    el.raiz.classList.add('modo-foto'); el.raiz.classList.remove('congelada');
+    el.tit.textContent = o.titulo || 'FOTOGRAFÍA';
+    el.sub.textContent = o.subtitulo || '';
+    estado(AVISO_FOTO);
+    pintarBotones();
+  }
+  function tomarFoto() {
+    var s = st, v = el.video;
+    if (!s || !s.foto) return;
+    var w = v.videoWidth, h = v.videoHeight;
+    if (!w || !h) { estado('La cámara todavía no está lista.', true); return; }
+    var ch = Math.min(h, Math.round(w * 4 / 3)), cw = Math.round(ch * 3 / 4), k = Math.min(1, 720 / ch), c = document.createElement('canvas');
+    c.width = Math.round(cw * k); c.height = Math.round(ch * k);
+    try { c.getContext('2d').drawImage(v, Math.round((w - cw) / 2), Math.round((h - ch) / 2), cw, ch, 0, 0, c.width, c.height); }
+    catch (e) { estado('No se pudo tomar la foto: inténtalo otra vez.', true); return; }
+    var u = c.toDataURL('image/jpeg', 0.85);
+    s.foto.img = u.slice(u.indexOf(',') + 1);
+    el.fotoPrev.src = u;
+    el.raiz.classList.add('congelada');
+    estado('¿Se ve bien su cara? Toca «Guardar» o «Repetir».');
+    esperaFoto(s);
+    pintarBotones();
+  }
+  function repetirFoto() {
+    var s = st;
+    if (!s || !s.foto) return;
+    s.foto.img = '';
+    el.raiz.classList.remove('congelada');
+    estado(AVISO_FOTO);
+    esperaFoto(s);
+    pintarBotones();
+  }
+
   /** leer: entrega lo leído (o cancelado) y cierra la cámara */
   function entregar(r, cancelado) {
     var s = st;
@@ -483,7 +585,7 @@
   var LECTOR = {
     web: true, qr: true,
     disponible: function () {
-      return Promise.resolve({ continuo: true, qr: true, web: true, base: false, grande: true, observaciones: true, pitido: false,
+      return Promise.resolve({ continuo: true, qr: true, web: true, base: false, grande: true, observaciones: true, pitido: false, foto: true,
                                rayas: false, version: 0, camara: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) });
     },
     leer: function (o) {
@@ -503,6 +605,7 @@
       return abrir('continuo', o).catch(function (e) { cerrar(false); throw new Error(msgCamara(e)); });
     },
     mostrar: function (d) { mostrarPanel(d || {}); return Promise.resolve(); },
+    foto: function (o) { return new Promise(function (ok) { abrirFoto(o || {}, ok); }); },
     base: function () { return Promise.resolve(); },
     detener: function () { cerrar(true); return Promise.resolve(); },
     addListener: function (ev, f) {

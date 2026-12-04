@@ -52,9 +52,10 @@
   function esObs(x) { return x && x.clase === 'observacion'; }   // botón OBSERVACIÓN (cadena, reloj…: se revisa a la salida)
   function esRev(x) { return x && x.clase === 'revision'; }      // su revisión a la salida: cumplió / no cumplió
   function esTmp(x) { return x && x.clase === 'temporal'; }      // INGRESO TEMPORAL / SALIDA TEMPORAL (credencial temporal; la foto de la INE no sube)
+  function esFotoPer(x) { return x && x.clase === 'fotopersona'; } // la fotografía de la persona (la primera vez que pasa su credencial)
   /* Igual que accesos.html: la foto de una credencial NUNCA se sube (se queda en el equipo); sólo las de un permiso (la del
-     pase y la del equipo). */
-  function subeFoto(it) { return esPermiso(it); }
+     pase y la del equipo) y la fotografía de la persona (una sola vez: api/Personas.php). */
+  function subeFoto(it) { return esPermiso(it) || esFotoPer(it); }
 
   function formulario(it) {
     var fd = new FormData(), eq = equipo();
@@ -72,7 +73,7 @@
     if (esObs(it)) { fd.append('articulos', it.articulos || ''); fd.append('comentario', it.comentario || ''); }
     if (esRev(it)) { fd.append('observacion_uid', it.observacion_uid); fd.append('resultado', it.resultado); fd.append('nota', it.nota || ''); fd.append('registro_uid', it.registro_uid || ''); }
     if (esTmp(it)) { fd.append('credencial', it.credencial || ''); fd.append('persona', it.persona || ''); fd.append('identificacion', it.identificacion || ''); fd.append('origen', it.origen || 'tarjeta'); }
-    fd.append('action', esPermiso(it) ? 'PERMISO_AGREGAR' : esInc(it) ? 'ACCESO_INCIDENCIA' : esObs(it) ? 'ACCESO_OBSERVACION' : esRev(it) ? 'OBSERVACION_REVISAR'
+    fd.append('action', esFotoPer(it) ? 'PERSONA_FOTO' : esPermiso(it) ? 'PERMISO_AGREGAR' : esInc(it) ? 'ACCESO_INCIDENCIA' : esObs(it) ? 'ACCESO_OBSERVACION' : esRev(it) ? 'OBSERVACION_REVISAR'
                       : esTmp(it) ? 'ACCESO_TEMPORAL' : 'ACCESO_REGISTRAR');
     return fd;
   }

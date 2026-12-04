@@ -88,6 +88,8 @@ correr nueva api/plataforma      "node $T/pantalla/api_plataforma_test.mjs"
 correr nueva api/incidencias     "node $T/pantalla/api_incidencias_test.mjs"
 correr nueva api/persona         "node $T/pantalla/api_persona_test.mjs"
 correr nueva api/observaciones   "node $T/pantalla/api_observaciones_test.mjs"
+# La ficha de cada persona: su fotografía (una vez), los vetos y lo que viaja a cada teléfono (api/Personas.php)
+correr nueva api/fichas          "node $T/pantalla/api_fichas_test.mjs"
 correr nueva api/diagnostico     "node $T/pantalla/api_diagnostico_test.mjs"
 correr nueva api/simultaneos     "node $T/pantalla/api_simultaneos_test.mjs"
 correr nueva api/tablero         "node $T/pantalla/api_tablero_test.mjs"
@@ -162,6 +164,8 @@ correr sigue pantalla/drive      "( bash $T/plantas.sh >/dev/null && node $T/pan
 # Cada quien entra a SU planta sin elegir: el inicio de sesión reconoce la planta de la cuenta; usuarios únicos entre plantas
 correr sigue api/plantas_login   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_plantas_login_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/plantas_login "( bash $T/plantas.sh >/dev/null && node $T/pantalla/plantas_login_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# La ficha de cada persona en la caseta (CDU, QR): la fotografía de la primera vez, incidencias en amarillo y vetos en rojo
+correr sigue pantalla/fichas      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/fichas_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

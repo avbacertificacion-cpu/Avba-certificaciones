@@ -1,0 +1,172 @@
+// API de la ficha de cada persona (api/Personas.php): su FOTOGRAFÍA (se toma la primera vez y se sube UNA vez), los VETOS
+// (Administración y la planta le niegan el acceso) y lo que viaja a cada teléfono en la consulta de cada minuto (quién tiene
+// foto, los vetos vigentes y las incidencias del último año, sólo lo que le falta). Personas inventadas. El servidor «a las
+// 10:00» de hoy (X-Prueba-Ahora).
+import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+const A = 'http://localhost:8794/api/index.php', D = 'http://localhost:8794/descargar.php';
+let fallas = 0;
+const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba -e "${q}"`).toString().trim();
+const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
+const dia = n => new Date(new Date(hoy + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
+const AHORA = `${hoy} 10:00:00`;
+const get = async (accion, tok, q = {}) => {
+  const r = await fetch(A + '?' + new URLSearchParams({ ...q, action: accion }), { headers: { 'X-Prueba-Ahora': AHORA, Authorization: 'Bearer ' + tok } });
+  return Object.assign(await r.json(), { http: r.status });
+};
+const post = async (accion, tok, payload = {}) => {
+  const r = await fetch(A, { method: 'POST', headers: { 'X-Prueba-Ahora': AHORA, 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+                             body: JSON.stringify({ action: accion, payload }) });
+  return Object.assign(await r.json(), { http: r.status });
+};
+// Una foto JPEG inventada (un cuadro de color), como la que manda la cola del teléfono
+const JPG = Buffer.from(execSync(`php -r '$i=imagecreatetruecolor(240,320); imagefill($i,0,0,imagecolorallocate($i,90,120,160)); imagefilledellipse($i,120,140,120,160,imagecolorallocate($i,230,190,160)); ob_start(); imagejpeg($i,null,85); echo base64_encode(ob_get_clean());'`).toString(), 'base64');
+const subirFoto = async (campos, tok) => {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(campos)) fd.append(k, v);
+  fd.append('action', 'PERSONA_FOTO');
+  fd.append('foto', new Blob([JPG], { type: 'image/jpeg' }), 'foto.jpg');
+  const h = { 'X-Prueba-Ahora': AHORA };
+  if (tok) h.Authorization = 'Bearer ' + tok;
+  const r = await fetch(A, { method: 'POST', headers: h, body: fd });
+  return Object.assign(await r.json(), { http: r.status });
+};
+const llave = u => 'L' + createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);
+let n = 0;
+const uid = p => `${p}-${String(++n).padStart(10, '0')}`;
+const minuto = (tok, q) => get('ACCESOS_ALERTAS_16H', tok, q);
+
+// La base del personal (inventada)
+await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'Ramiro Esteban Villarreal Duarte', empresa: 'Montajes del Golfo' });
+await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00412', nombre: 'Lucia Fernanda Ochoa Mireles', empresa: 'Servicios del Bajio' });
+await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00555', nombre: 'Pedro Vega Cruz', empresa: 'Montajes del Golfo' });
+
+// ── 1) La fotografía: la toma la caseta (por la cola, también con la llave de subida), una sola vez ──
+let r = await subirFoto({ uid: uid('fp'), codigo: '287', capturado: `${hoy} 06:10:00` }, 'tok-punto1');
+ok(r.status === 'success' && r.id > 0 && !r.ya_tenia, 'la caseta sube la fotografía de una persona de la base (' + (r.message || '') + ')');
+const foto1 = r.id;
+ok(sql("SELECT CONCAT_WS('|', clave, codigo, vigente, usuario, tomada) FROM personal_fotos") === `287|00287|1|punto1|${hoy} 06:10:00`,
+   'se guarda con la llave de la base (287), el ID como viene en la base, quién la tomó y a qué hora');
+r = await subirFoto({ uid: 'fp-' + String(n).padStart(10, '0'), codigo: '00287' }, 'tok-punto1');
+ok(r.status === 'success' && r.duplicado && r.id === foto1, 'el mismo envío dos veces (la cola reintenta) no la duplica');
+r = await subirFoto({ uid: uid('fp'), codigo: '00287' }, 'tok-punto2');
+ok(r.status === 'success' && r.ya_tenia && r.id === foto1 && sql("SELECT COUNT(*) FROM personal_fotos") === '1',
+   'otra tableta que también se la tomó: se queda la primera («ya tenía fotografía») y el teléfono la saca de su cola');
+r = await subirFoto({ uid: uid('fp'), codigo: '09999' }, 'tok-punto1');
+ok(r.status === 'error' && r.codigo === 'NO_BASE', 'de un ID que no está en la base no se guarda ninguna fotografía (' + r.message + ')');
+r = await subirFoto({ uid: uid('fp'), codigo: '00412', llave_envio: llave('punto2') }, '');
+ok(r.status === 'success' && sql("SELECT usuario FROM personal_fotos WHERE clave='412'") === 'punto2',
+   'lo que quedó en la cola de un teléfono sube con la llave de quien la tomó (aunque su sesión ya no esté)');
+r = await subirFoto({ uid: uid('fp'), codigo: '00555' }, 'tok-cliente');
+ok(r.http === 403, 'el cliente no toma fotografías');
+
+// Se ve sólo con sesión de la caseta, Administración o la planta (el cliente no)
+let d = await fetch(`${D}?tipo=persona_foto&id=${foto1}&m=1&token=tok-punto1`);
+ok(d.status === 200 && /image\/jpeg/.test(d.headers.get('content-type') || ''), 'la caseta ve la fotografía (miniatura, image/jpeg)');
+d = await fetch(`${D}?tipo=persona_foto&id=${foto1}&token=tok-cliente`);
+ok(d.status === 403 || d.status === 404, 'el cliente no la ve (' + d.status + ')');
+
+// ── 2) Cada teléfono sabe quién tiene foto: sólo lo que le falta ──
+r = await minuto('tok-punto1', { fotos_v: '', vetos_v: '', incp_v: '' });
+const conFoto = Object.fromEntries(r.fotos || []);
+ok(conFoto['287'] === foto1 && conFoto['412'] > 0 && Object.keys(conFoto).length === 2, 'la primera vez llega quién tiene foto: [clave, id] (287 y 412)');
+const fv = r.fotos_v;
+r = await minuto('tok-punto1', { fotos_v: fv, fotos_desde: Math.max(...Object.values(conFoto)) });
+ok(r.fotos_sin_cambios && !r.fotos, 'sin cambios: sólo «sin cambios»');
+r = await subirFoto({ uid: uid('fp'), codigo: '00555' }, 'tok-punto1');
+const foto3 = r.id;
+r = await minuto('tok-punto1', { fotos_v: fv, fotos_desde: Math.max(...Object.values(conFoto)) });
+ok(r.fotos_nuevas && r.fotos_nuevas.length === 1 && r.fotos_nuevas[0][0] === '555' && r.fotos_nuevas[0][1] === foto3 && !r.fotos, 'una foto nueva: sólo ésa');
+const fv2 = r.fotos_v;
+
+// Administración (o la planta) quita una foto mal tomada: se vuelve a pedir
+r = await post('PERSONA_FOTO_QUITAR', 'tok-punto1', { id: foto1 });
+ok(r.http === 403 || r.status === 'error', 'el guardia no quita fotografías');
+r = await post('PERSONA_FOTO_QUITAR', 'tok-planta', { id: foto1 });
+ok(r.status === 'success' && sql(`SELECT vigente IS NULL FROM personal_fotos WHERE id=${foto1}`) === '1', 'la planta la quita (queda en el historial, sin vigencia)');
+r = await minuto('tok-punto1', { fotos_v: fv2, fotos_desde: foto3 });
+ok(Array.isArray(r.fotos) && !r.fotos.some(x => x[0] === '287'), 'al quitar una, el teléfono recibe la lista completa sin ella (se le pedirá otra)');
+d = await fetch(`${D}?tipo=persona_foto&id=${foto1}&m=1&token=tok-punto1`);
+ok(d.status === 404, 'la quitada ya no se descarga');
+r = await subirFoto({ uid: uid('fp'), codigo: '00287' }, 'tok-punto2');
+ok(r.status === 'success' && !r.ya_tenia && r.id !== foto1, 'la siguiente vez se le toma otra');
+
+// ── 3) Vetos: Administración y la planta le niegan el acceso ──
+r = await post('VETO_AGREGAR', 'tok-punto1', { codigo: '00287', motivo: 'Agresión a un guardia' });
+ok(r.http === 403, 'el guardia no veta');
+r = await post('VETO_AGREGAR', 'tok-planta', { codigo: '00287', motivo: '' });
+ok(r.status === 'error' && /motivo/i.test(r.message), 'sin motivo no se veta (lo verá la caseta)');
+r = await post('VETO_AGREGAR', 'tok-planta', { codigo: '00287', motivo: 'Agresión', hasta: dia(-1) });
+ok(r.status === 'error' && /ya pasó/.test(r.message), 'una fecha «hasta» que ya pasó no vale');
+r = await post('VETO_AGREGAR', 'tok-planta', { codigo: '287', motivo: '  Agresión   a un guardia ' });
+ok(r.status === 'success' && /quedó vetado/.test(r.message), 'la planta veta a una persona: ' + r.message);
+const veto1 = r.id;
+r = await post('VETO_AGREGAR', 'tok-admin', { codigo: '00287', motivo: 'Otra vez' });
+ok(r.status === 'error' && /ya está vetada/.test(r.message), 'una persona tiene un solo veto vigente');
+r = await minuto('tok-punto1', { vetos_v: '' });
+ok(r.vetos && r.vetos.length === 1 && r.vetos[0].codigo === '00287' && r.vetos[0].motivo === 'Agresión a un guardia' && r.vetos[0].por && !r.vetos[0].hasta,
+   'cada teléfono recibe los vetos vigentes: ID, motivo, quién y desde cuándo');
+const vv = r.vetos_v;
+r = await minuto('tok-punto1', { vetos_v: vv });
+ok(r.vetos_sin_cambios && !r.vetos, 'sin cambios: sólo «sin cambios»');
+// Una entrada de alguien vetado sólo llega de un teléfono que no tenía el veto (sin señal): se registra y se avisa
+r = await post('ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: `${hoy} 09:00:00`, lugar: 'ACCESO', codigo: '00287', origen: 'tarjeta' });
+ok(r.status === 'success' && r.vetado === 'Agresión a un guardia', 'una entrada de alguien vetado que llega de un teléfono sin el veto: se registra y la respuesta lo dice');
+r = await post('ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'salida', capturado: `${hoy} 09:05:00`, lugar: 'ACCESO', codigo: '00287', origen: 'tarjeta' });
+ok(r.status === 'success' && !r.vetado, 'su salida se registra como siempre');
+// El intento de entrar estando vetado queda como incidencia (la anota la caseta sola)
+r = await post('ACCESO_INCIDENCIA', 'tok-punto1', { uid: uid('i'), incidencia: 'VETADO', detalle: 'Veto: Agresión a un guardia', capturado: `${hoy} 09:10:00`, lugar: 'ACCESO', codigo: '00287', origen: 'tarjeta' });
+ok(r.status === 'success' && /Intentó entrar estando vetado/.test(r.message), 'el intento de entrar estando vetado se anota como incidencia');
+// Buscar persona: su foto y su veto
+r = await get('ACCESOS_PERSONA', 'tok-punto1', { id: '287' });
+ok(r.ficha && r.ficha.foto && r.ficha.foto.id > 0 && r.ficha.veto && r.ficha.veto.id === veto1 && r.ficha.veto.vigente && !r.ficha.puede_vetar,
+   '«Buscar persona» dice su fotografía y su veto (el guardia no puede vetar)');
+r = await get('ACCESOS_PERSONA', 'tok-planta', { id: '00287' });
+ok(r.ficha && r.ficha.puede_vetar && r.ficha.puede_quitar_foto && r.ficha.vetos.length === 1, '…la planta sí (y ve el historial de vetos)');
+r = await get('VETOS_LISTAR', 'tok-planta');
+ok(r.status === 'success' && r.vetos.length === 1 && /RAMIRO/i.test(r.vetos[0].nombre), 'la lista de vetos, con el nombre de la base');
+r = await get('VETOS_LISTAR', 'tok-punto1');
+ok(r.http === 403, '…sólo para Administración y la planta');
+// Quitar el veto
+r = await post('VETO_QUITAR', 'tok-punto1', { id: veto1 });
+ok(r.http === 403, 'el guardia no quita vetos');
+r = await post('VETO_QUITAR', 'tok-admin', { id: veto1, motivo: 'Se aclaró' });
+ok(r.status === 'success' && sql(`SELECT CONCAT_WS('|', vigente IS NULL, quitado_motivo) FROM personal_vetos WHERE id=${veto1}`) === '1|Se aclaró', 'Administración quita el veto (queda en el historial con el motivo)');
+r = await minuto('tok-punto1', { vetos_v: vv });
+ok(Array.isArray(r.vetos) && r.vetos.length === 0, 'los teléfonos lo saben en la siguiente consulta');
+// Un veto con fecha de fin: al pasar la fecha deja de estar vigente solo
+r = await post('VETO_AGREGAR', 'tok-planta', { codigo: '00555', motivo: 'Suspensión de una semana', hasta: dia(7) });
+ok(r.status === 'success' && /hasta el/.test(r.message), 'un veto con fecha de fin: ' + r.message);
+sql(`UPDATE personal_vetos SET hasta='${dia(-1)}' WHERE id=${r.id}`);
+r = await minuto('tok-punto1', { vetos_v: '' });
+ok(Array.isArray(r.vetos) && r.vetos.length === 0 && sql("SELECT quitado_por FROM personal_vetos WHERE clave='555'") === 'Venció', 'pasada su fecha, deja de estar vigente solo («Venció»)');
+r = await post('VETO_AGREGAR', 'tok-planta', { codigo: '00555', motivo: 'Otra vez' });
+ok(r.status === 'success', '…y se le puede volver a vetar');
+
+// ── 4) Las incidencias de cada persona: los teléfonos las tienen (se ven en cada lectura) ──
+r = await post('ACCESO_INCIDENCIA', 'tok-punto2', { uid: uid('i'), incidencia: 'ALCOHOLIMETRO', detalle: 'Prueba positiva', capturado: `${hoy} 07:00:00`, lugar: 'ACCESO', codigo: '00412', origen: 'tarjeta' });
+ok(r.status === 'success', 'una incidencia de otra persona');
+await post('ACCESO_INCIDENCIA', 'tok-punto2', { uid: uid('i'), incidencia: 'OTRO', detalle: 'Sin credencial', capturado: `${hoy} 07:05:00`, lugar: 'ACCESO', persona: 'Visitante sin credencial', origen: 'manual' });
+r = await minuto('tok-punto1', { incp_v: '' });
+const inc = r.incp || [];
+ok(inc.length === 2 && inc.every(x => x.codigo) && inc.some(x => x.codigo === '00412' && x.tipo === 'ALCOHOLIMETRO' && x.detalle === 'Prueba positiva' && x.por) && inc.some(x => x.tipo === 'VETADO'),
+   'llegan las incidencias con ID (no las de quien no traía credencial): tipo, detalle, cuándo y quién');
+const iv = r.incp_v, idesde = Math.max(...inc.map(x => x.id));
+r = await minuto('tok-punto1', { incp_v: iv, incp_desde: idesde });
+ok(r.incp_sin_cambios, 'sin cambios: sólo «sin cambios»');
+r = await post('ACCESO_INCIDENCIA', 'tok-punto2', { uid: uid('i'), incidencia: 'CONDUCTA', capturado: `${hoy} 08:00:00`, lugar: 'ACCESO', codigo: '00555', origen: 'tarjeta' });
+const inc3 = r.id;
+r = await minuto('tok-punto1', { incp_v: iv, incp_desde: idesde });
+ok(r.incp_nuevas && r.incp_nuevas.length === 1 && r.incp_nuevas[0].codigo === '00555' && !r.incp, 'una nueva: sólo ésa');
+const iv2 = r.incp_v;
+r = await post('INCIDENCIA_ELIMINAR', 'tok-punto2', { id: inc3 });
+ok(r.status === 'success', 'quien la anotó la quita (anotada por error)');
+r = await minuto('tok-punto1', { incp_v: iv2, incp_desde: inc3 });
+ok(Array.isArray(r.incp) && !r.incp.some(x => x.id === inc3), 'al quitar una, el teléfono recibe la lista completa sin ella');
+// Una página anterior (no pregunta por las fichas) no recibe nada de esto
+r = await minuto('tok-punto1', {});
+ok(r.status === 'success' && !('fotos' in r) && !('vetos' in r) && !('incp' in r), 'una página anterior (sin fotos_v, vetos_v, incp_v) no recibe nada de esto');
+
+console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');
+process.exit(fallas ? 1 : 0);

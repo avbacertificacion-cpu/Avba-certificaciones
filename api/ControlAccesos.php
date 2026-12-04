@@ -36,6 +36,7 @@ require_once __DIR__ . '/Medico.php';        // servicio médico: toma de tensi�
 require_once __DIR__ . '/Observaciones.php'; // botón OBSERVACIÓN: lo que se le pidió quitarse a alguien (cadena, pulsera, reloj…)
 require_once __DIR__ . '/Temporales.php';    // INGRESO TEMPORAL / SALIDA TEMPORAL: credencial temporal y nombre de la INE
 require_once __DIR__ . '/Planta.php';        // de qué planta es esta copia (ATC, CDU) y sus reglas propias
+require_once __DIR__ . '/Personas.php';      // la fotografía de cada persona, los vetos y las incidencias para los teléfonos
 
 class ControlAccesos {
     private PDO $pdo;
@@ -435,7 +436,9 @@ class ControlAccesos {
         }
         $id = (int)$this->pdo->lastInsertId();
         if ($val && $tarjeta && $origen !== 'admin') Personal::guardarLectura($this->pdo, 'R', $uid, $val, $leido, $cap, (string)($usr['usuario'] ?? ''));
-        return ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
+        // Una entrada de alguien vetado sólo llega de un teléfono que no tenía el veto (sin señal): se registra (ya entró) y se avisa
+        $vetado = $tipo === 'entrada' && $codigo !== '' ? Personas::vetoDe($this->pdo, self::claveId($codigo)) : null;
+        return ($vetado ? ['vetado' => $vetado['motivo']] : []) + ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
                 'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '', 'sugerido' => $val['sugerido'] ?? '',
                 'message' => ($tipo === 'entrada' ? 'Entrada' : 'Salida') . ' registrada a las ' . substr($cap, 11, 5) . '.'
                              . ($persona !== '' ? ' ' . $persona . '.' : '')];
@@ -887,6 +890,11 @@ class ControlAccesos {
         $r += (new Observaciones($this->pdo))->existen($uids);
         // Y los ingresos y salidas con credencial temporal
         $r += (new Temporales($this->pdo))->existen($uids);
+        // Y las fotografías de las personas (la primera vez que pasan su credencial)
+        Personas::asegurar($this->pdo);
+        $st = $this->pdo->prepare("SELECT uid, id FROM personal_fotos WHERE uid IN ($marcas)");
+        $st->execute($uids);
+        $r += $st->fetchAll(PDO::FETCH_KEY_PAIR);
         return ['status' => 'success', 'existen' => $r ?: (object)[]];
     }
 
@@ -1004,6 +1012,7 @@ class ControlAccesos {
         'CONDUCTA'      => 'Mala conducta',
         'PERSONA'       => 'Problema con la persona',
         'OTRO'          => 'Otro',
+        'VETADO'        => 'Intentó entrar estando vetado',   // lo anota la caseta sola (Personas: vetos), no es un botón
     ];
 
     public static function asegurarIncidencias(PDO $pdo): void {
@@ -1412,6 +1421,9 @@ class ControlAccesos {
             elseif (isset($p['obs_firma'])) $extra += (string)$p['obs_firma'] === 'informativas' ? ['obs_firma' => 'informativas', 'obs_sin_cambios' => true]
                                                     : ['obs_firma' => 'informativas', 'observaciones' => [], 'obs_horas' => 16];
         } catch (\Throwable $e) { error_log('[ControlAccesos] observaciones: ' . $e->getMessage()); }
+        // Quién tiene fotografía, los vetos y las incidencias: se ven en cada lectura, también sin señal (api/Personas.php)
+        try { $extra += (new Personas($this->pdo))->paraTelefono($p); }
+        catch (\Throwable $e) { error_log('[ControlAccesos] personas: ' . $e->getMessage()); }
         return $extra + ['status' => 'success', 'ahora' => date('Y-m-d H:i:s', self::ahora()), 'horas_limite' => self::HORAS_LIMITE, 'horas_aviso' => self::HORAS_AVISO,
                 'padron_version' => Personal::versionActual($this->pdo),
                 'personas' => array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'nombre', 'en_base', 'entrada', 'limite', 'alerta', 'minutos_limite', 'minutos'])), $l)];
@@ -1525,6 +1537,7 @@ class ControlAccesos {
         $base = ['status' => 'success', 'id' => $raw, 'nombre' => '', 'movimientos' => [], 'en_planta' => false,
                  'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias,
                  'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $usr),
+                 'ficha' => (new Personas($this->pdo))->dePersona($clave, $usr),        // su fotografía y sus vetos
                  'ahora' => date('Y-m-d H:i:s', $ahora), 'estado' => ['tipo' => 'sin_registros', 'desde' => '', 'lugar' => '', 'minutos' => null],
                  'resumen' => ['entradas' => 0, 'salidas' => 0, 'visitas' => 0, 'minutos_dentro' => 0, 'dias_con_entrada' => 0]];
         if (!self::conTarjeta($this->pdo)) return $base;

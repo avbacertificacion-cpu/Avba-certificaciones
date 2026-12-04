@@ -93,7 +93,7 @@ try {
     // (Auth::usuarioDeLlave): se sube a nombre de esa cuenta aunque su sesión se haya cerrado o
     // vencido, o aunque ahora haya entrado otra. La llave sólo sirve para estas acciones.
     $llave = (string)($datos['llave_envio'] ?? '');
-    if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'ACCESO_TEMPORAL', 'PERMISO_AGREGAR', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'ASIS_MARCAR'], true)) {
+    if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'ACCESO_TEMPORAL', 'PERMISO_AGREGAR', 'PERSONA_FOTO', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'ASIS_MARCAR'], true)) {
         $usr = Auth::usuarioDeLlave($pdo, $llave);
         if (!$usr) respuesta(['status' => 'error', 'codigo' => 'LLAVE', 'message' => 'No se pudo identificar la cuenta que capturó este registro (la llave venció o la cuenta se desactivó).'], 401);
         $usr['por_llave'] = true;
@@ -122,6 +122,7 @@ try {
             'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR',
             'ACCESOS_EXISTEN', 'ACCESOS_MI_PUNTO', 'ACCESOS_TARJETA_REGLAS', 'ACCESOS_ALERTAS_16H', 'LLAVE_ENVIO',
             'PADRON_CAJA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
+            'PERSONA_FOTO',                                        // la fotografía de la persona, la primera vez que pasa su credencial
             'ACCESOS_PERSONA',                                     // «Buscar persona»: sus entradas y salidas, cuánto lleva dentro o fuera
             'APP_DIAGNOSTICO',                                     // lo que la app anotó cuando la pantalla se trabó
         ], true)) {
@@ -166,7 +167,7 @@ try {
                  'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
                  'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
-                 'DRIVE_CLAVE', 'DRIVE_PAUSA',
+                 'DRIVE_CLAVE', 'DRIVE_PAUSA', 'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'APP_DIAGNOSTICO'];
@@ -230,6 +231,12 @@ try {
         case 'PADRON_CAJA':       respuesta((new Personal($pdo))->caja($datos, $usr));
         case 'PERMISO_AGREGAR':   respuesta((new Personal($pdo))->permisoAgregar($datos, $_FILES['foto'] ?? [], $usr, $_FILES['foto_equipo'] ?? []));
         case 'PERMISO_QUITAR':    respuesta((new Personal($pdo))->permisoQuitar($datos, $usr));
+        // La fotografía de cada persona (se toma la primera vez) y los vetos (acceso negado): api/Personas.php
+        case 'PERSONA_FOTO':        respuesta((new Personas($pdo))->fotoSubir($datos, $_FILES['foto'] ?? [], $usr));
+        case 'PERSONA_FOTO_QUITAR': respuesta((new Personas($pdo))->fotoQuitar($datos, $usr));
+        case 'VETO_AGREGAR':        respuesta((new Personas($pdo))->vetar($datos, $usr));
+        case 'VETO_QUITAR':         respuesta((new Personas($pdo))->quitarVeto($datos, $usr));
+        case 'VETOS_LISTAR':        respuesta((new Personas($pdo))->vetos($usr));
         case 'PADRON_LISTAR':     respuesta((new Personal($pdo))->listar($datos, $usr));
         case 'PADRON_FICHA':      respuesta((new Personal($pdo))->ficha($datos, $usr));
         case 'PADRON_FALTANTES':  respuesta((new Personal($pdo))->faltantes($datos, $usr));
