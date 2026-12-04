@@ -137,12 +137,12 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
     ok(Math.abs(color.r - 198) < 30 && Math.abs(color.g - 142) < 30 && Math.abs(color.b - 100) < 30 && color.alto > color.ancho,
        '…y es su CARA (vertical, sin la credencial encima): ' + JSON.stringify(color));
     ok(await p.isHidden('#lqr.modo-foto') && !(await p.evaluate(() => document.getElementById('lqr').classList.contains('modo-foto'))), '…y no hay que posar otra vez (no pasa al óvalo)');
+    await p.click('#lqr .lqr-panel', { timeout: 3000 });                  // tocar la pantalla verde la quita (antes de sus 4 s)
+    ok(await p.evaluate(() => document.querySelector('#lqr .lqr-panel').hidden), 'tocar la pantalla verde la quita y vuelve la cámara');
     ok(await hasta(() => sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='301' AND vigente=1") === '1'), 'su foto llega al servidor (una sola vez)');
     await p.evaluate(() => window.__qr(null));
 
     // ── 2) La siguiente vez: su foto registrada en grande junto a la cámara, para comparar ──
-    await p.click('#lqr .lqr-panel');                                     // tocar la pantalla verde la quita
-    ok(await p.evaluate(() => document.querySelector('#lqr .lqr-panel').hidden), 'tocar la pantalla verde la quita y vuelve la cámara');
     await espera(6500);                                                   // (la misma credencial no se vuelve a leer en 6 s)
     await p.evaluate(u => window.__qr(u), svgQR('AVBA-0301'));
     await esperaPanel(p, 'ENTRADA REGISTRADA');
