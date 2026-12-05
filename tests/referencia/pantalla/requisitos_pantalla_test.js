@@ -63,7 +63,8 @@ async function leerCon(p, boton, id) {
     fs.writeFileSync(D + 'filas.json', JSON.stringify([
       ['AVBA-0001', '12345678901', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'GE VERNOVA', dia(-30), dia(-20), dia(-10), 'APROBADO', dia(170), dia(-100), dia(265), dia(-400), dia(-35)],
       ['AVBA-0002', '12345678902', 'LUCIA FERNANDA OCHOA MIRELES', 'GE-ATENSA', 'VENCIDO ', dia(-200), null, null, null, null, null, null, null],
-      ['AVBA-0003', '12345678903', 'NORMA ISELA TREVIÑO GARZA', 'GE-OLAGUE', dia(-10), 'VENCIDO', dia(-3), 'APROBADO', dia(178), null, null, null, null]
+      ['AVBA-0003', '12345678903', 'NORMA ISELA TREVIÑO GARZA', 'GE-OLAGUE', dia(-10), 'VENCIDO', dia(-3), 'APROBADO', dia(178), null, null, null, null],
+      ['AVBA-0004', '12345678904', 'TEODORO SAUCEDO IBARRA', 'GE VERNOVA', 'NO APTO', 'DENEGADO', dia(-5), 'APROBADO', dia(175), null, null, null, null]
     ]));
     execSync(`python3 - "${D}ingreso.xlsx" "${D}filas.json" <<'EOF'
 import sys, json, datetime, openpyxl
@@ -80,13 +81,13 @@ EOF`);
     fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', 'aplicar');
     fd.append('archivo', new Blob([fs.readFileSync(D + 'ingreso.xlsx')]), 'base_ingreso.xlsx');
     const carga = await (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
-    ok(carga.status === 'success' && /Requisitos de ingreso al día de 3 personas/.test(carga.message), 'la base de ingreso de CDU se carga con sus requisitos: ' + carga.message);
+    ok(carga.status === 'success' && /Requisitos de ingreso al día de 4 personas/.test(carga.message), 'la base de ingreso de CDU se carga con sus requisitos: ' + carga.message);
 
     // ── La caseta de CDU: la base con sus requisitos llega al equipo ──
     const p = await equipo(b, ses('punto1', { turno: 'D' }));
     await p.goto(CDU + 'accesos.html');
     await p.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
-    await p.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.total === 3 && x.personas['2'] && x.personas['2'][3]; } catch (e) { return false; } }, null, { timeout: 10000 });
+    await p.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.total === 4 && x.personas['2'] && x.personas['2'][3]; } catch (e) { return false; } }, null, { timeout: 10000 });
     ok(true, 'la copia de la base del equipo trae los requisitos de cada persona');
 
     // 1) ENTRADA de quien no cumple: la pantalla en amarillo con lo que le falta o tiene vencido
@@ -104,6 +105,12 @@ EOF`);
     ok(!/atencion|vetado/.test(h.clase) && /REQUISITOS DE INGRESO/.test(h.texto) && !/✖/.test(h.texto) &&
        new RegExp('✔\\s*Inducción vigente hasta ' + dmy(dia(170))).test(h.texto) && /✔\s*Certificado médico vigente hasta/.test(h.texto) && /✔\s*Antidoping vigente hasta/.test(h.texto),
        'RAMIRO cumple: inducción, certificado y antidoping vigentes (✔), en verde');
+
+    // 2b) Un resultado que dice que NO pasó: el certificado «NO APTO» y el antidoping «DENEGADO» son ✖ (como vencidos), en amarillo
+    h = await leerCon(p, '.cap.ent', 'AVBA-0004');
+    ok(/ENTRADA REGISTRADA/.test(h.texto) && /TEODORO SAUCEDO IBARRA/.test(h.texto) && /atencion/.test(h.clase) &&
+       /✖\s*CERTIFICADO MÉDICO: NO APTO/.test(h.texto) && /✖\s*ANTIDOPING: DENEGADO/.test(h.texto) && /✔\s*Inducción vigente/.test(h.texto),
+       'certificado «NO APTO» y antidoping «DENEGADO»: ✖ en la caja de requisitos y la confirmación en AMARILLO (antes salían como aviso)');
 
     // 3) En la SALIDA no se revisan
     h = await leerCon(p, '.cap.sal', 'AVBA-0002');

@@ -119,6 +119,14 @@ final class Requisitos {
         }
         return null;
     }
+    /**
+     * ¿El resultado dice que NO pasó? (el antidoping «DENEGADO» o «POSITIVO», el certificado «NO APTO», «RECHAZADO»…): cuenta como
+     * vencido (✖, la entrada en amarillo). «APTO CONDICIONADO» o «NEGATIVO» no: se enseñan como aviso. La caseta usa la misma regla
+     * (negativoSalud de accesos.html). En la base de ingreso de CDU hay quien trae «DENEGADO» en las dos columnas.
+     */
+    public static function negativo(string $t): bool {
+        return (bool)preg_match('/DENEGAD|NEGADO|NO ?APTO|RECHAZAD|POSITIV|REPROBAD|NO ?APROBAD/u', mb_strtoupper($t, 'UTF-8'));
+    }
     /** Una celda de salud: {f: fecha} | {t: texto} | null (vacía o «N/A»). */
     private static function valor($v): ?array {
         $v = trim((string)preg_replace('/\s+/u', ' ', (string)$v));
@@ -183,7 +191,11 @@ final class Requisitos {
             if (!in_array($kk, $k, true)) continue;
             $x = $q[$kk] ?? null;
             if (!$x) { $out[] = [$kk, 'mal', 'SIN ' . $T]; continue; }
-            if (isset($x['t'])) { $out[] = $x['t'] === 'VENCIDO' ? [$kk, 'mal', $T . ' VENCIDO'] : [$kk, 'aviso', $t . ': «' . $x['t'] . '»']; continue; }
+            if (isset($x['t'])) {
+                $out[] = $x['t'] === 'VENCIDO' ? [$kk, 'mal', $T . ' VENCIDO']
+                       : (self::negativo($x['t']) ? [$kk, 'mal', $T . ': ' . $x['t']] : [$kk, 'aviso', $t . ': «' . $x['t'] . '»']);
+                continue;
+            }
             $v = self::masMeses($x['f'], $R[$rk]['meses']);
             if ($v < $hoy) $out[] = [$kk, 'mal', $T . ' VENCIDO (es del ' . self::dmy($x['f']) . ')'];
             elseif (self::dias($hoy, $v) <= $R[$rk]['avisoDias']) $out[] = [$kk, 'aviso', $t . ': vence el ' . self::dmy($v)];
@@ -259,13 +271,14 @@ final class Requisitos {
     /** Lo que dice la revisión de una carga: cuántos traen cada cosa y cómo están hoy. */
     public static function resumen(array $qs, string $hoy): array {
         $r = ['personas' => count($qs), 'cursos' => 0, 'induccion_vigente' => 0, 'sin_induccion' => 0, 'induccion_vencida' => 0,
-              'medico_vencido' => 0, 'sin_medico' => 0, 'antidoping_vencido' => 0, 'sin_antidoping' => 0, 'con_sancion' => 0];
+              'medico_vencido' => 0, 'sin_medico' => 0, 'medico_denegado' => 0, 'antidoping_vencido' => 0, 'sin_antidoping' => 0,
+              'antidoping_denegado' => 0, 'con_sancion' => 0];
         foreach ($qs as $q) {
             $r['cursos'] += count($q['cu'] ?? []);
             foreach (self::estado($q, $hoy) as [$k, $nivel, $t]) {
                 if ($k === 'in') { if ($nivel === 'mal' && strpos($t, 'SIN') === 0) $r['sin_induccion']++; elseif ($nivel === 'mal') $r['induccion_vencida']++; else $r['induccion_vigente']++; }
-                elseif ($k === 'me' && $nivel === 'mal') $r[strpos($t, 'SIN') === 0 ? 'sin_medico' : 'medico_vencido']++;
-                elseif ($k === 'ad' && $nivel === 'mal') $r[strpos($t, 'SIN') === 0 ? 'sin_antidoping' : 'antidoping_vencido']++;
+                elseif ($k === 'me' && $nivel === 'mal') $r[strpos($t, 'SIN') === 0 ? 'sin_medico' : (self::negativo($q['me']['t'] ?? '') ? 'medico_denegado' : 'medico_vencido')]++;
+                elseif ($k === 'ad' && $nivel === 'mal') $r[strpos($t, 'SIN') === 0 ? 'sin_antidoping' : (self::negativo($q['ad']['t'] ?? '') ? 'antidoping_denegado' : 'antidoping_vencido')]++;
                 elseif ($k === 'sa') $r['con_sancion']++;
             }
         }
