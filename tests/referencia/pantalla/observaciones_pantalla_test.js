@@ -22,6 +22,11 @@ const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest
 const ses = (u, extra) => Object.assign({ token: 'tok-' + u, rol: u === 'admin' ? 'ADMIN' : 'ACCESOS', usuario: u, nombre: u.toUpperCase(), llave_envio: llave(u) }, extra || {});
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const dia = n => new Date(new Date(hoy + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
+/** El turno que va corriendo por el reloj de la planta: día de 05:30 a 17:30, noche de 17:30 a 05:30 */
+const turnoEnCurso = () => {
+  const h = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Mexico_City', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+  return h >= '05:30' && h < '17:30' ? 'D' : 'N';
+};
 
 // La app simulada: lectura de una credencial (botones) y lectura continua (equipo fijo). nueva: la versión que pita sola
 // al leer y pinta la observación en su recuadro (disponible: pitido, observaciones). El pitido de la página (Web Audio)
@@ -74,6 +79,12 @@ const obsDe = cod => sql(`SELECT CONCAT_WS('|', uid, articulos, usuario, nombre,
 const registros = (cod, tipo) => sql(`SELECT COUNT(*) FROM accesos_registros WHERE TRIM(LEADING '0' FROM codigo) = '${cod}'` + (tipo ? ` AND tipo = '${tipo}'` : ''));
 
 (async () => {
+  // Los guardias de prueba (punto1…4) son del turno de día (sembrar-cuentas.sql) y lo que anota un guardia cuenta en SU turno, pero
+  // la tarjeta «Observaciones del turno» enseña el turno que va corriendo por el reloj: de noche, lo de un guardia de día ya no sale
+  // ahí. Se ponen en el turno en curso, como los guardias de verdad, para que la prueba pase a cualquier hora.
+  const TURNO = turnoEnCurso();
+  sql(`UPDATE usuarios SET turno = '${TURNO}' WHERE usuario IN ('punto1', 'punto2', 'punto3', 'punto4')`);
+  console.log('(los guardias de prueba van en el turno ' + (TURNO === 'D' ? 'de día' : 'de noche') + ', el que va corriendo)');
   await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'Ramiro Esteban Villarreal Duarte', empresa: 'Montajes del Golfo' });
   await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00412', nombre: 'Ana Sofia Ruiz Paez', empresa: 'Andamios del Norte' });
   await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00316', nombre: 'Pedro Vega Cruz' });

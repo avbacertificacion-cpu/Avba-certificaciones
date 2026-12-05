@@ -2599,8 +2599,10 @@
   function guardarFichas() { guardar(CLAVE_FICHAS, FICHAS); }
   function mayorDe(l) { return l.reduce(function (m, x) { return Math.max(m, +x || 0); }, 0); }
   /** Lo que tiene este teléfono (el servidor sólo manda lo que le falta) */
+  var fichasPedidas = false;                       // ¿ya se pidieron con la consulta de cada minuto? (ver el arranque)
   function paramsFichas() {
     if (!conFicha()) return {};                    // (ATC: no la tiene)
+    fichasPedidas = true;
     return { fotos_v: FICHAS.fotos_v, fotos_desde: mayorDe(Object.keys(FICHAS.fotos).map(function (k) { return FICHAS.fotos[k]; })),
              vetos_v: FICHAS.vetos_v, incp_v: FICHAS.incp_v, incp_desde: mayorDe(FICHAS.inc.map(function (x) { return x.id; })) };
   }
@@ -5248,7 +5250,10 @@
     window.addEventListener('online', fotosAlDia);
   }
   iniciarBaseLocal();
-  REGLAS_LISTAS.then(function () { iniciarBaseLocal(); pintarBaseLocal(); pintarVetados(); pintarUltima(); });
+  // Si la primera consulta de los avisos salió antes de que llegaran las reglas de la planta (un equipo que nunca las había
+  // bajado, o con las de antes de la regla fichaPersona), no pidió las fotos, los vetos ni las incidencias: se piden ya, sin
+  // esperar al siguiente minuto
+  REGLAS_LISTAS.then(function () { iniciarBaseLocal(); pintarBaseLocal(); pintarVetados(); pintarUltima(); if (conFicha() && !fichasPedidas) revisar16(); });
   pintarBaseLocal();
   // Lo que quedó en cola y el servidor ya tiene (se cortó la señal a medio envío) sale sin volver a subir la foto
   cargarFotosLocales().then(function () { try { pintarLista(); } catch (e) {} });

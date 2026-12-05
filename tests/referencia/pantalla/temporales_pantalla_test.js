@@ -17,6 +17,11 @@ const post = async (accion, tok, payload = {}) => (await fetch(API, {
 })).json();
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);   // ver sembrar-cuentas.sql
 const ses = (u, extra) => Object.assign({ token: 'tok-' + u, rol: u === 'admin' ? 'ADMIN' : 'ACCESOS', usuario: u, nombre: u.toUpperCase(), llave_envio: llave(u) }, extra || {});
+/** El turno que va corriendo por el reloj de la planta: día de 05:30 a 17:30, noche de 17:30 a 05:30 */
+const turnoEnCurso = () => {
+  const h = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Mexico_City', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+  return h >= '05:30' && h < '17:30' ? 'D' : 'N';
+};
 
 function app() {
   window.__ev = {}; window.__mostrados = []; window.__continuo = []; window.__opciones = []; window.__lecturas = [];
@@ -62,6 +67,12 @@ const INE_FRENTE = 'INSTITUTO NACIONAL ELECTORAL\nMÉXICO\nCREDENCIAL PARA VOTAR
                    'CLAVE DE ELECTOR RZPZAN90020322M300\nCURP RUPA900203MQTZZN05 AÑO DE REGISTRO 2010 01\nFECHA DE NACIMIENTO 03/02/1990 SECCIÓN 0412 VIGENCIA 2014 - 2024';
 
 (async () => {
+  // Los guardias de prueba (punto1…4) son del turno de día (sembrar-cuentas.sql) y lo que registra un guardia cuenta en SU turno,
+  // pero la tarjeta «Credenciales temporales» enseña los movimientos del turno que va corriendo por el reloj: de noche, lo de un
+  // guardia de día ya no sale ahí. Se ponen en el turno en curso, como los guardias de verdad, para que la prueba pase a cualquier hora.
+  const TURNO = turnoEnCurso();
+  sql(`UPDATE usuarios SET turno = '${TURNO}' WHERE usuario IN ('punto1', 'punto2', 'punto3', 'punto4')`);
+  console.log('(los guardias de prueba van en el turno ' + (TURNO === 'D' ? 'de día' : 'de noche') + ', el que va corriendo)');
   await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00427', nombre: 'Rogelio Duran Saenz', empresa: 'Montajes del Golfo' });
   await post('PADRON_GUARDAR', 'tok-admin', { codigo: '04127', nombre: 'Lucia Mendez Rios', empresa: 'Montajes del Golfo' });
   const b = await chromium.launch();
