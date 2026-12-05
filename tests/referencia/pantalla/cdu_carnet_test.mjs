@@ -106,6 +106,25 @@ try {
   ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT CONCAT(codigo, '|', nombre) FROM accesos_registros WHERE uid='carnet-0001-e'") === '00001|RAMIRO ESTEBAN VILLARREAL DUARTE',
      'la entrada del carnet AVBA-0001 queda con el ID 00001 y el nombre de la base');
 
+  // ── Quien ya está en la base con OTRO ID (p. ej. se cargó antes sin la columna CARNET y el sistema le puso el 10001) no se
+  //    carga otra vez con el número de su carnet: quedaría dos veces. Se dice en la revisión y se arregla a mano ──
+  execSync(`python3 - "${D}ingreso2.xlsx" <<'EOF'
+import sys, openpyxl
+wb = openpyxl.Workbook(); ws = wb.active
+ws.append(['CARNET', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA'])
+ws.append(['AVBA-0008', 'HECTOR IVAN SALAS RUIZ', 'AYUDANTE', 'GE VERNOVA'])
+ws.append(['AVBA-0009', 'PAOLA ANDREA RIOS MENDEZ', 'SOLDADORA', 'GE-OLAGUE'])
+ws.append(['AVBA-0001', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'INSPECTOR', 'GE VERNOVA'])
+wb.save(sys.argv[1])
+EOF`);
+  r = await cargar(CDU, D + 'ingreso2.xlsx', 'revisar');
+  const dobles = (r.problemas || []).filter(x => /Ya está en la base con el ID 10001/.test(x.motivo));
+  ok(r.status === 'success' && dobles.length === 1 && /00008 · HECTOR IVAN SALAS RUIZ/.test(dobles[0].texto) && r.cuenta.nuevos === 1 && r.cuenta.cambian === 1,
+     'HECTOR (ya en la base como 10001) con el carnet AVBA-0008: «Ya está en la base con el ID 10001», no se carga; la nueva (0009) sí y RAMIRO (0001, el mismo ID) se actualiza: ' + JSON.stringify(r.cuenta));
+  r = await cargar(CDU, D + 'ingreso2.xlsx', 'aplicar');
+  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE nombre='HECTOR IVAN SALAS RUIZ'") === '1' &&
+     sql('ca_prueba_cdu', "SELECT codigo FROM personal WHERE nombre='PAOLA ANDREA RIOS MENDEZ'") === '00009', '…al cargar, HECTOR sigue una sola vez (10001) y la nueva queda con el 00009');
+
   // ── ATC no cambia: no tiene carnet de ingreso (su ID es el de la credencial del cliente) ──
   r = await get(ATC, 'ACCESOS_TARJETA_REGLAS', {}, 'tok-punto1');
   ok(!((r.reglas || r).qr && (r.reglas || r).qr.carnet), 'ATC no tiene la regla del carnet');

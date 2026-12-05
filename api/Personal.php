@@ -979,13 +979,13 @@ class Personal {
         if ($clave === '') return ['status' => 'error', 'message' => 'Falta el ID de la persona.'];
         $tipos = self::tiposDe($p['tipos'] ?? '');
         if (!$tipos) return ['status' => 'error', 'message' => 'Marca qué permiso es: herramienta o material, celular, computadora, radio u otro.'];
-        // En la planta donde ciertos permisos sólo los da Administración (CDU: el de celular), el guardia no los da
-        if ($caseta && ($soloAdm = array_values(array_intersect($tipos, ControlAccesos::permisosDeAdministracion())))) {
-            $de = ['CELULAR' => 'celular', 'COMPUTADORA' => 'computadora', 'RADIO' => 'radio', 'HERRAMIENTA' => 'herramienta o material', 'OTRO' => 'ese tipo'];
-            return ['status' => 'error', 'codigo' => 'SOLO_ADMINISTRACION',
-                    'message' => 'En esta planta, el permiso de ' . ($de[$soloAdm[0]] ?? 'ese tipo') . ' sólo lo da el administrador de la planta.'];
-        }
         $detalle = mb_substr(trim(preg_replace('/\s+/', ' ', (string)($p['detalle'] ?? ''))), 0, 500);
+        // En la planta donde los dispositivos electrónicos sólo los autoriza el administrador de la planta (CDU: celular,
+        // computadora o tablet, radio y cualquier otro electrónico), el guardia no los da; las herramientas, sí
+        if ($caseta && ($cual = self::soloDeAdministracion($tipos, $detalle, ControlAccesos::permisosDeAdministracion())) !== '') {
+            return ['status' => 'error', 'codigo' => 'SOLO_ADMINISTRACION',
+                    'message' => 'En esta planta, ' . $cual . ' sólo lo autoriza el administrador de la planta.'];
+        }
         if (in_array('OTRO', $tipos, true) && $detalle === '') return ['status' => 'error', 'message' => 'Para «Otro permiso» escribe de qué es.'];
         $vigencia = self::fechaValida($p['vigencia'] ?? '');
         if (trim((string)($p['vigencia'] ?? '')) !== '' && !$vigencia) return ['status' => 'error', 'message' => 'La fecha de vigencia no es válida.'];
@@ -1105,6 +1105,29 @@ class Personal {
         return $m;
     }
     /** Del tipo de equipo escrito en la lista a los tipos de permiso */
+    /** ¿Este permiso es de los que en esta planta sólo autoriza el administrador de la planta? ($restringidos: la regla
+     *  permisosAdministracion; CDU: CELULAR, COMPUTADORA, RADIO y ELECTRONICO —cualquier otro dispositivo electrónico escrito
+     *  como «Otro»—). Responde qué es («el permiso de celular», «un dispositivo electrónico») o '' si el guardia lo puede dar.
+     *  Un celular, una computadora o un radio escrito como herramienta u «Otro» también cuenta; una herramienta eléctrica, no.
+     *  La página de la caseta usa la misma regla (soloDeAdministracion en accesos.html). */
+    public static function soloDeAdministracion(array $tipos, string $detalle, array $restringidos): string {
+        if (!$restringidos) return '';
+        $que = ['CELULAR' => 'el permiso de celular', 'COMPUTADORA' => 'el permiso de computadora o tablet', 'RADIO' => 'el permiso de radio',
+                'HERRAMIENTA' => 'el permiso de herramienta o material', 'OTRO' => 'ese permiso'];
+        foreach ($tipos as $t) if (in_array($t, $restringidos, true)) return $que[$t] ?? 'ese permiso';
+        if (trim($detalle) === '') return '';
+        $leido = self::tipoDeEquipo($detalle);
+        if (in_array($leido, ['CELULAR', 'COMPUTADORA', 'RADIO'], true) && in_array($leido, $restringidos, true)) return $que[$leido];
+        if (in_array('ELECTRONICO', $restringidos, true) && in_array('OTRO', $tipos, true) && self::esElectronico($detalle)) return 'un dispositivo electrónico';
+        return '';
+    }
+    /** ¿El texto nombra un dispositivo electrónico (además de celular, computadora y radio, que reconoce tipoDeEquipo)? No
+     *  cuentan las palabras que también son de equipo de seguridad o de trabajo: pantalla (facial), monitor (de gases),
+     *  dispositivo (de bloqueo), memoria (de cálculo). */
+    public static function esElectronico(string $t): bool {
+        $t = ' ' . trim((string)preg_replace('/[^A-Z0-9 ]+/', ' ', strtoupper(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $t) ?: $t))) . ' ';
+        return (bool)preg_match('/ (ELECTRONICOS?|ELECTRONICAS?|CAMARAS?|VIDEOCAMARAS?|GOPRO|BOCINAS?|AUDIFONOS?|AURICULARES?|SMARTWATCH|RELOJ INTELIGENTE|DRON|DRONES|DRONE|USB|DISCO DURO|TECLADOS?|MOUSE|IMPRESORAS?|PROYECTOR|PROYECTORES|CONSOLAS?|POWER ?BANK|GPS|IPOD|KINDLE|GRABADORAS?) /', $t);
+    }
     public static function tipoDeEquipo(string $t): string {
         $t = ' ' . trim((string)preg_replace('/[^A-Z0-9 ]+/', ' ', strtoupper(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $t) ?: $t))) . ' ';
         if (preg_match('/ (CELULAR|TELEFONO|PHONE|IPHONE|SMARTPHONE|MOVIL) /', $t)) return 'CELULAR';
@@ -1312,11 +1335,25 @@ class Personal {
         $seguro = $aplicar && !empty($p['solo_seguro']);                 // copia automática de Drive: sola, sólo lo seguro
         $retenidos = [];                                                  // lo que no se guarda solo: [tipo, codigo, nombre, renglon, motivo]
         $candado = ''; $asignados = []; $porNombreBase = 0; $homonimos = []; $parecidos = [];
+        $porNombre = [];                                                  // nombre (sólo letras) → claves de la base
+        if ($auto) foreach ($existen as $c => $e) foreach (self::formasDeNombre((string)$e['nombre']) as $k) $porNombre[$k][(string)$c] = 1;
+        // La planta que pone sus IDs (CDU): quien viene con su ID (el carnet, «AVBA-0001») y ya está en la base con el mismo nombre
+        // y OTRO ID que el archivo no trae (p. ej. se cargó antes sin la columna CARNET y el sistema le puso el 10005) no se carga:
+        // quedaría dos veces. Se revisa a mano: si es la misma persona, se le cambia el ID en «Personal y permisos».
+        if ($auto && $existen) {
+            foreach ($nuevos as $c => $x) {
+                if (isset($existen[$c])) continue;
+                $otra = '';
+                foreach (array_keys($porNombre[self::letras($x['nombre'])] ?? []) as $o) if (!isset($nuevos[(string)$o])) { $otra = (string)$o; break; }
+                if ($otra === '') continue;
+                $problemas[] = ['renglon' => $x['renglon'], 'texto' => $x['codigo'] . ' · ' . $x['nombre'],
+                                'motivo' => 'Ya está en la base con el ID ' . $existen[$otra]['codigo'] . ': no se carga para que no quede dos veces (si es la misma persona, cámbiale el ID en «Personal y permisos»)'];
+                unset($nuevos[$c]);
+            }
+        }
         if ($sinId) {
             if ($aplicar && ($candado = $this->candadoIds()) === '')
                 return ['status' => 'error', 'message' => 'En este momento se están poniendo otros IDs: inténtalo de nuevo.'] + $base;
-            $porNombre = [];                                              // nombre (sólo letras) → claves de la base
-            foreach ($existen as $c => $e) foreach (self::formasDeNombre((string)$e['nombre']) as $k) $porNombre[$k][(string)$c] = 1;
             $conId = [];                                                  // lo del archivo que ya trae ID, por nombre
             foreach ($nuevos as $c => $x) $conId[self::letras($x['nombre'])] = (string)$c;
             $siguiente = $this->siguienteId();

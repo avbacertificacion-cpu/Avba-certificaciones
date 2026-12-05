@@ -168,7 +168,9 @@
     $('nota-avba').hidden = $('c-rol').value !== 'AVBA';
     var fijo = $('c-modo').value !== '';
     $('campo-turno').hidden = fijo;                  // el equipo fijo trabaja día y noche: va por el reloj
-    $('s-modo').textContent = fijo ? 'Para el teléfono o tableta fijo del carril (también la tableta sola: cada quien pasa su credencial): lee las credenciales solo, día y noche, y si alguien sale de la cámara vuelve a leer sola al minuto. Su turno es el del reloj (día 05:30–17:30, noche 17:30–05:30).'
+    var tabletaSola = window.CA_PLANTA && CA_PLANTA.lector === 'qr';    // (CDU: la tableta sola; ATC, como siempre)
+    $('s-modo').textContent = fijo ? (tabletaSola ? 'Para el teléfono o tableta fijo del carril (también la tableta sola: cada quien pasa su credencial): lee las credenciales solo, día y noche, y si alguien sale de la cámara vuelve a leer sola al minuto.'
+                                                  : 'Para el teléfono o tableta fijo del carril: lee las credenciales solo, día y noche.') + ' Su turno es el del reloj (día 05:30–17:30, noche 17:30–05:30).'
                                    : 'Con botones, o dejando el equipo leyendo solo (eligiendo en el equipo si está en la entrada o en la salida).';
   }
   $('c-rol').addEventListener('change', camposGuardia);

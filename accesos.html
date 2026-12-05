@@ -3251,9 +3251,14 @@
       b.setAttribute('aria-pressed', tipo && b.dataset.v === tipo && !b.hidden ? 'true' : 'false');
     });
     $('perm-nota-adm').hidden = !soloAdm.length;
-    if (soloAdm.length) $('perm-nota-adm').textContent = (soloAdm.indexOf('CELULAR') >= 0 ? '📱 ' : '') + 'En esta planta, el permiso de ' +
-      soloAdm.map(function (x) { return ({ CELULAR: 'celular', COMPUTADORA: 'computadora', RADIO: 'radio', HERRAMIENTA: 'herramienta', OTRO: 'otro tipo' })[x] || x.toLowerCase(); }).join(' y de ') +
-      ' lo da el administrador de la planta.';
+    if (soloAdm.length) {
+      var nomAdm = soloAdm.map(function (x) {
+        return ({ CELULAR: 'celular', COMPUTADORA: 'computadora o tablet', RADIO: 'radio', ELECTRONICO: 'otros dispositivos electrónicos (cámara, bocina, memoria USB…)',
+                  HERRAMIENTA: 'herramienta o material', OTRO: 'otro tipo' })[x] || x.toLowerCase();
+      });
+      $('perm-nota-adm').textContent = '📱 En esta planta, los permisos de ' + (nomAdm.length > 1 ? nomAdm.slice(0, -1).join(', ') + ' y ' + nomAdm[nomAdm.length - 1] : nomAdm[0]) +
+        ' los autoriza el administrador de la planta.' + (soloAdm.indexOf('HERRAMIENTA') < 0 ? ' Tú puedes dar los de herramienta o material.' : '');
+    }
     $('perm-detalle').value = ''; $('perm-vigencia').value = ''; $('perm-err').hidden = true;
     $('perm-img').hidden = true; $('perm-img').removeAttribute('src');
     $('perm-img-equipo').hidden = true; $('perm-img-equipo').removeAttribute('src');
@@ -3350,7 +3355,8 @@
       var bl = bloques[k], cual = varios ? 'Equipo ' + (k + 1) + ': ' : '';
       var tb = bl.querySelector('.eq-tipos button[aria-pressed=true]'), det = bl.querySelector('.eq-detalle').value.replace(/\s+/g, ' ').trim();
       if (!tb) { err(cual + (varios ? 'm' : 'M') + 'arca qué es: herramienta, celular, computadora, radio u otro.'); bl.scrollIntoView({ block: 'nearest' }); return; }
-      if (permisosSoloAdministracion().indexOf(tb.dataset.v) >= 0) { err(cual + 'ese permiso lo da el administrador de la planta.'); return; }
+      var soloAdm = soloDeAdministracion(tb.dataset.v, det);       // (CDU: un dispositivo electrónico, aunque se escriba como «Otro»)
+      if (soloAdm) { err((varios ? cual + 'e' : 'E') + 'n esta planta, ' + soloAdm + ' sólo lo autoriza el administrador de la planta.'); bl.scrollIntoView({ block: 'nearest' }); return; }
       if (tb.dataset.v === 'OTRO' && !det) { err(cual + (varios ? 'p' : 'P') + 'ara «Otro» escribe qué es.'); bl.querySelector('.eq-detalle').focus(); return; }
       eqs.push({ tipo: tb.dataset.v, detalle: det, foto: permActual.equipos[+bl.dataset.i] || { blob: null, mini: '' }, bloque: bl });
     }
@@ -4552,8 +4558,7 @@
     pintarPermisosPersona(id);
     $('per-personal').hidden = !ES_GESTOR;
     $('per-personal').href = 'personal.html?id=' + encodeURIComponent(pb ? pb.codigo : id);
-    $('per-permiso').hidden = !ES_GESTOR;
-    $('per-permiso').textContent = celularDeAdministracion() ? '📱 Dar permiso' : '+ Dar permiso';
+    $('per-permiso').hidden = !ES_GESTOR || !permisosDePlanta().length;   // sólo en la planta donde el guardia no da todos (CDU); ATC sin cambios
     $('v-persona').hidden = false;
     var local = function (motivo) {
       $('per-resumen').textContent = motivo + (regs.length ? ' Abajo, lo de las últimas 36 horas que tiene este equipo.' : ' Este equipo no tiene lecturas suyas de las últimas 36 horas.');
@@ -4702,16 +4707,12 @@
       .then(function () { $('per-salida').disabled = false; });
   };
   $('per-cerrar').onclick = function () { $('v-persona').hidden = true; personaAbierta = ''; };
-  /* Administración y el administrador de la planta dan un permiso desde «Buscar persona» (su ID escrito o leyendo su credencial
-     con «📷 Leer credencial»: no se registra entrada ni salida). En la planta donde el de celular sólo lo da Administración (CDU),
-     ya viene marcado «Celular». */
-  function celularDeAdministracion() {
-    return Array.isArray(REGLAS_TARJETA.permisosAdministracion) && REGLAS_TARJETA.permisosAdministracion.map(function (x) { return String(x).toUpperCase(); }).indexOf('CELULAR') >= 0;
-  }
+  /* CDU: el administrador de la planta (y Administración) da los permisos de dispositivos electrónicos desde «Buscar persona»
+     (su ID escrito o leyendo su credencial con «📷 Leer credencial»: no se registra entrada ni salida), con «Celular» ya marcado */
   $('per-permiso').onclick = function () {
     var id = personaAbierta, pb = enPadron(id);
     $('v-persona').hidden = true; personaAbierta = '';
-    abrirPermiso(pb ? pb.codigo : id, celularDeAdministracion() ? 'CELULAR' : '');
+    abrirPermiso(pb ? pb.codigo : id, permisosDePlanta().indexOf('CELULAR') >= 0 ? 'CELULAR' : '');
   };
   $('v-persona').addEventListener('click', function (ev) { if (ev.target === $('v-persona')) $('per-cerrar').onclick(); });
 
@@ -4933,8 +4934,36 @@
      permisosAdministracion. El servidor también las revisa. */
   function soloGuardiaRegistra() { return !CASETA && !!REGLAS_TARJETA.registraSoloGuardia; }
   var SOLO_GUARDIA_TX = 'En esta planta, las entradas y salidas sólo las registra la cuenta del guardia. Para dar un permiso: «Buscar persona» → «📱 Dar permiso».';
-  function permisosSoloAdministracion() {
-    return CASETA && Array.isArray(REGLAS_TARJETA.permisosAdministracion) ? REGLAS_TARJETA.permisosAdministracion.map(function (x) { return String(x).toUpperCase(); }) : [];
+  /** Los permisos que en esta planta sólo autoriza el administrador (CDU: los dispositivos electrónicos); en ATC, ninguno */
+  function permisosDePlanta() {
+    return Array.isArray(REGLAS_TARJETA.permisosAdministracion) ? REGLAS_TARJETA.permisosAdministracion.map(function (x) { return String(x).toUpperCase(); }) : [];
+  }
+  /** …los que el guardia (la caseta) no puede dar */
+  function permisosSoloAdministracion() { return CASETA ? permisosDePlanta() : []; }
+  /* La misma regla de Personal::soloDeAdministracion (el servidor también la revisa): ¿este permiso del guardia es de los que sólo
+     autoriza el administrador de la planta? Un celular, una computadora o un radio escrito como herramienta u «Otro» también
+     cuenta, y con ELECTRONICO cualquier otro dispositivo electrónico escrito como «Otro»; una herramienta eléctrica, no.
+     Responde qué es («el permiso de celular», «un dispositivo electrónico») o ''. */
+  function textoLlano(t) { return ' ' + String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').trim() + ' '; }
+  function tipoDeTexto(t) {
+    t = textoLlano(t);
+    if (/ (CELULAR|TELEFONO|PHONE|IPHONE|SMARTPHONE|MOVIL) /.test(t)) return 'CELULAR';
+    if (/ (RADIO|RADIOS|RADIOCOMUNICADOR|WALKIE|WALKIES|HANDY|HANDIE|TALKIE) /.test(t)) return 'RADIO';
+    if (/ (LAPTOP|LAP TOP|COMPUTADORA|COMPUTO|PC|NOTEBOOK|MACBOOK|TABLET|TABLETA|IPAD) /.test(t)) return 'COMPUTADORA';
+    return '';
+  }
+  function esElectronicoTexto(t) {
+    return / (ELECTRONICOS?|ELECTRONICAS?|CAMARAS?|VIDEOCAMARAS?|GOPRO|BOCINAS?|AUDIFONOS?|AURICULARES?|SMARTWATCH|RELOJ INTELIGENTE|DRON|DRONES|DRONE|USB|DISCO DURO|TECLADOS?|MOUSE|IMPRESORAS?|PROYECTOR|PROYECTORES|CONSOLAS?|POWER ?BANK|GPS|IPOD|KINDLE|GRABADORAS?) /.test(textoLlano(t));
+  }
+  function soloDeAdministracion(tipo, detalle) {
+    var r = permisosSoloAdministracion(); if (!r.length) return '';
+    var que = { CELULAR: 'el permiso de celular', COMPUTADORA: 'el permiso de computadora o tablet', RADIO: 'el permiso de radio',
+                HERRAMIENTA: 'el permiso de herramienta o material', OTRO: 'ese permiso' };
+    if (r.indexOf(tipo) >= 0) return que[tipo] || 'ese permiso';
+    var leido = tipoDeTexto(detalle);
+    if (leido && r.indexOf(leido) >= 0) return que[leido];
+    if (r.indexOf('ELECTRONICO') >= 0 && tipo === 'OTRO' && esElectronicoTexto(detalle)) return 'un dispositivo electrónico';
+    return '';
   }
   function pintarFijo() {
     var t = $('tarjeta-fijo'), c = carril(), sinReg = soloGuardiaRegistra();
@@ -5012,7 +5041,7 @@
         LECTOR.addListener('cerrado', function () {
           CONTINUO.activo = false;
           if (!MODO_FIJO) { CARRIL = ''; guardar(CLAVE_CARRIL, ''); }   // salió a propósito: se vuelve a elegir
-          else programarVuelta();                                       // el equipo fijo (tableta sola) vuelve a leer solo
+          else if (LECTOR.web) programarVuelta();                       // CDU (lector de QR de la página): la tableta sola vuelve a leer sola; ATC, como siempre
           pintarFijo();
         });
       }
