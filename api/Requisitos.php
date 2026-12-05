@@ -127,10 +127,16 @@ final class Requisitos {
     public static function negativo(string $t): bool {
         return (bool)preg_match('/DENEGAD|NEGADO|NO ?APTO|RECHAZAD|POSITIV|REPROBAD|NO ?APROBAD/u', mb_strtoupper($t, 'UTF-8'));
     }
-    /** Una celda de salud: {f: fecha} | {t: texto} | null (vacía o «N/A»). */
+    /**
+     * Lo que dice una celda de salud con «NA», «N/A» o «NO APLICA»: a esa persona no se le pide (respuesta del usuario: «NA» significa
+     * «No aplica»; en la base de CDU, la gente de la ambulancia). La caseta no lo avisa: «Antidoping: no aplica».
+     */
+    public const NO_APLICA = 'NO APLICA';
+    /** Una celda de salud: {f: fecha} | {t: texto} (también {t: «NO APLICA»}) | null (vacía, «-» o «.»: no lo tiene). */
     private static function valor($v): ?array {
         $v = trim((string)preg_replace('/\s+/u', ' ', (string)$v));
-        if ($v === '' || preg_match('/^(N ?\/ ?A|NA|NO APLICA|-+|\.)$/i', $v)) return null;
+        if ($v === '' || preg_match('/^(-+|\.)$/', $v)) return null;
+        if (preg_match('/^(N ?\/ ?A|N\.? ?A\.?|NO APLICA)$/i', $v)) return ['t' => self::NO_APLICA];
         $f = self::fecha($v);
         if ($f) return ['f' => $f];
         return ['t' => preg_match('/VENCID/i', $v) ? 'VENCIDO' : mb_substr(mb_strtoupper($v, 'UTF-8'), 0, 60)];
@@ -193,7 +199,8 @@ final class Requisitos {
             if (!$x) { $out[] = [$kk, 'mal', 'SIN ' . $T]; continue; }
             if (isset($x['t'])) {
                 $out[] = $x['t'] === 'VENCIDO' ? [$kk, 'mal', $T . ' VENCIDO']
-                       : (self::negativo($x['t']) ? [$kk, 'mal', $T . ': ' . $x['t']] : [$kk, 'aviso', $t . ': «' . $x['t'] . '»']);
+                       : ($x['t'] === self::NO_APLICA ? [$kk, 'bien', $t . ': no aplica']
+                       : (self::negativo($x['t']) ? [$kk, 'mal', $T . ': ' . $x['t']] : [$kk, 'aviso', $t . ': «' . $x['t'] . '»']));
                 continue;
             }
             $v = self::masMeses($x['f'], $R[$rk]['meses']);
@@ -272,9 +279,10 @@ final class Requisitos {
     public static function resumen(array $qs, string $hoy): array {
         $r = ['personas' => count($qs), 'cursos' => 0, 'induccion_vigente' => 0, 'sin_induccion' => 0, 'induccion_vencida' => 0,
               'medico_vencido' => 0, 'sin_medico' => 0, 'medico_denegado' => 0, 'antidoping_vencido' => 0, 'sin_antidoping' => 0,
-              'antidoping_denegado' => 0, 'con_sancion' => 0];
+              'antidoping_denegado' => 0, 'medico_no_aplica' => 0, 'antidoping_no_aplica' => 0, 'con_sancion' => 0];
         foreach ($qs as $q) {
             $r['cursos'] += count($q['cu'] ?? []);
+            foreach (['me' => 'medico_no_aplica', 'ad' => 'antidoping_no_aplica'] as $kk => $nom) if (($q[$kk]['t'] ?? '') === self::NO_APLICA) $r[$nom]++;
             foreach (self::estado($q, $hoy) as [$k, $nivel, $t]) {
                 if ($k === 'in') { if ($nivel === 'mal' && strpos($t, 'SIN') === 0) $r['sin_induccion']++; elseif ($nivel === 'mal') $r['induccion_vencida']++; else $r['induccion_vigente']++; }
                 elseif ($k === 'me' && $nivel === 'mal') $r[strpos($t, 'SIN') === 0 ? 'sin_medico' : (self::negativo($q['me']['t'] ?? '') ? 'medico_denegado' : 'medico_vencido')]++;

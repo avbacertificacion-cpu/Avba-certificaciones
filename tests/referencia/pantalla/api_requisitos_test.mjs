@@ -121,13 +121,17 @@ ws.append(['ID', 'NOMBRE', 'EMPRESA']); ws.append(['00287', 'RAMIRO ESTEBAN VILL
   const NEG = [
     ['00701', '12345678905', 'TEODORO SAUCEDO IBARRA', 'SERVICIOS DEL BAJIO', 'NO APTO', 'DENEGADO', dia(-5), 'APROBADO', dia(175), null, null, null, null, null, null],
     ['00702', '12345678906', 'PEDRO VEGA CRUZ', 'SERVICIOS DEL BAJIO', 'APTO CONDICIONADO', 'NEGATIVO', dia(-5), 'APROBADO', dia(175), null, null, null, null, null, null],
-    ['00703', '12345678907', 'ANA SOFIA RUIZ PAEZ', 'SERVICIOS DEL BAJIO', dia(-5), 'POSITIVO', dia(-5), 'APROBADO', dia(175), null, null, null, null, null, null]
+    ['00703', '12345678907', 'ANA SOFIA RUIZ PAEZ', 'SERVICIOS DEL BAJIO', dia(-5), 'POSITIVO', dia(-5), 'APROBADO', dia(175), null, null, null, null, null, null],
+    // «NA» = no aplica (respuesta del usuario): no se le pide; «-» es que no lo tiene
+    ['00704', '12345678908', 'MARTA ELENA QUIROZ SALAS', 'SERVICIOS DEL BAJIO', dia(-5), 'NA', dia(-5), 'APROBADO', dia(175), null, null, null, null, null, null],
+    ['00705', '12345678909', 'FIDEL ARMANDO TAPIA NUÑEZ', 'SERVICIOS DEL BAJIO', 'N/A', '-', dia(-5), 'APROBADO', dia(175), null, null, null, null, null, null]
   ];
   excel(D + 'negativos.xlsx', NEG);
   r = await cargar(D + 'negativos.xlsx', 'revisar');
   const qn = r.requisitos || {};
-  ok(qn.medico_denegado === 1 && qn.medico_vencido === 0 && qn.antidoping_denegado === 2 && qn.antidoping_vencido === 0 && qn.sin_antidoping === 0,
-     'la revisión de la carga los cuenta aparte: 1 certificado «no apto», 2 antidoping denegados o positivos: ' + JSON.stringify(qn));
+  ok(qn.medico_denegado === 1 && qn.medico_vencido === 0 && qn.antidoping_denegado === 2 && qn.antidoping_vencido === 0 && qn.sin_antidoping === 1 &&
+     qn.antidoping_no_aplica === 1 && qn.medico_no_aplica === 1 && qn.sin_medico === 0,
+     'la revisión de la carga los cuenta aparte: 1 certificado «no apto», 2 antidoping denegados o positivos, 1 y 1 «no aplica», 1 sin antidoping: ' + JSON.stringify(qn));
   r = await cargar(D + 'negativos.xlsx', 'aplicar');
   r = await get('ACCESOS_PERSONA', 'tok-punto1', { id: '701' });
   ok((r.requisitos.estado || []).slice(1).map(x => x[1] + ':' + x[2]).join(' | ') === 'mal:CERTIFICADO MÉDICO: NO APTO | mal:ANTIDOPING: DENEGADO',
@@ -137,6 +141,13 @@ ws.append(['ID', 'NOMBRE', 'EMPRESA']); ws.append(['00287', 'RAMIRO ESTEBAN VILL
      '«APTO CONDICIONADO» y «NEGATIVO» siguen como aviso');
   r = await get('ACCESOS_PERSONA', 'tok-punto1', { id: '703' });
   ok((r.requisitos.estado || [])[2].join('|') === 'ad|mal|ANTIDOPING: POSITIVO', 'antidoping «POSITIVO»: ✖');
+  r = await get('ACCESOS_PERSONA', 'tok-punto1', { id: '704' });
+  ok((r.requisitos.estado || [])[2].join('|') === 'ad|bien|Antidoping: no aplica', 'antidoping «NA»: no aplica (no se avisa): ' + (r.requisitos.estado || []).map(x => x[2]).join(' | '));
+  r = await get('ACCESOS_PERSONA', 'tok-punto1', { id: '705' });
+  ok((r.requisitos.estado || []).slice(1).map(x => x[1] + ':' + x[2]).join(' | ') === 'bien:Certificado médico: no aplica | mal:SIN ANTIDOPING',
+     'certificado «N/A»: no aplica; antidoping «-»: no lo tiene (✖ SIN ANTIDOPING)');
+  let cajaN = await get('PADRON_CAJA', 'tok-punto1');
+  ok(JSON.stringify(cajaN.personas['704'][3].ad) === '{"t":"NO APLICA"}' && !cajaN.personas['705'][3].ad, 'la copia de la caseta trae «NO APLICA» (y nada de quien no lo tiene)');
 
   // ── Las reglas (cuánto dura lo que viene sólo con su fecha) llegan a la caseta ──
   r = await get('ACCESOS_TARJETA_REGLAS', 'tok-punto1');

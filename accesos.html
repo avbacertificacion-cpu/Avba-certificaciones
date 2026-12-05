@@ -3113,7 +3113,8 @@
   function masMeses(f, m) { var d = new Date(f + 'T12:00:00'); d.setMonth(d.getMonth() + m); return fechaDe(d); }
   function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
   /** ¿El resultado dice que NO pasó? (antidoping «DENEGADO» o «POSITIVO», certificado «NO APTO»…): ✖, como vencido. La misma regla de
-      Requisitos::negativo; «APTO CONDICIONADO» o «NEGATIVO» siguen como aviso. */
+      Requisitos::negativo; «APTO CONDICIONADO» o «NEGATIVO» siguen como aviso. «NA» llega como «NO APLICA» (Requisitos::NO_APLICA): no se
+      le pide, ✔ «no aplica». */
   function negativoSalud(t) { return /DENEGAD|NEGADO|NO ?APTO|RECHAZAD|POSITIV|REPROBAD|NO ?APROBAD/.test(String(t || '').toUpperCase()); }
   /** [[clave, nivel mal | aviso | bien, texto]] */
   function estadoRequisitos(q, hoy) {
@@ -3134,7 +3135,7 @@
       if (k.indexOf(z[0]) < 0) return;
       var x = q[z[0]];
       if (!x) { out.push([z[0], 'mal', 'SIN ' + z[2]]); return; }
-      if (x.t) { out.push(x.t === 'VENCIDO' ? [z[0], 'mal', z[2] + ' VENCIDO'] : negativoSalud(x.t) ? [z[0], 'mal', z[2] + ': ' + x.t] : [z[0], 'aviso', z[3] + ': «' + x.t + '»']); return; }
+      if (x.t) { out.push(x.t === 'VENCIDO' ? [z[0], 'mal', z[2] + ' VENCIDO'] : x.t === 'NO APLICA' ? [z[0], 'bien', z[3] + ': no aplica'] : negativoSalud(x.t) ? [z[0], 'mal', z[2] + ': ' + x.t] : [z[0], 'aviso', z[3] + ': «' + x.t + '»']); return; }
       var v = masMeses(x.f, R[z[1]].meses);
       if (v < hoy) out.push([z[0], 'mal', z[2] + ' VENCIDO (es del ' + fechaCorta(x.f) + ')']);
       else if (diasEntre(hoy, v) <= R[z[1]].avisoDias) out.push([z[0], 'aviso', z[3] + ': vence el ' + fechaCorta(v)]);
