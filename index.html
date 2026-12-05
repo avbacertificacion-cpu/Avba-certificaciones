@@ -138,8 +138,11 @@
     }).join(' · ');
   }
   // Desde la otra planta (?base=1): la base local se baja aquí, con su avance (js/base-local.js). Administración y la planta
-  // siguen bajando en segundo plano las fotografías que le falten al equipo
-  if (ses && ses.token && window.CA_BASE && !CA_BASE.alAbrir() && (ses.rol === 'ADMIN' || ses.rol === 'PLANTA')) CA_BASE.sincronizarFotos();
+  // siguen bajando en segundo plano las fotografías que le falten al equipo, sólo en la planta con la base local (CDU: lo dijo su
+  // inicio de sesión, base_local, o la copia de las reglas del equipo para una sesión de antes); en ATC, como siempre
+  var conBaseLocal = !!(ses && ses.base_local);
+  if (!conBaseLocal) try { conBaseLocal = (JSON.parse(localStorage.getItem('ca_tarjeta_reglas') || 'null') || {}).baseLocal === true; } catch (e) {}
+  if (ses && ses.token && window.CA_BASE && !CA_BASE.alAbrir() && conBaseLocal && (ses.rol === 'ADMIN' || ses.rol === 'PLANTA')) CA_BASE.sincronizarFotos();
   if (ses && ses.token) {
     mostrar(ses);                                  // al instante con lo guardado; el servidor lo confirma
     fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); }).then(function (r) {

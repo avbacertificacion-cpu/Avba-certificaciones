@@ -57,6 +57,21 @@ final class Planta {
     }
 
     /**
+     * La FICHA de cada persona en la caseta (cuidado 20: su fotografía —se pide la primera vez y después se enseña—, sus
+     * incidencias en amarillo al leer su credencial, los vetos —rojo, «ACCESO NEGADO»— y la salida en azul): sólo en la planta que
+     * la tiene (tarjeta.fichaPersona de api/plantas/<clave>.json: CDU). ATC no la tiene: su caseta sigue como siempre (pedido del
+     * usuario: «en ATC esos cambios no debieron suceder, por eso separamos las plantas»).
+     */
+    public static function fichaPersona(): bool { return (self::datos()['tarjeta']['fichaPersona'] ?? false) === true; }
+
+    /**
+     * La BASE LOCAL del equipo (cuidado 22: «Preparando este equipo» al iniciar sesión, que baja la base, los avisos y las
+     * fotografías, y las fotos que se enseñan desde el equipo): sólo en la planta que la tiene (tarjeta.baseLocal: CDU). En ATC,
+     * como siempre: se entra directo y la caseta baja la base al abrir.
+     */
+    public static function baseLocal(): bool { return (self::datos()['tarjeta']['baseLocal'] ?? false) === true; }
+
+    /**
      * Los perfiles que sólo existen en esta planta (su archivo: perfiles). CDU: SUPERVISOR, el supervisor que escanea el QR del
      * carnet y ve los cursos DC-3 vigentes de la persona (supervisor.html). ATC no tiene: su lista de perfiles no cambia.
      */

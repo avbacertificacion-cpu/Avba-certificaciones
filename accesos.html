@@ -381,7 +381,9 @@
   .reg .persona span{font-weight:800;color:var(--azul-dark);white-space:nowrap}
   .reg .persona.sin{color:var(--texto-hint);font-weight:600}
   .hecho{position:fixed;inset:0;z-index:130;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px}
-  .hecho.entrada{background:var(--verde)} .hecho.salida{background:var(--azul)}   /* el rojo es del veto (acceso negado) */
+  .hecho.entrada{background:var(--verde)} .hecho.salida{background:var(--rojo)}
+  /* La planta con la ficha de la persona (regla fichaPersona, CDU): la salida en azul, el rojo es del veto (acceso negado) */
+  html.con-ficha .hecho.salida{background:var(--azul)}
   .hecho svg{width:84px;height:84px}
   .hecho b{font-size:28px;font-weight:900;letter-spacing:.5px;margin-top:8px}
   .hecho .n{font-size:22px;font-weight:800;margin-top:16px;line-height:1.25;overflow-wrap:anywhere}
@@ -1011,7 +1013,8 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'registraSoloGuardia', 'permisosAdministracion'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'registraSoloGuardia', 'permisosAdministracion'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
     mezclarIngreso(g.ingreso);
@@ -1492,7 +1495,7 @@
             enviados[it.uid] = j.id;
             if (esFotoPer(it) && j.id) {
               FOTOS_SUBIDAS[claveId(it.codigo)] = { id: j.id, mini: j.ya_tenia ? '' : it.mini || '' };
-              if (!j.ya_tenia && it.mini && window.CA_BASE) CA_BASE.guardarFoto('p:' + j.id, it.mini);   // ya está en el equipo: no se vuelve a bajar
+              if (!j.ya_tenia && it.mini && conBaseLocal()) CA_BASE.guardarFoto('p:' + j.id, it.mini);   // ya está en el equipo: no se vuelve a bajar
             }
             // Entró alguien vetado desde un teléfono que no tenía el veto (sin señal): ya está registrado; se avisa
             if (j.vetado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que está VETADO: ' + j.vetado, true);
@@ -2578,6 +2581,14 @@
      sube una vez) y «al ingreso muestre claramente si se registró alguna incidencia… amarillo… o rojo si… se vetó a la
      persona… negar el acceso». El teléfono tiene quién tiene foto, los vetos vigentes y las incidencias del último año: llegan
      con la consulta de cada minuto (revisar16), sólo lo que le falta, y sirven aunque no haya señal. */
+  /** ¿Esta planta tiene la ficha de cada persona (su fotografía, sus incidencias en amarillo al leer, los vetos en rojo y la salida
+      en azul)? Regla fichaPersona de api/plantas/<clave>.json: sólo CDU. En ATC la caseta sigue como siempre (pedido del usuario: «en
+      ATC esos cambios no debieron suceder, por eso separamos las plantas»): sin foto de la persona, sin amarillo por incidencias, sin
+      vetos y la salida en rojo. */
+  function conFicha() { return REGLAS_TARJETA.fichaPersona === true; }
+  /** ¿Esta planta tiene la base local del equipo (js/base-local.js: las fotos guardadas en el equipo y «En este equipo…»)? Regla
+      baseLocal: sólo CDU. En ATC las fotos de los permisos se piden al servidor, como siempre. */
+  function conBaseLocal() { return !!window.CA_BASE && (REGLAS_TARJETA.baseLocal === true || ses.base_local === true); }
   var CLAVE_FICHAS = 'ca_accesos_fichas';
   var FICHAS = leer(CLAVE_FICHAS, null) || {};
   FICHAS = { fotos_v: FICHAS.fotos_v || '', fotos: FICHAS.fotos || {}, vetos_v: FICHAS.vetos_v || '', vetos: FICHAS.vetos || [],
@@ -2589,6 +2600,7 @@
   function mayorDe(l) { return l.reduce(function (m, x) { return Math.max(m, +x || 0); }, 0); }
   /** Lo que tiene este teléfono (el servidor sólo manda lo que le falta) */
   function paramsFichas() {
+    if (!conFicha()) return {};                    // (ATC: no la tiene)
     return { fotos_v: FICHAS.fotos_v, fotos_desde: mayorDe(Object.keys(FICHAS.fotos).map(function (k) { return FICHAS.fotos[k]; })),
              vetos_v: FICHAS.vetos_v, incp_v: FICHAS.incp_v, incp_desde: mayorDe(FICHAS.inc.map(function (x) { return x.id; })) };
   }
@@ -2609,7 +2621,7 @@
   function urlFotoPersona(id, mini) { return 'descargar.php?tipo=persona_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
   /** La foto de la base local del equipo (js/base-local.js): «p:<id>» de una persona, «pf:<id>» del pase de un permiso,
       «pe:<id>» del equipo. '' si el equipo todavía no la tiene (se pide al servidor). */
-  function fotoBase(k) { return window.CA_BASE ? CA_BASE.urlLocal(k) : ''; }
+  function fotoBase(k) { return conBaseLocal() ? CA_BASE.urlLocal(k) : ''; }
   /** La foto en grande: la del servidor (completa) con señal; sin señal, o si no llega, la del equipo */
   function verFotoGrande(url, k, pie) {
     var im = $('foto-grande'), loc = fotoBase(k), quiero = enLinea() || !loc ? url : loc;
@@ -2621,7 +2633,7 @@
   /** Su fotografía: la que espera en la cola de este equipo o la del servidor; null si no tiene. */
   function fotoPersona(codigo) {
     var k = claveId(codigo);
-    if (!k) return null;
+    if (!k || !conFicha()) return null;
     if (FOTOS_NUEVAS[k]) return { src: FOTOS_NUEVAS[k].src, local: true, nueva: Date.now() - FOTOS_NUEVAS[k].t < 60000 };
     var loc = colaTodo.filter(function (x) { return esFotoPer(x) && claveId(x.codigo) === k; })[0];
     if (loc && loc.mini) return { src: loc.mini, local: true };
@@ -2647,18 +2659,18 @@
   }
   /** ¿Se le toma su fotografía? A quien está en la base y no tiene: la primera vez que pasa su credencial. */
   function faltaFoto(codigo) {
-    if (REGLAS_TARJETA.fotoPersona === false) return false;     // regla de la planta: no pedirla (api/accesos-tarjeta.json o api/plantas/<clave>.json)
+    if (!conFicha() || REGLAS_TARJETA.fotoPersona === false) return false;     // regla de la planta: no pedirla (api/accesos-tarjeta.json o api/plantas/<clave>.json)
     return !!codigo && PADRON.total > 0 && !!enPadron(codigo) && !fotoPersona(codigo);
   }
   /** Su veto vigente (sin fecha «hasta» o con ella por llegar), o null */
   function vetoDe(codigo) {
     var k = claveId(codigo), hoy = hoyLocal();
-    return k ? FICHAS.vetos.filter(function (v) { return claveId(v.codigo) === k && (!v.hasta || v.hasta >= hoy); })[0] || null : null;
+    return k && conFicha() ? FICHAS.vetos.filter(function (v) { return claveId(v.codigo) === k && (!v.hasta || v.hasta >= hoy); })[0] || null : null;
   }
   /** Sus incidencias: las de todas las casetas (del último año) y las de este equipo por enviar, las más nuevas primero */
   function incidenciasDe(codigo) {
     var k = claveId(codigo), vistas = {}, l = [];
-    if (!k) return l;
+    if (!k || !conFicha()) return l;
     colaTodo.filter(function (x) { return esInc(x) && x.codigo && claveId(x.codigo) === k; })
       .map(function (x) { return { uid: x.uid, codigo: x.codigo, tipo: x.incidencia, detalle: x.detalle || '', capturado: x.capturado, por: '', local: true }; })
       .concat(FICHAS.inc.filter(function (x) { return claveId(x.codigo) === k; }))
@@ -2763,7 +2775,7 @@
     var t = $('tarjeta-vetos');
     if (!t) return;
     var hoy = hoyLocal(), l = FICHAS.vetos.filter(function (v) { return !v.hasta || v.hasta >= hoy; });
-    t.hidden = !GESTOR_INC || !l.length;
+    t.hidden = !conFicha() || !GESTOR_INC || !l.length;
     if (t.hidden) return;
     $('n-vetos').textContent = l.length;
     $('lista-vetos').innerHTML = l.map(function (v) {
@@ -2777,6 +2789,7 @@
   /* ── En «Buscar persona»: su fotografía (tomarla si no tiene; Administración y la planta la pueden quitar) y su veto ── */
   function pintarFichaPersona(codigo, srv) {
     var el = $('per-ficha'), pb = enPadron(codigo), f = fotoPersona(codigo);
+    if (!conFicha()) { el.hidden = true; el.innerHTML = ''; return; }       // (ATC: sin la ficha de la persona)
     var v = srv ? srv.veto : vetoDe(codigo), fotoId = srv && srv.foto ? srv.foto.id : (f && f.id) || 0;
     var src = srv && srv.foto ? fotoBase('p:' + srv.foto.id) || urlFotoPersona(srv.foto.id, true) : f ? f.src : '';
     var h = '<div class="fila">' + (src ? '<img class="foto" alt="Fotografía de la persona" src="' + esc(src) + '" data-foto-per-grande="' + fotoId + '" onerror="this.outerHTML=\'<div class=&quot;foto sin&quot;>Sin señal para ver su fotografía</div>\'">'
@@ -3003,7 +3016,7 @@
      al abrir, cuando cambia la base o quién tiene foto (la consulta de cada minuto) y al volver la señal. */
   var tFotos = null, BASE_AL_DIA = '';
   function fotosAlDia() {
-    if (!window.CA_BASE) return;
+    if (!conBaseLocal()) return;
     clearTimeout(tFotos);
     tFotos = setTimeout(function () { CA_BASE.sincronizarFotos().then(function () { pintarBaseLocal(); pintarUltima(); }); }, 1500);
   }
@@ -3012,8 +3025,8 @@
     var el = $('base-local-txt');
     if (!el) return;
     var n = PADRON.total || 0, e = window.CA_BASE ? CA_BASE.estado() : null, mx = function (x) { return (+x || 0).toLocaleString('es-MX'); };
-    el.hidden = !n;
-    if (!n) return;
+    el.hidden = !n || !conBaseLocal();             // (ATC: sin la base local)
+    if (el.hidden) return;
     el.textContent = '📦 En este equipo (sirve sin internet): ' + mx(n) + (n === 1 ? ' persona' : ' personas') +
       (e && e.fotosTotal ? ' · ' + (e.fotos >= e.fotosTotal ? mx(e.fotos) : mx(e.fotos) + ' de ' + mx(e.fotosTotal)) + (e.fotosTotal === 1 ? ' fotografía' : ' fotografías') +
         (e.bajando ? ' (bajando…)' : '') : '') +
@@ -5223,12 +5236,19 @@
   /* ── Arranque ── */
   // La base local del equipo: si se entró desde la otra planta (?base=1), aquí se baja con su avance (la página se pone al día
   // sola con lo mismo); las fotos guardadas en el equipo se enseñan al momento y las que falten se bajan en segundo plano
-  if (window.CA_BASE) {
-    CA_BASE.alAbrir();
+  // (?base=1 sólo llega si la planta de la cuenta tiene la base local: lo dijo su inicio de sesión). La base local es sólo de la
+  // planta que la tiene (regla baseLocal, CDU): en ATC la caseta sigue como siempre
+  if (window.CA_BASE) CA_BASE.alAbrir();
+  var baseLocalLista = false;
+  function iniciarBaseLocal() {
+    if (baseLocalLista || !conBaseLocal()) return;
+    baseLocalLista = true;
     CA_BASE.alCambiar(pintarBaseLocal);
     CA_BASE.cargarFotos().then(function () { pintarUltima(); pintarBaseLocal(); fotosAlDia(); });
     window.addEventListener('online', fotosAlDia);
   }
+  iniciarBaseLocal();
+  REGLAS_LISTAS.then(function () { iniciarBaseLocal(); pintarBaseLocal(); pintarVetados(); pintarUltima(); });
   pintarBaseLocal();
   // Lo que quedó en cola y el servidor ya tiene (se cortó la señal a medio envío) sale sin volver a subir la foto
   cargarFotosLocales().then(function () { try { pintarLista(); } catch (e) {} });

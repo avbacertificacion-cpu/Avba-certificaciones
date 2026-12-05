@@ -463,8 +463,9 @@ class ControlAccesos {
         }
         $id = (int)$this->pdo->lastInsertId();
         if ($val && $tarjeta && $origen !== 'admin') Personal::guardarLectura($this->pdo, 'R', $uid, $val, $leido, $cap, (string)($usr['usuario'] ?? ''));
-        // Una entrada de alguien vetado sólo llega de un teléfono que no tenía el veto (sin señal): se registra (ya entró) y se avisa
-        $vetado = $tipo === 'entrada' && $codigo !== '' ? Personas::vetoDe($this->pdo, self::claveId($codigo)) : null;
+        // Una entrada de alguien vetado sólo llega de un teléfono que no tenía el veto (sin señal): se registra (ya entró) y se avisa.
+        // Sólo en la planta con la ficha de la persona (Planta::fichaPersona: CDU); ATC no tiene vetos
+        $vetado = Planta::fichaPersona() && $tipo === 'entrada' && $codigo !== '' ? Personas::vetoDe($this->pdo, self::claveId($codigo)) : null;
         return ($vetado ? ['vetado' => $vetado['motivo']] : []) + ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
                 'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '', 'sugerido' => $val['sugerido'] ?? '',
                 'message' => ($tipo === 'entrada' ? 'Entrada' : 'Salida') . ' registrada a las ' . substr($cap, 11, 5) . '.'
@@ -1448,8 +1449,9 @@ class ControlAccesos {
             elseif (isset($p['obs_firma'])) $extra += (string)$p['obs_firma'] === 'informativas' ? ['obs_firma' => 'informativas', 'obs_sin_cambios' => true]
                                                     : ['obs_firma' => 'informativas', 'observaciones' => [], 'obs_horas' => 16];
         } catch (\Throwable $e) { error_log('[ControlAccesos] observaciones: ' . $e->getMessage()); }
-        // Quién tiene fotografía, los vetos y las incidencias: se ven en cada lectura, también sin señal (api/Personas.php)
-        try { $extra += (new Personas($this->pdo))->paraTelefono($p); }
+        // Quién tiene fotografía, los vetos y las incidencias: se ven en cada lectura, también sin señal (api/Personas.php). Sólo
+        // en la planta con la ficha de la persona (CDU): ATC no la tiene
+        if (Planta::fichaPersona()) try { $extra += (new Personas($this->pdo))->paraTelefono($p); }
         catch (\Throwable $e) { error_log('[ControlAccesos] personas: ' . $e->getMessage()); }
         return $extra + ['status' => 'success', 'ahora' => date('Y-m-d H:i:s', self::ahora()), 'horas_limite' => self::HORAS_LIMITE, 'horas_aviso' => self::HORAS_AVISO,
                 'padron_version' => Personal::versionActual($this->pdo),
@@ -1564,7 +1566,7 @@ class ControlAccesos {
         $base = ['status' => 'success', 'id' => $raw, 'nombre' => '', 'movimientos' => [], 'en_planta' => false,
                  'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias,
                  'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $usr),
-                 'ficha' => (new Personas($this->pdo))->dePersona($clave, $usr),        // su fotografía y sus vetos
+                 'ficha' => Planta::fichaPersona() ? (new Personas($this->pdo))->dePersona($clave, $usr) : null,   // su fotografía y sus vetos (CDU)
                  'requisitos' => Requisitos::dePersona($this->pdo, $clave),              // inducción, examen médico, antidoping y cursos
                  'ahora' => date('Y-m-d H:i:s', $ahora), 'estado' => ['tipo' => 'sin_registros', 'desde' => '', 'lugar' => '', 'minutos' => null],
                  'resumen' => ['entradas' => 0, 'salidas' => 0, 'visitas' => 0, 'minutos_dentro' => 0, 'dias_con_entrada' => 0]];

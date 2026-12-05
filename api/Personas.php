@@ -171,6 +171,8 @@ class Personas {
 
     /** VETO_AGREGAR (Administración y la planta): negarle el acceso a una persona. Motivo obligatorio; «hasta» opcional (incluido). */
     public function vetar(array $p, array $usr): array {
+        // Sólo en la planta con la ficha de la persona (CDU): en ATC la caseta no niega la entrada a nadie
+        if (!Planta::fichaPersona()) return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' no se usan los vetos.'];
         if (!Personal::puedeAdministrar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración y el administrador de la planta pueden vetar a una persona.'];
         $codigo = Personal::limpiarId($p['codigo'] ?? '');
         $clave = ControlAccesos::claveId($codigo);

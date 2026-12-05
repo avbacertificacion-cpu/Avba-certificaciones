@@ -89,7 +89,7 @@ correr nueva api/incidencias     "node $T/pantalla/api_incidencias_test.mjs"
 correr nueva api/persona         "node $T/pantalla/api_persona_test.mjs"
 correr nueva api/observaciones   "node $T/pantalla/api_observaciones_test.mjs"
 # La ficha de cada persona: su fotografía (una vez), los vetos y lo que viaja a cada teléfono (api/Personas.php)
-correr nueva api/fichas          "node $T/pantalla/api_fichas_test.mjs"
+correr sigue api/fichas          "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_fichas_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr nueva api/diagnostico     "node $T/pantalla/api_diagnostico_test.mjs"
 correr nueva api/simultaneos     "node $T/pantalla/api_simultaneos_test.mjs"
 correr nueva api/tablero         "node $T/pantalla/api_tablero_test.mjs"
@@ -129,7 +129,7 @@ correr nueva pantalla/inc_anteriores "node $T/pantalla/incidencias_anteriores_pa
 correr nueva pantalla/observaciones "node $T/pantalla/observaciones_pantalla_test.js"
 correr nueva pantalla/temporales "node $T/pantalla/temporales_pantalla_test.js"
 correr nueva pantalla/persona     "node $T/pantalla/persona_pantalla_test.js"
-correr nueva pantalla/base_local  "node $T/pantalla/base_local_pantalla_test.js"
+correr sigue pantalla/base_local  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/base_local_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr nueva pantalla/admin_registra "node $T/pantalla/admin_registra_test.js"
 correr nueva pantalla/empresas   "node $T/pantalla/empresas_pantalla_test.js"
 correr nueva pantalla/entrada_previa "node $T/pantalla/entrada_previa_test.js"
@@ -171,6 +171,9 @@ correr sigue pantalla/plantas_login "( bash $T/plantas.sh >/dev/null && node $T/
 correr sigue pantalla/app_cdu     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/app_cdu_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La ficha de cada persona en la caseta (CDU, QR): la fotografía de la primera vez, incidencias en amarillo y vetos en rojo
 correr sigue pantalla/fichas      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/fichas_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# ATC como antes: la ficha de la persona y la base local son sólo de CDU (reglas fichaPersona y baseLocal); en ATC, ni la foto de la persona,
+# ni el amarillo por incidencias, ni vetos, la salida en rojo y se entra sin «Preparando este equipo»
+correr sigue pantalla/atc_como_antes "( bash $T/plantas.sh >/dev/null && node $T/pantalla/atc_como_antes_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/requisitos  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/requisitos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La entrada continua con la tableta sola (CDU): toda la pantalla verde, amarillo o rojo, la foto de la primera vez sola y, después,
 # la foto registrada junto a la cámara; el equipo fijo vuelve a leer solo

@@ -1,35 +1,38 @@
 // API de la ficha de cada persona (api/Personas.php): su FOTOGRAFÍA (se toma la primera vez y se sube UNA vez), los VETOS
 // (Administración y la planta le niegan el acceso) y lo que viaja a cada teléfono en la consulta de cada minuto (quién tiene
 // foto, los vetos vigentes y las incidencias del último año, sólo lo que le falta). Personas inventadas. El servidor «a las
-// 10:00» de hoy (X-Prueba-Ahora).
+// 10:00» de hoy (X-Prueba-Ahora). Contra la planta CDU (tests/referencia/plantas.sh): la ficha de la persona es sólo suya (regla
+// tarjeta.fichaPersona de api/plantas/cdu.json); al final, que ATC no la tiene (pedido del usuario: «en ATC esos cambios no debieron
+// suceder, por eso separamos las plantas») y que su inicio de sesión no baja la base local («Preparando este equipo»: regla baseLocal).
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-const A = 'http://localhost:8794/api/index.php', D = 'http://localhost:8794/descargar.php';
+const A = 'http://localhost:8796/controlaccesos-cdu/api/index.php', D = 'http://localhost:8796/controlaccesos-cdu/descargar.php';
+const AT = 'http://localhost:8796/controlaccesos/api/index.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba -e "${q}"`).toString().trim();
+const sql = (q, base = 'ca_prueba_cdu') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const dia = n => new Date(new Date(hoy + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
 const AHORA = `${hoy} 10:00:00`;
-const get = async (accion, tok, q = {}) => {
-  const r = await fetch(A + '?' + new URLSearchParams({ ...q, action: accion }), { headers: { 'X-Prueba-Ahora': AHORA, Authorization: 'Bearer ' + tok } });
+const get = async (accion, tok, q = {}, api = A) => {
+  const r = await fetch(api + '?' + new URLSearchParams({ ...q, action: accion }), { headers: { 'X-Prueba-Ahora': AHORA, Authorization: 'Bearer ' + tok } });
   return Object.assign(await r.json(), { http: r.status });
 };
-const post = async (accion, tok, payload = {}) => {
-  const r = await fetch(A, { method: 'POST', headers: { 'X-Prueba-Ahora': AHORA, 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
-                             body: JSON.stringify({ action: accion, payload }) });
+const post = async (accion, tok, payload = {}, api = A) => {
+  const r = await fetch(api, { method: 'POST', headers: { 'X-Prueba-Ahora': AHORA, 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+                               body: JSON.stringify({ action: accion, payload }) });
   return Object.assign(await r.json(), { http: r.status });
 };
 // Una foto JPEG inventada (un cuadro de color), como la que manda la cola del teléfono
 const JPG = Buffer.from(execSync(`php -r '$i=imagecreatetruecolor(240,320); imagefill($i,0,0,imagecolorallocate($i,90,120,160)); imagefilledellipse($i,120,140,120,160,imagecolorallocate($i,230,190,160)); ob_start(); imagejpeg($i,null,85); echo base64_encode(ob_get_clean());'`).toString(), 'base64');
-const subirFoto = async (campos, tok) => {
+const subirFoto = async (campos, tok, api = A) => {
   const fd = new FormData();
   for (const [k, v] of Object.entries(campos)) fd.append(k, v);
   fd.append('action', 'PERSONA_FOTO');
   fd.append('foto', new Blob([JPG], { type: 'image/jpeg' }), 'foto.jpg');
   const h = { 'X-Prueba-Ahora': AHORA };
   if (tok) h.Authorization = 'Bearer ' + tok;
-  const r = await fetch(A, { method: 'POST', headers: h, body: fd });
+  const r = await fetch(api, { method: 'POST', headers: h, body: fd });
   return Object.assign(await r.json(), { http: r.status });
 };
 const llave = u => 'L' + createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);
@@ -167,6 +170,34 @@ ok(Array.isArray(r.incp) && !r.incp.some(x => x.id === inc3), 'al quitar una, el
 // Una página anterior (no pregunta por las fichas) no recibe nada de esto
 r = await minuto('tok-punto1', {});
 ok(r.status === 'success' && !('fotos' in r) && !('vetos' in r) && !('incp' in r), 'una página anterior (sin fotos_v, vetos_v, incp_v) no recibe nada de esto');
+
+// ── 5) ATC no tiene la ficha de la persona (regla fichaPersona sólo en CDU). Pedido del usuario: «en ATC esos cambios no debieron
+//        suceder, por eso separamos las plantas» ──
+await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'Ramiro Esteban Villarreal Duarte', empresa: 'Montajes del Golfo' }, AT);
+r = await post('VETO_AGREGAR', 'tok-admin', { codigo: '00287', motivo: 'Agresión a un guardia' }, AT);
+ok(r.status === 'error' && /no se usan los vetos/.test(r.message), 'ATC: no se veta a nadie («' + r.message + '»)');
+r = await subirFoto({ uid: uid('fp'), codigo: '00287' }, 'tok-punto1', AT);
+ok(r.status === 'success', 'ATC: una fotografía que haya quedado en la cola de un teléfono todavía se recibe (no se pierde ni atora la cola)');
+// Un veto que hubiera quedado en su base no hace nada: la entrada se registra como siempre, sin «vetado»
+sql("INSERT INTO personal_vetos (clave, codigo, nombre, motivo, creado, usuario, usuario_nombre, vigente) VALUES ('287', '00287', '', 'De antes', NOW(), 'admin', 'ADMINISTRACION', 1)", 'ca_prueba');
+r = await post('ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: `${hoy} 09:00:00`, lugar: 'ACCESO', codigo: '00287', origen: 'tarjeta' }, AT);
+ok(r.status === 'success' && !('vetado' in r), 'ATC: la entrada se registra como siempre (un veto que hubiera quedado en su base no hace nada)');
+r = await get('ACCESOS_ALERTAS_16H', 'tok-punto1', { fotos_v: '', vetos_v: '', incp_v: '' }, AT);
+ok(r.status === 'success' && !('fotos' in r) && !('vetos' in r) && !('incp' in r) && !('fotos_v' in r),
+   'ATC: a los teléfonos no les llega nada de la ficha (fotos, vetos, incidencias), aunque lo pida una página anterior');
+r = await get('ACCESOS_PERSONA', 'tok-planta', { id: '287' }, AT);
+ok(r.status === 'success' && r.ficha === null, 'ATC: «Buscar persona» sin la ficha (ni foto ni vetos)');
+r = await get('ACCESOS_TARJETA_REGLAS', 'tok-punto1', {}, AT);
+ok(r.status === 'success' && !r.reglas.fichaPersona && !r.reglas.baseLocal, 'ATC: sus reglas no traen fichaPersona ni baseLocal');
+r = await get('ACCESOS_TARJETA_REGLAS', 'tok-punto1');
+ok(r.status === 'success' && r.reglas.fichaPersona === true && r.reglas.baseLocal === true, 'CDU: las suyas sí (fichaPersona y baseLocal)');
+// El inicio de sesión dice si la planta baja la base local («Preparando este equipo»): CDU sí, ATC no
+const entra = async api => (await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ action: 'LOGIN', payload: { usuario: 'punto2', password: 'prueba-local' } }) })).json();
+r = await entra(AT);
+ok(r.status === 'success' && r.base_local === false, 'ATC: al iniciar sesión no se baja la base local (base_local: false)');
+r = await entra(A);
+ok(r.status === 'success' && r.base_local === true, 'CDU: al iniciar sesión sí (base_local: true)');
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');
 process.exit(fallas ? 1 : 0);

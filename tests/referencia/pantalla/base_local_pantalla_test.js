@@ -2,9 +2,13 @@
 // fotografías; después la caseta consulta todo SIN internet: nombres, permisos con sus fotos, observaciones, incidencias,
 // vetos y la fotografía de la persona. Pedido del usuario: «al iniciar sesión se debe descargar una base de datos local para
 // que las consultas sean rápidas y no dependamos del internet». Personas e IDs inventados.
+// La base local es sólo de la planta que la tiene (regla tarjeta.baseLocal de api/plantas/cdu.json): esta prueba va contra CDU
+// (tests/referencia/plantas.sh), con su lector de QR en la página y la cámara simulada. Que ATC entra directo, sin «Preparando este
+// equipo», lo prueba atc_como_antes_pantalla_test.js.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
-const B = 'http://localhost:8794/';
+const B = 'http://localhost:8796/controlaccesos-cdu/';
+const svgQR = t => 'data:image/svg+xml;base64,' + Buffer.from(execSync('php tests/referencia/php/qr_svg.php ' + JSON.stringify(t))).toString('base64');
 const A = B + 'api/index.php';
 const D = __dirname + '/';
 let fallas = 0;
@@ -25,17 +29,28 @@ const uid = p => `${p}-${String(++n).padStart(10, '0')}`;
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const hasta = async (f, ms = 10000) => { for (let t = 0; t < ms; t += 200) { try { if (await f()) return true; } catch (e) {} await espera(200); } return false; };
 
-/* Un teléfono con la app (el lector de la credencial, simulado) */
+/* La cámara del equipo, simulada: un lienzo con el QR que «enseña» la persona (el lector de QR de la página de CDU) */
+function camara() {
+  const lienzo = document.createElement('canvas'); lienzo.width = 1280; lienzo.height = 720;
+  const g = lienzo.getContext('2d');
+  window.__cam = { img: null };
+  (function pinta() {
+    g.fillStyle = '#7d7d7d'; g.fillRect(0, 0, 1280, 720);
+    const i = window.__cam.img;
+    if (i) { const s = 300; g.fillStyle = '#fff'; g.fillRect(640 - s / 2 - 24, 360 - s / 2 - 24, s + 48, s + 48); g.drawImage(i, 640 - s / 2, 360 - s / 2, s, s); }
+    setTimeout(pinta, 50);
+  })();
+  window.__qr = url => new Promise(ok => {
+    if (!url) { window.__cam.img = null; ok(); return; }
+    const i = new Image(); i.onload = () => { window.__cam.img = i; ok(); }; i.src = url;
+  });
+  if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => lienzo.captureStream(15);
+}
+/* Un teléfono de la caseta de CDU (con la sesión como la deja login.html: con el prefijo de la planta) */
 async function equipo(b, sesion) {
   const ctx = await b.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-  await ctx.addInitScript(() => {
-    window.__lecturas = [];
-    window.Capacitor = { isNativePlatform: () => true, Plugins: { LectorTarjeta: {
-      leer: () => new Promise(r => setTimeout(() => r(window.__lecturas.shift() || { cancelado: true }), 120)),
-      abrir: () => Promise.resolve({})
-    } } };
-  });
-  if (sesion) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, sesion);
+  await ctx.addInitScript(camara);
+  if (sesion) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, sesion);
   const p = await ctx.newPage();
   p.errores = [];
   p.on('pageerror', e => p.errores.push(e.message));
@@ -59,17 +74,21 @@ const lo_del_equipo = p => p.evaluate(async () => {
   return { total: pad.total || 0, permisos: Object.keys(pad.permisos || {}), fotos: fi.fotos || {}, vetos: (fi.vetos || []).length, inc: (fi.inc || []).length,
            obs: (ob.lista || []).length, movs: !!mv.sinc, estado: j('ca_base_estado'), claves };
 });
-/** Lee una credencial con un botón (ENTRADA o SALIDA) y regresa la confirmación grande */
+/** Lee el QR de una credencial con un botón (ENTRADA o SALIDA) y regresa la confirmación grande (sus fotos: la de la persona y las
+    de sus permisos; la de la credencial, que se queda en el equipo, aparte) */
 async function leer(p, codigo, boton) {
   await p.evaluate(() => { const h = document.getElementById('hecho'); if (h && !h.hidden) h.click(); });
-  await p.evaluate(c => window.__lecturas.push({ codigo: c, nombre: '', ms: 800 }), codigo);
+  await p.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
   await p.click('.cap.' + boton);
-  await p.waitForSelector('#hecho:not([hidden])', { timeout: 6000 });
+  await p.waitForSelector('#lqr:not([hidden])', { timeout: 6000 });
+  await p.evaluate(u => window.__qr(u), svgQR(codigo));
+  await p.waitForSelector('#hecho:not([hidden])', { timeout: 8000 });
+  await p.evaluate(() => window.__qr(null));
   await p.waitForTimeout(400);
   return p.evaluate(() => {
     const h = document.getElementById('hecho');
     return { texto: h.innerText.replace(/\s+/g, ' '), clase: h.className,
-             imgs: [...h.querySelectorAll('img')].map(i => ({ blob: i.src.startsWith('blob:'), carga: i.complete && i.naturalWidth > 0 })) };
+             imgs: [...h.querySelectorAll('img:not([alt="Foto de la credencial"])')].map(i => ({ blob: i.src.startsWith('blob:'), carga: i.complete && i.naturalWidth > 0 })) };
   });
 }
 

@@ -194,7 +194,9 @@ class Auth {
                 'turno' => $row['rol'] === 'ACCESOS' ? $this->turnoDe((int)$row['id']) : '',
                 'modo' => $row['rol'] === 'ACCESOS' ? $this->modoDe((int)$row['id']) : '',
                 // El cliente, el personal de AVBA y el supervisor sólo consultan: no capturan nada que deba subirse después
-                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA', 'SUPERVISOR'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id'])];
+                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA', 'SUPERVISOR'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id']),
+                // ¿Esta planta baja la base local al iniciar sesión («Preparando este equipo»: regla baseLocal, sólo CDU)? ATC no
+                'base_local' => class_exists('Planta') && Planta::baseLocal()];
     }
 
     /* ── Llave de subida ─────────────────────────────────────────────────
