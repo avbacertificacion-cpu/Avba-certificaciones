@@ -106,8 +106,25 @@ try {
   ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT CONCAT(codigo, '|', nombre) FROM accesos_registros WHERE uid='carnet-0001-e'") === '00001|RAMIRO ESTEBAN VILLARREAL DUARTE',
      'la entrada del carnet AVBA-0001 queda con el ID 00001 y el nombre de la base');
 
-  // ── Quien ya está en la base con OTRO ID (p. ej. se cargó antes sin la columna CARNET y el sistema le puso el 10001) no se
-  //    carga otra vez con el número de su carnet: quedaría dos veces. Se dice en la revisión y se arregla a mano ──
+  // ── Quien ya está en la base con un ID que puso el SISTEMA (10001: se cargó cuando no tenía carnet, p. ej. decía «NO») y
+  //    ahora trae su carnet: se le CAMBIA el ID por el de su carnet, con sus permisos, su fotografía y su veto (pedido del
+  //    usuario: «escaneo los qr y me dicen que no están en la base»). Quien ya tiene un carnet y viene con otro no se carga
+  //    otra vez: quedaría dos veces ──
+  r = await post(CDU, 'PERMISO_AGREGAR', { codigo: '10001', tipos: ['HERRAMIENTA'], detalle: 'Pulidora angular' });
+  ok(r.status === 'success', 'HECTOR (10001) tiene un permiso (' + (r.message || '') + ')');
+  r = await post(CDU, 'VETO_AGREGAR', { codigo: '10001', motivo: 'Prueba: veto de una persona inventada' });
+  ok(r.status === 'success', '…y un veto (' + (r.message || '') + ')');
+  r = await (async () => {
+    const jpg = Buffer.from(execSync(`php -r '$i=imagecreatetruecolor(240,320); imagefill($i,0,0,imagecolorallocate($i,90,120,160)); ob_start(); imagejpeg($i,null,85); echo base64_encode(ob_get_clean());'`).toString(), 'base64');
+    const fd = new FormData();
+    fd.append('action', 'PERSONA_FOTO'); fd.append('uid', 'carnet-foto-10001'); fd.append('codigo', '10001');
+    fd.append('foto', new Blob([jpg], { type: 'image/jpeg' }), 'foto.jpg');
+    return (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-punto1' }, body: fd })).json();
+  })();
+  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_fotos WHERE clave='10001' AND vigente=1") === '1', '…y su fotografía (' + (r.message || '') + ')');
+  // Lo que ya sabe la tableta (su consulta de cada minuto): la foto y el veto de HECTOR con el 10001
+  const tab = await get(CDU, 'ACCESOS_ALERTAS_16H', { fotos_v: '', vetos_v: '' }, 'tok-punto1');
+  ok((tab.fotos || []).some(x => x[0] === '10001') && (tab.vetos || []).some(v => v.codigo === '10001'), 'la tableta ya tiene su foto y su veto con el 10001');
   execSync(`python3 - "${D}ingreso2.xlsx" <<'EOF'
 import sys, openpyxl
 wb = openpyxl.Workbook(); ws = wb.active
@@ -115,15 +132,39 @@ ws.append(['CARNET', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA'])
 ws.append(['AVBA-0008', 'HECTOR IVAN SALAS RUIZ', 'AYUDANTE', 'GE VERNOVA'])
 ws.append(['AVBA-0009', 'PAOLA ANDREA RIOS MENDEZ', 'SOLDADORA', 'GE-OLAGUE'])
 ws.append(['AVBA-0001', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'INSPECTOR', 'GE VERNOVA'])
+ws.append(['AVBA-0010', 'NORMA ISELA TREVIÑO GARZA', 'SUPERVISORA', 'GE-AURIGA'])
 wb.save(sys.argv[1])
 EOF`);
   r = await cargar(CDU, D + 'ingreso2.xlsx', 'revisar');
-  const dobles = (r.problemas || []).filter(x => /Ya está en la base con el ID 10001/.test(x.motivo));
-  ok(r.status === 'success' && dobles.length === 1 && /00008 · HECTOR IVAN SALAS RUIZ/.test(dobles[0].texto) && r.cuenta.nuevos === 1 && r.cuenta.cambian === 1,
-     'HECTOR (ya en la base como 10001) con el carnet AVBA-0008: «Ya está en la base con el ID 10001», no se carga; la nueva (0009) sí y RAMIRO (0001, el mismo ID) se actualiza: ' + JSON.stringify(r.cuenta));
+  const cid = r.cambios_id || [];
+  ok(r.status === 'success' && r.ids_cambian === 1 && cid.length === 1 && cid[0].nombre === 'HECTOR IVAN SALAS RUIZ' && cid[0].antes === '10001' && cid[0].ahora === 'AVBA-0008' && cid[0].renglon === 2,
+     'HECTOR (en la base con el 10001 que puso el sistema) trae su carnet AVBA-0008: la revisión dice que se le cambia el ID: ' + JSON.stringify(cid));
+  const dobles = (r.problemas || []).filter(x => /Ya está en la base con el ID 00007/.test(x.motivo));
+  ok(dobles.length === 1 && /00010 · NORMA ISELA/.test(dobles[0].texto) && r.total_problemas === 1,
+     'NORMA ya tiene su carnet (00007) y viene con otro (AVBA-0010): no se carga, quedaría dos veces (' + ((dobles[0] || {}).motivo || '') + ')');
+  ok(r.cuenta.nuevos === 1 && r.cuenta.cambian === 2 && (r.cambios || []).some(x => x.codigo === '00008' && /ID: 10001 → 00008/.test(x.que)),
+     'la nueva (0009) entra; HECTOR (su ID) y RAMIRO (su puesto) cambian: ' + JSON.stringify(r.cuenta));
   r = await cargar(CDU, D + 'ingreso2.xlsx', 'aplicar');
-  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE nombre='HECTOR IVAN SALAS RUIZ'") === '1' &&
-     sql('ca_prueba_cdu', "SELECT codigo FROM personal WHERE nombre='PAOLA ANDREA RIOS MENDEZ'") === '00009', '…al cargar, HECTOR sigue una sola vez (10001) y la nueva queda con el 00009');
+  ok(r.status === 'success' && r.aplicados.ids_cambiados === 1 && /1 persona cambió el ID que le había puesto el sistema por el de su carnet/.test(r.message),
+     'al cargar: ' + r.message);
+  ok(sql('ca_prueba_cdu', "SELECT GROUP_CONCAT(CONCAT_WS('|', clave, codigo, cargo)) FROM personal WHERE nombre='HECTOR IVAN SALAS RUIZ'") === '8|00008|AYUDANTE' &&
+     sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE clave='10001'") === '0' &&
+     sql('ca_prueba_cdu', "SELECT codigo FROM personal WHERE nombre='PAOLA ANDREA RIOS MENDEZ'") === '00009' &&
+     sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE nombre='NORMA ISELA TREVIÑO GARZA'") === '1',
+     '…HECTOR queda una sola vez, con el 00008 de su carnet (el 10001 ya no existe); PAOLA con el 00009 y NORMA sigue una sola vez');
+  ok(sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', (SELECT COUNT(*) FROM personal_permisos WHERE clave='8' AND activo=1), (SELECT COUNT(*) FROM personal_permisos WHERE clave='10001'), " +
+         "(SELECT COUNT(*) FROM personal_vetos WHERE clave='8' AND vigente=1), (SELECT CONCAT(COUNT(*), codigo) FROM personal_fotos WHERE clave='8' AND vigente=1))") === '1|0|1|100008',
+     '…y lo suyo pasa a su carnet: su permiso, su veto y su fotografía');
+  const fotoIds = (tab.fotos || []).map(x => x[1]);
+  r = await get(CDU, 'ACCESOS_ALERTAS_16H', { fotos_v: tab.fotos_v, fotos_desde: Math.max(...fotoIds), vetos_v: tab.vetos_v }, 'tok-punto1');
+  ok(!r.fotos_sin_cambios && !r.vetos_sin_cambios && (r.fotos || r.fotos_nuevas || []).some(x => x[0] === '8') && !(r.fotos || []).some(x => x[0] === '10001') &&
+     (r.vetos || []).some(v => v.codigo === '00008') && !(r.vetos || []).some(v => v.codigo === '10001'),
+     '…y la tableta se entera en su consulta de cada minuto: su foto y su veto ya van con el 00008 (no vuelve a pedir la foto)');
+  r = await post(CDU, 'ACCESO_REGISTRAR', { uid: 'carnet-0008-s', tipo: 'salida', codigo: '00008', lugar: 'ACCESO', capturado: hace1min, origen: 'tarjeta' }, 'tok-punto1');
+  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT CONCAT(codigo, '|', nombre) FROM accesos_registros WHERE uid='carnet-0008-s'") === '00008|HECTOR IVAN SALAS RUIZ',
+     'el QR de su carnet (AVBA-0008) ya se reconoce en la caseta: su salida queda con su nombre de la base');
+  r = await post(CDU, 'VETO_QUITAR', { id: +sql('ca_prueba_cdu', "SELECT id FROM personal_vetos WHERE clave='8' AND vigente=1"), motivo: 'Fin de la prueba' });
+  ok(r.status === 'success' && /HECTOR IVAN SALAS RUIZ/.test(r.message), 'el veto se quita desde su carnet, como cualquier otro (' + r.message + ')');
 
   // ── Un Excel de varias hojas, como el del cliente: «GE Y SUS CONTRATISTAS» (títulos en el renglón 5), «EMERSON» y «PARO»
   //    (títulos en el renglón 4, otras columnas), cada una con sus carnets; una hoja oculta y otra que no es del personal.
@@ -265,6 +306,30 @@ EOF`);
   ok(r.status === 'success' && (r.retenidos || []).filter(x => x.tipo === 'otra' && /ya es de/.test(x.motivo)).length === 3 &&
      sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='1'") === 'RAMIRO ESTEBAN VILLARREAL DUARTE',
      'con la copia automática de Drive, los 3 quedan «para revisar» con su motivo y la base no cambia: ' + r.message);
+  // El cambio del ID del sistema al carnet: la copia automática de Drive no lo hace sola (queda «para revisar»); «Revisar y
+  // cargar» (o «Cargar Excel») sí. SAMUEL entró desde la hoja PARO con «NO» en el carnet (ID del sistema) y ya trae el AVBA-4002
+  execSync(`python3 - "${D}ingreso8.xlsx" <<'EOF'
+import sys, openpyxl
+wb = openpyxl.Workbook(); ws = wb.active
+ws.append(['CARNET', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA'])
+ws.append(['AVBA-4002', 'SAMUEL ALEJANDRO PINEDA LARA', 'AYUDANTE', 'SERVICIOS INDUSTRIALES DEL NORTE'])
+wb.save(sys.argv[1])
+EOF`);
+  const samuelAntes = sql('ca_prueba_cdu', "SELECT codigo FROM personal WHERE nombre='SAMUEL ALEJANDRO PINEDA LARA'");
+  r = await (async () => {
+    const fd = new FormData();
+    fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', 'aplicar'); fd.append('solo_seguro', '1');
+    fd.append('archivo', new Blob([fs.readFileSync(D + 'ingreso8.xlsx')]), 'BASE_DE_INGRESO.xlsx');
+    return (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
+  })();
+  const cambio = (r.retenidos || []).filter(x => x.tipo === 'cambio_id');
+  ok(r.status === 'success' && +samuelAntes > 10000 && cambio.length === 1 && cambio[0].antes === samuelAntes &&
+     new RegExp('Tenía el ID ' + samuelAntes + ' .*AVBA-4002').test(cambio[0].motivo) &&
+     sql('ca_prueba_cdu', "SELECT codigo FROM personal WHERE nombre='SAMUEL ALEJANDRO PINEDA LARA'") === samuelAntes,
+     'con la copia automática de Drive, el cambio de SAMUEL (' + samuelAntes + ' → AVBA-4002) queda «para revisar» y la base no cambia: ' + r.message);
+  r = await cargar(CDU, D + 'ingreso8.xlsx', 'aplicar');
+  ok(r.status === 'success' && r.aplicados.ids_cambiados === 1 && sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', clave, codigo) FROM personal WHERE nombre='SAMUEL ALEJANDRO PINEDA LARA'") === '4002|04002',
+     '…y al cargarla a mano, SAMUEL queda con el 04002 de su carnet: ' + r.message);
 
   // ── ATC no cambia: no tiene carnet de ingreso (su ID es el de la credencial del cliente) ──
   execSync(`python3 - "${D}atc1.xlsx" "${D}atc2.xlsx" <<'EOF'

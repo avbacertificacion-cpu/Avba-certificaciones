@@ -970,13 +970,12 @@ class Personal {
             $st->execute([$id]);
             $antes = $st->fetch(PDO::FETCH_ASSOC);
             if (!$antes) return ['status' => 'error', 'message' => 'Esa persona ya no está en la base.'];
+            if ($antes['clave'] !== $clave && class_exists('Personas')) Personas::asegurar($this->pdo);   // antes de la transacción
             $this->pdo->beginTransaction();
             try {
                 $this->pdo->prepare("UPDATE personal SET clave = ?, codigo = ?, nombre = ?, empresa = ?, cargo = ?, actualizado = NOW(), actualizado_por = ? WHERE id = ?")
                     ->execute([$clave, $codigo, $nombre, $empresa, $cargo, $quien, $id]);
-                if ($antes['clave'] !== $clave) {                       // cambió el ID: sus permisos van con ella
-                    $this->pdo->prepare("UPDATE personal_permisos SET clave = ?, actualizado = NOW() WHERE clave = ?")->execute([$clave, $antes['clave']]);
-                }
+                if ($antes['clave'] !== $clave) $this->moverDatosDeId((string)$antes['clave'], $clave, $codigo);   // cambió el ID: lo suyo va con ella
                 $this->pdo->commit();
             } catch (\Throwable $e) { $this->pdo->rollBack(); throw $e; }
             // Si esa credencial estaba ligada a un colaborador del control de asistencia, la nueva también queda ligada
@@ -988,6 +987,37 @@ class Personal {
         if (class_exists('Asistencia')) Asistencia::alCambiarBase($this->pdo);
         $this->tocarVersion();
         return ['status' => 'success', 'id' => $id, 'codigo' => $codigo, 'message' => $msg] + ($asignado ? ['asignado' => true] : []);
+    }
+
+    /**
+     * A una persona se le cambió el ID (a mano en «Personal y permisos», o al cargar el Excel en CDU cuando trae su carnet y antes
+     * tenía uno del sistema): lo que es SUYO va con ella —sus permisos, su fotografía y su veto (api/Personas.php)—. Si el ID nuevo
+     * ya tuviera una fotografía o un veto vigente, se queda el suyo. El historial (entradas, salidas, incidencias, observaciones)
+     * se queda con el ID con el que se registró. Va dentro de la transacción de quien llama (Personas::asegurar, antes).
+     * La fotografía y el veto VIGENTES se vuelven a escribir con otro id (no sólo se les cambia la clave): las tabletas saben si
+     * cambiaron por «cuántas.mayor id.suma de ids» (Personas::paraTelefono) y, con el mismo id, no se enterarían (pedirían otra vez
+     * su fotografía y no sabrían de su veto hasta que cambiara otro). El uid de la foto se queda (la cola del teléfono la confirma por él).
+     */
+    private function moverDatosDeId(string $antes, string $nueva, string $codigo): void {
+        $this->pdo->prepare("UPDATE personal_permisos SET clave = ?, actualizado = NOW() WHERE clave = ?")->execute([$nueva, $antes]);
+        if (!class_exists('Personas')) return;
+        foreach (['personal_fotos', 'personal_vetos'] as $t) {
+            $this->pdo->prepare("UPDATE $t SET clave = ?, codigo = ? WHERE clave = ? AND vigente IS NULL")->execute([$nueva, $codigo, $antes]);   // su historial
+            $st = $this->pdo->prepare("SELECT * FROM $t WHERE clave = ? AND vigente = 1");
+            $st->execute([$antes]);
+            $f = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$f) continue;
+            $st = $this->pdo->prepare("SELECT COUNT(*) FROM $t WHERE clave = ? AND vigente = 1");
+            $st->execute([$nueva]);
+            if ((int)$st->fetchColumn() > 0) continue;                    // el ID nuevo ya tiene la suya: se queda ésa
+            $this->pdo->prepare("DELETE FROM $t WHERE id = ?")->execute([(int)$f['id']]);
+            unset($f['id']);
+            $f['clave'] = $nueva;
+            $f['codigo'] = $codigo;
+            $cols = array_keys($f);
+            $this->pdo->prepare("INSERT INTO $t (" . implode(', ', $cols) . ") VALUES (" . implode(', ', array_fill(0, count($cols), '?')) . ")")
+                      ->execute(array_values($f));
+        }
     }
 
     /** Quitar a una persona de la base. Sus permisos se dan de baja (quedan en el historial). */
@@ -1503,14 +1533,39 @@ class Personal {
         $porNombre = [];                                                  // nombre (sólo letras) → claves de la base
         if ($auto) foreach ($existen as $c => $e) foreach (self::formasDeNombre((string)$e['nombre']) as $k) $porNombre[$k][(string)$c] = 1;
         // La planta que pone sus IDs (CDU): quien viene con su ID (el carnet, «AVBA-0001») y ya está en la base con el mismo nombre
-        // y OTRO ID que el archivo no trae (p. ej. se cargó antes sin la columna CARNET y el sistema le puso el 10005) no se carga:
-        // quedaría dos veces. Se revisa a mano: si es la misma persona, se le cambia el ID en «Personal y permisos».
+        // y OTRO ID que el archivo no trae:
+        //  - si ese ID lo puso el sistema (10001…: cuando se cargó no tenía carnet, p. ej. decía «NO») y es la única persona de la
+        //    base con ese nombre, ahora que trae su carnet se le CAMBIA el ID por el de su carnet, como «cambiar el ID» en «Personal
+        //    y permisos» (se lleva sus permisos, su fotografía y su veto: moverDatosDeId). La revisión lo dice antes de guardar
+        //    (`cambios_id`) y la copia automática de Drive lo deja para revisar. Pedido del usuario: «escaneo los qr y me dicen que
+        //    no están en la base» (la hoja PARO: 45 personas que decían «NO» ya traen su carnet AVBA-2001…);
+        //  - si no (tiene otro carnet, o hay varias personas con ese nombre), no se carga: quedaría dos veces. Se revisa a mano: si
+        //    es la misma persona, se le cambia el ID en «Personal y permisos».
+        $cambiosId = []; $tomados = [];
         if ($auto && $existen) {
+            $desdeSistema = Planta::ids()['desde'];
             foreach ($nuevos as $c => $x) {
                 if (isset($existen[$c])) continue;
-                $otra = '';
-                foreach (array_keys($porNombre[self::letras($x['nombre'])] ?? []) as $o) if (!isset($nuevos[(string)$o])) { $otra = (string)$o; break; }
-                if ($otra === '') continue;
+                $enBase = array_map('strval', array_keys($porNombre[self::letras($x['nombre'])] ?? []));
+                $fuera = array_values(array_filter($enBase, fn($o) => !isset($nuevos[$o])));
+                if (!$fuera) continue;
+                $otra = $fuera[0];
+                if (isset($tomados[$otra])) continue;                     // ya se le cambió con otro renglón: éste es otro carnet suyo
+                $delSistema = count($enBase) === 1 && ctype_digit($otra) && (int)$otra >= $desdeSistema && ctype_digit((string)$c) && (int)$c < $desdeSistema;
+                if ($delSistema) {
+                    $tomados[$otra] = true;
+                    $antes = (string)$existen[$otra]['codigo'];
+                    $carnet = Planta::textoCarnet((string)$x['codigo']);
+                    if ($seguro) {
+                        $retenidos[] = ['tipo' => 'cambio_id', 'codigo' => $x['codigo'], 'nombre' => $x['nombre'], 'renglon' => $x['renglon'], 'antes' => $antes,
+                                        'motivo' => 'Tenía el ID ' . $antes . ' (lo puso el sistema: no tenía carnet) y ahora trae su carnet ' . $carnet . ': se le cambia con «Revisar y cargar»'];
+                        unset($nuevos[$c]);
+                    } else {
+                        $nuevos[$c]['de'] = $otra;
+                        $cambiosId[] = ['renglon' => $x['renglon'], 'nombre' => $x['nombre'], 'antes' => $antes, 'ahora' => $carnet];
+                    }
+                    continue;
+                }
                 $problemas[] = ['renglon' => $x['renglon'], 'texto' => $x['codigo'] . ' · ' . $x['nombre'],
                                 'motivo' => 'Ya está en la base con el ID ' . $existen[$otra]['codigo'] . ': no se carga para que no quede dos veces (si es la misma persona, cámbiale el ID en «Personal y permisos»)'];
                 unset($nuevos[$c]);
@@ -1565,7 +1620,7 @@ class Personal {
                 }
                 if ($enBase) {                                            // ya está: conserva su ID (y se le actualiza puesto y empresa)
                     $c = (string)$enBase[0];
-                    if (isset($nuevos[$c])) { $repetidos++; continue; }
+                    if (isset($nuevos[$c]) || isset($tomados[$c])) { $repetidos++; continue; }   // (o ese ID pasa a su carnet en otro renglón)
                     $nuevos[$c] = ['clave' => $c, 'codigo' => (string)$existen[$c]['codigo'], 'nombre' => $x['nombre'], 'empresa' => $x['empresa'],
                                    'cargo' => $x['cargo'], 'renglon' => $x['renglon'], 'req' => $x['req']];
                     $porNombreBase++;
@@ -1609,7 +1664,7 @@ class Personal {
         $cuenta = ['nuevos' => 0, 'cambian' => 0, 'iguales' => 0];
         $cambios = [];
         foreach ($nuevos as $c => $x) {
-            $e = $existen[$c] ?? null;
+            $e = $existen[$c] ?? (!empty($x['de']) ? ($existen[$x['de']] ?? null) : null);   // (CDU) a quien se le cambia el ID: el de antes
             if (!$e) { $cuenta['nuevos']++; continue; }
             $igual = $e['nombre'] === $x['nombre'] && $e['codigo'] === $x['codigo']
                   && ($x['empresa'] === '' || $e['empresa'] === $x['empresa']) && ($x['cargo'] === '' || $e['cargo'] === $x['cargo']);
@@ -1629,6 +1684,7 @@ class Personal {
                          'muestra' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]), $nuevos)), 0, 8)),
                          'en_base' => count($existen)];
         if ($otraPersona) $info['ids_otra_persona'] = $otraPersona;       // (CDU, IDs fijos) renglones con un ID que ya es de otra persona
+        if ($cambiosId) $info += ['ids_cambian' => count($cambiosId), 'cambios_id' => $conHoja(array_slice($cambiosId, 0, 60))];   // (CDU) del ID del sistema a su carnet
         if ($otrasHojas) $info['hojas'] = $hojas;                         // (CDU, un Excel de varias hojas) cuáles se leyeron y cuáles no
         if ($deducidos) $info['carnet_por_renglon'] = $conHoja($deducidos); // (CDU) el carnet que decía «CARNET»: el que le toca por su renglón
         // Requisitos de ingreso: qué trae el archivo (de cualquiera de sus hojas), cómo están hoy y a cuántos les cambian
@@ -1670,9 +1726,21 @@ class Personal {
         $maxBase = 0;
         foreach ($existen as $c => $_) if (ctype_digit((string)$c)) $maxBase = max($maxBase, (int)$c);
         $hechos = ['nuevos' => 0, 'actualizados' => 0];
+        // (CDU) A quien se le cambia el ID del sistema por el de su carnet: su renglón pasa al ID nuevo con sus datos
+        $mover = $this->pdo->prepare("UPDATE personal SET clave = ?, codigo = ?, nombre = ?, empresa = IF(? = '', empresa, ?), cargo = IF(? = '', cargo, ?),
+                                        actualizado = NOW(), actualizado_por = ? WHERE clave = ?");
+        $movidos = [];
+        if ($cambiosId && class_exists('Personas')) Personas::asegurar($this->pdo);   // antes de la transacción (crear una tabla la cerraría)
         $this->pdo->beginTransaction();
         try {
             foreach ($nuevos as $c => $x) {
+                if (!empty($x['de'])) {
+                    $mover->execute([(string)$c, $x['codigo'], $x['nombre'], $x['empresa'], $x['empresa'], $x['cargo'], $x['cargo'], $quien, (string)$x['de']]);
+                    $this->moverDatosDeId((string)$x['de'], (string)$c, $x['codigo']);
+                    $movidos[] = [(string)$x['de'], (string)$c];
+                    $hechos['actualizados']++;
+                    continue;
+                }
                 $e = $existen[$c] ?? null;
                 if ($e && $e['nombre'] === $x['nombre'] && $e['codigo'] === $x['codigo']
                     && ($x['empresa'] === '' || $e['empresa'] === $x['empresa']) && ($x['cargo'] === '' || $e['cargo'] === $x['cargo'])) continue;
@@ -1686,6 +1754,9 @@ class Personal {
             $this->pdo->commit();
         } catch (\Throwable $e) { $this->pdo->rollBack(); $this->soltarCandado($candado); throw $e; }
         $this->soltarCandado($candado);
+        // Si su ID del sistema estaba ligado a un colaborador del control de asistencia, su carnet queda ligado (como en «guardar»)
+        if ($movidos && class_exists('Asistencia')) foreach ($movidos as [$a, $b]) Asistencia::alCambiarId($this->pdo, $a, $b, $usr);
+        if ($movidos) $hechos['ids_cambiados'] = count($movidos);
         if ($hechos['requisitos'] && !$hechos['nuevos'] && !$hechos['actualizados']) $this->tocarVersion();   // las tabletas bajan los requisitos nuevos
         if ($hechos['nuevos'] || $hechos['actualizados']) {
             $this->tocarVersion();                                        // sólo si cambió algo: si no, las tabletas no vuelven a bajar la base
@@ -1696,10 +1767,11 @@ class Personal {
         $idsNuevos = $asignados ? ' IDs nuevos: ' . (count($asignados) === 1 ? 'el ' . $asignados[0] : 'del ' . $asignados[0] . ' al ' . end($asignados)) . '.' : '';
         $noSeCargaron = count($problemas) ? ' ' . count($problemas) . (count($problemas) === 1 ? ' renglón no se cargó' : ' renglones no se cargaron') . ' (ver la lista).' : '';
         $req = $hechos['requisitos'] ? ' Requisitos de ingreso al día de ' . $hechos['requisitos'] . ($hechos['requisitos'] === 1 ? ' persona.' : ' personas.') : '';
+        $carnets = $movidos ? ' ' . count($movidos) . (count($movidos) === 1 ? ' persona cambió' : ' personas cambiaron') . ' el ID que le había puesto el sistema por el de su carnet.' : '';
         $mensaje = $seguro
             ? 'Base actualizada: ' . $hechos['nuevos'] . ' nuevos y ' . $hechos['actualizados'] . ' con cambios de empresa o cargo.' . $idsNuevos . $req
               . ($retenidos ? ' ' . count($retenidos) . (count($retenidos) === 1 ? ' queda' : ' quedan') . ' por revisar.' : '') . $noSeCargaron
-            : 'Base actualizada: ' . $cuenta['nuevos'] . ' nuevos, ' . $cuenta['cambian'] . ' con cambios y ' . $cuenta['iguales'] . ' sin cambios.' . $idsNuevos . $req . $noSeCargaron;
+            : 'Base actualizada: ' . $cuenta['nuevos'] . ' nuevos, ' . $cuenta['cambian'] . ' con cambios y ' . $cuenta['iguales'] . ' sin cambios.' . $carnets . $idsNuevos . $req . $noSeCargaron;
         // «Revisar y cargar» de una copia de Drive: queda cargada, con quién lo hizo
         if ($copiaDrive > 0) CopiaDrive::marcarCargada($this->pdo, $copiaDrive, $usr, $mensaje);
         return ['aplicado' => true, 'aplicados' => $hechos, 'message' => $mensaje] + ($seguro ? ['retenidos' => $conHoja($retenidos)] : []) + $info;

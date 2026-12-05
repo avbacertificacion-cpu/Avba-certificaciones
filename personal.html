@@ -672,7 +672,8 @@
   $('imp-revisar').onclick = function () { enviarImp('revisar'); };
   $('imp-aplicar').onclick = function () {
     if (!imp || !confirm('¿Cargar a la base? Se agregan ' + imp.cuenta.nuevos + ' personas y se actualizan ' + imp.cuenta.cambian + '.' +
-                         (imp.asignados ? ' A ' + imp.asignados + ' se les pone su ID.' : ''))) return;
+                         (imp.asignados ? ' A ' + imp.asignados + ' se les pone su ID.' : '') +
+                         (imp.ids_cambian ? ' A ' + imp.ids_cambian + (imp.ids_cambian === 1 ? ' se le cambia' : ' se les cambia') + ' el ID por el de su carnet.' : ''))) return;
     enviarImp('aplicar');
   };
   /** Los IDs nuevos como los pide «Imprimir QR»: «10001-10245» si van seguidos; si no, separados por coma */
@@ -715,6 +716,18 @@
         '</b>: no se ' + (n1 ? 'carga' : 'cargan') + ', porque el carnet de ese número ya está impreso y en esta planta un ID nunca cambia de persona (las correcciones del nombre sí se cargan). ' +
         (r.ids_otra_persona >= 3 ? 'Son varios: revisa que no se hayan recorrido los números del Excel (pasa al ordenar la hoja o al insertar o borrar un renglón a la mitad). ' : '') +
         'Están en «Renglones que no se van a cargar».</div>';
+    }
+    // CDU: quien estaba en la base con un ID que puso el sistema (10001…: no traía carnet, p. ej. decía «NO») y ahora trae su carnet:
+    // al cargar se le cambia el ID por el de su carnet (con sus permisos, su fotografía y su veto). Así su QR ya se reconoce
+    if (r.cambios_id && r.cambios_id.length) {
+      var n2 = r.ids_cambian === 1;
+      h += '<div class="aviso info" id="imp-cambios-id" style="margin-top:10px"><b>' + r.ids_cambian + (n2 ? ' persona ya trae su carnet' : ' personas ya traen su carnet') +
+        '</b>: ' + (n2 ? 'estaba' : 'estaban') + ' en la base con un ID que puso el sistema (cuando no ' + (n2 ? 'tenía' : 'tenían') + ' carnet) y al cargar ' +
+        (n2 ? 'se le cambia' : 'se les cambia') + ' por el de su carnet, con sus permisos, su fotografía y su veto. Así el QR de su carnet ya se reconoce en la caseta. ' +
+        'Si alguien ya tenía una etiqueta QR impresa con el ID del sistema, ésa deja de servir: usa la del carnet.</div>' +
+        '<h3>Cambian al ID de su carnet</h3><div class="tabla-env"><table class="t" id="imp-cambios-id-t"><thead><tr><th>Renglón</th><th>Nombre</th><th>ID de antes</th><th>Su carnet</th></tr></thead><tbody>' +
+        r.cambios_id.map(function (x) { return '<tr><td>' + renDe(x) + '</td><td>' + esc(x.nombre) + '</td><td>' + esc(x.antes) + '</td><td><b>' + esc(x.ahora) + '</b></td></tr>'; }).join('') + '</tbody></table></div>' +
+        (r.ids_cambian > r.cambios_id.length ? '<p class="cifras">Y ' + (r.ids_cambian - r.cambios_id.length) + ' más.</p>' : '');
     }
     // Requisitos de ingreso que trae el archivo (inducción, certificado médico, antidoping, cursos): la caseta los avisa al leer
     if (r.requisitos) {

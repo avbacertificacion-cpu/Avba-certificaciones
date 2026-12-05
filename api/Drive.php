@@ -197,7 +197,8 @@ final class CopiaDrive {
         $nom = ['nombre' => ['cambio de nombre', 'cambios de nombre'], 'id' => ['ID que no parece de credencial', 'IDs que no parecen de credencial'],
                 'codigo' => ['cambio de ID', 'cambios de ID'], 'parecido' => ['nombre parecido a alguien de la base', 'nombres parecidos a alguien de la base'],
                 'mismo' => ['nombre repetido con otro puesto', 'nombres repetidos con otro puesto'],
-                'otra' => ['ID que ya es de otra persona', 'IDs que ya son de otra persona'], 'otro' => ['otro', 'otros']];
+                'otra' => ['ID que ya es de otra persona', 'IDs que ya son de otra persona'],
+                'cambio_id' => ['persona que ya trae su carnet (tenía un ID del sistema)', 'personas que ya traen su carnet (tenían un ID del sistema)'], 'otro' => ['otro', 'otros']];
         $t = [];
         foreach ($n as $k => $c) $t[] = $c . ' ' . ($nom[$k] ?? $nom['otro'])[$c === 1 ? 0 : 1];
         return implode(', ', $t);

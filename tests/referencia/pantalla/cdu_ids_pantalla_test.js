@@ -18,7 +18,8 @@ async function pagina(b, raiz) {
   await ctx.addInitScript(([k]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify({ token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' })); sessionStorage.setItem('ya', '1'); } }, [clave]);
   const p = await ctx.newPage();
   p.on('pageerror', e => console.log('  [error de la página] ' + e.message));
-  p.on('dialog', d => d.accept());
+  p.dialogos = [];
+  p.on('dialog', d => { p.dialogos.push(d.message()); d.accept(); });
   return p;
 }
 
@@ -138,6 +139,34 @@ EOF`);
     const cuentaO = (await texto(p, '#imp-cuenta')).replace(/\s/g, '');
     ok(filasO.some(f => /El carnet AVBA-0032 ya es de ALMA ROSA CAMPOS IBARRA/.test(f) && /SILVIA ROCIO/.test(f)) && /1concambios/.test(cuentaO),
        '…con su renglón en «no se van a cargar», y la corrección del nombre de AVBA-1031 (una letra) sí cuenta como cambio (' + cuentaO + ')');
+
+    // ── Quien entró con un ID del sistema (decía «NO» en el carnet) y ya trae su carnet: la revisión dice que se le cambia el ID
+    //    por el de su carnet y, al cargar, su QR ya se reconoce (pedido del usuario: «escaneo los qr y me dicen que no están en la base») ──
+    execSync(`python3 - /tmp/ca_cdu_ids_carnet.xlsx <<'EOF'
+import sys, openpyxl
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'PARO'
+ws.append(['CARNET', 'NOMBRE COMPLETO', 'EMPRESA'])
+ws.append(['AVBA-4032', 'CESAR AUGUSTO VARGAS SOLIS', 'SERVICIOS INDUSTRIALES DEL NORTE'])
+wb.save(sys.argv[1])
+EOF`);
+    await p.goto(CDU + 'personal.html');
+    await p.waitForFunction(() => /en la base/.test(document.getElementById('sub').textContent));
+    await p.click('#b-importar');
+    await p.setInputFiles('#imp-archivo', { name: 'BASE_DE_INGRESO.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: fs.readFileSync('/tmp/ca_cdu_ids_carnet.xlsx') });
+    await p.waitForSelector('#imp-cambios-id');
+    const avisoCarnet = await texto(p, '#imp-cambios-id');
+    ok(/^1 persona ya trae su carnet: estaba en la base con un ID que puso el sistema .* se le cambia por el de su carnet, con sus permisos, su fotografía y su veto\. Así el QR de su carnet ya se reconoce/.test(avisoCarnet),
+       'la revisión avisa arriba que se le cambia el ID por el de su carnet: «' + avisoCarnet.slice(0, 120) + '…»');
+    const filasC = await p.$$eval('#imp-cambios-id-t tbody tr', l => l.map(tr => Array.from(tr.cells, c => c.textContent.trim()).join(' | ')));
+    ok(filasC.length === 1 && filasC[0] === '2 | CESAR AUGUSTO VARGAS SOLIS | 10006 | AVBA-4032', '…con la tabla: renglón, nombre, ID de antes y su carnet (' + filasC[0] + ')');
+    await p.screenshot({ path: 'tests/referencia/pantalla/cdu_ids_cambio_carnet.png', fullPage: false });
+    await p.click('#imp-aplicar');
+    await p.waitForFunction(() => /Base actualizada/.test(document.getElementById('imp-msg').textContent));
+    ok(/A 1 se le cambia el ID por el de su carnet\./.test(p.dialogos[p.dialogos.length - 1] || ''), 'al tocar «Cargar a la base», la confirmación también lo dice: «' + (p.dialogos[p.dialogos.length - 1] || '') + '»');
+    ok(/1 persona cambió el ID que le había puesto el sistema por el de su carnet/.test(await texto(p, '#imp-msg')) &&
+       sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', clave, codigo) FROM personal WHERE nombre='CESAR AUGUSTO VARGAS SOLIS'") === '4032|04032' &&
+       sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE codigo='10006'") === '0',
+       'al cargar, CESAR queda con el 04032 de su carnet (una sola vez) y el mensaje lo dice');
     await p.context().close();
 
     // ── ATC no cambia ──
