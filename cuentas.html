@@ -76,7 +76,7 @@
           <small id="s-pass">Al menos 8 caracteres. Dísela a la persona en persona, no por mensaje.</small></div>
       </div>
       <div class="fila" id="campos-guardia" hidden>
-        <div class="campo"><label for="c-modo">Cómo registra</label>
+        <div class="campo" id="campo-modo"><label for="c-modo">Cómo registra</label>
           <select id="c-modo">
             <option value="">Normal: el guardia elige ENTRADA o SALIDA en el equipo</option>
             <option value="E" id="o-modo-e">Siempre ENTRADA (equipo fijo, no se puede cambiar)</option>
@@ -91,6 +91,7 @@
           </select>
           <small>Todo lo que registre va a este turno, a cualquier hora.</small></div>
       </div>
+      <p class="aviso info" id="nota-modo-equipo" hidden>En esta planta, <b>cómo registra cada tableta</b> (Normal, Siempre ENTRADA o Siempre SALIDA) <b>lo decide el guardia en la caseta</b>, ya con su sesión: «Cómo registra este equipo» → «Cambiar». Aquí sólo se elige su turno (lo que registre una tableta «Siempre…» va con el turno del reloj).</p>
       <p class="aviso info" id="nota-asis" hidden>Las plantas donde pasa lista se eligen en <a href="asistencia.html">Control de asistencia</a>, pestaña «Cuentas». Ahí también la administración de asistencia crea las cuentas de pase de lista.</p>
       <p class="aviso info" id="nota-avba" hidden>Ve el tablero (entradas y salidas, quién está dentro, horas, Excel y PDF) <b>sólo de la gente de AVBA</b>: quien tiene una empresa de AVBA en la base del personal o su credencial ligada en Control de asistencia. No ve a las demás empresas ni el servicio médico.</p>
       <p class="aviso info" id="nota-sup" hidden>Su pantalla tiene <b>un solo botón</b>: escanea el QR del carnet y ve los <b>cursos DC-3 vigentes</b> de la persona (también sin internet: al entrar se descarga la base al equipo). No registra entradas ni salidas ni ve nada más. <b>Ya no hace falta una cuenta por supervisor</b>: pueden entrar sin usuario ni contraseña con el «Enlace para supervisores» (arriba).</p>
@@ -119,16 +120,11 @@
                 SUPERVISOR: 'Supervisor · cursos DC-3' };
   var TURNO = { D: 'Turno de día', N: 'Turno de noche' };
   var MODO = { E: 'Equipo fijo · Entradas', S: 'Equipo fijo · Salidas' };
-  /* CDU (regla modoEquipo): cómo registra cada tableta lo decide el guardia en la caseta, después de iniciar sesión (pedido del
-     usuario: «Esta opción se deberá poder cambiar aún cuando ya se inició sesión, eso lo decide el guardia»). Lo de aquí es con lo
-     que empieza una tableta que todavía no ha elegido. En ATC, como siempre: lo decide la cuenta. */
+  /* CDU (regla modoEquipo): cómo registra cada tableta lo decide el guardia en la caseta, ya con su sesión (pedidos del usuario:
+     «Esta opción se deberá poder cambiar aún cuando ya se inició sesión, eso lo decide el guardia» y «que ya no pida el cómo
+     registra, que sea decisión del guardia desde su perfil»): la cuenta del guardia no lo tiene y aquí sólo se elige su turno
+     (el servidor tampoco lo guarda). En ATC, como siempre: lo decide la cuenta. */
   var MODO_EQUIPO = false;
-  function textosModo() {
-    var fin = MODO_EQUIPO ? '; el guardia lo puede cambiar en la tableta)' : ', no se puede cambiar)';
-    $('o-modo-e').textContent = 'Siempre ENTRADA (equipo fijo' + fin;
-    $('o-modo-s').textContent = 'Siempre SALIDA (equipo fijo' + fin;
-    camposGuardia();
-  }
 
   var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris', AVBA: 'azul', SUPERVISOR: 'verde' };
   /* Los perfiles que sólo existen en esta planta (api/plantas/<clave>.json → perfiles; CDU: el supervisor que ve los cursos DC-3).
@@ -162,8 +158,8 @@
   function cargar() {
     return api('CUENTAS_LISTAR', null, 'GET').then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer las cuentas.');
+      if (!!r.modo_equipo !== MODO_EQUIPO) { MODO_EQUIPO = !!r.modo_equipo; camposGuardia(); }
       cuentas = r.cuentas || []; perfilesDePlanta(r.perfiles_planta); pintar();
-      if (!!r.modo_equipo !== MODO_EQUIPO) { MODO_EQUIPO = !!r.modo_equipo; textosModo(); }
       if ((r.perfiles_planta || []).indexOf('SUPERVISOR') >= 0 && !ENLACE) cargarEnlace();
     }).catch(function (e) { $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
   }
@@ -241,7 +237,7 @@
         '<b>' + esc(c.nombre) + '</b>' + (yo ? ' <span class="etq gris">tú</span>' : '') +
         '<div class="u">' + esc(c.usuario) + '</div>' +
         '<div class="m"><span class="etq ' + COLOR[c.rol] + '">' + esc(ROLES[c.rol] || c.rol) + '</span> ' +
-        (c.rol === 'ACCESOS' ? (c.modo ? '<span class="etq azul">' + MODO[c.modo] + '</span> '
+        (c.rol === 'ACCESOS' ? (c.modo && !MODO_EQUIPO ? '<span class="etq azul">' + MODO[c.modo] + '</span> '
           : c.turno ? '<span class="etq ' + (c.turno === 'N' ? 'noche' : 'dia') + '">' + TURNO[c.turno] + '</span> ' : '<span class="etq">Sin turno</span> ') : '') +
         (c.activo ? '' : '<span class="etq gris">Desactivada</span> ') +
         // El mismo usuario en otra planta: al entrar, la que la acepte primero gana (la de la tableta o la dirección). Mejor cambiar uno
@@ -263,7 +259,7 @@
     $('s-pass').textContent = c ? 'Déjala vacía para no cambiarla. Si la cambias, se cierran sus sesiones abiertas.' : 'Al menos 8 caracteres. Dísela a la persona en persona, no por mensaje.';
     if (c) { $('c-nombre').value = c.nombre; $('c-usuario').value = c.usuario; $('c-rol').value = c.rol; }
     $('c-turno').value = c ? (c.turno || '') : '';
-    $('c-modo').value = c ? (c.modo || '') : '';
+    $('c-modo').value = c && !MODO_EQUIPO ? (c.modo || '') : '';
     camposGuardia();
     $('c-rol').disabled = !!(c && c.usuario === ses.usuario);      // no te quitas tu propio perfil
     $('c-nombre').focus();
@@ -272,17 +268,19 @@
   function cerrar() { $('f-cuenta').hidden = true; editando = null; }
   /* El turno: sólo para guardias */
   function camposGuardia() {
-    $('campos-guardia').hidden = $('c-rol').value !== 'ACCESOS';
+    var guardia = $('c-rol').value === 'ACCESOS';
+    $('campos-guardia').hidden = !guardia;
+    $('campo-modo').hidden = MODO_EQUIPO;            // CDU: cómo registra lo decide el guardia en la caseta
+    $('nota-modo-equipo').hidden = !(guardia && MODO_EQUIPO);
     $('nota-asis').hidden = $('c-rol').value !== 'ASISTENCIA';
     $('nota-avba').hidden = $('c-rol').value !== 'AVBA';
     $('nota-sup').hidden = $('c-rol').value !== 'SUPERVISOR';
-    var fijo = $('c-modo').value !== '';
+    var fijo = !MODO_EQUIPO && $('c-modo').value !== '';
     $('campo-turno').hidden = fijo;                  // el equipo fijo trabaja día y noche: va por el reloj
     var tabletaSola = window.CA_PLANTA && CA_PLANTA.lector === 'qr';    // (CDU: la tableta sola; ATC, como siempre)
     $('s-modo').textContent = fijo ? (tabletaSola ? 'Para el teléfono o tableta fijo del carril (también la tableta sola: cada quien pasa su credencial): lee las credenciales solo, día y noche, y si alguien sale de la cámara vuelve a leer sola al minuto.'
                                                   : 'Para el teléfono o tableta fijo del carril: lee las credenciales solo, día y noche.') + ' Su turno es el del reloj (día 05:30–17:30, noche 17:30–05:30).'
                                    : 'Con botones, o dejando el equipo leyendo solo (eligiendo en el equipo si está en la entrada o en la salida).';
-    if (MODO_EQUIPO) $('s-modo').textContent += ' Es con lo que empieza la tableta: el guardia lo cambia en la caseta («Cómo registra este equipo») cuando quiera, y cada tableta recuerda el suyo.';
   }
   $('c-rol').addEventListener('change', camposGuardia);
   $('c-modo').addEventListener('change', camposGuardia);
@@ -294,7 +292,7 @@
     var datos = { nombre: $('c-nombre').value };
     if (!$('c-rol').disabled) datos.rol = $('c-rol').value;
     if ($('c-rol').value === 'ACCESOS') {
-      datos.modo = $('c-modo').value;
+      if (!MODO_EQUIPO) datos.modo = $('c-modo').value;       // CDU: la cuenta no tiene «Cómo registra» (lo decide el guardia)
       if (!datos.modo) {
         if (!$('c-turno').value) { $('f-err').textContent = 'Elige el turno del guardia: día o noche.'; $('f-err').hidden = false; $('c-turno').focus(); return; }
         datos.turno = $('c-turno').value;

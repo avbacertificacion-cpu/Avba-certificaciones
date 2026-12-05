@@ -133,9 +133,11 @@ try {
     // usuario: «Esta opción se deberá poder cambiar aún cuando ya se inició sesión, eso lo decide el guardia»). Cada lectura trae
     // cómo estaba su tableta (modo_equipo) y eso manda sobre el modo de la cuenta: la de una tableta «Siempre ENTRADA/SALIDA»
     // cuenta como la de un equipo fijo (turno del reloj y sólo de su tipo: MODO_FIJO) y la de una «Normal», como la de cualquier
-    // guardia. Sin modo_equipo (una página anterior, lo que ya estaba en la cola) y en ATC, como siempre: el modo de la cuenta.
-    if ($accion === 'ACCESO_REGISTRAR' && ControlAccesos::esCaseta($usr) && Planta::modoEquipo() && isset($datos['modo_equipo'])) {
-        $m = strtoupper(trim((string)$datos['modo_equipo']));
+    // guardia. Sin modo_equipo (una página anterior, lo que ya estaba en la cola), Normal: en CDU la cuenta ya no dice cómo registra
+    // (pedido del usuario: «que ya no pida el cómo registra, que sea decisión del guardia desde su perfil»; una cuenta de antes que
+    // lo tenía ya no cuenta aquí). En ATC, como siempre: el modo de la cuenta.
+    if ($accion === 'ACCESO_REGISTRAR' && ControlAccesos::esCaseta($usr) && Planta::modoEquipo()) {
+        $m = strtoupper(trim((string)($datos['modo_equipo'] ?? '')));
         $usr['modo'] = isset(ControlAccesos::MODOS[$m]) ? $m : '';
     }
 

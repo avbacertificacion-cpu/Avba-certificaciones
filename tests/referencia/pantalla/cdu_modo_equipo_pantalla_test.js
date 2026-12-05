@@ -5,10 +5,14 @@
 //     registra va con el turno del reloj (como un equipo fijo), no con el suyo. La tableta lo recuerda al volver a abrir la página.
 //     Para quitarlo pide su contraseña (sin ella o con una equivocada no cambia; mientras decide, la cámara no se vuelve a abrir);
 //     en «Normal» vuelven los botones y lo que registra va con SU turno.
-//  2) La cuenta de equipo fijo de SALIDA (Cuentas) empieza en «Siempre SALIDA»; con su contraseña la tableta pasa a «Siempre
-//     ENTRADA» y el servidor le acepta la entrada (manda la tableta). 3) Otra tableta con la misma cuenta empieza con lo de Cuentas.
-//  4) El servidor: sin modo_equipo, como siempre (la cuenta); una tableta «Siempre ENTRADA» no registra salidas; la contraseña con
-//     el mismo límite de intentos del inicio de sesión y sólo por POST.  5) Cuentas de CDU lo explica; la de ATC no cambia.
+//  2) Una cuenta de antes con «Siempre SALIDA» (de cuando se decidía en Cuentas): la tableta que nunca eligió se queda así y lo
+//     guarda como suyo; con su contraseña pasa a «Siempre ENTRADA» y el servidor le acepta la entrada (manda la tableta).
+//  3) Otra tableta que entra con esa cuenta de antes también se queda así (cada tableta guarda el suyo).
+//  4) El servidor: sin modo_equipo, Normal (la cuenta ya no dice cómo registra); una tableta «Siempre ENTRADA» no registra salidas;
+//     la contraseña con el mismo límite de intentos del inicio de sesión y sólo por POST.
+//  5) Cuentas de CDU ya no pide «Cómo registra» (pedido del usuario: «que ya no pida el cómo registra, que sea decisión del guardia
+//     desde su perfil»): sólo el turno; el servidor no lo guarda aunque llegue; al editar una cuenta de antes se le quita, su inicio
+//     de sesión ya no lo trae y una tableta nueva empieza en Normal. La de ATC no cambia.
 //  6) ATC sin cambios: no existe (la cuenta lo decide), la caseta no tiene «Cómo registra este equipo».
 // Contra las dos plantas (tests/referencia/plantas.sh); la cámara de la tableta se simula. Personas e IDs inventados.
 const { chromium } = require('playwright');
@@ -156,12 +160,14 @@ async function salirDeLaCamara(p) {
     ok(!p.errores.length, 'sin errores en la página (punto1)' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
     await T1.ctx.close();
 
-    // ══ 2) La cuenta de equipo fijo de SALIDA: la tableta empieza con lo de Cuentas; el guardia lo cambia con la contraseña ══
+    // ══ 2) Una cuenta de antes con «Siempre SALIDA»: la tableta que nunca eligió se queda así (lo guarda como suyo); el guardia lo
+    //       cambia con la contraseña ══
     const S2 = { token: 'tok-fijo.salida', rol: 'ACCESOS', usuario: 'fijo.salida', nombre: 'EQUIPO FIJO SALIDA', turno: '', modo: 'S', llave_envio: llave('fijo.salida') };
     const T2 = await tableta(b, S2);
     const q = T2.p;
     await q.waitForSelector('#lqr:not([hidden])', { timeout: 10000 });
-    ok(/SALIDA/.test(await q.textContent('#lqr .lqr-tit')) && (await modoGuardado(q)) === null, 'la cuenta «Siempre SALIDA» (Cuentas): la tableta empieza así y abre sola la cámara');
+    ok(/SALIDA/.test(await q.textContent('#lqr .lqr-tit')) && await hasta(async () => (await modoGuardado(q)) === '"S"', 8000),
+       'la cuenta de antes con «Siempre SALIDA»: la tableta se queda así (lo guarda como suyo) y abre sola la cámara');
     await salirDeLaCamara(q);
     ok(/Cómo registra este equipo: Siempre SALIDA/.test(await txt(q, '#fijo-modo')), '«Cómo registra este equipo: Siempre SALIDA»');
     await q.click('#btn-modo'); await q.click('#modo-opc [data-modo="E"]');
@@ -177,16 +183,16 @@ async function salirDeLaCamara(p) {
     ok(!q.errores.length, 'sin errores en la página (fijo.salida)' + (q.errores.length ? ': ' + q.errores.join(' | ') : ''));
     await T2.ctx.close();
 
-    // ══ 3) Cada tableta tiene el suyo: otra con la misma cuenta empieza con lo de Cuentas ══
+    // ══ 3) Cada tableta tiene el suyo: otra que entra con esa cuenta de antes también se queda así ══
     const T3 = await tableta(b, S2);
     await T3.p.waitForSelector('#lqr:not([hidden])', { timeout: 10000 });
-    ok(/SALIDA/.test(await T3.p.textContent('#lqr .lqr-tit')), 'otra tableta con la misma cuenta empieza en «Siempre SALIDA»: lo que se eligió en la otra es de la otra');
+    ok(/SALIDA/.test(await T3.p.textContent('#lqr .lqr-tit')), 'otra tableta con esa cuenta de antes se queda en «Siempre SALIDA»: lo que se eligió en la otra es de la otra');
     await T3.ctx.close();
 
     // ══ 4) El servidor ══
     const cap = ahoraMx();
     let r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-fijo.salida', { uid: uid('sinmodo'), tipo: 'entrada', codigo: '00403', capturado: cap });
-    ok(r.codigo === 'MODO_FIJO', 'sin modo_equipo (una página anterior, lo que ya estaba en la cola): como siempre, la cuenta de SALIDA no registra entradas');
+    ok(r.status === 'success', 'sin modo_equipo (una página anterior, lo que ya estaba en la cola): Normal, la cuenta de antes ya no dice cómo registra: ' + (r.message || ''));
     r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-fijo.salida', { uid: uid('normal'), tipo: 'entrada', codigo: '00403', capturado: cap, modo_equipo: '' });
     ok(r.status === 'success', 'con la tableta en Normal, la entrada se registra');
     r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-punto2', { uid: uid('fija'), tipo: 'salida', codigo: '00403', capturado: cap, modo_equipo: 'E' });
@@ -201,7 +207,24 @@ async function salirDeLaCamara(p) {
     r = await post(CDU, 'VERIFICAR_MI_CONTRASENA', 'tok-punto3', { password: 'prueba-local' });
     ok(r.status === 'success', 'pasada la espera, la buena sí');
 
-    // ══ 5) Cuentas lo explica en CDU; en ATC, como siempre ══
+    // ══ 5) Cuentas de CDU ya no pide «Cómo registra»: sólo el turno (el servidor tampoco lo guarda); en ATC, como siempre ══
+    r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'cdu.sinmodo', nombre: 'GUARDIA SIN MODO', rol: 'ACCESOS', password: 'contrasena-larga', modo: 'E' });
+    ok(r.status === 'error' && /turno del guardia/.test(r.message), 'crear un guardia en CDU pide su turno aunque llegue «Siempre ENTRADA» (la cuenta ya no lo tiene): ' + r.message);
+    r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'cdu.sinmodo', nombre: 'GUARDIA SIN MODO', rol: 'ACCESOS', password: 'contrasena-larga', modo: 'E', turno: 'D' });
+    ok(r.status === 'success' && !/Equipo fijo/.test(r.message) && sql("SELECT CONCAT(COALESCE(modo, ''), '|', turno) FROM usuarios WHERE usuario = 'cdu.sinmodo'") === '|D',
+       'con su turno se crea, sin «Cómo registra» aunque llegue (no se guarda): ' + r.message);
+    const idFijoS = sql("SELECT id FROM usuarios WHERE usuario = 'fijo.salida'");
+    r = await post(CDU, 'CUENTA_EDITAR', 'tok-admin', { id: +idFijoS, nombre: 'EQUIPO FIJO SALIDA', turno: 'N' });
+    ok(r.status === 'success' && /lo decide el guardia en la caseta/.test(r.message) && sql("SELECT CONCAT(COALESCE(modo, ''), '|', turno) FROM usuarios WHERE usuario = 'fijo.salida'") === '|N',
+       'al editar una cuenta de antes se le quita «Siempre SALIDA» y ya lleva su turno: ' + r.message);
+    r = await post(CDU, 'LOGIN', 'x', { usuario: 'fijo.salida', password: 'prueba-local', dispositivo_desc: 'Prueba' });
+    ok(r.status === 'success' && r.modo === '' && r.turno === 'N', 'su inicio de sesión ya no trae «Cómo registra» (sólo su turno)');
+    const T4 = await tableta(b, { token: r.token, rol: 'ACCESOS', usuario: 'fijo.salida', nombre: 'EQUIPO FIJO SALIDA', turno: 'N', modo: '', llave_envio: r.llave_envio });
+    await T4.p.waitForSelector('#fijo-modo:not([hidden])', { timeout: 8000 });
+    await espera(1500);
+    ok(/Cómo registra este equipo: Normal/.test(await txt(T4.p, '#fijo-modo')) && await T4.p.isHidden('#lqr') && (await modoGuardado(T4.p)) === null && await T4.p.isVisible('.cap.ent'),
+       'una tableta nueva con esa cuenta empieza en Normal (con los botones): cómo registra lo decide ahí el guardia');
+    await T4.ctx.close();
     const C = await b.newContext({ viewport: { width: 1200, height: 900 } });
     await C.addInitScript(s => {
       if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); localStorage.setItem('ca_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); }
@@ -209,13 +232,24 @@ async function salirDeLaCamara(p) {
     const c = await C.newPage();
     c.errores = []; c.on('pageerror', e => c.errores.push(e.message));
     await c.goto(CDU + 'cuentas.html');
-    ok(await hasta(async () => /el guardia lo puede cambiar en la tableta/.test(await c.textContent('#o-modo-e')), 8000),
-       'Cuentas de CDU: «Siempre ENTRADA (equipo fijo; el guardia lo puede cambiar en la tableta)»');
-    await c.click('#b-nueva'); await c.selectOption('#c-rol', 'ACCESOS'); await c.selectOption('#c-modo', 'E');
-    ok(/Es con lo que empieza la tableta: el guardia lo cambia en la caseta/.test(await txt(c, '#s-modo')), '…y explica que es con lo que empieza la tableta: ' + (await txt(c, '#s-modo')).slice(-130));
+    await c.waitForSelector('#lista .cuenta', { timeout: 8000 });
+    await c.click('#b-nueva'); await c.selectOption('#c-rol', 'ACCESOS');
+    ok(await hasta(async () => await c.isHidden('#campo-modo') && await c.isVisible('#campo-turno') && await c.isVisible('#nota-modo-equipo'), 8000) &&
+       /lo decide el guardia en la caseta/.test(await txt(c, '#nota-modo-equipo')),
+       'Cuentas de CDU: al crear un guardia ya no pide «Cómo registra», sólo su turno, y explica que lo decide el guardia en la caseta');
+    ok(!/Equipo fijo/.test(await txt(c, '#lista')), 'la lista de CDU ya no dice «Equipo fijo» de ninguna cuenta (las de antes salen con su turno o «Sin turno»)');
+    await c.fill('#c-nombre', 'GUARDIA DESDE CUENTAS'); await c.fill('#c-usuario', 'cdu.desde.cuentas'); await c.fill('#c-pass', 'contrasena-larga');
+    await c.click('#b-guardar');
+    ok(await hasta(async () => /turno del guardia/.test(await txt(c, '#f-err')), 4000), 'sin turno no se guarda: «Elige el turno del guardia: día o noche»');
+    await c.selectOption('#c-turno', 'N'); await c.click('#b-guardar');
+    ok(await hasta(() => sql("SELECT CONCAT(COALESCE(modo, ''), '|', turno) FROM usuarios WHERE usuario = 'cdu.desde.cuentas'") === '|N', 6000),
+       'con su turno se crea (sin «Cómo registra»)');
+    await c.click('#b-nueva'); await c.selectOption('#c-rol', 'ACCESOS');
     await c.screenshot({ path: 'tests/referencia/pantalla/cdu_modo_equipo_cuentas.png' });
-    await c.goto(ATC + 'cuentas.html'); await c.waitForTimeout(1800);
-    ok(/Siempre ENTRADA \(equipo fijo, no se puede cambiar\)/.test(await c.textContent('#o-modo-e')), 'Cuentas de ATC: como siempre («no se puede cambiar»)');
+    await c.goto(ATC + 'cuentas.html'); await c.waitForSelector('#lista .cuenta', { timeout: 8000 });
+    await c.click('#b-nueva'); await c.selectOption('#c-rol', 'ACCESOS');
+    ok(await c.isVisible('#campo-modo') && await c.isHidden('#nota-modo-equipo') && /Siempre ENTRADA \(equipo fijo, no se puede cambiar\)/.test(await c.textContent('#o-modo-e')),
+       'Cuentas de ATC: como siempre («Cómo registra», «no se puede cambiar»)');
     ok(!c.errores.length, 'sin errores en Cuentas' + (c.errores.length ? ': ' + c.errores.join(' | ') : ''));
     await C.close();
 

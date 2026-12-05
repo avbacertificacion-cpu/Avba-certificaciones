@@ -404,8 +404,10 @@ class Auth {
         if (!self::perfilDisponible($rol)) return ['status' => 'error', 'message' => self::sinPerfilAqui($rol)];
         if (mb_strlen($pass) < self::MIN_CONTRASENA) return ['status' => 'error', 'message' => 'La contraseña debe tener al menos ' . self::MIN_CONTRASENA . ' caracteres.'];
         // Guardia de caseta: su turno (día o noche) decide el turno de todo lo que registra.
-        // Equipo fijo (sólo entradas o sólo salidas): sin turno, va por el reloj.
-        $modo = $rol === 'ACCESOS' ? strtoupper(trim((string)($p['modo'] ?? ''))) : '';
+        // Equipo fijo (sólo entradas o sólo salidas): sin turno, va por el reloj. En la planta donde cómo registra cada tableta lo
+        // decide el guardia en la caseta (CDU, regla modoEquipo; pedido del usuario: «que ya no pida el cómo registra, que sea
+        // decisión del guardia desde su perfil»), la cuenta no lo tiene: siempre lleva su turno.
+        $modo = $rol === 'ACCESOS' && !self::modoPorTableta() ? strtoupper(trim((string)($p['modo'] ?? ''))) : '';
         if ($modo !== '' && !isset(ControlAccesos::MODOS[$modo])) return ['status' => 'error', 'message' => 'Elige cómo registra la cuenta.'];
         $turno = strtoupper(trim((string)($p['turno'] ?? '')));
         if ($rol === 'ACCESOS' && $modo === '' && !in_array($turno, ['D', 'N'], true)) return ['status' => 'error', 'message' => 'Elige el turno del guardia: día o noche.'];
@@ -437,6 +439,9 @@ class Auth {
         return ['status' => 'success', 'id' => $id, 'message' => $msg];
     }
 
+    /** ¿Cómo registra cada tableta lo decide el guardia en la caseta (CDU, regla modoEquipo)? Entonces la cuenta no lo tiene. */
+    private static function modoPorTableta(): bool { return class_exists('Planta') && Planta::modoEquipo(); }
+
     /** Cambia nombre, perfil, contraseña o si está activa. No deja la plataforma sin Administración. */
     public function editar(array $p, array $yo): array {
         $id = (int)($p['id'] ?? 0);
@@ -467,10 +472,12 @@ class Auth {
             if (mb_strlen((string)$p['password']) < self::MIN_CONTRASENA) return ['status' => 'error', 'message' => 'La contraseña debe tener al menos ' . self::MIN_CONTRASENA . ' caracteres.'];
             $sets[] = 'password_hash = ?'; $args[] = password_hash((string)$p['password'], PASSWORD_DEFAULT); $cerrar = true;
         }
-        // Modo (equipo fijo de entradas o de salidas) y turno del guardia
+        // Modo (equipo fijo de entradas o de salidas) y turno del guardia. En CDU (regla modoEquipo) la cuenta no lo tiene: lo
+        // decide el guardia en cada tableta; al editar una cuenta de antes que lo tenía, se le quita (y ya se le puede poner turno)
+        $porTableta = self::modoPorTableta();
         $modoAntes = $this->modoDe($id);
-        $modo = $rol === 'ACCESOS' ? $modoAntes : '';
-        if ($rol === 'ACCESOS' && array_key_exists('modo', $p)) {
+        $modo = $rol === 'ACCESOS' && !$porTableta ? $modoAntes : '';
+        if ($rol === 'ACCESOS' && !$porTableta && array_key_exists('modo', $p)) {
             $modo = strtoupper(trim((string)$p['modo']));
             if ($modo !== '' && !isset(ControlAccesos::MODOS[$modo])) return ['status' => 'error', 'message' => 'Elige cómo registra la cuenta.'];
         }
@@ -505,7 +512,8 @@ class Auth {
         if ($cerrar) self::cerrarSesionesDe($this->pdo, $id, $esYo ? ($yo['token'] ?? null) : null);
         if (!empty($p['password'])) $this->pdo->prepare("DELETE FROM login_intentos WHERE usuario = ?")->execute([$c['usuario']]);
         return ['status' => 'success', 'message' => "Cuenta «{$c['usuario']}» actualizada."
-                . ($modo !== $modoAntes ? ($modo !== '' ? ' Ahora es un equipo fijo de ' . ControlAccesos::MODOS[$modo] . 's.' : ' Ahora registra con botones.') : '')
+                . ($modo !== $modoAntes ? ($modo !== '' ? ' Ahora es un equipo fijo de ' . ControlAccesos::MODOS[$modo] . 's.'
+                                         : ($porTableta ? ' Cómo registra cada tableta lo decide el guardia en la caseta.' : ' Ahora registra con botones.')) : '')
                 . ($turno !== $turnoAntes && $turno !== '' ? ' Ahora es del ' . ControlAccesos::TURNOS[$turno] . '.' : '')];
     }
 

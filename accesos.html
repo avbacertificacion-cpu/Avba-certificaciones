@@ -1300,15 +1300,22 @@
      planta donde lo decide el guardia (CDU, regla modoEquipo), lo que eligió en ESTA tableta (ca_accesos_modo_equipo; pedido del
      usuario: «Esta opción se deberá poder cambiar aún cuando ya se inició sesión, eso lo decide el guardia»). */
   var MODO_CUENTA = CASETA && /^[ES]$/.test(ses.modo || '') ? ses.modo : '';
+  var MODO_AL_ENTRAR = MODO_CUENTA;               // el de la cuenta como lo dijo su inicio de sesión (CDU: sólo las cuentas de antes)
   var CLAVE_MODO_EQUIPO = 'ca_accesos_modo_equipo';
   function conModoEquipo() { return CASETA && REGLAS_TARJETA.modoEquipo === true; }
-  /** Lo que eligió el guardia en esta tableta: 'E' | 'S' | '' (Normal), o null si no ha elegido (o la planta no tiene la regla) */
+  /** Lo que eligió el guardia en esta tableta: 'E' | 'S' | '' (Normal), o null si no ha elegido (o la planta no tiene la regla).
+      En CDU la cuenta ya no dice cómo registra (pedido del usuario: «que ya no pida el cómo registra, que sea decisión del guardia
+      desde su perfil»): una tableta que nunca eligió y entró con una cuenta de antes que era de equipo fijo se queda como estaba,
+      y desde ahí lo decide el guardia (se guarda como de la tableta). */
   function modoDelEquipo() {
     if (!conModoEquipo()) return null;
     var m = leer(CLAVE_MODO_EQUIPO, null);
-    return m === 'E' || m === 'S' || m === '' ? m : null;
+    if (m === 'E' || m === 'S' || m === '') return m;
+    if (MODO_AL_ENTRAR === 'E' || MODO_AL_ENTRAR === 'S') { guardar(CLAVE_MODO_EQUIPO, MODO_AL_ENTRAR); return MODO_AL_ENTRAR; }
+    return null;
   }
-  function modoEfectivo() { var d = modoDelEquipo(); return d !== null ? d : MODO_CUENTA; }
+  /** Cómo registra este equipo: en CDU, lo de la tableta (sin elegir, Normal); en ATC, lo de la cuenta */
+  function modoEfectivo() { var d = modoDelEquipo(); return d !== null ? d : conModoEquipo() ? '' : MODO_CUENTA; }
   var MODO_FIJO = CASETA ? ({ E: 'entrada', S: 'salida' })[modoEfectivo()] || '' : '';
   function letraModo() { return MODO_FIJO === 'entrada' ? 'E' : MODO_FIJO === 'salida' ? 'S' : ''; }
   function nombreModo(l) { return l === 'E' ? 'Siempre ENTRADA' : l === 'S' ? 'Siempre SALIDA' : 'Normal'; }
