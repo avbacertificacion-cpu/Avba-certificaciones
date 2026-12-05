@@ -1097,6 +1097,59 @@ class Personal {
         return $mapa;
     }
 
+    /**
+     * ¿Es otra vez el renglón de títulos? Un Excel puede repetirlo a media lista: sus celdas del nombre (y del carnet o ID, si hay esa
+     * columna) dicen exactamente lo mismo que los títulos («NOMBRE COMPLETO», «CARNET»). Sólo lo exacto: el nombre de una persona
+     * nunca es su título (aunque traiga una palabra de título, como «PERSONA»).
+     */
+    private static function esRenglonDeTitulos(array $r, array $mapa, array $titulos): bool {
+        $letras = fn($t) => (string)preg_replace('/[^A-Z]/', '', textoEstandar((string)$t));
+        $col = $mapa['nombre'] >= 0 ? $mapa['nombre'] : $mapa['paterno'];
+        if ($col < 0) return false;
+        $tn = $letras($titulos[$col] ?? '');
+        if ($tn === '' || $letras($r[$col] ?? '') !== $tn) return false;
+        return $mapa['id'] < 0 || $letras($r[$mapa['id']] ?? '') === $letras($titulos[$mapa['id']] ?? '');
+    }
+
+    /**
+     * CDU (carnet de ingreso): el Excel del cliente numera los carnets con una fórmula por renglón («GE Y SUS CONTRATISTAS»: el
+     * renglón 7 es el AVBA-0002, el 8 el AVBA-0003…). Pedido del usuario: «No puedo corregir el Excel tal cual es como me lo
+     * proporcionan, entonces debe de aceptar exactamente ese formato sin ningún cambio» (en el suyo, el primer renglón dice «CARNET»
+     * en lugar de AVBA-0001: la fórmula se rompió). El renglón cuya celda del carnet trae el TÍTULO de la columna lleva el número que
+     * le toca por su renglón, sólo si: casi todos los números de la hoja siguen la misma cuenta (renglón − número igual en el 90 % o
+     * más, con 3 o más), un renglón de junto la confirma (el de abajo trae el que sigue o el de arriba el anterior), el número cabe en
+     * el carnet y nadie más de la hoja lo trae. Un «NO» o una celda vacía no son esto (no tienen carnet: reciben un ID del sistema).
+     * Regresa: índice del renglón en $datos → el número como va en el carnet («0001»).
+     */
+    private static function carnetsPorRenglon(array $datos, array $numeros, int $fila, int $colId, string $tituloId, array $carnet): array {
+        $letras = fn($t) => (string)preg_replace('/[^A-Z]/', '', textoEstandar((string)$t));
+        $tit = $letras($tituloId);
+        if ($tit === '') return [];
+        $numDe = []; $cuentas = []; $usados = []; $candidatos = [];
+        foreach ($datos as $n => $r) {
+            $exc = (int)($numeros[$fila + 1 + $n] ?? $fila + $n + 2);      // el renglón como lo ve Excel
+            $celda = trim((string)($r[$colId] ?? ''));
+            $v = self::limpiarId($celda);
+            if (preg_match('/^\d{1,9}$/', $v)) {
+                $numDe[$exc] = (int)$v; $usados[(int)$v] = true;
+                $cuentas[$exc - (int)$v] = ($cuentas[$exc - (int)$v] ?? 0) + 1;
+            } elseif ($celda !== '' && $letras($celda) === $tit) $candidatos[$n] = $exc;
+        }
+        if (!$candidatos || !$cuentas) return [];
+        arsort($cuentas);
+        $k = (int)array_key_first($cuentas); $total = array_sum($cuentas);
+        if ($total < 3 || $cuentas[$k] < 0.9 * $total) return [];
+        $out = [];
+        foreach ($candidatos as $n => $exc) {
+            $c = $exc - $k;
+            if ($c < 1 || strlen((string)$c) > $carnet['digitos'] || isset($usados[$c])) continue;
+            if (($numDe[$exc + 1] ?? null) !== $c + 1 && ($numDe[$exc - 1] ?? null) !== $c - 1) continue;
+            $out[$n] = str_pad((string)$c, $carnet['digitos'], '0', STR_PAD_LEFT);
+            $usados[$c] = true;                                           // (dos «CARNET» nunca reciben el mismo)
+        }
+        return $out;
+    }
+
     /** Dos nombres de la misma persona (una corrección: «LUIS MORA» → «LUIS ALBERTO MORA»): comparten alguna palabra de 3 letras o más. */
     private static function mismaPersona(string $a, string $b): bool {
         $palabras = fn(string $x) => array_filter(preg_split('/[^A-Z0-9Ñ]+/u', textoEstandar($x)) ?: [], fn($w) => mb_strlen($w) >= 3);
@@ -1314,17 +1367,30 @@ class Personal {
         $sinId = [];                                                      // IDs automáticos: los que vienen sin ID
         $choques = [];                                                    // ID repetido con OTRA persona: clave → renglones
         $soloId = 0;                                                      // números de carnet ya puestos a renglones sin persona
+        $carnetR = Planta::carnet();                                      // CDU: el carnet de ingreso («AVBA-0001»); ATC: null
+        $deducidos = [];                                                  // carnets que el Excel trae como «CARNET»: el de su renglón
         // Los renglones de una hoja (con sus columnas y sus requisitos). $desde: con varias hojas, el renglón de la hoja k es
-        // k × HOJA_RENGLONES + su renglón de Excel (la primera hoja, tal cual); al responder se separa en hoja y renglón (conHoja)
-        $leerHoja = function (array $datos, array $numeros, int $fila, array $mapa, $colsReq, int $desde)
-                    use ($col, $auto, &$nuevos, &$problemas, &$sinId, &$choques, &$soloId, &$repetidos): int {
+        // k × HOJA_RENGLONES + su renglón de Excel (la primera hoja, tal cual); al responder se separa en hoja y renglón (conHoja).
+        // $tits: su renglón de títulos (el de la columna del carnet, «CARNET», reconoce el renglón que lo trae en lugar de su número)
+        $leerHoja = function (array $datos, array $numeros, int $fila, array $mapa, $colsReq, int $desde, array $tits = [])
+                    use ($col, $auto, $carnetR, &$nuevos, &$problemas, &$sinId, &$choques, &$soloId, &$repetidos, &$deducidos): int {
         $personas = 0;
+        $tituloId = $mapa['id'] >= 0 ? (string)($tits[$mapa['id']] ?? '') : '';
+        $porRenglon = $carnetR && $mapa['id'] >= 0 ? self::carnetsPorRenglon($datos, $numeros, $fila, $mapa['id'], $tituloId, $carnetR) : [];
         foreach ($datos as $n => $r) {
             $num = $desde + ($numeros[$fila + 1 + $n] ?? $fila + $n + 2);  // renglón como lo ve Excel
             $id = self::limpiarId($col($r, $mapa['id']));
             $nombre = trim(implode(' ', array_filter([$col($r, $mapa['nombre']), $col($r, $mapa['paterno']), $col($r, $mapa['materno'])])));
             $nombre = mb_substr(textoEstandar($nombre), 0, 150);
             if ($id === '' && $nombre === '') continue;
+            // CDU: el renglón de títulos repetido a media lista (CARNET, NOMBRE COMPLETO…) no es una persona
+            if ($auto && $tits && !preg_match('/\d/', $id) && self::esRenglonDeTitulos($r, $mapa, $tits)) continue;
+            // CDU: el carnet que el Excel trae como el título de su columna («CARNET») es el que le toca por su renglón (ver
+            // carnetsPorRenglon); la revisión lo dice
+            if (isset($porRenglon[$n]) && $nombre !== '') {
+                $id = $porRenglon[$n];
+                $deducidos[] = ['renglon' => $num, 'carnet' => Planta::textoCarnet(self::idMostrado($id)), 'decia' => $col($r, $mapa['id']), 'nombre' => $nombre];
+            }
             // Un renglón que sólo trae el número (el Excel ya numera los carnets que todavía no son de nadie: «AVBA-0266»…):
             // no es un error del archivo, simplemente todavía no hay persona; se cuenta y no se carga
             if ($nombre === '' && $col($r, $mapa['empresa']) === '' && $col($r, $mapa['cargo']) === '') { $soloId++; continue; }
@@ -1361,7 +1427,7 @@ class Personal {
         }
         return $personas;
         };
-        $personasHoja = $leerHoja($datos, $numeros, $fila, $mapa, $colsReq, 0);
+        $personasHoja = $leerHoja($datos, $numeros, $fila, $mapa, $colsReq, 0, $titulos);
         // CDU, las demás hojas: cada una con sus títulos (de sus primeros 10 renglones: aquí sí hacen falta el carnet o ID y el
         // nombre, para no cargar una hoja que no es del personal), sus columnas y sus requisitos de ingreso. Una oculta no se lee.
         $hojas = []; $colsReqOtra = null;
@@ -1378,7 +1444,7 @@ class Personal {
             if ($filaH < 0) { $hojas[] = ['nombre' => $nomH, 'leida' => false, 'motivo' => 'No tiene las columnas del carnet (o ID) y del nombre']; continue; }
             $colsReqH = Requisitos::columnas($renH[$filaH], $filaH > 0 ? $renH[$filaH - 1] : []);
             if ($colsReqH && !$colsReqOtra) $colsReqOtra = $colsReqH;
-            $n = $leerHoja(array_slice($renH, $filaH + 1), $numH, $filaH, $mapaH, $colsReqH, ($k + 1) * self::HOJA_RENGLONES);
+            $n = $leerHoja(array_slice($renH, $filaH + 1), $numH, $filaH, $mapaH, $colsReqH, ($k + 1) * self::HOJA_RENGLONES, $renH[$filaH]);
             $hojas[] = ['nombre' => $nomH, 'leida' => true, 'renglon_titulos' => $numH[$filaH] ?? $filaH + 1, 'personas' => $n];
         }
         if ($otrasHojas) array_unshift($hojas, ['nombre' => $nombreHoja, 'leida' => true, 'renglon_titulos' => $numeros[$fila] ?? $fila + 1, 'personas' => $personasHoja]);
@@ -1522,6 +1588,7 @@ class Personal {
                          'muestra' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]), $nuevos)), 0, 8)),
                          'en_base' => count($existen)];
         if ($otrasHojas) $info['hojas'] = $hojas;                         // (CDU, un Excel de varias hojas) cuáles se leyeron y cuáles no
+        if ($deducidos) $info['carnet_por_renglon'] = $conHoja($deducidos); // (CDU) el carnet que decía «CARNET»: el que le toca por su renglón
         // Requisitos de ingreso: qué trae el archivo (de cualquiera de sus hojas), cómo están hoy y a cuántos les cambian
         $reqs = [];
         $colsReqTodas = $colsReq ?: $colsReqOtra;

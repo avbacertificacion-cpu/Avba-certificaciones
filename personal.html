@@ -717,6 +717,14 @@
       h += '<div class="aviso info" id="imp-req" style="margin-top:10px"><b>Requisitos de ingreso</b> (' + esc(que.join(', ')) + '): la caseta los avisa al leer la credencial en una ENTRADA. ' +
         'Hoy: ' + hoy.join(' · ') + '. ' + (q.cambian ? '<b>' + q.cambian + '</b> ' + (q.cambian === 1 ? 'persona con cambios en sus requisitos.' : 'personas con cambios en sus requisitos.') : 'Sin cambios en los requisitos.') + '</div>';
     }
+    // CDU: el carnet que en el Excel dice «CARNET» en lugar de su número (la fórmula del cliente se rompió): el sistema le pone el
+    // que le toca por su renglón, como a los demás. Pedido del usuario: el Excel se carga tal cual, sin corregirlo
+    if (r.carnet_por_renglon && r.carnet_por_renglon.length) {
+      h += '<div class="aviso info" id="imp-por-renglon" style="margin-top:10px">' + r.carnet_por_renglon.map(function (x) {
+        return '<b>Renglón ' + renDe(x) + '</b>: el carnet dice «' + esc(x.decia) + '» en lugar de su número. Por su lugar en la lista (cada renglón lleva el número que sigue) es el <b>' +
+          esc(x.carnet) + '</b> y así se carga' + (x.nombre ? ' (' + esc(x.nombre) + ')' : '') + '.';
+      }).join('<br>') + ' No hay que corregir el Excel.</div>';
+    }
     // CDU: los IDs que se van a poner (del primero al último) y los nombres que conviene revisar antes de cargar
     if (r.asignados) {
       h += '<div class="aviso info" style="margin-top:10px">Se les va a poner ID a <b>' + r.asignados + (r.asignados === 1 ? ' persona' : ' personas') + '</b>: ' +

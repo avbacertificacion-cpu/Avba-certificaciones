@@ -83,8 +83,10 @@ import sys, openpyxl
 wb = openpyxl.Workbook(); ge = wb.active; ge.title = 'GE Y SUS CONTRATISTAS'
 ge['A3'] = 'DATOS GENERALES'
 for i, t in enumerate(['CARNET', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA']): ge.cell(5, i + 1, t)
-ge.append(['AVBA-0031', 'GERARDO TOMAS ORTIZ LEAL', 'SOLDADOR', 'GE VERNOVA'])
+# Como en el Excel del cliente: el primer renglón dice «CARNET» en lugar de su número (la fórmula se rompió); los demás siguen la cuenta
+ge.append(['CARNET', 'GERARDO TOMAS ORTIZ LEAL', 'SOLDADOR', 'GE VERNOVA'])
 ge.append(['AVBA-0032', 'ALMA ROSA CAMPOS IBARRA', 'AYUDANTE', 'GE-ATENSA'])
+ge.append(['AVBA-0033']); ge.append(['AVBA-0034'])
 em = wb.create_sheet('EMERSON')
 for i, t in enumerate(['CARNET', 'NOMBRE COMPLETO', 'EMPRESA']): em.cell(4, i + 1, t)
 em.append(['AVBA-1031', 'RENE ARTURO FLORES MORA', 'EMERSON CONTRATISTA'])
@@ -105,6 +107,10 @@ EOF`);
     ok(filasH.some(f => f.startsWith('PARO <b> · 6 | 10006 | CESAR AUGUSTO VARGAS SOLIS')) && filasH.some(f => f.startsWith('EMERSON · 5 | 01031 | RENE ARTURO FLORES MORA')),
        'cada renglón dice su hoja («EMERSON · 5»), el de «NO» recibe un ID del sistema y el nombre de la hoja sale tal cual («PARO <b> · 6»): ' + filasH.slice(0, 2).join(' / '));
     ok(await p.$$eval('#imp-detalle b', l => l.every(x => !/PARO/.test(x.textContent))), '…sin volverse parte de la página (no hay negritas que no son)');
+    const porRenglon = await texto(p, '#imp-por-renglon');
+    ok(/Renglón GE Y SUS CONTRATISTAS · 6: el carnet dice «CARNET» en lugar de su número\. Por su lugar en la lista .* es el AVBA-0031 y así se carga \(GERARDO TOMAS ORTIZ LEAL\)\. No hay que corregir el Excel\./.test(porRenglon),
+       'el Excel tal cual: el renglón que dice «CARNET» recibe el número de su renglón (AVBA-0031) y la revisión lo explica: «' + porRenglon + '»');
+    ok(filasH.some(f => f.startsWith('GE Y SUS CONTRATISTAS · 6 | 00031 | GERARDO TOMAS ORTIZ LEAL')), '…y así se va a guardar: 00031');
     await p.click('#imp-aplicar');
     await p.waitForFunction(() => /Base actualizada/.test(document.getElementById('imp-msg').textContent));
     ok(sql('ca_prueba_cdu', "SELECT GROUP_CONCAT(codigo ORDER BY codigo) FROM personal WHERE codigo IN ('00031','00032','01031','04031')") === '00031,00032,01031,04031' &&

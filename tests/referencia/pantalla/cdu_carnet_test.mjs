@@ -176,7 +176,49 @@ EOF`);
      'al cargar: entran los de las tres hojas (00021, 01001, 04001 y el de «NO» con ID del sistema), sin repetir a nadie: ' + r.message);
   ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_requisitos WHERE clave='1001'") === '1', '…y los requisitos de ingreso de la hoja EMERSON (su inducción) también');
 
+  // ── El Excel TAL CUAL (pedido del usuario: «No puedo corregir el Excel tal cual es como me lo proporcionan, entonces debe de
+  //    aceptar exactamente ese formato sin ningún cambio»). En el del cliente el primer renglón de la hoja dice «CARNET» en lugar de
+  //    su número (la fórmula se rompió) y los demás siguen la cuenta: es el que le toca por su renglón. Un renglón de títulos
+  //    repetido a media lista no es una persona ──
+  execSync(`python3 - "${D}ingreso4.xlsx" "${D}ingreso5.xlsx" <<'EOF'
+import sys, openpyxl
+def hoja(ruta, filas):
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'GE Y SUS CONTRATISTAS'
+    ws['A3'] = 'DATOS GENERALES'
+    for i, t in enumerate(['CARNET', 'N° IMSS', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA']): ws.cell(5, i + 1, t)
+    for f in filas: ws.append(f)
+    wb.save(ruta)
+hoja(sys.argv[1], [['CARNET', '12345678931', 'GERARDO TADEO QUINTERO SALAS', 'SOLDADOR', 'MONTAJES DEL BAJIO'],
+                   ['AVBA-0052', '12345678932', 'ROCIO ABIGAIL MEZA CORONA', 'AYUDANTE', 'MONTAJES DEL BAJIO'],
+                   ['AVBA-0053'],
+                   ['CARNET', None, 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA'],
+                   ['AVBA-0055', '12345678935', 'ERNESTO JAVIER OCHOA LIMON', 'OPERADOR', 'GRUAS DEL NORTE']])
+# Sin evidencia: el número de su renglón (61) ya lo trae otra persona de la hoja
+hoja(sys.argv[2], [['CARNET', '12345678941', 'DAMIAN ALONSO ROBLES FIERRO', 'AYUDANTE', 'GRUAS DEL NORTE'],
+                   ['AVBA-0062', '12345678942', 'KARLA PATRICIA NUNEZ VIDAL', 'SOLDADORA', 'GRUAS DEL NORTE'],
+                   ['AVBA-0063'], ['AVBA-0064'],
+                   ['AVBA-0061', '12345678945', 'IGNACIO RUBEN SALCEDO MORA', 'OPERADOR', 'GRUAS DEL NORTE']])
+EOF`);
+  r = await cargar(CDU, D + 'ingreso4.xlsx', 'revisar');
+  const pr = r.carnet_por_renglon || [];
+  ok(r.status === 'success' && pr.length === 1 && pr[0].renglon === 6 && pr[0].carnet === 'AVBA-0051' && pr[0].decia === 'CARNET' && /GERARDO/.test(pr[0].nombre),
+     'el renglón 6 dice «CARNET»: por su renglón (el 7 es el AVBA-0052) es el AVBA-0051, y la revisión lo dice: ' + JSON.stringify(pr));
+  ok(r.total_problemas === 0 && !r.asignados && r.renglones === 3 && r.solo_id === 1 && !(r.muestra || []).some(x => /NOMBRE COMPLETO/.test(x.nombre)),
+     'sin renglones con problema ni IDs del sistema: 3 personas, un carnet sin persona y el renglón de títulos repetido no cuenta (' + JSON.stringify(r.cuenta) + ')');
+  ok((r.muestra || []).map(x => x.codigo + ' ' + x.nombre).join(' / ') === '00051 GERARDO TADEO QUINTERO SALAS / 00052 ROCIO ABIGAIL MEZA CORONA / 00055 ERNESTO JAVIER OCHOA LIMON',
+     'así se guardan: 00051, 00052 y 00055');
+  r = await cargar(CDU, D + 'ingreso4.xlsx', 'aplicar');
+  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', codigo, nombre) FROM personal WHERE codigo='00051'") === '00051|GERARDO TADEO QUINTERO SALAS' &&
+     sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE nombre LIKE 'NOMBRE COMPLETO%'") === '0' && (r.carnet_por_renglon || []).length === 1,
+     'al cargar: GERARDO queda con el 00051 (su carnet impreso le sirve) y el renglón de títulos repetido no se carga como persona');
+  r = await cargar(CDU, D + 'ingreso5.xlsx', 'revisar');
+  ok(r.status === 'success' && !r.carnet_por_renglon && r.asignados === 1 && /DAMIAN/.test(((r.muestra_asignados || [])[0] || {}).nombre || ''),
+     'sólo con evidencia: si el número de su renglón ya lo trae otra persona, no se adivina (recibe un ID del sistema, como siempre)');
+
   // ── ATC no cambia: no tiene carnet de ingreso (su ID es el de la credencial del cliente) ──
+  r = await cargar(ATC, D + 'ingreso4.xlsx', 'revisar');
+  ok(r.status === 'success' && !r.carnet_por_renglon && (r.problemas || []).some(x => x.renglon === 6 && /no es un número/.test(x.motivo)),
+     'en ATC, como siempre: «CARNET» en la columna del ID es un renglón con problema (no se deduce nada)');
   r = await get(ATC, 'ACCESOS_TARJETA_REGLAS', {}, 'tok-punto1');
   ok(!((r.reglas || r).qr && (r.reglas || r).qr.carnet), 'ATC no tiene la regla del carnet');
   r = await cargar(ATC, D + 'ingreso.xlsx', 'revisar');

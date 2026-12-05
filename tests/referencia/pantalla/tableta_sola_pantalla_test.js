@@ -116,6 +116,11 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
     await p.evaluate(u => window.__qr(u, 'abajo'), svgQR('AVBA-0999'));    // (un QR que no es de nadie, sólo para la captura)
     await espera(150); await p.screenshot({ path: 'tests/referencia/pantalla/tableta_sola_camara.png' });
     await p.evaluate(() => window.__qr(null)); await espera(1200);
+    // Si la cámara alcanzó a leer ese QR, su resultado («No está en la base», en amarillo) puede seguir a la vista: tocarlo lo quita,
+    // como en la tableta. Así lo que sigue no toma el resultado de esa lectura por el de la siguiente (antes pasaba sólo cuando la
+    // cámara no alcanzaba a leerlo)
+    await p.evaluate(() => { const x = document.querySelector('#lqr .lqr-panel'); if (x && !x.hidden) x.click(); });
+    await p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return !x || x.hidden; }, null, { timeout: 8000 });
     await p.waitForFunction(() => { try { const f = JSON.parse(localStorage.getItem('ca_accesos_fichas') || 'null'); return f && f.vetos && f.vetos.length === 1 && f.fotos && f.fotos['304'] > 0; } catch (e) { return false; } }, null, { timeout: 15000 });
     await p.waitForFunction(() => { try { const o = JSON.parse(localStorage.getItem('ca_accesos_obs') || 'null'); return o && JSON.stringify(o).includes('00302'); } catch (e) { return false; } }, null, { timeout: 15000 });
     ok(true, 'el equipo tiene la base, los vetos, las fotos y las observaciones');
