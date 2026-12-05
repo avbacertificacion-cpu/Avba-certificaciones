@@ -32,6 +32,7 @@ require_once __DIR__ . '/Asistencia.php';
 require_once __DIR__ . '/Diagnostico.php';
 require_once __DIR__ . '/Drive.php';
 require_once __DIR__ . '/EnlaceSupervisor.php';
+require_once __DIR__ . '/VistaPrevia.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -75,6 +76,9 @@ try {
             if ($metodo !== 'POST') respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
             respuesta($auth->instalar($datos));
         case 'LOGOUT':
+            // En la vista previa de los perfiles (js/vista-previa.js), «Salir» de la cuenta que se está viendo no cierra la sesión
+            // de Administración AVBA (la página ya no lo manda; esto es por si acaso)
+            if (trim((string)($_SERVER['HTTP_X_VISTA_PREVIA'] ?? '')) !== '') respuesta(['status' => 'success', 'vista_previa' => true, 'message' => 'Vista previa: tu sesión sigue abierta.']);
             respuesta($auth->cerrarSesion($token));
         case 'APP_ANUNCIADA':
             // La versión de la app que ya se anunció (regla appMinima de api/accesos-tarjeta.json): la app la pregunta cada
@@ -121,10 +125,14 @@ try {
     if (!$usr) respuesta(['status' => 'error', 'codigo' => 'SIN_SESION', 'message' => 'Tu sesión venció. Vuelve a iniciar sesión.'], 401);
     $usr['token'] = $token;
     if (!ControlAccesos::permitido($usr)) respuesta(['status' => 'error', 'message' => 'Tu cuenta no tiene un perfil válido.'], 403);
-    // Vista previa del control de asistencia: quien lo administra ve la pantalla como una de sus cuentas (sólo consultas).
-    // Desde aquí todo responde como esa cuenta, con sus mismas reglas (Asistencia::vistaPrevia).
-    if ((int)($datos['como'] ?? 0) > 0) {
-        $vp = Asistencia::vistaPrevia($pdo, $usr, (int)$datos['como'], $accion);
+    // Vista previa: quien administra ve la pantalla como otra cuenta (sólo consultas). Desde aquí todo responde como esa cuenta,
+    // con sus mismas reglas. En la planta con la vista previa de los perfiles (CDU), Administración AVBA puede ver cualquier cuenta
+    // o la de ejemplo de un perfil (VistaPrevia; perfiles.html y js/vista-previa.js, que manda «como» en el encabezado
+    // X-Vista-Previa); si no, la del control de asistencia (Asistencia::vistaPrevia: sus cuentas de asistencia), como siempre.
+    $como = trim((string)($datos['como'] ?? ''));
+    if ($como === '' || $como === '0') $como = trim((string)($_SERVER['HTTP_X_VISTA_PREVIA'] ?? ''));
+    if ($como !== '' && $como !== '0') {
+        $vp = VistaPrevia::puede($usr) ? VistaPrevia::como($pdo, $usr, $como, $accion) : Asistencia::vistaPrevia($pdo, $usr, (int)$como, $accion);
         if (isset($vp['error'])) respuesta(['status' => 'error', 'codigo' => 'VISTA_PREVIA', 'message' => $vp['error']], 403);
         $usr = $vp['usr'];
     }
@@ -214,10 +222,13 @@ try {
         // ── Sesión y cuentas ──
         case 'SESION':
             // A quien administra la base se le dice cuántas personas tiene: vacía, todos los nombres faltan (menú y accesos)
+            // Administración AVBA en la planta con la vista previa de los perfiles (CDU): su menú ofrece «Ver como otro perfil»
             respuesta(['status' => 'success', 'usuario' => $usr['usuario'], 'nombre' => $usr['nombre'], 'rol' => $usr['rol'],
                        'turno' => ControlAccesos::turnoCuenta($usr), 'modo' => ControlAccesos::modoCuenta($usr),
                        'nombre_rol' => Auth::NOMBRES_ROL[$usr['rol']] ?? $usr['rol']]
-                      + (Personal::puedeAdministrar($usr) ? ['base_personal' => Personal::cuantos($pdo)] : []));
+                      + (Personal::puedeAdministrar($usr) ? ['base_personal' => Personal::cuantos($pdo)] : [])
+                      + (VistaPrevia::puede($usr) ? ['vista_perfiles' => true] : [])
+                      + (!empty($usr['vista_previa']) ? ['vista_previa' => true, 'ejemplo' => !empty($usr['ejemplo'])] : []));
         case 'CAMBIAR_MI_CONTRASENA':
             respuesta($auth->cambiarMiContrasena($datos, $usr));
         case 'VERIFICAR_MI_CONTRASENA':
@@ -237,6 +248,12 @@ try {
             if ($accion === 'CUENTAS_LISTAR') respuesta($auth->listar());
             if ($accion === 'CUENTA_CREAR') respuesta($auth->crear($datos));
             respuesta($auth->editar($datos, $usr));
+        // La vista previa de los perfiles (api/VistaPrevia.php, perfiles.html): cada perfil de la planta con sus cuentas. Sólo
+        // Administración AVBA y sólo en la planta que la tiene (CDU)
+        case 'VISTA_PERFILES':
+            if (!$esAdmin || !empty($usr['vista_previa'])) respuesta(['status' => 'error', 'message' => 'Sólo Administración AVBA ve el sistema como los demás perfiles.'], 403);
+            if (!VistaPrevia::disponible()) respuesta(['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' no está la vista previa de los perfiles.']);
+            respuesta(VistaPrevia::lista($pdo));
         // El enlace especial de los supervisores (api/EnlaceSupervisor.php; tarjeta en Cuentas): verlo, crearlo o cambiarlo y
         // desactivarlo. Sólo Administración AVBA y sólo en la planta con supervisores (CDU)
         case 'SUP_ENLACE':

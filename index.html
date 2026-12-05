@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Control de Accesos · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
@@ -65,6 +66,10 @@
       <a class="mosaico" href="diagnostico.html" id="m-diagnostico" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10 18.5h4M7 12h2.5l1.5-3 2 6 1.5-3H17"/></svg>
         <b>Diagnóstico de la app</b><span>Lo que las tabletas anotaron cuando la app se trabó o se cerró sola.</span></a>
+      <!-- Sólo Administración AVBA en la planta con la vista previa de los perfiles (CDU): perfiles.html, api/VistaPrevia.php -->
+      <a class="mosaico" href="perfiles.html" id="m-perfiles" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        <b>Ver como otro perfil</b><span>Cómo ve el sistema el guardia, el administrador de la planta, el cliente y cada perfil. Sólo para ver.</span></a>
       <button class="mosaico" type="button" id="m-pass">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>
         <b>Mi contraseña</b><span>Cambiarla. Se cierran tus sesiones en otros equipos.</span></button>
@@ -118,6 +123,7 @@
     $('m-cuentas').hidden = s.rol !== 'ADMIN';
     $('m-omitidos').hidden = s.rol !== 'ADMIN';       // omitir días de prueba: sólo Administración AVBA
     $('m-diagnostico').hidden = s.rol !== 'ADMIN';    // lo que las tabletas anotaron al trabarse: sólo Administración AVBA
+    $('m-perfiles').hidden = !(s.rol === 'ADMIN' && s.vista_perfiles);   // la vista previa de los perfiles: sólo donde existe (CDU)
     $('m-medico').hidden = s.rol !== 'ADMIN';         // tomar la tensión (el servicio médico entra directo)
     $('m-asistencia').hidden = s.rol !== 'ADMIN';     // control de asistencia (sus cuentas entran directo)
     $('m-personal').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';
@@ -147,7 +153,8 @@
     mostrar(ses);                                  // al instante con lo guardado; el servidor lo confirma
     fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); }).then(function (r) {
       if (r && r.status === 'success') {
-        ses.rol = r.rol; ses.nombre = r.nombre; try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {} mostrar(ses);
+        ses.rol = r.rol; ses.nombre = r.nombre; ses.vista_perfiles = !!r.vista_perfiles;
+        try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {} mostrar(ses);
         // La base del personal: vacía, se avisa en grande; con gente, el mosaico dice cuánta
         var av = $('aviso-base');
         av.style.display = r.base_personal === 0 ? 'block' : 'none';       // sólo cuando el servidor dice que está vacía

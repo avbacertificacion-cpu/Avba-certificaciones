@@ -185,6 +185,9 @@ correr sigue pantalla/cdu_modo_equipo "( bash $T/plantas.sh >/dev/null && node $
 # El supervisor (sólo CDU): un botón muy grande, lee el QR del carnet y enseña sus cursos DC-3 vigentes, también sin internet;
 # en ATC el perfil no existe
 correr sigue pantalla/supervisor   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/supervisor_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# La vista previa de los perfiles (sólo CDU): Administración AVBA ve el sistema como cada perfil, sólo para ver; en ATC no existe
+correr sigue api/vista_previa      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_vista_previa_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/vista_previa "( bash $T/plantas.sh >/dev/null && node $T/pantalla/vista_previa_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

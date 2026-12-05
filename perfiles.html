@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Ver como otro perfil · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- aquí la vista previa termina: siempre es Administración -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Vista previa de los perfiles (sólo Administración AVBA y sólo en la planta con la regla vistaPerfiles: CDU; api/VistaPrevia.php).
+  Pedido del usuario: «en planta CDU, en el perfil de Marcos, se pueda visualizar cómo queda el perfil del guardia, cómo queda el
+  perfil del encargado de planta, y así con todos los perfiles que existen, para tener una idea cada que hagamos una
+  modificación, desde ese mismo perfil poder acceder a todos».
+  Cada perfil de la planta con lo que ve y sus cuentas activas; un perfil sin cuentas se ve con una cuenta de ejemplo. Al elegir,
+  esta pestaña se abre como la ve esa cuenta (js/vista-previa.js), sólo para ver.
+-->
+<style>
+  .perfiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin-top:4px}
+  .perfil{margin:0;display:flex;flex-direction:column;gap:10px}
+  .perfil h2{display:flex;gap:10px;align-items:center;margin:0}
+  .perfil h2 .ic{font-size:26px;line-height:1}
+  .perfil .ve{font-size:14px;color:var(--sub);margin:0}
+  .perfil .campo{margin:0}
+  .perfil .nota{font-size:12.5px;color:var(--sub);margin:0}
+  .perfil .btn{margin-top:auto}
+  .intro{border-left:4px solid #F59E0B;background:#FFFBEB}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Ver como otro perfil <span class="planta-nombre" data-planta hidden></span></h1><div class="sub">Control de Accesos · Administración AVBA</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Sólo Administración AVBA ve el sistema como los demás perfiles.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <div class="card intro">
+      <h2 style="margin:0 0 4px">👁 Así ve el sistema cada perfil</h2>
+      <p>Elige un perfil y esta pestaña se abre <b>exactamente como la ve esa cuenta</b>: sus pantallas, sus botones y lo que su perfil le deja ver. Sirve para revisar cómo queda cada perfil después de un cambio.</p>
+      <p><b>Aquí sólo se ve:</b> puedes tocar sus botones y verás lo mismo que esa cuenta, pero nada llega al servidor: no se registra ni se cambia nada. Tu sesión no se cierra. Para regresar, toca el botón <b>👁</b> (abajo a la izquierda) → «Ver otro perfil» o «Salir de la vista previa».</p>
+    </div>
+    <div class="aviso mal" id="err" hidden role="alert"></div>
+    <div class="perfiles" id="lista"><div class="card"><p>Cargando…</p></div></div>
+  </div>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/destinos.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ICONOS = { ACCESOS: '🛂', PLANTA: '🏭', CLIENTE: '📊', AVBA: '👷', MEDICO: '🩺', ASISTENCIA: '✅', NOMINA: '🗂️', SUPERVISOR: '🦺' };
+  var BOTON = { ACCESOS: 'Ver como el guardia', PLANTA: 'Ver como el administrador de la planta', CLIENTE: 'Ver como el cliente',
+                AVBA: 'Ver como el personal de AVBA', MEDICO: 'Ver como el servicio médico', ASISTENCIA: 'Ver como quien pasa lista',
+                NOMINA: 'Ver como Nómina', SUPERVISOR: 'Ver como el supervisor' };
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=perfiles.html'); return; }
+  if (ses.rol !== 'ADMIN') { $('sin-permiso').hidden = false; return; }
+  $('todo').hidden = false;
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4000); }
+  function pedir(accion, como) {
+    var h = { Authorization: 'Bearer ' + ses.token };
+    if (como) h['X-Vista-Previa'] = String(como);
+    return fetch(API + '?action=' + accion, { headers: h }).then(function (r) { return r.json(); }).then(function (r) {
+      if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=perfiles.html'); }
+      return r;
+    });
+  }
+
+  var ACCIONES = [];
+  function pintar(r) {
+    ACCIONES = r.acciones || [];
+    $('lista').innerHTML = (r.perfiles || []).map(function (p) {
+      var cs = p.cuentas || [];
+      var opciones = cs.map(function (c) {
+        return '<option value="' + c.id + '">' + esc(c.nombre || c.usuario) + ' (' + esc(c.usuario) + ')' + (c.detalle ? ' · ' + esc(c.detalle) : '') + '</option>';
+      }).join('') + '<option value="rol:' + esc(p.rol) + '">Una cuenta de ejemplo</option>';
+      var nombre = p.nombre || p.rol;
+      return '<div class="card perfil" data-rol="' + esc(p.rol) + '">' +
+        '<h2><span class="ic" aria-hidden="true">' + (ICONOS[p.rol] || '👤') + '</span><span>' + esc(nombre) + '</span></h2>' +
+        '<p class="ve">' + esc(p.ve) + '</p>' +
+        (cs.length > 1 ? '<div class="campo"><label for="c-' + esc(p.rol) + '">Con la cuenta</label><select id="c-' + esc(p.rol) + '">' + opciones + '</select></div>'
+          : cs.length === 1 ? '<p class="nota">Con la cuenta <b>' + esc(cs[0].nombre || cs[0].usuario) + '</b> (' + esc(cs[0].usuario) + ')' + (cs[0].detalle ? ' · ' + esc(cs[0].detalle) : '') + '.</p>'
+          : '<p class="nota">Todavía no hay cuentas con este perfil: se ve con una <b>cuenta de ejemplo</b>.</p>') +
+        '<button class="btn" type="button" data-ver="' + esc(p.rol) + '" data-como="' + (cs.length === 1 ? cs[0].id : cs.length ? '' : 'rol:' + esc(p.rol)) + '">' + esc(BOTON[p.rol] || 'Ver como este perfil') + '</button>' +
+        '</div>';
+    }).join('') || '<div class="card"><p>Esta planta no tiene otros perfiles.</p></div>';
+  }
+
+  /** Empieza la vista previa: el servidor confirma quién es esa cuenta y la pestaña se abre en su pantalla de inicio. */
+  function ver(rol, como, boton) {
+    boton.disabled = true;
+    pedir('SESION', como).then(function (r) {
+      boton.disabled = false;
+      if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo abrir la vista previa.', true); return; }
+      window.CA_VISTA_PREVIA.empezar({ como: como, sesion: r, acciones: ACCIONES });
+      location.href = (window.CA_DESTINOS || {})[r.rol] || 'index.html';
+    }).catch(function () { boton.disabled = false; toast('No se pudo conectar con el servidor.', true); });
+  }
+  $('lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-ver]');
+    if (!b) return;
+    var rol = b.getAttribute('data-ver'), como = b.getAttribute('data-como');
+    if (!como) { var s = $('c-' + rol); como = s ? s.value : 'rol:' + rol; }
+    ver(rol, como, b);
+  });
+
+  pedir('VISTA_PERFILES').then(function (r) {
+    if (r && r.status === 'success') { pintar(r); return; }
+    $('todo').hidden = true; $('sin-permiso').hidden = false;
+    $('sin-permiso-tx').textContent = (r && r.message) || 'No se pudo cargar la lista de perfiles.';
+  }).catch(function () { $('err').textContent = 'No se pudo conectar con el servidor.'; $('err').hidden = false; $('lista').innerHTML = ''; });
+})();
+</script>
+</body>
+</html>

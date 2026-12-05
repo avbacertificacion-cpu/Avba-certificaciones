@@ -89,6 +89,12 @@ final class Planta {
     }
 
     /**
+     * La vista previa de los perfiles (vistaPerfiles: CDU): Administración AVBA ve el sistema como lo ve cada perfil —el guardia, el
+     * administrador de la planta, el cliente…—, sólo para ver (api/VistaPrevia.php, perfiles.html). ATC no la tiene.
+     */
+    public static function vistaPerfiles(): bool { return (self::datos()['vistaPerfiles'] ?? false) === true; }
+
+    /**
      * Los IDs los pone el sistema (la planta que controla sus credenciales: CDU). `automaticos`: al cargar el Excel, quien
      * viene sin ID recibe el siguiente; al agregar a alguien, el ID puede quedar vacío. `desde`: el primer número (10001:
      * siempre 5 números, sin ceros a la izquierda). En ATC el ID es el de la credencial del cliente: nada de esto.

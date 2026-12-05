@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Control de asistencia · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
@@ -389,7 +390,11 @@
   var ses = leer(CLAVE, null);
   if (!ses || !ses.token) { location.replace('login.html?volver=asistencia.html'); return; }
   if (['ASISTENCIA', 'NOMINA', 'ADMIN'].indexOf(ses.rol) < 0) { $('sin-permiso').hidden = false; return; }
-  var COMO = +(new URLSearchParams(location.search).get('como') || 0) || 0;
+  // Dentro de la vista previa de los perfiles (CDU, js/vista-previa.js) la sesión ya es la de la cuenta que se está viendo y cada
+  // consulta ya dice como quién: aquí sólo se usa el modo de «sólo ver» de esta pantalla (no marca, no sube la cola, no carga Excel)
+  var VPG = window.CA_VISTA_PREVIA && CA_VISTA_PREVIA.activa ? CA_VISTA_PREVIA.estado : null;
+  if (VPG) PREVIA = { id: VPG.como, usuario: ses.usuario, nombre: ses.ejemplo ? 'una cuenta de ejemplo' : ses.nombre, rol: ses.rol, general: true };
+  var COMO = VPG ? 0 : +(new URLSearchParams(location.search).get('como') || 0) || 0;
   if (COMO) {
     if (ses.rol !== 'ADMIN' && ses.rol !== 'NOMINA') { location.replace('asistencia.html'); return; }
     try { PREVIA = JSON.parse(sessionStorage.getItem(CLAVE_COMO) || 'null'); } catch (e) {}
@@ -403,7 +408,7 @@
   $('sub').textContent = (ses.nombre || ses.usuario) + ' · ' + (ADMINISTRA ? 'Administración' : 'Pase de lista');
   $('pestanas').hidden = !ADMINISTRA;
   if (PREVIA) {
-    $('previa').hidden = false;
+    $('previa').hidden = !!PREVIA.general;              // en la vista previa de los perfiles ya está su aviso (el marco y el botón 👁)
     $('previa-tx').innerHTML = '👁 <b>Vista previa</b>: así ve la asistencia <b>' + esc(PREVIA.nombre || PREVIA.usuario) + '</b> (' + esc(PREVIA.usuario) +
       (PREVIA.donde ? ' · ' + esc(PREVIA.donde) : '') + '). Aquí sólo se ve: no se marca ni se cambia nada.';
     // «Salir» y «Cambiar mi contraseña» serían de quien administra: aquí se sale de la vista previa
@@ -448,7 +453,7 @@
   function api(accion, payload, metodo) {
     if (PREVIA) {
       if (CONSULTAS.indexOf(accion) < 0) return Promise.resolve({ status: 'error', codigo: 'VISTA_PREVIA', message: soloVer() });
-      payload = Object.assign({}, payload || {}, { como: PREVIA.id });
+      if (!PREVIA.general) payload = Object.assign({}, payload || {}, { como: PREVIA.id });   // la general ya lo manda (X-Vista-Previa)
     }
     var h = { Authorization: 'Bearer ' + ses.token };
     var p = metodo === 'GET'
