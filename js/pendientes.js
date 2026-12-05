@@ -64,6 +64,7 @@
     // Lectura validada: lo que leyó la cámara va aparte, como evidencia (un registro en cola de antes no lo trae)
     if (it.codigo && it.nombre_leido !== undefined) { fd.append('nombre_leido', it.nombre_leido || ''); if (it.nombre_fiable !== 0) fd.append('nombre_fiable', '1'); }
     if (it.codigo && it.codigo_leido) fd.append('codigo_leido', it.codigo_leido);
+    if (it.modo_equipo !== undefined) fd.append('modo_equipo', it.modo_equipo);   // CDU: cómo estaba la tableta al leerla
     if (eq) fd.append('dispositivo', eq);
     fd.append('llave_envio', it.llave);
     if (it.datos && subeFoto(it)) fd.append('foto', new Blob([it.datos], { type: it.mime || 'image/jpeg' }), it.uid + '.jpg');

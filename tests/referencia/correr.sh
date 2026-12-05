@@ -181,6 +181,7 @@ correr sigue pantalla/tableta_sola "( bash $T/plantas.sh >/dev/null && node $T/p
 # CDU: el permiso de celular sólo lo da el administrador de la planta (lee la credencial sin registrar nada) y las entradas y salidas
 # sólo las registra el guardia
 correr sigue pantalla/cdu_permisos "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_permisos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/cdu_modo_equipo "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_modo_equipo_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # El supervisor (sólo CDU): un botón muy grande, lee el QR del carnet y enseña sus cursos DC-3 vigentes, también sin internet;
 # en ATC el perfil no existe
 correr sigue pantalla/supervisor   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/supervisor_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"

@@ -79,8 +79,8 @@
         <div class="campo"><label for="c-modo">Cómo registra</label>
           <select id="c-modo">
             <option value="">Normal: el guardia elige ENTRADA o SALIDA en el equipo</option>
-            <option value="E">Siempre ENTRADA (equipo fijo, no se puede cambiar)</option>
-            <option value="S">Siempre SALIDA (equipo fijo, no se puede cambiar)</option>
+            <option value="E" id="o-modo-e">Siempre ENTRADA (equipo fijo, no se puede cambiar)</option>
+            <option value="S" id="o-modo-s">Siempre SALIDA (equipo fijo, no se puede cambiar)</option>
           </select>
           <small id="s-modo">Con botones, o dejando el equipo leyendo solo (eligiendo en el equipo si está en la entrada o en la salida).</small></div>
         <div class="campo" id="campo-turno"><label for="c-turno">Turno del guardia</label>
@@ -119,6 +119,16 @@
                 SUPERVISOR: 'Supervisor · cursos DC-3' };
   var TURNO = { D: 'Turno de día', N: 'Turno de noche' };
   var MODO = { E: 'Equipo fijo · Entradas', S: 'Equipo fijo · Salidas' };
+  /* CDU (regla modoEquipo): cómo registra cada tableta lo decide el guardia en la caseta, después de iniciar sesión (pedido del
+     usuario: «Esta opción se deberá poder cambiar aún cuando ya se inició sesión, eso lo decide el guardia»). Lo de aquí es con lo
+     que empieza una tableta que todavía no ha elegido. En ATC, como siempre: lo decide la cuenta. */
+  var MODO_EQUIPO = false;
+  function textosModo() {
+    var fin = MODO_EQUIPO ? '; el guardia lo puede cambiar en la tableta)' : ', no se puede cambiar)';
+    $('o-modo-e').textContent = 'Siempre ENTRADA (equipo fijo' + fin;
+    $('o-modo-s').textContent = 'Siempre SALIDA (equipo fijo' + fin;
+    camposGuardia();
+  }
 
   var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris', AVBA: 'azul', SUPERVISOR: 'verde' };
   /* Los perfiles que sólo existen en esta planta (api/plantas/<clave>.json → perfiles; CDU: el supervisor que ve los cursos DC-3).
@@ -153,6 +163,7 @@
     return api('CUENTAS_LISTAR', null, 'GET').then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer las cuentas.');
       cuentas = r.cuentas || []; perfilesDePlanta(r.perfiles_planta); pintar();
+      if (!!r.modo_equipo !== MODO_EQUIPO) { MODO_EQUIPO = !!r.modo_equipo; textosModo(); }
       if ((r.perfiles_planta || []).indexOf('SUPERVISOR') >= 0 && !ENLACE) cargarEnlace();
     }).catch(function (e) { $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
   }
@@ -271,6 +282,7 @@
     $('s-modo').textContent = fijo ? (tabletaSola ? 'Para el teléfono o tableta fijo del carril (también la tableta sola: cada quien pasa su credencial): lee las credenciales solo, día y noche, y si alguien sale de la cámara vuelve a leer sola al minuto.'
                                                   : 'Para el teléfono o tableta fijo del carril: lee las credenciales solo, día y noche.') + ' Su turno es el del reloj (día 05:30–17:30, noche 17:30–05:30).'
                                    : 'Con botones, o dejando el equipo leyendo solo (eligiendo en el equipo si está en la entrada o en la salida).';
+    if (MODO_EQUIPO) $('s-modo').textContent += ' Es con lo que empieza la tableta: el guardia lo cambia en la caseta («Cómo registra este equipo») cuando quiera, y cada tableta recuerda el suyo.';
   }
   $('c-rol').addEventListener('change', camposGuardia);
   $('c-modo').addEventListener('change', camposGuardia);

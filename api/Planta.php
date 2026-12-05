@@ -72,6 +72,14 @@ final class Planta {
     public static function baseLocal(): bool { return (self::datos()['tarjeta']['baseLocal'] ?? false) === true; }
 
     /**
+     * ¿Cómo registra cada tableta lo decide el guardia? (tarjeta.modoEquipo: CDU). Normal, Siempre ENTRADA o Siempre SALIDA se
+     * elige en la caseta después de iniciar sesión y cada tableta recuerda el suyo (pedido del usuario: «Esta opción se deberá
+     * poder cambiar aún cuando ya se inició sesión, eso lo decide el guardia»); lo de Cuentas es con lo que empieza. ATC no la
+     * tiene: lo decide la cuenta, como siempre.
+     */
+    public static function modoEquipo(): bool { return (self::datos()['tarjeta']['modoEquipo'] ?? false) === true; }
+
+    /**
      * Los perfiles que sólo existen en esta planta (su archivo: perfiles). CDU: SUPERVISOR, el supervisor que escanea el QR del
      * carnet y ve los cursos DC-3 vigentes de la persona (supervisor.html). ATC no tiene: su lista de perfiles no cambia.
      */

@@ -381,6 +381,8 @@ class Auth {
         return ['status' => 'success', 'roles' => self::NOMBRES_ROL, 'planta' => class_exists('Planta') ? Planta::nombre() : '',
                 // Los perfiles que sólo existen en esta planta (CDU: el supervisor de cursos DC-3): Cuentas los ofrece sólo aquí
                 'perfiles_planta' => array_values(array_filter(self::ROLES_DE_PLANTA, fn($r) => self::perfilDisponible($r))),
+                // ¿Cómo registra cada tableta lo decide el guardia? (CDU: regla modoEquipo): lo de Cuentas es con lo que empieza
+                'modo_equipo' => class_exists('Planta') && Planta::modoEquipo(),
                 'cuentas' => array_map(fn($f) => [
             'otra_planta' => $repetidos[(string)$f['usuario']] ?? '',
             'id' => (int)$f['id'], 'usuario' => $f['usuario'], 'rol' => $f['rol'], 'nombre' => $f['nombre'],
@@ -517,5 +519,32 @@ class Auth {
         $this->pdo->prepare("UPDATE usuarios SET password_hash = ? WHERE id = ?")->execute([password_hash($nueva, PASSWORD_DEFAULT), (int)$yo['id']]);
         self::cerrarSesionesDe($this->pdo, (int)$yo['id'], $yo['token'] ?? null);
         return ['status' => 'success', 'message' => 'Contraseña cambiada. Las sesiones de tus otros equipos se cerraron.'];
+    }
+
+    /**
+     * VERIFICAR_MI_CONTRASENA (CDU, regla modoEquipo): quien está en la tableta confirma con su contraseña que es el guardia, para
+     * quitar «Siempre ENTRADA/SALIDA» (en la tableta sola cualquiera que pase podría tocarla). Con el mismo límite de intentos del
+     * inicio de sesión: los fallos cuentan para esa cuenta y, después de varios, hay que esperar.
+     */
+    public function verificarMiContrasena(array $p, array $yo): array {
+        $usuario = (string)($yo['usuario'] ?? '');
+        $pass = (string)($p['password'] ?? '');
+        if ($pass === '') return ['status' => 'error', 'message' => 'Escribe tu contraseña.'];
+        $st = $this->pdo->prepare("SELECT bloqueado_hasta FROM login_intentos WHERE usuario = ?");
+        $st->execute([$usuario]);
+        $hasta = (string)($st->fetchColumn() ?: '');
+        if ($hasta !== '' && strtotime($hasta) > time()) {
+            $restan = max(1, strtotime($hasta) - time());
+            return ['status' => 'error', 'espera' => $restan, 'message' => 'Demasiados intentos fallidos. ' . self::textoEspera($restan) . '.'];
+        }
+        $st = $this->pdo->prepare("SELECT password_hash FROM usuarios WHERE id = ? AND activo = 1");
+        $st->execute([(int)($yo['id'] ?? 0)]);
+        if (!password_verify($pass, (string)($st->fetchColumn() ?: ''))) {
+            $espera = $this->anotarFallo($usuario);
+            if ($espera > 0) return ['status' => 'error', 'espera' => $espera, 'message' => 'Demasiados intentos fallidos. ' . self::textoEspera($espera) . '.'];
+            return ['status' => 'error', 'message' => 'La contraseña no es correcta.'];
+        }
+        $this->pdo->prepare("DELETE FROM login_intentos WHERE usuario = ?")->execute([$usuario]);
+        return ['status' => 'success'];
     }
 }

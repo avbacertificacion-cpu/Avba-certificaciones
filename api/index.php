@@ -129,10 +129,21 @@ try {
         $usr = $vp['usr'];
     }
 
+    // CDU (regla modoEquipo, api/plantas/cdu.json): cómo registra cada tableta lo decide el guardia en la caseta (pedido del
+    // usuario: «Esta opción se deberá poder cambiar aún cuando ya se inició sesión, eso lo decide el guardia»). Cada lectura trae
+    // cómo estaba su tableta (modo_equipo) y eso manda sobre el modo de la cuenta: la de una tableta «Siempre ENTRADA/SALIDA»
+    // cuenta como la de un equipo fijo (turno del reloj y sólo de su tipo: MODO_FIJO) y la de una «Normal», como la de cualquier
+    // guardia. Sin modo_equipo (una página anterior, lo que ya estaba en la cola) y en ATC, como siempre: el modo de la cuenta.
+    if ($accion === 'ACCESO_REGISTRAR' && ControlAccesos::esCaseta($usr) && Planta::modoEquipo() && isset($datos['modo_equipo'])) {
+        $m = strtoupper(trim((string)$datos['modo_equipo']));
+        $usr['modo'] = isset(ControlAccesos::MODOS[$m]) ? $m : '';
+    }
+
     // El guardia de caseta sólo registra: todo lo demás se rechaza aquí, sin
     // depender de que cada acción revise el perfil por su cuenta.
     if (ControlAccesos::esCaseta($usr) && !in_array($accion, [
             'SESION', 'CAMBIAR_MI_CONTRASENA',
+            'VERIFICAR_MI_CONTRASENA',                             // CDU: para quitar «Siempre ENTRADA/SALIDA» de la tableta
             'ACCESO_REGISTRAR', 'LISTAR_ACCESOS', 'LISTAR_ACCESOS_LUGARES', 'ACCESO_ELIMINAR', 'ACCESOS_COPIA',
             'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR',
             'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
@@ -185,7 +196,7 @@ try {
     }
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
-    $soloPost = ['CAMBIAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
+    $soloPost = ['CAMBIAR_MI_CONTRASENA', 'VERIFICAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
                  'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
                  'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
@@ -207,6 +218,12 @@ try {
                       + (Personal::puedeAdministrar($usr) ? ['base_personal' => Personal::cuantos($pdo)] : []));
         case 'CAMBIAR_MI_CONTRASENA':
             respuesta($auth->cambiarMiContrasena($datos, $usr));
+        case 'VERIFICAR_MI_CONTRASENA':
+            // CDU (regla modoEquipo): el guardia confirma que es él para quitar «Siempre ENTRADA/SALIDA» de la tableta (cualquiera
+            // que pase por la tableta sola podría tocarla). Sólo con su sesión, no con la llave de subida
+            if (!empty($usr['por_llave'])) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
+            if (!Planta::modoEquipo()) respuesta(['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' cómo registra cada equipo lo decide la cuenta (Cuentas).']);
+            respuesta($auth->verificarMiContrasena($datos, $usr));
         case 'LLAVE_ENVIO':                 // un teléfono que inició sesión antes de que existiera la llave de subida
             if ($metodo !== 'POST' || !empty($usr['por_llave'])) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
             if (ControlAccesos::esCliente($usr) || ControlAccesos::esPersonalAvba($usr)) respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta.'], 403);
