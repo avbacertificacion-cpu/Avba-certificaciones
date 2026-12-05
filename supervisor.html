@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Cursos DC-3 · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Supervisor (perfil SUPERVISOR, sólo en la planta que lo tiene: CDU; también Administración AVBA para revisarla).
+  Pedido del usuario: «un perfil para supervisor, una pantalla muy básica solo con un botón muy grande que pida escanear qr y
+  muestre todos los cursos Dc3 que tiene activos».
+  · Un solo botón muy grande: abre la cámara (js/lector-qr.js, con «Escribir ID» si el QR no se lee) y, al leer el QR del carnet,
+    enseña de quién es (carnet, nombre y empresa) y sus CURSOS DC-3 VIGENTES (los que vencen en los próximos días, en ámbar; los
+    vencidos, aparte y chicos: no cuentan).
+  · Funciona sin internet: al entrar se baja al equipo su propia copia (js/base-local.js, CURSOS_CAJA → ca_cursos: de cada persona
+    su ID, nombre, empresa y cursos; sin permisos ni la salud) y se pone al día sola con señal (al abrir, cada 5 minutos y al volver
+    la señal). Si un curso está vigente se decide aquí con la MISMA regla de api/Requisitos.php (Requisitos::curso) y de la caseta
+    (estadoCurso de accesos.html): sin columna de vigencia, la fecha del curso más los meses de la regla ingreso.cursos.
+  · No registra nada (ni entradas ni salidas) ni ve nada más: el servidor le rechaza todo lo demás (api/index.php).
+-->
+<style>
+  header.barra{gap:10px}
+  header.barra .tit{min-width:0;flex:1}
+  header.barra .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header.barra .salir{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  main.sup{max-width:640px;margin:14px auto 0;padding:0 16px 24px}
+  body.con-res main.sup{padding-bottom:calc(116px + env(safe-area-inset-bottom))}
+  /* El botón: muy grande al abrir; con un resultado, abajo y fijo (a la mano para el siguiente) */
+  .escanear{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;min-height:min(64vh,560px);
+    border:0;border-radius:26px;background:linear-gradient(160deg,var(--azul),var(--azul-dark));color:#fff;font-family:inherit;cursor:pointer;
+    box-shadow:0 10px 28px rgba(12,68,124,.32);padding:24px 16px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .escanear:active{transform:scale(.985)}
+  .escanear:disabled{opacity:.7}
+  .escanear svg{width:min(34vw,150px);height:min(34vw,150px)}
+  .escanear b{font-size:clamp(26px,8vw,40px);letter-spacing:1px;line-height:1.1}
+  .escanear span{font-size:clamp(15px,4.4vw,19px);opacity:.9}
+  body.con-res .escanear{position:fixed;left:16px;right:16px;width:auto;bottom:calc(14px + env(safe-area-inset-bottom));z-index:6;min-height:0;height:86px;
+    flex-direction:row;gap:14px;max-width:608px;margin:0 auto;border-radius:20px;padding:0 18px}
+  body.con-res .escanear svg{width:44px;height:44px;flex:none}
+  body.con-res .escanear b{font-size:clamp(19px,5.6vw,24px)}
+  body.con-res .escanear span{display:none}
+  /* El resultado */
+  .res{background:#fff;border:1px solid var(--borde);border-radius:18px;padding:18px 16px;margin-bottom:12px}
+  .res .carnet{display:inline-block;background:var(--azul);color:#fff;font-weight:800;border-radius:9px;padding:4px 12px;font-size:17px;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+  .res .nombre{font-size:22px;font-weight:800;line-height:1.25;margin-top:8px;overflow-wrap:anywhere}
+  .res .empresa{font-size:15px;color:var(--sub);margin-top:3px;overflow-wrap:anywhere}
+  .res .resumen{display:flex;align-items:center;gap:10px;margin-top:14px;border-radius:14px;padding:13px 14px;font-size:19px;font-weight:800;line-height:1.25}
+  .res .resumen i{font-style:normal;font-size:24px;flex:none}
+  .res .resumen.si{background:var(--verde-claro);color:var(--verde)}
+  .res .resumen.no{background:var(--rojo-claro);color:var(--rojo)}
+  .res .resumen.gris{background:#eef2f7;color:var(--sub)}
+  .res ul{list-style:none;margin:10px 0 0;padding:0}
+  .res li.cu{display:flex;gap:12px;align-items:flex-start;padding:12px 2px;border-top:1px solid var(--borde)}
+  .res li.cu:first-child{border-top:0}
+  .res li.cu i{font-style:normal;flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:17px;margin-top:1px}
+  .res li.cu.vigente i{background:var(--verde-claro);color:var(--verde)}
+  .res li.cu.por_vencer i{background:var(--ambar-claro);color:var(--ambar)}
+  .res li.cu b{display:block;font-size:18px;line-height:1.25;overflow-wrap:anywhere}
+  .res li.cu .vig{display:block;font-size:15px;font-weight:700;margin-top:2px}
+  .res li.cu.vigente .vig{color:var(--verde)}
+  .res li.cu.por_vencer .vig{color:var(--ambar)}
+  .res li.cu small{display:block;font-size:13px;color:var(--sub);margin-top:2px;line-height:1.4}
+  .res details{margin-top:12px;border-top:1px dashed var(--borde);padding-top:10px}
+  .res summary{cursor:pointer;font-size:14.5px;font-weight:700;color:var(--sub);padding:6px 0}
+  .res details li.cu{opacity:.85}
+  .res details li.cu i{background:#eef2f7;color:var(--sub)}
+  .res details li.cu b{font-size:15.5px;color:var(--sub)}
+  .res details li.cu .vig{color:var(--rojo);font-size:14px}
+  .res .nota{font-size:14px;color:var(--sub);line-height:1.5;margin-top:10px}
+  .res .fuera{font-size:20px;font-weight:800;color:var(--rojo);margin-top:8px;line-height:1.3}
+  .res .hora{font-size:12.5px;color:var(--sub);margin-top:12px}
+  .base-tx{font-size:13px;color:var(--sub);line-height:1.5;margin:6px 4px 0;text-align:center}
+  .base-tx.mal{color:var(--rojo);font-weight:600}
+  .base-tx button{margin-top:8px}
+  .pie{text-align:center;margin-top:10px}
+  .link{background:none;border:0;color:var(--azul);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px 6px}
+  #f-pass{margin-top:12px}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" id="atras" aria-label="Menú" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div class="tit"><h1>Cursos DC-3 <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="sub">Supervisor</div></div>
+  <button class="salir" type="button" id="b-salir">Salir</button>
+</header>
+<main class="sup">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Esta pantalla es del supervisor (cursos DC-3).</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <section class="res" id="res" hidden aria-live="polite"></section>
+
+    <button class="escanear" type="button" id="b-escanear">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3.5 8V5a1.5 1.5 0 011.5-1.5h3M16 3.5h3A1.5 1.5 0 0120.5 5v3M20.5 16v3a1.5 1.5 0 01-1.5 1.5h-3M8 20.5H5A1.5 1.5 0 013.5 19v-3"/>
+        <rect x="7" y="7" width="4" height="4" rx=".6"/><rect x="13" y="7" width="4" height="4" rx=".6"/><rect x="7" y="13" width="4" height="4" rx=".6"/>
+        <path d="M13 13h1.5v1.5H13zM15.5 15.5H17V17h-1.5zM13 16h1M16 13h1"/>
+      </svg>
+      <b id="b-escanear-tx">ESCANEAR QR</b>
+      <span>del carnet de la persona</span>
+    </button>
+
+    <p class="base-tx" id="base-tx"></p>
+    <p class="pie"><button class="link" type="button" id="b-pass">Cambiar mi contraseña</button></p>
+    <form class="card" id="f-pass" hidden>
+      <h2>Cambiar mi contraseña</h2>
+      <div class="aviso" id="msg-pass" hidden role="status"></div>
+      <div class="campo"><label for="p-actual">Contraseña actual</label><input id="p-actual" type="password" autocomplete="current-password" required></div>
+      <div class="campo"><label for="p-nueva">Contraseña nueva</label><input id="p-nueva" type="password" autocomplete="new-password" minlength="8" required><small>Al menos 8 caracteres.</small></div>
+      <div class="campo"><label for="p-nueva2">Repite la nueva</label><input id="p-nueva2" type="password" autocomplete="new-password" required></div>
+      <div class="fila"><button class="btn" type="submit" id="b-pass-ok">Guardar</button> <button class="btn sec" type="button" id="b-pass-no">Cancelar</button></div>
+    </form>
+  </div>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/destinos.js"></script>
+<script src="js/app-actualizar.js"></script>
+<script src="js/lector-qr.js"></script>
+<script src="js/base-local.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion', CLAVE_CURSOS = 'ca_cursos', CLAVE_REGLAS = 'ca_tarjeta_reglas';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=supervisor.html'); return; }
+  if (ses.rol !== 'SUPERVISOR' && ses.rol !== 'ADMIN') { $('sin-permiso').hidden = false; return; }
+  if (window.CA_BASE) CA_BASE.alAbrir();          // desde la otra planta (?base=1): la copia se baja aquí, con su avance
+  $('todo').hidden = false;
+  $('sub').textContent = (ses.nombre || ses.usuario || '') + ' · cursos de cada persona';
+  $('atras').hidden = ses.rol !== 'ADMIN';          // Administración regresa a su menú; el supervisor sólo tiene esta pantalla
+
+  function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
+  function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function dos(n) { return (n < 10 ? '0' : '') + n; }
+  function fechaDe(d) { return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()); }
+  function hoy() { return fechaDe(new Date()); }
+  function dmy(f) { return f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : ''; }
+  function miles(n) { return (+n || 0).toLocaleString('es-MX'); }
+  function enLinea() { try { return window.AVBAApp ? AVBAApp.enLinea() : navigator.onLine !== false; } catch (e) { return navigator.onLine !== false; } }
+  function claveId(c) { var x = String(c || '').trim().toUpperCase(); return /^\d+$/.test(x) ? (x.replace(/^0+/, '') || '0') : x; }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 3500); }
+  function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=supervisor.html'); }
+  function api(accion, payload, metodo) {
+    var h = { Authorization: 'Bearer ' + ses.token };
+    var p = metodo === 'GET'
+      ? fetch(API + '?action=' + accion, { headers: h })
+      : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
+    return p.then(function (r) { return r.json(); }).then(function (r) {
+      if (r && r.codigo === 'SIN_SESION') { fuera(); throw new Error(r.message); }
+      return r;
+    });
+  }
+
+  /* ── Las reglas: el QR del carnet (qr.patron, qr.carnet) y cuánto dura un curso que sólo trae su fecha (ingreso.cursos) ── */
+  var R_CURSOS = { meses: 12, avisoDias: 30 };
+  function mezclarIngreso(g) {
+    var c = g && g.cursos;
+    if (!c) return;
+    ['meses', 'avisoDias'].forEach(function (k) { if (typeof c[k] === 'number' && c[k] >= 0 && c[k] <= 120) R_CURSOS[k] = Math.round(c[k]); });
+  }
+  mezclarIngreso((leer(CLAVE_REGLAS, {}) || {}).ingreso);
+  function bajarReglas() {
+    if (!enLinea()) return Promise.resolve();
+    return api('ACCESOS_TARJETA_REGLAS', null, 'GET').then(function (r) {
+      if (r && r.status === 'success' && r.reglas) { guardar(CLAVE_REGLAS, r.reglas); mezclarIngreso(r.reglas.ingreso); }
+    }).catch(function () {});
+  }
+  /** «AVBA-0001» (el número como va impreso en el carnet: regla qr.carnet); un ID que no cabe en sus dígitos, tal cual («10001») */
+  function textoCarnet(codigo) {
+    var c = ((leer(CLAVE_REGLAS, {}) || {}).qr || {}).carnet, pre = c && String(c.prefijo || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+    if (!pre || !/^\d+$/.test(codigo)) return codigo;
+    var n = codigo.replace(/^0+/, ''), d = Math.max(1, Math.min(9, +c.digitos || 4));
+    if (!n || n.length > d) return codigo;
+    while (n.length < d) n = '0' + n;
+    return pre + '-' + n;
+  }
+
+  /* ── Un curso hoy: la MISMA regla de Requisitos::curso (servidor) y de estadoCurso (caseta) ──
+     [nombre, grupo, fecha, vigencia (la suya o la calculada), vigente | por_vencer | vencido, calculada] */
+  function masMeses(f, m) { var d = new Date(f + 'T12:00:00'); d.setMonth(d.getMonth() + m); return fechaDe(d); }
+  function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
+  function estadoCurso(c, h) {
+    var f = c[2] || '', v = c[3] || '', calc = false;
+    if (!v && f) { v = masMeses(f, R_CURSOS.meses); calc = true; }
+    var e = !v ? 'vigente' : v < h ? 'vencido' : diasEntre(h, v) <= R_CURSOS.avisoDias ? 'por_vencer' : 'vigente';
+    return [c[0] || '', c[1] || '', f, v, e, calc];
+  }
+
+  /* ── La copia del equipo (js/base-local.js: CURSOS_CAJA → ca_cursos) ── */
+  function copia() { return leer(CLAVE_CURSOS, null) || { version: '', total: 0, cursos: 0, personas: {} }; }
+  var bajando = false, ultimaFalla = null;
+  function actualizar() {
+    if (bajando || !window.CA_BASE) return Promise.resolve();
+    if (!enLinea()) { pintarBase(); return Promise.resolve(); }
+    bajando = true; pintarBase();
+    return CA_BASE.bajarCursos(ses.token).then(function (r) {
+      bajando = false; ultimaFalla = null; pintarBase();
+      if (r && r.cambio && ULTIMA) mostrar(ULTIMA, true);        // llegó otra versión de la base: lo que está a la vista, al día
+    }, function (e) {
+      bajando = false;
+      if (e && e.sinSesion) { fuera(); return; }
+      ultimaFalla = e || new Error(''); pintarBase();
+    });
+  }
+  function pintarBase() {
+    var C = copia(), el = $('base-tx'), cuando = C.cuando ? (C.cuando.slice(0, 10) === hoy() ? 'hoy' : 'el ' + C.cuando.slice(8, 10) + '/' + C.cuando.slice(5, 7)) + ' a las ' + C.cuando.slice(11, 16) : '';
+    var n = +C.total || Object.keys(C.personas || {}).length;
+    el.className = 'base-tx';
+    if (!n) {
+      el.className = 'base-tx mal';
+      el.innerHTML = bajando ? 'Descargando los cursos del personal…'
+        : 'Este equipo todavía no tiene los cursos del personal' + (enLinea() ? (ultimaFalla ? ': no se pudieron descargar.' : '.') : ': conéctate a internet.') +
+          (enLinea() && !bajando ? '<br><button class="btn sec chico" type="button" id="b-bajar">Descargar ahora</button>' : '');
+      var b = $('b-bajar'); if (b) b.onclick = actualizar;
+      return;
+    }
+    el.textContent = '📦 En este equipo: ' + miles(n) + (n === 1 ? ' persona' : ' personas') + ' con ' + miles(C.cursos) + (+C.cursos === 1 ? ' curso' : ' cursos') +
+      (bajando ? ' · revisando…' : !enLinea() ? ' · sin internet: con la copia del equipo' + (cuando ? ' (revisada ' + cuando + ')' : '')
+                                  : cuando ? ' · al día ' + cuando : '') + '. Sirve sin internet.';
+  }
+
+  /* ── El botón: leer el QR del carnet ── */
+  var LECTOR = window.CA_LECTOR_QR || null;
+  function opciones() {
+    var r = leer(CLAVE_REGLAS, {}) || {};
+    // La cámara de atrás (el supervisor apunta al carnet) con el recuadro al centro; «Cambiar cámara» y «Escribir ID» a la mano
+    return { titulo: 'CURSOS DC-3', subtitulo: 'Acerca el QR del carnet al recuadro.', digitosId: +r.digitosId || 5, qr: r.qr || {},
+             prefijosTmp: (r.temporal && r.temporal.prefijos) || [], camara: 'trasera', centrado: true, foto: false, botonEscrito: 'Ver sus cursos' };
+  }
+  $('b-escanear').addEventListener('click', function () {
+    var b = this;
+    if (b.disabled) return;
+    if (!LECTOR) { toast('Este equipo no puede leer el QR.', true); return; }
+    b.disabled = true;
+    Promise.resolve().then(function () { return LECTOR.leer(opciones()); }).then(function (r) {
+      b.disabled = false;
+      if (!r || r.cancelado) { if (r && r.error) toast(r.error, true); return; }
+      if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+      mostrar(r);
+    }, function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo abrir la cámara.', true); });
+  });
+
+  /* ── Lo que se enseña: de quién es y sus cursos DC-3 vigentes ── */
+  var ULTIMA = null;
+  function textoVigencia(c, h) {
+    if (!c[3]) return 'Vigente (sin fecha de vencimiento)';
+    if (c[4] === 'por_vencer') { var d = diasEntre(h, c[3]); return '⚠ Vence el ' + dmy(c[3]) + ' · ' + (d <= 0 ? 'hoy' : d === 1 ? 'mañana' : 'en ' + d + ' días'); }
+    return 'Vigente hasta ' + dmy(c[3]);
+  }
+  function filaCurso(c, h) {
+    var vencido = c[4] === 'vencido';
+    var det = [];
+    if (c[2]) det.push('Tomado el ' + dmy(c[2]));
+    if (c[5]) det.push('vigencia calculada: ' + R_CURSOS.meses + ' meses desde el curso');
+    if (c[1] && c[1] !== c[0]) det.push(c[1]);
+    return '<li class="cu ' + c[4] + '" data-curso="' + esc(c[0]) + '"><i>' + (vencido ? '✖' : c[4] === 'por_vencer' ? '!' : '✔') + '</i><div><b>' + esc(c[0]) + '</b>' +
+      '<span class="vig">' + esc(vencido ? 'Venció el ' + dmy(c[3]) : textoVigencia(c, h)) + '</span>' + (det.length ? '<small>' + esc(det.join(' · ')) + '</small>' : '') + '</div></li>';
+  }
+  function mostrar(r, callado) {
+    ULTIMA = r;
+    var C = copia(), codigo = String(r.codigo || '').trim().toUpperCase(), x = (C.personas || {})[claveId(codigo)], h = hoy();
+    if (!r._hora) { var t = new Date(); r._hora = dos(t.getHours()) + ':' + dos(t.getMinutes()); }
+    var hora = r._hora, html = '';
+    if (/[A-Z]/.test(codigo)) {
+      // Una credencial temporal («CDU-0100»): es de visitas o inducción, no de una persona
+      html = '<span class="carnet">' + esc(codigo) + '</span><div class="fuera">Es una credencial temporal</div>' +
+             '<p class="nota">Se presta a visitas o a quien está en inducción: no es de una persona y no tiene cursos. Escanea su carnet.</p>';
+    } else if (!x) {
+      html = '<span class="carnet">' + esc(textoCarnet(codigo)) + '</span><div class="fuera">No está en la base del personal</div>' +
+             '<p class="nota">' + (+C.total ? 'Revisa que el carnet sea de esta planta. Con internet, la base del equipo se pone al día sola.'
+                                            : 'Este equipo todavía no tiene los cursos del personal: conéctate a internet.') + '</p>';
+    } else {
+      var cursos = (Array.isArray(x[3]) ? x[3] : []).map(function (c) { return estadoCurso(c, h); });
+      var orden = { vigente: 0, por_vencer: 1, vencido: 2 };
+      cursos.sort(function (a, b) { return orden[a[4]] - orden[b[4]] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0); });
+      var activos = cursos.filter(function (c) { return c[4] !== 'vencido'; }), vencidos = cursos.filter(function (c) { return c[4] === 'vencido'; });
+      html = '<span class="carnet">' + esc(textoCarnet(String(x[0] || codigo))) + '</span>' +
+             '<div class="nombre" id="res-nombre">' + esc(x[1] || '') + '</div><div class="empresa">' + esc(x[2] || 'Sin empresa en la base') + '</div>';
+      if (!cursos.length) html += '<div class="resumen gris"><i>—</i><span>Sin cursos registrados</span></div><p class="nota">La base de ingreso no trae cursos DC-3 de esta persona.</p>';
+      else {
+        html += activos.length ? '<div class="resumen si" id="res-resumen"><i>✔</i><span>' + activos.length + (activos.length === 1 ? ' curso DC-3 vigente' : ' cursos DC-3 vigentes') + '</span></div>'
+                               : '<div class="resumen no" id="res-resumen"><i>✖</i><span>Sin cursos DC-3 vigentes</span></div>';
+        if (activos.length) html += '<ul id="res-activos">' + activos.map(function (c) { return filaCurso(c, h); }).join('') + '</ul>';
+        if (vencidos.length) html += '<details id="res-vencidos"' + (activos.length ? '' : ' open') + '><summary>' + vencidos.length + (vencidos.length === 1 ? ' vencido (no cuenta)' : ' vencidos (no cuentan)') + '</summary><ul>' +
+                                     vencidos.map(function (c) { return filaCurso(c, h); }).join('') + '</ul></details>';
+      }
+    }
+    html += '<p class="hora">Escaneado a las ' + hora + (r.manual ? ' · número escrito a mano' : '') + '</p>';
+    var el = $('res');
+    el.innerHTML = html; el.hidden = false;
+    document.body.classList.add('con-res');
+    $('b-escanear-tx').textContent = 'ESCANEAR OTRO QR';
+    if (!callado) window.scrollTo(0, 0);
+  }
+
+  /* ── Salir y la contraseña ── */
+  $('b-salir').addEventListener('click', function () { api('LOGOUT', {}).then(fuera, fuera); });
+  $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
+  $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
+  $('f-pass').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var m = $('msg-pass');
+    function msg(t, bien) { m.textContent = t; m.className = 'aviso ' + (bien ? 'bien' : 'mal'); m.hidden = false; }
+    if ($('p-nueva').value !== $('p-nueva2').value) { msg('Las dos contraseñas nuevas no coinciden.'); return; }
+    $('b-pass-ok').disabled = true;
+    api('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
+      $('b-pass-ok').disabled = false;
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); } else msg((r && r.message) || 'No se pudo cambiar.');
+    }).catch(function () { $('b-pass-ok').disabled = false; msg('No se pudo conectar con el servidor.'); });
+  });
+
+  /* ── Al día: al abrir, cada 5 minutos, al volver la señal y al volver a la pantalla ── */
+  window.addEventListener('online', function () { bajarReglas(); actualizar(); });
+  window.addEventListener('offline', pintarBase);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) actualizar(); });
+  setInterval(function () { if (!document.hidden) actualizar(); }, 5 * 60 * 1000);
+  pintarBase();
+  bajarReglas().then(actualizar);
+})();
+</script>
+</body>
+</html>

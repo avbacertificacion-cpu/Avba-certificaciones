@@ -21,6 +21,9 @@
      AVBA     Personal de AVBA: el tablero de entradas y salidas, pero sólo de la gente
               de AVBA (empresa AVBA en la base del cliente o credencial ligada a un
               colaborador del control de asistencia). Como el cliente, sólo consulta.
+     SUPERVISOR  Sólo en la planta que lo tiene en su archivo (perfiles; CDU): escanea el QR
+              del carnet y ve los cursos DC-3 vigentes de la persona (supervisor.html).
+              No registra nada ni ve nada más.
 
    Tomado del Sistema de Gestión (api/Auth.php de la rama principal):
    contraseña con password_hash, una sesión por equipo (sesiones_usuario) y
@@ -30,7 +33,7 @@
 class Auth {
     private PDO $pdo;
 
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA'];
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR'];
     public const NOMBRES_ROL = [
         'ADMIN'   => 'Administración AVBA',
         'PLANTA'  => 'Administrador de accesos de la planta',
@@ -40,7 +43,15 @@ class Auth {
         'NOMINA'     => 'Control de asistencia AVBA · administración',
         'ASISTENCIA' => 'Control de asistencia AVBA · pase de lista',
         'AVBA'    => 'Personal de AVBA · entradas y salidas',
+        'SUPERVISOR' => 'Supervisor · cursos DC-3',
     ];
+    /** Los perfiles que sólo existen en la planta que los tiene en su archivo (Planta::perfiles; CDU: el supervisor). */
+    public const ROLES_DE_PLANTA = ['SUPERVISOR'];
+    /** ¿Se puede crear una cuenta con ese perfil en esta planta? (ATC no tiene los perfiles de otras plantas: no cambia) */
+    public static function perfilDisponible(string $rol): bool {
+        if (!in_array($rol, self::ROLES, true)) return false;
+        return !in_array($rol, self::ROLES_DE_PLANTA, true) || (class_exists('Planta') && in_array($rol, Planta::perfiles(), true));
+    }
     private const MIN_CONTRASENA = 8;
     private const MAX_INTENTOS = 5;
     private const OLVIDO_MIN = 15;          // minutos sin fallos y la cuenta vuelve a empezar
@@ -182,8 +193,8 @@ class Auth {
                 'nombre' => (string)$row['nombre'], 'rol' => (string)$row['rol'], 'expira' => $expira,
                 'turno' => $row['rol'] === 'ACCESOS' ? $this->turnoDe((int)$row['id']) : '',
                 'modo' => $row['rol'] === 'ACCESOS' ? $this->modoDe((int)$row['id']) : '',
-                // El cliente y el personal de AVBA sólo consultan: no capturan nada que deba subirse después
-                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id'])];
+                // El cliente, el personal de AVBA y el supervisor sólo consultan: no capturan nada que deba subirse después
+                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA', 'SUPERVISOR'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id'])];
     }
 
     /* ── Llave de subida ─────────────────────────────────────────────────
@@ -349,20 +360,26 @@ class Auth {
     private static function usuarioValido(string $u): bool {
         return (bool)preg_match('/^[a-z0-9][a-z0-9._-]{2,49}$/', $u);
     }
+    private static function sinPerfilAqui(string $rol): string {
+        return 'El perfil «' . (self::NOMBRES_ROL[$rol] ?? $rol) . '» no existe en la planta ' . (class_exists('Planta') ? Planta::nombre() : '') . '.';
+    }
 
     public function listar(): array {
         $conTurno = ControlAccesos::asegurarTurnoCuentas($this->pdo);
         $conModo = ControlAccesos::asegurarModoCuentas($this->pdo);
         $filas = $this->pdo->query(
             "SELECT id, usuario, rol, nombre, activo, fecha_alta, ultimo_acceso" . ($conTurno ? ", turno" : ", NULL AS turno") . ($conModo ? ", modo" : ", NULL AS modo") . "
-               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
+               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'SUPERVISOR', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
         )->fetchAll(PDO::FETCH_ASSOC);
         $sesiones = [];
         foreach ($this->pdo->query("SELECT usuario_id, COUNT(*) n FROM sesiones_usuario WHERE expira > NOW() GROUP BY usuario_id")->fetchAll(PDO::FETCH_ASSOC) as $f) {
             $sesiones[(int)$f['usuario_id']] = (int)$f['n'];
         }
         $repetidos = self::repetidosEnOtrasPlantas();
-        return ['status' => 'success', 'roles' => self::NOMBRES_ROL, 'planta' => class_exists('Planta') ? Planta::nombre() : '', 'cuentas' => array_map(fn($f) => [
+        return ['status' => 'success', 'roles' => self::NOMBRES_ROL, 'planta' => class_exists('Planta') ? Planta::nombre() : '',
+                // Los perfiles que sólo existen en esta planta (CDU: el supervisor de cursos DC-3): Cuentas los ofrece sólo aquí
+                'perfiles_planta' => array_values(array_filter(self::ROLES_DE_PLANTA, fn($r) => self::perfilDisponible($r))),
+                'cuentas' => array_map(fn($f) => [
             'otra_planta' => $repetidos[(string)$f['usuario']] ?? '',
             'id' => (int)$f['id'], 'usuario' => $f['usuario'], 'rol' => $f['rol'], 'nombre' => $f['nombre'],
             'activo' => (bool)$f['activo'], 'fecha_alta' => $f['fecha_alta'], 'ultimo_acceso' => $f['ultimo_acceso'],
@@ -380,6 +397,7 @@ class Auth {
         if (!self::usuarioValido($usuario)) return ['status' => 'error', 'message' => 'El usuario lleva de 3 a 50 letras minúsculas, números, punto, guion o guion bajo (sin espacios ni acentos).'];
         if ($nombre === '') return ['status' => 'error', 'message' => 'Escribe el nombre de la cuenta.'];
         if (!in_array($rol, self::ROLES, true)) return ['status' => 'error', 'message' => 'Elige el perfil de la cuenta.'];
+        if (!self::perfilDisponible($rol)) return ['status' => 'error', 'message' => self::sinPerfilAqui($rol)];
         if (mb_strlen($pass) < self::MIN_CONTRASENA) return ['status' => 'error', 'message' => 'La contraseña debe tener al menos ' . self::MIN_CONTRASENA . ' caracteres.'];
         // Guardia de caseta: su turno (día o noche) decide el turno de todo lo que registra.
         // Equipo fijo (sólo entradas o sólo salidas): sin turno, va por el reloj.
@@ -433,6 +451,7 @@ class Auth {
         if (array_key_exists('rol', $p)) {
             $rol = strtoupper(trim((string)$p['rol']));
             if (!in_array($rol, self::ROLES, true)) return ['status' => 'error', 'message' => 'Elige el perfil de la cuenta.'];
+            if ($rol !== $c['rol'] && !self::perfilDisponible($rol)) return ['status' => 'error', 'message' => self::sinPerfilAqui($rol)];
             if ($rol !== $c['rol']) { $sets[] = 'rol = ?'; $args[] = $rol; $cerrar = true; }
         }
         $activo = (int)$c['activo'];

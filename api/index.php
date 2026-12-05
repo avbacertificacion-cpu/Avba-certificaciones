@@ -164,6 +164,11 @@ try {
     if (ControlAccesos::esPersonalAvba($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'APP_DIAGNOSTICO'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta las entradas y salidas del personal de AVBA.'], 403);
     }
+    // El supervisor (perfil de la planta que lo tiene: CDU) sólo consulta los cursos DC-3 de cada persona: su copia de la base
+    // (CURSOS_CAJA: nombre, empresa y cursos; sin permisos ni la salud) y las reglas del lector de QR. No registra nada.
+    if (ControlAccesos::esSupervisor($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'ACCESOS_TARJETA_REGLAS', 'CURSOS_CAJA', 'APP_DIAGNOSTICO'], true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta los cursos de cada persona.'], 403);
+    }
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
@@ -232,6 +237,10 @@ try {
 
         // ── Base del personal y permisos (Personal.php). La caseta consulta su copia y agrega permisos ──
         case 'PADRON_CAJA':       respuesta((new Personal($pdo))->caja($datos, $usr));
+        // La copia del supervisor (supervisor.html): de cada persona su ID, nombre, empresa y cursos DC-3 (también Administración AVBA)
+        case 'CURSOS_CAJA':
+            if (!ControlAccesos::esSupervisor($usr) && !$esAdmin) respuesta(['status' => 'error', 'message' => 'Sólo el supervisor consulta esta copia.'], 403);
+            respuesta((new Personal($pdo))->cursosCaja($datos));
         case 'PERMISO_AGREGAR':   respuesta((new Personal($pdo))->permisoAgregar($datos, $_FILES['foto'] ?? [], $usr, $_FILES['foto_equipo'] ?? []));
         case 'PERMISO_QUITAR':    respuesta((new Personal($pdo))->permisoQuitar($datos, $usr));
         // La fotografía de cada persona (se toma la primera vez) y los vetos (acceso negado): api/Personas.php

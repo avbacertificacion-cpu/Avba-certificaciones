@@ -112,6 +112,7 @@
     if (s.rol === 'ACCESOS') { location.replace('accesos.html'); return; }
     if (s.rol === 'MEDICO') { location.replace('medico.html'); return; }
     if (s.rol === 'NOMINA' || s.rol === 'ASISTENCIA') { location.replace('asistencia.html'); return; }
+    if (s.rol === 'SUPERVISOR') { location.replace('supervisor.html'); return; }    // el supervisor (CDU): sólo sus cursos DC-3
     $('fuera').hidden = true; $('dentro').hidden = false;
     $('saludo').textContent = (s.nombre || s.usuario) + ' · ' + (NOMBRES[s.rol] || s.rol);
     $('m-cuentas').hidden = s.rol !== 'ADMIN';

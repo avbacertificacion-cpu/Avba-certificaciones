@@ -51,6 +51,7 @@ if (ControlAccesos::esCliente($usr) && $tipo !== 'reporte') fallo(403, 'Esta cue
 if (ControlAccesos::esPersonalAvba($usr) && ($tipo !== 'reporte' || !str_starts_with(basename((string)($_GET['f'] ?? '')), Tablero::PREFIJO_PERSONAL)))
     fallo(403, 'Esta cuenta sólo descarga los reportes del personal de AVBA.');
 if (Medico::esMedico($usr)) fallo(403, 'Esta cuenta sólo registra tomas del servicio médico.');
+if (ControlAccesos::esSupervisor($usr)) fallo(403, 'Esta cuenta sólo consulta los cursos de cada persona.');
 // Control de asistencia: quien pasa lista no descarga nada; quien administra, sólo el Excel de la semana
 if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && $tipo !== 'asistencia')) fallo(403, 'Esta cuenta sólo maneja el control de asistencia.');
 

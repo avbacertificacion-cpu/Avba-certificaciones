@@ -16,13 +16,15 @@
    bajando sólo lo que cambió): la caseta consulta todo en el equipo, al momento y sin señal. La caseta enseña las fotos
    desde aquí (CA_BASE.urlLocal) y sigue bajando las que falten (CA_BASE.sincronizarFotos). Nada de esto se borra al
    cerrar sesión: es de la planta, no de la cuenta (en CDU, con su prefijo: js/planta.js).
+   El SUPERVISOR (supervisor.html, CDU) baja su propia copia, aparte (CURSOS_CAJA → ca_cursos): de cada persona sólo su ID,
+   nombre, empresa y cursos DC-3, sin permisos ni la salud; así, en un equipo que usen los dos, una copia no estorba a la otra.
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
   var API = 'api/index.php';
-  var CON_BASE = { ACCESOS: 1, ADMIN: 1, PLANTA: 1, MEDICO: 1 };   // los perfiles que consultan personas
-  var CON_AVISOS = { ACCESOS: 1, ADMIN: 1, PLANTA: 1 };             // el servicio médico sólo usa la base (y no ve fotos)
-  var K = { padron: 'ca_padron', obs: 'ca_accesos_obs', fichas: 'ca_accesos_fichas', movs: 'ca_accesos_movs', estado: 'ca_base_estado' };
+  var CON_BASE = { ACCESOS: 1, ADMIN: 1, PLANTA: 1, MEDICO: 1, SUPERVISOR: 1 };   // los perfiles que consultan personas
+  var CON_AVISOS = { ACCESOS: 1, ADMIN: 1, PLANTA: 1 };             // el servicio médico y el supervisor sólo usan la base (y no ven fotos)
+  var K = { padron: 'ca_padron', obs: 'ca_accesos_obs', fichas: 'ca_accesos_fichas', movs: 'ca_accesos_movs', estado: 'ca_base_estado', cursos: 'ca_cursos' };
   var HORAS_MOVS = 48, PARALELO = 4, ESPERA_FOTOS_MS = 12000;
 
   function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
@@ -33,7 +35,7 @@
   function api(token, accion, datos) {
     var q = new URLSearchParams(datos || {}); q.set('action', accion); q.set('token', token);
     return fetch(API + '?' + q.toString(), { headers: { Authorization: 'Bearer ' + token } }).then(function (r) {
-      if (r.status === 401) throw new Error('Tu sesión venció: vuelve a iniciar sesión.');
+      if (r.status === 401) { var e = new Error('Tu sesión venció: vuelve a iniciar sesión.'); e.sinSesion = true; throw e; }
       return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); });
     });
   }
@@ -57,6 +59,19 @@
       Object.keys(P.permisos || {}).forEach(function (c) { permisos += (P.permisos[c] || []).length; });
       PERSONAS = +P.total || Object.keys(P.personas || {}).length;
       return { personas: PERSONAS, permisos: permisos };
+    });
+  }
+
+  /* ── La copia del supervisor (supervisor.html): de cada persona su ID, nombre, empresa y cursos DC-3 (CURSOS_CAJA), aparte de
+        la de la caseta. Sólo baja si cambió; `cuando` dice la última vez que se revisó con el servidor ── */
+  function bajarCursos(token) {
+    var C = leer(K.cursos, null) || { version: '', total: 0, cursos: 0, personas: {} };
+    return api(token, 'CURSOS_CAJA', { version: C.version || '' }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron descargar los cursos del personal.');
+      if (!r.sin_cambios) C = { version: String(r.version || ''), total: r.total || 0, cursos: r.cursos || 0, personas: r.personas || {} };
+      C.cuando = ahoraTxt();
+      try { guardar(K.cursos, C); } catch (e) { throw new Error('Este equipo no tiene espacio para guardar los cursos del personal.'); }
+      return { personas: +C.total || 0, cursos: +C.cursos || 0, cambio: !r.sin_cambios };
     });
   }
 
@@ -282,14 +297,17 @@
     if (document.getElementById('ca-base')) return;    // ya está a la vista (p. ej. «Entrar» otra vez con el teclado): la primera sigue
     try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
     var fotos = !!CON_AVISOS[rol];
+    var sup = rol === 'SUPERVISOR';                    // el supervisor: sólo su copia de los cursos (bajarCursos)
     if (!document.getElementById('ca-base-css')) {
       var st = document.createElement('style'); st.id = 'ca-base-css'; st.textContent = CSS; (document.head || document.documentElement).appendChild(st);
     }
     var el = document.createElement('div');
     el.id = 'ca-base'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ca-base-t');
     el.innerHTML = '<div class="caja"><h2 id="ca-base-t">Preparando este equipo</h2>' +
-      '<p class="sub">Se descarga la <b>base local</b>: las consultas salen al momento y la caseta sigue funcionando aunque no haya internet.</p><ul>' +
-      '<li id="cab-base" class="esperando"><span class="ic"></span><div><b>Base del personal</b><small>Nombres, empresas, permisos y requisitos de ingreso</small><small class="det"></small></div></li>' +
+      (sup ? '<p class="sub">Se descarga la <b>base local</b>: los cursos de cada persona salen al momento, aunque no haya internet.</p><ul>' +
+             '<li id="cab-base" class="esperando"><span class="ic"></span><div><b>Cursos del personal</b><small>Nombres, empresas y cursos DC-3 de cada persona</small><small class="det"></small></div></li>'
+           : '<p class="sub">Se descarga la <b>base local</b>: las consultas salen al momento y la caseta sigue funcionando aunque no haya internet.</p><ul>' +
+             '<li id="cab-base" class="esperando"><span class="ic"></span><div><b>Base del personal</b><small>Nombres, empresas, permisos y requisitos de ingreso</small><small class="det"></small></div></li>') +
       (CON_AVISOS[rol] ? '<li id="cab-avisos"><span class="ic">2</span><div><b>Avisos</b><small>Observaciones, incidencias, personas vetadas y las últimas entradas y salidas</small><small class="det"></small></div></li>' : '') +
       (fotos ? '<li id="cab-fotos"><span class="ic">3</span><div><b>Fotografías</b><small>De las personas y de los equipos con permiso</small><small class="det"></small><div class="barra" hidden><i></i></div></div></li>' : '') +
       '</ul><div class="err" id="cab-err" hidden></div>' +
@@ -334,7 +352,9 @@
       }
       // La base y los avisos a la vez (no dependen uno del otro); las fotos, después (salen de los dos)
       Promise.all([
-        asentar('cab-base', bajarBase(token), function (b) {
+        sup ? asentar('cab-base', bajarCursos(token), function (b) {
+          return miles(b.personas) + (b.personas === 1 ? ' persona' : ' personas') + ' · ' + miles(b.cursos) + (b.cursos === 1 ? ' curso' : ' cursos');
+        }) : asentar('cab-base', bajarBase(token), function (b) {
           return miles(b.personas) + (b.personas === 1 ? ' persona' : ' personas') + (b.permisos ? ' · ' + miles(b.permisos) + (b.permisos === 1 ? ' permiso' : ' permisos') : '');
         }),
         !CON_AVISOS[rol] ? null : asentar('cab-avisos', bajarAvisos(token), function (a) {
@@ -348,7 +368,7 @@
         if (!vale()) return;
         var e = errores[0] || errores[1];
         if (e) { fallo(e); return; }
-        anotarEstado({ cuando: ahoraTxt() });
+        if (!sup) anotarEstado({ cuando: ahoraTxt() });   // (la copia del supervisor anota su hora en ella misma)
         $('cab-seguir').disabled = false;
         if (!fotos) { setTimeout(cerrar, 500); return; }
         paso('cab-fotos', 'esperando', 'Revisando…');
@@ -362,12 +382,12 @@
       }).catch(function (e) { if (vale()) fallo(e); });
     }
     function fallo(e) {
-      var P = leer(K.padron, {}) || {}, est = leer(K.estado, {}) || {};
+      var P = leer(sup ? K.cursos : K.padron, {}) || {}, est = sup ? { cuando: P.cuando || '' } : (leer(K.estado, {}) || {});
       // (un error de red del navegador viene en inglés: «Failed to fetch», «Load failed»)
       var motivo = !enLinea() ? 'sin conexión a internet.' : !e || e instanceof TypeError || /fetch|network|load failed/i.test(e.message || '') ? 'no hay conexión con el servidor.' : (e.message || 'no hay conexión con el servidor.');
       $('cab-err').innerHTML = '<b>No se pudo descargar:</b> ' + esc(motivo) + '<br>' +
         (P.total ? 'El equipo seguirá con la copia que ya tenía' + (est.cuando ? ' (del ' + esc(est.cuando.slice(8, 10) + '/' + est.cuando.slice(5, 7) + ' a las ' + est.cuando.slice(11, 16)) + ')' : '') + '.'
-                 : 'Este equipo todavía no tiene la base: sin ella no puede mostrar nombres. Reintenta con internet.');
+                 : 'Este equipo todavía no tiene la base: sin ella no puede mostrar ' + (sup ? 'los cursos' : 'nombres') + '. Reintenta con internet.');
       $('cab-err').hidden = false; $('cab-otra').hidden = false;
       $('cab-seguir').disabled = false; $('cab-seguir').textContent = P.total ? 'Continuar con la copia del equipo' : 'Continuar sin la base';
     }
@@ -394,6 +414,7 @@
     preparar: preparar,
     alAbrir: alAbrir,
     bajarBase: bajarBase,
+    bajarCursos: bajarCursos,
     bajarAvisos: bajarAvisos,
     cargarFotos: cargarFotos,
     sincronizarFotos: sincronizarFotos,

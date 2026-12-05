@@ -47,8 +47,9 @@ class ControlAccesos {
      *  le rechaza todo lo demás y descargar.php sólo le da sus reportes) y el servicio médico
      *  (sólo la toma de tensión arterial: Medico.php) y el control de asistencia AVBA (NOMINA
      *  administra y ASISTENCIA pasa lista: Asistencia.php; el enrutador les rechaza todo lo demás) y el personal de AVBA
-     *  (AVBA: el tablero sólo con la gente de AVBA, Tablero::soloPersonal; como el cliente, sólo consulta). */
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA'];
+     *  (AVBA: el tablero sólo con la gente de AVBA, Tablero::soloPersonal; como el cliente, sólo consulta) y el supervisor
+     *  (SUPERVISOR, sólo en la planta que lo tiene: escanea el QR del carnet y ve los cursos DC-3 vigentes de la persona). */
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR'];
 
     private const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
     private const MESES = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
@@ -110,6 +111,11 @@ class ControlAccesos {
     /** El personal de AVBA: sólo el tablero (y sus reportes) con las entradas y salidas de la gente de AVBA. */
     public static function esPersonalAvba(?array $usr): bool {
         return ($usr['rol'] ?? '') === 'AVBA';
+    }
+
+    /** El supervisor (perfil de la planta que lo tiene: CDU): sólo consulta los cursos DC-3 de cada persona (supervisor.html). */
+    public static function esSupervisor(?array $usr): bool {
+        return ($usr['rol'] ?? '') === 'SUPERVISOR';
     }
 
     /* ── Tabla y carpeta ────────────────────────────────────────────────── */

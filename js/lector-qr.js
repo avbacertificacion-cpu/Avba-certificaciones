@@ -5,7 +5,8 @@
    servicio médico (medico.html) lo usan sin cambiar lo demás:
      disponible()      → { continuo, qr, web, grande, observaciones, pitido: false, version: 0 }
      leer(o)           → abre la cámara hasta leer un QR: { codigo, texto, qr, foto } · escrito a mano { codigo, manual }
-                         · { cancelado: true }
+                         · { cancelado: true }. Con o.centrado el recuadro va al centro (el supervisor, supervisor.html: apunta
+                         con la cámara de atrás al carnet); si no, abajo, como en la caseta
      continuo(o)       → la cámara queda abierta: cada credencial se avisa con el evento «lectura»; al salir (mantener
                          3 s «Mantén para salir»), «cerrado»
      mostrar(d)        → el resultado de cada lectura, a PANTALLA COMPLETA de su color (verde entrada, azul salida, amarillo
@@ -118,6 +119,8 @@
     // tapamos la cara a la persona»): la cara queda arriba, visible, y de esa misma imagen sale su foto la primera vez
     '#lqr .lqr-centro{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:0;padding-bottom:clamp(8px,3vh,40px)}' +
     '#lqr.modo-foto .lqr-centro{justify-content:center;padding-bottom:0}' +
+    // o.centrado (el supervisor: apunta con la cámara de atrás al carnet, no es la persona frente a la tableta): al centro
+    '#lqr.centrado .lqr-centro{justify-content:center;padding-bottom:0}' +
     '#lqr .lqr-marco{width:min(58vw,40vh);height:min(58vw,40vh);border-radius:18px;box-shadow:0 0 0 9999px #0006;border:4px solid #ffffffd9;position:relative}' +
     '#lqr .lqr-marco.bien{border-color:#3ddc84}' +
     '#lqr .lqr-marco::after{content:"";position:absolute;left:8%;right:8%;top:50%;height:3px;background:#3ddc84cc;animation:lqrbarre 2.2s ease-in-out infinite}' +
@@ -513,6 +516,8 @@
       : (n ? 'Escribe los ' + n + ' números del ID' : 'Escribe el ID');
     el.input.value = ''; el.err.textContent = '';
     el.input.maxLength = o.tmp ? 8 : (n || 12);
+    // El botón dice lo que pasa al escribirlo: en la caseta, «Registrar»; el supervisor sólo consulta («Ver sus cursos»)
+    el.form.querySelector('button[type=submit]').textContent = o.botonEscrito || 'Registrar';
     el.form.hidden = false;
     setTimeout(function () { try { el.input.focus(); } catch (e) {} }, 50);
   }
@@ -597,6 +602,7 @@
     el.tit.textContent = s.o.titulo || (modo === 'continuo' ? 'LECTURA CONTINUA' : 'LEER QR');
     el.sub.textContent = s.o.subtitulo || '';
     ocultarPanel(); el.form.hidden = true;
+    el.raiz.classList.toggle('centrado', !!s.o.centrado);
     pintarBotones();
     el.raiz.hidden = false;
     document.documentElement.style.overflow = 'hidden';
@@ -616,7 +622,7 @@
     apagar(s);
     st = null;
     pantallaLibre();
-    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; ocultarPanel(); el.cuenta.hidden = true; el.raiz.classList.remove('modo-foto', 'congelada'); }
+    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; ocultarPanel(); el.cuenta.hidden = true; el.raiz.classList.remove('modo-foto', 'congelada', 'centrado'); }
     document.documentElement.style.overflow = '';
     document.documentElement.classList.remove('lqr-abierto');
     if (avisar && s.modo === 'continuo') emitir('cerrado', {});

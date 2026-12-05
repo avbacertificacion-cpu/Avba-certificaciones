@@ -832,6 +832,26 @@ class Personal {
                 'personas' => $personas ?: new \stdClass(), 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::TIPOS];
     }
 
+    /**
+     * La copia del SUPERVISOR (supervisor.html; pedido del usuario: «un perfil para supervisor, una pantalla muy básica solo con
+     * un botón muy grande que pida escanear qr y muestre todos los cursos Dc3 que tiene activos»): de cada persona sólo su ID,
+     * nombre, empresa y sus cursos [[nombre, grupo, fecha, vigencia]] (Requisitos: cu), para consultar sin señal. Sin permisos,
+     * sin la salud (certificado médico, antidoping) ni la inducción: no los necesita. Su versión es la de la base (los permisos
+     * no la cambian; cargar los requisitos sí). Con la versión que ya tiene el equipo, sólo responde si cambió.
+     */
+    public function cursosCaja(array $p): array {
+        $v = explode('.', $this->version())[0];
+        if ((string)($p['version'] ?? '') === $v && $v !== '0') return ['status' => 'success', 'version' => $v, 'sin_cambios' => true];
+        $req = Requisitos::de($this->pdo);
+        $personas = []; $cursos = 0;
+        foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa FROM personal")->fetchAll(PDO::FETCH_NUM) as [$c, $cod, $n, $e]) {
+            $cu = $req[(string)$c]['cu'] ?? [];
+            $personas[$c] = $cu ? [$cod, $n, $e, $cu] : [$cod, $n, $e];
+            $cursos += count($cu);
+        }
+        return ['status' => 'success', 'version' => $v, 'total' => count($personas), 'cursos' => $cursos, 'personas' => $personas ?: new \stdClass()];
+    }
+
     /** IDs que se leyeron en la caseta y no están en la base (últimos días): para agregarlos o detectar lecturas malas. */
     public function faltantes(array $p, array $usr): array {
         if (!self::puedeAdministrar($usr)) return self::sinPermiso();

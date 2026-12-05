@@ -57,6 +57,15 @@ final class Planta {
     }
 
     /**
+     * Los perfiles que sólo existen en esta planta (su archivo: perfiles). CDU: SUPERVISOR, el supervisor que escanea el QR del
+     * carnet y ve los cursos DC-3 vigentes de la persona (supervisor.html). ATC no tiene: su lista de perfiles no cambia.
+     */
+    public static function perfiles(): array {
+        $p = self::datos()['perfiles'] ?? [];
+        return is_array($p) ? array_values(array_unique(array_filter(array_map(fn($x) => strtoupper(trim((string)$x)), $p), fn($x) => $x !== ''))) : [];
+    }
+
+    /**
      * Los IDs los pone el sistema (la planta que controla sus credenciales: CDU). `automaticos`: al cargar el Excel, quien
      * viene sin ID recibe el siguiente; al agregar a alguien, el ID puede quedar vacío. `desde`: el primer número (10001:
      * siempre 5 números, sin ceros a la izquierda). En ATC el ID es el de la credencial del cliente: nada de esto.

@@ -75,6 +75,7 @@
       </div>
       <p class="aviso info" id="nota-asis" hidden>Las plantas donde pasa lista se eligen en <a href="asistencia.html">Control de asistencia</a>, pestaña «Cuentas». Ahí también la administración de asistencia crea las cuentas de pase de lista.</p>
       <p class="aviso info" id="nota-avba" hidden>Ve el tablero (entradas y salidas, quién está dentro, horas, Excel y PDF) <b>sólo de la gente de AVBA</b>: quien tiene una empresa de AVBA en la base del personal o su credencial ligada en Control de asistencia. No ve a las demás empresas ni el servicio médico.</p>
+      <p class="aviso info" id="nota-sup" hidden>Su pantalla tiene <b>un solo botón</b>: escanea el QR del carnet y ve los <b>cursos DC-3 vigentes</b> de la persona (también sin internet: al entrar se descarga la base al equipo). No registra entradas ni salidas ni ve nada más.</p>
       <div class="fila"><button class="btn" type="submit" id="b-guardar">Guardar</button><button class="btn sec" type="button" id="b-cancelar">Cancelar</button></div>
     </form>
 
@@ -96,11 +97,23 @@
   $('todo').hidden = false;
 
   var ROLES = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de la planta', ACCESOS: 'Guardia de caseta', CLIENTE: 'Cliente', MEDICO: 'Servicio médico',
-                NOMINA: 'Asistencia · administración', ASISTENCIA: 'Asistencia · pase de lista', AVBA: 'Personal de AVBA · entradas y salidas' };
+                NOMINA: 'Asistencia · administración', ASISTENCIA: 'Asistencia · pase de lista', AVBA: 'Personal de AVBA · entradas y salidas',
+                SUPERVISOR: 'Supervisor · cursos DC-3' };
   var TURNO = { D: 'Turno de día', N: 'Turno de noche' };
   var MODO = { E: 'Equipo fijo · Entradas', S: 'Equipo fijo · Salidas' };
 
-  var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris', AVBA: 'azul' };
+  var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris', AVBA: 'azul', SUPERVISOR: 'verde' };
+  /* Los perfiles que sólo existen en esta planta (api/plantas/<clave>.json → perfiles; CDU: el supervisor que ve los cursos DC-3).
+     La lista los ofrece sólo donde existen (el servidor tampoco deja crearlos en otra planta): en ATC la lista no cambia */
+  var TEXTO_PERFIL = { SUPERVISOR: 'Supervisor (escanea el QR del carnet y ve los cursos DC-3 vigentes de la persona)' };
+  function perfilesDePlanta(lista) {
+    Object.keys(TEXTO_PERFIL).forEach(function (rol) {
+      var hay = (lista || []).indexOf(rol) >= 0 || cuentas.some(function (c) { return c.rol === rol; });
+      if (!hay || $('c-rol').querySelector('option[value="' + rol + '"]')) return;
+      var o = document.createElement('option'); o.value = rol; o.textContent = TEXTO_PERFIL[rol];
+      $('c-rol').insertBefore(o, $('c-rol').querySelector('option[value="ADMIN"]'));
+    });
+  }
   var cuentas = [], editando = null;
 
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -121,7 +134,7 @@
   function cargar() {
     return api('CUENTAS_LISTAR', null, 'GET').then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer las cuentas.');
-      cuentas = r.cuentas || []; pintar();
+      cuentas = r.cuentas || []; perfilesDePlanta(r.perfiles_planta); pintar();
     }).catch(function (e) { $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
   }
   function pintar() {
@@ -166,6 +179,7 @@
     $('campos-guardia').hidden = $('c-rol').value !== 'ACCESOS';
     $('nota-asis').hidden = $('c-rol').value !== 'ASISTENCIA';
     $('nota-avba').hidden = $('c-rol').value !== 'AVBA';
+    $('nota-sup').hidden = $('c-rol').value !== 'SUPERVISOR';
     var fijo = $('c-modo').value !== '';
     $('campo-turno').hidden = fijo;                  // el equipo fijo trabaja día y noche: va por el reloj
     var tabletaSola = window.CA_PLANTA && CA_PLANTA.lector === 'qr';    // (CDU: la tableta sola; ATC, como siempre)

@@ -939,6 +939,7 @@
   if (ses.rol === 'CLIENTE' || ses.rol === 'AVBA') { location.replace('tablero.html'); return; }      // el cliente y el personal de AVBA sólo ven el tablero
   if (ses.rol === 'MEDICO') { location.replace('medico.html'); return; }        // la app abre aquí: el servicio médico va a lo suyo
   if (ses.rol === 'NOMINA' || ses.rol === 'ASISTENCIA') { location.replace('asistencia.html'); return; }   // y el control de asistencia también
+  if (ses.rol === 'SUPERVISOR') { location.replace('supervisor.html'); return; }   // y el supervisor (CDU): sólo sus cursos DC-3
   if (ROLES.indexOf(ses.rol) < 0) {
     document.querySelector('main').innerHTML = '<div class="tarjeta"><p class="nota mal">Tu cuenta no tiene acceso al control de accesos.</p></div>';
     return;
