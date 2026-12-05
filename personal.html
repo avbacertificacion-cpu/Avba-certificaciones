@@ -680,9 +680,18 @@
     return seguidos && l.length > 2 ? l[0] + '-' + l[l.length - 1] : l.join(',');
   }
   var NOM_COL = { id: 'ID de la credencial', nombre: 'Nombre (o nombres)', paterno: 'Apellido paterno', materno: 'Apellido materno', empresa: 'Empresa', cargo: 'Cargo' };
+  /** El renglón de Excel de cada cosa de la revisión; con un Excel de varias hojas (CDU), también de qué hoja es («PARO · 12») */
+  function renDe(x) { return (x.hoja ? esc(x.hoja) + ' · ' : '') + esc(String(x.renglon)); }
   function pintarImp(r) {
     $('imp-res').hidden = false;
-    $('imp-fila').textContent = 'Títulos en el renglón ' + r.renglon_titulos + ' del Excel.';
+    // CDU: el Excel de ingreso puede traer varias hojas (GE y sus contratistas, EMERSON, PARO…): se leen todas las del personal
+    var leidas = (r.hojas || []).filter(function (x) { return x.leida; }), noLeidas = (r.hojas || []).filter(function (x) { return !x.leida; });
+    $('imp-fila').textContent = leidas.length > 1
+      ? 'Se leyeron ' + leidas.length + ' hojas: ' + leidas.map(function (x) { return '«' + x.nombre + '» (' + x.personas + (x.personas === 1 ? ' persona' : ' personas') + ', títulos en el renglón ' + x.renglon_titulos + ')'; }).join(', ') +
+        '. Las columnas de abajo son las de la primera hoja; las demás se reconocen solas.' +
+        (noLeidas.length ? ' No se leyó ' + noLeidas.map(function (x) { return '«' + x.nombre + '» (' + x.motivo.toLowerCase() + ')'; }).join(', ') + '.' : '')
+      : 'Títulos en el renglón ' + r.renglon_titulos + ' del Excel.' +
+        (noLeidas.length ? ' No se leyó ' + noLeidas.map(function (x) { return 'la hoja «' + x.nombre + '» (' + x.motivo.toLowerCase() + ')'; }).join(', ') + '.' : '');
     $('imp-cols').innerHTML = Object.keys(NOM_COL).map(function (k) {
       return '<div class="campo" style="flex:1 1 180px"><label>' + NOM_COL[k] + '</label><select data-k="' + k + '"><option value="-1">(ninguna)</option>' +
         r.titulos.map(function (t, i) { return '<option value="' + i + '"' + (r.mapa[k] === i ? ' selected' : '') + '>' + esc(t || 'Columna ' + (i + 1)) + '</option>'; }).join('') + '</select></div>';
@@ -715,21 +724,21 @@
         ', en el orden del archivo. Al cargar, te ofrece imprimir sus QR.</div>';
       if (r.muestra_asignados && r.muestra_asignados.length)
         h += '<h3>Sus IDs nuevos (primeros)</h3><div class="tabla-env"><table class="t"><thead><tr><th>Renglón</th><th>ID nuevo</th><th>Nombre</th><th>Puesto</th></tr></thead><tbody>' +
-          r.muestra_asignados.map(function (x) { return '<tr><td>' + x.renglon + '</td><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.nombre) + '</td><td>' + esc(x.cargo) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+          r.muestra_asignados.map(function (x) { return '<tr><td>' + renDe(x) + '</td><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.nombre) + '</td><td>' + esc(x.cargo) + '</td></tr>'; }).join('') + '</tbody></table></div>';
     }
     if (r.parecidos && r.parecidos.length) {
       h += '<h3>¿Es la misma persona? Revisa antes de cargar</h3><p class="cifras">Su nombre se parece al de alguien que ya está en la base: si es la misma persona, corrige el nombre en el Excel (así conserva su ID) y vuelve a revisar.</p>' +
         '<div class="tabla-env"><table class="t"><thead><tr><th>Renglón</th><th>En el Excel (ID nuevo)</th><th>Ya en la base</th></tr></thead><tbody>' +
-        r.parecidos.map(function (x) { return '<tr><td>' + x.renglon + '</td><td>' + esc(x.nombre) + ' <b>(' + esc(x.codigo) + ')</b></td><td>' + esc(x.base_nombre) + ' <b>(' + esc(x.base_codigo) + ')</b></td></tr>'; }).join('') + '</tbody></table></div>';
+        r.parecidos.map(function (x) { return '<tr><td>' + renDe(x) + '</td><td>' + esc(x.nombre) + ' <b>(' + esc(x.codigo) + ')</b></td><td>' + esc(x.base_nombre) + ' <b>(' + esc(x.base_codigo) + ')</b></td></tr>'; }).join('') + '</tbody></table></div>';
     }
     if (r.homonimos && r.homonimos.length) {
       h += '<h3>Mismo nombre, otro puesto o empresa</h3><p class="cifras">Se cargan como personas distintas, cada una con su ID. Si es la misma persona, deja un solo renglón en el Excel.</p>' +
         '<div class="tabla-env"><table class="t"><thead><tr><th>Renglón</th><th>Nombre</th><th>El otro (ID)</th></tr></thead><tbody>' +
-        r.homonimos.map(function (x) { return '<tr><td>' + x.renglon + '</td><td>' + esc(x.nombre) + '</td><td><b>' + esc(x.otro) + '</b></td></tr>'; }).join('') + '</tbody></table></div>';
+        r.homonimos.map(function (x) { return '<tr><td>' + renDe(x) + '</td><td>' + esc(x.nombre) + '</td><td><b>' + esc(x.otro) + '</b></td></tr>'; }).join('') + '</tbody></table></div>';
     }
     if (r.muestra && r.muestra.length) {
       h += '<h3>Así se van a guardar (primeros renglones)</h3><div class="tabla-env"><table class="t"><thead><tr><th>Renglón</th><th>ID</th><th>Nombre</th><th>Empresa</th><th>Cargo</th></tr></thead><tbody>' +
-        r.muestra.map(function (x) { return '<tr><td>' + x.renglon + '</td><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.nombre) + '</td><td>' + esc(x.empresa) + '</td><td>' + esc(x.cargo) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        r.muestra.map(function (x) { return '<tr><td>' + renDe(x) + '</td><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.nombre) + '</td><td>' + esc(x.empresa) + '</td><td>' + esc(x.cargo) + '</td></tr>'; }).join('') + '</tbody></table></div>';
     }
     if (r.cambios && r.cambios.length) {
       h += '<h3>Con cambios</h3><div class="tabla-env"><table class="t"><thead><tr><th>ID</th><th>Nombre</th><th>Qué cambia</th></tr></thead><tbody>' +
@@ -738,7 +747,7 @@
     }
     if (r.problemas && r.problemas.length) {
       h += '<h3>Renglones que no se van a cargar</h3><div class="tabla-env"><table class="t"><thead><tr><th>Renglón</th><th>Motivo</th><th>Dato</th></tr></thead><tbody>' +
-        r.problemas.map(function (x) { return '<tr><td>' + x.renglon + '</td><td>' + esc(x.motivo) + '</td><td>' + esc(x.texto) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        r.problemas.map(function (x) { return '<tr><td>' + renDe(x) + '</td><td>' + esc(x.motivo) + '</td><td>' + esc(x.texto) + '</td></tr>'; }).join('') + '</tbody></table></div>';
     }
     $('imp-detalle').innerHTML = h;
   }
@@ -860,7 +869,7 @@
       '<div class="m">' + esc(c.mensaje) + (c.cargada_por ? ' Revisada y cargada por ' + esc(c.cargada_por) + ' ' + esc(cuando(c.cargada)) + '.' : '') + '</div>';
     if (ultima && c.retenidos && c.retenidos.length && !c.cargada_por) {
       h += '<div class="tabla-env"><table class="t" style="margin-top:8px"><thead><tr><th>Renglón</th><th>ID</th><th>Nombre</th><th>Por qué no se cargó solo</th></tr></thead><tbody>' +
-        c.retenidos.map(function (x) { return '<tr><td>' + x.renglon + '</td><td><b>' + esc(x.codigo || '—') + '</b></td><td>' + esc(x.nombre) + '</td><td>' + esc(x.motivo) + '</td></tr>'; }).join('') +
+        c.retenidos.map(function (x) { return '<tr><td>' + renDe(x) + '</td><td><b>' + esc(x.codigo || '—') + '</b></td><td>' + esc(x.nombre) + '</td><td>' + esc(x.motivo) + '</td></tr>'; }).join('') +
         '</tbody></table></div>' + (c.total_retenidos > c.retenidos.length ? '<p class="cifras">Y ' + (c.total_retenidos - c.retenidos.length) + ' más.</p>' : '');
     }
     var botones = '';

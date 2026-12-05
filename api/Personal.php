@@ -39,6 +39,9 @@ class Personal {
         'RADIO'       => 'Permiso de radio',                  // radio portátil (walkie-talkie)
         'OTRO'        => 'Otro permiso',
     ];
+    /** Un Excel de varias hojas (CDU): mientras se revisa, el renglón de la hoja k es k × HOJA_RENGLONES + su renglón de Excel
+        (más que el último renglón de Excel, 1 048 576); al responder se separa en «hoja» y «renglón». */
+    private const HOJA_RENGLONES = 10000000;
     /** Quien agregó un permiso lo puede quitar en este tiempo (como los registros). */
     private const HORAS_PARA_QUITAR = 18;
 
@@ -1243,13 +1246,24 @@ class Personal {
         }
         if (empty($archivo['tmp_name']) || (int)($archivo['error'] ?? 1) !== UPLOAD_ERR_OK) return ['status' => 'error', 'message' => 'Elige el archivo de Excel.'];
         if (function_exists('set_time_limit')) @set_time_limit(180);
-        $l = LectorTabla::leer((string)$archivo['tmp_name'], (string)($archivo['name'] ?? ''));
-        if (!$l['ok']) return ['status' => 'error', 'message' => $l['message']];
+        // La planta que pone sus IDs (CDU): el Excel puede no traer ID; a quien venga sin él se le pone el siguiente
+        $auto = Planta::ids()['automaticos'];
+        // CDU: el Excel de ingreso trae una hoja por grupo («GE Y SUS CONTRATISTAS», «EMERSON», «PARO»…, cada uno con sus
+        // carnets) y se leen todas las que traen la lista del personal (ver abajo, $otrasHojas). ATC: sólo la primera, como siempre
+        $otrasHojas = []; $nombreHoja = '';
+        if ($auto) {
+            $lh = LectorTabla::leerHojas((string)$archivo['tmp_name'], (string)($archivo['name'] ?? ''));
+            if (!$lh['ok']) return ['status' => 'error', 'message' => $lh['message']];
+            $l = ['ok' => true, 'renglones' => $lh['hojas'][0]['renglones']];
+            $nombreHoja = (string)$lh['hojas'][0]['nombre'];
+            $otrasHojas = array_slice($lh['hojas'], 1);
+        } else {
+            $l = LectorTabla::leer((string)$archivo['tmp_name'], (string)($archivo['name'] ?? ''));
+            if (!$l['ok']) return ['status' => 'error', 'message' => $l['message']];
+        }
         $ren = array_values(array_filter($l['renglones'], fn($r) => implode('', $r) !== ''));
         $numeros = array_values(array_keys(array_filter($l['renglones'], fn($r) => implode('', $r) !== '')));   // renglón de Excel de cada uno
         if (!$ren) return ['status' => 'error', 'message' => 'El archivo está vacío.'];
-        // La planta que pone sus IDs (CDU): el Excel puede no traer ID; a quien venga sin él se le pone el siguiente
-        $auto = Planta::ids()['automaticos'];
         // El renglón de títulos: el primero (de los primeros 10) donde se reconoce el ID y el nombre (con IDs automáticos,
         // basta el nombre)
         $fila = 0; $mapa = self::adivinarColumnas($ren[0]);
@@ -1280,8 +1294,13 @@ class Personal {
         $sinId = [];                                                      // IDs automáticos: los que vienen sin ID
         $choques = [];                                                    // ID repetido con OTRA persona: clave → renglones
         $soloId = 0;                                                      // números de carnet ya puestos a renglones sin persona
+        // Los renglones de una hoja (con sus columnas y sus requisitos). $desde: con varias hojas, el renglón de la hoja k es
+        // k × HOJA_RENGLONES + su renglón de Excel (la primera hoja, tal cual); al responder se separa en hoja y renglón (conHoja)
+        $leerHoja = function (array $datos, array $numeros, int $fila, array $mapa, $colsReq, int $desde)
+                    use ($col, $auto, &$nuevos, &$problemas, &$sinId, &$choques, &$soloId, &$repetidos): int {
+        $personas = 0;
         foreach ($datos as $n => $r) {
-            $num = $numeros[$fila + 1 + $n] ?? $fila + $n + 2;            // renglón como lo ve Excel
+            $num = $desde + ($numeros[$fila + 1 + $n] ?? $fila + $n + 2);  // renglón como lo ve Excel
             $id = self::limpiarId($col($r, $mapa['id']));
             $nombre = trim(implode(' ', array_filter([$col($r, $mapa['nombre']), $col($r, $mapa['paterno']), $col($r, $mapa['materno'])])));
             $nombre = mb_substr(textoEstandar($nombre), 0, 150);
@@ -1289,6 +1308,7 @@ class Personal {
             // Un renglón que sólo trae el número (el Excel ya numera los carnets que todavía no son de nadie: «AVBA-0266»…):
             // no es un error del archivo, simplemente todavía no hay persona; se cuenta y no se carga
             if ($nombre === '' && $col($r, $mapa['empresa']) === '' && $col($r, $mapa['cargo']) === '') { $soloId++; continue; }
+            if ($nombre !== '') $personas++;
             // IDs automáticos: sin ID (o con algo que no es un número, como «PENDIENTE») se le pone uno después
             if ($auto && $nombre !== '' && !preg_match('/\d/', $id)) {
                 $sinId[] = ['nombre' => $nombre, 'empresa' => mb_substr(textoEstandar($col($r, $mapa['empresa'])), 0, 150),
@@ -1319,11 +1339,47 @@ class Personal {
                                'cargo' => mb_substr(textoEstandar($col($r, $mapa['cargo'])), 0, 150), 'renglon' => $num,
                                'req' => $colsReq ? Requisitos::deRenglon($r, $colsReq) : null];
         }
+        return $personas;
+        };
+        $personasHoja = $leerHoja($datos, $numeros, $fila, $mapa, $colsReq, 0);
+        // CDU, las demás hojas: cada una con sus títulos (de sus primeros 10 renglones: aquí sí hacen falta el carnet o ID y el
+        // nombre, para no cargar una hoja que no es del personal), sus columnas y sus requisitos de ingreso. Una oculta no se lee.
+        $hojas = []; $colsReqOtra = null;
+        foreach ($otrasHojas as $k => $h) {
+            $nomH = (string)$h['nombre'];
+            if (!empty($h['oculta'])) { $hojas[] = ['nombre' => $nomH, 'leida' => false, 'motivo' => 'Está oculta']; continue; }
+            $renH = array_values(array_filter($h['renglones'], fn($r) => implode('', $r) !== ''));
+            $numH = array_values(array_keys(array_filter($h['renglones'], fn($r) => implode('', $r) !== '')));
+            $filaH = -1; $mapaH = null;
+            for ($i = 0; $i < min(10, count($renH)); $i++) {
+                $m = self::adivinarColumnas($renH[$i]);
+                if ($m['id'] >= 0 && ($m['nombre'] >= 0 || $m['paterno'] >= 0)) { $filaH = $i; $mapaH = $m; break; }
+            }
+            if ($filaH < 0) { $hojas[] = ['nombre' => $nomH, 'leida' => false, 'motivo' => 'No tiene las columnas del carnet (o ID) y del nombre']; continue; }
+            $colsReqH = Requisitos::columnas($renH[$filaH], $filaH > 0 ? $renH[$filaH - 1] : []);
+            if ($colsReqH && !$colsReqOtra) $colsReqOtra = $colsReqH;
+            $n = $leerHoja(array_slice($renH, $filaH + 1), $numH, $filaH, $mapaH, $colsReqH, ($k + 1) * self::HOJA_RENGLONES);
+            $hojas[] = ['nombre' => $nomH, 'leida' => true, 'renglon_titulos' => $numH[$filaH] ?? $filaH + 1, 'personas' => $n];
+        }
+        if ($otrasHojas) array_unshift($hojas, ['nombre' => $nombreHoja, 'leida' => true, 'renglon_titulos' => $numeros[$fila] ?? $fila + 1, 'personas' => $personasHoja]);
+        // Con varias hojas leídas, cada renglón dice de qué hoja es: el renglón «virtual» se separa en hoja y renglón de Excel
+        $nombresHojas = array_merge([$nombreHoja], array_map(fn($h) => (string)$h['nombre'], $otrasHojas));
+        $variasHojas = count(array_filter($hojas, fn($h) => $h['leida'])) > 1;
+        $etiquetaRenglon = fn(int $v): string => ($variasHojas ? '«' . ($nombresHojas[intdiv($v, self::HOJA_RENGLONES)] ?? '') . '» ' : '') . ($v % self::HOJA_RENGLONES);
+        $conHoja = function (array $lista) use ($variasHojas, $nombresHojas): array {
+            return array_map(function ($x) use ($variasHojas, $nombresHojas) {
+                if (!isset($x['renglon'])) return $x;
+                $v = (int)$x['renglon'];
+                $x['renglon'] = $v % self::HOJA_RENGLONES;
+                if ($variasHojas) $x['hoja'] = $nombresHojas[intdiv($v, self::HOJA_RENGLONES)] ?? '';
+                return $x;
+            }, $lista);
+        };
         foreach ($choques as $clave => $filas) {
             $codigo = $nuevos[$clave]['codigo'];
             unset($nuevos[$clave]);
             foreach ($filas as $f) {
-                $otros = implode(' y ', array_map(fn($o) => (string)$o['renglon'], array_filter($filas, fn($o) => $o['renglon'] !== $f['renglon'])));
+                $otros = implode(' y ', array_map(fn($o) => $etiquetaRenglon((int)$o['renglon']), array_filter($filas, fn($o) => $o['renglon'] !== $f['renglon'])));
                 $problemas[] = ['renglon' => $f['renglon'], 'motivo' => 'ID ' . $codigo . ' repetido con otra persona (renglón ' . $otros . ')', 'texto' => $f['nombre']];
             }
         }
@@ -1441,22 +1497,24 @@ class Personal {
                 $cambios[] = ['codigo' => $x['codigo'], 'nombre' => $x['nombre'], 'que' => implode(' · ', $que)];
             }
         }
-        $info = $base + ['renglones' => count($nuevos), 'repetidos' => $repetidos, 'problemas' => array_slice($problemas, 0, 50),
+        $info = $base + ['renglones' => count($nuevos), 'repetidos' => $repetidos, 'problemas' => $conHoja(array_slice($problemas, 0, 50)),
                          'total_problemas' => count($problemas), 'solo_id' => $soloId, 'cuenta' => $cuenta, 'cambios' => $cambios,
-                         'muestra' => array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]), $nuevos)), 0, 8),
+                         'muestra' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]), $nuevos)), 0, 8)),
                          'en_base' => count($existen)];
-        // Requisitos de ingreso: qué trae el archivo, cómo están hoy y a cuántos les cambian
+        if ($otrasHojas) $info['hojas'] = $hojas;                         // (CDU, un Excel de varias hojas) cuáles se leyeron y cuáles no
+        // Requisitos de ingreso: qué trae el archivo (de cualquiera de sus hojas), cómo están hoy y a cuántos les cambian
         $reqs = [];
-        if ($colsReq) foreach ($nuevos as $c => $x) if (is_array($x['req'] ?? null)) $reqs[(string)$c] = [$x['codigo'], $x['req']];
-        if ($colsReq) $info['requisitos'] = Requisitos::resumen(array_column($reqs, 1), date('Y-m-d', ControlAccesos::ahora())) + [
+        $colsReqTodas = $colsReq ?: $colsReqOtra;
+        if ($colsReqTodas) foreach ($nuevos as $c => $x) if (is_array($x['req'] ?? null)) $reqs[(string)$c] = [$x['codigo'], $x['req']];
+        if ($colsReqTodas) $info['requisitos'] = Requisitos::resumen(array_column($reqs, 1), date('Y-m-d', ControlAccesos::ahora())) + [
             'cambian' => Requisitos::cuantosCambian($this->pdo, $reqs),
-            'induccion' => (bool)$colsReq['in'], 'medico' => $colsReq['me'] >= 0, 'antidoping' => $colsReq['ad'] >= 0,
-            'tipos_curso' => count($colsReq['cu']), 'sanciones' => (bool)$colsReq['sa']];
+            'induccion' => (bool)$colsReqTodas['in'], 'medico' => $colsReqTodas['me'] >= 0, 'antidoping' => $colsReqTodas['ad'] >= 0,
+            'tipos_curso' => count($colsReqTodas['cu']), 'sanciones' => (bool)$colsReqTodas['sa']];
         if ($auto) $info += ['asignados' => count($asignados), 'asignado_desde' => $asignados[0] ?? '', 'asignado_hasta' => $asignados ? end($asignados) : '',
-                             'ids_asignados' => $asignados, 'por_nombre' => $porNombreBase, 'homonimos' => array_slice($homonimos, 0, 30),
-                             'parecidos' => $parecidos,
-                             'muestra_asignados' => array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]),
-                                                                                       array_filter($nuevos, fn($x) => !empty($x['asignado'])))), 0, 8)];
+                             'ids_asignados' => $asignados, 'por_nombre' => $porNombreBase, 'homonimos' => $conHoja(array_slice($homonimos, 0, 30)),
+                             'parecidos' => $conHoja($parecidos),
+                             'muestra_asignados' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]),
+                                                                                       array_filter($nuevos, fn($x) => !empty($x['asignado'])))), 0, 8))];
         if (!$aplicar) return $info + ['aplicado' => false];
         if (!$nuevos) { $this->soltarCandado($candado); return ['status' => 'error', 'message' => 'No hay renglones con ID y nombre para guardar.'] + $info; }
 
@@ -1503,7 +1561,7 @@ class Personal {
             : 'Base actualizada: ' . $cuenta['nuevos'] . ' nuevos, ' . $cuenta['cambian'] . ' con cambios y ' . $cuenta['iguales'] . ' sin cambios.' . $idsNuevos . $req . $noSeCargaron;
         // «Revisar y cargar» de una copia de Drive: queda cargada, con quién lo hizo
         if ($copiaDrive > 0) CopiaDrive::marcarCargada($this->pdo, $copiaDrive, $usr, $mensaje);
-        return ['aplicado' => true, 'aplicados' => $hechos, 'message' => $mensaje] + ($seguro ? ['retenidos' => $retenidos] : []) + $info;
+        return ['aplicado' => true, 'aplicados' => $hechos, 'message' => $mensaje] + ($seguro ? ['retenidos' => $conHoja($retenidos)] : []) + $info;
     }
 
     /**

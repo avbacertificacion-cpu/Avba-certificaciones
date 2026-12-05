@@ -4,6 +4,7 @@
 // Personas y puestos inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
+const fs = require('fs');
 const B = 'http://localhost:8796/';
 const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
 let fallas = 0;
@@ -74,6 +75,41 @@ async function pagina(b, raiz) {
     await p.click('#p-guardar');
     await p.waitForFunction(() => /con el ID 10005/.test(document.getElementById('toast').textContent));
     ok(true, 'al tocar «Guardar» otra vez, se agrega con su propio ID (10005)');
+
+    // ── Un Excel de varias hojas, como el de ingreso del cliente (GE y sus contratistas, EMERSON, PARO): se leen todas y cada
+    //    renglón dice de qué hoja es (el nombre de la hoja viene del archivo: se enseña tal cual, nunca como parte de la página) ──
+    execSync(`python3 - /tmp/ca_cdu_ids_hojas.xlsx <<'EOF'
+import sys, openpyxl
+wb = openpyxl.Workbook(); ge = wb.active; ge.title = 'GE Y SUS CONTRATISTAS'
+ge['A3'] = 'DATOS GENERALES'
+for i, t in enumerate(['CARNET', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA']): ge.cell(5, i + 1, t)
+ge.append(['AVBA-0031', 'GERARDO TOMAS ORTIZ LEAL', 'SOLDADOR', 'GE VERNOVA'])
+ge.append(['AVBA-0032', 'ALMA ROSA CAMPOS IBARRA', 'AYUDANTE', 'GE-ATENSA'])
+em = wb.create_sheet('EMERSON')
+for i, t in enumerate(['CARNET', 'NOMBRE COMPLETO', 'EMPRESA']): em.cell(4, i + 1, t)
+em.append(['AVBA-1031', 'RENE ARTURO FLORES MORA', 'EMERSON CONTRATISTA'])
+pa = wb.create_sheet('PARO <b>')
+for i, t in enumerate(['CARNET', 'NOMBRE COMPLETO', 'EMPRESA']): pa.cell(4, i + 1, t)
+pa.append(['AVBA-4031', 'MIRNA ISABEL TAPIA RIOS', 'MONTAJES DEL BAJIO'])
+pa.append(['NO', 'CESAR AUGUSTO VARGAS SOLIS', 'SERVICIOS INDUSTRIALES DEL NORTE'])
+wb.save(sys.argv[1])
+EOF`);
+    await p.goto(CDU + 'personal.html');
+    await p.waitForFunction(() => /en la base/.test(document.getElementById('sub').textContent));
+    await p.click('#b-importar');
+    await p.setInputFiles('#imp-archivo', { name: 'BASE_DE_INGRESO.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: fs.readFileSync('/tmp/ca_cdu_ids_hojas.xlsx') });
+    await p.waitForSelector('#imp-aplicar:not([hidden])');
+    ok((await texto(p, '#imp-fila')).startsWith('Se leyeron 3 hojas: «GE Y SUS CONTRATISTAS» (2 personas, títulos en el renglón 5), «EMERSON» (1 persona, títulos en el renglón 4), «PARO <b>» (2 personas, títulos en el renglón 4)'),
+       'la revisión dice las hojas que se leyeron: «' + (await texto(p, '#imp-fila')) + '»');
+    const filasH = await p.$$eval('#imp-detalle table tbody tr', l => l.map(tr => Array.from(tr.cells, c => c.textContent.trim()).join(' | ')));
+    ok(filasH.some(f => f.startsWith('PARO <b> · 6 | 10006 | CESAR AUGUSTO VARGAS SOLIS')) && filasH.some(f => f.startsWith('EMERSON · 5 | 01031 | RENE ARTURO FLORES MORA')),
+       'cada renglón dice su hoja («EMERSON · 5»), el de «NO» recibe un ID del sistema y el nombre de la hoja sale tal cual («PARO <b> · 6»): ' + filasH.slice(0, 2).join(' / '));
+    ok(await p.$$eval('#imp-detalle b', l => l.every(x => !/PARO/.test(x.textContent))), '…sin volverse parte de la página (no hay negritas que no son)');
+    await p.click('#imp-aplicar');
+    await p.waitForFunction(() => /Base actualizada/.test(document.getElementById('imp-msg').textContent));
+    ok(sql('ca_prueba_cdu', "SELECT GROUP_CONCAT(codigo ORDER BY codigo) FROM personal WHERE codigo IN ('00031','00032','01031','04031')") === '00031,00032,01031,04031' &&
+       sql('ca_prueba_cdu', "SELECT codigo FROM personal WHERE nombre='CESAR AUGUSTO VARGAS SOLIS'") === '10006',
+       'al cargar entran los de las tres hojas con el número de su carnet y el de «NO» con el 10006');
     await p.context().close();
 
     // ── ATC no cambia ──

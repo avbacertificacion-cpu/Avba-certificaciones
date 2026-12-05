@@ -125,11 +125,64 @@ EOF`);
   ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE nombre='HECTOR IVAN SALAS RUIZ'") === '1' &&
      sql('ca_prueba_cdu', "SELECT codigo FROM personal WHERE nombre='PAOLA ANDREA RIOS MENDEZ'") === '00009', '…al cargar, HECTOR sigue una sola vez (10001) y la nueva queda con el 00009');
 
+  // ── Un Excel de varias hojas, como el del cliente: «GE Y SUS CONTRATISTAS» (títulos en el renglón 5), «EMERSON» y «PARO»
+  //    (títulos en el renglón 4, otras columnas), cada una con sus carnets; una hoja oculta y otra que no es del personal.
+  //    En CDU se leen todas las del personal; cada renglón dice de qué hoja es ──
+  execSync(`python3 - "${D}ingreso3.xlsx" <<'EOF'
+import sys, datetime, openpyxl
+wb = openpyxl.Workbook()
+ge = wb.active; ge.title = 'GE Y SUS CONTRATISTAS'
+ge['A3'] = 'DATOS GENERALES'
+for i, t in enumerate(['CARNET', 'N° IMSS', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA']): ge.cell(5, i + 1, t)
+ge.append(['AVBA-0021', '12345678903', 'MARCO ANTONIO LUNA PEREZ', 'SOLDADOR', 'GE VERNOVA'])
+ge.append(['AVBA-0022', '12345678904', 'OSCAR IVAN MEDINA ROJAS', 'AYUDANTE', 'GE-ATENSA'])
+em = wb.create_sheet('EMERSON')
+em['A2'] = 'EMERSON'
+for i, t in enumerate(['CARNET', 'N° IMSS', 'NOMBRE COMPLETO', 'EMPRESA', 'FECHA INDUCCION ', 'CALIFICACIÓN INDUCCIÓN', 'VIGENCIA DE\\n INDUCCION']): em.cell(4, i + 1, t)
+f = datetime.datetime
+em.append(['AVBA-1001', '12345678905', 'DIANA LAURA SOTO VEGA', 'EMERSON CONTRATISTA', f(2026, 11, 20), 'APROBADO', f(2027, 5, 20)])
+em.append(['AVBA-0022', '12345678906', 'JULIO CESAR NAVA TORRES', 'EMERSON CONTRATISTA'])
+em.append(['AVBA-1003'])
+pa = wb.create_sheet('PARO')
+for i, t in enumerate(['CARNET', 'N° IMSS', 'NOMBRE COMPLETO', 'EMPRESA']): pa.cell(4, i + 1, t)
+pa.append(['AVBA-4001', '12345678907', 'ERIKA PAOLA RUIZ CANO', 'MONTAJES DEL BAJIO'])
+pa.append(['NO', '12345678908', 'SAMUEL ALEJANDRO PINEDA LARA', 'SERVICIOS INDUSTRIALES DEL NORTE'])
+pa.append(['NO', '', 'MARCO ANTONIO LUNA PEREZ', 'GE VERNOVA'])
+ol = wb.create_sheet('LISTA'); ol.sheet_state = 'hidden'
+for i, t in enumerate(['CARNET', 'NOMBRE COMPLETO']): ol.cell(1, i + 1, t)
+ol.append(['AVBA-0900', 'NO DEBE CARGARSE OCULTA'])
+re = wb.create_sheet('RESUMEN'); re.append(['EMPRESA', 'TOTAL']); re.append(['GE VERNOVA', 2])
+wb.save(sys.argv[1])
+EOF`);
+  r = await cargar(CDU, D + 'ingreso3.xlsx', 'revisar');
+  const leidas = (r.hojas || []).filter(x => x.leida), noLeidas = (r.hojas || []).filter(x => !x.leida);
+  ok(r.status === 'success' && leidas.map(x => x.nombre + ':' + x.personas + ':' + x.renglon_titulos).join(' | ') === 'GE Y SUS CONTRATISTAS:2:5 | EMERSON:2:4 | PARO:3:4',
+     'CDU lee las tres hojas del personal, cada una con sus títulos: ' + JSON.stringify(leidas));
+  ok(noLeidas.map(x => x.nombre + ': ' + x.motivo).join(' | ') === 'LISTA: Está oculta | RESUMEN: No tiene las columnas del carnet (o ID) y del nombre',
+     '…y dice cuáles no y por qué (la oculta y la que no es del personal): ' + JSON.stringify(noLeidas));
+  const choque = (r.problemas || []).filter(x => /ID 00022 repetido con otra persona/.test(x.motivo));
+  ok(choque.length === 2 && choque.some(x => x.hoja === 'GE Y SUS CONTRATISTAS' && x.renglon === 7 && /«EMERSON» 6/.test(x.motivo)) &&
+     choque.some(x => x.hoja === 'EMERSON' && x.renglon === 6 && /«GE Y SUS CONTRATISTAS» 7/.test(x.motivo)),
+     'el mismo carnet con dos personas en hojas distintas no se carga, y cada renglón dice su hoja: ' + JSON.stringify(choque));
+  ok((r.muestra || []).some(x => x.codigo === '01001' && x.hoja === 'EMERSON' && x.renglon === 5) && (r.muestra || []).some(x => x.codigo === '04001' && x.hoja === 'PARO'),
+     'los de EMERSON (AVBA-1001 → 01001) y PARO (AVBA-4001 → 04001) se cargan con el número de su carnet');
+  ok(r.asignados === 1 && r.repetidos >= 1 && (r.muestra_asignados || []).length === 1 && r.muestra_asignados[0].hoja === 'PARO' && /SAMUEL/.test(r.muestra_asignados[0].nombre),
+     'en PARO, quien dice «NO» en el carnet recibe un ID del sistema (' + r.asignado_desde + ') y quien ya viene con su carnet en otra hoja no se repite');
+  ok(r.solo_id >= 1 && JSON.stringify(r).indexOf('NO DEBE CARGARSE') < 0 && JSON.stringify(r).indexOf('1234567890') < 0, 'los carnets sin persona no se cargan, la hoja oculta tampoco y el N° IMSS no sale');
+  r = await cargar(CDU, D + 'ingreso3.xlsx', 'aplicar');
+  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT GROUP_CONCAT(codigo ORDER BY codigo) FROM personal WHERE codigo IN ('00021','00022','01001','04001')") === '00021,01001,04001' &&
+     sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE nombre='SAMUEL ALEJANDRO PINEDA LARA' AND CAST(clave AS UNSIGNED) > 10000") === '1' &&
+     sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE nombre='MARCO ANTONIO LUNA PEREZ'") === '1',
+     'al cargar: entran los de las tres hojas (00021, 01001, 04001 y el de «NO» con ID del sistema), sin repetir a nadie: ' + r.message);
+  ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_requisitos WHERE clave='1001'") === '1', '…y los requisitos de ingreso de la hoja EMERSON (su inducción) también');
+
   // ── ATC no cambia: no tiene carnet de ingreso (su ID es el de la credencial del cliente) ──
   r = await get(ATC, 'ACCESOS_TARJETA_REGLAS', {}, 'tok-punto1');
   ok(!((r.reglas || r).qr && (r.reglas || r).qr.carnet), 'ATC no tiene la regla del carnet');
   r = await cargar(ATC, D + 'ingreso.xlsx', 'revisar');
   ok(r.status === 'success' && r.muestra && r.muestra[0].codigo === 'AVBA-0001', 'en ATC, un ID con letras se queda como viene (no se le quita nada)');
+  r = await cargar(ATC, D + 'ingreso3.xlsx', 'revisar');
+  ok(r.status === 'success' && !r.hojas && r.renglones === 2 && r.muestra.every(x => !x.hoja), 'en ATC, de un Excel de varias hojas se lee sólo la primera, como siempre (' + r.renglones + ' personas)');
 } catch (e) {
   fallas++; console.log('FALLA ' + (e && e.stack || e));
 }
