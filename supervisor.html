@@ -20,6 +20,15 @@
     la señal). Si un curso está vigente se decide aquí con la MISMA regla de api/Requisitos.php (Requisitos::curso) y de la caseta
     (estadoCurso de accesos.html): sin columna de vigencia, la fecha del curso más los meses de la regla ingreso.cursos.
   · No registra nada (ni entradas ni salidas) ni ve nada más: el servidor le rechaza todo lo demás (api/index.php).
+  · SIN INICIAR SESIÓN, con el enlace especial (pedido del usuario: «Para los supervisores no será necesario iniciar sesión, solo
+    debe ser una URL especial»): supervisor.html#k=<clave>, que crea Administración AVBA en Cuentas (api/EnlaceSupervisor.php). La
+    clave va en el fragmento (#), que el navegador no manda al servidor al abrir la página; las consultas la mandan en el encabezado
+    X-Enlace. Se recuerda en el equipo (ca_sup_enlace), así la página abre igual sin el «#k=…». Sin cuenta no hay «Salir» ni
+    contraseña. Si Administración cambia o desactiva el enlace, al siguiente intento con señal la pantalla lo dice y borra del
+    equipo la copia de los cursos y la clave.
+  · El código de PRUEBA (regla qr.prueba de la planta, CDU: «99999»): su QR (en Cuentas → «Enlace para supervisores») enseña una
+    persona de prueba con cursos de ejemplo armados a partir de hoy (uno vigente, uno con la vigencia calculada, uno por vencer y
+    uno vencido), también sin internet y sin la base. No es una persona de la base; las demás pantallas no lo registran.
 -->
 <style>
   header.barra{gap:10px}
@@ -75,6 +84,9 @@
   .base-tx{font-size:13px;color:var(--sub);line-height:1.5;margin:6px 4px 0;text-align:center}
   .base-tx.mal{color:var(--rojo);font-weight:600}
   .base-tx button{margin-top:8px}
+  .res .prueba{display:flex;gap:10px;align-items:flex-start;background:var(--ambar-claro);color:var(--ambar);border:2px dashed currentColor;
+    border-radius:12px;padding:10px 12px;font-size:14.5px;font-weight:700;line-height:1.4;margin-bottom:12px}
+  .res .prueba i{font-style:normal;font-size:20px;flex:none}
   .pie{text-align:center;margin-top:10px}
   .link{background:none;border:0;color:var(--azul);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px 6px}
   #f-pass{margin-top:12px}
@@ -88,6 +100,17 @@
 </header>
 <main class="sup">
   <div class="card" id="sin-permiso" hidden><p class="aviso mal">Esta pantalla es del supervisor (cursos DC-3).</p><a class="btn sec" href="index.html">Regresar</a></div>
+  <!-- Sin el enlace especial y sin cuenta: se abre con el enlace que manda Administración (no hace falta usuario ni contraseña) -->
+  <div class="card" id="sin-enlace" hidden>
+    <h2>Pantalla del supervisor</h2>
+    <p>Esta pantalla se abre con el <b>enlace para supervisores</b> que manda Administración AVBA: no hace falta usuario ni contraseña. Pídeselo y ábrelo en este teléfono.</p>
+    <p style="margin-top:12px"><a class="btn sec" href="login.html?volver=supervisor.html">Soy de Administración: iniciar sesión</a></p>
+  </div>
+  <!-- El enlace que se cambió o se desactivó: ya no sirve (y la copia de los cursos se borró del equipo) -->
+  <div class="card" id="enlace-mal" hidden>
+    <p class="aviso mal" id="enlace-mal-tx">Este enlace ya no sirve.</p>
+    <p>Administración AVBA cambió o desactivó el enlace de los supervisores. Pídele el enlace nuevo y ábrelo en este teléfono. Los cursos que había en este equipo se borraron.</p>
+  </div>
 
   <div id="todo" hidden>
     <section class="res" id="res" hidden aria-live="polite"></section>
@@ -103,7 +126,7 @@
     </button>
 
     <p class="base-tx" id="base-tx"></p>
-    <p class="pie"><button class="link" type="button" id="b-pass">Cambiar mi contraseña</button></p>
+    <p class="pie" id="pie-pass"><button class="link" type="button" id="b-pass">Cambiar mi contraseña</button></p>
     <form class="card" id="f-pass" hidden>
       <h2>Cambiar mi contraseña</h2>
       <div class="aviso" id="msg-pass" hidden role="status"></div>
@@ -124,15 +147,25 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion', CLAVE_CURSOS = 'ca_cursos', CLAVE_REGLAS = 'ca_tarjeta_reglas';
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion', CLAVE_CURSOS = 'ca_cursos', CLAVE_REGLAS = 'ca_tarjeta_reglas', CLAVE_ENLACE = 'ca_sup_enlace';
   var ses = null;
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
-  if (!ses || !ses.token) { location.replace('login.html?volver=supervisor.html'); return; }
-  if (ses.rol !== 'SUPERVISOR' && ses.rol !== 'ADMIN') { $('sin-permiso').hidden = false; return; }
-  if (window.CA_BASE) CA_BASE.alAbrir();          // desde la otra planta (?base=1): la copia se baja aquí, con su avance
+  // El enlace especial de los supervisores (supervisor.html#k=…, sin cuenta): manda la clave que trae la dirección; si no trae,
+  // la cuenta del supervisor o de Administración; si tampoco, la clave que recuerda el equipo
+  var m = /(?:^#|&)k=([A-Za-z0-9_-]{20,64})/.exec(location.hash || ''), enlace = m ? m[1] : '';
+  var conCuenta = !enlace && !!(ses && ses.token && (ses.rol === 'SUPERVISOR' || ses.rol === 'ADMIN'));
+  if (enlace) { try { localStorage.setItem(CLAVE_ENLACE, enlace); } catch (e) {} }
+  else if (!conCuenta) { try { enlace = localStorage.getItem(CLAVE_ENLACE) || ''; } catch (e) {} }
+  if (!enlace && !conCuenta) {
+    if (ses && ses.token) $('sin-permiso').hidden = false;          // otra cuenta (la caseta, el cliente…)
+    else $('sin-enlace').hidden = false;                             // sin cuenta: se abre con el enlace de Administración
+    return;
+  }
+  if (conCuenta && window.CA_BASE) CA_BASE.alAbrir();    // desde la otra planta (?base=1): la copia se baja aquí, con su avance
   $('todo').hidden = false;
-  $('sub').textContent = (ses.nombre || ses.usuario || '') + ' · cursos de cada persona';
-  $('atras').hidden = ses.rol !== 'ADMIN';          // Administración regresa a su menú; el supervisor sólo tiene esta pantalla
+  $('sub').textContent = conCuenta ? (ses.nombre || ses.usuario || '') + ' · cursos de cada persona' : 'Supervisor · cursos de cada persona';
+  $('atras').hidden = !conCuenta || ses.rol !== 'ADMIN';    // Administración regresa a su menú; el supervisor sólo tiene esta pantalla
+  if (!conCuenta) { $('b-salir').hidden = true; $('pie-pass').hidden = true; }     // con el enlace no hay cuenta: ni «Salir» ni contraseña
 
   function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
   function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -148,15 +181,26 @@
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 3500); }
   function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=supervisor.html'); }
   function api(accion, payload, metodo) {
-    var h = { Authorization: 'Bearer ' + ses.token };
+    var h = enlace ? { 'X-Enlace': enlace } : { Authorization: 'Bearer ' + ses.token };     // la clave del enlace nunca va en la dirección
     var p = metodo === 'GET'
       ? fetch(API + '?action=' + accion, { headers: h })
       : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
     return p.then(function (r) { return r.json(); }).then(function (r) {
+      if (r && r.codigo === 'ENLACE') { enlaceMal(r.message); throw new Error(r.message); }
       if (r && r.codigo === 'SIN_SESION') { fuera(); throw new Error(r.message); }
       return r;
     });
   }
+  /** Administración cambió o desactivó el enlace: se borran del equipo la clave y la copia de los cursos (nombres y empresas) */
+  function enlaceMal(msg) {
+    try { localStorage.removeItem(CLAVE_ENLACE); localStorage.removeItem(CLAVE_CURSOS); } catch (e) {}
+    enlace = ''; ULTIMA = null;
+    try { if (LECTOR && LECTOR.detener) LECTOR.detener(); } catch (e) {}
+    $('todo').hidden = true; document.body.classList.remove('con-res');
+    $('enlace-mal-tx').textContent = msg || 'Este enlace ya no sirve.';
+    $('enlace-mal').hidden = false;
+  }
+  function puedePedir() { return !!enlace || conCuenta; }
 
   /* ── Las reglas: el QR del carnet (qr.patron, qr.carnet) y cuánto dura un curso que sólo trae su fecha (ingreso.cursos) ── */
   var R_CURSOS = { meses: 12, avisoDias: 30 };
@@ -167,7 +211,7 @@
   }
   mezclarIngreso((leer(CLAVE_REGLAS, {}) || {}).ingreso);
   function bajarReglas() {
-    if (!enLinea()) return Promise.resolve();
+    if (!enLinea() || !puedePedir()) return Promise.resolve();
     return api('ACCESOS_TARJETA_REGLAS', null, 'GET').then(function (r) {
       if (r && r.status === 'success' && r.reglas) { guardar(CLAVE_REGLAS, r.reglas); mezclarIngreso(r.reglas.ingreso); }
     }).catch(function () {});
@@ -197,14 +241,15 @@
   function copia() { return leer(CLAVE_CURSOS, null) || { version: '', total: 0, cursos: 0, personas: {} }; }
   var bajando = false, ultimaFalla = null;
   function actualizar() {
-    if (bajando || !window.CA_BASE) return Promise.resolve();
+    if (bajando || !window.CA_BASE || !puedePedir()) return Promise.resolve();
     if (!enLinea()) { pintarBase(); return Promise.resolve(); }
     bajando = true; pintarBase();
-    return CA_BASE.bajarCursos(ses.token).then(function (r) {
+    return CA_BASE.bajarCursos(conCuenta ? ses.token : '', enlace).then(function (r) {
       bajando = false; ultimaFalla = null; pintarBase();
       if (r && r.cambio && ULTIMA) mostrar(ULTIMA, true);        // llegó otra versión de la base: lo que está a la vista, al día
     }, function (e) {
       bajando = false;
+      if (e && e.enlace) { enlaceMal(e.message); return; }
       if (e && e.sinSesion) { fuera(); return; }
       ultimaFalla = e || new Error(''); pintarBase();
     });
@@ -231,8 +276,27 @@
   function opciones() {
     var r = leer(CLAVE_REGLAS, {}) || {};
     // La cámara de atrás (el supervisor apunta al carnet) con el recuadro al centro; «Cambiar cámara» y «Escribir ID» a la mano
+    // prueba: esta pantalla sí acepta el código de PRUEBA (regla qr.prueba; las demás no lo registran)
     return { titulo: 'CURSOS DC-3', subtitulo: 'Acerca el QR del carnet al recuadro.', digitosId: +r.digitosId || 5, qr: r.qr || {},
-             prefijosTmp: (r.temporal && r.temporal.prefijos) || [], camara: 'trasera', centrado: true, foto: false, botonEscrito: 'Ver sus cursos' };
+             prefijosTmp: (r.temporal && r.temporal.prefijos) || [], camara: 'trasera', centrado: true, foto: false, botonEscrito: 'Ver sus cursos', prueba: true };
+  }
+
+  /* ── El código de PRUEBA (regla qr.prueba de la planta, CDU: «99999»): una persona de prueba que no es de la base, con cursos
+        de ejemplo armados a partir de hoy (uno de cada clase), para probar la cámara y la pantalla sin el carnet de nadie ── */
+  function codigoPrueba() {
+    var q = ((leer(CLAVE_REGLAS, {}) || {}).qr || {}).prueba;
+    q = q == null ? '' : String(q).trim();
+    return /^\d{1,9}$/.test(q) ? q.replace(/^0+/, '') : '';
+  }
+  function esPrueba(c) { var p = codigoPrueba(); return !!p && /^\d+$/.test(c) && c.replace(/^0+/, '') === p; }
+  function masDias(f, n) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return fechaDe(d); }
+  function personaDePrueba(codigo, h) {
+    return [codigo, 'PERSONA DE PRUEBA', 'Código de prueba del supervisor (no es una persona real)', [
+      ['TRABAJOS EN ALTURAS', 'ALTURAS', masMeses(h, -2), masMeses(h, 10)],              // vigente
+      ['BLOQUEO Y ETIQUETADO (LOTO)', 'OTROS', masDias(h, -20), ''],                      // vigente: sin vigencia en la base, se calcula
+      ['MONTACARGAS', 'IZAJE', masDias(masMeses(h, -12), 12), masDias(h, 12)],            // por vencer: en 12 días
+      ['ANDAMIERO', 'ALTURAS', masMeses(h, -14), masMeses(h, -2)]                         // vencido
+    ]];
   }
   $('b-escanear').addEventListener('click', function () {
     var b = this;
@@ -265,7 +329,9 @@
   }
   function mostrar(r, callado) {
     ULTIMA = r;
-    var C = copia(), codigo = String(r.codigo || '').trim().toUpperCase(), x = (C.personas || {})[claveId(codigo)], h = hoy();
+    var C = copia(), codigo = String(r.codigo || '').trim().toUpperCase(), h = hoy();
+    var prueba = !/[A-Z]/.test(codigo) && (!!r.prueba || esPrueba(codigo));
+    var x = prueba ? personaDePrueba(codigo, h) : (C.personas || {})[claveId(codigo)];
     if (!r._hora) { var t = new Date(); r._hora = dos(t.getHours()) + ':' + dos(t.getMinutes()); }
     var hora = r._hora, html = '';
     if (/[A-Z]/.test(codigo)) {
@@ -281,7 +347,8 @@
       var orden = { vigente: 0, por_vencer: 1, vencido: 2 };
       cursos.sort(function (a, b) { return orden[a[4]] - orden[b[4]] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0); });
       var activos = cursos.filter(function (c) { return c[4] !== 'vencido'; }), vencidos = cursos.filter(function (c) { return c[4] === 'vencido'; });
-      html = '<span class="carnet">' + esc(textoCarnet(String(x[0] || codigo))) + '</span>' +
+      html = (prueba ? '<div class="prueba" id="res-prueba"><i>🧪</i><span>Código de PRUEBA: así se ven los cursos de una persona. No es una persona real.</span></div>' : '') +
+             '<span class="carnet">' + esc(prueba ? 'PRUEBA · ' + codigo : textoCarnet(String(x[0] || codigo))) + '</span>' +
              '<div class="nombre" id="res-nombre">' + esc(x[1] || '') + '</div><div class="empresa">' + esc(x[2] || 'Sin empresa en la base') + '</div>';
       if (!cursos.length) html += '<div class="resumen gris"><i>—</i><span>Sin cursos registrados</span></div><p class="nota">La base de ingreso no trae cursos DC-3 de esta persona.</p>';
       else {

@@ -25,6 +25,14 @@ async function api(base, tok, action, payload, metodo) {
   let j = null; try { j = JSON.parse(t); } catch (e) {}
   return { http: r.status, j: j || {}, t };
 }
+/** Una consulta con el enlace especial de los supervisores (sin sesión): la clave en el encabezado X-Enlace */
+async function conEnlace(base, k, action, payload) {
+  const r = await fetch(base + 'api/index.php?action=' + action + (payload ? '&' + new URLSearchParams(payload) : ''), { headers: { 'X-Enlace': k } });
+  const t = await r.text();
+  let j = null; try { j = JSON.parse(t); } catch (e) {}
+  return { http: r.status, j: j || {}, t };
+}
+const cuantos = () => execSync(`mariadb -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "SELECT COUNT(*) FROM accesos_registros"`).toString().trim();
 
 function camara() {
   const lienzo = document.createElement('canvas'); lienzo.width = 1280; lienzo.height = 720;
@@ -258,6 +266,178 @@ EOF`);
     await pa.waitForFunction(() => /punto1/.test(document.getElementById('lista').textContent), null, { timeout: 8000 });
     ok(await pa.$('#c-rol option[value=SUPERVISOR]') === null, 'Cuentas de ATC no tiene el perfil (ATC no cambia)');
     await adm.close();
+
+    // ── 14) El ENLACE especial de los supervisores, sin usuario ni contraseña. Pedido del usuario: «Para los supervisores no será
+    //        necesario iniciar sesión, solo debe ser una URL especial». Sólo Administración AVBA lo maneja; en ATC no existe ──
+    r = await api(ATC, 'tok-admin', 'SUP_ENLACE', null, 'GET');
+    ok(r.j.status === 'error' && /no hay supervisores/.test(r.j.message), 'ATC: el enlace de supervisores no existe: ' + r.j.message);
+    r = await api(CDU, 'tok-planta', 'SUP_ENLACE', null, 'GET');
+    ok(r.http === 403, 'CDU: sólo Administración AVBA maneja el enlace (el administrador de la planta: 403)');
+    r = await api(CDU, '', 'CURSOS_CAJA', { version: '' }, 'GET');
+    ok(r.http === 401, 'sin sesión ni enlace no se da la copia de los cursos (401)');
+    const adm2 = await b.newContext({ viewport: { width: 1100, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] });
+    await adm2.addInitScript(() => {
+      if (sessionStorage.getItem('ya')) return; sessionStorage.setItem('ya', '1');
+      const s = JSON.stringify({ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' });
+      localStorage.setItem('ca_sesion', s); localStorage.setItem('ca_cdu_sesion', s);
+    });
+    const pc = await adm2.newPage();
+    pc.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
+    pc.on('dialog', d => d.accept());
+    await pc.goto(CDU + 'cuentas.html');
+    await pc.waitForSelector('#c-enlace:not([hidden]) #b-enlace-crear', { timeout: 8000 });
+    ok(/Enlace para supervisores/.test(await pc.textContent('#c-enlace')) && /Todavía no hay enlace/.test(await pc.textContent('#c-enlace')) && await pc.isVisible('#qr-prueba svg'),
+       'Cuentas de CDU: la tarjeta «Enlace para supervisores (sin contraseña)», todavía sin enlace, con el QR del código de prueba');
+    await pc.click('#b-enlace-crear');
+    await pc.waitForSelector('#enlace-url', { timeout: 8000 });
+    const url = await pc.inputValue('#enlace-url');
+    const K = url.split('#k=')[1] || '';
+    ok(/^http:\/\/localhost:8796\/controlaccesos-cdu\/supervisor\.html#k=[A-Za-z0-9_-]{32}$/.test(url), 'al crearlo: la dirección de la pantalla del supervisor con su clave (…supervisor.html#k=…)');
+    ok(await pc.isVisible('#qr-enlace svg path') && await pc.isVisible('#qr-prueba svg path'), 'con el QR del enlace (para abrirlo con la cámara del teléfono) y el del código de prueba');
+    await pc.click('#b-enlace-copiar');
+    await pc.waitForFunction(() => /Enlace copiado/.test(document.getElementById('toast').textContent), null, { timeout: 4000 });
+    ok(await pc.evaluate(() => navigator.clipboard.readText()) === url, '«Copiar el enlace» lo deja listo para pegar en el mensaje');
+    ok(await pc.getAttribute('#b-enlace-abrir', 'href') === url, '«Abrir» lleva al enlace');
+    // Los dos QR se leen con el mismo lector de la página (jsQR): el del enlace trae la dirección completa
+    await pc.addScriptTag({ url: CDU + 'js/qr/jsQR.min.js' });
+    const leidos = await pc.evaluate(async () => {
+      const lee = sel => new Promise(fin => {
+        const svg = document.querySelector(sel + ' svg').cloneNode(true); svg.setAttribute('width', '600'); svg.setAttribute('height', '600');
+        const i = new Image();
+        i.onload = () => {
+          const c = document.createElement('canvas'); c.width = c.height = 600; const g = c.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 600, 600); g.drawImage(i, 0, 0, 600, 600);
+          const r = window.jsQR(g.getImageData(0, 0, 600, 600).data, 600, 600); fin(r ? r.data : null);
+        };
+        i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+      });
+      return { enlace: await lee('#qr-enlace'), prueba: await lee('#qr-prueba') };
+    });
+    ok(leidos.enlace === url && leidos.prueba === '99999', 'los dos QR se leen: el del enlace trae la dirección completa y el de prueba «99999»');
+    await pc.screenshot({ path: 'tests/referencia/pantalla/supervisor_enlace_cuentas.png', fullPage: true });
+
+    // El servidor: con el enlace sólo la copia de los cursos y las reglas del lector; nada más
+    r = await conEnlace(CDU, K, 'CURSOS_CAJA', { version: '' });
+    ok(r.http === 200 && r.j.status === 'success' && r.j.total === 4 && r.j.cursos === 5, 'con el enlace (encabezado X-Enlace), sin sesión: la copia de los cursos (4 personas, 5 cursos)');
+    r = await conEnlace(CDU, K, 'ACCESOS_TARJETA_REGLAS');
+    ok(r.j.status === 'success' && r.j.reglas.qr && r.j.reglas.qr.prueba === '99999', '…y las reglas del lector de QR (con el código de prueba «99999»)');
+    for (const accion of ['PADRON_CAJA', 'ACCESOS_PERSONA', 'TABLERO', 'CUENTAS_LISTAR', 'SESION']) {
+      r = await conEnlace(CDU, K, accion, { id: '1' });
+      ok(r.http === 401, 'con el enlace no se puede nada más: ' + accion + ' (401)');
+    }
+    r = await conEnlace(CDU, K.slice(0, -1) + (K.endsWith('A') ? 'B' : 'A'), 'CURSOS_CAJA');
+    ok(r.http === 401 && r.j.codigo === 'ENLACE', 'una clave que no es la del enlace: «Este enlace ya no sirve…» (401)');
+    r = await conEnlace(ATC, K, 'CURSOS_CAJA');
+    ok(r.http === 401 && r.j.codigo === 'ENLACE', 'el enlace de CDU no sirve en ATC');
+
+    // ── 15) La pantalla con el enlace, en un teléfono sin ninguna cuenta: entra directo, baja los cursos y lee el QR ──
+    const sup = await b.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
+    await sup.addInitScript(camara);
+    const ps = await sup.newPage();
+    ps.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
+    const pedidas = [];
+    ps.on('request', q => { if (q.url().includes('api/index.php')) pedidas.push({ url: q.url(), enlace: q.headers()['x-enlace'] || '' }); });
+    await ps.goto(url);
+    await ps.waitForFunction(() => /4 personas con 5 cursos/.test(document.getElementById('base-tx').textContent), null, { timeout: 8000 });
+    ok(await ps.isVisible('#b-escanear') && await ps.isHidden('#b-salir') && await ps.isHidden('#pie-pass') && await ps.isHidden('#atras'),
+       'abre directo la pantalla del supervisor, sin usuario ni contraseña (sin «Salir» ni «Cambiar mi contraseña»)');
+    ok(pedidas.length > 0 && pedidas.every(x => !x.url.includes(K)) && pedidas.some(x => x.enlace === K), 'la clave nunca va en la dirección de las consultas: sólo en el encabezado X-Enlace');
+    await ps.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
+    t = await escanear(ps, 'AVBA-0003');
+    ok(/NORMA ISELA TREVIÑO GARZA/.test(t) && /2 cursos DC-3 vigentes/.test(t), 'con el enlace: el QR de NORMA enseña sus cursos vigentes');
+    const lsS = await ps.evaluate(() => ({ k: localStorage.getItem('ca_cdu_sup_enlace'), cursos: !!localStorage.getItem('ca_cdu_cursos'), ses: localStorage.getItem('ca_cdu_sesion') }));
+    ok(lsS.k === K && lsS.cursos && !lsS.ses, 'el equipo recuerda el enlace y guarda su copia de los cursos; no hay sesión de nadie');
+    await ps.screenshot({ path: 'tests/referencia/pantalla/supervisor_enlace.png' });
+    await ps.goto(CDU + 'supervisor.html');
+    await ps.waitForFunction(() => /4 personas con 5 cursos/.test(document.getElementById('base-tx').textContent), null, { timeout: 8000 });
+    ok(await ps.isHidden('#sin-enlace') && await ps.isVisible('#b-escanear'), 'abierta otra vez sin el «#k=…» (desde el historial): entra igual con el enlace que recuerda el equipo');
+
+    // ── 16) El código de PRUEBA (99999): una persona de prueba con un curso de cada clase (no es de la base) ──
+    await ps.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
+    t = await escanear(ps, '99999');
+    cu = await cursosEnPantalla(ps);
+    ok(await ps.isVisible('#res-prueba') && /Código de PRUEBA/.test(t) && /No es una persona real/.test(t) && /PERSONA DE PRUEBA/.test(t) && /PRUEBA · 99999/.test(t),
+       'el QR de prueba: «🧪 Código de PRUEBA… No es una persona real» y «PERSONA DE PRUEBA»');
+    ok(/3 cursos DC-3 vigentes/.test(await ps.textContent('#res-resumen')), '«✔ 3 cursos DC-3 vigentes»');
+    const curso = n => cu.find(c => c.nombre === n) || {};
+    ok(curso('TRABAJOS EN ALTURAS').clase === 'vigente' && curso('BLOQUEO Y ETIQUETADO (LOTO)').clase === 'vigente' && /vigencia calculada/.test(curso('BLOQUEO Y ETIQUETADO (LOTO)').texto) &&
+       curso('MONTACARGAS').clase === 'por_vencer' && /en 12 días/.test(curso('MONTACARGAS').texto) && curso('ANDAMIERO').vencido === true,
+       'un curso de cada clase: vigente, con la vigencia calculada, por vencer («en 12 días») y vencido (aparte)');
+    await ps.screenshot({ path: 'tests/referencia/pantalla/supervisor_prueba.png', fullPage: true });
+    await ps.click('#b-escanear');
+    await ps.waitForSelector('#lqr:not([hidden])');
+    await ps.click('#lqr [data-a=escribir]');
+    await ps.fill('#lqr form.lqr-escribir input', '99999');
+    await ps.click('#lqr form.lqr-escribir button[type=submit]');
+    await ps.waitForSelector('#lqr', { state: 'hidden' });
+    t = (await ps.textContent('#res')).replace(/\s+/g, ' ');
+    ok(/PERSONA DE PRUEBA/.test(t) && /número escrito a mano/.test(t), 'escrito a mano «99999»: también la persona de prueba');
+
+    // ── 17) En la caseta el código de prueba NO se registra (ni leído ni escrito a mano) ──
+    const cas = await b.newContext({ viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
+    await cas.addInitScript(() => {
+      if (sessionStorage.getItem('ya')) return; sessionStorage.setItem('ya', '1');
+      localStorage.setItem('ca_cdu_sesion', JSON.stringify({ token: 'tok-punto1', rol: 'ACCESOS', usuario: 'punto1', nombre: 'CASETA PUNTO 1', turno: 'D' }));
+    });
+    await cas.addInitScript(camara);
+    const pg = await cas.newPage();
+    pg.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
+    pg.on('dialog', d => d.accept());
+    await pg.goto(CDU + 'accesos.html');
+    await pg.waitForSelector('.cap.ent', { timeout: 10000 });
+    await pg.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
+    // (las reglas del lector ya llegaron: traen el código de prueba)
+    await pg.waitForFunction(() => { try { const r = JSON.parse(localStorage.getItem('ca_cdu_tarjeta_reglas') || 'null'); return !!(r && r.qr && r.qr.prueba); } catch (e) { return false; } }, null, { timeout: 8000 });
+    const antesCas = cuantos();
+    await pg.click('.cap.ent');
+    await pg.waitForSelector('#lqr:not([hidden])');
+    await pg.evaluate(u => window.__qr(u), svgQR('99999'));
+    await pg.waitForFunction(() => /código de PRUEBA/.test(document.querySelector('#lqr .lqr-estado').textContent), null, { timeout: 8000 });
+    ok(await pg.isVisible('#lqr'), 'caseta: el QR de prueba no se registra — «Es el código de PRUEBA de la pantalla del supervisor: aquí no se registra nada» y la cámara sigue abierta');
+    await pg.evaluate(() => window.__qr(null));
+    await pg.click('#lqr [data-a=escribir]');
+    await pg.fill('#lqr form.lqr-escribir input', '99999');
+    await pg.click('#lqr form.lqr-escribir button[type=submit]');
+    ok(/código de PRUEBA/.test(await pg.textContent('#lqr form.lqr-escribir .err')) && await pg.isVisible('#lqr'), '…ni escrito a mano «99999»');
+    await espera(800);
+    ok(cuantos() === antesCas, 'y no quedó ningún registro en la caseta');
+    await cas.close();
+
+    // ── 18) «Cambiar el enlace»: el anterior deja de servir y el teléfono que lo tenía borra su copia ──
+    await pc.click('#b-enlace-cambiar');
+    await pc.waitForFunction(u => { const i = document.getElementById('enlace-url'); return i && i.value !== u; }, url, { timeout: 8000 });
+    const url2 = await pc.inputValue('#enlace-url');
+    ok(url2 !== url && /#k=[A-Za-z0-9_-]{32}$/.test(url2), '«Cambiar el enlace» pone uno nuevo');
+    await ps.evaluate(() => window.dispatchEvent(new Event('online')));
+    await ps.waitForSelector('#enlace-mal:not([hidden])', { timeout: 8000 });
+    const lsM = await ps.evaluate(() => ({ k: localStorage.getItem('ca_cdu_sup_enlace'), cursos: localStorage.getItem('ca_cdu_cursos') }));
+    ok(/ya no sirve/.test(await ps.textContent('#enlace-mal')) && await ps.isHidden('#todo') && !lsM.k && !lsM.cursos,
+       'el teléfono con el enlace anterior: «Este enlace ya no sirve…» y borra del equipo la clave y la copia de los cursos');
+    await ps.goto('about:blank');
+    await ps.goto(url2);
+    await ps.waitForFunction(() => /4 personas con 5 cursos/.test(document.getElementById('base-tx').textContent), null, { timeout: 8000 });
+    ok(await ps.isVisible('#b-escanear'), 'con el enlace nuevo vuelve a entrar y baja otra vez los cursos');
+    await pc.click('#b-enlace-quitar');
+    await pc.waitForSelector('#b-enlace-crear', { timeout: 8000 });
+    r = await conEnlace(CDU, url2.split('#k=')[1], 'CURSOS_CAJA');
+    ok(r.http === 401 && r.j.codigo === 'ENLACE', '«Desactivar»: ya nadie entra con el enlace (401)');
+    await sup.close();
+
+    // ── 19) Sin enlace y sin cuenta: la pantalla dice cómo se abre (no pide usuario ni contraseña) ──
+    const nada = await b.newContext({ viewport: { width: 412, height: 915 } });
+    const pn = await nada.newPage();
+    pn.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
+    await pn.goto(CDU + 'supervisor.html');
+    await pn.waitForSelector('#sin-enlace:not([hidden])', { timeout: 8000 });
+    ok(/enlace para supervisores/.test(await pn.textContent('#sin-enlace')) && await pn.isHidden('#todo') && /login\.html/.test(await pn.getAttribute('#sin-enlace a', 'href')),
+       'sin enlace ni cuenta: «Esta pantalla se abre con el enlace para supervisores…» (y Administración puede iniciar sesión)');
+    await nada.close();
+
+    // ── 20) ATC no cambia: Cuentas no tiene la tarjeta del enlace ──
+    await pc.goto(ATC + 'cuentas.html');
+    await pc.waitForFunction(() => /punto1/.test(document.getElementById('lista').textContent), null, { timeout: 8000 });
+    ok(await pc.isHidden('#c-enlace'), 'Cuentas de ATC no tiene la tarjeta del enlace');
+    await adm2.close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

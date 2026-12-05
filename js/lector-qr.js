@@ -30,6 +30,9 @@
        ceros: «287» → 00287);
      · una credencial temporal: sus letras (temporal.prefijos) y su número, «CDU-0100»: con ENTRADA y SALIDA se entrega
        como tal (la caseta la rechaza: es de INGRESO TEMPORAL), con INGRESO/SALIDA TEMPORAL (o.tmp) es lo único que vale;
+     · el código de PRUEBA de la pantalla del supervisor (qr.prueba, CDU: «99999»): sólo se entrega con o.prueba (supervisor.html,
+       como { codigo, prueba: true }); en las demás pantallas la cámara dice «Es el código de PRUEBA…: aquí no se registra nada»
+       y sigue buscando (también escrito a mano): así nadie registra una entrada falsa al probarlo;
      · cualquier otro QR no se entrega: la cámara dice lo que leyó y sigue buscando.
    ══════════════════════════════════════════════════════════════ */
 (function () {
@@ -76,10 +79,18 @@
     if (d && /[1-9]/.test(d)) {
       var L = +o.digitosId || 0;
       while (L && d.length < L) d = '0' + d;
+      // El código de PRUEBA de la pantalla del supervisor (regla qr.prueba, CDU: «99999»): sólo ella lo acepta (o.prueba);
+      // las demás pantallas no lo registran
+      if (esPrueba(d, o)) return o.prueba ? { clase: 'id', codigo: d, texto: t, prueba: true } : { clase: 'prueba', texto: t };
       return { clase: 'id', codigo: d, texto: t };
     }
     return { clase: 'otro', texto: t };
   }
+  function esPrueba(d, o) {
+    var p = o && o.qr && o.qr.prueba != null ? String(o.qr.prueba).trim() : '';
+    return /^[0-9]{1,9}$/.test(p) && String(d).replace(/^0+/, '') === p.replace(/^0+/, '');
+  }
+  var PRUEBA_TX = 'Es el código de PRUEBA de la pantalla del supervisor: aquí no se registra nada.';
   function corto(t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 57) + '…' : t; }
 
   /* ── Tono (el mismo de la caseta): uno normal; dos si hay algo que ver ── */
@@ -463,26 +474,26 @@
     } catch (e) { return undefined; }
   }
   function marcoBien() { el.marco.classList.add('bien'); setTimeout(function () { el.marco.classList.remove('bien'); }, 700); }
-  function noEs(texto) { return 'Ese QR no es de una credencial: «' + corto(texto) + '»'; }
+  function noEs(texto, c) { return c && c.clase === 'prueba' ? PRUEBA_TX : 'Ese QR no es de una credencial: «' + corto(texto) + '»'; }
   function alLeer(s, texto) {
     var o = s.o, c = clasificar(texto, o), ahora = Date.now();
     if (s.modo === 'leer') {
       if (o.tmp) {
         if (c.clase === 'temporal') { marcoBien(); entregar({ codigo: c.digitos, texto: c.texto, qr: texto }); return; }
         s.leido = texto;
-        estado(c.clase === 'id' ? 'Ese QR es de una credencial de acceso (ID ' + c.codigo + '): aquí va el de la CREDENCIAL TEMPORAL.' : noEs(texto), true);
+        estado(c.clase === 'id' ? 'Ese QR es de una credencial de acceso (ID ' + c.codigo + '): aquí va el de la CREDENCIAL TEMPORAL.' : noEs(texto, c), true);
         return;
       }
-      if (c.clase === 'otro') { s.leido = texto; estado(noEs(texto), true); return; }
+      if (c.clase === 'otro' || c.clase === 'prueba') { s.leido = texto; estado(noEs(texto, c), true); return; }
       marcoBien();
       capturarCara(s, c.codigo);
-      entregar({ codigo: c.codigo, texto: c.texto, qr: texto, foto: o.foto === false ? undefined : foto(s) });
+      entregar({ codigo: c.codigo, texto: c.texto, qr: texto, prueba: c.prueba || undefined, foto: o.foto === false ? undefined : foto(s) });
       return;
     }
     // Lectura continua: la misma credencial que sigue frente a la cámara no se vuelve a entregar
     if (s.ultimo && s.ultimo.texto === texto && ahora - s.ultimo.visto < MISMA_MS) { s.ultimo.visto = ahora; return; }
     s.ultimo = { texto: texto, visto: ahora };
-    if (c.clase === 'otro') { s.leido = texto; estado(noEs(texto), true); return; }
+    if (c.clase === 'otro' || c.clase === 'prueba') { s.leido = texto; estado(noEs(texto, c), true); return; }
     marcoBien();
     s.pausaHasta = ahora + 900;
     estado('Leído: ' + c.codigo);
@@ -531,7 +542,9 @@
       if (v.length > n) { el.err.textContent = 'Son ' + v.length + ' números: el carnet o el ID trae a lo más ' + n + '.'; return; }
       while (v.length < n) v = '0' + v;
     } else if (!o.tmp && n && v.length !== n) { el.err.textContent = 'El ID trae ' + n + ' números (van ' + v.length + ').'; return; }
+    if (!o.tmp && !o.prueba && esPrueba(v, o)) { el.err.textContent = PRUEBA_TX; return; }     // (sólo la pantalla del supervisor)
     var r = { codigo: v, manual: true, leido: st.leido || '' };
+    if (!o.tmp && o.prueba && esPrueba(v, o)) r.prueba = true;
     cerrarEscribir();
     if (st.modo === 'leer') { entregar(r); return; }
     r.continuo = true;

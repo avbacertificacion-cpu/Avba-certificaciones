@@ -4,6 +4,7 @@
   "lector": "qr",
   "plantaDelPersonal": "CDU",
   "perfiles": ["SUPERVISOR"],
+  "_prueba": "tarjeta.qr.prueba: el código de PRUEBA de la pantalla del supervisor (supervisor.html): su QR enseña una persona de prueba con cursos de ejemplo (uno vigente, uno con la vigencia calculada, uno por vencer y uno vencido), para probar la cámara y la pantalla sin el carnet de nadie. No es una persona de la base y las demás pantallas no lo registran (js/lector-qr.js). Su QR está en Cuentas → «Enlace para supervisores». Quitar la regla lo apaga.",
   "ids": {
     "_nota": "En CDU el ID es el número del carnet de ingreso (la columna CARNET del Excel: «AVBA-0001» es el ID 00001); AVBA los numera en su Excel. A quien viene sin carnet en el Excel, o a quien se agrega a mano sin ID, el sistema le pone el siguiente número desde «desde» (10001, 10002…: 5 números, nunca se cruzan con los carnets) y quien ya está en la base (por su nombre) conserva el suyo. Un ID nunca se repite, aunque a la persona se le quite de la base.",
     "automaticos": true,
@@ -12,7 +13,8 @@
   "tarjeta": {
     "qr": {
       "patron": "^\\s*(?:ID[\\s:.#-]*)?(?:AVBA[\\s:.#-]*)?([0-9]{1,9})\\s*$",
-      "carnet": { "prefijo": "AVBA", "digitos": 4 }
+      "carnet": { "prefijo": "AVBA", "digitos": 4 },
+      "prueba": "99999"
     },
     "registraSoloGuardia": true,
     "permisosAdministracion": ["CELULAR", "COMPUTADORA", "RADIO", "ELECTRONICO"],

@@ -1788,26 +1788,33 @@ class Personal {
         $desdeN = max(0, (int)($p['desde_n'] ?? 0));
         $lote = array_slice($lista, $desdeN, self::QR_LOTE);
         if ($lote) {
-            require_once __DIR__ . '/lib/qrcode.php';
             if (function_exists('set_time_limit')) @set_time_limit(120);
-            foreach ($lote as &$e) {
-                $qr = \QRCode::getMinimumQRCode($e['texto'], QR_ERROR_CORRECT_LEVEL_H);
-                $n = $qr->getModuleCount(); $d = '';
-                for ($r = 0; $r < $n; $r++) {
-                    for ($c = 0; $c < $n; ) {
-                        if (!$qr->isDark($r, $c)) { $c++; continue; }
-                        $s = $c;
-                        while ($c < $n && $qr->isDark($r, $c)) $c++;
-                        $d .= 'M' . $s . ' ' . $r . 'h' . ($c - $s) . 'v1H' . $s . 'z';
-                    }
-                }
-                $e['n'] = $n; $e['d'] = $d;
-            }
+            foreach ($lote as &$e) $e += self::caminoQr($e['texto']);
             unset($e);
         }
         return ['status' => 'success', 'etiquetas' => $lote, 'total' => $total, 'desde_n' => $desdeN,
                 'siguiente' => $desdeN + count($lote) < $total ? $desdeN + count($lote) : null, 'no_estan' => array_slice($noEstan, 0, 200),
                 'no_son' => array_slice($noSon, 0, 200), 'planta' => Planta::nombre()];
+    }
+
+    /**
+     * Un código QR como un «path» de SVG (cada renglón de cuadritos negros, de corrido): {n: cuadritos por lado, d}. Se dibuja con
+     * viewBox="0 0 n n" (más su margen). Corrección de errores H (la más alta: se lee aunque esté rayado o con reflejos) o M (para
+     * una dirección larga, que con H saldría muy densa).
+     */
+    public static function caminoQr(string $texto, string $nivel = 'H'): array {
+        require_once __DIR__ . '/lib/qrcode.php';
+        $qr = \QRCode::getMinimumQRCode($texto, $nivel === 'M' ? QR_ERROR_CORRECT_LEVEL_M : QR_ERROR_CORRECT_LEVEL_H);
+        $n = $qr->getModuleCount(); $d = '';
+        for ($r = 0; $r < $n; $r++) {
+            for ($c = 0; $c < $n; ) {
+                if (!$qr->isDark($r, $c)) { $c++; continue; }
+                $s = $c;
+                while ($c < $n && $qr->isDark($r, $c)) $c++;
+                $d .= 'M' . $s . ' ' . $r . 'h' . ($c - $s) . 'v1H' . $s . 'z';
+            }
+        }
+        return ['n' => $n, 'd' => $d];
     }
 
     private static function sinPermiso(): array {

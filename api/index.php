@@ -31,6 +31,7 @@ require_once __DIR__ . '/Personal.php';
 require_once __DIR__ . '/Asistencia.php';
 require_once __DIR__ . '/Diagnostico.php';
 require_once __DIR__ . '/Drive.php';
+require_once __DIR__ . '/EnlaceSupervisor.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -89,6 +90,19 @@ try {
             if ($metodo !== 'POST') respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
             $r = (new CopiaDrive($pdo))->recibir($datos, $_FILES['archivo'] ?? []);
             respuesta($r, ($r['codigo'] ?? '') === 'CLAVE' ? 403 : 200);
+    }
+
+    // ── El enlace especial de los supervisores (sólo la planta con supervisores: CDU; api/EnlaceSupervisor.php) ──
+    // Pedido del usuario: «Para los supervisores no será necesario iniciar sesión, solo debe ser una URL especial». Sin cuenta,
+    // con la clave del enlace en el encabezado X-Enlace: sólo su copia de los cursos y las reglas del lector de QR.
+    $enlace = EnlaceSupervisor::dePeticion();
+    if ($enlace !== '' && in_array($accion, EnlaceSupervisor::ACCIONES, true)) {
+        if (!EnlaceSupervisor::valida($pdo, $enlace)) {
+            usleep(300000);                                                // frena a quien quiera adivinar la clave
+            respuesta(['status' => 'error', 'codigo' => 'ENLACE', 'message' => 'Este enlace ya no sirve: Administración AVBA lo cambió o lo desactivó. Pídele el enlace nuevo.'], 401);
+        }
+        if ($accion === 'CURSOS_CAJA') respuesta((new Personal($pdo))->cursosCaja($datos));
+        respuesta(ControlAccesos::reglasTarjeta());
     }
 
     // ── Con sesión ────────────────────────────────────────
@@ -175,7 +189,7 @@ try {
                  'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
                  'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
-                 'DRIVE_CLAVE', 'DRIVE_PAUSA', 'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
+                 'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'APP_DIAGNOSTICO'];
@@ -204,6 +218,16 @@ try {
             if ($accion === 'CUENTAS_LISTAR') respuesta($auth->listar());
             if ($accion === 'CUENTA_CREAR') respuesta($auth->crear($datos));
             respuesta($auth->editar($datos, $usr));
+        // El enlace especial de los supervisores (api/EnlaceSupervisor.php; tarjeta en Cuentas): verlo, crearlo o cambiarlo y
+        // desactivarlo. Sólo Administración AVBA y sólo en la planta con supervisores (CDU)
+        case 'SUP_ENLACE':
+        case 'SUP_ENLACE_NUEVO':
+        case 'SUP_ENLACE_QUITAR':
+            if (!$esAdmin) respuesta(['status' => 'error', 'message' => 'Sólo Administración AVBA maneja el enlace de los supervisores.'], 403);
+            if (!EnlaceSupervisor::disponible()) respuesta(['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' no hay supervisores: el enlace no existe aquí.']);
+            if ($accion === 'SUP_ENLACE_NUEVO') respuesta(EnlaceSupervisor::nuevo($pdo, $usr, $datos));
+            if ($accion === 'SUP_ENLACE_QUITAR') respuesta(EnlaceSupervisor::quitar($pdo, $datos));
+            respuesta(EnlaceSupervisor::estado($pdo, $datos));
 
         // ── Control de accesos (ControlAccesos.php) ──
         case 'ACCESO_REGISTRAR':       respuesta($ca->registrar($datos, $_FILES['foto'] ?? [], $usr));

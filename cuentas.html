@@ -14,7 +14,18 @@
   y más cuentas de Administración; cambiar nombre, perfil o contraseña y
   desactivarlas. Varios guardias registran a la vez, cada uno desde su
   teléfono, en el único acceso de la planta.
+  En la planta con supervisores (CDU): la tarjeta «Enlace para supervisores» (api/EnlaceSupervisor.php). Pedido del usuario:
+  «Para los supervisores no será necesario iniciar sesión, solo debe ser una URL especial». Crear el enlace, copiarlo, abrirlo,
+  su QR (para abrirlo con la cámara del teléfono), cambiarlo (el anterior deja de servir) y desactivarlo; y el QR del código de
+  prueba de la pantalla del supervisor.
 -->
+<style>
+  .qrs{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px}
+  .qrs figure{margin:0;flex:1 1 220px;max-width:320px;border:1px solid var(--borde);border-radius:12px;padding:12px;text-align:center;background:#fff}
+  .qrs svg{width:100%;max-width:200px;height:auto;display:block;margin:0 auto 8px}
+  .qrs figcaption{font-size:12.5px;color:var(--sub);line-height:1.45}
+  #enlace-url{font-size:13px}
+</style>
 </head>
 <body>
 <header class="barra">
@@ -31,6 +42,13 @@
           <p style="font-size:13px">Una cuenta por guardia, cada una con su turno (día o noche). Varios guardias pueden registrar al mismo tiempo, cada quien desde su teléfono y con su cuenta.</p></div>
         <button class="btn" type="button" id="b-nueva">+ Nueva cuenta</button>
       </div>
+    </div>
+
+    <!-- La planta con supervisores (CDU): el enlace especial, sin usuario ni contraseña (api/EnlaceSupervisor.php) -->
+    <div class="card" id="c-enlace" hidden>
+      <h2>🔗 Enlace para supervisores (sin contraseña)</h2>
+      <p>Con este enlace, los supervisores abren directo su pantalla —un botón muy grande para escanear el QR del carnet y ver los <b>cursos DC-3 vigentes</b> de la persona—, <b>sin usuario ni contraseña</b>. También funciona sin internet, con la copia que baja al abrirlo.</p>
+      <div id="enlace-cuerpo"><p>Cargando…</p></div>
     </div>
 
     <!-- Alta / edición -->
@@ -75,7 +93,7 @@
       </div>
       <p class="aviso info" id="nota-asis" hidden>Las plantas donde pasa lista se eligen en <a href="asistencia.html">Control de asistencia</a>, pestaña «Cuentas». Ahí también la administración de asistencia crea las cuentas de pase de lista.</p>
       <p class="aviso info" id="nota-avba" hidden>Ve el tablero (entradas y salidas, quién está dentro, horas, Excel y PDF) <b>sólo de la gente de AVBA</b>: quien tiene una empresa de AVBA en la base del personal o su credencial ligada en Control de asistencia. No ve a las demás empresas ni el servicio médico.</p>
-      <p class="aviso info" id="nota-sup" hidden>Su pantalla tiene <b>un solo botón</b>: escanea el QR del carnet y ve los <b>cursos DC-3 vigentes</b> de la persona (también sin internet: al entrar se descarga la base al equipo). No registra entradas ni salidas ni ve nada más.</p>
+      <p class="aviso info" id="nota-sup" hidden>Su pantalla tiene <b>un solo botón</b>: escanea el QR del carnet y ve los <b>cursos DC-3 vigentes</b> de la persona (también sin internet: al entrar se descarga la base al equipo). No registra entradas ni salidas ni ve nada más. <b>Ya no hace falta una cuenta por supervisor</b>: pueden entrar sin usuario ni contraseña con el «Enlace para supervisores» (arriba).</p>
       <div class="fila"><button class="btn" type="submit" id="b-guardar">Guardar</button><button class="btn sec" type="button" id="b-cancelar">Cancelar</button></div>
     </form>
 
@@ -123,7 +141,7 @@
   function api(accion, payload, metodo) {
     var h = { Authorization: 'Bearer ' + ses.token };
     var p = metodo === 'GET'
-      ? fetch(API + '?action=' + accion, { headers: h })
+      ? fetch(API + '?action=' + accion + (payload ? '&' + new URLSearchParams(payload) : ''), { headers: h })
       : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
     return p.then(function (r) {
       if (r.status === 401) { location.replace('login.html?volver=cuentas.html'); throw new Error('Tu sesión venció.'); }
@@ -135,8 +153,75 @@
     return api('CUENTAS_LISTAR', null, 'GET').then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer las cuentas.');
       cuentas = r.cuentas || []; perfilesDePlanta(r.perfiles_planta); pintar();
+      if ((r.perfiles_planta || []).indexOf('SUPERVISOR') >= 0 && !ENLACE) cargarEnlace();
     }).catch(function (e) { $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
   }
+
+  /* ── El enlace especial de los supervisores (sólo en la planta con supervisores: CDU). La dirección se arma con la carpeta de
+        esta página (así es la de esta planta, como la ve quien la abre); el servidor guarda la clave y dibuja los QR ── */
+  var ENLACE = null;
+  function baseUrl() { return location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, ''); }
+  function qrSvg(q, etiqueta) {
+    var n = +q.n || 21;
+    return '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges" role="img" aria-label="' + esc(etiqueta) + '">' +
+      '<rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path fill="#000" d="' + esc(q.d) + '"/></svg>';
+  }
+  function cargarEnlace() {
+    $('c-enlace').hidden = false;
+    return api('SUP_ENLACE', { base: baseUrl() }, 'GET').then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo leer el enlace.');
+      pintarEnlace(r);
+    }).catch(function (e) { $('enlace-cuerpo').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+  }
+  function pintarEnlace(r) {
+    ENLACE = r;
+    var h = '';
+    if (r.activo) {
+      h += '<div class="campo" style="margin-top:14px"><label for="enlace-url">El enlace</label><input id="enlace-url" readonly value="' + esc(r.url) + '">' +
+           '<small>Creado el ' + esc(fecha(r.fecha)) + (r.por ? ' por ' + esc(r.por) : '') + '. Cópialo y mándalo a los supervisores (por WhatsApp o correo), o que escaneen su QR.</small></div>' +
+           '<div class="fila"><button class="btn" type="button" id="b-enlace-copiar">Copiar el enlace</button>' +
+           '<a class="btn sec" id="b-enlace-abrir" href="' + esc(r.url) + '" target="_blank" rel="noopener">Abrir</a>' +
+           '<button class="btn sec" type="button" id="b-enlace-cambiar">Cambiar el enlace</button>' +
+           '<button class="btn peligro" type="button" id="b-enlace-quitar">Desactivar</button></div>' +
+           '<p class="aviso info" style="margin:12px 0 0">Quien tenga el enlace puede ver los nombres, empresas y cursos del personal: mándalo sólo a los supervisores. ' +
+           'Si llega a quien no debe, toca «Cambiar el enlace»: el anterior deja de servir y los teléfonos que lo tenían borran su copia.</p>';
+    } else {
+      h += '<p class="aviso info">Todavía no hay enlace (o se desactivó): nadie puede entrar a la pantalla del supervisor sin cuenta.</p>' +
+           '<button class="btn" type="button" id="b-enlace-crear">Crear el enlace</button>';
+    }
+    var qrs = [];
+    if (r.activo && r.qr) qrs.push('<figure id="qr-enlace">' + qrSvg(r.qr, 'QR del enlace para supervisores') +
+      '<figcaption><b>El enlace en QR</b>: el supervisor lo escanea con la cámara de su teléfono y se abre su pantalla.</figcaption></figure>');
+    if (r.prueba && r.prueba.qr) qrs.push('<figure id="qr-prueba">' + qrSvg(r.prueba.qr, 'Código de prueba ' + r.prueba.texto) +
+      '<figcaption><b>Código de prueba (' + esc(r.prueba.texto) + ')</b>: escanéalo desde la pantalla del supervisor para ver cómo se ven los cursos. ' +
+      'No es una persona real y en la caseta no se registra.</figcaption></figure>');
+    if (qrs.length) h += '<div class="qrs">' + qrs.join('') + '</div>';
+    $('enlace-cuerpo').innerHTML = h;
+  }
+  function copiar(t) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+    return new Promise(function (ok, mal) {
+      var i = $('enlace-url'); i.focus(); i.select();
+      try { document.execCommand('copy') ? ok() : mal(new Error('')); } catch (e) { mal(e); }
+    });
+  }
+  $('enlace-cuerpo').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.id === 'b-enlace-copiar') {
+      copiar(ENLACE.url).then(function () { toast('Enlace copiado: pégalo en el mensaje para los supervisores.'); },
+                              function () { toast('No se pudo copiar: selecciona el enlace y cópialo a mano.', true); });
+      return;
+    }
+    var accion = b.id === 'b-enlace-quitar' ? 'SUP_ENLACE_QUITAR' : (b.id === 'b-enlace-crear' || b.id === 'b-enlace-cambiar') ? 'SUP_ENLACE_NUEVO' : '';
+    if (!accion) return;
+    if (b.id === 'b-enlace-cambiar' && !confirm('¿Cambiar el enlace? El anterior deja de servir: tendrás que mandar el nuevo a los supervisores.')) return;
+    if (b.id === 'b-enlace-quitar' && !confirm('¿Desactivar el enlace? Los supervisores ya no podrán entrar con él (y sus teléfonos borran su copia).')) return;
+    b.disabled = true;
+    api(accion, { base: baseUrl() }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo.');
+      toast(r.message); pintarEnlace(r);
+    }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+  });
   function pintar() {
     if (!cuentas.length) { $('lista').innerHTML = '<p>Sin cuentas.</p>'; return; }
     $('lista').innerHTML = cuentas.map(function (c) {

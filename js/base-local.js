@@ -18,6 +18,8 @@
    cerrar sesión: es de la planta, no de la cuenta (en CDU, con su prefijo: js/planta.js).
    El SUPERVISOR (supervisor.html, CDU) baja su propia copia, aparte (CURSOS_CAJA → ca_cursos): de cada persona sólo su ID,
    nombre, empresa y cursos DC-3, sin permisos ni la salud; así, en un equipo que usen los dos, una copia no estorba a la otra.
+   Con el enlace especial de los supervisores (sin cuenta: api/EnlaceSupervisor.php) la baja la misma pantalla, con la clave
+   del enlace (bajarCursos(token, enlace)).
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -63,10 +65,22 @@
   }
 
   /* ── La copia del supervisor (supervisor.html): de cada persona su ID, nombre, empresa y cursos DC-3 (CURSOS_CAJA), aparte de
-        la de la caseta. Sólo baja si cambió; `cuando` dice la última vez que se revisó con el servidor ── */
-  function bajarCursos(token) {
+        la de la caseta. Sólo baja si cambió; `cuando` dice la última vez que se revisó con el servidor. Con el enlace especial
+        de los supervisores (sin cuenta: `enlace`), la clave va en el encabezado X-Enlace, nunca en la dirección; si el enlace
+        ya no sirve, el error lleva `enlace` (supervisor.html borra la copia) ── */
+  function apiEnlace(enlace, accion, datos) {
+    var q = new URLSearchParams(datos || {}); q.set('action', accion);
+    return fetch(API + '?' + q.toString(), { headers: { 'X-Enlace': enlace } }).then(function (r) {
+      if (r.status === 401) return r.json().catch(function () { return {}; }).then(function (j) {
+        var e = new Error((j && j.message) || 'Este enlace ya no sirve: pide el nuevo a Administración AVBA.'); e.enlace = true; throw e;
+      });
+      return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); });
+    });
+  }
+  function bajarCursos(token, enlace) {
     var C = leer(K.cursos, null) || { version: '', total: 0, cursos: 0, personas: {} };
-    return api(token, 'CURSOS_CAJA', { version: C.version || '' }).then(function (r) {
+    var datos = { version: C.version || '' };
+    return (enlace ? apiEnlace(enlace, 'CURSOS_CAJA', datos) : api(token, 'CURSOS_CAJA', datos)).then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron descargar los cursos del personal.');
       if (!r.sin_cambios) C = { version: String(r.version || ''), total: r.total || 0, cursos: r.cursos || 0, personas: r.personas || {} };
       C.cuando = ahoraTxt();
