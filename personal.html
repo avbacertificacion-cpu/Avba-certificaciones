@@ -707,6 +707,15 @@
       // El Excel ya numera carnets que todavía no son de nadie (sólo traen el número): no se cargan y no son un error
       (r.solo_id ? '<div><b>' + r.solo_id + '</b>' + (r.solo_id === 1 ? 'número sin persona todavía (no se carga)' : 'números sin persona todavía (no se cargan)') + '</div>' : '');
     var h = '';
+    // CDU (regla ids.fijos): un ID nunca cambia de persona porque su carnet ya está impreso. Los renglones que traen un ID de la
+    // base con el nombre de otra persona no se cargan (las correcciones del nombre sí); si son muchos, se recorrió la numeración
+    if (r.ids_otra_persona) {
+      var n1 = r.ids_otra_persona === 1;
+      h += '<div class="aviso mal" id="imp-otra-persona" style="margin-top:10px"><b>' + r.ids_otra_persona + (n1 ? ' renglón trae un ID que ya es de otra persona' : ' renglones traen un ID que ya es de otra persona') +
+        '</b>: no se ' + (n1 ? 'carga' : 'cargan') + ', porque el carnet de ese número ya está impreso y en esta planta un ID nunca cambia de persona (las correcciones del nombre sí se cargan). ' +
+        (r.ids_otra_persona >= 3 ? 'Son varios: revisa que no se hayan recorrido los números del Excel (pasa al ordenar la hoja o al insertar o borrar un renglón a la mitad). ' : '') +
+        'Están en «Renglones que no se van a cargar».</div>';
+    }
     // Requisitos de ingreso que trae el archivo (inducción, certificado médico, antidoping, cursos): la caseta los avisa al leer
     if (r.requisitos) {
       var q = r.requisitos, que = [q.induccion ? 'inducción' : '', q.medico ? 'certificado médico' : '', q.antidoping ? 'antidoping' : '',

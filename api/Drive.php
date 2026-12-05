@@ -160,7 +160,10 @@ final class CopiaDrive {
             }
             // Los requisitos de ingreso (inducción, examen médico, cursos) cambian casi a diario aunque la gente sea la misma
             $cifras['requisitos'] = (int)($rev['requisitos']['cambian'] ?? 0);
-            if (!$nuevos && !$cifras['cambian'] && !$cifras['requisitos']) {
+            // (CDU, IDs fijos) los renglones con un ID que ya es de otra persona no se cargan: aunque no haya nada más, se aplica
+            // para que queden «por revisar» en la tarjeta (si no, diría «Sin nada nuevo»)
+            $cifras['otra_persona'] = (int)($rev['ids_otra_persona'] ?? 0);
+            if (!$nuevos && !$cifras['cambian'] && !$cifras['requisitos'] && !$cifras['otra_persona']) {
                 return $this->resultado($id, 'cargada', $cifras + ['cargados' => 0, 'actualizados' => 0, 'mensaje' => 'Sin nada nuevo: la base ya estaba igual que el archivo.']);
             }
             $ap = $per->importar(['modo' => 'aplicar', 'solo_seguro' => 1], $arch, $usr);
@@ -193,7 +196,8 @@ final class CopiaDrive {
         foreach ($ret as $r) { $t = (string)($r['tipo'] ?? 'otro'); $n[$t] = ($n[$t] ?? 0) + 1; }
         $nom = ['nombre' => ['cambio de nombre', 'cambios de nombre'], 'id' => ['ID que no parece de credencial', 'IDs que no parecen de credencial'],
                 'codigo' => ['cambio de ID', 'cambios de ID'], 'parecido' => ['nombre parecido a alguien de la base', 'nombres parecidos a alguien de la base'],
-                'mismo' => ['nombre repetido con otro puesto', 'nombres repetidos con otro puesto'], 'otro' => ['otro', 'otros']];
+                'mismo' => ['nombre repetido con otro puesto', 'nombres repetidos con otro puesto'],
+                'otra' => ['ID que ya es de otra persona', 'IDs que ya son de otra persona'], 'otro' => ['otro', 'otros']];
         $t = [];
         foreach ($n as $k => $c) $t[] = $c . ' ' . ($nom[$k] ?? $nom['otro'])[$c === 1 ? 0 : 1];
         return implode(', ', $t);

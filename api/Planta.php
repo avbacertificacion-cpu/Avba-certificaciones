@@ -97,12 +97,15 @@ final class Planta {
     /**
      * Los IDs los pone el sistema (la planta que controla sus credenciales: CDU). `automaticos`: al cargar el Excel, quien
      * viene sin ID recibe el siguiente; al agregar a alguien, el ID puede quedar vacío. `desde`: el primer número (10001:
-     * siempre 5 números, sin ceros a la izquierda). En ATC el ID es el de la credencial del cliente: nada de esto.
+     * siempre 5 números, sin ceros a la izquierda). `fijos`: un ID nunca cambia de persona (su carnet ya está impreso): al
+     * cargar el Excel, el renglón con un ID de la base y el nombre de otra persona no se carga (Personal::importar,
+     * correccionDeNombre). En ATC el ID es el de la credencial del cliente: nada de esto.
      */
     public static function ids(): array {
         $i = self::datos()['ids'] ?? null;
         $desde = is_array($i) ? (int)($i['desde'] ?? 0) : 0;
-        return ['automaticos' => is_array($i) && !empty($i['automaticos']), 'desde' => $desde >= 1 && $desde <= 99999 ? $desde : 10001];
+        return ['automaticos' => is_array($i) && !empty($i['automaticos']), 'desde' => $desde >= 1 && $desde <= 99999 ? $desde : 10001,
+                'fijos' => is_array($i) && !empty($i['fijos'])];
     }
 
     /**

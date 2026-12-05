@@ -116,6 +116,28 @@ EOF`);
     ok(sql('ca_prueba_cdu', "SELECT GROUP_CONCAT(codigo ORDER BY codigo) FROM personal WHERE codigo IN ('00031','00032','01031','04031')") === '00031,00032,01031,04031' &&
        sql('ca_prueba_cdu', "SELECT codigo FROM personal WHERE nombre='CESAR AUGUSTO VARGAS SOLIS'") === '10006',
        'al cargar entran los de las tres hojas con el número de su carnet y el de «NO» con el 10006');
+
+    // ── Un ID nunca cambia de persona (regla ids.fijos: el carnet ya está impreso): la revisión lo dice arriba y en la lista ──
+    execSync(`python3 - /tmp/ca_cdu_ids_otra.xlsx <<'EOF'
+import sys, openpyxl
+wb = openpyxl.Workbook(); ws = wb.active
+ws.append(['CARNET', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA'])
+ws.append(['AVBA-0032', 'SILVIA ROCIO MENDEZ AGUILAR', 'AYUDANTE', 'GE-ATENSA'])
+ws.append(['AVBA-1031', 'RENE ARTURO FLORES MORAN', 'SUPERVISOR', 'EMERSON CONTRATISTA'])
+wb.save(sys.argv[1])
+EOF`);
+    await p.goto(CDU + 'personal.html');
+    await p.waitForFunction(() => /en la base/.test(document.getElementById('sub').textContent));
+    await p.click('#b-importar');
+    await p.setInputFiles('#imp-archivo', { name: 'BASE_DE_INGRESO.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: fs.readFileSync('/tmp/ca_cdu_ids_otra.xlsx') });
+    await p.waitForSelector('#imp-otra-persona');
+    const avisoOtra = await texto(p, '#imp-otra-persona');
+    ok(/^1 renglón trae un ID que ya es de otra persona: no se carga, porque el carnet de ese número ya está impreso/.test(avisoOtra),
+       'el carnet AVBA-0032 con otra persona: la revisión lo avisa arriba: «' + avisoOtra.slice(0, 110) + '…»');
+    const filasO = await p.$$eval('#imp-detalle table tbody tr', l => l.map(tr => Array.from(tr.cells, c => c.textContent.trim()).join(' | ')));
+    const cuentaO = (await texto(p, '#imp-cuenta')).replace(/\s/g, '');
+    ok(filasO.some(f => /El carnet AVBA-0032 ya es de ALMA ROSA CAMPOS IBARRA/.test(f) && /SILVIA ROCIO/.test(f)) && /1concambios/.test(cuentaO),
+       '…con su renglón en «no se van a cargar», y la corrección del nombre de AVBA-1031 (una letra) sí cuenta como cambio (' + cuentaO + ')');
     await p.context().close();
 
     // ── ATC no cambia ──

@@ -369,6 +369,29 @@ class Personal {
         return false;
     }
     /**
+     * ¿El nombre nuevo de un ID es una CORRECCIÓN del que ya tiene en la base (la misma persona escrita mejor) y no otra
+     * persona? Para la planta con IDs fijos (Planta::ids()['fijos'], CDU: el carnet ya está impreso con ese número). Es
+     * corrección: las mismas letras (acentos, espacios, puntos, comas); las mismas palabras en otro orden («APELLIDOS, NOMBRE»);
+     * todas las palabras del más corto en el otro, con dos o más (se completó o se quitó un apellido: «RAMIRO VILLARREAL» →
+     * «RAMIRO VILLARREAL DUARTE»); o un error de dedo: a lo más una letra distinta de cada ocho («DUART,E» → «DUARTE»). Lo
+     * demás es otra persona (dos hermanos con otro segundo apellido, «… OCHOA RIVERA» y «… OCHOA GARCIA», también).
+     */
+    public static function correccionDeNombre(string $antes, string $ahora): bool {
+        $a = self::letras($antes); $b = self::letras($ahora);
+        if ($a === '' || $b === '') return false;
+        if ($a === $b) return true;
+        $palabras = function (string $s): array {
+            $s = strtr(mb_strtoupper($s, 'UTF-8'), ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'Ñ' => 'N']);
+            return array_values(array_filter(explode(' ', (string)preg_replace('/[^A-Z]+/', ' ', $s)), 'strlen'));
+        };
+        $pa = $palabras($antes); $pb = $palabras($ahora);
+        $sa = $pa; $sb = $pb; sort($sa); sort($sb);
+        if ($sa === $sb) return true;
+        [$corto, $largo] = count($pa) <= count($pb) ? [$pa, $pb] : [$pb, $pa];
+        if (count($corto) >= 2 && !array_diff($corto, $largo)) return true;
+        return levenshtein($a, $b) <= max(1, intdiv(max(strlen($a), strlen($b)), 8));
+    }
+    /**
      * ¿Lo leído es, COMPLETO, este nombre de la base? Más exigente que nombreParecido (no vale un nombre a medias: a lo
      * más una letra distinta de cada diez): es lo que se pide para cambiar un ID al registrar o para decir que el nombre
      * leído es el de otra persona.
@@ -1493,6 +1516,24 @@ class Personal {
                 unset($nuevos[$c]);
             }
         }
+        // La planta con IDs fijos (CDU: el carnet ya está impreso con ese número): un ID de la base nunca cambia de persona. El
+        // renglón que trae un ID que ya es de alguien con el nombre de OTRA persona no se carga; las correcciones del nombre sí
+        // (correccionDeNombre). Con la copia automática de Drive va a la lista de lo que hay que revisar (la tarjeta lo enseña);
+        // al revisar a mano, a los renglones que no se cargan. Si son muchos, ¿se recorrieron los números del Excel?
+        $otraPersona = 0;
+        if (Planta::ids()['fijos'] && $existen) {
+            foreach ($nuevos as $c => $x) {
+                $e = $existen[$c] ?? null;
+                if (!$e || $e['nombre'] === $x['nombre'] || self::correccionDeNombre((string)$e['nombre'], $x['nombre'])) continue;
+                $carnet = Planta::textoCarnet((string)$e['codigo']);
+                $motivo = 'El ' . ($carnet !== (string)$e['codigo'] ? 'carnet ' . $carnet : 'ID ' . $e['codigo']) . ' ya es de ' . $e['nombre'] .
+                          ' (su carnet ya está impreso) y este renglón trae a otra persona: no se carga, para que ese carnet no cambie de dueño. Si de verdad es otra persona, necesita su propio número';
+                if ($seguro) $retenidos[] = ['tipo' => 'otra', 'codigo' => $x['codigo'], 'nombre' => $x['nombre'], 'renglon' => $x['renglon'], 'antes' => (string)$e['nombre'], 'motivo' => $motivo];
+                else $problemas[] = ['renglon' => $x['renglon'], 'texto' => $x['codigo'] . ' · ' . $x['nombre'], 'motivo' => $motivo];
+                unset($nuevos[$c]);
+                $otraPersona++;
+            }
+        }
         if ($sinId) {
             if ($aplicar && ($candado = $this->candadoIds()) === '')
                 return ['status' => 'error', 'message' => 'En este momento se están poniendo otros IDs: inténtalo de nuevo.'] + $base;
@@ -1587,6 +1628,7 @@ class Personal {
                          'total_problemas' => count($problemas), 'solo_id' => $soloId, 'cuenta' => $cuenta, 'cambios' => $cambios,
                          'muestra' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]), $nuevos)), 0, 8)),
                          'en_base' => count($existen)];
+        if ($otraPersona) $info['ids_otra_persona'] = $otraPersona;       // (CDU, IDs fijos) renglones con un ID que ya es de otra persona
         if ($otrasHojas) $info['hojas'] = $hojas;                         // (CDU, un Excel de varias hojas) cuáles se leyeron y cuáles no
         if ($deducidos) $info['carnet_por_renglon'] = $conHoja($deducidos); // (CDU) el carnet que decía «CARNET»: el que le toca por su renglón
         // Requisitos de ingreso: qué trae el archivo (de cualquiera de sus hojas), cómo están hoy y a cuántos les cambian
@@ -1603,7 +1645,19 @@ class Personal {
                              'muestra_asignados' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]),
                                                                                        array_filter($nuevos, fn($x) => !empty($x['asignado'])))), 0, 8))];
         if (!$aplicar) return $info + ['aplicado' => false];
-        if (!$nuevos) { $this->soltarCandado($candado); return ['status' => 'error', 'message' => 'No hay renglones con ID y nombre para guardar.'] + $info; }
+        if (!$nuevos) {
+            $this->soltarCandado($candado);
+            // La copia automática de Drive con todo apartado para revisar (p. ej. IDs que ya son de otra persona): la base no
+            // cambia y la tarjeta enseña qué quedó por revisar
+            if ($seguro && $retenidos) {
+                usort($retenidos, fn($a, $b) => $a['renglon'] <=> $b['renglon']);
+                return ['aplicado' => true, 'aplicados' => ['nuevos' => 0, 'actualizados' => 0, 'requisitos' => 0], 'retenidos' => $conHoja($retenidos),
+                        'message' => 'Base sin cambios: ' . count($retenidos) . (count($retenidos) === 1 ? ' queda' : ' quedan') . ' por revisar.'] + $info;
+            }
+            return ['status' => 'error', 'message' => $otraPersona
+                ? 'No hay nada que cargar: ' . ($otraPersona === 1 ? 'el renglón trae un ID que ya es' : 'los renglones traen IDs que ya son') . ' de otra persona (ver la lista).'
+                : 'No hay renglones con ID y nombre para guardar.'] + $info;
+        }
 
         $quien = mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 150);
         $ins = $this->pdo->prepare(

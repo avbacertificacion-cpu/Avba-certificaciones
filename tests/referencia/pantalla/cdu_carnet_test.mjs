@@ -215,7 +215,69 @@ EOF`);
   ok(r.status === 'success' && !r.carnet_por_renglon && r.asignados === 1 && /DAMIAN/.test(((r.muestra_asignados || [])[0] || {}).nombre || ''),
      'sólo con evidencia: si el número de su renglón ya lo trae otra persona, no se adivina (recibe un ID del sistema, como siempre)');
 
+  // ── Un ID nunca cambia de persona (regla ids.fijos de CDU: su carnet ya está impreso). Pedido del usuario, ya con los carnets
+  //    impresos: «Lo ya impreso es lo que me has generado en PDF, eso es un hecho». Un renglón con un ID de la base y el nombre
+  //    de OTRA persona no se carga; las correcciones del nombre sí (acentos, el orden, un apellido que faltaba, un error de dedo) ──
+  execSync(`python3 - "${D}ingreso6.xlsx" "${D}ingreso7.xlsx" <<'EOF'
+import sys, openpyxl
+def hoja(ruta, filas):
+    wb = openpyxl.Workbook(); ws = wb.active
+    ws.append(['CARNET', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA'])
+    for f in filas: ws.append(f)
+    wb.save(ruta)
+hoja(sys.argv[1], [['AVBA-0021', 'BEATRIZ ADRIANA FLORES CANTU', 'AYUDANTE', 'GE VERNOVA'],             # otra persona
+                   ['AVBA-4001', 'JORGE ALBERTO RUIZ CANO', 'SOLDADOR', 'MONTAJES DEL BAJIO'],          # otra persona (mismos apellidos)
+                   ['AVBA-0052', 'ROCÍO ABIGAIL MEZA CORONA DE LEÓN', 'AYUDANTE', 'MONTAJES DEL BAJIO'],# acentos y un apellido más
+                   ['AVBA-0055', 'ERNESTO JAVIER OCHOA LIMÓN', 'OPERADOR', 'GRUAS DEL NORTE'],          # sólo un acento
+                   ['AVBA-0051', 'QUINTERO SALAS, GERARDO TADEO', 'SOLDADOR', 'MONTAJES DEL BAJIO'],     # otro orden
+                   ['AVBA-1001', 'DIANA LAURA SOTO BEGA', 'INSPECTORA', 'EMERSON CONTRATISTA'],          # error de dedo
+                   ['AVBA-0070', 'TOMAS EMILIO GARZA NIETO', 'OPERADOR', 'GRUAS DEL NORTE']])           # nueva
+# La numeración recorrida (alguien ordenó la hoja o insertó un renglón): cada ID llega con el nombre del de al lado
+hoja(sys.argv[2], [['AVBA-0001', 'LUCIA FERNANDA OCHOA MIRELES', 'AYUDANTE', 'GE-ATENSA'],
+                   ['AVBA-0002', 'JUAN CARLOS PEREZ LOPEZ', 'AYUDANTE', 'GE-OLAGUE'],
+                   ['AVBA-0003', 'NORMA ISELA TREVIÑO GARZA', 'AYUDANTE', 'GE-AURIGA']])
+EOF`);
+  r = await cargar(CDU, D + 'ingreso6.xlsx', 'revisar');
+  const otra = (r.problemas || []).filter(x => /ya es de/.test(x.motivo));
+  ok(r.status === 'success' && r.ids_otra_persona === 2 && otra.length === 2 &&
+     otra.some(x => /El carnet AVBA-0021 ya es de MARCO ANTONIO LUNA PEREZ/.test(x.motivo) && /BEATRIZ/.test(x.texto)) &&
+     otra.some(x => /El carnet AVBA-4001 ya es de ERIKA PAOLA RUIZ CANO/.test(x.motivo) && /JORGE/.test(x.texto)),
+     'el carnet AVBA-0021 con BEATRIZ y el AVBA-4001 con JORGE (otra persona, aunque tenga los mismos apellidos) no se cargan: ' + JSON.stringify(otra.map(x => x.motivo)));
+  ok(r.cuenta.cambian === 3 && r.cuenta.iguales === 1 && r.cuenta.nuevos === 1,
+     'las correcciones del nombre sí: un apellido más (0052), otro orden (0051) y un error de dedo (1001); el que sólo cambia un acento (0055) queda igual (la base guarda los nombres sin acentos); y la nueva (0070): ' + JSON.stringify(r.cuenta));
+  r = await cargar(CDU, D + 'ingreso6.xlsx', 'aplicar');
+  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT CONCAT_WS(' / ', (SELECT nombre FROM personal WHERE clave='21'), (SELECT nombre FROM personal WHERE clave='4001'))") ===
+     'MARCO ANTONIO LUNA PEREZ / ERIKA PAOLA RUIZ CANO' && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE nombre LIKE 'BEATRIZ%' OR nombre LIKE 'JORGE ALBERTO%'") === '0',
+     'al cargar: el 0021 y el 4001 siguen siendo de quien eran, y BEATRIZ y JORGE no entran con un carnet ajeno (' + r.message + ')');
+  ok(sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='1001'") === 'DIANA LAURA SOTO BEGA' &&
+     /CORONA DE LE/.test(sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='52'")) && sql('ca_prueba_cdu', "SELECT codigo FROM personal WHERE nombre='TOMAS EMILIO GARZA NIETO'") === '00070',
+     '…y las correcciones quedan guardadas (1001, 0052) y la nueva con su carnet (00070)');
+  r = await cargar(CDU, D + 'ingreso7.xlsx', 'revisar');
+  ok(r.status === 'success' && r.ids_otra_persona === 3 && r.cuenta.cambian === 0 && r.total_problemas === 3,
+     'la numeración recorrida (cada ID con el nombre del de al lado): los 3 no se cargan y la revisión lo dice (' + r.ids_otra_persona + ')');
+  // La copia automática de Drive (solo_seguro): lo de otra persona va a «para revisar» (la tarjeta lo enseña), no se carga
+  r = await (async () => {
+    const fd = new FormData();
+    fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', 'aplicar'); fd.append('solo_seguro', '1');
+    fd.append('archivo', new Blob([fs.readFileSync(D + 'ingreso7.xlsx')]), 'BASE_DE_INGRESO.xlsx');
+    return (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
+  })();
+  ok(r.status === 'success' && (r.retenidos || []).filter(x => x.tipo === 'otra' && /ya es de/.test(x.motivo)).length === 3 &&
+     sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='1'") === 'RAMIRO ESTEBAN VILLARREAL DUARTE',
+     'con la copia automática de Drive, los 3 quedan «para revisar» con su motivo y la base no cambia: ' + r.message);
+
   // ── ATC no cambia: no tiene carnet de ingreso (su ID es el de la credencial del cliente) ──
+  execSync(`python3 - "${D}atc1.xlsx" "${D}atc2.xlsx" <<'EOF'
+import sys, openpyxl
+for ruta, nombre in ((sys.argv[1], 'RAMIRO ESTEBAN VILLARREAL DUARTE'), (sys.argv[2], 'BEATRIZ ADRIANA FLORES CANTU')):
+    wb = openpyxl.Workbook(); ws = wb.active
+    ws.append(['ID', 'NOMBRE', 'EMPRESA']); ws.append(['00287', nombre, 'GE VERNOVA'])
+    wb.save(ruta)
+EOF`);
+  r = await cargar(ATC, D + 'atc1.xlsx', 'aplicar');
+  r = await cargar(ATC, D + 'atc2.xlsx', 'revisar');
+  ok(r.status === 'success' && !r.ids_otra_persona && r.cuenta.cambian === 1 && !r.total_problemas,
+     'en ATC, como siempre: el mismo ID con otro nombre es un cambio que se carga (allá el ID es de la credencial del cliente)');
   r = await cargar(ATC, D + 'ingreso4.xlsx', 'revisar');
   ok(r.status === 'success' && !r.carnet_por_renglon && (r.problemas || []).some(x => x.renglon === 6 && /no es un número/.test(x.motivo)),
      'en ATC, como siempre: «CARNET» en la columna del ID es un renglón con problema (no se deduce nada)');
