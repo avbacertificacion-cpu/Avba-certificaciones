@@ -72,4 +72,20 @@ foreach ($inc as $i => [$tipo, $detalle]) {
                    VALUES (?,?,?,?,?,NOW(),?,?,'ACCESO',?,?,'tarjeta','punto1','CASETA PUNTO 1')")
         ->execute(['ti' . $ni, $tipo, $detalle, substr($cap, 0, 10), $cap, $tf, $tu, $tipo === 'OTRO' && $i === 3 ? '' : $p['id'], $tipo === 'OTRO' && $i === 3 ? 'VISITANTE SIN CREDENCIAL' : $p['nombre']]);
 }
-echo "sembrado: $n registros, $ni incidencias, " . count($gente) . " personas, $dias días\n";
+// Observaciones inventadas (botón OBSERVACIÓN): lo que el guardia le pidió quitarse y guardar a alguien
+Observaciones::asegurar($pdo);
+$pdo->exec("DELETE FROM accesos_observaciones");
+$obs = [['CADENA,RELOJ', 'Se los guardó en su casillero.'], ['CASQUILLO', ''], ['ANILLO', ''], ['CASQUILLO', 'Se le prestaron unas botas dieléctricas.']];
+$no = 0;
+foreach ($obs as $i => [$arts, $com]) {
+    $t = strtotime(date('Y-m-d', strtotime("$hoy 12:00:00 -" . (($i * 2 + 1) % max(1, $dias)) . ' days')) . ' 06:40:00');
+    if ($t > $ahora) continue;
+    $p = $gente[($i * 3 + 2) % count($gente)];
+    $cap = date('Y-m-d H:i:s', $t);
+    [$tf, $tu] = ControlAccesos::turnoReloj($cap);
+    $no++;
+    $pdo->prepare("INSERT INTO accesos_observaciones (uid,fecha,capturado,recibido,turno_fecha,turno,lugar,codigo,clave,nombre,origen,articulos,comentario,usuario,usuario_nombre)
+                   VALUES (?,?,?,NOW(),?,?,'ACCESO',?,?,?,'tarjeta',?,?,'punto1','CASETA PUNTO 1')")
+        ->execute(['tobs-' . $no, substr($cap, 0, 10), $cap, $tf, $tu, $p['id'], ControlAccesos::claveId($p['id']), $p['nombre'], $arts, $com]);
+}
+echo "sembrado: $n registros, $ni incidencias, $no observaciones, " . count($gente) . " personas, $dias días\n";

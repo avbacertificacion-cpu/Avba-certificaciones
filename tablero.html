@@ -114,6 +114,11 @@
   .lista-cab h2{margin:0}
   .lista-cab input{margin-left:auto;padding:8px 10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:14px;min-width:0;flex:0 1 240px}
   .etq.inc{background:#FCEBEB;color:#A32D2D}
+  /* Observaciones (informativas): lo que el guardia le pidió quitarse y guardar a alguien */
+  .etq.obs{background:#FFF1D6;color:#8A5300;white-space:normal}
+  .obs-res{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}
+  .obs-res[hidden]{display:none}
+  .obs-res .etq b{font-variant-numeric:tabular-nums;margin-left:4px}
   .cargando .kpis,.cargando .rejilla,.cargando .listas{opacity:.55;transition:opacity .15s}
   .pie{font-size:12px;color:var(--sub);line-height:1.5;margin-top:4px}
   #fuera-pdf{position:fixed;left:-10000px;top:0;width:540px;height:290px}
@@ -254,7 +259,14 @@
       <div class="lista-cab"><h2>Incidencias del periodo</h2><span class="etq gris" id="n-incs"></span></div>
       <div class="tabla-env" id="t-incs"></div>
     </section>
-    <p class="pie">Cada persona se identifica por el ID de su credencial de acceso (el número del recuadro azul). El Excel trae todo el detalle del periodo: movimientos de cada persona, horas por persona, por día, por hora e incidencias.</p>
+    <!-- Observaciones (botón OBSERVACIÓN de la caseta): informativas, no cuentan como entrada ni salida -->
+    <section class="card" id="c-obs">
+      <div class="lista-cab"><h2>Observaciones del periodo</h2><span class="etq gris" id="n-obs"></span></div>
+      <p class="pie" style="margin-top:0">Lo que el guardia le pidió quitarse y guardar a alguien al entrar (cadena, reloj, calzado con casquillo…). Son informativas: no cuentan como entrada ni salida.</p>
+      <div class="obs-res" id="obs-res" hidden></div>
+      <div class="tabla-env" id="t-obs"></div>
+    </section>
+    <p class="pie">Cada persona se identifica por el ID de su credencial de acceso (el número del recuadro azul). El Excel trae todo el detalle del periodo: movimientos de cada persona, horas por persona, por día, por hora, incidencias y observaciones.</p>
   </div>
   </div>
 
@@ -860,6 +872,21 @@
       }).join('') + '</tbody></table>' + (d.kpis.incidencias > l.length ? '<p class="pie">Se muestran las ' + l.length + ' más recientes; todas vienen en el Excel.</p>' : '');
   }
 
+  /* Observaciones del periodo: cuántas de cada cosa y la lista (las 100 más recientes; todas en el Excel) */
+  function pintarObservaciones(d) {
+    var l = d.observaciones || [], k = d.kpis || {}, total = k.observaciones || 0, arts = d.observaciones_articulo || [];
+    $('n-obs').textContent = !total ? '0' : num(total) + (total === 1 ? ' observación' : ' observaciones') + ' · ' + num(k.observaciones_personas) +
+      (k.observaciones_personas === 1 ? ' persona' : ' personas');
+    $('obs-res').hidden = !arts.length;
+    $('obs-res').innerHTML = arts.map(function (a) { return '<span class="etq obs">' + esc(a.texto) + '<b>' + num(a.n) + '</b></span>'; }).join('');
+    $('t-obs').innerHTML = !l.length ? '<p class="pie">No se anotaron observaciones en este periodo.</p>' :
+      '<table class="t"><thead><tr><th>Fecha</th><th>ID</th><th>Nombre</th><th>Empresa</th><th>Qué trae</th><th>Comentario</th></tr></thead><tbody>' +
+      l.map(function (x) {
+        return '<tr><td style="white-space:nowrap">' + esc(fechaHora(x.capturado)) + '</td><td class="id">' + esc(x.id) + '</td><td>' + esc(x.nombre || 'Sin nombre leído') +
+          '</td>' + celdaEmpresa(x) + '<td>' + (x.que ? '<span class="etq obs">' + esc(x.que) + '</span>' : '') + '</td><td>' + esc(x.comentario) + '</td></tr>';
+      }).join('') + '</tbody></table>' + (total > l.length ? '<p class="pie">Se muestran las ' + num(l.length) + ' más recientes de ' + num(total) + '; todas vienen en el Excel.</p>' : '');
+  }
+
   /* ══ Servicio médico: cifras, no aptos y bitácora ══ */
   function ta(x) { return x.sistolica + '/' + x.diastolica; }
   function cifrasMedico(d) {
@@ -962,7 +989,7 @@
       DATOS = d;
       cifras(d); dibujar(d, $('v-accesos'));
       $('tit-planta').textContent = porEntrada(d) ? 'Siguen dentro (de quienes entraron)' : d.corte.slice(0, 16) >= d.generado.slice(0, 16) ? 'Dentro de la planta ahora' : 'Dentro de la planta al ' + fechaHora(d.corte);
-      DENTRO = d.en_planta || []; pintarPlanta(); pintarIncidencias(d);
+      DENTRO = d.en_planta || []; pintarPlanta(); pintarIncidencias(d); pintarObservaciones(d);
       // Sólo el personal de AVBA: lo dice arriba, y abajo la asistencia de cada quien y sus entradas y salidas
       var sp = !!d.solo_personal;
       if (sp) $('periodo-txt').innerHTML += '<span class="etq avba">Sólo el personal de AVBA · ' + num(d.credenciales_personal) + (d.credenciales_personal === 1 ? ' credencial' : ' credenciales') + '</span>';

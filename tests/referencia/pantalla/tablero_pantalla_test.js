@@ -81,6 +81,12 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   ok(/Nadie coincide/.test(await p.textContent('#t-planta')), 'búsqueda sin resultados');
   await p.fill('#buscar-planta', '');
   ok((await p.$$eval('#t-incs tbody tr', l => l.length)) > 0, 'incidencias del periodo en lista');
+  // Observaciones del periodo (pedido del usuario: verlas en el tablero): las 4 sembradas de hace 1, 3, 5 y 7 días
+  const nObs = await p.$$eval('#t-obs tbody tr', l => l.length), tObs = (await p.textContent('#t-obs')).replace(/\s+/g, ' ');
+  ok(nObs === 4 && (await p.textContent('#n-obs')).trim() === '4 observaciones · 4 personas' && (await p.$$eval('#obs-res .etq', l => l.length)) === 4 &&
+     /Cadena o collar · Reloj/.test(tObs) && /Se los guardó en su casillero/.test(tObs) && /Calzado con casquillo metálico/.test(tObs),
+     `observaciones del periodo: ${nObs} en la lista, con cuántas de cada cosa (${(await p.textContent('#obs-res')).replace(/\s+/g, ' ').trim()})`);
+  await p.locator('#c-obs').screenshot({ path: D + 'tab_observaciones.png' });
 
   // ── Descargas ──
   let [d] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('#b-excel')]);

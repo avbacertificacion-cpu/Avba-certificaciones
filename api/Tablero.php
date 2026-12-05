@@ -50,6 +50,8 @@ class Tablero {
     public const DIAS_POR_HORA = 7;
     /** Movimientos que caben en el PDF; con más, el detalle va sólo en el Excel. */
     public const MOVS_PDF = 400;
+    /** Las observaciones que van en la tabla del PDF (las más recientes; todas van en el Excel). */
+    public const OBS_PDF = 300;
     private const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
     public function __construct(PDO $pdo) {
@@ -500,9 +502,39 @@ class Tablero {
                               'reporto' => (string)$f['usuario_nombre']];
         }
 
+        // Observaciones del periodo (botón OBSERVACIÓN de la caseta, cuidado 16; pedido del usuario: verlas en el tablero): lo que
+        // el guardia le pidió quitarse y guardar a alguien (cadena, reloj, calzado con casquillo…). Como las incidencias: por la hora
+        // en que se anotaron (con horario, sólo las de las horas de cada turno), sin los días omitidos y, del personal de AVBA, sólo
+        // las de su gente. Son informativas: no cuentan en el cuadre ni en las demás cifras.
+        $observaciones = []; $porArticulo = [];
+        try {
+            Observaciones::asegurar($this->pdo);
+            $mapaArt = Observaciones::reglas()['articulos'];
+            $st = $this->pdo->prepare(
+                "SELECT id, uid, capturado, codigo, nombre, articulos, comentario, usuario, usuario_nombre
+                   FROM accesos_observaciones
+                  WHERE capturado BETWEEN ? AND ? AND " . Omitidos::fuera($this->pdo) . "
+                  ORDER BY capturado DESC, id DESC");
+            $st->execute([$ini, $fin]);
+            foreach (Personal::conNombresDeBase($this->pdo, array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($f) => $deSuGente((string)$f['codigo'])))) as $f) {
+                if ($tramoDe(strtotime((string)$f['capturado'])) === null) continue;   // con horario: fuera de las horas del turno
+                $arts = Observaciones::claves($f['articulos']);
+                foreach ($arts as $a) $porArticulo[$a] = ($porArticulo[$a] ?? 0) + 1;
+                $observaciones[] = ['capturado' => (string)$f['capturado'], 'id' => (string)$f['codigo'], 'nombre' => (string)$f['nombre'],
+                                    'leido' => !empty($f['nombre_de_lectura']), 'articulos' => $arts,
+                                    'que' => Observaciones::textoArticulos($arts, $mapaArt), 'comentario' => (string)$f['comentario'],
+                                    'anoto' => (string)($f['usuario_nombre'] ?: $f['usuario'])];
+            }
+            arsort($porArticulo);
+            $porArticulo = array_map(fn($a, $nA) => ['clave' => $a, 'texto' => Observaciones::textoArticulos([$a], $mapaArt), 'n' => $nA], array_keys($porArticulo), $porArticulo);
+        } catch (\Throwable $e) {
+            error_log('[Tablero] observaciones: ' . $e->getMessage());
+            $observaciones = []; $porArticulo = [];
+        }
+
         // La empresa de cada quien y si está en la base del personal (si no está, su nombre es el que leyó la cámara)
         $base = Personal::datosDeBase($this->pdo, array_merge(array_column($personas, 'id'), array_column($movs, 'id'),
-                                                              array_column($incidencias, 'id'), array_column($dentro, 'id')));
+                                                              array_column($incidencias, 'id'), array_column($dentro, 'id'), array_column($observaciones, 'id')));
         $conBase = function (array $l) use ($base): array {
             foreach ($l as &$x) {
                 $b = $base[ControlAccesos::claveId(Personal::limpiarId($x['id'] ?? ''))] ?? null;
@@ -513,6 +545,7 @@ class Tablero {
             return $l;
         };
         $personas = $conBase($personas); $movs = $conBase($movs); $incidencias = $conBase($incidencias); $dentro = $conBase($dentro);
+        $observaciones = $conBase($observaciones);
         // Quien no está en la base pero su ID está a un dígito del de una persona de la base con el mismo nombre: ID mal leído
         $personas = Personal::identificarMalLeidos($this->pdo, $personas);
         $movs = Personal::identificarMalLeidos($this->pdo, $movs);
@@ -587,6 +620,9 @@ class Tablero {
                 'hh_sin_salida_min' => (int)round($hh['R'] / 60), 'hh_sin_salida_n' => $hhN['R'],
                 'sin_salida' => $sinSalida, 'largas' => $largas, 'sin_id' => $k['sin_id'],
                 'incidencias' => count($incidencias),
+                // Observaciones anotadas en la caseta (informativas) y de cuántas personas
+                'observaciones' => count($observaciones),
+                'observaciones_personas' => count(array_unique(array_map(fn($o) => ControlAccesos::claveId($o['id']), $observaciones))),
                 // Personas del periodo que no están en la base del personal (su nombre es el que leyó la cámara), por tipo;
                 // las identificadas por número y nombre (ID mal leído) y los nombres con dos IDs
                 'fuera_base' => $fueraBase, 'base_vacia' => $baseVacia, 'fuera_nuevos' => $tipos['nuevos'], 'fuera_huecos' => $tipos['huecos'],
@@ -602,6 +638,8 @@ class Tablero {
             'personas' => $personas,
             'movimientos' => $movs,
             'incidencias' => $incidencias,
+            'observaciones_articulo' => $porArticulo,                       // [{clave, texto, n}], de la que más se anotó a la que menos
+            'observaciones' => $observaciones,
             'en_planta' => $dentro,
         ];
     }
@@ -919,11 +957,12 @@ class Tablero {
         return ['status' => 'success',
                 'top_personas' => array_slice(array_values(array_filter($c['personas'], fn($q) => $q['horas_hombre_min'] > 0)), 0, 10),
                 'incidencias' => array_slice($c['incidencias'], 0, 100),
+                'observaciones' => array_slice($c['observaciones'], 0, 100),
                 'movimientos_total' => count($c['movimientos']),
                 'aviso_base' => self::avisoBase($c),
                 'dias_max' => self::DIAS_MAX]
              + $lista
-             + array_diff_key($c, ['personas' => 1, 'movimientos' => 1, 'incidencias' => 1]);
+             + array_diff_key($c, ['personas' => 1, 'movimientos' => 1, 'incidencias' => 1, 'observaciones' => 1]);
     }
 
     /** Excel con todo el detalle del periodo. */
@@ -993,6 +1032,8 @@ class Tablero {
             ['Entradas sin salida registrada', $k['sin_salida'], 'entero'],
             ['Registros sin ID (sólo foto)', $k['sin_id'], 'entero'],
             ['Incidencias', $k['incidencias'], 'entero'],
+            ['Observaciones (anotadas en la caseta: lo que se le pidió quitarse y guardar; informativas)', $k['observaciones'], 'entero'],
+            ['   personas con observación', $k['observaciones_personas'], 'entero'],
         ]));
         $diaSem = fn(string $f): string => self::DIAS_CORTOS[(int)date('w', strtotime($f . ' 12:00:00'))];
         if ($porEntrada) {
@@ -1038,6 +1079,9 @@ class Tablero {
         $x->hoja('Incidencias', ['Fecha y hora', 'Tipo', 'ID', 'Nombre', 'Empresa', 'Qué pasó', 'Reportó'],
             array_map(fn($i) => [$i['capturado'], $i['nombre_tipo'], $i['id'], self::nombreReporte($i), $i['id'] !== '' ? self::empresaReporte($i) : '', $i['detalle'], $i['reporto']], $c['incidencias']),
             [17, 24, 9, 34, 28, 50, 22], ['fechahora', 'texto', 'texto', 'texto', 'texto', 'texto', 'texto'], $titulo);
+        $x->hoja('Observaciones', ['Fecha y hora', 'ID', 'Nombre', 'Empresa', 'Qué trae', 'Comentario', 'Anotó'],
+            array_map(fn($o) => [$o['capturado'], $o['id'], self::nombreReporte($o), self::empresaReporte($o), $o['que'], $o['comentario'], $o['anoto']], $c['observaciones']),
+            [17, 9, 34, 28, 34, 50, 22], ['fechahora', 'texto', 'texto', 'texto', 'texto', 'texto', 'texto'], $titulo);
         $x->hoja($porEntrada ? 'Siguen dentro' : 'En planta al corte', ['ID', 'Nombre', 'Empresa', 'Entrada', 'Tiempo dentro', 'Cumple ' . ControlAccesos::HORAS_LIMITE . ' h', 'Aviso'],
             array_map(fn($d) => [$d['id'], self::nombreReporte($d), self::empresaReporte($d), $d['entrada'], self::hm((int)$d['minutos']), $d['limite'],
                                  $d['alerta'] === 'limite' ? 'Ya cumplió ' . ControlAccesos::HORAS_LIMITE . ' h' : ($d['alerta'] === 'aviso' ? 'Cumple ' . ControlAccesos::HORAS_LIMITE . ' h en menos de ' . ControlAccesos::HORAS_AVISO . ' h'
@@ -1261,6 +1305,21 @@ class Tablero {
             $html .= '</tbody></table>';
         }
 
+        // Observaciones (informativas): lo que el guardia le pidió quitarse y guardar a alguien
+        $html .= '<h2>Observaciones</h2>';
+        if (!$c['observaciones']) {
+            $html .= '<p class="nota">No se anotaron observaciones en el periodo.</p>';
+        } else {
+            $html .= '<p class="nota" style="margin-top:0">' . $h(self::textoObservaciones($c)) . '</p>'
+                   . '<table class="t" repeat_header="1"><thead><tr><th>Fecha</th><th>ID</th><th>Nombre</th><th>Empresa</th><th>Qué trae</th><th>Comentario</th></tr></thead><tbody>';
+            foreach (array_slice($c['observaciones'], 0, self::OBS_PDF) as $o) {
+                $html .= '<tr><td>' . $h(self::fechaHora($o['capturado'])) . '</td><td><b>' . $h($o['id']) . '</b></td><td>' . $h(self::nombreReporte($o)) . '</td>'
+                       . $empresa($o) . '<td>' . $h($o['que']) . '</td><td>' . $h($o['comentario']) . '</td></tr>';
+            }
+            $html .= '</tbody></table>' . (count($c['observaciones']) > self::OBS_PDF ? '<p class="nota">Se muestran las ' . self::OBS_PDF . ' más recientes de '
+                   . $n(count($c['observaciones'])) . '; todas vienen en el Excel.</p>' : '');
+        }
+
         // Dentro al corte (por entrada: de quienes entraron, los que siguen dentro al generar el reporte)
         $html .= '<h2>' . ($porEntrada ? 'Siguen dentro (de quienes entraron) al ' . $h(self::fechaHora($c['generado'])) : 'Dentro de la planta al ' . $h(self::fechaHora($c['corte']))) . '</h2>';
         if (!$c['en_planta']) {
@@ -1388,6 +1447,13 @@ class Tablero {
         if (array_key_exists('id', $x) && (string)$x['id'] === '') return $n;       // sin credencial: el nombre lo escribió el guardia
         if (array_key_exists('leido', $x)) return $x['leido'] ? $n . ' (leído por la cámara)' : $n;     // incidencias: sólo si viene de una lectura
         return isset($x['en_base']) && !$x['en_base'] ? $n . ' (leído por la cámara)' : $n;
+    }
+    /** «12 observaciones de 9 personas: Calzado con casquillo metálico 7 · Cadena o collar 3 · …» (PDF; la pantalla dice lo mismo). */
+    private static function textoObservaciones(array $c): string {
+        $k = $c['kpis'];
+        return number_format($k['observaciones']) . ($k['observaciones'] === 1 ? ' observación' : ' observaciones') . ' de ' . number_format($k['observaciones_personas'])
+             . ($k['observaciones_personas'] === 1 ? ' persona' : ' personas') . ($c['observaciones_articulo'] ? ': ' . implode(' · ', array_map(fn($a) => $a['texto'] . ' ' . $a['n'], $c['observaciones_articulo'])) : '')
+             . '. Lo que el guardia le pidió quitarse y guardar al entrar; son informativas: no cuentan como entrada ni salida.';
     }
     /** La empresa de la base, o el aviso de que el ID no está en ella. */
     private static function empresaReporte(array $x): string {

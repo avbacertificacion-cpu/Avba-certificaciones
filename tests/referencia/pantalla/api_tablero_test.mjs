@@ -66,6 +66,13 @@ ok(sql("SELECT COUNT(*) FROM accesos_registros WHERE uid = 'x-cliente-1'") === '
 r = await get('SESION', 'tok-cliente');
 ok(r.status === 'success' && r.rol === 'CLIENTE' && /Cliente/.test(r.nombre_rol), 'SESION del cliente: ' + r.nombre_rol);
 
+// Observaciones (botón OBSERVACIÓN de la caseta; la tabla ya existe: el tablero la crea): dos en el periodo y una fuera
+const obs = (uid, cap, codigo, nombre, arts, com) => sql(`INSERT INTO accesos_observaciones (uid,fecha,capturado,recibido,turno_fecha,turno,lugar,codigo,clave,nombre,origen,articulos,comentario,usuario,usuario_nombre)
+     VALUES ('${uid}','${cap.slice(0, 10)}','${cap}',NOW(),'${cap.slice(0, 10)}','D','ACCESO','${codigo}','${codigo.replace(/^0+/, '')}','${nombre}','tarjeta','${arts}','${com}','punto1','CASETA PUNTO 1')`);
+obs('to1', `${dia(2)} 06:15:00`, '00287', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'CADENA,RELOJ', 'Se los guardo en su casillero');
+obs('to2', `${dia(1)} 06:30:00`, '00412', 'ANA SOFIA RUIZ PAEZ', 'CASQUILLO', '');
+obs('to3', `${dia(20)} 06:30:00`, '00316', 'PEDRO VEGA CRUZ', 'ANILLO', 'Fuera del periodo');
+
 // ── 2) Las cuentas del periodo ──
 r = await get('TABLERO', 'tok-cliente', periodo);
 const k = r.kpis;
@@ -78,6 +85,16 @@ ok(k.sin_salida === 1, `1 entrada sin salida (quien sigue dentro no cuenta): ${k
 ok(k.dentro === 1 && r.en_planta[0].id === '00500' && r.en_planta[0].registro === undefined, 'dentro ahora: el 00500 (sin datos internos del registro)');
 ok(k.incidencias === 1 && r.incidencias_tipo.find(x => x.tipo === 'ALCOHOLIMETRO').n === 1, 'incidencias del periodo: 1 alcoholímetro (la de hace 20 días no)');
 ok(k.entradas_dia === 4 && k.entradas_noche === 1, `entradas por turno: día ${k.entradas_dia}, noche ${k.entradas_noche}`);
+// Observaciones del periodo (pedido del usuario: verlas en el tablero): las dos del periodo, la más reciente primero (la de hace 20 días no)
+ok(k.observaciones === 2 && k.observaciones_personas === 2 && r.observaciones.length === 2, 'observaciones del periodo: 2 de 2 personas (la de hace 20 días no)');
+ok(r.observaciones[0].id === '00412' && r.observaciones[0].que === 'Calzado con casquillo metálico' && r.observaciones[1].que === 'Cadena o collar · Reloj' &&
+   r.observaciones[1].comentario === 'Se los guardo en su casillero' && r.observaciones[1].anoto === 'CASETA PUNTO 1',
+   'cada una con qué trae (sus textos) y su comentario, la más reciente primero');
+ok(r.observaciones_articulo.map(a => a.clave + ':' + a.n).sort().join(',') === 'CADENA:1,CASQUILLO:1,RELOJ:1', 'cuántas de cada cosa: ' + JSON.stringify(r.observaciones_articulo));
+let rObs = await get('TABLERO', 'tok-cliente', { desde: dia(2), hasta: dia(2), horario: 'dia' });
+ok(rObs.kpis.observaciones === 1 && rObs.observaciones[0].id === '00287', 'con horario: el turno de día del día -2 trae la de las 06:15');
+rObs = await get('TABLERO', 'tok-cliente', { desde: dia(2), hasta: dia(2), horario: 'noche' });
+ok(rObs.status === 'success' && rObs.kpis.observaciones === 0, 'y su turno de noche, ninguna (la del día -1 a las 06:30 es del turno de día)');
 const pd = Object.fromEntries(r.por_dia.map(x => [x.fecha, x]));
 ok(pd[dia(3)].entradas === 2 && pd[dia(3)].salidas === 1 && pd[dia(2)].entradas === 1 && pd[dia(2)].salidas === 1 && pd[dia(2)].incidencias === 1,
    'por día: cada lectura en el día en que se hizo');
@@ -140,10 +157,15 @@ print(json.dumps({'hojas': wb.sheetnames, 'movs': len(filas), 'id': filas[0][0],
                   'hh': [[str(c) for c in r] for r in wb['Resumen'].iter_rows(min_row=5, values_only=True) if str(r[0]).startswith('Horas hombre en planta')],
                   'diaCols': [str(c) for c in next(wb['Por día'].iter_rows(min_row=5, max_row=5, values_only=True))],
                   'perCols': [str(c) for c in next(wb['Por persona'].iter_rows(min_row=5, max_row=5, values_only=True))],
-                  'personas': wb['Por persona'].max_row - 5, 'inc': wb['Incidencias'].max_row - 5}))
+                  'personas': wb['Por persona'].max_row - 5, 'inc': wb['Incidencias'].max_row - 5,
+                  'obsHoja': [[str(c) for c in r] for r in wb['Observaciones'].iter_rows(min_row=6, values_only=True)],
+                  'obsCols': [str(c) for c in next(wb['Observaciones'].iter_rows(min_row=5, max_row=5, values_only=True))],
+                  'resObs': [[str(c) for c in r] for r in wb['Resumen'].iter_rows(min_row=5, values_only=True) if str(r[0]).startswith('Observaciones')]}))
 EOF`).toString();
 const x = JSON.parse(py);
-ok(x.hojas.join(',') === 'Resumen,Por día,Movimientos,Por persona,Por hora,Tiempo dentro,Incidencias,En planta al corte', 'hojas: ' + x.hojas.join(', '));
+ok(x.hojas.join(',') === 'Resumen,Por día,Movimientos,Por persona,Por hora,Tiempo dentro,Incidencias,Observaciones,En planta al corte', 'hojas: ' + x.hojas.join(', '));
+ok(x.obsCols.join('|') === 'Fecha y hora|ID|Nombre|Empresa|Qué trae|Comentario|Anotó' && x.obsHoja.length === 2 && x.obsHoja[1][1] === '00287' && x.obsHoja[1][4] === 'Cadena o collar · Reloj' &&
+   x.obsHoja[1][6] === 'CASETA PUNTO 1' && x.resObs.length === 1 && x.resObs[0][1] === '2', 'Excel: la hoja «Observaciones» (2, con qué trae y quién la anotó) y su renglón en el resumen');
 ok(x.movs === 5 && x.id === '00287' && x.tipoId === 'str', `movimientos: ${x.movs}, el ID va como texto con sus ceros (${x.id})`);
 ok(x.entrada === `${dia(3)} 06:00:00` && x.horas === 12.5, `fecha y hora de Excel (${x.entrada}) y horas en número (${x.horas})`);
 ok(x.obs.includes('Sin salida registrada') && x.obs.includes('Dentro de la planta'), 'observaciones: ' + x.obs.join(' | '));
@@ -173,6 +195,8 @@ const txt = execSync(`pdftotext -layout - - `, { input: pdf }).toString().replac
 const txt1 = execSync(`pdftotext -raw - - `, { input: pdf }).toString().replace(/\ufb01/g, 'fi').replace(/\s+/g, ' ');
 ok(/CONTROL DE ACCESOS/.test(txt) && /RAMIRO ESTEBAN VILLARREAL/.test(txt1) && /Gráfica de prueba/.test(txt) && /Prueba positiva 0.4/.test(txt1) && /LUIS MORA DIAZ/.test(txt1),
    'el PDF trae cifras, gráfica, personas, incidencias y quién está dentro');
+ok(/Observaciones/.test(txt) && /2 observaciones de 2 personas/.test(txt1) && /Cadena o collar · Reloj/.test(txt1) && /Se los guardo en su casillero/.test(txt1),
+   'el PDF trae las observaciones del periodo (cuántas, qué traían y su comentario)');
 ok(/Horas hombre hasta el/.test(txt) && /sin\s+salida\s+registrada\s+\(hasta\s+el\s+reinicio/.test(txt) && /Horas\s+hombre:\s+el tiempo dentro/.test(txt),
    'el PDF dice las horas hombre (y de dónde salen) y las trae por día');
 ok(!/tmp-/.test(execSync(`ls uploads/accesos/reportes/ 2>/dev/null || ls tests/referencia/php/uploads/accesos/reportes/ 2>/dev/null || true`).toString()), 'no quedan carpetas temporales');

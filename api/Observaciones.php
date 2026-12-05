@@ -5,7 +5,7 @@
  * El guardia lee la credencial de una persona (o escribe su ID) y anota lo que se le pidió quitarse y guardar —una cadena,
  * una pulsera, un reloj…—, para que todos los guardias sepan quién podría volver a ponérselo dentro de la planta. No es una
  * entrada ni una salida: va aparte, por la misma cola sin señal del teléfono, y no cuenta en ningún lado (ni en «En planta»
- * ni en el tablero). No se «cierra»: cada vez que esa persona pasa su credencial, en cualquier teléfono, se ve. Si no
+ * ni en las cifras del tablero: el tablero sólo las lista, las del periodo). No se «cierra»: cada vez que esa persona pasa su credencial, en cualquier teléfono, se ve. Si no
  * cumple, es otro proceso: el guardia levanta una INCIDENCIA. Sólo se quita si se hizo por error (quien la hizo, en sus
  * primeras horas, o Administración AVBA).
  *
@@ -96,7 +96,8 @@ final class Observaciones {
         $mapa ??= self::reglas()['articulos'];
         return implode(' · ', array_map(fn($c) => $mapa[$c] ?? ucfirst(strtolower(str_replace('_', ' ', $c))), $claves));
     }
-    private static function claves($v): array {
+    /** Las claves de «¿Qué trae?» de una observación (también la usa el tablero). */
+    public static function claves($v): array {
         $r = [];
         foreach (is_array($v) ? $v : explode(',', (string)$v) as $a) {
             $a = strtoupper(trim((string)$a));
