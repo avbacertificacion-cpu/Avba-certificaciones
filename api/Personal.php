@@ -979,6 +979,12 @@ class Personal {
         if ($clave === '') return ['status' => 'error', 'message' => 'Falta el ID de la persona.'];
         $tipos = self::tiposDe($p['tipos'] ?? '');
         if (!$tipos) return ['status' => 'error', 'message' => 'Marca qué permiso es: herramienta o material, celular, computadora, radio u otro.'];
+        // En la planta donde ciertos permisos sólo los da Administración (CDU: el de celular), el guardia no los da
+        if ($caseta && ($soloAdm = array_values(array_intersect($tipos, ControlAccesos::permisosDeAdministracion())))) {
+            $de = ['CELULAR' => 'celular', 'COMPUTADORA' => 'computadora', 'RADIO' => 'radio', 'HERRAMIENTA' => 'herramienta o material', 'OTRO' => 'ese tipo'];
+            return ['status' => 'error', 'codigo' => 'SOLO_ADMINISTRACION',
+                    'message' => 'En esta planta, el permiso de ' . ($de[$soloAdm[0]] ?? 'ese tipo') . ' sólo lo da el administrador de la planta.'];
+        }
         $detalle = mb_substr(trim(preg_replace('/\s+/', ' ', (string)($p['detalle'] ?? ''))), 0, 500);
         if (in_array('OTRO', $tipos, true) && $detalle === '') return ['status' => 'error', 'message' => 'Para «Otro permiso» escribe de qué es.'];
         $vigencia = self::fechaValida($p['vigencia'] ?? '');

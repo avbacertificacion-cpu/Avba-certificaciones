@@ -116,6 +116,8 @@ final class Temporales {
         $ya = $this->pdo->prepare("SELECT id FROM accesos_temporales WHERE uid = ?");
         $ya->execute([$uid]);
         if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
+        // En la planta donde sólo el guardia registra (CDU), tampoco los ingresos y salidas con credencial temporal
+        if (ControlAccesos::soloGuardiaRegistra($usr)) return ['status' => 'error', 'codigo' => 'SOLO_GUARDIA', 'message' => ControlAccesos::SOLO_GUARDIA];
 
         $tipo = strtolower(trim((string)($p['tipo'] ?? '')));
         if (!in_array($tipo, ['entrada', 'salida'], true)) return ['status' => 'error', 'message' => 'Indica si es un ingreso o una salida.'];

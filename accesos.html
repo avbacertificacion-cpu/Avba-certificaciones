@@ -582,6 +582,7 @@
         <button class="btn" type="button" id="btn-cam-off" style="margin-left:auto;color:var(--texto-sub);background:none">Cerrar cámara</button>
       </div>
     </div>
+    <p class="nota" id="nota-solo-guardia" hidden style="margin:0 0 10px"></p>
     <div class="captura" id="captura" style="margin-bottom:0">
       <button class="cap ent" type="button" data-tipo="entrada">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
@@ -856,6 +857,7 @@
       <button class="btn prim ancho" type="button" id="perm-foto-btn">📷 Foto del permiso<small>pase o resguardo (una sola, aunque traiga varios equipos)</small></button>
       <img class="prev" id="perm-img" alt="Foto del permiso" hidden>
     </div>
+    <p class="nota" id="perm-nota-adm" hidden style="margin:0 0 10px"></p>
     <div id="perm-eqs">
       <div class="perm-eq" data-i="0">
         <div class="eq-tit"><b>Equipo 1</b></div>
@@ -903,6 +905,7 @@
     <div id="per-permisos" hidden></div>
     <div class="botones">
       <button class="btn rojo" type="button" id="per-salida" hidden>Dar salida ahora</button>
+      <button class="btn prim" type="button" id="per-permiso" hidden>📱 Dar permiso</button>
       <a class="btn sec" id="per-personal" hidden>Datos y permisos</a>
       <button class="btn sec" type="button" id="per-cerrar">Cerrar</button>
     </div>
@@ -1007,7 +1010,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'registraSoloGuardia', 'permisosAdministracion'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
     mezclarIngreso(g.ingreso);
@@ -1141,7 +1144,10 @@
     try { mezclarReglas(JSON.parse(localStorage.getItem('ca_tarjeta_reglas') || 'null')); } catch (e) {}
     // Las reglas de la credencial se ajustan en el servidor (api/accesos-tarjeta.json) sin reinstalar la app
     REGLAS_LISTAS = api('ACCESOS_TARJETA_REGLAS', {}, 'GET').then(function (j) {
-      if (j && j.status === 'success' && j.reglas) { mezclarReglas(j.reglas); try { localStorage.setItem('ca_tarjeta_reglas', JSON.stringify(j.reglas)); } catch (e) {} }
+      if (j && j.status === 'success' && j.reglas) {
+        mezclarReglas(j.reglas); try { localStorage.setItem('ca_tarjeta_reglas', JSON.stringify(j.reglas)); } catch (e) {}
+        try { pintarFijo(); } catch (e) {}           // quién registra en esta planta (registraSoloGuardia): los botones de la caseta
+      }
     }).catch(function () {});
     $('lbl-ent').textContent = $('lbl-sal').textContent = 'Leer tarjeta';
     $('ayuda-lugar').textContent = 'Cada registro se guarda con el nombre, el ID, el punto de control y la hora. La foto de la credencial se queda sólo en este equipo.';
@@ -1721,6 +1727,7 @@
                         leido: leidoInc, codigoLeido: vi.codigo_leido || '', val: vi.resultado || '', sugerido: vi.sugerido || '' });
       return;
     }
+    if (soloGuardiaRegistra()) { toast(SOLO_GUARDIA_TX, true); return; }     // (CDU: la entrada y la salida, sólo la cuenta del guardia)
     var codigo = String(r.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!codigo) { toast('No se leyó el ID de la credencial. Inténtalo de nuevo o escríbelo.', true); return; }
     if (r.manual && idDeMas(codigo)) return;
@@ -2340,6 +2347,7 @@
 
   /** A la cola (sin señal se envía después): el ingreso, con la foto de la INE (sólo en este equipo); la salida, con su ingreso */
   function registrarTmp(x) {
+    if (soloGuardiaRegistra()) { toast(SOLO_GUARDIA_TX, true); return Promise.resolve(); }
     var cap = x.capturado || ahoraLocal(), ing = ingresoAbiertoTmp(x.cred.clave, cap);
     var it = { uid: nuevoUid(), clase: 'temporal', tipo: x.tipo, capturado: cap, turno: turnoTmp(x.tipo, x.cred.clave, cap),
                lugar: normaLugar($('lugar').value), nota: x.nota || '',
@@ -3230,12 +3238,22 @@
      por equipo, cada uno con la foto del pase y la suya: así cada equipo tiene su evidencia y la caseta lo ve con su foto. */
   var permActual = null, MAX_EQUIPOS = 8;
   var FOTO_EQUIPO_TX = '📷 Foto del equipo<small>herramienta, celular, laptop, radio…</small>';
-  function abrirPermiso(codigo) {
+  /* tipo: el que ya viene marcado (Administración en CDU, desde «Buscar persona»: el de celular). El guardia no ve los tipos que en
+     esta planta sólo da Administración (permisosAdministracion; CDU: el de celular). */
+  function abrirPermiso(codigo, tipo) {
     permActual = { blob: null, mini: '', equipos: [{ blob: null, mini: '' }], pidiendo: 0 };
     $('perm-id').value = codigo || '';
     // Sólo el primer equipo (el de siempre); los demás se agregan con «+ Agregar otro equipo»
     bloquesPerm().forEach(function (b) { if (b.dataset.i !== '0') b.remove(); });
-    $('perm-tipos').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+    var soloAdm = permisosSoloAdministracion();
+    $('perm-tipos').querySelectorAll('button').forEach(function (b) {
+      b.hidden = soloAdm.indexOf(b.dataset.v) >= 0;
+      b.setAttribute('aria-pressed', tipo && b.dataset.v === tipo && !b.hidden ? 'true' : 'false');
+    });
+    $('perm-nota-adm').hidden = !soloAdm.length;
+    if (soloAdm.length) $('perm-nota-adm').textContent = (soloAdm.indexOf('CELULAR') >= 0 ? '📱 ' : '') + 'En esta planta, el permiso de ' +
+      soloAdm.map(function (x) { return ({ CELULAR: 'celular', COMPUTADORA: 'computadora', RADIO: 'radio', HERRAMIENTA: 'herramienta', OTRO: 'otro tipo' })[x] || x.toLowerCase(); }).join(' y de ') +
+      ' lo da el administrador de la planta.';
     $('perm-detalle').value = ''; $('perm-vigencia').value = ''; $('perm-err').hidden = true;
     $('perm-img').hidden = true; $('perm-img').removeAttribute('src');
     $('perm-img-equipo').hidden = true; $('perm-img-equipo').removeAttribute('src');
@@ -3332,6 +3350,7 @@
       var bl = bloques[k], cual = varios ? 'Equipo ' + (k + 1) + ': ' : '';
       var tb = bl.querySelector('.eq-tipos button[aria-pressed=true]'), det = bl.querySelector('.eq-detalle').value.replace(/\s+/g, ' ').trim();
       if (!tb) { err(cual + (varios ? 'm' : 'M') + 'arca qué es: herramienta, celular, computadora, radio u otro.'); bl.scrollIntoView({ block: 'nearest' }); return; }
+      if (permisosSoloAdministracion().indexOf(tb.dataset.v) >= 0) { err(cual + 'ese permiso lo da el administrador de la planta.'); return; }
       if (tb.dataset.v === 'OTRO' && !det) { err(cual + (varios ? 'p' : 'P') + 'ara «Otro» escribe qué es.'); bl.querySelector('.eq-detalle').focus(); return; }
       eqs.push({ tipo: tb.dataset.v, detalle: det, foto: permActual.equipos[+bl.dataset.i] || { blob: null, mini: '' }, bloque: bl });
     }
@@ -3648,6 +3667,7 @@
       if (CASETA) { toast('Revisando tu punto de control… inténtalo en un momento.', true); return; }
       toast('Escribe primero el punto de control.', true); $('lugar').focus(); return;
     }
+    if (soloGuardiaRegistra() && tipo !== 'incidencia' && tipo !== 'observacion') { toast(SOLO_GUARDIA_TX, true); return; }
     if (tipo === 'tmp_entrada' || tipo === 'tmp_salida') { capturarTmp(tipo === 'tmp_entrada' ? 'entrada' : 'salida'); return; }
     if (tipo === 'observacion' && !LECTOR) { abrirObservacion({}); return; }   // sin la app: se escribe el ID (sin foto)
     // Administración y la planta sin la app (en la computadora): la ventana directo, para anotar con su ID (también lo de otro
@@ -4532,6 +4552,8 @@
     pintarPermisosPersona(id);
     $('per-personal').hidden = !ES_GESTOR;
     $('per-personal').href = 'personal.html?id=' + encodeURIComponent(pb ? pb.codigo : id);
+    $('per-permiso').hidden = !ES_GESTOR;
+    $('per-permiso').textContent = celularDeAdministracion() ? '📱 Dar permiso' : '+ Dar permiso';
     $('v-persona').hidden = false;
     var local = function (motivo) {
       $('per-resumen').textContent = motivo + (regs.length ? ' Abajo, lo de las últimas 36 horas que tiene este equipo.' : ' Este equipo no tiene lecturas suyas de las últimas 36 horas.');
@@ -4680,6 +4702,17 @@
       .then(function () { $('per-salida').disabled = false; });
   };
   $('per-cerrar').onclick = function () { $('v-persona').hidden = true; personaAbierta = ''; };
+  /* Administración y el administrador de la planta dan un permiso desde «Buscar persona» (su ID escrito o leyendo su credencial
+     con «📷 Leer credencial»: no se registra entrada ni salida). En la planta donde el de celular sólo lo da Administración (CDU),
+     ya viene marcado «Celular». */
+  function celularDeAdministracion() {
+    return Array.isArray(REGLAS_TARJETA.permisosAdministracion) && REGLAS_TARJETA.permisosAdministracion.map(function (x) { return String(x).toUpperCase(); }).indexOf('CELULAR') >= 0;
+  }
+  $('per-permiso').onclick = function () {
+    var id = personaAbierta, pb = enPadron(id);
+    $('v-persona').hidden = true; personaAbierta = '';
+    abrirPermiso(pb ? pb.codigo : id, celularDeAdministracion() ? 'CELULAR' : '');
+  };
   $('v-persona').addEventListener('click', function (ev) { if (ev.target === $('v-persona')) $('per-cerrar').onclick(); });
 
   /* ══ PDF por partes ═══════════════════════════════════════════════════ */
@@ -4895,13 +4928,24 @@
   }
   $('btn-carril-ent').onclick = function () { elegirCarril('entrada'); };
   $('btn-carril-sal').onclick = function () { elegirCarril('salida'); };
+  /* Reglas de la planta (CDU; pedido del usuario: «los guardias no podrán asignar permisos de celular. Eso lo podrá asignar solo
+     el administrador de planta… Solo las entradas y salidas las registra el perfil del guardia»): registraSoloGuardia y
+     permisosAdministracion. El servidor también las revisa. */
+  function soloGuardiaRegistra() { return !CASETA && !!REGLAS_TARJETA.registraSoloGuardia; }
+  var SOLO_GUARDIA_TX = 'En esta planta, las entradas y salidas sólo las registra la cuenta del guardia. Para dar un permiso: «Buscar persona» → «📱 Dar permiso».';
+  function permisosSoloAdministracion() {
+    return CASETA && Array.isArray(REGLAS_TARJETA.permisosAdministracion) ? REGLAS_TARJETA.permisosAdministracion.map(function (x) { return String(x).toUpperCase(); }) : [];
+  }
   function pintarFijo() {
-    var t = $('tarjeta-fijo'), c = carril();
-    document.querySelector('.cap.ent').hidden = MODO_FIJO === 'salida';
-    document.querySelector('.cap.sal').hidden = MODO_FIJO === 'entrada';
+    var t = $('tarjeta-fijo'), c = carril(), sinReg = soloGuardiaRegistra();
+    document.querySelector('.cap.ent').hidden = MODO_FIJO === 'salida' || sinReg;
+    document.querySelector('.cap.sal').hidden = MODO_FIJO === 'entrada' || sinReg;
     document.querySelector('.cap.inc').hidden = !!MODO_FIJO;           // la cuenta de modo fijo sólo lee
     document.querySelector('.cap.obs').hidden = !!MODO_FIJO;
-    document.querySelectorAll('.cap.tmpe, .cap.tmps').forEach(function (b) { b.hidden = !!MODO_FIJO; });
+    document.querySelectorAll('.cap.tmpe, .cap.tmps').forEach(function (b) { b.hidden = !!MODO_FIJO || sinReg; });
+    $('nota-solo-guardia').hidden = !sinReg;
+    if (sinReg) $('nota-solo-guardia').innerHTML = 'En esta planta, <b>las entradas y salidas las registra la cuenta del guardia</b>. ' +
+      'Para dar un permiso (por ejemplo, de celular): <b>«Buscar persona»</b> → escribe su ID o toca «📷 Leer credencial» → <b>«📱 Dar permiso»</b>. Así no se registra nada.';
     $('btn-permiso').hidden = !!MODO_FIJO;
     $('btn-obs-ultima').hidden = !!MODO_FIJO;
     $('captura').style.gridTemplateColumns = MODO_FIJO ? '1fr' : '';

@@ -86,6 +86,22 @@ class ControlAccesos {
         return ($usr['rol'] ?? '') === 'ACCESOS';
     }
 
+    /* Reglas de la planta sobre quién hace qué (api/plantas/<clave>.json → tarjeta; ATC no las tiene: todo como siempre). Pedido
+       del usuario (CDU): «los guardias no podrán asignar permisos de celular. Eso lo podrá asignar solo el administrador de
+       planta… Solo las entradas y salidas las registra el perfil del guardia». */
+    public const SOLO_GUARDIA = 'En esta planta, las entradas y salidas sólo las registra la cuenta del guardia (la caseta).';
+    /** ¿Esta cuenta NO puede registrar entradas ni salidas? (registraSoloGuardia: sólo la cuenta del guardia las registra) */
+    public static function soloGuardiaRegistra(?array $usr): bool {
+        $r = self::reglasTarjeta()['reglas'] ?? [];
+        return !empty($r['registraSoloGuardia']) && !self::esCaseta($usr);
+    }
+    /** Los tipos de permiso que el guardia no da (permisosAdministracion: sólo Administración AVBA y el administrador de la planta). */
+    public static function permisosDeAdministracion(): array {
+        $r = self::reglasTarjeta()['reglas'] ?? [];
+        $l = is_array($r['permisosAdministracion'] ?? null) ? $r['permisosAdministracion'] : [];
+        return array_values(array_filter(array_map(fn($x) => strtoupper(trim((string)$x)), $l), fn($x) => $x !== ''));
+    }
+
     /** El cliente: sólo consulta el tablero y descarga sus reportes (Excel y PDF). */
     public static function esCliente(?array $usr): bool {
         return ($usr['rol'] ?? '') === 'CLIENTE';
@@ -347,7 +363,9 @@ class ControlAccesos {
     }
 
     /* ── Registrar ──────────────────────────────────────────────────────── */
-    public function registrar(array $p, array $archivo, array $usr): array {
+    /** $darSalida: la salida que da Administración desde «En planta» o «Buscar persona» (darSalida): una corrección, no una lectura;
+        en la planta donde sólo el guardia registra (CDU) se sigue pudiendo. */
+    public function registrar(array $p, array $archivo, array $usr, bool $darSalida = false): array {
         self::asegurarTabla($this->pdo);
         $tipo = strtolower(trim((string)($p['tipo'] ?? '')));
         if (!in_array($tipo, ['entrada', 'salida'], true)) return ['status' => 'error', 'message' => 'Indica si es entrada o salida.'];
@@ -362,6 +380,8 @@ class ControlAccesos {
         $ya = $this->pdo->prepare("SELECT id FROM accesos_registros WHERE uid = ?");
         $ya->execute([$uid]);
         if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
+        // En la planta donde sólo el guardia registra (CDU), Administración no registra entradas ni salidas («Dar salida» es aparte)
+        if (!$darSalida && self::soloGuardiaRegistra($usr)) return ['status' => 'error', 'codigo' => 'SOLO_GUARDIA', 'message' => self::SOLO_GUARDIA];
 
         // Tarjeta leída en el teléfono: el ID (la llave) y, sólo como evidencia, el nombre que leyó la cámara
         $codigo = strtoupper(substr((string)preg_replace('/[^0-9A-Za-z-]/', '', (string)($p['codigo'] ?? '')), 0, 32));
@@ -1589,7 +1609,7 @@ class ControlAccesos {
             'uid' => 'adm-' . bin2hex(random_bytes(12)), 'tipo' => 'salida', 'capturado' => date('Y-m-d H:i:s', self::ahora()),
             'lugar' => 'ADMINISTRACION', 'nota' => 'Salida registrada por ' . (($usr['rol'] ?? '') === 'ADMIN' ? 'Administración' : 'el administrador de accesos'),
             'codigo' => $per['id'], 'origen' => 'admin',
-        ], [], $usr);
+        ], [], $usr, true);
         if (($r['status'] ?? '') === 'success') {
             $r['message'] = 'Salida registrada: ' . ($per['nombre'] !== '' ? $per['nombre'] : 'ID ' . $per['id']) . ' ya no aparece en planta.';
         }
