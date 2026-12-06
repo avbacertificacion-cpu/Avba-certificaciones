@@ -66,7 +66,7 @@ class LectorTabla {
         while (($r = fgetcsv($f, 0, $sep, '"', '')) !== false) {
             $n++;
             if ($r === [null]) continue;
-            $out[$n] = array_map(fn($v) => trim((string)$v), $r);
+            $out[$n] = array_map(fn($v) => self::limpio((string)$v), $r);
             if (count($out) > self::MAX_RENGLONES + 20) break;
         }
         fclose($f);
@@ -140,7 +140,7 @@ class LectorTabla {
                 elseif ($t === 'b') $v = ((string)$c->v) === '1' ? 'SI' : 'NO';
                 else $v = self::numero((string)$c->v);
                 if ($col < 0) $col = count($ren);
-                $ren[$col] = trim($v);
+                $ren[$col] = self::limpio($v);
             }
             if (!$ren || ($sinVacios && implode('', $ren) === '')) continue;
             $max = max(array_keys($ren));
@@ -150,6 +150,19 @@ class LectorTabla {
             if (count($out) > $tope) break;
         }
         return $out;
+    }
+
+    /** El texto de una celda, limpio: sin los caracteres invisibles que se cuelan al copiar y pegar —toda la categoría Unicode
+     *  «de formato» (Cf): el «word joiner» U+2060, el espacio de ancho cero U+200B, la marca U+FEFF, el guion suave U+00AD, las
+     *  marcas de dirección…— y con los espacios raros (el de no separación U+00A0 y los demás separadores) como espacio normal.
+     *  En la base de CDU (U11_3_5) seis nombres empezaban con U+2060: no se ve, pero esos nombres se ordenaban al final y no
+     *  eran iguales, letra por letra, al mismo nombre escrito sin él. */
+    public static function limpio(string $v): string {
+        if ($v === '' || !preg_match('/[^\x20-\x7E]/', $v)) return trim($v);          // (lo más común: sólo ASCII)
+        $s = preg_replace('/\p{Cf}+/u', '', $v);
+        if ($s === null) return trim($v);                                              // (no es UTF-8 válido: tal cual)
+        $s = preg_replace('/[\p{Zs}\x{2028}\x{2029}]/u', ' ', $s);
+        return trim((string)$s);
     }
 
     /** «287», no «287.0»; números grandes sin notación científica. */

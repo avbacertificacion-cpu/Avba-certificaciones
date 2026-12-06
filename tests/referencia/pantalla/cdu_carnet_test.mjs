@@ -38,7 +38,8 @@ titulos = ['CARNET', 'N° IMSS', 'SUA OCTUBRE  2026', 'NOMBRE COMPLETO', 'PUESTO
 for i, t in enumerate(titulos): ws.cell(5, i + 1, t)
 f = datetime.datetime
 ws.append(['AVBA-0001', '12-34-56-7890-1', 'OK', 'RAMIRO ESTEBAN VILLARREAL DUARTE ', None, None, 'GE VERNOVA ', 'INSPECCION C U11', f(2026, 9, 1), 'VENCIDO ', f(2026, 12, 1), 'APROBADO', f(2027, 5, 31)])
-ws.append(['AVBA-0002', '12345678902', 'ALTA 02-12-26', 'LUCIA FERNANDA OCHOA MIRELES', None, None, 'GE-ATENSA', 'INSPECCION C U11', f(2026, 11, 3), f(2026, 11, 3)])
+# (con los caracteres invisibles que trae un nombre copiado y pegado: U+2060 al principio, un espacio de no separación y U+200B)
+ws.append(['AVBA-0002', '12345678902', 'ALTA 02-12-26', '\\u2060LUCIA\\u00a0FERNANDA OCHOA MIRELES', None, None, 'GE-ATENSA\\u200b', 'INSPECCION C U11', f(2026, 11, 3), f(2026, 11, 3)])
 ws.append(['=LEFT(A7,5)&TEXT(RIGHT(A7,4)+1,"0000")', None, 'OK', 'JUAN CARLOS PEREZ LOPEZ', None, None, 'GE-OLAGUE', 'INSPECCION C U11'])
 for r in range(9, 13): ws.cell(r, 1, '=LEFT(A%d,5)&TEXT(RIGHT(A%d,4)+1,"0000")' % (r - 1, r - 1))
 wb.save(ruta)
@@ -75,6 +76,8 @@ try {
   ok(sql('ca_prueba_cdu', "SELECT GROUP_CONCAT(CONCAT_WS('|', codigo, nombre, empresa) ORDER BY CAST(clave AS UNSIGNED) SEPARATOR ' / ') FROM personal") ===
      '00001|RAMIRO ESTEBAN VILLARREAL DUARTE|GE VERNOVA / 00002|LUCIA FERNANDA OCHOA MIRELES|GE-ATENSA / 00003|JUAN CARLOS PEREZ LOPEZ|GE-OLAGUE',
      'la base de CDU: cada quien con el número de su carnet y su empresa');
+  ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE HEX(CONCAT(nombre, empresa)) LIKE '%E281A0%' OR HEX(CONCAT(nombre, empresa)) LIKE '%E2808B%' OR HEX(CONCAT(nombre, empresa)) LIKE '%C2A0%'") === '0',
+     'los caracteres invisibles del Excel (U+2060, U+200B) y el espacio de no separación no llegan a la base (el nombre queda limpio)');
   ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE CONCAT_WS(' ', codigo, nombre, empresa, cargo) LIKE '%7890%' OR CONCAT_WS(' ', codigo, nombre, empresa, cargo) LIKE '%12345678902%'") === '0',
      'el N° IMSS no se guarda');
 
