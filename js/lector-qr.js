@@ -21,9 +21,16 @@
                          altura del pecho, y la cara queda arriba en la MISMA imagen en la que se leyó el QR (la caseta la usa
                          como su fotografía la primera vez: sin otro paso y sin que la credencial le tape la cara)
      addListener(e, f), base(), detener(), abrir({ url })
-   La cámara es la del equipo (getUserMedia; dentro de la app también, con su permiso de cámara) y el QR lo lee jsQR
-   (js/qr/jsQR.min.js: se baja al abrir la página, para que después funcione sin señal). La imagen no sale del equipo: la
-   foto de la credencial (la misma imagen en la que se leyó el QR) se queda en el teléfono, como en ATC (cuidado 7).
+   La cámara es la del equipo (getUserMedia; dentro de la app también, con su permiso de cámara; se le pide 1920×1080: más
+   detalle en cada cuadrito del QR, así se lee a la distancia en que la cámara frontal —de foco fijo— ve nítido). El QR lo lee
+   ZXing (ZXing-C++ en WebAssembly, js/qr/zxing-worker.js) en un hilo aparte, para que la pantalla no se trabe; mientras se
+   baja, o si en ese equipo no se puede usar, jsQR (js/qr/jsQR.min.js), como antes. Los dos se bajan al abrir la página, para
+   que después funcionen sin señal. Pedido del usuario: «Podemos mejorar la lectura de los qr, en las tablets es muy lenta la
+   lectura» — medido con imágenes como las de la cámara frontal de una tableta (el QR del carnet de 3.3 cm, con el grano de la
+   cámara, reflejos de la mica, inclinado), ZXing lee unas 7 veces más rápido y también con grano, que a jsQR lo detiene (y
+   entonces tarda 10 veces más en cada imagen). Si ZXing ve un QR grande que no puede leer (muy cerca: la cámara frontal de
+   foco fijo lo ve borroso), la cámara dice «Aleja un poco el QR». La imagen no sale del equipo: la foto de la credencial
+   (la misma imagen en la que se leyó el QR) se queda en el teléfono, como en ATC (cuidado 7).
 
    Qué trae el QR (reglas de la planta, api/plantas/<clave>.json → tarjeta):
      · la credencial de acceso: qr.patron (el ID es su primer grupo; con menos números que digitosId se completan con
@@ -41,14 +48,86 @@
   var BASE_JS = (function () {
     try { return new URL('.', document.currentScript.src).href; } catch (e) { return 'js/'; }
   })();
-  var MAX_LADO = 960;              // la imagen que se le pasa a jsQR (lado mayor, en píxeles)
-  var CICLO_MS = 90;               // pausa entre una imagen y la siguiente
+  var MAX_LADO = 960;              // la imagen que se le pasa al lector (lado mayor, en píxeles)
+  var CICLO_MS = 90;               // pausa entre una imagen y la siguiente (jsQR, en el hilo de la pantalla)
+  var CICLO_ZX_MS = 30;            // con ZXing (en su hilo): la siguiente imagen en cuanto contesta, con una pausa corta
   var MISMA_MS = 6000;             // la misma credencial frente a la cámara no se vuelve a entregar (como la app)
   var oyentes = { lectura: [], cerrado: [] };
   var st = null;                   // la cámara abierta
   var jsqr = null;
 
-  /* ── jsQR: se baja en cuanto se abre la página (con señal), no al abrir la cámara ── */
+  /* ── ZXing en un hilo aparte (js/qr/zxing-worker.js): el lector principal. Se prepara al abrir la página (baja su .wasm,
+     ~1 MB la primera vez; después lo tiene el navegador). Si no se puede usar (un equipo sin WebAssembly, el archivo no
+     llegó, no contesta), la cámara sigue con jsQR. Una imagen a la vez: la siguiente sale cuando contesta la anterior. ── */
+  var ZX = { w: null, listo: false, fallo: '', espera: null, id: 0, tardadas: 0, version: '' };
+  var ZX_ESPERA_MS = 4000;         // si una imagen no contesta en este tiempo se suelta; tres seguidas: jsQR
+  function prepararZXing() {
+    if (ZX.w || ZX.fallo) return;
+    if (window.CA_QR_SIN_ZXING) { ZX.fallo = 'apagado (pruebas)'; return; }
+    if (typeof Worker !== 'function' || typeof WebAssembly !== 'object') { fallaZX('este equipo no tiene WebAssembly'); return; }
+    try { ZX.w = new Worker(BASE_JS + 'qr/zxing-worker.js'); } catch (e) { ZX.w = null; fallaZX('no se pudo abrir su hilo: ' + ((e && e.message) || e)); return; }
+    ZX.w.onmessage = function (ev) {
+      var d = ev.data || {};
+      if (d.listo) { ZX.listo = true; ZX.version = String(d.version || ''); return; }
+      if (d.fallo) { fallaZX(d.fallo); return; }
+      var p = ZX.espera;
+      if (p && d.id === p.id) { ZX.espera = null; clearTimeout(p.t); ZX.tardadas = 0; p.ok(d.error ? null : d); }
+    };
+    ZX.w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); fallaZX('error en su hilo: ' + ((e && e.message) || '')); };
+  }
+  function fallaZX(m) {
+    ZX.fallo = String(m || 'falló'); ZX.listo = false;
+    try { if (ZX.w) ZX.w.terminate(); } catch (e) {}
+    ZX.w = null;
+    var p = ZX.espera; ZX.espera = null;
+    if (p) { clearTimeout(p.t); p.ok(null); }
+    avisarFallaZX(ZX.fallo);
+  }
+  /* Si ZXing no arranca en un equipo, la cámara sigue con jsQR (más lento): queda en el «Diagnóstico de la app» de
+     Administración (APP_DIAGNOSTICO; una vez al día por equipo), así se sabe en cuál y por qué. Sin sesión, nada. */
+  function avisarFallaZX(m) {
+    try {
+      if (!window.fetch) return;
+      var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+      var hoy = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+      if (localStorage.getItem('ca_qr_zxing_aviso') === hoy) return;
+      var s = JSON.parse(localStorage.getItem('ca_sesion') || '{}') || {};
+      if (!s.token) return;
+      localStorage.setItem('ca_qr_zxing_aviso', hoy);
+      var pagina = String(location.pathname || '').split('/').pop() || 'index.html';
+      fetch('api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
+        body: JSON.stringify({ action: 'APP_DIAGNOSTICO', token: s.token, payload: { reportes: [{
+          uid: 'qr-' + d.getTime().toString(36) + '-' + Math.random().toString(36).slice(2, 10), tipo: 'otro', version: '',
+          equipo: String(navigator.userAgent || '').slice(0, 120), pantalla: pagina,
+          cuando: hoy + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()),
+          texto: 'El lector rápido de QR (ZXing) no pudo arrancar en este equipo: ' + String(m).slice(0, 400) +
+                 '\nLa cámara sigue con el lector de respaldo (jsQR), que es más lento.\nCuenta: ' + (s.usuario || '') + ' (' + (s.rol || '') + ')' +
+                 '\nPágina: ' + location.pathname + '\nNavegador: ' + (navigator.userAgent || '') }] } }) }).catch(function () {});
+    } catch (e) {}
+  }
+  /** Una imagen (los píxeles de getImageData, que pasan al hilo sin copiarse) → { valido, texto, puntos } o null */
+  function leerZX(img, w, h, invertir) {
+    return new Promise(function (ok) {
+      if (!ZX.w || !ZX.listo) { ok(null); return; }
+      var id = ++ZX.id;
+      ZX.espera = { id: id, ok: ok, t: setTimeout(function () {
+        if (!ZX.espera || ZX.espera.id !== id) return;
+        ZX.espera = null;
+        if (++ZX.tardadas >= 3) fallaZX('no contesta');
+        ok(null);
+      }, ZX_ESPERA_MS) };
+      try { ZX.w.postMessage({ id: id, w: w, h: h, buf: img.data.buffer, inv: !!invertir }, [img.data.buffer]); }
+      catch (e) { var p = ZX.espera; ZX.espera = null; if (p) clearTimeout(p.t); fallaZX('no se le pudo mandar la imagen: ' + ((e && e.message) || e)); ok(null); }
+    });
+  }
+  /** Las esquinas que da ZXing ([x, y] arriba-izq, arriba-der, abajo-der, abajo-izq) con los nombres de jsQR */
+  function esquinasZX(p) {
+    if (!Array.isArray(p) || p.length < 4 || p.some(function (q) { return !Array.isArray(q); })) return null;
+    var c = function (q) { return { x: q[0], y: q[1] }; };
+    return { topLeftCorner: c(p[0]), topRightCorner: c(p[1]), bottomRightCorner: c(p[2]), bottomLeftCorner: c(p[3]) };
+  }
+
+  /* ── jsQR (el respaldo): se baja en cuanto se abre la página (con señal), no al abrir la cámara ── */
   function cargarJsQR() {
     if (window.jsQR) return Promise.resolve(window.jsQR);
     if (jsqr) return jsqr;
@@ -371,7 +450,9 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
       return Promise.reject(new Error('Este navegador no deja usar la cámara (se necesita https).'));
     var pide = function (conLado) {
-      var v = { width: { ideal: 1280 }, height: { ideal: 720 } };
+      // 1920×1080 (si la cámara no da tanto, la más cercana): con más detalle el QR se lee de más lejos, donde la cámara
+      // frontal (de foco fijo) ve nítido; el lector revisa sólo la zona del recuadro, así no tarda más
+      var v = { width: { ideal: 1920 }, height: { ideal: 1080 } };
       if (conLado) v.facingMode = { ideal: s.camara === 'trasera' ? 'environment' : 'user' };
       return navigator.mediaDevices.getUserMedia({ audio: false, video: v });
     };
@@ -388,39 +469,86 @@
       var p = el.video.play();
       if (p && p.catch) p.catch(function () {});
       estado(s.foto ? avisoFoto(s) : s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
-      if (!s.timer) s.timer = setTimeout(function () { ciclo(s); }, 300);
+      if (!s.timer && !s.leyendo) s.timer = setTimeout(function () { ciclo(s); }, 300);
     }, function (e) { estado(msgCamara(e), true); throw e; });
   }
 
   /* ── Leer: una imagen tras otra ── */
+  function siguiente(s, ms) {
+    if (st === s && !s.cerrado && !s.timer && !s.leyendo) s.timer = setTimeout(function () { ciclo(s); }, ms);
+  }
   function ciclo(s) {
     s.timer = null;
-    if (st !== s || s.cerrado) return;
-    var v = el.video;
-    if (window.jsQR && !s.escribiendo && !s.foto && Date.now() >= s.pausaHasta && v.readyState >= 2 && v.videoWidth) {
-      s.n = (s.n || 0) + 1;
-      // Casi siempre la credencial está en el recuadro: se revisa la parte de la imagen DONDE ESTÁ EL RECUADRO (abajo), a su
-      // tamaño real (más detalle en cada cuadrito del QR y menos imagen que revisar: lee de más lejos y más rápido); cada tercera
-      // vez, la imagen completa (por si la acercan fuera del recuadro)
-      var w = v.videoWidth, h = v.videoHeight, completa = s.n % 3 === 0, z = completa ? null : zonaDelMarco(v);
-      var sx = completa ? 0 : z.x, sy = completa ? 0 : z.y;
-      var sw = completa ? w : z.w, sh = completa ? h : z.h, k = Math.min(1, MAX_LADO / Math.max(sw, sh));
-      var cw = Math.max(1, Math.round(sw * k)), ch = Math.max(1, Math.round(sh * k));
-      if (!s.canvas) { s.canvas = document.createElement('canvas'); s.ctx = s.canvas.getContext('2d', { willReadFrequently: true }); }
-      if (s.canvas.width !== cw || s.canvas.height !== ch) { s.canvas.width = cw; s.canvas.height = ch; }
-      var r = null;
-      try {
-        s.ctx.drawImage(v, sx, sy, sw, sh, 0, 0, cw, ch);
-        var img = s.ctx.getImageData(0, 0, cw, ch);
-        // Casi siempre el QR es oscuro sobre claro; de vez en cuando se prueba al revés (blanco sobre negro)
-        r = window.jsQR(img.data, cw, ch, { inversionAttempts: s.n % 4 === 1 ? 'onlyInvert' : 'dontInvert' });
-      } catch (e) { r = null; }
-      if (r && typeof r.data === 'string' && r.data) {
-        s.ultimoQr = { loc: r.location, sx: sx, sy: sy, kx: cw / sw, ky: ch / sh };     // dónde quedó el QR (para la foto de la cara)
-        alLeer(s, r.data);
-      }
+    if (st !== s || s.cerrado || s.leyendo) return;
+    var v = el.video, conZX = ZX.listo && !!ZX.w;
+    quitarPista(s);
+    if (!(conZX || window.jsQR) || s.escribiendo || s.foto || Date.now() < s.pausaHasta || v.readyState < 2 || !v.videoWidth) {
+      siguiente(s, CICLO_MS);
+      return;
     }
-    if (st === s && !s.cerrado) s.timer = setTimeout(function () { ciclo(s); }, CICLO_MS);
+    s.n = (s.n || 0) + 1;
+    // Casi siempre la credencial está en el recuadro: se revisa la parte de la imagen DONDE ESTÁ EL RECUADRO (abajo), a su
+    // tamaño real (más detalle en cada cuadrito del QR y menos imagen que revisar: lee de más lejos y más rápido); cada tercera
+    // vez, la imagen completa (por si la acercan fuera del recuadro)
+    var w = v.videoWidth, h = v.videoHeight, completa = s.n % 3 === 0, z = completa ? null : zonaDelMarco(v);
+    var sx = completa ? 0 : z.x, sy = completa ? 0 : z.y;
+    var sw = completa ? w : z.w, sh = completa ? h : z.h, k = Math.min(1, MAX_LADO / Math.max(sw, sh));
+    var cw = Math.max(1, Math.round(sw * k)), ch = Math.max(1, Math.round(sh * k));
+    if (!s.canvas) { s.canvas = document.createElement('canvas'); s.ctx = s.canvas.getContext('2d', { willReadFrequently: true }); }
+    if (s.canvas.width !== cw || s.canvas.height !== ch) { s.canvas.width = cw; s.canvas.height = ch; }
+    var img = null;
+    try { s.ctx.drawImage(v, sx, sy, sw, sh, 0, 0, cw, ch); img = s.ctx.getImageData(0, 0, cw, ch); } catch (e) { img = null; }
+    if (!img) { siguiente(s, CICLO_MS); return; }
+    var donde = { sx: sx, sy: sy, kx: cw / sw, ky: ch / sh };                    // de esta imagen a la de la cámara
+    // Casi siempre el QR es oscuro sobre claro; de vez en cuando se prueba también al revés (blanco sobre negro)
+    var invertir = s.n % 4 === 1;
+    if (conZX) {
+      s.leyendo = true;
+      leerZX(img, cw, ch, invertir).then(function (r) {
+        s.leyendo = false;
+        if (st !== s || s.cerrado) return;
+        if (r && r.valido && r.texto) {
+          var loc = esquinasZX(r.puntos);
+          s.ultimoQr = loc ? { loc: loc, sx: donde.sx, sy: donde.sy, kx: donde.kx, ky: donde.ky } : null;   // (para la foto de la cara)
+          s.pista = null;
+          alLeer(s, r.texto);
+        } else if (r && r.puntos) pista(s, r.puntos, donde, w, h);
+        siguiente(s, CICLO_ZX_MS);
+      });
+      return;
+    }
+    // jsQR (mientras ZXing se baja, o si en este equipo no se puede usar)
+    var r = null;
+    try { r = window.jsQR(img.data, cw, ch, { inversionAttempts: invertir ? 'onlyInvert' : 'dontInvert' }); } catch (e) { r = null; }
+    if (r && typeof r.data === 'string' && r.data) {
+      s.ultimoQr = { loc: r.location, sx: sx, sy: sy, kx: donde.kx, ky: donde.ky };     // dónde quedó el QR (para la foto de la cara)
+      alLeer(s, r.data);
+    }
+    siguiente(s, CICLO_MS);
+  }
+  /* ── ZXing vio un QR pero no lo pudo leer y se ve GRANDE: está muy cerca (la cámara frontal de las tabletas es de foco fijo:
+     de cerca se ve borroso; el recuadro grande invita a acercarlo de más). Después de 3 imágenes seguidas así, la cámara lo
+     dice; el aviso se quita solo (3 s) o con la lectura. El tamaño se mide contra la imagen de la cámara, no contra la
+     pantalla. (Uno muy chico ZXing ni lo ve como QR: no hay aviso de «acércalo».) ── */
+  var PISTA_LEJOS = 'Aleja un poco el QR (a un palmo de la cámara): muy cerca se ve borroso';
+  var PISTA_GRANDE = 0.14;         // lado del QR / lado corto de la imagen de la cámara
+  function pista(s, puntos, donde, W, H) {
+    var a = puntos[0], b = puntos[1], d = puntos[3];
+    if (!Array.isArray(a) || !Array.isArray(b) || !Array.isArray(d)) return;
+    var lado = (Math.hypot((b[0] - a[0]) / donde.kx, (b[1] - a[1]) / donde.ky) + Math.hypot((d[0] - a[0]) / donde.kx, (d[1] - a[1]) / donde.ky)) / 2;
+    var ahora = Date.now();
+    if (lado / Math.min(W, H) < PISTA_GRANDE) { s.pista = null; return; }
+    if (!s.pista || ahora - s.pista.ult > 1500) s.pista = { n: 0, ult: ahora };
+    s.pista.n++; s.pista.ult = ahora;
+    if (s.pista.n < 3 || (el.estado.classList.contains('mal') && !s.pistaHasta)) return;     // (no tapa «Ese QR no es…»)
+    estado(PISTA_LEJOS);
+    s.pistaHasta = ahora + 3000;
+  }
+  function quitarPista(s) {
+    if (!s.pistaHasta || Date.now() < s.pistaHasta) return;
+    s.pistaHasta = 0;
+    if (el.estado.textContent === PISTA_LEJOS)
+      estado(s.foto ? avisoFoto(s) : s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
   }
   /** La parte de la imagen de la cámara que se ve dentro del recuadro (con un margen), en píxeles de la imagen. El video llena la
       pantalla (object-fit: cover): se pasa de la pantalla a la imagen con su escala y lo que queda fuera; la frontal va en espejo. */
@@ -629,7 +757,8 @@
     document.documentElement.classList.add('lqr-abierto');
     quitarSeleccion();
     pantallaEncendida();
-    cargarJsQR().catch(function (e) { if (st === s) estado(e.message, true); });
+    prepararZXing();
+    cargarJsQR().catch(function (e) { if (st === s && !ZX.listo) estado(e.message, true); });
     return abrirCamara(s);
   }
   function cerrar(avisar) {
@@ -762,8 +891,11 @@
     web: true, qr: true,
     disponible: function () {
       return Promise.resolve({ continuo: true, qr: true, web: true, base: false, grande: true, observaciones: true, pitido: false, foto: true, cara: true,
-                               rayas: false, version: 0, camara: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) });
+                               rayas: false, version: 0, camara: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+                               motor: motor() });
     },
+    /** Con qué lee ahora (para las pruebas y el diagnóstico): { motor: 'zxing' | 'jsqr' | '', version, fallo } */
+    motor: function () { return { motor: motor(), version: ZX.listo ? ZX.version : '', fallo: ZX.fallo }; },
     leer: function (o) {
       if (st) return Promise.reject(new Error('La cámara ya está abierta.'));
       return new Promise(function (ok, mal) {
@@ -797,7 +929,8 @@
     },
     clasificar: clasificar           // para las pruebas
   };
+  function motor() { return ZX.listo && ZX.w ? 'zxing' : window.jsQR ? 'jsqr' : ''; }
   window.CA_LECTOR_QR = LECTOR;
-  // En la planta que lee QR, el lector se baja desde ya (después puede no haber señal)
-  if (window.CA_PLANTA && window.CA_PLANTA.lector === 'qr') cargarJsQR().catch(function () {});
+  // En la planta que lee QR, el lector se baja desde ya (después puede no haber señal): ZXing y, de respaldo, jsQR
+  if (window.CA_PLANTA && window.CA_PLANTA.lector === 'qr') { prepararZXing(); cargarJsQR().catch(function () {}); }
 })();

@@ -16,6 +16,25 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   </FilesMatch>
 </IfModule>
 
+# El lector de QR (js/qr/zxing_reader-<versión>.wasm): con su tipo el navegador lo prepara mientras se baja, y se queda guardado
+# en cada equipo (lleva la versión en el nombre: una versión nueva es otro archivo)
+AddType application/wasm .wasm
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE application/wasm
+</IfModule>
+<IfModule mod_headers.c>
+  <FilesMatch "\.wasm$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  # El lector de QR es WebAssembly (ZXing, en js/qr/zxing-worker.js) y la política de seguridad (CSP) del .htaccess de la raíz
+  # del sitio no deja compilarlo: sin esto, el navegador lo bloquea y la cámara se queda con el lector lento (jsQR). Para las
+  # páginas y el hilo del lector, la MISMA política de la raíz más 'wasm-unsafe-eval' (permite WebAssembly; no permite eval de
+  # JavaScript). Si la raíz cambia su política, cambiarla también aquí.
+  <FilesMatch "(\.html$|^zxing-worker\.js$)">
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'self'"
+  </FilesMatch>
+</IfModule>
+
 # Nada de esto se publica, pero por si acaso
 <FilesMatch "(^\.|\.(sql|md|lock|log|ini|sh|env)$|^composer\.json$)">
   Require all denied
