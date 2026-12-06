@@ -24,8 +24,10 @@ require_once __DIR__ . '/Personal.php';
 
 final class EnlaceSupervisor {
     public const PERFIL = 'SUPERVISOR';
-    /** Lo único que se puede pedir con el enlace (sin sesión) */
-    public const ACCIONES = ['CURSOS_CAJA', 'ACCESOS_TARJETA_REGLAS'];
+    /** Lo único que se puede pedir con el enlace (sin sesión): su copia de los cursos, las reglas del lector de QR y levantar
+        (o quitar, lo anotado por error) una incidencia (api/IncidenciasSupervisor.php; pedido del usuario: «desde la aplicación de
+        los supervisores, el link que se habilita, ellos puedan levantar incidencias») */
+    public const ACCIONES = ['CURSOS_CAJA', 'ACCESOS_TARJETA_REGLAS', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR'];
 
     /** ¿Esta planta tiene supervisores? (el perfil de su archivo: api/plantas/cdu.json → perfiles; ATC no) */
     public static function disponible(): bool { return in_array(self::PERFIL, Planta::perfiles(), true); }

@@ -315,10 +315,12 @@ class Personas {
         return array_map(fn($r) => [(string)$r[0], (int)$r[1]], $this->pdo->query("SELECT clave, id FROM personal_fotos WHERE $cond ORDER BY id")->fetchAll(PDO::FETCH_NUM));
     }
 
-    /** Lo que el teléfono necesita de cada incidencia (el nombre de la persona lo pone su copia de la base) */
+    /** Lo que el teléfono necesita de cada incidencia (el nombre de la persona lo pone su copia de la base). Las del supervisor
+        (api/IncidenciasSupervisor.php) llevan el nombre de su tipo (tn: sus opciones son una regla de la planta) y sup. */
     private function listaInc(string $cond): array {
         return array_map(fn($f) => ['id' => (int)$f['id'], 'uid' => (string)$f['uid'], 'codigo' => (string)$f['codigo'], 'tipo' => (string)$f['tipo'],
-                                    'detalle' => (string)$f['detalle'], 'capturado' => (string)$f['capturado'], 'por' => (string)$f['usuario_nombre']],
-                         $this->pdo->query("SELECT id, uid, codigo, tipo, detalle, capturado, usuario_nombre FROM accesos_incidencias WHERE $cond ORDER BY id")->fetchAll(PDO::FETCH_ASSOC));
+                                    'detalle' => (string)$f['detalle'], 'capturado' => (string)$f['capturado'], 'por' => (string)$f['usuario_nombre']]
+                                   + ((string)$f['origen'] === IncidenciasSupervisor::ORIGEN ? ['tn' => ControlAccesos::nombreIncidencia((string)$f['tipo']), 'sup' => 1] : []),
+                         $this->pdo->query("SELECT id, uid, codigo, tipo, detalle, capturado, usuario_nombre, origen FROM accesos_incidencias WHERE $cond ORDER BY id")->fetchAll(PDO::FETCH_ASSOC));
     }
 }

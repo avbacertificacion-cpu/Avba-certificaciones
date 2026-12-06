@@ -481,25 +481,30 @@ class Tablero {
 
         // Incidencias del periodo (la fecha guardada es la del día en que se reportó: la noche llega al día siguiente)
         $st = $this->pdo->prepare(
-            "SELECT id, tipo, detalle, capturado, codigo, nombre, usuario_nombre
+            "SELECT id, tipo, detalle, capturado, codigo, nombre, usuario_nombre, origen
                FROM accesos_incidencias
               WHERE fecha BETWEEN ? AND ? AND capturado BETWEEN ? AND ? AND " . Omitidos::fuera($this->pdo) . "
               ORDER BY capturado DESC, id DESC");
         $st->execute([substr($ini, 0, 10), substr($fin, 0, 10), $ini, $fin]);
         $incidencias = [];
         $porTipo = array_fill_keys(array_keys(ControlAccesos::INCIDENCIAS), 0);
+        $nombreTipo = array_combine(array_keys(ControlAccesos::INCIDENCIAS), array_values(ControlAccesos::INCIDENCIAS));
         foreach (Personal::conNombresDeBase($this->pdo, array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($f) => $deSuGente((string)$f['codigo'])))) as $f) {
             $tI = strtotime((string)$f['capturado']);
             $iI = $tramoDe($tI);
             if ($iI === null) continue;                                       // con horario: fuera de las horas del turno
-            $tipo = isset(ControlAccesos::INCIDENCIAS[$f['tipo']]) ? (string)$f['tipo'] : 'OTRO';
-            $porTipo[$tipo]++;
+            // Las del supervisor (CDU; api/IncidenciasSupervisor.php) van con su propio tipo («Mal uso del EPP»…), después de los de
+            // la caseta y sólo si hay; un tipo desconocido cuenta como «Otro»
+            $sup = (string)($f['origen'] ?? '') === IncidenciasSupervisor::ORIGEN;
+            $tipo = isset(ControlAccesos::INCIDENCIAS[$f['tipo']]) || IncidenciasSupervisor::esSuya((string)$f['tipo']) ? (string)$f['tipo'] : 'OTRO';
+            if (!isset($nombreTipo[$tipo])) $nombreTipo[$tipo] = ControlAccesos::nombreIncidencia($tipo);
+            $porTipo[$tipo] = ($porTipo[$tipo] ?? 0) + 1;
             $d = $fechaDe($tI, $iI);
             if (isset($dias[$d])) $dias[$d]['incidencias']++;
-            $incidencias[] = ['capturado' => (string)$f['capturado'], 'tipo' => $tipo, 'nombre_tipo' => ControlAccesos::INCIDENCIAS[$tipo],
+            $incidencias[] = ['capturado' => (string)$f['capturado'], 'tipo' => $tipo, 'nombre_tipo' => $nombreTipo[$tipo],
                               'id' => (string)$f['codigo'], 'nombre' => (string)$f['nombre'], 'detalle' => (string)$f['detalle'],
                               'leido' => !empty($f['nombre_de_lectura']),      // el nombre es sólo lo que leyó la cámara (no lo escribió el guardia)
-                              'reporto' => (string)$f['usuario_nombre']];
+                              'reporto' => (string)$f['usuario_nombre'] . ($sup ? ' (supervisor)' : '')];
         }
 
         // Observaciones del periodo (botón OBSERVACIÓN de la caseta, cuidado 16; pedido del usuario: verlas en el tablero): lo que
@@ -634,7 +639,7 @@ class Tablero {
             'por_hora' => array_map(fn($h) => ['hora' => $h] + $porHora[$h], $horasDia),
             'ocupacion' => $ocupacion,
             'permanencia' => array_map(fn($r, $n) => ['rango' => $r[2], 'n' => $n], self::PERMANENCIA, $perm),
-            'incidencias_tipo' => array_map(fn($t) => ['tipo' => $t, 'nombre' => ControlAccesos::INCIDENCIAS[$t], 'n' => $porTipo[$t]], array_keys($porTipo)),
+            'incidencias_tipo' => array_map(fn($t) => ['tipo' => $t, 'nombre' => $nombreTipo[$t] ?? ControlAccesos::nombreIncidencia((string)$t), 'n' => $porTipo[$t]], array_keys($porTipo)),
             'personas' => $personas,
             'movimientos' => $movs,
             'incidencias' => $incidencias,

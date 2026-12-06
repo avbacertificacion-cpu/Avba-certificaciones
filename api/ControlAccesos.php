@@ -38,6 +38,7 @@ require_once __DIR__ . '/Temporales.php';    // INGRESO TEMPORAL / SALIDA TEMPOR
 require_once __DIR__ . '/Planta.php';        // de qué planta es esta copia (ATC, CDU) y sus reglas propias
 require_once __DIR__ . '/Personas.php';      // la fotografía de cada persona, los vetos y las incidencias para los teléfonos
 require_once __DIR__ . '/Requisitos.php';    // requisitos de ingreso: inducción, examen médico, antidoping y cursos DC-3
+require_once __DIR__ . '/IncidenciasSupervisor.php';   // las incidencias que levanta el supervisor (CDU): misma tabla, tipos «S_…»
 
 class ControlAccesos {
     private PDO $pdo;
@@ -966,7 +967,8 @@ class ControlAccesos {
         if (!self::esGestor($usr)) return ['status' => 'error', 'message' => 'Sólo Administración consulta las fotos guardadas.'];
         self::asegurarTabla($this->pdo); self::asegurarIncidencias($this->pdo);
         $reg = (int)$this->pdo->query("SELECT COUNT(*) FROM accesos_registros WHERE foto <> '' OR foto_mini <> ''")->fetchColumn();
-        $inc = (int)$this->pdo->query("SELECT COUNT(*) FROM accesos_incidencias WHERE foto <> '' OR foto_mini <> ''")->fetchColumn();
+        // (la foto de una incidencia del supervisor es la evidencia que tomó él, no la de una credencial: no cuenta aquí ni se borra)
+        $inc = (int)$this->pdo->query("SELECT COUNT(*) FROM accesos_incidencias WHERE (foto <> '' OR foto_mini <> '') AND origen <> '" . IncidenciasSupervisor::ORIGEN . "'")->fetchColumn();
         $pdf = count(self::pdfsDeFotos());
         // Los registros de antes que eran sólo la foto (sin ID): al borrarla ya no se sabrá de quién eran (se avisa)
         $sinId = self::conTarjeta($this->pdo) ? (int)$this->pdo->query("SELECT COUNT(*) FROM accesos_registros WHERE (foto <> '' OR foto_mini <> '') AND codigo = ''")->fetchColumn() : $reg;
@@ -987,7 +989,9 @@ class ControlAccesos {
         if (function_exists('set_time_limit')) @set_time_limit(300);          // pueden ser miles de fotos
         $base = self::carpeta(); $borradas = 0;
         foreach (['accesos_registros', 'accesos_incidencias'] as $tabla) {
-            $st = $this->pdo->query("SELECT foto, foto_mini FROM $tabla WHERE foto <> '' OR foto_mini <> ''");
+            // (las fotos de las incidencias del supervisor son la evidencia que tomó él, no fotos de credenciales: se quedan)
+            $cond = "(foto <> '' OR foto_mini <> '')" . ($tabla === 'accesos_incidencias' ? " AND origen <> '" . IncidenciasSupervisor::ORIGEN . "'" : '');
+            $st = $this->pdo->query("SELECT foto, foto_mini FROM $tabla WHERE $cond");
             while ($f = $st->fetch(PDO::FETCH_ASSOC)) {
                 foreach (['foto', 'foto_mini'] as $c) {
                     $r = (string)$f[$c];
@@ -997,7 +1001,7 @@ class ControlAccesos {
                 $borradas++;
             }
             $st->closeCursor();
-            $this->pdo->exec("UPDATE $tabla SET foto = '', foto_mini = '' WHERE foto <> '' OR foto_mini <> ''");
+            $this->pdo->exec("UPDATE $tabla SET foto = '', foto_mini = '' WHERE $cond");
         }
         // Lo que haya quedado suelto en la carpeta de fotos de credenciales, las copias temporales que usan los PDF de fotos
         // (tmp/) y los PDF de fotos ya generados
@@ -1042,6 +1046,10 @@ class ControlAccesos {
         'OTRO'          => 'Otro',
         'VETADO'        => 'Intentó entrar estando vetado',   // lo anota la caseta sola (Personas: vetos), no es un botón
     ];
+    /** El nombre de un tipo de incidencia: los de la caseta y los del supervisor («S_EPP» → «Mal uso del EPP»: su regla) */
+    public static function nombreIncidencia(string $tipo): string {
+        return self::INCIDENCIAS[$tipo] ?? (IncidenciasSupervisor::nombre($tipo) ?: $tipo);
+    }
 
     public static function asegurarIncidencias(PDO $pdo): void {
         static $hecho = [];
@@ -1146,7 +1154,8 @@ class ControlAccesos {
     private function filaIncidencia(array $f, ?array $usr): array {
         $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
         return [
-            'id' => (int)$f['id'], 'uid' => $f['uid'], 'tipo' => $f['tipo'], 'tipo_nombre' => self::INCIDENCIAS[$f['tipo']] ?? $f['tipo'],
+            'id' => (int)$f['id'], 'uid' => $f['uid'], 'tipo' => $f['tipo'], 'tipo_nombre' => self::nombreIncidencia((string)$f['tipo']),
+            'supervisor' => (string)($f['origen'] ?? '') === IncidenciasSupervisor::ORIGEN,   // la levantó el supervisor (CDU)
             'detalle' => (string)$f['detalle'], 'capturado' => $f['capturado'], 'hora' => substr((string)$f['capturado'], 11, 8),
             'recibido' => (string)$f['recibido'],                // cuándo llegó al sistema (una de un turno anterior se anotó después)
             'turno' => $f['turno_fecha'] . '-' . $f['turno'], 'lugar' => $f['lugar'], 'codigo' => (string)$f['codigo'],
@@ -1190,11 +1199,12 @@ class ControlAccesos {
     /** Ruta en disco de la foto de una incidencia (para descargar.php) */
     public function rutaFotoIncidencia(int $id, bool $mini, ?array $usr = null): ?string {
         self::asegurarIncidencias($this->pdo);
-        $st = $this->pdo->prepare("SELECT foto, foto_mini, usuario FROM accesos_incidencias WHERE id = ?");
+        $st = $this->pdo->prepare("SELECT foto, foto_mini, usuario, origen FROM accesos_incidencias WHERE id = ?");
         $st->execute([$id]);
         $f = $st->fetch(PDO::FETCH_ASSOC);
         if (!$f) return null;
-        if (self::esCaseta($usr) && $f['usuario'] !== ($usr['usuario'] ?? null)) return null;   // sólo las suyas
+        // La caseta: sólo las suyas y la evidencia que tomó un supervisor (no es la foto de una credencial)
+        if (self::esCaseta($usr) && $f['usuario'] !== ($usr['usuario'] ?? null) && $f['origen'] !== IncidenciasSupervisor::ORIGEN) return null;
         $rel = ($mini && $f['foto_mini'] !== '') ? $f['foto_mini'] : $f['foto'];
         if ($rel === '' || strpos($rel, '..') !== false) return null;
         $abs = self::carpeta() . $rel;

@@ -39,7 +39,7 @@ class VistaPrevia {
         'MEDICO'     => 'La toma de tensión arterial: escanear o escribir el ID, apto o no apto.',
         'ASISTENCIA' => 'El pase de lista de sus plantas: asistió o no asistió, hoy o ayer.',
         'NOMINA'     => 'La administración de la asistencia: llegadas por turno, la semana con su Excel, colaboradores, plantas y cuentas.',
-        'SUPERVISOR' => 'Un solo botón grande: escanear el QR del carnet y ver los cursos DC-3 vigentes de la persona.',
+        'SUPERVISOR' => 'Escanear el QR del carnet y ver los cursos DC-3 vigentes de la persona, y levantarle incidencias (mal uso del EPP, trabajo mal ejecutado…).',
     ];
 
     /** ¿Esta planta tiene la vista previa de los perfiles? (regla vistaPerfiles de su archivo: CDU) */

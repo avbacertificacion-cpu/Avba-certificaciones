@@ -30,6 +30,15 @@
   · El código de PRUEBA (regla qr.prueba de la planta, CDU: «99999»): su QR (en Cuentas → «Enlace para supervisores») enseña una
     persona de prueba con cursos de ejemplo armados a partir de hoy (uno vigente, uno con la vigencia calculada, uno por vencer y
     uno vencido), también sin internet y sin la base. No es una persona de la base; las demás pantallas no lo registran.
+  · LEVANTAR INCIDENCIAS (pedido del usuario: «desde la aplicación de los supervisores, el link que se habilita, ellos puedan levantar
+    incidencias, escanear el QR de una persona y que haya opciones predeterminadas, mal uso de PP o alguna incidencia general como un
+    trabajo mal ejecutado, sin el equipo adecuado… un cuadro de texto… tomar una fotografía… pero prefiero que primero sea la lista y la
+    fotografía sea opcional»; api/IncidenciasSupervisor.php): el botón «LEVANTAR INCIDENCIA» (o «Levantar incidencia a esta persona»
+    en el resultado) escanea el QR y abre la ventana: de quién es, «¿Qué pasó?» (la lista: regla supervisor.incidencias, una opción),
+    el comentario (opcional; con «Otra incidencia», obligatorio), «Agregar foto» (opcional: la cámara del teléfono) y, con el enlace,
+    el nombre del supervisor (el teléfono lo recuerda). Se guarda en el equipo (IndexedDB ca_sup, con la foto) y se manda sola: sin
+    internet, en cuanto vuelve la señal. «Deshacer» al guardar y, en «Incidencias que levantaste», el estado de cada una (enviada, por
+    enviar, no se aceptó) y «Quitar» en sus primeras 18 h. Con el código de PRUEBA y en la vista previa de los perfiles no se guarda.
 -->
 <style>
   header.barra{gap:10px}
@@ -39,7 +48,7 @@
   main.sup{max-width:640px;margin:14px auto 0;padding:0 16px 24px}
   body.con-res main.sup{padding-bottom:calc(116px + env(safe-area-inset-bottom))}
   /* El botón: muy grande al abrir; con un resultado, abajo y fijo (a la mano para el siguiente) */
-  .escanear{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;min-height:min(64vh,560px);
+  .escanear{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;min-height:min(46vh,420px);
     border:0;border-radius:26px;background:linear-gradient(160deg,var(--azul),var(--azul-dark));color:#fff;font-family:inherit;cursor:pointer;
     box-shadow:0 10px 28px rgba(12,68,124,.32);padding:24px 16px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
   .escanear:active{transform:scale(.985)}
@@ -91,6 +100,67 @@
   .pie{text-align:center;margin-top:10px}
   .link{background:none;border:0;color:var(--azul);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px 6px}
   #f-pass{margin-top:12px}
+  /* ── Incidencias: el botón de inicio, el del resultado, la ventana y lo que levantó este teléfono ── */
+  .inc-boton{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;margin-top:12px;min-height:min(20vh,150px);
+    border:0;border-radius:22px;background:linear-gradient(160deg,#B45309,#8A3B00);color:#fff;font-family:inherit;cursor:pointer;
+    box-shadow:0 8px 22px rgba(138,59,0,.28);padding:16px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .inc-boton:active{transform:scale(.985)}
+  .inc-boton:disabled{opacity:.7}
+  .inc-boton i{font-style:normal;font-size:clamp(28px,8vw,40px);line-height:1}
+  .inc-boton b{font-size:clamp(20px,6vw,27px);letter-spacing:.5px;line-height:1.15}
+  .inc-boton span{font-size:clamp(13px,3.8vw,16px);opacity:.92}
+  body.con-res .inc-boton{display:none}
+  body.con-res .toast{bottom:calc(112px + env(safe-area-inset-bottom))}
+  .res .inc-acc{margin-top:14px;border-top:1px dashed var(--borde);padding-top:12px}
+  .res .inc-acc button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:2px solid #E3A008;border-radius:14px;
+    background:var(--ambar-claro);color:#7A3E00;font:inherit;font-size:17px;font-weight:800;padding:13px 12px;cursor:pointer}
+  .res .inc-hecha{font-size:14px;font-weight:700;color:#7A3E00;background:var(--ambar-claro);border-radius:10px;padding:8px 10px;margin-bottom:8px;line-height:1.35}
+  .res .inc-hecha small{display:block;font-weight:600;color:var(--sub)}
+  .hoja{position:fixed;inset:0;z-index:30;background:rgba(11,37,69,.55);display:flex;align-items:flex-end;justify-content:center}
+  .hoja-in{background:#fff;width:100%;max-width:640px;max-height:100%;overflow:auto;border-radius:20px 20px 0 0;-webkit-overflow-scrolling:touch;
+    padding:14px 16px calc(18px + env(safe-area-inset-bottom))}
+  body.hoja-abierta{overflow:hidden}
+  .hoja-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .hoja-cab b{font-size:19px;letter-spacing:.3px;color:#7A3E00}
+  .hoja-cab .cerrar{border:0;background:#eef2f7;border-radius:50%;width:42px;height:42px;font-size:26px;line-height:1;cursor:pointer;color:var(--texto);flex:none}
+  .inc-persona{background:#f6f8fb;border:1px solid var(--borde);border-radius:14px;padding:10px 12px;margin-bottom:12px}
+  .inc-persona .carnet{display:inline-block;background:var(--azul);color:#fff;font-weight:800;border-radius:8px;padding:3px 10px;font-size:15px;font-variant-numeric:tabular-nums}
+  .inc-persona .nombre{font-size:18px;font-weight:800;line-height:1.25;margin-top:6px;overflow-wrap:anywhere}
+  .inc-persona .empresa{font-size:14px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+  .inc-persona .fuera{font-size:16px;font-weight:800;color:var(--rojo);margin-top:6px}
+  .inc-persona small{display:block;font-size:13px;color:var(--sub);margin-top:2px}
+  .hoja h3{font-size:16px;margin:2px 0 8px}
+  .inc-tipos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+  .inc-tipos button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:2px solid var(--borde);background:#fff;border-radius:14px;
+    padding:10px 11px;font:inherit;cursor:pointer;min-height:68px;color:var(--texto);-webkit-tap-highlight-color:transparent}
+  .inc-tipos button i{font-style:normal;font-size:24px;line-height:1}
+  .inc-tipos button b{font-size:15px;line-height:1.2}
+  .inc-tipos button small{font-size:12px;color:var(--sub);line-height:1.3}
+  .inc-tipos button[aria-checked="true"]{border-color:#D97706;background:var(--ambar-claro);box-shadow:0 0 0 3px rgba(217,119,6,.2)}
+  @media (max-width:340px){.inc-tipos{grid-template-columns:1fr}}
+  .hoja textarea{width:100%;padding:11px 12px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:15px;color:var(--texto);resize:vertical;min-height:76px}
+  .hoja textarea:focus{outline:0;border-color:var(--azul);box-shadow:0 0 0 3px rgba(24,95,165,.12)}
+  .inc-foto{margin-bottom:14px}
+  .inc-foto .btn{width:100%}
+  .inc-foto-prev{display:flex;align-items:center;gap:12px;margin-top:4px}
+  .inc-foto-prev img{width:104px;height:104px;object-fit:cover;border-radius:12px;border:1px solid var(--borde);background:#eef2f7}
+  .inc-foto-prev span{font-size:13.5px;color:var(--verde);font-weight:700}
+  .hoja .prueba{background:var(--ambar-claro);color:var(--ambar);border:2px dashed currentColor;border-radius:12px;padding:9px 12px;font-size:14px;font-weight:700;line-height:1.4;margin-bottom:12px}
+  .inc-guardar{width:100%;border:0;border-radius:14px;background:#B45309;color:#fff;font:inherit;font-size:18px;font-weight:800;letter-spacing:.4px;padding:16px;cursor:pointer}
+  .inc-guardar:disabled{opacity:.55;cursor:default}
+  .inc-nota{font-size:12.5px;color:var(--sub);text-align:center;margin-top:8px;line-height:1.45}
+  .mis-inc{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:4px 14px;margin-top:12px}
+  .mis-inc summary{font-weight:700;font-size:14.5px;padding:9px 0;cursor:pointer}
+  .mis-inc ul{list-style:none;margin:0;padding:0}
+  .mis-inc li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--borde);font-size:14px;line-height:1.35}
+  .mis-inc li img{width:46px;height:46px;border-radius:8px;object-fit:cover;flex:none;background:#eef2f7}
+  .mis-inc li .tx{flex:1;min-width:0;overflow-wrap:anywhere}
+  .mis-inc li .tx small{display:block;color:var(--sub);font-size:12.5px}
+  .mis-inc .est{font-size:12.5px;font-weight:700}
+  .mis-inc .est.ok{color:var(--verde)} .mis-inc .est.pend{color:var(--ambar)} .mis-inc .est.mal{color:var(--rojo)}
+  .mis-inc .acc{display:flex;gap:4px;flex-wrap:wrap}
+  .mis-inc .acc .link{padding:4px 6px;font-size:13px}
+  .toast .deshacer{margin-left:10px;background:#fff;color:var(--marino);border:0;border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 </style>
 </head>
 <body>
@@ -123,10 +193,19 @@
         <path d="M13 13h1.5v1.5H13zM15.5 15.5H17V17h-1.5zM13 16h1M16 13h1"/>
       </svg>
       <b id="b-escanear-tx">ESCANEAR QR</b>
-      <span>del carnet de la persona</span>
+      <span>del carnet de la persona: sus cursos DC-3</span>
+    </button>
+
+    <!-- Levantar una incidencia: escanea el QR (o se escribe el número) y abre la ventana con la lista -->
+    <button class="inc-boton" type="button" id="b-incidencia">
+      <i aria-hidden="true">⚠</i>
+      <b>LEVANTAR INCIDENCIA</b>
+      <span>Escanea el QR y elige qué pasó</span>
     </button>
 
     <p class="base-tx" id="base-tx"></p>
+    <!-- Lo que levantó este teléfono (los últimos 7 días): enviada, por enviar o no se aceptó -->
+    <details class="mis-inc" id="mis-inc" hidden><summary id="mis-inc-tit">Incidencias que levantaste</summary><ul id="mis-inc-l"></ul></details>
     <p class="pie" id="pie-pass"><button class="link" type="button" id="b-pass">Cambiar mi contraseña</button></p>
     <form class="card" id="f-pass" hidden>
       <h2>Cambiar mi contraseña</h2>
@@ -138,6 +217,29 @@
     </form>
   </div>
 </main>
+
+<!-- La ventana de la incidencia: de quién, ¿qué pasó? (la lista), comentario, foto opcional y quién la levanta -->
+<div class="hoja" id="v-inc" hidden role="dialog" aria-modal="true" aria-labelledby="inc-tit">
+  <div class="hoja-in">
+    <div class="hoja-cab"><b id="inc-tit">⚠ LEVANTAR INCIDENCIA</b><button type="button" class="cerrar" id="inc-cerrar" aria-label="Cerrar">×</button></div>
+    <div class="inc-persona" id="inc-persona"></div>
+    <div class="prueba" id="inc-prueba" hidden>🧪 Código de PRUEBA: así se levanta una incidencia. Ésta no se guarda.</div>
+    <h3 id="inc-q">¿Qué pasó?</h3>
+    <div class="inc-tipos" id="inc-tipos" role="radiogroup" aria-labelledby="inc-q"></div>
+    <div class="campo"><label for="inc-detalle" id="inc-detalle-lbl">Comentario (opcional)</label>
+      <textarea id="inc-detalle" rows="3" maxlength="500" placeholder="Qué viste, dónde, qué le faltaba…"></textarea></div>
+    <div class="inc-foto">
+      <button type="button" class="btn sec" id="inc-foto-b">📷 Agregar foto (opcional)</button>
+      <div class="inc-foto-prev" id="inc-foto-prev" hidden><img id="inc-foto-img" alt="Foto de la incidencia"><div><span>✔ Foto lista</span><br><button type="button" class="link" id="inc-foto-otra">Tomar otra</button> <button type="button" class="link" id="inc-foto-quitar">Quitar foto</button></div></div>
+      <input type="file" id="inc-archivo" accept="image/*" capture="environment" hidden>
+    </div>
+    <div class="campo" id="inc-quien-c"><label for="inc-quien">Tu nombre (quién levanta la incidencia)</label>
+      <input id="inc-quien" autocomplete="name" maxlength="60" placeholder="Nombre y apellido"><small>Este teléfono lo recuerda para la próxima.</small></div>
+    <div class="aviso mal" id="inc-msg" hidden role="alert"></div>
+    <button type="button" class="inc-guardar" id="inc-guardar">GUARDAR INCIDENCIA</button>
+    <p class="inc-nota" id="inc-nota">Se guarda en este teléfono y se manda sola; sin internet, en cuanto vuelva la señal.</p>
+  </div>
+</div>
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script src="js/destinos.js"></script>
@@ -154,6 +256,12 @@
   // El enlace especial de los supervisores (supervisor.html#k=…, sin cuenta): manda la clave que trae la dirección; si no trae,
   // la cuenta del supervisor o de Administración; si tampoco, la clave que recuerda el equipo
   var m = /(?:^#|&)k=([A-Za-z0-9_-]{20,64})/.exec(location.hash || ''), enlace = m ? m[1] : '';
+  // El enlace nuevo abierto en la misma pestaña sólo cambia lo de después del «#» (el navegador no vuelve a cargar la página): se
+  // vuelve a cargar aquí, así entra con él (y se manda lo que estaba por enviar)
+  window.addEventListener('hashchange', function () {
+    var k = /(?:^#|&)k=([A-Za-z0-9_-]{20,64})/.exec(location.hash || '');
+    if (k && k[1] !== enlace) location.reload();
+  });
   var conCuenta = !enlace && !!(ses && ses.token && (ses.rol === 'SUPERVISOR' || ses.rol === 'ADMIN'));
   if (enlace) { try { localStorage.setItem(CLAVE_ENLACE, enlace); } catch (e) {} }
   else if (!conCuenta) { try { enlace = localStorage.getItem(CLAVE_ENLACE) || ''; } catch (e) {} }
@@ -164,7 +272,7 @@
   }
   if (conCuenta && window.CA_BASE) CA_BASE.alAbrir();    // desde la otra planta (?base=1): la copia se baja aquí, con su avance
   $('todo').hidden = false;
-  $('sub').textContent = conCuenta ? (ses.nombre || ses.usuario || '') + ' · cursos de cada persona' : 'Supervisor · cursos de cada persona';
+  $('sub').textContent = conCuenta ? (ses.nombre || ses.usuario || '') + ' · cursos e incidencias' : 'Supervisor · cursos e incidencias';
   $('atras').hidden = !conCuenta || ses.rol !== 'ADMIN';    // Administración regresa a su menú; el supervisor sólo tiene esta pantalla
   if (!conCuenta) { $('b-salir').hidden = true; $('pie-pass').hidden = true; }     // con el enlace no hay cuenta: ni «Salir» ni contraseña
 
@@ -197,6 +305,7 @@
     try { localStorage.removeItem(CLAVE_ENLACE); localStorage.removeItem(CLAVE_CURSOS); } catch (e) {}
     enlace = ''; ULTIMA = null;
     try { if (LECTOR && LECTOR.detener) LECTOR.detener(); } catch (e) {}
+    try { cerrarInc(); } catch (e) {}              // (lo que estaba por enviar se queda en el equipo: se manda con el enlace nuevo)
     $('todo').hidden = true; document.body.classList.remove('con-res');
     $('enlace-mal-tx').textContent = msg || 'Este enlace ya no sirve.';
     $('enlace-mal').hidden = false;
@@ -360,6 +469,7 @@
                                      vencidos.map(function (c) { return filaCurso(c, h); }).join('') + '</ul></details>';
       }
     }
+    if (!/[A-Z]/.test(codigo)) html += htmlIncPersona(codigo, prueba);     // levantarle una incidencia (y las que ya se le levantaron hoy)
     html += '<p class="hora">Escaneado a las ' + hora + (r.manual ? ' · número escrito a mano' : '') + '</p>';
     var el = $('res');
     el.innerHTML = html; el.hidden = false;
@@ -367,6 +477,338 @@
     $('b-escanear-tx').textContent = 'ESCANEAR OTRO QR';
     if (!callado) window.scrollTo(0, 0);
   }
+
+  /* ══ Incidencias (api/IncidenciasSupervisor.php) ══════════════════════════════════════════════════════════════════════════
+     Pedido del usuario: «levantar incidencias, escanear el QR de una persona y que haya opciones predeterminadas, mal uso de PP o
+     alguna incidencia general como un trabajo mal ejecutado, sin el equipo adecuado… prefiero que primero sea la lista y la
+     fotografía sea opcional». La lista es la regla supervisor.incidencias (la manda el servidor con las del lector); se guarda en el
+     equipo (IndexedDB «ca_sup», con su foto) y se manda sola, también lo que se levantó sin internet. */
+  var CLAVE_NOMBRE = 'ca_sup_nombre', DIAS_MIAS = 7, MAX_MIAS = 60, HORAS_QUITAR = 18;
+  var MIAS = [], ENVIANDO = false, QUITADAS = {};     // lo que levantó este teléfono (lo más nuevo primero); si se está mandando; las deshechas
+  var TIPOS_OMISION = [                                       // las de la regla, por si este equipo todavía no la tiene
+    { clave: 'EPP', texto: 'Mal uso del EPP', ayuda: 'Casco, lentes, guantes, arnés… mal puestos o sin usar', icono: '🦺' },
+    { clave: 'TRABAJO', texto: 'Trabajo mal ejecutado', ayuda: '', icono: '🛠️' },
+    { clave: 'EQUIPO', texto: 'Sin el equipo adecuado', ayuda: 'La herramienta o el equipo que pide el trabajo', icono: '🧰' },
+    { clave: 'INSEGURO', texto: 'Acto inseguro', ayuda: 'Se pone en riesgo o pone en riesgo a otros', icono: '⚠️' },
+    { clave: 'PERMISO', texto: 'Sin permiso de trabajo', ayuda: '', icono: '📋' },
+    { clave: 'SENAL', texto: 'No respeta señalamientos o barricadas', ayuda: '', icono: '🚧' },
+    { clave: 'OTRO', texto: 'Otra incidencia', ayuda: 'Escribe qué pasó', icono: '✏️' }
+  ];
+  function tiposInc() {
+    var l = (((leer(CLAVE_REGLAS, {}) || {}).supervisor || {}).incidencias) || [], out = [], vistos = {};
+    (Array.isArray(l) ? l : []).forEach(function (x) {
+      var c = String((x && x.clave) || '').trim().toUpperCase();
+      if (!/^[A-Z0-9_]{1,18}$/.test(c) || !x.texto || vistos[c]) return;
+      vistos[c] = 1; out.push({ clave: c, texto: String(x.texto), ayuda: String(x.ayuda || ''), icono: String(x.icono || '') });
+    });
+    return out.length ? out : TIPOS_OMISION;
+  }
+  function vistaPrevia() { return !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa); }
+  function horaTxt(d) { return fechaDe(d) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds()); }
+  function nuevoUid() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    var s = ''; for (var i = 0; i < 32; i++) s += Math.floor(Math.random() * 16).toString(16);
+    return 'sup-' + s;
+  }
+
+  /* ── Lo guardado en el equipo: IndexedDB «ca_sup» (en CDU, js/planta.js le pone el prefijo de la planta); si no se puede,
+        localStorage (la foto, como texto) ── */
+  var BDP = null, SIN_BD = false, CLAVE_LS = 'ca_sup_incidencias';
+  function bd() {
+    if (SIN_BD) return Promise.reject(new Error('sin IndexedDB'));
+    if (BDP) return BDP;
+    BDP = new Promise(function (ok, mal) {
+      try {
+        var q = indexedDB.open('ca_sup', 1);
+        q.onupgradeneeded = function () { var d = q.result; if (!d.objectStoreNames.contains('inc')) d.createObjectStore('inc', { keyPath: 'uid' }); };
+        q.onsuccess = function () { ok(q.result); };
+        q.onerror = function () { mal(q.error || new Error('IndexedDB')); };
+        q.onblocked = function () { mal(new Error('IndexedDB ocupada')); };
+      } catch (e) { mal(e); }
+    });
+    BDP.catch(function () { SIN_BD = true; BDP = null; });
+    return BDP;
+  }
+  function enBd(modo, fn) {
+    return bd().then(function (d) {
+      return new Promise(function (ok, mal) {
+        var t = d.transaction('inc', modo), q = fn(t.objectStore('inc'));
+        t.oncomplete = function () { ok(q && 'result' in q ? q.result : undefined); };
+        t.onerror = t.onabort = function () { mal(t.error || new Error('IndexedDB')); };
+      });
+    });
+  }
+  function lsTodas() { var l = leer(CLAVE_LS, []); return Array.isArray(l) ? l : []; }
+  function lsGuardar(l) { try { localStorage.setItem(CLAVE_LS, JSON.stringify(l)); return true; } catch (e) { return false; } }
+  function todas() { return enBd('readonly', function (s) { return s.getAll(); }).catch(function () { return lsTodas(); }); }
+  function ponerLocal(it) {
+    return enBd('readwrite', function (s) { s.put(it); }).catch(function () {
+      // Sin IndexedDB: en localStorage, con la foto como texto (si no cabe, sin la foto)
+      var copiaIt = Object.assign({}, it), l = lsTodas().filter(function (x) { return x.uid !== it.uid; });
+      return (it.foto && it.foto instanceof Blob ? blobATexto(it.foto) : Promise.resolve(it.foto || null)).then(function (f) {
+        copiaIt.foto = f; l.push(copiaIt);
+        if (lsGuardar(l)) return;
+        copiaIt.foto = null; copiaIt.sinFoto = !!f;
+        if (!lsGuardar(l)) throw new Error('Este teléfono ya no tiene espacio.');
+      });
+    });
+  }
+  function quitarLocal(uid) {
+    return enBd('readwrite', function (s) { s.delete(uid); }).catch(function () { lsGuardar(lsTodas().filter(function (x) { return x.uid !== uid; })); });
+  }
+  function blobATexto(b) { return new Promise(function (ok) { var f = new FileReader(); f.onload = function () { ok(f.result); }; f.onerror = function () { ok(null); }; f.readAsDataURL(b); }); }
+  function fotoParaEnviar(f) {
+    if (!f) return null;
+    if (f instanceof Blob) return f;
+    var m = /^data:([^;]+);base64,(.*)$/.exec(String(f));                     // la de localStorage
+    if (!m) return null;
+    var bin = atob(m[2]), a = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return new Blob([a], { type: m[1] });
+  }
+
+  /* ── La ventana ── */
+  var INC = null;                // { codigo, prueba, x (de la copia de los cursos), tipo, foto (Blob), mini (dataURL) }
+  function htmlIncPersona(codigo, prueba) {
+    var k = claveId(codigo), h = hoy();
+    var mias = prueba ? [] : MIAS.filter(function (x) { return claveId(x.codigo) === k && String(x.capturado).slice(0, 10) === h; });
+    return '<div class="inc-acc" id="res-inc">' + mias.map(function (x) {
+      return '<div class="inc-hecha">⚠ Le levantaste una incidencia a las ' + esc(String(x.capturado).slice(11, 16)) + ': ' + esc(x.tipoTexto) +
+             '<small>' + esc(textoEstado(x)) + '</small></div>';
+    }).join('') + '<button type="button" data-inc="1">⚠ ' + (mias.length ? 'Levantarle otra incidencia' : 'Levantar incidencia a esta persona') + '</button></div>';
+  }
+  $('res').addEventListener('click', function (ev) { if (ev.target.closest('[data-inc]') && ULTIMA) abrirInc(ULTIMA); });
+
+  function pintarTipos() {
+    $('inc-tipos').innerHTML = tiposInc().map(function (t) {
+      return '<button type="button" role="radio" aria-checked="' + (INC && INC.tipo === t.clave ? 'true' : 'false') + '" data-tipo="' + esc(t.clave) + '">' +
+        (t.icono ? '<i aria-hidden="true">' + esc(t.icono) + '</i>' : '') + '<b>' + esc(t.texto) + '</b>' + (t.ayuda ? '<small>' + esc(t.ayuda) + '</small>' : '') + '</button>';
+    }).join('');
+  }
+  function tipoSel() { var c = INC && INC.tipo; return tiposInc().filter(function (t) { return t.clave === c; })[0] || null; }
+  function pintarDetalle() {
+    var otro = INC && INC.tipo === 'OTRO';
+    $('inc-detalle-lbl').textContent = otro ? '¿Qué pasó? (escríbelo)' : 'Comentario (opcional)';
+  }
+  function msgInc(t) { var m = $('inc-msg'); m.textContent = t || ''; m.hidden = !t; if (t) m.scrollIntoView({ block: 'nearest' }); }
+  function abrirInc(r) {
+    var codigo = String((r && r.codigo) || '').trim().toUpperCase();
+    if (!codigo) return;
+    if (/[A-Z]/.test(codigo)) { toast('Es una credencial temporal: la incidencia se levanta con el carnet de la persona.', true); return; }
+    var prueba = !!r.prueba || esPrueba(codigo);
+    var x = prueba ? personaDePrueba(codigo, hoy()) : (copia().personas || {})[claveId(codigo)] || null;
+    INC = { codigo: codigo, prueba: prueba, x: x, tipo: '', foto: null, mini: '' };
+    $('inc-persona').innerHTML = '<span class="carnet">' + esc(prueba ? 'PRUEBA · ' + codigo : textoCarnet(String((x && x[0]) || codigo))) + '</span>' +
+      (x ? '<div class="nombre" id="inc-nombre">' + esc(x[1] || '') + '</div><div class="empresa">' + esc(x[2] || 'Sin empresa en la base') + '</div>'
+         : '<div class="fuera">No está en la base del personal</div><small>Se guarda con su número: revisa que sea el carnet correcto.</small>');
+    $('inc-prueba').hidden = !prueba;
+    pintarTipos(); pintarDetalle();
+    $('inc-detalle').value = '';
+    quitarFoto();
+    $('inc-quien-c').hidden = !enlace;                 // con su cuenta, el servidor pone el nombre de la cuenta
+    if (enlace) $('inc-quien').value = leer(CLAVE_NOMBRE, '') || '';
+    msgInc('');
+    $('inc-guardar').disabled = false;
+    $('v-inc').hidden = false; document.body.classList.add('hoja-abierta');
+    $('v-inc').querySelector('.hoja-in').scrollTop = 0;
+  }
+  function cerrarInc() { $('v-inc').hidden = true; document.body.classList.remove('hoja-abierta'); INC = null; }
+  $('inc-cerrar').addEventListener('click', cerrarInc);       // (tocar fuera de la ventana no la cierra: no se pierde lo escrito)
+  $('inc-tipos').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-tipo]');
+    if (!b || !INC) return;
+    INC.tipo = b.dataset.tipo;
+    [].forEach.call($('inc-tipos').querySelectorAll('[data-tipo]'), function (o) { o.setAttribute('aria-checked', o === b ? 'true' : 'false'); });
+    pintarDetalle(); msgInc('');
+    if (INC.tipo === 'OTRO') $('inc-detalle').focus();
+  });
+
+  /* ── La foto (opcional): la cámara del teléfono; se achica aquí (1280 px) y se guarda con la incidencia ── */
+  function quitarFoto() {
+    if (INC) { INC.foto = null; INC.mini = ''; }
+    $('inc-foto-prev').hidden = true; $('inc-foto-img').removeAttribute('src'); $('inc-foto-b').hidden = false;
+  }
+  function pedirFoto() { $('inc-archivo').value = ''; $('inc-archivo').click(); }
+  $('inc-foto-b').addEventListener('click', pedirFoto);
+  $('inc-foto-otra').addEventListener('click', pedirFoto);
+  $('inc-foto-quitar').addEventListener('click', quitarFoto);
+  function achicar(archivo) {
+    return new Promise(function (ok, mal) {
+      var url = URL.createObjectURL(archivo), img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, 1280 / Math.max(w, h)), km = Math.min(1, 200 / Math.max(w, h));
+          var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          var m = document.createElement('canvas'); m.width = Math.max(1, Math.round(w * km)); m.height = Math.max(1, Math.round(h * km));
+          m.getContext('2d').drawImage(img, 0, 0, m.width, m.height);
+          var mini = m.toDataURL('image/jpeg', 0.7);
+          URL.revokeObjectURL(url);
+          c.toBlob(function (b) { if (b) ok({ foto: b, mini: mini }); else mal(new Error('No se pudo preparar la foto.')); }, 'image/jpeg', 0.82);
+        } catch (e) { URL.revokeObjectURL(url); mal(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('No se pudo leer la foto: vuelve a tomarla.')); };
+      img.src = url;
+    });
+  }
+  $('inc-archivo').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f || !INC) return;
+    var esta = INC;
+    achicar(f).then(function (r) {
+      if (INC !== esta) return;                       // ya se cerró la ventana
+      INC.foto = r.foto; INC.mini = r.mini;
+      $('inc-foto-img').src = r.mini; $('inc-foto-prev').hidden = false; $('inc-foto-b').hidden = true; msgInc('');
+    }, function (e) { msgInc(e.message || 'No se pudo leer la foto.'); });
+  });
+
+  /* ── Guardar: en el equipo y se manda sola ── */
+  $('inc-guardar').addEventListener('click', function () {
+    if (!INC) return;
+    var t = tipoSel(), det = $('inc-detalle').value.replace(/\s+/g, ' ').trim(), quien = $('inc-quien').value.replace(/\s+/g, ' ').trim();
+    if (!t) { msgInc('Elige qué pasó.'); return; }
+    if (t.clave === 'OTRO' && !det) { msgInc('Escribe qué pasó.'); $('inc-detalle').focus(); return; }
+    if (enlace && !quien) { msgInc('Escribe tu nombre: quién levanta la incidencia.'); $('inc-quien').focus(); return; }
+    if (enlace) guardar(CLAVE_NOMBRE, quien);
+    if (vistaPrevia()) { cerrarInc(); toast('Vista previa: aquí sólo se ve; la incidencia no se guarda.'); return; }
+    if (INC.prueba) { cerrarInc(); toast('🧪 Código de PRUEBA: así se guarda una incidencia (ésta no se guardó).'); return; }
+    var x = INC.x, ahora = new Date();
+    var it = { uid: nuevoUid(), codigo: INC.codigo, carnet: textoCarnet(String((x && x[0]) || INC.codigo)), nombre: (x && x[1]) || '', empresa: (x && x[2]) || '',
+               tipo: t.clave, tipoTexto: t.texto, icono: t.icono, detalle: det, quien: enlace ? quien : '', capturado: horaTxt(ahora),
+               foto: INC.foto || null, mini: INC.mini || '', estado: 'pend', creado: ahora.getTime() };
+    $('inc-guardar').disabled = true;
+    ponerLocal(it).then(function () {
+      cerrarInc();
+      MIAS.unshift(it);
+      if (ULTIMA) mostrar(ULTIMA, true);
+      pintarMias();
+      avisoDeshacer('✔ Incidencia guardada: ' + it.tipoTexto + (it.nombre ? ' · ' + it.nombre : ''), it.uid);
+      enviar();
+    }, function (e) { $('inc-guardar').disabled = false; msgInc('No se pudo guardar en este teléfono: ' + ((e && e.message) || 'sin espacio') + '.'); });
+  });
+  var tAviso;
+  function avisoDeshacer(texto, uid) {
+    var el = $('toast');
+    el.innerHTML = '<span>' + esc(texto) + '</span><button type="button" class="deshacer">Deshacer</button>';
+    el.className = 'toast'; el.hidden = false;
+    el.querySelector('.deshacer').onclick = function () { el.hidden = true; quitar(uid, true); };
+    clearTimeout(tToast); clearTimeout(tAviso);
+    tAviso = setTimeout(function () { el.hidden = true; }, 8000);
+  }
+
+  /* ── Mandarlas: una por una, la más vieja primero; lo que no se pudo, se reintenta (al volver la señal, cada minuto) ── */
+  function mandar(it) {
+    var fd = new FormData();
+    fd.append('action', 'SUP_INCIDENCIA'); fd.append('uid', it.uid); fd.append('codigo', it.codigo); fd.append('tipo', it.tipo);
+    fd.append('detalle', it.detalle || ''); fd.append('capturado', it.capturado);
+    if (enlace) fd.append('quien', it.quien || leer(CLAVE_NOMBRE, '') || '');
+    var f = fotoParaEnviar(it.foto);
+    if (f) fd.append('foto', f, 'incidencia.jpg');
+    var h = enlace ? { 'X-Enlace': enlace } : { Authorization: 'Bearer ' + ses.token };
+    return fetch(API, { method: 'POST', headers: h, body: fd }).then(function (r) { return r.json(); }).then(function (r) {
+      if (r && r.codigo === 'ENLACE') { enlaceMal(r.message); throw new Error(r.message); }
+      if (r && r.codigo === 'SIN_SESION') { fuera(); throw new Error(r.message); }
+      return r || {};
+    });
+  }
+  function enviar() {
+    if (ENVIANDO || !puedePedir() || !enLinea() || vistaPrevia()) return Promise.resolve();
+    ENVIANDO = true;
+    return todas().then(function (l) {
+      var pend = l.filter(function (x) { return x.estado === 'pend'; }).sort(function (a, b) { return a.creado - b.creado; });
+      var i = 0;
+      function sig() {
+        if (i >= pend.length) return;
+        var it = pend[i++];
+        if (QUITADAS[it.uid]) { delete QUITADAS[it.uid]; return sig(); }          // la deshicieron antes de que le tocara
+        return mandar(it).then(function (r) {
+          if (QUITADAS[it.uid]) { delete QUITADAS[it.uid]; return r.status === 'success' ? quitarServidor(it.uid).then(sig, sig) : sig(); }   // la deshicieron mientras se mandaba
+          if (r.status === 'success') { it.estado = 'ok'; it.id = r.id || 0; it.enviado = horaTxt(new Date()); it.foto = null; delete it.error; }
+          else if (r.codigo === 'VISTA_PREVIA') return sig();
+          else { it.estado = 'error'; it.error = r.message || 'No se aceptó.'; }
+          return ponerLocal(it).then(sig);
+        });
+      }
+      return sig();
+    }).catch(function () {}).then(function () { ENVIANDO = false; pintarMias(true); });
+  }
+  function quitarServidor(uid) {
+    return api('SUP_INCIDENCIA_QUITAR', { uid: uid }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo quitar.');
+      return r;
+    });
+  }
+  /** Quitar la que se levantó por error: la que no se ha mandado, del equipo; la que ya llegó, también del servidor (18 h) */
+  function quitar(uid, deshacer) {
+    var it = MIAS.filter(function (x) { return x.uid === uid; })[0];
+    if (!it) return;
+    if (it.estado !== 'ok') {
+      if (ENVIANDO) QUITADAS[uid] = 1;
+      quitarLocal(uid).then(function () { toast(deshacer ? 'Se deshizo: la incidencia no se guardó.' : 'Incidencia quitada.'); pintarMias(true); });
+      return;
+    }
+    if (!enLinea()) { toast('Para quitarla se necesita internet.', true); return; }
+    quitarServidor(uid).then(function () { return quitarLocal(uid); }).then(function () {
+      toast(deshacer ? 'Se deshizo: la incidencia se quitó.' : 'Incidencia quitada.'); pintarMias(true);
+    }, function (e) { toast((e && e.message) || 'No se pudo quitar.', true); });
+  }
+
+  /* ── «Incidencias que levantaste» (este teléfono, los últimos 7 días) ── */
+  function textoEstado(x) {
+    if (x.estado === 'ok') return '✔ Enviada';
+    if (x.estado === 'error') return '✖ No se aceptó: ' + (x.error || '');
+    return '⏳ Por enviar' + (enLinea() ? '' : ' (sin internet: se manda sola al volver la señal)');
+  }
+  function pintarMias(conMostrar) {
+    return todas().then(function (l) {
+      var limite = Date.now() - DIAS_MIAS * 86400000;
+      l.sort(function (a, b) { return b.creado - a.creado; });
+      var viejas = l.filter(function (x, i) { return x.estado === 'ok' && (x.creado < limite || i >= MAX_MIAS); });
+      viejas.forEach(function (x) { quitarLocal(x.uid); });
+      MIAS = l.filter(function (x) { return viejas.indexOf(x) < 0; });
+      var pend = MIAS.filter(function (x) { return x.estado === 'pend'; }).length, mal = MIAS.filter(function (x) { return x.estado === 'error'; }).length;
+      $('mis-inc').hidden = !MIAS.length;
+      $('mis-inc-tit').textContent = 'Incidencias que levantaste (' + MIAS.length + ')' + (pend ? ' · ' + pend + ' por enviar' : '') + (mal ? ' · ' + mal + ' no se aceptaron' : '');
+      if (mal) $('mis-inc').open = true;
+      $('mis-inc-l').innerHTML = MIAS.map(function (x) {
+        var cuando = String(x.capturado).slice(0, 10) === hoy() ? 'hoy ' + String(x.capturado).slice(11, 16) : dmy(String(x.capturado).slice(0, 10)) + ' ' + String(x.capturado).slice(11, 16);
+        var puedeQuitar = x.estado !== 'ok' || Date.now() - x.creado < HORAS_QUITAR * 3600000;
+        return '<li data-uid="' + esc(x.uid) + '">' + (x.mini ? '<img alt="" src="' + esc(x.mini) + '">' : '') + '<div class="tx"><b>' + esc((x.icono ? x.icono + ' ' : '') + x.tipoTexto) + '</b>' +
+          '<small>' + esc((x.nombre || 'No está en la base') + ' · ' + x.carnet + ' · ' + cuando) + '</small>' + (x.detalle ? '<small>«' + esc(x.detalle) + '»</small>' : '') +
+          '<span class="est ' + (x.estado === 'ok' ? 'ok' : x.estado === 'error' ? 'mal' : 'pend') + '">' + esc(textoEstado(x)) + '</span>' +
+          '<div class="acc">' + (x.estado === 'error' ? '<button type="button" class="link" data-reintentar>Reintentar</button>' : '') +
+          (puedeQuitar ? '<button type="button" class="link" data-quitar>' + (x.estado === 'error' ? 'Descartar' : 'Quitar') + '</button>' : '') + '</div></div></li>';
+      }).join('');
+      if (conMostrar && ULTIMA && !$('res').hidden) mostrar(ULTIMA, true);
+    });
+  }
+  $('mis-inc-l').addEventListener('click', function (ev) {
+    var li = ev.target.closest('li[data-uid]');
+    if (!li) return;
+    var uid = li.dataset.uid, it = MIAS.filter(function (x) { return x.uid === uid; })[0];
+    if (!it) return;
+    if (ev.target.closest('[data-reintentar]')) { it.estado = 'pend'; delete it.error; ponerLocal(it).then(function () { pintarMias(true); enviar(); }); return; }
+    if (ev.target.closest('[data-quitar]')) {
+      if (!confirm(it.estado === 'error' ? '¿Descartar esta incidencia? No se guardó en el sistema.' : '¿Quitar esta incidencia? Sólo si se levantó por error.')) return;
+      quitar(uid, false);
+    }
+  });
+
+  /* ── El botón de inicio: escanear el QR y abrir la ventana (también enseña a la persona con sus cursos) ── */
+  $('b-incidencia').addEventListener('click', function () {
+    var b = this;
+    if (b.disabled) return;
+    if (!LECTOR) { toast('Este equipo no puede leer el QR.', true); return; }
+    b.disabled = true;
+    var o = Object.assign(opciones(), { titulo: 'INCIDENCIA', subtitulo: 'Acerca el QR del carnet de la persona.', botonEscrito: 'Continuar' });
+    Promise.resolve().then(function () { return LECTOR.leer(o); }).then(function (r) {
+      b.disabled = false;
+      if (!r || r.cancelado) { if (r && r.error) toast(r.error, true); return; }
+      if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+      mostrar(r);
+      abrirInc(r);
+    }, function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo abrir la cámara.', true); });
+  });
 
   /* ── Salir y la contraseña ── */
   $('b-salir').addEventListener('click', function () { api('LOGOUT', {}).then(fuera, fuera); });
@@ -384,12 +826,15 @@
     }).catch(function () { $('b-pass-ok').disabled = false; msg('No se pudo conectar con el servidor.'); });
   });
 
-  /* ── Al día: al abrir, cada 5 minutos, al volver la señal y al volver a la pantalla ── */
-  window.addEventListener('online', function () { bajarReglas(); actualizar(); });
-  window.addEventListener('offline', pintarBase);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) actualizar(); });
+  /* ── Al día: al abrir, cada 5 minutos, al volver la señal y al volver a la pantalla; lo que levantó sin señal se manda solo
+        (al volver la señal, al volver a la pantalla y cada minuto mientras haya algo por enviar) ── */
+  window.addEventListener('online', function () { bajarReglas(); actualizar(); enviar(); });
+  window.addEventListener('offline', function () { pintarBase(); pintarMias(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { actualizar(); enviar(); } });
   setInterval(function () { if (!document.hidden) actualizar(); }, 5 * 60 * 1000);
+  setInterval(function () { if (MIAS.some(function (x) { return x.estado === 'pend'; })) enviar(); }, 60 * 1000);
   pintarBase();
+  pintarMias().then(enviar, function () {});
   bajarReglas().then(actualizar);
 })();
 </script>

@@ -189,6 +189,10 @@ correr sigue pantalla/cdu_modo_equipo "( bash $T/plantas.sh >/dev/null && node $
 # El supervisor (sólo CDU): un botón muy grande, lee el QR del carnet y enseña sus cursos DC-3 vigentes, también sin internet;
 # en ATC el perfil no existe
 correr sigue pantalla/supervisor   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/supervisor_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# Las incidencias que levanta el supervisor con su enlace (sólo CDU): la lista, el comentario, la foto opcional, sin internet; la
+# caseta las avisa en amarillo y el tablero las cuenta por tipo; en ATC no existen
+correr sigue api/sup_incidencias   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_sup_incidencias_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/sup_incidencias "( bash $T/plantas.sh >/dev/null && node $T/pantalla/sup_incidencias_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La vista previa de los perfiles (sólo CDU): Administración AVBA ve el sistema como cada perfil, sólo para ver; en ATC no existe
 correr sigue api/vista_previa      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_vista_previa_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/vista_previa "( bash $T/plantas.sh >/dev/null && node $T/pantalla/vista_previa_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"

@@ -1117,6 +1117,16 @@
       return m[c] || (c.charAt(0) + c.slice(1).toLowerCase()).replace(/_/g, ' ');
     }).join(' · ');
   }
+  /* Las incidencias que levanta el supervisor (CDU; regla supervisor.incidencias; api/IncidenciasSupervisor.php): su tipo lleva
+     «S_» delante («S_EPP» → «Mal uso del EPP»). El servidor ya manda su nombre (tipo_nombre, o tn en la copia de la caseta);
+     esto es por si llega una sin él. */
+  var TIPOS_SUP = {};
+  function mezclarSup(g) {
+    (g && Array.isArray(g.incidencias) ? g.incidencias : []).forEach(function (x) {
+      var c = String((x && x.clave) || '').trim().toUpperCase();
+      if (/^[A-Z0-9_]{1,18}$/.test(c) && x.texto) TIPOS_SUP['S_' + c] = String(x.texto);
+    });
+  }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
     ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
@@ -1124,6 +1134,7 @@
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
     mezclarIngreso(g.ingreso);
+    mezclarSup(g.supervisor);
   }
   /* Requisitos de ingreso (regla ingreso de api/accesos-tarjeta.json; no va al lector): cuánto dura lo que viene sólo con su
      fecha y con cuántos días antes se avisa que vence (la misma regla de api/Requisitos.php) */
@@ -1457,6 +1468,13 @@
   }
   function sesionVencida() { $('banda-sesion').hidden = false; }
   var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado' };
+  /** El nombre del tipo de una incidencia: el que dice el servidor, los de la caseta o los del supervisor (TIPOS_SUP) */
+  function nombreTipoInc(x) {
+    var t = x.tipo || x.incidencia || '';
+    return x.tipo_nombre || x.tn || TIPOS_INC[t] || TIPOS_SUP[t] || (/^S_/.test(t) ? 'Reporte del supervisor' : 'Incidencia');
+  }
+  /** Quién la reportó (en la copia de la caseta): la del supervisor lo dice */
+  function porInc(x) { return x.por ? x.por + (x.sup ? ' (supervisor)' : '') : ''; }
   function esInc(x) { return x && x.clase === 'incidencia'; }
   function esPermiso(x) { return x && x.clase === 'permiso'; }
   function esRegistro(x) { return x && !x.clase; }             // entrada o salida
@@ -2829,8 +2847,8 @@
     if (!l.length) return '';
     return '<div class="inc-caja" role="alert"><div class="cab">' + SVG_ALERTA + (l.length === 1 ? 'TIENE UNA INCIDENCIA' : 'TIENE ' + l.length + ' INCIDENCIAS') + '</div>' +
       l.slice(0, max).map(function (x) {
-        return '<div class="it"><b>' + esc((TIPOS_INC[x.tipo] || 'Incidencia').toUpperCase()) + '</b>' + (x.detalle ? '<span>«' + esc(x.detalle) + '»</span>' : '') +
-          '<small>' + esc(cuandoObs(x.capturado)) + (x.por ? ' · ' + esc(x.por) : '') + (x.local ? ' · por enviar' : '') + '</small></div>';
+        return '<div class="it"><b>' + esc(nombreTipoInc(x).toUpperCase()) + '</b>' + (x.detalle ? '<span>«' + esc(x.detalle) + '»</span>' : '') +
+          '<small>' + esc(cuandoObs(x.capturado)) + (x.por ? ' · ' + esc(porInc(x)) : '') + (x.local ? ' · por enviar' : '') + '</small></div>';
       }).join('') + (l.length > max ? '<div class="it"><small>… y ' + (l.length - max) + (l.length - max === 1 ? ' incidencia más' : ' incidencias más') + '</small></div>' : '') + '</div>';
   }
   function textoVeto(v) { return 'Vetada ' + cuandoObs(v.creado) + (v.por ? ' · ' + v.por : '') + (v.hasta ? ' · hasta el ' + fechaCorta(v.hasta) : ' · sin fecha de fin'); }
@@ -4748,8 +4766,8 @@
       $('per-inc').hidden = !inc.length;
       $('per-inc').innerHTML = inc.length ? '<h3>Incidencias (' + inc.length + ')</h3><ul>' + inc.map(function (x) {
         return '<li><span class="badge incidencia">' + esc(x.tipo_nombre.toUpperCase()) + '</span> ' + esc(cuando(x.capturado)) + ' · ' + esc(nombrePunto(x.lugar)) +
-          (x.detalle ? '<br>' + esc(x.detalle) : '') + '<br><small style="color:var(--texto-sub)">Reportó: ' + esc(x.nombre) + '</small>' +
-          (x.con_foto ? '<div class="mov-fotos"><figure><img loading="lazy" alt="Foto de la credencial (incidencia)" data-foto-inc="' + x.id + '" data-pie="' +
+          (x.detalle ? '<br>' + esc(x.detalle) : '') + '<br><small style="color:var(--texto-sub)">Reportó: ' + esc(x.nombre) + (x.supervisor ? ' (supervisor)' : '') + '</small>' +
+          (x.con_foto ? '<div class="mov-fotos"><figure><img loading="lazy" alt="' + (x.supervisor ? 'Foto que tomó el supervisor' : 'Foto de la credencial (incidencia)') + '" data-foto-inc="' + x.id + '" data-pie="' +
             esc('INCIDENCIA · ' + x.tipo_nombre + ' · ' + cuando(x.capturado)) + '" src="' + esc(urlFotoInc(x.id, true)) + '" onerror="this.parentNode.remove()"></figure></div>' : '') +
           '</li>';
       }).join('') + '</ul>' : '';
@@ -5398,9 +5416,9 @@
   function incParaPanel(l, lineas) {
     if (!l.length) return {};
     if (LECTOR && LECTOR.web) return { incTitulo: l.length === 1 ? '⚠ TIENE UNA INCIDENCIA' : '⚠ TIENE ' + l.length + ' INCIDENCIAS',
-      incTexto: l.slice(0, 2).map(function (x) { return (TIPOS_INC[x.tipo] || 'Incidencia').toUpperCase(); }).join('\n'),
-      incDetalle: l.slice(0, 2).map(function (x) { return (x.detalle ? '«' + x.detalle + '» · ' : '') + cuandoObs(x.capturado) + (x.por ? ' · ' + x.por : ''); }).join('\n') };
-    lineas.unshift('⚠ ' + (l.length === 1 ? 'INCIDENCIA' : l.length + ' INCIDENCIAS') + ': ' + l.slice(0, 2).map(function (x) { return (TIPOS_INC[x.tipo] || 'Incidencia') + ' (' + cuandoObs(x.capturado) + ')'; }).join(' · '));
+      incTexto: l.slice(0, 2).map(function (x) { return nombreTipoInc(x).toUpperCase(); }).join('\n'),
+      incDetalle: l.slice(0, 2).map(function (x) { return (x.detalle ? '«' + x.detalle + '» · ' : '') + cuandoObs(x.capturado) + (x.por ? ' · ' + porInc(x) : ''); }).join('\n') };
+    lineas.unshift('⚠ ' + (l.length === 1 ? 'INCIDENCIA' : l.length + ' INCIDENCIAS') + ': ' + l.slice(0, 2).map(function (x) { return nombreTipoInc(x) + ' (' + cuandoObs(x.capturado) + ')'; }).join(' · '));
     return {};
   }
   function avisoOtro(lineas, clases, pb) {
@@ -5411,7 +5429,11 @@
      cada uno con su cuenta. Lo registrado se ve igual al salir y volver a entrar (la
      lista viene del servidor). */
   var CLAVE_PUNTO = 'ca_accesos_mi_punto', bloqueado = false;
-  function nombrePunto(p) { if (p === 'ACCESO') return 'Acceso'; var m = /^PUNTO DE CONTROL (\d+)$/.exec(p || ''); return m ? 'Punto de control ' + m[1] : (p || ''); }
+  function nombrePunto(p) {
+    if (p === 'ACCESO') return 'Acceso';
+    if (p === 'SUPERVISIÓN') return 'Supervisión en planta';        // la incidencia que levantó el supervisor (api/IncidenciasSupervisor.php)
+    var m = /^PUNTO DE CONTROL (\d+)$/.exec(p || ''); return m ? 'Punto de control ' + m[1] : (p || '');
+  }
   function fijarPunto(p) {
     $('lugar').value = p; $('lugar').readOnly = true;
     guardar(CLAVE_LUGAR, p); guardar(CLAVE_PUNTO, p);

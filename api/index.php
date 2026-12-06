@@ -98,7 +98,8 @@ try {
 
     // ── El enlace especial de los supervisores (sólo la planta con supervisores: CDU; api/EnlaceSupervisor.php) ──
     // Pedido del usuario: «Para los supervisores no será necesario iniciar sesión, solo debe ser una URL especial». Sin cuenta,
-    // con la clave del enlace en el encabezado X-Enlace: sólo su copia de los cursos y las reglas del lector de QR.
+    // con la clave del enlace en el encabezado X-Enlace: sólo su copia de los cursos, las reglas del lector de QR y sus incidencias
+    // (levantar una y quitar la que anotó por error: api/IncidenciasSupervisor.php).
     $enlace = EnlaceSupervisor::dePeticion();
     if ($enlace !== '' && in_array($accion, EnlaceSupervisor::ACCIONES, true)) {
         if (!EnlaceSupervisor::valida($pdo, $enlace)) {
@@ -106,6 +107,12 @@ try {
             respuesta(['status' => 'error', 'codigo' => 'ENLACE', 'message' => 'Este enlace ya no sirve: Administración AVBA lo cambió o lo desactivó. Pídele el enlace nuevo.'], 401);
         }
         if ($accion === 'CURSOS_CAJA') respuesta((new Personal($pdo))->cursosCaja($datos));
+        if ($accion === 'SUP_INCIDENCIA' || $accion === 'SUP_INCIDENCIA_QUITAR') {
+            if ($metodo !== 'POST') respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
+            $quien = ['usuario' => '', 'nombre' => '', 'enlace' => true];       // sin cuenta: el nombre lo escribe el supervisor
+            $is = new IncidenciasSupervisor($pdo);
+            respuesta($accion === 'SUP_INCIDENCIA' ? $is->registrar($datos, $_FILES['foto'] ?? [], $quien) : $is->quitar($datos, $quien, false));
+        }
         respuesta(ControlAccesos::reglasTarjeta());
     }
 
@@ -200,9 +207,11 @@ try {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta las entradas y salidas del personal de AVBA.'], 403);
     }
     // El supervisor (perfil de la planta que lo tiene: CDU) sólo consulta los cursos DC-3 de cada persona: su copia de la base
-    // (CURSOS_CAJA: nombre, empresa y cursos; sin permisos ni la salud) y las reglas del lector de QR. No registra nada.
-    if (ControlAccesos::esSupervisor($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'ACCESOS_TARJETA_REGLAS', 'CURSOS_CAJA', 'APP_DIAGNOSTICO'], true)) {
-        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta los cursos de cada persona.'], 403);
+    // (CURSOS_CAJA: nombre, empresa y cursos; sin permisos ni la salud) y las reglas del lector de QR, y levanta incidencias
+    // (SUP_INCIDENCIA; api/IncidenciasSupervisor.php). No registra entradas ni salidas.
+    if (ControlAccesos::esSupervisor($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'ACCESOS_TARJETA_REGLAS', 'CURSOS_CAJA', 'APP_DIAGNOSTICO',
+                                                                   'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR'], true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta los cursos de cada persona y levanta incidencias.'], 403);
     }
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
@@ -210,7 +219,8 @@ try {
                  'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
                  'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
-                 'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
+                 'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR',
+                 'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'APP_DIAGNOSTICO'];
@@ -264,6 +274,15 @@ try {
             if ($accion === 'SUP_ENLACE_NUEVO') respuesta(EnlaceSupervisor::nuevo($pdo, $usr, $datos));
             if ($accion === 'SUP_ENLACE_QUITAR') respuesta(EnlaceSupervisor::quitar($pdo, $datos));
             respuesta(EnlaceSupervisor::estado($pdo, $datos));
+        // Las incidencias que levanta el supervisor desde su pantalla (supervisor.html; api/IncidenciasSupervisor.php): con su cuenta
+        // o la de Administración AVBA (con el enlace, arriba). Sólo en la planta con supervisores (CDU)
+        case 'SUP_INCIDENCIA':
+        case 'SUP_INCIDENCIA_QUITAR':
+            if (!ControlAccesos::esSupervisor($usr) && !$esAdmin) respuesta(['status' => 'error', 'message' => 'Estas incidencias se levantan desde la pantalla del supervisor.'], 403);
+            if (!IncidenciasSupervisor::disponible()) respuesta(['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' no hay supervisores.']);
+            $quien = ['usuario' => (string)($usr['usuario'] ?? ''), 'nombre' => (string)(($usr['nombre'] ?? '') ?: ($usr['usuario'] ?? '')), 'enlace' => false];
+            $is = new IncidenciasSupervisor($pdo);
+            respuesta($accion === 'SUP_INCIDENCIA' ? $is->registrar($datos, $_FILES['foto'] ?? [], $quien) : $is->quitar($datos, $quien, $esAdmin));
 
         // ── Control de accesos (ControlAccesos.php) ──
         case 'ACCESO_REGISTRAR':       respuesta($ca->registrar($datos, $_FILES['foto'] ?? [], $usr));
