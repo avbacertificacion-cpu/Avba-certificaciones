@@ -156,7 +156,11 @@ EOF`);
   await g.evaluate(() => window.dispatchEvent(new Event('online'))); await g.waitForTimeout(5000);
   const ana = sql("SELECT GROUP_CONCAT(CONCAT(p.tipos,'|',p.detalle,'|',p.foto<>'','|',(SELECT COUNT(*) FROM personal_permisos_fotos f WHERE f.permiso_id=p.id AND f.clase='E')) ORDER BY p.tipos) FROM personal_permisos p WHERE p.clave='412' AND p.activo=1");
   ok(ana === 'HERRAMIENTA|Pulidora Makita|1|1,OTRO|Cámara fotográfica Canon|1|1', 'al volver la señal llegan los 2 con sus fotos (y nada de lo descartado) → ' + ana);
-  ok(!/Por enviar/.test(await txt(g, '#tarjeta-ultima')), 'y la tarjeta ya los muestra guardados');
+  // (la tarjeta se pone al día cuando el servidor confirma lo que llegó: se espera hasta 15 s, no un tiempo fijo; con la máquina
+  // ocupada —la batería completa— a veces tardaba más de los 5 s de arriba)
+  let guardados = false;
+  for (let i = 0; i < 30 && !guardados; i++) { guardados = !/Por enviar/.test(await txt(g, '#tarjeta-ultima')); if (!guardados) await g.waitForTimeout(500); }
+  ok(guardados, 'y la tarjeta ya los muestra guardados');
   ok(!errG.length, 'sin errores de JavaScript (caseta)' + (errG.length ? ': ' + errG.join(' | ') : ''));
 
   // ══ Administración: personal.html, varios equipos a la vez (y si uno falla, no se repiten los que ya quedaron) ══
