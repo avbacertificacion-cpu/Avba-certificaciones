@@ -1566,18 +1566,21 @@ class ControlAccesos {
         if ($raw === '') return ['status' => 'error', 'message' => 'Escribe el número del ID.'];
         $dias = max(1, min(180, (int)($p['dias'] ?? 30)));
         $clave = self::claveId($raw);
-        // Sus incidencias (mismo ID, con o sin ceros a la izquierda)
+        // Sus incidencias (mismo ID, con o sin ceros a la izquierda). En la planta con la ficha de la persona (CDU) las del último
+        // año: las mismas que pintan la pantalla de la caseta en amarillo (Personas::DIAS_INC), así Administración ve y puede quitar
+        // cualquiera que se haya anotado por error o como prueba. ATC, como siempre (las de los días que se consultan).
+        $diasInc = Planta::fichaPersona() ? max($dias, Personas::DIAS_INC) : $dias;
         self::asegurarIncidencias($this->pdo);
         $st = $this->pdo->prepare(
             "SELECT * FROM accesos_incidencias WHERE fecha >= ? AND codigo <> '' AND (codigo = ? OR TRIM(LEADING '0' FROM codigo) = ?)
                 AND " . Omitidos::fuera($this->pdo) . "
               ORDER BY capturado DESC, id DESC LIMIT 100");
-        $st->execute([date('Y-m-d', self::ahora() - $dias * 86400), $raw, $clave]);
+        $st->execute([date('Y-m-d', self::ahora() - $diasInc * 86400), $raw, $clave]);
         $incidencias = array_values(array_map(fn($f) => $this->filaIncidencia($f, $usr),
             array_filter(Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)), fn($f) => self::claveId((string)$f['codigo']) === $clave)));
         $ahora = self::ahora();
         $base = ['status' => 'success', 'id' => $raw, 'nombre' => '', 'movimientos' => [], 'en_planta' => false,
-                 'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias,
+                 'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias, 'dias_inc' => $diasInc,
                  'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $usr),
                  'ficha' => Planta::fichaPersona() ? (new Personas($this->pdo))->dePersona($clave, $usr) : null,   // su fotografía y sus vetos (CDU)
                  'requisitos' => Requisitos::dePersona($this->pdo, $clave),              // inducción, examen médico, antidoping y cursos

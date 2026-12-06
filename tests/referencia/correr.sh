@@ -108,6 +108,8 @@ correr nueva api/fijo            "node $T/pantalla/api_fijo_test.mjs"
 correr nueva api/omitidos        "node $T/pantalla/api_omitidos_test.mjs"
 # Días omitidos y las fotografías de personas (CDU): no se enseñan, la caseta las vuelve a tomar; el turno de noche hasta las 05:30
 correr sigue api/omitidos_fotos  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_omitidos_fotos_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue api/quitar_incidencia "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_quitar_incidencia_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/quitar_incidencia "( bash $T/plantas.sh >/dev/null && node $T/pantalla/quitar_incidencia_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr nueva api/medico          "node $T/pantalla/api_medico_test.mjs"
 correr nueva api/llave           "node $T/pantalla/api_llave_test.mjs"
 correr nueva api/permisos_excel  "node $T/pantalla/api_permisos_excel_test.mjs"

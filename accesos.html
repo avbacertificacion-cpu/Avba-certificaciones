@@ -269,6 +269,8 @@
   .per-inc{margin-top:12px}
   .per-inc h3{font-size:13.5px;font-weight:800;color:#9A4A00;margin-bottom:6px}
   .per-inc li{list-style:none;border-left:4px solid #f08c00;background:#FFF7EC;border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;line-height:1.45}
+  .per-inc-quitar{float:right;margin-left:8px;border:1px solid #c92a2a;color:#c92a2a;background:#fff;border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:700;cursor:pointer}
+  .per-inc-quitar:disabled{opacity:.5}
   .aviso-dia{font-size:13px;color:var(--ambar);background:var(--ambar-light);border-radius:10px;padding:10px 12px;margin-bottom:12px}
 
   /* Totales */
@@ -4800,8 +4802,14 @@
       $('per-personal').href = 'personal.html?id=' + encodeURIComponent(r.id);
       var inc = r.incidencias || [];
       $('per-inc').hidden = !inc.length;
-      $('per-inc').innerHTML = inc.length ? '<h3>Incidencias (' + inc.length + ')</h3><ul>' + inc.map(function (x) {
+      // CDU (la ficha: sus incidencias lo acompañan en cada lectura un año): las del último año y, a quien puede (Administración
+      // AVBA; quien la registró, en sus primeras 18 h), «Quitar» la que se anotó por error o como prueba (pedido del usuario: «los
+      // alcoholímetros se los pusimos como prueba… ¿cómo quito esos reportes? No hay una opción. Quiero que sea desde administrador»)
+      var quita = conFicha();
+      $('per-inc').innerHTML = inc.length ? '<h3>Incidencias' + (r.dias_inc >= 365 ? ' del último año' : '') + ' (' + inc.length + ')</h3><ul>' + inc.map(function (x) {
         return '<li><span class="badge incidencia">' + esc(x.tipo_nombre.toUpperCase()) + '</span> ' + esc(cuando(x.capturado)) + ' · ' + esc(nombrePunto(x.lugar)) +
+          (quita && x.puede_borrar && x.id ? '<button type="button" class="per-inc-quitar" data-quitar-inc="' + x.id + '" data-uid="' + esc(x.uid) + '" data-que="' +
+            esc(x.tipo_nombre.toUpperCase() + ' · ' + cuando(x.capturado)) + '">Quitar</button>' : '') +
           (x.detalle ? '<br>' + esc(x.detalle) : '') + '<br><small style="color:var(--texto-sub)">Reportó: ' + esc(x.nombre) + (x.supervisor ? ' (supervisor)' : '') + '</small>' +
           (x.con_foto ? '<div class="mov-fotos"><figure><img loading="lazy" alt="' + (x.supervisor ? 'Foto que tomó el supervisor' : 'Foto de la credencial (incidencia)') + '" data-foto-inc="' + x.id + '" data-pie="' +
             esc('INCIDENCIA · ' + x.tipo_nombre + ' · ' + cuando(x.capturado)) + '" src="' + esc(urlFotoInc(x.id, true)) + '" onerror="this.parentNode.remove()"></figure></div>' : '') +
@@ -4903,12 +4911,34 @@
     $('v-foto').hidden = false;
   });
   $('per-inc').addEventListener('click', function (ev) {
+    var q = ev.target.closest('[data-quitar-inc]');
+    if (q) { quitarIncidenciaPersona(q); return; }
     var t = ev.target.closest('img[data-foto-inc]');
     if (!t) return;
     $('foto-grande').src = urlFotoInc(t.dataset.fotoInc, false);
     $('foto-pie').textContent = ($('per-id').textContent ? 'ID ' + $('per-id').textContent + ' · ' : '') + t.dataset.pie;
     $('v-foto').hidden = false;
   });
+  /** «Quitar» una incidencia desde «Buscar persona» (CDU): la que se anotó por error o como prueba. El servidor la borra con su foto
+      (INCIDENCIA_ELIMINAR: Administración AVBA cualquiera; quien la registró, en sus primeras 18 h); este equipo deja de avisarla al
+      momento y las demás tabletas en su consulta de cada minuto (cambia la versión de sus incidencias: reciben la lista completa). */
+  function quitarIncidenciaPersona(b) {
+    var id = personaAbierta, nom = $('per-nombre').textContent;
+    if (!enLinea()) { toast('Para quitar una incidencia se necesita señal.', true); return; }
+    if (!confirm('¿Quitar esta incidencia de ' + nom + '?\n\n' + b.dataset.que + '\n\nÚsalo sólo si se anotó por error o fue una prueba: deja de verse en ' +
+                 'todas las tabletas (ya no pinta su pantalla en amarillo), en el tablero y en los reportes, y su foto se borra. No se puede deshacer.')) return;
+    b.disabled = true;
+    api('INCIDENCIA_ELIMINAR', { id: +b.dataset.quitarInc }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo quitar.');
+      var uid = b.dataset.uid, antes = FICHAS.inc.length;
+      FICHAS.inc = FICHAS.inc.filter(function (x) { return x.uid !== uid; });
+      if (FICHAS.inc.length !== antes) { guardarFichas(); pintarUltima(); }
+      toast('Incidencia quitada. Las demás tabletas dejan de avisarla en menos de un minuto.');
+      revisar16();
+      if (id) abrirPersona(id);
+      if (!modoPlanta) cargar(true);
+    }).catch(function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo quitar.', true); });
+  }
   $('per-salida').onclick = function () {
     var id = $('per-id').textContent, nom = $('per-nombre').textContent;
     if (!enLinea()) { toast('Para registrar la salida se necesita señal.', true); return; }
