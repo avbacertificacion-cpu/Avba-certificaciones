@@ -2560,9 +2560,10 @@
   function movsTmp() {
     var porUid = {}, out = [];
     (COPIA.temporales || []).forEach(function (x) { if (!porUid[x.uid]) { porUid[x.uid] = 1; out.push(Object.assign({}, x)); } });
-    tmpEnviados = tmpEnviados.filter(function (x) { return !porUid[x.uid]; });
+    // (lo de un periodo omitido —CDU— la copia ya no lo trae: no se enseña, salvo lo rechazado)
+    tmpEnviados = tmpEnviados.filter(function (x) { return !porUid[x.uid] && !enOmitido(x.capturado); });
     colaTodo.filter(esTmp).concat(tmpEnviados).forEach(function (x) {
-      if (porUid[x.uid]) return;
+      if (porUid[x.uid] || (!x.error && enOmitido(x.capturado))) return;
       porUid[x.uid] = 1;
       out.push(Object.assign({}, x, { local: true }));
     });
@@ -3620,7 +3621,7 @@
   }
   function pintarIncidencias() {
     var ks = turnosVista();
-    var pend = cola.filter(function (x) { return esInc(x) && (x.error || ks.indexOf(x.turno) >= 0); });
+    var pend = cola.filter(function (x) { return esInc(x) && (x.error || (ks.indexOf(x.turno) >= 0 && !enOmitido(x.capturado))); });
     var srv = (datos.incidencias || []).filter(function (x) { return !pend.some(function (p) { return p.uid === x.uid; }); });
     var n = pend.length + srv.length;
     $('tarjeta-inc').hidden = !n || modoPlanta;
@@ -4033,6 +4034,24 @@
   if (!COPIA || COPIA.cuenta !== cuentaActual() || !Array.isArray(COPIA.filas)) COPIA = copiaVacia();   // otra cuenta: su copia (lo que puede borrar cambia)
   function fhLocal(ms) { var d = new Date(ms); return fechaDe(d) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds()); }
   function msDe(c) { return new Date(+c.slice(0, 4), +c.slice(5, 7) - 1, +c.slice(8, 10), +c.slice(11, 13), +c.slice(14, 16), +c.slice(17, 19) || 0).getTime(); }
+  /* Los periodos omitidos (Días omitidos; sólo en la planta que omite también lo que viene: CDU, regla omitirTurnoNoche, el servidor
+     los manda con la copia). Lo que ESTA tableta registró en uno de ellos (esta noche, con «el día y su turno de noche» omitidos) el
+     servidor ya no lo cuenta y las demás tabletas no lo ven: aquí tampoco (la lista y sus totales con la foto de cada lectura, lo que
+     espera en la cola, «¿tiene entrada?», Buscar persona, las credenciales temporales). En ATC no llega nada: todo sigue igual. */
+  function enOmitido(cap) {
+    var l = typeof COPIA !== 'undefined' && COPIA ? COPIA.omitidos : null, c = String(cap || '');
+    if (!l || !l.length || !c) return false;
+    if (c.length === 16) c += ':00';                 // «¿tiene entrada?» guarda la hora sin segundos
+    for (var i = 0; i < l.length; i++) if (c >= l[i][0] && c <= l[i][1]) return true;
+    return false;
+  }
+  /** Cambiaron los periodos omitidos: lo último de cada quien («¿tiene entrada?») puede ser de un periodo que ya no cuenta (o volvió
+      a contar): se quita lo omitido y se baja todo otra vez enseguida. */
+  function omitidosCambiaron() {
+    Object.keys(MOVS.m).forEach(function (k) { if (enOmitido(MOVS.m[k][1])) delete MOVS.m[k]; });
+    MOVS.sinc = 0; guardar(CLAVE_MOVS, MOVS);
+    setTimeout(revisar16, 0);
+  }
   /** Pide al servidor lo nuevo; responde si algo cambió. Una sola petición a la vez. */
   function sincronizarCopia() {
     if (sincCopia) return sincCopia;
@@ -4042,7 +4061,7 @@
   }
   function pedirCopia(todo, vuelta) {
     if (vuelta > 6) return Promise.reject(new Error('La copia de la lista no terminó de bajar.'));
-    if (todo) COPIA = copiaVacia();
+    if (todo) { var om0 = COPIA.omitidos; COPIA = copiaVacia(); if (om0) COPIA.omitidos = om0; }   // (los periodos omitidos siguen: llegan otra vez)
     var q = { desde_cap: fhLocal(Date.now() - HORAS_COPIA * 3600e3), desde_id: COPIA.ultimo || 0, base: COPIA.base || '', inc_v: COPIA.inc_v || '', obs_v: COPIA.obs_v || '',
               tmp_v: COPIA.tmp_v || '' };
     return api('ACCESOS_COPIA', q, 'GET').then(function (r) {
@@ -4064,6 +4083,10 @@
       if (r.observaciones) { COPIA.observaciones = r.observaciones; cambio = true; }
       if (r.temporales) { COPIA.temporales = r.temporales; cambio = true; }     // ingresos y salidas con credencial temporal
       COPIA.inc_v = r.inc_v || ''; COPIA.obs_v = r.obs_v || ''; COPIA.tmp_v = r.tmp_v || '';
+      // Los periodos omitidos (sólo CDU: en ATC el servidor no los manda)
+      if (r.omitidos !== undefined && JSON.stringify(r.omitidos || []) !== JSON.stringify(COPIA.omitidos || [])) {
+        COPIA.omitidos = r.omitidos || []; cambio = true; omitidosCambiaron();
+      }
       if (CASETA && r.turno_cuenta !== undefined) fijarTurnoCuenta(r.turno_cuenta);
       if (r.mas) return pedirCopia(false, vuelta + 1).then(function () { return true; });           // hay más: el resto enseguida
       // ¿Cuadra con el servidor? (cuántos y la suma de sus id): si se borró algo u omitió un periodo, no; entonces todo otra vez
@@ -4261,12 +4284,14 @@
     return enVista && (!solo || x.lugar === l) && (!cuentaSel() || cuentaDe(x) === cuentaSel());
   }
   function enColaVisible() {
-    return cola.filter(function (x) { return esRegistro(x) && (x.error || visible(x)); });     // lo rechazado siempre a la vista
+    // lo rechazado siempre a la vista; lo de un periodo omitido (CDU) no cuenta: tampoco se ve
+    return cola.filter(function (x) { return esRegistro(x) && (x.error || (visible(x) && !enOmitido(x.capturado))); });
   }
   function enviadosSinListar() {
     var enLista = {}; (datos.registros || []).forEach(function (x) { enLista[x.uid] = 1; });
     if (!vista) COPIA.filas.forEach(function (f) { enLista[f[1]] = 1; });      // ya está en la copia de este equipo
-    recienEnviados = recienEnviados.filter(function (x) { return !enLista[x.uid]; });
+    // (lo de un periodo omitido la copia ya no lo trae nunca: se deja de enseñar, como en las demás tabletas)
+    recienEnviados = recienEnviados.filter(function (x) { return !enLista[x.uid] && !enOmitido(x.capturado); });
     return recienEnviados.filter(visible);
   }
   function bloqueTurno(k, t, i, n, todas) {
@@ -4458,8 +4483,8 @@
   function aplicarMovs(mv) {
     if (mv.reinicio) MOVS.m = {};
     (mv.ev || []).forEach(function (e) { anotarMov(e[0], e[1], e[2]); });
-    // Lo que sigue en la cola de este teléfono (aún sin enviar) también cuenta
-    cola.forEach(function (x) { if (esRegistro(x) && x.codigo) anotarMov(claveId(x.codigo), x.tipo === 'salida' ? 'S' : 'E', x.capturado); });
+    // Lo que sigue en la cola de este teléfono (aún sin enviar) también cuenta (salvo lo de un periodo omitido: CDU)
+    cola.forEach(function (x) { if (esRegistro(x) && x.codigo && !enOmitido(x.capturado)) anotarMov(claveId(x.codigo), x.tipo === 'salida' ? 'S' : 'E', x.capturado); });
     var limite = Date.now() - HORAS_EN_PLANTA * 3600000;
     Object.keys(MOVS.m).forEach(function (k) { if (horaMs(MOVS.m[k][1]) < limite) delete MOVS.m[k]; });
     MOVS.ultimo = mv.ultimo || MOVS.ultimo; MOVS.sinc = Date.now();
@@ -4469,6 +4494,7 @@
   function previo(codigo) {
     if (!MOVS.sinc) return undefined;
     var x = MOVS.m[claveId(codigo)];
+    if (x && enOmitido(x[1])) return undefined;      // de un periodo omitido (CDU): no se sabe lo de antes hasta bajar todo otra vez
     return x && horaMs(x[1]) >= Date.now() - 16 * 3600000 ? { tipo: x[0], cap: x[1] } : null;     // su jornada: 16 h
   }
   /** El texto para el guardia: a qué hora entró (en una salida), o el aviso si algo no cuadra. */
@@ -4482,7 +4508,7 @@
     return '';
   }
   function marcarMov(it) {
-    if (!it.codigo || !esRegistro(it)) return;
+    if (!it.codigo || !esRegistro(it) || enOmitido(it.capturado)) return;
     anotarMov(claveId(it.codigo), it.tipo === 'salida' ? 'S' : 'E', it.capturado);
     guardar(CLAVE_MOVS, MOVS);
   }
@@ -4665,7 +4691,7 @@
   /** Lo que sabe este equipo de un ID: sus lecturas de la copia (36 h, de todas las tabletas) y de la cola de este teléfono */
   function lecturasLocales(id) {
     var k = claveId(id), vistos = {}, l = [];
-    (COPIA.filas || []).map(deCopia).concat((typeof cola !== 'undefined' ? cola : []).filter(function (x) { return esRegistro(x) && !x.error; }))
+    (COPIA.filas || []).map(deCopia).concat((typeof cola !== 'undefined' ? cola : []).filter(function (x) { return esRegistro(x) && !x.error && !enOmitido(x.capturado); }))
       .forEach(function (x) {
         if (!x.codigo || claveId(x.codigo) !== k || vistos[x.uid]) return;
         vistos[x.uid] = 1; l.push({ tipo: x.tipo, capturado: x.capturado, lugar: x.lugar || '', origen: x.origen || '' });
@@ -4675,6 +4701,7 @@
   /** Cómo está ahora según este equipo (sin señal): lo último de esa persona en todas las casetas (48 h) o en su copia */
   function estadoLocal(id, regs) {
     var x = MOVS.m[claveId(id)], u = regs[regs.length - 1];
+    if (x && enOmitido(x[1])) x = null;              // de un periodo omitido (CDU): no cuenta
     var tipo = x ? x[0] : u ? (u.tipo === 'salida' ? 'S' : 'E') : '', cap = x ? x[1] + ':00' : u ? u.capturado : '';
     if (u && x && u.capturado.slice(0, 16) > x[1]) { tipo = u.tipo === 'salida' ? 'S' : 'E'; cap = u.capturado; }
     if (!tipo) return null;

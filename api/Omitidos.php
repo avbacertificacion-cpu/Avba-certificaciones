@@ -89,6 +89,19 @@ final class Omitidos {
         foreach (self::rangos($pdo) as [$a, $b]) if ((string)$a <= $momento && $momento <= (string)$b) return true;
         return false;
     }
+    /**
+     * Los periodos omitidos que tocan la copia de las tabletas (los que terminan de $desde en adelante, también lo que todavía
+     * no llega: «Todo el día y su turno de noche»), para ACCESOS_COPIA. Sólo en la planta que omite también lo que viene (CDU,
+     * regla omitirTurnoNoche): ahí una tableta puede registrar DENTRO de un periodo ya omitido (esta noche) y, sin esto, lo
+     * seguiría enseñando en su propia lista con la foto de la lectura (lo recién enviado espera a que la copia lo traiga, y la
+     * copia ya no lo trae) y en «¿tiene entrada?». En las demás plantas, null: su copia no cambia.
+     */
+    public static function paraTabletas(PDO $pdo, string $desde): ?array {
+        if (!self::conTurnoNoche()) return null;
+        $out = [];
+        foreach (self::rangos($pdo) as [$a, $b]) if ((string)$b >= $desde) $out[] = [(string)$a, (string)$b];
+        return $out;
+    }
     /** ¿Esta planta tiene la fotografía de cada persona? (la ficha: CDU; en ATC no se enseña ninguna) */
     private static function conFotos(): bool {
         return class_exists('Planta') && class_exists('Personas') && Planta::fichaPersona();

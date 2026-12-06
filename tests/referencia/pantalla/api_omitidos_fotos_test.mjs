@@ -76,6 +76,9 @@ let t = await lista();
 ok(t.fotos['287'] === fotoReal && t.fotos['412'] === fotoPrueba1 && t.fotos['555'] === fotoPrueba2, 'antes: la tableta tiene las fotos de 287, 412 y 555');
 const fv = t.r.fotos_v, desde = Math.max(...Object.values(t.fotos));
 ok(await entradasHoy() === 2, 'antes: el tablero cuenta las 2 entradas de hoy');
+r = await get('ACCESOS_COPIA', 'tok-punto1', { desde_cap: `${ayer} 08:00:00` });
+ok(r.status === 'success' && r.filas.length === 4 && Array.isArray(r.omitidos) && !r.omitidos.length,
+   'antes: la copia de la tableta trae lo de ayer y lo de hoy (4) y ningún periodo omitido');
 
 // ── La revisión ──
 r = await post('OMITIR', 'tok-admin', { fecha: hoy });
@@ -95,6 +98,10 @@ ok(r.status === 'success' && r.hasta === `${hoy} 05:29:59` && r.fotos === 2 && !
 r = await post('OMITIR', 'tok-admin', { fecha: hoy, noche: true, motivo: 'Pruebas del piloto', aplicar: true });
 ok(r.status === 'success' && /2 fotografías de personas/.test(r.message) && /tampoco contará/.test(r.message), 'Listo: ' + r.message);
 ok(await entradasHoy() === 0, 'el tablero de hoy ya no cuenta las pruebas');
+// La copia de cada tableta: sin lo de hoy, y con el periodo omitido para que la tableta deje de enseñar lo que ella misma registre en él
+r = await get('ACCESOS_COPIA', 'tok-punto1', { desde_cap: `${ayer} 08:00:00` });
+ok(r.filas.length === 1 && r.filas[0][4] === '00287' && JSON.stringify(r.omitidos) === JSON.stringify([[`${hoy} 00:00:00`, `${manana} 05:29:59`]]),
+   'la copia de la tableta: sólo lo de ayer, con el periodo omitido ' + JSON.stringify(r.omitidos));
 
 // Las tabletas: la lista cambia y llega completa, sin las fotos de hoy
 t = await lista({ fotos_v: fv, fotos_desde: desde });
@@ -160,6 +167,9 @@ ok(r.status === 'success' && /fotografía de la persona que se tomó en ese peri
 t = await lista();
 ok(t.fotos['555'] === fotoNoche && t.fotos['412'] === fotoNueva && t.fotos['287'] === fotoReal,
    'vuelve a enseñarse la de 555 (la última que se le tomó); a 412 se le queda la nueva');
+r = await get('ACCESOS_COPIA', 'tok-punto1', { desde_cap: `${hoy} 06:00:00` });
+ok(Array.isArray(r.omitidos) && !r.omitidos.length && r.filas.some(f => f[1] === 'of-reg-0004'),
+   'al volver a contar, la copia vuelve a traer lo de hoy y ya no trae el periodo omitido');
 
 // ── ATC (sin la ficha de la persona): no cuenta fotos ──
 reg('of-atc-0001', 'entrada', `${manana} 06:00:00`, '00287', 'ca_prueba');
@@ -169,6 +179,9 @@ ok(r.status === 'error' && /planta ATC/.test(r.message), 'ATC (otro sistema): no
 r = await post('OMITIR', 'tok-admin', { fecha: manana }, AT);
 ok(r.status === 'success' && r.fotos === undefined && r.permisos === undefined && r.hasta === `${manana} 07:00:00` && r.hasta_ahora,
    'ATC: como siempre, el día de hoy hasta ahora y sin contar fotografías');
+r = await post('OMITIR', 'tok-admin', { fecha: manana, aplicar: true }, AT);
+r = await get('ACCESOS_COPIA', 'tok-punto1', {}, AT);
+ok(r.status === 'success' && !('omitidos' in r), 'ATC: con un día omitido, su copia sigue igual (no manda los periodos omitidos)');
 r = await get('OMITIDOS_LISTAR', 'tok-admin', {}, AT);
 ok(r.con_fotos === false && r.turno_noche === false, 'ATC: la pantalla no habla de fotografías ni del turno de noche');
 r = await get('OMITIDOS_LISTAR', 'tok-admin');

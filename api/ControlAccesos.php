@@ -868,6 +868,9 @@ class ControlAccesos {
         $resp = ['status' => 'success', 'desde_cap' => $desde, 'desde_id' => $desdeId, 'tope' => $tope, 'n' => (int)$n, 'suma' => (int)$suma,
                  'mas' => $mas, 'base' => $base, 'filas' => $out, 'cuentas' => $cuentas ?: new \stdClass(), 'ahora' => date('Y-m-d H:i:s', $ahora),
                  'turno_cuenta' => self::turnoCuenta($usr)];               // el guardia sigue el turno que le ponga Administración
+        // La planta que omite también lo que viene (CDU): los periodos omitidos de esas horas, para que la tableta deje de enseñar
+        // lo que ella misma registró en ellos (lo recién enviado, lo que espera en su cola, «¿tiene entrada?»): ya no cuenta
+        if (($om = Omitidos::paraTabletas($this->pdo, $desde)) !== null) $resp['omitidos'] = $om;
         // Las incidencias y observaciones de esas horas (de todas las cuentas), sólo si cambiaron (o cambió la base: sus nombres)
         $version = function (string $tabla) use ($desde, $fuera, $base): string {
             try {

@@ -2,12 +2,15 @@
 // omitir el día también se omitan todas las fotografías que se tomaron… omitir toda la información del día de hoy tanto el turno de
 // la noche como el turno de día, para retomar en el turno de mañana con todo limpio». Con la cámara simulada (getUserMedia entrega
 // un lienzo con el QR) y dos equipos: la caseta (un teléfono) y Administración (la computadora, omitidos.html). Personas inventadas.
-//  1) 287 tiene una foto de HOY (pruebas): la caseta la enseña.
+//  1) 287 tiene una foto de HOY (pruebas): la caseta la enseña; su lista del turno enseña la ENTRADA con la foto de la lectura.
 //  2) Administración omite hoy con «Todo el día y el turno de noche de hoy»: la revisión dice la foto y que lo que se registre hasta
 //     mañana a las 05:30 tampoco cuenta; «Omitidos ahora» dice «Sigue omitiendo».
 //  3) La caseta se entera en su consulta de cada minuto: a 287 le vuelve a pedir la foto («Primera vez»); la de 412 (de ayer) sigue.
+//     Su lista ya no enseña lo de hoy (ni la foto de cada lectura), «¿tiene entrada?» y «Buscar persona» tampoco lo cuentan, y una
+//     SALIDA de esta noche (dentro del periodo) no sale ni en la caseta que la registró (pedido del usuario: «yo ingresé con varias
+//     credenciales el día de hoy y aparezco en varios ingresos con mi fotografía»).
 //  4) Una foto que se toma esta noche (dentro del periodo) no se queda: el aviso lo dice y la próxima vez se le vuelve a pedir.
-//  5) «Volver a contar»: la última foto de 287 se vuelve a enseñar.
+//  5) «Volver a contar»: la última foto de 287 se vuelve a enseñar y la lista vuelve a enseñar lo de hoy.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
@@ -73,6 +76,12 @@ async function alDia(p, cond) {
   return hasta(() => p.evaluate(cond), 8000);
 }
 const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
+// La lista del turno de la caseta: cuántos renglones traen la foto de su lectura (la que se queda en el teléfono) y si sale 287
+const verLista = p => p.evaluate(() => {
+  const l = document.getElementById('lista');
+  return { fotos: l.querySelectorAll('img[data-local]').length, con287: /00287/.test(l.textContent) };
+});
+const copiaOmitidos = `(JSON.parse(localStorage.getItem('ca_accesos_copia') || '{}').omitidos || []).length`;
 
 (async () => {
   const b = await chromium.launch();
@@ -94,6 +103,11 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     ok(await alDia(p, `${fichas}.fotos && ${fichas}.fotos['287'] === ${foto287} && ${fichas}.fotos['412'] === ${foto412}`), 'la caseta sabe que 287 y 412 tienen foto');
     let h = await leerCon(p, '.cap.ent', '00287');
     ok(/ENTRADA REGISTRADA/.test(h) && !/Primera vez/.test(h) && await p.isVisible('#hecho .per-foto img'), 'antes de omitir: la ENTRADA de 287 enseña su foto (la de prueba)');
+    ok(await hasta(async () => { const l = await verLista(p); return l.fotos === 1 && l.con287; }),
+       'la lista del turno enseña esa ENTRADA con la foto de su lectura (la que se queda en el teléfono)');
+    // «¿tiene entrada?» ya la tiene, como cualquier tableta que lleva rato abierta (cada minuto baja sólo lo nuevo)
+    ok(await alDia(p, `(m => m.ultimo >= 1 && !!(m.m || {})['287'] && m.m['287'][0] === 'E')(JSON.parse(localStorage.getItem('ca_accesos_movs') || '{}'))`),
+       '«¿tiene entrada?»: la caseta sabe que 287 entró');
 
     // ── 2) Administración omite hoy con su turno de noche ──
     const a = await equipo(b, ses('admin'), true);
@@ -122,9 +136,26 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
 
     // ── 3) La caseta: la foto de 287 ya no está y se le vuelve a pedir; la de 412 sigue ──
     ok(await alDia(p, `${fichas}.fotos && !${fichas}.fotos['287'] && ${fichas}.fotos['412'] === ${foto412}`), 'la caseta se entera en su consulta de cada minuto (sin la de 287)');
+    // Su lista del turno: lo de hoy ya no está, ni la foto de su lectura (la copia de la tableta lo deja fuera)
+    ok(await alDia(p, `${copiaOmitidos} === 1`), 'la copia de la caseta trae el periodo omitido');
+    ok(await hasta(async () => { const l = await verLista(p); return l.fotos === 0 && !l.con287; }),
+       'la lista del turno ya no enseña la ENTRADA de hoy de 287 ni la foto de su lectura');
+    ok(await hasta(() => p.evaluate(() => { const m = JSON.parse(localStorage.getItem('ca_accesos_movs') || '{}'); return m.sinc > 0 && !(m.m || {})['287']; })),
+       '«¿tiene entrada?» se baja otra vez, sin la ENTRADA omitida');
+    await p.fill('#buscar-q', '287'); await p.click('#buscar-form button[type=submit]');
+    ok(await hasta(async () => /Sin entradas ni salidas/.test(await p.textContent('#per-resumen'))),
+       '«Buscar persona»: 287 ya no tiene entradas ni salidas de hoy → ' + (await p.textContent('#per-resumen')).trim());
+    await p.click('#per-cerrar');
     h = await leerCon(p, '.cap.sal', '00287');
     ok(/SALIDA REGISTRADA/.test(h) && /Primera vez: falta su fotografía/.test(h) && await p.isVisible('#hecho [data-foto-per]'), 'a 287 se le vuelve a pedir su foto («Primera vez»)');
+    ok(/Sin entrada registrada/.test(h) && !/Entró a las/.test(h), '…y su ENTRADA de hoy ya no cuenta: «Sin entrada registrada»');
     await p.screenshot({ path: 'tests/referencia/pantalla/omitidos_fotos_caseta.png' });
+    // Esa SALIDA es de esta noche (dentro del periodo omitido): llega al servidor, pero ni siquiera la caseta que la registró la enseña
+    ok(await hasta(() => sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo = '00287' AND tipo = 'salida'") === '1', 10000), 'la SALIDA de esta noche llega al servidor');
+    await p.evaluate(() => window.dispatchEvent(new Event('online')));
+    await espera(1500);
+    let l = await verLista(p);
+    ok(l.fotos === 0 && !l.con287, '…y la caseta que la registró tampoco la enseña en su lista (ni la foto de su lectura): no cuenta, como en las demás tabletas');
     h = await leerCon(p, '.cap.ent', '00412');
     ok(!/Primera vez/.test(h) && await p.isVisible('#hecho .per-foto img'), 'la de 412 (de ayer) sigue');
 
@@ -149,6 +180,9 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     ok(await alDia(p, `${fichas}.fotos && ${fichas}.fotos['287'] === ${ultima}`), 'la caseta recibe otra vez la foto de 287 (la última que se le tomó)');
     h = await leerCon(p, '.cap.ent', '00287');
     ok(!/Primera vez/.test(h) && await p.isVisible('#hecho .per-foto img'), 'y la enseña: ya no la pide');
+    ok(await alDia(p, `${copiaOmitidos} === 0`), 'al volver a contar, la copia de la caseta ya no trae el periodo omitido');
+    ok(await hasta(async () => { const x = await verLista(p); return x.fotos >= 2 && x.con287; }),
+       '…y su lista vuelve a enseñar lo de hoy, con la foto de cada lectura');
   } catch (e) { fallas++; console.log('FALLA ' + (e && e.stack || e)); }
   await b.close();
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN');
