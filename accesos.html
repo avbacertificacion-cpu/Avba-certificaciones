@@ -1059,6 +1059,13 @@
   // La planta que lee QR (CDU: js/planta.js) usa el lector de QR de la página (js/lector-qr.js), con o sin la app: tiene la
   // misma forma que el de la app (leer, continuo, mostrar…) y lo demás de la caseta no cambia
   if (window.CA_PLANTA && CA_PLANTA.lector === 'qr' && window.CA_LECTOR_QR) LECTOR = window.CA_LECTOR_QR;
+  // Cuánto se queda a la vista el resultado de cada lectura (la pantalla con su foto) en la planta que lee QR (CDU), a lo más:
+  // pedido del usuario, con la tableta en la planta: «el tiempo de espera desde que lee y deja la pantalla mostrando las
+  // imágenes hay que bajarlo… ahorita son de 5, que bajé a 3». Antes, con su foto 4 s y con observación, permisos o
+  // incidencias 6 (con los botones, 5.5). Tocarla la quita antes y la siguiente credencial la reemplaza. «Acceso negado»
+  // (vetada) sigue con su tiempo. ATC no cambia.
+  var SEG_RESULTADO_QR = 3;
+  function segResultado(s) { return LECTOR && LECTOR.web ? Math.min(s, SEG_RESULTADO_QR) : s; }
   // La versión de la app (disponible().version; las de antes no la dicen: 0). A la que es anterior a la regla nombresDesde
   // no se le mandan los nombres de la base: los indexaba y comparaba en el hilo de la pantalla y, con la base completa
   // (más de mil personas), Android la cerraba con «no responde» al abrir la cámara (ver conNombresLector)
@@ -1940,6 +1947,7 @@
     // La primera vez, un poco más para tocar «Tomar su fotografía» (no tapa la caseta: si no se toca, se quita sola y el botón
     // sigue en «Última credencial leída»)
     if (pideFoto) dura = Math.max(dura, 4500);
+    if (!veto) dura = segResultado(dura / 1000) * 1000;      // CDU: a lo más 3 s (SEG_RESULTADO_QR)
     clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, dura);
   }
   $('hecho').onclick = function (ev) {
@@ -5296,7 +5304,7 @@
     var ajeno = documentoAjeno(r);
     if (ajeno) {                                    // una credencial temporal o una INE: no se registran aquí
       mostrarEnApp({ titulo: ajeno === 'ine' ? 'ES UNA INE' : 'CREDENCIAL TEMPORAL', nombre: 'No se registró', lineas: [avisoAjeno(ajeno)],
-                     color: 'amarillo', segundos: 4, sonido: 'aviso', codigo: codigo });
+                     color: 'amarillo', segundos: segResultado(4), sonido: 'aviso', codigo: codigo });
       return;
     }
     var leidoC = r.__leido !== undefined ? r.__leido : r.nombre;
@@ -5377,6 +5385,7 @@
     if (fotoNueva) lineas.push('📷 Primera vez: se tomó tu foto (la verás cada vez que pases)');
     var segs = veto || incC.length || obsC.length || clases.length || reqMalC.length ? 6 : aviso ? 3.5 : 2.5;
     if (web && fotoUrl) segs = Math.max(segs, 4);      // con su foto en grande: tiempo para comparar
+    segs = segResultado(segs);                         // CDU (la tableta sola): a lo más 3 s (SEG_RESULTADO_QR)
     mostrarEnApp(Object.assign({ titulo: T + ' REGISTRADA', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: lineas, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP),
                    grande: iconos, grandeTexto: letreros,
                    color: veto ? 'rojo' : amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'),
