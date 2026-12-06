@@ -108,6 +108,8 @@ async function leer(p, ms) {
     ok(pedido && pedido.video && pedido.video.width && pedido.video.width.ideal === 1920 && pedido.video.height.ideal === 1080,
        'la cámara se pide a 1920×1080 (más detalle en cada cuadrito del QR): ' + JSON.stringify(pedido && pedido.video));
     ok(l.r && l.r.codigo === '00287' && l.r.qr === 'AVBA-0287', 'un QR limpio se lee: ' + JSON.stringify(l.r && { codigo: l.r.codigo, qr: l.r.qr }) + ' en ' + l.ms + ' ms');
+    const insignia = () => p.evaluate(() => { const x = document.querySelector('#lqr .lqr-motor'); return x && !x.hidden ? x.textContent : ''; });
+    ok(await insignia() === '⚡ Lector rápido', 'la cámara dice, debajo del subtítulo, con qué lee: «' + await insignia() + '»');
 
     // ── 3) Con grano (una cámara frontal con poca luz): ZXing lo lee rápido ──
     await p.evaluate(u => window.__escena(u, { grano: 10 }), svgQR('AVBA-0412'));
@@ -137,6 +139,7 @@ async function leer(p, ms) {
     await p.evaluate(u => window.__escena(u, {}), svgQR('AVBA-0287'));
     l = await leer(p);
     ok(l.r && l.r.codigo === '00287', 'con jsQR (el respaldo), un QR limpio se lee: ' + (l.r && l.r.codigo) + ' en ' + l.ms + ' ms');
+    ok(await p.evaluate(() => document.querySelector('#lqr .lqr-motor').textContent) === 'Lector básico', '…y la cámara dice «Lector básico»');
     await p.context().close();
 
     // ── 5) Un QR grande y borroso (muy cerca de una cámara de foco fijo): «Aleja un poco el QR»; al alejarlo, se lee ──

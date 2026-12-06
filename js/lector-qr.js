@@ -68,7 +68,7 @@
     try { ZX.w = new Worker(BASE_JS + 'qr/zxing-worker.js'); } catch (e) { ZX.w = null; fallaZX('no se pudo abrir su hilo: ' + ((e && e.message) || e)); return; }
     ZX.w.onmessage = function (ev) {
       var d = ev.data || {};
-      if (d.listo) { ZX.listo = true; ZX.version = String(d.version || ''); return; }
+      if (d.listo) { ZX.listo = true; ZX.version = String(d.version || ''); pintarMotor(); return; }
       if (d.fallo) { fallaZX(d.fallo); return; }
       var p = ZX.espera;
       if (p && d.id === p.id) { ZX.espera = null; clearTimeout(p.t); ZX.tardadas = 0; p.ok(d.error ? null : d); }
@@ -81,6 +81,7 @@
     ZX.w = null;
     var p = ZX.espera; ZX.espera = null;
     if (p) { clearTimeout(p.t); p.ok(null); }
+    pintarMotor();
     avisarFallaZX(ZX.fallo);
   }
   /* Si ZXing no arranca en un equipo, la cámara sigue con jsQR (más lento): queda en el «Diagnóstico de la app» de
@@ -134,7 +135,7 @@
     jsqr = new Promise(function (ok, mal) {
       var s = document.createElement('script');
       s.src = BASE_JS + 'qr/jsQR.min.js';
-      s.onload = function () { if (window.jsQR) ok(window.jsQR); else { jsqr = null; mal(new Error('No se pudo preparar el lector de QR.')); } };
+      s.onload = function () { if (window.jsQR) { ok(window.jsQR); pintarMotor(); } else { jsqr = null; mal(new Error('No se pudo preparar el lector de QR.')); } };
       s.onerror = function () { jsqr = null; mal(new Error('No se pudo bajar el lector de QR: revisa la señal y vuelve a abrir la página.')); };
       (document.head || document.documentElement).appendChild(s);
     });
@@ -203,6 +204,10 @@
     '#lqr > video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}' +   // la cámara, de fondo
     '#lqr > video.espejo{transform:scaleX(-1)}' +
     '#lqr .lqr-arriba{position:relative;z-index:2;padding:14px 16px 10px;background:linear-gradient(#000c,#0000);text-align:center}' +
+    // Con qué lee (debajo del subtítulo, chico): «⚡ Lector rápido» (ZXing) o «Lector básico» (jsQR, el respaldo): así se ve en
+    // la tableta, sin buscarlo, si el lector rápido arrancó
+    '#lqr .lqr-motor{display:inline-block;margin-top:6px;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:#ffffff26;color:#fff}' +
+    '#lqr .lqr-motor[hidden]{display:none}' +
     '#lqr .lqr-tit{font-size:22px;font-weight:800;letter-spacing:.02em}' +
     '#lqr .lqr-sub{font-size:15px;opacity:.9;margin-top:4px}' +
     // El recuadro va ABAJO, a la altura del pecho (pedido del usuario: «que el código QR se lea un poquito más abajo… así ya no le
@@ -275,7 +280,7 @@
     d.id = 'lqr'; d.hidden = true;
     d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Lector de QR');
     d.innerHTML = '<video playsinline muted autoplay></video><img class="lqr-foto-prev" alt="Fotografía tomada">' +
-      '<div class="lqr-arriba"><div class="lqr-tit"></div><div class="lqr-sub"></div></div>' +
+      '<div class="lqr-arriba"><div class="lqr-tit"></div><div class="lqr-sub"></div><div class="lqr-motor" hidden></div></div>' +
       '<div class="lqr-centro"><div class="lqr-marco"></div><div class="lqr-cuenta" hidden aria-hidden="true"></div><div class="lqr-estado" aria-live="polite"></div></div>' +
       '<div class="lqr-panel" hidden aria-live="assertive"></div>' +
       '<div class="lqr-abajo">' +
@@ -294,6 +299,7 @@
     el.raiz = d;
     el.video = d.querySelector('video');
     el.tit = d.querySelector('.lqr-tit');
+    el.motor = d.querySelector('.lqr-motor');
     el.sub = d.querySelector('.lqr-sub');
     el.marco = d.querySelector('.lqr-marco');
     el.estado = d.querySelector('.lqr-estado');
@@ -358,6 +364,12 @@
     d.addEventListener('pointerup', function () { pantallaEncendida(); });   // por si el navegador sólo la da tras un toque
   }
   function estado(txt, mal) { el.estado.textContent = txt || ''; el.estado.hidden = !txt; el.estado.className = 'lqr-estado' + (mal ? ' mal' : ''); }
+  function pintarMotor() {
+    if (!el.motor) return;
+    var m = motor();
+    el.motor.textContent = m === 'zxing' ? '⚡ Lector rápido' : m === 'jsqr' ? 'Lector básico' : '';
+    el.motor.hidden = !m;
+  }
   function quitarSeleccion() {
     try { var s = window.getSelection && window.getSelection(); if (s && s.rangeCount) s.removeAllRanges(); } catch (e) {}
   }
@@ -469,6 +481,7 @@
       var p = el.video.play();
       if (p && p.catch) p.catch(function () {});
       estado(s.foto ? avisoFoto(s) : s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
+      pintarMotor();
       if (!s.timer && !s.leyendo) s.timer = setTimeout(function () { ciclo(s); }, 300);
     }, function (e) { estado(msgCamara(e), true); throw e; });
   }
