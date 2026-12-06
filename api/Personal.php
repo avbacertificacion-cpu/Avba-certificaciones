@@ -1686,7 +1686,13 @@ class Personal {
         if ($otraPersona) $info['ids_otra_persona'] = $otraPersona;       // (CDU, IDs fijos) renglones con un ID que ya es de otra persona
         if ($cambiosId) $info += ['ids_cambian' => count($cambiosId), 'cambios_id' => $conHoja(array_slice($cambiosId, 0, 60))];   // (CDU) del ID del sistema a su carnet
         if ($otrasHojas) $info['hojas'] = $hojas;                         // (CDU, un Excel de varias hojas) cuáles se leyeron y cuáles no
-        if ($deducidos) $info['carnet_por_renglon'] = $conHoja($deducidos); // (CDU) el carnet que decía «CARNET»: el que le toca por su renglón
+        if ($deducidos) {                                                 // (CDU) el carnet que decía «CARNET»: el que le toca por su renglón
+            // …si ese renglón terminó sin cargarse (p. ej. su número ya es de otra persona), la revisión no debe decir «así se carga»
+            $fuera = array_flip(array_merge(array_column($problemas, 'renglon'), array_column($retenidos, 'renglon')));
+            foreach ($deducidos as &$d) if (isset($fuera[$d['renglon']])) $d['no_se_carga'] = true;
+            unset($d);
+            $info['carnet_por_renglon'] = $conHoja($deducidos);
+        }
         // Requisitos de ingreso: qué trae el archivo (de cualquiera de sus hojas), cómo están hoy y a cuántos les cambian
         $reqs = [];
         $colsReqTodas = $colsReq ?: $colsReqOtra;

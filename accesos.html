@@ -6,6 +6,67 @@
 <title>Control de accesos · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
+<script>
+/* (Va aquí, justo después de planta.js y vista-previa.js, para cubrir también los programas que siguen.)
+   Si algo falla al ABRIR la caseta en un equipo (un error de JavaScript, p. ej. un dato viejo guardado en el teléfono o un archivo
+   que no llegó completo), se dice en la pantalla con su detalle y queda en el «Diagnóstico de la app» de Administración
+   (APP_DIAGNOSTICO, api/Diagnostico.php), en lugar de quedarse a medias sin avisar. Pasó en un iPhone: la caseta no llegó a
+   poner su punto de control y ENTRADA decía «Revisando tu punto de control…». Los pasos del arranque van con paso() (el
+   programa de abajo): si uno falla, lo demás sigue. Una vez que abrió completa (CA_ARRANQUE_OK) ya no se avisa. */
+(function () {
+  var dicho = false, enviado = false;
+  function ahora() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()); }
+  function mostrar(det) {
+    if (dicho || !document.body) return;
+    dicho = true;
+    var b = document.createElement('div');
+    b.id = 'falla-arranque'; b.setAttribute('role', 'alert');
+    b.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#B42318;color:#fff;border-radius:12px;padding:12px 14px;' +
+      'font:600 14px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3)';
+    b.innerHTML = '<button type="button" aria-label="Cerrar el aviso" style="float:right;margin:-4px -4px 4px 8px;background:none;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer">×</button>' +
+      '⚠ Esta pantalla no terminó de abrir bien en este equipo. Toca aquí para recargarla; si vuelve a salir, mándale una captura de este aviso a Administración.' +
+      '<div style="font-weight:400;font-size:12px;margin-top:6px;opacity:.9;word-break:break-word"></div>';
+    b.lastChild.textContent = 'Detalle: ' + det;
+    b.onclick = function (ev) { if (ev.target.tagName === 'BUTTON') b.remove(); else location.reload(); };
+    document.body.appendChild(b);
+  }
+  function enviar(texto) {
+    if (enviado) return;
+    enviado = true;
+    try {
+      var s = JSON.parse(localStorage.getItem('ca_sesion') || '{}') || {};
+      if (!s.token || !window.fetch) return;
+      var uid = 'pag-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      fetch('api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
+        body: JSON.stringify({ action: 'APP_DIAGNOSTICO', token: s.token, payload: { reportes: [{ uid: uid, tipo: 'otro', version: '',
+          equipo: String(navigator.userAgent || '').slice(0, 120), pantalla: 'accesos.html', cuando: ahora(), texto: texto }] } }) }).catch(function () {});
+    } catch (e) {}
+  }
+  /** donde: qué paso del arranque; e: el error (o su mensaje); archivo, linea, col: de dónde (el evento «error» del navegador) */
+  window.CA_FALLA_ARRANQUE = function (donde, e, archivo, linea, col) {
+    if (window.CA_ARRANQUE_OK && donde === 'error') return;
+    var msg = String((e && e.message) || e || 'error desconocido').slice(0, 300);
+    var lugar = archivo ? String(archivo).split('/').pop().split('?')[0] + ':' + (linea || '?') + (col ? ':' + col : '') : '';
+    var det = (donde && donde !== 'error' ? donde + ': ' : '') + msg + (lugar ? ' (' + lugar + ')' : '');
+    var pila = String((e && e.stack) || '').split('\n').slice(0, 8).join('\n');
+    var s = {}; try { s = JSON.parse(localStorage.getItem('ca_sesion') || '{}') || {}; } catch (x) {}
+    enviar('La caseta no terminó de abrir bien.\n' + det + (pila ? '\n' + pila : '') + '\nCuenta: ' + (s.usuario || '') + ' (' + (s.rol || '') + ')' +
+           '\nPágina: ' + location.pathname + '\nNavegador: ' + (navigator.userAgent || ''));
+    if (document.body) mostrar(det); else document.addEventListener('DOMContentLoaded', function () { mostrar(det); });
+  };
+  // (en captura: así también llega el programa que no se pudo bajar, que no sube como error normal)
+  window.addEventListener('error', function (ev) {
+    if (window.CA_ARRANQUE_OK) return;
+    var el = ev.target;
+    if (el && el !== window && el.tagName === 'SCRIPT') {
+      window.CA_FALLA_ARRANQUE('archivo', 'No se pudo bajar ' + (el.getAttribute('src') || 'un programa de la página') + ' (¿sin señal?)');
+      return;
+    }
+    window.CA_FALLA_ARRANQUE('error', ev.error || ev.message, ev.filename, ev.lineno, ev.colno);
+  }, true);
+})();
+</script>
 <meta name="theme-color" content="#0B2545">
 <link rel="icon" href="assets/logos/avba.png">
 <link rel="manifest" href="manifest.json">
@@ -961,6 +1022,12 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
+  /** Un paso del arranque: si falla en este equipo, se dice (CA_FALLA_ARRANQUE) y la caseta sigue abriendo lo demás.
+      (CA_PRUEBA_FALLA_ARRANQUE: las pruebas hacen fallar a propósito el paso con ese nombre) */
+  function paso(donde, fn) {
+    try { if (window.CA_PRUEBA_FALLA_ARRANQUE === donde) throw new Error('falla de prueba en «' + donde + '»'); return fn(); }
+    catch (e) { try { if (window.CA_FALLA_ARRANQUE) window.CA_FALLA_ARRANQUE(donde, e); } catch (x) {} }
+  }
   var API = 'api/index.php';
   var ROLES = ['ADMIN', 'PLANTA', 'ACCESOS'];       // Administración AVBA, administrador de la planta, guardia de caseta
   var CLAVE_LUGAR = 'ca_accesos_lugar', CLAVE_SEGUIR = 'ca_accesos_seguir', CLAVE_REVISAR = 'ca_accesos_revisar';
@@ -2574,7 +2641,9 @@
   var CLAVE_OBS = 'ca_accesos_obs';
   var OBS = leer(CLAVE_OBS, null) || {};
   // (la primera versión guardaba sólo las «abiertas», con su firma: se vuelven a pedir todas)
-  OBS = { v: OBS.v || '', lista: OBS.v ? (OBS.lista || []) : [], mias: OBS.mias || [], n: +OBS.n || 0 };
+  // (lo guardado con otro formato —una versión anterior, un dato a medias— se descarta: el servidor manda la lista completa)
+  OBS = Array.isArray(OBS.lista) || !OBS.v ? OBS : {};
+  OBS = { v: OBS.v || '', lista: OBS.v ? (OBS.lista || []) : [], mias: Array.isArray(OBS.mias) ? OBS.mias : [], n: +OBS.n || 0 };
   function guardarObs() { guardar(CLAVE_OBS, OBS); }
   function obsDeCola(x) {
     var arts = String(x.articulos || '').split(',').filter(Boolean), pb = enPadron(x.codigo);
@@ -2649,8 +2718,11 @@
   function conBaseLocal() { return !!window.CA_BASE && (REGLAS_TARJETA.baseLocal === true || ses.base_local === true); }
   var CLAVE_FICHAS = 'ca_accesos_fichas';
   var FICHAS = leer(CLAVE_FICHAS, null) || {};
-  FICHAS = { fotos_v: FICHAS.fotos_v || '', fotos: FICHAS.fotos || {}, vetos_v: FICHAS.vetos_v || '', vetos: FICHAS.vetos || [],
-             incp_v: FICHAS.incp_v || '', inc: FICHAS.inc || [] };
+  (function (f) {                                 // (lo que venga con otro formato se descarta: el servidor lo manda completo)
+    var fotosOk = !!f.fotos && typeof f.fotos === 'object' && !Array.isArray(f.fotos), vetosOk = Array.isArray(f.vetos), incOk = Array.isArray(f.inc);
+    FICHAS = { fotos_v: fotosOk ? f.fotos_v || '' : '', fotos: fotosOk ? f.fotos : {}, vetos_v: vetosOk ? f.vetos_v || '' : '', vetos: vetosOk ? f.vetos : [],
+               incp_v: incOk ? f.incp_v || '' : '', inc: incOk ? f.inc : [] };
+  })(FICHAS);
   var FOTOS_SUBIDAS = {};                          // clave → {id, mini}: las que subió este equipo y la lista todavía no trae
   var FOTOS_NUEVAS = {};                           // clave → {src, t}: la que se acaba de tomar de la lectura (mientras llega a la cola)
   var INTENTOS_VETO = {};                          // clave → hora: el intento de entrar de alguien vetado se anota una vez cada 2 min
@@ -3581,7 +3653,7 @@
      la vez. Con un solo punto no hay nada que elegir ni filtrar: se esconden su tarjeta y las casillas. */
   var PUNTOS_FIJOS = ['ACCESO'];
   var UN_ACCESO = PUNTOS_FIJOS.length === 1;
-  if (CASETA) $('lugar').value = leer(CLAVE_LUGAR, '') || '';
+  if (CASETA) $('lugar').value = PUNTOS_FIJOS[0];      // el acceso, desde el primer momento (fijarPunto lo confirma más abajo)
   else {
     // (ojo: no llamar «previo» a esta variable: borraría la función previo() —¿tiene entrada?— y Administración no podría registrar)
     var selPunto = document.createElement('select'), lugarGuardado = leer(CLAVE_LUGAR, '');
@@ -3748,8 +3820,10 @@
     tipoActual = tipo;
     if (bloqueado) { toast($('banda-punto').textContent, true); return; }
     if (!normaLugar($('lugar').value)) {
-      if (CASETA) { toast('Revisando tu punto de control… inténtalo en un momento.', true); return; }
-      toast('Escribe primero el punto de control.', true); $('lugar').focus(); return;
+      // La caseta registra siempre en el acceso (uno solo): si el arranque no alcanzó a ponerlo (p. ej. falló algo en este
+      // equipo), se pone aquí y se sigue; antes decía «Revisando tu punto de control…» y no dejaba registrar
+      if (CASETA) fijarPunto(PUNTOS_FIJOS[0]);
+      else { toast('Escribe primero el punto de control.', true); $('lugar').focus(); return; }
     }
     if (soloGuardiaRegistra() && tipo !== 'incidencia' && tipo !== 'observacion') { toast(SOLO_GUARDIA_TX, true); return; }
     if (tipo === 'tmp_entrada' || tipo === 'tmp_salida') { capturarTmp(tipo === 'tmp_entrada' ? 'entrada' : 'salida'); return; }
@@ -4341,7 +4415,7 @@
      cada 6 h, lo último de cada quien de las últimas 48 h. Sin señal, se usa lo que ya tiene. */
   var CLAVE_MOVS = 'ca_accesos_movs', HORAS_EN_PLANTA = 48;
   var MOVS = leer(CLAVE_MOVS, null) || { ultimo: 0, sinc: 0, m: {} };
-  if (!MOVS.m) MOVS = { ultimo: 0, sinc: 0, m: {} };
+  if (!MOVS.m || typeof MOVS.m !== 'object') MOVS = { ultimo: 0, sinc: 0, m: {} };
   function horaMs(c) { return new Date(+c.slice(0, 4), +c.slice(5, 7) - 1, +c.slice(8, 10), +c.slice(11, 13), +c.slice(14, 16)).getTime(); }
   function anotarMov(k, t, cap) {
     var y = MOVS.m[k];
@@ -4418,7 +4492,7 @@
     if (CASETA || modoPlanta) return;
     var b = $('f-planta'); if (b && !b.hidden) b.click();
   };
-  revisar16();
+  paso('avisos del minuto', revisar16);
   setInterval(revisar16, 60000);
   window.addEventListener('online', revisar16);
   function textoBusqueda(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim(); }
@@ -4824,7 +4898,7 @@
       $('pdf-datos-res').innerHTML = '<div class="nota mal">' + esc(e.message || 'No se pudo generar el PDF.') + '</div>';
     }).then(function () { pintarBotonPdf(); });
   };
-  pintarBotonPdf();
+  paso('botón del PDF', pintarBotonPdf);
   if (window.AVBAApp && AVBAApp.alCambiarConexion) AVBAApp.alCambiarConexion(function () { pintarBotonPdf(); if (enLinea()) { enviarCola(); cargar(true); } });
   /* Turnos para el PDF: los en curso y los 8 anteriores. Se propone el
      último que ya terminó (con sus salidas completas). */
@@ -4910,7 +4984,7 @@
       revisarFotosServidor(); cargar(true);
     }).catch(function () { b.disabled = false; toast('No se pudo conectar con el servidor.', true); });
   };
-  revisarFotosServidor();
+  paso('fotos del servidor', revisarFotosServidor);
 
   /* ── Instrucciones para Claude ── */
   function fechaLarga(f) {
@@ -4949,7 +5023,7 @@
       'Listas:\n';
   }
   $('pdf-punto').addEventListener('change', function () { armarPrompt(); limpiarPartes(); });
-  armarPrompt();
+  paso('instrucciones del PDF', armarPrompt);
   document.querySelectorAll('[data-copiar]').forEach(function (b) {
     b.onclick = function () {
       var el = $(b.dataset.copiar), t = el.textContent;
@@ -5342,16 +5416,16 @@
     $('banda-punto').hidden = !msg; $('banda-punto').textContent = msg || '';
     document.querySelectorAll('.cap').forEach(function (b) { b.disabled = bloqueado || !!vista; });
   }
-  if (CASETA) {
+  if (CASETA) paso('punto de control', function () {
     $('lugar').readOnly = true; $('lugar').removeAttribute('list');
     fijarPunto(PUNTOS_FIJOS[0]);                   // el acceso: se puede registrar de inmediato, aun sin señal
     if (UN_ACCESO) $('tarjeta-lugar').hidden = true;
-    fijarModo(ses.modo);                           // equipo fijo: empieza a leer aunque no haya señal
+    paso('cómo registra el equipo', function () { fijarModo(ses.modo); });   // equipo fijo: empieza a leer aunque no haya señal
     api('ACCESOS_MI_PUNTO', {}, 'GET').then(function (r) {
       if (r && r.status === 'success') { fijarModo(r.modo); fijarTurnoCuenta(r.turno_cuenta); if (r.punto) fijarPunto(r.punto); bloquear(''); enviarCola(); cargar(true); }
       else if (r) bloquear(r.message || 'No se pudo revisar tu cuenta.');
     }).catch(function () {});
-  }
+  });
 
 
   /* ── Arranque ── */
@@ -5359,7 +5433,7 @@
   // sola con lo mismo); las fotos guardadas en el equipo se enseñan al momento y las que falten se bajan en segundo plano
   // (?base=1 sólo llega si la planta de la cuenta tiene la base local: lo dijo su inicio de sesión). La base local es sólo de la
   // planta que la tiene (regla baseLocal, CDU): en ATC la caseta sigue como siempre
-  if (window.CA_BASE) CA_BASE.alAbrir();
+  paso('base local', function () { if (window.CA_BASE) CA_BASE.alAbrir(); });
   var baseLocalLista = false;
   function iniciarBaseLocal() {
     if (baseLocalLista || !conBaseLocal()) return;
@@ -5368,21 +5442,21 @@
     CA_BASE.cargarFotos().then(function () { pintarUltima(); pintarBaseLocal(); fotosAlDia(); });
     window.addEventListener('online', fotosAlDia);
   }
-  iniciarBaseLocal();
+  paso('fotos del equipo', iniciarBaseLocal);
   // Si la primera consulta de los avisos salió antes de que llegaran las reglas de la planta (un equipo que nunca las había
   // bajado, o con las de antes de la regla fichaPersona), no pidió las fotos, los vetos ni las incidencias: se piden ya, sin
   // esperar al siguiente minuto
   REGLAS_LISTAS.then(function () { iniciarBaseLocal(); pintarBaseLocal(); pintarVetados(); pintarUltima(); if (conFicha() && !fichasPedidas) revisar16(); if (conModoEquipo()) fijarModo(); });
-  pintarBaseLocal();
+  paso('base local', pintarBaseLocal);
   // Lo que quedó en cola y el servidor ya tiene (se cortó la señal a medio envío) sale sin volver a subir la foto
-  cargarFotosLocales().then(function () { try { pintarLista(); } catch (e) {} });
-  leerCola().then(function (c) {
+  paso('fotos de las credenciales', function () { cargarFotosLocales().then(function () { try { pintarLista(); } catch (e) {} }); });
+  paso('lo pendiente por enviar', function () { leerCola().then(function (c) {
     if (!c.length) return;
     return api('ACCESOS_EXISTEN', { uids: c.map(function (x) { return x.uid; }) }).then(function (r) {
       var ya = r.existen || {};
       return Promise.all(c.filter(function (x) { return ya[x.uid]; }).map(function (x) { return quitarDeCola(x.uid); }));
     }).catch(function () {});
-  }).then(function () { enviarCola(); });
+  }).then(function () { enviarCola(); }); });
   // Las otras tabletas registran al mismo tiempo: cada «sincSeg» segundos (30, en las reglas del lector) se pide lo nuevo
   // para la copia de este equipo (si nada cambió, la respuesta es mínima). «En planta» (Administración), igual.
   setInterval(function () {
@@ -5390,13 +5464,14 @@
     var cada = Math.max(10, Math.min(600, +REGLAS_TARJETA.sincSeg || 30)) * 1000;
     if (performance.now() - ultCarga >= cada - 2500) cargar(true);
   }, 5000);
-  opcionesPdf(); armarPrompt();
+  paso('opciones del PDF', function () { opcionesPdf(); armarPrompt(); });
   // La copia de la base del personal: al entrar y cada 5 minutos
-  actualizarPadron();
+  paso('base del personal', actualizarPadron);
   // La base y los permisos se revisan cada minuto con los avisos de 16 h (revisar16): sólo bajan si cambiaron
-  firmaVista = turnosVista().join(',');
-  pintarTurno(); pintarLista(); cargar(true);
-  pintarVetados();                                 // Administración y la planta: quiénes tienen negado el acceso
+  paso('turno', function () { firmaVista = turnosVista().join(','); pintarTurno(); });
+  paso('lista', function () { pintarLista(); cargar(true); });
+  paso('personas vetadas', pintarVetados);         // Administración y la planta: quiénes tienen negado el acceso
+  window.CA_ARRANQUE_OK = true;                    // abrió completa: de aquí en adelante ya no se avisa «no terminó de abrir»
 })();
 </script>
 <script src="js/movil.js"></script>

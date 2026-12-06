@@ -745,7 +745,8 @@
     if (r.carnet_por_renglon && r.carnet_por_renglon.length) {
       h += '<div class="aviso info" id="imp-por-renglon" style="margin-top:10px">' + r.carnet_por_renglon.map(function (x) {
         return '<b>Renglón ' + renDe(x) + '</b>: el carnet dice «' + esc(x.decia) + '» en lugar de su número. Por su lugar en la lista (cada renglón lleva el número que sigue) es el <b>' +
-          esc(x.carnet) + '</b> y así se carga' + (x.nombre ? ' (' + esc(x.nombre) + ')' : '') + '.';
+          esc(x.carnet) + '</b>' + (x.nombre ? ' (' + esc(x.nombre) + ')' : '') +
+          (x.no_se_carga ? ', pero este renglón no se carga: ve el motivo en «Renglones que no se van a cargar».' : ' y así se carga.');
       }).join('<br>') + ' No hay que corregir el Excel.</div>';
     }
     // CDU: los IDs que se van a poner (del primero al último) y los nombres que conviene revisar antes de cargar

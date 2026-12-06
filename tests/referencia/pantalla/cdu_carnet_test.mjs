@@ -255,6 +255,23 @@ EOF`);
   r = await cargar(CDU, D + 'ingreso5.xlsx', 'revisar');
   ok(r.status === 'success' && !r.carnet_por_renglon && r.asignados === 1 && /DAMIAN/.test(((r.muestra_asignados || [])[0] || {}).nombre || ''),
      'sólo con evidencia: si el número de su renglón ya lo trae otra persona, no se adivina (recibe un ID del sistema, como siempre)');
+  // El renglón que dice «CARNET» es el AVBA-0001 (lo confirman los 3 de abajo: así lo pide carnetsPorRenglon), pero en la base el
+  // 00001 ya es de otra persona (con IDs fijos no se carga): la revisión no debe decir «así se carga»
+  execSync(`python3 - "${D}ingreso9.xlsx" <<'EOF'
+import sys, openpyxl
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'GE Y SUS CONTRATISTAS'
+ws['A3'] = 'DATOS GENERALES'
+for i, t in enumerate(['CARNET', 'N° IMSS', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA']): ws.cell(5, i + 1, t)
+ws.append(['CARNET', '12345678951', 'BEATRIZ ADRIANA FLORES CANTU', 'AYUDANTE', 'GE VERNOVA'])
+ws.append(['AVBA-0002', '12345678952', 'LUCIA FERNANDA OCHOA MIRELES', 'AYUDANTE', 'GE-ATENSA'])
+ws.append(['AVBA-0003', '12345678953', 'JUAN CARLOS PEREZ LOPEZ', 'AYUDANTE', 'GE-OLAGUE'])
+ws.append(['AVBA-0004', '12345678954', 'ESTEBAN RAUL CASTRO PENA', 'AYUDANTE', 'GE-OLAGUE'])
+wb.save(sys.argv[1])
+EOF`);
+  r = await cargar(CDU, D + 'ingreso9.xlsx', 'revisar');
+  const pr9 = r.carnet_por_renglon || [];
+  ok(r.status === 'success' && pr9.length === 1 && pr9[0].carnet === 'AVBA-0001' && pr9[0].no_se_carga === true && r.ids_otra_persona === 1,
+     'el renglón «CARNET» (AVBA-0001) cuyo número ya es de otra persona: la revisión lo marca «no se carga» (no dice «así se carga»): ' + JSON.stringify(pr9));
 
   // ── Un ID nunca cambia de persona (regla ids.fijos de CDU: su carnet ya está impreso). Pedido del usuario, ya con los carnets
   //    impresos: «Lo ya impreso es lo que me has generado en PDF, eso es un hecho». Un renglón con un ID de la base y el nombre

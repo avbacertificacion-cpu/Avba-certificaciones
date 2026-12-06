@@ -109,7 +109,7 @@ EOF`);
        'cada renglón dice su hoja («EMERSON · 5»), el de «NO» recibe un ID del sistema y el nombre de la hoja sale tal cual («PARO <b> · 6»): ' + filasH.slice(0, 2).join(' / '));
     ok(await p.$$eval('#imp-detalle b', l => l.every(x => !/PARO/.test(x.textContent))), '…sin volverse parte de la página (no hay negritas que no son)');
     const porRenglon = await texto(p, '#imp-por-renglon');
-    ok(/Renglón GE Y SUS CONTRATISTAS · 6: el carnet dice «CARNET» en lugar de su número\. Por su lugar en la lista .* es el AVBA-0031 y así se carga \(GERARDO TOMAS ORTIZ LEAL\)\. No hay que corregir el Excel\./.test(porRenglon),
+    ok(/Renglón GE Y SUS CONTRATISTAS · 6: el carnet dice «CARNET» en lugar de su número\. Por su lugar en la lista .* es el AVBA-0031 \(GERARDO TOMAS ORTIZ LEAL\) y así se carga\. No hay que corregir el Excel\./.test(porRenglon),
        'el Excel tal cual: el renglón que dice «CARNET» recibe el número de su renglón (AVBA-0031) y la revisión lo explica: «' + porRenglon + '»');
     ok(filasH.some(f => f.startsWith('GE Y SUS CONTRATISTAS · 6 | 00031 | GERARDO TOMAS ORTIZ LEAL')), '…y así se va a guardar: 00031');
     await p.click('#imp-aplicar');
