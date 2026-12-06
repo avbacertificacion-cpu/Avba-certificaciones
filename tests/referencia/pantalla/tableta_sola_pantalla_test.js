@@ -7,7 +7,8 @@
 // un poquito más abajo… Cuando lo lee, toma la fotografía y así ya no le tapamos la cara»).
 //  1) La primera vez: TODA la pantalla en verde y su foto sale de la MISMA lectura (la cara, arriba del QR), sin otro paso; si el QR
 //     quedó muy arriba (no cabe la cara), la cámara la toma sola tras contar 3, 2, 1 y la guarda sola.
-//  2) La siguiente vez: verde, con la foto registrada en grande junto a la cámara en vivo («Foto registrada» / «Ahora»).
+//  2) La siguiente vez: verde, con la foto registrada SOLA y lo más grande posible (pedido del usuario, ya con la tableta en la planta:
+//     «solo la fotografía tomada en el primer ingreso en grande… lo más grande posible, para que la comparación sea sencilla»).
 //  3) Con la foto que tomó otra tableta: la del equipo al momento y, con señal, la completa del servidor.
 //  4) Con una observación: TODA la pantalla en amarillo, con la observación. 5) Vetado: en rojo, «ACCESO NEGADO» (no se registra).
 //  6) Tocar la pantalla verde la quita antes; la roja no.  7) Si alguien sale de la cámara, el equipo fijo vuelve a leer solo.
@@ -70,11 +71,14 @@ async function subirFoto(codigo, uid) {
 /** El resultado a pantalla completa: su color, si cubre toda la pantalla, su texto y sus fotos */
 const panel = p => p.evaluate(() => {
   const x = document.querySelector('#lqr .lqr-panel'); if (!x || x.hidden) return null;
-  const r = x.getBoundingClientRect(), img = x.querySelector('.lqr-p-foto'), vivo = x.querySelector('.lqr-p-vivo');
+  const r = x.getBoundingClientRect(), img = x.querySelector('.lqr-p-foto'), fr = img ? img.getBoundingClientRect() : null;
   return { color: getComputedStyle(x).backgroundColor, clase: x.className, texto: x.textContent.replace(/\s+/g, ' '),
            completa: r.left <= 0 && r.top <= 0 && r.right >= innerWidth && r.bottom >= innerHeight,
-           foto: img ? img.getAttribute('src') : '', fotoVisible: !!img && img.getBoundingClientRect().width > 150,
-           vivo: !!vivo && !!vivo.srcObject && vivo.getBoundingClientRect().width > 150, figuras: [...x.querySelectorAll('figcaption')].map(f => f.textContent) };
+           foto: img ? img.getAttribute('src') : '', fotoVisible: !!img && fr.width > 150,
+           // ¿qué tan grande? (de la pantalla) y que no se salga ni se deforme (vertical 3:4); y ya sin la cámara en vivo
+           fotoAlto: fr ? fr.height / innerHeight : 0, fotoAncho: fr ? fr.width / innerWidth : 0,
+           fotoBien: !!fr && fr.left >= -1 && fr.right <= innerWidth + 1 && fr.top >= -1 && Math.abs(fr.width / fr.height - 0.75) < 0.02,
+           vivo: !!x.querySelector('video'), fotos: x.querySelectorAll('img').length };
 });
 const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && new RegExp(re).test(x.textContent); }, re, { timeout: ms });
 
@@ -131,8 +135,8 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
     let x = await panel(p);
     ok(x.completa && x.color === VERDE, 'la primera vez: TODA la pantalla en verde (' + x.color + ')');
     ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(x.texto) && /CONSTRUCTORA DEL NORTE/.test(x.texto) && /Primera vez: se tomó tu foto/.test(x.texto) &&
-       x.foto.startsWith('data:image/jpeg') && x.vivo && x.figuras.join('|') === 'Foto registrada|Ahora',
-       'su foto sale de la misma lectura del QR, sin otro paso: «Primera vez: se tomó tu foto», junto a la cámara en vivo');
+       x.foto.startsWith('data:image/jpeg') && !x.vivo && x.fotos === 1,
+       'su foto sale de la misma lectura del QR, sin otro paso: «Primera vez: se tomó tu foto» (sola, sin la cámara en vivo)');
     const color = await p.evaluate(async () => {                          // ¿es su cara? (no la credencial)
       const i = new Image(); i.src = document.querySelector('#lqr .lqr-p-foto').src; await i.decode();
       const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext('2d'); g.drawImage(i, 0, 0);
@@ -152,8 +156,10 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
     await p.evaluate(u => window.__qr(u), svgQR('AVBA-0301'));
     await esperaPanel(p, 'ENTRADA REGISTRADA');
     x = await panel(p);
-    ok(x.completa && x.color === VERDE && x.fotoVisible && x.vivo && x.figuras.join('|') === 'Foto registrada|Ahora' && !/Primera vez/.test(x.texto),
-       'la siguiente vez: verde, con la PRIMERA foto que se le tomó en grande junto a la cámara en vivo («Foto registrada» y «Ahora»)');
+    ok(x.completa && x.color === VERDE && x.fotoVisible && !x.vivo && x.fotos === 1 && !/Primera vez/.test(x.texto),
+       'la siguiente vez: verde, con la PRIMERA foto que se le tomó, sola (ya sin la cámara en vivo a un lado)');
+    ok(x.fotoAlto >= 0.6 && x.fotoAncho >= 0.75 && x.fotoBien,
+       '…y lo más grande posible para comparar: ' + Math.round(x.fotoAlto * 100) + ' % del alto y ' + Math.round(x.fotoAncho * 100) + ' % del ancho de la tableta, vertical y sin salirse');
     await p.evaluate(() => window.__qr(null));
     await p.screenshot({ path: 'tests/referencia/pantalla/tableta_sola_verde.png' });
     ok(+sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo='00301' AND tipo='entrada'") >= 1, 'sus entradas se registran en CDU');
@@ -163,7 +169,7 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
     await p.evaluate(u => window.__qr(u), svgQR('AVBA-0304'));
     await esperaPanel(p, 'JORGE ALBERTO CANTU SALAZAR');
     x = await panel(p);
-    ok(x.color === VERDE && x.fotoVisible && x.vivo, '00304 (foto de otra tableta): verde, con su foto y la cámara');
+    ok(x.color === VERDE && x.fotoVisible && !x.vivo && x.fotoAlto >= 0.6, '00304 (foto de otra tableta): verde, con su foto en grande');
     await p.waitForFunction(() => { const i = document.querySelector('#lqr .lqr-p-foto'); return i && /tipo=persona_foto/.test(i.src) && !/[?&]m=1/.test(i.src); }, null, { timeout: 6000 }).catch(() => {});
     ok(await p.evaluate(() => { const i = document.querySelector('#lqr .lqr-p-foto'); return /tipo=persona_foto/.test(i.src) && !/[?&]m=1/.test(i.src) && i.naturalWidth >= 300; }),
        '…con señal se cambia sola por la completa del servidor (más nítida en grande)');
@@ -189,7 +195,7 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
     ok(/Se guarda sola/.test(await p.textContent('#lqr .lqr-estado')) && await p.isVisible('#lqr [data-a=foto-repetir]'), '…y la enseña: «Se guarda sola…» o «Repetir»');
     await esperaPanel(p, 'FOTO GUARDADA', 8000);
     x = await panel(p);
-    ok(x.completa && x.color === VERDE && x.foto.startsWith('data:image/jpeg') && x.vivo, 'se guarda sola: «✔ FOTO GUARDADA» en verde, con la foto junto a la cámara en vivo');
+    ok(x.completa && x.color === VERDE && x.foto.startsWith('data:image/jpeg') && !x.vivo && x.fotoAlto >= 0.5, 'se guarda sola: «✔ FOTO GUARDADA» en verde, con la foto en grande');
     ok(await hasta(() => sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='302' AND vigente=1") === '1'), 'su foto llega al servidor');
 
     // ── 5) Vetado: toda la pantalla en rojo, «ACCESO NEGADO», no se registra su entrada; tocarla no la quita ──
@@ -198,8 +204,8 @@ const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = do
     await p.evaluate(u => window.__qr(u), svgQR('AVBA-0303'));
     await esperaPanel(p, 'ACCESO NEGADO');
     x = await panel(p);
-    ok(x.completa && x.color === ROJO && /NORMA ISELA TREVI/.test(x.texto) && /Agresión a un guardia/.test(x.texto) && x.fotoVisible && x.vivo,
-       'vetada: TODA la pantalla en rojo, «ACCESO NEGADO», el motivo y su foto junto a la cámara (' + x.color + ')');
+    ok(x.completa && x.color === ROJO && /NORMA ISELA TREVI/.test(x.texto) && /Agresión a un guardia/.test(x.texto) && x.fotoVisible && !x.vivo && x.fotoBien,
+       'vetada: TODA la pantalla en rojo, «ACCESO NEGADO», el motivo y su foto en grande (' + Math.round(x.fotoAlto * 100) + ' % del alto; ' + x.color + ')');
     await p.screenshot({ path: 'tests/referencia/pantalla/tableta_sola_rojo.png' });
     await p.click('#lqr .lqr-panel');
     ok(!(await p.evaluate(() => document.querySelector('#lqr .lqr-panel').hidden)), 'tocar la pantalla roja no la quita (se queda su tiempo)');

@@ -10,8 +10,8 @@
      continuo(o)       → la cámara queda abierta: cada credencial se avisa con el evento «lectura»; al salir (mantener
                          3 s «Mantén para salir»), «cerrado»
      mostrar(d)        → el resultado de cada lectura, a PANTALLA COMPLETA de su color (verde entrada, azul salida, amarillo
-                         con algo que ver, rojo vetado, gris «leída»): título, la fotografía registrada en grande junto a la
-                         cámara en vivo (para comparar), nombre y empresa, la observación y las incidencias en su recuadro,
+                         con algo que ver, rojo vetado, gris «leída»): título, la fotografía registrada SOLA y lo más grande
+                         posible (para comparar con la persona), nombre y empresa, la observación y las incidencias en su recuadro,
                          iconos grandes y renglones, con su tono; los botones de abajo siguen a la mano y tocarla la quita
      foto(o)           → la fotografía de la persona (la primera vez que pasa su credencial): la misma cámara con un óvalo
                          para la cara, «Tomar foto», «Guardar» o «Repetir» → { foto } (JPEG en base64) · { cancelado: true }.
@@ -147,18 +147,21 @@
     // El resultado de cada lectura: TODA la pantalla de su color (los botones de abajo quedan encima, a la mano)
     '#lqr .lqr-panel{position:absolute;z-index:5;inset:0;display:flex;flex-direction:column;overflow:auto;text-align:center;background:#333;' +
       'padding:calc(22px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom));cursor:pointer}' +
-    '#lqr .lqr-panel[hidden]{display:none}#lqr .lqr-p-in{margin:auto;width:100%;max-width:980px}' +
+    '#lqr .lqr-panel[hidden]{display:none}' +
+    // (columna que llena la pantalla: la foto toma todo lo que dejan el título, el nombre y los avisos; sin foto, todo al centro)
+    '#lqr .lqr-p-in{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;width:100%;max-width:980px;margin:0 auto}' +
     '#lqr .lqr-panel.verde{background:#16733a}#lqr .lqr-panel.azul{background:#1557b0}#lqr .lqr-panel.amarillo{background:#f6c026;color:#1d1600}#lqr .lqr-panel.rojo{background:#b3261e}#lqr .lqr-panel.gris{background:#3a3f47}' +
     '#lqr .lqr-p-tit{font-size:clamp(28px,6vw,48px);font-weight:900;letter-spacing:.02em;line-height:1.1}' +
     '#lqr .lqr-p-nom{font-size:clamp(22px,4.4vw,36px);font-weight:800;margin-top:10px;line-height:1.15}' +
     '#lqr .lqr-p-emp{font-size:clamp(15px,2.6vw,20px);font-weight:600;opacity:.9;margin-top:3px}' +
     '#lqr .lqr-p-lin{margin:10px auto 0;padding:0;list-style:none;font-size:clamp(16px,2.8vw,22px);font-weight:600;max-width:900px}#lqr .lqr-p-lin li{margin-top:4px}' +
-    // Las dos fotos para comparar: la registrada (la primera que se le tomó) y la cámara en vivo
-    '#lqr .lqr-p-fotos{display:flex;gap:clamp(10px,3vw,28px);justify-content:center;align-items:flex-start;margin:16px 0 4px}' +
-    '#lqr .lqr-p-fig{margin:0;display:flex;flex-direction:column;align-items:center}' +
-    '#lqr .lqr-p-fig img,#lqr .lqr-p-fig video{display:block;width:min(36vw,28vh);aspect-ratio:3/4;height:auto;object-fit:cover;border-radius:18px;border:5px solid #fff;background:#0004;box-shadow:0 6px 24px #0006}' +
-    '#lqr .lqr-p-fig video.espejo{transform:scaleX(-1)}#lqr .lqr-p-fig.sin img{opacity:.15}' +
-    '#lqr .lqr-p-fig figcaption{font-size:clamp(14px,2.4vw,19px);font-weight:900;margin-top:6px;letter-spacing:.05em;text-transform:uppercase}' +
+    // Su foto registrada (la primera que se le tomó), LO MÁS GRANDE POSIBLE: quien vigila compara a la persona con ella. Ocupa el
+    // espacio que queda (ajustarFoto le pone el tamaño exacto, vertical 3:4); con muchos avisos, al menos ~40 % de la pantalla
+    '#lqr .lqr-p-fig{flex:1 1 0;min-height:min(40vh,62vw);margin:12px 0 8px;position:relative}' +
+    '#lqr .lqr-p-fig img{position:absolute;inset:0;margin:auto;box-sizing:border-box;height:100%;max-width:100%;aspect-ratio:3/4;object-fit:cover;' +
+      'border-radius:22px;border:6px solid #fff;background:#0004;box-shadow:0 8px 30px #0007}' +
+    '#lqr .lqr-p-fig.sin img{opacity:.15}' +
+    '#lqr .lqr-p-sin{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);font-size:clamp(16px,3vw,22px);font-weight:800}' +
     '#lqr .lqr-p-barra{position:absolute;left:0;right:0;top:0;height:8px;background:#0003}' +
     '#lqr .lqr-p-barra i{display:block;height:100%;width:100%;background:#fffc;transform-origin:left;animation:lqrbarra linear forwards}' +
     '#lqr .lqr-panel.amarillo .lqr-p-barra i{background:#1d1600aa}' +
@@ -222,6 +225,7 @@
       if (!st || el.panel.hidden || el.panel.classList.contains('rojo')) return;
       clearTimeout(st.tPanel); ocultarPanel(); estado('Acerca el QR de tu credencial al recuadro');
     });
+    window.addEventListener('resize', ajustarFoto);   // (la tableta gira: la foto vuelve a tomar todo el espacio)
     el.form = d.querySelector('.lqr-escribir');
     el.input = el.form.querySelector('input');
     el.label = el.form.querySelector('label');
@@ -556,10 +560,19 @@
   /* ── El resultado de cada lectura (lo que manda la página con mostrar): TODA la pantalla de su color. Pedido del usuario
      («entrada continua para que cuando la tablet se quede sola, ellos mismos puedan ir haciendo su registro… Toda la pantalla
      debe aparecer en verde si está autorizado, en amarillo si tenemos alguna observación, o en rojo si está vetado»). Con su
-     fotografía registrada, ésta en grande junto a la cámara en vivo, para comparar («muestre la primera foto que se le tomó
-     para que la persona pueda hacer el comparativo»): la del equipo al momento y, con señal, la completa en cuanto llega
-     (fotoGrande). La barra de arriba dice cuánto falta para volver a la cámara; la siguiente credencial la reemplaza. ── */
+     fotografía registrada SOLA y lo más grande posible (pedido del usuario, ya con la tableta en la planta: «Yo lo que necesito
+     es solo la fotografía tomada en el primer ingreso en grande, porque la persona va a comparar a la persona que está en
+     físico con la persona que aparece en pantalla, lo más grande posible»; antes iba chica, junto a la cámara en vivo): la del
+     equipo al momento y, con señal, la completa en cuanto llega (fotoGrande). La barra de arriba dice cuánto falta para volver
+     a la cámara; la siguiente credencial la reemplaza. ── */
   function ocultarPanel() { if (el.panel) el.panel.hidden = true; if (el.raiz) el.raiz.classList.remove('con-panel'); }
+  /** La foto del panel, del tamaño exacto del espacio que le queda (vertical 3:4, sin recortarla): también al girar la tableta */
+  function ajustarFoto() {
+    var f = el.panel && !el.panel.hidden ? el.panel.querySelector('.lqr-p-fig') : null, im = f && f.querySelector('img');
+    if (!im || !f.clientWidth || !f.clientHeight) return;
+    var ancho = Math.floor(Math.min(f.clientWidth, f.clientHeight * 0.75));
+    im.style.width = ancho + 'px'; im.style.height = Math.floor(ancho / 0.75) + 'px';
+  }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function mostrarPanel(d) {
     var s = st;
@@ -569,9 +582,8 @@
     var seg = Math.max(1, Math.min(8, +d.segundos || 2.5));
     var h = '<div class="lqr-p-barra"><i style="animation-duration:' + seg + 's"></i></div><div class="lqr-p-in">' +
       '<div class="lqr-p-tit">' + esc(d.titulo || '') + '</div>';
-    if (d.foto) h += '<div class="lqr-p-fotos"><figure class="lqr-p-fig"><img class="lqr-p-foto" alt="Su fotografía registrada" src="' + esc(d.foto) + '"' +
-        ' onerror="this.parentNode.classList.add(\'sin\');this.nextSibling.textContent=\'Sin señal para su foto\'"><figcaption>Foto registrada</figcaption></figure>' +
-      (s.stream ? '<figure class="lqr-p-fig"><video class="lqr-p-vivo" playsinline muted autoplay></video><figcaption>Ahora</figcaption></figure>' : '') + '</div>';
+    if (d.foto) h += '<figure class="lqr-p-fig"><img class="lqr-p-foto" alt="Su fotografía registrada" src="' + esc(d.foto) + '"' +
+        ' onerror="this.parentNode.classList.add(\'sin\');this.nextSibling.textContent=\'Sin señal para su foto\'"><div class="lqr-p-sin"></div></figure>';
     if (d.nombre) h += '<div class="lqr-p-nom">' + esc(d.nombre) + '</div>';
     if (d.empresa) h += '<div class="lqr-p-emp">' + esc(d.empresa) + '</div>';
     if (d.incTitulo || d.incTexto) h += '<div class="lqr-p-inc"><b>' + esc(d.incTitulo || '⚠ INCIDENCIA') + '</b>' + (d.incTexto ? '<div class="tx">' + esc(d.incTexto) + '</div>' : '') +
@@ -587,12 +599,7 @@
     el.panel.scrollTop = 0;
     el.panel.hidden = false;
     el.raiz.classList.add('con-panel');
-    // «Ahora»: la misma cámara, en vivo (como se ve en la cámara: la frontal en espejo)
-    var vivo = el.panel.querySelector('.lqr-p-vivo');
-    if (vivo) {
-      if (el.video.classList.contains('espejo')) vivo.classList.add('espejo');
-      try { vivo.srcObject = s.stream; var pv = vivo.play(); if (pv && pv.catch) pv.catch(function () {}); } catch (e) {}
-    }
+    ajustarFoto();
     // Con señal, la foto completa en cuanto llega (mientras, la del equipo: sale al momento y sin señal)
     var im = el.panel.querySelector('.lqr-p-foto');
     if (im && d.fotoGrande && d.fotoGrande !== d.foto) {
