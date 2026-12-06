@@ -12,7 +12,8 @@
 <!--
   Días omitidos (sólo Administración AVBA): lo que se registró en pruebas no se mezcla con lo
   real. Se omite un día completo, el día con su turno de noche (hasta las 05:30 del día siguiente,
-  también de hoy hacia adelante: el turno de mañana empieza limpio) o unas horas de ese día; lo
+  también de hoy hacia adelante: el turno de mañana empieza limpio; sólo en la planta con la regla
+  omitirTurnoNoche, CDU: ATC es otro sistema y sigue como siempre) o unas horas de ese día; lo
   omitido no cuenta en el tablero ni sus descargas, en los turnos y su PDF, en «En planta», en los
   movimientos por ID ni en las incidencias, y en la planta con la ficha de cada persona (CDU) las
   fotografías de personas que se tomaron en esas horas dejan de enseñarse (la caseta las vuelve a
@@ -26,10 +27,14 @@
   .dia .datos .m{font-size:13px;color:var(--sub);margin-top:3px;line-height:1.45;overflow-wrap:anywhere}
   .dia .acc{display:flex;gap:6px;flex-wrap:wrap}
   .dia.omitido .datos b{color:var(--sub)}
-  .rango{display:flex;flex-direction:column;gap:10px;margin:4px 0 14px}
-  .rango label{display:flex;gap:8px;align-items:center;font-size:14.5px;cursor:pointer;line-height:1.35}
-  .rango input[type=radio]{flex:0 0 auto}
+  .rango{display:flex;gap:16px;flex-wrap:wrap;margin:4px 0 14px}
+  .rango label{display:flex;gap:8px;align-items:center;font-size:14.5px;cursor:pointer}
   .rango input[type=radio]{width:18px;height:18px;accent-color:var(--azul)}
+  /* CDU (regla omitirTurnoNoche): con la opción del turno de noche, una debajo de otra */
+  .rango.con-noche{flex-direction:column;gap:10px}
+  .rango.con-noche label{line-height:1.35}
+  .rango.con-noche input[type=radio]{flex:0 0 auto}
+  .rango label[hidden]{display:none}
   .horas{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
   .horas .campo{flex:0 1 150px}
   .revision{border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.5;margin-bottom:14px;background:#E6F1FB;color:var(--azul-dark)}
@@ -59,9 +64,9 @@
     <!-- Omitir un día -->
     <form class="card" id="f-omitir" hidden autocomplete="off">
       <h2 id="f-tit">Omitir</h2>
-      <div class="rango" role="radiogroup" aria-label="Qué se omite">
+      <div class="rango" id="f-rango" role="radiogroup" aria-label="Qué se omite">
         <label><input type="radio" name="rango" value="dia" checked> Todo el día</label>
-        <label><input type="radio" name="rango" value="noche"> <span id="txt-noche">Todo el día y su turno de noche (hasta las 05:30 del día siguiente)</span></label>
+        <label id="op-noche" hidden><input type="radio" name="rango" value="noche"> <span id="txt-noche">Todo el día y su turno de noche (hasta las 05:30 del día siguiente)</span></label>
         <label><input type="radio" name="rango" value="horas"> Sólo unas horas</label>
       </div>
       <div class="horas" id="f-horas" hidden>
@@ -138,7 +143,8 @@
   var tToast;
   function toast(t, err) {
     var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast);
-    tToast = setTimeout(function () { el.hidden = true; }, Math.min(12000, Math.max(4000, String(t).length * 55)));   // un aviso largo dura más
+    // en CDU (con el turno de noche y las fotos) el aviso es más largo y dura más; en ATC, lo de siempre
+    tToast = setTimeout(function () { el.hidden = true; }, datos && datos.turno_noche ? Math.min(12000, Math.max(4000, String(t).length * 55)) : 4000);
   }
   function api(accion, payload, metodo) {
     var h = { Authorization: 'Bearer ' + ses.token };
@@ -167,6 +173,8 @@
   function pintar() {
     $('otra-fecha').max = datos.hoy;
     $('txt-fotos').hidden = !datos.con_fotos;
+    $('op-noche').hidden = !datos.turno_noche;                       // sólo CDU (regla omitirTurnoNoche): ATC sigue como siempre
+    $('f-rango').classList.toggle('con-noche', !!datos.turno_noche);
     var om = datos.omitidos || [];
     $('omitidos').innerHTML = om.length ? om.map(function (o) {
       return '<div class="dia"><div class="datos"><b>' + esc(rangoTxt(o)) + '</b> <span class="etq gris">' + esc(o.motivo) + '</span>' +
@@ -221,7 +229,7 @@
       ? 'También lo que se registre de ahora (' + datos.ahora + ') a mañana a las ' + fin + ': el turno de noche de hoy. Así el turno de mañana empieza limpio.'
       : 'Hasta las ' + fin + ' del ' + diaTxt(siguiente(fecha)) + ': incluye todo su turno de noche.';
     else if (hoy) t = 'Hoy se omite sólo hasta ahora (' + datos.ahora + '): lo que se registre después sí cuenta.' +
-      (o === 'dia' ? ' Para que tampoco cuente lo de esta noche, elige «Todo el día y el turno de noche de hoy».' : '');
+      (o === 'dia' && datos.turno_noche ? ' Para que tampoco cuente lo de esta noche, elige «Todo el día y el turno de noche de hoy».' : '');
     $('f-hoy').textContent = t;
     $('f-hoy').hidden = !t;
   }

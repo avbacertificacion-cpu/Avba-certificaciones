@@ -16,10 +16,11 @@
  * a las tabletas y la caseta se la vuelve a pedir; al tomarle otra, la omitida queda en el historial. Volver
  * a contar el periodo la vuelve a enseñar (si no se le tomó otra).
  *
- * «Todo el día y su turno de noche» (noche): hasta las 05:30 del día siguiente, también de hoy hacia
- * adelante (pedido del usuario: «omitir toda la información del día de hoy tanto el turno de la noche como
- * el turno de día, para retomar en el turno de mañana con todo limpio»): lo que se registre hasta esa hora
- * tampoco cuenta. Sin esa opción, de hoy sólo se omite hasta ahora.
+ * «Todo el día y su turno de noche» (noche; sólo en la planta con la regla omitirTurnoNoche: CDU): hasta las
+ * 05:30 del día siguiente, también de hoy hacia adelante (pedido del usuario: «omitir toda la información del
+ * día de hoy tanto el turno de la noche como el turno de día, para retomar en el turno de mañana con todo
+ * limpio»): lo que se registre hasta esa hora tampoco cuenta. Sin esa opción (y en ATC, que es otro sistema y
+ * sigue como siempre), de hoy sólo se omite hasta ahora.
  *
  * Sólo Administración AVBA (acciones OMITIDOS_LISTAR, OMITIR, OMITIDO_QUITAR).
  */
@@ -91,6 +92,10 @@ final class Omitidos {
     /** ¿Esta planta tiene la fotografía de cada persona? (la ficha: CDU; en ATC no se enseña ninguna) */
     private static function conFotos(): bool {
         return class_exists('Planta') && class_exists('Personas') && Planta::fichaPersona();
+    }
+    /** ¿Esta planta omite «Todo el día y su turno de noche»? (la regla omitirTurnoNoche: CDU; ATC sigue como siempre) */
+    private static function conTurnoNoche(): bool {
+        return class_exists('Planta') && Planta::omitirTurnoNoche();
     }
     /** El fin del turno de noche que empieza el día $fecha: las 05:29:59 del día siguiente (a las 05:30 empieza el de día). */
     private static function finDeSuNoche(string $fecha): string {
@@ -193,7 +198,7 @@ final class Omitidos {
             $this->pdo->query("SELECT * FROM accesos_omitidos WHERE activo = 0 ORDER BY quitado DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC));
         return ['status' => 'success', 'dias' => array_values($dias), 'omitidos' => $omitidos, 'historial' => $historial,
                 'hoy' => date('Y-m-d', ControlAccesos::ahora()), 'ahora' => date('H:i', ControlAccesos::ahora()),
-                'fin_noche' => ControlAccesos::hora(ControlAccesos::CAMBIO_DIA), 'con_fotos' => self::conFotos()];
+                'fin_noche' => ControlAccesos::hora(ControlAccesos::CAMBIO_DIA), 'con_fotos' => self::conFotos(), 'turno_noche' => self::conTurnoNoche()];
     }
 
     private static function fila(array $o): array {
@@ -213,9 +218,10 @@ final class Omitidos {
     /**
      * Omitir un día (o unas horas de ese día). Con «aplicar» falso sólo dice cuánto se dejaría de
      * contar. Hoy se omite hasta ahora: lo que se registre después sí cuenta. Días que no han
-     * pasado no se omiten. Con «noche» (sólo el día completo) se omite hasta que termina su turno de
-     * noche, las 05:29:59 del día siguiente, aunque esa hora no haya llegado: lo que se registre hasta
-     * entonces tampoco cuenta (así el turno del día siguiente empieza limpio).
+     * pasado no se omiten. Con «noche» (sólo el día completo y sólo en la planta con la regla
+     * omitirTurnoNoche: CDU) se omite hasta que termina su turno de noche, las 05:29:59 del día siguiente,
+     * aunque esa hora no haya llegado: lo que se registre hasta entonces tampoco cuenta (así el turno del
+     * día siguiente empieza limpio).
      */
     public function omitir(array $p, array $usr): array {
         if ($e = self::soloAdmin($usr)) return $e;
@@ -228,6 +234,8 @@ final class Omitidos {
         $hd = (string)($p['desde'] ?? '');
         $hh = (string)($p['hasta'] ?? '');
         $noche = !empty($p['noche']);
+        if ($noche && !self::conTurnoNoche())
+            return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' se omite el día completo (de hoy, hasta ahora) o unas horas.'];
         if ($noche && ($hd !== '' || $hh !== '')) return ['status' => 'error', 'message' => 'El turno de noche se omite con el día completo, no con unas horas.'];
         $hora = fn($h) => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $h);
         if (($hd !== '' && !$hora($hd)) || ($hh !== '' && !$hora($hh))) return ['status' => 'error', 'message' => 'Revisa las horas (por ejemplo 08:00).'];

@@ -55,6 +55,8 @@ const ses = (rol, u) => ({ token: 'tok-' + u, rol, usuario: u, nombre: u.toUpper
   // ── Hoy: sólo hasta ahora ──
   await p.click(`button[data-omitir="${hoy}"]`); await p.waitForTimeout(900);
   ok(await p.isVisible('#f-hoy') && /sólo hasta ahora/.test(await p.textContent('#f-hoy')), 'hoy: avisa que se omite sólo hasta ahora');
+  ok(await p.isHidden('#op-noche') && !/turno de noche/.test(await p.textContent('#f-hoy')) && await p.locator('input[name=rango]:visible').count() === 2,
+     'ATC (otro sistema): sólo «Todo el día» y «Sólo unas horas», sin el turno de noche de CDU');
   ok(/1 entrada · 0 salidas/.test(await p.textContent('#f-rev')), 'y dice cuánto: ' + (await p.textContent('#f-rev')).trim());
   await p.click('#b-cancelar');
   ok(await p.isHidden('#f-omitir'), 'Cancelar cierra sin omitir');

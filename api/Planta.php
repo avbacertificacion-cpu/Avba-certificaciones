@@ -95,6 +95,12 @@ final class Planta {
     public static function vistaPerfiles(): bool { return (self::datos()['vistaPerfiles'] ?? false) === true; }
 
     /**
+     * «Días omitidos» con la opción «Todo el día y su turno de noche» (omitirTurnoNoche: CDU): hasta las 05:30 del día siguiente,
+     * también de hoy hacia adelante (api/Omitidos.php, omitidos.html). ATC no la tiene: es otro sistema y sigue como siempre.
+     */
+    public static function omitirTurnoNoche(): bool { return (self::datos()['omitirTurnoNoche'] ?? false) === true; }
+
+    /**
      * Los IDs los pone el sistema (la planta que controla sus credenciales: CDU). `automaticos`: al cargar el Excel, quien
      * viene sin ID recibe el siguiente; al agregar a alguien, el ID puede quedar vacío. `desde`: el primer número (10001:
      * siempre 5 números, sin ceros a la izquierda). `fijos`: un ID nunca cambia de persona (su carnet ya está impreso): al

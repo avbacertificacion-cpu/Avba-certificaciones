@@ -993,7 +993,7 @@ class Personal {
         no cuenta) ya deben existir y los periodos omitidos quedar leídos: un CREATE TABLE dentro de la transacción la cerraría. */
     private static function antesDeMover(PDO $pdo): void {
         if (class_exists('Personas')) Personas::asegurar($pdo);
-        if (class_exists('Omitidos')) Omitidos::rangos($pdo);
+        if (class_exists('Omitidos') && Planta::fichaPersona()) Omitidos::rangos($pdo);
     }
 
     /**
@@ -1015,7 +1015,7 @@ class Personal {
             $f = $st->fetch(PDO::FETCH_ASSOC);
             if (!$f) continue;
             // El ID nuevo tiene una fotografía de un día omitido (pruebas: no cuenta) y la suya sí cuenta: la suya toma su lugar
-            if ($t === 'personal_fotos' && class_exists('Omitidos') && !Omitidos::omitido($this->pdo, (string)$f['tomada']) && ($en = Omitidos::en($this->pdo, 'tomada')) !== '0')
+            if ($t === 'personal_fotos' && Planta::fichaPersona() && class_exists('Omitidos') && !Omitidos::omitido($this->pdo, (string)$f['tomada']) && ($en = Omitidos::en($this->pdo, 'tomada')) !== '0')
                 $this->pdo->prepare("UPDATE personal_fotos SET vigente = NULL, quitada = ?, quitada_por = ? WHERE clave = ? AND vigente = 1 AND $en")
                           ->execute([date('Y-m-d H:i:s', ControlAccesos::ahora()), Personas::POR_OMITIDA, $nueva]);
             $st = $this->pdo->prepare("SELECT COUNT(*) FROM $t WHERE clave = ? AND vigente = 1");

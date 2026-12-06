@@ -7,7 +7,8 @@
 //    caseta las vuelve a pedir y la nueva reemplaza a la omitida (queda en el historial). Una tomada esta noche (dentro del
 //    periodo) llega «omitida». Lo que se registre esta noche tampoco cuenta; lo de mañana desde las 05:30, sí.
 //  · La revisión dice cuántas fotos y, sólo para avisar, los permisos y vetos que se dieron (ésos no se omiten).
-//  · «Volver a contar» las vuelve a enseñar (salvo a quien ya se le tomó otra). ATC (sin la ficha) no cuenta fotos.
+//  · «Volver a contar» las vuelve a enseñar (salvo a quien ya se le tomó otra). ATC es otro sistema: no cuenta fotos ni tiene
+//    el turno de noche (regla omitirTurnoNoche de api/plantas/cdu.json).
 import { execSync } from 'node:child_process';
 const BASE = 'http://localhost:8796/';
 const A = BASE + 'controlaccesos-cdu/api/index.php', D = BASE + 'controlaccesos-cdu/descargar.php';
@@ -164,9 +165,14 @@ ok(t.fotos['555'] === fotoNoche && t.fotos['412'] === fotoNueva && t.fotos['287'
 reg('of-atc-0001', 'entrada', `${manana} 06:00:00`, '00287', 'ca_prueba');
 AHORA = `${manana} 07:00:00`;
 r = await post('OMITIR', 'tok-admin', { fecha: manana, noche: true }, AT);
-ok(r.status === 'success' && r.fotos === undefined && r.hasta === `${dia(2)} 05:29:59`, 'ATC: el turno de noche también, sin contar fotografías');
+ok(r.status === 'error' && /planta ATC/.test(r.message), 'ATC (otro sistema): no tiene «Todo el día y su turno de noche»: ' + r.message);
+r = await post('OMITIR', 'tok-admin', { fecha: manana }, AT);
+ok(r.status === 'success' && r.fotos === undefined && r.permisos === undefined && r.hasta === `${manana} 07:00:00` && r.hasta_ahora,
+   'ATC: como siempre, el día de hoy hasta ahora y sin contar fotografías');
 r = await get('OMITIDOS_LISTAR', 'tok-admin', {}, AT);
-ok(r.con_fotos === false, 'ATC: la pantalla no habla de fotografías');
+ok(r.con_fotos === false && r.turno_noche === false, 'ATC: la pantalla no habla de fotografías ni del turno de noche');
+r = await get('OMITIDOS_LISTAR', 'tok-admin');
+ok(r.turno_noche === true, 'CDU sí tiene el turno de noche (regla omitirTurnoNoche)');
 
 console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN');
 process.exit(fallas ? 1 : 0);

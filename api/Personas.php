@@ -137,7 +137,7 @@ class Personas {
         }
         $id = (int)$this->pdo->lastInsertId();
         // Tomada en un día omitido (pruebas): se guarda, pero no cuenta. El teléfono no se queda con ella y la volverá a pedir.
-        if (Omitidos::omitido($this->pdo, $tomadaTxt))
+        if (Planta::fichaPersona() && Omitidos::omitido($this->pdo, $tomadaTxt))
             return ['status' => 'success', 'id' => $id, 'omitida' => true,
                     'message' => 'La fotografía de ' . $nombre . ' se tomó en un periodo omitido (pruebas): no se enseña y se le volverá a pedir.'];
         return ['status' => 'success', 'id' => $id, 'message' => 'Fotografía de ' . $nombre . ' guardada.'];
@@ -145,6 +145,7 @@ class Personas {
 
     /** La foto vigente de una persona tomada en un periodo omitido deja de estar vigente (al llegar otra). Queda en el historial. */
     private function retirarOmitida(string $clave): void {
+        if (!Planta::fichaPersona()) return;                             // (sólo con la ficha de la persona: CDU)
         $en = Omitidos::en($this->pdo, 'tomada');
         if ($en === '0') return;
         $this->pdo->prepare("UPDATE personal_fotos SET vigente = NULL, quitada = ?, quitada_por = ? WHERE clave = ? AND vigente = 1 AND $en")
@@ -163,9 +164,14 @@ class Personas {
         return ['status' => 'success', 'message' => 'Se quitó la fotografía: la caseta pedirá otra la próxima vez que pase su credencial.'];
     }
 
+    /** «No se tomó en un día omitido» (SQL), sólo en la planta con la ficha de la persona (CDU); en ATC, como siempre: «1=1» */
+    private function sinOmitidas(): string {
+        return Planta::fichaPersona() ? Omitidos::fuera($this->pdo, 'tomada') : '1=1';
+    }
+
     /** Su foto vigente, si no se tomó en un día omitido (ésa no cuenta: se le vuelve a pedir) */
     private function fotoVigente(string $clave): ?array {
-        $st = $this->pdo->prepare("SELECT * FROM personal_fotos WHERE clave = ? AND vigente = 1 AND " . Omitidos::fuera($this->pdo, 'tomada'));
+        $st = $this->pdo->prepare("SELECT * FROM personal_fotos WHERE clave = ? AND vigente = 1 AND " . $this->sinOmitidas());
         $st->execute([$clave]);
         return $st->fetch(PDO::FETCH_ASSOC) ?: null;
     }
@@ -178,7 +184,7 @@ class Personas {
         (y no la de un día omitido). */
     public function rutaFoto(int $id, bool $mini, ?array $usr): ?string {
         if (!$usr || !(ControlAccesos::esCaseta($usr) || Personal::puedeAdministrar($usr) || Medico::esMedico($usr))) return null;
-        $st = $this->pdo->prepare("SELECT foto, foto_mini FROM personal_fotos WHERE id = ? AND vigente = 1 AND " . Omitidos::fuera($this->pdo, 'tomada'));
+        $st = $this->pdo->prepare("SELECT foto, foto_mini FROM personal_fotos WHERE id = ? AND vigente = 1 AND " . $this->sinOmitidas());
         $st->execute([$id]);
         $f = $st->fetch(PDO::FETCH_ASSOC);
         if (!$f) return null;
@@ -296,7 +302,7 @@ class Personas {
     public function paraTelefono(array $p): array {
         $out = [];
         if (isset($p['fotos_v'])) {
-            $cf = "vigente = 1 AND " . Omitidos::fuera($this->pdo, 'tomada');
+            $cf = "vigente = 1 AND " . $this->sinOmitidas();
             $a = $this->pdo->query("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(id), 0) FROM personal_fotos WHERE $cf")->fetch(PDO::FETCH_NUM);
             $out += $this->sincronizar('fotos', $a, (string)$p['fotos_v'], (int)($p['fotos_desde'] ?? 0),
                 fn($desde) => $this->listaFotos("$cf AND id > " . (int)$desde),
