@@ -1642,8 +1642,11 @@
         return r.json().then(function (j) {
           if (j.status === 'success') {
             enviados[it.uid] = j.id;
-            if (esFotoPer(it) && j.id) {
-              FOTOS_SUBIDAS[claveId(it.codigo)] = { id: j.id, mini: j.ya_tenia ? '' : it.mini || '' };
+            if (esFotoPer(it) && j.id && j.omitida) {      // tomada en un día omitido (pruebas): no cuenta, se le vuelve a pedir
+              delete FOTOS_NUEVAS[claveId(it.codigo)];
+              toast('📷 ' + (j.message || 'La fotografía se tomó en un periodo omitido (pruebas): se le volverá a pedir.'));
+            } else if (esFotoPer(it) && j.id) {
+              FOTOS_SUBIDAS[claveId(it.codigo)] = { id: j.id, mini: j.ya_tenia ? '' : it.mini || '', t: Date.now() };
               if (!j.ya_tenia && it.mini && conBaseLocal()) CA_BASE.guardarFoto('p:' + j.id, it.mini);   // ya está en el equipo: no se vuelve a bajar
             }
             // Entró alguien vetado desde un teléfono que no tenía el veto (sin señal): ya está registrado; se avisa
@@ -2749,8 +2752,10 @@
     FICHAS = { fotos_v: fotosOk ? f.fotos_v || '' : '', fotos: fotosOk ? f.fotos : {}, vetos_v: vetosOk ? f.vetos_v || '' : '', vetos: vetosOk ? f.vetos : [],
                incp_v: incOk ? f.incp_v || '' : '', inc: incOk ? f.inc : [] };
   })(FICHAS);
-  var FOTOS_SUBIDAS = {};                          // clave → {id, mini}: las que subió este equipo y la lista todavía no trae
+  var FOTOS_SUBIDAS = {};                          // clave → {id, mini, t}: las que subió este equipo y la lista todavía no trae
   var FOTOS_NUEVAS = {};                           // clave → {src, t}: la que se acaba de tomar de la lectura (mientras llega a la cola)
+  var NUEVA_MS = 120000;                           // FOTOS_NUEVAS sólo cuenta 2 min: después la foto ya está en la cola o en el servidor
+                                                   // (así una que el servidor no cuenta —un día omitido, una quitada— no se queda en el equipo)
   var INTENTOS_VETO = {};                          // clave → hora: el intento de entrar de alguien vetado se anota una vez cada 2 min
   function guardarFichas() { guardar(CLAVE_FICHAS, FICHAS); }
   function mayorDe(l) { return l.reduce(function (m, x) { return Math.max(m, +x || 0); }, 0); }
@@ -2762,12 +2767,15 @@
     return { fotos_v: FICHAS.fotos_v, fotos_desde: mayorDe(Object.keys(FICHAS.fotos).map(function (k) { return FICHAS.fotos[k]; })),
              vetos_v: FICHAS.vetos_v, incp_v: FICHAS.incp_v, incp_desde: mayorDe(FICHAS.inc.map(function (x) { return x.id; })) };
   }
-  function aplicarFichas(r) {
+  function aplicarFichas(r, pedidaEn) {
     var antes = [FICHAS.fotos_v, FICHAS.vetos_v, FICHAS.incp_v].join('|');
     if (r.fotos_v && (r.fotos || r.fotos_nuevas || r.fotos_sin_cambios)) {
       if (r.fotos) FICHAS.fotos = {};
       (r.fotos || r.fotos_nuevas || []).forEach(function (x) { FICHAS.fotos[x[0]] = x[1]; delete FOTOS_SUBIDAS[x[0]]; });
       FICHAS.fotos_v = r.fotos_v;
+      // La lista completa (cambió algo: se omitió un día, se quitó una foto…): las que subió este equipo ANTES de pedirla y no vienen en
+      // ella, el servidor ya no las cuenta (un día omitido, una foto quitada): se olvidan y la caseta las vuelve a pedir
+      if (r.fotos && pedidaEn) Object.keys(FOTOS_SUBIDAS).forEach(function (k) { if ((FOTOS_SUBIDAS[k].t || 0) < pedidaEn) delete FOTOS_SUBIDAS[k]; });
     }
     if (r.vetos_v && (r.vetos || r.vetos_sin_cambios)) { if (r.vetos) FICHAS.vetos = r.vetos; FICHAS.vetos_v = r.vetos_v; }
     if (r.incp_v && (r.incp || r.incp_nuevas || r.incp_sin_cambios)) {
@@ -2792,7 +2800,7 @@
   function fotoPersona(codigo) {
     var k = claveId(codigo);
     if (!k || !conFicha()) return null;
-    if (FOTOS_NUEVAS[k]) return { src: FOTOS_NUEVAS[k].src, local: true, nueva: Date.now() - FOTOS_NUEVAS[k].t < 60000 };
+    if (FOTOS_NUEVAS[k] && Date.now() - FOTOS_NUEVAS[k].t < NUEVA_MS) return { src: FOTOS_NUEVAS[k].src, local: true, nueva: Date.now() - FOTOS_NUEVAS[k].t < 60000 };
     var loc = colaTodo.filter(function (x) { return esFotoPer(x) && claveId(x.codigo) === k; })[0];
     if (loc && loc.mini) return { src: loc.mini, local: true };
     if (FICHAS.fotos[k]) return { src: fotoBase('p:' + FICHAS.fotos[k]) || urlFotoPersona(FICHAS.fotos[k], true), id: FICHAS.fotos[k] };
@@ -4486,11 +4494,12 @@
     if (!enLinea()) return;
     var viejo = !MOVS.sinc || Date.now() - MOVS.sinc > 6 * 3600000;     // cada 6 h, la foto completa
     var n0 = OBS.n;                                  // lo subido hasta aquí ya va en la respuesta
+    var pedidaEn = Date.now();                       // (las fotos que subió este equipo antes de esta hora ya las tiene la respuesta)
     api('ACCESOS_ALERTAS_16H', Object.assign({ movs_desde: viejo ? 0 : MOVS.ultimo || 0, obs_v: OBS.v || '', obs_desde: ultimoIdObs() }, paramsFichas()), 'GET').then(function (r) {
       if (!r || r.status !== 'success') return;
       if (r.movs) aplicarMovs(r.movs);
       aplicarObs(r, n0);
-      aplicarFichas(r);
+      aplicarFichas(r, pedidaEn);
       BASE_AL_DIA = ahoraLocal().slice(11, 16); pintarBaseLocal();
       if (r.padron_version && r.padron_version !== PADRON.version) actualizarPadron();
       HORAS_LIMITE = r.horas_limite || 16;

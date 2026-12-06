@@ -9,6 +9,9 @@
  *    esa persona. Se sube UNA sola vez: una persona tiene una foto vigente (llave única clave + vigente) y si dos tabletas
  *    la toman a la vez se queda la primera. Administración o la planta la pueden quitar (una foto mal tomada): se vuelve a
  *    pedir. No es la foto de la credencial (ésa nunca sale del teléfono: cuidado 7).
+ *    Una foto tomada en un DÍA OMITIDO (api/Omitidos.php: pruebas) no cuenta: no se enseña, no viaja a las tabletas y la
+ *    caseta la vuelve a pedir; al llegar la nueva, la omitida deja de estar vigente (queda en el historial). Si se vuelve a
+ *    contar el periodo y no se le tomó otra, se vuelve a enseñar.
  *  · VETOS (tabla personal_vetos): Administración o la planta le niegan el acceso a una persona (motivo obligatorio y, si
  *    se quiere, hasta qué día). La caseta no registra su ENTRADA: pinta la pantalla en rojo, «ACCESO NEGADO», y anota el
  *    intento como incidencia (VETADO). Su salida sí se registra. Una persona tiene un solo veto vigente.
@@ -19,6 +22,7 @@
  */
 class Personas {
     public const DIAS_INC = 365;                    // las incidencias de un año viajan a los teléfonos (se ven en cada lectura)
+    public const POR_OMITIDA = 'DÍA OMITIDO: SE TOMÓ OTRA';   // quitada_por de la foto de un día omitido que reemplazó otra
 
     private PDO $pdo;
 
@@ -115,11 +119,13 @@ class Personas {
         if ($t === false || $t > ControlAccesos::ahora() + 900 || $t < ControlAccesos::ahora() - 30 * 86400) $t = ControlAccesos::ahora();
         $g = ControlAccesos::guardarFoto($archivo, $uid, date('Y-m-d', $t), 'personas');
         if (!$g) return ['status' => 'error', 'message' => 'No se pudo guardar la fotografía en el servidor.'];
+        $tomadaTxt = date('Y-m-d H:i:s', $t);
         try {
+            $this->retirarOmitida($clave);                                // la de un día omitido deja su lugar a ésta
             $this->pdo->prepare(
                 "INSERT INTO personal_fotos (uid, clave, codigo, foto, foto_mini, tomada, recibido, usuario, usuario_nombre, vigente)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)")
-                ->execute([$uid, $clave, $codigo, $g[0], $g[1], date('Y-m-d H:i:s', $t), self::ahoraTxt(),
+                ->execute([$uid, $clave, $codigo, $g[0], $g[1], $tomadaTxt, self::ahoraTxt(),
                            mb_substr((string)($usr['usuario'] ?? ''), 0, 50), self::quien($usr)]);
         } catch (\PDOException $e) {
             if ($e->getCode() !== '23000') throw $e;
@@ -129,7 +135,20 @@ class Personas {
             $f = $this->fotoVigente($clave);                              // otra tableta la tomó al mismo tiempo: se queda la primera
             return ['status' => 'success', 'id' => (int)($f['id'] ?? 0), 'ya_tenia' => true, 'message' => $nombre . ' ya tenía fotografía: se queda la primera.'];
         }
-        return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(), 'message' => 'Fotografía de ' . $nombre . ' guardada.'];
+        $id = (int)$this->pdo->lastInsertId();
+        // Tomada en un día omitido (pruebas): se guarda, pero no cuenta. El teléfono no se queda con ella y la volverá a pedir.
+        if (Omitidos::omitido($this->pdo, $tomadaTxt))
+            return ['status' => 'success', 'id' => $id, 'omitida' => true,
+                    'message' => 'La fotografía de ' . $nombre . ' se tomó en un periodo omitido (pruebas): no se enseña y se le volverá a pedir.'];
+        return ['status' => 'success', 'id' => $id, 'message' => 'Fotografía de ' . $nombre . ' guardada.'];
+    }
+
+    /** La foto vigente de una persona tomada en un periodo omitido deja de estar vigente (al llegar otra). Queda en el historial. */
+    private function retirarOmitida(string $clave): void {
+        $en = Omitidos::en($this->pdo, 'tomada');
+        if ($en === '0') return;
+        $this->pdo->prepare("UPDATE personal_fotos SET vigente = NULL, quitada = ?, quitada_por = ? WHERE clave = ? AND vigente = 1 AND $en")
+            ->execute([self::ahoraTxt(), self::POR_OMITIDA, $clave]);
     }
 
     /** PERSONA_FOTO_QUITAR (Administración y la planta): una foto mal tomada. La próxima vez que pase su credencial se le pide otra. */
@@ -144,8 +163,9 @@ class Personas {
         return ['status' => 'success', 'message' => 'Se quitó la fotografía: la caseta pedirá otra la próxima vez que pase su credencial.'];
     }
 
+    /** Su foto vigente, si no se tomó en un día omitido (ésa no cuenta: se le vuelve a pedir) */
     private function fotoVigente(string $clave): ?array {
-        $st = $this->pdo->prepare("SELECT * FROM personal_fotos WHERE clave = ? AND vigente = 1");
+        $st = $this->pdo->prepare("SELECT * FROM personal_fotos WHERE clave = ? AND vigente = 1 AND " . Omitidos::fuera($this->pdo, 'tomada'));
         $st->execute([$clave]);
         return $st->fetch(PDO::FETCH_ASSOC) ?: null;
     }
@@ -154,10 +174,11 @@ class Personas {
         foreach ($g as $rel) if (is_string($rel) && $rel !== '' && strpos($rel, '..') === false) @unlink(ControlAccesos::carpeta() . $rel);
     }
 
-    /** La foto (o su miniatura) para descargar.php: la caseta, Administración, la planta y el servicio médico; sólo la vigente. */
+    /** La foto (o su miniatura) para descargar.php: la caseta, Administración, la planta y el servicio médico; sólo la vigente
+        (y no la de un día omitido). */
     public function rutaFoto(int $id, bool $mini, ?array $usr): ?string {
         if (!$usr || !(ControlAccesos::esCaseta($usr) || Personal::puedeAdministrar($usr) || Medico::esMedico($usr))) return null;
-        $st = $this->pdo->prepare("SELECT foto, foto_mini FROM personal_fotos WHERE id = ? AND vigente = 1");
+        $st = $this->pdo->prepare("SELECT foto, foto_mini FROM personal_fotos WHERE id = ? AND vigente = 1 AND " . Omitidos::fuera($this->pdo, 'tomada'));
         $st->execute([$id]);
         $f = $st->fetch(PDO::FETCH_ASSOC);
         if (!$f) return null;
@@ -268,16 +289,18 @@ class Personas {
     /**
      * Sólo lo que le falta a cada teléfono (como las observaciones): con la versión que tiene («cuántas.mayor id.suma de ids»)
      * y su id más alto, se le mandan las nuevas; si se quitó algo (o se omitió un día), la lista completa; si nada cambió,
-     * sólo «sin cambios». fotos: [clave, id] de quien tiene foto. vetos: los vigentes (pocos: van completos si cambiaron).
+     * sólo «sin cambios». fotos: [clave, id] de quien tiene foto (sin las de un día omitido: al omitirlo cambia la versión y
+     * el teléfono recibe la lista completa, sin ellas). vetos: los vigentes (pocos: van completos si cambiaron).
      * incp: las incidencias con ID de los últimos DIAS_INC días.
      */
     public function paraTelefono(array $p): array {
         $out = [];
         if (isset($p['fotos_v'])) {
-            $a = $this->pdo->query("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(id), 0) FROM personal_fotos WHERE vigente = 1")->fetch(PDO::FETCH_NUM);
+            $cf = "vigente = 1 AND " . Omitidos::fuera($this->pdo, 'tomada');
+            $a = $this->pdo->query("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(id), 0) FROM personal_fotos WHERE $cf")->fetch(PDO::FETCH_NUM);
             $out += $this->sincronizar('fotos', $a, (string)$p['fotos_v'], (int)($p['fotos_desde'] ?? 0),
-                fn($desde) => $this->listaFotos("vigente = 1 AND id > " . (int)$desde),
-                fn() => $this->listaFotos("vigente = 1"));
+                fn($desde) => $this->listaFotos("$cf AND id > " . (int)$desde),
+                fn() => $this->listaFotos($cf));
         }
         if (isset($p['vetos_v'])) {
             $this->vencidos();

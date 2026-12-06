@@ -970,7 +970,7 @@ class Personal {
             $st->execute([$id]);
             $antes = $st->fetch(PDO::FETCH_ASSOC);
             if (!$antes) return ['status' => 'error', 'message' => 'Esa persona ya no está en la base.'];
-            if ($antes['clave'] !== $clave && class_exists('Personas')) Personas::asegurar($this->pdo);   // antes de la transacción
+            if ($antes['clave'] !== $clave) self::antesDeMover($this->pdo);   // antes de la transacción (crear una tabla la cerraría)
             $this->pdo->beginTransaction();
             try {
                 $this->pdo->prepare("UPDATE personal SET clave = ?, codigo = ?, nombre = ?, empresa = ?, cargo = ?, actualizado = NOW(), actualizado_por = ? WHERE id = ?")
@@ -989,11 +989,18 @@ class Personal {
         return ['status' => 'success', 'id' => $id, 'codigo' => $codigo, 'message' => $msg] + ($asignado ? ['asignado' => true] : []);
     }
 
+    /** Antes de la transacción de moverDatosDeId: las tablas que usa (fotografías y vetos, y los días omitidos para saber qué foto
+        no cuenta) ya deben existir y los periodos omitidos quedar leídos: un CREATE TABLE dentro de la transacción la cerraría. */
+    private static function antesDeMover(PDO $pdo): void {
+        if (class_exists('Personas')) Personas::asegurar($pdo);
+        if (class_exists('Omitidos')) Omitidos::rangos($pdo);
+    }
+
     /**
      * A una persona se le cambió el ID (a mano en «Personal y permisos», o al cargar el Excel en CDU cuando trae su carnet y antes
      * tenía uno del sistema): lo que es SUYO va con ella —sus permisos, su fotografía y su veto (api/Personas.php)—. Si el ID nuevo
      * ya tuviera una fotografía o un veto vigente, se queda el suyo. El historial (entradas, salidas, incidencias, observaciones)
-     * se queda con el ID con el que se registró. Va dentro de la transacción de quien llama (Personas::asegurar, antes).
+     * se queda con el ID con el que se registró. Va dentro de la transacción de quien llama (antesDeMover, antes).
      * La fotografía y el veto VIGENTES se vuelven a escribir con otro id (no sólo se les cambia la clave): las tabletas saben si
      * cambiaron por «cuántas.mayor id.suma de ids» (Personas::paraTelefono) y, con el mismo id, no se enterarían (pedirían otra vez
      * su fotografía y no sabrían de su veto hasta que cambiara otro). El uid de la foto se queda (la cola del teléfono la confirma por él).
@@ -1007,6 +1014,10 @@ class Personal {
             $st->execute([$antes]);
             $f = $st->fetch(PDO::FETCH_ASSOC);
             if (!$f) continue;
+            // El ID nuevo tiene una fotografía de un día omitido (pruebas: no cuenta) y la suya sí cuenta: la suya toma su lugar
+            if ($t === 'personal_fotos' && class_exists('Omitidos') && !Omitidos::omitido($this->pdo, (string)$f['tomada']) && ($en = Omitidos::en($this->pdo, 'tomada')) !== '0')
+                $this->pdo->prepare("UPDATE personal_fotos SET vigente = NULL, quitada = ?, quitada_por = ? WHERE clave = ? AND vigente = 1 AND $en")
+                          ->execute([date('Y-m-d H:i:s', ControlAccesos::ahora()), Personas::POR_OMITIDA, $nueva]);
             $st = $this->pdo->prepare("SELECT COUNT(*) FROM $t WHERE clave = ? AND vigente = 1");
             $st->execute([$nueva]);
             if ((int)$st->fetchColumn() > 0) continue;                    // el ID nuevo ya tiene la suya: se queda ésa
@@ -1736,7 +1747,7 @@ class Personal {
         $mover = $this->pdo->prepare("UPDATE personal SET clave = ?, codigo = ?, nombre = ?, empresa = IF(? = '', empresa, ?), cargo = IF(? = '', cargo, ?),
                                         actualizado = NOW(), actualizado_por = ? WHERE clave = ?");
         $movidos = [];
-        if ($cambiosId && class_exists('Personas')) Personas::asegurar($this->pdo);   // antes de la transacción (crear una tabla la cerraría)
+        if ($cambiosId) self::antesDeMover($this->pdo);   // antes de la transacción (crear una tabla la cerraría)
         $this->pdo->beginTransaction();
         try {
             foreach ($nuevos as $c => $x) {

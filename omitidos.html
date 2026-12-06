@@ -11,9 +11,12 @@
 <link rel="stylesheet" href="css/ca.css">
 <!--
   Días omitidos (sólo Administración AVBA): lo que se registró en pruebas no se mezcla con lo
-  real. Se omite un día completo o unas horas de ese día; lo omitido no cuenta en el tablero ni
-  sus descargas, en los turnos y su PDF, en «En planta», en los movimientos por ID ni en las
-  incidencias. No se borra nada: se puede volver a contar. Servidor: api/Omitidos.php.
+  real. Se omite un día completo, el día con su turno de noche (hasta las 05:30 del día siguiente,
+  también de hoy hacia adelante: el turno de mañana empieza limpio) o unas horas de ese día; lo
+  omitido no cuenta en el tablero ni sus descargas, en los turnos y su PDF, en «En planta», en los
+  movimientos por ID ni en las incidencias, y en la planta con la ficha de cada persona (CDU) las
+  fotografías de personas que se tomaron en esas horas dejan de enseñarse (la caseta las vuelve a
+  tomar). No se borra nada: se puede volver a contar. Servidor: api/Omitidos.php.
 -->
 <style>
   .dia{border-top:1px solid var(--borde);padding:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -23,8 +26,9 @@
   .dia .datos .m{font-size:13px;color:var(--sub);margin-top:3px;line-height:1.45;overflow-wrap:anywhere}
   .dia .acc{display:flex;gap:6px;flex-wrap:wrap}
   .dia.omitido .datos b{color:var(--sub)}
-  .rango{display:flex;gap:16px;flex-wrap:wrap;margin:4px 0 14px}
-  .rango label{display:flex;gap:8px;align-items:center;font-size:14.5px;cursor:pointer}
+  .rango{display:flex;flex-direction:column;gap:10px;margin:4px 0 14px}
+  .rango label{display:flex;gap:8px;align-items:center;font-size:14.5px;cursor:pointer;line-height:1.35}
+  .rango input[type=radio]{flex:0 0 auto}
   .rango input[type=radio]{width:18px;height:18px;accent-color:var(--azul)}
   .horas{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
   .horas .campo{flex:0 1 150px}
@@ -47,7 +51,9 @@
     <div class="card">
       <h2>¿Hiciste pruebas?</h2>
       <p>Omite esos días (o sólo unas horas) para que no se mezclen con lo real. Lo omitido <b>no cuenta</b> en el tablero ni en sus Excel y PDF,
-        en los turnos y su PDF, en «En planta», en los movimientos por ID ni en las incidencias. <b>No se borra nada:</b> lo puedes volver a contar.</p>
+        en los turnos y su PDF, en «En planta», en los movimientos por ID ni en las incidencias<span id="txt-fotos" hidden>, y las
+        <b>fotografías de personas</b> que se tomaron en esas horas dejan de enseñarse: la caseta se las vuelve a tomar la próxima vez que pasen</span>.
+        <b>No se borra nada:</b> lo puedes volver a contar.</p>
     </div>
 
     <!-- Omitir un día -->
@@ -55,6 +61,7 @@
       <h2 id="f-tit">Omitir</h2>
       <div class="rango" role="radiogroup" aria-label="Qué se omite">
         <label><input type="radio" name="rango" value="dia" checked> Todo el día</label>
+        <label><input type="radio" name="rango" value="noche"> <span id="txt-noche">Todo el día y su turno de noche (hasta las 05:30 del día siguiente)</span></label>
         <label><input type="radio" name="rango" value="horas"> Sólo unas horas</label>
       </div>
       <div class="horas" id="f-horas" hidden>
@@ -112,14 +119,27 @@
     return DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()] + (f.slice(0, 4) !== String(new Date().getFullYear()) ? ' ' + f.slice(0, 4) : '');
   }
   function cuando(t) { return t ? diaTxt(t.slice(0, 10)) + ' ' + t.slice(11, 16) : ''; }
+  /** El fin de un periodo para leerlo: «… 05:29:59» es «hasta las 05:30» (con su día) */
+  function finTxt(t) {
+    if (!t) return '';
+    if (t.slice(17, 19) !== '59') return cuando(t);
+    var d = new Date(t.slice(0, 10) + 'T' + t.slice(11, 19)); d.setSeconds(d.getSeconds() + 1);
+    var dd = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    return diaTxt(dd) + ' a las ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  function siguiente(f) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function n(c, uno, varios) { return c + ' ' + (c === 1 ? uno : varios); }
-  function cuantos(x) {
+  function cuantos(x, conFotos) {
     var p = [n(x.entradas, 'entrada', 'entradas'), n(x.salidas, 'salida', 'salidas')];
     if (x.incidencias) p.push(n(x.incidencias, 'incidencia', 'incidencias'));
+    if (conFotos && x.fotos) p.push(n(x.fotos, 'fotografía', 'fotografías'));
     return p.join(' · ');
   }
   var tToast;
-  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4000); }
+  function toast(t, err) {
+    var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast);
+    tToast = setTimeout(function () { el.hidden = true; }, Math.min(12000, Math.max(4000, String(t).length * 55)));   // un aviso largo dura más
+  }
   function api(accion, payload, metodo) {
     var h = { Authorization: 'Bearer ' + ses.token };
     var p = metodo === 'GET'
@@ -140,15 +160,19 @@
   function rangoTxt(o) {
     var d = o.desde.slice(0, 10), h = o.hasta.slice(0, 10);
     if (o.dia_completo) return diaTxt(d) + ' · todo el día';
+    if (o.noche) return diaTxt(d) + ' · todo el día y su turno de noche (hasta el ' + finTxt(o.hasta) + ')';
     if (d === h) return diaTxt(d) + ' · de ' + o.desde.slice(11, 16) + ' a ' + o.hasta.slice(11, 16);
-    return 'Del ' + cuando(o.desde) + ' al ' + cuando(o.hasta);
+    return 'Del ' + cuando(o.desde) + ' al ' + finTxt(o.hasta);
   }
   function pintar() {
     $('otra-fecha').max = datos.hoy;
+    $('txt-fotos').hidden = !datos.con_fotos;
     var om = datos.omitidos || [];
     $('omitidos').innerHTML = om.length ? om.map(function (o) {
       return '<div class="dia"><div class="datos"><b>' + esc(rangoTxt(o)) + '</b> <span class="etq gris">' + esc(o.motivo) + '</span>' +
-        '<div class="m">' + esc(cuantos(o)) + (o.personas ? ' · ' + n(o.personas, 'persona', 'personas') : '') +
+        (o.en_curso ? ' <span class="etq">Sigue omitiendo</span>' : '') +
+        '<div class="m">' + esc(cuantos(o, true)) + (o.personas ? ' · ' + n(o.personas, 'persona', 'personas') : '') +
+        (o.en_curso ? '<br>Lo que se registre hasta el ' + esc(finTxt(o.hasta)) + ' tampoco cuenta.' : '') +
         (o.cuentas ? '<br>Registrado con: ' + esc(o.cuentas) : '') +
         '<br>Omitido por ' + esc(o.por || '—') + ' el ' + esc(cuando(o.creado)) + '</div></div>' +
         '<div class="acc"><button class="btn sec chico" type="button" data-contar="' + o.id + '">Volver a contar</button></div></div>';
@@ -160,7 +184,7 @@
       var todo = total > 0 && omit >= total;
       var estado = todo ? ' <span class="etq gris">Omitido</span>' : omit ? ' <span class="etq">Omitido en parte (' + omit + ' de ' + total + ')</span>' : '';
       return '<div class="dia' + (todo ? ' omitido' : '') + '"><div class="datos"><b>' + esc(diaTxt(d.fecha)) + (d.fecha === datos.hoy ? ' · hoy' : '') + '</b>' + estado +
-        '<div class="m">' + esc(cuantos(d)) + (d.primero ? ' · de ' + esc(d.primero) + ' a ' + esc(d.ultimo) : '') +
+        '<div class="m">' + esc(cuantos(d, true)) + (d.primero ? ' · de ' + esc(d.primero) + ' a ' + esc(d.ultimo) : '') +
         (d.cuentas ? '<br>Cuentas: ' + esc(d.cuentas) : '') + '</div></div>' +
         (todo ? '' : '<div class="acc"><button class="btn sec chico" type="button" data-omitir="' + d.fecha + '">Omitir…</button></div>') + '</div>';
     }).join('') : '<p>No hay registros en los últimos 60 días.</p>';
@@ -180,15 +204,30 @@
     document.querySelector('input[name=rango][value=dia]').checked = true;
     $('f-horas').hidden = true;
     $('f-motivo').value = 'Pruebas';
-    $('f-hoy').hidden = f !== datos.hoy;
-    $('f-hoy').textContent = 'Hoy se omite sólo hasta ahora (' + datos.ahora + '): lo que se registre después sí cuenta.';
+    // «Todo el día y su turno de noche»: hasta las 05:30 del día siguiente (de hoy: lo que se registre esta noche tampoco cuenta)
+    $('txt-noche').textContent = f === datos.hoy
+      ? 'Todo el día y el turno de noche de hoy (hasta mañana a las ' + (datos.fin_noche || '05:30') + ')'
+      : 'Todo el día y su turno de noche (hasta las ' + (datos.fin_noche || '05:30') + ' del ' + diaTxt(siguiente(f)) + ')';
+    pintarAviso();
     $('f-omitir').hidden = false;
     $('f-omitir').scrollIntoView({ behavior: 'smooth', block: 'start' });
     revisar();
   }
+  function opcion() { return document.querySelector('input[name=rango]:checked').value; }
+  /** El aviso de lo que pasa con lo que se registre después (hoy, o el turno de noche) */
+  function pintarAviso() {
+    var o = opcion(), hoy = fecha === datos.hoy, fin = datos.fin_noche || '05:30', t = '';
+    if (o === 'noche') t = hoy
+      ? 'También lo que se registre de ahora (' + datos.ahora + ') a mañana a las ' + fin + ': el turno de noche de hoy. Así el turno de mañana empieza limpio.'
+      : 'Hasta las ' + fin + ' del ' + diaTxt(siguiente(fecha)) + ': incluye todo su turno de noche.';
+    else if (hoy) t = 'Hoy se omite sólo hasta ahora (' + datos.ahora + '): lo que se registre después sí cuenta.' +
+      (o === 'dia' ? ' Para que tampoco cuente lo de esta noche, elige «Todo el día y el turno de noche de hoy».' : '');
+    $('f-hoy').textContent = t;
+    $('f-hoy').hidden = !t;
+  }
   function rango() {
-    var horas = document.querySelector('input[name=rango]:checked').value === 'horas';
-    return { fecha: fecha, desde: horas ? $('f-desde').value : '', hasta: horas ? $('f-hasta').value : '', motivo: $('f-motivo').value };
+    var o = opcion(), horas = o === 'horas';
+    return { fecha: fecha, desde: horas ? $('f-desde').value : '', hasta: horas ? $('f-hasta').value : '', motivo: $('f-motivo').value, noche: o === 'noche' };
   }
   function revisar() {
     clearTimeout(tRev);
@@ -202,14 +241,28 @@
           $('f-rev').hidden = true;
           $('f-err').textContent = (r && r.message) || 'No se pudo revisar.'; $('f-err').hidden = false; return;
         }
-        $('f-rev').innerHTML = 'Se dejarán de contar: <b>' + esc(cuantos(r)) + '</b>' + (r.personas ? ' (' + n(r.personas, 'persona', 'personas') + ')' : '') +
-          ', de ' + esc(r.desde.slice(11, 16)) + ' a ' + esc(r.hasta.slice(11, 16)) + '.' + (r.cuentas ? '<br>Registrado con: ' + esc(r.cuentas) : '');
+        var mismo = r.desde.slice(0, 10) === r.hasta.slice(0, 10);
+        var h = 'Se dejarán de contar: <b>' + esc(cuantos(r)) + '</b>' + (r.personas ? ' (' + n(r.personas, 'persona', 'personas') + ')' : '') +
+          (mismo ? ', de ' + esc(r.desde.slice(11, 16)) + ' a ' + esc(r.hasta.slice(11, 16))
+                 : ', del ' + esc(cuando(r.desde)) + ' al ' + esc(finTxt(r.hasta))) + '.' +
+          (r.cuentas ? '<br>Registrado con: ' + esc(r.cuentas) : '');
+        if (r.fotos) h += '<br>📷 <b>' + (r.fotos === 1 ? '1 fotografía de persona' : r.fotos + ' fotografías de personas') + '</b> que se ' + (r.fotos === 1 ? 'tomó' : 'tomaron') +
+          ' en esas horas: ' + (r.fotos === 1 ? 'deja de enseñarse y la caseta se la volverá a tomar.' : 'dejan de enseñarse y la caseta se las volverá a tomar.');
+        if (r.en_curso) h += '<br>⏳ Lo que se registre hasta el ' + esc(finTxt(r.hasta)) + ' tampoco contará.';
+        if (r.permisos || r.vetos) {
+          var q = [];
+          if (r.permisos) q.push(n(r.permisos, 'permiso', 'permisos'));
+          if (r.vetos) q.push(n(r.vetos, 'veto', 'vetos'));
+          h += '<br>No se omiten (son autorizaciones, no lecturas): ' + q.join(' y ') + ' que se ' + (r.permisos + r.vetos === 1 ? 'dio' : 'dieron') +
+            ' en esas horas. Si alguno fue de prueba, quítalo a mano: los permisos en «Personal y permisos» y los vetos en «Buscar persona».';
+        }
+        $('f-rev').innerHTML = h;
         $('b-omitir').disabled = false;
       }).catch(function (e) { if (mio === pedido) { $('f-rev').hidden = true; $('f-err').textContent = e.message; $('f-err').hidden = false; } });
     }, 250);
   }
   Array.prototype.forEach.call(document.querySelectorAll('input[name=rango]'), function (x) {
-    x.addEventListener('change', function () { $('f-horas').hidden = rango().desde === ''; revisar(); });
+    x.addEventListener('change', function () { $('f-horas').hidden = opcion() !== 'horas'; pintarAviso(); revisar(); });
   });
   $('f-desde').addEventListener('change', revisar);
   $('f-hasta').addEventListener('change', revisar);
@@ -234,7 +287,8 @@
     if (b.dataset.omitir) { abrir(b.dataset.omitir); return; }
     if (b.dataset.contar) {
       var o = (datos.omitidos || []).filter(function (x) { return String(x.id) === b.dataset.contar; })[0]; if (!o) return;
-      if (!confirm('¿Volver a contar ' + rangoTxt(o) + '? Sus registros vuelven al tablero, los turnos, el PDF y En planta.')) return;
+      if (!confirm('¿Volver a contar ' + rangoTxt(o) + '? Sus registros vuelven al tablero, los turnos, el PDF y En planta' +
+                   (datos.con_fotos ? ', y sus fotografías de personas se vuelven a enseñar (salvo a quien ya se le tomó otra)' : '') + '.')) return;
       b.disabled = true;
       api('OMITIDO_QUITAR', { id: o.id }).then(function (r) {
         if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo.');
