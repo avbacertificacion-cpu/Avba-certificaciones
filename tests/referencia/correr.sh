@@ -84,6 +84,8 @@ correr nueva php/turnos          "php $T/php/turnos.php"
 correr sigue php/nombre_pdf      "php $T/php/nombre_pdf.php"
 correr sigue php/limitada        "php $T/php/limitada.php"
 correr sigue php/jornadas        "php $T/php/asistencia_jornadas.php"
+# Fechas de salud escritas mes/día (sólo CDU; ATC como siempre): api/Requisitos.php fechasMesDia
+correr sigue php/fechas_mes_dia  "php $T/php/fechas_mes_dia.php cdu && php $T/php/fechas_mes_dia.php atc"
 correr nueva api/plataforma      "node $T/pantalla/api_plataforma_test.mjs"
 correr nueva api/incidencias     "node $T/pantalla/api_incidencias_test.mjs"
 correr nueva api/persona         "node $T/pantalla/api_persona_test.mjs"

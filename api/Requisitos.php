@@ -132,11 +132,38 @@ final class Requisitos {
      * «No aplica»; en la base de CDU, la gente de la ambulancia). La caseta no lo avisa: «Antidoping: no aplica».
      */
     public const NO_APLICA = 'NO APLICA';
+    /**
+     * Fechas de salud escritas MES/DÍA (sólo la planta con la regla `fechasMesDia`: CDU). En la base de ingreso del cliente el
+     * certificado médico y el antidoping vienen mezclados: unos «dd/mm/aaaa» y otros «mm/dd/aaaa» (también en la misma columna y la
+     * misma empresa), y Excel convierte «12/03/2026» (3 de diciembre) en el 12 de marzo: la caseta los daba por VENCIDOS (pedido del
+     * usuario: «necesito que sean las fechas correctas y en efecto están vigentes… me está marcando muchos vencimientos»).
+     *  1) Un texto «a/b/aaaa» con b > 12 sólo puede ser mes/día: se lee así (antes no se entendía y salía como aviso).
+     *  2) Una fecha que se puede leer de las dos formas (día y mes de 1 a 12 y distintos) se lee al revés SÓLO si así no está en el
+     *     futuro y está vigente, y como viene ya venció o está en el futuro (un examen no puede ser de mañana). Si como viene está
+     *     vigente, se queda como viene. En la base del cliente, el 12 como día aparece 180 veces y cualquier otro ~10: era diciembre.
+     * Se marca `md` (la revisión de la carga dice cuántas se leyeron así). ATC no la tiene: sus fechas se leen como siempre.
+     */
+    public static function fechasMesDia(): bool { return (Planta::datos()['fechasMesDia'] ?? false) === true; }
+    private static function fechaSalud(string $v, int $meses, string $hoy): ?array {
+        if (preg_match('/^(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{2}|\d{4})$/', $v, $m) && (int)$m[2] > 12 && (int)$m[1] >= 1 && (int)$m[1] <= 12) {
+            $a = strlen($m[3]) === 2 ? 2000 + (int)$m[3] : (int)$m[3];
+            return checkdate((int)$m[1], (int)$m[2], $a) ? ['f' => sprintf('%04d-%02d-%02d', $a, $m[1], $m[2]), 'md' => 1] : null;
+        }
+        $f = self::fecha($v);
+        if (!$f) return null;
+        [$a, $mes, $dia] = array_map('intval', explode('-', $f));
+        if ($dia > 12 || $dia === $mes) return ['f' => $f];
+        $alReves = sprintf('%04d-%02d-%02d', $a, $dia, $mes);
+        $vigente = fn(string $x) => self::masMeses($x, $meses) >= $hoy;
+        if ($alReves <= $hoy && $vigente($alReves) && ($f > $hoy || !$vigente($f))) return ['f' => $alReves, 'md' => 1];
+        return ['f' => $f];
+    }
     /** Una celda de salud: {f: fecha} | {t: texto} (también {t: «NO APLICA»}) | null (vacía, «-» o «.»: no lo tiene). */
-    private static function valor($v): ?array {
+    private static function valor($v, ?int $meses = null, ?string $hoy = null): ?array {
         $v = trim((string)preg_replace('/\s+/u', ' ', (string)$v));
         if ($v === '' || preg_match('/^(-+|\.)$/', $v)) return null;
         if (preg_match('/^(N ?\/ ?A|N\.? ?A\.?|NO APLICA)$/i', $v)) return ['t' => self::NO_APLICA];
+        if ($meses !== null && $hoy !== null && ($x = self::fechaSalud($v, $meses, $hoy))) return $x;
         $f = self::fecha($v);
         if ($f) return ['f' => $f];
         return ['t' => preg_match('/VENCID/i', $v) ? 'VENCIDO' : mb_substr(mb_strtoupper($v, 'UTF-8'), 0, 60)];
@@ -152,10 +179,12 @@ final class Requisitos {
             if (isset($c['in']['c']) && ($t = $cel($c['in']['c'])) !== '') $x['c'] = mb_substr(mb_strtoupper($t, 'UTF-8'), 0, 40);
             if ($x) $q['in'] = $x;
         }
-        foreach (['me', 'ad'] as $k) {
+        $md = self::fechasMesDia();
+        $hoy = $md ? date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time()) : null;
+        foreach (['me' => 'certificadoMedico', 'ad' => 'antidoping'] as $k => $rk) {
             if ($c[$k] < 0) continue;
             $q['k'][] = $k;
-            if ($v = self::valor($cel($c[$k]))) $q[$k] = $v;
+            if ($v = self::valor($cel($c[$k]), $md ? self::reglas()[$rk]['meses'] : null, $hoy)) $q[$k] = $v;
         }
         foreach ($c['cu'] as [$n, $g, $i, $iv]) {
             $f = self::fecha($cel($i)) ?? ''; $v = $iv >= 0 ? (self::fecha($cel($iv)) ?? '') : '';
@@ -279,9 +308,10 @@ final class Requisitos {
     public static function resumen(array $qs, string $hoy): array {
         $r = ['personas' => count($qs), 'cursos' => 0, 'induccion_vigente' => 0, 'sin_induccion' => 0, 'induccion_vencida' => 0,
               'medico_vencido' => 0, 'sin_medico' => 0, 'medico_denegado' => 0, 'antidoping_vencido' => 0, 'sin_antidoping' => 0,
-              'antidoping_denegado' => 0, 'medico_no_aplica' => 0, 'antidoping_no_aplica' => 0, 'con_sancion' => 0];
+              'antidoping_denegado' => 0, 'medico_no_aplica' => 0, 'antidoping_no_aplica' => 0, 'con_sancion' => 0, 'fechas_mes_dia' => 0];
         foreach ($qs as $q) {
             $r['cursos'] += count($q['cu'] ?? []);
+            foreach (['me', 'ad'] as $kk) if (!empty($q[$kk]['md'])) $r['fechas_mes_dia']++;
             foreach (['me' => 'medico_no_aplica', 'ad' => 'antidoping_no_aplica'] as $kk => $nom) if (($q[$kk]['t'] ?? '') === self::NO_APLICA) $r[$nom]++;
             foreach (self::estado($q, $hoy) as [$k, $nivel, $t]) {
                 if ($k === 'in') { if ($nivel === 'mal' && strpos($t, 'SIN') === 0) $r['sin_induccion']++; elseif ($nivel === 'mal') $r['induccion_vencida']++; else $r['induccion_vigente']++; }

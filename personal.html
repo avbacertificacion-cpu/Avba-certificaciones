@@ -738,7 +738,9 @@
                  q.antidoping ? '<b>' + q.antidoping_vencido + '</b> con antidoping vencido · <b>' + q.sin_antidoping + '</b> sin antidoping' + (q.antidoping_denegado ? ' · <b>' + q.antidoping_denegado + '</b> con antidoping denegado o positivo' : '') + (q.antidoping_no_aplica ? ' · <b>' + q.antidoping_no_aplica + '</b> «no aplica» (no se les pide)' : '') : '',
                  q.cursos ? '<b>' + q.cursos + '</b> cursos registrados' : '', q.con_sancion ? '<b>' + q.con_sancion + '</b> con sanción' : ''].filter(Boolean);
       h += '<div class="aviso info" id="imp-req" style="margin-top:10px"><b>Requisitos de ingreso</b> (' + esc(que.join(', ')) + '): la caseta los avisa al leer la credencial en una ENTRADA. ' +
-        'Hoy: ' + hoy.join(' · ') + '. ' + (q.cambian ? '<b>' + q.cambian + '</b> ' + (q.cambian === 1 ? 'persona con cambios en sus requisitos.' : 'personas con cambios en sus requisitos.') : 'Sin cambios en los requisitos.') + '</div>';
+        'Hoy: ' + hoy.join(' · ') + '. ' +
+        (q.fechas_mes_dia ? '<b>' + q.fechas_mes_dia + '</b> ' + (q.fechas_mes_dia === 1 ? 'fecha de salud venía' : 'fechas de salud venían') + ' escritas mes/día (p. ej. «12/03/2026» por el 3 de diciembre) y se leyeron así. ' : '') +
+        (q.cambian ? '<b>' + q.cambian + '</b> ' + (q.cambian === 1 ? 'persona con cambios en sus requisitos.' : 'personas con cambios en sus requisitos.') : 'Sin cambios en los requisitos.') + '</div>';
     }
     // CDU: el carnet que en el Excel dice «CARNET» en lugar de su número (la fórmula del cliente se rompió): el sistema le pone el
     // que le toca por su renglón, como a los demás. Pedido del usuario: el Excel se carga tal cual, sin corregirlo
