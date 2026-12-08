@@ -27,6 +27,10 @@ if ($cdu) {
   ok(($c['im'] ?? null) === 1 && ($c['su'] ?? null) === [2, 3], 'CDU: reconoce la columna del N° IMSS y las dos del SUA');
   ok(count($c['cu']) === 1 && $c['cu'][0][0] === 'ALTURAS', 'CDU: el IMSS y el SUA no se toman por cursos');
   ok(Requisitos::columnas(['CARNET', 'N° IMSS', 'SUA OCTUBRE 2026', 'NOMBRE COMPLETO'], []) !== [], 'CDU: un archivo sólo con el IMSS y el SUA también se lee');
+  // Una lista de RR. HH. con sólo el NSS no es la base de ingreso: guardarla borraría la inducción, la salud y los cursos (revisión)
+  ok(Requisitos::columnas(['CARNET', 'NOMBRE COMPLETO', 'EMPRESA', 'PUESTO', 'NSS'], []) === [], 'CDU: una lista que sólo trae el NSS no se lee como requisitos');
+  // El registro patronal de la empresa no es el número del trabajador
+  ok((Requisitos::columnas(['CARNET', 'REGISTRO PATRONAL IMSS', 'N° IMSS', 'SUA OCTUBRE 2026', 'NOMBRE'], [])['im'] ?? null) === 2, 'CDU: el «REGISTRO PATRONAL IMSS» no se toma por el N° IMSS');
 } else {
   ok(!isset($c['im']) && !isset($c['su']), 'ATC: el IMSS y el SUA no se leen (como siempre)');
   ok(count($c['cu']) === 1, 'ATC: los cursos, como siempre');
@@ -47,7 +51,17 @@ if ($cdu) {
   ok(Requisitos::imss('PREALTA') === ['e' => 'pa'] && Requisitos::imss('Pre alta') === ['e' => 'pa'], 'IMSS «PREALTA»: pre alta');
   ok(Requisitos::imss('ACE') === ['e' => 'p', 't' => 'ACE'], 'IMSS «ACE»: póliza de seguro (la aseguradora)');
   ok((Requisitos::imss('PÓLIZA DE GASTOS MÉDICOS')['e'] ?? '') === 'p', 'IMSS «PÓLIZA DE GASTOS MÉDICOS»: póliza de seguro');
-  ok(Requisitos::imss('ACE 98765432') === ['e' => 's'] || Requisitos::imss('ACE 98765') === ['e' => 'p', 't' => 'ACE'], 'IMSS: de la póliza no se guarda el número');
+  ok(Requisitos::imss('ACE 98765432') === ['e' => 'p', 't' => 'ACE'] && Requisitos::imss('POLIZA GNP 123456789') === ['e' => 'p', 't' => 'POLIZA GNP'], 'IMSS «ACE 98765432»: póliza (su número no es el NSS ni se guarda)');
+  // Lo que dice que NO lo tiene se revisa antes que la póliza (revisión: «SIN SEGURO» entraba como póliza)
+  foreach (['SIN SEGURO', 'NO TIENE SEGURO', 'SIN SEGURO SOCIAL', 'SIN PÓLIZA', 'PENDIENTE SEGURO', 'BAJA DEL SEGURO', 'FALTA SEGURO'] as $v)
+    ok(Requisitos::imss($v) === ['e' => 'no'], "IMSS «{$v}»: no lo tiene");
+  ok(Requisitos::imss('SEGURO SOCIAL 12345678901') === ['e' => 's'] && (Requisitos::imss('SEGURO POPULAR')['e'] ?? '') === 'x', 'IMSS «SEGURO SOCIAL …» es el IMSS; «SEGURO POPULAR» no es una póliza (se avisa)');
+  // Una fecha junto a un texto no es el NSS (revisión: «EN TRÁMITE 05/12/2026» contaba como «lo tiene»)
+  ok(Requisitos::imss('EN TRÁMITE 05/12/2026') === ['e' => 'no'] && Requisitos::imss('PENDIENTE 05-12-2026') === ['e' => 'no'] && Requisitos::imss('BAJA 30/11/2026') === ['e' => 'no'], 'IMSS «EN TRÁMITE 05/12/2026»: no lo tiene');
+  ok(Requisitos::imss('PREALTA 05/12/2026') === ['e' => 'pa'], 'IMSS «PREALTA 05/12/2026»: pre alta');
+  ok((Requisitos::imss('ACE VENCE 01/02/2026')['e'] ?? '') === 'p', 'IMSS «ACE VENCE 01/02/2026»: póliza');
+  ok((Requisitos::imss('ALTA 02/12/2026')['e'] ?? '') === 'x' && Requisitos::imss('NSS 12-34-56-7890-1') === ['e' => 's'], 'IMSS con texto: sólo cuenta un número que no es fecha');
+  ok(Requisitos::imss('05/12/2026') === ['e' => 'x', 't' => 'UNA FECHA, NO EL NÚMERO'] && Requisitos::imss('12345') === ['e' => 'x', 't' => 'NÚMERO INCOMPLETO'], 'IMSS con sólo una fecha o un número incompleto: se avisa');
   ok(Requisitos::imss('NO') === ['e' => 'no'] && Requisitos::imss('En trámite') === ['e' => 'no'], 'IMSS «NO» / «En trámite»: no lo tiene');
   ok(Requisitos::imss('N/A') === ['e' => 'x', 't' => 'NO APLICA'], 'IMSS «N/A»: no se sabe (se avisa)');
   ok(Requisitos::imss('') === null && Requisitos::imss('-') === null && Requisitos::imss('0') === null, 'IMSS vacío, «-» o «0»: no lo tiene');

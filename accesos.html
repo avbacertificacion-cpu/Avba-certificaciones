@@ -3540,7 +3540,7 @@
     var k = q.k || [], hayIm = k.indexOf('im') >= 0, haySu = k.indexOf('su') >= 0;
     if (!hayIm && !haySu) return [];
     var im = hayIm ? q.im || null : null, su = haySu ? q.su || null : null;
-    var eIm = (im && im.e) || '', eSu = (su && su.e) || '', f = (su && su.f) || '', aviso = +((REGLAS_INGRESO.seguro || {}).avisoDias) || 15;
+    var eIm = (im && im.e) || '', eSu = (su && su.e) || '', f = (su && su.f) || '', aviso = (REGLAS_INGRESO.seguro || {}).avisoDias, aviso = aviso === undefined || aviso === null || isNaN(+aviso) ? 15 : +aviso;
     if (eIm === 'pa' || eSu === 'pre') return [['im', 'bien', 'IMSS y SUA en pre alta' + (f && eSu === 'pre' ? ' (del ' + fechaCorta(f) + ')' : '')]];
     if (eIm === 'p') {
       var nom = nombrePoliza(im.t);

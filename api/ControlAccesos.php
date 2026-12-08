@@ -469,7 +469,7 @@ class ControlAccesos {
         $vetado = Planta::fichaPersona() && $tipo === 'entrada' && $codigo !== '' ? Personas::vetoDe($this->pdo, self::claveId($codigo)) : null;
         // Lo mismo con la RUTA CRÍTICA (CDU: sin IMSS o sin SUA no entra; api/Requisitos.php): si la entrada llegó de un teléfono que
         // no lo sabía (sin señal y con la base de antes), se registra (ya entró) y se avisa
-        $ruta = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Requisitos::criticosDe($this->pdo, self::claveId($codigo)) : [];
+        $ruta = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Requisitos::criticosDe($this->pdo, self::claveId($codigo), $fecha) : [];
         return ($vetado ? ['vetado' => $vetado['motivo']] : []) + ($ruta ? ['ruta_critica' => implode(' · ', $ruta)] : []) + ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
                 'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '', 'sugerido' => $val['sugerido'] ?? '',
                 'message' => ($tipo === 'entrada' ? 'Entrada' : 'Salida') . ' registrada a las ' . substr($cap, 11, 5) . '.'

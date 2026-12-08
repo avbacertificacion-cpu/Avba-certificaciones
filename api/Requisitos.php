@@ -98,7 +98,8 @@ final class Requisitos {
             $t = self::norma($t0);
             if ($t === '') continue;
             $p = ' ' . $t . ' ';
-            if ($ruta && $c['im'] < 0 && preg_match('/ (IMSS|NSS|SEGURO SOCIAL|AFILIACION) /', $p)) { $c['im'] = $i; continue; }
+            // (el registro patronal de la empresa no es el número del trabajador)
+            if ($ruta && $c['im'] < 0 && strpos($t, 'PATRONAL') === false && preg_match('/ (IMSS|NSS|SEGURO SOCIAL|AFILIACION) /', $p)) { $c['im'] = $i; continue; }
             if ($ruta && preg_match('/^SUA( |$)/', $t)) { $c['su'][] = $i; continue; }
             if (preg_match('/ (NSS|IMSS|SEGURO SOCIAL|CURP|RFC|TELEFONO|CELULAR|CORREO|SUA|NOMBRE|EMPRESA|PUESTO|CARGO|CARNET|GAFETE|CREDENCIAL) /', $p)) continue;
             if (strpos($t, 'INDUCCION') !== false) {
@@ -124,7 +125,9 @@ final class Requisitos {
             if ($despues || preg_match('/(^| )(DC ?3|NOM \d|CURSO|CERTIFICADO|CAPACITACION)( |$)/', $t))
                 $c['cu'][] = [self::nombreCurso((string)$t0), mb_strtoupper(mb_substr($grupo, 0, 60), 'UTF-8'), $i, -1];
         }
-        $hay = $c['in'] || $c['me'] >= 0 || $c['ad'] >= 0 || ($ruta && ($c['im'] >= 0 || $c['su']));
+        // Una lista que sólo trae el NSS (cualquier lista de RR. HH.) no es la base de ingreso: guardarla borraría la inducción, la salud
+        // y los cursos de esas personas. Sin la salud ni la inducción, hace falta el SUA.
+        $hay = $c['in'] || $c['me'] >= 0 || $c['ad'] >= 0 || ($ruta && $c['su']);
         return $hay ? $c : [];
     }
 
@@ -212,20 +215,32 @@ final class Requisitos {
     /**
      * El N° IMSS: {e: 's'} lo tiene (8 dígitos o más, con o sin guiones; Excel le quita el cero de adelante: el número NUNCA se
      * guarda) | {e: 'pa'} pre alta | {e: 'p', t} una póliza de seguro privada en su lugar | {e: 'no'} dice que no lo tiene («NO»,
-     * «PENDIENTE», «EN TRÁMITE»…) | {e: 'x', t} otro texto (también «NA»: no se sabe, se avisa) | null vacía.
+     * «PENDIENTE», «EN TRÁMITE», «SIN SEGURO»…: se revisa ANTES que la póliza) | {e: 'x', t} otro texto (también «NA», una fecha sola o un
+     * número de menos de 8 dígitos: no se sabe, se avisa) | null vacía. Con texto, una fecha («EN TRÁMITE 05/12/2026») no cuenta como el número.
      */
     public static function imss($v): ?array {
         $v = trim((string)preg_replace('/\s+/u', ' ', (string)$v));
         if ($v === '' || preg_match('/^(-+|\.+|0+)$/', $v)) return null;
-        $sin = preg_match('/^\d(\.\d+)?E\+?\d+$/i', $v) ? sprintf('%.0f', (float)$v) : (string)preg_replace('/[\s\-.\/]+/u', '', $v);
-        if (preg_match('/\d{8,}/', $sin)) return ['e' => 's'];
         if (preg_match(self::NA, $v)) return ['e' => 'x', 't' => self::NO_APLICA];
+        // Sólo un número (con guiones, puntos o espacios; o como lo deja Excel, con exponente): el NSS, si trae 8 dígitos o más
+        if (preg_match('/^\d(\.\d+)?E\+?\d+$/i', $v)) return ['e' => 's'];
+        if (preg_match('/^[\d\s\-.\/]+$/', $v)) {
+            if (preg_match(self::FECHA_SOLA, $v)) return ['e' => 'x', 't' => 'UNA FECHA, NO EL NÚMERO'];
+            return strlen((string)preg_replace('/\D/', '', $v)) >= 8 ? ['e' => 's'] : ['e' => 'x', 't' => 'NÚMERO INCOMPLETO'];
+        }
+        // Un texto: primero lo que dice (una fecha o el número de una póliza junto a él no son el NSS; revisión de la ruta crítica)
         $u = self::norma($v); $t = self::sinDigitos($v);
         if (preg_match('/^PRE ?ALTA/', $u)) return ['e' => 'pa'];
-        if (preg_match(self::POLIZA, $u)) return ['e' => 'p', 't' => $t];
         if (preg_match('/^(NO|SIN|FALTA|PENDIENTE|EN TRAMITE|TRAMITE|BAJA|NINGUNO|NINGUNA)( |$)/', $u)) return ['e' => 'no'];
+        // «SEGURO SOCIAL» es el IMSS y «SEGURO POPULAR» no es una póliza privada
+        if (preg_match(self::POLIZA, (string)preg_replace('/SEGURO (SOCIAL|POPULAR)/', '', $u))) return ['e' => 'p', 't' => $t];
+        // «NSS 12345678901», «IMSS: 1234-56-7890-1»: lo tiene si, sin las fechas, trae 8 dígitos seguidos
+        if (preg_match('/\d{8,}/', (string)preg_replace('/[\s\-.\/]+/u', '', (string)preg_replace(self::FECHA_EN, ' ', $v)))) return ['e' => 's'];
         return $t === '' ? null : ['e' => 'x', 't' => $t];
     }
+    /** Una fecha sola («05/12/2026», «2026-12-05») y una fecha dentro de un texto que no es parte de un número más largo (un NSS con guiones). */
+    private const FECHA_SOLA = '/^(\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4}|\d{2})|\d{4}-\d{1,2}-\d{1,2})$/';
+    private const FECHA_EN = '/(?<![\d\/.\-])(\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4}|\d{2})|\d{4}-\d{1,2}-\d{1,2})(?![\d\/.\-])/';
     /**
      * El SUA: {e: 'ok'} («OK») | {e: 'alta', f} («ALTA 02-12-26»: la fecha de su alta) | {e: 'fecha', f} (sólo una fecha) | {e: 'vence',
      * f} («VENCE 01-02-27»: el de quien tiene póliza de seguro) | {e: 'pre', f?} («PRE ALTA») | {e: 'falta', t} («FALTA ALTA», «SIN…»,
@@ -386,10 +401,11 @@ final class Requisitos {
         return array_values(array_map(fn($e) => $e[2], array_filter(self::estado($q, $hoy, $reglas), fn($e) => $e[1] === 'critico')));
     }
     /** Lo mismo de una persona por su clave (para el servidor: una ENTRADA que llegó de un teléfono que no lo sabía). */
-    public static function criticosDe(PDO $pdo, string $clave): array {
+    public static function criticosDe(PDO $pdo, string $clave, ?string $hoy = null): array {
         if (!self::rutaCritica() || $clave === '') return [];
         $q = self::de($pdo, [$clave])[$clave] ?? null;
-        return $q ? self::criticos($q, date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time())) : [];
+        // $hoy: el día en que se leyó (una entrada que llega tarde de la cola se revisa con su día, no con el de hoy)
+        return $q ? self::criticos($q, $hoy ?? date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time())) : [];
     }
     /** Un curso hoy: [nombre, grupo, fecha, vigencia (la suya o la calculada), estado vigente | por_vencer | vencido, calculada]. */
     public static function curso(array $c, string $hoy, ?array $reglas = null): array {
