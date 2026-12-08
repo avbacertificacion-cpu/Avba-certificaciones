@@ -39,6 +39,20 @@ class Personal {
         'RADIO'       => 'Permiso de radio',                  // radio portátil (walkie-talkie)
         'OTRO'        => 'Otro permiso',
     ];
+    /** Tipos de permiso que sólo existen en la planta que los pide (regla tarjeta.permisosExtra de api/plantas/<clave>.json;
+        CDU: MOCHILA, pedido del usuario: «Hay que agregar permiso de mochila»). En ATC no existen y su lista no cambia. */
+    public const TIPOS_DE_PLANTA = [
+        'MOCHILA'     => 'Permiso de mochila',
+    ];
+    /** Los tipos de permiso de esta planta, en orden (los de la planta antes de «Otro»). */
+    public static function tipos(): array {
+        $extra = (Planta::datos()['tarjeta'] ?? [])['permisosExtra'] ?? [];
+        $extra = is_array($extra) ? array_map(fn($x) => strtoupper(trim((string)$x)), $extra) : [];
+        $propios = array_intersect_key(self::TIPOS_DE_PLANTA, array_flip($extra));
+        if (!$propios) return self::TIPOS;
+        $sinOtro = self::TIPOS; unset($sinOtro['OTRO']);
+        return $sinOtro + $propios + ['OTRO' => self::TIPOS['OTRO']];
+    }
     /** Un Excel de varias hojas (CDU): mientras se revisa, el renglón de la hoja k es k × HOJA_RENGLONES + su renglón de Excel
         (más que el último renglón de Excel, 1 048 576); al responder se separa en «hoja» y «renglón». */
     private const HOJA_RENGLONES = 10000000;
@@ -718,7 +732,7 @@ class Personal {
     private static function tiposDe($v): array {
         $l = is_array($v) ? $v : explode(',', (string)$v);
         $out = [];
-        foreach ($l as $t) { $t = strtoupper(trim((string)$t)); if (isset(self::TIPOS[$t]) && !in_array($t, $out, true)) $out[] = $t; }
+        foreach ($l as $t) { $t = strtoupper(trim((string)$t)); if (isset(self::tipos()[$t]) && !in_array($t, $out, true)) $out[] = $t; }
         return $out;
     }
     private static function fechaValida($v): ?string {
@@ -733,7 +747,7 @@ class Personal {
         $propio = ($f['usuario'] ?? '') === ($usr['usuario'] ?? null) && strtotime((string)$f['creado']) >= time() - self::HORAS_PARA_QUITAR * 3600;
         return [
             'id' => (int)$f['id'], 'uid' => (string)$f['uid'], 'clave' => (string)$f['clave'],
-            'tipos' => $tipos, 'nombres' => array_map(fn($t) => self::TIPOS[$t], $tipos),
+            'tipos' => $tipos, 'nombres' => array_map(fn($t) => self::tipos()[$t], $tipos),
             'detalle' => (string)$f['detalle'], 'vigencia' => $f['vigencia'] ? (string)$f['vigencia'] : '',
             'vencido' => $f['vigencia'] && (string)$f['vigencia'] < date('Y-m-d'),
             'con_foto' => (string)$f['foto'] !== '', 'con_foto_equipo' => !empty($f['foto_equipo']), 'origen' => (string)$f['origen'],
@@ -803,7 +817,7 @@ class Personal {
                 'total_base' => (int)$this->pdo->query("SELECT COUNT(*) FROM personal")->fetchColumn(),
                 'con_permisos' => (int)$this->pdo->query("SELECT COUNT(DISTINCT clave) FROM personal_permisos WHERE activo = 1")->fetchColumn(),
                 'personas' => array_map(fn($f) => self::filaPersona($f) + ['permisos' => $perm[$f['clave']] ?? []], $filas),
-                'tipos' => self::TIPOS,
+                'tipos' => self::tipos(),
                 // La planta que pone sus IDs (CDU): el ID de alguien nuevo puede quedar vacío (se le pone éste)
                 'ids' => Planta::ids()['automaticos'] ? ['automaticos' => true, 'siguiente' => (string)$this->siguienteId()] : ['automaticos' => false]];
     }
@@ -824,7 +838,7 @@ class Personal {
         $st = $this->pdo->prepare("SELECT * FROM personal_permisos WHERE clave = ? ORDER BY activo DESC, creado DESC, id DESC LIMIT 100");
         $st->execute([$clave]);
         return ['status' => 'success', 'en_base' => (bool)$f, 'persona' => $f ? self::filaPersona($f) : null, 'clave' => $clave,
-                'permisos' => array_map(fn($x) => $this->filaPermiso($x, $usr), $this->conFotoEquipo($st->fetchAll(PDO::FETCH_ASSOC))), 'tipos' => self::TIPOS];
+                'permisos' => array_map(fn($x) => $this->filaPermiso($x, $usr), $this->conFotoEquipo($st->fetchAll(PDO::FETCH_ASSOC))), 'tipos' => self::tipos()];
     }
 
     /**
@@ -844,7 +858,7 @@ class Personal {
         // Si la base (personas) es la misma que ya tiene el teléfono y sólo cambiaron los permisos, van sólo los
         // permisos (pocos datos): la base completa se baja sólo cuando se carga el Excel o se cambia una persona
         if (strpos($tiene, '.') !== false && explode('.', $tiene)[0] === explode('.', $v)[0]) {
-            return ['status' => 'success', 'version' => $v, 'solo_permisos' => true, 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::TIPOS];
+            return ['status' => 'success', 'version' => $v, 'solo_permisos' => true, 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::tipos()];
         }
         $personas = [];
         $req = Requisitos::de($this->pdo);                // requisitos de ingreso (inducción, examen médico, cursos): la caseta avisa sin señal
@@ -852,7 +866,7 @@ class Personal {
             $personas[$c] = isset($req[(string)$c]) ? [$cod, $n, $e, $req[(string)$c]] : [$cod, $n, $e];
         }
         return ['status' => 'success', 'version' => $v, 'total' => count($personas),
-                'personas' => $personas ?: new \stdClass(), 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::TIPOS];
+                'personas' => $personas ?: new \stdClass(), 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::tipos()];
     }
 
     /**
@@ -1109,7 +1123,7 @@ class Personal {
         if ($fe) $this->pdo->prepare("INSERT INTO personal_permisos_fotos (permiso_id, clase, foto, foto_mini, creado) VALUES (?, 'E', ?, ?, NOW())")
                            ->execute([$id, $fe[0], $fe[1]]);
         $this->tocarVersion('permisos_version');
-        $nombres = implode(' y ', array_map(fn($t) => mb_strtolower(self::TIPOS[$t]), $tipos));
+        $nombres = implode(' y ', array_map(fn($t) => mb_strtolower(self::tipos()[$t]), $tipos));
         return ['status' => 'success', 'id' => $id, 'message' => ucfirst($nombres) . (count($tipos) > 1 ? ' guardados' : ' guardado') . ' para el ID ' . self::idMostrado($codigo) . '.'];
     }
 
@@ -1273,6 +1287,7 @@ class Personal {
         if (preg_match('/ (CELULAR|TELEFONO|PHONE|IPHONE|SMARTPHONE|MOVIL) /', $t)) return 'CELULAR';
         if (preg_match('/ (RADIO|RADIOS|RADIOCOMUNICADOR|WALKIE|WALKIES|HANDY|HANDIE|TALKIE) /', $t)) return 'RADIO';
         if (preg_match('/ (LAPTOP|LAP TOP|COMPUTADORA|COMPUTO|PC|NOTEBOOK|MACBOOK|TABLET|TABLETA|IPAD) /', $t)) return 'COMPUTADORA';
+        if (isset(self::tipos()['MOCHILA']) && preg_match('/ (MOCHILA|MOCHILAS|BACKPACK|MORRAL|MORRALES) /', $t)) return 'MOCHILA';   // (sólo donde existe: CDU)
         if (preg_match('/ (HERRAMIENTA|HERRAMIENTAS|MATERIAL|MATERIALES|MANGUERA|MANGUERAS|TALADRO|ESMERIL|PULIDORA|LLAVE|PINZA|MULTIMETRO) /', $t)) return 'HERRAMIENTA';
         return 'OTRO';                                                     // pantalla, monitor, teclado…
     }

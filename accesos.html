@@ -980,6 +980,7 @@
           <button type="button" data-v="CELULAR" aria-pressed="false">📱 Celular</button>
           <button type="button" data-v="COMPUTADORA" aria-pressed="false">💻 Computadora o tablet</button>
           <button type="button" data-v="RADIO" aria-pressed="false">📻 Radio</button>
+          <button type="button" data-v="MOCHILA" data-extra="1" aria-pressed="false" hidden>🎒 Mochila</button>
           <button type="button" data-v="OTRO" aria-pressed="false">📄 Otro</button>
         </div>
         <button class="btn prim ancho eq-foto-btn" type="button" id="perm-equipo-btn">📷 Foto del equipo<small>herramienta, celular, laptop, radio…</small></button>
@@ -1147,7 +1148,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
@@ -3136,8 +3137,8 @@
   var CLAVE_PADRON = 'ca_padron';
   var PADRON = { version: '', total: 0, personas: {}, permisos: {} };
   try { var guardado = JSON.parse(localStorage.getItem(CLAVE_PADRON) || 'null'); if (guardado && guardado.personas) PADRON = guardado; } catch (e) {}
-  var TIPOS_PERM = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
-  var ICONO_PERM = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', TABLET: '💻', PANTALLA: '🖥️', RADIO: '📻', OTRO: '📄' };
+  var TIPOS_PERM = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', MOCHILA: 'Permiso de mochila', OTRO: 'Otro permiso' };
+  var ICONO_PERM = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', TABLET: '💻', PANTALLA: '🖥️', RADIO: '📻', MOCHILA: '🎒', OTRO: '📄' };
   /** Los permisos MUY visuales al escanear (regla permisosVisual: sólo CDU; pedido del usuario: «al escanear el QR aparezca en la
       pantalla iconos muy grandes de permiso, o sea, computadora, celular, pantalla… En el ingreso no necesito información específica
       como series, modelos… lo vemos directamente desde el sistema. Solo en el acceso necesito que sea muy visual»): la
@@ -3147,8 +3148,19 @@
   function conPermisosVisual() { return REGLAS_TARJETA.permisosVisual === true; }
   /** Un monitor o una pantalla externa (no la «pantalla facial», que es equipo de seguridad) */
   function esPantalla(p) { var d = String((p && p.detalle) || ''); return /\b(MONITOR(ES)?|PANTALLAS?|DISPLAY|ZENSCREEN)\b/i.test(d) && !/\bFACIAL/i.test(d); }
-  /** Un permiso «Otro» cuyos datos dicen radio (los de antes de que existiera el tipo, o de un Excel) se ve como radio */
-  function tipoVisto(t, p) { return t === 'OTRO' && /\b(RADIOS?|RADIOCOMUNICADOR|WALKIE|HANDY)\b/i.test(String((p && p.detalle) || '')) ? 'RADIO' : t; }
+  /** Tipos de permiso que sólo existen en esta planta (regla permisosExtra; CDU: MOCHILA, pedido del usuario: «Hay que agregar
+      permiso de mochila»). En ATC, ninguno: su lista no cambia. */
+  function permisosExtra() {
+    return Array.isArray(REGLAS_TARJETA.permisosExtra) ? REGLAS_TARJETA.permisosExtra.map(function (x) { return String(x).toUpperCase(); }) : [];
+  }
+  /** Un permiso «Otro» cuyos datos dicen radio (los de antes de que existiera el tipo, o de un Excel) se ve como radio; donde existe
+      la mochila (CDU), uno que dice mochila se ve como mochila */
+  function tipoVisto(t, p) {
+    var d = String((p && p.detalle) || '');
+    if (t === 'OTRO' && /\b(RADIOS?|RADIOCOMUNICADOR|WALKIE|HANDY)\b/i.test(d)) return 'RADIO';
+    if (t === 'OTRO' && /\b(MOCHILAS?|BACKPACK|MORRAL(ES)?)\b/i.test(d) && permisosExtra().indexOf('MOCHILA') >= 0) return 'MOCHILA';
+    return t;
+  }
   /* Los permisos en GRANDE (pantalla de entrada y salida): un icono por clase de permiso. Una tablet se distingue por lo
      que dice el permiso (va con las computadoras, o con «otro» en los que se cargaron antes). */
   var SVG_ATR = ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
@@ -3159,14 +3171,15 @@
     TABLET: '<svg' + SVG_ATR + '<rect x="3.5" y="3" width="17" height="18" rx="2.4"/><path d="M12 17.8h.01M3.5 15.3h17"/></svg>',
     PANTALLA: '<svg' + SVG_ATR + '<rect x="2.5" y="3.5" width="19" height="12.5" rx="1.6"/><path d="M12 16v4M7.5 20.5h9"/></svg>',
     RADIO: '<svg' + SVG_ATR + '<rect x="6.5" y="7.5" width="11" height="14.5" rx="2"/><path d="M9 7.5V2M9.5 11.5h5M9.5 14.5h5M12 18.5h.01"/></svg>',
+    MOCHILA: '<svg' + SVG_ATR + '<path d="M9 5.2V3.8A1.8 1.8 0 0110.8 2h2.4A1.8 1.8 0 0115 3.8v1.4"/><path d="M5.5 21V10.5A5.5 5.5 0 0111 5h2a5.5 5.5 0 015.5 5.5V21a1 1 0 01-1 1h-11a1 1 0 01-1-1z"/><path d="M8.5 22v-5a1.5 1.5 0 011.5-1.5h4a1.5 1.5 0 011.5 1.5v5M5.5 12h13M12 12v2"/></svg>',
     OTRO:'<svg' + SVG_ATR + '<path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2v-12z"/><path d="M14 2.5v5h5M9 13h6M9 17h6"/></svg>'
   };
-  var LETRERO_PERM = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', TABLET: 'Permiso de tablet', PANTALLA: 'Pantalla o monitor', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
-  var CORTO_PERM = { HERRAMIENTA: 'HERRAMIENTA', CELULAR: 'CELULAR', COMPUTADORA: 'COMPUTADORA', TABLET: 'TABLET', PANTALLA: 'PANTALLA', RADIO: 'RADIO', OTRO: 'OTRO PERMISO' };
+  var LETRERO_PERM = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', TABLET: 'Permiso de tablet', PANTALLA: 'Pantalla o monitor', RADIO: 'Permiso de radio', MOCHILA: 'Permiso de mochila', OTRO: 'Otro permiso' };
+  var CORTO_PERM = { HERRAMIENTA: 'HERRAMIENTA', CELULAR: 'CELULAR', COMPUTADORA: 'COMPUTADORA', TABLET: 'TABLET', PANTALLA: 'PANTALLA', RADIO: 'RADIO', MOCHILA: 'MOCHILA', OTRO: 'OTRO PERMISO' };
   /** Las clases de permiso de una persona, en orden, cada una vigente y/o vencida: [{clase, vencido, n}] (n: cuántos equipos;
       con la regla permisosVisual, un monitor es PANTALLA). */
   function clasesDePermiso(codigo) {
-    var orden = ['HERRAMIENTA', 'CELULAR', 'COMPUTADORA', 'TABLET', 'PANTALLA', 'RADIO', 'OTRO'], hay = {}, vis = conPermisosVisual();
+    var orden = ['HERRAMIENTA', 'CELULAR', 'COMPUTADORA', 'TABLET', 'PANTALLA', 'RADIO', 'MOCHILA', 'OTRO'], hay = {}, vis = conPermisosVisual();
     permisosDe(codigo).forEach(function (p) {
       (p.tipos || []).forEach(function (t) {
         if (!TIPOS_PERM[t]) return;
@@ -3488,7 +3501,7 @@
     bloquesPerm().forEach(function (b) { if (b.dataset.i !== '0') b.remove(); });
     var soloAdm = permisosSoloAdministracion();
     $('perm-tipos').querySelectorAll('button').forEach(function (b) {
-      b.hidden = soloAdm.indexOf(b.dataset.v) >= 0;
+      b.hidden = soloAdm.indexOf(b.dataset.v) >= 0 || (!!b.dataset.extra && permisosExtra().indexOf(b.dataset.v) < 0);   // (MOCHILA: sólo CDU)
       b.setAttribute('aria-pressed', tipo && b.dataset.v === tipo && !b.hidden ? 'true' : 'false');
     });
     $('perm-nota-adm').hidden = !soloAdm.length;

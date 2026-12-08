@@ -181,6 +181,7 @@
               <label><input type="checkbox" value="CELULAR"> Celular</label>
               <label><input type="checkbox" value="COMPUTADORA"> Computadora o tablet</label>
               <label><input type="checkbox" value="RADIO"> Radio</label>
+              <label data-extra="MOCHILA" hidden><input type="checkbox" value="MOCHILA"> Mochila</label>
               <label><input type="checkbox" value="OTRO"> Otro</label>
             </div>
             <div class="campo"><label for="pm-foto-equipo">Foto del equipo (herramienta, celular, laptop, radio…)</label>
@@ -293,10 +294,22 @@
   // La planta que lee QR (CDU): las etiquetas QR de las credenciales se imprimen desde aquí (qr.html)
   if (window.CA_PLANTA && CA_PLANTA.lector === 'qr') $('b-qr').hidden = false;
 
-  var TIPOS = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
-  var ICONO = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', RADIO: '📻', OTRO: '📄' };
-  /** Un permiso «Otro» cuyos datos dicen radio (los de antes de que existiera el tipo, o de un Excel) se ve como radio */
-  function tipoVisto(t, p) { return t === 'OTRO' && /\b(RADIOS?|RADIOCOMUNICADOR|WALKIE|HANDY)\b/i.test(String((p && p.detalle) || '')) ? 'RADIO' : t; }
+  var TIPOS = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', MOCHILA: 'Permiso de mochila', OTRO: 'Otro permiso' };
+  var ICONO = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', RADIO: '📻', MOCHILA: '🎒', OTRO: '📄' };
+  /* Los tipos que sólo existen en esta planta (CDU: MOCHILA; regla permisosExtra): el servidor los manda en «tipos» */
+  var CON_MOCHILA = false;
+  function tiposDelServidor(t) {
+    CON_MOCHILA = !!(t && t.MOCHILA);
+    document.querySelectorAll('[data-extra="MOCHILA"]').forEach(function (l) { l.hidden = !CON_MOCHILA; });
+  }
+  /** Un permiso «Otro» cuyos datos dicen radio (los de antes de que existiera el tipo, o de un Excel) se ve como radio; donde existe
+      la mochila (CDU), uno que dice mochila se ve como mochila */
+  function tipoVisto(t, p) {
+    var d = String((p && p.detalle) || '');
+    if (t === 'OTRO' && /\b(RADIOS?|RADIOCOMUNICADOR|WALKIE|HANDY)\b/i.test(d)) return 'RADIO';
+    if (t === 'OTRO' && CON_MOCHILA && /\b(MOCHILAS?|BACKPACK|MORRAL(ES)?)\b/i.test(d)) return 'MOCHILA';
+    return t;
+  }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fecha(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) : ''; }
   function fechaHora(t) { return t ? fecha(t) + ' ' + t.slice(11, 16) : ''; }
@@ -337,6 +350,7 @@
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo leer la base.');
       estado.personas = mas ? estado.personas.concat(r.personas) : r.personas;
       if (r.ids) IDS = r.ids;
+      if (r.tipos) tiposDelServidor(r.tipos);
       $('sub').textContent = r.total_base + (r.total_base === 1 ? ' persona' : ' personas') + ' en la base';
       $('cifras').textContent = (estado.q || estado.filtro ? r.total + (r.total === 1 ? ' coincide' : ' coinciden') + ' · ' : '') +
         r.total_base + ' en la base · ' + r.con_permisos + (r.con_permisos === 1 ? ' con permisos' : ' con permisos');
