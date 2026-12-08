@@ -143,9 +143,16 @@ async function leer(p, codigo, boton) {
     ok(h.imgs.length && h.imgs.every(i => i.blob && i.carga), 'sin internet: su fotografía sale del equipo (y se ve)');
     h = await leer(p, '00412', 'ent');
     ok(/LUCIA FERNANDA OCHOA MIRELES/.test(h.texto) && /TIENE UNA INCIDENCIA/.test(h.texto) && /atencion/.test(h.clase), 'sin internet: su incidencia, en amarillo');
-    ok(/PERMISO DE CELULAR/.test(h.texto) && h.imgs.some(i => i.blob && i.carga), 'sin internet: su permiso con la foto del equipo (del equipo)');
-    const ult = await p.evaluate(() => [...document.querySelectorAll('#ultima img')].map(i => ({ blob: i.src.startsWith('blob:'), carga: i.complete && i.naturalWidth > 0 })));
-    ok(ult.length >= 2 && ult.every(i => i.blob && i.carga), '«Última credencial leída»: la foto del pase y la del equipo, del equipo (' + ult.length + ')');
+    // Al escanear, en CDU, sus permisos son iconos muy grandes, sin serie ni fotos (regla permisosVisual); las fotos del pase y del
+    // equipo están en el equipo y se ven en «Buscar persona»
+    ok(/CELULAR/.test(h.texto) && await p.$('#hecho .pmv[data-permiso=CELULAR]'), 'sin internet: su permiso de celular, con su icono grande');
+    await p.evaluate(() => { const x = document.getElementById('hecho'); if (x && !x.hidden) x.click(); });
+    await p.fill('#buscar-q', '412'); await p.click('#buscar-form button[type=submit]');
+    let ult = [];
+    await hasta(async () => (ult = await p.evaluate(() => [...document.querySelectorAll('#v-persona img[data-foto-permiso], #v-persona img[data-foto-equipo]')]
+      .map(i => ({ blob: i.src.startsWith('blob:'), carga: i.complete && i.naturalWidth > 0 })))).length >= 2 && ult.every(i => i.carga), 6000);
+    ok(ult.length >= 2 && ult.every(i => i.blob && i.carga), 'sin internet: «Buscar persona» enseña la foto del pase y la del equipo, del equipo (' + ult.length + ')');
+    await p.evaluate(() => { const v = document.getElementById('v-persona'); if (v && !v.hidden) document.getElementById('per-cerrar').click(); });
     h = await leer(p, '00555', 'ent');
     ok(/ACCESO NEGADO/.test(h.texto) && /Agresión a un guardia/.test(h.texto), 'sin internet: la persona vetada, «ACCESO NEGADO»');
     await p.evaluate(() => { const x = document.getElementById('hecho'); if (x && !x.hidden) x.click(); });

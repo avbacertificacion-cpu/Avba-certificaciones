@@ -255,6 +255,16 @@
     '#lqr .lqr-cuenta{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;pointer-events:none;font-size:min(30vw,22vh);font-weight:900;line-height:1;color:#fff;text-shadow:0 4px 28px #000d}' +
     '#lqr .lqr-cuenta[hidden]{display:none}' +
     '#lqr .lqr-p-grande{font-size:56px;line-height:1.15;margin-top:8px}#lqr .lqr-p-gtxt{font-size:16px;font-weight:800}' +
+    // Sus permisos MUY visuales (CDU, regla permisosVisual de la página): un cuadro grande por clase de equipo, sin serie ni modelo
+    '#lqr .lqr-p-pms{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:12px}' +
+    '#lqr .lqr-p-pm{position:relative;background:#fff;color:#0b2545;border-radius:20px;padding:10px 8px 10px;width:min(30vw,190px);display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:0 4px 14px #0005}' +
+    '#lqr .lqr-p-pm svg{width:min(22vw,13vh,130px);height:min(22vw,13vh,130px);stroke:currentColor;stroke-width:1.6}' +
+    '#lqr .lqr-p-pm b{font-size:clamp(13px,2.7vw,22px);font-weight:900;letter-spacing:.01em;max-width:100%;overflow-wrap:anywhere}' +
+    '#lqr .lqr-p-pm span{font-size:clamp(12px,2.2vw,16px);font-weight:800;color:#334155}' +
+    '#lqr .lqr-p-pm i{position:absolute;top:6px;right:8px;font-style:normal;font-size:clamp(16px,3vw,22px);font-weight:900;background:#0b2545;color:#fff;border-radius:12px;padding:0 9px}' +
+    '#lqr .lqr-p-pm em{font-style:normal;background:#8f1f1f;color:#fff;border-radius:8px;padding:2px 10px;font-size:clamp(13px,2.4vw,17px);font-weight:900}' +
+    '#lqr .lqr-p-pm.venc{background:#ffe1e1;color:#8f1f1f}' +
+    '#lqr .lqr-p-sinpm{margin:12px auto 0;display:inline-block;background:#fff;color:#0b2545;border-radius:14px;padding:8px 16px;font-size:clamp(16px,3.4vw,24px);font-weight:900}' +
     '#lqr .lqr-p-obs{margin:12px auto 0;max-width:900px;border-radius:12px;padding:10px 12px;background:#ffd54f;color:#2b1d00;border:3px solid #ff8f00}' +
     '#lqr .lqr-panel.amarillo .lqr-p-obs{background:#fff;border-color:#b45309}' +
     '#lqr .lqr-p-obs b{display:block;font-size:18px}#lqr .lqr-p-obs .ic{font-size:34px}#lqr .lqr-p-obs .tx{font-weight:800;white-space:pre-line}#lqr .lqr-p-obs .de{font-size:14px;white-space:pre-line;margin-top:2px}' +
@@ -732,6 +742,14 @@
     if (d.obsTitulo || d.obsTexto) h += '<div class="lqr-p-obs"><b>' + esc(d.obsTitulo || '⚠ OBSERVACIÓN') + '</b>' + (d.obsIconos ? '<div class="ic">' + esc(d.obsIconos) + '</div>' : '') +
       (d.obsTexto ? '<div class="tx">' + esc(d.obsTexto) + '</div>' : '') + (d.obsDetalle ? '<div class="de">' + esc(d.obsDetalle) + '</div>' : '') + '</div>';
     if (d.grande) h += '<div class="lqr-p-grande">' + esc(d.grande) + '</div>' + (d.grandeTexto ? '<div class="lqr-p-gtxt">' + esc(d.grandeTexto) + '</div>' : '');
+    // Sus permisos (permisos: [{svg, texto, n, vencido, nota}]; el icono lo dibuja la página: sólo se acepta un <svg> sin scripts)
+    var pms = Array.isArray(d.permisos) ? d.permisos.slice(0, 8) : [];
+    if (pms.length) h += '<div class="lqr-p-pms">' + pms.map(function (x) {
+      var svg = /^<svg[\s>]/.test(String(x.svg || '')) && !/<script|\son\w+=/i.test(x.svg) ? x.svg : '';
+      return '<div class="lqr-p-pm' + (x.vencido ? ' venc' : '') + '">' + (x.n > 1 ? '<i>×' + (+x.n) + '</i>' : '') + svg + '<b>' + esc(x.texto || '') + '</b>' +
+        (x.nota ? '<span>' + esc(x.nota) + '</span>' : '') + (x.vencido ? '<em>VENCIDO</em>' : '') + '</div>';
+    }).join('') + '</div>';
+    else if (d.sinPermisos) h += '<div><div class="lqr-p-sinpm">🚫 SIN PERMISOS DE EQUIPOS</div></div>';
     var lin = Array.isArray(d.lineas) ? d.lineas : [];
     if (lin.length) h += '<ul class="lqr-p-lin">' + lin.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
     h += color !== 'rojo' ? '<div class="lqr-p-toca">Toca la pantalla para seguir</div></div>' : '</div>';

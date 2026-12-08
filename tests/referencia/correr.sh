@@ -185,6 +185,8 @@ correr sigue pantalla/requisitos  "( bash $T/plantas.sh >/dev/null && node $T/pa
 # La entrada continua con la tableta sola (CDU): toda la pantalla verde, amarillo o rojo, la foto de la primera vez sola y, después,
 # la foto registrada sola y en grande; el equipo fijo vuelve a leer solo
 correr sigue pantalla/tableta_sola "( bash $T/plantas.sh >/dev/null && node $T/pantalla/tableta_sola_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# Los permisos MUY visuales al escanear (CDU, regla permisosVisual): iconos grandes, sin serie ni modelo; ATC no la tiene
+correr sigue pantalla/permisos_visual "( bash $T/plantas.sh >/dev/null && node $T/pantalla/permisos_visual_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # El lector de QR rápido (CDU): ZXing en un hilo aparte (lee con grano, no traba la pantalla, «Aleja un poco el QR») y jsQR de respaldo
 correr sigue pantalla/lector_qr_rapido "( bash $T/plantas.sh >/dev/null && node $T/pantalla/lector_qr_rapido_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # CDU: el permiso de celular sólo lo da el administrador de la planta (lee la credencial sin registrar nada) y las entradas y salidas

@@ -527,6 +527,22 @@
   .hecho .pm{width:146px;padding:12px 10px 10px;font-size:15.5px;border-radius:18px}
   .hecho .pm svg{width:100px;height:100px}
   .hecho .pm em{font-size:14px}
+  /* Permisos MUY visuales (regla permisosVisual, CDU): un cuadro grande por clase de equipo, sin serie ni modelo */
+  .pmvs{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:18px;width:100%}
+  .pmv{position:relative;background:#fff;color:#0b2545;border-radius:22px;padding:14px 10px 12px;width:min(42vw,200px);display:flex;flex-direction:column;
+       align-items:center;gap:6px;font-weight:900;line-height:1.1;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+  .pmv svg{width:min(30vw,140px);height:min(30vw,140px);stroke:currentColor;stroke-width:1.6}
+  .pmv b{font-size:clamp(15px,4vw,22px);letter-spacing:.2px;max-width:100%;overflow-wrap:anywhere}
+  .pmv span{font-size:13px;font-weight:800;color:#334155;overflow-wrap:anywhere}
+  .pmv .n{position:absolute;top:8px;right:10px;font-style:normal;font-size:20px;font-weight:900;background:#0b2545;color:#fff;border-radius:12px;padding:1px 9px}
+  .pmv em{font-style:normal;background:#8f1f1f;color:#fff;border-radius:8px;padding:3px 10px;font-size:15px;letter-spacing:.4px}
+  .pmv.venc{background:#ffe1e1;color:#8f1f1f}
+  .pmv-sin{margin-top:16px;display:inline-block;background:#fff;color:#0b2545;border-radius:14px;padding:10px 16px;font-size:clamp(16px,4vw,21px);font-weight:900}
+  .pmv-nota{font-size:12.5px;color:var(--texto-sub,#555);margin:8px 0 0}
+  .ultima .pmvs{justify-content:flex-start}
+  .ultima .pmv{width:min(40vw,150px);border:1.5px solid var(--borde);box-shadow:none}
+  .ultima .pmv svg{width:min(26vw,96px);height:min(26vw,96px)}
+  .ultima .pmv-sin{border:1.5px solid var(--borde)}
   .ultima .pms{justify-content:flex-start;margin-top:10px}
   .ultima .pm{width:104px;border:1.5px solid var(--borde);box-shadow:none}
   .ultima .pm.venc{border-color:#f0b4b4}
@@ -1131,7 +1147,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
@@ -3121,7 +3137,16 @@
   var PADRON = { version: '', total: 0, personas: {}, permisos: {} };
   try { var guardado = JSON.parse(localStorage.getItem(CLAVE_PADRON) || 'null'); if (guardado && guardado.personas) PADRON = guardado; } catch (e) {}
   var TIPOS_PERM = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
-  var ICONO_PERM = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', TABLET: '💻', RADIO: '📻', OTRO: '📄' };
+  var ICONO_PERM = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', TABLET: '💻', PANTALLA: '🖥️', RADIO: '📻', OTRO: '📄' };
+  /** Los permisos MUY visuales al escanear (regla permisosVisual: sólo CDU; pedido del usuario: «al escanear el QR aparezca en la
+      pantalla iconos muy grandes de permiso, o sea, computadora, celular, pantalla… En el ingreso no necesito información específica
+      como series, modelos… lo vemos directamente desde el sistema. Solo en el acceso necesito que sea muy visual»): la
+      confirmación, «Última credencial leída» y la pantalla completa de la tableta sola enseñan un icono muy grande por clase de
+      equipo, sin serie ni modelo (siguen en «Buscar persona» y en Personal y permisos); un monitor es «Pantalla»; quien no tiene,
+      «SIN PERMISOS DE EQUIPOS». ATC, como siempre. */
+  function conPermisosVisual() { return REGLAS_TARJETA.permisosVisual === true; }
+  /** Un monitor o una pantalla externa (no la «pantalla facial», que es equipo de seguridad) */
+  function esPantalla(p) { var d = String((p && p.detalle) || ''); return /\b(MONITOR(ES)?|PANTALLAS?|DISPLAY|ZENSCREEN)\b/i.test(d) && !/\bFACIAL/i.test(d); }
   /** Un permiso «Otro» cuyos datos dicen radio (los de antes de que existiera el tipo, o de un Excel) se ve como radio */
   function tipoVisto(t, p) { return t === 'OTRO' && /\b(RADIOS?|RADIOCOMUNICADOR|WALKIE|HANDY)\b/i.test(String((p && p.detalle) || '')) ? 'RADIO' : t; }
   /* Los permisos en GRANDE (pantalla de entrada y salida): un icono por clase de permiso. Una tablet se distingue por lo
@@ -3132,25 +3157,52 @@
     CELULAR: '<svg' + SVG_ATR + '<rect x="6.5" y="2" width="11" height="20" rx="2.4"/><path d="M10.5 4.8h3M12 18.6h.01"/></svg>',
     COMPUTADORA: '<svg' + SVG_ATR + '<rect x="4" y="4.5" width="16" height="11" rx="1.6"/><path d="M1.8 19.3h20.4M9.3 19.3l.6-1.6h4.2l.6 1.6"/></svg>',
     TABLET: '<svg' + SVG_ATR + '<rect x="3.5" y="3" width="17" height="18" rx="2.4"/><path d="M12 17.8h.01M3.5 15.3h17"/></svg>',
+    PANTALLA: '<svg' + SVG_ATR + '<rect x="2.5" y="3.5" width="19" height="12.5" rx="1.6"/><path d="M12 16v4M7.5 20.5h9"/></svg>',
     RADIO: '<svg' + SVG_ATR + '<rect x="6.5" y="7.5" width="11" height="14.5" rx="2"/><path d="M9 7.5V2M9.5 11.5h5M9.5 14.5h5M12 18.5h.01"/></svg>',
     OTRO:'<svg' + SVG_ATR + '<path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2v-12z"/><path d="M14 2.5v5h5M9 13h6M9 17h6"/></svg>'
   };
-  var LETRERO_PERM = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', TABLET: 'Permiso de tablet', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
-  var CORTO_PERM = { HERRAMIENTA: 'HERRAMIENTA', CELULAR: 'CELULAR', COMPUTADORA: 'COMPUTADORA', TABLET: 'TABLET', RADIO: 'RADIO', OTRO: 'OTRO PERMISO' };
-  /** Las clases de permiso de una persona, en orden, cada una vigente y/o vencida: [{clase, vencido}]. */
+  var LETRERO_PERM = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora', TABLET: 'Permiso de tablet', PANTALLA: 'Pantalla o monitor', RADIO: 'Permiso de radio', OTRO: 'Otro permiso' };
+  var CORTO_PERM = { HERRAMIENTA: 'HERRAMIENTA', CELULAR: 'CELULAR', COMPUTADORA: 'COMPUTADORA', TABLET: 'TABLET', PANTALLA: 'PANTALLA', RADIO: 'RADIO', OTRO: 'OTRO PERMISO' };
+  /** Las clases de permiso de una persona, en orden, cada una vigente y/o vencida: [{clase, vencido, n}] (n: cuántos equipos;
+      con la regla permisosVisual, un monitor es PANTALLA). */
   function clasesDePermiso(codigo) {
-    var orden = ['HERRAMIENTA', 'CELULAR', 'COMPUTADORA', 'TABLET', 'RADIO', 'OTRO'], hay = {};
+    var orden = ['HERRAMIENTA', 'CELULAR', 'COMPUTADORA', 'TABLET', 'PANTALLA', 'RADIO', 'OTRO'], hay = {}, vis = conPermisosVisual();
     permisosDe(codigo).forEach(function (p) {
       (p.tipos || []).forEach(function (t) {
         if (!TIPOS_PERM[t]) return;
         t = tipoVisto(t, p);
-        var c =(t === 'COMPUTADORA' || t === 'OTRO') && /\b(TABLET|TABLETA|IPAD)\b/i.test(p.detalle || '') ? 'TABLET' : t;
-        hay[c + (p.vencido ? '|v' : '|')] = true;
+        var c = (t === 'COMPUTADORA' || t === 'OTRO') && /\b(TABLET|TABLETA|IPAD)\b/i.test(p.detalle || '') ? 'TABLET'
+              : vis && (t === 'OTRO' || t === 'COMPUTADORA') && esPantalla(p) ? 'PANTALLA' : t;
+        var k = c + (p.vencido ? '|v' : '|');
+        hay[k] = (hay[k] || 0) + 1;
       });
     });
     var l = [];
-    orden.forEach(function (c) { if (hay[c + '|']) l.push({ clase: c, vencido: false }); if (hay[c + '|v']) l.push({ clase: c, vencido: true }); });
+    orden.forEach(function (c) { if (hay[c + '|']) l.push({ clase: c, vencido: false, n: hay[c + '|'] }); if (hay[c + '|v']) l.push({ clase: c, vencido: true, n: hay[c + '|v'] }); });
     return l;
+  }
+  /** Lo que se lleva de herramienta o material (sólo lo que es, sin más datos): «MANGUERA HIDRÁULICA», o '' */
+  function queHerramienta(codigo) {
+    return permisosDe(codigo).filter(esHerramienta).map(function (p) { return String(p.detalle).split('·')[0].trim().toUpperCase().slice(0, 40); })
+      .filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2).join(' · ');
+  }
+  /** Los permisos MUY visuales (regla permisosVisual, CDU): un cuadro grande por clase de equipo, con su icono, su nombre corto,
+      «×2» si son varios y «VENCIDO»; sin serie ni modelo. Sin permisos: «SIN PERMISOS DE EQUIPOS». */
+  function htmlPermisosVisual(codigo) {
+    var cs = clasesDePermiso(codigo), herr = queHerramienta(codigo);
+    if (!cs.length) return '<div class="pmv-sin" data-sin-permisos="1">🚫 SIN PERMISOS DE EQUIPOS</div>';
+    return '<div class="pmvs" role="list" aria-label="Permisos de la persona">' + cs.map(function (x) {
+      return '<div class="pmv' + (x.vencido ? ' venc' : '') + '" role="listitem" data-permiso="' + x.clase + '">' +
+        (x.n > 1 ? '<i class="n">×' + x.n + '</i>' : '') + SVG_PERM[x.clase] + '<b>' + esc(CORTO_PERM[x.clase]) + '</b>' +
+        (x.clase === 'HERRAMIENTA' && herr && !x.vencido ? '<span>' + esc(herr) + '</span>' : '') + (x.vencido ? '<em>VENCIDO</em>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  /** Lo mismo para la pantalla completa de la tableta sola (js/lector-qr.js: permisos) */
+  function permisosParaPanel(codigo) {
+    var herr = queHerramienta(codigo);
+    return clasesDePermiso(codigo).map(function (x) {
+      return { svg: SVG_PERM[x.clase], texto: CORTO_PERM[x.clase], n: x.n, vencido: x.vencido, nota: x.clase === 'HERRAMIENTA' && !x.vencido ? herr : '' };
+    });
   }
   function htmlPermisosGrandes(codigo) {
     var cs = clasesDePermiso(codigo);
@@ -3326,7 +3378,8 @@
   function avisosPersona(codigo) {
     if (!codigo) return '';
     var v = vetoDe(codigo);
-    var h = (v ? htmlVeto(v) : '') + htmlIncidencias(codigo) + htmlObservaciones(codigo) + htmlPermisosHecho(codigo);
+    var h = (v ? htmlVeto(v) : '') + htmlIncidencias(codigo) + htmlObservaciones(codigo) +
+            (conPermisosVisual() ? (enPadron(codigo) ? htmlPermisosVisual(codigo) : '') : htmlPermisosHecho(codigo));
     if (PADRON.total && !enPadron(codigo)) h += '<div class="fuera">⚠ Este ID no está en la base del personal</div>';
     return h;
   }
@@ -3400,7 +3453,8 @@
       (ULTIMA.aviso ? '<div class="' + (ULTIMA.aviso.charAt(0) === '⚠' ? 'fuera-base' : 'm') + '">' + esc(ULTIMA.aviso) + '</div>' : '') +
       (PADRON.total && !p ? '<div class="fuera-base">⚠ Este ID no está en la base del personal. Revisa que el número sea correcto; avisa a Administración si es alguien nuevo.</div>' : '') +
       htmlFichaUltima(ULTIMA.codigo) + htmlRequisitos(ULTIMA.codigo) + htmlObservaciones(ULTIMA.codigo) +
-      (pms.length ? htmlPermisosGrandes(ULTIMA.codigo) + pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular, computadora, tablet o radio).</p>');
+      (conPermisosVisual() ? (p || pms.length ? htmlPermisosVisual(ULTIMA.codigo) + (pms.length ? '<p class="pmv-nota">Serie, modelo y fotos: toca «Ver sus entradas y salidas» (Buscar persona) o búscalo en Personal y permisos.</p>' : '') : '')
+       : pms.length ? htmlPermisosGrandes(ULTIMA.codigo) + pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular, computadora, tablet o radio).</p>');
     t.hidden = false;
   }
   /** En «Última credencial leída»: su fotografía (o el botón para tomarla, la primera vez), su veto y sus incidencias */
@@ -5452,7 +5506,8 @@
       if (x.clase === 'HERRAMIENTA' && herr.length) return;      // ésos van abajo con lo que son
       lineas.push(ICONO_PERM[x.clase] + ' ' + LETRERO_PERM[x.clase] + (x.vencido ? ' · VENCIDO' : ''));
     });
-    herr.forEach(function (p) { lineas.push('🔧 ' + String(p.detalle).trim().toUpperCase().slice(0, 60) + (p.vencido ? ' · VENCIDO' : '')); });
+    var visual = conPermisosVisual() && !!(LECTOR && LECTOR.web);      // CDU: iconos muy grandes (permisos), sin renglones de permisos
+    if (!visual) herr.forEach(function (p) { lineas.push('🔧 ' + String(p.detalle).trim().toUpperCase().slice(0, 60) + (p.vencido ? ' · VENCIDO' : '')); });
     var avisoV = avisoLectura({ val: v.resultado, codigo_leido: v.codigo_leido && claveId(v.codigo_leido) !== claveId(codigo) ? v.codigo_leido : '', codigo: pb ? pb.codigo : codigo, sugerido: v.sugerido });
     if (avisoV) { lineas.push(avisoV); if (avisoV.charAt(0) === '⚠') aviso = true; }
     if (PADRON.total && !pb) { lineas.push('⚠ No está en la base del personal: pasa con el guardia'); aviso = true; }
@@ -5471,7 +5526,8 @@
     if (web && fotoUrl) segs = Math.max(segs, 4);      // con su foto en grande: tiempo para comparar
     segs = segResultado(segs);                         // CDU (la tableta sola): a lo más 3 s (SEG_RESULTADO_QR)
     mostrarEnApp(Object.assign({ titulo: T + ' REGISTRADA', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: lineas, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP),
-                   grande: iconos, grandeTexto: letreros,
+                   grande: visual ? '' : iconos, grandeTexto: visual ? '' : letreros,
+                   permisos: visual ? permisosParaPanel(codigo) : undefined, sinPermisos: visual && !!pb && !clases.length,
                    color: veto ? 'rojo' : amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'),
                    segundos: segs, sonido: aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp, incApp));
     // La primera vez (no tiene fotografía): con la cámara de la página se le toma ahí mismo, en cuanto se ve el panel
