@@ -107,7 +107,7 @@ class LectorTabla {
         if (!$todas) {                                                    // sólo la primera hoja
             if (!isset($zip[$hojas[0]['archivo']])) return ['ok' => false, 'message' => 'El Excel no tiene hojas con datos.'];
             $out = self::renglonesDe($zip, $hojas[0]['archivo'], $textos, self::MAX_RENGLONES + 20);
-            return $out === null ? ['ok' => false, 'message' => 'No se pudo leer la hoja del Excel.'] : ['ok' => true, 'renglones' => $out];
+            return $out === null ? ['ok' => false, 'message' => 'No se pudo leer la hoja del Excel.'] : ['ok' => true, 'renglones' => $out, 'guardado' => self::guardadoDe($zip)];
         }
         $r = []; $quedan = self::MAX_RENGLONES + 20;
         foreach ($hojas as $h) {
@@ -120,7 +120,7 @@ class LectorTabla {
             if ($quedan <= 0) return ['ok' => false, 'message' => 'El archivo tiene más de ' . self::MAX_RENGLONES . ' renglones.'];
         }
         if (!$r) return ['ok' => false, 'message' => 'El Excel no tiene hojas con datos.'];
-        return ['ok' => true, 'hojas' => $r];
+        return ['ok' => true, 'hojas' => $r, 'guardado' => self::guardadoDe($zip)];
     }
 
     /** Los renglones de una hoja (llave = renglón de Excel), o null si no se pudo leer. $sinVacios: sin los renglones que
@@ -189,6 +189,25 @@ class LectorTabla {
         foreach (str_split($m[1]) as $ch) $n = $n * 26 + (ord($ch) - 64);
         return $n - 1;
     }
+    /**
+     * Cuándo se guardó el libro por última vez («AAAA-MM-DD HH:MM:SS», hora de la planta), como lo anota Excel —también Excel en la
+     * web de SharePoint— en docProps/core.xml (dcterms:modified, en UTC); null si no lo trae (un .csv, un libro armado por otro
+     * programa). Sirve para avisar que un archivo es más viejo que el último que se cargó (la fecha del archivo en el teléfono no
+     * sirve: es la de la descarga).
+     */
+    private static function guardadoDe(array $zip): ?string {
+        // (no con xml(): un elemento cuyos hijos están todos en otros espacios de nombres —así es core.xml— cuenta como «vacío»)
+        if (!isset($zip['docProps/core.xml'])) return null;
+        $prev = libxml_use_internal_errors(true);
+        $x = simplexml_load_string($zip['docProps/core.xml'], 'SimpleXMLElement', LIBXML_NONET);
+        libxml_use_internal_errors($prev);
+        if ($x === false) return null;
+        $v = trim((string)$x->children('http://purl.org/dc/terms/')->modified);
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/', $v)) return null;
+        $t = strtotime($v);
+        if ($t === false || $t < strtotime('2000-01-01')) return null;
+        return date('Y-m-d H:i:s', $t);
+    }
     private static function xml(array $zip, string $nombre): ?SimpleXMLElement {
         if (!isset($zip[$nombre])) return null;
         $prev = libxml_use_internal_errors(true);
@@ -197,7 +216,7 @@ class LectorTabla {
         return $x ?: null;
     }
 
-    /** Los archivos del ZIP que interesan (xl/…), ya descomprimidos. */
+    /** Los archivos del ZIP que interesan (xl/… y docProps/core.xml, la fecha en que se guardó), ya descomprimidos. */
     private static function abrirZip(string $d): ?array {
         $fin = strrpos($d, "PK\x05\x06");
         if ($fin === false || strlen($d) < $fin + 22) return null;
@@ -209,7 +228,7 @@ class LectorTabla {
             $c = unpack('vver/vnec/vbits/vmetodo/vhora/vfecha/Vcrc/Vcomp/Vtam/vlnom/vlextra/vlcom/vdisco/vint/Vext/Vlocal', substr($d, $p + 4, 42));
             $nombre = substr($d, $p + 46, $c['lnom']);
             $p += 46 + $c['lnom'] + $c['lextra'] + $c['lcom'];
-            if (!str_starts_with($nombre, 'xl/') || !str_ends_with($nombre, '.xml') && !str_ends_with($nombre, '.rels')) continue;
+            if ($nombre !== 'docProps/core.xml' && (!str_starts_with($nombre, 'xl/') || !str_ends_with($nombre, '.xml') && !str_ends_with($nombre, '.rels'))) continue;
             if ($c['tam'] > 60 * 1048576) return null;                       // demasiado grande al descomprimir
             $l = unpack('vlnom/vlextra', substr($d, $c['local'] + 26, 4));
             $datos = substr($d, $c['local'] + 30 + $l['lnom'] + $l['lextra'], $c['comp']);

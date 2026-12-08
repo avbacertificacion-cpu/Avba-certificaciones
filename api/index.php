@@ -31,6 +31,7 @@ require_once __DIR__ . '/Personal.php';
 require_once __DIR__ . '/Asistencia.php';
 require_once __DIR__ . '/Diagnostico.php';
 require_once __DIR__ . '/Drive.php';
+require_once __DIR__ . '/SharePoint.php';
 require_once __DIR__ . '/EnlaceSupervisor.php';
 require_once __DIR__ . '/VistaPrevia.php';
 
@@ -222,7 +223,7 @@ try {
                  'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
                  'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
-                 'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR',
+                 'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SP_ENLACE_GUARDAR', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR',
                  'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
@@ -347,6 +348,9 @@ try {
         case 'DRIVE_ESTADO':      respuesta((new CopiaDrive($pdo))->estado($usr));
         case 'DRIVE_CLAVE':       respuesta((new CopiaDrive($pdo))->nuevaClave($datos, $usr));
         case 'DRIVE_PAUSA':       respuesta((new CopiaDrive($pdo))->pausa($datos, $usr));
+        // Actualizar la base desde el SharePoint del cliente (sólo CDU, regla sharepoint; api/SharePoint.php): el enlace del archivo
+        case 'SP_ENLACE':         respuesta(SharePointBase::estado($pdo, $usr));
+        case 'SP_ENLACE_GUARDAR': respuesta(SharePointBase::guardar($pdo, $datos, $usr));
         case 'PERMISOS_IMPORTAR': respuesta((new Personal($pdo))->importarPermisos($datos, $_FILES['archivo'] ?? [], $usr));
         case 'PADRON_EXCEL':      respuesta((new Personal($pdo))->excel($usr));
         // Etiquetas con el código QR para imprimir (la planta que lee QR: qr.html)

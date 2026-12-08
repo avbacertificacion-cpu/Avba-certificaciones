@@ -1476,6 +1476,9 @@ class Personal {
             $l = LectorTabla::leer((string)$archivo['tmp_name'], (string)($archivo['name'] ?? ''));
             if (!$l['ok']) return ['status' => 'error', 'message' => $l['message']];
         }
+        // Cuándo se guardó el Excel (lo anota el propio Excel; null en un .csv): con la regla sharepoint (CDU), la revisión avisa si
+        // es más viejo que el último que se cargó (un archivo viejo que siguió en Descargas regresaría la base, IMSS y SUA incluidos)
+        $guardado = $auto ? ($lh['guardado'] ?? null) : ($l['guardado'] ?? null);
         $ren = array_values(array_filter($l['renglones'], fn($r) => implode('', $r) !== ''));
         $numeros = array_values(array_keys(array_filter($l['renglones'], fn($r) => implode('', $r) !== '')));   // renglón de Excel de cada uno
         if (!$ren) return ['status' => 'error', 'message' => 'El archivo está vacío.'];
@@ -1797,6 +1800,7 @@ class Personal {
                              'parecidos' => $conHoja($parecidos),
                              'muestra_asignados' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]),
                                                                                        array_filter($nuevos, fn($x) => !empty($x['asignado'])))), 0, 8))];
+        if (Planta::sharepoint()) $info += self::fechaDelExcel($this->pdo, $guardado);
         if (!$aplicar) return $info + ['aplicado' => false];
         if (!$nuevos) {
             $this->soltarCandado($candado);
@@ -1871,7 +1875,24 @@ class Personal {
             : 'Base actualizada: ' . $cuenta['nuevos'] . ' nuevos, ' . $cuenta['cambian'] . ' con cambios y ' . $cuenta['iguales'] . ' sin cambios.' . $carnets . $idsNuevos . $req . $noSeCargaron;
         // «Revisar y cargar» de una copia de Drive: queda cargada, con quién lo hizo
         if ($copiaDrive > 0) CopiaDrive::marcarCargada($this->pdo, $copiaDrive, $usr, $mensaje);
+        // (regla sharepoint, CDU) la fecha del Excel que se acaba de cargar: con ella se compara el siguiente
+        if (Planta::sharepoint() && $guardado) {
+            $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('excel_guardado_cargado', ?, NOW())
+                                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = NOW()")->execute([$guardado]);
+        }
         return ['aplicado' => true, 'aplicados' => $hechos, 'message' => $mensaje] + ($seguro ? ['retenidos' => $conHoja($retenidos)] : []) + $info;
+    }
+
+    /**
+     * (Regla sharepoint, CDU) Cuándo se guardó el Excel (`excel_guardado`, la fecha que anota el propio Excel) y, si es ANTES que
+     * el último que se cargó, `excel_mas_viejo` con la fecha de aquél: la revisión lo avisa y la copia de Drive no lo carga sola.
+     */
+    public static function fechaDelExcel(PDO $pdo, ?string $guardado): array {
+        if (!$guardado) return ['excel_guardado' => null];
+        $s = $pdo->prepare("SELECT valor FROM ca_ajustes WHERE clave = 'excel_guardado_cargado'");
+        $s->execute();
+        $ultimo = (string)($s->fetchColumn() ?: '');
+        return ['excel_guardado' => $guardado] + ($ultimo !== '' && strcmp($guardado, $ultimo) < 0 ? ['excel_mas_viejo' => $ultimo] : []);
     }
 
     /**

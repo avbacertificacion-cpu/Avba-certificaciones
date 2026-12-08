@@ -117,6 +117,30 @@
       </div>
     </div>
 
+    <!-- Actualizar la base desde el SharePoint del cliente (sólo la planta con la regla sharepoint: CDU; api/SharePoint.php): el enlace
+         del archivo (se pega cada vez que cambia), abrirlo (Microsoft pide el correo y el código en su página) y cargar lo descargado -->
+    <div class="card" id="c-sp" hidden>
+      <h2 style="margin:0">Actualizar la base desde SharePoint</h2>
+      <p class="dr-texto">La base del cliente está en su SharePoint. Ábrela, descárgala y cárgala aquí: antes de guardar verás la revisión de siempre.</p>
+      <div class="campo" style="margin-top:10px"><label for="sp-enlace">Enlace del archivo en SharePoint</label>
+        <input type="url" id="sp-enlace" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://….sharepoint.com/…"></div>
+      <p class="dr-texto" id="sp-info"></p>
+      <div class="acciones">
+        <button class="btn sec chico" type="button" id="sp-guardar" hidden>Guardar el enlace</button>
+        <a class="btn chico" id="sp-abrir" target="_blank" rel="noopener noreferrer" hidden>1. Abrir en SharePoint</a>
+        <button class="btn chico" type="button" id="sp-cargar">2. Cargar el archivo descargado</button>
+      </div>
+      <details style="margin-top:10px" id="sp-pasos"><summary>Cómo hacerlo desde el teléfono (iPhone)</summary>
+        <ol class="pasos" style="margin-top:10px">
+          <li>Si te mandaron otro enlace, pégalo arriba y toca «Guardar el enlace».</li>
+          <li>Toca «Abrir en SharePoint». Si Microsoft te pide tu correo y un código, escríbelos en <b>su</b> página: el código llega a tu correo y sirve 30 minutos. La plataforma nunca los ve.</li>
+          <li>Descarga el archivo. En Excel en la web: «Archivo» → «Guardar como» → «Descargar una copia». Si en el teléfono sólo te deja verlo, en Safari toca «aA» → «Solicitar sitio web de escritorio». En el iPhone queda en Archivos → Descargas.</li>
+          <li>Regresa aquí y toca «Cargar el archivo descargado»: elige el archivo, revisa lo que va a pasar y toca «Cargar a la base».</li>
+          <li>Al terminar, borra el archivo de Descargas: trae datos de las personas.</li>
+        </ol>
+      </details>
+    </div>
+
     <!-- Copia automática de la base desde Drive (api/Drive.php): un script de Google manda el archivo del cliente cuando cambia -->
     <div class="card" id="c-drive" hidden>
       <div class="dr-cab"><h2>Copia automática desde Drive</h2><span class="etq gris" id="dr-chip">Sin activar</span></div>
@@ -312,6 +336,7 @@
   }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fecha(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) : ''; }
+  function fechaALas(t) { return t ? fecha(t) + ' a las ' + t.slice(11, 16) : ''; }
   function fechaHora(t) { return t ? fecha(t) + ' ' + t.slice(11, 16) : ''; }
   var tToast;
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4000); }
@@ -677,6 +702,7 @@
         $('imp-aplicar').hidden = true;
         cargar(); cargarFaltan();
         if (impDrive) cargarDrive();                // la copia queda «cargada», con quién
+        if (sp) cargarSp();                         // (CDU) la tarjeta de SharePoint: cuándo se guardó la última base que se cargó
       } else {
         msgImp('Revisa lo que va a pasar. Si las columnas no son las correctas, cámbialas y toca «Revisar».');
         $('imp-aplicar').hidden = !r.renglones;
@@ -685,7 +711,8 @@
   }
   $('imp-revisar').onclick = function () { enviarImp('revisar'); };
   $('imp-aplicar').onclick = function () {
-    if (!imp || !confirm('¿Cargar a la base? Se agregan ' + imp.cuenta.nuevos + ' personas y se actualizan ' + imp.cuenta.cambian + '.' +
+    if (!imp || !confirm((imp.excel_mas_viejo ? '⚠ Este archivo es MÁS VIEJO que el último que se cargó (se guardó el ' + fechaALas(imp.excel_guardado) + '; el último, el ' + fechaALas(imp.excel_mas_viejo) + ').\n\n' : '') +
+                         '¿Cargar a la base? Se agregan ' + imp.cuenta.nuevos + ' personas y se actualizan ' + imp.cuenta.cambian + '.' +
                          (imp.asignados ? ' A ' + imp.asignados + ' se les pone su ID.' : '') +
                          (imp.ids_cambian ? ' A ' + imp.ids_cambian + (imp.ids_cambian === 1 ? ' se le cambia' : ' se les cambia') + ' el ID por el de su carnet.' : ''))) return;
     enviarImp('aplicar');
@@ -722,6 +749,12 @@
       // El Excel ya numera carnets que todavía no son de nadie (sólo traen el número): no se cargan y no son un error
       (r.solo_id ? '<div><b>' + r.solo_id + '</b>' + (r.solo_id === 1 ? 'número sin persona todavía (no se carga)' : 'números sin persona todavía (no se cargan)') + '</div>' : '');
     var h = '';
+    // (regla sharepoint, CDU) cuándo se guardó el Excel (lo anota el propio Excel) y si es más viejo que el último que se cargó: un
+    // archivo viejo que siguió en Descargas regresaría la base (también los requisitos de ingreso, el IMSS y el SUA)
+    if (r.excel_mas_viejo) h += '<div class="aviso mal" id="imp-viejo" style="margin-top:10px"><b>Este archivo es más viejo que el último que se cargó.</b> Se guardó en Excel el ' +
+      esc(fechaALas(r.excel_guardado)) + ' y el último que se cargó, el ' + esc(fechaALas(r.excel_mas_viejo)) + '. Si lo cargas, la base regresa a como estaba entonces ' +
+      '(también los requisitos de ingreso, el IMSS y el SUA). Revisa que hayas descargado la versión más nueva de SharePoint.</div>';
+    else if (r.excel_guardado) h += '<p class="cifras" id="imp-guardado">El archivo se guardó en Excel el ' + esc(fechaALas(r.excel_guardado)) + '.</p>';
     // CDU (regla ids.fijos): un ID nunca cambia de persona porque su carnet ya está impreso. Los renglones que traen un ID de la
     // base con el nombre de otra persona no se cargan (las correcciones del nombre sí); si son muchos, se recorrió la numeración
     if (r.ids_otra_persona) {
@@ -883,6 +916,41 @@
     var h = Math.floor(m / 60);
     return h < 48 ? 'hace ' + h + (h === 1 ? ' hora' : ' horas') : 'hace ' + Math.floor(h / 24) + ' días';
   }
+  /* ── Actualizar la base desde el SharePoint del cliente (regla sharepoint: CDU; api/SharePoint.php) ──
+     Pedido del usuario: «¿Hay alguna manera de tener un botón? Y que yo pueda ingresar los códigos manualmente»; «Me gustaría que
+     fuera desde el teléfono» (iPhone); «Tal vez que yo pueda colocar la URL… ya que la URL cambia sin que me avisen». La plataforma
+     no entra a SharePoint: guarda el enlace, lo abre en el navegador (Microsoft pide el correo y el código en su propia página) y
+     «Cargar el archivo descargado» abre «Cargar Excel» con la revisión de siempre. */
+  var sp = null;
+  function cargarSp() {
+    return get('SP_ENLACE').then(function (r) {
+      if (!r || r.status !== 'success' || !r.disponible) return;
+      sp = r; $('c-sp').hidden = false; $('sp-enlace').value = r.enlace || ''; pintarSp();
+    }).catch(function () {});
+  }
+  function pintarSp() {
+    var u = sp.enlace || '', escrito = $('sp-enlace').value.trim();
+    $('sp-abrir').hidden = !u;
+    if (u) $('sp-abrir').href = u; else $('sp-abrir').removeAttribute('href');
+    $('sp-guardar').hidden = escrito === u;
+    $('sp-guardar').textContent = escrito === '' && u ? 'Quitar el enlace' : 'Guardar el enlace';
+    $('sp-info').innerHTML = (u ? 'Enlace guardado el ' + esc(fechaALas(sp.fecha)) + (sp.por ? ' por ' + esc(sp.por) : '') + '. Si te mandan otro, pégalo arriba y guárdalo.'
+                                : 'Pega el enlace del archivo que te compartió el cliente y toca «Guardar el enlace».') +
+      (sp.ultimo_guardado ? ' La última base que se cargó se guardó en Excel el ' + esc(fechaALas(sp.ultimo_guardado)) + '.' : '');
+  }
+  $('sp-enlace').addEventListener('input', function () { if (sp) pintarSp(); });
+  $('sp-guardar').onclick = function () {
+    var u = $('sp-enlace').value.trim();
+    $('sp-guardar').disabled = true;
+    post('SP_ENLACE_GUARDAR', { enlace: u }).then(function (r) {
+      $('sp-guardar').disabled = false;
+      toast((r && r.message) || 'No se pudo guardar.', !r || r.status !== 'success');
+      if (r && r.status === 'success') { sp = r; $('sp-enlace').value = r.enlace || ''; pintarSp(); }
+    }).catch(function (e) { $('sp-guardar').disabled = false; toast(e.message, true); });
+  };
+  // «Cargar el archivo descargado»: la ventana de «Cargar Excel» y, en el mismo toque, el selector de archivos (en el iPhone, Archivos)
+  $('sp-cargar').onclick = function () { abrirImp(null); $('imp-archivo').click(); };
+
   /** La hora en que el cliente cambió el archivo (Drive la da en UTC): en la hora de este equipo */
   function fechaIso(iso) { var d = new Date(iso); return isNaN(d) ? '' : pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + ' a las ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
   function cargarDrive() {
@@ -1079,6 +1147,8 @@
     });
   });
   cargarFaltan();
+  // Actualizar la base desde SharePoint (sólo con la regla sharepoint: CDU; en ATC el servidor responde disponible: false)
+  cargarSp();
   // La copia automática desde Drive: su estado y sus copias (cada minuto, para ver la revisión de cada hora y lo que llegue)
   cargarDrive();
   setInterval(function () { if (!document.hidden && !$('c-drive').hidden) cargarDrive(); }, 60000);

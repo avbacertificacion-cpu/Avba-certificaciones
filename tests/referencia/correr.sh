@@ -185,6 +185,9 @@ correr sigue pantalla/atc_como_antes "( bash $T/plantas.sh >/dev/null && node $T
 correr sigue pantalla/requisitos  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/requisitos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/ruta_critica    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_ruta_critica_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/ruta_critica "( bash $T/plantas.sh >/dev/null && node $T/pantalla/ruta_critica_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# Actualizar la base desde el SharePoint del cliente (CDU, regla sharepoint): el enlace, la fecha del Excel y el aviso del más viejo
+correr sigue api/sharepoint     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_sharepoint_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/sharepoint "( bash $T/plantas.sh >/dev/null && node $T/pantalla/sharepoint_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La entrada continua con la tableta sola (CDU): toda la pantalla verde, amarillo o rojo, la foto de la primera vez sola y, después,
 # la foto registrada sola y en grande; el equipo fijo vuelve a leer solo
 correr sigue pantalla/tableta_sola "( bash $T/plantas.sh >/dev/null && node $T/pantalla/tableta_sola_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"

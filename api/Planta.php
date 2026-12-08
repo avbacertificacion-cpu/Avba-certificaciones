@@ -110,6 +110,13 @@ final class Planta {
     public static function omitirTurnoNoche(): bool { return (self::datos()['omitirTurnoNoche'] ?? false) === true; }
 
     /**
+     * Actualizar la base desde el SharePoint del cliente (sharepoint: CDU; api/SharePoint.php): en «Personal y permisos», el
+     * enlace del archivo (se pega cada vez que cambia), «Abrir en SharePoint» y «Cargar el archivo descargado» con la revisión de
+     * siempre; y la revisión avisa si el Excel es más viejo que el último que se cargó. ATC no la tiene y sigue como siempre.
+     */
+    public static function sharepoint(): bool { return (self::datos()['sharepoint'] ?? false) === true; }
+
+    /**
      * Los IDs los pone el sistema (la planta que controla sus credenciales: CDU). `automaticos`: al cargar el Excel, quien
      * viene sin ID recibe el siguiente; al agregar a alguien, el ID puede quedar vacío. `desde`: el primer número (10001:
      * siempre 5 números, sin ceros a la izquierda). `fijos`: un ID nunca cambia de persona (su carnet ya está impreso): al

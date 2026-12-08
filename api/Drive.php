@@ -155,6 +155,11 @@ final class CopiaDrive {
             if ($enBase === 0) {
                 return $this->resultado($id, 'retenida', $cifras + ['mensaje' => 'La base de esta planta está vacía: la primera carga se revisa a mano («Revisar y cargar»).']);
             }
+            // (regla sharepoint, CDU) un Excel guardado antes que el último que se cargó regresaría la base (también el IMSS y el SUA)
+            if (!empty($rev['excel_mas_viejo'])) {
+                return $this->resultado($id, 'retenida', $cifras + ['mensaje' => 'Es un archivo más viejo (se guardó el ' . self::fecha((string)$rev['excel_guardado'])
+                    . ') que el último que se cargó (del ' . self::fecha((string)$rev['excel_mas_viejo']) . '): revísalo antes de cargarlo («Revisar y cargar»).']);
+            }
             if ($nuevos > $limite) {
                 return $this->resultado($id, 'retenida', $cifras + ['mensaje' => 'Trae ' . $nuevos . ' personas nuevas de golpe (más de ' . $limite . '): revísala antes de cargarla; puede que el archivo haya cambiado de columnas.']);
             }
