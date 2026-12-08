@@ -271,6 +271,12 @@ final class Observaciones {
         }
         return ['obs_v' => $v, 'observaciones' => $this->paraLista($this->pdo->query("SELECT * FROM accesos_observaciones WHERE $fuera ORDER BY id")->fetchAll(PDO::FETCH_ASSOC))];
     }
+    /** Las de UNA persona con el formato de la lista de los teléfonos (la consulta en línea: ControlAccesos::personaEnLinea). */
+    public function paraTelefonoDe(string $clave): array {
+        $st = $this->pdo->prepare("SELECT * FROM accesos_observaciones WHERE clave = ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY id");
+        $st->execute([$clave]);
+        return $this->paraLista($st->fetchAll(PDO::FETCH_ASSOC));
+    }
     /** Lo que el teléfono necesita de cada una (el nombre de la persona lo pone su copia de la base). */
     private function paraLista(array $obs): array {
         return array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'uid', 'codigo', 'persona', 'en_base', 'articulos', 'comentario', 'capturado', 'nombre'])),

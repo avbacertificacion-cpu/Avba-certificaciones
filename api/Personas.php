@@ -327,6 +327,23 @@ class Personas {
         return $out;
     }
 
+    /**
+     * Lo de UNA persona con el formato de lo que tienen los teléfonos (la consulta en línea, cuidado 25: ControlAccesos::personaEnLinea):
+     * foto, el id de su fotografía vigente (0 si no tiene; la de un día omitido no cuenta); veto, el vigente (con su fecha «hasta» por
+     * llegar) o null; inc, sus incidencias de los últimos DIAS_INC días. $raw: el ID como llegó; $clave: sin ceros a la izquierda.
+     */
+    public function paraTelefonoDe(string $raw, string $clave): array {
+        $f = $this->fotoVigente($clave);
+        $v = self::vetoDe($this->pdo, $clave);
+        ControlAccesos::asegurarIncidencias($this->pdo);
+        $cond = "codigo <> '' AND fecha >= " . $this->pdo->quote(date('Y-m-d', ControlAccesos::ahora() - self::DIAS_INC * 86400))
+              . " AND (codigo = " . $this->pdo->quote($raw) . " OR TRIM(LEADING '0' FROM codigo) = " . $this->pdo->quote($clave) . ") AND " . Omitidos::fuera($this->pdo);
+        $inc = array_values(array_filter($this->listaInc($cond), fn($x) => ControlAccesos::claveId($x['codigo']) === $clave));
+        return ['foto' => $f ? (int)$f['id'] : 0,
+                'veto' => $v ? array_intersect_key($v, array_flip(['id', 'codigo', 'nombre', 'motivo', 'hasta', 'creado', 'por'])) : null,
+                'inc' => $inc];
+    }
+
     private function sincronizar(string $k, array $a, string $tiene, int $desde, callable $nuevas, callable $todas): array {
         $v = (int)$a[0] . '.' . (int)$a[1] . '.' . (int)$a[2];
         if ($tiene === $v) return [$k . '_v' => $v, $k . '_sin_cambios' => true];

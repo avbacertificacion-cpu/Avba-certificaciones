@@ -72,6 +72,15 @@ final class Planta {
     public static function baseLocal(): bool { return (self::datos()['tarjeta']['baseLocal'] ?? false) === true; }
 
     /**
+     * La CONSULTA EN LÍNEA (cuidado 25; tarjeta.consultaEnLinea: CDU). Pedido del usuario: «Si el equipo está conectado al internet,
+     * las consultas deben de ser a la base de datos. Si el equipo no tiene internet, las consultas deben de ser locales». Al leer
+     * una credencial (y en «Buscar persona», la pantalla del supervisor y el servicio médico) el equipo con internet le pregunta al
+     * servidor por esa persona (PERSONA_EN_LINEA, CURSOS_PERSONA) y enseña lo de la base de datos; sin internet, o si el servidor
+     * no contesta a tiempo, la copia del equipo (la base local). ATC no la tiene: sus consultas siguen con la copia del equipo.
+     */
+    public static function consultaEnLinea(): bool { return (self::datos()['tarjeta']['consultaEnLinea'] ?? false) === true; }
+
+    /**
      * ¿Cómo registra cada tableta lo decide el guardia? (tarjeta.modoEquipo: CDU). Normal, Siempre ENTRADA o Siempre SALIDA se
      * elige en la caseta después de iniciar sesión y cada tableta recuerda el suyo (pedido del usuario: «Esta opción se deberá
      * poder cambiar aún cuando ya se inició sesión, eso lo decide el guardia»); lo de Cuentas es con lo que empieza. ATC no la

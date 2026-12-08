@@ -10,7 +10,8 @@
      la página ni en el «Referer»; la página la manda sólo en el encabezado X-Enlace de sus consultas (no queda en la dirección
      de ninguna petición ni en los registros del servidor).
    · Con el enlace sólo se puede CURSOS_CAJA (la copia del supervisor: de cada persona su ID, nombre, empresa y cursos; sin
-     permisos ni la salud) y ACCESOS_TARJETA_REGLAS (cómo leer el QR del carnet). Nada más: lo demás pide sesión.
+     permisos ni la salud), CURSOS_PERSONA (con internet, lo mismo de UNA persona al momento: la consulta en línea, cuidado 25) y
+     ACCESOS_TARJETA_REGLAS (cómo leer el QR del carnet), y sus incidencias. Nada más: lo demás pide sesión.
    · Se guarda tal cual en ca_ajustes (sup_enlace), así Administración lo vuelve a copiar cuando lo necesite. «Cambiar el enlace»
      pone uno nuevo y el anterior deja de servir (el teléfono que lo tenía borra su copia de los cursos en cuanto tiene señal:
      supervisor.html); «Desactivar» lo quita.
@@ -27,7 +28,7 @@ final class EnlaceSupervisor {
     /** Lo único que se puede pedir con el enlace (sin sesión): su copia de los cursos, las reglas del lector de QR y levantar
         (o quitar, lo anotado por error) una incidencia (api/IncidenciasSupervisor.php; pedido del usuario: «desde la aplicación de
         los supervisores, el link que se habilita, ellos puedan levantar incidencias») */
-    public const ACCIONES = ['CURSOS_CAJA', 'ACCESOS_TARJETA_REGLAS', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR'];
+    public const ACCIONES = ['CURSOS_CAJA', 'CURSOS_PERSONA', 'ACCESOS_TARJETA_REGLAS', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR'];
 
     /** ¿Esta planta tiene supervisores? (el perfil de su archivo: api/plantas/cdu.json → perfiles; ATC no) */
     public static function disponible(): bool { return in_array(self::PERFIL, Planta::perfiles(), true); }

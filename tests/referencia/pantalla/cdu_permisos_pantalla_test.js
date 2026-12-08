@@ -139,6 +139,8 @@ const visible = (p, sel) => p.evaluate(s => { const e = document.querySelector(s
     await a.waitForSelector('#lqr:not([hidden])');
     await a.evaluate(u => window.__qr(u), svgQR('AVBA-0287'));
     await a.waitForSelector('#v-persona:not([hidden])', { timeout: 8000 });
+    // Con internet, «Buscar persona» le pregunta primero al servidor (la consulta en línea, cuidado 25): «Consultando la base de datos…»
+    await a.waitForFunction(() => !/Consultando/.test(document.getElementById('per-nombre').textContent), null, { timeout: 8000 }).catch(() => {});
     ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(await a.textContent('#per-nombre')), '«📷 Leer credencial» lee el QR y abre a la persona');
     ok(await visible(a, '#per-permiso') && (await a.textContent('#per-permiso')).trim() === '📱 Dar permiso', '…con «📱 Dar permiso»');
     await a.click('#per-permiso');

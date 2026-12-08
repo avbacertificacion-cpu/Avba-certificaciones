@@ -205,6 +205,10 @@ correr sigue pantalla/sup_incidencias "( bash $T/plantas.sh >/dev/null && node $
 # La vista previa de los perfiles (sólo CDU): Administración AVBA ve el sistema como cada perfil, sólo para ver; en ATC no existe
 correr sigue api/vista_previa      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_vista_previa_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/vista_previa "( bash $T/plantas.sh >/dev/null && node $T/pantalla/vista_previa_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# La consulta en línea (sólo CDU): con internet, lo de cada persona sale del servidor (caseta, tableta sola, Buscar persona, supervisor y
+# servicio médico); sin internet o si el servidor tarda, la copia del equipo; ATC no la tiene
+correr sigue api/en_linea          "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_en_linea_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/en_linea     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/en_linea_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

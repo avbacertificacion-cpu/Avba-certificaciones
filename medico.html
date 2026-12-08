@@ -85,6 +85,13 @@
   .toma .ta2{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
   .etq.no{background:var(--rojo-claro);color:var(--rojo)}
   .etq.si{background:var(--verde-claro);color:var(--verde)}
+  /* La consulta en línea (CDU, cuidado 25): «Consultando la base de datos…» y de dónde salió quién es */
+  .consultando{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;
+    background:#1b3a5c;color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:92vw}
+  .consultando[hidden]{display:none}
+  .consultando i{width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:girar .7s linear infinite;flex:none}
+  @keyframes girar{to{transform:rotate(360deg)}}
+  .per .origen{font-size:12.5px;color:var(--sub);margin-top:6px;font-weight:700}
 </style>
 </head>
 <body>
@@ -164,6 +171,7 @@
   </div>
 </main>
 <div class="toast" id="toast" hidden role="status"></div>
+<div class="consultando" id="consultando" hidden role="status" aria-live="polite"><i aria-hidden="true"></i>Consultando la base de datos…</div>
 
 <script src="js/destinos.js"></script>
 <script src="js/pendientes.js"></script>
@@ -225,13 +233,52 @@
   }
   function aptitud(s, d) { return s >= R.minSistolica && s <= R.maxSistolica && d >= R.minDiastolica && d <= R.maxDiastolica ? 'A' : 'N'; }
   var PADRON = leer(CLAVE_PADRON, null) || { version: '', total: 0, personas: {} };
-  function enBase(c) { var x = PADRON.personas && PADRON.personas[clave(c)]; return x ? { codigo: x[0], nombre: x[1], empresa: x[2] || '' } : null; }
+  /* La CONSULTA EN LÍNEA (cuidado 25; regla consultaEnLinea de la planta: CDU). Pedido del usuario: «Si el equipo está conectado al
+     internet, las consultas deben de ser a la base de datos. Si el equipo no tiene internet, las consultas deben de ser locales».
+     Con internet, quién es (nombre y compañía) sale del servidor (PERSONA_EN_LINEA: al servicio médico sólo le da eso) y vale
+     mientras sea más nuevo que la copia del equipo (T_COPIA); sin internet o si no contesta en ESPERA_EN_LINEA_MS, de la copia. */
+  var EN_LINEA = {}, T_COPIA = 0, sinRespuestaHasta = 0, ESPERA_EN_LINEA_MS = +window.CA_EN_LINEA_MS || 1500, SIN_RESPUESTA_MS = 20000;
+  function conConsultaEnLinea() { return (leer('ca_tarjeta_reglas', {}) || {}).consultaEnLinea === true; }
+  function enBase(c) {
+    var o = EN_LINEA[clave(c)];
+    if (o && o.t > T_COPIA) return o.persona ? { codigo: o.persona[0], nombre: o.persona[1], empresa: o.persona[2] || '' } : null;
+    var x = PADRON.personas && PADRON.personas[clave(c)]; return x ? { codigo: x[0], nombre: x[1], empresa: x[2] || '' } : null;
+  }
+  /** Le pregunta al servidor quién es. Se cumple con 'servidor', 'sin-internet', 'sin-respuesta' o '' (sin la regla o sin ID). Nunca falla. */
+  function consultarPersona(codigo) {
+    var k = clave(codigo);
+    if (!k || !/^\d+$/.test(k) || !conConsultaEnLinea()) return Promise.resolve('');
+    if (!enLinea()) return Promise.resolve('sin-internet');
+    if (Date.now() < sinRespuestaHasta) return Promise.resolve('sin-respuesta');
+    var t0 = Date.now(), ctrl = window.AbortController ? new AbortController() : null;
+    var corta = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, 10000);
+    var p = fetch(API + '?action=PERSONA_EN_LINEA&id=' + encodeURIComponent(String(codigo)), { headers: { Authorization: 'Bearer ' + ses.token }, signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' })
+      .then(function (x) { return x.json(); }).then(function (r) {
+        clearTimeout(corta);
+        if (!r || r.status !== 'success' || String(r.clave) !== k) throw new Error((r && r.message) || 'Sin respuesta del servidor.');
+        EN_LINEA[k] = { t: t0, persona: Array.isArray(r.persona) ? r.persona : null };
+        if (r.padron_version && r.padron_version !== PADRON.version) actualizar();      // la copia del equipo está atrasada
+        return 'servidor';
+      });
+    var tarde = new Promise(function (ok) { setTimeout(function () { ok('tarde'); }, ESPERA_EN_LINEA_MS); });
+    return Promise.race([p, tarde]).then(function (x) {
+      if (x === 'tarde') { sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; p.catch(function () {}); return 'sin-respuesta'; }
+      return x;
+    }, function () { clearTimeout(corta); sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; return 'sin-respuesta'; });
+  }
+  /** «Consultando la base de datos…» mientras el servidor contesta (sólo si tarda más de un instante) */
+  function conAvisoConsulta(p) {
+    var t = setTimeout(function () { $('consultando').hidden = false; }, 250);
+    return p.then(function (x) { clearTimeout(t); $('consultando').hidden = true; return x; });
+  }
   function actualizar() {
     if (!enLinea()) return Promise.resolve();
+    var tPadron = Date.now();                        // (la copia queda al día con lo que había a esta hora: consulta en línea)
     var a = api('MEDICO_REGLAS', null, 'GET').then(function (r) { if (r && r.status === 'success') { Object.assign(R, r.reglas); guardar(CLAVE_REGLAS, r.reglas); } }).catch(function () {});
     // Las reglas del lector de la credencial (la app abre accesos.html, que trae aquí antes de pedirlas)
     var c = api('ACCESOS_TARJETA_REGLAS', null, 'GET').then(function (r) { if (r && r.status === 'success' && r.reglas) guardar('ca_tarjeta_reglas', r.reglas); }).catch(function () {});
     var b = api('PADRON_CAJA', { version: PADRON.version || '' }, 'GET').then(function (r) {
+      if (r && r.status === 'success') T_COPIA = Math.max(T_COPIA, tPadron);
       if (!r || r.status !== 'success' || r.sin_cambios) return;
       PADRON = r.solo_permisos ? { version: String(r.version || ''), total: PADRON.total, personas: PADRON.personas || {}, permisos: r.permisos || {} }
                                : { version: String(r.version || ''), total: r.total || 0, personas: r.personas || {}, permisos: r.permisos || {} };
@@ -256,18 +303,22 @@
   $('b-escanear').addEventListener('click', function () {
     var b = this; b.disabled = true;
     Promise.resolve(LECTOR.leer(reglasLector())).then(function (r) {
-      b.disabled = false;
-      if (!r || r.cancelado) { if (r && r.error) toast(r.error, true); return; }
+      if (!r || r.cancelado) { b.disabled = false; if (r && r.error) toast(r.error, true); return; }
       // Lectura validada (js/lectura.js): el nombre que leyó la cámara sólo valida el ID contra la base
       var v = window.CA_LECTURA && r.codigo ? CA_LECTURA.validar(PADRON.personas, r.codigo, r.nombre, !!r.manual, true) : null;   // cada lectura abre el lector de nuevo: el nombre es de esta credencial
-      identificar(v && v.codigo ? v.codigo : r.codigo, r.nombre, r.manual ? 'manual' : 'tarjeta', v && v.codigo !== v.codigo_leido ? v : (v && v.resultado === 'OTRO_NOMBRE' ? v : null));
+      var cod = v && v.codigo ? v.codigo : r.codigo;
+      // CDU (consulta en línea): con internet, quién es según la base de datos; sin internet, la copia del equipo
+      return conAvisoConsulta(consultarPersona(cod)).then(function (de) {
+        b.disabled = false;
+        identificar(cod, r.nombre, r.manual ? 'manual' : 'tarjeta', v && v.codigo !== v.codigo_leido ? v : (v && v.resultado === 'OTRO_NOMBRE' ? v : null), de);
+      });
     }, function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo abrir el lector.', true); });
   });
   $('f-id').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var c = $('id').value.replace(/[^0-9A-Za-z-]/g, '').toUpperCase();
     if (!c) { $('id').focus(); return; }
-    identificar(c, '', 'manual');
+    conAvisoConsulta(consultarPersona(c)).then(function (de) { identificar(c, '', 'manual', null, de); });   // CDU: con internet, del servidor
   });
   $('b-sin').addEventListener('click', function () { identificar('', '', 'manual'); $('p-nombre').focus(); });
 
@@ -275,7 +326,7 @@
     var k = p.codigo ? 'I' + clave(p.codigo) : 'N' + mayus(p.nombre);
     return todas().filter(function (t) { return t.capturado.slice(0, 10) === hoy() && (t.codigo ? 'I' + clave(t.codigo) : 'N' + mayus(t.nombre)) === k; });
   }
-  function identificar(codigo, leido, origen, v) {
+  function identificar(codigo, leido, origen, v, de) {
     var b = codigo ? enBase(codigo) : null;
     // De quien no está en la base, lo leído (sin lo que no es un nombre) sólo es una ayuda: quien toma la tensión lo revisa
     if (!b && window.CA_LECTURA) leido = CA_LECTURA.nombreLeidoLimpio(leido);
@@ -286,6 +337,9 @@
     if (b) h += '<div class="pn">' + esc(P.nombre) + '</div><div class="pe">' + esc(P.empresa || 'Sin compañía en la base') + '</div>';
     else if (P.codigo) h += '<div class="fuera">⚠ Este ID no está en la base del personal' + (PADRON.total ? '' : ' (todavía no se descarga la base)') + '. Escribe su nombre y su compañía.</div>';
     else h += '<div class="pn">Sin credencial</div><div class="pe">Escribe su nombre y su compañía.</div>';
+    // De dónde salió quién es (consulta en línea, CDU): la base de datos del servidor o, sin internet, la copia del equipo
+    if (codigo && de) h += '<div class="origen" id="per-origen">' + (de === 'servidor' ? '✓ Consultado en la base de datos'
+      : de === 'sin-internet' ? '📦 Sin internet: con la copia de este equipo' : '📦 El servidor no contestó: con la copia de este equipo') + '</div>';
     // Lectura validada: lo que hay que revisar antes de tomarle la tensión
     if (v && v.resultado === 'CORREGIDO') h += '<div class="prev">La cámara leyó ' + esc(v.codigo_leido) + ': con la base, es el ' + esc(P.codigo) + '. Revisa que sea la persona.</div>';
     if (v && v.resultado === 'OTRO_NOMBRE') h += '<div class="fuera">⚠ El nombre que leyó la cámara es de otra persona' + (v.sugerido ? ' (ID ' + esc(v.sugerido) + ')' : '') + ': revisa la credencial.</div>';

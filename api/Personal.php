@@ -889,6 +889,69 @@ class Personal {
         return ['status' => 'success', 'version' => $v, 'total' => count($personas), 'cursos' => $cursos, 'personas' => $personas ?: new \stdClass()];
     }
 
+    /* ── La consulta en línea (cuidado 25; regla consultaEnLinea de la planta: CDU) ─────────────────────────────────────────
+       Pedido del usuario: «Si el equipo está conectado al internet, las consultas deben de ser a la base de datos. Si el equipo no
+       tiene internet, las consultas deben de ser locales». Lo de UNA persona, al momento, con el MISMO formato de la copia del equipo
+       (caja, cursosCaja): así la página lo usa en lugar de su copia sin cambiar cómo lo enseña. */
+
+    /** Lo de una persona como lo trae la copia de la caseta (caja): su renglón [codigo, nombre, empresa, requisitos] —null si no
+        está en la base— y sus permisos vigentes. */
+    public function cajaDe(string $clave, ?array $usr): array {
+        $st = $this->pdo->prepare("SELECT codigo, nombre, empresa FROM personal WHERE clave = ? LIMIT 1");
+        $st->execute([$clave]);
+        $f = $st->fetch(PDO::FETCH_NUM);
+        $persona = null;
+        if ($f) {
+            $q = Requisitos::de($this->pdo, [$clave])[$clave] ?? null;
+            $persona = $q ? [(string)$f[0], (string)$f[1], (string)$f[2], $q] : [(string)$f[0], (string)$f[1], (string)$f[2]];
+        }
+        $st = $this->pdo->prepare("SELECT * FROM personal_permisos WHERE activo = 1 AND clave = ? ORDER BY creado DESC, id DESC");
+        $st->execute([$clave]);
+        $permisos = [];
+        foreach ($this->conFotoEquipo($st->fetchAll(PDO::FETCH_ASSOC)) as $p) {
+            $x = $this->filaPermiso($p, $usr);
+            unset($x['clave'], $x['activo'], $x['quitado_por'], $x['nombres']);
+            $permisos[] = $x;
+        }
+        return ['persona' => $persona, 'permisos' => $permisos];
+    }
+
+    /**
+     * CURSOS_PERSONA (supervisor.html con internet; el supervisor, Administración AVBA y el enlace especial): los cursos de UNA
+     * persona con el formato de su copia (cursosCaja): [codigo, nombre, empresa, cursos] o null si no está en la base, y la versión
+     * de la base (si el equipo tiene otra, baja su copia). Sin permisos ni la salud, como la copia del supervisor.
+     */
+    public function cursosPersona(array $p): array {
+        if (!Planta::consultaEnLinea()) return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' los cursos se consultan con la copia del equipo.'];
+        self::asegurarTablas($this->pdo);
+        $clave = ControlAccesos::claveId(self::limpiarId($p['id'] ?? ''));
+        if ($clave === '' || !ctype_digit($clave)) return ['status' => 'error', 'message' => 'Escribe el número del carnet.'];
+        $st = $this->pdo->prepare("SELECT codigo, nombre, empresa FROM personal WHERE clave = ? LIMIT 1");
+        $st->execute([$clave]);
+        $f = $st->fetch(PDO::FETCH_NUM);
+        $persona = null;
+        if ($f) {
+            $cu = Requisitos::de($this->pdo, [$clave])[$clave]['cu'] ?? [];
+            $persona = $cu ? [(string)$f[0], (string)$f[1], (string)$f[2], $cu] : [(string)$f[0], (string)$f[1], (string)$f[2]];
+        }
+        return ['status' => 'success', 'clave' => $clave, 'persona' => $persona, 'version' => explode('.', $this->version())[0],
+                'ahora' => date('Y-m-d H:i:s', ControlAccesos::ahora())];
+    }
+
+    /**
+     * «Buscar persona» por su nombre con internet (PERSONA_EN_LINEA con q): las personas de la base con TODAS las palabras en su
+     * nombre (sin importar acentos ni mayúsculas), como la búsqueda de la copia del equipo; hasta 41 (la pantalla enseña 12 y dice
+     * cuántas más). [[codigo, nombre, empresa]] por nombre.
+     */
+    public function buscarNombre(string $q): array {
+        $pal = array_values(array_filter(explode(' ', (string)preg_replace('/[^A-Z0-9Ñ ]/u', ' ', textoEstandar($q))), fn($w) => $w !== ''));
+        if (!$pal) return [];
+        $pal = array_slice($pal, 0, 8);
+        $st = $this->pdo->prepare("SELECT codigo, nombre, empresa FROM personal WHERE " . implode(' AND ', array_fill(0, count($pal), 'nombre LIKE ?')) . " ORDER BY nombre, clave LIMIT 41");
+        $st->execute(array_map(fn($w) => '%' . addcslashes($w, '%_\\') . '%', $pal));
+        return array_map(fn($r) => [(string)$r[0], (string)$r[1], (string)$r[2]], $st->fetchAll(PDO::FETCH_NUM));
+    }
+
     /** IDs que se leyeron en la caseta y no están en la base (últimos días): para agregarlos o detectar lecturas malas. */
     public function faltantes(array $p, array $usr): array {
         if (!self::puedeAdministrar($usr)) return self::sinPermiso();

@@ -217,8 +217,11 @@ EOF`);
     ok(/Número del carnet, sin «AVBA-»/.test(await p.textContent('#lqr form.lqr-escribir label')) && /Ver sus cursos/.test(await p.textContent('#lqr form.lqr-escribir button[type=submit]')),
        '«Escribir ID» pide el número del carnet y su botón dice «Ver sus cursos» (no registra nada)');
     await p.fill('#lqr form.lqr-escribir input', '3');
+    const antesEsc = await p.evaluate(() => document.getElementById('res').innerHTML);
     await p.click('#lqr form.lqr-escribir button[type=submit]');
     await p.waitForSelector('#lqr', { state: 'hidden' });
+    // Con internet, primero se le preguntan sus cursos al servidor (la consulta en línea, cuidado 25)
+    await p.waitForFunction(a => document.getElementById('res').innerHTML !== a, antesEsc, { timeout: 4000 }).catch(() => {});
     t = (await p.textContent('#res')).replace(/\s+/g, ' ');
     ok(/NORMA ISELA/.test(t) && /AVBA-0003/.test(t) && /número escrito a mano/.test(t), 'escrito «3»: NORMA (AVBA-0003), «número escrito a mano»');
 

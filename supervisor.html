@@ -161,6 +161,13 @@
   .mis-inc .acc{display:flex;gap:4px;flex-wrap:wrap}
   .mis-inc .acc .link{padding:4px 6px;font-size:13px}
   .toast .deshacer{margin-left:10px;background:#fff;color:var(--marino);border:0;border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+  /* La consulta en línea (cuidado 25): «Consultando la base de datos…» mientras el servidor contesta */
+  .consultando{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;
+    background:#1b3a5c;color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:92vw}
+  .consultando[hidden]{display:none}
+  .consultando i{width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:girar .7s linear infinite;flex:none}
+  @keyframes girar{to{transform:rotate(360deg)}}
+  .res .origen{font-size:12.5px;color:var(--sub);margin-top:4px;font-weight:700}
 </style>
 </head>
 <body>
@@ -241,6 +248,7 @@
   </div>
 </div>
 <div class="toast" id="toast" hidden role="status"></div>
+<div class="consultando" id="consultando" hidden role="status" aria-live="polite"><i aria-hidden="true"></i>Consultando la base de datos…</div>
 
 <script src="js/destinos.js"></script>
 <script src="js/app-actualizar.js"></script>
@@ -354,8 +362,9 @@
     if (bajando || !window.CA_BASE || !puedePedir()) return Promise.resolve();
     if (!enLinea()) { pintarBase(); return Promise.resolve(); }
     bajando = true; pintarBase();
+    var t0 = Date.now();                             // (la copia queda al día con lo que había a esta hora: consulta en línea)
     return CA_BASE.bajarCursos(conCuenta ? ses.token : '', enlace).then(function (r) {
-      bajando = false; ultimaFalla = null; pintarBase();
+      bajando = false; ultimaFalla = null; T_COPIA = Math.max(T_COPIA, t0); pintarBase();
       if (r && r.cambio && ULTIMA) mostrar(ULTIMA, true);        // llegó otra versión de la base: lo que está a la vista, al día
     }, function (e) {
       bajando = false;
@@ -379,6 +388,59 @@
     el.textContent = '📦 En este equipo: ' + miles(n) + (n === 1 ? ' persona' : ' personas') + ' con ' + miles(C.cursos) + (+C.cursos === 1 ? ' curso' : ' cursos') +
       (bajando ? ' · revisando…' : !enLinea() ? ' · sin internet: con la copia del equipo' + (cuando ? ' (revisada ' + cuando + ')' : '')
                                   : cuando ? ' · al día ' + cuando : '') + '. Sirve sin internet.';
+  }
+
+  /* ── La CONSULTA EN LÍNEA (cuidado 25; regla consultaEnLinea de la planta: CDU) ──
+     Pedido del usuario: «Si el equipo está conectado al internet, las consultas deben de ser a la base de datos. Si el equipo no
+     tiene internet, las consultas deben de ser locales». Con internet, los cursos de la persona que se leyó se le piden al servidor
+     (CURSOS_PERSONA; con el enlace, la clave va en X-Enlace) y se enseñan ésos; se guardan en la lectura (r._srv) y valen mientras
+     sean más nuevos que la copia del equipo (T_COPIA). Sin internet, o si no contesta en ESPERA_EN_LINEA_MS, la copia del equipo,
+     como siempre, y por SIN_RESPUESTA_MS ya no se le espera. */
+  var ESPERA_EN_LINEA_MS = +window.CA_EN_LINEA_MS || 1500, SIN_RESPUESTA_MS = 20000, sinRespuestaHasta = 0, T_COPIA = 0;
+  function conConsultaEnLinea() { return (leer(CLAVE_REGLAS, {}) || {}).consultaEnLinea === true; }
+  /** Le pregunta al servidor por los cursos de la persona de esa lectura. Se cumple con '' (no aplica: sin la regla, el código de
+      prueba, una credencial temporal), 'servidor', 'equipo' (sin internet o sin respuesta a tiempo) o 'enlace' (el enlace ya no
+      sirve o la sesión venció: la pantalla ya lo dijo). Nunca falla. Lo que llegue tarde se enseña en cuanto llega. */
+  function consultarCursos(r) {
+    var codigo = String((r && r.codigo) || '').trim().toUpperCase();
+    if (!codigo || /[A-Z]/.test(codigo) || r.prueba || esPrueba(codigo) || !conConsultaEnLinea() || !puedePedir()) return Promise.resolve('');
+    if (!enLinea()) { r._de = 'sin-internet'; return Promise.resolve('equipo'); }
+    if (Date.now() < sinRespuestaHasta) { r._de = 'sin-respuesta'; return Promise.resolve('equipo'); }
+    var t0 = Date.now(), ctrl = window.AbortController ? new AbortController() : null;
+    var corta = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, 10000);
+    var h = enlace ? { 'X-Enlace': enlace } : { Authorization: 'Bearer ' + ses.token };     // (la clave del enlace nunca va en la dirección)
+    var p = fetch(API + '?action=CURSOS_PERSONA&id=' + encodeURIComponent(codigo), { headers: h, signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' })
+      .then(function (x) { return x.json(); }).then(function (j) {
+        clearTimeout(corta);
+        if (j && (j.codigo === 'ENLACE' || j.codigo === 'SIN_SESION')) return j;
+        if (!j || j.status !== 'success') throw new Error((j && j.message) || 'Sin respuesta del servidor.');
+        r._srv = { t: t0, persona: Array.isArray(j.persona) ? j.persona : null }; r._de = 'servidor';
+        // La copia del equipo está atrasada (otra versión de la base): se pone al día sola
+        if (j.version && String(j.version) !== String(copia().version || '')) actualizar();
+        return 'servidor';
+      });
+    var tarde = new Promise(function (ok) { setTimeout(function () { ok('tarde'); }, ESPERA_EN_LINEA_MS); });
+    return Promise.race([p, tarde]).then(function (x) {
+      if (x === 'tarde') {
+        sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; r._de = 'sin-respuesta';
+        p.then(function (y) { if (y === 'servidor' && ULTIMA === r && !$('res').hidden) mostrar(r, true); }, function () {});
+        return 'equipo';
+      }
+      if (x && x.codigo === 'ENLACE') { enlaceMal(x.message); return 'enlace'; }
+      if (x && x.codigo === 'SIN_SESION') { fuera(); return 'enlace'; }
+      return x;
+    }, function () { clearTimeout(corta); sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; r._de = 'sin-respuesta'; return 'equipo'; });
+  }
+  /** La persona de una lectura [ID, nombre, empresa, cursos]: la del servidor si es más nueva que la copia del equipo; si no, la de
+      la copia (null: no está en la base) */
+  function personaDe(r, codigo) {
+    if (r && r._srv && r._srv.t > T_COPIA) return r._srv.persona;
+    return (copia().personas || {})[claveId(codigo)] || null;
+  }
+  /** «Consultando la base de datos…» mientras el servidor contesta (sólo si tarda más de un instante) */
+  function conAvisoConsulta(p) {
+    var t = setTimeout(function () { $('consultando').hidden = false; }, 250);
+    return p.then(function (x) { clearTimeout(t); $('consultando').hidden = true; return x; });
   }
 
   /* ── El botón: leer el QR del carnet ── */
@@ -414,10 +476,10 @@
     if (!LECTOR) { toast('Este equipo no puede leer el QR.', true); return; }
     b.disabled = true;
     Promise.resolve().then(function () { return LECTOR.leer(opciones()); }).then(function (r) {
-      b.disabled = false;
-      if (!r || r.cancelado) { if (r && r.error) toast(r.error, true); return; }
+      if (!r || r.cancelado) { b.disabled = false; if (r && r.error) toast(r.error, true); return; }
       if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
-      mostrar(r);
+      // Con internet (CDU), los cursos de la base de datos; sin internet, los de la copia del equipo
+      return conAvisoConsulta(consultarCursos(r)).then(function (de) { b.disabled = false; if (de !== 'enlace') mostrar(r); });
     }, function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo abrir la cámara.', true); });
   });
 
@@ -441,7 +503,7 @@
     ULTIMA = r;
     var C = copia(), codigo = String(r.codigo || '').trim().toUpperCase(), h = hoy();
     var prueba = !/[A-Z]/.test(codigo) && (!!r.prueba || esPrueba(codigo));
-    var x = prueba ? personaDePrueba(codigo, h) : (C.personas || {})[claveId(codigo)];
+    var x = prueba ? personaDePrueba(codigo, h) : personaDe(r, codigo);       // con internet (CDU), la del servidor
     if (!r._hora) { var t = new Date(); r._hora = dos(t.getHours()) + ':' + dos(t.getMinutes()); }
     var hora = r._hora, html = '';
     if (/[A-Z]/.test(codigo)) {
@@ -471,6 +533,9 @@
     }
     if (!/[A-Z]/.test(codigo)) html += htmlIncPersona(codigo, prueba);     // levantarle una incidencia (y las que ya se le levantaron hoy)
     html += '<p class="hora">Escaneado a las ' + hora + (r.manual ? ' · número escrito a mano' : '') + '</p>';
+    // De dónde salió (consulta en línea, CDU): la base de datos del servidor o, sin internet, la copia del equipo
+    if (!prueba && r._de) html += '<p class="origen" id="res-origen">' + (r._de === 'servidor' && r._srv && r._srv.t > T_COPIA ? '✓ Consultado en la base de datos'
+      : r._de === 'servidor' ? '✓ Con la copia del equipo, al día' : r._de === 'sin-internet' ? '📦 Sin internet: con la copia de este equipo' : '📦 El servidor no contestó: con la copia de este equipo') + '</p>';
     var el = $('res');
     el.innerHTML = html; el.hidden = false;
     document.body.classList.add('con-res');
@@ -596,7 +661,7 @@
     if (!codigo) return;
     if (/[A-Z]/.test(codigo)) { toast('Es una credencial temporal: la incidencia se levanta con el carnet de la persona.', true); return; }
     var prueba = !!r.prueba || esPrueba(codigo);
-    var x = prueba ? personaDePrueba(codigo, hoy()) : (copia().personas || {})[claveId(codigo)] || null;
+    var x = prueba ? personaDePrueba(codigo, hoy()) : personaDe(r, codigo);       // con internet (CDU), la del servidor
     INC = { codigo: codigo, prueba: prueba, x: x, tipo: '', foto: null, mini: '' };
     $('inc-persona').innerHTML = '<span class="carnet">' + esc(prueba ? 'PRUEBA · ' + codigo : textoCarnet(String((x && x[0]) || codigo))) + '</span>' +
       (x ? '<div class="nombre" id="inc-nombre">' + esc(x[1] || '') + '</div><div class="empresa">' + esc(x[2] || 'Sin empresa en la base') + '</div>'
@@ -802,11 +867,15 @@
     b.disabled = true;
     var o = Object.assign(opciones(), { titulo: 'INCIDENCIA', subtitulo: 'Acerca el QR del carnet de la persona.', botonEscrito: 'Continuar' });
     Promise.resolve().then(function () { return LECTOR.leer(o); }).then(function (r) {
-      b.disabled = false;
-      if (!r || r.cancelado) { if (r && r.error) toast(r.error, true); return; }
+      if (!r || r.cancelado) { b.disabled = false; if (r && r.error) toast(r.error, true); return; }
       if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
-      mostrar(r);
-      abrirInc(r);
+      // Con internet (CDU), de quién es según la base de datos; sin internet, la copia del equipo
+      return conAvisoConsulta(consultarCursos(r)).then(function (de) {
+        b.disabled = false;
+        if (de === 'enlace') return;
+        mostrar(r);
+        abrirInc(r);
+      });
     }, function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo abrir la cámara.', true); });
   });
 

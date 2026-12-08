@@ -107,6 +107,7 @@ try {
             respuesta(['status' => 'error', 'codigo' => 'ENLACE', 'message' => 'Este enlace ya no sirve: Administración AVBA lo cambió o lo desactivó. Pídele el enlace nuevo.'], 401);
         }
         if ($accion === 'CURSOS_CAJA') respuesta((new Personal($pdo))->cursosCaja($datos));
+        if ($accion === 'CURSOS_PERSONA') respuesta((new Personal($pdo))->cursosPersona($datos));    // con internet, los de la persona al momento
         if ($accion === 'SUP_INCIDENCIA' || $accion === 'SUP_INCIDENCIA_QUITAR') {
             if ($metodo !== 'POST') respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
             $quien = ['usuario' => '', 'nombre' => '', 'enlace' => true];       // sin cuenta: el nombre lo escribe el supervisor
@@ -169,6 +170,7 @@ try {
             'PADRON_CAJA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
             'PERSONA_FOTO',                                        // la fotografía de la persona, la primera vez que pasa su credencial
             'ACCESOS_PERSONA',                                     // «Buscar persona»: sus entradas y salidas, cuánto lleva dentro o fuera
+            'PERSONA_EN_LINEA',                                    // CDU, con internet: lo de la persona que se leyó, de la base de datos
             'APP_DIAGNOSTICO',                                     // lo que la app anotó cuando la pantalla se trabó
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo puede registrar entradas y salidas.'], 403);
@@ -177,6 +179,7 @@ try {
     if (Medico::esMedico($usr) && !in_array($accion, [
             'SESION', 'CAMBIAR_MI_CONTRASENA', 'PADRON_CAJA', 'ACCESOS_TARJETA_REGLAS', 'LLAVE_ENVIO',
             'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'MEDICO_LISTAR', 'MEDICO_PERSONA', 'MEDICO_REGLAS', 'APP_DIAGNOSTICO',
+            'PERSONA_EN_LINEA',                                    // CDU, con internet: el nombre y la compañía de la base de datos
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo registra tomas del servicio médico.'], 403);
     }
@@ -209,7 +212,7 @@ try {
     // El supervisor (perfil de la planta que lo tiene: CDU) sólo consulta los cursos DC-3 de cada persona: su copia de la base
     // (CURSOS_CAJA: nombre, empresa y cursos; sin permisos ni la salud) y las reglas del lector de QR, y levanta incidencias
     // (SUP_INCIDENCIA; api/IncidenciasSupervisor.php). No registra entradas ni salidas.
-    if (ControlAccesos::esSupervisor($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'ACCESOS_TARJETA_REGLAS', 'CURSOS_CAJA', 'APP_DIAGNOSTICO',
+    if (ControlAccesos::esSupervisor($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'ACCESOS_TARJETA_REGLAS', 'CURSOS_CAJA', 'CURSOS_PERSONA', 'APP_DIAGNOSTICO',
                                                                    'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta los cursos de cada persona y levanta incidencias.'], 403);
     }
@@ -307,6 +310,8 @@ try {
         case 'ACCESOS_COPIA':          respuesta($ca->copia($datos, $usr));
         case 'ACCESOS_ALERTAS_16H':    respuesta($ca->alertas16($datos, $usr));
         case 'ACCESOS_PERSONA':        respuesta($ca->persona($datos, $usr));
+        // CDU (regla consultaEnLinea, cuidado 25): con internet, lo de la persona que se acaba de leer, de la base de datos
+        case 'PERSONA_EN_LINEA':       respuesta($ca->personaEnLinea($datos, $usr));
         case 'ACCESOS_DAR_SALIDA':     respuesta($ca->darSalida($datos, $usr));
         case 'ACCESOS_PDF':            respuesta($ca->generarPdf($datos, $usr));
         case 'ACCESOS_PDF_DATOS':      respuesta($ca->generarPdfDatos($datos, $usr));
@@ -320,6 +325,10 @@ try {
         case 'CURSOS_CAJA':
             if (!ControlAccesos::esSupervisor($usr) && !$esAdmin) respuesta(['status' => 'error', 'message' => 'Sólo el supervisor consulta esta copia.'], 403);
             respuesta((new Personal($pdo))->cursosCaja($datos));
+        // CDU (regla consultaEnLinea, cuidado 25): con internet, los cursos de la persona que se leyó, de la base de datos
+        case 'CURSOS_PERSONA':
+            if (!ControlAccesos::esSupervisor($usr) && !$esAdmin) respuesta(['status' => 'error', 'message' => 'Sólo el supervisor consulta los cursos.'], 403);
+            respuesta((new Personal($pdo))->cursosPersona($datos));
         case 'PERMISO_AGREGAR':   respuesta((new Personal($pdo))->permisoAgregar($datos, $_FILES['foto'] ?? [], $usr, $_FILES['foto_equipo'] ?? []));
         case 'PERMISO_QUITAR':    respuesta((new Personal($pdo))->permisoQuitar($datos, $usr));
         // La fotografía de cada persona (se toma la primera vez) y los vetos (acceso negado): api/Personas.php

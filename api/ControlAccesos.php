@@ -1623,6 +1623,65 @@ class ControlAccesos {
                               'minutos_dentro' => $minutos, 'dias_con_entrada' => count($diasE)]] + $base;
     }
 
+    /**
+     * PERSONA_EN_LINEA: la CONSULTA EN LÍNEA (cuidado 25; sólo la planta con la regla consultaEnLinea: CDU). Pedido del usuario: «Si el
+     * equipo está conectado al internet, las consultas deben de ser a la base de datos. Si el equipo no tiene internet, las
+     * consultas deben de ser locales». Al leer una credencial (y en «Buscar persona») la tableta con internet pide aquí lo de ESA
+     * persona, al momento, con el MISMO formato de su copia (la base local, cuidado 22): así enseña lo de la base de datos sin
+     * esperar la consulta de cada minuto, y sin internet —o si esto no contesta a tiempo— sigue con su copia.
+     *   persona   [codigo, nombre, empresa, requisitos] de la base (PADRON_CAJA), o null si no está en ella
+     *   permisos  los vigentes (como PADRON_CAJA)
+     *   obs       sus observaciones (como ACCESOS_ALERTAS_16H)
+     *   mov       lo último que registró (de las últimas 48 h): ['E'|'S', 'AAAA-MM-DD HH:MM'] o null
+     *   foto, veto, inc   su fotografía, su veto vigente y sus incidencias del último año (con la ficha de la persona: CDU)
+     *   padron_version    si la tableta tiene otra, baja su copia
+     * El servicio médico sólo recibe el nombre y la compañía (persona sin requisitos): no ve lo demás. Con q (texto) en lugar de id:
+     * la búsqueda por nombre de «Buscar persona» (personas: [[codigo, nombre, empresa]]).
+     */
+    public function personaEnLinea(array $p, array $usr): array {
+        if (!Planta::consultaEnLinea()) return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' las consultas se hacen con la copia del equipo.'];
+        Personal::asegurarTablas($this->pdo);
+        $per = new Personal($this->pdo);
+        $ahora = date('Y-m-d H:i:s', self::ahora());
+        if (!isset($p['id']) && isset($p['q'])) {                       // «Buscar persona» por su nombre
+            if (Medico::esMedico($usr)) return ['status' => 'error', 'message' => 'Busca a la persona por su ID.'];
+            $q = trim((string)$p['q']);
+            if (mb_strlen($q) < 2) return ['status' => 'error', 'message' => 'Escribe al menos dos letras del nombre.'];
+            return ['status' => 'success', 'personas' => $per->buscarNombre($q), 'ahora' => $ahora];
+        }
+        $raw = Personal::limpiarId($p['id'] ?? '');
+        $clave = self::claveId($raw);
+        if ($clave === '') return ['status' => 'error', 'message' => 'Escribe el número del ID.'];
+        $base = $per->cajaDe($clave, $usr);
+        $out = ['status' => 'success', 'id' => $raw, 'clave' => $clave, 'persona' => $base['persona'],
+                'padron_version' => Personal::versionActual($this->pdo), 'ahora' => $ahora];
+        if (Medico::esMedico($usr)) {                                   // el servicio médico: sólo quién es (nombre y compañía)
+            $out['persona'] = $base['persona'] ? array_slice($base['persona'], 0, 3) : null;
+            return $out;
+        }
+        self::asegurarTabla($this->pdo);
+        $out['permisos'] = $base['permisos'];
+        $out['obs'] = (new Observaciones($this->pdo))->paraTelefonoDe($clave);
+        $out['mov'] = $this->movDe($raw, $clave);
+        if (Planta::fichaPersona()) $out += (new Personas($this->pdo))->paraTelefonoDe($raw, $clave);
+        return $out;
+    }
+
+    /** Lo último que se registró de una persona en las últimas HORAS_EN_PLANTA (sin lo omitido), como lo guarda cada teléfono
+        (movimientos): ['E'|'S', 'AAAA-MM-DD HH:MM'] o null. */
+    private function movDe(string $raw, string $clave): ?array {
+        if (!self::conTarjeta($this->pdo)) return null;
+        $t = date('Y-m-d H:i:s', self::ahora() - self::HORAS_EN_PLANTA * 3600);
+        $st = $this->pdo->prepare("SELECT codigo, tipo, capturado FROM accesos_registros
+                                    WHERE fecha >= ? AND capturado >= ? AND codigo <> '' AND (codigo = ? OR TRIM(LEADING '0' FROM codigo) = ?)
+                                      AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado DESC, id DESC LIMIT 20");
+        $st->execute([substr($t, 0, 10), $t, $raw, $clave]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) {
+            if (self::claveId((string)$f['codigo']) === $clave) return [$f['tipo'] === 'salida' ? 'S' : 'E', substr((string)$f['capturado'], 0, 16)];
+        }
+        return null;
+    }
+
     /** Administración registra la salida de alguien que salió sin pasar su credencial (queda marcada). */
     public function darSalida(array $p, array $usr): array {
         if (!self::esGestor($usr)) return ['status' => 'error', 'message' => 'Sólo el administrador de accesos registra salidas desde aquí.'];
