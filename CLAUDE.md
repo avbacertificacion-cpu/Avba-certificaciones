@@ -505,6 +505,13 @@ enrutador le rechaza todo lo demás (`ControlAccesos::esSupervisor`) y `descarga
    misma carpeta de ATC), su versión anunciada (`appMinimaCdu`, que la de CDU pregunta con `APP_ANUNCIADA&app=cdu`) y las
    direcciones fijas de su actualizador (`BuildConfig.URL_APK`/`URL_INFO`). Anunciar o publicar una no toca a la otra. Las dos
    se firman con la misma llave (una sola llave que cuidar). Todo lo de abajo vale para cada una con sus nombres.
+   **En CDU se anuncia en cuanto se publica** (pedido del usuario, que usa la app de CDU en la planta: «Recuerda que estamos
+   utilizando la APK y si hay alguna actualización, despliégala para que me aparezca en la actualización de CDU»): cuando cambie
+   la app de CDU (`mobile/caseta/`), se compila con `[app: cdu]` y, en cuanto su compilación termina bien y publica la APK, otro
+   commit sube `appMinimaCdu` a esa versión (no en el mismo: el sitio se publica antes que la APK y el aviso ofrecería una versión
+   que todavía no está). Un cambio de las páginas no es versión nueva de la app: llega solo, pero una tableta que se quedó
+   abierta sigue con la página anterior hasta que se vuelve a abrir la app (las páginas no se recargan solas). La primera
+   versión de «AVBA CDU» publicada es la 130 (4 dic 2026); `appMinimaCdu` 0 mientras no haya otra.
    **Publicada ≠ anunciada:** cada compilación publica en el sitio la APK y `descargas/avba-control-accesos.json`
    (`version`, `bytes`, `sha256`, `firma`, `fecha`), pero el aviso (`#app-aviso`, `js/app-actualizar.js`) sólo
    sale solo cuando la versión instalada es menor que la **anunciada**: la regla `appMinima` de `api/accesos-tarjeta.json`,
