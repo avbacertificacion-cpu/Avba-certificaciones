@@ -8,7 +8,7 @@
                          · { cancelado: true }. Con o.centrado el recuadro va al centro (el supervisor, supervisor.html: apunta
                          con la cámara de atrás al carnet); si no, abajo, como en la caseta
      continuo(o)       → la cámara queda abierta: cada credencial se avisa con el evento «lectura»; al salir (mantener
-                         3 s «Mantén para salir»), «cerrado»
+                         2 s «Mantén para salir»), «cerrado»
      mostrar(d)        → el resultado de cada lectura, a PANTALLA COMPLETA de su color (verde entrada, azul salida, amarillo
                          con algo que ver, rojo vetado, gris «leída»): título, la fotografía registrada SOLA y lo más grande
                          posible (para comparar con la persona), nombre y empresa, la observación y las incidencias en su recuadro,
@@ -405,13 +405,13 @@
   }
   function pantallaLibre() { var l = pantalla.lock; pantalla.lock = null; if (l) liberar(l); }
 
-  /* ── «Mantén para salir» (lectura continua): mantener presionado 3 segundos, como en la app (que nadie salga por un
-     toque). En iPhone y iPad (Safari y Chrome usan el mismo motor) mantener el dedo empezaba a seleccionar texto y el
-     sistema cancelaba el toque: el botón «se soltaba» solo antes de los 3 s y nunca salía. Por eso el toque del botón se
+  /* ── «Mantén para salir» (lectura continua): mantener presionado 2 segundos (que nadie salga por un toque; antes 3, como en la app: pedido del
+     usuario, «Es muchísimo el tiempo que hay que dejarlo presionado… bajémoslo a presionar durante 2 segundos»). En iPhone y iPad (Safari y Chrome usan el mismo motor) mantener el dedo empezaba a seleccionar texto y el
+     sistema cancelaba el toque: el botón «se soltaba» solo antes de tiempo y nunca salía. Por eso el toque del botón se
      queda con la página (touchstart, arriba) y con la cámara abierta no se puede seleccionar nada (CSS y lqr-abierto).
      Empezar dos veces (pointer y touch) no reinicia la cuenta; soltar con cualquiera de los dos la detiene. ── */
-  var MANTENER_MS = 3000;
-  var AVISO_SALIR = 'Para salir, mantén presionado «Mantén para salir» 3 segundos';
+  var MANTENER_MS = 2000;
+  var AVISO_SALIR = 'Para salir, mantén presionado «Mantén para salir» 2 segundos';
   var salir = { t0: 0, rel: null, tAviso: null, previo: null };
   function empiezaSalir() {
     if (salir.t0 || !st || st.modo !== 'continuo') return;

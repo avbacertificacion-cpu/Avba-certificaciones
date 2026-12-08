@@ -77,7 +77,7 @@ async function tableta(b, sesion) {
 const txt = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 const modoGuardado = p => p.evaluate(() => localStorage.getItem('ca_accesos_modo_equipo'));     // (en CDU: ca_cdu_accesos_modo_equipo)
 const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && new RegExp(re).test(x.textContent); }, re, { timeout: ms });
-/** Alguien sale de la cámara: mantiene «Mantén para salir» 3 segundos */
+/** Alguien sale de la cámara: mantiene «Mantén para salir» 2 segundos */
 async function salirDeLaCamara(p) {
   await p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return !x || x.hidden; }, null, { timeout: 12000 });
   const caja = await p.locator('#lqr [data-a=salir]').boundingBox();

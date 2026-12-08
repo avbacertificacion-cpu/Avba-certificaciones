@@ -173,7 +173,7 @@ async function equipo(b, raiz, s, op = {}) {
        'el ingreso temporal llega a CDU con su credencial «CDU-0100» y la foto de la INE se queda en el equipo');
     await p.evaluate(() => window.__qr(null));
 
-    // ── 5) Lectura continua (equipo fijo): cada QR se registra solo, con su panel; mantener 3 s para salir ──
+    // ── 5) Lectura continua (equipo fijo): cada QR se registra solo, con su panel; mantener 2 s para salir ──
     await p.waitForSelector('#hecho', { state: 'hidden', timeout: 9000 }).catch(() => {});
     ok(await p.isVisible('#tarjeta-fijo') && await p.isVisible('#btn-carril-ent'), 'con el lector de QR, la caseta ofrece la lectura continua (sin pedir la app)');
     await p.click('#btn-carril-ent');
@@ -237,7 +237,7 @@ async function equipo(b, raiz, s, op = {}) {
     await dedo('touchStart'); await espera(1200);
     const durante = await p.textContent('#lqr [data-a=salir]');
     await dedo('touchEnd'); await espera(200);
-    ok(await p.isVisible('#lqr') && /Sigue presionando/.test(durante), 'con el dedo: mientras se mantiene dice «Sigue presionando…» (como la app) y soltar antes de 3 s no sale');
+    ok(await p.isVisible('#lqr') && /Sigue presionando/.test(durante), 'con el dedo: mientras se mantiene dice «Sigue presionando…» (como la app) y soltar antes de 2 s no sale');
     ok(/Para salir, mantén presionado/.test(await p.textContent('#lqr .lqr-estado')) && /^Mantén para salir$/.test((await p.textContent('#lqr [data-a=salir]')).trim()),
        '…y la cámara dice cómo se sale');
     await dedo('touchStart');
@@ -245,7 +245,7 @@ async function equipo(b, raiz, s, op = {}) {
     await dedo('touchEnd');
     const ios = await p.evaluate(() => ({ cancelados: window.__ios.cancelados, seleccion: String(getSelection()) }));
     ok(salio && ios.cancelados === 0 && ios.seleccion === '',
-       'mantener el dedo 3 s sale de la cámara aunque sea un iPhone: el sistema no cancela el toque ni selecciona texto (' + JSON.stringify(ios) + ')');
+       'mantener el dedo 2 s sale de la cámara aunque sea un iPhone: el sistema no cancela el toque ni selecciona texto (' + JSON.stringify(ios) + ')');
     ok(await p.isVisible('#fijo-elegir'), '…y se vuelve a elegir entrada o salida');
     ok(await p.evaluate(() => !document.documentElement.classList.contains('lqr-abierto') && getComputedStyle(document.querySelector('h1')).userSelect !== 'none'),
        'fuera de la cámara, el texto de la página se puede seleccionar como siempre');
@@ -256,10 +256,10 @@ async function equipo(b, raiz, s, op = {}) {
     const caja2 = await p.locator('#lqr [data-a=salir]').boundingBox();
     await p.mouse.move(caja2.x + caja2.width / 2, caja2.y + caja2.height / 2);
     await p.mouse.down(); await espera(1200); await p.mouse.up();
-    ok(await p.isVisible('#lqr'), 'con el ratón: soltar antes de 3 s no sale');
-    await p.mouse.down(); await espera(3400); await p.mouse.up();
+    ok(await p.isVisible('#lqr'), 'con el ratón: soltar antes de 2 s no sale');
+    await p.mouse.down(); await espera(2400); await p.mouse.up();
     await p.waitForSelector('#lqr', { state: 'hidden', timeout: 3000 });
-    ok(await p.isVisible('#fijo-elegir'), 'mantener 3 s: sale de la cámara y se vuelve a elegir entrada o salida');
+    ok(await p.isVisible('#fijo-elegir'), 'mantener 2 s: sale de la cámara y se vuelve a elegir entrada o salida');
     ok(await p.evaluate(() => window.__cam.abiertas) >= 5, 'la cámara se abrió para cada lectura (' + await p.evaluate(() => window.__cam.abiertas) + ' veces)');
 
     // ── 6) Los datos de cada planta en el navegador: CDU con su prefijo, ATC como siempre ──
