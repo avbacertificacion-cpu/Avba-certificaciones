@@ -10,12 +10,25 @@
    (tabla personal_requisitos: una fila por clave, los datos en JSON) y viajan a los teléfonos con la copia de la base
    (PADRON_CAJA): la caseta avisa SIN SEÑAL al leer la credencial en una ENTRADA (lo vencido o lo que falta, lo que vence
    pronto y lo vigente). Lo que viene sólo con su fecha dura lo que dice la regla `ingreso` de api/accesos-tarjeta.json
-   (cada planta la puede cambiar en su archivo: tarjeta.ingreso). El N° IMSS, el SUA y el teléfono no se leen.
+   (cada planta la puede cambiar en su archivo: tarjeta.ingreso). El teléfono no se lee.
+
+   LA RUTA CRÍTICA: el N° IMSS y el SUA (sólo la planta con la regla `ingreso.rutaCritica`: CDU; en las demás no se leen).
+   Pedido del usuario: «La validación de la plataforma debe tomar como ruta crítica el IMSS y el SUA que vienen en las bases… Si
+   no los tienen, ya debe marcar en rojo porque es la ruta crítica». Quien no tiene el IMSS o el SUA NO ENTRA: la caseta lo
+   enseña en rojo, «ACCESO NEGADO», no registra su entrada y el intento queda en las incidencias (como un veto); su salida sí se
+   registra. Las respuestas del usuario: la PRE ALTA (en el IMSS o en el SUA) cuenta como que tiene los dos y entra en verde; una
+   PÓLIZA DE SEGURO privada en lugar del IMSS (ACE, «PÓLIZA DE GASTOS MÉDICOS»; su vencimiento viene en la columna del SUA, «VENCE
+   01-02-27») vale mientras no venza. Del N° IMSS NUNCA se guarda el número: sólo si lo tiene. El SUA viene en una columna por
+   mes («SUA OCTUBRE 2026»…): de cada persona cuenta la de más a la derecha que trae algo (la más reciente; así, una columna del
+   mes nuevo que el cliente apenas empieza a llenar no deja fuera a los demás).
 
    Los datos de una persona (`q`, también en el teléfono):
-     k  qué requisitos trae el archivo: 'in' inducción, 'me' certificado médico, 'ad' antidoping (sin la columna, no se avisa)
+     k  qué requisitos trae el archivo: 'in' inducción, 'me' certificado médico, 'ad' antidoping (sin la columna, no se avisa);
+        con la ruta crítica, 'im' IMSS y 'su' SUA
      in {f: fecha, c: calificación, v: vigencia}   me / ad {f: fecha} o {t: texto, p. ej. «VENCIDO»}
      cu [[nombre, grupo, fecha, vigencia]]          sa sanciones (texto)          hs calificación del examen HSE (texto)
+     im {e: s (lo tiene) | pa (pre alta) | p (póliza de seguro, t: de quién) | no (dice que no) | x (otro texto, t)}
+     su {e: ok | alta | fecha | vence | pre | falta | vencido | x, f: su fecha, t: el texto}      (sin dígitos en ningún texto)
    ══════════════════════════════════════════════════════════════ */
 require_once __DIR__ . '/Planta.php';
 
@@ -36,21 +49,29 @@ final class Requisitos {
         $hecho = true;
     }
 
-    /** Las reglas: cuántos meses dura lo que viene sólo con su fecha y con cuántos días antes se avisa que vence. */
+    /**
+     * Las reglas: cuántos meses dura lo que viene sólo con su fecha y con cuántos días antes se avisa que vence (`seguro`: la
+     * póliza de seguro y el SUA que vencen); `rutaCritica` (sólo si la planta la pone en true): el IMSS y el SUA (ver arriba).
+     */
     public static function reglas(): array {
         static $r = null;
         if ($r !== null) return $r;
         $r = ['induccion' => ['meses' => 6, 'avisoDias' => 15], 'certificadoMedico' => ['meses' => 12, 'avisoDias' => 15],
-              'antidoping' => ['meses' => 6, 'avisoDias' => 15], 'cursos' => ['meses' => 12, 'avisoDias' => 30]];
+              'antidoping' => ['meses' => 6, 'avisoDias' => 15], 'cursos' => ['meses' => 12, 'avisoDias' => 30], 'seguro' => ['avisoDias' => 15]];
         $j = @file_get_contents(__DIR__ . '/accesos-tarjeta.json');
         $g = is_string($j) ? json_decode($j, true) : null;
-        foreach ([$g['ingreso'] ?? null, Planta::datos()['tarjeta']['ingreso'] ?? null] as $capa) {
+        $capas = [$g['ingreso'] ?? null, Planta::datos()['tarjeta']['ingreso'] ?? null];
+        foreach ($capas as $capa) {
             if (!is_array($capa)) continue;
             foreach ($r as $k => $v) foreach ($v as $kk => $_)
                 if (isset($capa[$k][$kk]) && is_numeric($capa[$k][$kk])) $r[$k][$kk] = max(0, min(120, (int)$capa[$k][$kk]));
         }
+        $r['rutaCritica'] = false;
+        foreach ($capas as $capa) if (is_array($capa) && array_key_exists('rutaCritica', $capa)) $r['rutaCritica'] = $capa['rutaCritica'] === true;
         return $r;
     }
+    /** ¿La planta revisa la ruta crítica (el IMSS y el SUA)? Sólo CDU (tarjeta.ingreso.rutaCritica de api/plantas/cdu.json). */
+    public static function rutaCritica(): bool { return self::reglas()['rutaCritica'] === true; }
 
     private static function norma($t): string {
         return trim((string)preg_replace('/\s+/', ' ', (string)preg_replace('/[^A-Z0-9Ñ ]+/u', ' ', textoEstandar((string)$t))));
@@ -67,7 +88,9 @@ final class Requisitos {
      * columna del grupo, como en una celda combinada). [] si el archivo no trae requisitos de ingreso.
      */
     public static function columnas(array $titulos, array $grupos = []): array {
+        $ruta = self::rutaCritica();
         $c = ['in' => [], 'me' => -1, 'ad' => -1, 'sa' => [], 'hs' => -1, 'cu' => []];
+        if ($ruta) $c += ['im' => -1, 'su' => []];        // la ruta crítica (CDU): el N° IMSS y las columnas del SUA (una por mes)
         $grupo = ''; $despues = false;
         foreach ($titulos as $i => $t0) {
             $g = trim((string)preg_replace('/\s+/u', ' ', (string)($grupos[$i] ?? '')));
@@ -75,6 +98,8 @@ final class Requisitos {
             $t = self::norma($t0);
             if ($t === '') continue;
             $p = ' ' . $t . ' ';
+            if ($ruta && $c['im'] < 0 && preg_match('/ (IMSS|NSS|SEGURO SOCIAL|AFILIACION) /', $p)) { $c['im'] = $i; continue; }
+            if ($ruta && preg_match('/^SUA( |$)/', $t)) { $c['su'][] = $i; continue; }
             if (preg_match('/ (NSS|IMSS|SEGURO SOCIAL|CURP|RFC|TELEFONO|CELULAR|CORREO|SUA|NOMBRE|EMPRESA|PUESTO|CARGO|CARNET|GAFETE|CREDENCIAL) /', $p)) continue;
             if (strpos($t, 'INDUCCION') !== false) {
                 if (strpos($t, 'VIGENCIA') !== false || strpos($t, 'VENCE') !== false) $c['in']['v'] = $i;
@@ -99,7 +124,7 @@ final class Requisitos {
             if ($despues || preg_match('/(^| )(DC ?3|NOM \d|CURSO|CERTIFICADO|CAPACITACION)( |$)/', $t))
                 $c['cu'][] = [self::nombreCurso((string)$t0), mb_strtoupper(mb_substr($grupo, 0, 60), 'UTF-8'), $i, -1];
         }
-        $hay = $c['in'] || $c['me'] >= 0 || $c['ad'] >= 0;
+        $hay = $c['in'] || $c['me'] >= 0 || $c['ad'] >= 0 || ($ruta && ($c['im'] >= 0 || $c['su']));
         return $hay ? $c : [];
     }
 
@@ -169,6 +194,59 @@ final class Requisitos {
         return ['t' => preg_match('/VENCID/i', $v) ? 'VENCIDO' : mb_substr(mb_strtoupper($v, 'UTF-8'), 0, 60)];
     }
 
+    /* ── La ruta crítica: el N° IMSS y el SUA de una celda (ver arriba). De ningún texto se guardan dígitos. ── */
+    /** Una aseguradora o una póliza en lugar del N° IMSS (en la base de CDU: «ACE», «PÓLIZA DE SEGURO», «PÓLIZA DE GASTOS MÉDICOS») */
+    private const POLIZA = '/POLIZA|SEGURO|GASTOS MEDICOS|ASEGURADORA|INSURANCE|(^| )(GMM|ACE|CHUBB|AXA|GNP|MAPFRE|METLIFE|ALLIANZ|ZURICH|BUPA|SURA|INBURSA|BANORTE|ATLAS|QUALITAS|HDI|AIG)( |$)/';
+    private const NA = '/^(N ?\/ ?A|N\.? ?A\.?|NO APLICA)$/i';
+    /** El texto de una celda para guardarlo: mayúsculas sin acentos ni signos, SIN DÍGITOS (un número de póliza o del IMSS nunca se guarda) */
+    private static function sinDigitos(string $v): string {
+        return mb_substr(trim((string)preg_replace('/\s+/', ' ', (string)preg_replace('/\d+/', ' ', self::norma($v)))), 0, 40);
+    }
+    /** La fecha que trae una celda: sólo la fecha (también el número de serie de Excel) o dentro de un texto («ALTA 02-12-26», «VENCE 01/02/2027»). */
+    private static function fechaEn(string $v): ?string {
+        if ($f = self::fecha($v)) return $f;
+        if (preg_match('/(?<!\d)\d{4}-\d{1,2}-\d{1,2}(?!\d)/', $v, $m)) return self::fecha($m[0]);
+        if (preg_match('/(?<!\d)(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4}|\d{2})(?!\d)/', $v, $m)) return self::fecha($m[1] . '/' . $m[2] . '/' . $m[3]);
+        return null;
+    }
+    /**
+     * El N° IMSS: {e: 's'} lo tiene (8 dígitos o más, con o sin guiones; Excel le quita el cero de adelante: el número NUNCA se
+     * guarda) | {e: 'pa'} pre alta | {e: 'p', t} una póliza de seguro privada en su lugar | {e: 'no'} dice que no lo tiene («NO»,
+     * «PENDIENTE», «EN TRÁMITE»…) | {e: 'x', t} otro texto (también «NA»: no se sabe, se avisa) | null vacía.
+     */
+    public static function imss($v): ?array {
+        $v = trim((string)preg_replace('/\s+/u', ' ', (string)$v));
+        if ($v === '' || preg_match('/^(-+|\.+|0+)$/', $v)) return null;
+        $sin = preg_match('/^\d(\.\d+)?E\+?\d+$/i', $v) ? sprintf('%.0f', (float)$v) : (string)preg_replace('/[\s\-.\/]+/u', '', $v);
+        if (preg_match('/\d{8,}/', $sin)) return ['e' => 's'];
+        if (preg_match(self::NA, $v)) return ['e' => 'x', 't' => self::NO_APLICA];
+        $u = self::norma($v); $t = self::sinDigitos($v);
+        if (preg_match('/^PRE ?ALTA/', $u)) return ['e' => 'pa'];
+        if (preg_match(self::POLIZA, $u)) return ['e' => 'p', 't' => $t];
+        if (preg_match('/^(NO|SIN|FALTA|PENDIENTE|EN TRAMITE|TRAMITE|BAJA|NINGUNO|NINGUNA)( |$)/', $u)) return ['e' => 'no'];
+        return $t === '' ? null : ['e' => 'x', 't' => $t];
+    }
+    /**
+     * El SUA: {e: 'ok'} («OK») | {e: 'alta', f} («ALTA 02-12-26»: la fecha de su alta) | {e: 'fecha', f} (sólo una fecha) | {e: 'vence',
+     * f} («VENCE 01-02-27»: el de quien tiene póliza de seguro) | {e: 'pre', f?} («PRE ALTA») | {e: 'falta', t} («FALTA ALTA», «SIN…»,
+     * «PENDIENTE») | {e: 'vencido'} | {e: 'x', t} otro texto (también «NA») | null vacía. Las fechas, día-mes-año como vienen en la base.
+     */
+    public static function sua($v): ?array {
+        $v = trim((string)preg_replace('/\s+/u', ' ', (string)$v));
+        if ($v === '' || preg_match('/^(-+|\.+)$/', $v)) return null;
+        if (preg_match(self::NA, $v)) return ['e' => 'x', 't' => self::NO_APLICA];
+        $f = self::fechaEn($v); $u = self::norma($v); $t = self::sinDigitos($v);
+        $con = fn(array $x) => $f ? $x + ['f' => $f] : $x;
+        if (preg_match('/^PRE ?ALTA/', $u)) return $con(['e' => 'pre']);
+        if (preg_match('/VENCID/', $u)) return $con(['e' => 'vencido']);
+        if (preg_match('/(^| )(FALTA|SIN|PENDIENTE|BAJA|NO|TRAMITE)( |$)/', $u)) return ['e' => 'falta', 't' => $t];
+        if ($f && preg_match('/^(VENCE|VENCIMIENTO|VIGENCIA|VIGENTE HASTA|HASTA)( |$)/', $u)) return ['e' => 'vence', 'f' => $f];
+        if (preg_match('/^(OK|SI|PAGADO|AL CORRIENTE|CUMPLE|VIGENTE)( |$)/', $u)) return $con(['e' => 'ok']);
+        if (preg_match('/^ALTA( |$)/', $u)) return $con(['e' => 'alta']);
+        if ($f && $t === '') return ['e' => 'fecha', 'f' => $f];
+        return $t === '' ? null : $con(['e' => 'x', 't' => $t]);
+    }
+
     /** Los requisitos de un renglón del Excel (ver arriba). */
     public static function deRenglon(array $r, array $c): array {
         $cel = fn(int $i) => $i >= 0 ? trim((string)($r[$i] ?? '')) : '';
@@ -194,6 +272,16 @@ final class Requisitos {
         $sa = array_values(array_filter(array_map(fn($i) => $cel($i), $c['sa']), fn($x) => $x !== '' && !preg_match('/^(N ?\/ ?A|NA|NO|NINGUNA?|-+|0)$/i', $x)));
         if ($sa) $q['sa'] = mb_substr(mb_strtoupper(implode(' · ', $sa), 'UTF-8'), 0, 200);
         if (($h = $cel($c['hs'])) !== '') $q['hs'] = mb_substr(mb_strtoupper($h, 'UTF-8'), 0, 40);
+        // La ruta crítica (sólo con la regla: columnas() no las da sin ella). Del IMSS sólo si lo tiene, nunca el número
+        if (($c['im'] ?? -1) >= 0) {
+            $q['k'][] = 'im';
+            if ($v = self::imss($cel($c['im']))) $q['im'] = $v;
+        }
+        if (!empty($c['su'])) {
+            $q['k'][] = 'su';
+            // el más reciente de esa persona: de las columnas del SUA (una por mes), la de más a la derecha que trae algo
+            for ($j = count($c['su']) - 1; $j >= 0; $j--) if ($v = self::sua($cel($c['su'][$j]))) { $q['su'] = $v; break; }
+        }
         return $q;
     }
 
@@ -203,13 +291,14 @@ final class Requisitos {
     private static function dmy(string $f): string { return substr($f, 8, 2) . '/' . substr($f, 5, 2) . '/' . substr($f, 0, 4); }
 
     /**
-     * Cómo está cada requisito hoy: [[k, nivel, texto]] con nivel mal (vencido, falta o no aprobada: la pantalla en amarillo)
-     * | aviso (vence pronto, o un dato que no se entiende) | bien.
+     * Cómo está cada requisito hoy: [[k, nivel, texto]] con nivel critico (la ruta crítica: sin IMSS, sin SUA o la póliza vencida;
+     * NO ENTRA: la pantalla en rojo) | mal (vencido, falta o no aprobada: la pantalla en amarillo) | aviso (vence pronto, o un dato
+     * que no se entiende) | bien. La ruta crítica va primero.
      */
     public static function estado(array $q, string $hoy, ?array $reglas = null): array {
         $R = $reglas ?? self::reglas();
         $k = $q['k'] ?? [];
-        $out = [];
+        $out = !empty($R['rutaCritica']) ? self::estadoRuta($q, $hoy, $R) : [];
         if (in_array('in', $k, true)) {
             $i = $q['in'] ?? [];
             if (!$i) $out[] = ['in', 'mal', 'SIN INDUCCIÓN'];
@@ -239,6 +328,68 @@ final class Requisitos {
         }
         if (($q['sa'] ?? '') !== '') $out[] = ['sa', 'mal', 'SANCIÓN: ' . $q['sa']];
         return $out;
+    }
+    /** «Póliza de seguro (ACE)» */
+    private static function nombrePoliza(string $t): string {
+        $r = trim((string)preg_replace('/^POLIZA( DE)?( SEGURO)?( DE)?( |$)/', '', $t));
+        return 'Póliza de seguro' . ($r !== '' ? ' (' . $r . ')' : '');
+    }
+    /**
+     * La ruta crítica de una persona (sólo si el archivo trae las columnas: 'im' y 'su' en k). critico: no entra. La caseta usa la
+     * MISMA regla (estadoRuta de accesos.html).
+     */
+    private static function estadoRuta(array $q, string $hoy, array $R): array {
+        $k = $q['k'] ?? [];
+        $hayIm = in_array('im', $k, true); $haySu = in_array('su', $k, true);
+        if (!$hayIm && !$haySu) return [];
+        $im = $hayIm ? ($q['im'] ?? null) : null; $su = $haySu ? ($q['su'] ?? null) : null;
+        $eIm = $im['e'] ?? ''; $eSu = $su['e'] ?? ''; $f = (string)($su['f'] ?? '');
+        $aviso = (int)($R['seguro']['avisoDias'] ?? 15);
+        // La PRE ALTA (en el IMSS o en el SUA) cuenta como que tiene los dos (respuesta del usuario: entra en verde)
+        if ($eIm === 'pa' || $eSu === 'pre') return [['im', 'bien', 'IMSS y SUA en pre alta' . ($f !== '' && $eSu === 'pre' ? ' (del ' . self::dmy($f) . ')' : '')]];
+        // Una PÓLIZA DE SEGURO privada en lugar del IMSS: vale mientras no venza (su vencimiento viene en la columna del SUA)
+        if ($eIm === 'p') {
+            $nom = self::nombrePoliza((string)($im['t'] ?? ''));
+            if ($eSu === 'vencido') return [['im', 'critico', 'PÓLIZA DE SEGURO VENCIDA' . ($f !== '' ? ' (' . self::dmy($f) . ')' : '')]];
+            $v = in_array($eSu, ['vence', 'fecha'], true) ? $f : '';
+            if ($v === '') return [['im', 'aviso', $nom . ' sin fecha de vencimiento: revisa que esté vigente']];
+            if ($v < $hoy) return [['im', 'critico', 'PÓLIZA DE SEGURO VENCIDA (' . self::dmy($v) . ')']];
+            if (self::dias($hoy, $v) <= $aviso) return [['im', 'aviso', $nom . ': vence el ' . self::dmy($v)]];
+            return [['im', 'bien', $nom . ' vigente hasta ' . self::dmy($v)]];
+        }
+        $out = []; $bien = [];
+        if ($hayIm) {
+            if (!$im || $eIm === 'no') $out[] = ['im', 'critico', 'SIN IMSS'];
+            elseif ($eIm === 'x') $out[] = ['im', 'aviso', 'IMSS: «' . ($im['t'] ?? '') . '»'];
+        }
+        if ($haySu) {
+            if (!$su || $eSu === 'falta') $out[] = ['su', 'critico', 'SIN SUA' . ($eSu === 'falta' && ($su['t'] ?? '') !== '' ? ' (' . $su['t'] . ')' : '')];
+            elseif ($eSu === 'vencido' || ($eSu === 'vence' && $f < $hoy)) $out[] = ['su', 'critico', 'SUA VENCIDO' . ($f !== '' ? ' (' . self::dmy($f) . ')' : '')];
+            elseif ($eSu === 'vence' && self::dias($hoy, $f) <= $aviso) $out[] = ['su', 'aviso', 'SUA: vence el ' . self::dmy($f)];
+            elseif ($eSu === 'x') $out[] = ['su', 'aviso', 'SUA: «' . ($su['t'] ?? '') . '»'];
+            elseif ($eSu === 'ok') $bien[] = 'al corriente';
+            elseif ($eSu === 'alta') $bien[] = 'alta' . ($f !== '' ? ' del ' . self::dmy($f) : '');
+            elseif ($eSu === 'fecha') $bien[] = 'del ' . self::dmy($f);
+            elseif ($eSu === 'vence') $bien[] = 'vigente hasta ' . self::dmy($f);
+        }
+        // Lo que está bien, en un solo renglón
+        $imBien = $hayIm && $eIm === 's';
+        if ($imBien && $bien) $out[] = ['su', 'bien', 'IMSS y SUA: ' . $bien[0]];
+        else {
+            if ($imBien) $out[] = ['im', 'bien', 'IMSS registrado'];
+            if ($bien) $out[] = ['su', 'bien', 'SUA: ' . $bien[0]];
+        }
+        return $out;
+    }
+    /** Lo que le impide entrar hoy por la ruta crítica (los textos), o [] (sin la regla o si no le falta nada). */
+    public static function criticos(array $q, string $hoy, ?array $reglas = null): array {
+        return array_values(array_map(fn($e) => $e[2], array_filter(self::estado($q, $hoy, $reglas), fn($e) => $e[1] === 'critico')));
+    }
+    /** Lo mismo de una persona por su clave (para el servidor: una ENTRADA que llegó de un teléfono que no lo sabía). */
+    public static function criticosDe(PDO $pdo, string $clave): array {
+        if (!self::rutaCritica() || $clave === '') return [];
+        $q = self::de($pdo, [$clave])[$clave] ?? null;
+        return $q ? self::criticos($q, date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time())) : [];
     }
     /** Un curso hoy: [nombre, grupo, fecha, vigencia (la suya o la calculada), estado vigente | por_vencer | vencido, calculada]. */
     public static function curso(array $c, string $hoy, ?array $reglas = null): array {
@@ -308,16 +459,33 @@ final class Requisitos {
     public static function resumen(array $qs, string $hoy): array {
         $r = ['personas' => count($qs), 'cursos' => 0, 'induccion_vigente' => 0, 'sin_induccion' => 0, 'induccion_vencida' => 0,
               'medico_vencido' => 0, 'sin_medico' => 0, 'medico_denegado' => 0, 'antidoping_vencido' => 0, 'sin_antidoping' => 0,
-              'antidoping_denegado' => 0, 'medico_no_aplica' => 0, 'antidoping_no_aplica' => 0, 'con_sancion' => 0, 'fechas_mes_dia' => 0];
+              'antidoping_denegado' => 0, 'medico_no_aplica' => 0, 'antidoping_no_aplica' => 0, 'con_sancion' => 0, 'fechas_mes_dia' => 0,
+              // la ruta crítica (CDU): con_ruta, cuántos traen el IMSS o el SUA; ruta_critica, cuántos NO podrán entrar
+              'con_ruta' => 0, 'ruta_critica' => 0, 'sin_imss' => 0, 'sin_sua' => 0, 'sua_vencido' => 0, 'poliza_vencida' => 0,
+              'pre_alta' => 0, 'con_poliza' => 0, 'ruta_revisar' => 0];
         foreach ($qs as $q) {
             $r['cursos'] += count($q['cu'] ?? []);
             foreach (['me', 'ad'] as $kk) if (!empty($q[$kk]['md'])) $r['fechas_mes_dia']++;
             foreach (['me' => 'medico_no_aplica', 'ad' => 'antidoping_no_aplica'] as $kk => $nom) if (($q[$kk]['t'] ?? '') === self::NO_APLICA) $r[$nom]++;
+            $critico = false; $revisar = false;
             foreach (self::estado($q, $hoy) as [$k, $nivel, $t]) {
-                if ($k === 'in') { if ($nivel === 'mal' && strpos($t, 'SIN') === 0) $r['sin_induccion']++; elseif ($nivel === 'mal') $r['induccion_vencida']++; else $r['induccion_vigente']++; }
+                if ($k === 'im' || $k === 'su') {
+                    if ($nivel === 'critico') {
+                        $critico = true;
+                        $r[strpos($t, 'PÓLIZA') === 0 ? 'poliza_vencida' : (strpos($t, 'SUA VENCIDO') === 0 ? 'sua_vencido' : ($k === 'im' ? 'sin_imss' : 'sin_sua'))]++;
+                    } elseif ($nivel === 'aviso') $revisar = true;
+                }
+                elseif ($k === 'in') { if ($nivel === 'mal' && strpos($t, 'SIN') === 0) $r['sin_induccion']++; elseif ($nivel === 'mal') $r['induccion_vencida']++; else $r['induccion_vigente']++; }
                 elseif ($k === 'me' && $nivel === 'mal') $r[strpos($t, 'SIN') === 0 ? 'sin_medico' : (self::negativo($q['me']['t'] ?? '') ? 'medico_denegado' : 'medico_vencido')]++;
                 elseif ($k === 'ad' && $nivel === 'mal') $r[strpos($t, 'SIN') === 0 ? 'sin_antidoping' : (self::negativo($q['ad']['t'] ?? '') ? 'antidoping_denegado' : 'antidoping_vencido')]++;
                 elseif ($k === 'sa') $r['con_sancion']++;
+            }
+            if (self::rutaCritica() && array_intersect(['im', 'su'], $q['k'] ?? [])) {
+                $r['con_ruta']++;
+                if ($critico) $r['ruta_critica']++;
+                if ($revisar) $r['ruta_revisar']++;
+                if (($q['im']['e'] ?? '') === 'pa' || ($q['su']['e'] ?? '') === 'pre') $r['pre_alta']++;
+                elseif (($q['im']['e'] ?? '') === 'p') $r['con_poliza']++;
             }
         }
         return $r;

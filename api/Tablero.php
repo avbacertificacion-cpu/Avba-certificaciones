@@ -496,7 +496,7 @@ class Tablero {
             // Las del supervisor (CDU; api/IncidenciasSupervisor.php) van con su propio tipo («Mal uso del EPP»…), después de los de
             // la caseta y sólo si hay; un tipo desconocido cuenta como «Otro»
             $sup = (string)($f['origen'] ?? '') === IncidenciasSupervisor::ORIGEN;
-            $tipo = isset(ControlAccesos::INCIDENCIAS[$f['tipo']]) || IncidenciasSupervisor::esSuya((string)$f['tipo']) ? (string)$f['tipo'] : 'OTRO';
+            $tipo = isset(ControlAccesos::INCIDENCIAS[$f['tipo']]) || IncidenciasSupervisor::esSuya((string)$f['tipo']) || $f['tipo'] === ControlAccesos::INC_RUTA ? (string)$f['tipo'] : 'OTRO';
             if (!isset($nombreTipo[$tipo])) $nombreTipo[$tipo] = ControlAccesos::nombreIncidencia($tipo);
             $porTipo[$tipo] = ($porTipo[$tipo] ?? 0) + 1;
             $d = $fechaDe($tI, $iI);

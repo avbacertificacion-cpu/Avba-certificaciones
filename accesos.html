@@ -483,6 +483,9 @@
   .req-caja .rq.mal{color:#B42318;font-weight:800}
   .req-caja .rq.aviso{color:#92400E;font-weight:700}
   .req-caja .rq.bien{color:#166534}
+  .req-caja.critico{border:4px solid #7f1010}
+  .req-caja.critico .cab{color:#7f1010;font-size:18px}
+  .req-caja .rq.critico{color:#7f1010;font-weight:900}
   .per-req .cursos{margin-top:10px}
   .per-req .cursos h4{margin:0 0 4px;font-size:15px}
   .per-req .cu{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--borde,#e3e8ef);font-size:14px}
@@ -1165,10 +1168,13 @@
   /* Requisitos de ingreso (regla ingreso de api/accesos-tarjeta.json; no va al lector): cuánto dura lo que viene sólo con su
      fecha y con cuántos días antes se avisa que vence (la misma regla de api/Requisitos.php) */
   var REGLAS_INGRESO = { induccion: { meses: 6, avisoDias: 15 }, certificadoMedico: { meses: 12, avisoDias: 15 },
-                         antidoping: { meses: 6, avisoDias: 15 }, cursos: { meses: 12, avisoDias: 30 } };
+                         antidoping: { meses: 6, avisoDias: 15 }, cursos: { meses: 12, avisoDias: 30 }, seguro: { avisoDias: 15 },
+                         rutaCritica: false };      // la RUTA CRÍTICA: el IMSS y el SUA (sólo CDU; Requisitos::rutaCritica)
   function mezclarIngreso(g) {
     if (!g || typeof g !== 'object') return;
+    if (typeof g.rutaCritica === 'boolean') REGLAS_INGRESO.rutaCritica = g.rutaCritica;
     Object.keys(REGLAS_INGRESO).forEach(function (k) {
+      if (typeof REGLAS_INGRESO[k] !== 'object') return;
       ['meses', 'avisoDias'].forEach(function (kk) {
         var v = g[k] && g[k][kk];
         if (typeof v === 'number' && v >= 0 && v <= 120) REGLAS_INGRESO[k][kk] = Math.round(v);
@@ -1601,7 +1607,8 @@
     return r.json();
   }
   function sesionVencida() { $('banda-sesion').hidden = false; }
-  var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado' };
+  var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado',
+                   RUTA_CRITICA: 'Intentó entrar sin IMSS o SUA (ruta crítica)' };
   /** El nombre del tipo de una incidencia: el que dice el servidor, los de la caseta o los del supervisor (TIPOS_SUP) */
   function nombreTipoInc(x) {
     var t = x.tipo || x.incidencia || '';
@@ -1785,6 +1792,7 @@
             }
             // Entró alguien vetado desde un teléfono que no tenía el veto (sin señal): ya está registrado; se avisa
             if (j.vetado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que está VETADO: ' + j.vetado, true);
+            if (j.ruta_critica && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ' sin su ruta crítica: ' + j.ruta_critica, true);
             if (j.codigo && it.codigo && claveId(j.codigo) !== claveId(it.codigo)) {
               if (!it.codigo_leido) it.codigo_leido = it.codigo;
               it.codigo = j.codigo; it.persona = j.persona || ''; it.val = j.validacion || it.val;
@@ -2044,6 +2052,13 @@
       ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
       anotarIntentoVetado(codigo, vetoR, r);
       mostrarVetado(codigo, vetoR);
+      return;
+    }
+    var rutaR = tipo === 'entrada' ? rutaCriticaDe(codigo) : [];
+    if (rutaR.length) {                            // CDU, la ruta crítica: sin IMSS o sin SUA no entra (como un veto)
+      ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
+      anotarIntentoRuta(codigo, rutaR, r);
+      mostrarSinRuta(codigo, rutaR);
       return;
     }
     var capturado = r.capturado || ahoraLocal();
@@ -3007,7 +3022,7 @@
     var k = claveId(codigo), vistas = {}, l = [];
     if (!k || !conFicha()) return l;
     var s = deServidor(codigo, 'avisos');                    // con internet (CDU): las del servidor
-    colaTodo.filter(function (x) { return esInc(x) && x.codigo && claveId(x.codigo) === k; })
+    colaTodo.filter(function (x) { return esInc(x) && x.codigo && claveId(x.codigo) === k && x.incidencia !== 'RUTA_CRITICA'; })
       .map(function (x) { return { uid: x.uid, codigo: x.codigo, tipo: x.incidencia, detalle: x.detalle || '', capturado: x.capturado, por: '', local: true }; })
       .concat((s && s.ficha ? s.inc : FICHAS.inc).filter(function (x) { return claveId(x.codigo) === k; }))
       .forEach(function (x) { if (x.uid && !vistas[x.uid]) { vistas[x.uid] = 1; l.push(x); } });
@@ -3049,6 +3064,38 @@
                codigo: pb ? pb.codigo : codigo, persona: pb ? pb.nombre : '', origen: r && r.manual ? 'manual' : 'tarjeta',
                nombre_leido: r ? soloNombre(r.__leido !== undefined ? r.__leido : r.nombre) : '', creado: Date.now() };
     guardarRegistro(it, { sinToast: true }).then(function () { pintarIncidencias(); });
+  }
+  var INTENTOS_RUTA = {};                          // clave → hora: el intento de entrar sin IMSS o SUA se anota una vez cada 2 min
+  /** El intento de entrar sin IMSS o SUA (la ruta crítica): su entrada no se registra; queda como incidencia (no lo pone en amarillo después) */
+  function anotarIntentoRuta(codigo, l, r) {
+    var k = claveId(codigo), ahora = Date.now();
+    if (INTENTOS_RUTA[k] && ahora - INTENTOS_RUTA[k] < 120000) return;
+    INTENTOS_RUTA[k] = ahora;
+    var pb = enPadron(codigo), cap = ahoraLocal();
+    var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: 'RUTA_CRITICA', detalle: ('Ruta crítica: ' + l.join(' · ')).slice(0, 500),
+               capturado: cap, turno: turnoDeCuenta() ? turnoGuardia(cap) : turnoReloj(cap), lugar: normaLugar($('lugar').value), nota: '', mini: '',
+               codigo: pb ? pb.codigo : codigo, persona: pb ? pb.nombre : '', origen: r && r.manual ? 'manual' : 'tarjeta',
+               nombre_leido: r ? soloNombre(r.__leido !== undefined ? r.__leido : r.nombre) : '', creado: Date.now() };
+    guardarRegistro(it, { sinToast: true }).then(function () { pintarIncidencias(); });
+  }
+  function htmlRuta(l) {
+    return '<div class="veto-caja" role="alert"><div class="cab">⛔ RUTA CRÍTICA: NO PUEDE ENTRAR</div>' +
+      l.map(function (t) { return '<div class="mot">' + esc(t) + '</div>'; }).join('') +
+      '<small>Así viene en la base de ingreso del cliente (el IMSS y el SUA): no puede entrar a la planta.</small></div>';
+  }
+  /** ENTRADA de quien no tiene el IMSS o el SUA: la pantalla en rojo, «ACCESO NEGADO». No se registra su entrada (se anota el intento). */
+  function mostrarSinRuta(codigo, l) {
+    var el = $('hecho'), pb = enPadron(codigo), org = textoOrigen(codigo);
+    el.className = 'hecho vetado';
+    el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ACCESO NEGADO</b>' + htmlFotoPersona(codigo, 'Su fotografía') +
+      '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
+      '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' + htmlRuta(l) +
+      '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div>' +
+      (org ? '<div class="origen">' + esc(org) + '</div>' : '') + '<div class="ev">Toca para cerrar</div>';
+    el.hidden = false;
+    if (navigator.vibrate) try { navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) {}
+    pitido(true); setTimeout(function () { pitido(true); }, 520);
+    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
   }
   /** ENTRADA de alguien vetado: la pantalla en rojo, «ACCESO NEGADO». No se registra su entrada (se anota el intento). */
   function mostrarVetado(codigo, v) {
@@ -3452,9 +3499,9 @@
       Requisitos::negativo; «APTO CONDICIONADO» o «NEGATIVO» siguen como aviso. «NA» llega como «NO APLICA» (Requisitos::NO_APLICA): no se
       le pide, ✔ «no aplica». */
   function negativoSalud(t) { return /DENEGAD|NEGADO|NO ?APTO|RECHAZAD|POSITIV|REPROBAD|NO ?APROBAD/.test(String(t || '').toUpperCase()); }
-  /** [[clave, nivel mal | aviso | bien, texto]] */
+  /** [[clave, nivel critico | mal | aviso | bien, texto]]; critico: la ruta crítica (sin IMSS, sin SUA, la póliza vencida): NO ENTRA */
   function estadoRequisitos(q, hoy) {
-    var R = REGLAS_INGRESO, k = (q && q.k) || [], out = [];
+    var R = REGLAS_INGRESO, k = (q && q.k) || [], out = R.rutaCritica ? estadoRuta(q || {}, hoy) : [];
     if (k.indexOf('in') >= 0) {
       var i = q['in'] || null;
       if (!i) out.push(['in', 'mal', 'SIN INDUCCIÓN']);
@@ -3480,6 +3527,59 @@
     if (q && q.sa) out.push(['sa', 'mal', 'SANCIÓN: ' + q.sa]);
     return out;
   }
+  /* La RUTA CRÍTICA (sólo CDU: regla ingreso.rutaCritica; api/Requisitos.php). Pedido del usuario: «La validación de la plataforma debe
+     tomar como ruta crítica el IMSS y el SUA que vienen en las bases… Si no los tienen, ya debe marcar en rojo». Quien no tiene el IMSS
+     o el SUA NO ENTRA: su ENTRADA no se registra, la pantalla va en rojo «ACCESO NEGADO» y el intento queda en las incidencias (como
+     un veto); su salida sí. La PRE ALTA cuenta como que tiene los dos (entra en verde) y una póliza de seguro vale mientras no venza.
+     Es la MISMA regla de Requisitos::estadoRuta (sirve sin señal: viene con la copia de la base). Del IMSS sólo se sabe SI lo tiene. */
+  function nombrePoliza(t) {
+    var r = String(t || '').replace(/^POLIZA( DE)?( SEGURO)?( DE)?( |$)/, '').trim();
+    return 'Póliza de seguro' + (r ? ' (' + r + ')' : '');
+  }
+  function estadoRuta(q, hoy) {
+    var k = q.k || [], hayIm = k.indexOf('im') >= 0, haySu = k.indexOf('su') >= 0;
+    if (!hayIm && !haySu) return [];
+    var im = hayIm ? q.im || null : null, su = haySu ? q.su || null : null;
+    var eIm = (im && im.e) || '', eSu = (su && su.e) || '', f = (su && su.f) || '', aviso = +((REGLAS_INGRESO.seguro || {}).avisoDias) || 15;
+    if (eIm === 'pa' || eSu === 'pre') return [['im', 'bien', 'IMSS y SUA en pre alta' + (f && eSu === 'pre' ? ' (del ' + fechaCorta(f) + ')' : '')]];
+    if (eIm === 'p') {
+      var nom = nombrePoliza(im.t);
+      if (eSu === 'vencido') return [['im', 'critico', 'PÓLIZA DE SEGURO VENCIDA' + (f ? ' (' + fechaCorta(f) + ')' : '')]];
+      var v = eSu === 'vence' || eSu === 'fecha' ? f : '';
+      if (!v) return [['im', 'aviso', nom + ' sin fecha de vencimiento: revisa que esté vigente']];
+      if (v < hoy) return [['im', 'critico', 'PÓLIZA DE SEGURO VENCIDA (' + fechaCorta(v) + ')']];
+      if (diasEntre(hoy, v) <= aviso) return [['im', 'aviso', nom + ': vence el ' + fechaCorta(v)]];
+      return [['im', 'bien', nom + ' vigente hasta ' + fechaCorta(v)]];
+    }
+    var out = [], bien = [];
+    if (hayIm) {
+      if (!im || eIm === 'no') out.push(['im', 'critico', 'SIN IMSS']);
+      else if (eIm === 'x') out.push(['im', 'aviso', 'IMSS: «' + (im.t || '') + '»']);
+    }
+    if (haySu) {
+      if (!su || eSu === 'falta') out.push(['su', 'critico', 'SIN SUA' + (eSu === 'falta' && su.t ? ' (' + su.t + ')' : '')]);
+      else if (eSu === 'vencido' || (eSu === 'vence' && f < hoy)) out.push(['su', 'critico', 'SUA VENCIDO' + (f ? ' (' + fechaCorta(f) + ')' : '')]);
+      else if (eSu === 'vence' && diasEntre(hoy, f) <= aviso) out.push(['su', 'aviso', 'SUA: vence el ' + fechaCorta(f)]);
+      else if (eSu === 'x') out.push(['su', 'aviso', 'SUA: «' + (su.t || '') + '»']);
+      else if (eSu === 'ok') bien.push('al corriente');
+      else if (eSu === 'alta') bien.push('alta' + (f ? ' del ' + fechaCorta(f) : ''));
+      else if (eSu === 'fecha') bien.push('del ' + fechaCorta(f));
+      else if (eSu === 'vence') bien.push('vigente hasta ' + fechaCorta(f));
+    }
+    var imBien = hayIm && eIm === 's';
+    if (imBien && bien.length) out.push(['su', 'bien', 'IMSS y SUA: ' + bien[0]]);
+    else {
+      if (imBien) out.push(['im', 'bien', 'IMSS registrado']);
+      if (bien.length) out.push(['su', 'bien', 'SUA: ' + bien[0]]);
+    }
+    return out;
+  }
+  /** Lo que le impide entrar por la ruta crítica (los textos: «SIN IMSS», «SIN SUA»…), o [] (sin la regla o si no le falta nada) */
+  function rutaCriticaDe(codigo) {
+    if (!REGLAS_INGRESO.rutaCritica) return [];
+    var q = requisitosDe(codigo);
+    return q ? estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'critico'; }).map(function (x) { return x[2]; }) : [];
+  }
   /** Un curso hoy: [nombre, grupo, fecha, vigencia (la suya o la calculada), vigente | por_vencer | vencido, calculada] */
   function estadoCurso(c, hoy) {
     var R = REGLAS_INGRESO.cursos, f = c[2] || '', v = c[3] || '', calc = false;
@@ -3487,19 +3587,20 @@
     var e = !v ? 'vigente' : v < hoy ? 'vencido' : diasEntre(hoy, v) <= R.avisoDias ? 'por_vencer' : 'vigente';
     return [c[0] || '', c[1] || '', f, v, e, calc];
   }
-  /** Lo que le falta o tiene vencido (✖): con algo así, la ENTRADA va en amarillo */
+  /** Lo que le falta o tiene vencido (✖): con algo así, la ENTRADA va en amarillo (con la ruta crítica, ni se registra: rutaCriticaDe) */
   function requisitosMal(codigo) {
     var q = requisitosDe(codigo);
-    return q ? estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'mal'; }) : [];
+    return q ? estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'mal' || x[1] === 'critico'; }) : [];
   }
   /** La caja «REQUISITOS DE INGRESO» (confirmación de la ENTRADA y «Última credencial leída»); l: el estado (del servidor o de aquí) */
   function htmlRequisitos(codigo, l) {
     if (!l) { var q = requisitosDe(codigo); l = q ? estadoRequisitos(q, hoyLocal()) : []; }
     if (!l.length) return '';
-    var mal = l.some(function (x) { return x[1] === 'mal'; });
-    return '<div class="req-caja' + (mal ? ' mal' : '') + '" role="' + (mal ? 'alert' : 'status') + '"><div class="cab">' + (mal ? '⚠ ' : '') + 'REQUISITOS DE INGRESO</div>' +
+    var crit = l.some(function (x) { return x[1] === 'critico'; }), mal = crit || l.some(function (x) { return x[1] === 'mal'; });
+    return '<div class="req-caja' + (crit ? ' critico' : mal ? ' mal' : '') + '" role="' + (mal ? 'alert' : 'status') + '"><div class="cab">' +
+      (crit ? '⛔ NO PUEDE ENTRAR · ' : mal ? '⚠ ' : '') + 'REQUISITOS DE INGRESO</div>' +
       l.map(function (x) {
-        return '<div class="rq ' + x[1] + '" data-req="' + x[0] + '"><i>' + (x[1] === 'mal' ? '✖' : x[1] === 'aviso' ? '⚠' : '✔') + '</i><span>' + esc(x[2]) + '</span></div>';
+        return '<div class="rq ' + x[1] + '" data-req="' + x[0] + '"><i>' + (x[1] === 'critico' ? '⛔' : x[1] === 'mal' ? '✖' : x[1] === 'aviso' ? '⚠' : '✔') + '</i><span>' + esc(x[2]) + '</span></div>';
       }).join('') + '</div>';
   }
   /** Sus cursos (DC-3…), los vigentes primero: para «Buscar persona» (el supervisor ve qué tiene activo) */
@@ -5684,6 +5785,16 @@
                      color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
       return;
     }
+    var rutaC = tipo === 'entrada' ? rutaCriticaDe(codigo) : [];
+    if (rutaC.length) {                             // CDU, la ruta crítica: sin IMSS o sin SUA no entra; el panel en rojo
+      ponerUltima(codigo, leidoC, v);
+      anotarIntentoRuta(codigo, rutaC, r);
+      mostrarSinRuta(codigo, rutaC);
+      mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '',
+                     lineas: rutaC.map(function (t) { return '⛔ ' + t; }).concat(['RUTA CRÍTICA (IMSS y SUA): no puede entrar', 'No se registró su entrada']),
+                     color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
+      return;
+    }
     var ya = repetida(codigo, tipo);
     if (ya) {                                       // ya pasó hace poco: no se registra dos veces
       ponerUltima(codigo, leidoC, v);
@@ -5714,8 +5825,8 @@
     if (incC.length) aviso = true;
     // Sus requisitos de ingreso: lo vencido o lo que falta (✖) y lo que vence pronto (⚠), arriba de todo
     var reqC = tipo === 'entrada' && requisitosDe(codigo) ? estadoRequisitos(requisitosDe(codigo), hoyLocal()).filter(function (x) { return x[1] !== 'bien'; }) : [];
-    var reqMalC = reqC.filter(function (x) { return x[1] === 'mal'; });
-    if (reqC.length) lineas = reqC.slice(0, 4).map(function (x) { return (x[1] === 'mal' ? '✖ ' : '⚠ ') + x[2]; }).concat(lineas);
+    var reqMalC = reqC.filter(function (x) { return x[1] === 'mal' || x[1] === 'critico'; });
+    if (reqC.length) lineas = reqC.slice(0, 4).map(function (x) { return (x[1] === 'critico' ? '⛔ ' : x[1] === 'mal' ? '✖ ' : '⚠ ') + x[2]; }).concat(lineas);
     if (reqMalC.length) aviso = true;
     if (veto) { lineas.unshift('⛔ PERSONA VETADA: «' + veto.motivo + '»'); aviso = true; }      // su salida sí se registra
     if (!pb && soloLeido && PADRON.total) lineas.push('La cámara leyó: ' + soloLeido);

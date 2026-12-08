@@ -467,7 +467,10 @@ class ControlAccesos {
         // Una entrada de alguien vetado sólo llega de un teléfono que no tenía el veto (sin señal): se registra (ya entró) y se avisa.
         // Sólo en la planta con la ficha de la persona (Planta::fichaPersona: CDU); ATC no tiene vetos
         $vetado = Planta::fichaPersona() && $tipo === 'entrada' && $codigo !== '' ? Personas::vetoDe($this->pdo, self::claveId($codigo)) : null;
-        return ($vetado ? ['vetado' => $vetado['motivo']] : []) + ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
+        // Lo mismo con la RUTA CRÍTICA (CDU: sin IMSS o sin SUA no entra; api/Requisitos.php): si la entrada llegó de un teléfono que
+        // no lo sabía (sin señal y con la base de antes), se registra (ya entró) y se avisa
+        $ruta = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Requisitos::criticosDe($this->pdo, self::claveId($codigo)) : [];
+        return ($vetado ? ['vetado' => $vetado['motivo']] : []) + ($ruta ? ['ruta_critica' => implode(' · ', $ruta)] : []) + ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
                 'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '', 'sugerido' => $val['sugerido'] ?? '',
                 'message' => ($tipo === 'entrada' ? 'Entrada' : 'Salida') . ' registrada a las ' . substr($cap, 11, 5) . '.'
                              . ($persona !== '' ? ' ' . $persona . '.' : '')];
@@ -1049,8 +1052,17 @@ class ControlAccesos {
         'OTRO'          => 'Otro',
         'VETADO'        => 'Intentó entrar estando vetado',   // lo anota la caseta sola (Personas: vetos), no es un botón
     ];
+    /**
+     * El intento de entrar de quien no tiene el IMSS o el SUA (la RUTA CRÍTICA, sólo la planta con la regla: CDU; api/Requisitos.php).
+     * Lo anota la caseta sola, como el de un vetado; no es un botón. Va aparte de INCIDENCIAS para que en ATC nada cambie (el tablero
+     * enseña cada tipo de INCIDENCIAS aunque no haya ninguna). No pinta a la persona en amarillo (Personas: listaInc): cuando el
+     * cliente le ponga su IMSS, el intento de antes no debe seguir avisando.
+     */
+    public const INC_RUTA = 'RUTA_CRITICA';
+    public const NOMBRE_INC_RUTA = 'Intentó entrar sin IMSS o SUA (ruta crítica)';
     /** El nombre de un tipo de incidencia: los de la caseta y los del supervisor («S_EPP» → «Mal uso del EPP»: su regla) */
     public static function nombreIncidencia(string $tipo): string {
+        if ($tipo === self::INC_RUTA) return self::NOMBRE_INC_RUTA;
         return self::INCIDENCIAS[$tipo] ?? (IncidenciasSupervisor::nombre($tipo) ?: $tipo);
     }
 
@@ -1104,7 +1116,7 @@ class ControlAccesos {
         if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
 
         $tipo = strtoupper(trim((string)($p['incidencia'] ?? '')));
-        if (!isset(self::INCIDENCIAS[$tipo])) return ['status' => 'error', 'message' => 'Elige qué tipo de incidencia es.'];
+        if (!isset(self::INCIDENCIAS[$tipo]) && !($tipo === self::INC_RUTA && Requisitos::rutaCritica())) return ['status' => 'error', 'message' => 'Elige qué tipo de incidencia es.'];
         $detalle = mb_substr(trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', (string)($p['detalle'] ?? ''))), 0, 500);
         if ($tipo === 'OTRO' && $detalle === '') return ['status' => 'error', 'message' => 'Describe qué pasó.'];
         $codigo = strtoupper(substr((string)preg_replace('/[^0-9A-Za-z-]/', '', (string)($p['codigo'] ?? '')), 0, 32));
@@ -1150,7 +1162,7 @@ class ControlAccesos {
         $id = (int)$this->pdo->lastInsertId();
         if ($val) Personal::guardarLectura($this->pdo, 'I', $uid, $val, $leido, $cap, (string)($usr['usuario'] ?? ''));
         return ['status' => 'success', 'id' => $id, 'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '',
-                'message' => 'Incidencia registrada: ' . self::INCIDENCIAS[$tipo] . ($persona !== '' ? ' · ' . $persona : ($codigo !== '' ? ' · ID ' . $codigo : '')) . '.'];
+                'message' => 'Incidencia registrada: ' . self::nombreIncidencia($tipo) . ($persona !== '' ? ' · ' . $persona : ($codigo !== '' ? ' · ID ' . $codigo : '')) . '.'];
     }
 
     /** Una incidencia como la ve la pantalla */

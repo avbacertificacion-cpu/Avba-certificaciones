@@ -318,7 +318,8 @@ class Personas {
         }
         if (isset($p['incp_v'])) {
             ControlAccesos::asegurarIncidencias($this->pdo);
-            $cond = "codigo <> '' AND fecha >= '" . date('Y-m-d', ControlAccesos::ahora() - self::DIAS_INC * 86400) . "' AND " . Omitidos::fuera($this->pdo);
+            // (sin el intento de entrar sin IMSS o SUA —la ruta crítica, CDU—: cuando el cliente le ponga su IMSS, no debe seguir en amarillo)
+            $cond = "codigo <> '' AND tipo <> '" . ControlAccesos::INC_RUTA . "' AND fecha >= '" . date('Y-m-d', ControlAccesos::ahora() - self::DIAS_INC * 86400) . "' AND " . Omitidos::fuera($this->pdo);
             $a = $this->pdo->query("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(id), 0) FROM accesos_incidencias WHERE $cond")->fetch(PDO::FETCH_NUM);
             $out += $this->sincronizar('incp', $a, (string)$p['incp_v'], (int)($p['incp_desde'] ?? 0),
                 fn($desde) => $this->listaInc("$cond AND id > " . (int)$desde),
@@ -336,7 +337,7 @@ class Personas {
         $f = $this->fotoVigente($clave);
         $v = self::vetoDe($this->pdo, $clave);
         ControlAccesos::asegurarIncidencias($this->pdo);
-        $cond = "codigo <> '' AND fecha >= " . $this->pdo->quote(date('Y-m-d', ControlAccesos::ahora() - self::DIAS_INC * 86400))
+        $cond = "codigo <> '' AND tipo <> '" . ControlAccesos::INC_RUTA . "' AND fecha >= " . $this->pdo->quote(date('Y-m-d', ControlAccesos::ahora() - self::DIAS_INC * 86400))
               . " AND (codigo = " . $this->pdo->quote($raw) . " OR TRIM(LEADING '0' FROM codigo) = " . $this->pdo->quote($clave) . ") AND " . Omitidos::fuera($this->pdo);
         $inc = array_values(array_filter($this->listaInc($cond), fn($x) => ControlAccesos::claveId($x['codigo']) === $clave));
         return ['foto' => $f ? (int)$f['id'] : 0,

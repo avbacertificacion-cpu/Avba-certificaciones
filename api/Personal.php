@@ -1789,7 +1789,9 @@ class Personal {
         if ($colsReqTodas) $info['requisitos'] = Requisitos::resumen(array_column($reqs, 1), date('Y-m-d', ControlAccesos::ahora())) + [
             'cambian' => Requisitos::cuantosCambian($this->pdo, $reqs),
             'induccion' => (bool)$colsReqTodas['in'], 'medico' => $colsReqTodas['me'] >= 0, 'antidoping' => $colsReqTodas['ad'] >= 0,
-            'tipos_curso' => count($colsReqTodas['cu']), 'sanciones' => (bool)$colsReqTodas['sa']];
+            'tipos_curso' => count($colsReqTodas['cu']), 'sanciones' => (bool)$colsReqTodas['sa'],
+            // la ruta crítica (CDU, Requisitos::rutaCritica): si el archivo trae el N° IMSS y el SUA
+            'imss' => ($colsReqTodas['im'] ?? -1) >= 0, 'sua' => !empty($colsReqTodas['su'])];
         if ($auto) $info += ['asignados' => count($asignados), 'asignado_desde' => $asignados[0] ?? '', 'asignado_hasta' => $asignados ? end($asignados) : '',
                              'ids_asignados' => $asignados, 'por_nombre' => $porNombreBase, 'homonimos' => $conHoja(array_slice($homonimos, 0, 30)),
                              'parecidos' => $conHoja($parecidos),

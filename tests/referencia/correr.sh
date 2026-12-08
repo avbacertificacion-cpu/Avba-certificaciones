@@ -86,6 +86,7 @@ correr sigue php/limitada        "php $T/php/limitada.php"
 correr sigue php/jornadas        "php $T/php/asistencia_jornadas.php"
 # Fechas de salud escritas mes/día (sólo CDU; ATC como siempre): api/Requisitos.php fechasMesDia
 correr sigue php/fechas_mes_dia  "php $T/php/fechas_mes_dia.php cdu && php $T/php/fechas_mes_dia.php atc"
+correr sigue php/ruta_critica   "php $T/php/ruta_critica.php cdu && php $T/php/ruta_critica.php atc"
 correr nueva api/plataforma      "node $T/pantalla/api_plataforma_test.mjs"
 correr nueva api/incidencias     "node $T/pantalla/api_incidencias_test.mjs"
 correr nueva api/persona         "node $T/pantalla/api_persona_test.mjs"
@@ -182,6 +183,8 @@ correr sigue pantalla/fichas      "( bash $T/plantas.sh >/dev/null && node $T/pa
 # ni el amarillo por incidencias, ni vetos, la salida en rojo y se entra sin «Preparando este equipo»
 correr sigue pantalla/atc_como_antes "( bash $T/plantas.sh >/dev/null && node $T/pantalla/atc_como_antes_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/requisitos  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/requisitos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue api/ruta_critica    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_ruta_critica_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/ruta_critica "( bash $T/plantas.sh >/dev/null && node $T/pantalla/ruta_critica_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La entrada continua con la tableta sola (CDU): toda la pantalla verde, amarillo o rojo, la foto de la primera vez sola y, después,
 # la foto registrada sola y en grande; el equipo fijo vuelve a leer solo
 correr sigue pantalla/tableta_sola "( bash $T/plantas.sh >/dev/null && node $T/pantalla/tableta_sola_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
