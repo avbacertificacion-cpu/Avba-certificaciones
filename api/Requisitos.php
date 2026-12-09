@@ -22,6 +22,13 @@
    mes («SUA OCTUBRE 2026»…): de cada persona cuenta la de más a la derecha que trae algo (la más reciente; así, una columna del
    mes nuevo que el cliente apenas empieza a llenar no deja fuera a los demás).
 
+   LAS EMPRESAS EXENTAS (sólo la planta con la regla `ingreso.exentas`: CDU, ["AVBA"]). Pedido del usuario: «En el ingreso, los que
+   vengan con la compañía Avba deben aparecer en verde aún cuando les falte algo, solo los de Avba». El personal de esa empresa (la
+   palabra completa en la empresa de la base: «AVBA», «AVBA INSPECTIONS»; «AVBAR» no, la regla de Asistencia::esEmpresaPropia) entra
+   en VERDE aunque le falte algo: en la caseta no se le revisan los requisitos de ingreso ni la ruta crítica (sin antidoping o sin
+   IMSS ni SUA entra y se registra). Lo que no es algo que le falte sigue igual: un veto (rojo) y sus incidencias, observaciones o un
+   permiso vencido (amarillo). «Buscar persona» sigue enseñando sus requisitos, sin el rojo: exentaDe, exentoDe.
+
    Los datos de una persona (`q`, también en el teléfono):
      k  qué requisitos trae el archivo: 'in' inducción, 'me' certificado médico, 'ad' antidoping (sin la columna, no se avisa);
         con la ruta crítica, 'im' IMSS y 'su' SUA
@@ -51,7 +58,9 @@ final class Requisitos {
 
     /**
      * Las reglas: cuántos meses dura lo que viene sólo con su fecha y con cuántos días antes se avisa que vence (`seguro`: la
-     * póliza de seguro y el SUA que vencen); `rutaCritica` (sólo si la planta la pone en true): el IMSS y el SUA (ver arriba).
+     * póliza de seguro y el SUA que vencen); `rutaCritica` (sólo si la planta la pone en true): el IMSS y el SUA (ver arriba);
+     * `exentas` (sólo si la planta la pone: CDU, ["AVBA"]): las empresas cuyo personal entra en verde aunque le falte algo, cada una
+     * como la compara claveEmpresa (ver arriba).
      */
     public static function reglas(): array {
         static $r = null;
@@ -68,10 +77,47 @@ final class Requisitos {
         }
         $r['rutaCritica'] = false;
         foreach ($capas as $capa) if (is_array($capa) && array_key_exists('rutaCritica', $capa)) $r['rutaCritica'] = $capa['rutaCritica'] === true;
+        $r['exentas'] = [];
+        foreach ($capas as $capa) if (is_array($capa) && array_key_exists('exentas', $capa)) {
+            $r['exentas'] = [];
+            foreach (is_array($capa['exentas']) ? $capa['exentas'] : [] as $w) {
+                $w = is_string($w) ? self::claveEmpresa($w) : '';
+                if ($w !== '' && mb_strlen($w) <= 60 && !in_array($w, $r['exentas'], true) && count($r['exentas']) < 10) $r['exentas'][] = $w;
+            }
+        }
         return $r;
     }
     /** ¿La planta revisa la ruta crítica (el IMSS y el SUA)? Sólo CDU (tarjeta.ingreso.rutaCritica de api/plantas/cdu.json). */
     public static function rutaCritica(): bool { return self::reglas()['rutaCritica'] === true; }
+
+    /** La empresa para compararla, la misma regla de Personal::claveEmpresa: mayúsculas, sin acentos, sin puntos ni comas. */
+    private static function claveEmpresa(string $e): string {
+        $s = strtr(mb_strtoupper(trim($e), 'UTF-8'), ['Á' => 'A', 'À' => 'A', 'Â' => 'A', 'Ä' => 'A', 'Ã' => 'A', 'É' => 'E', 'È' => 'E', 'Ê' => 'E',
+                   'Ë' => 'E', 'Í' => 'I', 'Ì' => 'I', 'Î' => 'I', 'Ï' => 'I', 'Ó' => 'O', 'Ò' => 'O', 'Ô' => 'O', 'Ö' => 'O', 'Õ' => 'O', 'Ú' => 'U',
+                   'Ù' => 'U', 'Û' => 'U', 'Ü' => 'U', 'Ñ' => 'N', 'Ç' => 'C']);
+        return trim((string)preg_replace('/\s+/u', ' ', (string)preg_replace('/[.,]+/u', '', $s)));
+    }
+    /**
+     * ¿Esa empresa es de las exentas (regla ingreso.exentas; CDU: AVBA)? Regresa la que coincide («AVBA») o ''. Cuenta la palabra
+     * completa, sin acentos ni puntos: «AVBA», «AVBA INSPECTIONS», «A.V.B.A.»; «AVBAR» no.
+     */
+    public static function exentaDe(string $empresa, ?array $reglas = null): string {
+        $l = ($reglas ?? self::reglas())['exentas'] ?? [];
+        $e = $l ? self::claveEmpresa($empresa) : '';
+        if ($e === '') return '';
+        foreach ($l as $w) if (preg_match('/(^|[^A-Z0-9])' . preg_quote($w, '/') . '([^A-Z0-9]|$)/u', $e)) return $w;
+        return '';
+    }
+    /** La empresa exenta de esa persona (por su clave, con la empresa de la base del personal), o ''. */
+    public static function exentoDe(PDO $pdo, string $clave): string {
+        if (!self::reglas()['exentas'] || $clave === '') return '';
+        try {
+            $st = $pdo->prepare("SELECT empresa FROM personal WHERE clave = ?");
+            $st->execute([$clave]);
+            $e = $st->fetchColumn();
+            return $e === false ? '' : self::exentaDe((string)$e);
+        } catch (\Throwable $e) { return ''; }
+    }
 
     private static function norma($t): string {
         return trim((string)preg_replace('/\s+/', ' ', (string)preg_replace('/[^A-Z0-9Ñ ]+/u', ' ', textoEstandar((string)$t))));
@@ -403,6 +449,7 @@ final class Requisitos {
     /** Lo mismo de una persona por su clave (para el servidor: una ENTRADA que llegó de un teléfono que no lo sabía). */
     public static function criticosDe(PDO $pdo, string $clave, ?string $hoy = null): array {
         if (!self::rutaCritica() || $clave === '') return [];
+        if (self::exentoDe($pdo, $clave) !== '') return [];      // (CDU) el personal de AVBA entra en verde aunque le falte algo
         $q = self::de($pdo, [$clave])[$clave] ?? null;
         // $hoy: el día en que se leyó (una entrada que llega tarde de la cola se revisa con su día, no con el de hoy)
         return $q ? self::criticos($q, $hoy ?? date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time())) : [];
@@ -471,15 +518,24 @@ final class Requisitos {
         } catch (\Throwable $e) { return []; }
     }
 
-    /** Lo que dice la revisión de una carga: cuántos traen cada cosa y cómo están hoy. */
-    public static function resumen(array $qs, string $hoy): array {
+    /**
+     * Lo que dice la revisión de una carga: cuántos traen cada cosa y cómo están hoy. $empresas (opcional): la empresa de cada
+     * persona, en el mismo orden que $qs; el personal de una empresa exenta (CDU: AVBA) no cuenta entre quienes NO podrán entrar
+     * ni entre los que entran con aviso: `exentos` (cuántos son) y `ruta_exentos` (cuántos de ellos no tienen su ruta crítica).
+     */
+    public static function resumen(array $qs, string $hoy, array $empresas = []): array {
         $r = ['personas' => count($qs), 'cursos' => 0, 'induccion_vigente' => 0, 'sin_induccion' => 0, 'induccion_vencida' => 0,
               'medico_vencido' => 0, 'sin_medico' => 0, 'medico_denegado' => 0, 'antidoping_vencido' => 0, 'sin_antidoping' => 0,
               'antidoping_denegado' => 0, 'medico_no_aplica' => 0, 'antidoping_no_aplica' => 0, 'con_sancion' => 0, 'fechas_mes_dia' => 0,
               // la ruta crítica (CDU): con_ruta, cuántos traen el IMSS o el SUA; ruta_critica, cuántos NO podrán entrar
               'con_ruta' => 0, 'ruta_critica' => 0, 'sin_imss' => 0, 'sin_sua' => 0, 'sua_vencido' => 0, 'poliza_vencida' => 0,
-              'pre_alta' => 0, 'con_poliza' => 0, 'ruta_revisar' => 0];
-        foreach ($qs as $q) {
+              'pre_alta' => 0, 'con_poliza' => 0, 'ruta_revisar' => 0,
+              // las empresas exentas (CDU: AVBA): su personal entra en verde aunque le falte algo
+              'exentas' => self::reglas()['exentas'], 'exentos' => 0, 'ruta_exentos' => 0];
+        $emps = array_values($empresas);
+        foreach (array_values($qs) as $i => $q) {
+            $ex = self::exentaDe((string)($emps[$i] ?? '')) !== '';
+            if ($ex) $r['exentos']++;
             $r['cursos'] += count($q['cu'] ?? []);
             foreach (['me', 'ad'] as $kk) if (!empty($q[$kk]['md'])) $r['fechas_mes_dia']++;
             foreach (['me' => 'medico_no_aplica', 'ad' => 'antidoping_no_aplica'] as $kk => $nom) if (($q[$kk]['t'] ?? '') === self::NO_APLICA) $r[$nom]++;
@@ -488,8 +544,8 @@ final class Requisitos {
                 if ($k === 'im' || $k === 'su') {
                     if ($nivel === 'critico') {
                         $critico = true;
-                        $r[strpos($t, 'PÓLIZA') === 0 ? 'poliza_vencida' : (strpos($t, 'SUA VENCIDO') === 0 ? 'sua_vencido' : ($k === 'im' ? 'sin_imss' : 'sin_sua'))]++;
-                    } elseif ($nivel === 'aviso') $revisar = true;
+                        if (!$ex) $r[strpos($t, 'PÓLIZA') === 0 ? 'poliza_vencida' : (strpos($t, 'SUA VENCIDO') === 0 ? 'sua_vencido' : ($k === 'im' ? 'sin_imss' : 'sin_sua'))]++;
+                    } elseif ($nivel === 'aviso' && !$ex) $revisar = true;
                 }
                 elseif ($k === 'in') { if ($nivel === 'mal' && strpos($t, 'SIN') === 0) $r['sin_induccion']++; elseif ($nivel === 'mal') $r['induccion_vencida']++; else $r['induccion_vigente']++; }
                 elseif ($k === 'me' && $nivel === 'mal') $r[strpos($t, 'SIN') === 0 ? 'sin_medico' : (self::negativo($q['me']['t'] ?? '') ? 'medico_denegado' : 'medico_vencido')]++;
@@ -498,7 +554,7 @@ final class Requisitos {
             }
             if (self::rutaCritica() && array_intersect(['im', 'su'], $q['k'] ?? [])) {
                 $r['con_ruta']++;
-                if ($critico) $r['ruta_critica']++;
+                if ($critico) $r[$ex ? 'ruta_exentos' : 'ruta_critica']++;
                 if ($revisar) $r['ruta_revisar']++;
                 if (($q['im']['e'] ?? '') === 'pa' || ($q['su']['e'] ?? '') === 'pre') $r['pre_alta']++;
                 elseif (($q['im']['e'] ?? '') === 'p') $r['con_poliza']++;
@@ -507,7 +563,10 @@ final class Requisitos {
         return $r;
     }
 
-    /** Para «Buscar persona»: sus requisitos de hoy y sus cursos (vigentes primero). null si no tiene. */
+    /**
+     * Para «Buscar persona»: sus requisitos de hoy y sus cursos (vigentes primero). null si no tiene. `exenta`: la empresa exenta de
+     * la persona (CDU: «AVBA»; entra en verde aunque le falte algo) o ''.
+     */
     public static function dePersona(PDO $pdo, string $clave): ?array {
         $q = self::de($pdo, [$clave])[$clave] ?? null;
         if (!$q) return null;
@@ -515,6 +574,6 @@ final class Requisitos {
         $cursos = array_map(fn($c) => self::curso($c, $hoy), $q['cu'] ?? []);
         $orden = ['vigente' => 0, 'por_vencer' => 1, 'vencido' => 2];
         usort($cursos, fn($a, $b) => [$orden[$a[4]], $a[0]] <=> [$orden[$b[4]], $b[0]]);
-        return ['q' => $q, 'estado' => self::estado($q, $hoy), 'cursos' => $cursos, 'examen_hse' => $q['hs'] ?? ''];
+        return ['q' => $q, 'estado' => self::estado($q, $hoy), 'cursos' => $cursos, 'examen_hse' => $q['hs'] ?? '', 'exenta' => self::exentoDe($pdo, $clave)];
     }
 }

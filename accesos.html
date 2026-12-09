@@ -486,6 +486,10 @@
   .req-caja.critico{border:4px solid #7f1010}
   .req-caja.critico .cab{color:#7f1010;font-size:18px}
   .req-caja .rq.critico{color:#7f1010;font-weight:900}
+  /* CDU, el personal de una empresa exenta (AVBA): entra en verde aunque le falte algo; «Buscar persona» enseña sus requisitos sin rojo */
+  .req-caja.exenta{border:3px solid #15803D}
+  .req-caja.exenta .cab{color:#166534}
+  .req-caja .rq-nota{margin-top:4px;font-size:14px;font-weight:700;color:#166534}
   .per-req .cursos{margin-top:10px}
   .per-req .cursos h4{margin:0 0 4px;font-size:15px}
   .per-req .cu{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--borde,#e3e8ef);font-size:14px}
@@ -1169,10 +1173,12 @@
      fecha y con cuántos días antes se avisa que vence (la misma regla de api/Requisitos.php) */
   var REGLAS_INGRESO = { induccion: { meses: 6, avisoDias: 15 }, certificadoMedico: { meses: 12, avisoDias: 15 },
                          antidoping: { meses: 6, avisoDias: 15 }, cursos: { meses: 12, avisoDias: 30 }, seguro: { avisoDias: 15 },
-                         rutaCritica: false };      // la RUTA CRÍTICA: el IMSS y el SUA (sólo CDU; Requisitos::rutaCritica)
+                         rutaCritica: false,        // la RUTA CRÍTICA: el IMSS y el SUA (sólo CDU; Requisitos::rutaCritica)
+                         exentas: [] };             // las empresas cuyo personal entra en verde aunque le falte algo (CDU: AVBA)
   function mezclarIngreso(g) {
     if (!g || typeof g !== 'object') return;
     if (typeof g.rutaCritica === 'boolean') REGLAS_INGRESO.rutaCritica = g.rutaCritica;
+    if (Array.isArray(g.exentas)) REGLAS_INGRESO.exentas = g.exentas.filter(function (w) { return typeof w === 'string' && !!w.trim(); }).slice(0, 10);
     Object.keys(REGLAS_INGRESO).forEach(function (k) {
       if (typeof REGLAS_INGRESO[k] !== 'object') return;
       ['meses', 'avisoDias'].forEach(function (kk) {
@@ -3574,9 +3580,25 @@
     }
     return out;
   }
+  /* LAS EMPRESAS EXENTAS (sólo CDU: regla ingreso.exentas, ["AVBA"]; api/Requisitos.php). Pedido del usuario: «En el ingreso, los que
+     vengan con la compañía Avba deben aparecer en verde aún cuando les falte algo, solo los de Avba». Su personal (la palabra completa
+     en la empresa de la base, sin acentos ni puntos: «AVBA», «AVBA INSPECTIONS»; «AVBAR» no) entra en VERDE: en la ENTRADA no se le
+     revisan los requisitos de ingreso ni la ruta crítica (sin la caja de requisitos ni el amarillo; sin IMSS o SUA entra y se
+     registra). Un veto, sus incidencias, observaciones o un permiso vencido siguen igual. La MISMA regla de Requisitos::exentaDe. */
+  function exentaDe(empresa) {
+    var l = REGLAS_INGRESO.exentas || [], e = l.length ? claveEmpresa(empresa) : '';
+    if (!e) return '';
+    for (var i = 0; i < l.length; i++) {
+      var w = claveEmpresa(l[i]);
+      if (w && new RegExp('(^|[^A-Z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Z0-9]|$)').test(e)) return w;
+    }
+    return '';
+  }
+  /** La empresa exenta de esa persona («AVBA»), con la empresa de la base (con internet, la del servidor), o '' */
+  function exentoDe(codigo) { var p = codigo ? enPadron(codigo) : null; return p ? exentaDe(p.empresa) : ''; }
   /** Lo que le impide entrar por la ruta crítica (los textos: «SIN IMSS», «SIN SUA»…), o [] (sin la regla o si no le falta nada) */
   function rutaCriticaDe(codigo) {
-    if (!REGLAS_INGRESO.rutaCritica) return [];
+    if (!REGLAS_INGRESO.rutaCritica || exentoDe(codigo)) return [];      // (el personal de AVBA entra aunque le falte algo)
     var q = requisitosDe(codigo);
     return q ? estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'critico'; }).map(function (x) { return x[2]; }) : [];
   }
@@ -3589,13 +3611,20 @@
   }
   /** Lo que le falta o tiene vencido (✖): con algo así, la ENTRADA va en amarillo (con la ruta crítica, ni se registra: rutaCriticaDe) */
   function requisitosMal(codigo) {
-    var q = requisitosDe(codigo);
+    var q = exentoDe(codigo) ? null : requisitosDe(codigo);      // (el personal de AVBA: en verde aunque le falte algo)
     return q ? estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'mal' || x[1] === 'critico'; }) : [];
   }
-  /** La caja «REQUISITOS DE INGRESO» (confirmación de la ENTRADA y «Última credencial leída»); l: el estado (del servidor o de aquí) */
-  function htmlRequisitos(codigo, l) {
-    if (!l) { var q = requisitosDe(codigo); l = q ? estadoRequisitos(q, hoyLocal()) : []; }
+  /** La caja «REQUISITOS DE INGRESO» (confirmación de la ENTRADA y «Última credencial leída»); l: el estado (del servidor o de aquí).
+      Al personal de una empresa exenta (AVBA) no le sale en el ingreso; en «Buscar persona» (exenta: «AVBA») sale sin rojo ni amarillo. */
+  function htmlRequisitos(codigo, l, exenta) {
+    if (!l) { if (exentoDe(codigo)) return ''; var q = requisitosDe(codigo); l = q ? estadoRequisitos(q, hoyLocal()) : []; }
     if (!l.length) return '';
+    if (exenta) return '<div class="req-caja exenta" role="status"><div class="cab">REQUISITOS DE INGRESO · PERSONAL DE ' + esc(exenta) + '</div>' +
+      '<div class="rq-nota">Entra en verde aunque le falte algo: en el ingreso no se le revisan.</div>' +
+      l.map(function (x) {
+        var n = x[1] === 'critico' ? 'mal' : x[1];
+        return '<div class="rq ' + n + '" data-req="' + x[0] + '"><i>' + (n === 'mal' ? '✖' : n === 'aviso' ? '⚠' : '✔') + '</i><span>' + esc(x[2]) + '</span></div>';
+      }).join('') + '</div>';
     var crit = l.some(function (x) { return x[1] === 'critico'; }), mal = crit || l.some(function (x) { return x[1] === 'mal'; });
     return '<div class="req-caja' + (crit ? ' critico' : mal ? ' mal' : '') + '" role="' + (mal ? 'alert' : 'status') + '"><div class="cab">' +
       (crit ? '⛔ NO PUEDE ENTRAR · ' : mal ? '⚠ ' : '') + 'REQUISITOS DE INGRESO</div>' +
@@ -3622,8 +3651,9 @@
     var estado = srv ? srv.estado : q ? estadoRequisitos(q, hoy) : null;
     var cursos = srv ? srv.cursos : q ? (q.cu || []).map(function (c) { return estadoCurso(c, hoy); }) : null;
     var hse = srv ? srv.examen_hse : q ? q.hs : '';
+    var exenta = (srv && srv.exenta) || exentoDe(codigo);      // (CDU) el personal de AVBA: sus requisitos, sin rojo ni amarillo
     if (!estado && !cursos) { el.hidden = true; el.innerHTML = ''; return; }
-    el.innerHTML = htmlRequisitos(codigo, estado || []) + (hse ? '<p class="ayuda" style="margin:8px 0 0">Calificación del examen HSE: <b>' + esc(hse) + '</b></p>' : '') +
+    el.innerHTML = htmlRequisitos(codigo, estado || [], exenta) + (hse ? '<p class="ayuda" style="margin:8px 0 0">Calificación del examen HSE: <b>' + esc(hse) + '</b></p>' : '') +
       (cursos && cursos.length ? htmlCursos(cursos) : '<p class="ayuda" style="margin:8px 0 0">Sin cursos registrados en la base de ingreso.</p>');
     el.hidden = false;
   }
@@ -5824,7 +5854,8 @@
     var incC = incidenciasDe(codigo), incApp = incParaPanel(incC, lineas);
     if (incC.length) aviso = true;
     // Sus requisitos de ingreso: lo vencido o lo que falta (✖) y lo que vence pronto (⚠), arriba de todo
-    var reqC = tipo === 'entrada' && requisitosDe(codigo) ? estadoRequisitos(requisitosDe(codigo), hoyLocal()).filter(function (x) { return x[1] !== 'bien'; }) : [];
+    // (al personal de una empresa exenta —CDU: AVBA— no se le revisan: entra en verde aunque le falte algo)
+    var reqC = tipo === 'entrada' && requisitosDe(codigo) && !exentoDe(codigo) ? estadoRequisitos(requisitosDe(codigo), hoyLocal()).filter(function (x) { return x[1] !== 'bien'; }) : [];
     var reqMalC = reqC.filter(function (x) { return x[1] === 'mal' || x[1] === 'critico'; });
     if (reqC.length) lineas = reqC.slice(0, 4).map(function (x) { return (x[1] === 'critico' ? '⛔ ' : x[1] === 'mal' ? '✖ ' : '⚠ ') + x[2]; }).concat(lineas);
     if (reqMalC.length) aviso = true;

@@ -118,6 +118,19 @@ if ($cdu) {
   ok($r['con_ruta'] === 8 && $r['ruta_critica'] === 4, 'Revisión: 8 con IMSS/SUA en el archivo, 4 no podrán entrar (' . $r['con_ruta'] . ', ' . $r['ruta_critica'] . ')');
   ok($r['sin_imss'] === 2 && $r['sin_sua'] === 2 && $r['poliza_vencida'] === 1, 'Revisión: 2 sin IMSS, 2 sin SUA, 1 póliza vencida');
   ok($r['pre_alta'] === 1 && $r['con_poliza'] === 2 && $r['ruta_revisar'] === 1, 'Revisión: 1 pre alta, 2 con póliza, 1 por revisar');
+
+  // 7) Las empresas exentas (regla ingreso.exentas de CDU: AVBA). Pedido del usuario: «En el ingreso, los que vengan con la compañía
+  //    Avba deben aparecer en verde aún cuando les falte algo, solo los de Avba». La palabra completa, sin acentos ni puntos
+  ok(Requisitos::reglas()['exentas'] === ['AVBA'], 'CDU: la regla dice que el personal de AVBA entra en verde aunque le falte algo');
+  foreach (['AVBA', 'AVBA INSPECTIONS', 'Avbá ICM', 'A.V.B.A.', 'AVBA-ICM', 'GRUPO AVBA'] as $e) ok(Requisitos::exentaDe($e) === 'AVBA', "Empresa «{$e}»: es de AVBA");
+  foreach (['AVBAR', 'SAVBA', 'AVBAS SA', 'GE VERNOVA', 'MONTAJES DEL GOLFO', ''] as $e) ok(Requisitos::exentaDe($e) === '', "Empresa «{$e}»: no es de AVBA");
+  // En la revisión de la carga, el personal de AVBA no cuenta entre quienes NO podrán entrar
+  $qs = [lee('', '', ''), lee('', '', ''), lee('12345678901', '', 'OK'), lee('', '', 'OK')];
+  $r = Requisitos::resumen($qs, $hoy, ['AVBA', 'MONTAJES DEL GOLFO', 'AVBA INSPECTIONS', 'AVBAR SA DE CV']);
+  ok($r['exentos'] === 2 && $r['ruta_exentos'] === 1 && $r['ruta_critica'] === 2 && $r['exentas'] === ['AVBA'],
+     'Revisión: 2 de AVBA (1 sin su IMSS ni SUA entra de todos modos); NO podrán entrar 2 (la de MONTAJES y la de AVBAR): ' . json_encode([$r['exentos'], $r['ruta_exentos'], $r['ruta_critica']]));
+  ok($r['sin_imss'] === 2 && $r['sin_sua'] === 1, 'Revisión: los motivos sólo cuentan a quienes no podrán entrar (2 sin IMSS, 1 sin SUA)');
+  ok(Requisitos::resumen($qs, $hoy)['ruta_critica'] === 3, 'Revisión sin las empresas (como antes): 3 no podrán entrar');
 } else {
   // ATC: aunque llegara un q con el IMSS y el SUA (no puede: no se leen), la regla no está y nadie se queda fuera
   $q = ['k' => ['im', 'su'], 'im' => ['e' => 'no']];
@@ -125,6 +138,10 @@ if ($cdu) {
   $q = Requisitos::deRenglon(['00287', '12345678901', '', 'OK', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'EMPRESA DE PRUEBA', '01/10/2026', '01/10/2026', '01/10/2026', ''], $c);
   ok(!isset($q['im']) && !isset($q['su']) && !in_array('im', $q['k'], true), 'ATC: del renglón no se lee el IMSS ni el SUA');
   ok(Requisitos::resumen([$q], $hoy)['con_ruta'] === 0, 'ATC: la revisión no cuenta la ruta crítica');
+  // ATC no tiene empresas exentas (la regla ingreso.exentas es sólo de CDU)
+  ok(Requisitos::reglas()['exentas'] === [] && Requisitos::exentaDe('AVBA') === '' && Requisitos::exentaDe('AVBA INSPECTIONS') === '', 'ATC: no hay empresas exentas (AVBA tampoco)');
+  $r = Requisitos::resumen([$q], $hoy, ['AVBA']);
+  ok($r['exentos'] === 0 && $r['exentas'] === [], 'ATC: la revisión no cuenta a nadie como exento');
 }
 echo $fallas ? "\n$fallas FALLAS\n" : "\nTODO BIEN\n";
 exit($fallas ? 1 : 0);

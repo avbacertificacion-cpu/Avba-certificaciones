@@ -38,7 +38,11 @@ function excel(ruta, conCarnet) {
     [id(4), '', '', 'PRE ALTA ' + dmyCorto(dia(-3)), 'TEODORO SAUCEDO IBARRA'],            // pre alta: entra en verde
     [id(5), 'ACE', '', 'VENCE ' + dmyCorto(dia(-30)), 'MARTA ELENA QUIROZ SALAS'],          // póliza vencida: NO ENTRA
     [id(6), '1234567890', 'ALTA ' + dmyCorto(dia(-60)), '', 'JULIAN ANDRES BECERRA OLVERA'], // el SUA del mes anterior: entra
-    [id(7), 'POLIZA DE SEGURO', '', 'VENCE ' + dmyCorto(dia(200)), 'ROSA ELENA GALVAN PEÑA']  // póliza vigente: entra
+    [id(7), 'POLIZA DE SEGURO', '', 'VENCE ' + dmyCorto(dia(200)), 'ROSA ELENA GALVAN PEÑA'], // póliza vigente: entra
+    // (CDU) el personal de AVBA entra en verde aunque le falte algo (regla ingreso.exentas); [6]: la empresa, [7]: sin antidoping
+    [id(8), '', '', '', 'GERARDO MONTALVO TREJO', 'AVBA'],                                   // de AVBA, sin IMSS ni SUA: ENTRA
+    [id(9), '12345678909', '', 'OK', 'PAULINA ROSALES ESCAMILLA', 'AVBA INSPECTIONS', 1],     // de AVBA, sin antidoping: entra
+    [id(10), '', '', '', 'OSCAR DANIEL AVENDAÑO RIOS', 'AVBAR SA DE CV']                      // AVBAR no es AVBA: NO ENTRA
   ];
   fs.mkdirSync(D, { recursive: true });
   fs.writeFileSync(D + 'filas.json', JSON.stringify(filas));
@@ -49,7 +53,7 @@ f = lambda x: datetime.datetime.strptime(x, '%Y-%m-%d')
 wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'GE Y SUS CONTRATISTAS'
 for col, t in ((1, 'DATOS GENERALES'), (7, 'SALUD (EXAMENES MEDICOS)'), (9, 'INDUCCION INGRESO')): ws.cell(1, col, t)
 ws.append([colId, 'N° IMSS', 'SUA SEPTIEMBRE 2026', 'SUA OCTUBRE 2026', 'NOMBRE COMPLETO', 'EMPRESA', 'CERTIFICADO APROBADO', 'Antidoping', 'FECHA INDUCCION ', 'CALIFICACIÓN INDUCCIÓN', 'VIGENCIA DE INDUCCION'])
-for r in filas: ws.append(r + ['MONTAJES DEL GOLFO', f(fecha), f(fecha), f(fecha), 'APROBADO', f(vig)])
+for r in filas: ws.append(r[:5] + [r[5] if len(r) > 5 else 'MONTAJES DEL GOLFO', f(fecha), None if len(r) > 6 and r[6] else f(fecha), f(fecha), 'APROBADO', f(vig)])
 wb.save(ruta)
 EOF`);
 }
@@ -64,15 +68,17 @@ const cargar = async (api, archivo, modo) => {
 let reg = await get(CDU, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
 const ing = (reg.reglas || reg).ingreso || {};
 ok(ing.rutaCritica === true && ing.induccion && ing.induccion.meses === 6, 'CDU: las reglas de la caseta traen la ruta crítica (ingreso.rutaCritica) con las demás del ingreso');
+ok(JSON.stringify(ing.exentas) === '["AVBA"]', 'CDU: …y las empresas exentas (ingreso.exentas: AVBA entra en verde aunque le falte algo)');
 reg = await get(ATC, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
-ok(((reg.reglas || reg).ingreso || {}).rutaCritica === undefined, 'ATC: sus reglas no la traen');
+ok(((reg.reglas || reg).ingreso || {}).rutaCritica === undefined && ((reg.reglas || reg).ingreso || {}).exentas === undefined, 'ATC: sus reglas no traen ni la ruta crítica ni las empresas exentas');
 excel(D + 'cdu.xlsx', true);
 let r = await cargar(CDU, D + 'cdu.xlsx', 'revisar');
 const q = r.requisitos || {};
 ok(r.status === 'success' && q.imss === true && q.sua === true, 'CDU: la revisión de la carga reconoce el N° IMSS y el SUA');
-ok(q.con_ruta === 7 && q.ruta_critica === 3 && q.sin_imss === 1 && q.sin_sua === 2 && q.poliza_vencida === 1,
-   'CDU: de 7 personas, 3 NO podrán entrar (1 sin IMSS, 2 sin SUA, 1 con la póliza vencida): ' + JSON.stringify([q.con_ruta, q.ruta_critica, q.sin_imss, q.sin_sua, q.poliza_vencida]));
+ok(q.con_ruta === 10 && q.ruta_critica === 4 && q.sin_imss === 2 && q.sin_sua === 3 && q.poliza_vencida === 1,
+   'CDU: de 10 personas, 4 NO podrán entrar (2 sin IMSS, 3 sin SUA, 1 con la póliza vencida; el de AVBA no cuenta): ' + JSON.stringify([q.con_ruta, q.ruta_critica, q.sin_imss, q.sin_sua, q.poliza_vencida]));
 ok(q.pre_alta === 1 && q.con_poliza === 2, 'CDU: 1 en pre alta y 2 con póliza de seguro');
+ok(q.exentos === 2 && q.ruta_exentos === 1 && JSON.stringify(q.exentas) === '["AVBA"]', 'CDU: la revisión dice que 2 son de AVBA (1 sin su IMSS ni SUA, entra de todos modos): ' + JSON.stringify([q.exentos, q.ruta_exentos]));
 r = await cargar(CDU, D + 'cdu.xlsx', 'aplicar');
 ok(r.status === 'success', 'CDU: la base se carga: ' + r.message);
 
@@ -113,6 +119,22 @@ ok(r.status === 'success' && !r.ruta_critica, 'CDU: la de RAMIRO, sin aviso');
 r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: `${hoy} 08:02:00`, lugar: 'ACCESO', codigo: 'AVBA-0004', origen: 'tarjeta' });
 ok(r.status === 'success' && !r.ruta_critica, 'CDU: la de TEODORO (pre alta), sin aviso');
 
+// El personal de AVBA entra en verde aunque le falte algo (regla ingreso.exentas). Pedido del usuario: «En el ingreso, los que vengan
+// con la compañía Avba deben aparecer en verde aún cuando les falte algo, solo los de Avba»
+r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: `${hoy} 08:03:00`, lugar: 'ACCESO', codigo: 'AVBA-0008', origen: 'tarjeta' });
+ok(r.status === 'success' && !r.ruta_critica, 'CDU: la entrada de GERARDO (AVBA, sin IMSS ni SUA) se registra sin aviso');
+r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: `${hoy} 08:04:00`, lugar: 'ACCESO', codigo: 'AVBA-0010', origen: 'tarjeta' });
+ok(r.status === 'success' && r.ruta_critica === 'SIN IMSS · SIN SUA', 'CDU: la de OSCAR (AVBAR: no es AVBA), con el aviso: ' + r.ruta_critica);
+r = await get(CDU, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00008' });
+ok((r.requisitos || {}).exenta === 'AVBA' && ((r.requisitos || {}).estado || [])[0].join('|') === 'im|critico|SIN IMSS',
+   'CDU: «Buscar persona» a GERARDO: es personal de AVBA (exenta) y sigue diciendo qué le falta (SIN IMSS)');
+r = await get(CDU, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00009' });
+ok((r.requisitos || {}).exenta === 'AVBA' && ((r.requisitos || {}).estado || []).some(x => x.join('|') === 'ad|mal|SIN ANTIDOPING'), 'CDU: PAULINA (AVBA INSPECTIONS, sin antidoping): también es de AVBA');
+r = await get(CDU, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00010' });
+ok((r.requisitos || {}).exenta === '', 'CDU: OSCAR (AVBAR) no es de AVBA');
+r = await get(CDU, 'PERSONA_EN_LINEA', 'tok-punto1', { id: '00008' });
+ok(r.persona && r.persona[2] === 'AVBA', 'CDU: la consulta en línea trae su empresa (la caseta decide con ella, también sin señal con la copia)');
+
 // El intento de entrar sin IMSS o SUA: una incidencia (la anota la caseta sola), que NO lo pone en amarillo después
 r = await post(CDU, 'ACCESO_INCIDENCIA', 'tok-punto1', { uid: uid('i'), incidencia: 'RUTA_CRITICA', detalle: 'Ruta crítica: SIN SUA', capturado: `${hoy} 09:00:00`, lugar: 'ACCESO', codigo: '00003', origen: 'tarjeta' });   // (la caseta manda el ID de la base)
 ok(r.status === 'success' && /Intentó entrar sin IMSS o SUA/.test(r.message), 'CDU: el intento de NORMA queda como incidencia: ' + r.message);
@@ -136,6 +158,8 @@ r = await get(ATC, 'PADRON_CAJA', 'tok-punto1');
 ok(r.personas && r.personas['2'] && r.personas['2'][3] && !r.personas['2'][3].k.includes('im') && !('im' in r.personas['2'][3]) && !('su' in r.personas['2'][3]), 'ATC: la copia de la base no trae la ruta crítica');
 r = await get(ATC, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00002' });
 ok(!((r.requisitos || {}).estado || []).some(x => x[1] === 'critico'), 'ATC: «Buscar persona» no dice nada del IMSS ni del SUA');
+r = await get(ATC, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00009' });
+ok((r.requisitos || {}).exenta === '' && ((r.requisitos || {}).estado || []).some(x => x.join('|') === 'ad|mal|SIN ANTIDOPING'), 'ATC: el personal de AVBA no es exento (sigue como siempre)');
 r = await post(ATC, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: `${hoy} 08:00:00`, lugar: 'ACCESO', codigo: '00002', origen: 'tarjeta' });
 ok(r.status === 'success' && !r.ruta_critica, 'ATC: la entrada se registra sin aviso');
 r = await post(ATC, 'ACCESO_INCIDENCIA', 'tok-punto1', { uid: uid('i'), incidencia: 'RUTA_CRITICA', capturado: `${hoy} 09:00:00`, lugar: 'ACCESO', codigo: '00002', origen: 'tarjeta' });

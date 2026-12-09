@@ -185,6 +185,8 @@ correr sigue pantalla/atc_como_antes "( bash $T/plantas.sh >/dev/null && node $T
 correr sigue pantalla/requisitos  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/requisitos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/ruta_critica    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_ruta_critica_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/ruta_critica "( bash $T/plantas.sh >/dev/null && node $T/pantalla/ruta_critica_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# (CDU) El personal de AVBA entra en verde aunque le falte algo (regla ingreso.exentas); el veto y las incidencias siguen igual
+correr sigue pantalla/avba_verde "( bash $T/plantas.sh >/dev/null && node $T/pantalla/avba_verde_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # Actualizar la base desde el SharePoint del cliente (CDU, regla sharepoint): el enlace, la fecha del Excel y el aviso del más viejo
 correr sigue api/sharepoint     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_sharepoint_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/sharepoint "( bash $T/plantas.sh >/dev/null && node $T/pantalla/sharepoint_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"

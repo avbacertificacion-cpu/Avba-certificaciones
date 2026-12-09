@@ -787,16 +787,20 @@
       h += '<div class="aviso info" id="imp-req" style="margin-top:10px"><b>Requisitos de ingreso</b> (' + esc(que.join(', ')) + '): la caseta los avisa al leer la credencial en una ENTRADA. ' +
         'Hoy: ' + hoy.join(' · ') + '. ' +
         (q.fechas_mes_dia ? '<b>' + q.fechas_mes_dia + '</b> ' + (q.fechas_mes_dia === 1 ? 'fecha de salud venía' : 'fechas de salud venían') + ' escritas mes/día (p. ej. «12/03/2026» por el 3 de diciembre) y se leyeron así. ' : '') +
+        // (CDU) el personal de una empresa exenta (AVBA): en la caseta entra en verde aunque le falte algo
+        (q.exentos && q.exentas && q.exentas.length ? '<span id="imp-exentos"><b>' + q.exentos + '</b> ' + (q.exentos === 1 ? 'persona' : 'personas') + ' de ' + esc(q.exentas.join(', ')) +
+          ' (' + (q.exentos === 1 ? 'entra' : 'entran') + ' en verde aunque les falte algo: en el ingreso no se les revisan). </span>' : '') +
         (q.cambian ? '<b>' + q.cambian + '</b> ' + (q.cambian === 1 ? 'persona con cambios en sus requisitos.' : 'personas con cambios en sus requisitos.') : 'Sin cambios en los requisitos.') + '</div>';
       // CDU, la RUTA CRÍTICA (api/Requisitos.php): sin el IMSS o el SUA (o con la póliza de seguro vencida) no entra
       if (q.con_ruta) {
         var porQue = [q.sin_imss ? '<b>' + q.sin_imss + '</b> sin IMSS' : '', q.sin_sua ? '<b>' + q.sin_sua + '</b> sin SUA' : '',
                       q.sua_vencido ? '<b>' + q.sua_vencido + '</b> con el SUA vencido' : '', q.poliza_vencida ? '<b>' + q.poliza_vencida + '</b> con la póliza de seguro vencida' : ''].filter(Boolean);
         var ademas = [q.pre_alta ? '<b>' + q.pre_alta + '</b> en pre alta (sí entran)' : '', q.con_poliza ? '<b>' + q.con_poliza + '</b> con póliza de seguro en lugar del IMSS (entran mientras no venza)' : '',
-                      q.ruta_revisar ? '<b>' + q.ruta_revisar + '</b> con un dato del IMSS o del SUA que no se entiende o una póliza sin fecha (entran con aviso)' : ''].filter(Boolean);
+                      q.ruta_revisar ? '<b>' + q.ruta_revisar + '</b> con un dato del IMSS o del SUA que no se entiende o una póliza sin fecha (entran con aviso)' : '',
+                      q.ruta_exentos && q.exentas && q.exentas.length ? '<b>' + q.ruta_exentos + '</b> de ' + esc(q.exentas.join(', ')) + ' sin su IMSS o su SUA (entran en verde: no se les revisa)' : ''].filter(Boolean);
         h += '<div class="aviso ' + (q.ruta_critica ? 'mal' : 'bien') + '" id="imp-ruta" style="margin-top:10px"><b>Ruta crítica: IMSS y SUA.</b> ' +
           (q.ruta_critica ? '<b>' + q.ruta_critica + (q.ruta_critica === 1 ? ' persona NO podrá entrar' : ' personas NO podrán entrar') + '</b>: al leer su credencial en una ENTRADA la caseta se pone en rojo, «ACCESO NEGADO», y no registra su entrada (' + porQue.join(' · ') + '). '
-                          : 'Todas traen su IMSS y su SUA. ') +
+                          : q.ruta_exentos ? 'Nadie se queda fuera por el IMSS o el SUA. ' : 'Todas traen su IMSS y su SUA. ') +
           (ademas.length ? ademas.join(' · ') + '. ' : '') + 'Del IMSS sólo se guarda si lo tiene, nunca su número.</div>';
       }
     }

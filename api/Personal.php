@@ -1789,7 +1789,9 @@ class Personal {
         $reqs = [];
         $colsReqTodas = $colsReq ?: $colsReqOtra;
         if ($colsReqTodas) foreach ($nuevos as $c => $x) if (is_array($x['req'] ?? null)) $reqs[(string)$c] = [$x['codigo'], $x['req']];
-        if ($colsReqTodas) $info['requisitos'] = Requisitos::resumen(array_column($reqs, 1), date('Y-m-d', ControlAccesos::ahora())) + [
+        // (con la empresa de cada quien: el personal de una empresa exenta —CDU: AVBA— entra en verde aunque le falte algo)
+        if ($colsReqTodas) $info['requisitos'] = Requisitos::resumen(array_column($reqs, 1), date('Y-m-d', ControlAccesos::ahora()),
+                                                                     array_map(fn($c) => (string)($nuevos[$c]['empresa'] ?? ''), array_keys($reqs))) + [
             'cambian' => Requisitos::cuantosCambian($this->pdo, $reqs),
             'induccion' => (bool)$colsReqTodas['in'], 'medico' => $colsReqTodas['me'] >= 0, 'antidoping' => $colsReqTodas['ad'] >= 0,
             'tipos_curso' => count($colsReqTodas['cu']), 'sanciones' => (bool)$colsReqTodas['sa'],
