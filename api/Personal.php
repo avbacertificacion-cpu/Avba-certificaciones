@@ -1667,16 +1667,32 @@ class Personal {
         // renglón que trae un ID que ya es de alguien con el nombre de OTRA persona no se carga; las correcciones del nombre sí
         // (correccionDeNombre). Con la copia automática de Drive va a la lista de lo que hay que revisar (la tarjeta lo enseña);
         // al revisar a mano, a los renglones que no se cargan. Si son muchos, ¿se recorrieron los números del Excel?
-        $otraPersona = 0;
+        // …salvo que quien revisa diga que ES LA MISMA PERSONA y sólo corrigieron su nombre (pedido del usuario: «Son la misma persona
+        // solo corrigieron el nombre, no tengo manera de aprobarlo en la carga»; le corrigieron el nombre de pila y su inicial, y eso no
+        // pasa por corrección de dedo): `misma_persona` [{c: la clave, antes: el nombre de la base, ahora: el del renglón}], lo que la revisión le enseñó
+        // (`misma` de cada renglón detenido). Sólo vale si los dos nombres siguen siendo ésos: si la base o el archivo cambiaron entre la
+        // revisión y la carga, el renglón se vuelve a detener. La copia automática de Drive nunca lo aprueba sola.
+        $otraPersona = 0; $misma = []; $mismaPersona = [];
+        $pm = $p['misma_persona'] ?? null;
+        if (is_string($pm)) $pm = json_decode($pm, true);
+        if (is_array($pm) && !$seguro) foreach (array_slice($pm, 0, 500) as $a) {
+            if (is_array($a) && isset($a['c'], $a['antes'], $a['ahora']) && is_scalar($a['c']) && is_string($a['antes']) && is_string($a['ahora']))
+                $misma[(string)$a['c']] = [$a['antes'], $a['ahora']];
+        }
         if (Planta::ids()['fijos'] && $existen) {
             foreach ($nuevos as $c => $x) {
                 $e = $existen[$c] ?? null;
                 if (!$e || $e['nombre'] === $x['nombre'] || self::correccionDeNombre((string)$e['nombre'], $x['nombre'])) continue;
                 $carnet = Planta::textoCarnet((string)$e['codigo']);
+                if (($misma[(string)$c] ?? null) === [(string)$e['nombre'], (string)$x['nombre']]) {
+                    $mismaPersona[] = ['renglon' => $x['renglon'], 'carnet' => $carnet, 'antes' => (string)$e['nombre'], 'ahora' => (string)$x['nombre']];
+                    continue;                                             // se carga: el nombre de ese carnet se corrige
+                }
                 $motivo = 'El ' . ($carnet !== (string)$e['codigo'] ? 'carnet ' . $carnet : 'ID ' . $e['codigo']) . ' ya es de ' . $e['nombre'] .
                           ' (su carnet ya está impreso) y este renglón trae a otra persona: no se carga, para que ese carnet no cambie de dueño. Si de verdad es otra persona, necesita su propio número';
                 if ($seguro) $retenidos[] = ['tipo' => 'otra', 'codigo' => $x['codigo'], 'nombre' => $x['nombre'], 'renglon' => $x['renglon'], 'antes' => (string)$e['nombre'], 'motivo' => $motivo];
-                else $problemas[] = ['renglon' => $x['renglon'], 'texto' => $x['codigo'] . ' · ' . $x['nombre'], 'motivo' => $motivo];
+                else $problemas[] = ['renglon' => $x['renglon'], 'texto' => $x['codigo'] . ' · ' . $x['nombre'], 'motivo' => $motivo,
+                                     'misma' => ['c' => (string)$c, 'antes' => (string)$e['nombre'], 'ahora' => (string)$x['nombre'], 'carnet' => $carnet]];
                 unset($nuevos[$c]);
                 $otraPersona++;
             }
@@ -1776,6 +1792,7 @@ class Personal {
                          'muestra' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]), $nuevos)), 0, 8)),
                          'en_base' => count($existen)];
         if ($otraPersona) $info['ids_otra_persona'] = $otraPersona;       // (CDU, IDs fijos) renglones con un ID que ya es de otra persona
+        if ($mismaPersona) $info['misma_persona'] = $conHoja($mismaPersona);   // (CDU) …que quien revisa aprobó: la misma persona, nombre corregido
         if ($cambiosId) $info += ['ids_cambian' => count($cambiosId), 'cambios_id' => $conHoja(array_slice($cambiosId, 0, 60))];   // (CDU) del ID del sistema a su carnet
         if ($otrasHojas) $info['hojas'] = $hojas;                         // (CDU, un Excel de varias hojas) cuáles se leyeron y cuáles no
         if ($deducidos) {                                                 // (CDU) el carnet que decía «CARNET»: el que le toca por su renglón
@@ -1873,6 +1890,8 @@ class Personal {
         $noSeCargaron = count($problemas) ? ' ' . count($problemas) . (count($problemas) === 1 ? ' renglón no se cargó' : ' renglones no se cargaron') . ' (ver la lista).' : '';
         $req = $hechos['requisitos'] ? ' Requisitos de ingreso al día de ' . $hechos['requisitos'] . ($hechos['requisitos'] === 1 ? ' persona.' : ' personas.') : '';
         $carnets = $movidos ? ' ' . count($movidos) . (count($movidos) === 1 ? ' persona cambió' : ' personas cambiaron') . ' el ID que le había puesto el sistema por el de su carnet.' : '';
+        // (CDU) lo que quien revisó aprobó como la misma persona: su carnet conserva a su dueño, con el nombre corregido
+        if ($mismaPersona) $carnets .= ' ' . (count($mismaPersona) === 1 ? 'A 1 carnet se le corrigió el nombre' : 'A ' . count($mismaPersona) . ' carnets se les corrigió el nombre') . ' (la misma persona).';
         $mensaje = $seguro
             ? 'Base actualizada: ' . $hechos['nuevos'] . ' nuevos y ' . $hechos['actualizados'] . ' con cambios de empresa o cargo.' . $idsNuevos . $req
               . ($retenidos ? ' ' . count($retenidos) . (count($retenidos) === 1 ? ' queda' : ' quedan') . ' por revisar.' : '') . $noSeCargaron

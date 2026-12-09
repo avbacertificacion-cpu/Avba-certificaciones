@@ -351,6 +351,47 @@ EOF`);
   ok(r.status === 'success' && r.aplicados.ids_cambiados === 1 && sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', clave, codigo) FROM personal WHERE nombre='SAMUEL ALEJANDRO PINEDA LARA'") === '4002|04002',
      '…y al cargarla a mano, SAMUEL queda con el 04002 de su carnet: ' + r.message);
 
+  // ── «Es la misma persona»: quien revisa aprueba en la carga el nombre corregido de un carnet ya impreso (pedido del usuario:
+  //    «Son la misma persona solo corrigieron el nombre, no tengo manera de aprobarlo en la carga»). AVBA-0021 es de MARCO ANTONIO
+  //    LUNA PEREZ y el Excel trae «MARCOS A. LUNA PEREZ»: no es una corrección de dedo, así que se detiene… salvo que se apruebe ──
+  execSync(`python3 - "${D}ingreso9.xlsx" <<'EOF'
+import sys, openpyxl
+wb = openpyxl.Workbook(); ws = wb.active
+ws.append(['CARNET', 'NOMBRE COMPLETO', 'PUESTO', 'EMPRESA'])
+ws.append(['AVBA-0021', 'MARCOS A. LUNA PEREZ', 'SOLDADOR', 'GE VERNOVA'])
+wb.save(sys.argv[1])
+EOF`);
+  const cargarCon = async (modo, extra) => {
+    const fd = new FormData();
+    fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', modo);
+    for (const [k, v] of Object.entries(extra || {})) fd.append(k, v);
+    fd.append('archivo', new Blob([fs.readFileSync(D + 'ingreso9.xlsx')]), 'BASE_DE_INGRESO.xlsx');
+    return (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
+  };
+  r = await cargarCon('revisar');
+  const det = (r.problemas || []).find(x => /AVBA-0021 ya es de MARCO ANTONIO LUNA PEREZ/.test(x.motivo));
+  ok(r.status === 'success' && r.ids_otra_persona === 1 && det && det.misma && det.misma.c === '21' && det.misma.antes === 'MARCO ANTONIO LUNA PEREZ' &&
+     det.misma.ahora === 'MARCOS A. LUNA PEREZ' && det.misma.carnet === 'AVBA-0021',
+     'el renglón detenido trae lo que la revisión necesita para preguntar «¿es la misma persona?» (misma: clave, nombre de la base, nombre nuevo, carnet): ' + JSON.stringify(det && det.misma));
+  const aprob = JSON.stringify([{ c: '21', antes: 'MARCO ANTONIO LUNA PEREZ', ahora: 'MARCOS A. LUNA PEREZ' }]);
+  r = await cargarCon('revisar', { misma_persona: aprob });
+  ok(r.status === 'success' && !r.ids_otra_persona && !r.total_problemas && r.cuenta.cambian === 1 && (r.misma_persona || []).length === 1 &&
+     r.misma_persona[0].carnet === 'AVBA-0021' && r.misma_persona[0].antes === 'MARCO ANTONIO LUNA PEREZ' && r.misma_persona[0].ahora === 'MARCOS A. LUNA PEREZ' &&
+     (r.cambios || []).some(x => /Nombre: MARCO ANTONIO LUNA PEREZ → MARCOS A\. LUNA PEREZ/.test(x.que)),
+     'aprobado («es la misma persona»): la revisión ya no lo detiene, lo cuenta como cambio de nombre y lo dice en misma_persona');
+  // Si entre la revisión y la carga cambió la base o el archivo (lo aprobado ya no es lo que hay), se vuelve a detener
+  r = await cargarCon('aplicar', { misma_persona: JSON.stringify([{ c: '21', antes: 'OTRA PERSONA DISTINTA', ahora: 'MARCOS A. LUNA PEREZ' }]) });
+  ok(r.status === 'error' && r.ids_otra_persona === 1 && sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='21'") === 'MARCO ANTONIO LUNA PEREZ',
+     'una aprobación que no corresponde a lo de ahora (otro nombre en la base) no vale: se detiene y la base no cambia');
+  // La copia automática de Drive nunca lo aprueba sola (aunque llegara la aprobación)
+  r = await cargarCon('aplicar', { solo_seguro: '1', misma_persona: aprob });
+  ok(r.status === 'success' && (r.retenidos || []).some(x => x.tipo === 'otra' && x.codigo === '00021') && sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='21'") === 'MARCO ANTONIO LUNA PEREZ',
+     'la copia automática de Drive no lo aprueba sola: queda «para revisar» y la base no cambia');
+  r = await cargarCon('aplicar', { misma_persona: aprob });
+  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', clave, codigo, nombre) FROM personal WHERE clave='21'") === '21|00021|MARCOS A. LUNA PEREZ' &&
+     /A 1 carnet se le corrigió el nombre \(la misma persona\)/.test(r.message),
+     'al cargar con la aprobación: el carnet AVBA-0021 sigue siendo de la misma persona, con el nombre corregido: ' + r.message);
+
   // ── ATC no cambia: no tiene carnet de ingreso (su ID es el de la credencial del cliente) ──
   execSync(`python3 - "${D}atc1.xlsx" "${D}atc2.xlsx" <<'EOF'
 import sys, openpyxl

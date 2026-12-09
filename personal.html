@@ -70,6 +70,10 @@
   table.t th{text-align:left;color:var(--sub);font-weight:700;border-bottom:1.5px solid var(--borde);padding:6px}
   table.t td{border-bottom:1px solid var(--borde);padding:6px;vertical-align:top}
   .tabla-env{overflow-x:auto}
+  /* (CDU) «Es la misma persona»: aprobar en la revisión el nombre corregido de un carnet ya impreso */
+  label.misma-ok{display:flex;gap:8px;align-items:flex-start;margin-top:8px;padding:8px 10px;border:1.5px solid #9fd0a9;border-radius:10px;
+    background:#f1f8f2;color:var(--texto);font-size:13px;line-height:1.4;cursor:pointer}
+  label.misma-ok input{width:20px;height:20px;flex:none;margin:0}
   .resumen-imp{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
   .resumen-imp div{background:#f3f6fa;border-radius:10px;padding:10px;font-size:12.5px;color:var(--sub)}
   .resumen-imp b{display:block;font-size:22px;color:var(--marino)}
@@ -660,8 +664,12 @@
   /* ══ Cargar Excel ══ */
   var imp = null;                                   // lo último que respondió el servidor
   var impDrive = null;                              // «Revisar y cargar» una copia de Drive: la del servidor en lugar de un archivo
+  // (CDU, IDs fijos) los renglones detenidos porque su carnet «ya es de otra persona» que quien revisa aprobó como LA MISMA PERSONA
+  // con el nombre corregido (pedido del usuario: «Son la misma persona solo corrigieron el nombre, no tengo manera de aprobarlo en la
+  // carga»): clave → {c, antes, ahora}, tal como lo dijo la revisión; viajan en cada revisión y en la carga (`misma_persona`)
+  var MISMA = {};
   function abrirImp(copia) {
-    impDrive = copia || null;
+    impDrive = copia || null; MISMA = {};
     $('imp-archivo').value = ''; $('imp-msg').hidden = true; $('imp-res').hidden = true; $('imp-aplicar').hidden = true; imp = null;
     $('imp-tit').textContent = copia ? 'Revisar y cargar la copia de Drive' : 'Cargar Excel del personal';
     $('imp-ayuda').hidden = !!copia || !!IDS.automaticos; $('imp-ayuda-auto').hidden = !!copia || !IDS.automaticos;
@@ -674,7 +682,17 @@
     if (copia) enviarImp('revisar');
   }
   $('b-importar').onclick = function () { abrirImp(null); };
-  $('imp-archivo').addEventListener('change', function () { imp = null; $('imp-res').hidden = true; $('imp-aplicar').hidden = true; if ($('imp-archivo').files[0]) enviarImp('revisar'); });
+  $('imp-archivo').addEventListener('change', function () { imp = null; MISMA = {}; $('imp-res').hidden = true; $('imp-aplicar').hidden = true; if ($('imp-archivo').files[0]) enviarImp('revisar'); });
+  // «Es la misma persona»: marcarla (o quitarla) vuelve a revisar, así se ve cómo queda antes de «Cargar a la base»
+  $('imp-detalle').addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t || !t.matches || !t.matches('input[data-misma]')) return;
+    var m = null;
+    try { m = JSON.parse(t.getAttribute('data-misma')); } catch (e) {}
+    if (!m || m.c === undefined) return;
+    if (t.checked) MISMA[String(m.c)] = { c: String(m.c), antes: m.antes, ahora: m.ahora }; else delete MISMA[String(m.c)];
+    enviarImp('revisar');
+  });
   function mapaElegido() {
     if (!imp) return null;
     var m = { fila: imp.fila_titulos };
@@ -689,6 +707,8 @@
     fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', modo);
     if (impDrive) fd.append('copia_drive', String(impDrive.id)); else fd.append('archivo', f, f.name);
     var m = mapaElegido(); if (m) fd.append('mapa', JSON.stringify(m));
+    var lm = Object.keys(MISMA).map(function (k) { return MISMA[k]; });
+    if (lm.length) fd.append('misma_persona', JSON.stringify(lm));
     $('imp-revisar').disabled = $('imp-aplicar').disabled = true;
     msgImp(modo === 'aplicar' ? 'Cargando a la base…' : 'Revisando el archivo…');
     postForm(fd).then(function (r) {
@@ -714,7 +734,9 @@
     if (!imp || !confirm((imp.excel_mas_viejo ? '⚠ Este archivo es MÁS VIEJO que el último que se cargó (se guardó el ' + fechaALas(imp.excel_guardado) + '; el último, el ' + fechaALas(imp.excel_mas_viejo) + ').\n\n' : '') +
                          '¿Cargar a la base? Se agregan ' + imp.cuenta.nuevos + ' personas y se actualizan ' + imp.cuenta.cambian + '.' +
                          (imp.asignados ? ' A ' + imp.asignados + ' se les pone su ID.' : '') +
-                         (imp.ids_cambian ? ' A ' + imp.ids_cambian + (imp.ids_cambian === 1 ? ' se le cambia' : ' se les cambia') + ' el ID por el de su carnet.' : ''))) return;
+                         (imp.ids_cambian ? ' A ' + imp.ids_cambian + (imp.ids_cambian === 1 ? ' se le cambia' : ' se les cambia') + ' el ID por el de su carnet.' : '') +
+                         (imp.misma_persona && imp.misma_persona.length ? ' A ' + imp.misma_persona.length + (imp.misma_persona.length === 1 ? ' carnet se le corrige' : ' carnets se les corrige') +
+                           ' el nombre (marcaste que es la misma persona: ' + imp.misma_persona.map(function (x) { return x.carnet + ' → ' + x.ahora; }).join(', ') + ').' : ''))) return;
     enviarImp('aplicar');
   };
   /** Los IDs nuevos como los pide «Imprimir QR»: «10001-10245» si van seguidos; si no, separados por coma */
@@ -762,7 +784,20 @@
       h += '<div class="aviso mal" id="imp-otra-persona" style="margin-top:10px"><b>' + r.ids_otra_persona + (n1 ? ' renglón trae un ID que ya es de otra persona' : ' renglones traen un ID que ya es de otra persona') +
         '</b>: no se ' + (n1 ? 'carga' : 'cargan') + ', porque el carnet de ese número ya está impreso y en esta planta un ID nunca cambia de persona (las correcciones del nombre sí se cargan). ' +
         (r.ids_otra_persona >= 3 ? 'Son varios: revisa que no se hayan recorrido los números del Excel (pasa al ordenar la hoja o al insertar o borrar un renglón a la mitad). ' : '') +
-        'Están en «Renglones que no se van a cargar».</div>';
+        'Están en «Renglones que no se van a cargar»: si es <b>la misma persona</b> y sólo corrigieron su nombre, márcalo ahí y se carga con el nombre corregido.</div>';
+    }
+    // …los que quien revisa marcó como LA MISMA PERSONA: se cargan con el nombre corregido (el carnet sigue siendo de ella, con su
+    // fotografía, sus permisos y su historial); quitar la marca los vuelve a detener
+    if (r.misma_persona && r.misma_persona.length) {
+      h += '<div class="aviso info" id="imp-misma" style="margin-top:10px"><b>' + (r.misma_persona.length === 1 ? '1 carnet' : r.misma_persona.length + ' carnets') +
+        ' con el nombre corregido</b>: ' + (r.misma_persona.length === 1 ? 'marcaste que es la misma persona; se carga' : 'marcaste que son la misma persona; se cargan') +
+        ' con el nombre nuevo y el carnet sigue siendo suyo (con su fotografía, sus permisos y su historial). Su carnet impreso dice el nombre de antes: si quieres, reimprímelo.</div>' +
+        '<h3>La misma persona, con el nombre corregido</h3><div class="tabla-env"><table class="t" id="imp-misma-t"><thead><tr><th>Renglón</th><th>Carnet</th><th>Nombre en la base</th><th>Nombre corregido</th><th></th></tr></thead><tbody>' +
+        r.misma_persona.map(function (x) {
+          var k = Object.keys(MISMA).filter(function (c) { return MISMA[c].ahora === x.ahora && MISMA[c].antes === x.antes; })[0];
+          return '<tr><td>' + renDe(x) + '</td><td><b>' + esc(x.carnet) + '</b></td><td>' + esc(x.antes) + '</td><td><b>' + esc(x.ahora) + '</b></td><td>' +
+            (k !== undefined ? '<label class="misma-ok"><input type="checkbox" checked data-misma="' + esc(JSON.stringify(MISMA[k])) + '"> Es la misma persona</label>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
     }
     // CDU: quien estaba en la base con un ID que puso el sistema (10001…: no traía carnet, p. ej. decía «NO») y ahora trae su carnet:
     // al cargar se le cambia el ID por el de su carnet (con sus permisos, su fotografía y su veto). Así su QR ya se reconoce
@@ -842,8 +877,13 @@
         (c.cambian > r.cambios.length ? '<p class="cifras">Y ' + (c.cambian - r.cambios.length) + ' más.</p>' : '');
     }
     if (r.problemas && r.problemas.length) {
-      h += '<h3>Renglones que no se van a cargar</h3><div class="tabla-env"><table class="t"><thead><tr><th>Renglón</th><th>Motivo</th><th>Dato</th></tr></thead><tbody>' +
-        r.problemas.map(function (x) { return '<tr><td>' + renDe(x) + '</td><td>' + esc(x.motivo) + '</td><td>' + esc(x.texto) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      h += '<h3>Renglones que no se van a cargar</h3><div class="tabla-env"><table class="t" id="imp-problemas"><thead><tr><th>Renglón</th><th>Motivo</th><th>Dato</th></tr></thead><tbody>' +
+        r.problemas.map(function (x) {
+          // (CDU) el carnet «ya es de otra persona»: si es la misma y sólo corrigieron el nombre, quien revisa lo aprueba aquí
+          var ok = x.misma ? '<label class="misma-ok"><input type="checkbox" data-misma="' + esc(JSON.stringify(x.misma)) + '"> <b>Es la misma persona</b> (sólo corrigieron su nombre): cargar ' +
+            esc(x.misma.carnet) + ' con el nombre «' + esc(x.misma.ahora) + '»</label>' : '';
+          return '<tr><td>' + renDe(x) + '</td><td>' + esc(x.motivo) + ok + '</td><td>' + esc(x.texto) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
     }
     $('imp-detalle').innerHTML = h;
   }

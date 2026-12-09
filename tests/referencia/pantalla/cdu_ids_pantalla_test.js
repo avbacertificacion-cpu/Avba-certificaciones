@@ -139,6 +139,30 @@ EOF`);
     const cuentaO = (await texto(p, '#imp-cuenta')).replace(/\s/g, '');
     ok(filasO.some(f => /El carnet AVBA-0032 ya es de ALMA ROSA CAMPOS IBARRA/.test(f) && /SILVIA ROCIO/.test(f)) && /1concambios/.test(cuentaO),
        '…con su renglón en «no se van a cargar», y la corrección del nombre de AVBA-1031 (una letra) sí cuenta como cambio (' + cuentaO + ')');
+    // «Es la misma persona» (pedido del usuario: «Son la misma persona solo corrigieron el nombre, no tengo manera de aprobarlo en la
+    // carga»): la casilla en su renglón; al marcarla se revisa otra vez y pasa a «La misma persona, con el nombre corregido»
+    ok(/Es la misma persona \(sólo corrigieron su nombre\): cargar AVBA-0032 con el nombre «SILVIA ROCIO MENDEZ AGUILAR»/.test(await texto(p, '#imp-problemas label.misma-ok')),
+       'en su renglón, la casilla «Es la misma persona (sólo corrigieron su nombre): cargar AVBA-0032 con el nombre «SILVIA ROCIO MENDEZ AGUILAR»»');
+    await p.check('#imp-problemas input[data-misma]');
+    await p.waitForSelector('#imp-misma');
+    const filasM = await p.$$eval('#imp-misma-t tbody tr', l => l.map(tr => Array.from(tr.cells, c => c.textContent.trim()).join(' | ')));
+    const cuentaM = (await texto(p, '#imp-cuenta')).replace(/\s/g, '');
+    ok(filasM.length === 1 && /^2 \| AVBA-0032 \| ALMA ROSA CAMPOS IBARRA \| SILVIA ROCIO MENDEZ AGUILAR \| Es la misma persona$/.test(filasM[0]) && !(await p.$('#imp-otra-persona')) && /2concambios/.test(cuentaM),
+       'al marcarla se revisa otra vez: ya no se detiene, sale en «La misma persona, con el nombre corregido» y cuenta como cambio (' + filasM[0] + ' · ' + cuentaM + ')');
+    // Quitar la marca lo vuelve a detener
+    await p.uncheck('#imp-misma-t input[data-misma]');
+    await p.waitForSelector('#imp-otra-persona');
+    ok(!(await p.$('#imp-misma')) && !(await p.$eval('#imp-problemas input[data-misma]', x => x.checked)), 'quitar la marca lo vuelve a detener');
+    await p.check('#imp-problemas input[data-misma]');
+    await p.waitForSelector('#imp-misma');
+    await p.screenshot({ path: 'tests/referencia/pantalla/cdu_ids_misma_persona.png', fullPage: false });
+    await p.click('#imp-aplicar');
+    await p.waitForFunction(() => /Base actualizada/.test(document.getElementById('imp-msg').textContent));
+    ok(/A 1 carnet se le corrige el nombre \(marcaste que es la misma persona: AVBA-0032 → SILVIA ROCIO MENDEZ AGUILAR\)/.test(p.dialogos[p.dialogos.length - 1] || ''),
+       'la confirmación de «Cargar a la base» lo dice: «…' + (p.dialogos[p.dialogos.length - 1] || '').slice(-110) + '»');
+    ok(/A 1 carnet se le corrigió el nombre \(la misma persona\)/.test(await texto(p, '#imp-msg')) &&
+       sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', clave, nombre) FROM personal WHERE codigo='00032'") === '32|SILVIA ROCIO MENDEZ AGUILAR',
+       'al cargar, el carnet AVBA-0032 sigue siendo de la misma persona, con el nombre corregido');
 
     // ── Quien entró con un ID del sistema (decía «NO» en el carnet) y ya trae su carnet: la revisión dice que se le cambia el ID
     //    por el de su carnet y, al cargar, su QR ya se reconoce (pedido del usuario: «escaneo los qr y me dicen que no están en la base») ──
