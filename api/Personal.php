@@ -919,7 +919,8 @@ class Personal {
     /**
      * CURSOS_PERSONA (supervisor.html con internet; el supervisor, Administración AVBA y el enlace especial): los cursos de UNA
      * persona con el formato de su copia (cursosCaja): [codigo, nombre, empresa, cursos] o null si no está en la base, y la versión
-     * de la base (si el equipo tiene otra, baja su copia). Sin permisos ni la salud, como la copia del supervisor.
+     * de la base (si el equipo tiene otra, baja su copia). Sin permisos ni la salud, como la copia del supervisor. ms: lo que tardó
+     * el PHP (ControlAccesos::msPhp; la medición del lector de QR en la planta).
      */
     public function cursosPersona(array $p): array {
         if (!Planta::consultaEnLinea()) return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' los cursos se consultan con la copia del equipo.'];
@@ -935,7 +936,7 @@ class Personal {
             $persona = $cu ? [(string)$f[0], (string)$f[1], (string)$f[2], $cu] : [(string)$f[0], (string)$f[1], (string)$f[2]];
         }
         return ['status' => 'success', 'clave' => $clave, 'persona' => $persona, 'version' => explode('.', $this->version())[0],
-                'ahora' => date('Y-m-d H:i:s', ControlAccesos::ahora())];
+                'ahora' => date('Y-m-d H:i:s', ControlAccesos::ahora()), 'ms' => ControlAccesos::msPhp()];   // ms: lo que tardó el PHP (la medición en la planta)
     }
 
     /**

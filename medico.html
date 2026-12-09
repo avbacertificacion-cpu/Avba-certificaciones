@@ -171,7 +171,7 @@
   </div>
 </main>
 <div class="toast" id="toast" hidden role="status"></div>
-<div class="consultando" id="consultando" hidden role="status" aria-live="polite"><i aria-hidden="true"></i>Consultando la base de datos…</div>
+<div class="consultando" id="consultando" hidden role="status" aria-live="polite"><i aria-hidden="true"></i><span id="consultando-tx">Consultando la base de datos…</span></div>
 
 <script src="js/destinos.js"></script>
 <script src="js/pendientes.js"></script>
@@ -245,31 +245,61 @@
     var x = PADRON.personas && PADRON.personas[clave(c)]; return x ? { codigo: x[0], nombre: x[1], empresa: x[2] || '' } : null;
   }
   /** Le pregunta al servidor quién es. Se cumple con 'servidor', 'sin-internet', 'sin-respuesta' o '' (sin la regla o sin ID). Nunca falla. */
-  function consultarPersona(codigo) {
+  function consultarPersona(codigo, medir) {
     var k = clave(codigo);
     if (!k || !/^\d+$/.test(k) || !conConsultaEnLinea()) return Promise.resolve('');
-    if (!enLinea()) return Promise.resolve('sin-internet');
-    if (Date.now() < sinRespuestaHasta) return Promise.resolve('sin-respuesta');
-    var t0 = Date.now(), ctrl = window.AbortController ? new AbortController() : null;
+    if (!enLinea()) { if (medir) medirLector({ consulta: 'sin_red' }); return Promise.resolve('sin-internet'); }
+    if (Date.now() < sinRespuestaHasta) { if (medir) medirLector({ consulta: 'sin_red' }); return Promise.resolve('sin-respuesta'); }
+    var t0 = Date.now(), tp = ahoraMs(), ctrl = window.AbortController ? new AbortController() : null;
     var corta = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, 10000);
     var p = fetch(API + '?action=PERSONA_EN_LINEA&id=' + encodeURIComponent(String(codigo)), { headers: { Authorization: 'Bearer ' + ses.token }, signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' })
       .then(function (x) { return x.json(); }).then(function (r) {
         clearTimeout(corta);
         if (!r || r.status !== 'success' || String(r.clave) !== k) throw new Error((r && r.message) || 'Sin respuesta del servidor.');
+        if (medir) medirLector({ consulta_ms: ahoraMs() - tp, php_ms: +r.ms });     // (aunque llegue tarde: cuánto tardó y cuánto el PHP)
         EN_LINEA[k] = { t: t0, persona: Array.isArray(r.persona) ? r.persona : null };
         if (r.padron_version && r.padron_version !== PADRON.version) actualizar();      // la copia del equipo está atrasada
         return 'servidor';
       });
     var tarde = new Promise(function (ok) { setTimeout(function () { ok('tarde'); }, ESPERA_EN_LINEA_MS); });
-    return Promise.race([p, tarde]).then(function (x) {
-      if (x === 'tarde') { sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; p.catch(function () {}); return 'sin-respuesta'; }
+    var res = Promise.race([p, tarde]).then(function (x) {
+      if (x === 'tarde') { sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; p.catch(function () {}); if (medir) medirLector({ consulta: 'tarde' }); return 'sin-respuesta'; }
+      if (medir) medirLector({ consulta: 'a_tiempo' });
       return x;
-    }, function () { clearTimeout(corta); sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; return 'sin-respuesta'; });
+    }, function () { clearTimeout(corta); sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; if (medir) medirLector({ consulta: 'error' }); return 'sin-respuesta'; });
+    res.sale = true;                                // (salió al servidor: conAvisoConsulta lo dice al momento)
+    return res;
   }
-  /** «Consultando la base de datos…» mientras el servidor contesta (sólo si tarda más de un instante) */
-  function conAvisoConsulta(p) {
-    var t = setTimeout(function () { $('consultando').hidden = false; }, 250);
-    return p.then(function (x) { clearTimeout(t); $('consultando').hidden = true; return x; });
+  /** «Consultando la base de datos…» mientras el servidor contesta (sólo si tarda más de un instante). Con la lectura (r) y la
+      consulta que de verdad salió (p.sale), al momento y con el número: «Leído: AVBA-0287 · consultando la base de datos…» (la
+      señal de que ya se leyó, además del clic y la vibración del lector de la página; sin internet no sale) */
+  function conAvisoConsulta(p, r) {
+    var el = $('consultando'), t = null;
+    if (p && p.sale && r && r.codigo) {
+      $('consultando-tx').textContent = (r.manual ? 'ID ' : 'Leído: ') + textoCarnet(r.codigo) + ' · consultando la base de datos…';
+      el.hidden = false;
+    } else {
+      $('consultando-tx').textContent = 'Consultando la base de datos…';
+      t = setTimeout(function () { el.hidden = false; }, 250);
+    }
+    return p.then(function (x) { clearTimeout(t); el.hidden = true; return x; });
+  }
+  /** «AVBA-0287»: el número como va impreso en el carnet de ingreso (regla qr.carnet de la planta); sin la regla, el ID tal cual */
+  function textoCarnet(codigo) {
+    var c = ((leer('ca_tarjeta_reglas', {}) || {}).qr || {}).carnet, pre = c && String(c.prefijo || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+    codigo = String(codigo || '').toUpperCase();
+    if (!pre || !/^\d+$/.test(codigo)) return codigo;
+    var n = codigo.replace(/^0+/, ''), d = Math.max(1, Math.min(9, +c.digitos || 4));
+    if (!n || n.length > d) return codigo;
+    while (n.length < d) n = '0' + n;
+    return pre + '-' + n;
+  }
+  /* La medición del lector de QR en la planta (js/lector-qr.js; «QR más rápido»): lo que tarda la consulta y el resultado. Sólo
+     con el lector de la página (CDU) y sólo números (nunca el ID). */
+  function ahoraMs() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  function medirLector(d) {
+    if (!LECTOR || !LECTOR.web || typeof LECTOR.anotar !== 'function') return;
+    try { LECTOR.anotar(d); } catch (e) {}
   }
   function actualizar() {
     if (!enLinea()) return Promise.resolve();
@@ -308,9 +338,10 @@
       var v = window.CA_LECTURA && r.codigo ? CA_LECTURA.validar(PADRON.personas, r.codigo, r.nombre, !!r.manual, true) : null;   // cada lectura abre el lector de nuevo: el nombre es de esta credencial
       var cod = v && v.codigo ? v.codigo : r.codigo;
       // CDU (consulta en línea): con internet, quién es según la base de datos; sin internet, la copia del equipo
-      return conAvisoConsulta(consultarPersona(cod)).then(function (de) {
+      return conAvisoConsulta(consultarPersona(cod, !r.manual), r).then(function (de) {
         b.disabled = false;
         identificar(cod, r.nombre, r.manual ? 'manual' : 'tarjeta', v && v.codigo !== v.codigo_leido ? v : (v && v.resultado === 'OTRO_NOMBRE' ? v : null), de);
+        if (typeof r.leidoEn === 'number' && !r.manual) medirLector({ resultado_ms: ahoraMs() - r.leidoEn });   // (de la lectura al resultado)
       });
     }, function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo abrir el lector.', true); });
   });
@@ -318,7 +349,7 @@
     ev.preventDefault();
     var c = $('id').value.replace(/[^0-9A-Za-z-]/g, '').toUpperCase();
     if (!c) { $('id').focus(); return; }
-    conAvisoConsulta(consultarPersona(c)).then(function (de) { identificar(c, '', 'manual', null, de); });   // CDU: con internet, del servidor
+    conAvisoConsulta(consultarPersona(c), { codigo: c, manual: true }).then(function (de) { identificar(c, '', 'manual', null, de); });   // CDU: con internet, del servidor
   });
   $('b-sin').addEventListener('click', function () { identificar('', '', 'manual'); $('p-nombre').focus(); });
 

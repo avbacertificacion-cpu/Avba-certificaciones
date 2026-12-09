@@ -47,6 +47,8 @@ function camara() {
 async function equipo(b, sesion, vertical) {
   const ctx = await b.newContext({ viewport: vertical ? { width: 800, height: 1280 } : { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
   await ctx.addInitScript(camara);
+  // (la medición del lector no se manda durante la prueba: así lo que anotó se puede revisar al final con CA_LECTOR_QR.medicion())
+  await ctx.addInitScript(() => { window.CA_QR_MEDICION = { libreMs: 3600000 }; });
   if (sesion) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(s.clave, JSON.stringify(s.ses)); sessionStorage.setItem('ya', '1'); } }, sesion);
   const p = await ctx.newPage();
   p.errores = []; p.enLinea = [];
@@ -156,9 +158,18 @@ const cerrarHecho = p => p.evaluate(() => { const x = document.getElementById('h
     await p.route(u => u.searchParams.get('action') === 'PERSONA_EN_LINEA', async rt => { await espera(4000); try { await rt.continue(); } catch (e) {} });
     await p.waitForTimeout(300);
     const ant2 = p.enLinea.length;
+    // «Leído: AVBA-0600 · consultando…» en el instante en que se lee el QR (antes, a los 250 ms y sin el número): se mide desde que
+    // el lector avisó la lectura (r.leidoEn) hasta que el letrero está a la vista
+    await p.evaluate(() => {
+      window.__aviso = null;
+      const el = document.getElementById('consultando');
+      new MutationObserver(() => { if (!el.hidden && !window.__aviso) window.__aviso = { t: performance.now(), tx: el.textContent }; }).observe(el, { attributes: true });
+    });
     const visto = p.waitForSelector('#consultando:not([hidden])', { timeout: 3000 }).then(() => true, () => false);
     h = await leer(p, '00600', 'sal');
-    ok(await visto, 'mientras el servidor contesta: «Consultando la base de datos…»');
+    const aviso = await p.evaluate(() => window.__aviso);
+    ok(await visto && aviso && /Leído: AVBA-0600 · consultando la base de datos/.test(aviso.tx),
+       'mientras el servidor contesta, al momento y con el número: «' + (aviso && aviso.tx) + '»');
     ok(h.ms >= 1300 && h.ms < 4000 && !h.radio && /El servidor no contestó/.test(h.texto),
        'el servidor tarda: a los ~1.5 s sigue con la copia del equipo y lo dice (' + h.ms + ' ms)');
     await cerrarHecho(p);
@@ -168,6 +179,13 @@ const cerrarHecho = p => p.evaluate(() => { const x = document.getElementById('h
     ok(p.enLinea.length === ant3 && h.ms < 1300, 'después de que el servidor tardó, por un rato ya no se le espera (' + h.ms + ' ms, sin otra consulta)');
     ok(ant2 + 1 === ant3, '(una sola consulta mientras el servidor tardaba)');
     await cerrarHecho(p);
+    // La medición del lector de QR (para la planta): la página anotó cada consulta y el resultado de los botones, sólo números
+    const med = await p.evaluate(() => CA_LECTOR_QR.medicion());
+    const mc = med.consulta || {}, ml = med.lectura || {};
+    ok(mc.a_tiempo >= 4 && mc.tarde === 1 && mc.sin_red >= 2 && mc.ms && mc.ms.n >= 5 && mc.php_ms && mc.php_ms.n >= 5 && ml.resultado_botones_ms && ml.resultado_botones_ms.n >= 7,
+       'la medición del lector anota cada consulta (a tiempo ' + mc.a_tiempo + ', tarde ' + mc.tarde + ', sin red ' + mc.sin_red + '; total p50 ' + (mc.ms && mc.ms.p50) +
+       ' ms, el PHP p50 ' + (mc.php_ms && mc.php_ms.p50) + ' ms) y de la lectura al resultado con los botones (p50 ' + (ml.resultado_botones_ms && ml.resultado_botones_ms.p50) + ' ms)');
+    ok(!/00287|00600|AVBA-0|RAMIRO|NORMA|LUCIA/.test(JSON.stringify(med)), '…sin IDs ni nombres');
     ok(!p.errores.length, 'sin errores en la caseta' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
     await ctx.close();
 
@@ -193,6 +211,14 @@ const cerrarHecho = p => p.evaluate(() => { const x = document.getElementById('h
     await p.evaluate(() => window.__qr(null));
     ok(await hasta(async () => sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo = '00902'") === '1', 8000) && sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo = '00600'") === regs600,
        '…su entrada se registró; la de la vetada no (' + regs600 + ' de antes)');
+    // La página le acusa recibo al lector (sin el «LEÍDA» provisional) y anota la consulta; la lista del turno no se arma detrás
+    // de la cámara (no se ve): se dibuja al cerrarla
+    const medT = await p.evaluate(() => CA_LECTOR_QR.medicion());
+    ok(medT.lectura.recibido_ms && medT.lectura.recibido_ms.n >= 2 && medT.lectura.recibido_ms.p50 < 50 && medT.consulta.a_tiempo >= 2,
+       'tableta sola: la página acusa recibo de cada lectura al momento (p50 ' + (medT.lectura.recibido_ms && medT.lectura.recibido_ms.p50) + ' ms) y anota la consulta');
+    ok(!/00902/.test(await p.textContent('#lista')), 'con la cámara a pantalla completa, la lista del turno de atrás no se vuelve a armar');
+    await p.evaluate(() => CA_LECTOR_QR.detener());
+    ok(await hasta(async () => /00902/.test(await p.textContent('#lista')), 6000), '…y al cerrar la cámara se dibuja, con la entrada de 00902');
     ok(!p.errores.length, 'sin errores en la tableta sola' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
     await ctx.close();
 

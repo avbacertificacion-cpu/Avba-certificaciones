@@ -1649,6 +1649,8 @@ class ControlAccesos {
      *   padron_version    si la tableta tiene otra, baja su copia
      * El servicio médico sólo recibe el nombre y la compañía (persona sin requisitos): no ve lo demás. Con q (texto) en lugar de id:
      * la búsqueda por nombre de «Buscar persona» (personas: [[codigo, nombre, empresa]]).
+     *   ms        lo que tardó el PHP en contestar (msPhp): la medición en la planta («QR más rápido») separa así el tiempo del
+     *             servidor del de la red
      */
     public function personaEnLinea(array $p, array $usr): array {
         if (!Planta::consultaEnLinea()) return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' las consultas se hacen con la copia del equipo.'];
@@ -1659,7 +1661,7 @@ class ControlAccesos {
             if (Medico::esMedico($usr)) return ['status' => 'error', 'message' => 'Busca a la persona por su ID.'];
             $q = trim((string)$p['q']);
             if (mb_strlen($q) < 2) return ['status' => 'error', 'message' => 'Escribe al menos dos letras del nombre.'];
-            return ['status' => 'success', 'personas' => $per->buscarNombre($q), 'ahora' => $ahora];
+            return ['status' => 'success', 'personas' => $per->buscarNombre($q), 'ahora' => $ahora, 'ms' => self::msPhp()];
         }
         $raw = Personal::limpiarId($p['id'] ?? '');
         $clave = self::claveId($raw);
@@ -1669,6 +1671,7 @@ class ControlAccesos {
                 'padron_version' => Personal::versionActual($this->pdo), 'ahora' => $ahora];
         if (Medico::esMedico($usr)) {                                   // el servicio médico: sólo quién es (nombre y compañía)
             $out['persona'] = $base['persona'] ? array_slice($base['persona'], 0, 3) : null;
+            $out['ms'] = self::msPhp();
             return $out;
         }
         self::asegurarTabla($this->pdo);
@@ -1676,7 +1679,16 @@ class ControlAccesos {
         $out['obs'] = (new Observaciones($this->pdo))->paraTelefonoDe($clave);
         $out['mov'] = $this->movDe($raw, $clave);
         if (Planta::fichaPersona()) $out += (new Personas($this->pdo))->paraTelefonoDe($raw, $clave);
+        $out['ms'] = self::msPhp();
         return $out;
+    }
+
+    /** Cuánto lleva el PHP con esta petición, en ms (desde que llegó: REQUEST_TIME_FLOAT, con la sesión y la conexión a la base).
+        Lo responden PERSONA_EN_LINEA y CURSOS_PERSONA para la medición en la planta: el tiempo del servidor contra el de la red. */
+    public static function msPhp(): float {
+        static $t0 = null;
+        if ($t0 === null) $t0 = (float)($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true));
+        return round(max(0, microtime(true) - $t0) * 1000, 1);
     }
 
     /** Lo último que se registró de una persona en las últimas HORAS_EN_PLANTA (sin lo omitido), como lo guarda cada teléfono

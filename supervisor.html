@@ -248,7 +248,7 @@
   </div>
 </div>
 <div class="toast" id="toast" hidden role="status"></div>
-<div class="consultando" id="consultando" hidden role="status" aria-live="polite"><i aria-hidden="true"></i>Consultando la base de datos…</div>
+<div class="consultando" id="consultando" hidden role="status" aria-live="polite"><i aria-hidden="true"></i><span id="consultando-tx">Consultando la base de datos…</span></div>
 
 <script src="js/destinos.js"></script>
 <script src="js/app-actualizar.js"></script>
@@ -404,9 +404,9 @@
   function consultarCursos(r) {
     var codigo = String((r && r.codigo) || '').trim().toUpperCase();
     if (!codigo || /[A-Z]/.test(codigo) || r.prueba || esPrueba(codigo) || !conConsultaEnLinea() || !puedePedir()) return Promise.resolve('');
-    if (!enLinea()) { r._de = 'sin-internet'; return Promise.resolve('equipo'); }
-    if (Date.now() < sinRespuestaHasta) { r._de = 'sin-respuesta'; return Promise.resolve('equipo'); }
-    var t0 = Date.now(), ctrl = window.AbortController ? new AbortController() : null;
+    if (!enLinea()) { r._de = 'sin-internet'; medirLector({ consulta: 'sin_red' }); return Promise.resolve('equipo'); }
+    if (Date.now() < sinRespuestaHasta) { r._de = 'sin-respuesta'; medirLector({ consulta: 'sin_red' }); return Promise.resolve('equipo'); }
+    var t0 = Date.now(), tp = ahoraMs(), ctrl = window.AbortController ? new AbortController() : null;
     var corta = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, 10000);
     var h = enlace ? { 'X-Enlace': enlace } : { Authorization: 'Bearer ' + ses.token };     // (la clave del enlace nunca va en la dirección)
     var p = fetch(API + '?action=CURSOS_PERSONA&id=' + encodeURIComponent(codigo), { headers: h, signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' })
@@ -414,22 +414,27 @@
         clearTimeout(corta);
         if (j && (j.codigo === 'ENLACE' || j.codigo === 'SIN_SESION')) return j;
         if (!j || j.status !== 'success') throw new Error((j && j.message) || 'Sin respuesta del servidor.');
+        medirLector({ consulta_ms: ahoraMs() - tp, php_ms: +j.ms });      // (aunque llegue tarde: cuánto tardó y cuánto el PHP)
         r._srv = { t: t0, persona: Array.isArray(j.persona) ? j.persona : null }; r._de = 'servidor';
         // La copia del equipo está atrasada (otra versión de la base): se pone al día sola
         if (j.version && String(j.version) !== String(copia().version || '')) actualizar();
         return 'servidor';
       });
     var tarde = new Promise(function (ok) { setTimeout(function () { ok('tarde'); }, ESPERA_EN_LINEA_MS); });
-    return Promise.race([p, tarde]).then(function (x) {
+    var res = Promise.race([p, tarde]).then(function (x) {
       if (x === 'tarde') {
         sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; r._de = 'sin-respuesta';
+        medirLector({ consulta: 'tarde' });
         p.then(function (y) { if (y === 'servidor' && ULTIMA === r && !$('res').hidden) mostrar(r, true); }, function () {});
         return 'equipo';
       }
       if (x && x.codigo === 'ENLACE') { enlaceMal(x.message); return 'enlace'; }
       if (x && x.codigo === 'SIN_SESION') { fuera(); return 'enlace'; }
+      medirLector({ consulta: 'a_tiempo' });
       return x;
-    }, function () { clearTimeout(corta); sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; r._de = 'sin-respuesta'; return 'equipo'; });
+    }, function () { clearTimeout(corta); sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; r._de = 'sin-respuesta'; medirLector({ consulta: 'error' }); return 'equipo'; });
+    res.sale = true;                                // (salió al servidor: conAvisoConsulta lo dice al momento)
+    return res;
   }
   /** La persona de una lectura [ID, nombre, empresa, cursos]: la del servidor si es más nueva que la copia del equipo; si no, la de
       la copia (null: no está en la base) */
@@ -437,11 +442,29 @@
     if (r && r._srv && r._srv.t > T_COPIA) return r._srv.persona;
     return (copia().personas || {})[claveId(codigo)] || null;
   }
-  /** «Consultando la base de datos…» mientras el servidor contesta (sólo si tarda más de un instante) */
-  function conAvisoConsulta(p) {
-    var t = setTimeout(function () { $('consultando').hidden = false; }, 250);
-    return p.then(function (x) { clearTimeout(t); $('consultando').hidden = true; return x; });
+  /** «Consultando la base de datos…» mientras el servidor contesta (sólo si tarda más de un instante). Con la lectura (r) y la
+      consulta que de verdad salió (p.sale), al momento y con el número: «Leído: AVBA-0287 · consultando la base de datos…» (la
+      señal de que ya se leyó, además del clic y la vibración del lector; sin internet no sale: los cursos salen al momento) */
+  function conAvisoConsulta(p, r) {
+    var el = $('consultando'), t = null;
+    if (p && p.sale && r && r.codigo) {
+      $('consultando-tx').textContent = (r.manual ? 'Carnet ' : 'Leído: ') + textoCarnet(String(r.codigo).trim().toUpperCase()) + ' · consultando la base de datos…';
+      el.hidden = false;
+    } else {
+      $('consultando-tx').textContent = 'Consultando la base de datos…';
+      t = setTimeout(function () { el.hidden = false; }, 250);
+    }
+    return p.then(function (x) { clearTimeout(t); el.hidden = true; return x; });
   }
+  /* ── La medición del lector de QR en la planta (js/lector-qr.js; «QR más rápido»): lo que tarda la consulta y el resultado. El
+     lector la manda con la sesión de la cuenta: con el enlace especial (sin cuenta) no se manda. Sólo números (nunca el ID). ── */
+  function ahoraMs() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  function medirLector(d) {
+    var L = window.CA_LECTOR_QR;
+    if (!L || typeof L.anotar !== 'function') return;
+    try { L.anotar(d); } catch (e) {}
+  }
+  function medirResultado(r) { if (r && typeof r.leidoEn === 'number' && !r.manual) medirLector({ resultado_ms: ahoraMs() - r.leidoEn }); }
 
   /* ── El botón: leer el QR del carnet ── */
   var LECTOR = window.CA_LECTOR_QR || null;
@@ -477,9 +500,10 @@
     b.disabled = true;
     Promise.resolve().then(function () { return LECTOR.leer(opciones()); }).then(function (r) {
       if (!r || r.cancelado) { b.disabled = false; if (r && r.error) toast(r.error, true); return; }
-      if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+      // (al leer el QR el lector ya vibró y dio su clic: aquí sólo con el número escrito)
+      if (r.manual && navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
       // Con internet (CDU), los cursos de la base de datos; sin internet, los de la copia del equipo
-      return conAvisoConsulta(consultarCursos(r)).then(function (de) { b.disabled = false; if (de !== 'enlace') mostrar(r); });
+      return conAvisoConsulta(consultarCursos(r), r).then(function (de) { b.disabled = false; if (de !== 'enlace') { mostrar(r); medirResultado(r); } });
     }, function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo abrir la cámara.', true); });
   });
 
@@ -868,9 +892,9 @@
     var o = Object.assign(opciones(), { titulo: 'INCIDENCIA', subtitulo: 'Acerca el QR del carnet de la persona.', botonEscrito: 'Continuar' });
     Promise.resolve().then(function () { return LECTOR.leer(o); }).then(function (r) {
       if (!r || r.cancelado) { b.disabled = false; if (r && r.error) toast(r.error, true); return; }
-      if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+      if (r.manual && navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}   // (al leer el QR ya vibró el lector)
       // Con internet (CDU), de quién es según la base de datos; sin internet, la copia del equipo
-      return conAvisoConsulta(consultarCursos(r)).then(function (de) {
+      return conAvisoConsulta(consultarCursos(r), r).then(function (de) {
         b.disabled = false;
         if (de === 'enlace') return;
         mostrar(r);

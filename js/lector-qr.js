@@ -3,24 +3,71 @@
 
    Tiene la misma forma que el lector de la app (Capacitor.Plugins.LectorTarjeta), así la caseta (accesos.html) y el
    servicio médico (medico.html) lo usan sin cambiar lo demás:
-     disponible()      → { continuo, qr, web, grande, observaciones, pitido: false, version: 0 }
-     leer(o)           → abre la cámara hasta leer un QR: { codigo, texto, qr, foto } · escrito a mano { codigo, manual }
-                         · { cancelado: true }. Con o.centrado el recuadro va al centro (el supervisor, supervisor.html: apunta
-                         con la cámara de atrás al carnet); si no, abajo, como en la caseta
-     continuo(o)       → la cámara queda abierta: cada credencial se avisa con el evento «lectura»; al salir (mantener
-                         2 s «Mantén para salir»), «cerrado»
+     disponible()      → { continuo, qr, web, grande, observaciones, pitido: false, version: 0, fotoLista, recibido, medicion }
+     leer(o)           → abre la cámara hasta leer un QR: { codigo, texto, qr, leidoEn, fotoLista, caraLista } · escrito a mano
+                         { codigo, manual, leidoEn } · { cancelado: true }. Con o.centrado el recuadro va al centro (el supervisor,
+                         supervisor.html: apunta con la cámara de atrás al carnet); si no, abajo, como en la caseta
+     continuo(o)       → la cámara queda abierta: cada credencial se avisa con el evento «lectura» (lo mismo que leer, con
+                         continuo: true); al salir (mantener 2 s «Mantén para salir»), «cerrado». Mientras hay un QR en el
+                         recuadro, otro QR fuera de él no cuenta (sin guardia al lado, el carnet de la siguiente persona de la
+                         fila puede verse en otro lado) y cada credencial a la vista se recuerda aparte (MISMA_MS): dos no se turnan
      mostrar(d)        → el resultado de cada lectura, a PANTALLA COMPLETA de su color (verde entrada, azul salida, amarillo
                          con algo que ver, rojo vetado, gris «leída»): título, la fotografía registrada SOLA y lo más grande
                          posible (para comparar con la persona), nombre y empresa, la observación y las incidencias en su recuadro,
-                         iconos grandes y renglones, con su tono; los botones de abajo siguen a la mano y tocarla la quita
+                         iconos grandes y renglones, con su tono; los botones de abajo siguen a la mano y tocarla la quita. El
+                         ROJO se queda su tiempo: el resultado de otra credencial (que no sea rojo) sale cuando termina; y al
+                         leer OTRA credencial con un resultado que no es rojo a la vista, ése se quita (se ve «LEÍDO…»)
      foto(o)           → la fotografía de la persona (la primera vez que pasa su credencial): la misma cámara con un óvalo
                          para la cara, «Tomar foto», «Guardar» o «Repetir» → { foto } (JPEG en base64) · { cancelado: true }.
                          En la lectura continua (la tableta sola) se toma sola tras una cuenta de 3, se guarda sola salvo
                          «Repetir», la lectura se pausa mientras tanto y sigue sola al terminar
      caraDeLectura(id) → la foto de la cara de quien se acaba de leer (JPEG en base64) o '': el recuadro del QR va abajo, a la
                          altura del pecho, y la cara queda arriba en la MISMA imagen en la que se leyó el QR (la caseta la usa
-                         como su fotografía la primera vez: sin otro paso y sin que la credencial le tape la cara)
+                         como su fotografía la primera vez: sin otro paso y sin que la credencial le tape la cara). Es la de
+                         antes (síncrona): lo nuevo es r.caraLista (abajo), si la página la pidió con o.quiereCara. Si no la
+                         pidió (la copia decía que ya tenía foto y el servidor dice que no), la recorta a pedido de la foto de
+                         la credencial de ESA lectura (a la mitad de detalle); sin foto de esa lectura, ''
+     recibido(id), anotar(d), medicion() → abajo, «Contrato con las páginas»
      addListener(e, f), base(), detener(), abrir({ url })
+
+   Contrato con las páginas («QR más rápido», entrega 1; sólo este lector de la página, CDU: la app nativa de ATC sigue igual y
+   sigue mandando r.foto / r.blob, así que lo de antes en las páginas se queda para ella):
+     · o.quiereCara(codigo) → true/false (opción nueva de leer y continuo): ¿se aparta la cara de esta lectura para su foto de la
+       primera vez? El lector la llama al leer cada credencial de acceso (que sea rápida: sólo la copia de la base; accesos.html,
+       con la misma condición de guardarCara). Sin la opción NO se aparta ninguna cara (supervisor.html y medico.html no la pasan).
+     · r.leidoEn: performance.now() del instante en que se leyó el QR (o se escribió el ID).
+     · r.fotoLista: Promise → la foto de la credencial (la misma imagen de la lectura, hasta 960 px), JPEG en base64, o '' si no se
+       pudo (entonces el registro se guarda sin foto, como antes). Sólo con o.foto !== false y una credencial de acceso. Ya NO viaja
+       r.foto: antes el JPEG se hacía en el hilo de la pantalla ANTES de avisar la lectura (91 ms con CPU ×4, 242 en un núcleo).
+       Se comprime con canvas.toBlob, que no traba la pantalla pero Chromium la hace en sus ratos libres: en un equipo lento con la
+       cámara leyendo sin parar puede tardar hasta ~1.2 s (medido con CPU ×4). Es la evidencia: que no detenga el resultado ni el
+       registro (que se guarde y la foto se le ponga al llegar).
+     · r.caraLista: Promise → la cara de ESTA lectura (lo de arriba del QR, vertical 3:4, hasta 720 px), JPEG en base64, o ''. Sólo
+       si o.quiereCara(codigo) dijo que sí y la cara cabe (el QR no quedó muy arriba): si no viene, no hay cara (la caseta la pide
+       como siempre, con el óvalo). Llega en unos 10–35 ms (se comprime en una tarea aparte, después de avisar la lectura). En la
+       lectura continua, caraDeLectura(codigo) llamada dentro del evento da '' (la cara todavía no se dibuja): usar r.caraLista.
+     · El orden: el evento «lectura» (la continua) y la promesa de leer (los botones) salen EN CUANTO se lee el QR, y la foto y la
+       cara se dibujan en la tarea siguiente (setTimeout 0) y se comprimen aparte (la foto con canvas.toBlob, la cara en otra tarea):
+       la página lanza primero su consulta al servidor y espera r.fotoLista / r.caraLista sólo donde las usa. Con leer, la cámara se
+       cierra en esa tarea siguiente, después de dibujar la foto (cerrada ya no hay imagen); si la página vuelve a abrirla (leer,
+       continuo, foto) antes, se cierra en ese momento.
+     · LECTOR.recibido(codigo): la página lo llama en cuanto empieza a procesar una lectura continua (accesos.html alLeerContinuo,
+       después de lanzar la consulta). Cancela el panel provisional gris «LEÍDA» (si la página no acusa recibo, sale a los 2.5 s
+       como antes, pero ya sin el tono de «OK»: nunca suena «OK» antes de un rojo) y anota cuánto tardó la página en recibirla.
+     · LECTOR.anotar(d): la página anota lo suyo de cada lectura, sólo números y estas palabras (lo demás se ignora; nunca IDs ni
+       nombres): resultado_ms (los botones: de r.leidoEn a que enseña el resultado; en la lectura continua lo mide el lector solo,
+       de la lectura al panel), consulta ('a_tiempo' | 'tarde' | 'sin_red' | 'error'), consulta_ms (lo que tardó PERSONA_EN_LINEA o
+       CURSOS_PERSONA, de la petición a la respuesta, aunque llegue tarde) y php_ms (el 'ms' que respondió el servidor).
+     · LECTOR.medicion(): lo acumulado desde el último envío (el mismo informe que se manda; no lo borra).
+     · La medición la manda el lector solo a APP_DIAGNOSTICO, tipo 'medicion' (sólo tiempos y capacidades: ni IDs ni nombres): al
+       cerrar la cámara o en un momento libre (20 s sin lecturas, sin panel ni foto a la vista), nunca durante una lectura; a lo
+       más una vez cada 2 horas por equipo, sólo si se usó la cámara, con sesión (el supervisor con su enlace no tiene: lo suyo
+       no se manda) y nunca en la vista previa de los perfiles. Ver «Medición en la planta», más abajo.
+   La señal al leer (nunca verde ni el tono de «OK» antes del resultado): con leer (los botones, el supervisor, el médico), al
+   entregar una credencial (de acceso o temporal), una vibración de 30 ms y un clic muy corto y suave (grave, 18 ms: no se parece
+   al pitido ni a los «dos tonos»); en la lectura
+   continua (la tableta sola) NINGÚN sonido, sólo el letrero gris «LEÍDO · consultando…» sobre el recuadro (ya armado: sólo
+   cambia de clase) hasta que llega el resultado.
    La cámara es la del equipo (getUserMedia; dentro de la app también, con su permiso de cámara; se le pide 1920×1080: más
    detalle en cada cuadrito del QR, así se lee a la distancia en que la cámara frontal —de foco fijo— ve nítido). El QR lo lee
    ZXing (ZXing-C++ en WebAssembly, js/qr/zxing-worker.js) en un hilo aparte, para que la pantalla no se trabe; mientras se
@@ -48,13 +95,228 @@
   var BASE_JS = (function () {
     try { return new URL('.', document.currentScript.src).href; } catch (e) { return 'js/'; }
   })();
-  var MAX_LADO = 960;              // la imagen que se le pasa al lector (lado mayor, en píxeles)
+  var MAX_LADO = 960;              // la imagen completa que se le pasa al lector (lado mayor, en píxeles)
+  // La zona del recuadro, a lo más 760 px de lado (en una tableta vertical mide ~940: con la alternancia de abajo, ZXing tarda la
+  // mitad por imagen —8.9 → 4.1 ms— y lee 14 de 176 imágenes difíciles más que antes; en horizontal mide ~664 y no cambia)
+  var MAX_LADO_ZONA = 760;
   var CICLO_MS = 90;               // pausa entre una imagen y la siguiente (jsQR, en el hilo de la pantalla)
   var CICLO_ZX_MS = 30;            // con ZXing (en su hilo): la siguiente imagen en cuanto contesta, con una pausa corta
+  var LISTO_MS = 16;               // mientras la cámara todavía no da imagen, se vuelve a ver así de seguido (antes: 300 ms fijos)
   var MISMA_MS = 6000;             // la misma credencial frente a la cámara no se vuelve a entregar (como la app)
   var oyentes = { lectura: [], cerrado: [] };
   var st = null;                   // la cámara abierta
   var jsqr = null;
+
+  /* ── Medición en la planta. Aquí nadie pudo medir la tableta, su cámara ni el hosting, y de eso depende lo que sigue (dejar la
+     cámara abierta entre toques, leer la imagen con VideoFrame…). En cada sesión de cámara el lector anota SÓLO tiempos y
+     capacidades del equipo —nunca IDs ni nombres— y lo manda al «Diagnóstico de la app» (APP_DIAGNOSTICO, tipo 'medicion'): al
+     cerrar la cámara o en un momento libre (MED_LIBRE_MS sin lecturas, sin resultado ni foto a la vista), nunca durante una
+     lectura; a lo más una vez cada 2 horas por equipo y sólo si se usó la cámara. Por sesión: cuánto tarda getUserMedia, del
+     video listo a la primera imagen analizada, imágenes analizadas y cuadros reales de la cámara por segundo, getSettings() y
+     getCapabilities(). Por imagen (p50/p95): la captura en la página (drawImage + getImageData), el lector (ZXing en su hilo, o
+     jsQR) y la ida y vuelta al hilo. Por lectura: dibujar la foto, cuándo la recibió la página (recibido) y el resultado; la
+     página anota lo suyo (anotar: la consulta al servidor y el resultado de los botones). Y qué tiene el navegador (VideoFrame,
+     MediaStreamTrackProcessor, BarcodeDetector…). Las pruebas cambian los tiempos con window.CA_QR_MEDICION = { cadaMs, libreMs }. ── */
+  var MED_CLAVE = 'ca_qr_medicion';            // cuándo se mandó la última (en el equipo; js/planta.js le pone el prefijo de la planta)
+  var MED_CADA_MS = 2 * 3600 * 1000, MED_LIBRE_MS = 20000, MED_MUESTRAS = 1500, MED_SESIONES = 30;
+  var MED = nuevaMed(), MED_PEND = [], MED_T = null, MED_ULT = 0;
+  function ahoraMs() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  function nuevaMed() {
+    return { desde: Date.now(), usada: false, sesiones: [], imgs: 0, gapN: 0, gapMs: 0, zona: null, completa: null,
+             cap: [], dec: [], ida: [], foto: [], lecturas: 0, recibido: [], resultado: [], resultadoBotones: [],
+             consulta: { a_tiempo: 0, tarde: 0, sin_red: 0, error: 0 }, consultaMs: [], php: [] };
+  }
+  /** Agrega una muestra (ms) a una lista que guarda las últimas MED_MUESTRAS */
+  function muestra(a, x) {
+    if (typeof x !== 'number' || !isFinite(x) || x < 0 || x > 600000) return;
+    if (a.length >= MED_MUESTRAS) a.splice(0, a.length - MED_MUESTRAS + 1);
+    a.push(Math.round(x * 10) / 10);
+  }
+  function pct(a) {
+    if (!a.length) return null;
+    var s = a.slice().sort(function (x, y) { return x - y; }), q = function (p) { return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+    return { n: s.length, p50: q(0.5), p95: q(0.95), max: s[s.length - 1] };
+  }
+  function nuevaSesion(s) {
+    MED.usada = true;
+    return { modo: s.modo, camara: s.camara, t0: ahoraMs(), medida: false, tGum: 0, tVideo: 0, tPrimera: 0, gum: null, video: null, primera: null,
+             imgs: 0, gapN: 0, gapMs: 0, ultImg: 0, cuaN: 0, cuaMs: 0, rvF: null, rvT: 0, rvPend: false, lecturas: 0,
+             ajustes: null, capac: null, error: '', cerrada: false };
+  }
+  /** Al abrir la cámara (la primera vez de la sesión): cuánto tardó getUserMedia, cómo quedó la cámara y qué permite */
+  function medirCamara(s, tr, ajustes, msGum) {
+    var m = s.med;
+    if (!m || m.medida) return;
+    m.medida = true; m.gum = Math.round(msGum); m.tGum = ahoraMs();
+    var a = {};
+    ['width', 'height', 'frameRate', 'facingMode', 'resizeMode', 'zoom', 'exposureCompensation', 'focusMode'].forEach(function (k) {
+      if (ajustes && ajustes[k] != null) a[k] = typeof ajustes[k] === 'number' ? Math.round(ajustes[k] * 100) / 100 : String(ajustes[k]).slice(0, 30);
+    });
+    m.ajustes = a;
+    try {
+      var c = tr && typeof tr.getCapabilities === 'function' ? tr.getCapabilities() : null, o = {};
+      if (c) {
+        ['zoom', 'exposureCompensation', 'frameRate', 'width', 'height', 'focusDistance'].forEach(function (k) {
+          var x = c[k]; if (x && typeof x === 'object' && typeof x.max === 'number') o[k] = [x.min, x.max];
+        });
+        ['focusMode', 'exposureMode', 'resizeMode'].forEach(function (k) { if (Array.isArray(c[k])) o[k] = c[k].slice(0, 6).map(String); });
+        m.capac = o;
+      }
+    } catch (e) {}
+  }
+  /** Cada imagen analizada: la captura (ms), su tamaño, y el ritmo (imágenes y cuadros reales de la cámara por segundo) */
+  function medirImagen(s, msCap, completa, cw, ch) {
+    var m = s.med, t = ahoraMs();
+    MED.imgs++;
+    muestra(MED.cap, msCap);
+    if (completa) MED.completa = [cw, ch]; else MED.zona = [cw, ch];
+    if (!m) return;
+    m.imgs++;
+    if (!m.tPrimera) {                                    // la primera imagen: del video listo hasta aquí (lo que antes eran 300 ms fijos)
+      m.tPrimera = t;
+      if (m.tGum) { m.video = Math.round((m.tVideo || t) - m.tGum); m.primera = Math.round(t - (m.tVideo || t)); }
+    }
+    if (m.ultImg && t - m.ultImg < 1000) { m.gapN++; m.gapMs += t - m.ultImg; MED.gapN++; MED.gapMs += t - m.ultImg; }
+    m.ultImg = t;
+    // Los cuadros que de verdad da la cámara (requestVideoFrameCallback, donde exista): uno cada segundo y se cuenta la diferencia
+    var v = el.video;
+    if (!m.rvPend && typeof v.requestVideoFrameCallback === 'function' && (!m.rvT || t - m.rvT > 1000)) {
+      m.rvPend = true;
+      try {
+        v.requestVideoFrameCallback(function (cuando, meta) {
+          m.rvPend = false;
+          var f = meta && meta.presentedFrames;
+          if (m.cerrada || typeof f !== 'number') return;
+          if (m.rvF !== null && f >= m.rvF && cuando > m.rvT && cuando - m.rvT < 5000) { m.cuaN += f - m.rvF; m.cuaMs += cuando - m.rvT; }
+          m.rvF = f; m.rvT = cuando;
+        });
+      } catch (e) { m.rvPend = false; }
+    }
+  }
+  /** Una lectura (QR leído o ID escrito). En la lectura continua se guarda su hora para medir cuándo la recibe la página y su
+      resultado: una lista (s.pends), porque con el servidor lento la siguiente persona puede pasar su QR mientras la anterior
+      todavía espera; cada resultado se mide contra SU lectura (por el código, sin ceros), no contra la última */
+  function lecturaMedida(s, t, codigo) {
+    MED.lecturas++;
+    if (s.med) s.med.lecturas++;
+    if (s.modo !== 'continuo') return;
+    var ya = ahoraMs();
+    s.pends = (s.pends || []).filter(function (x) { return ya - x.t < 15000; });
+    s.pends.push({ t: t, codigo: sin0(codigo), recibido: false, panel: false });    // (el código sólo para encontrarla: no se anota)
+    if (s.pends.length > 20) s.pends.shift();
+    MED_ULT = ya;
+    programarMedicion();
+  }
+  /** La lectura pendiente de ese código (la más vieja que todavía no tiene «cual»: 'recibido' o 'panel'); sin código, o si ninguna
+      coincide, la más vieja sin él */
+  function pendDe(s, codigo, cual) {
+    var l = (s && s.pends || []).filter(function (x) { return !x[cual] && ahoraMs() - x.t < 15000; }), k = sin0(codigo);
+    if (!l.length) return null;
+    if (codigo != null && codigo !== '') for (var i = 0; i < l.length; i++) if (l[i].codigo === k) return l[i];
+    return l[0];
+  }
+  /** Lo que anota la página de cada lectura: sólo números y las palabras de la consulta (cualquier otra cosa se ignora) */
+  function anotar(d) {
+    try {
+      d = d || {};
+      muestra(MED.resultadoBotones, d.resultado_ms);
+      muestra(MED.consultaMs, d.consulta_ms);
+      muestra(MED.php, d.php_ms);
+      if (typeof d.consulta === 'string' && Object.prototype.hasOwnProperty.call(MED.consulta, d.consulta)) MED.consulta[d.consulta]++;
+    } catch (e) {}
+    return Promise.resolve();
+  }
+  function resumenSesion(m, abierta) {
+    var r1 = function (x) { return Math.round(x * 10) / 10; };
+    return { modo: m.modo, camara: m.camara, abierta: abierta || undefined, continua: m.continua || undefined,
+             gum_ms: m.gum, video_ms: m.video, primera_ms: m.primera, seg: Math.round((ahoraMs() - m.t0) / 1000), imgs: m.imgs,
+             imgs_s: m.gapMs > 0 ? r1(m.gapN * 1000 / m.gapMs) : null, cuadros_s: m.cuaMs > 0 ? r1(m.cuaN * 1000 / m.cuaMs) : null,
+             lecturas: m.lecturas, ajustes: m.ajustes || undefined, capac: m.capac || undefined, error: m.error || undefined };
+  }
+  function cerrarSesion(s) {
+    var m = s && s.med;
+    if (!m || m.cerrada) return;
+    m.cerrada = true;
+    MED.sesiones.push(resumenSesion(m));
+    if (MED.sesiones.length > MED_SESIONES) MED.sesiones.splice(0, MED.sesiones.length - MED_SESIONES);
+    programarMedicion();
+  }
+  function fechaTx(t) {
+    var d = new Date(t), z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
+  }
+  /** El informe (lo que se manda; LECTOR.medicion() lo da para revisarlo) */
+  function informe() {
+    var ses = MED.sesiones.slice();
+    if (st && st.med && !st.med.cerrada) ses.push(resumenSesion(st.med, true));
+    var nav = window.navigator || {}, sc = window.screen || {}, W = window;
+    var r1 = function (x) { return Math.round(x * 10) / 10; };
+    return {
+      formato: 1, pagina: String(location.pathname || '').split('/').pop() || 'index.html', desde: fechaTx(MED.desde), hasta: fechaTx(Date.now()),
+      navegador: String(nav.userAgent || '').slice(0, 300), nucleos: nav.hardwareConcurrency || null, memoria_gb: nav.deviceMemory || null,
+      pantalla: [sc.width || 0, sc.height || 0, r1(W.devicePixelRatio || 1)],
+      apis: { VideoFrame: typeof W.VideoFrame === 'function', MediaStreamTrackProcessor: typeof W.MediaStreamTrackProcessor === 'function',
+              BarcodeDetector: typeof W.BarcodeDetector === 'function', requestVideoFrameCallback: !!(W.HTMLVideoElement && HTMLVideoElement.prototype.requestVideoFrameCallback),
+              OffscreenCanvas: typeof W.OffscreenCanvas === 'function', toBlob: !!(W.HTMLCanvasElement && HTMLCanvasElement.prototype.toBlob),
+              wakeLock: !!(nav.wakeLock && nav.wakeLock.request) },
+      motor: motor() || null, zxing: ZX.version || null, zxing_fallo: ZX.fallo || null,
+      sesiones: ses,
+      imagen: { n: MED.imgs, por_s: MED.gapMs > 0 ? r1(MED.gapN * 1000 / MED.gapMs) : null, zona: MED.zona, completa: MED.completa,
+                captura_ms: pct(MED.cap), lector_ms: pct(MED.dec), ida_vuelta_ms: pct(MED.ida) },
+      lectura: { n: MED.lecturas, foto_ms: pct(MED.foto), recibido_ms: pct(MED.recibido), resultado_ms: pct(MED.resultado),
+                 resultado_botones_ms: pct(MED.resultadoBotones) },
+      consulta: { a_tiempo: MED.consulta.a_tiempo, tarde: MED.consulta.tarde, sin_red: MED.consulta.sin_red, error: MED.consulta.error,
+                  ms: pct(MED.consultaMs), php_ms: pct(MED.php) }
+    };
+  }
+  /** Después de mandar: se empieza de nuevo (la cámara que sigue abierta, con sus cuentas en cero) */
+  function reiniciarMed() {
+    var n = nuevaMed(), m = st && st.med;
+    if (m && !m.cerrada) {
+      n.usada = true;
+      m.t0 = ahoraMs(); m.imgs = 0; m.gapN = 0; m.gapMs = 0; m.cuaN = 0; m.cuaMs = 0; m.lecturas = 0;
+      m.gum = null; m.video = null; m.primera = null; m.continua = true;
+    }
+    MED = n;
+  }
+  /** En un momento libre (nunca durante una lectura): con la cámara cerrada, o en la lectura continua sin nadie pasando */
+  function programarMedicion() {
+    var conf = window.CA_QR_MEDICION || {}, libre = typeof conf.libreMs === 'number' ? conf.libreMs : MED_LIBRE_MS;
+    clearTimeout(MED_T);
+    MED_T = setTimeout(function () {
+      var s = st;
+      if (s && (s.modo !== 'continuo' || s.foto || (el.panel && !el.panel.hidden) || ahoraMs() - MED_ULT < libre)) { programarMedicion(); return; }
+      enviarMedicion();
+    }, libre);
+  }
+  function enviarMedicion() {
+    try {
+      var conf = window.CA_QR_MEDICION || {}, cada = typeof conf.cadaMs === 'number' ? conf.cadaMs : MED_CADA_MS;
+      if (!window.fetch || (window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa) || (!MED.usada && !MED_PEND.length)) return;
+      var ahora = Date.now(), ult = 0, ses = {};
+      try { ult = +localStorage.getItem(MED_CLAVE) || 0; } catch (e) {}
+      if (ult && ult <= ahora && ahora - ult < cada) return;                 // a lo más una vez cada 2 horas por equipo
+      try { ses = JSON.parse(localStorage.getItem('ca_sesion') || '{}') || {}; } catch (e) {}
+      if (!ses.token) return;                                                // sin sesión (el supervisor con su enlace): no se manda
+      if (MED.usada) {
+        var inf = informe();
+        MED_PEND.push({ uid: 'qrm-' + ahora.toString(36) + '-' + Math.random().toString(36).slice(2, 10), tipo: 'medicion', version: '',
+          equipo: String(navigator.userAgent || '').slice(0, 120), pantalla: inf.pagina, cuando: fechaTx(ahora),
+          texto: 'Medición del lector de QR: sólo tiempos y capacidades del equipo (ni IDs ni nombres).\n' + inf.sesiones.length +
+                 ' sesiones de cámara · ' + inf.imagen.n + ' imágenes · ' + inf.lectura.n + ' lecturas · lector ' + (inf.motor || '—') +
+                 '\nCuenta: ' + (ses.usuario || '') + ' (' + (ses.rol || '') + ')\n' + JSON.stringify(inf, null, 1) });
+        reiniciarMed();
+      }
+      MED_PEND = MED_PEND.slice(-3);                                         // (los que no se pudieron mandar, a lo más 3)
+      try { localStorage.setItem(MED_CLAVE, String(ahora)); } catch (e) {}
+      var lote = MED_PEND.slice();
+      var mal = function () { try { localStorage.setItem(MED_CLAVE, String(Date.now() - cada + 10 * 60000)); } catch (e) {} };   // (otra vez en 10 min)
+      fetch('api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token },
+        body: JSON.stringify({ action: 'APP_DIAGNOSTICO', token: ses.token, payload: { reportes: lote } }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j && j.status === 'success') MED_PEND = MED_PEND.filter(function (x) { return lote.indexOf(x) < 0; }); else mal(); }, mal);
+    } catch (e) {}
+  }
 
   /* ── ZXing en un hilo aparte (js/qr/zxing-worker.js): el lector principal. Se prepara al abrir la página (baja su .wasm,
      ~1 MB la primera vez; después lo tiene el navegador). Si no se puede usar (un equipo sin WebAssembly, el archivo no
@@ -71,7 +333,11 @@
       if (d.listo) { ZX.listo = true; ZX.version = String(d.version || ''); pintarMotor(); return; }
       if (d.fallo) { fallaZX(d.fallo); return; }
       var p = ZX.espera;
-      if (p && d.id === p.id) { ZX.espera = null; clearTimeout(p.t); ZX.tardadas = 0; p.ok(d.error ? null : d); }
+      if (p && d.id === p.id) {
+        ZX.espera = null; clearTimeout(p.t); ZX.tardadas = 0;
+        if (!d.error) { muestra(MED.ida, ahoraMs() - p.t0); muestra(MED.dec, +d.ms); }     // (medición: ida y vuelta, y lo de ZXing)
+        p.ok(d.error ? null : d);
+      }
     };
     ZX.w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); fallaZX('error en su hilo: ' + ((e && e.message) || '')); };
   }
@@ -106,18 +372,23 @@
                  '\nPágina: ' + location.pathname + '\nNavegador: ' + (navigator.userAgent || '') }] } }) }).catch(function () {});
     } catch (e) {}
   }
-  /** Una imagen (los píxeles de getImageData, que pasan al hilo sin copiarse) → { valido, texto, puntos } o null */
-  function leerZX(img, w, h, invertir) {
+  /** Una imagen (los píxeles de getImageData, que pasan al hilo sin copiarse) → { valido, texto, puntos } o null.
+      bin: 'local' (LocalAverage, el de siempre) o 'fijo' (FixedThreshold: más barato y lee el QR más lejos; con la exposición
+      mala falla): la página alterna uno y otro, cuadro por cuadro. ref: [x, y], el centro del recuadro en esta imagen (de varios
+      QR, el más cercano). (Ya no se manda inv: el carnet es oscuro sobre claro.) */
+  function leerZX(img, w, h, bin, ref) {
     return new Promise(function (ok) {
       if (!ZX.w || !ZX.listo) { ok(null); return; }
       var id = ++ZX.id;
-      ZX.espera = { id: id, ok: ok, t: setTimeout(function () {
+      ZX.espera = { id: id, ok: ok, t0: ahoraMs(), t: setTimeout(function () {
         if (!ZX.espera || ZX.espera.id !== id) return;
         ZX.espera = null;
         if (++ZX.tardadas >= 3) fallaZX('no contesta');
         ok(null);
       }, ZX_ESPERA_MS) };
-      try { ZX.w.postMessage({ id: id, w: w, h: h, buf: img.data.buffer, inv: !!invertir }, [img.data.buffer]); }
+      var m = { id: id, w: w, h: h, buf: img.data.buffer, bin: bin === 'fijo' ? 'fijo' : 'local' };
+      if (Array.isArray(ref)) m.ref = ref;
+      try { ZX.w.postMessage(m, [img.data.buffer]); }
       catch (e) { var p = ZX.espera; ZX.espera = null; if (p) clearTimeout(p.t); fallaZX('no se le pudo mandar la imagen: ' + ((e && e.message) || e)); ok(null); }
     });
   }
@@ -191,6 +462,24 @@
       });
     } catch (e) {}
   }
+  /* ── La señal de «leído» con los botones (leer): una vibración corta y un clic muy corto y suave, en el instante en que se lee.
+     No dice nada del resultado (ése llega después, con su color y su tono): es grave (520 Hz, una onda suave), dura 18 ms y suena
+     bajo, para que no se confunda con el pitido (1650 Hz) ni con los «dos tonos» de «hay algo que ver». La lectura continua (la
+     tableta sola, sin guardia) no suena al leer: un sonido antes del resultado invitaría a pasar. ── */
+  function clic() {
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === 'suspended') AC.resume();
+      var t = AC.currentTime + 0.005, o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'sine'; o.frequency.value = 520;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.12, t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
+      o.connect(g); g.connect(AC.destination);
+      o.start(t); o.stop(t + 0.025);
+    } catch (e) {}
+    if (navigator.vibrate) try { navigator.vibrate(30); } catch (e) {}
+  }
 
   /* ── La pantalla de la cámara ── */
   var CSS = '' +
@@ -220,6 +509,12 @@
     '#lqr .lqr-marco.bien{border-color:#3ddc84}' +
     '#lqr .lqr-marco::after{content:"";position:absolute;left:8%;right:8%;top:50%;height:3px;background:#3ddc84cc;animation:lqrbarre 2.2s ease-in-out infinite}' +
     '@keyframes lqrbarre{0%,100%{top:12%}50%{top:86%}}' +
+    // Lectura continua: «LEÍDO · consultando…» en gris sobre el recuadro, en el instante en que se lee (nunca verde: el color lo
+    // pone el resultado, que lo tapa). Ya está armado y sólo cambia de clase: no le quita tiempo a la consulta ni al resultado
+    '#lqr .lqr-leido{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;padding:10px 18px;border-radius:14px;' +
+      'background:#3a3f47eb;color:#fff;font-size:clamp(18px,3.6vw,28px);font-weight:900;letter-spacing:.03em;white-space:nowrap;' +
+      'pointer-events:none;opacity:0;will-change:opacity;box-shadow:0 4px 18px #0008}' +
+    '#lqr .lqr-leido.ver{opacity:1}#lqr.modo-foto .lqr-leido{display:none}' +
     '#lqr .lqr-estado{position:relative;margin-top:14px;padding:8px 14px;border-radius:12px;background:#000a;font-size:17px;font-weight:600;max-width:92vw;text-align:center}' +
     '#lqr .lqr-estado.mal{background:#b3261ee6}' +
     '#lqr .lqr-abajo{position:relative;z-index:6;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c)}' +
@@ -291,7 +586,8 @@
     d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Lector de QR');
     d.innerHTML = '<video playsinline muted autoplay></video><img class="lqr-foto-prev" alt="Fotografía tomada">' +
       '<div class="lqr-arriba"><div class="lqr-tit"></div><div class="lqr-sub"></div><div class="lqr-motor" hidden></div></div>' +
-      '<div class="lqr-centro"><div class="lqr-marco"></div><div class="lqr-cuenta" hidden aria-hidden="true"></div><div class="lqr-estado" aria-live="polite"></div></div>' +
+      '<div class="lqr-centro"><div class="lqr-marco"><div class="lqr-leido" aria-hidden="true">LEÍDO · consultando…</div></div>' +
+        '<div class="lqr-cuenta" hidden aria-hidden="true"></div><div class="lqr-estado" aria-live="polite"></div></div>' +
       '<div class="lqr-panel" hidden aria-live="assertive"></div>' +
       '<div class="lqr-abajo">' +
         '<button type="button" data-a="escribir">Escribir ID</button>' +
@@ -312,7 +608,10 @@
     el.motor = d.querySelector('.lqr-motor');
     el.sub = d.querySelector('.lqr-sub');
     el.marco = d.querySelector('.lqr-marco');
+    el.leido = d.querySelector('.lqr-leido');
     el.estado = d.querySelector('.lqr-estado');
+    // La primera imagen en cuanto la cámara la tiene (antes se esperaban 300 ms fijos): ciclo() también revisa cada LISTO_MS
+    ['loadeddata', 'playing'].forEach(function (ev) { el.video.addEventListener(ev, videoListo); });
     el.panel = d.querySelector('.lqr-panel');
     el.cuenta = d.querySelector('.lqr-cuenta');
     // Tocar el resultado lo quita antes (y vuelve la cámara); el rojo (vetado) se queda su tiempo
@@ -479,10 +778,13 @@
       return navigator.mediaDevices.getUserMedia({ audio: false, video: v });
     };
     estado('Abriendo la cámara…');
+    var tPide = ahoraMs();
     return pide(true).catch(function (e) { if (e && e.name === 'OverconstrainedError') return pide(false); throw e; }).then(function (stream) {
       if (st !== s || s.cerrado) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       s.stream = stream;
+      s.tAbierta = ahoraMs();
       var tr = stream.getVideoTracks()[0], ajustes = tr && tr.getSettings ? tr.getSettings() : {};
+      medirCamara(s, tr, ajustes, s.tAbierta - tPide);
       // La frontal se ve como espejo (más natural); la imagen que se lee y la foto van sin voltear
       var frontal = ajustes.facingMode ? ajustes.facingMode === 'user' : s.camara !== 'trasera';
       el.video.className = frontal ? 'espejo' : '';
@@ -492,62 +794,107 @@
       if (p && p.catch) p.catch(function () {});
       estado(s.foto ? avisoFoto(s) : s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
       pintarMotor();
-      if (!s.timer && !s.leyendo) s.timer = setTimeout(function () { ciclo(s); }, 300);
-    }, function (e) { estado(msgCamara(e), true); throw e; });
+      // La primera imagen en cuanto el video la tiene: ciclo() la espera revisando cada LISTO_MS y los eventos del video
+      // (loadeddata, playing: videoListo) lo adelantan. Antes se esperaban 300 ms fijos en cada toque.
+      if (!s.timer && !s.leyendo) ciclo(s);
+    }, function (e) { estado(msgCamara(e), true); if (s.med) s.med.error = String((e && e.name) || 'error').slice(0, 40); throw e; });
+  }
+  /** El video ya tiene imagen: si la cámara está esperándola, se lee ya (sin esperar al siguiente LISTO_MS) */
+  function videoListo() {
+    var s = st, v = el.video;
+    if (!s || s.cerrado || v.readyState < 2 || !v.videoWidth) return;
+    if (s.med && !s.med.tVideo) s.med.tVideo = ahoraMs();
+    if (s.timer && !s.leyendo && !s.n) { clearTimeout(s.timer); s.timer = null; ciclo(s); }
   }
 
   /* ── Leer: una imagen tras otra ── */
   function siguiente(s, ms) {
-    if (st === s && !s.cerrado && !s.timer && !s.leyendo) s.timer = setTimeout(function () { ciclo(s); }, ms);
+    if (st === s && !s.cerrado && !s.entregada && !s.timer && !s.leyendo) s.timer = setTimeout(function () { ciclo(s); }, ms);
   }
   function ciclo(s) {
     s.timer = null;
-    if (st !== s || s.cerrado || s.leyendo) return;
+    if (st !== s || s.cerrado || s.leyendo || s.entregada) return;
     var v = el.video, conZX = ZX.listo && !!ZX.w;
     quitarPista(s);
-    if (!(conZX || window.jsQR) || s.escribiendo || s.foto || Date.now() < s.pausaHasta || v.readyState < 2 || !v.videoWidth) {
+    if (v.readyState < 2 || !v.videoWidth) {
+      // La cámara todavía no da imagen (recién abierta): se vuelve a ver en LISTO_MS, no en CICLO_MS (90). Si pasa mucho (la
+      // cámara se apagó), ya sin prisa
+      siguiente(s, ahoraMs() - (s.tAbierta || 0) < 5000 ? LISTO_MS : CICLO_MS);
+      return;
+    }
+    if (s.med && !s.med.tVideo) s.med.tVideo = ahoraMs();
+    if (!(conZX || window.jsQR) || s.escribiendo || s.foto || Date.now() < s.pausaHasta) {
       siguiente(s, CICLO_MS);
       return;
     }
     s.n = (s.n || 0) + 1;
+    var t0 = ahoraMs();
     // Casi siempre la credencial está en el recuadro: se revisa la parte de la imagen DONDE ESTÁ EL RECUADRO (abajo), a su
-    // tamaño real (más detalle en cada cuadrito del QR y menos imagen que revisar: lee de más lejos y más rápido); cada tercera
-    // vez, la imagen completa (por si la acercan fuera del recuadro)
-    var w = v.videoWidth, h = v.videoHeight, completa = s.n % 3 === 0, z = completa ? null : zonaDelMarco(v);
+    // tamaño real hasta MAX_LADO_ZONA (más detalle en cada cuadrito del QR y menos imagen que revisar: lee de más lejos y más
+    // rápido); cada tercera vez, la imagen completa (por si la acercan fuera del recuadro)
+    var w = v.videoWidth, h = v.videoHeight, completa = s.n % 3 === 0, z = zonaDelMarco(v);
     var sx = completa ? 0 : z.x, sy = completa ? 0 : z.y;
-    var sw = completa ? w : z.w, sh = completa ? h : z.h, k = Math.min(1, MAX_LADO / Math.max(sw, sh));
+    var sw = completa ? w : z.w, sh = completa ? h : z.h, k = Math.min(1, (completa ? MAX_LADO : MAX_LADO_ZONA) / Math.max(sw, sh));
     var cw = Math.max(1, Math.round(sw * k)), ch = Math.max(1, Math.round(sh * k));
     if (!s.canvas) { s.canvas = document.createElement('canvas'); s.ctx = s.canvas.getContext('2d', { willReadFrequently: true }); }
     if (s.canvas.width !== cw || s.canvas.height !== ch) { s.canvas.width = cw; s.canvas.height = ch; }
     var img = null;
     try { s.ctx.drawImage(v, sx, sy, sw, sh, 0, 0, cw, ch); img = s.ctx.getImageData(0, 0, cw, ch); } catch (e) { img = null; }
     if (!img) { siguiente(s, CICLO_MS); return; }
+    medirImagen(s, ahoraMs() - t0, completa, cw, ch);
     var donde = { sx: sx, sy: sy, kx: cw / sw, ky: ch / sh };                    // de esta imagen a la de la cámara
-    // Casi siempre el QR es oscuro sobre claro; de vez en cuando se prueba también al revés (blanco sobre negro)
-    var invertir = s.n % 4 === 1;
     if (conZX) {
+      // LocalAverage y FixedThreshold, uno y otro (en la zona y en la imagen completa): FixedThreshold cuesta un tercio y lee
+      // el QR más lejos o con poco contraste; LocalAverage, con la exposición mala. Con poca luz el hilo lee también con
+      // LocalAverage el cuadro que pidió FixedThreshold (ver js/qr/zxing-worker.js): así no se pierde la mitad de los cuadros. El
+      // costo: un QR que sólo lee LocalAverage en la zona (cuadros 1 y 5 de cada 6) espera en el peor caso 4 cuadros (antes 2).
+      // De los QR que lee, entrega el más cercano al centro del RECUADRO (ref), también en la imagen completa
+      var bin = s.n % 2 ? 'local' : 'fijo', ref = [(z.cx - sx) * donde.kx, (z.cy - sy) * donde.ky];
       s.leyendo = true;
-      leerZX(img, cw, ch, invertir).then(function (r) {
+      leerZX(img, cw, ch, bin, ref).then(function (r) {
         s.leyendo = false;
-        if (st !== s || s.cerrado) return;
+        if (st !== s || s.cerrado || s.entregada) return;
         if (r && r.valido && r.texto) {
           var loc = esquinasZX(r.puntos);
-          s.ultimoQr = loc ? { loc: loc, sx: donde.sx, sy: donde.sy, kx: donde.kx, ky: donde.ky } : null;   // (para la foto de la cara)
-          s.pista = null;
-          alLeer(s, r.texto);
+          if (enElRecuadro(s, loc, donde, z, r.texto)) {
+            s.ultimoQr = loc ? { loc: loc, sx: donde.sx, sy: donde.sy, kx: donde.kx, ky: donde.ky } : null;   // (para la foto de la cara)
+            s.pista = null;
+            alLeer(s, r.texto);
+          }
         } else if (r && r.puntos) pista(s, r.puntos, donde, w, h);
         siguiente(s, CICLO_ZX_MS);
       });
       return;
     }
-    // jsQR (mientras ZXing se baja, o si en este equipo no se puede usar)
-    var r = null;
-    try { r = window.jsQR(img.data, cw, ch, { inversionAttempts: invertir ? 'onlyInvert' : 'dontInvert' }); } catch (e) { r = null; }
-    if (r && typeof r.data === 'string' && r.data) {
+    // jsQR (mientras ZXing se baja, o si en este equipo no se puede usar). Sólo oscuro sobre claro (el carnet y las etiquetas
+    // de qr.html lo son): antes 1 de cada 4 imágenes probaba sólo la imagen invertida
+    var r = null, tj = ahoraMs();
+    try { r = window.jsQR(img.data, cw, ch, { inversionAttempts: 'dontInvert' }); } catch (e) { r = null; }
+    muestra(MED.dec, ahoraMs() - tj);
+    if (r && typeof r.data === 'string' && r.data && enElRecuadro(s, r.location, donde, z, r.data)) {
       s.ultimoQr = { loc: r.location, sx: sx, sy: sy, kx: donde.kx, ky: donde.ky };     // dónde quedó el QR (para la foto de la cara)
       alLeer(s, r.data);
     }
     siguiente(s, CICLO_MS);
+  }
+  /* ── La tableta sola (lectura continua), sin guardia al lado: el carnet de la siguiente persona de la fila puede verse en otro lado
+     de la imagen (la imagen completa se revisa cada tercera vez). Antes se aceptaba cualquiera: con dos QR a la vista las lecturas
+     se turnaban y el rojo de la vetada que tiene su QR en el recuadro se alternaba con el verde de la otra persona, que además quedaba
+     registrada sin haber pasado su QR. Ahora, mientras hay OTRO QR en el recuadro (su centro dentro del recuadro, visto en los
+     últimos RECUADRO_RECIENTE_MS), el que está fuera no se acepta. Un QR fuera del recuadro, solo, se sigue aceptando (como antes):
+     quien lo acerca en otro lado también se registra, y si en un equipo el recuadro no coincidiera bien con la imagen de su cámara
+     (cada cámara la entrega distinto), la tableta seguiría leyendo. Con los botones (leer) el guardia acerca la credencial: ahí se
+     acepta donde esté (de varios, el hilo de ZXing entrega el más cercano al recuadro). ── */
+  var RECUADRO_RECIENTE_MS = 2000;
+  function enElRecuadro(s, loc, donde, z, texto) {
+    if (s.modo !== 'continuo' || !loc || !z) return true;
+    var esq = [loc.topLeftCorner, loc.topRightCorner, loc.bottomRightCorner, loc.bottomLeftCorner].filter(Boolean);
+    if (esq.length < 4) return true;
+    var cx = donde.sx + esq.reduce(function (a, p) { return a + p.x; }, 0) / 4 / donde.kx;
+    var cy = donde.sy + esq.reduce(function (a, p) { return a + p.y; }, 0) / 4 / donde.ky;
+    var ahora = Date.now(), u = s.enRecuadro;
+    if (cx >= z.mx && cx <= z.mx + z.mw && cy >= z.my && cy <= z.my + z.mh) { s.enRecuadro = { texto: texto, t: ahora }; return true; }
+    return !(u && u.texto !== texto && ahora - u.t < RECUADRO_RECIENTE_MS);
   }
   /* ── ZXing vio un QR pero no lo pudo leer y se ve GRANDE: está muy cerca (la cámara frontal de las tabletas es de foco fijo:
      de cerca se ve borroso; el recuadro grande invita a acercarlo de más). Después de 3 imágenes seguidas así, la cámara lo
@@ -573,11 +920,13 @@
     if (el.estado.textContent === PISTA_LEJOS)
       estado(s.foto ? avisoFoto(s) : s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
   }
-  /** La parte de la imagen de la cámara que se ve dentro del recuadro (con un margen), en píxeles de la imagen. El video llena la
-      pantalla (object-fit: cover): se pasa de la pantalla a la imagen con su escala y lo que queda fuera; la frontal va en espejo. */
+  /** La parte de la imagen de la cámara que se ve dentro del recuadro (con un margen), en píxeles de la imagen: { x, y, w, h } y el
+      recuadro mismo, sin el margen ({ mx, my, mw, mh }), con su centro ({ cx, cy }). El video llena la pantalla (object-fit:
+      cover): se pasa de la pantalla a la imagen con su escala y lo que queda fuera; la frontal va en espejo. */
   function zonaDelMarco(v) {
     var W = v.videoWidth, H = v.videoHeight, lado = Math.round(Math.min(W, H) * 0.8);
     var centro = { x: Math.round((W - lado) / 2), y: Math.round((H - lado) / 2), w: lado, h: lado };
+    centro.mx = centro.x; centro.my = centro.y; centro.mw = centro.w; centro.mh = centro.h; centro.cx = W / 2; centro.cy = H / 2;
     try {
       var vr = v.getBoundingClientRect(), mr = el.marco.getBoundingClientRect();
       if (!vr.width || !vr.height || !mr.width || !mr.height) return centro;
@@ -587,83 +936,224 @@
       var m = Math.max(w, hh) * 0.25;                               // un margen: el QR puede asomar del recuadro
       var x0 = Math.max(0, Math.round(x - m)), y0 = Math.max(0, Math.round(y - m));
       var x1 = Math.min(W, Math.round(x + w + m)), y1 = Math.min(H, Math.round(y + hh + m));
-      return x1 - x0 > 40 && y1 - y0 > 40 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : centro;
+      return x1 - x0 > 40 && y1 - y0 > 40 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0, mx: x, my: y, mw: w, mh: hh, cx: x + w / 2, cy: y + hh / 2 } : centro;
     } catch (e) { return centro; }
   }
   /* ── La foto de la cara al leer el QR (pedido del usuario: «La primera vez que el código QR se lea un poquito más abajo. Así la
      persona intenta poner el código QR en el cuadro de abajo. Cuando lo lee, toma la fotografía y así ya no le tapamos la cara»).
-     De la MISMA imagen en la que se leyó el QR se guarda (en memoria, sin comprimir todavía) lo que queda ARRIBA del QR, en
-     vertical 3:4 y centrado en él: ahí está su cara. La caseta la pide (caraDeLectura) sólo si la persona no tiene foto. Si el
-     QR quedó muy arriba (no cabe la cara), no hay: la caseta la toma como siempre (el óvalo). ── */
+     De la MISMA imagen en la que se leyó el QR se aparta lo que queda ARRIBA del QR, en vertical 3:4 y centrado en él: ahí está
+     su cara. Sólo si la página la pide (o.quiereCara: la persona no tiene foto); antes se recortaba en CADA lectura, aunque ya
+     tuviera foto (56 ms con CPU ×6). Si el QR quedó muy arriba (no cabe la cara), no hay: la caseta la toma como siempre (el
+     óvalo). Va en la lectura como r.caraLista (la de ESTA lectura); caraDeLectura(codigo) la sigue dando como antes. ── */
   var ultimaCara = null, CARA_VIGENTE_MS = 30000;
-  function capturarCara(s, codigo) {
-    ultimaCara = null;
+  /** ¿La página quiere la cara de esta lectura? (o.quiereCara; sin la opción, no) */
+  function quiereCara(o, codigo) {
+    try { return typeof o.quiereCara === 'function' && !!o.quiereCara(codigo); } catch (e) { return false; }
+  }
+  /** Dónde está la cara en la imagen de la cámara (sólo cuentas, sin dibujar nada), o null si el QR quedó muy arriba */
+  function regionCara(s) {
     var q = s.ultimoQr, v = el.video, W = v.videoWidth, H = v.videoHeight;
-    if (!q || !q.loc || !W || !H) return;
+    if (!q || !q.loc || !W || !H) return null;
     var L = q.loc, esq = [L.topLeftCorner, L.topRightCorner, L.bottomLeftCorner, L.bottomRightCorner].filter(Boolean);
-    if (esq.length < 4) return;
+    if (esq.length < 4) return null;
     var arriba = q.sy + Math.min.apply(null, esq.map(function (p) { return p.y; })) / q.ky;      // la orilla de arriba del QR
     var cx = q.sx + esq.reduce(function (a, p) { return a + p.x; }, 0) / 4 / q.kx;           // su centro, de lado a lado
     var alto = Math.round(arriba - H * 0.03);
-    if (alto < H * 0.35) return;                                    // el QR muy arriba: no queda la cara
+    if (alto < H * 0.35) return null;                               // el QR muy arriba: no queda la cara
     var ancho = Math.min(W, Math.round(alto * 3 / 4));
-    var x = Math.round(Math.max(0, Math.min(W - ancho, cx - ancho / 2)));
-    var k = Math.min(1, 720 / alto), c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(ancho * k)); c.height = Math.max(1, Math.round(alto * k));
-    try { c.getContext('2d').drawImage(v, x, 0, ancho, alto, 0, 0, c.width, c.height); } catch (e) { return; }
-    ultimaCara = { codigo: String(codigo || ''), t: Date.now(), canvas: c };
+    var k = Math.min(1, 720 / alto);
+    return { x: Math.round(Math.max(0, Math.min(W - ancho, cx - ancho / 2))), ancho: ancho, alto: alto,
+             cw: Math.max(1, Math.round(ancho * k)), ch: Math.max(1, Math.round(alto * k)) };
   }
+  /** Dibuja la cara (de la imagen que tiene el video ahora) en un lienzo propio de esta lectura; null si no se pudo */
+  function dibujarCara(g, codigo) {
+    var c = document.createElement('canvas');
+    c.width = g.cw; c.height = g.ch;
+    try { c.getContext('2d').drawImage(el.video, g.x, 0, g.ancho, g.alto, 0, 0, c.width, c.height); } catch (e) { return null; }
+    ultimaCara = { codigo: String(codigo || ''), t: Date.now(), canvas: c, b64: null };
+    return c;
+  }
+  /** La cara como antes (síncrona, base64 o ''): la de la última lectura de ese código, si se pidió (o.quiereCara). Si no se pidió
+      (la copia del equipo creía que ya tenía foto y el servidor dice que no: se la quitaron, o cayó en un día omitido, en el último
+      minuto), se recorta a pedido de la foto de la credencial de ESA lectura (la misma imagen, a la mitad de detalle: hasta 960
+      px), con lo que se apartó al leer (respaldoCara: sólo cuentas, sin dibujar nada). Así la foto de la primera vez sigue
+      saliendo de la misma lectura, como antes. */
   function caraDeLectura(codigo) {
     var u = ultimaCara, sin0 = function (x) { return String(x || '').replace(/^0+/, ''); };
-    if (!u || Date.now() - u.t > CARA_VIGENTE_MS || (codigo && sin0(codigo) !== sin0(u.codigo))) return '';
+    if (!u || Date.now() - u.t > CARA_VIGENTE_MS || (codigo && sin0(codigo) !== sin0(u.codigo))) return caraDeRespaldo(codigo);
+    if (u.b64 !== null) { ultimaCara = null; return u.b64; }      // (ya comprimida en su momento: no se vuelve a hacer)
     try { var d = u.canvas.toDataURL('image/jpeg', 0.85); ultimaCara = null; return d.slice(d.indexOf(',') + 1); } catch (e) { return ''; }
   }
-  /** La foto de la credencial: la misma imagen en la que se leyó (sin voltear), JPEG en base64 como la de la app. */
-  function foto(s) {
+  var respaldo = null, genFoto = 0;
+  /** Al leer una credencial cuya cara no se pidió: dónde quedó la cara (cuentas) para recortarla después, si hace falta */
+  function respaldoCara(s, codigo) {
+    var v = el.video, g = regionCara(s);
+    respaldo = g ? { codigo: String(codigo || ''), t: Date.now(), g: g, vw: v.videoWidth, gen: -1 } : null;
+    return respaldo;
+  }
+  function caraDeRespaldo(codigo) {
+    var u = respaldo, sin0 = function (x) { return String(x || '').replace(/^0+/, ''); };
+    if (!u || !lienzoFoto || u.gen !== genFoto || Date.now() - u.t > CARA_VIGENTE_MS || !codigo || sin0(codigo) !== sin0(u.codigo)) return '';
+    respaldo = null;
     try {
-      var v = el.video, w = v.videoWidth, h = v.videoHeight, k = Math.min(1, 960 / Math.max(w, h));
-      var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
-      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-      var u = c.toDataURL('image/jpeg', 0.72), i = u.indexOf(',');
-      return i > 0 ? u.slice(i + 1) : undefined;
-    } catch (e) { return undefined; }
+      var k = lienzoFoto.width / u.vw, g = u.g, c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(g.ancho * k)); c.height = Math.max(1, Math.round(g.alto * k));
+      c.getContext('2d').drawImage(lienzoFoto, Math.round(g.x * k), 0, c.width, c.height, 0, 0, c.width, c.height);
+      var d = c.toDataURL('image/jpeg', 0.85);
+      return d.slice(d.indexOf(',') + 1);
+    } catch (e) { return ''; }
+  }
+  /* ── La foto de la credencial: la misma imagen en la que se leyó (sin voltear, hasta 960 px), como la de la app. Se dibuja en un
+     lienzo que se reutiliza (canvas.toBlob copia la imagen al llamarlo) y el JPEG se hace aparte, sin trabar la pantalla: antes
+     el JPEG se hacía ANTES de avisar la lectura (foto 104 ms con CPU ×6). ── */
+  var lienzoFoto = null;
+  function dibujarFoto() {
+    try {
+      var v = el.video, w = v.videoWidth, h = v.videoHeight;
+      if (!w || !h) return null;
+      var k = Math.min(1, 960 / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
+      var c = lienzoFoto || (lienzoFoto = document.createElement('canvas'));
+      if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+      c.getContext('2d').drawImage(v, 0, 0, cw, ch);
+      genFoto++;                                                    // (otra imagen: el respaldo de la cara de antes ya no es de ésta)
+      return c;
+    } catch (e) { return null; }
+  }
+  /** Un lienzo → Promise con su JPEG en base64 ('' si no se pudo). toBlob copia la imagen en el momento de llamarlo (el lienzo se
+      puede volver a usar) y comprime sin trabar la pantalla (Chromium, en sus ratos libres: ver jpegYa); si el navegador no lo
+      tiene, toDataURL. */
+  function jpeg(c, calidad) {
+    return new Promise(function (ok) {
+      var hecho = false, fin = function (x) { if (!hecho) { hecho = true; clearTimeout(t); ok(x || ''); } };
+      var t = setTimeout(function () { fin(''); }, 8000);           // (por si un navegador nunca contesta: sin foto, como antes)
+      try {
+        if (!c) { fin(''); return; }
+        if (typeof c.toBlob !== 'function') { var u = c.toDataURL('image/jpeg', calidad); fin(u.slice(u.indexOf(',') + 1)); return; }
+        c.toBlob(function (b) {
+          if (!b) { fin(''); return; }
+          var fr = new FileReader();
+          fr.onload = function () { var u = String(fr.result || ''), i = u.indexOf(','); fin(i > 0 ? u.slice(i + 1) : ''); };
+          fr.onerror = function () { fin(''); };
+          fr.readAsDataURL(b);
+        }, 'image/jpeg', calidad);
+      } catch (e) { fin(''); }
+    });
+  }
+  /** La cara se comprime en una tarea aparte (después de avisar la lectura: la consulta al servidor ya salió), pero con toDataURL y
+      no con toBlob: Chromium comprime lo de toBlob en los ratos libres del hilo de la pantalla y, con la cámara leyendo sin parar
+      en un equipo lento, no hay: medido con CPU ×4, toBlob tardó hasta 1.2 s en contestar (espera 1 s y lo fuerza). La cara la
+      necesita la página para el resultado de la primera vez (unos 10–35 ms, y sólo con quien no tiene foto); la foto de la
+      credencial, no (es la evidencia: puede llegar después). */
+  function jpegYa(c, calidad) {
+    return new Promise(function (ok) {
+      setTimeout(function () {
+        try { var u = c ? c.toDataURL('image/jpeg', calidad) : ''; ok(u ? u.slice(u.indexOf(',') + 1) : ''); } catch (e) { ok(''); }
+      }, 0);
+    });
+  }
+  function caraLista(cc, calidad) {
+    return jpegYa(cc, calidad).then(function (b) { var u = ultimaCara; if (u && u.canvas === cc) u.b64 = b; return b; });
+  }
+  /** Una promesa que se cumple después (la foto y la cara de la lectura continua) */
+  function pendiente() { var d = {}; d.p = new Promise(function (ok) { d.ok = ok; }); return d; }
+  /** En la tarea siguiente a avisar la lectura (la continua, y leer antes de cerrar la cámara): dibuja la foto y la cara y las
+      comprime aparte. Sin imagen (la cámara ya se cerró) las promesas se cumplen con '' (sin foto, como antes). */
+  function fotosDeLectura(s, pf, pc, reg, codigo, resp) {
+    var v = el.video, hay = st === s && !s.cerrado && v.readyState >= 2 && !!v.videoWidth;
+    var t0 = ahoraMs(), cf = hay && pf ? dibujarFoto() : null, cc = hay && pc ? dibujarCara(reg, codigo) : null;
+    if (hay && (pf || pc)) muestra(MED.foto, ahoraMs() - t0);
+    if (cf && resp && resp === respaldo) resp.gen = genFoto;        // (de esta foto se puede recortar la cara, si se pide)
+    if (pf) jpeg(cf, 0.72).then(pf.ok);
+    if (pc) caraLista(cc, 0.85).then(pc.ok);
   }
   function marcoBien() { el.marco.classList.add('bien'); setTimeout(function () { el.marco.classList.remove('bien'); }, 700); }
+  /** Lectura continua: «LEÍDO · consultando…» en gris sobre el recuadro (sólo cambia de clase); lo quita el resultado */
+  function verLeido(s) {
+    el.leido.classList.add('ver');
+    clearTimeout(s.tLeido);
+    s.tLeido = setTimeout(ocultarLeido, 6000);                      // (si la página no enseña nada)
+  }
+  function ocultarLeido() { if (el.leido) el.leido.classList.remove('ver'); if (st) clearTimeout(st.tLeido); }
   function noEs(texto, c) { return c && c.clase === 'prueba' ? PRUEBA_TX : 'Ese QR no es de una credencial: «' + corto(texto) + '»'; }
   function alLeer(s, texto) {
-    var o = s.o, c = clasificar(texto, o), ahora = Date.now();
+    var o = s.o, c = clasificar(texto, o), ahora = Date.now(), tLeido = ahoraMs();
+    if (s.entregada) return;                                        // (leer: ya se entregó una; la cámara se cierra en un momento)
     if (s.modo === 'leer') {
       if (o.tmp) {
-        if (c.clase === 'temporal') { marcoBien(); entregar({ codigo: c.digitos, texto: c.texto, qr: texto }); return; }
+        if (c.clase === 'temporal') { clic(); marcoBien(); entregar({ codigo: c.digitos, texto: c.texto, qr: texto, leidoEn: tLeido }); return; }
         s.leido = texto;
         estado(c.clase === 'id' ? 'Ese QR es de una credencial de acceso (ID ' + c.codigo + '): aquí va el de la CREDENCIAL TEMPORAL.' : noEs(texto, c), true);
         return;
       }
       if (c.clase === 'otro' || c.clase === 'prueba') { s.leido = texto; estado(noEs(texto, c), true); return; }
+      // La señal de «leído» ya, en lo que se entrega (una credencial de acceso o una temporal: la página dice qué es); la lectura
+      // se entrega en este momento (la página lanza su consulta al servidor) y en la tarea siguiente se dibujan la foto y la cara
+      // —antes de cerrar la cámara: cerrada ya no hay imagen— y el JPEG se hace aparte: r.fotoLista y r.caraLista
+      clic();
       marcoBien();
-      capturarCara(s, c.codigo);
-      entregar({ codigo: c.codigo, texto: c.texto, qr: texto, prueba: c.prueba || undefined, foto: o.foto === false ? undefined : foto(s) });
+      ultimaCara = null;                                            // (la cara de una lectura anterior ya no es de ésta)
+      var r = { codigo: c.codigo, texto: c.texto, qr: texto, prueba: c.prueba || undefined, leidoEn: tLeido }, pfL = null, pcL = null, reg = null, resp = null;
+      if (c.clase === 'id') {
+        reg = quiereCara(o, c.codigo) ? regionCara(s) : null;
+        resp = reg ? null : respaldoCara(s, c.codigo);
+        if (o.foto !== false) { pfL = pendiente(); r.fotoLista = pfL.p; }
+        if (reg) { pcL = pendiente(); r.caraLista = pcL.p; }
+      } else respaldo = null;
+      lecturaMedida(s, tLeido);
+      entregarYa(s, r, pfL || pcL ? function () { fotosDeLectura(s, pfL, pcL, reg, c.codigo, resp); } : null);
       return;
     }
-    // Lectura continua: la misma credencial que sigue frente a la cámara no se vuelve a entregar
-    if (s.ultimo && s.ultimo.texto === texto && ahora - s.ultimo.visto < MISMA_MS) { s.ultimo.visto = ahora; return; }
-    s.ultimo = { texto: texto, visto: ahora };
+    // Lectura continua: la misma credencial que sigue frente a la cámara no se vuelve a entregar (cada código con su hora: dos
+    // credenciales a la vista no se turnan)
+    var vistos = s.vistos || (s.vistos = {});
+    for (var k in vistos) if (ahora - vistos[k] >= MISMA_MS) delete vistos[k];
+    if (vistos[texto]) { vistos[texto] = ahora; return; }
+    vistos[texto] = ahora;
     if (c.clase === 'otro' || c.clase === 'prueba') { s.leido = texto; estado(noEs(texto, c), true); return; }
-    marcoBien();
     s.pausaHasta = ahora + 900;
-    estado('Leído: ' + c.codigo);
-    if (c.clase === 'id') capturarCara(s, c.codigo);
-    var r = { codigo: c.codigo, texto: c.texto, qr: texto, continuo: true, foto: o.foto === false ? undefined : foto(s) };
+    otroCodigo(s, c.codigo);
+    // Primero se avisa la lectura (la página lanza su consulta al servidor en ese momento) y después, en la tarea siguiente, se
+    // dibujan la foto de la credencial y la cara. Sin sonido ni verde: sólo el letrero gris «LEÍDO · consultando…»
+    var rc = { codigo: c.codigo, texto: c.texto, qr: texto, continuo: true, leidoEn: tLeido };
+    var pf = c.clase === 'id' && o.foto !== false ? pendiente() : null;
+    var regC = c.clase === 'id' && quiereCara(o, c.codigo) ? regionCara(s) : null, pc = regC ? pendiente() : null;
+    var respC = c.clase === 'id' && !regC ? respaldoCara(s, c.codigo) : (respaldo = null);
+    if (pf) rc.fotoLista = pf.p;
+    if (pc) rc.caraLista = pc.p;
+    ultimaCara = null;
+    verLeido(s);
     provisional(s, c.codigo);
-    emitir('lectura', r);
+    lecturaMedida(s, tLeido, c.codigo);
+    emitir('lectura', rc);
+    if (pf || pc) setTimeout(function () { fotosDeLectura(s, pf, pc, regC, c.codigo, respC); }, 0);
   }
-  /* Si la página no dice nada de esa lectura en 2.5 s, el panel dice «Leída» (como la app) */
+  /** Lectura continua: se lee OTRA credencial mientras se ve el resultado de la anterior (hasta 3 s): ese resultado ya no es de
+      quien está frente a la tableta. Se quita para que se vea el letrero gris «LEÍDO · consultando…» (si no, el verde de la persona
+      anterior seguía a la vista hasta el resultado de ésta: con una vetada, un verde que no es suyo). El rojo se queda su tiempo. */
+  function otroCodigo(s, codigo) {
+    if (!el.panel || el.panel.hidden || !s.panel || s.panel.color === 'rojo' || s.panel.codigo === sin0(codigo)) return;
+    clearTimeout(s.tPanel); ocultarPanel();
+  }
+  function sin0(x) { return String(x == null ? '' : x).replace(/^0+/, ''); }
+  /* Si la página no acusa recibo de esa lectura (LECTOR.recibido) ni enseña nada en 2.5 s, el panel dice «Leída» (como la app),
+     en gris y SIN sonido: antes sonaba el tono de «OK» y, con el servidor lento en un equipo lento, podía sonar «OK» y después
+     salir el rojo de una persona vetada. */
   function provisional(s, codigo) {
     clearTimeout(s.tProv);
+    s.provDe = sin0(codigo);
     s.tProv = setTimeout(function () {
       if (st !== s || s.cerrado) return;
-      mostrarPanel({ titulo: 'LEÍDA', nombre: '', lineas: ['ID ' + codigo], color: 'gris', segundos: 2.5, sonido: 'ok' });
+      mostrarPanel({ titulo: 'LEÍDA', nombre: '', lineas: ['ID ' + codigo], color: 'gris', segundos: 2.5, sonido: '', codigo: codigo, _provisional: true });
     }, 2500);
+  }
+  /** La página ya tiene esa lectura continua (está consultando al servidor): sin el panel provisional */
+  function recibido(codigo) {
+    var s = st, p = s && pendDe(s, codigo, 'recibido');
+    if (!p) return Promise.resolve();
+    p.recibido = true;
+    if (s.provDe === p.codigo) clearTimeout(s.tProv);               // (el provisional es de la última lectura)
+    muestra(MED.recibido, ahoraMs() - p.t);
+    return Promise.resolve();
   }
 
   /* ── Escribir el ID (la credencial no se lee) ── */
@@ -698,13 +1188,16 @@
       while (v.length < n) v = '0' + v;
     } else if (!o.tmp && n && v.length !== n) { el.err.textContent = 'El ID trae ' + n + ' números (van ' + v.length + ').'; return; }
     if (!o.tmp && !o.prueba && esPrueba(v, o)) { el.err.textContent = PRUEBA_TX; return; }     // (sólo la pantalla del supervisor)
-    var r = { codigo: v, manual: true, leido: st.leido || '' };
+    var r = { codigo: v, manual: true, leido: st.leido || '', leidoEn: ahoraMs() };
     if (!o.tmp && o.prueba && esPrueba(v, o)) r.prueba = true;
     cerrarEscribir();
     if (st.modo === 'leer') { entregar(r); return; }
     r.continuo = true;
-    st.ultimo = null;
+    st.vistos = {};                                                 // (escrito a mano: la misma credencial ya se puede volver a leer)
+    otroCodigo(st, v);
+    verLeido(st);
     provisional(st, v);
+    lecturaMedida(st, r.leidoEn, v);
     emitir('lectura', r);
   }
 
@@ -725,12 +1218,26 @@
     im.style.width = ancho + 'px'; im.style.height = Math.floor(ancho / 0.75) + 'px';
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  /* El ROJO (vetada, sin IMSS o SUA) se queda su tiempo: el resultado de OTRA credencial que no es rojo no lo tapa antes (con dos
+     personas frente a la tableta, quien vio su rojo no debe ver enseguida un verde que no es suyo). Ese resultado se enseña en
+     cuanto termina el rojo (sólo el último, si no tiene más de DIFERIDO_MS); el provisional «LEÍDA» de otra, ni eso. */
+  var DIFERIDO_MS = 12000;
   function mostrarPanel(d) {
     var s = st;
     if (!s || s.cerrado) return;
-    clearTimeout(s.tProv); clearTimeout(s.tPanel);
     var color = { verde: 'verde', azul: 'azul', amarillo: 'amarillo', rojo: 'rojo', gris: 'gris' }[d.color] || '';
-    var seg = Math.max(1, Math.min(8, +d.segundos || 2.5));
+    var seg = Math.max(1, Math.min(8, +d.segundos || 2.5)), ya = Date.now();
+    if (s.panel && s.panel.color === 'rojo' && ya < s.panel.hasta && el.panel && !el.panel.hidden && color !== 'rojo' && s.panel.codigo !== sin0(d.codigo)) {
+      if (!d._provisional) { s.diferido = { d: d, t: ya }; if (s.provDe === sin0(d.codigo)) clearTimeout(s.tProv); }
+      return;
+    }
+    if (color !== 'rojo' || (s.diferido && s.diferido.d === d)) s.diferido = null;   // (otro rojo encima: lo de después sigue esperando)
+    clearTimeout(s.tProv); clearTimeout(s.tPanel);
+    ocultarLeido();
+    // (medición: de la lectura al resultado en pantalla, cada una contra su lectura; el provisional «LEÍDA» no es el resultado)
+    var pm = d._provisional ? null : pendDe(s, d.codigo, 'panel');
+    if (pm) { pm.panel = true; if (ahoraMs() - pm.t < 15000) muestra(MED.resultado, ahoraMs() - pm.t); }
+    s.panel = { codigo: sin0(d.codigo), color: color, hasta: ya + seg * 1000 };
     var h = '<div class="lqr-p-barra"><i style="animation-duration:' + seg + 's"></i></div><div class="lqr-p-in">' +
       '<div class="lqr-p-tit">' + esc(d.titulo || '') + '</div>';
     if (d.foto) h += '<figure class="lqr-p-fig"><img class="lqr-p-foto" alt="Su fotografía registrada" src="' + esc(d.foto) + '"' +
@@ -767,8 +1274,15 @@
       g.src = d.fotoGrande;
     }
     if (d.sonido === 'ok' || d.sonido === 'aviso') tono(d.sonido === 'aviso');
-    if (navigator.vibrate) try { navigator.vibrate(d.sonido === 'aviso' ? [120, 80, 120] : 60); } catch (e) {}
-    s.tPanel = setTimeout(function () { if (st === s) { ocultarPanel(); estado('Acerca el QR de tu credencial al recuadro'); } }, seg * 1000);
+    if (navigator.vibrate && !d._provisional) try { navigator.vibrate(d.sonido === 'aviso' ? [120, 80, 120] : 60); } catch (e) {}
+    s.tPanel = setTimeout(function () {
+      if (st !== s) return;
+      var dif = s.diferido;                                         // (lo que llegó mientras se veía el rojo)
+      s.diferido = null;
+      if (s.panel) s.panel.hasta = 0;                               // (el rojo ya cumplió su tiempo)
+      if (dif && Date.now() - dif.t < DIFERIDO_MS) { mostrarPanel(dif.d); return; }
+      ocultarPanel(); estado('Acerca el QR de tu credencial al recuadro');
+    }, seg * 1000);
   }
 
   /* ── Abrir y cerrar ── */
@@ -777,6 +1291,7 @@
     armar();
     var s = { modo: modo, o: o || {}, resolver: resolver || null, pausaHasta: 0, n: 0, cerrado: false, escribiendo: false };
     s.camara = camaraDe(s.o);
+    s.med = nuevaSesion(s);
     st = s;
     el.tit.textContent = s.o.titulo || (modo === 'continuo' ? 'LECTURA CONTINUA' : 'LEER QR');
     el.sub.textContent = s.o.subtitulo || '';
@@ -788,6 +1303,9 @@
     document.documentElement.classList.add('lqr-abierto');
     quitarSeleccion();
     pantallaEncendida();
+    // El sonido se prepara con el toque que abrió la cámara (en iPhone y en algunos WebView sólo suena si empezó con un toque):
+    // así el clic de «leído» se oye aunque llegue después, cuando ZXing contesta
+    if (modo === 'leer') try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) {}
     prepararZXing();
     cargarJsQR().catch(function (e) { if (st === s && !ZX.listo) estado(e.message, true); });
     return abrirCamara(s);
@@ -795,16 +1313,18 @@
   function cerrar(avisar) {
     var s = st;
     if (!s) return;
+    if (s.alEntregar) { var f = s.alEntregar; s.alEntregar = null; try { f(); } catch (e) {} }   // (leer: la foto de esa imagen)
     sueltaSalir(true); clearTimeout(salir.tAviso);
     if (s.foto) { clearTimeout(s.foto.t); clearInterval(s.foto.cuenta); }
     s.cerrado = true;
-    clearTimeout(s.timer); clearTimeout(s.tProv); clearTimeout(s.tPanel);
+    clearTimeout(s.timer); clearTimeout(s.tProv); clearTimeout(s.tPanel); clearTimeout(s.tLeido);
     apagar(s);
     st = null;
     pantallaLibre();
-    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; ocultarPanel(); el.cuenta.hidden = true; el.raiz.classList.remove('modo-foto', 'congelada', 'centrado'); }
+    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; ocultarPanel(); ocultarLeido(); el.cuenta.hidden = true; el.raiz.classList.remove('modo-foto', 'congelada', 'centrado'); }
     document.documentElement.style.overflow = '';
     document.documentElement.classList.remove('lqr-abierto');
+    cerrarSesion(s);                                                 // (medición: se guarda el resumen de esta cámara)
     if (avisar && s.modo === 'continuo') emitir('cerrado', {});
   }
   /* ── La fotografía de la persona (accesos.html la pide la primera vez que pasa su credencial) ──
@@ -848,6 +1368,7 @@
   }
   function abrirFoto(o, ok) {
     armar();
+    cerrarEntregada();                                              // (leer: la cámara de la lectura ya entregada)
     if (st && st.foto) { ok({ cancelado: true }); return; }          // ya se está tomando una
     if (!st) abrir('foto', o, null).catch(function () {});           // sin cámara, la pantalla dice por qué; «Ahora no» la cierra
     var s = st;
@@ -866,7 +1387,7 @@
       ok(r);
     } };
     esperaFoto(s);
-    ocultarPanel(); clearTimeout(s.tProv); clearTimeout(s.tPanel); cerrarEscribir();
+    ocultarPanel(); ocultarLeido(); clearTimeout(s.tProv); clearTimeout(s.tPanel); cerrarEscribir();
     el.raiz.classList.add('modo-foto'); el.raiz.classList.remove('congelada');
     el.tit.textContent = o.titulo || 'FOTOGRAFÍA';
     el.sub.textContent = o.subtitulo || '';
@@ -912,22 +1433,38 @@
   /** leer: entrega lo leído (o cancelado) y cierra la cámara */
   function entregar(r, cancelado) {
     var s = st;
-    if (!s || s.modo !== 'leer') return;
+    if (!s || s.modo !== 'leer' || s.entregada) return;
     var res = s.resolver;
     cerrar(false);
     if (res) res.ok(cancelado ? { cancelado: true } : r);
   }
+  /** leer, una credencial leída: se entrega YA (la página lanza su consulta al servidor en ese momento) y la cámara se cierra en la
+      tarea siguiente, después de dibujar la foto y la cara de esa imagen (despues). Antes la foto se dibujaba ANTES de entregar:
+      con la CPU 4 veces más lenta, 32–54 ms de más antes de la consulta. Mientras tanto no se lee nada más; si la página vuelve a
+      abrir la cámara (o pide la foto) antes, ésta se cierra en ese momento (cerrar corre lo pendiente). */
+  function entregarYa(s, r, despues) {
+    s.entregada = true;
+    clearTimeout(s.timer); s.timer = null;
+    s.alEntregar = despues || null;
+    var res = s.resolver;
+    s.resolver = null;
+    setTimeout(function () { if (st === s) cerrar(false); }, 0);
+    if (res) res.ok(r);
+  }
+  /** La cámara de una lectura ya entregada (leer) se cierra ya: para abrir otra o tomar la foto */
+  function cerrarEntregada() { if (st && st.entregada) cerrar(false); }
 
   var LECTOR = {
     web: true, qr: true,
     disponible: function () {
       return Promise.resolve({ continuo: true, qr: true, web: true, base: false, grande: true, observaciones: true, pitido: false, foto: true, cara: true,
                                rayas: false, version: 0, camara: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
-                               motor: motor() });
+                               motor: motor(), fotoLista: true, recibido: true, medicion: true });
     },
     /** Con qué lee ahora (para las pruebas y el diagnóstico): { motor: 'zxing' | 'jsqr' | '', version, fallo } */
     motor: function () { return { motor: motor(), version: ZX.listo ? ZX.version : '', fallo: ZX.fallo }; },
     leer: function (o) {
+      cerrarEntregada();
       if (st) return Promise.reject(new Error('La cámara ya está abierta.'));
       return new Promise(function (ok, mal) {
         abrir('leer', o, { ok: ok, mal: mal }).catch(function () {
@@ -936,6 +1473,7 @@
       });
     },
     continuo: function (o) {
+      cerrarEntregada();
       if (st && st.modo === 'continuo') {           // ya está leyendo: sólo cambian el título y lo que se lee
         st.o = o || st.o; el.tit.textContent = st.o.titulo || el.tit.textContent; el.sub.textContent = st.o.subtitulo || '';
         return Promise.resolve();
@@ -946,6 +1484,12 @@
     mostrar: function (d) { mostrarPanel(d || {}); return Promise.resolve(); },
     foto: function (o) { return new Promise(function (ok) { abrirFoto(o || {}, ok); }); },
     caraDeLectura: caraDeLectura,
+    /** La página ya tiene la lectura continua (ver «Contrato con las páginas»): cancela el panel provisional «LEÍDA» */
+    recibido: recibido,
+    /** Lo de la página en cada lectura (resultado_ms, consulta, consulta_ms, php_ms): sólo números y esas palabras */
+    anotar: anotar,
+    /** Lo medido desde el último envío (el informe que se manda a APP_DIAGNOSTICO, tipo 'medicion'); no lo borra */
+    medicion: function () { return informe(); },
     base: function () { return Promise.resolve(); },
     detener: function () { cerrar(true); return Promise.resolve(); },
     addListener: function (ev, f) {

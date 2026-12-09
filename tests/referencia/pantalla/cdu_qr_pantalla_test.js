@@ -103,7 +103,9 @@ async function equipo(b, raiz, s, op = {}) {
        'al leer el QR se registra la ENTRADA con el nombre de la base de CDU');
     ok(await p.isHidden('#lqr'), 'la cámara se cierra después de leer');
     ok(await p.evaluate(() => window.__wl.activas === 0), '…y la pantalla ya se puede apagar como siempre');
-    ok(/Foto de la credencial · guardada sólo en este equipo/.test(hecho), 'la foto de la credencial se queda en el equipo (como en ATC)');
+    // La foto de la credencial llega aparte (r.fotoLista: su JPEG se hace sin detener la confirmación) y se le pone en cuanto llega
+    const conFoto = await p.waitForFunction(() => /Foto de la credencial · guardada sólo en este equipo/.test(document.getElementById('hecho').textContent), null, { timeout: 4000 }).then(() => true, () => false);
+    ok(conFoto, 'la foto de la credencial se queda en el equipo (como en ATC): la confirmación sale antes y la foto se le pone al llegar');
     await p.evaluate(() => window.__qr(null));
     for (let i = 0; i < 40 && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00287' AND tipo='entrada'") !== '1'; i++) await espera(250);
     ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00287' AND tipo='entrada'") === '1', 'la entrada llega a la base de CDU');

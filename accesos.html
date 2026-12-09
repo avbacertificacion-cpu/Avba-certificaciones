@@ -1041,7 +1041,7 @@
 
 <div class="toast" id="toast" hidden></div>
 <div class="hecho" id="hecho" hidden role="status" aria-live="assertive"></div>
-<div class="consultando" id="consultando" hidden role="status" aria-live="polite"><span class="spin"></span>Consultando la base de datos…</div>
+<div class="consultando" id="consultando" hidden role="status" aria-live="polite"><span class="spin"></span><span id="consultando-tx">Consultando la base de datos…</span></div>
 
 <script src="js/destinos.js"></script>
 <script src="js/pendientes.js"></script>
@@ -1537,20 +1537,24 @@
   /**
    * Le pregunta al servidor por una persona (sólo con la regla, con internet y un ID de números: una credencial temporal no es de
    * nadie). Se cumple con lo que dijo el servidor o con null si se queda la copia (sin internet, sin respuesta a tiempo, un error).
-   * Nunca falla. Lo que llegue tarde se guarda igual (lo enseña «Última credencial leída»).
+   * Nunca falla. Lo que llegue tarde se guarda igual (lo enseña «Última credencial leída»). La promesa lleva «sale» si la
+   * consulta de verdad salió al servidor (conAvisoConsulta lo dice al momento). Con «medir» (una lectura de la cámara: los
+   * botones y la tableta sola) se anota en la medición del lector de QR cómo le fue (medirLector: sólo tiempos y a_tiempo, tarde,
+   * sin_red o error; nunca el ID).
    */
-  function consultarEnLinea(codigo, espera) {
+  function consultarEnLinea(codigo, espera, medir) {
     var k = clavePersona(codigo);
     if (!k || !/^\d+$/.test(k) || !conConsultaEnLinea()) return Promise.resolve(null);
-    if (!enLinea()) { anotarOrigen(k, 'equipo', 'sin internet'); return Promise.resolve(null); }
-    if (Date.now() < sinRespuestaHasta) { anotarOrigen(k, 'equipo', 'sin respuesta'); return Promise.resolve(null); }
-    var t0 = Date.now(), ctrl = window.AbortController ? new AbortController() : null;
+    if (!enLinea()) { anotarOrigen(k, 'equipo', 'sin internet'); if (medir) medirLector({ consulta: 'sin_red' }); return Promise.resolve(null); }
+    if (Date.now() < sinRespuestaHasta) { anotarOrigen(k, 'equipo', 'sin respuesta'); if (medir) medirLector({ consulta: 'sin_red' }); return Promise.resolve(null); }
+    var t0 = Date.now(), tp = ahoraMs(), ctrl = window.AbortController ? new AbortController() : null;
     var corta = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, 10000);
     var q = new URLSearchParams({ action: 'PERSONA_EN_LINEA', id: String(codigo), token: token(), dispositivo: EQUIPO.id });
     var peticion = fetch(API + '?' + q.toString(), { headers: { Authorization: 'Bearer ' + token() }, signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' })
       .then(respuesta).then(function (r) {
         clearTimeout(corta);
         if (!r || r.status !== 'success' || String(r.clave) !== k) throw new Error((r && r.message) || 'Sin respuesta del servidor.');
+        if (medir) medirLector({ consulta_ms: ahoraMs() - tp, php_ms: +r.ms });     // (aunque llegue tarde: así se sabe cuánto tardó)
         var o = { t: t0, persona: Array.isArray(r.persona) ? r.persona : null, permisos: Array.isArray(r.permisos) ? r.permisos : [],
                   obs: Array.isArray(r.obs) ? r.obs : [], mov: Array.isArray(r.mov) ? r.mov : null,
                   ficha: 'foto' in r, foto: +r.foto || 0, veto: r.veto || null, inc: Array.isArray(r.inc) ? r.inc : [] };
@@ -1562,21 +1566,76 @@
         return o;
       });
     var tarde = new Promise(function (ok) { setTimeout(function () { ok('tarde'); }, espera || ESPERA_EN_LINEA_MS); });
-    return Promise.race([peticion, tarde]).then(function (x) {
+    var res = Promise.race([peticion, tarde]).then(function (x) {
       if (x === 'tarde') {
         sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS;
         anotarOrigen(k, 'equipo', 'sin respuesta');
+        if (medir) medirLector({ consulta: 'tarde' });
         peticion.then(function () { if (ULTIMA && clavePersona(ULTIMA.codigo) === k) pintarUltima(); }, function () {});
         return null;
       }
       anotarOrigen(k, 'servidor', '');
+      if (medir) medirLector({ consulta: 'a_tiempo' });
       return x;
     }, function (e) {
       clearTimeout(corta);
       if (!/sesi[oó]n/i.test((e && e.message) || '')) sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS;
       anotarOrigen(k, 'equipo', 'sin respuesta');
+      if (medir) medirLector({ consulta: 'error' });
       return null;
     });
+    res.sale = true;                                // (salió al servidor: conAvisoConsulta lo dice al momento)
+    return res;
+  }
+  /* ── El lector de QR de la página (CDU, js/lector-qr.js; «QR más rápido») ──
+     La medición en la planta: el lector anota sus tiempos y la página le agrega los suyos (anotar: sólo números y a_tiempo,
+     tarde, sin_red o error; nunca IDs ni nombres). Con la app de ATC no hay nada que anotar. */
+  function ahoraMs() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  function medirLector(d) {
+    if (!LECTOR || !LECTOR.web || typeof LECTOR.anotar !== 'function') return;
+    try { LECTOR.anotar(d); } catch (e) {}
+  }
+  /** Con los botones: de que se leyó el QR (r.leidoEn) a que el resultado está en la pantalla */
+  function medirResultado(r, tipo) {
+    if (r && typeof r.leidoEn === 'number' && !r.manual && (tipo === 'entrada' || tipo === 'salida')) medirLector({ resultado_ms: ahoraMs() - r.leidoEn });
+  }
+  /** La tableta sola: la página ya tiene la lectura (ya pidió lo de esa persona al servidor): el lector quita el «LEÍDA» provisional */
+  function acusarRecibo(codigo) {
+    if (!LECTOR || !LECTOR.web || typeof LECTOR.recibido !== 'function') return;
+    try { LECTOR.recibido(codigo); } catch (e) {}
+  }
+  /** La cara de esta lectura (la foto de la primera vez, cuidado 20): con el lector de la página llega aparte (r.caraLista, en unos
+      10–35 ms). Se espera sólo donde hace falta, a lo más «ms»; si no llega a tiempo, fotoDeLaLectura la guarda en cuanto llega. */
+  function esperarCara(r, ms) {
+    if (!r || !r.caraLista || r.__cara !== undefined) return Promise.resolve();
+    var t = new Promise(function (ok) { setTimeout(function () { ok(undefined); }, ms || 1000); });
+    return Promise.race([r.caraLista, t]).then(function (b) { if (b !== undefined && r.__cara === undefined) r.__cara = b || ''; }, function () {});
+  }
+  /** ¿Se le aparta la cara a esta lectura? (o.quiereCara del lector de la página: lo pregunta al leer cada credencial) Con la ficha
+      de la persona (CDU), sin la regla fotoPersona false, y a quien no tiene foto o no está en la copia (puede ser alguien nuevo:
+      la consulta al servidor lo dirá). Sólo con la copia del equipo: tiene que ser al momento. */
+  function quiereCara(codigo) {
+    return conFicha() && REGLAS_TARJETA.fotoPersona !== false && !(enPadron(codigo) && !faltaFoto(codigo));
+  }
+  /** La foto de la credencial de una lectura como Blob: la de la app (r.blob o r.foto, al momento) o, con el lector de la página,
+      la que llega aparte (r.fotoLista: su JPEG en base64). Se cumple con null si no hay. */
+  function blobDeLectura(r) {
+    if (!r) return Promise.resolve(null);
+    if (r.blob) return Promise.resolve(r.blob);
+    if (r.foto) return Promise.resolve(fotoDeLectura(r));
+    if (!r.fotoLista) return Promise.resolve(null);
+    if (!r.__blobP) r.__blobP = Promise.resolve(r.fotoLista).then(function (b64) { return b64 ? fotoDeLectura({ foto: b64 }) : null; }, function () { return null; });
+    return r.__blobP;
+  }
+  /** «AVBA-0287»: el número como va impreso en el carnet de ingreso (regla qr.carnet de la planta); sin la regla, el ID tal cual */
+  function textoCarnet(codigo) {
+    var c = REGLAS_TARJETA.qr && REGLAS_TARJETA.qr.carnet, pre = c && String(c.prefijo || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+    codigo = String(codigo || '');
+    if (!pre || !/^\d+$/.test(codigo)) return codigo;
+    var n = codigo.replace(/^0+/, ''), d = Math.max(1, Math.min(9, +c.digitos || 4));
+    if (!n || n.length > d) return codigo;
+    while (n.length < d) n = '0' + n;
+    return pre + '-' + n;
   }
   /** Vuelve a preguntar por una persona en segundo plano (lo que este equipo acaba de mandar de ella ya está en el servidor) */
   function refrescarEnLinea(codigo) {
@@ -1584,10 +1643,19 @@
     if (!k || !conConsultaEnLinea() || !(EN_LINEA[k] || (ULTIMA && clavePersona(ULTIMA.codigo) === k))) return;
     consultarEnLinea(codigo).then(function (o) { if (o && ULTIMA && clavePersona(ULTIMA.codigo) === k) pintarUltima(); });
   }
-  /** Mientras el servidor contesta (con los botones): «Consultando la base de datos…», sólo si tarda más de un instante */
-  function conAvisoConsulta(p) {
-    var t = setTimeout(function () { $('consultando').hidden = false; }, 250);
-    return p.then(function (x) { clearTimeout(t); $('consultando').hidden = true; return x; });
+  /** Mientras el servidor contesta (con los botones): «Consultando la base de datos…», sólo si tarda más de un instante. Con la
+      lectura (r) y la consulta que de verdad salió (p.sale), al momento y con el número: «Leído: AVBA-0287 · consultando la base de
+      datos…» (la señal de que ya se leyó; el resultado, con su color, llega después). Sin internet no sale: no hace falta. */
+  function conAvisoConsulta(p, r) {
+    var el = $('consultando'), t = null;
+    if (p && p.sale && r && r.codigo) {
+      $('consultando-tx').textContent = (r.manual ? 'ID ' : 'Leído: ') + textoCarnet(r.codigo) + ' · consultando la base de datos…';
+      el.hidden = false;
+    } else {
+      $('consultando-tx').textContent = 'Consultando la base de datos…';
+      t = setTimeout(function () { el.hidden = false; }, 250);
+    }
+    return p.then(function (x) { clearTimeout(t); el.hidden = true; return x; });
   }
   var tToast;
   function toast(t, err, deshacer) {
@@ -1895,7 +1963,7 @@
   function registrar(tipo, blob, capturado, nota, codigo) {
     var r = corregirLectura({ codigo: codigo, nombre: '', manual: true, blob: blob, capturado: capturado, nota: nota || '' });
     if (!conConsultaEnLinea()) return registrarTarjeta(tipo, r);
-    return conAvisoConsulta(consultarEnLinea(r.codigo)).then(function () { return registrarTarjeta(tipo, r); });   // CDU: con internet, del servidor
+    return conAvisoConsulta(consultarEnLinea(r.codigo), r).then(function () { return registrarTarjeta(tipo, r); });   // CDU: con internet, del servidor
   }
   /* A la cola (sin señal se envía después) y de inmediato se puede registrar el siguiente */
   function guardarRegistro(it, op) {
@@ -1978,6 +2046,11 @@
     // (sólo los IDs de números: el de la credencial lo es)
     o.ids = Object.keys(PADRON.personas || {}).filter(function (k) { return /^\d+$/.test(k); }).slice(0, 30000);
     o.nombres = conNombresLector() ? o.ids.map(function (k) { var x = PADRON.personas[k]; return (x && x[1]) || ''; }) : [];
+    // El lector de la página (CDU): la cara de la lectura (la foto de la primera vez) sólo de quien le falta, y sólo en ENTRADA y
+    // SALIDA (una incidencia o una observación no la usan). La app de ATC no la recibe (no se le pasan funciones)
+    if (LECTOR && LECTOR.web && (tipo === 'entrada' || tipo === 'salida')) o.quiereCara = quiereCara;
+    // …y una OBSERVACIÓN no usa la foto de la credencial (no es entrada, salida ni incidencia): que no la dibuje ni la comprima
+    if (LECTOR && LECTOR.web && tipo === 'observacion') o.foto = false;
     return o;
   }
   /** ¿A esta app se le mandan los nombres de la base? Sólo desde la versión de la regla nombresDesde (129: la que los procesa
@@ -2012,17 +2085,26 @@
       var ajeno = documentoAjeno(r);
       if (ajeno) { rechazarAjeno(tipo, ajeno, r); return; }
       if (!conConsultaEnLinea()) {                    // (ATC: con la copia del equipo, al momento, como siempre)
+        if (r.caraLista && r.__cara === undefined) {  // (el lector de la página sin la consulta en línea: la cara de la 1.ª vez llega aparte)
+          leyendoTarjeta = true;
+          return esperarCara(r).then(function () { leyendoTarjeta = false; pitidoLectura(r.codigo); var x = registrarTarjeta(tipo, r); medirResultado(r, tipo); return x; });
+        }
         pitidoLectura(r.codigo);                      // «ya se leyó» (dos tonos si hay algo que ver)
         registrarTarjeta(tipo, r);
+        medirResultado(r, tipo);
         return;
       }
       // CDU (consulta en línea): con internet, lo de esta persona se le pregunta antes al servidor (su veto, sus permisos…); sin
-      // internet o si no contesta a tiempo, la copia del equipo
+      // internet o si no contesta a tiempo, la copia del equipo. Mientras, «Leído: AVBA-0287 · consultando…» (el lector ya vibró
+      // y dio su clic: la señal de que se leyó; el resultado, con su color y su tono, llega después). La cara de la primera vez
+      // (r.caraLista) llega en unos ms, a la par de la consulta
       leyendoTarjeta = true;                          // (mientras contesta, otro toque no abre la cámara)
-      return conAvisoConsulta(consultarEnLinea(r.codigo)).then(function () {
+      return Promise.all([conAvisoConsulta(consultarEnLinea(r.codigo, 0, true), r), esperarCara(r)]).then(function () {
         leyendoTarjeta = false;
         pitidoLectura(r.codigo);                      // «ya se leyó» (dos tonos si hay algo que ver)
-        return registrarTarjeta(tipo, r);
+        var x = registrarTarjeta(tipo, r);
+        medirResultado(r, tipo);                      // (medición: de la lectura al resultado en la pantalla)
+        return x;
       });
     }, function (e) {
       leyendoTarjeta = false;
@@ -2045,6 +2127,7 @@
       var leidoInc = r.__leido !== undefined ? r.__leido : r.nombre;
       ponerUltima(r.codigo, leidoInc, vi);
       abrirIncidencia({ codigo: r.codigo, persona: pb ? pb.nombre : limpioLeido(leidoInc), origen: r.manual ? 'manual' : 'tarjeta', blob: f,
+                        fotoP: f ? null : blobDeLectura(r),    // (el lector de la página: la foto de la credencial llega aparte)
                         leido: leidoInc, codigoLeido: vi.codigo_leido || '', val: vi.resultado || '', sugerido: vi.sugerido || '' });
       return;
     }
@@ -2089,6 +2172,15 @@
     // La foto de la credencial que tomó el lector va con el registro como evidencia (también sin señal:
     // queda en el equipo con el registro y se envía junto con él)
     var foto = r.blob || fotoDeLectura(r);                 // la del lector de la app, o la que tomó la cámara del navegador
+    if (!foto && r.fotoLista) {
+      // El lector de QR de la página (CDU): la foto llega aparte (r.fotoLista: su JPEG se hace sin trabar la pantalla). La
+      // confirmación y el registro no la esperan: el registro se guarda ya y la foto (la evidencia que se queda en este equipo,
+      // cuidado 7) se le pega por su uid en cuanto llega; si no llega, queda sin foto, como antes
+      mostrarHecho(it);
+      var guardado = guardarRegistro(it);
+      pegarFoto(it, blobDeLectura(r));
+      return guardado.catch(function (e) { toast('No se pudo guardar: ' + (e.message || e), true); });
+    }
     var listo = !foto ? Promise.resolve() : canvasDeArchivo(foto).then(function (c) {
       it.mini = miniatura(c);
       return foto.arrayBuffer();
@@ -2098,6 +2190,44 @@
       mostrarHecho(it);
       return guardarRegistro(it);
     }).catch(function (e) { toast('No se pudo guardar: ' + (e.message || e), true); });
+  }
+  /* La foto de la credencial que llega después de su registro (el lector de QR de la página, r.fotoLista): se guarda en este
+     equipo con el uid del registro (guardarFotoLocal: la evidencia, cuidado 7) y su miniatura sale en la lista y, si sigue a la
+     vista, en la confirmación. La miniatura se hace directo del JPEG (sin el lienzo grande de canvasDeArchivo). */
+  function pegarFoto(it, pBlob) {
+    return Promise.resolve(pBlob).then(function (b) {
+      if (!b) return;
+      return Promise.all([miniDeBlob(b), b.arrayBuffer()]).then(function (x) {
+        var mini = x[0], ab = x[1];
+        it.mini = mini;
+        recienEnviados.forEach(function (y) { if (y.uid === it.uid && !y.mini) y.mini = mini; });
+        var h = $('hecho');
+        if (!h.hidden && h.dataset.uid === it.uid && !h.querySelector('img.foto')) {
+          var org = h.querySelector('.origen'), html = '<img class="foto" alt="Foto de la credencial" src="' + esc(mini) + '"><div class="ev">Foto de la credencial · guardada sólo en este equipo</div>';
+          if (org) org.insertAdjacentHTML('beforebegin', html); else h.insertAdjacentHTML('beforeend', html);
+        }
+        return guardarFotoLocal({ uid: it.uid, capturado: it.capturado, tipo: it.tipo, codigo: it.codigo, persona: it.persona, mini: mini, datos: ab, mime: 'image/jpeg' })
+          .then(function () { pintarLista(); });
+      });
+    }).catch(function () {});                     // sin la foto, el registro ya quedó guardado
+  }
+  /** La miniatura (160 px) de un JPEG, directo (decodifica fuera del hilo de la pantalla donde se puede: img.decode) */
+  function miniDeBlob(b) {
+    return new Promise(function (ok, mal) {
+      var url = URL.createObjectURL(b), img = new Image();
+      var listo = function () {
+        try {
+          var k = 160 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.6));
+        } catch (e) { URL.revokeObjectURL(url); mal(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('No se pudo leer la foto.')); };
+      img.src = url;
+      if (img.decode) img.decode().then(listo, function () { if (img.complete && img.naturalWidth) listo(); else img.onload = listo; });
+      else img.onload = listo;
+    });
   }
   /* La foto que tomó el lector de la app (base64) */
   function fotoDeLectura(r) {
@@ -2111,6 +2241,9 @@
   var tHecho = null;
   function mostrarHecho(it) {
     if (esTmp(it)) { mostrarHechoTmp(it); return; }
+    // La tableta sola (CDU, el lector de la página): la cámara tapa toda la pantalla y el resultado sale en su panel; la
+    // confirmación de atrás no se ve: no se arma (ni vibra dos veces)
+    if (detrasDeLaCamara()) return;
     var el = $('hecho'), ent = it.tipo === 'entrada', inc = esInc(it), obs = esObs(it);
     var leidoIt = it.codigo ? limpioLeido(it.nombre_leido) : '', avisoIt = avisoLectura(it);
     // La ficha de la persona: su fotografía; en rojo si está vetada, en amarillo si tiene incidencias (pon atención)
@@ -2133,6 +2266,7 @@
       (pideFoto ? htmlPideFoto(it.codigo) : '') +
       (it.mini ? '<img class="foto" alt="Foto de la credencial" src="' + esc(it.mini) + '"><div class="ev">Foto de la credencial · guardada sólo en este equipo</div>' : '') +
       (lectura && textoOrigen(it.codigo) ? '<div class="origen">' + esc(textoOrigen(it.codigo)) + '</div>' : '');     // CDU: de dónde salió (consulta en línea)
+    el.dataset.uid = it.uid || '';                 // (la foto de la credencial que llega después se le pone: pegarFoto)
     el.hidden = false;
     if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
     // Con observaciones o permisos se queda más tiempo para verlo (se quita antes tocándola); con otro aviso, un poco más
@@ -2188,8 +2322,18 @@
     if (incActual.blob) { img.dataset.url = URL.createObjectURL(incActual.blob); img.src = img.dataset.url; img.hidden = false; }
     else if (incActual.mini) { img.src = incActual.mini; img.hidden = false; }
     else { img.removeAttribute('src'); img.hidden = true; }
+    if (!incActual.blob && d.fotoP) {               // el lector de la página: la foto de la credencial llega aparte (r.fotoLista)
+      var esta = incActual;
+      esta.fotoP = Promise.resolve(d.fotoP).then(function (b) {
+        if (!b || esta.blob) return;
+        esta.blob = b;
+        if (incActual !== esta) return;
+        if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+        img.dataset.url = URL.createObjectURL(b); img.src = img.dataset.url; img.hidden = false;
+      }, function () {});
+    }
     $('inc-foto').hidden = !!(LECTOR || !GESTOR_INC || incActual.blob || incActual.mini);   // sin la app: la foto es opcional
-    $('inc-guardar').disabled = false;
+    $('inc-guardar').disabled = false; $('inc-cancelar').disabled = false; $('inc-guardar').textContent = 'Guardar incidencia';
     pintarIncIds();
     $('v-inc').hidden = false;
     if (navigator.vibrate) try { navigator.vibrate([60, 60, 60]); } catch (e) {}
@@ -2249,6 +2393,13 @@
     vista = turnosEnCurso().indexOf(k) >= 0 ? null : k;
     cambioVista();
   }
+  /** La foto de la credencial de la incidencia: la que ya tiene o, con el lector de la página, la que viene en camino (r.fotoLista;
+      a lo más 2 s: sin ella, la incidencia se guarda igual) */
+  function fotoDeInc(a) {
+    if (!a || a.blob || !a.fotoP) return Promise.resolve(a ? a.blob : null);
+    var t = new Promise(function (ok) { setTimeout(ok, 2000); });
+    return Promise.race([a.fotoP, t]).then(function () { return a.blob || null; });
+  }
   /** La foto que tomó el lector va con la incidencia como evidencia (se queda en el equipo) */
   function fotoInc(it, b) {
     if (!b) return Promise.resolve();
@@ -2262,6 +2413,7 @@
     if (!tipo) { errorInc('Elige qué pasó.'); return; }
     if (tipo === 'OTRO' && !detalle) { errorInc('Describe qué pasó.'); $('inc-detalle').focus(); return; }
     var auto = incActual, turno = turnoDeCuenta() ? turnoGuardia(cap) : turnoReloj(cap), lugar = normaLugar($('lugar').value), conFoto = null;
+    var fotoAuto = fotoDeInc(auto);
     var items = ids.map(function (codigo) {
       var pb = enPadron(codigo);
       var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: tipo, detalle: detalle, capturado: cap, turno: turno, lugar: lugar,
@@ -2276,7 +2428,7 @@
     });
     $('inc-guardar').disabled = true;
     $('v-inc').hidden = true; incActual = null;
-    (conFoto ? fotoInc(conFoto, auto.blob) : Promise.resolve())
+    (conFoto ? fotoAuto.then(function (b) { return fotoInc(conFoto, b); }) : Promise.resolve())
       .then(function () { return items.reduce(function (pr, it) { return pr.then(function () { return guardarRegistro(it, { sinToast: true, sinEnviar: true }); }); }, Promise.resolve()); })
       .then(function () {
         if (!sinCola) enviarCola();
@@ -2294,6 +2446,7 @@
   });
   function errorInc(m) { $('inc-err').textContent = m; $('inc-err').hidden = false; }
   $('inc-cancelar').onclick = function () {
+    if ($('inc-cancelar').disabled) return;                         // (ya se está guardando)
     if (!confirm('¿Descartar esta incidencia sin guardarla?')) return;
     $('v-inc').hidden = true; incActual = null;
   };
@@ -2312,7 +2465,11 @@
     if (!codigo && !persona) { errorInc('Falta saber quién es: escribe su ID o su nombre (la foto se queda sólo en este equipo).'); $('inc-id').focus(); return; }
     if (!tipo) { errorInc('Elige qué pasó.'); return; }
     if (tipo === 'OTRO' && !detalle) { errorInc('Describe qué pasó.'); $('inc-detalle').focus(); return; }
+    // Con el lector de la página la foto de la credencial puede venir en camino (fotoDeInc: hasta 2 s): mientras, «Guardando…» y
+    // sin «Cancelar» (antes, cancelar en ese rato cerraba la ventana pero la incidencia se guardaba igual)
     $('inc-guardar').disabled = true;
+    var esta = incActual;
+    if (esta.fotoP && !esta.blob) { $('inc-cancelar').disabled = true; $('inc-guardar').textContent = 'Guardando…'; }
     var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: tipo, detalle: detalle, capturado: cap,
                turno: turnoDeCuenta() ? turnoGuardia(cap) : turnoReloj(cap), lugar: normaLugar($('lugar').value), nota: '', mini: incActual.mini || '',
                codigo: codigo, persona: persona, origen: codigo ? incActual.origen : 'manual', creado: Date.now() };
@@ -2321,12 +2478,15 @@
       if (incActual.codigoLeido && claveId(incActual.codigoLeido) !== claveId(codigo)) it.codigo_leido = incActual.codigoLeido;
       if (incActual.val) { it.val = incActual.val; if (incActual.sugerido) it.sugerido = incActual.sugerido; }
     } else if (codigo) { it.origen = 'manual'; it.nombre_leido = ''; }   // el guardia escribió o cambió el ID
-    fotoInc(it, incActual.blob).then(function () {
+    var listo = function () { $('inc-cancelar').disabled = false; $('inc-guardar').textContent = 'Guardar incidencia'; };
+    fotoDeInc(esta).then(function (b) { return fotoInc(it, b); }).then(function () {
+      if (incActual !== esta) { listo(); return false; }            // (ya no es la de la ventana: no se guarda)
       $('v-inc').hidden = true; incActual = null;
+      listo();
       mostrarHecho(it);
       return guardarRegistro(it);
-    }).then(function () { verTurnoDeInc(cap); })
-      .catch(function (e) { $('inc-guardar').disabled = false; errorInc('No se pudo guardar: ' + (e.message || e)); });
+    }).then(function (g) { if (g !== false) verTurnoDeInc(cap); })
+      .catch(function (e) { listo(); $('inc-guardar').disabled = false; errorInc('No se pudo guardar: ' + (e.message || e)); });
   };
   /* ══ Observaciones (botón OBSERVACIÓN) ════════════════════════════════
      INFORMATIVAS y PERMANENTES. La persona trae algo que no se permite dentro (cadena, pulsera, reloj…) y se le pide
@@ -2714,6 +2874,7 @@
   }
   function mostrarHechoTmp(it) {
     var el = $('hecho'), ent = it.tipo === 'entrada';
+    el.dataset.uid = '';
     el.className = 'hecho temporal' + (ent ? '' : ' sale');
     el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
       '<b>' + (ent ? 'INGRESO TEMPORAL REGISTRADO' : 'SALIDA TEMPORAL REGISTRADA') + '</b>' +
@@ -3002,8 +3163,22 @@
       completa… ya que se tenga la fotografía, ya simplemente es escaneo de QR»). Se guarda sola, sin otro paso. Devuelve su foto
       (data URL) o '' si no hubo: el ID escrito a mano, el QR muy arriba (entonces se toma como siempre) o la app de ATC. */
   function fotoDeLaLectura(codigo, r) {
-    if (!r || r.manual || !LECTOR || !LECTOR.web || typeof LECTOR.caraDeLectura !== 'function' || !faltaFoto(codigo)) return '';
-    var pb = enPadron(codigo), b64 = pb ? (r.__cara !== undefined ? r.__cara : LECTOR.caraDeLectura(codigo)) : '', blob = b64 ? fotoDeLectura({ foto: b64 }) : null;
+    if (!r || r.manual || !LECTOR || !LECTOR.web || !faltaFoto(codigo)) return '';
+    var pb = enPadron(codigo), b64 = '';
+    if (pb && r.__cara !== undefined) b64 = r.__cara;
+    else if (pb && r.caraLista) {
+      // La cara de esta lectura todavía no llega (el lector la hace aparte, r.caraLista: el rojo de una vetada no la espera): se
+      // guarda en cuanto llega, sin detener nada (la siguiente vez ya sale su foto). Un momento después: primero se pinta el resultado
+      if (!r.__caraEspera) {
+        r.__caraEspera = true;
+        Promise.resolve(r.caraLista).then(function (b) {
+          if (r.__cara === undefined) r.__cara = b || '';
+          if (b) setTimeout(function () { fotoDeLaLectura(codigo, r); }, 80);
+        }, function () {});
+      }
+      return '';
+    } else if (pb && typeof LECTOR.caraDeLectura === 'function') b64 = LECTOR.caraDeLectura(codigo);   // (un lector de antes: al momento)
+    var blob = b64 ? fotoDeLectura({ foto: b64 }) : null;
     if (!blob) return '';
     var src = 'data:image/jpeg;base64,' + b64;
     FOTOS_NUEVAS[claveId(codigo)] = { src: src, t: Date.now() };
@@ -3092,29 +3267,35 @@
   /** ENTRADA de quien no tiene el IMSS o el SUA: la pantalla en rojo, «ACCESO NEGADO». No se registra su entrada (se anota el intento). */
   function mostrarSinRuta(codigo, l) {
     var el = $('hecho'), pb = enPadron(codigo), org = textoOrigen(codigo);
-    el.className = 'hecho vetado';
-    el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ACCESO NEGADO</b>' + htmlFotoPersona(codigo, 'Su fotografía') +
-      '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
-      '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' + htmlRuta(l) +
-      '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div>' +
-      (org ? '<div class="origen">' + esc(org) + '</div>' : '') + '<div class="ev">Toca para cerrar</div>';
-    el.hidden = false;
+    if (!detrasDeLaCamara()) {                      // (la tableta sola: el rojo sale en el panel de la cámara; ésta no se ve)
+      el.dataset.uid = '';
+      el.className = 'hecho vetado';
+      el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ACCESO NEGADO</b>' + htmlFotoPersona(codigo, 'Su fotografía') +
+        '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
+        '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' + htmlRuta(l) +
+        '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div>' +
+        (org ? '<div class="origen">' + esc(org) + '</div>' : '') + '<div class="ev">Toca para cerrar</div>';
+      el.hidden = false;
+      clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
+    }
     if (navigator.vibrate) try { navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) {}
     pitido(true); setTimeout(function () { pitido(true); }, 520);
-    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
   }
   /** ENTRADA de alguien vetado: la pantalla en rojo, «ACCESO NEGADO». No se registra su entrada (se anota el intento). */
   function mostrarVetado(codigo, v) {
     var el = $('hecho'), pb = enPadron(codigo);
-    el.className = 'hecho vetado';
-    el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ACCESO NEGADO</b>' + htmlFotoPersona(codigo, 'Su fotografía') +
-      '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
-      '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' + htmlVeto(v) +
-      '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div><div class="ev">Toca para cerrar</div>';
-    el.hidden = false;
+    if (!detrasDeLaCamara()) {                      // (la tableta sola: el rojo sale en el panel de la cámara; ésta no se ve)
+      el.dataset.uid = '';
+      el.className = 'hecho vetado';
+      el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ACCESO NEGADO</b>' + htmlFotoPersona(codigo, 'Su fotografía') +
+        '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
+        '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' + htmlVeto(v) +
+        '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div><div class="ev">Toca para cerrar</div>';
+      el.hidden = false;
+      clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
+    }
     if (navigator.vibrate) try { navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) {}
     pitido(true); setTimeout(function () { pitido(true); }, 520);
-    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
   }
   /* ── Tomar la fotografía (la primera vez). Con el lector de QR de la página, la misma cámara (un óvalo para la cara); si
      no, la cámara del teléfono (o un archivo, en una computadora). Se achica aquí y va por la cola: se sube UNA vez. ── */
@@ -4566,8 +4747,26 @@
              incidencias: (COPIA.incidencias || []).filter(function (x) { return enVista[x.turno] && (!lugarSel || x.lugar === lugarSel); }),
              observaciones: (COPIA.observaciones || []).filter(function (x) { return enVista[x.turno]; }) };
   }
+  /* La tableta sola (CDU, el lector de QR de la página): con la cámara a pantalla completa no se ve lo de atrás. La lista del
+     turno (pintarLista) y la confirmación (#hecho) no se vuelven a DIBUJAR en cada lectura: se marcan pendientes y se dibujan al
+     cerrar la cámara (evento «cerrado»). Así el hilo de la pantalla queda para el resultado de la lectura y para la siguiente
+     imagen. Lo que la lista sabe (datos: lo que registraron las demás tabletas, de la copia de este equipo) sí se pone al día:
+     lo usan las lecturas («YA REGISTRADA» si la misma cuenta la registró en otra tableta hace menos de repetirSeg: repetida; el
+     turno de una salida: turnoLectura). Con la app de ATC (su cámara es otra pantalla) todo sigue como siempre. */
+  var DETRAS = { copia: false, lista: false };
+  function detrasDeLaCamara() {
+    return !!(LECTOR && LECTOR.web && typeof CONTINUO === 'object' && CONTINUO && CONTINUO.activo &&
+              document.documentElement.classList.contains('lqr-abierto'));
+  }
+  /** Al cerrar la cámara: lo que quedó pendiente de dibujar */
+  function pintarPendiente() {
+    var c = DETRAS.copia, l = DETRAS.lista;
+    DETRAS.copia = DETRAS.lista = false;
+    if (c) pintarDesdeCopia(); else if (l) pintarLista();
+  }
   function pintarDesdeCopia() {
-    datos = armarDesdeCopia();
+    datos = armarDesdeCopia();                      // (también detrás de la cámara: las lecturas lo consultan)
+    if (detrasDeLaCamara()) { DETRAS.copia = true; return; }
     avisarIncidenciasNuevas(datos.incidencias);
     pintarLista();
   }
@@ -4680,6 +4879,7 @@
         t.sin_entrada ? numero(t.sin_entrada) + (t.sin_entrada === 1 ? ' salida sin entrada' : ' salidas sin entrada') : ''].filter(Boolean).join(' · ') + '.</p>' : '') + '</div>';
   }
   function pintarLista() {
+    if (detrasDeLaCamara()) { DETRAS.lista = true; return; }   // (la tableta sola: se dibuja al cerrar la cámara)
     if (modoPlanta) { pintarPlanta(); return; }
     var filtro = seg('filtro'), pendT = enColaVisible(), sueltosT = enviadosSinListar(), ks = turnosVista(), tot = {}, todas = null;
     var pend = pendT.filter(deEmpresaSel), sueltos = sueltosT.filter(deEmpresaSel);          // con una empresa, sólo lo de su gente
@@ -4729,14 +4929,16 @@
     };
     var html = pend.filter(porTipo).slice().reverse().map(function (x) {
       var estado = x.error ? '<span class="badge rech">No se aceptó</span>' : (enviando === x.uid ? '<span class="badge pend">Enviando…</span>' : '<span class="badge cola">En cola</span>');
-      return '<li class="reg">' + cuadro(x, x.mini ? '<img alt="" src="' + esc(x.mini) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
+      var mi = x.mini || fotosLocales[x.uid];        // (la foto que llegó después de guardar el registro: pegarFoto)
+      return '<li class="reg">' + cuadro(x, mi ? '<img alt="" src="' + esc(mi) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
         (x.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + '</span>' + esc(hora(x)) + ' ' + estado + '</div>' + persona(x) +
         '<div class="l2">' + quien(x) + ' · ' + esc(nombrePunto(x.lugar)) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
         (x.error ? '<div class="mini-acc"><button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button></div>' : '') +
         '</div></li>';
     }).join('');
     html += sueltos.filter(porTipo).slice().reverse().map(function (x) {
-      return '<li class="reg">' + cuadro(x, x.mini ? '<img alt="" src="' + esc(x.mini) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
+      var mi = x.mini || fotosLocales[x.uid];
+      return '<li class="reg">' + cuadro(x, mi ? '<img alt="" src="' + esc(mi) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
         (x.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + '</span>' + esc(hora(x)) + ' <span class="badge entrada">Enviado ✓</span></div>' + persona(x) +
         '<div class="l2">' + quien(x) + ' · ' + esc(nombrePunto(x.lugar)) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + '</div></div></li>';
     }).join('');
@@ -5269,6 +5471,7 @@
     if (!LECTOR || leyendoTarjeta) return;
     leyendoTarjeta = true;
     var o = opcionesLector('entrada');
+    if (LECTOR.web) { o.foto = false; delete o.quiereCara; }   // (el lector de la página: aquí no se usan la foto ni la cara)
     o.titulo = 'BUSCAR PERSONA';
     o.subtitulo = 'Lee su credencial: se abre su información (entradas y salidas, requisitos de ingreso y cursos).';
     LECTOR.leer(o).then(function (r) {
@@ -5698,6 +5901,7 @@
         LECTOR.addListener('lectura', alLeerContinuo);
         LECTOR.addListener('cerrado', function () {
           CONTINUO.activo = false;
+          pintarPendiente();                                            // (lo que no se dibujó detrás de la cámara)
           if (!MODO_FIJO) { CARRIL = ''; guardar(CLAVE_CARRIL, ''); }   // salió a propósito: se vuelve a elegir
           else if (LECTOR.web) programarVuelta();                       // CDU (lector de QR de la página): la tableta sola vuelve a leer sola; ATC, como siempre
           pintarFijo();
@@ -5789,6 +5993,7 @@
   function alLeerContinuo(r) {
     var tipo = carril();
     if (!tipo || !r) return;
+    var leida = r.codigo;                           // (como la leyó el lector: para acusarle recibo)
     corregirLectura(r);
     var codigo = String(r.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!codigo) return;
@@ -5798,21 +6003,33 @@
                      color: 'amarillo', segundos: segResultado(4), sonido: 'aviso', codigo: codigo });
       return;
     }
-    if (!conConsultaEnLinea()) { procesarContinuo(r, tipo, codigo); return; }     // (ATC: con la copia, al momento, como siempre)
+    if (!conConsultaEnLinea()) {                    // (ATC: con la copia, al momento, como siempre)
+      if (r.caraLista && r.__cara === undefined && necesitaCara(tipo, codigo)) {   // (el lector de la página sin la consulta en línea)
+        acusarRecibo(leida);
+        COLA_CONTINUO = COLA_CONTINUO.then(function () { return esperarCara(r); }).then(function () { procesarContinuo(r, tipo, codigo); })
+          .catch(function (e) { setTimeout(function () { throw e; }); });
+        return;
+      }
+      procesarContinuo(r, tipo, codigo);
+      return;
+    }
     // CDU (consulta en línea): con internet, lo de esta persona se le pregunta al servidor antes de enseñar el resultado (a lo más
-    // ESPERA_EN_LINEA_MS); sin internet, la copia. Se pregunta ya y se enseña en orden: la siguiente credencial no se adelanta. La
-    // cara de esta lectura (su foto, la primera vez) se aparta ya: la siguiente lectura la reemplazaría
-    guardarCara(r, codigo);
-    var p = consultarEnLinea(codigo);
-    COLA_CONTINUO = COLA_CONTINUO.then(function () { return p; }).then(function () { procesarContinuo(r, tipo, codigo); })
+    // ESPERA_EN_LINEA_MS); sin internet, la copia. Se pregunta YA, antes de cualquier trabajo con la imagen (el lector avisa la
+    // lectura en cuanto la lee y dibuja la foto después), y se enseña en orden: la siguiente credencial no se adelanta. La cara de
+    // esta lectura (su foto, la primera vez) ya viene apartada por el lector (o.quiereCara → r.caraLista) y llega en unos ms
+    var p = consultarEnLinea(codigo, 0, true);
+    acusarRecibo(leida);                            // (el lector ya no pone el «LEÍDA» provisional: la página ya la tiene)
+    COLA_CONTINUO = COLA_CONTINUO.then(function () { return p; })
+      .then(function () { return necesitaCara(tipo, codigo) ? esperarCara(r) : null; })
+      .then(function () { procesarContinuo(r, tipo, codigo); })
       .catch(function (e) { setTimeout(function () { throw e; }); });
   }
-  /** La cara de la lectura del QR (la primera vez, su foto sale de la misma imagen: fotoDeLaLectura), apartada antes de esperar al
-      servidor. Sólo si al equipo le parece que le falta su foto (o no la conoce: puede ser alguien nuevo en la base). */
-  function guardarCara(r, codigo) {
-    if (!r || r.manual || r.__cara !== undefined || !LECTOR || !LECTOR.web || typeof LECTOR.caraDeLectura !== 'function') return;
-    if (!conFicha() || REGLAS_TARJETA.fotoPersona === false || (enPadron(codigo) && !faltaFoto(codigo))) return;
-    r.__cara = LECTOR.caraDeLectura(codigo) || '';
+  /** ¿El resultado de esta lectura espera la cara (r.caraLista)? Sólo si se le va a tomar de esta lectura su foto de la primera
+      vez y el resultado la enseña: no a quien ya tiene foto ni a una vetada o sin su ruta crítica en la ENTRADA (su rojo no espera:
+      la cara se guarda en cuanto llega, fotoDeLaLectura) */
+  function necesitaCara(tipo, codigo) {
+    if (!faltaFoto(codigo)) return false;
+    return !(tipo === 'entrada' && (vetoDe(codigo) || rutaCriticaDe(codigo).length));
   }
   function procesarContinuo(r, tipo, codigo) {
     var T = tipo === 'entrada' ? 'ENTRADA' : 'SALIDA';

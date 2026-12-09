@@ -77,6 +77,7 @@ r = await post('ACCESO_REGISTRAR', 'tok-punto2', { uid: uid('r'), tipo: 'entrada
 ok(r.status === 'success', 'otra tableta registra su ENTRADA a las 09:00');
 r = await enLinea('00287');
 ok(Array.isArray(r.mov) && r.mov[0] === 'E' && r.mov[1] === `${hoy} 09:00`, '…y la consulta dice lo último que registró: ' + JSON.stringify(r.mov));
+ok(typeof r.ms === 'number' && r.ms >= 0 && r.ms < 10000, 'responde «ms», lo que tardó el PHP (la medición del lector de QR en la planta): ' + r.ms + ' ms');
 r = await subirFoto({ uid: uid('fp'), codigo: '00287', capturado: `${hoy} 09:00:00` }, 'tok-punto2');
 const foto = r.id;
 r = await enLinea('00287');
@@ -132,6 +133,7 @@ r = await get('CURSOS_PERSONA', '', { id: 'AVBA-0287' }, A, { 'X-Enlace': K });
 ok(r.status === 'success' && r.persona && r.persona[0] === '00287' && r.persona[1] === 'RAMIRO ESTEBAN VILLARREAL DUARTE' && r.persona[3][0][0] === 'TRABAJOS EN ALTURAS' && r.persona.length === 4,
    'con el enlace (sin cuenta): [ID, nombre, empresa, cursos] de esa persona, como su copia');
 ok(!('permisos' in r) && !('q' in r) && !JSON.stringify(r).includes('APROBADO'), '…sin permisos ni la salud ni la inducción (como la copia del supervisor)');
+ok(typeof r.ms === 'number' && r.ms >= 0, '…y «ms», lo que tardó el PHP: ' + r.ms + ' ms');
 const vC = (await get('CURSOS_CAJA', '', {}, A, { 'X-Enlace': K })).version;
 ok(r.version === vC, 'trae la versión de la base, la misma de su copia (CURSOS_CAJA): ' + r.version);
 r = await get('CURSOS_PERSONA', '', { id: '00412' }, A, { 'X-Enlace': K });

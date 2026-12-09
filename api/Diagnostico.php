@@ -7,11 +7,17 @@
  * (APP_DIAGNOSTICO, con la sesión de cualquier cuenta; LectorTarjeta.diagnosticos → diagnosticosEnviados).
  * Administración AVBA lo lee en diagnostico.html (APP_DIAGNOSTICOS). No guarda datos de personas: sólo pilas de
  * código, la versión de la app, el modelo del equipo y la memoria.
+ *
+ * El tipo 'medicion' es otra cosa: la MEDICIÓN DEL LECTOR DE QR en la planta (js/lector-qr.js, «QR más rápido»): sólo tiempos y
+ * capacidades del equipo (cuánto tarda la cámara, cada imagen, la consulta al servidor…), nunca IDs ni nombres; cada equipo la
+ * manda a lo más una vez cada 2 horas. Se guarda aparte de las fallas: diagnostico.html la enseña en su propia pestaña y se
+ * conservan las últimas CONSERVAR_MEDICIONES sin que empujen a las fallas de su límite (CONSERVAR).
  */
 final class Diagnostico {
     private PDO $pdo;
-    public const TIPOS = ['anr', 'watchdog', 'crash', 'otro'];
-    private const MAX_POR_LLAMADA = 20, MAX_TEXTO = 60000, CONSERVAR = 2000;
+    public const TIPOS = ['anr', 'watchdog', 'crash', 'otro', 'medicion'];
+    public const MEDICION = 'medicion';
+    private const MAX_POR_LLAMADA = 20, MAX_TEXTO = 60000, CONSERVAR = 2000, CONSERVAR_MEDICIONES = 1500;
 
     public function __construct(PDO $pdo) { $this->pdo = $pdo; }
 
@@ -74,27 +80,41 @@ final class Diagnostico {
         return ['status' => 'success', 'guardados' => $guardados, 'uids' => $uids];
     }
 
-    /** Se conservan los últimos CONSERVAR reportes. */
+    /** Se conservan los últimos CONSERVAR reportes de fallas y, aparte, las últimas CONSERVAR_MEDICIONES mediciones (así las
+        mediciones, que llegan solas cada 2 horas de cada equipo, no empujan a las fallas fuera de su límite). */
     private function podar(): void {
         try {
-            $n = (int)$this->pdo->query("SELECT COUNT(*) FROM app_diagnosticos")->fetchColumn();
-            if ($n <= self::CONSERVAR) return;
-            $st = $this->pdo->prepare("DELETE FROM app_diagnosticos ORDER BY recibido ASC, id ASC LIMIT ?");
-            $st->bindValue(1, $n - self::CONSERVAR, PDO::PARAM_INT);
-            $st->execute();
+            foreach ([[self::CONSERVAR, '<>'], [self::CONSERVAR_MEDICIONES, '=']] as [$max, $op]) {
+                $c = $this->pdo->prepare("SELECT COUNT(*) FROM app_diagnosticos WHERE tipo $op ?");
+                $c->execute([self::MEDICION]);
+                $n = (int)$c->fetchColumn();
+                if ($n <= $max) continue;
+                $st = $this->pdo->prepare("DELETE FROM app_diagnosticos WHERE tipo $op ? ORDER BY recibido ASC, id ASC LIMIT ?");
+                $st->bindValue(1, self::MEDICION);
+                $st->bindValue(2, $n - $max, PDO::PARAM_INT);
+                $st->execute();
+            }
         } catch (\Throwable $e) {
             error_log('[diagnostico] podar: ' . $e->getMessage());
         }
     }
 
-    /** Los reportes, lo más reciente primero (sólo Administración AVBA): {reportes, total}. */
+    /**
+     * Los reportes, lo más reciente primero (sólo Administración AVBA): {reportes, total, fallas, mediciones}. Con «tipo»:
+     * 'medicion' sólo las mediciones del lector de QR; 'fallas' todo lo demás (lo que la app anotó al trabarse o cerrarse); sin
+     * él, todo (como antes). «total» es de lo que se pidió; «fallas» y «mediciones», cuántos hay de cada uno.
+     */
     public function listar(array $p, array $usr): array {
         if (($usr['rol'] ?? '') !== 'ADMIN') return ['status' => 'error', 'message' => 'Sólo Administración AVBA ve el diagnóstico de la app.'];
         self::asegurar($this->pdo);
         $limite = max(1, min(500, (int)($p['limite'] ?? 100)));
+        $tipo = (string)($p['tipo'] ?? '');
+        $donde = $tipo === 'medicion' ? 'WHERE tipo = ?' : ($tipo === 'fallas' ? 'WHERE tipo <> ?' : '');
         $st = $this->pdo->prepare("SELECT id, uid, cuenta, rol, equipo, version, tipo, pantalla, cuando, recibido, texto
-                                     FROM app_diagnosticos ORDER BY recibido DESC, id DESC LIMIT ?");
-        $st->bindValue(1, $limite, PDO::PARAM_INT);
+                                     FROM app_diagnosticos $donde ORDER BY recibido DESC, id DESC LIMIT ?");
+        $i = 1;
+        if ($donde) $st->bindValue($i++, self::MEDICION);
+        $st->bindValue($i, $limite, PDO::PARAM_INT);
         $st->execute();
         $r = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) {
@@ -102,7 +122,10 @@ final class Diagnostico {
             $f['version'] = (int)$f['version'];
             $r[] = $f;
         }
-        $total = (int)$this->pdo->query("SELECT COUNT(*) FROM app_diagnosticos")->fetchColumn();
-        return ['status' => 'success', 'reportes' => $r, 'total' => $total];
+        $c = $this->pdo->prepare("SELECT SUM(tipo = ?), SUM(tipo <> ?) FROM app_diagnosticos");
+        $c->execute([self::MEDICION, self::MEDICION]);
+        [$med, $fal] = array_map('intval', $c->fetch(PDO::FETCH_NUM) ?: [0, 0]);
+        $total = $tipo === 'medicion' ? $med : ($tipo === 'fallas' ? $fal : $med + $fal);
+        return ['status' => 'success', 'reportes' => $r, 'total' => $total, 'fallas' => $fal, 'mediciones' => $med];
     }
 }

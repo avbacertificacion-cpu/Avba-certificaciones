@@ -8,6 +8,15 @@
 //  6) Sin el .wasm (no llegó) la cámara sigue con jsQR y lee, y queda en el «Diagnóstico de la app» (una vez al día por equipo).
 //  7) La política de seguridad (CSP) del sitio: con la de la raíz (sin 'wasm-unsafe-eval') ZXing no arranca; con la del .htaccess
 //     de la planta, sí (y la página funciona igual).
+//  8) El hilo de ZXing entiende el mensaje de antes ({inv}) y el nuevo ({bin: local|fijo}); con dos QR en la imagen entrega el del
+//     centro; con un «QR» que no se puede leer junto al verdadero, lee el verdadero (antes ZXing se detenía en el primero).
+//  9) Con los botones (leer): la primera imagen en cuanto la cámara la tiene (sin los 300 ms fijos), una vibración y un clic suave
+//     al leer (no el pitido), r.fotoLista (el JPEG de la credencial, aparte) en lugar de r.foto, y la cara sólo si la página la
+//     pide (o.quiereCara → r.caraLista).
+// 10) La tableta sola (continuo): el evento sale ANTES de dibujar la foto; sin sonido al leer, sólo el letrero gris «LEÍDO ·
+//     consultando…»; sin acuse, el provisional «LEÍDA» sale sin tono; con LECTOR.recibido no sale; el resultado quita el letrero.
+// 11) La medición en la planta: se manda a APP_DIAGNOSTICO (tipo 'medicion') en un momento libre, sólo tiempos (ni IDs ni
+//     nombres, aunque la página los mande por error) y a lo más una vez cada 2 horas.
 // Contra las dos plantas (tests/referencia/plantas.sh). La cámara se simula (un lienzo). IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -143,9 +152,10 @@ async function leer(p, ms) {
     await p.context().close();
 
     // ── 5) Un QR grande y borroso (muy cerca de una cámara de foco fijo): «Aleja un poco el QR»; al alejarlo, se lee ──
+    //    (con borroso 10 ZXing ya lo lee en la imagen completa desde que pide todos los QR de la imagen: aquí, uno que no se lee)
     p = await tableta(b);
     await p.waitForFunction(() => CA_LECTOR_QR.motor().motor === 'zxing', null, { timeout: 15000 }).catch(() => {});
-    await p.evaluate(u => window.__escena(u, { lado: 520, borroso: 10, grano: 2 }), svgQR('AVBA-0287'));
+    await p.evaluate(u => window.__escena(u, { lado: 520, borroso: 12, grano: 2 }), svgQR('AVBA-0287'));
     const leyendo = p.evaluate(o => CA_LECTOR_QR.leer(o), OPC);
     const aviso = await p.waitForFunction(() => /Aleja un poco el QR/.test((document.querySelector('#lqr .lqr-estado') || {}).textContent || ''), null, { timeout: 8000 })
       .then(() => true, () => false);
@@ -201,6 +211,165 @@ async function leer(p, ms) {
     l = await leer(p);
     ok(l.r && l.r.codigo === '00412', '…y lee (con grano): ' + (l.r && l.r.codigo) + ' en ' + l.ms + ' ms');
     ok(!p.errores.length, '…y la página funciona igual con esa política' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
+    await p.context().close();
+
+    // ── 8) El hilo de ZXing: el mensaje de antes y el nuevo, dos QR en la imagen y un «QR» que no se lee junto al verdadero ──
+    p = await tableta(b);
+    const w8 = await p.evaluate(async ([u1, u2, uF]) => {
+      const carga = u => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.src = u; });
+      const [a, b2, f] = await Promise.all([carga(u1), carga(u2), carga(uF)]);
+      const W = 760, c = document.createElement('canvas'); c.width = W; c.height = W;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      const lienzo = dib => { g.fillStyle = '#9aa5b1'; g.fillRect(0, 0, W, W); dib(g); return g.getImageData(0, 0, W, W); };
+      const wk = new Worker('js/qr/zxing-worker.js');
+      await new Promise((ok, mal) => { wk.onmessage = e => (e.data.listo ? ok() : e.data.fallo ? mal(new Error(e.data.fallo)) : 0); });
+      let id = 0;
+      const lee = (img, extra) => new Promise(ok => {
+        const mi = ++id; wk.onmessage = e => { if (e.data.id === mi) ok(e.data); };
+        wk.postMessage(Object.assign({ id: mi, w: img.width, h: img.height, buf: img.data.buffer }, extra), [img.data.buffer]);
+      });
+      // Un «QR» que no se puede leer: el de AVBA-9999 con sus tres esquinas y lo demás al azar (21 cuadritos + 4 de margen)
+      const falso = x => {
+        const L = 300, m = L / 29, x0 = 20, y0 = 20; let s = 7;
+        x.drawImage(f, x0, y0, L, L);
+        for (let r = 0; r < 21; r++) for (let q = 0; q < 21; q++) {
+          if ((r < 9 && q < 9) || (r < 9 && q >= 13) || (r >= 13 && q < 9)) continue;
+          s = (s * 1103515245 + 12345) & 0x7fffffff;
+          x.fillStyle = s & 0x10000 ? '#000' : '#fff'; x.fillRect(x0 + (q + 4) * m, y0 + (r + 4) * m, Math.ceil(m), Math.ceil(m));
+        }
+      };
+      const uno = () => lienzo(x => x.drawImage(a, 230, 230, 300, 300));
+      const dos = () => lienzo(x => { x.drawImage(b2, 16, 16, 150, 150); x.drawImage(a, 270, 270, 230, 230); });
+      const conFalso = () => lienzo(x => { falso(x); x.drawImage(a, 420, 420, 230, 230); });
+      const r = {
+        viejo: await lee(uno(), { inv: false }), viejoInv: await lee(uno(), { inv: true }),
+        local: await lee(uno(), { bin: 'local' }), fijo: await lee(uno(), { bin: 'fijo' }),
+        dosLocal: await lee(dos(), { bin: 'local' }), dosFijo: await lee(dos(), { bin: 'fijo' }),
+        falsoLocal: await lee(conFalso(), { bin: 'local' }), falsoFijo: await lee(conFalso(), { bin: 'fijo' }),
+        soloFalso: await lee(lienzo(falso), { bin: 'local' })
+      };
+      wk.terminate();
+      return r;
+    }, [svgQR('AVBA-0001'), svgQR('AVBA-0287'), svgQR('AVBA-9999')]);
+    const lee8 = x => x && x.valido ? x.texto : (x && x.puntos ? '(visto sin leer)' : '(nada)');
+    ok(['viejo', 'viejoInv', 'local', 'fijo'].every(k => w8[k].texto === 'AVBA-0001' && typeof w8[k].ms === 'number'),
+       'el hilo de ZXing entiende el mensaje de antes ({inv}) y el nuevo ({bin: local | fijo}): ' + ['viejo', 'viejoInv', 'local', 'fijo'].map(k => k + ' ' + lee8(w8[k])).join(' · '));
+    ok(w8.dosLocal.texto === 'AVBA-0001' && w8.dosFijo.texto === 'AVBA-0001',
+       'con dos QR en la imagen entrega el del centro (no el de la orilla: la siguiente persona de la fila): ' + lee8(w8.dosLocal) + ' / ' + lee8(w8.dosFijo));
+    ok(w8.falsoLocal.texto === 'AVBA-0001' || w8.falsoFijo.texto === 'AVBA-0001',
+       'con un «QR» que no se puede leer junto al verdadero, lee el verdadero: local ' + lee8(w8.falsoLocal) + ' · fijo ' + lee8(w8.falsoFijo));
+    ok(!w8.soloFalso.valido, '…y el «QR» que no se puede leer solo nunca da una lectura: ' + lee8(w8.soloFalso));
+
+    // ── 9) Con los botones (leer): sin los 300 ms fijos, la señal al leer, r.fotoLista y la cara sólo si se pide ──
+    await p.waitForFunction(() => CA_LECTOR_QR.motor().motor === 'zxing', null, { timeout: 15000 }).catch(() => {});
+    await p.evaluate(() => {
+      window.__osc = []; window.__vib = [];
+      const st0 = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function () { window.__osc.push(this.frequency.value); return st0.apply(this, arguments); };
+      navigator.vibrate = x => { window.__vib.push(x); return true; };
+    });
+    await p.evaluate(u => window.__escena(u, {}), svgQR('AVBA-0287'));
+    const r9 = await p.evaluate(async o => {
+      const pedidas = [];
+      const r = await CA_LECTOR_QR.leer(Object.assign({}, o, { quiereCara: c => { pedidas.push(c); return true; } }));
+      const sesion = CA_LECTOR_QR.medicion().sesiones.slice(-1)[0] || {};
+      const foto = await r.fotoLista, cara = r.caraLista ? await r.caraLista : null;
+      return { codigo: r.codigo, foto: r.foto, leidoEn: typeof r.leidoEn, f: foto.slice(0, 4), fl: foto.length, c: cara && cara.slice(0, 4), cl: cara ? cara.length : 0,
+               pedidas, osc: window.__osc.slice(), vib: window.__vib.slice(), sesion };
+    }, OPC);
+    ok(r9.codigo === '00287' && r9.foto === undefined && r9.leidoEn === 'number' && r9.f === '/9j/' && r9.fl > 2000,
+       'leer entrega r.fotoLista (el JPEG de la credencial, aparte: ' + r9.fl + ' caracteres en base64) y r.leidoEn; ya no r.foto');
+    ok(r9.pedidas.join() === '00287' && r9.c === '/9j/' && r9.cl > 2000, 'con o.quiereCara (le pregunta por «' + r9.pedidas.join() + '»), r.caraLista: la cara de esa lectura (JPEG)');
+    ok(r9.osc.length === 1 && r9.osc[0] === 520 && r9.vib.join() === '30',
+       'al leer, un clic suave (' + r9.osc.join(', ') + ' Hz; el pitido es de 1650) y una vibración de ' + r9.vib.join() + ' ms');
+    ok(typeof r9.sesion.gum_ms === 'number' && typeof r9.sesion.primera_ms === 'number' && r9.sesion.primera_ms < 150,
+       'la primera imagen se analiza en cuanto la cámara la tiene (antes, 300 ms fijos): ' + r9.sesion.primera_ms + ' ms del video listo a la primera imagen');
+    const r9b = await p.evaluate(async o => {
+      const r = await CA_LECTOR_QR.leer(o), s = await CA_LECTOR_QR.leer(Object.assign({}, o, { foto: false }));
+      return { cara: 'caraLista' in r, legado: CA_LECTOR_QR.caraDeLectura(r.codigo), foto: 'fotoLista' in s };
+    }, OPC);
+    ok(!r9b.cara && r9b.legado === '' && !r9b.foto, 'sin o.quiereCara no se aparta la cara (caraDeLectura da \'\') y con foto: false no hay r.fotoLista (el supervisor y el médico)');
+
+    // ── 10) La tableta sola (continuo): primero la lectura, sin sonido, el letrero gris, el provisional sin tono y LECTOR.recibido ──
+    await p.evaluate(() => {
+      window.__osc = []; window.__fotos = [];
+      const d0 = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (img) {
+        if (arguments.length === 5 && img instanceof HTMLVideoElement) window.__fotos.push(performance.now());   // (la foto de la credencial)
+        return d0.apply(this, arguments);
+      };
+    });
+    await p.evaluate(([u, u2]) => { window.__qr2 = u2; return window.__escena(u, {}); }, [svgQR('AVBA-0287'), svgQR('AVBA-0412')]);
+    const r10 = await p.evaluate(async o => {
+      const ev = [], panel = () => { const x = document.querySelector('#lqr .lqr-panel'); return x.hidden ? '' : x.className + ' ' + x.textContent.slice(0, 20); };
+      let acusar = false;
+      CA_LECTOR_QR.addListener('lectura', r => {
+        const t = performance.now();
+        ev.push({ r, t, fotosAntes: window.__fotos.filter(x => x >= r.leidoEn).length, gris: document.querySelector('#lqr .lqr-leido').classList.contains('ver'), osc: window.__osc.length });
+        if (acusar) CA_LECTOR_QR.recibido(r.codigo);
+      });
+      await CA_LECTOR_QR.continuo(Object.assign({}, o, { quiereCara: () => true }));
+      const espera = (f, ms) => new Promise(ok => { const t0 = Date.now(); (function v() { if (f() || Date.now() - t0 > ms) ok(f()); else setTimeout(v, 20); })(); });
+      await espera(() => ev.length >= 1, 6000);
+      const a = ev[0] || {}, foto = a.r ? await a.r.fotoLista : '', cara = a.r && a.r.caraLista ? await a.r.caraLista : '';
+      const fotosDespues = window.__fotos.filter(x => a.r && x >= a.r.leidoEn).length;
+      await espera(() => /LEÍDA/.test(panel()), 4000);
+      const provisional = panel(), oscProv = window.__osc.length;
+      // Otra credencial, ahora con acuse de recibo: no sale el provisional; el letrero sigue hasta el resultado
+      acusar = true;
+      await window.__escena(window.__qr2, {});
+      await espera(() => ev.length >= 2, 6000);
+      await new Promise(ok => setTimeout(ok, 3200));
+      const sinProv = panel(), grisSigue = document.querySelector('#lqr .lqr-leido').classList.contains('ver');
+      await CA_LECTOR_QR.mostrar({ titulo: 'ENTRADA REGISTRADA', nombre: 'PERSONA DE PRUEBA', color: 'verde', segundos: 2, sonido: 'ok' });
+      const grisTrasPanel = document.querySelector('#lqr .lqr-leido').classList.contains('ver'), m = CA_LECTOR_QR.medicion().lectura;
+      await CA_LECTOR_QR.detener();
+      return { n: ev.length, codigos: ev.map(x => x.r.codigo), fotosAntes: a.fotosAntes, fotosDespues, gris: a.gris, oscLeer: a.osc, foto: foto.slice(0, 4), cara: cara.slice(0, 4),
+               provisional, oscProv, sinProv, grisSigue, grisTrasPanel, recibidos: m.recibido_ms && m.recibido_ms.n, resultados: m.resultado_ms && m.resultado_ms.n };
+    }, OPC).catch(e => ({ error: String(e) }));
+    ok(r10.n === 2 && r10.codigos.join() === '00287,00412', 'la lectura continua avisa cada credencial: ' + JSON.stringify(r10.codigos || r10));
+    ok(r10.fotosAntes === 0 && r10.fotosDespues === 1 && r10.foto === '/9j/' && r10.cara === '/9j/',
+       'el evento sale ANTES de dibujar la foto de la credencial (al avisar: ' + r10.fotosAntes + '; después: ' + r10.fotosDespues + '): r.fotoLista y r.caraLista llegan aparte');
+    ok(r10.gris === true && r10.oscLeer === 0, 'al leer, sin sonido: sólo el letrero gris «LEÍDO · consultando…»');
+    ok(/gris/.test(r10.provisional) && /LEÍDA/.test(r10.provisional) && r10.oscProv === 0,
+       'sin acuse de la página, a los 2.5 s el provisional «LEÍDA» en gris y SIN el tono de «OK»: ' + r10.provisional);
+    ok(r10.sinProv === '' && r10.grisSigue === true && r10.recibidos >= 1,
+       'con LECTOR.recibido(codigo) no sale el provisional; el letrero gris sigue hasta el resultado: ' + JSON.stringify({ panel: r10.sinProv, gris: r10.grisSigue, recibidos: r10.recibidos }));
+    ok(r10.grisTrasPanel === false && r10.resultados >= 1, 'el resultado (mostrar) quita el letrero y se mide de la lectura al panel: ' + JSON.stringify({ gris: r10.grisTrasPanel, resultados: r10.resultados }));
+
+    // ── 11) La medición: en un momento libre, a APP_DIAGNOSTICO (tipo 'medicion'), sólo tiempos y a lo más una vez cada 2 horas ──
+    await p.context().close();
+    const enviados = [];
+    p = await tableta(b, ctx => ctx.addInitScript(() => { window.CA_QR_MEDICION = { cadaMs: 0, libreMs: 400 }; }));
+    p.on('request', rq => { const d = rq.postData() || ''; if (rq.method() === 'POST' && /APP_DIAGNOSTICO/.test(d)) enviados.push(d); });
+    await p.waitForFunction(() => CA_LECTOR_QR.motor().motor === 'zxing', null, { timeout: 15000 }).catch(() => {});
+    const antes11 = +sql("SELECT COUNT(*) FROM app_diagnosticos WHERE texto LIKE 'Medición del lector de QR%'") || 0;
+    await p.evaluate(u => window.__escena(u, {}), svgQR('AVBA-0287'));
+    l = await leer(p);
+    await p.evaluate(() => CA_LECTOR_QR.anotar({ resultado_ms: 210, consulta: 'a_tiempo', consulta_ms: 123, php_ms: 4.5,
+                                                 codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', consulta2: 'AVBA-0287' }));
+    await new Promise(r => setTimeout(r, 1500));
+    const env = enviados.map(x => { try { return JSON.parse(x); } catch (e) { return {}; } });
+    const rep = env[0] && env[0].payload && env[0].payload.reportes && env[0].payload.reportes[0] || {};
+    const inf = (() => { try { return JSON.parse(String(rep.texto || '').slice(String(rep.texto || '').indexOf('{'))); } catch (e) { return {}; } })();
+    ok(l.r && l.r.codigo === '00287' && env.length === 1 && rep.tipo === 'medicion' && rep.pantalla === 'accesos.html',
+       'al cerrar la cámara, en un momento libre, la medición va a APP_DIAGNOSTICO con el tipo «medicion»: ' + env.length + ' envío(s), tipo ' + rep.tipo);
+    const s11 = (inf.sesiones || [])[0] || {};
+    ok(typeof s11.gum_ms === 'number' && typeof s11.primera_ms === 'number' && s11.ajustes && s11.ajustes.width && inf.imagen && inf.imagen.captura_ms &&
+       inf.imagen.lector_ms && inf.imagen.ida_vuelta_ms && inf.consulta && inf.consulta.a_tiempo === 1 && inf.consulta.ms && inf.consulta.php_ms &&
+       inf.lectura.resultado_botones_ms && inf.apis && typeof inf.apis.VideoFrame === 'boolean' && inf.navegador,
+       'trae los tiempos de la cámara (getUserMedia ' + s11.gum_ms + ' ms, primera imagen ' + s11.primera_ms + ' ms, ' + JSON.stringify(s11.ajustes) +
+       '), de cada imagen (captura p50 ' + (inf.imagen && inf.imagen.captura_ms && inf.imagen.captura_ms.p50) + ' ms, ZXing p50 ' + (inf.imagen && inf.imagen.lector_ms && inf.imagen.lector_ms.p50) +
+       ' ms), lo que anotó la página y qué tiene el navegador');
+    ok(!/AVBA-0287|00287|RAMIRO|VILLARREAL/.test(enviados.join('')), '…y ni IDs ni nombres (aunque la página los mande por error a anotar)');
+    await new Promise(r => setTimeout(r, 500));
+    ok((+sql("SELECT COUNT(*) FROM app_diagnosticos WHERE texto LIKE 'Medición del lector de QR%'") || 0) === antes11 + 1, '…y queda en el «Diagnóstico de la app»');
+    await p.evaluate(() => { window.CA_QR_MEDICION.cadaMs = 2 * 3600 * 1000; });
+    await p.evaluate(u => window.__escena(u, {}), svgQR('AVBA-0412'));
+    l = await leer(p);
+    await new Promise(r => setTimeout(r, 1500));
+    ok(l.r && l.r.codigo === '00412' && enviados.length === 1, 'otra lectura al rato no manda otra medición (a lo más una cada 2 horas por equipo): ' + enviados.length + ' envío(s)');
+    ok(!p.errores.length, 'sin errores en la página' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
     await p.context().close();
   } catch (err) {
     fallas++; console.log('FALLA ' + (err && err.stack || err));

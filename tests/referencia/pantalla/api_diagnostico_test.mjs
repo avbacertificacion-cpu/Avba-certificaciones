@@ -52,6 +52,22 @@ const rep = (uid, extra = {}) => ({ uid, tipo: 'watchdog', version: 127, equipo:
      'Administración ve todos, lo más reciente primero, con el texto completo: ' + r.total);
   r = await get('APP_DIAGNOSTICOS', 'tok-admin', { limite: 2 });
   ok(r.status === 'success' && r.reportes.length === 2 && r.total === 8, 'el límite se respeta y el total sigue siendo el de todos');
+
+  // La medición del lector de QR (js/lector-qr.js, «QR más rápido»): su propio tipo, aparte de las fallas de la app
+  const med = rep('qrm-mj4k2x1-a1b2c3d4', { tipo: 'medicion', version: '', pantalla: 'accesos.html',
+    texto: 'Medición del lector de QR: sólo tiempos y capacidades del equipo (ni IDs ni nombres).\n' + JSON.stringify({ formato: 1, motor: 'zxing', sesiones: [{ gum_ms: 240 }] }) });
+  r = await post('APP_DIAGNOSTICO', 'tok-punto1', { reportes: [med] });
+  ok(r.status === 'success' && r.guardados === 1 && sql("SELECT tipo FROM app_diagnosticos WHERE uid = 'qrm-mj4k2x1-a1b2c3d4'") === 'medicion',
+     'la medición del lector de QR se guarda con su tipo «medicion» (ya no como «otro»)');
+  r = await get('APP_DIAGNOSTICOS', 'tok-admin');
+  ok(r.status === 'success' && r.total === 9 && r.fallas === 8 && r.mediciones === 1, 'sin filtro, todo (como antes), y cuántas fallas y mediciones hay: ' + JSON.stringify({ total: r.total, fallas: r.fallas, mediciones: r.mediciones }));
+  r = await get('APP_DIAGNOSTICOS', 'tok-admin', { tipo: 'fallas' });
+  ok(r.status === 'success' && r.total === 8 && r.reportes.length === 8 && r.reportes.every(x => x.tipo !== 'medicion'), '«Fallas de la app»: sin las mediciones');
+  r = await get('APP_DIAGNOSTICOS', 'tok-admin', { tipo: 'medicion' });
+  ok(r.status === 'success' && r.total === 1 && r.reportes.length === 1 && r.reportes[0].tipo === 'medicion' && /"gum_ms":240/.test(r.reportes[0].texto),
+     '«Medición del lector de QR»: sólo las mediciones, con su informe');
+  r = await get('APP_DIAGNOSTICOS', 'tok-punto1', { tipo: 'medicion' });
+  ok(r.http === 403 || (r.status === 'error' && /Sólo Administración/.test(r.message)), 'el guardia no las ve');
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN');
   process.exit(fallas ? 1 : 0);
 })().catch(e => { console.error('FALLO', e); process.exit(1); });

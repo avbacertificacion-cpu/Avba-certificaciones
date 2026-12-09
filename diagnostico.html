@@ -14,6 +14,11 @@
   la app se cierra sola, la app anota en qué estaba (la pila del hilo principal, la memoria, el equipo: Vigilante.java)
   y la página se lo manda al servidor con la sesión que haya (js/app-actualizar.js → APP_DIAGNOSTICO). Aquí se lee
   (APP_DIAGNOSTICOS). No trae datos de personas: sólo pilas de código, versión, modelo del equipo y memoria.
+  Aparte, en su pestaña, la MEDICIÓN DEL LECTOR DE QR de cada equipo (tipo 'medicion': js/lector-qr.js la manda sola, a lo más
+  cada 2 horas): sólo tiempos y capacidades —la cámara, cada imagen, la consulta al servidor—, nunca IDs ni nombres; con ella se
+  decide lo que sigue de «QR más rápido». Así no se mezcla con los cierres de la app. Las pestañas sólo salen en la planta que lee
+  QR con la página (CDU) o si llegó alguna medición: en ATC la página queda como antes. Cada medición se resume aparte: una que
+  venga con otro formato (de otra versión, o mal armada) dice «No se pudo leer el informe» y las demás se ven igual.
   Servidor: api/Diagnostico.php.
 -->
 <style>
@@ -29,6 +34,13 @@
   .rep pre{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#0B2545;color:#E8F0FA;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto}
   .rep .acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .resumen{font-size:14px;color:var(--sub);margin:0 0 10px}
+  .rep .etq.medicion{background:#E3F4EA;color:#1B5E3A}
+  .pestanas{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .pestanas button{flex:none;border:1.5px solid var(--borde);background:#fff;color:var(--sub);border-radius:20px;padding:8px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  .pestanas button[aria-selected=true]{background:var(--azul);border-color:var(--azul);color:#fff}
+  .med{margin:8px 0 0;padding:0;list-style:none;font-size:13.5px;line-height:1.5}
+  .med li{padding:2px 0;overflow-wrap:anywhere}
+  .med b{font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -45,8 +57,15 @@
       <p>Cuando en una tableta sale <b>«AVBA Control de Accesos no responde»</b> o la app se cierra sola, la app anota en qué estaba
         (qué parte del programa tenía ocupada la pantalla, cuánta memoria había, qué equipo es) y lo manda aquí en cuanto tiene señal.
         Con eso se encuentra la causa. No trae datos de personas.</p>
+      <p id="txt-med" hidden style="margin-top:8px">La <b>medición del lector de QR</b> (CDU) la manda sola cada equipo, a lo más cada 2 horas:
+        cuánto tarda la cámara en abrir, cuántas imágenes revisa por segundo, cuánto tarda cada una y cuánto la consulta a la base de
+        datos. Sólo tiempos y qué permite el equipo: ni IDs ni nombres.</p>
       <div class="fila" style="margin-top:10px"><button class="btn sec" type="button" id="b-actualizar">Actualizar</button></div>
     </div>
+    <nav class="pestanas" id="pestanas" role="tablist" hidden>
+      <button type="button" role="tab" data-v="fallas" aria-selected="true">Fallas de la app</button>
+      <button type="button" role="tab" data-v="medicion" aria-selected="false">Medición del lector de QR</button>
+    </nav>
     <div class="card">
       <p class="resumen" id="resumen">Buscando…</p>
       <div id="lista"></div>
@@ -67,10 +86,12 @@
   if (ses.rol !== 'ADMIN') { $('sin-permiso').hidden = false; return; }
   $('todo').hidden = false;
 
-  var TIPOS = { anr: 'No respondía (ANR)', watchdog: 'Pantalla trabada', crash: 'Se cerró por un error', otro: 'Otro' };
-  var datos = [];
+  var TIPOS = { anr: 'No respondía (ANR)', watchdog: 'Pantalla trabada', crash: 'Se cerró por un error', otro: 'Otro', medicion: 'Medición del lector de QR' };
+  var datos = [], VISTA = 'fallas', CUENTAS = { fallas: null, mediciones: null };
+  // La medición del lector de QR es de la planta que lee QR con la página (CDU): sólo ahí (o si llegó alguna) salen las pestañas
+  var CON_MEDICION = !!(window.CA_PLANTA && window.CA_PLANTA.lector === 'qr');
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function cuando(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' ' + t.slice(11, 16) : ''; }
+  function cuando(t) { t = typeof t === 'string' ? t : ''; return /^\d{4}-\d\d-\d\d \d\d:\d\d/.test(t) ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' ' + t.slice(11, 16) : (t ? t.slice(0, 40) : ''); }
   var tToast;
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4000); }
   function api(accion, q) {
@@ -80,32 +101,99 @@
     });
   }
 
+  /* La medición del lector de QR (tipo 'medicion'): el texto trae, después de su encabezado, el informe en JSON (js/lector-qr.js,
+     informe()). Aquí se resume en renglones: lo que sirve para decidir (la cámara, cada imagen, la consulta al servidor) */
+  function informeDe(r) {
+    try { var t = String(r.texto || ''), i = t.indexOf('{'); return i >= 0 ? JSON.parse(t.slice(i)) : null; } catch (e) { return null; }
+  }
+  function ms(x) { return x && typeof x.p50 === 'number' ? 'p50 <b>' + esc(x.p50) + ' ms</b> · p95 <b>' + esc(x.p95) + ' ms</b> (' + esc(x.n) + ')' : '—'; }
+  var NO_SE_LEE = '<ul class="med"><li>No se pudo leer el informe: abre «Ver».</li></ul>';
+  /** Un lado×otro de la imagen ([w, h]); cualquier otra cosa, nada */
+  function tam(x) { return Array.isArray(x) && x.length === 2 && x.every(function (n) { return typeof n === 'number'; }) ? x.join('×') : ''; }
+  /** El resumen de una medición: si viene con otro formato (otra versión, o mal armada: la manda cualquier cuenta con sesión), lo
+      dice en su renglón y las demás se siguen viendo */
+  function resumenMedicion(inf) {
+    try { return resumenDe(inf); } catch (e) { return NO_SE_LEE; }
+  }
+  function resumenDe(inf) {
+    if (!inf || typeof inf !== 'object') return NO_SE_LEE;
+    var obj = function (x) { return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; };
+    var ses = Array.isArray(inf.sesiones) ? inf.sesiones : [], s0 = obj(ses[0]), im = obj(inf.imagen), le = obj(inf.lectura), co = obj(inf.consulta);
+    var num = function (l, k) { var v = l.map(function (x) { return x && x[k]; }).filter(function (x) { return typeof x === 'number'; }).sort(function (a, b) { return a - b; });
+                                return v.length ? v[Math.floor(v.length / 2)] : null; };
+    var gum = num(ses, 'gum_ms'), prim = num(ses, 'primera_ms'), cuad = num(ses, 'cuadros_s'), aj = obj(s0.ajustes), ap = obj(inf.apis);
+    var l = [];
+    l.push('Página <b>' + esc(inf.pagina || '') + '</b> · lector <b>' + esc(inf.motor || '—') + '</b>' + (inf.zxing ? ' ' + esc(inf.zxing) : '') +
+           (inf.zxing_fallo ? ' · ZXing no arrancó: ' + esc(inf.zxing_fallo) : '') + ' · del ' + esc(cuando(inf.desde)) + ' al ' + esc(cuando(inf.hasta)));
+    l.push('Cámara: <b>' + ses.length + '</b> ' + (ses.length === 1 ? 'vez abierta' : 'veces abierta') +
+           (gum !== null ? ' · abrir (getUserMedia) <b>' + esc(gum) + ' ms</b>' : '') + (prim !== null ? ' · del video listo a la 1.ª imagen <b>' + esc(prim) + ' ms</b>' : '') +
+           (aj.width ? ' · ' + esc(aj.width) + '×' + esc(aj.height) + (aj.frameRate ? ' a ' + esc(aj.frameRate) + ' cuadros/s' : '') + (aj.facingMode ? ' (' + esc(aj.facingMode) + ')' : '') : '') +
+           (cuad !== null ? ' · cuadros reales <b>' + esc(cuad) + '/s</b>' : '') + ' (mediana)');
+    l.push('Imágenes: <b>' + esc(im.n || 0) + '</b>' + (im.por_s ? ' · <b>' + esc(im.por_s) + '/s</b>' : '') +
+           (tam(im.zona) ? ' · zona ' + esc(tam(im.zona)) : '') + (tam(im.completa) ? ' · completa ' + esc(tam(im.completa)) : ''));
+    l.push('Cada imagen: captura ' + ms(im.captura_ms) + ' · lector ' + ms(im.lector_ms) + ' · ida y vuelta ' + ms(im.ida_vuelta_ms));
+    l.push('Lecturas: <b>' + esc(le.n || 0) + '</b> · foto ' + ms(le.foto_ms) + ' · la página la recibe ' + ms(le.recibido_ms) +
+           ' · al resultado (tableta sola) ' + ms(le.resultado_ms) + ' · al resultado (botones) ' + ms(le.resultado_botones_ms));
+    var nc = (co.a_tiempo || 0) + (co.tarde || 0) + (co.sin_red || 0) + (co.error || 0);
+    l.push('Consulta a la base de datos: ' + (nc ? '<b>' + esc(co.a_tiempo || 0) + '</b> a tiempo · <b>' + esc(co.tarde || 0) + '</b> tarde · <b>' + esc(co.sin_red || 0) +
+           '</b> sin red · <b>' + esc(co.error || 0) + '</b> con error · total ' + ms(co.ms) + ' · el PHP ' + ms(co.php_ms) : 'ninguna'));
+    l.push('Equipo: ' + esc(inf.nucleos || '?') + ' núcleos' + (inf.memoria_gb ? ' · ' + esc(inf.memoria_gb) + ' GB' : '') +
+           (Array.isArray(inf.pantalla) ? ' · pantalla ' + esc(inf.pantalla[0]) + '×' + esc(inf.pantalla[1]) + ' ×' + esc(inf.pantalla[2]) : '') +
+           ' · VideoFrame ' + (ap.VideoFrame ? 'sí' : 'no') + ' · MediaStreamTrackProcessor ' + (ap.MediaStreamTrackProcessor ? 'sí' : 'no') +
+           ' · BarcodeDetector ' + (ap.BarcodeDetector ? 'sí' : 'no'));
+    return '<ul class="med">' + l.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>';
+  }
   function pintar() {
-    if (!datos.length) { $('resumen').textContent = 'Ninguna tableta ha reportado nada. Si la app se traba en una, al abrirla de nuevo con señal el reporte llega solo.'; $('lista').innerHTML = ''; return; }
-    $('resumen').textContent = datos.length + (datos.length === 1 ? ' reporte' : ' reportes') + ' (lo más reciente primero). Toca «Ver» para abrir el detalle y «Copiar» para mandarlo.';
+    var med = VISTA === 'medicion';
+    $('txt-med').hidden = !med;
+    if (!datos.length) {
+      $('resumen').textContent = med ? 'Ningún equipo ha mandado su medición. La manda sola cada equipo de CDU (a lo más cada 2 horas) después de usar la cámara del lector de QR, con su sesión.'
+                                     : 'Ninguna tableta ha reportado nada. Si la app se traba en una, al abrirla de nuevo con señal el reporte llega solo.';
+      $('lista').innerHTML = ''; return;
+    }
+    $('resumen').textContent = datos.length + (med ? (datos.length === 1 ? ' medición' : ' mediciones') : (datos.length === 1 ? ' reporte' : ' reportes')) +
+      ' (lo más reciente primero). Toca «Ver» para abrir el detalle y «Copiar» para mandarlo.';
     $('lista').innerHTML = datos.map(function (r, i) {
+      r = r && typeof r === 'object' ? r : {};
       return '<div class="rep">' +
         '<div class="cab"><span class="etq ' + esc(r.tipo) + '">' + esc(TIPOS[r.tipo] || r.tipo) + '</span><b>' + esc(cuando(r.recibido)) + '</b>' +
         (r.cuando && r.cuando.slice(0, 16) !== (r.recibido || '').slice(0, 16) ? '<span class="m">(en el equipo: ' + esc(cuando(r.cuando)) + ')</span>' : '') + '</div>' +
-        '<div class="m">Cuenta <b>' + esc(r.cuenta) + '</b> · ' + esc(r.equipo || 'equipo sin identificar') + ' · App versión ' + esc(r.version) +
-        (r.pantalla ? ' · ' + (r.pantalla === 'camara' ? 'con la cámara abierta' : r.pantalla === 'pagina' ? 'en la página' : esc(r.pantalla)) : '') + '</div>' +
+        (r.tipo === 'medicion'
+          ? '<div class="m">Cuenta <b>' + esc(r.cuenta) + '</b>' + (r.rol ? ' (' + esc(r.rol) + ')' : '') + ' · ' + esc(r.equipo || 'equipo sin identificar') + '</div>' + resumenMedicion(informeDe(r))
+          : '<div class="m">Cuenta <b>' + esc(r.cuenta) + '</b> · ' + esc(r.equipo || 'equipo sin identificar') + ' · App versión ' + esc(r.version) +
+            (r.pantalla ? ' · ' + (r.pantalla === 'camara' ? 'con la cámara abierta' : r.pantalla === 'pagina' ? 'en la página' : esc(r.pantalla)) : '') + '</div>') +
         '<div class="acc"><button class="btn sec chico" type="button" data-ver="' + i + '">Ver</button><button class="btn sec chico" type="button" data-copiar="' + i + '">Copiar</button></div>' +
         '<pre id="pre-' + i + '" hidden>' + esc(r.texto) + '</pre></div>';
     }).join('');
   }
+  function pintarPestanas() {
+    $('pestanas').hidden = !(CON_MEDICION || CUENTAS.mediciones > 0);   // (ATC: como antes, sin pestañas)
+    document.querySelectorAll('#pestanas button').forEach(function (b) {
+      var n = b.dataset.v === 'medicion' ? CUENTAS.mediciones : CUENTAS.fallas;
+      b.setAttribute('aria-selected', String(b.dataset.v === VISTA));
+      b.textContent = (b.dataset.v === 'medicion' ? 'Medición del lector de QR' : 'Fallas de la app') + (n !== null ? ' (' + n + ')' : '');
+    });
+  }
   function cargar() {
     $('err').hidden = true;
-    return api('APP_DIAGNOSTICOS', { limite: 100 }).then(function (r) {
+    var pedida = VISTA;
+    return api('APP_DIAGNOSTICOS', { limite: 100, tipo: pedida === 'medicion' ? 'medicion' : 'fallas' }).then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo leer la lista.');
-      datos = r.reportes || []; pintar();
+      if (pedida !== VISTA) return;                 // (cambió de pestaña mientras contestaba)
+      CUENTAS.fallas = typeof r.fallas === 'number' ? r.fallas : null; CUENTAS.mediciones = typeof r.mediciones === 'number' ? r.mediciones : null;
+      datos = r.reportes || []; pintar(); pintarPestanas();
     }).catch(function (e) { $('resumen').textContent = ''; $('err').textContent = e.message || 'No se pudo leer la lista.'; $('err').hidden = false; });
   }
+  $('pestanas').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-v]'); if (!b || b.dataset.v === VISTA) return;
+    VISTA = b.dataset.v; datos = []; $('lista').innerHTML = ''; $('resumen').textContent = 'Buscando…'; pintarPestanas(); cargar();
+  });
   $('lista').addEventListener('click', function (ev) {
     var t = ev.target.closest('[data-ver]'), c = ev.target.closest('[data-copiar]');
     if (t) { var p = $('pre-' + t.dataset.ver); p.hidden = !p.hidden; t.textContent = p.hidden ? 'Ver' : 'Ocultar'; }
     if (c) {
       var r = datos[+c.dataset.copiar];
-      var texto = TIPOS[r.tipo] + ' · ' + cuando(r.recibido) + ' · cuenta ' + r.cuenta + ' · ' + (r.equipo || '') + ' · app ' + r.version + '\n\n' + r.texto;
+      var texto = (TIPOS[r.tipo] || r.tipo) + ' · ' + cuando(r.recibido) + ' · cuenta ' + r.cuenta + ' · ' + (r.equipo || '') + ' · app ' + r.version + '\n\n' + r.texto;
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(function () { toast('Copiado. Pégalo en el mensaje.'); }, function () { toast('No se pudo copiar: abre «Ver» y selecciona el texto.', true); });
       else toast('No se pudo copiar: abre «Ver» y selecciona el texto.', true);
     }

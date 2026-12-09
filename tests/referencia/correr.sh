@@ -197,6 +197,14 @@ correr sigue pantalla/tableta_sola "( bash $T/plantas.sh >/dev/null && node $T/p
 correr sigue pantalla/permisos_visual "( bash $T/plantas.sh >/dev/null && node $T/pantalla/permisos_visual_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # El lector de QR rápido (CDU): ZXing en un hilo aparte (lee con grano, no traba la pantalla, «Aleja un poco el QR») y jsQR de respaldo
 correr sigue pantalla/lector_qr_rapido "( bash $T/plantas.sh >/dev/null && node $T/pantalla/lector_qr_rapido_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# QR más rápido (CDU, entrega 1) con la caseta: el clic y «Leído…» al momento; la vetada y la de sin IMSS/SUA nunca en verde ni con el
+# tono de «OK» antes del rojo (servidor lento, colgado, red rota y sin internet; botones y tableta sola); la foto de la credencial en el
+# equipo; la medición en la planta (sólo al estar libre, sin IDs ni nombres, una cada 2 horas) y ATC con su app, como siempre
+correr sigue pantalla/qr_rapido "( bash $T/plantas.sh >/dev/null && node $T/pantalla/qr_rapido_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# …y lo que encontró su revisión: dos QR a la vista en la tableta sola, el rojo que se queda su tiempo, «YA REGISTRADA» con la cámara
+# abierta, la foto de la primera vez cuando el servidor dice que ya no tiene, FixedThreshold con poca luz, «Cancelar» de la incidencia
+# mientras llega la foto y diagnostico.html (una medición mal armada; ATC como antes)
+correr sigue pantalla/qr_rapido_revision "( bash $T/plantas.sh >/dev/null && node $T/pantalla/qr_rapido_revision_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # CDU: el permiso de celular sólo lo da el administrador de la planta (lee la credencial sin registrar nada) y las entradas y salidas
 # sólo las registra el guardia
 correr sigue pantalla/cdu_permisos "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_permisos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
