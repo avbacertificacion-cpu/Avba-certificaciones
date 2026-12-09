@@ -67,7 +67,11 @@ async function leerCon(p, boton, id) {
       ['AVBA-0003', '12345678903', '', 'FALTA ALTA', 'NORMA ISELA TREVIÑO GARZA'],
       ['AVBA-0004', '', '', 'PRE ALTA ' + dmyCorto(dia(-3)), 'TEODORO SAUCEDO IBARRA'],
       ['AVBA-0005', 'ACE', '', 'VENCE ' + dmyCorto(dia(-30)), 'MARTA ELENA QUIROZ SALAS'],
-      ['AVBA-0006', 'POLIZA DE SEGURO', '', 'VENCE ' + dmyCorto(dia(200)), 'ROSA ELENA GALVAN PEÑA']
+      ['AVBA-0006', 'POLIZA DE SEGURO', '', 'VENCE ' + dmyCorto(dia(200)), 'ROSA ELENA GALVAN PEÑA'],
+      // ACE es la póliza del EXTRANJERO (respuesta del usuario: «cuando les aparece que es ACE, es porque es extranjero… si tienen esa
+      // leyenda, debería de estar correcto. Ellos no cuentan con IMSS ni con SUA»): la leyenda viene en la columna del SUA
+      ['AVBA-0007', '', '', 'ACE\nVENCE ' + dmyCorto(dia(54)), 'MATIAS IGNACIO FUENTES ARAYA'],
+      ['AVBA-0008', '', '', 'ACE VENCE ' + dmyCorto(dia(-10)), 'ISAURA BEATRIZ CANTU LOZANO']
     ]));
     execSync(`python3 - "${D}ingreso.xlsx" "${D}filas.json" "${dia(-20)}" "${dia(170)}" <<'EOF'
 import sys, json, datetime, openpyxl
@@ -83,7 +87,7 @@ EOF`);
     fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', 'aplicar');
     fd.append('archivo', new Blob([fs.readFileSync(D + 'ingreso.xlsx')]), 'base_ingreso.xlsx');
     const carga = await (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
-    ok(carga.status === 'success' && carga.requisitos && carga.requisitos.ruta_critica === 3, 'la base de ingreso se carga; 3 personas no tienen su ruta crítica: ' + carga.message);
+    ok(carga.status === 'success' && carga.requisitos && carga.requisitos.ruta_critica === 4, 'la base de ingreso se carga; 4 personas no tienen su ruta crítica: ' + carga.message);
 
     // ── La revisión de la carga en «Personal y permisos» lo dice antes de guardar ──
     const adm = await equipo(b, ses('admin'));
@@ -95,8 +99,9 @@ EOF`);
       await adm.setInputFiles('#imp-archivo', D + 'ingreso.xlsx');
       await adm.waitForSelector('#imp-ruta', { timeout: 10000 });
       const rv = (await adm.textContent('#imp-ruta')).replace(/\s+/g, ' ');
-      ok(/Ruta crítica: IMSS y SUA/.test(rv) && /3 personas NO podrán entrar/.test(rv) && /1<\/b> sin IMSS|1 sin IMSS/.test(rv) && /2 sin SUA/.test(rv) && /póliza de seguro vencida/.test(rv) && /1 en pre alta/.test(rv),
-         'la revisión de «Cargar Excel» avisa: 3 personas NO podrán entrar (1 sin IMSS, 2 sin SUA, 1 con la póliza vencida), 1 en pre alta: ' + rv.slice(0, 260));
+      ok(/Ruta crítica: IMSS y SUA/.test(rv) && /4 personas NO podrán entrar/.test(rv) && /1<\/b> sin IMSS|1 sin IMSS/.test(rv) && /2 sin SUA/.test(rv) && /2 con la póliza de seguro vencida/.test(rv) && /1 en pre alta/.test(rv),
+         'la revisión de «Cargar Excel» avisa: 4 personas NO podrán entrar (1 sin IMSS, 2 sin SUA, 2 con la póliza vencida), 1 en pre alta: ' + rv.slice(0, 260));
+      ok(/4 con póliza de seguro en lugar del IMSS y del SUA/.test(rv), '…y 4 con póliza de seguro en lugar del IMSS y del SUA (MARTA, ROSA y los 2 con ACE en la columna del SUA): ' + (rv.match(/\d+ con póliza[^)]*\)/) || [''])[0]);
       ok((await adm.getAttribute('#imp-ruta', 'class')).includes('mal'), '…en rojo');
       await adm.screenshot({ path: 'tests/referencia/pantalla/ruta_critica_revision.png' });
     } else ok(false, 'no se encontró el botón «Cargar Excel» (#b-importar)');
@@ -106,7 +111,7 @@ EOF`);
     const p = await equipo(b, ses('punto1', { turno: 'D' }));
     await p.goto(CDU + 'accesos.html');
     await p.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
-    await p.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.total === 6 && x.personas['2'] && x.personas['2'][3] && x.personas['2'][3].k.indexOf('im') >= 0; } catch (e) { return false; } }, null, { timeout: 10000 });
+    await p.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.total === 8 && x.personas['2'] && x.personas['2'][3] && x.personas['2'][3].k.indexOf('im') >= 0; } catch (e) { return false; } }, null, { timeout: 10000 });
     ok(true, 'la copia de la base del equipo trae la ruta crítica de cada persona');
 
     // 1) ENTRADA de quien no tiene IMSS ni SUA: rojo, ACCESO NEGADO, no se registra
@@ -142,6 +147,13 @@ EOF`);
     ok(/vetado/.test(h.clase) && /PÓLIZA DE SEGURO VENCIDA/.test(h.texto), 'MARTA (póliza vencida): ACCESO NEGADO');
     h = await leerCon(p, '.cap.ent', 'AVBA-0006');
     ok(/ENTRADA REGISTRADA/.test(h.texto) && !/vetado/.test(h.clase) && /✔\s*Póliza de seguro vigente hasta/.test(h.texto), 'ROSA (póliza vigente): ENTRADA REGISTRADA');
+    // El extranjero: el IMSS vacío y «ACE VENCE …» en el SUA. Antes: «SIN IMSS», ACCESO NEGADO; ahora entra en verde (sin internet:
+    // la caseta decide con su copia de la base, con la MISMA regla del servidor)
+    h = await leerCon(p, '.cap.ent', 'AVBA-0007');
+    ok(/ENTRADA REGISTRADA/.test(h.texto) && !/vetado|atencion/.test(h.clase) && /✔\s*Póliza de seguro \(ACE\) vigente hasta/.test(h.texto) && !/SIN IMSS|SIN SUA/.test(h.texto),
+       'MATIAS (extranjero: el IMSS vacío y ACE vigente en el SUA): ENTRADA REGISTRADA en verde, «✔ Póliza de seguro (ACE) vigente hasta …»');
+    h = await leerCon(p, '.cap.ent', 'AVBA-0008');
+    ok(/vetado/.test(h.clase) && /ACCESO NEGADO/.test(h.texto) && /PÓLIZA DE SEGURO VENCIDA/.test(h.texto) && !/SIN IMSS/.test(h.texto), 'ISAURA (ACE vencida): ACCESO NEGADO por la póliza vencida (no por «SIN IMSS»)');
 
     // 6) «Buscar persona»: sus requisitos con la ruta crítica en rojo
     await p.evaluate(() => { const h = document.getElementById('hecho'); if (!h.hidden) h.click(); });

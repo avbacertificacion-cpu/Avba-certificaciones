@@ -3539,19 +3539,35 @@
      un veto); su salida sí. La PRE ALTA cuenta como que tiene los dos (entra en verde) y una póliza de seguro vale mientras no venza.
      Es la MISMA regla de Requisitos::estadoRuta (sirve sin señal: viene con la copia de la base). Del IMSS sólo se sabe SI lo tiene. */
   function nombrePoliza(t) {
-    var r = String(t || '').replace(/^POLIZA( DE)?( SEGURO)?( DE)?( |$)/, '').trim();
+    // (sin las palabras de su vencimiento: «ACE VENCE 01-02-27» → «ACE»)
+    var r = String(t || '').replace(/(^| )(VENCE|VENCIMIENTO|VIGENCIA|VIGENTE|HASTA|VENCIDA|VENCIDO)(?= |$)/g, ' ').replace(/\s+/g, ' ').trim();
+    r = r.replace(/^POLIZA( DE)?( SEGURO)?( DE)?( |$)/, '').trim();
     return 'Póliza de seguro' + (r ? ' (' + r + ')' : '');
   }
+  /* ¿La columna del SUA trae la PÓLIZA DE SEGURO de un extranjero en lugar de su SUA? («ACE VENCE 01-02-27»). Respuesta del usuario:
+     «cuando les aparece que es ACE, es porque es extranjero. Entonces, si tienen esa leyenda, debería de estar correcto. Ellos no cuentan
+     con IMSS ni con SUA». La MISMA regla de Requisitos::polizaEnSua (el texto ya viene sin números, en mayúsculas y sin acentos). */
+  var POLIZA_RE = /POLIZA|SEGURO|GASTOS MEDICOS|ASEGURADORA|INSURANCE|(^| )(GMM|ACE|CHUBB|AXA|GNP|MAPFRE|METLIFE|ALLIANZ|ZURICH|BUPA|SURA|INBURSA|BANORTE|ATLAS|QUALITAS|HDI|AIG)( |$)/;
+  function polizaEnSua(su) {
+    if (!su || (su.e !== 'x' && su.e !== 'vencido')) return false;
+    var t = String(su.t || '');
+    return !!t && POLIZA_RE.test(t.replace(/SEGURO (SOCIAL|POPULAR)/g, ''));
+  }
+  // ¿Su fecha es el VENCIMIENTO? («ACE VENCE 01-02-27»; «ACE ALTA 05-01-26» no: es otra fecha). La de Requisitos::conVencimiento
+  function conVencimiento(t) { return /(^| )(VENCE|VENCIMIENTO|VIGENCIA|VIGENTE|HASTA)( |$)/.test(String(t || '')); }
   function estadoRuta(q, hoy) {
     var k = q.k || [], hayIm = k.indexOf('im') >= 0, haySu = k.indexOf('su') >= 0;
     if (!hayIm && !haySu) return [];
     var im = hayIm ? q.im || null : null, su = haySu ? q.su || null : null;
     var eIm = (im && im.e) || '', eSu = (su && su.e) || '', f = (su && su.f) || '', aviso = (REGLAS_INGRESO.seguro || {}).avisoDias, aviso = aviso === undefined || aviso === null || isNaN(+aviso) ? 15 : +aviso;
     if (eIm === 'pa' || eSu === 'pre') return [['im', 'bien', 'IMSS y SUA en pre alta' + (f && eSu === 'pre' ? ' (del ' + fechaCorta(f) + ')' : '')]];
-    if (eIm === 'p') {
-      var nom = nombrePoliza(im.t);
+    // Una póliza de seguro en lugar del IMSS y del SUA (la del extranjero: ACE), en la columna del IMSS o en la del SUA
+    var poSu = polizaEnSua(su);
+    if (eIm === 'p' || poSu) {
+      var nom = nombrePoliza(eIm === 'p' ? im.t : '');
+      if (poSu && nom === nombrePoliza('')) nom = nombrePoliza(su.t);   // «Póliza de seguro (ACE)»
       if (eSu === 'vencido') return [['im', 'critico', 'PÓLIZA DE SEGURO VENCIDA' + (f ? ' (' + fechaCorta(f) + ')' : '')]];
-      var v = eSu === 'vence' || eSu === 'fecha' ? f : '';
+      var v = eSu === 'vence' || eSu === 'fecha' || (poSu && conVencimiento(su.t)) ? f : '';
       if (!v) return [['im', 'aviso', nom + ' sin fecha de vencimiento: revisa que esté vigente']];
       if (v < hoy) return [['im', 'critico', 'PÓLIZA DE SEGURO VENCIDA (' + fechaCorta(v) + ')']];
       if (diasEntre(hoy, v) <= aviso) return [['im', 'aviso', nom + ': vence el ' + fechaCorta(v)]];

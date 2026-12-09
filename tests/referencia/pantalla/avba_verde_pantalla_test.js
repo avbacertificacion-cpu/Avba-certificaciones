@@ -176,7 +176,8 @@ EOF`);
     await p.fill('#buscar-q', 'AVBA-0003');
     await p.click('#buscar-form button[type=submit]');
     await p.waitForSelector('#v-persona:not([hidden])');
-    await p.waitForFunction(() => /SIN IMSS/.test(document.getElementById('per-req').textContent), null, { timeout: 8000 });
+    // (se espera SU caja: «SIN IMSS» ya estaba en la de GERARDO y a veces se leía antes de que se pintara la de LUCIA)
+    await p.waitForFunction(() => !!document.querySelector('#per-req .req-caja.critico'), null, { timeout: 8000 }).catch(() => {});
     ok(await p.evaluate(() => !!document.querySelector('#per-req .req-caja.critico') && /NO PUEDE ENTRAR/.test(document.getElementById('per-req').textContent)), '…a LUCIA (otra empresa): sigue en rojo, «NO PUEDE ENTRAR»');
     await p.click('#per-cerrar');
 

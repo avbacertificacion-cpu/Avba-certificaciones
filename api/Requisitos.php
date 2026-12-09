@@ -18,7 +18,10 @@
    enseña en rojo, «ACCESO NEGADO», no registra su entrada y el intento queda en las incidencias (como un veto); su salida sí se
    registra. Las respuestas del usuario: la PRE ALTA (en el IMSS o en el SUA) cuenta como que tiene los dos y entra en verde; una
    PÓLIZA DE SEGURO privada en lugar del IMSS (ACE, «PÓLIZA DE GASTOS MÉDICOS»; su vencimiento viene en la columna del SUA, «VENCE
-   01-02-27») vale mientras no venza. Del N° IMSS NUNCA se guarda el número: sólo si lo tiene. El SUA viene en una columna por
+   01-02-27») vale mientras no venza. ACE es la del EXTRANJERO (respuesta del usuario: «cuando les aparece que es ACE, es porque es
+   extranjero… si tienen esa leyenda, debería de estar correcto. Ellos no cuentan con IMSS ni con SUA»): la leyenda en la columna
+   del SUA («ACE VENCE 01-02-27») también es su póliza, con su vencimiento, aunque la del IMSS venga vacía (polizaEnSua).
+   Del N° IMSS NUNCA se guarda el número: sólo si lo tiene. El SUA viene en una columna por
    mes («SUA OCTUBRE 2026»…): de cada persona cuenta la de más a la derecha que trae algo (la más reciente; así, una columna del
    mes nuevo que el cliente apenas empieza a llenar no deja fuera a los demás).
 
@@ -299,7 +302,8 @@ final class Requisitos {
         $f = self::fechaEn($v); $u = self::norma($v); $t = self::sinDigitos($v);
         $con = fn(array $x) => $f ? $x + ['f' => $f] : $x;
         if (preg_match('/^PRE ?ALTA/', $u)) return $con(['e' => 'pre']);
-        if (preg_match('/VENCID/', $u)) return $con(['e' => 'vencido']);
+        // (con su texto: «ACE VENCIDA» es la póliza de seguro del extranjero, no su SUA; polizaEnSua)
+        if (preg_match('/VENCID/', $u)) return $con(['e' => 'vencido', 't' => $t]);
         if (preg_match('/(^| )(FALTA|SIN|PENDIENTE|BAJA|NO|TRAMITE)( |$)/', $u)) return ['e' => 'falta', 't' => $t];
         if ($f && preg_match('/^(VENCE|VENCIMIENTO|VIGENCIA|VIGENTE HASTA|HASTA)( |$)/', $u)) return ['e' => 'vence', 'f' => $f];
         if (preg_match('/^(OK|SI|PAGADO|AL CORRIENTE|CUMPLE|VIGENTE)( |$)/', $u)) return $con(['e' => 'ok']);
@@ -392,8 +396,25 @@ final class Requisitos {
     }
     /** «Póliza de seguro (ACE)» */
     private static function nombrePoliza(string $t): string {
-        $r = trim((string)preg_replace('/^POLIZA( DE)?( SEGURO)?( DE)?( |$)/', '', $t));
+        // (sin las palabras de su vencimiento: «ACE VENCE 01-02-27» → «ACE»)
+        $r = trim((string)preg_replace('/(^| )(VENCE|VENCIMIENTO|VIGENCIA|VIGENTE|HASTA|VENCIDA|VENCIDO)(?= |$)/', ' ', $t));
+        $r = trim((string)preg_replace('/^POLIZA( DE)?( SEGURO)?( DE)?( |$)/', '', (string)preg_replace('/\s+/', ' ', $r)));
         return 'Póliza de seguro' . ($r !== '' ? ' (' . $r . ')' : '');
+    }
+    /**
+     * ¿La columna del SUA trae la PÓLIZA DE SEGURO de un extranjero en lugar de su SUA? («ACE VENCE 01-02-27»). Pedido del usuario:
+     * «cuando les aparece que es ACE, es porque es extranjero. Entonces, si tienen esa leyenda, debería de estar correcto. Ellos no
+     * cuentan con IMSS ni con SUA». Su texto (sin números) nombra una póliza o una aseguradora (POLIZA; no «SEGURO SOCIAL» ni
+     * «SEGURO POPULAR»). La caseta usa la MISMA regla (polizaEnSua de accesos.html).
+     */
+    private static function polizaEnSua(?array $su): bool {
+        if (!$su || !in_array($su['e'] ?? '', ['x', 'vencido'], true)) return false;
+        $t = (string)($su['t'] ?? '');
+        return $t !== '' && preg_match(self::POLIZA, (string)preg_replace('/SEGURO (SOCIAL|POPULAR)/', '', $t)) === 1;
+    }
+    /** ¿El texto de la póliza en el SUA dice que su fecha es el VENCIMIENTO? («ACE VENCE 01-02-27»; «ACE ALTA 05-01-26» no: es otra fecha) */
+    private static function conVencimiento(string $t): bool {
+        return preg_match('/(^| )(VENCE|VENCIMIENTO|VIGENCIA|VIGENTE|HASTA)( |$)/', $t) === 1;
     }
     /**
      * La ruta crítica de una persona (sólo si el archivo trae las columnas: 'im' y 'su' en k). critico: no entra. La caseta usa la
@@ -408,11 +429,14 @@ final class Requisitos {
         $aviso = (int)($R['seguro']['avisoDias'] ?? 15);
         // La PRE ALTA (en el IMSS o en el SUA) cuenta como que tiene los dos (respuesta del usuario: entra en verde)
         if ($eIm === 'pa' || $eSu === 'pre') return [['im', 'bien', 'IMSS y SUA en pre alta' . ($f !== '' && $eSu === 'pre' ? ' (del ' . self::dmy($f) . ')' : '')]];
-        // Una PÓLIZA DE SEGURO privada en lugar del IMSS: vale mientras no venza (su vencimiento viene en la columna del SUA)
-        if ($eIm === 'p') {
-            $nom = self::nombrePoliza((string)($im['t'] ?? ''));
+        // Una PÓLIZA DE SEGURO privada en lugar del IMSS y del SUA (la del extranjero: ACE), en la columna del IMSS o en la del SUA
+        // («ACE VENCE 01-02-27», aunque el IMSS venga vacío: polizaEnSua): vale mientras no venza (su vencimiento viene en el SUA)
+        $poSu = self::polizaEnSua($su);
+        if ($eIm === 'p' || $poSu) {
+            $nom = self::nombrePoliza($eIm === 'p' ? (string)($im['t'] ?? '') : '');
+            if ($poSu && $nom === self::nombrePoliza('')) $nom = self::nombrePoliza((string)($su['t'] ?? ''));   // «Póliza de seguro (ACE)»
             if ($eSu === 'vencido') return [['im', 'critico', 'PÓLIZA DE SEGURO VENCIDA' . ($f !== '' ? ' (' . self::dmy($f) . ')' : '')]];
-            $v = in_array($eSu, ['vence', 'fecha'], true) ? $f : '';
+            $v = in_array($eSu, ['vence', 'fecha'], true) || ($poSu && self::conVencimiento((string)($su['t'] ?? ''))) ? $f : '';
             if ($v === '') return [['im', 'aviso', $nom . ' sin fecha de vencimiento: revisa que esté vigente']];
             if ($v < $hoy) return [['im', 'critico', 'PÓLIZA DE SEGURO VENCIDA (' . self::dmy($v) . ')']];
             if (self::dias($hoy, $v) <= $aviso) return [['im', 'aviso', $nom . ': vence el ' . self::dmy($v)]];
@@ -557,7 +581,7 @@ final class Requisitos {
                 if ($critico) $r[$ex ? 'ruta_exentos' : 'ruta_critica']++;
                 if ($revisar) $r['ruta_revisar']++;
                 if (($q['im']['e'] ?? '') === 'pa' || ($q['su']['e'] ?? '') === 'pre') $r['pre_alta']++;
-                elseif (($q['im']['e'] ?? '') === 'p') $r['con_poliza']++;
+                elseif (($q['im']['e'] ?? '') === 'p' || self::polizaEnSua($q['su'] ?? null)) $r['con_poliza']++;
             }
         }
         return $r;

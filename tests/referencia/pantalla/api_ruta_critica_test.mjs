@@ -42,7 +42,12 @@ function excel(ruta, conCarnet) {
     // (CDU) el personal de AVBA entra en verde aunque le falte algo (regla ingreso.exentas); [6]: la empresa, [7]: sin antidoping
     [id(8), '', '', '', 'GERARDO MONTALVO TREJO', 'AVBA'],                                   // de AVBA, sin IMSS ni SUA: ENTRA
     [id(9), '12345678909', '', 'OK', 'PAULINA ROSALES ESCAMILLA', 'AVBA INSPECTIONS', 1],     // de AVBA, sin antidoping: entra
-    [id(10), '', '', '', 'OSCAR DANIEL AVENDAÑO RIOS', 'AVBAR SA DE CV']                      // AVBAR no es AVBA: NO ENTRA
+    [id(10), '', '', '', 'OSCAR DANIEL AVENDAÑO RIOS', 'AVBAR SA DE CV'],                     // AVBAR no es AVBA: NO ENTRA
+    // ACE es la póliza del EXTRANJERO (respuesta del usuario: «cuando les aparece que es ACE, es porque es extranjero… si tienen esa
+    // leyenda, debería de estar correcto. Ellos no cuentan con IMSS ni con SUA»): la leyenda en la columna del SUA, como en la base
+    [id(11), 'POLIZA DE SEGURO', '', 'ACE\nVENCE ' + dmyCorto(dia(54)), 'LORENZO ADRIAN SEPULVEDA ROCHA'],   // ACE vigente: entra
+    [id(12), '', '', 'ACE VENCE ' + dmyCorto(dia(-10)), 'ISAURA BEATRIZ CANTU LOZANO'],                      // ACE vencida: NO ENTRA
+    [id(13), '', '', 'ACE VENCE ' + dmyCorto(dia(90)), 'MATIAS IGNACIO FUENTES ARAYA']                       // el IMSS vacío y ACE: entra
   ];
   fs.mkdirSync(D, { recursive: true });
   fs.writeFileSync(D + 'filas.json', JSON.stringify(filas));
@@ -75,9 +80,9 @@ excel(D + 'cdu.xlsx', true);
 let r = await cargar(CDU, D + 'cdu.xlsx', 'revisar');
 const q = r.requisitos || {};
 ok(r.status === 'success' && q.imss === true && q.sua === true, 'CDU: la revisión de la carga reconoce el N° IMSS y el SUA');
-ok(q.con_ruta === 10 && q.ruta_critica === 4 && q.sin_imss === 2 && q.sin_sua === 3 && q.poliza_vencida === 1,
-   'CDU: de 10 personas, 4 NO podrán entrar (2 sin IMSS, 3 sin SUA, 1 con la póliza vencida; el de AVBA no cuenta): ' + JSON.stringify([q.con_ruta, q.ruta_critica, q.sin_imss, q.sin_sua, q.poliza_vencida]));
-ok(q.pre_alta === 1 && q.con_poliza === 2, 'CDU: 1 en pre alta y 2 con póliza de seguro');
+ok(q.con_ruta === 13 && q.ruta_critica === 5 && q.sin_imss === 2 && q.sin_sua === 3 && q.poliza_vencida === 2,
+   'CDU: de 13 personas, 5 NO podrán entrar (2 sin IMSS, 3 sin SUA, 2 con la póliza vencida —una de ellas ACE—; el de AVBA y los extranjeros con su ACE vigente no cuentan): ' + JSON.stringify([q.con_ruta, q.ruta_critica, q.sin_imss, q.sin_sua, q.poliza_vencida]));
+ok(q.pre_alta === 1 && q.con_poliza === 5 && q.ruta_revisar === 0, 'CDU: 1 en pre alta, 5 con póliza de seguro (3 con ACE en el SUA) y ninguno «por revisar»: ' + JSON.stringify([q.pre_alta, q.con_poliza, q.ruta_revisar]));
 ok(q.exentos === 2 && q.ruta_exentos === 1 && JSON.stringify(q.exentas) === '["AVBA"]', 'CDU: la revisión dice que 2 son de AVBA (1 sin su IMSS ni SUA, entra de todos modos): ' + JSON.stringify([q.exentos, q.ruta_exentos]));
 r = await cargar(CDU, D + 'cdu.xlsx', 'aplicar');
 ok(r.status === 'success', 'CDU: la base se carga: ' + r.message);
@@ -104,6 +109,14 @@ r = await get(CDU, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00004' });
 ok(((r.requisitos || {}).estado || [])[0][1] === 'bien' && /pre alta/.test(((r.requisitos || {}).estado || [])[0][2]), 'CDU: TEODORO: pre alta (entra)');
 r = await get(CDU, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00001' });
 ok(((r.requisitos || {}).estado || [])[0].join('|') === 'su|bien|IMSS y SUA: al corriente', 'CDU: RAMIRO: «IMSS y SUA: al corriente»');
+// Los extranjeros con ACE en la columna del SUA
+r = await get(CDU, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00011' });
+ok(((r.requisitos || {}).estado || [])[0].join('|') === `im|bien|Póliza de seguro (ACE) vigente hasta ${dmy(dia(54))}`, 'CDU: LORENZO («ACE VENCE …» en el SUA): la póliza de seguro (ACE) vigente, con su fecha');
+r = await get(CDU, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00013' });
+const est13 = ((r.requisitos || {}).estado || []).filter(x => x[0] === 'im' || x[0] === 'su');
+ok(est13.length === 1 && est13[0].join('|') === `im|bien|Póliza de seguro (ACE) vigente hasta ${dmy(dia(90))}`, 'CDU: MATIAS (el IMSS vacío y ACE en el SUA): la póliza vigente, sin «SIN IMSS»');
+r = await get(CDU, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00012' });
+ok(((r.requisitos || {}).estado || [])[0].join('|') === `im|critico|PÓLIZA DE SEGURO VENCIDA (${dmy(dia(-10))})`, 'CDU: ISAURA (ACE vencida): la póliza de seguro vencida');
 
 // La consulta en línea trae lo mismo
 r = await get(CDU, 'PERSONA_EN_LINEA', 'tok-punto1', { id: '00003' });
@@ -118,6 +131,10 @@ r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'en
 ok(r.status === 'success' && !r.ruta_critica, 'CDU: la de RAMIRO, sin aviso');
 r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: `${hoy} 08:02:00`, lugar: 'ACCESO', codigo: 'AVBA-0004', origen: 'tarjeta' });
 ok(r.status === 'success' && !r.ruta_critica, 'CDU: la de TEODORO (pre alta), sin aviso');
+r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: `${hoy} 08:05:00`, lugar: 'ACCESO', codigo: 'AVBA-0013', origen: 'tarjeta' });
+ok(r.status === 'success' && !r.ruta_critica, 'CDU: la de MATIAS (extranjero: el IMSS vacío y ACE vigente), sin aviso');
+r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: `${hoy} 08:06:00`, lugar: 'ACCESO', codigo: 'AVBA-0012', origen: 'tarjeta' });
+ok(r.status === 'success' && r.ruta_critica === `PÓLIZA DE SEGURO VENCIDA (${dmy(dia(-10))})`, 'CDU: la de ISAURA (ACE vencida), con el aviso: ' + r.ruta_critica);
 
 // El personal de AVBA entra en verde aunque le falte algo (regla ingreso.exentas). Pedido del usuario: «En el ingreso, los que vengan
 // con la compañía Avba deben aparecer en verde aún cuando les falte algo, solo los de Avba»

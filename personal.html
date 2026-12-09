@@ -795,7 +795,7 @@
       if (q.con_ruta) {
         var porQue = [q.sin_imss ? '<b>' + q.sin_imss + '</b> sin IMSS' : '', q.sin_sua ? '<b>' + q.sin_sua + '</b> sin SUA' : '',
                       q.sua_vencido ? '<b>' + q.sua_vencido + '</b> con el SUA vencido' : '', q.poliza_vencida ? '<b>' + q.poliza_vencida + '</b> con la póliza de seguro vencida' : ''].filter(Boolean);
-        var ademas = [q.pre_alta ? '<b>' + q.pre_alta + '</b> en pre alta (sí entran)' : '', q.con_poliza ? '<b>' + q.con_poliza + '</b> con póliza de seguro en lugar del IMSS (entran mientras no venza)' : '',
+        var ademas = [q.pre_alta ? '<b>' + q.pre_alta + '</b> en pre alta (sí entran)' : '', q.con_poliza ? '<b>' + q.con_poliza + '</b> con póliza de seguro en lugar del IMSS y del SUA (como los extranjeros con ACE; entran mientras no venza)' : '',
                       q.ruta_revisar ? '<b>' + q.ruta_revisar + '</b> con un dato del IMSS o del SUA que no se entiende o una póliza sin fecha (entran con aviso)' : '',
                       q.ruta_exentos && q.exentas && q.exentas.length ? '<b>' + q.ruta_exentos + '</b> de ' + esc(q.exentas.join(', ')) + ' sin su IMSS o su SUA (entran en verde: no se les revisa)' : ''].filter(Boolean);
         h += '<div class="aviso ' + (q.ruta_critica ? 'mal' : 'bien') + '" id="imp-ruta" style="margin-top:10px"><b>Ruta crítica: IMSS y SUA.</b> ' +

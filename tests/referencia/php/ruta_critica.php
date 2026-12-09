@@ -100,6 +100,23 @@ if ($cdu) {
   ok((niveles(lee('POLIZA DE SEGURO', '', 'VENCE 15-12-26'))[0][1] ?? '') === 'aviso', 'Póliza que vence en 7 días: entra con aviso');
   ok((niveles(lee('POLIZA DE GASTOS MEDICOS', '', ''))[0] ?? null) === ['im', 'aviso', 'Póliza de seguro (GASTOS MEDICOS) sin fecha de vencimiento: revisa que esté vigente'], 'Póliza sin fecha: entra con aviso');
   ok(criticos(lee('N/A', '', 'OK')) === [] && (niveles(lee('N/A', '', 'OK'))[0][1] ?? '') === 'aviso', 'IMSS «N/A»: no se sabe, entra con aviso');
+  // ACE es la póliza del EXTRANJERO (respuesta del usuario: «cuando les aparece que es ACE, es porque es extranjero. Entonces, si tienen
+  // esa leyenda, debería de estar correcto. Ellos no cuentan con IMSS ni con SUA»): en la columna del SUA, con su vencimiento
+  ok(Requisitos::sua('ACE VENCE 01-02-27') === ['e' => 'x', 't' => 'ACE VENCE', 'f' => '2027-02-01'], 'SUA «ACE VENCE 01-02-27»: su texto (sin números) y su fecha');
+  ok(Requisitos::sua('ACE VENCIDA') === ['e' => 'vencido', 't' => 'ACE VENCIDA'], 'SUA «ACE VENCIDA»: vencido, con su texto');
+  ok(niveles(lee('POLIZA DE SEGURO', '', 'ACE VENCE 01-02-27')) === [['im', 'bien', 'Póliza de seguro (ACE) vigente hasta 01/02/2027']], 'IMSS «POLIZA DE SEGURO» y SUA «ACE VENCE 01-02-27»: póliza vigente, entra (antes: «sin fecha», con aviso)');
+  ok(niveles(lee('POLIZA DE SEGURO', '', "ACE\nVENCE\n28-02-27")) === [['im', 'bien', 'Póliza de seguro (ACE) vigente hasta 28/02/2027']], 'SUA en tres renglones («ACE / VENCE / 28-02-27»): igual');
+  ok(criticos(lee('', '', 'ACE VENCE 01-02-27')) === [] && niveles(lee('', '', 'ACE VENCE 01-02-27')) === [['im', 'bien', 'Póliza de seguro (ACE) vigente hasta 01/02/2027']],
+     'Extranjero con el IMSS VACÍO y «ACE VENCE 01-02-27» en el SUA: entra (antes: SIN IMSS, no entraba)');
+  ok(criticos(lee('12345678901', '', 'ACE VENCE 01-02-27')) === [], 'Con la leyenda de ACE, el IMSS no cambia nada: entra');
+  ok(criticos(lee('', '', 'ACE VENCE 01-02-26')) === ['PÓLIZA DE SEGURO VENCIDA (01/02/2026)'], 'ACE vencida (su fecha ya pasó): NO ENTRA');
+  ok(criticos(lee('', '', 'ACE VENCIDA')) === ['PÓLIZA DE SEGURO VENCIDA'], 'SUA «ACE VENCIDA»: NO ENTRA (póliza vencida, no «SIN IMSS · SUA VENCIDO»)');
+  ok(niveles(lee('', '', 'ACE VENCE 15-12-26')) === [['im', 'aviso', 'Póliza de seguro (ACE): vence el 15/12/2026']], 'ACE que vence en 7 días: entra con aviso');
+  ok(niveles(lee('', '', 'ACE')) === [['im', 'aviso', 'Póliza de seguro (ACE) sin fecha de vencimiento: revisa que esté vigente']], 'SUA «ACE» sin fecha: entra con aviso');
+  $n = niveles(lee('', '', 'ACE ALTA 05-01-26'));
+  ok(criticos(lee('', '', 'ACE ALTA 05-01-26')) === [] && count($n) === 1 && $n[0][1] === 'aviso' && strpos($n[0][2], 'sin fecha de vencimiento') !== false,
+     'SUA «ACE ALTA 05-01-26»: esa fecha no es su vencimiento (no se le niega la entrada por ella): entra con aviso: ' . ($n[0][2] ?? ''));
+  ok(criticos(lee('', '', 'SEGURO SOCIAL ALTA')) === ['SIN IMSS'], 'SUA «SEGURO SOCIAL …» no es una póliza privada: sin IMSS, no entra');
   ok((Requisitos::estado(lee('', '', ''), $hoy)[0][1] ?? '') === 'critico', 'La ruta crítica va primero en la lista');
   // Sin la regla (p. ej. las reglas de otra planta) no cuenta
   ok(Requisitos::criticos(lee('', '', ''), $hoy, ['rutaCritica' => false] + Requisitos::reglas()) === [], 'Sin la regla, nadie se queda fuera por el IMSS o el SUA');
@@ -107,7 +124,7 @@ if ($cdu) {
   // 5) Lo que se guarda: nunca el número del IMSS (ni ningún número largo)
   $todos = [];
   foreach (['12-34-56-7890-1', '12345678901', '1234567890', 'ACE 98765', 'PREALTA', '', 'NO'] as $v)
-    foreach (['OK', 'ALTA 02-12-26', 'VENCE 01-02-27', 'FALTA ALTA 12345', ''] as $s) $todos[] = lee($v, '', $s);
+    foreach (['OK', 'ALTA 02-12-26', 'VENCE 01-02-27', 'ACE VENCE 01-02-27', 'ACE 98765432 VENCIDA', 'FALTA ALTA 12345', ''] as $s) $todos[] = lee($v, '', $s);
   $json = json_encode($todos, JSON_UNESCAPED_UNICODE);
   ok(!preg_match('/\d{5,}/', $json) && strpos($json, '7890') === false && strpos($json, '98765') === false && strpos($json, '12345') === false,
      'En lo que se guarda no queda ningún número del IMSS, de la póliza ni del SUA (sólo las fechas)');
@@ -118,6 +135,10 @@ if ($cdu) {
   ok($r['con_ruta'] === 8 && $r['ruta_critica'] === 4, 'Revisión: 8 con IMSS/SUA en el archivo, 4 no podrán entrar (' . $r['con_ruta'] . ', ' . $r['ruta_critica'] . ')');
   ok($r['sin_imss'] === 2 && $r['sin_sua'] === 2 && $r['poliza_vencida'] === 1, 'Revisión: 2 sin IMSS, 2 sin SUA, 1 póliza vencida');
   ok($r['pre_alta'] === 1 && $r['con_poliza'] === 2 && $r['ruta_revisar'] === 1, 'Revisión: 1 pre alta, 2 con póliza, 1 por revisar');
+  // Los extranjeros con ACE en el SUA cuentan con póliza; el del IMSS vacío ya no cuenta entre quienes no podrán entrar
+  $r = Requisitos::resumen([lee('POLIZA DE SEGURO', '', 'ACE VENCE 01-02-27'), lee('', '', 'ACE VENCE 01-02-27'), lee('', '', 'ACE VENCE 01-02-26'), lee('', '', '')], $hoy);
+  ok($r['con_poliza'] === 3 && $r['ruta_critica'] === 2 && $r['poliza_vencida'] === 1 && $r['sin_imss'] === 1 && $r['ruta_revisar'] === 0,
+     'Revisión con ACE: 3 con póliza, 2 no podrán entrar (la ACE vencida y el que no trae nada), ninguno «por revisar»: ' . json_encode([$r['con_poliza'], $r['ruta_critica'], $r['poliza_vencida'], $r['sin_imss'], $r['ruta_revisar']]));
 
   // 7) Las empresas exentas (regla ingreso.exentas de CDU: AVBA). Pedido del usuario: «En el ingreso, los que vengan con la compañía
   //    Avba deben aparecer en verde aún cuando les falte algo, solo los de Avba». La palabra completa, sin acentos ni puntos
