@@ -24,7 +24,7 @@ function excel(ruta, guardado, filas) {
 import sys, json, re, zipfile, openpyxl
 ruta, filas, guardado = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3]
 wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'GE Y SUS CONTRATISTAS'
-ws.append(['CARNET', 'NOMBRE COMPLETO', 'EMPRESA', 'PUESTO'])
+ws.append(['CARNET', 'NOMBRE COMPLETO', 'EMPRESA', 'PUESTO', 'FECHA DE INDUCCION'])
 for r in filas: ws.append(r)
 wb.save(ruta + '.tmp')
 with zipfile.ZipFile(ruta + '.tmp') as a, zipfile.ZipFile(ruta, 'w', zipfile.ZIP_DEFLATED) as b:

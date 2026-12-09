@@ -21,14 +21,16 @@ const post = async (api, accion, tok, payload = {}, h = {}) => {
 const sql = (base, q) => execSync(`mysql -N -B ${base} -e ${JSON.stringify(q)}`).toString().trim();
 
 /** Un Excel de la base de ingreso guardado (según el propio Excel, docProps/core.xml) en la fecha `guardado` (UTC, «…Z»). */
-function excel(ruta, guardado, filas) {
+// (con la columna de la inducción: sólo la base de ingreso —con requisitos— cuenta como «la base»; `lista`: sin ella; `bzip2`: su
+//  docProps/core.xml comprimido con un método que el lector no abre)
+function excel(ruta, guardado, filas, { lista = false, bzip2 = false } = {}) {
   fs.mkdirSync(D, { recursive: true });
   fs.writeFileSync(D + 'filas.json', JSON.stringify(filas));
-  execSync(`python3 - "${ruta}" "${D}filas.json" "${guardado || ''}" <<'EOF'
+  execSync(`python3 - "${ruta}" "${D}filas.json" "${guardado || ''}" "${lista ? 1 : ''}" "${bzip2 ? 1 : ''}" <<'EOF'
 import sys, json, re, zipfile, shutil, openpyxl
-ruta, filas, guardado = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3]
+ruta, filas, guardado, lista, bz = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3], sys.argv[4], sys.argv[5]
 wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'GE Y SUS CONTRATISTAS'
-ws.append(['CARNET', 'NOMBRE COMPLETO', 'EMPRESA', 'PUESTO'])
+ws.append(['CARNET', 'NOMBRE COMPLETO', 'EMPRESA', 'PUESTO'] + ([] if lista else ['FECHA DE INDUCCION']))
 for r in filas: ws.append(r)
 wb.save(ruta + '.tmp')
 # openpyxl pone la hora de ahora al guardar: se cambia por la del «archivo del cliente» (o se quita docProps/core.xml)
@@ -38,6 +40,7 @@ with zipfile.ZipFile(ruta + '.tmp') as a, zipfile.ZipFile(ruta, 'w', zipfile.ZIP
         if i.filename == 'docProps/core.xml':
             if not guardado: continue
             d = re.sub(rb'(<dcterms:modified[^>]*>)[^<]*(</dcterms:modified>)', lambda m: m.group(1) + guardado.encode() + m.group(2), d)
+            if bz: b.writestr(i.filename, d, compress_type=zipfile.ZIP_BZIP2); continue
         b.writestr(i, d)
 EOF`);
   fs.rmSync(ruta + '.tmp', { force: true });
@@ -87,7 +90,15 @@ ok(r.status === 'success' && r.enlace === ENLACE2, 'CDU: la planta pega otro enl
 r = await get(CDU, 'SP_ENLACE', 'tok-admin', {}, { 'X-Vista-Previa': 'rol:PLANTA' });
 ok(r.status === 'success' && r.enlace === ENLACE2, 'CDU: la vista previa del administrador de la planta lo ve');
 r = await post(CDU, 'SP_ENLACE_GUARDAR', 'tok-admin', { enlace: ENLACE }, { 'X-Vista-Previa': 'rol:PLANTA' });
-ok(r.http === 403 && sql('ca_prueba_cdu', "SELECT valor FROM ca_ajustes WHERE clave='sp_enlace'") === ENLACE2, 'CDU: en la vista previa no se cambia');
+ok(r.http === 403 && sql('ca_prueba_cdu', "SELECT enlace FROM sp_enlace WHERE id=1") === ENLACE2, 'CDU: en la vista previa no se cambia');
+// El enlace que se copia de la barra de direcciones (Doc.aspx…) pasa de 255 caracteres: se guarda completo
+const LARGO = 'https://contoso.sharepoint.com/:x:/r/sites/Ingreso/_layouts/15/Doc.aspx?sourcedoc=%7B0A1B2C3D-4E5F-6A7B-8C9D-0E1F2A3B4C5D%7D&file=BASE_DE_DATOS_DE_PRUEBA.xlsx&action=default&mobileredirect=true&' + 'x='.padEnd(400, 'a');
+r = await post(CDU, 'SP_ENLACE_GUARDAR', 'tok-admin', { enlace: LARGO });
+ok(r.status === 'success' && r.enlace === LARGO, 'CDU: un enlace de ' + LARGO.length + ' caracteres se guarda completo');
+r = await get(CDU, 'SP_ENLACE', 'tok-admin');
+ok(r.enlace === LARGO, 'CDU: y se lee completo');
+r = await post(CDU, 'SP_ENLACE_GUARDAR', 'tok-admin', { enlace: LARGO + 'b'.repeat(2000) });
+ok(r.status === 'error' && /muy largo/.test(r.message || '') && r.http === 200, 'CDU: uno de más de 2000 caracteres se rechaza con un mensaje claro: ' + r.message);
 r = await post(CDU, 'SP_ENLACE_GUARDAR', 'tok-admin', { enlace: '' });
 ok(r.status === 'success' && r.enlace === '' && r.fecha === '', 'CDU: se puede quitar');
 await post(CDU, 'SP_ENLACE_GUARDAR', 'tok-admin', { enlace: ENLACE });
@@ -111,9 +122,29 @@ ok(r.status === 'success' && r.excel_guardado === '2026-12-07 10:00:00' && !r.ex
 excel(D + 'sin_fecha.xlsx', '', GENTE);
 r = await cargar(CDU, D + 'sin_fecha.xlsx', 'revisar');
 ok(r.status === 'success' && r.excel_guardado === null && !r.excel_mas_viejo, 'CDU: un Excel sin su fecha (docProps/core.xml) no se avisa');
-fs.writeFileSync(D + 'base.csv', 'CARNET,NOMBRE COMPLETO,EMPRESA\nAVBA-0001,RAMIRO ESTEBAN VILLARREAL DUARTE,MONTAJES DEL GOLFO\n');
+fs.writeFileSync(D + 'base.csv', 'CARNET,NOMBRE COMPLETO,EMPRESA,FECHA DE INDUCCION\nAVBA-0001,RAMIRO ESTEBAN VILLARREAL DUARTE,MONTAJES DEL GOLFO,\n');
 r = await cargar(CDU, D + 'base.csv', 'revisar', 'base.csv');
 ok(r.status === 'success' && r.excel_guardado === null, 'CDU: un .csv no trae fecha');
+
+// Una fecha en el futuro (el reloj de esa computadora estaba mal) no cuenta
+excel(D + 'futuro.xlsx', '2031-01-01T00:00:00Z', GENTE);
+r = await cargar(CDU, D + 'futuro.xlsx', 'revisar');
+ok(r.status === 'success' && r.excel_guardado === null && !r.excel_mas_viejo, 'CDU: un Excel con la fecha en el futuro no trae fecha (no avisa)');
+r = await cargar(CDU, D + 'futuro.xlsx', 'aplicar');
+ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT valor FROM ca_ajustes WHERE clave='excel_guardado_cargado'") === '2026-12-05 10:00:00', 'CDU: y al cargarlo no se anota');
+// Una lista que no es la base de ingreso (sin requisitos) no cuenta como «la base»
+excel(D + 'lista.xlsx', '2026-11-01T16:00:00Z', GENTE, { lista: true });
+r = await cargar(CDU, D + 'lista.xlsx', 'revisar');
+ok(r.status === 'success' && !('excel_guardado' in r) && !r.excel_mas_viejo, 'CDU: una lista sin requisitos no dice la fecha ni avisa');
+r = await cargar(CDU, D + 'lista.xlsx', 'aplicar');
+ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT valor FROM ca_ajustes WHERE clave='excel_guardado_cargado'") === '2026-12-05 10:00:00', 'CDU: y al cargarla no cambia la fecha de la última base');
+// docProps/core.xml que no se puede abrir: el libro se lee igual (también en ATC), sin la fecha
+excel(D + 'bz.xlsx', '2026-12-05T16:00:00Z', GENTE, { bzip2: true });
+r = await cargar(CDU, D + 'bz.xlsx', 'revisar');
+ok(r.status === 'success' && r.excel_guardado === null && r.renglones === 2, 'CDU: con la fecha ilegible, el Excel se lee igual (sin fecha): ' + r.renglones + ' renglones');
+excel(D + 'atc_bz.xlsx', '2026-12-05T16:00:00Z', [['00001', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO', 'SOLDADOR']], { bzip2: true });
+r = await cargar(ATC, D + 'atc_bz.xlsx', 'revisar');
+ok(r.status === 'success' && r.renglones === 1, 'ATC: también se lee igual: ' + (r.renglones || r.message));
 
 // La copia automática de Drive no carga sola un archivo más viejo que el último que se cargó
 r = await post(CDU, 'DRIVE_CLAVE', 'tok-admin', {});
@@ -130,6 +161,9 @@ ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE clave='3'") === '0'
 r = await mandar(D + 'nuevo.xlsx');
 ok(r.status === 'success' && r.resultado === 'cargada', 'CDU: uno más nuevo sí se carga solo: ' + r.message);
 ok(sql('ca_prueba_cdu', "SELECT valor FROM ca_ajustes WHERE clave='excel_guardado_cargado'") === '2026-12-07 10:00:00', 'CDU: y queda anotada su fecha');
+// Cargar uno más viejo a propósito (aceptando el aviso) no baja la fecha: el siguiente viejo se sigue avisando
+r = await cargar(CDU, D + 'viejo.xlsx', 'aplicar');
+ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT valor FROM ca_ajustes WHERE clave='excel_guardado_cargado'") === '2026-12-07 10:00:00', 'CDU: cargar uno más viejo no baja la fecha anotada');
 
 console.log(fallas ? `\n${fallas} FALLAS` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

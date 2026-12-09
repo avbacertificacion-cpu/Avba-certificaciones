@@ -1800,7 +1800,9 @@ class Personal {
                              'parecidos' => $conHoja($parecidos),
                              'muestra_asignados' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1]),
                                                                                        array_filter($nuevos, fn($x) => !empty($x['asignado'])))), 0, 8))];
-        if (Planta::sharepoint()) $info += self::fechaDelExcel($this->pdo, $guardado);
+        // Sólo la base de ingreso del cliente (trae requisitos): una lista de personas o de permisos no cuenta como «la base»
+        $esBaseIngreso = Planta::sharepoint() && $colsReqTodas;
+        if ($esBaseIngreso) $info += self::fechaDelExcel($this->pdo, $guardado);
         if (!$aplicar) return $info + ['aplicado' => false];
         if (!$nuevos) {
             $this->soltarCandado($candado);
@@ -1876,9 +1878,10 @@ class Personal {
         // «Revisar y cargar» de una copia de Drive: queda cargada, con quién lo hizo
         if ($copiaDrive > 0) CopiaDrive::marcarCargada($this->pdo, $copiaDrive, $usr, $mensaje);
         // (regla sharepoint, CDU) la fecha del Excel que se acaba de cargar: con ella se compara el siguiente
-        if (Planta::sharepoint() && $guardado) {
+        if ($esBaseIngreso && $guardado) {                                   // la fecha anotada nunca baja (cargar uno viejo a propósito no apaga el aviso)
             $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('excel_guardado_cargado', ?, NOW())
-                                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = NOW()")->execute([$guardado]);
+                                 ON DUPLICATE KEY UPDATE valor = IF(valor > ?, VALUES(valor), GREATEST(valor, VALUES(valor))), actualizado = NOW()")
+                      ->execute([$guardado, date('Y-m-d H:i:s', ControlAccesos::ahora() + 86400)]);
         }
         return ['aplicado' => true, 'aplicados' => $hechos, 'message' => $mensaje] + ($seguro ? ['retenidos' => $conHoja($retenidos)] : []) + $info;
     }
@@ -1892,6 +1895,7 @@ class Personal {
         $s = $pdo->prepare("SELECT valor FROM ca_ajustes WHERE clave = 'excel_guardado_cargado'");
         $s->execute();
         $ultimo = (string)($s->fetchColumn() ?: '');
+        if ($ultimo > date('Y-m-d H:i:s', ControlAccesos::ahora() + 86400)) $ultimo = '';   // una fecha en el futuro (de antes de revisarlo) no cuenta
         return ['excel_guardado' => $guardado] + ($ultimo !== '' && strcmp($guardado, $ultimo) < 0 ? ['excel_mas_viejo' => $ultimo] : []);
     }
 

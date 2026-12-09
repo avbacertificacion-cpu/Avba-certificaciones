@@ -206,6 +206,7 @@ class LectorTabla {
         if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/', $v)) return null;
         $t = strtotime($v);
         if ($t === false || $t < strtotime('2000-01-01')) return null;
+        if ($t > time() + 86400) return null;                                // en el futuro: el reloj de esa computadora estaba mal
         return date('Y-m-d H:i:s', $t);
     }
     private static function xml(array $zip, string $nombre): ?SimpleXMLElement {
@@ -228,13 +229,15 @@ class LectorTabla {
             $c = unpack('vver/vnec/vbits/vmetodo/vhora/vfecha/Vcrc/Vcomp/Vtam/vlnom/vlextra/vlcom/vdisco/vint/Vext/Vlocal', substr($d, $p + 4, 42));
             $nombre = substr($d, $p + 46, $c['lnom']);
             $p += 46 + $c['lnom'] + $c['lextra'] + $c['lcom'];
-            if ($nombre !== 'docProps/core.xml' && (!str_starts_with($nombre, 'xl/') || !str_ends_with($nombre, '.xml') && !str_ends_with($nombre, '.rels'))) continue;
-            if ($c['tam'] > 60 * 1048576) return null;                       // demasiado grande al descomprimir
+            // docProps/core.xml (sólo la fecha en que se guardó) es opcional: si algo falla con él, el libro se lee igual, sin la fecha
+            $core = $nombre === 'docProps/core.xml';
+            if (!$core && (!str_starts_with($nombre, 'xl/') || !str_ends_with($nombre, '.xml') && !str_ends_with($nombre, '.rels'))) continue;
+            if ($c['tam'] > ($core ? 1048576 : 60 * 1048576)) { if ($core) continue; return null; }   // demasiado grande al descomprimir
             $l = unpack('vlnom/vlextra', substr($d, $c['local'] + 26, 4));
             $datos = substr($d, $c['local'] + 30 + $l['lnom'] + $l['lextra'], $c['comp']);
             if ($c['metodo'] === 8) $datos = @gzinflate($datos);
-            elseif ($c['metodo'] !== 0) return null;
-            if ($datos === false) return null;
+            elseif ($c['metodo'] !== 0) { if ($core) continue; return null; }
+            if ($datos === false) { if ($core) continue; return null; }
             $out[$nombre] = $datos;
         }
         return $out;

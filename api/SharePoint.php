@@ -17,13 +17,27 @@ declare(strict_types=1);
  * de siempre (Personal::importar). Además la revisión avisa si el Excel se guardó antes que el último que se cargó
  * (Personal::importar, `excel_mas_viejo`, con la fecha que el propio Excel anota: LectorTabla::guardadoDe).
  *
- * En ca_ajustes: `sp_enlace` (el enlace, sólo https://…sharepoint.com), `sp_enlace_fecha` y `sp_enlace_por` (cuándo y quién lo
- * guardó); `excel_guardado_cargado` (cuándo se guardó en Excel el último archivo que se cargó: lo escribe Personal::importar).
+ * El enlace (sólo https://…sharepoint.com, hasta 2000 caracteres: el que se copia de la barra de direcciones pasa de 255) va en
+ * la tabla `sp_enlace` (un renglón, id 1; nace completa con su columna TEXT: ca_ajustes.valor es VARCHAR(255) y el hosting no
+ * deja ALTER). En ca_ajustes: `sp_enlace_fecha` y `sp_enlace_por` (cuándo y quién lo guardó) y `excel_guardado_cargado`
+ * (cuándo se guardó en Excel la última base de ingreso que se cargó: lo escribe Personal::importar).
  */
 class SharePointBase {
     public const MAX_ENLACE = 2000;
 
-    public static function asegurar(PDO $pdo): void { Personal::asegurarTablas($pdo); }
+    public static function asegurar(PDO $pdo): void {
+        Personal::asegurarTablas($pdo);
+        $pdo->exec("CREATE TABLE IF NOT EXISTS sp_enlace (
+            id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+            enlace TEXT NOT NULL,
+            actualizado DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }
+    private static function enlace(PDO $pdo): string {
+        $e = $pdo->query("SELECT enlace FROM sp_enlace WHERE id = 1")->fetchColumn();
+        if ($e !== false) return (string)$e;
+        return self::ajuste($pdo, 'sp_enlace');                              // el de la primera versión (en ca_ajustes, hasta 255)
+    }
 
     private static function ajuste(PDO $pdo, string $k): string {
         $s = $pdo->prepare("SELECT valor FROM ca_ajustes WHERE clave = ?");
@@ -49,9 +63,9 @@ class SharePointBase {
         if (!Personal::puedeAdministrar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración AVBA y el administrador de la planta.'];
         self::asegurar($pdo);
         $v = [];
-        foreach ($pdo->query("SELECT clave, valor FROM ca_ajustes WHERE clave IN ('sp_enlace', 'sp_enlace_fecha', 'sp_enlace_por', 'excel_guardado_cargado')")
+        foreach ($pdo->query("SELECT clave, valor FROM ca_ajustes WHERE clave IN ('sp_enlace_fecha', 'sp_enlace_por', 'excel_guardado_cargado')")
                      ->fetchAll(PDO::FETCH_KEY_PAIR) as $k => $x) $v[$k] = (string)$x;
-        return ['status' => 'success', 'disponible' => true, 'enlace' => $v['sp_enlace'] ?? '', 'fecha' => $v['sp_enlace_fecha'] ?? '',
+        return ['status' => 'success', 'disponible' => true, 'enlace' => self::enlace($pdo), 'max' => self::MAX_ENLACE, 'fecha' => $v['sp_enlace_fecha'] ?? '',
                 'por' => $v['sp_enlace_por'] ?? '', 'ultimo_guardado' => $v['excel_guardado_cargado'] ?? ''];
     }
 
@@ -60,11 +74,15 @@ class SharePointBase {
         if (!Planta::sharepoint()) return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' la base no se actualiza desde SharePoint.'];
         if (!Personal::puedeAdministrar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración AVBA y el administrador de la planta.'];
         $u = trim((string)($p['enlace'] ?? ''));
+        if (strlen($u) > self::MAX_ENLACE) {
+            return ['status' => 'error', 'message' => 'El enlace es muy largo (' . strlen($u) . ' caracteres; hasta ' . self::MAX_ENLACE . '). En SharePoint usa «Compartir» → «Copiar vínculo» y pega ése.'];
+        }
         if ($u !== '' && !self::enlaceValido($u)) {
             return ['status' => 'error', 'message' => 'Ese no parece un enlace de SharePoint: debe empezar con https:// y ser de …sharepoint.com. Cópialo completo del correo o de la barra de direcciones.'];
         }
         self::asegurar($pdo);
-        self::poner($pdo, 'sp_enlace', $u);
+        $pdo->prepare("INSERT INTO sp_enlace (id, enlace, actualizado) VALUES (1, ?, NOW())
+                       ON DUPLICATE KEY UPDATE enlace = VALUES(enlace), actualizado = NOW()")->execute([$u]);
         self::poner($pdo, 'sp_enlace_fecha', $u === '' ? '' : date('Y-m-d H:i:s', ControlAccesos::ahora()));
         self::poner($pdo, 'sp_enlace_por', $u === '' ? '' : mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 120));
         return self::estado($pdo, $usr) + ['message' => $u === '' ? 'Se quitó el enlace.' : 'Enlace guardado.'];
