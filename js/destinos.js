@@ -11,6 +11,7 @@ window.CA_DESTINOS = {
   ASISTENCIA: 'asistencia.html',   // Control de asistencia AVBA (pasa lista): asistió / no asistió
   AVBA:    'tablero.html',   // Personal de AVBA: el tablero sólo con su gente (entradas, salidas, horas)
   SUPERVISOR: 'supervisor.html',   // Supervisor (CDU): escanea el QR del carnet y ve los cursos DC-3 vigentes
+  AUXILIAR:   'cargar-base.html',  // Auxiliar (CDU): sólo sube el Excel de la base del personal
 };
 /* Clave de la sesión en este navegador. Con prefijo ca_: la plataforma
    comparte dominio con el Sistema de Gestión (que usa avba_session). */

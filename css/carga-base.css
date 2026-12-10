@@ -1,0 +1,39 @@
+/* AVBA Control de Accesos — «Cargar Excel» de la base del personal y su revisión, y la tarjeta «Actualizar la base desde
+   SharePoint» (js/carga-base.js). Lo usan personal.html (Administración AVBA y el administrador de la planta) y cargar-base.html
+   (el auxiliar de CDU). */
+.acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+/* Ventanas */
+.fondo{position:fixed;inset:0;z-index:30;background:rgba(11,37,69,.6);display:flex;align-items:flex-start;justify-content:center;padding:14px;overflow:auto}
+.ventana{background:#fff;border-radius:16px;width:100%;max-width:640px;padding:18px;margin:auto 0}
+.ventana h2{font-size:17px;color:var(--azul-dark);margin-bottom:10px}
+.ventana h3{font-size:14.5px;color:var(--azul-dark);margin:18px 0 8px}
+.cerrar{float:right;border:0;background:none;font-size:26px;line-height:1;color:var(--sub);cursor:pointer;padding:0 4px}
+details summary{cursor:pointer;font-size:13px;color:var(--sub);font-weight:700;margin:8px 0}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px}
+table.t th{text-align:left;color:var(--sub);font-weight:700;border-bottom:1.5px solid var(--borde);padding:6px}
+table.t td{border-bottom:1px solid var(--borde);padding:6px;vertical-align:top}
+.tabla-env{overflow-x:auto}
+/* (CDU) «Es la misma persona»: aprobar en la revisión el nombre corregido de un carnet ya impreso */
+label.misma-ok{display:flex;gap:8px;align-items:flex-start;margin-top:8px;padding:8px 10px;border:1.5px solid #9fd0a9;border-radius:10px;
+  background:#f1f8f2;color:var(--texto);font-size:13px;line-height:1.4;cursor:pointer}
+label.misma-ok input{width:20px;height:20px;flex:none;margin:0}
+/* (CDU) La revisión de la base de ingreso: qué cambia de los requisitos, quién ya no viene, ligas y la misma persona con dos carnets.
+   Listas (no tablas) para que en un teléfono no haya que mover la pantalla de lado */
+ul.imp-l{list-style:none;margin:6px 0 0;padding:0}
+ul.imp-l>li{border:1px solid var(--borde);border-radius:10px;padding:9px 11px;margin:0 0 8px;font-size:13px;line-height:1.45;overflow-wrap:anywhere;background:#fff}
+ul.imp-l .t{font-weight:700;color:var(--texto)}
+ul.imp-l .m{color:var(--sub);font-size:12.5px}
+ul.imp-l .que{margin:4px 0 0;padding-left:18px}
+.col{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.3px;padding:2px 8px;border-radius:999px;vertical-align:1px;white-space:nowrap}
+.col.rojo{background:#fde3e1;color:#a3231b}
+.col.amarillo{background:#fdf1c7;color:#7a5400}
+.col.verde{background:#dff3e4;color:#1d6b33}
+.col.sin{background:#eef1f6;color:var(--sub)}
+.nota-req{margin-top:6px;padding:7px 9px;border-radius:8px;background:#fff8e6;border:1px solid #f0d98c;font-size:12.5px;line-height:1.45}
+.resumen-imp{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.resumen-imp div{background:#f3f6fa;border-radius:10px;padding:10px;font-size:12.5px;color:var(--sub)}
+.resumen-imp b{display:block;font-size:22px;color:var(--marino)}
+/* La tarjeta de SharePoint (y la de Drive, en personal.html) */
+.dr-texto{font-size:13px;color:var(--sub);margin-top:8px;line-height:1.5}
+ol.pasos{padding-left:20px;font-size:13.5px;line-height:1.55}
+ol.pasos li{margin-bottom:12px}

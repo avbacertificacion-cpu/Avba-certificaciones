@@ -24,6 +24,9 @@
      SUPERVISOR  Sólo en la planta que lo tiene en su archivo (perfiles; CDU): escanea el QR
               del carnet y ve los cursos DC-3 vigentes de la persona (supervisor.html).
               No registra nada ni ve nada más.
+     AUXILIAR Sólo en la planta que lo tiene en su archivo (perfiles; CDU): sólo sube el Excel de
+              la base del personal (cargar-base.html: SharePoint y «Cargar Excel» con su revisión).
+              No ve la lista del personal, la caseta ni el tablero (en la revisión de la carga sí ve nombres, empresas y su color).
 
    Tomado del Sistema de Gestión (api/Auth.php de la rama principal):
    contraseña con password_hash, una sesión por equipo (sesiones_usuario) y
@@ -33,7 +36,7 @@
 class Auth {
     private PDO $pdo;
 
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR'];
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR'];
     public const NOMBRES_ROL = [
         'ADMIN'   => 'Administración AVBA',
         'PLANTA'  => 'Administrador de accesos de la planta',
@@ -44,9 +47,10 @@ class Auth {
         'ASISTENCIA' => 'Control de asistencia AVBA · pase de lista',
         'AVBA'    => 'Personal de AVBA · entradas y salidas',
         'SUPERVISOR' => 'Supervisor · cursos DC-3',
+        'AUXILIAR'   => 'Auxiliar · carga de la base del personal',
     ];
-    /** Los perfiles que sólo existen en la planta que los tiene en su archivo (Planta::perfiles; CDU: el supervisor). */
-    public const ROLES_DE_PLANTA = ['SUPERVISOR'];
+    /** Los perfiles que sólo existen en la planta que los tiene en su archivo (Planta::perfiles; CDU: el supervisor y el auxiliar). */
+    public const ROLES_DE_PLANTA = ['SUPERVISOR', 'AUXILIAR'];
     /** ¿Se puede crear una cuenta con ese perfil en esta planta? (ATC no tiene los perfiles de otras plantas: no cambia) */
     public static function perfilDisponible(string $rol): bool {
         if (!in_array($rol, self::ROLES, true)) return false;
@@ -194,7 +198,7 @@ class Auth {
                 'turno' => $row['rol'] === 'ACCESOS' ? $this->turnoDe((int)$row['id']) : '',
                 'modo' => $row['rol'] === 'ACCESOS' ? $this->modoDe((int)$row['id']) : '',
                 // El cliente, el personal de AVBA y el supervisor sólo consultan: no capturan nada que deba subirse después
-                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA', 'SUPERVISOR'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id']),
+                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA', 'SUPERVISOR', 'AUXILIAR'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id']),
                 // ¿Esta planta baja la base local al iniciar sesión («Preparando este equipo»: regla baseLocal, sólo CDU)? ATC no
                 'base_local' => class_exists('Planta') && Planta::baseLocal()];
     }
@@ -371,7 +375,7 @@ class Auth {
         $conModo = ControlAccesos::asegurarModoCuentas($this->pdo);
         $filas = $this->pdo->query(
             "SELECT id, usuario, rol, nombre, activo, fecha_alta, ultimo_acceso" . ($conTurno ? ", turno" : ", NULL AS turno") . ($conModo ? ", modo" : ", NULL AS modo") . "
-               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'SUPERVISOR', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
+               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'SUPERVISOR', 'AUXILIAR', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
         )->fetchAll(PDO::FETCH_ASSOC);
         $sesiones = [];
         foreach ($this->pdo->query("SELECT usuario_id, COUNT(*) n FROM sesiones_usuario WHERE expira > NOW() GROUP BY usuario_id")->fetchAll(PDO::FETCH_ASSOC) as $f) {

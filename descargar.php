@@ -18,6 +18,7 @@
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
    El personal de AVBA sólo baja los reportes de su gente (TABLERO_AVBA_…).
+   Cada perfil tiene su lista de lo que puede pedir ($tiposDe): el que no está (el auxiliar de CDU) no baja nada.
    ══════════════════════════════════════════════════════════════ */
 
 // Cualquier texto que se cuele antes (un espacio o salto de línea fuera de las etiquetas
@@ -54,6 +55,12 @@ if (Medico::esMedico($usr)) fallo(403, 'Esta cuenta sólo registra tomas del ser
 if (ControlAccesos::esSupervisor($usr)) fallo(403, 'Esta cuenta sólo consulta los cursos de cada persona.');
 // Control de asistencia: quien pasa lista no descarga nada; quien administra, sólo el Excel de la semana
 if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && $tipo !== 'asistencia')) fallo(403, 'Esta cuenta sólo maneja el control de asistencia.');
+// Lista blanca por perfil: lo que cada uno puede pedir aquí (después, cada tipo revisa lo suyo). Un perfil que no está en la lista
+// no baja NADA: así un perfil nuevo empieza sin permiso. El auxiliar (CDU: sólo sube el Excel de la base del personal) no baja nada.
+$tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['reporte'], 'AVBA' => ['reporte'], 'NOMINA' => ['asistencia']];
+$puedeTipos = $tiposDe[(string)($usr['rol'] ?? '')] ?? [];
+if ($puedeTipos !== '*' && !in_array($tipo, $puedeTipos, true))
+    fallo(403, ControlAccesos::esAuxiliar($usr) ? 'Esta cuenta sólo carga el Excel de la base del personal.' : 'Tu cuenta no descarga archivos.');
 
 if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     $ca = new ControlAccesos($pdo);

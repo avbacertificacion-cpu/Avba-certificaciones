@@ -141,7 +141,7 @@ try {
     $como = trim((string)($datos['como'] ?? ''));
     if ($como === '' || $como === '0') $como = trim((string)($_SERVER['HTTP_X_VISTA_PREVIA'] ?? ''));
     if ($como !== '' && $como !== '0') {
-        $vp = VistaPrevia::puede($usr) ? VistaPrevia::como($pdo, $usr, $como, $accion) : Asistencia::vistaPrevia($pdo, $usr, (int)$como, $accion);
+        $vp = VistaPrevia::puede($usr) ? VistaPrevia::como($pdo, $usr, $como, $accion, $datos) : Asistencia::vistaPrevia($pdo, $usr, (int)$como, $accion);
         if (isset($vp['error'])) respuesta(['status' => 'error', 'codigo' => 'VISTA_PREVIA', 'message' => $vp['error']], 403);
         $usr = $vp['usr'];
     }
@@ -217,6 +217,13 @@ try {
                                                                    'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta los cursos de cada persona y levanta incidencias.'], 403);
     }
+    // El auxiliar (perfil de la planta que lo tiene: CDU) sólo sube el Excel de la base del personal (cargar-base.html): el enlace de
+    // SharePoint y «Cargar Excel» con su revisión. No ve la lista del personal, la caseta, el tablero ni la copia de Drive (en la revisión sí: nombres, empresas y su color) (pedido del usuario:
+    // «necesito poder crear un usuario que sea auxiliar, es decir, ese usuario solo podrá entrar a la pestaña para subir el Excel»).
+    // Algunas acciones (PADRON_CAJA…) no revisan el perfil: esta lista es lo que lo protege.
+    if (ControlAccesos::esAuxiliar($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'SP_ENLACE', 'SP_ENLACE_GUARDAR', 'PADRON_IMPORTAR', 'APP_DIAGNOSTICO'], true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo carga el Excel de la base del personal.'], 403);
+    }
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'VERIFICAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
@@ -242,6 +249,8 @@ try {
                        'nombre_rol' => Auth::NOMBRES_ROL[$usr['rol']] ?? $usr['rol']]
                       + (Personal::puedeAdministrar($usr) ? ['base_personal' => Personal::cuantos($pdo)] : [])
                       + (VistaPrevia::puede($usr) ? ['vista_perfiles' => true] : [])
+                      // (CDU) el auxiliar: lo que su página (cargar-base.html) necesita saber antes de la primera revisión
+                      + (ControlAccesos::esAuxiliar($usr) ? ['carga' => ['ids_automaticos' => Planta::ids()['automaticos'], 'sharepoint' => Planta::sharepoint()]] : [])
                       + (!empty($usr['vista_previa']) ? ['vista_previa' => true, 'ejemplo' => !empty($usr['ejemplo'])] : []));
         case 'CAMBIAR_MI_CONTRASENA':
             respuesta($auth->cambiarMiContrasena($datos, $usr));
@@ -253,7 +262,7 @@ try {
             respuesta($auth->verificarMiContrasena($datos, $usr));
         case 'LLAVE_ENVIO':                 // un teléfono que inició sesión antes de que existiera la llave de subida
             if ($metodo !== 'POST' || !empty($usr['por_llave'])) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
-            if (ControlAccesos::esCliente($usr) || ControlAccesos::esPersonalAvba($usr)) respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta.'], 403);
+            if (ControlAccesos::esCliente($usr) || ControlAccesos::esPersonalAvba($usr) || ControlAccesos::esAuxiliar($usr)) respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta.'], 403);
             respuesta(['status' => 'success', 'llave_envio' => Auth::llaveNueva($pdo, (int)$usr['id'])]);
         case 'CUENTAS_LISTAR':
         case 'CUENTA_CREAR':
@@ -344,6 +353,8 @@ try {
         case 'PADRON_GUARDAR':    respuesta((new Personal($pdo))->guardar($datos, $usr));
         case 'PADRON_ELIMINAR':   respuesta((new Personal($pdo))->eliminar($datos, $usr));
         case 'PADRON_IMPORTAR':   respuesta((new Personal($pdo))->importar($datos, $_FILES['archivo'] ?? [], $usr));
+        // El historial de las cargas de la base (quién, cuándo, de dónde y qué pasó; también las del auxiliar): ADMIN y PLANTA
+        case 'PADRON_CARGAS':     respuesta((new Personal($pdo))->cargas($datos, $usr));
         // Copia automática de la base desde Drive (api/Drive.php): el estado y las copias (ADMIN y PLANTA), la clave y la pausa (ADMIN)
         case 'DRIVE_ESTADO':      respuesta((new CopiaDrive($pdo))->estado($usr));
         case 'DRIVE_CLAVE':       respuesta((new CopiaDrive($pdo))->nuevaClave($datos, $usr));

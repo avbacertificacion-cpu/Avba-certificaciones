@@ -87,6 +87,19 @@ correr sigue php/jornadas        "php $T/php/asistencia_jornadas.php"
 # Fechas de salud escritas mes/día (sólo CDU; ATC como siempre): api/Requisitos.php fechasMesDia
 correr sigue php/fechas_mes_dia  "php $T/php/fechas_mes_dia.php cdu && php $T/php/fechas_mes_dia.php atc"
 correr sigue php/ruta_critica   "php $T/php/ruta_critica.php cdu && php $T/php/ruta_critica.php atc"
+# Los acentos descompuestos (NFD) de una celda se juntan al leerla, con intl y sin ella (api/lib/xlsx_lector.php)
+correr sigue php/nfc             "php $T/php/nfc.php"
+# La lectura de la base de ingreso (CDU, base 3_32): cada fecha dudosa se decide una vez (contra el día en que se guardó el Excel) y
+# la celda que no cambió la conserva; la inducción, los cursos, la calificación (CDU) y «CANCELADO». Después, las decisiones de unos
+# renglones con tres días de la carga distintos (cada uno en su proceso: la hora de las pruebas se fija una vez): deben salir iguales
+correr sigue php/requisitos_lectura "php $T/php/requisitos_lectura.php cdu && php $T/php/requisitos_lectura.php atc && \
+  for p in cdu atc; do d1=\$(AHORA='2026-12-04 10:00:00' php $T/php/requisitos_lectura.php \$p decisiones) && \
+    d2=\$(AHORA='2026-12-13 10:00:00' php $T/php/requisitos_lectura.php \$p decisiones) && \
+    d3=\$(AHORA='2027-06-15 10:00:00' php $T/php/requisitos_lectura.php \$p decisiones) && [ -n \"\$d1\" ] && [ \"\$d1\" = \"\$d2\" ] && [ \"\$d1\" = \"\$d3\" ] && \
+    echo \"OK    \$p: las decisiones no dependen del día de la carga (4/dic, 13/dic, 15/jun)\" || { echo \"FALLA \$p: las decisiones cambian con el día de la carga\"; exit 1; }; done"
+# PARIDAD caseta ↔ servidor de los requisitos (sin base de datos): estadoRequisitos/estadoCurso de accesos.html y estadoCurso de
+# supervisor.html contra Requisitos::estado/curso, en CDU y en ATC
+correr sigue php/requisitos_paridad "node $T/pantalla/requisitos_paridad_test.mjs"
 correr nueva api/plataforma      "node $T/pantalla/api_plataforma_test.mjs"
 correr nueva api/incidencias     "node $T/pantalla/api_incidencias_test.mjs"
 correr nueva api/persona         "node $T/pantalla/api_persona_test.mjs"
@@ -190,6 +203,9 @@ correr sigue pantalla/avba_verde "( bash $T/plantas.sh >/dev/null && node $T/pan
 # Actualizar la base desde el SharePoint del cliente (CDU, regla sharepoint): el enlace, la fecha del Excel y el aviso del más viejo
 correr sigue api/sharepoint     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_sharepoint_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/sharepoint "( bash $T/plantas.sh >/dev/null && node $T/pantalla/sharepoint_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# CDU: «Cargar Excel» deja cada celda con la última información (qué cambia de los requisitos, quién ya no viene y su liga, dos carnets, empresa vacía, NFC)
+correr sigue api/carga_ultima      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_carga_ultima_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/carga_ultima "( bash $T/plantas.sh >/dev/null && node $T/pantalla/carga_ultima_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La entrada continua con la tableta sola (CDU): toda la pantalla verde, amarillo o rojo, la foto de la primera vez sola y, después,
 # la foto registrada sola y en grande; el equipo fijo vuelve a leer solo
 correr sigue pantalla/tableta_sola "( bash $T/plantas.sh >/dev/null && node $T/pantalla/tableta_sola_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
@@ -218,6 +234,10 @@ correr sigue pantalla/supervisor   "( bash $T/plantas.sh >/dev/null && node $T/p
 # caseta las avisa en amarillo y el tablero las cuenta por tipo; en ATC no existen
 correr sigue api/sup_incidencias   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_sup_incidencias_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/sup_incidencias "( bash $T/plantas.sh >/dev/null && node $T/pantalla/sup_incidencias_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# El auxiliar (sólo CDU): sólo sube el Excel de la base (cargar-base.html: SharePoint y «Cargar Excel» con su revisión), con sus guardas,
+# sin bajar nada (descargar.php) y con el historial de las cargas; en ATC no existe (cuidado 30)
+correr sigue api/auxiliar          "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_auxiliar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/auxiliar     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/auxiliar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La vista previa de los perfiles (sólo CDU): Administración AVBA ve el sistema como cada perfil, sólo para ver; en ATC no existe
 correr sigue api/vista_previa      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_vista_previa_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/vista_previa "( bash $T/plantas.sh >/dev/null && node $T/pantalla/vista_previa_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"

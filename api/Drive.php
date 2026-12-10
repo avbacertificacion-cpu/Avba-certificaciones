@@ -168,7 +168,9 @@ final class CopiaDrive {
             // (CDU, IDs fijos) los renglones con un ID que ya es de otra persona no se cargan: aunque no haya nada más, se aplica
             // para que queden «por revisar» en la tarjeta (si no, diría «Sin nada nuevo»)
             $cifras['otra_persona'] = (int)($rev['ids_otra_persona'] ?? 0);
-            if (!$nuevos && !$cifras['cambian'] && !$cifras['requisitos'] && !$cifras['otra_persona']) {
+            // (CDU, la base de ingreso) quienes ya no vienen y se marcan solos «no viene en la última base» (Personal::importar)
+            $cifras['no_vienen'] = !empty($rev['no_vienen']['se_marcan']) ? (int)($rev['no_vienen']['por_marcar'] ?? 0) : 0;
+            if (!$nuevos && !$cifras['cambian'] && !$cifras['requisitos'] && !$cifras['otra_persona'] && !$cifras['no_vienen']) {
                 return $this->resultado($id, 'cargada', $cifras + ['cargados' => 0, 'actualizados' => 0, 'mensaje' => 'Sin nada nuevo: la base ya estaba igual que el archivo.']);
             }
             $ap = $per->importar(['modo' => 'aplicar', 'solo_seguro' => 1], $arch, $usr);
@@ -179,6 +181,7 @@ final class CopiaDrive {
             if ($hecho['nuevos']) $partes[] = $hecho['nuevos'] . ($hecho['nuevos'] === 1 ? ' persona nueva' : ' personas nuevas');
             if ($hecho['actualizados']) $partes[] = $hecho['actualizados'] . ($hecho['actualizados'] === 1 ? ' con cambio de empresa o cargo' : ' con cambios de empresa o cargo');
             if (!empty($hecho['requisitos'])) $partes[] = $hecho['requisitos'] . ($hecho['requisitos'] === 1 ? ' con sus requisitos de ingreso al día' : ' con sus requisitos de ingreso al día');
+            if ($cifras['no_vienen']) $partes[] = $cifras['no_vienen'] . ($cifras['no_vienen'] === 1 ? ' que ya no viene (la caseta lo avisa en amarillo)' : ' que ya no vienen (la caseta lo avisa en amarillo)');
             $ids = $ap['ids_asignados'] ?? [];
             $msg = ($partes ? 'Se cargó sola: ' . implode(' y ', $partes) . '.' : 'No se cargó nada solo.')
                  . ($ids ? ' IDs nuevos: ' . (count($ids) === 1 ? 'el ' . $ids[0] : 'del ' . $ids[0] . ' al ' . end($ids)) . '.' : '')
@@ -203,7 +206,8 @@ final class CopiaDrive {
                 'codigo' => ['cambio de ID', 'cambios de ID'], 'parecido' => ['nombre parecido a alguien de la base', 'nombres parecidos a alguien de la base'],
                 'mismo' => ['nombre repetido con otro puesto', 'nombres repetidos con otro puesto'],
                 'otra' => ['ID que ya es de otra persona', 'IDs que ya son de otra persona'],
-                'cambio_id' => ['persona que ya trae su carnet (tenía un ID del sistema)', 'personas que ya traen su carnet (tenían un ID del sistema)'], 'otro' => ['otro', 'otros']];
+                'cambio_id' => ['persona que ya trae su carnet (tenía un ID del sistema)', 'personas que ya traen su carnet (tenían un ID del sistema)'],
+                'exenta' => ['cambio de empresa hacia o desde AVBA', 'cambios de empresa hacia o desde AVBA'], 'otro' => ['otro', 'otros']];
         $t = [];
         foreach ($n as $k => $c) $t[] = $c . ' ' . ($nom[$k] ?? $nom['otro'])[$c === 1 ? 0 : 1];
         return implode(', ', $t);

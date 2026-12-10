@@ -90,7 +90,8 @@ final class Planta {
 
     /**
      * Los perfiles que sólo existen en esta planta (su archivo: perfiles). CDU: SUPERVISOR, el supervisor que escanea el QR del
-     * carnet y ve los cursos DC-3 vigentes de la persona (supervisor.html). ATC no tiene: su lista de perfiles no cambia.
+     * carnet y ve los cursos DC-3 vigentes de la persona (supervisor.html), y AUXILIAR, que sólo sube el Excel de la base del
+     * personal (cargar-base.html). ATC no tiene: su lista de perfiles no cambia.
      */
     public static function perfiles(): array {
         $p = self::datos()['perfiles'] ?? [];
@@ -162,13 +163,20 @@ final class Planta {
      * Las reglas del lector (api/accesos-tarjeta.json) con las de esta planta encima (`tarjeta` de su archivo). Las
      * secciones (temporal, observaciones, qr) se mezclan llave por llave. Agrega `planta` {clave, nombre, lector}.
      */
+    /** Lo de la planta encima de lo general: una sección {…} se mezcla clave por clave (también las de adentro: ingreso.induccion
+     *  con su maxMeses conserva meses y avisoDias); una lista o un valor, se reemplaza. */
+    private static function encima($a, $v) {
+        $obj = fn($x) => is_array($x) && $x && array_keys($x) !== range(0, count($x) - 1);    // {…}, no una lista
+        if (!$obj($v) || !$obj($a)) return $v;
+        foreach ($v as $kk => $vv) $a[$kk] = self::encima($a[$kk] ?? null, $vv);
+        return $a;
+    }
     public static function conReglas(array $r): array {
         $t = self::datos()['tarjeta'] ?? null;
         if (is_array($t)) {
             foreach ($t as $k => $v) {
                 if (!is_string($k) || $k === '' || $k[0] === '_') continue;
-                $seccion = is_array($v) && $v && array_keys($v) !== range(0, count($v) - 1);    // {…}, no una lista
-                $r[$k] = $seccion && is_array($r[$k] ?? null) ? array_merge($r[$k], $v) : $v;
+                $r[$k] = self::encima($r[$k] ?? null, $v);
             }
         }
         $r['planta'] = ['clave' => self::clave(), 'nombre' => self::nombre(), 'lector' => self::lector()];

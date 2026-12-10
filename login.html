@@ -90,6 +90,7 @@
       if ((rol === 'CLIENTE' || rol === 'AVBA') && v !== 'tablero.html' && v !== 'index.html') v = '';   // el cliente y el personal de AVBA sólo usan el tablero
       if (rol === 'MEDICO' && v !== 'medico.html') v = '';             // el servicio médico sólo usa su pantalla
       if (rol === 'SUPERVISOR' && v !== 'supervisor.html') v = '';     // y el supervisor, la suya (los cursos DC-3)
+      if (rol === 'AUXILIAR' && v !== 'cargar-base.html') v = '';      // y el auxiliar (CDU), la suya (subir el Excel de la base)
       if (v) return v;
     }
     return (window.CA_DESTINOS || {})[rol] || 'index.html';

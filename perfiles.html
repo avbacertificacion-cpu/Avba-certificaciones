@@ -55,10 +55,10 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
-  var ICONOS = { ACCESOS: '🛂', PLANTA: '🏭', CLIENTE: '📊', AVBA: '👷', MEDICO: '🩺', ASISTENCIA: '✅', NOMINA: '🗂️', SUPERVISOR: '🦺' };
+  var ICONOS = { ACCESOS: '🛂', PLANTA: '🏭', CLIENTE: '📊', AVBA: '👷', MEDICO: '🩺', ASISTENCIA: '✅', NOMINA: '🗂️', SUPERVISOR: '🦺', AUXILIAR: '📤' };
   var BOTON = { ACCESOS: 'Ver como el guardia', PLANTA: 'Ver como el administrador de la planta', CLIENTE: 'Ver como el cliente',
                 AVBA: 'Ver como el personal de AVBA', MEDICO: 'Ver como el servicio médico', ASISTENCIA: 'Ver como quien pasa lista',
-                NOMINA: 'Ver como Nómina', SUPERVISOR: 'Ver como el supervisor' };
+                NOMINA: 'Ver como Nómina', SUPERVISOR: 'Ver como el supervisor', AUXILIAR: 'Ver como el auxiliar' };
   var ses = null;
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   if (!ses || !ses.token) { location.replace('login.html?volver=perfiles.html'); return; }

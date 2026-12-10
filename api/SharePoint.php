@@ -57,10 +57,10 @@ class SharePointBase {
         return (bool)preg_match('/^[a-z0-9][a-z0-9-]*\.sharepoint\.com$/', strtolower((string)($p['host'] ?? '')));
     }
 
-    /** SP_ENLACE (ADMIN y PLANTA): el enlace guardado y cuándo se guardó en Excel el último archivo que se cargó. */
+    /** SP_ENLACE (ADMIN, PLANTA y, en CDU, AUXILIAR): el enlace guardado y cuándo se guardó en Excel el último archivo que se cargó. */
     public static function estado(PDO $pdo, array $usr): array {
         if (!Planta::sharepoint()) return ['status' => 'success', 'disponible' => false];
-        if (!Personal::puedeAdministrar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración AVBA y el administrador de la planta.'];
+        if (!Personal::puedeCargar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración AVBA, el administrador de la planta y el auxiliar de la carga.'];
         self::asegurar($pdo);
         $v = [];
         foreach ($pdo->query("SELECT clave, valor FROM ca_ajustes WHERE clave IN ('sp_enlace_fecha', 'sp_enlace_por', 'excel_guardado_cargado')")
@@ -69,10 +69,10 @@ class SharePointBase {
                 'por' => $v['sp_enlace_por'] ?? '', 'ultimo_guardado' => $v['excel_guardado_cargado'] ?? ''];
     }
 
-    /** SP_ENLACE_GUARDAR (POST; ADMIN y PLANTA): el enlace nuevo (vacío lo quita). */
+    /** SP_ENLACE_GUARDAR (POST; ADMIN, PLANTA y, en CDU, AUXILIAR): el enlace nuevo (vacío lo quita). */
     public static function guardar(PDO $pdo, array $p, array $usr): array {
         if (!Planta::sharepoint()) return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' la base no se actualiza desde SharePoint.'];
-        if (!Personal::puedeAdministrar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración AVBA y el administrador de la planta.'];
+        if (!Personal::puedeCargar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración AVBA, el administrador de la planta y el auxiliar de la carga.'];
         $u = trim((string)($p['enlace'] ?? ''));
         if (strlen($u) > self::MAX_ENLACE) {
             return ['status' => 'error', 'message' => 'El enlace es muy largo (' . strlen($u) . ' caracteres; hasta ' . self::MAX_ENLACE . '). En SharePoint usa «Compartir» → «Copiar vínculo» y pega ése.'];

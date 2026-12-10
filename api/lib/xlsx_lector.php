@@ -162,7 +162,32 @@ class LectorTabla {
         $s = preg_replace('/\p{Cf}+/u', '', $v);
         if ($s === null) return trim($v);                                              // (no es UTF-8 válido: tal cual)
         $s = preg_replace('/[\p{Zs}\x{2028}\x{2029}]/u', ' ', $s);
+        // Los acentos «descompuestos» (NFD: la letra y su acento como dos caracteres; los deja así copiar de una Mac o de un PDF): se
+        // juntan (NFC). En la base de CDU un nombre (p. ej. «Rubén Darío Villarreal Añas») venía así y quedaba «RUBE N DARI O VILLARREAL AN AS»
+        if (preg_match('/\p{Mn}/u', (string)$s)) $s = self::nfc((string)$s);
         return trim((string)$s);
+    }
+    /** Junta cada letra con su acento (NFC): con la extensión intl de PHP, Normalizer; si el hosting no la tiene, a mano (nfcSinIntl).
+     *  Un acento suelto que no se pudo juntar (sobre una letra que no lo lleva) se quita. */
+    public static function nfc(string $s): string {
+        if (class_exists('Normalizer')) { $n = \Normalizer::normalize($s, \Normalizer::FORM_C); if (is_string($n)) $s = $n; }
+        else $s = self::nfcSinIntl($s);
+        return (string)(preg_replace('/\p{Mn}+/u', '', $s) ?? $s);
+    }
+    /** NFC sin intl: las vocales con acento agudo, grave, circunflejo o diéresis, la Ñ (N + tilde), Ã, Õ y la Ç; lo demás, sin el acento. */
+    public static function nfcSinIntl(string $s): string {
+        static $t = null;
+        if ($t === null) {
+            $t = [];
+            $tabla = ["\u{301}" => ['AÁ', 'EÉ', 'IÍ', 'OÓ', 'UÚ', 'YÝ', 'aá', 'eé', 'ií', 'oó', 'uú', 'yý'],
+                      "\u{300}" => ['AÀ', 'EÈ', 'IÌ', 'OÒ', 'UÙ', 'aà', 'eè', 'iì', 'oò', 'uù'],
+                      "\u{302}" => ['AÂ', 'EÊ', 'IÎ', 'OÔ', 'UÛ', 'aâ', 'eê', 'iî', 'oô', 'uû'],
+                      "\u{308}" => ['AÄ', 'EË', 'IÏ', 'OÖ', 'UÜ', 'aä', 'eë', 'iï', 'oö', 'uü', 'yÿ'],
+                      "\u{303}" => ['NÑ', 'nñ', 'AÃ', 'aã', 'OÕ', 'oõ'],
+                      "\u{327}" => ['CÇ', 'cç']];
+            foreach ($tabla as $acento => $l) foreach ($l as $par) $t[$par[0] . $acento] = mb_substr($par, 1, 1, 'UTF-8');
+        }
+        return strtr($s, $t);
     }
 
     /** «287», no «287.0»; números grandes sin notación científica. */

@@ -91,7 +91,7 @@ async function aPerfiles(p) {
     await Promise.all([p.waitForNavigation(), p.click('#m-perfiles')]);
     await p.waitForSelector('.perfil');
     const tarjetas = await p.$$eval('.perfil', l => l.map(x => x.getAttribute('data-rol')));
-    ok(tarjetas.join(',') === 'ACCESOS,PLANTA,CLIENTE,AVBA,MEDICO,ASISTENCIA,NOMINA,SUPERVISOR', 'perfiles.html enseña los 8 perfiles (' + tarjetas.join(',') + ')');
+    ok(tarjetas.join(',') === 'ACCESOS,PLANTA,CLIENTE,AVBA,MEDICO,ASISTENCIA,NOMINA,SUPERVISOR,AUXILIAR', 'perfiles.html enseña los 9 perfiles (' + tarjetas.join(',') + ')');
     ok(/cuenta de ejemplo/.test(await p.textContent('.perfil[data-rol="SUPERVISOR"]')), 'un perfil sin cuentas (el supervisor) dice que se ve con una cuenta de ejemplo');
     ok((await p.$$eval('#c-ACCESOS option', l => l.map(o => o.textContent))).some(t => /CASETA PUNTO 1 \(punto1\) · Turno de día/.test(t)),
        'el guardia: se elige con cuál de sus cuentas (con su turno)');
@@ -176,6 +176,11 @@ async function aPerfiles(p) {
     await verComo(p, 'SUPERVISOR');
     await p.waitForSelector('#b-escanear', { state: 'visible', timeout: 8000 });
     ok(/supervisor\.html$/.test(new URL(p.url()).pathname) && /cuenta de ejemplo/.test(await p.textContent('#vp-panel')), 'el supervisor (cuenta de ejemplo): su botón grande para escanear');
+    await aPerfiles(p);
+    await verComo(p, 'AUXILIAR');
+    await p.waitForSelector('#b-importar', { state: 'visible', timeout: 8000 });
+    ok(/cargar-base\.html$/.test(new URL(p.url()).pathname) && /AUXILIAR/.test(await p.textContent('#vp-etiqueta')) && await p.isHidden('#b-pass'),
+       'el auxiliar (cuenta de ejemplo): su página para subir el Excel, sin «Cambiar mi contraseña»');
 
     // ── 6) «Salir» de la cuenta que se está viendo no cierra la sesión de Administración ──
     await aPerfiles(p);

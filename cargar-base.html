@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Cargar la base · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<link rel="stylesheet" href="css/carga-base.css">  <!-- «Cargar Excel» con su revisión y SharePoint (js/carga-base.js) -->
+<!--
+  El AUXILIAR (perfil AUXILIAR, sólo en la planta que lo tiene: CDU). Pedido del usuario: «necesito poder crear un usuario que sea
+  auxiliar, es decir, ese usuario solo podrá entrar a la pestaña para subir el Excel».
+  · Sólo esto: la tarjeta «Actualizar la base desde SharePoint» (el enlace, «1. Abrir en SharePoint», «2. Cargar el archivo
+    descargado») y «Cargar Excel» con su revisión COMPLETA (también las ligas «Es la misma persona que el renglón…»; «Es la misma
+    persona» de un carnet detenido NO: se lo deja a Administración AVBA), con el MISMO código de Personal y permisos
+    (js/carga-base.js); «Cambiar mi contraseña» y «Salir».
+  · No ve la lista del personal, los permisos, la caseta, el tablero ni la copia de Drive, y no baja ningún archivo: el servidor le
+    rechaza todo lo demás (api/index.php, descargar.php). En la revisión SÍ ve nombres, empresas y el color en la caseta (con su
+    motivo) de quien cambia, no se carga o ya no viene. No carga un Excel más viejo que el último que se cargó, sin la fecha en que se
+    guardó (.csv) o con una fecha posterior a la de ahora, que no sea la base de ingreso o con demasiadas personas nuevas
+    (Personal::importar: bloqueo_auxiliar): la revisión lo dice y no ofrece «Cargar a la base»; tampoco el cambio de empresa de alguien
+    hacia o desde una empresa exenta (AVBA). Cada carga queda en el historial (Personal y permisos → «Últimas cargas de la base»).
+  · Sin la base local («Preparando este equipo»): no consulta personas.
+-->
+<style>
+  .hola{font-size:14px;color:var(--sub);line-height:1.5}
+  .grande-btn{width:100%;padding:16px;font-size:17px;margin-top:12px}
+  .pie{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:4px}
+  #f-pass{margin-top:12px}
+</style>
+</head>
+<body>
+<header class="barra">
+  <div><h1>Cargar la base del personal <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="sub">Subir el Excel de la base</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Esta página es del auxiliar que sube el Excel de la base del personal.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <div class="card">
+      <p class="hola" id="hola"></p>
+      <p class="hola">Aquí subes el Excel de la base del personal. Antes de guardar verás la revisión: qué personas son nuevas, a quién le cambia algo
+        y qué no se carga. Nada cambia hasta que tocas «Cargar a la base».</p>
+      <button class="btn grande-btn" type="button" id="b-importar">Cargar Excel</button>
+    </div>
+
+    <div data-carga="sp"></div>   <!-- «Actualizar la base desde SharePoint» (CDU): js/carga-base.js -->
+
+    <div class="card">
+      <div class="pie">
+        <button class="btn sec chico" type="button" id="b-pass">Cambiar mi contraseña</button>
+        <button class="btn sec chico" type="button" id="b-salir">Salir</button>
+      </div>
+      <form id="f-pass" hidden autocomplete="off">
+        <div class="aviso" id="msg-pass" hidden role="status"></div>
+        <div class="campo"><label for="p-actual">Contraseña actual</label><input type="password" id="p-actual" required autocomplete="current-password"></div>
+        <div class="campo"><label for="p-nueva">Contraseña nueva (al menos 8 caracteres)</label><input type="password" id="p-nueva" required minlength="8" autocomplete="new-password"></div>
+        <div class="campo"><label for="p-nueva2">Otra vez la nueva</label><input type="password" id="p-nueva2" required minlength="8" autocomplete="new-password"></div>
+        <div class="fila"><button class="btn" type="submit" id="b-pass-ok">Cambiar</button><button class="btn sec" type="button" id="b-pass-no">Cancelar</button></div>
+      </form>
+    </div>
+  </div>
+</main>
+
+<!-- Cargar Excel (la ventana con su revisión): js/carga-base.js, el mismo de Personal y permisos -->
+<div data-carga="imp"></div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/destinos.js"></script>
+<script src="js/carga-base.js"></script>  <!-- pone la tarjeta y la ventana en su lugar -->
+<script src="js/app-actualizar.js"></script>  <!-- la app de CDU: aviso de versión nueva y su diagnóstico -->
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=cargar-base.html'); return; }
+  // Administración AVBA y el administrador de la planta cargan desde Personal y permisos (con la lista, Drive y el historial)
+  if (ses.rol === 'ADMIN' || ses.rol === 'PLANTA') { location.replace('personal.html'); return; }
+  if (ses.rol !== 'AUXILIAR') {
+    var d = (window.CA_DESTINOS || {})[ses.rol];
+    if (d && d !== 'cargar-base.html') { location.replace(d); return; }
+    $('sin-permiso').hidden = false; return;
+  }
+  $('todo').hidden = false;
+  $('hola').textContent = (ses.nombre || ses.usuario || '') + ' · Auxiliar de la carga de la base';
+  var previa = !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa);
+
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4000); }
+  function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=cargar-base.html'); }
+  function salir() { fuera(); throw new Error('Tu sesión venció.'); }
+  function json(r) { if (r.status === 401) salir(); return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); }); }
+  function get(accion, q) {
+    var u = API + '?action=' + accion; for (var k in q || {}) u += '&' + k + '=' + encodeURIComponent(q[k]);
+    return fetch(u, { headers: { Authorization: 'Bearer ' + ses.token } }).then(json);
+  }
+  function post(accion, payload) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token },
+                        body: JSON.stringify({ action: accion, payload: payload || {} }) }).then(json);
+  }
+  function postForm(fd) { return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(json); }
+
+  /* ── Ventanas ── */
+  function abrirV(id) { $(id).hidden = false; document.body.style.overflow = 'hidden'; }
+  function cerrarV(id) { $(id).hidden = true; if (document.querySelectorAll('.fondo:not([hidden])').length === 0) document.body.style.overflow = ''; }
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    var abiertas = document.querySelectorAll('.fondo:not([hidden])');
+    if (abiertas.length) cerrarV(abiertas[abiertas.length - 1].id);
+  });
+
+  /* ── «Cargar Excel» y SharePoint: el mismo código de Personal y permisos ── */
+  var IDS = !!(ses.carga && ses.carga.ids_automaticos);
+  var carga = CA_CARGA_BASE.iniciar({
+    get: get, post: post, postForm: postForm, toast: toast, abrirV: abrirV, cerrarV: cerrarV,
+    idsAutomaticos: function () { return IDS; }, imprimirQr: false, auxiliar: true
+  });
+  $('b-importar').onclick = function () { carga.abrirImp(null); };
+  // Lo que la página necesita saber del servidor (si el ID lo pone el sistema) y la tarjeta de SharePoint
+  get('SESION').then(function (r) {
+    if (r && r.status === 'success') {
+      if (r.rol && r.rol !== 'AUXILIAR' && !previa) { location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html'); return; }
+      if (r.carga) IDS = !!r.carga.ids_automaticos;
+      if (r.nombre) $('hola').textContent = r.nombre + ' · ' + (r.nombre_rol || 'Auxiliar');
+    }
+  }).catch(function () {});
+  carga.cargarSp();
+
+  /* ── Salir y la contraseña ── */
+  $('b-salir').addEventListener('click', function () {
+    fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token }, body: JSON.stringify({ action: 'LOGOUT', payload: {} }) })
+      .then(fuera, fuera);
+  });
+  if (previa) $('b-pass').hidden = true;             // (en la vista previa, la contraseña sería la de Administración)
+  $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
+  $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
+  $('f-pass').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var m = $('msg-pass');
+    function msg(t, bien) { m.textContent = t; m.className = 'aviso ' + (bien ? 'bien' : 'mal'); m.hidden = false; }
+    if ($('p-nueva').value !== $('p-nueva2').value) { msg('Las dos contraseñas nuevas no coinciden.'); return; }
+    $('b-pass-ok').disabled = true;
+    post('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
+      $('b-pass-ok').disabled = false;
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); } else msg((r && r.message) || 'No se pudo cambiar.');
+    }).catch(function (e) { $('b-pass-ok').disabled = false; msg((e && e.message) || 'No se pudo conectar con el servidor.'); });
+  });
+})();
+</script>
+</body>
+</html>
