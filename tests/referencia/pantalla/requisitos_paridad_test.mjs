@@ -34,7 +34,7 @@ const modulo = (codigo, exporta) => { const m = { exports: {} }; new Function('m
 const acc = readFileSync(path.join(RAIZ, 'accesos.html'), 'utf8');
 const sup = readFileSync(path.join(RAIZ, 'supervisor.html'), 'utf8');
 const caseta = () => modulo([variable(acc, 'REGLAS_INGRESO'), variable(acc, 'POLIZA_RE'),
-  ...['dos', 'fechaDe', 'mezclarIngreso', 'masMeses', 'diasEntre', 'negativoSalud', 'estadoInduccion', 'vigenciaInduccion', 'menosUnDia', 'notaInduccion', 'estadoRequisitos', 'nombrePoliza',
+  ...['dos', 'fechaDe', 'mezclarIngreso', 'masMeses', 'diasEntre', 'negativoSalud', 'estadoInduccion', 'vigenciaInduccion', 'menosUnDia', 'notaInduccion', 'calificacionDe', 'estadoRequisitos', 'nombrePoliza',
       'polizaEnSua', 'conVencimiento', 'estadoRuta', 'estadoCurso', 'fechaCorta'].map(n => extraer(acc, n))].join('\n'),
   'mezclarIngreso, estadoRequisitos, estadoCurso, REGLAS_INGRESO');
 const supervisor = () => modulo([variable(sup, 'R_CURSOS'), ...['dos', 'fechaDe', 'mezclarIngreso', 'masMeses', 'diasEntre', 'estadoCurso'].map(n => extraer(sup, n))].join('\n'),
@@ -70,7 +70,11 @@ const b = JSON.parse(execFileSync('php', [path.join(RAIZ, 'tests/referencia/php/
 const textos = b.casos.flatMap(c => c.php.map(e => e[1] + ' ' + e[2]));
 for (const t of ['mal INDUCCIÓN NO APROBADA (DESAPROBADO)', 'aviso Antidoping: la fecha 28/05/2027 es posterior a cuando se guardó el Excel (09/12/2026): revisa',
                  'critico PÓLIZA DE SEGURO CANCELADA', 'aviso Inducción: la calificación dice «VENCIDO»', 'bien Antidoping: no aplica',
-                 'bien Inducción vigente hasta 07/06/2027 (el Excel dice hasta 08/12/2027: la inducción vale 6 meses)', 'bien Inducción vigente hasta 05/06/2027'])
+                 'bien Inducción vigente hasta 07/06/2027 (el Excel dice hasta 08/12/2027: la inducción vale 6 meses)', 'bien Inducción vigente hasta 05/06/2027',
+                 // (versión 2 de las fechas, base 3_37)
+                 'mal SIN INDUCCIÓN (PENDIENTE LLEGADA)', 'bien Antidoping vigente hasta 28/05/2027 (la fecha del Excel es su vencimiento)',
+                 'bien Antidoping vigente hasta 25/05/2027 (el Excel dice 25/11/2028: el año venía mal escrito)', 'aviso IMSS: la base no trae su número (su SUA sí viene)',
+                 'bien Inducción vigente hasta 09/06/2027'])
   ok(textos.some(x => x.startsWith(t)), 'el banco de CDU trae «' + t + '»');
 ok(b.casos.every(c => !c.q.me || !('r' in c.q.me)), 'lo que se compara es lo que llega al teléfono (sin «r»)');
 

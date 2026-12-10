@@ -90,7 +90,10 @@ if ($cdu) {
   ok(niveles(lee('12345678901', '', 'ALTA 02-12-26')) === [['su', 'bien', 'IMSS y SUA: alta del 02/12/2026']], 'IMSS y SUA con su alta: entra');
   ok(criticos(lee('', '', '')) === ['SIN IMSS', 'SIN SUA'], 'Sin IMSS ni SUA: NO ENTRA (SIN IMSS, SIN SUA)');
   ok(criticos(lee('12345678901', '', '')) === ['SIN SUA'], 'Con IMSS y sin SUA: NO ENTRA (SIN SUA)');
-  ok(criticos(lee('', '', 'OK')) === ['SIN IMSS'], 'Sin IMSS y con SUA: NO ENTRA (SIN IMSS)');
+  // la celda del IMSS VACÍA con el SUA dado de alta: lo tiene (el SUA sólo existe con el IMSS): entra con aviso (base 3_37); «NO» sigue sin IMSS
+  ok(criticos(lee('', '', 'OK')) === [] && niveles(lee('', '', 'OK')) === [['im', 'aviso', 'IMSS: la base no trae su número (su SUA sí viene)'], ['su', 'bien', 'SUA: al corriente']],
+     'IMSS vacío y con SUA: entra con aviso (su número no viene en la base) → ' . json_encode(niveles(lee('', '', 'OK')), JSON_UNESCAPED_UNICODE));
+  ok(criticos(lee('', '', 'ALTA 02-12-26')) === [] && criticos(lee('NO', '', 'OK')) === ['SIN IMSS'], 'IMSS vacío con el SUA «ALTA …»: entra; IMSS «NO» con el SUA «OK»: NO ENTRA');
   ok(criticos(lee('12345678901', '', 'FALTA ALTA')) === ['SIN SUA (FALTA ALTA)'], 'SUA «FALTA ALTA»: NO ENTRA');
   ok(criticos(lee('', '', 'PRE ALTA 05-12-26')) === [] && niveles(lee('', '', 'PRE ALTA 05-12-26'))[0][1] === 'bien', 'PRE ALTA en el SUA (sin IMSS): entra en verde');
   ok(criticos(lee('PREALTA', '', serie('2026-12-05'))) === [] && niveles(lee('PREALTA', '', serie('2026-12-05')))[0][1] === 'bien', 'PRE ALTA en el IMSS: entra en verde');
@@ -132,9 +135,9 @@ if ($cdu) {
   // 6) La revisión de la carga
   $r = Requisitos::resumen([lee('', '', ''), lee('12345678901', '', ''), lee('', '', 'OK'), lee('12345678901', '', 'OK'), lee('', '', 'PRE ALTA'),
                             lee('ACE', '', 'VENCE 01-02-27'), lee('ACE', '', 'VENCE 01-02-26'), lee('N/A', '', 'OK')], $hoy);
-  ok($r['con_ruta'] === 8 && $r['ruta_critica'] === 4, 'Revisión: 8 con IMSS/SUA en el archivo, 4 no podrán entrar (' . $r['con_ruta'] . ', ' . $r['ruta_critica'] . ')');
-  ok($r['sin_imss'] === 2 && $r['sin_sua'] === 2 && $r['poliza_vencida'] === 1, 'Revisión: 2 sin IMSS, 2 sin SUA, 1 póliza vencida');
-  ok($r['pre_alta'] === 1 && $r['con_poliza'] === 2 && $r['ruta_revisar'] === 1, 'Revisión: 1 pre alta, 2 con póliza, 1 por revisar');
+  ok($r['con_ruta'] === 8 && $r['ruta_critica'] === 3, 'Revisión: 8 con IMSS/SUA en el archivo, 3 no podrán entrar (' . $r['con_ruta'] . ', ' . $r['ruta_critica'] . ')');
+  ok($r['sin_imss'] === 1 && $r['sin_sua'] === 2 && $r['poliza_vencida'] === 1, 'Revisión: 1 sin IMSS, 2 sin SUA, 1 póliza vencida');
+  ok($r['pre_alta'] === 1 && $r['con_poliza'] === 2 && $r['ruta_revisar'] === 2, 'Revisión: 1 pre alta, 2 con póliza, 2 por revisar (el IMSS vacío con su SUA y el «N/A»)');
   // Los extranjeros con ACE en el SUA cuentan con póliza; el del IMSS vacío ya no cuenta entre quienes no podrán entrar
   $r = Requisitos::resumen([lee('POLIZA DE SEGURO', '', 'ACE VENCE 01-02-27'), lee('', '', 'ACE VENCE 01-02-27'), lee('', '', 'ACE VENCE 01-02-26'), lee('', '', '')], $hoy);
   ok($r['con_poliza'] === 3 && $r['ruta_critica'] === 2 && $r['poliza_vencida'] === 1 && $r['sin_imss'] === 1 && $r['ruta_revisar'] === 0,
@@ -146,7 +149,7 @@ if ($cdu) {
   foreach (['AVBA', 'AVBA INSPECTIONS', 'Avbá ICM', 'A.V.B.A.', 'AVBA-ICM', 'GRUPO AVBA'] as $e) ok(Requisitos::exentaDe($e) === 'AVBA', "Empresa «{$e}»: es de AVBA");
   foreach (['AVBAR', 'SAVBA', 'AVBAS SA', 'GE VERNOVA', 'MONTAJES DEL GOLFO', ''] as $e) ok(Requisitos::exentaDe($e) === '', "Empresa «{$e}»: no es de AVBA");
   // En la revisión de la carga, el personal de AVBA no cuenta entre quienes NO podrán entrar
-  $qs = [lee('', '', ''), lee('', '', ''), lee('12345678901', '', 'OK'), lee('', '', 'OK')];
+  $qs = [lee('', '', ''), lee('', '', ''), lee('12345678901', '', 'OK'), lee('NO', '', 'OK')];
   $r = Requisitos::resumen($qs, $hoy, ['AVBA', 'MONTAJES DEL GOLFO', 'AVBA INSPECTIONS', 'AVBAR SA DE CV']);
   ok($r['exentos'] === 2 && $r['ruta_exentos'] === 1 && $r['ruta_critica'] === 2 && $r['exentas'] === ['AVBA'],
      'Revisión: 2 de AVBA (1 sin su IMSS ni SUA entra de todos modos); NO podrán entrar 2 (la de MONTAJES y la de AVBAR): ' . json_encode([$r['exentos'], $r['ruta_exentos'], $r['ruta_critica']]));

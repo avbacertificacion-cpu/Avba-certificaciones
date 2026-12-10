@@ -253,6 +253,57 @@ final class Requisitos {
     private const FECHA_TEXTO = '/^(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{2}|\d{4})$/';
     /** d) la lectura conjunta del certificado y el antidoping sólo si deja sus fechas a esto o menos (días; ver arriba) */
     private const DIAS_JUNTOS = 30;
+    /**
+     * (CDU) La versión de la regla con la que se decidió cada fecha de salud (`rv` de la celda guardada). La celda guardada con otra
+     * versión se decide de nuevo UNA vez en la siguiente carga (después, como siempre, conserva su decisión mientras no cambie).
+     * 2 (base 3_37): la inducción del renglón como ancla de las fechas dudosas, la fecha posterior a cuando se guardó el Excel como
+     * su vencimiento y el año mal escrito que repite otra fecha del renglón.
+     */
+    public const VERSION_FECHAS = 2;
+    /** Días de más que puede traer una fecha de vencimiento escrita en la columna de un examen (más allá de lo que dura el examen). */
+    private const TOLERANCIA_VENCE = 10;
+    /**
+     * (CDU) Una fecha con un error de dedo que se entiende sin duda (base 3_37): «06-1226» (le falta el guion: 06/12/26) y el año con
+     * un dígito de más («06-11-226», «11-11-126»: 2026; sólo si sus dos últimos dígitos son de 20 a 40). null si no.
+     */
+    private static function fechaConErrorDeDedo(string $v): ?string {
+        $v = trim($v);
+        if (preg_match('/^(\d{1,2})\s*[\/.\-]\s*(\d{2})(\d{2})$/', $v, $m)) return self::fecha($m[1] . '/' . $m[2] . '/' . $m[3]);
+        if (preg_match('/^(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*\d(\d{2})$/', $v, $m) && (int)$m[3] >= 20 && (int)$m[3] <= 40)
+            return self::fecha($m[1] . '/' . $m[2] . '/' . $m[3]);
+        return null;
+    }
+    /** Días antes de la inducción en los que se hacen los exámenes para ella (conAncla). */
+    private const ANCLA_ANTES = 30;
+    /**
+     * (CDU) El día de la inducción del renglón: los exámenes para entrar se hacen en el mes anterior (medido en la base 3_37: de 142
+     * antidopings con la fecha sin duda, 87 son de los 30 días antes de la inducción; los demás, de meses antes o renovaciones de
+     * después). Sin fecha (o con el año de la fecha mal escrito: la vigencia es la fecha más 12 + 6 meses), su vigencia menos lo que
+     * dura. '' sin inducción.
+     */
+    private static function anclaInduccion(?array $i): string {
+        if (!$i) return '';
+        $R = self::reglas(); $m = (int)$R['induccion']['meses'];
+        $f = (string)($i['f'] ?? ''); $v = (string)($i['v'] ?? '');
+        $deV = $v !== '' ? (new DateTime($v))->modify('-' . $m . ' months')->modify('+1 day')->format('Y-m-d') : '';
+        if ($f !== '' && ($deV === '' || abs(self::dias($f, $deV)) <= 45)) return $f;
+        return $deV !== '' ? $deV : $f;
+    }
+    /**
+     * De las dos lecturas de una fecha de salud dudosa ([como viene, al revés]), la que queda en el mes antes de la inducción ($ancla:
+     * de ANCLA_ANTES días antes hasta el mismo día): si sólo una, ésa; si las dos, la más reciente. 0: como viene; 1: al revés;
+     * -1: ninguna (decide lo de siempre: cómo se escribió el renglón y la más reciente). Una lectura que queda lejos de la inducción no
+     * dice nada: puede ser una renovación (en diciembre se renovaron antidopings de inducciones de meses antes). Nunca una de DESPUÉS
+     * de la inducción: en las bases de CDU (3 a 3_37) ningún examen con la fecha sin duda es de los días siguientes a la inducción, y
+     * con «hasta 3 días después» la 3_37 le cambiaba a tres personas el certificado que ya se había decidido en una carga anterior,
+     * cuando ese día todavía no llegaba (el 12/08/2026 de un Excel guardado el 06/12 no puede ser el 8 de diciembre).
+     */
+    private static function conAncla(array $l, string $ancla): int {
+        $en = array_values(array_filter([0, 1], fn($i) => ($d = self::dias($l[$i], $ancla)) >= 0 && $d <= self::ANCLA_ANTES));
+        if (count($en) === 1) return $en[0];
+        if (count($en) === 2) return $l[1] > $l[0] ? 1 : 0;
+        return -1;
+    }
     /** «a/b/aaaa» con b > 12: sólo puede ser mes/día («11/15/2026» → 2026-11-15); null si no. */
     private static function fechaMesDia(string $v): ?string {
         if (!preg_match(self::FECHA_TEXTO, trim($v), $m) || (int)$m[2] <= 12 || (int)$m[1] < 1 || (int)$m[1] > 12) return null;
@@ -291,7 +342,7 @@ final class Requisitos {
      * 'me'/'ad' → null | {t, r} | {f, md?, fu?, r}. $ref null (ATC): como siempre (valor). $antes: lo que se guardó de esa persona en
      * la carga anterior: la celda que no cambió conserva su decisión (ver arriba, fechasMesDia).
      */
-    private static function salud(array $crudos, ?string $ref, ?array $antes = null): array {
+    private static function salud(array $crudos, ?string $ref, ?array $antes = null, string $ancla = ''): array {
         $out = [];
         if ($ref === null) { foreach ($crudos as $k => $v) $out[$k] = self::valor($v); return $out; }
         $renglon = self::comoSeEscribio(array_map([self::class, 'crudo'], array_values($crudos)));
@@ -299,9 +350,10 @@ final class Requisitos {
         foreach ($crudos as $k => $v0) {
             $v = self::crudo($v0);
             if ($v === '' || preg_match('/^(-+|\.)$/', $v)) { $out[$k] = null; continue; }
-            // 2) la misma celda que en la carga anterior: la misma decisión (la misma fecha, o el mismo aviso)
+            // 2) la misma celda que en la carga anterior, decidida con esta versión de la regla: la misma decisión (la misma fecha, o
+            // el mismo aviso). Decidida con otra versión (VERSION_FECHAS), se decide de nuevo una vez
             $prev = is_array($antes[$k] ?? null) ? $antes[$k] : null;
-            if ($prev && ($prev['r'] ?? null) === $v) { $out[$k] = $prev; $fijas[$k] = true; continue; }
+            if ($prev && ($prev['r'] ?? null) === $v && (int)($prev['rv'] ?? 0) === self::VERSION_FECHAS) { $out[$k] = $prev; $fijas[$k] = true; continue; }
             if (preg_match(self::NA, $v)) { $out[$k] = ['t' => self::NO_APLICA, 'r' => $v]; continue; }
             if ($f = self::fechaMesDia($v)) { $out[$k] = ['f' => $f, 'md' => 1, 'r' => $v]; continue; }   // 1) «11/20/2026»
             $l = self::lecturas($v);
@@ -311,6 +363,13 @@ final class Requisitos {
             [$f, $alReves] = $l;
             if ($f > $ref && $alReves <= $ref) $out[$k]['md'] = 1;                         // a)
             elseif ($alReves > $ref) {}                                                    // b) como viene
+            // c') la inducción del renglón: los exámenes se hacen antes de ella (versión 2, base 3_37: un antidoping «04/12/2026» con
+            // la inducción del 06/12/2026 era el 12 de abril por c) y salía vencido; con el ancla, el 4 de diciembre)
+            elseif ($ancla !== '' && ($a = self::conAncla($l, $ancla)) >= 0) { if ($a === 1) $out[$k]['md'] = 1; }
+            // la misma celda decidida con la versión anterior y sin nada nuevo que diga otra cosa (ni a, ni b, ni la inducción): se
+            // queda su decisión de antes (c y d se decidían contra el día en que se guardó AQUEL Excel; volver a decidir con el de éste
+            // la podía voltear sin que nadie tocara la celda)
+            elseif ($prev && ($prev['r'] ?? null) === $v && isset($prev['f']) && in_array((string)$prev['f'], $l, true)) { if ((string)$prev['f'] === $alReves) $out[$k]['md'] = 1; }
             elseif ($renglon !== null) { if ($renglon === 'md') $out[$k]['md'] = 1; }      // c) cómo se escribió el renglón
             else $dudas[$k] = $l;                                                          // d) abajo
         }
@@ -338,19 +397,53 @@ final class Requisitos {
             }
             foreach ($voltear as $k => $si) if ($si) $out[$k]['md'] = 1;
         }
-        // La fecha decidida (al revés, si se volteó) y, si es posterior al día en que se guardó el Excel, `fu`. Orden: f, md, fu, r
+        // La fecha decidida de cada celda (al revés, si se volteó)
+        $dec = [];
         foreach ($out as $k => $x) {
-            if (!$x || isset($fijas[$k]) || !isset($x['f'])) continue;
+            if (!$x || !isset($x['f'])) continue;
+            if (isset($fijas[$k])) { $dec[$k] = (string)$x['f']; continue; }
             $l = self::lecturas($x['r']);
-            $f = !empty($x['md']) && count($l) === 2 ? $l[1] : $x['f'];
+            $dec[$k] = !empty($x['md']) && count($l) === 2 ? $l[1] : $x['f'];
+        }
+        $R = self::reglas();
+        // …y la que es posterior al día en que se guardó el Excel: no puede ser la del examen (versión 2, base 3_37). En orden:
+        //  1) el año mal escrito: con uno o dos años menos es otra fecha de salud del renglón (±7 días: el certificado y el antidoping se
+        //     hacen juntos; «11/25/2028» con el certificado del «11/25/2026») → `fx`, la fecha como la trae el Excel;
+        //  2) su VENCIMIENTO: si no pasa de lo que dura ese examen contado desde ese día (6 meses el antidoping, 12 el certificado; con
+        //     TOLERANCIA_VENCE días) → `ve`: vigente hasta esa fecha («28/05/2027» en el antidoping);
+        //  3) el año mal escrito que queda en los 60 días antes de la inducción del renglón → `fx`;
+        //  4) si no, como antes: `fu` y la caseta avisa «revisa» (nunca ✔).
+        // Orden de las llaves: f, md, ve | fx | fu, r, rv
+        foreach ($out as $k => $x) {
+            if (!$x || isset($fijas[$k])) continue;
+            if (!isset($x['f'])) { $out[$k] = $x + ['rv' => self::VERSION_FECHAS]; continue; }
+            $f = $dec[$k];
             $y = ['f' => $f];
             if (!empty($x['md'])) $y['md'] = 1;
-            // (un examen no puede ser de después de que se guardó el archivo: el año mal escrito o la fecha de vencimiento en lugar de
-            // la del examen. No se da por vigente: aviso, para que se corrija en el Excel)
-            if ($f > $ref) $y['fu'] = $ref;
-            $out[$k] = $y + ['r' => $x['r']];
+            if ($f > $ref) {
+                $otras = array_values(array_filter($dec, fn($o, $ko) => $ko !== $k && $o <= $ref, ARRAY_FILTER_USE_BOTH));
+                $meses = (int)$R[$k === 'ad' ? 'antidoping' : 'certificadoMedico']['meses'];
+                if (($c = self::anioMalEscrito($f, $ref, $otras, '')) !== '') $y = ['f' => $c] + $y + ['fx' => $f];
+                elseif (self::dias($ref, $f) <= self::dias($ref, self::masMeses($ref, $meses)) + self::TOLERANCIA_VENCE) $y['ve'] = 1;
+                elseif (($c = self::anioMalEscrito($f, $ref, [], $ancla)) !== '') $y = ['f' => $c] + $y + ['fx' => $f];
+                else $y['fu'] = $ref;
+            }
+            $out[$k] = $y + ['r' => $x['r'], 'rv' => self::VERSION_FECHAS];
         }
         return $out;
+    }
+    /**
+     * (CDU) La fecha de un examen con el año mal escrito: con uno o dos años menos (no después de $ref) es una de $otras (±7 días) o
+     * queda en los 60 días antes de la inducción ($ancla; el mismo día cuenta, uno después no: ver conAncla). '' si no.
+     */
+    private static function anioMalEscrito(string $f, string $ref, array $otras, string $ancla): string {
+        for ($n = 1; $n <= 2; $n++) {
+            $c = sprintf('%04d', (int)substr($f, 0, 4) - $n) . substr($f, 4);
+            if (!checkdate((int)substr($c, 5, 2), (int)substr($c, 8, 2), (int)substr($c, 0, 4)) || $c > $ref) continue;
+            foreach ($otras as $o) if (abs(self::dias($c, (string)$o)) <= 7) return $c;
+            if ($ancla !== '' && self::dias($c, $ancla) >= 0 && self::dias($c, $ancla) <= 60) return $c;
+        }
+        return '';
     }
 
     /* ── La ruta crítica: el N° IMSS y el SUA de una celda (ver arriba). De ningún texto se guardan dígitos. ── */
@@ -431,20 +524,24 @@ final class Requisitos {
         $md = self::fechasMesDia();
         $ref = $md ? ($ref ?: date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time())) : null;
         $na = fn(string $v) => preg_match(self::NA, self::crudo($v)) === 1;
-        // (CDU) un texto «11/15/2026» sólo puede ser mes/día (Excel no lo convirtió: esa computadora estaba en día/mes)
-        $fe = fn(string $x) => self::fecha($x) ?? ($md ? self::fechaMesDia($x) : null);
+        // (CDU) un texto «11/15/2026» sólo puede ser mes/día (Excel no lo convirtió: esa computadora estaba en día/mes); y una fecha con
+        // un error de dedo que se entiende sin duda («06-1226», «06-11-226»: fechaConErrorDeDedo; base 3_37)
+        $fe = fn(string $x) => self::fecha($x) ?? ($md ? (self::fechaMesDia($x) ?? self::fechaConErrorDeDedo($x)) : null);
         $q = ['k' => []];
         if ($c['in']) {
             $q['k'][] = 'in'; $x = [];
             foreach (['f', 'v'] as $s) if (isset($c['in'][$s]) && ($f = $fe($cel($c['in'][$s])))) $x[$s] = $f;
-            if (isset($c['in']['c']) && ($t = $cel($c['in']['c'])) !== '' && !($md && $na($t))) $x['c'] = mb_substr(mb_strtoupper($t, 'UTF-8'), 0, 40);
+            // (CDU) una FECHA en la columna de la calificación no es la calificación (base 3_37: 10 personas traen la fecha de la inducción
+            // en las tres columnas y la caseta decía «INDUCCIÓN NO APROBADA (46365)»): no hay calificación
+            if (isset($c['in']['c']) && ($t = $cel($c['in']['c'])) !== '' && !($md && ($na($t) || $fe($t)))) $x['c'] = mb_substr(mb_strtoupper($t, 'UTF-8'), 0, 40);
             if ($md) {
-                // (CDU) Una vigencia ANTES de la fecha no puede ser: un año mal escrito. Si la fecha es posterior al día en que se guardó
+                // (CDU) Una vigencia ANTES de la fecha (o el MISMO día: la fecha copiada en la vigencia; base 3_37) no puede ser: un año mal
+                // escrito. Si la fecha es posterior al día en que se guardó
                 // el Excel, la mal escrita es la FECHA (se queda la vigencia); si no, la vigencia («13/10/2026» con vigencia «12/04/2026»:
                 // la regla del cliente, la fecha más 6 meses menos un día, da 12/04/2027; sin ella, se calcula con la fecha y la regla)
                 // …y se decide UNA vez, como la salud: `dr` guarda las dos fechas y cuál se quedó; mientras las celdas no cambien, conAntes
                 // conserva esa decisión aunque el Excel se vuelva a guardar otro día (revisión: la misma celda daba vencida o vigente)
-                if (isset($x['f'], $x['v']) && $x['v'] < $x['f']) {
+                if (isset($x['f'], $x['v']) && $x['v'] <= $x['f']) {
                     $q['dr']['in'] = [$x['f'], $x['v'], $x['f'] > $ref ? 'v' : 'f'];
                     if ($x['f'] > $ref) unset($x['f']); else unset($x['v']);
                 }
@@ -460,7 +557,7 @@ final class Requisitos {
         }
         $crudos = [];
         foreach (['me', 'ad'] as $k) if ($c[$k] >= 0) { $q['k'][] = $k; $crudos[$k] = $cel($c[$k]); }
-        foreach (self::salud($crudos, $ref, $antes) as $k => $v) if ($v) $q[$k] = $v;
+        foreach (self::salud($crudos, $ref, $antes, $md ? self::anclaInduccion($q['in'] ?? null) : '') as $k => $v) if ($v) $q[$k] = $v;
         foreach ($c['cu'] as [$n, $g, $i, $iv]) {
             $f = $fe($cel($i)) ?? ''; $v = $iv >= 0 ? ($fe($cel($iv)) ?? '') : '';
             if ($md && $f !== '' && $v !== '' && $v <= $f) {
@@ -513,12 +610,12 @@ final class Requisitos {
         foreach (['me', 'ad'] as $k) if (in_array($k, $q['k'] ?? [], true)) $crudos[$k] = (string)($q[$k]['r'] ?? '');
         if (!$crudos) return $q;
         $ref = $ref ?: date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time());
-        foreach (self::salud($crudos, $ref, $antes) as $k => $v) { if ($v) $q[$k] = $v; else unset($q[$k]); }
+        foreach (self::salud($crudos, $ref, $antes, self::anclaInduccion(is_array($q['in'] ?? null) ? $q['in'] : null)) as $k => $v) { if ($v) $q[$k] = $v; else unset($q[$k]); }
         return $q;
     }
-    /** Lo que viaja al teléfono (la copia de la caseta, la consulta en línea, «Buscar persona»): sin la celda tal cual (`r`). */
+    /** Lo que viaja al teléfono (la copia de la caseta, la consulta en línea, «Buscar persona»): sin la celda tal cual (`r`) ni la versión de su decisión (`rv`). */
     public static function paraTelefono(array $q): array {
-        foreach (['me', 'ad'] as $k) if (is_array($q[$k] ?? null)) unset($q[$k]['r']);
+        foreach (['me', 'ad'] as $k) if (is_array($q[$k] ?? null)) unset($q[$k]['r'], $q[$k]['rv']);
         unset($q['dr']);
         return $q;
     }
@@ -548,8 +645,11 @@ final class Requisitos {
      */
     public static function vigenciaInduccion(array $i, array $R): array {
         $f = (string)($i['f'] ?? ''); $v = (string)($i['v'] ?? '');
-        if ($v === '') return [$f !== '' ? self::masMeses($f, $R['induccion']['meses']) : '', ''];
         $m = (int)($R['induccion']['maxMeses'] ?? 0);
+        // (CDU) la vigencia igual a la fecha es la fecha copiada (base 3_37): se calcula con la fecha, como sin vigencia (la carga ya no
+        // la guarda así: deRenglon; esto es para lo que se guardó antes)
+        if ($v !== '' && $m > 0 && $v === $f) $v = '';
+        if ($v === '') return [$f !== '' ? self::masMeses($f, $R['induccion']['meses']) : '', ''];
         if ($m <= 0 || $f === '' || $v <= $f) return [$v, ''];
         $tope = self::menosUnDia(self::masMeses($f, $m));
         $tol = self::TOLERANCIA_INDUCCION;
@@ -558,6 +658,18 @@ final class Requisitos {
         return [$tope, $v];
     }
     private static function menosUnDia(string $f): string { return (new DateTime($f))->modify('-1 day')->format('Y-m-d'); }
+    /**
+     * La calificación de la inducción. (CDU, regla calificacionEstricta) una FECHA en esa columna no es la calificación (base 3_37:
+     * «46365», el número con el que Excel guarda el 09/12/2026): ''. La carga ya no la guarda (deRenglon); esto es para lo de antes.
+     * La caseta usa la MISMA regla (calificacionDe de accesos.html).
+     */
+    public static function calificacion(array $i, array $R): string {
+        $c = (string)($i['c'] ?? '');
+        if ($c === '' || empty($R['calificacionEstricta'])) return $c;
+        if (preg_match('/^\d{5}(\.\d+)?$/', $c)) return (float)$c >= 20000 && (float)$c <= 80000 ? '' : $c;
+        if (preg_match('/^\d{4}-\d{1,2}-\d{1,2}/', $c) || preg_match('/^\d{1,2}\s*[\/.\-]\s*\d{1,2}\s*[\/.\-]\s*\d{2,4}$/', $c)) return '';
+        return $c;
+    }
     /** Lo que se le agrega al texto de la inducción cuando se recortó su vigencia. */
     private static function notaInduccion(string $vx, array $R): string {
         return $vx === '' ? '' : ' (el Excel dice hasta ' . self::dmy($vx) . ': la inducción vale ' . (int)$R['induccion']['maxMeses'] . ' meses)';
@@ -576,15 +688,19 @@ final class Requisitos {
         if (!empty($q['nv'])) $out[] = ['nv', 'mal', 'NO VIENE EN LA ÚLTIMA BASE DE INGRESO (desde el ' . self::dmy((string)$q['nv']) . '): sus datos pueden no estar al día'];
         if (in_array('in', $k, true)) {
             $i = $q['in'] ?? [];
-            $c = (string)($i['c'] ?? '');
+            $c = self::calificacion($i, $R);
             [$v, $vx] = self::vigenciaInduccion($i, $R);
             $nota = self::notaInduccion($vx, $R);
             if (!$i) $out[] = ['in', 'mal', 'SIN INDUCCIÓN'];
             elseif (!empty($R['calificacionEstricta'])) {
                 // (CDU, regla calificacionEstricta) una calificación que dice que no pasó es ✖ aunque traiga «APROB» o «VENCIDO» («NO
                 // APROBADO», «DESAPROBADO», «NO APROBÓ», «REPROBADO VENCIDO»); «VENCIDO» solo no es una calificación: con la vigencia
-                // pasada (o sin fechas), vencida; si no, que se revise. La caseta usa la MISMA regla (estadoRequisitos de accesos.html)
-                if ($c !== '' && (self::negativo($c, true) || (!preg_match('/VENCID/i', $c) && stripos($c, 'APROB') === false)))
+                // pasada (o sin fechas), vencida; si no, que se revise. Sin fechas, otro texto («PENDIENTE LLEGADA», «VISITA») es que no
+                // tiene inducción, no que la reprobó (base 3_37: 55 personas decían «INDUCCIÓN NO APROBADA (PENDIENTE LLEGADA)»). La caseta
+                // usa la MISMA regla (estadoRequisitos de accesos.html)
+                if ($c !== '' && !self::negativo($c, true) && !preg_match('/VENCID/i', $c) && stripos($c, 'APROB') === false && empty($i['f']) && empty($i['v']))
+                    $out[] = ['in', 'mal', 'SIN INDUCCIÓN (' . $c . ')'];
+                elseif ($c !== '' && (self::negativo($c, true) || (!preg_match('/VENCID/i', $c) && stripos($c, 'APROB') === false)))
                     $out[] = ['in', 'mal', 'INDUCCIÓN NO APROBADA (' . $c . ')'];
                 elseif ($c !== '' && preg_match('/VENCID/i', $c)) $out[] = $v === '' || $v < $hoy ? ['in', 'mal', 'INDUCCIÓN VENCIDA' . ($v !== '' ? ' (' . self::dmy($v) . ')' . $nota : '')]
                     : ['in', 'aviso', 'Inducción: la calificación dice «' . $c . '» pero la vigencia es hasta ' . self::dmy($v) . $nota . ': revisa'];
@@ -606,10 +722,14 @@ final class Requisitos {
             }
             // (CDU) una fecha posterior al día en que se guardó el Excel: aviso, nunca ✔ (mientras la celda no cambie; ver fechasMesDia)
             if (!empty($x['fu'])) { $out[] = [$kk, 'aviso', $t . ': la fecha ' . self::dmy($x['f']) . ' es posterior a cuando se guardó el Excel (' . self::dmy($x['fu']) . '): revisa']; continue; }
-            $v = self::masMeses($x['f'], $R[$rk]['meses']);
-            if ($v < $hoy) $out[] = [$kk, 'mal', $T . ' VENCIDO (es del ' . self::dmy($x['f']) . ')'];
-            elseif (self::dias($hoy, $v) <= $R[$rk]['avisoDias']) $out[] = [$kk, 'aviso', $t . ': vence el ' . self::dmy($v)];
-            else $out[] = [$kk, 'bien', $t . ' vigente hasta ' . self::dmy($v)];
+            // (CDU, versión 2 de las fechas) `ve`: el Excel trae la fecha de su VENCIMIENTO (posterior a cuando se guardó, dentro de lo que
+            // dura el examen); `fx`: el año venía mal escrito (la fecha como la trae el Excel)
+            $ve = !empty($x['ve']);
+            $v = $ve ? (string)$x['f'] : self::masMeses($x['f'], $R[$rk]['meses']);
+            $nota = $ve ? ' (la fecha del Excel es su vencimiento)' : (!empty($x['fx']) ? ' (el Excel dice ' . self::dmy((string)$x['fx']) . ': el año venía mal escrito)' : '');
+            if ($v < $hoy) $out[] = [$kk, 'mal', $T . ' VENCIDO (' . ($ve ? 'venció el ' . self::dmy($v) : 'es del ' . self::dmy($x['f'])) . ')' . $nota];
+            elseif (self::dias($hoy, $v) <= $R[$rk]['avisoDias']) $out[] = [$kk, 'aviso', $t . ': vence el ' . self::dmy($v) . $nota];
+            else $out[] = [$kk, 'bien', $t . ' vigente hasta ' . self::dmy($v) . $nota];
         }
         if (($q['sa'] ?? '') !== '') $out[] = ['sa', 'mal', 'SANCIÓN: ' . $q['sa']];
         return $out;
@@ -666,7 +786,11 @@ final class Requisitos {
         }
         $out = []; $bien = [];
         if ($hayIm) {
-            if (!$im || $eIm === 'no') $out[] = ['im', 'critico', 'SIN IMSS'];
+            // La celda del IMSS VACÍA con el SUA dado de alta (al corriente, una alta o su fecha): el SUA sólo existe con el IMSS, así que
+            // lo tiene; falta su número en la base: aviso, entra (pedido del usuario con la base 3_37: «ajusta el sistema para que acepte
+            // eso»; 3 personas). «NO», «SIN…» o «CANCELADO» en la celda del IMSS siguen siendo que no lo tiene
+            if (!$im && $haySu && in_array($eSu, ['ok', 'alta', 'fecha'], true)) $out[] = ['im', 'aviso', 'IMSS: la base no trae su número (su SUA sí viene)'];
+            elseif (!$im || $eIm === 'no') $out[] = ['im', 'critico', 'SIN IMSS'];
             elseif ($eIm === 'x') $out[] = ['im', 'aviso', 'IMSS: «' . ($im['t'] ?? '') . '»'];
         }
         if ($haySu) {
@@ -736,7 +860,8 @@ final class Requisitos {
      */
     public static function formatoAnterior(?array $q): bool {
         if (!$q || !self::fechasMesDia()) return false;
-        foreach (['me', 'ad'] as $k) if (is_array($q[$k] ?? null) && !isset($q[$k]['r'])) return true;
+        // (también la celda decidida con otra versión de la regla de fechas: VERSION_FECHAS)
+        foreach (['me', 'ad'] as $k) if (is_array($q[$k] ?? null) && (!isset($q[$k]['r']) || (int)($q[$k]['rv'] ?? 0) !== self::VERSION_FECHAS)) return true;
         return false;
     }
     /** Cada requisito en palabras, para comparar una carga con la anterior (lo que se ve; no la celda tal cual). */
@@ -760,19 +885,24 @@ final class Requisitos {
             $i = $q['in'] ?? null;
             if (!$i) $o['Inducción'] = '(vacía)';
             else {
-                $c = (string)($i['c'] ?? '');
+                $c = self::calificacion($i, $R);
                 [$v, $vx] = self::vigenciaInduccion($i, $R);
-                $o['Inducción'] = ($c !== '' && (stripos($c, 'APROB') === false || self::negativo($c, true)) ? 'no aprobada («' . $c . '»)'
-                                  : ($v === '' ? 'aprobada, sin fecha' : ($v < $hoy ? 'vencida el ' : 'vigente hasta ') . $d($v)
-                                     . ($vx !== '' ? ' (el Excel dice ' . $d($vx) . ')' : '')))
-                                . (isset($i['f']) ? ' (del ' . $d($i['f']) . ')' : '');
+                $sinFechas = empty($i['f']) && empty($i['v']);
+                if (!empty($R['calificacionEstricta']) && $sinFechas && $c !== '' && stripos($c, 'APROB') === false && !preg_match('/VENCID/i', $c) && !self::negativo($c, true))
+                    $txt = 'sin inducción («' . $c . '»)';
+                elseif ($c !== '' && (stripos($c, 'APROB') === false || self::negativo($c, true))) $txt = 'no aprobada («' . $c . '»)';
+                elseif ($v === '') $txt = 'aprobada, sin fecha';
+                else $txt = ($v < $hoy ? 'vencida el ' : 'vigente hasta ') . $d($v) . ($vx !== '' ? ' (el Excel dice ' . $d($vx) . ')' : '');
+                $o['Inducción'] = $txt . (isset($i['f']) ? ' (del ' . $d($i['f']) . ')' : '');
             }
         }
         foreach (['me' => 'Certificado médico', 'ad' => 'Antidoping'] as $kk => $t) {
             if (!in_array($kk, $k, true)) continue;
             $x = $q[$kk] ?? null;
             $o[$t] = !$x ? '(vacío)' : (isset($x['t']) ? ($x['t'] === self::NO_APLICA ? 'no aplica' : '«' . $x['t'] . '»')
-                   : 'del ' . $d($x['f']) . (!empty($x['fu']) ? ' (posterior a cuando se guardó el Excel: revisa)' : ''));
+                   : (!empty($x['ve']) ? 'vence el ' . $d($x['f']) . ' (la fecha del Excel es su vencimiento)'
+                   : 'del ' . $d($x['f']) . (!empty($x['fx']) ? ' (el Excel dice ' . $d($x['fx']) . ')' : '')
+                     . (!empty($x['fu']) ? ' (posterior a cuando se guardó el Excel: revisa)' : '')));
         }
         if (($q['sa'] ?? '') !== '') $o['Sanción'] = (string)$q['sa'];
         if (($q['hs'] ?? '') !== '') $o['Examen HSE'] = (string)$q['hs'];
@@ -879,8 +1009,9 @@ final class Requisitos {
         $r = ['personas' => count($qs), 'cursos' => 0, 'induccion_vigente' => 0, 'sin_induccion' => 0, 'induccion_vencida' => 0,
               'medico_vencido' => 0, 'sin_medico' => 0, 'medico_denegado' => 0, 'antidoping_vencido' => 0, 'sin_antidoping' => 0,
               'antidoping_denegado' => 0, 'medico_no_aplica' => 0, 'antidoping_no_aplica' => 0, 'con_sancion' => 0, 'fechas_mes_dia' => 0,
-              // (CDU) fechas de salud posteriores al día en que se guardó el Excel (la caseta avisa «revisa»)
-              'fechas_futuras' => 0,
+              // (CDU) fechas de salud posteriores al día en que se guardó el Excel (la caseta avisa «revisa»); de la versión 2 de las
+              // fechas: las que son su vencimiento (`ve`) y las del año mal escrito (`fx`)
+              'fechas_futuras' => 0, 'fechas_vencimiento' => 0, 'fechas_anio' => 0,
               // (CDU, regla induccion.maxMeses) inducciones con una vigencia de más de maxMeses en el Excel: se tomó la fecha más maxMeses
               // menos un día (vigenciaInduccion); induccion_max: maxMeses, para el texto
               'induccion_recortada' => 0, 'induccion_max' => (int)self::reglas()['induccion']['maxMeses'],
@@ -897,7 +1028,12 @@ final class Requisitos {
             if ($ex) $r['exentos']++;
             $r['cursos'] += count($q['cu'] ?? []);
             if (!empty($q['nv'])) $r['no_viene']++;
-            foreach (['me', 'ad'] as $kk) { if (!empty($q[$kk]['md'])) $r['fechas_mes_dia']++; if (!empty($q[$kk]['fu'])) $r['fechas_futuras']++; }
+            foreach (['me', 'ad'] as $kk) {
+                if (!empty($q[$kk]['md'])) $r['fechas_mes_dia']++;
+                if (!empty($q[$kk]['fu'])) $r['fechas_futuras']++;
+                if (!empty($q[$kk]['ve'])) $r['fechas_vencimiento']++;
+                if (!empty($q[$kk]['fx'])) $r['fechas_anio']++;
+            }
             if (is_array($q['in'] ?? null) && self::vigenciaInduccion($q['in'], self::reglas())[1] !== '') $r['induccion_recortada']++;
             foreach (['me' => 'medico_no_aplica', 'ad' => 'antidoping_no_aplica'] as $kk => $nom) if (($q[$kk]['t'] ?? '') === self::NO_APLICA) $r[$nom]++;
             $critico = false; $revisar = false;

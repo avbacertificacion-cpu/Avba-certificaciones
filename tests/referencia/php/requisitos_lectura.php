@@ -68,12 +68,15 @@ if ($cdu) {
   ok(fs($q) === '2026-05-02 2026-12-02', 'CDU: leídos de formas distintas pero sin una lectura conjunta a 30 días o menos (79 y 300): la más reciente de cada uno → ' . fs($q));
   $q = lee([serie('2026-06-04'), serie('2026-04-06')]);
   ok(fs($q) === '2026-06-04 2026-06-04', 'CDU: si las dos lecturas conjuntas quedan igual de cerca, cada una la más reciente → ' . fs($q));
-  // 5) Una fecha posterior al día en que se guardó el Excel no se da por vigente: aviso con las dos fechas (no «FECHA FUTURA» de hoy)
+  // 5) Una fecha posterior al día en que se guardó el Excel no puede ser la del examen (versión 2 de las fechas, base 3_37): dentro de
+  // lo que dura el examen es su VENCIMIENTO (ve); más allá, si no es un año mal escrito, aviso con las dos fechas (fu), nunca ✔
   $q = lee(['', '5/28/2027']);
-  ok(($q['ad'] ?? null) === ['f' => '2027-05-28', 'md' => 1, 'fu' => '2026-12-09', 'r' => '5/28/2027'], 'CDU: antidoping «5/28/2027» → {f, md, fu: el día en que se guardó el Excel, r}');
-  ok(niv($q, 'ad') === 'aviso Antidoping: la fecha 28/05/2027 es posterior a cuando se guardó el Excel (09/12/2026): revisa', 'CDU: → ' . niv($q, 'ad'));
+  ok(($q['ad'] ?? null) === ['f' => '2027-05-28', 'md' => 1, 've' => 1, 'r' => '5/28/2027', 'rv' => Requisitos::VERSION_FECHAS], 'CDU: antidoping «5/28/2027» → {f, md, ve, r, rv} → ' . json_encode($q['ad'] ?? null));
+  ok(niv($q, 'ad') === 'bien Antidoping vigente hasta 28/05/2027 (la fecha del Excel es su vencimiento)', 'CDU: → ' . niv($q, 'ad'));
   $q = lee([serie('2026-12-15'), '']);
-  ok(niv($q, 'me') === 'aviso Certificado médico: la fecha 15/12/2026 es posterior a cuando se guardó el Excel (09/12/2026): revisa', 'CDU: certificado 15/12/2026 (después del 9/dic) → ' . niv($q, 'me'));
+  ok(niv($q, 'me') === 'aviso Certificado médico: vence el 15/12/2026 (la fecha del Excel es su vencimiento)', 'CDU: certificado 15/12/2026 (después del 9/dic) → ' . niv($q, 'me'));
+  $q = lee([serie('2028-12-15'), '']);
+  ok(str_starts_with(niv($q, 'me'), 'aviso Certificado médico: la fecha 15/12/2028 es posterior a cuando se guardó el Excel (09/12/2026): revisa'), 'CDU: certificado 15/12/2028 (más allá de lo que dura) → ' . niv($q, 'me'));
   ok(!str_starts_with(niv($q, 'me', null), 'bien'), 'CDU: nunca ✔ vigente');
 
   // 6) CADA FECHA DUDOSA SE DECIDE UNA VEZ: la misma fila con el Excel vuelto a guardar el 12/dic (sin tocar la celda)
@@ -85,9 +88,9 @@ if ($cdu) {
   ok(($q2['me'] ?? null) === ($q1['me'] ?? 0) && ($q2['me']['f'] ?? '') === '2026-10-12', 'CDU: con lo guardado, la misma celda conserva su fecha: 12/10/2026 → ' . ($q2['me']['f'] ?? '-'));
   $q3 = Requisitos::conAntes(lee($r1, '2026-12-20'), $q1, '2026-12-20');
   ok($q3['me'] === $q1['me'] && $q3['ad'] === $q1['ad'], 'CDU: lo mismo con conAntes (la carga: ya sabe de quién es cada renglón), guardado el 20/dic');
-  ok(($q3['ad']['fu'] ?? '') === '2026-12-09' && str_starts_with(niv($q3, 'ad'), 'aviso'), 'CDU: el aviso de la fecha posterior sigue mientras la celda no cambie → ' . niv($q3, 'ad'));
+  ok(!empty($q3['ad']['ve']) && str_starts_with(niv($q3, 'ad'), 'aviso Antidoping: vence el 15/12/2026'), 'CDU: la fecha posterior sigue como su vencimiento mientras la celda no cambie → ' . niv($q3, 'ad'));
   $sinAntes = lee($r1, '2026-12-20');
-  ok(empty($sinAntes['ad']['fu']), 'CDU: (sin lo guardado, el 15/12 guardado el 20/dic ya no avisaría: por eso se conserva)');
+  ok(empty($sinAntes['ad']['ve']), 'CDU: (sin lo guardado, el 15/12 guardado el 20/dic ya sería la fecha del examen: por eso se conserva)');
   // la celda cambió: se decide de nuevo contra el día en que se guardó el nuevo Excel
   $q4 = lee([serie('2026-11-12'), serie('2026-12-15')], '2026-12-20', $q1);
   ok(($q4['me']['f'] ?? '') === '2026-12-11' && $q4['ad'] === $q1['ad'], 'CDU: si la celda cambia, se decide otra vez (11/12/2026); la otra conserva la suya → ' . fs($q4));
@@ -106,7 +109,7 @@ if ($cdu) {
   ok(($qc1['ad']['f'] ?? '') === '2026-10-12' && ($qc2['ad']['f'] ?? '') === '2026-10-12', 'CDU: un .csv cargado el 9 y el 11/dic: la misma fecha (12/10/2026)');
   // lo que viaja al teléfono no trae la celda tal cual
   $t = Requisitos::paraTelefono($q1);
-  ok(!isset($t['me']['r']) && !isset($t['ad']['r']) && $t['me']['f'] === '2026-10-12' && $t['ad']['fu'] === '2026-12-09', 'CDU: al teléfono va sin «r» (con f, md y fu)');
+  ok(!isset($t['me']['r']) && !isset($t['ad']['r']) && !isset($t['me']['rv']) && $t['me']['f'] === '2026-10-12' && !empty($t['ad']['ve']), 'CDU: al teléfono va sin «r» ni «rv» (con f, md y ve)');
 
   // 7) Inducción: la vigencia antes de la fecha (el año mal escrito); fechas de texto mes/día; «NA»
   $q = lee(['', '', serie('2026-10-13'), 'APROBADO', serie('2026-04-12')]);
@@ -205,6 +208,72 @@ if ($cdu) {
     $q = ['k' => ['im', 'su'], 'im' => Requisitos::imss($im), 'su' => Requisitos::sua($su)];
     ok(niv($q, 'im') === 'critico PÓLIZA DE SEGURO CANCELADA', "CDU: IMSS «{$im}» y SUA «{$su}» → " . niv($q, 'im'));
   }
+}
+// ── (CDU) La versión 2 de las fechas (base 3_37): la calificación con una fecha, la vigencia igual a la fecha, «PENDIENTE LLEGADA», la
+// inducción del renglón como ancla de una fecha de salud dudosa, la fecha posterior a cuando se guardó el Excel como su vencimiento, el
+// año mal escrito, las fechas con un error de dedo, el IMSS vacío con el SUA dado de alta y la decisión de la versión anterior
+$q = lee(['', '', serie('2026-12-09'), serie('2026-12-09'), serie('2026-12-09')]);
+ok($cdu ? !isset($q['in']['c']) && niv($q, 'in') === 'bien Inducción vigente hasta 09/06/2027' : niv($q, 'in') === 'mal INDUCCIÓN NO APROBADA (46365)',
+   PLANTA . ': la fecha de la inducción en las tres columnas → ' . niv($q, 'in'));
+ok(niv(['k' => ['in'], 'in' => ['f' => '2026-12-09', 'c' => '46365', 'v' => '2026-12-09']], 'in') === ($cdu ? 'bien Inducción vigente hasta 09/06/2027' : 'mal INDUCCIÓN NO APROBADA (46365)'),
+   PLANTA . ': lo que se guardó así antes, igual (sin volver a cargar la base)');
+$e = niv(lee(['', '', '', 'PENDIENTE LLEGADA', '']), 'in');
+ok($e === ($cdu ? 'mal SIN INDUCCIÓN (PENDIENTE LLEGADA)' : 'mal INDUCCIÓN NO APROBADA (PENDIENTE LLEGADA)'), PLANTA . ': calificación «PENDIENTE LLEGADA» sin fechas → ' . $e);
+$e = niv(lee(['', '', serie('2026-12-01'), 'PENDIENTE', serie('2027-05-31')]), 'in');
+ok($e === 'mal INDUCCIÓN NO APROBADA (PENDIENTE)', PLANTA . ': «PENDIENTE» con fechas sigue «no aprobada» → ' . $e);
+if ($cdu) {
+  // el ancla: el antidoping «04/12/2026» (o 12 de abril) con la inducción del 6 de diciembre y el certificado escrito mes/día
+  $q = lee(['2/25/2026', serie('2026-12-04'), serie('2026-12-06'), 'APROBADO', serie('2027-06-05')]);
+  ok(($q['ad']['f'] ?? '') === '2026-12-04' && ($q['ad']['rv'] ?? 0) === Requisitos::VERSION_FECHAS, 'CDU: el antidoping dudoso queda en el mes antes de la inducción → ' . json_encode($q['ad']));
+  // lejos de la inducción (una renovación): decide lo de siempre (la más reciente)
+  $q = lee([serie('2026-03-12'), serie('2026-03-12'), serie('2026-11-05'), 'APROBADO', serie('2027-05-04')]);
+  ok(fs($q) === '2026-12-03 2026-12-03', 'CDU: lejos de la inducción, la más reciente → ' . fs($q));
+  // después de la inducción no es «el mes antes» (ningún examen con la fecha sin duda de las bases de CDU es de los días siguientes): el
+  // certificado «12/08/2026» con la inducción del 06/12 y el antidoping escrito mes/día es el 12 de agosto, no el 8 de diciembre…
+  $fila = [serie('2026-12-08'), '7/31/2026', serie('2026-12-06'), 'APROBADO', serie('2027-06-05')];
+  $q = lee($fila);
+  ok(($q['me']['f'] ?? '') === '2026-08-12', 'CDU: la lectura de dos días después de la inducción no es el ancla → ' . json_encode($q['me']));
+  // …y lo que se decidió en una carga anterior (un Excel guardado el 06/12: ese día el 8 de diciembre no había llegado) se queda
+  $antes = ['k' => ['me', 'ad', 'in'], 'me' => ['f' => '2026-08-12', 'md' => 1, 'r' => serie('2026-12-08')], 'ad' => ['f' => '2026-07-31', 'md' => 1, 'r' => '7/31/2026']];
+  $q = lee($fila, '2026-12-09', $antes);
+  ok(($q['me']['f'] ?? '') === '2026-08-12' && ($q['me']['rv'] ?? 0) === Requisitos::VERSION_FECHAS,
+     'CDU: la inducción no voltea lo decidido antes hacia un día posterior a ella → ' . json_encode($q['me']));
+  // el mismo día de la inducción sí cuenta (el certificado del 04/12 con la inducción del 04/12, antes leído 12 de abril)
+  $q = lee([serie('2026-12-04'), '11/20/2026', serie('2026-12-04'), 'APROBADO', serie('2027-06-03')], '2026-12-09',
+           ['k' => ['me', 'ad', 'in'], 'me' => ['f' => '2026-04-12', 'md' => 1, 'r' => serie('2026-12-04')]]);
+  ok(($q['me']['f'] ?? '') === '2026-12-04', 'CDU: el examen del mismo día de la inducción → ' . json_encode($q['me']));
+  // la fecha posterior a cuando se guardó el Excel: su vencimiento (dentro de lo que dura el examen)
+  $q = lee([serie('2026-11-25'), '5/28/2027']);
+  ok(!empty($q['ad']['ve']) && niv($q, 'ad') === 'bien Antidoping vigente hasta 28/05/2027 (la fecha del Excel es su vencimiento)', 'CDU: «5/28/2027» es su vencimiento → ' . niv($q, 'ad'));
+  $q = lee([serie('2026-12-15'), serie('2026-12-15')]);
+  ok(niv($q, 'me') === 'aviso Certificado médico: vence el 15/12/2026 (la fecha del Excel es su vencimiento)', 'CDU: 6 días después del guardado → ' . niv($q, 'me'));
+  // el año mal escrito: con dos años menos es el certificado del mismo renglón
+  $q = lee(['11/25/2026', '11/25/2028']);
+  ok(($q['ad']['f'] ?? '') === '2026-11-25' && ($q['ad']['fx'] ?? '') === '2028-11-25'
+     && niv($q, 'ad') === 'bien Antidoping vigente hasta 25/05/2027 (el Excel dice 25/11/2028: el año venía mal escrito)', 'CDU: «11/25/2028» con el certificado del «11/25/2026» → ' . niv($q, 'ad'));
+  // …y la que no se explica: sigue el aviso
+  $q = lee([serie('2026-11-25'), serie('2028-02-12')]);
+  ok(!empty($q['ad']['fu']) && str_starts_with(niv($q, 'ad'), 'aviso Antidoping: la fecha 12/02/2028 es posterior'), 'CDU: más allá de su vencimiento, aviso → ' . niv($q, 'ad'));
+  $r = Requisitos::resumen([lee([serie('2026-11-25'), '5/28/2027']), lee(['11/25/2026', '11/25/2028'])], $hoy);
+  ok($r['fechas_vencimiento'] === 1 && $r['fechas_anio'] === 1, 'CDU: la revisión de la carga las cuenta (' . $r['fechas_vencimiento'] . ' vencimiento, ' . $r['fechas_anio'] . ' año)');
+  // las fechas con un error de dedo
+  ok((lee(['', '', '06-1226', 'APROBADO', serie('2027-06-05')])['in']['f'] ?? '') === '2026-12-06', 'CDU: la inducción «06-1226» es el 06/12/2026');
+  ok((lee(['', '', '', '', '', '06-11-226', ''])['cu'][0][2] ?? '') === '2026-11-06', 'CDU: el curso «06-11-226» es del 06/11/2026');
+  // el IMSS vacío con el SUA dado de alta: aviso, entra
+  foreach (['OK', 'ALTA 02-12-26', serie('2026-11-30')] as $s) {
+    $q = ['k' => ['im', 'su'], 'su' => Requisitos::sua($s)];
+    ok(niv($q, 'im') === 'aviso IMSS: la base no trae su número (su SUA sí viene)' && !Requisitos::criticos($q, $hoy), "CDU: IMSS vacío con el SUA «{$s}» → " . niv($q, 'im'));
+  }
+  $q = ['k' => ['im', 'su'], 'im' => Requisitos::imss('NO'), 'su' => Requisitos::sua('OK')];
+  ok(niv($q, 'im') === 'critico SIN IMSS', 'CDU: IMSS «NO» con el SUA «OK» sigue sin IMSS');
+  ok(Requisitos::criticos(['k' => ['im', 'su']], $hoy) === ['SIN IMSS', 'SIN SUA'], 'CDU: sin IMSS ni SUA, igual que siempre');
+  // la decisión de la versión anterior (sin rv): sin nada nuevo que diga otra cosa se queda; la que tenía «fu» pasa a su vencimiento
+  $antes = ['k' => ['me', 'ad'], 'me' => ['f' => '2026-06-07', 'md' => 1, 'r' => serie('2026-07-06')], 'ad' => ['f' => '2027-05-28', 'md' => 1, 'fu' => '2026-12-09', 'r' => '5/28/2027']];
+  $q = lee([serie('2026-07-06'), '5/28/2027'], '2026-12-09', $antes);
+  ok(($q['me']['f'] ?? '') === '2026-06-07' && ($q['me']['rv'] ?? 0) === Requisitos::VERSION_FECHAS && !empty($q['ad']['ve']) && empty($q['ad']['fu']),
+     'CDU: lo decidido con la versión anterior se conserva y la fecha posterior pasa a su vencimiento → ' . json_encode([$q['me'], $q['ad']]));
+  ok(Requisitos::formatoAnterior($antes) && !Requisitos::formatoAnterior($q), 'CDU: «formato anterior» lo de la versión 1, no lo de la 2');
+  ok(!isset(Requisitos::paraTelefono($q)['me']['rv']), 'CDU: la versión de la decisión no viaja al teléfono');
 }
 echo $fallas ? "\n$fallas FALLAS\n" : "\nTodo bien\n";
 exit($fallas ? 1 : 0);

@@ -61,7 +61,9 @@ if ($cdu) {
   $qf = lee('', serie('2026-12-10'), '2026-12-07');
   ok(empty($qf['ad']['fu']), 'CDU: (y la lectura al revés no es posterior: no avisa)');
   $qf = lee('', serie('2026-12-20'), '2026-12-07');     // 20/12 (posterior) y al revés no existe (día 20)
-  ok(($qf['ad']['fu'] ?? '') === '2026-12-07', 'CDU: una fecha posterior al día en que se guardó el Excel queda marcada (fu) → aviso en la caseta');
+  ok(!empty($qf['ad']['ve']) && empty($qf['ad']['fu']), 'CDU: una fecha posterior al día en que se guardó el Excel, dentro de lo que dura el examen, es su vencimiento (ve; versión 2 de las fechas)');
+  $qf = lee('', serie('2027-12-20'), '2026-12-07');     // más allá de lo que dura el antidoping: no se explica
+  ok(($qf['ad']['fu'] ?? '') === '2026-12-07', 'CDU: una fecha posterior que no puede ser su vencimiento queda marcada (fu) → aviso en la caseta');
   $qi = lee('', serie('2026-07-07'));  // día = mes: igual de las dos formas
   ok(empty($qi['ad']['md']), 'CDU: día y mes iguales: nada que voltear');
   $qa = lee('', serie('2026-05-20'));  // día > 12: sin duda

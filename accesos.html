@@ -3707,6 +3707,7 @@
       FECHA mal escrito). La MISMA regla de Requisitos::vigenciaInduccion */
   function vigenciaInduccion(i) {
     var R = REGLAS_INGRESO.induccion, f = (i && i.f) || '', v = (i && i.v) || '', m = +R.maxMeses || 0, tol = 10;
+    if (v && m > 0 && v === f) v = '';      // (CDU) la vigencia igual a la fecha es la fecha copiada: se calcula con la fecha (base 3_37)
     if (!v) return [f ? masMeses(f, R.meses) : '', ''];
     if (m <= 0 || !f || v <= f) return [v, ''];
     var tope = menosUnDia(masMeses(f, m));
@@ -3716,6 +3717,15 @@
   }
   function menosUnDia(f) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() - 1); return fechaDe(d); }
   function notaInduccion(vx) { return vx ? ' (el Excel dice hasta ' + fechaCorta(vx) + ': la inducción vale ' + REGLAS_INGRESO.induccion.maxMeses + ' meses)' : ''; }
+  /** La calificación de la inducción; (CDU, regla calificacionEstricta) una FECHA en esa columna no es la calificación (base 3_37:
+      «46365»): ''. La MISMA regla de Requisitos::calificacion */
+  function calificacionDe(i) {
+    var c = (i && i.c) || '';
+    if (!c || !REGLAS_INGRESO.calificacionEstricta) return c;
+    if (/^\d{5}(\.\d+)?$/.test(c)) return +c >= 20000 && +c <= 80000 ? '' : c;
+    if (/^\d{4}-\d{1,2}-\d{1,2}/.test(c) || /^\d{1,2}\s*[\/.\-]\s*\d{1,2}\s*[\/.\-]\s*\d{2,4}$/.test(c)) return '';
+    return c;
+  }
   /** [[clave, nivel critico | mal | aviso | bien, texto]]; critico: la ruta crítica (sin IMSS, sin SUA, la póliza vencida): NO ENTRA */
   function estadoRequisitos(q, hoy) {
     var R = REGLAS_INGRESO, k = (q && q.k) || [], out = R.rutaCritica ? estadoRuta(q || {}, hoy) : [];
@@ -3723,12 +3733,13 @@
     // por sí sola; Requisitos::estado)
     if (q && q.nv) out.push(['nv', 'mal', 'NO VIENE EN LA ÚLTIMA BASE DE INGRESO (desde el ' + fechaCorta(q.nv) + '): sus datos pueden no estar al día']);
     if (k.indexOf('in') >= 0) {
-      var i = q['in'] || null, c = (i && i.c) || '', vi = vigenciaInduccion(i), v = vi[0], nota = notaInduccion(vi[1]);
+      var i = q['in'] || null, c = calificacionDe(i), vi = vigenciaInduccion(i), v = vi[0], nota = notaInduccion(vi[1]);
       if (!i) out.push(['in', 'mal', 'SIN INDUCCIÓN']);
       else if (R.calificacionEstricta) {
-        // (CDU) la calificación que dice que no pasó es ✖ aunque traiga «APROB» o «VENCIDO»; «VENCIDO» solo se revisa con la vigencia
-        // (la MISMA regla de Requisitos::estado)
-        if (c && (negativoSalud(c, true) || (!/VENCID/i.test(c) && !/APROB/i.test(c)))) out.push(['in', 'mal', 'INDUCCIÓN NO APROBADA (' + c + ')']);
+        // (CDU) la calificación que dice que no pasó es ✖ aunque traiga «APROB» o «VENCIDO»; «VENCIDO» solo se revisa con la vigencia;
+        // sin fechas, otro texto («PENDIENTE LLEGADA») es que no tiene inducción (la MISMA regla de Requisitos::estado)
+        if (c && !negativoSalud(c, true) && !/VENCID/i.test(c) && !/APROB/i.test(c) && !i.f && !i.v) out.push(['in', 'mal', 'SIN INDUCCIÓN (' + c + ')']);
+        else if (c && (negativoSalud(c, true) || (!/VENCID/i.test(c) && !/APROB/i.test(c)))) out.push(['in', 'mal', 'INDUCCIÓN NO APROBADA (' + c + ')']);
         else if (c && /VENCID/i.test(c)) out.push(!v || v < hoy ? ['in', 'mal', 'INDUCCIÓN VENCIDA' + (v ? ' (' + fechaCorta(v) + ')' + nota : '')]
           : ['in', 'aviso', 'Inducción: la calificación dice «' + c + '» pero la vigencia es hasta ' + fechaCorta(v) + nota + ': revisa']);
         else out.push(estadoInduccion(v, hoy, nota));
@@ -3743,10 +3754,12 @@
       if (x.t) { out.push(x.t === 'VENCIDO' ? [z[0], 'mal', z[2] + ' VENCIDO'] : x.t === 'NO APLICA' ? [z[0], 'bien', z[3] + ': no aplica'] : negativoSalud(x.t) ? [z[0], 'mal', z[2] + ': ' + x.t] : [z[0], 'aviso', z[3] + ': «' + x.t + '»']); return; }
       // (CDU) una fecha posterior al día en que se guardó el Excel: aviso, nunca ✔ (Requisitos::estado)
       if (x.fu) { out.push([z[0], 'aviso', z[3] + ': la fecha ' + fechaCorta(x.f) + ' es posterior a cuando se guardó el Excel (' + fechaCorta(x.fu) + '): revisa']); return; }
-      var v = masMeses(x.f, R[z[1]].meses);
-      if (v < hoy) out.push([z[0], 'mal', z[2] + ' VENCIDO (es del ' + fechaCorta(x.f) + ')']);
-      else if (diasEntre(hoy, v) <= R[z[1]].avisoDias) out.push([z[0], 'aviso', z[3] + ': vence el ' + fechaCorta(v)]);
-      else out.push([z[0], 'bien', z[3] + ' vigente hasta ' + fechaCorta(v)]);
+      // (CDU) ve: el Excel trae la fecha de su VENCIMIENTO; fx: el año venía mal escrito (Requisitos::estado)
+      var v = x.ve ? x.f : masMeses(x.f, R[z[1]].meses);
+      var nota = x.ve ? ' (la fecha del Excel es su vencimiento)' : x.fx ? ' (el Excel dice ' + fechaCorta(x.fx) + ': el año venía mal escrito)' : '';
+      if (v < hoy) out.push([z[0], 'mal', z[2] + ' VENCIDO (' + (x.ve ? 'venció el ' + fechaCorta(v) : 'es del ' + fechaCorta(x.f)) + ')' + nota]);
+      else if (diasEntre(hoy, v) <= R[z[1]].avisoDias) out.push([z[0], 'aviso', z[3] + ': vence el ' + fechaCorta(v) + nota]);
+      else out.push([z[0], 'bien', z[3] + ' vigente hasta ' + fechaCorta(v) + nota]);
     });
     if (q && q.sa) out.push(['sa', 'mal', 'SANCIÓN: ' + q.sa]);
     return out;
@@ -3795,7 +3808,9 @@
     }
     var out = [], bien = [];
     if (hayIm) {
-      if (!im || eIm === 'no') out.push(['im', 'critico', 'SIN IMSS']);
+      // la celda del IMSS vacía con el SUA dado de alta: lo tiene (el SUA sólo existe con el IMSS); aviso, entra (Requisitos::estadoRuta)
+      if (!im && haySu && (eSu === 'ok' || eSu === 'alta' || eSu === 'fecha')) out.push(['im', 'aviso', 'IMSS: la base no trae su número (su SUA sí viene)']);
+      else if (!im || eIm === 'no') out.push(['im', 'critico', 'SIN IMSS']);
       else if (eIm === 'x') out.push(['im', 'aviso', 'IMSS: «' + (im.t || '') + '»']);
     }
     if (haySu) {

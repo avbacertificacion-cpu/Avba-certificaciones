@@ -57,6 +57,23 @@ foreach ([['2026-12-08', '2027-12-08'], ['2025-12-06', '2027-06-05'], ['2026-12-
 // A mano: la salud con su fecha posterior (fu) y lo que trae la copia de un equipo de antes («FECHA FUTURA (…)» como texto)
 foreach ([['f' => '2026-12-15', 'fu' => '2026-12-09'], ['f' => '2027-05-28', 'md' => 1, 'fu' => '2026-12-09'], ['f' => '2026-10-12', 'md' => 1],
           ['t' => 'FECHA FUTURA (15/12/2026)'], ['t' => 'NO APLICA']] as $x) $qs[] = ['k' => ['me', 'ad'], 'me' => $x, 'ad' => $x];
+// (CDU, versión 2 de las fechas; base 3_37) la inducción del renglón como ancla de una fecha de salud dudosa, la fecha posterior a
+// cuando se guardó el Excel como su vencimiento, el año mal escrito y la calificación con una fecha
+// [cert, antidoping, ind fecha, ind calif, ind vigencia]
+foreach ([[serie('2026-12-04'), '2/25/2026', serie('2026-12-06'), 'APROBADO', serie('2027-06-05')],          // el ancla: el 4 de diciembre
+          [serie('2026-03-12'), serie('2026-03-12'), serie('2026-11-05'), 'APROBADO', serie('2027-05-04')],   // lejos de la inducción
+          ['11/25/2026', '11/25/2028', '', '', ''],                                                          // el año mal escrito
+          [serie('2026-11-25'), serie('2027-02-12'), serie('2026-12-06'), 'APROBADO', serie('2027-06-05')],   // su vencimiento
+          [serie('2026-12-15'), serie('2026-12-15'), serie('2026-12-06'), 'APROBADO', serie('2027-06-05')],
+          [serie('2026-11-25'), serie('2028-02-12'), serie('2026-12-06'), 'APROBADO', serie('2027-06-05')],   // más allá de su vencimiento
+          ['', '', serie('2026-12-09'), serie('2026-12-09'), serie('2026-12-09')],                           // la fecha en las tres columnas
+          ['', '', '', 'PENDIENTE LLEGADA', ''], ['', '', '', 'VISITA', ''], ['', '', '12/09/2026', '12/09/2026', ''],
+          ['', '', '06-1226', 'APROBADO', serie('2027-06-05')]] as $r) $qs[] = $lee($r);
+foreach ([['f' => '2027-05-28', 'md' => 1, 've' => 1], ['f' => '2026-12-15', 've' => 1], ['f' => '2026-11-25', 'md' => 1, 'fx' => '2028-11-25'],
+          ['f' => '2026-01-10', 've' => 1], ['f' => '2026-12-20', 've' => 1]] as $x) $qs[] = ['k' => ['me', 'ad'], 'me' => $x, 'ad' => $x];
+$qs[] = ['k' => ['in'], 'in' => ['f' => '2026-12-09', 'c' => '46365', 'v' => '2026-12-09']];          // como se guardaba antes
+$qs[] = ['k' => ['in'], 'in' => ['c' => 'PENDIENTE LLEGADA']];
+$qs[] = ['k' => ['in'], 'in' => ['c' => '2026-12-09']];
 // La ruta crítica: el IMSS y el SUA (CDU; con la regla en false, la caseta y el servidor no la revisan)
 $im = ['', '12345678901', 'PRE ALTA', 'ACE', 'POLIZA DE SEGURO', 'NO', 'SIN SEGURO', 'EN TRAMITE 05/12/2026', 'CANCELADO', 'IMSS CANCELADO', 'NA', '1234'];
 $su = ['', 'OK', 'ALTA 02-12-26', 'VENCE 01-02-27', 'VENCE 01-12-26', 'VENCE 20-12-26', 'FALTA ALTA', 'VENCIDO', 'ACE VENCE 01-02-27', 'ACE VENCIDA',
