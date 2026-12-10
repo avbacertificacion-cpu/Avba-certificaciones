@@ -4109,7 +4109,7 @@
   function quienPermiso() {
     var c = $('perm-id').value.trim(), p = enPadron(c);
     $('perm-quien').innerHTML = p ? '<b>' + esc(p.nombre) + '</b>' + (p.empresa ? ' · ' + esc(p.empresa) : '')
-      : (c && PADRON.total ? '<span style="color:var(--ambar);font-weight:700">Este ID no está en la base del personal</span>' : '');
+      : (c && PADRON.total ? '<span style="color:var(--ambar);font-weight:700">Este ID no está en la base del personal.</span> El permiso se guarda con este ID: la caseta lo ve al leer su credencial.' : '');
   }
   $('perm-id').addEventListener('input', quienPermiso);
   $('btn-permiso').onclick = function () { abrirPermiso(ULTIMA ? ULTIMA.codigo : ''); };
@@ -5415,7 +5415,13 @@
     pintarPermisosPersona(id);
     $('per-personal').hidden = !ES_GESTOR;
     $('per-personal').href = 'personal.html?id=' + encodeURIComponent(pb ? pb.codigo : id);
-    $('per-permiso').hidden = !ES_GESTOR || !permisosDePlanta().length;   // sólo en la planta donde el guardia no da todos (CDU); ATC sin cambios
+    // CDU (el guardia no da todos los permisos: permisosAdministracion): «📱 Dar permiso», sólo quien administra, con «Celular» ya
+    // marcado. ATC: «+ Agregar permiso» para todos los que dan permisos (el guardia también), aunque el ID no esté en la base
+    // (pedido del usuario: «necesito poder ingresar un ID aunque no exista en la base de datos y agregarle un permiso de algún
+    // dispositivo o herramienta»); el equipo fijo (Siempre ENTRADA/SALIDA) no da permisos, como en «Última credencial leída»
+    var admPlanta = permisosDePlanta().length > 0;
+    $('per-permiso').textContent = admPlanta ? '📱 Dar permiso' : '+ Agregar permiso';
+    $('per-permiso').hidden = admPlanta ? !ES_GESTOR : (!!MODO_FIJO || !(CASETA || ES_GESTOR));
     $('v-persona').hidden = false;
     var local = function (motivo) {
       $('per-resumen').textContent = motivo + (regs.length ? ' Abajo, lo de las últimas 36 horas que tiene este equipo.' : ' Este equipo no tiene lecturas suyas de las últimas 36 horas.');
@@ -5616,7 +5622,8 @@
   };
   $('per-cerrar').onclick = function () { $('v-persona').hidden = true; personaAbierta = ''; };
   /* CDU: el administrador de la planta (y Administración) da los permisos de dispositivos electrónicos desde «Buscar persona»
-     (su ID escrito o leyendo su credencial con «📷 Leer credencial»: no se registra entrada ni salida), con «Celular» ya marcado */
+     (su ID escrito o leyendo su credencial con «📷 Leer credencial»: no se registra entrada ni salida), con «Celular» ya marcado.
+     ATC: cualquiera que da permisos, también a un ID que no está en la base, sin tipo marcado */
   $('per-permiso').onclick = function () {
     var id = personaAbierta, pb = enPadron(id);
     $('v-persona').hidden = true; personaAbierta = '';

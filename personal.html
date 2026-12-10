@@ -38,6 +38,8 @@
   .mas{text-align:center;margin-top:10px}
   .falta{border-top:1px solid var(--borde);padding:10px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
   .falta:first-child{border-top:0}
+  .per-id-fuera{border-top:1px solid var(--borde);padding:12px 0 2px}
+  .per-id-fuera small{display:block;font-size:12.5px;color:var(--sub);margin-top:6px}
   .falta .datos{flex:1 1 200px;min-width:0}
   .falta .m{font-size:12.5px;color:var(--sub)}
   .permiso{border:1px solid var(--borde);border-radius:12px;padding:10px;display:flex;gap:10px;margin-bottom:8px;align-items:flex-start}
@@ -124,6 +126,13 @@
 
     <div class="card"><div id="lista"><p>Cargando…</p></div><div class="mas" id="mas" hidden><button class="btn sec chico" type="button" id="b-mas">Ver más</button></div></div>
 
+    <!-- ATC: los permisos de IDs que todavía no están en la base (PADRON_LISTAR → fuera_base). La caseta los ve al leer esa credencial -->
+    <div class="card" id="c-fuera" hidden>
+      <h2>Permisos de IDs que no están en la base</h2>
+      <p style="font-size:13px">La caseta los ve al leer la credencial de ese ID. Si después la persona llega en el Excel, sus permisos se quedan con ella.</p>
+      <div id="fuera"></div>
+    </div>
+
     <div class="card" id="c-faltan" hidden>
       <h2>Leídos en la caseta y no están en la base</h2>
       <p style="font-size:13px">IDs que se leyeron en los últimos 30 días y no están en la base: personas nuevas o una lectura equivocada. El nombre que aparece es sólo lo que leyó la cámara (puede traer errores): corrígelo al agregar a la persona. Mientras no esté en la base, sus registros salen sin nombre confirmado.</p>
@@ -137,6 +146,11 @@
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="per-tit">
     <button class="cerrar" type="button" data-cerrar aria-label="Cerrar">×</button>
     <h2 id="per-tit">Persona</h2>
+    <!-- ATC: un ID que no está en la base (sólo sus permisos; «Agregarlo a la base» abre sus datos) -->
+    <div class="aviso info" id="per-fuera" hidden>
+      <span id="per-fuera-txt"></span>
+      <div style="margin-top:8px"><button class="btn sec chico" type="button" id="p-dar-alta">Agregarlo a la base</button></div>
+    </div>
     <form id="f-per" autocomplete="off">
       <div class="aviso mal" id="per-err" hidden role="alert"></div>
       <div class="fila">
@@ -326,16 +340,22 @@
       if (r.ids) IDS = r.ids;
       if (r.tipos) tiposDelServidor(r.tipos);
       $('sub').textContent = r.total_base + (r.total_base === 1 ? ' persona' : ' personas') + ' en la base';
+      if (!mas) pintarFuera(r.fuera_base);               // (ATC; en CDU no viene)
       $('cifras').textContent = (estado.q || estado.filtro ? r.total + (r.total === 1 ? ' coincide' : ' coinciden') + ' · ' : '') +
-        r.total_base + ' en la base · ' + r.con_permisos + (r.con_permisos === 1 ? ' con permisos' : ' con permisos');
+        r.total_base + ' en la base · ' + r.con_permisos + (r.con_permisos === 1 ? ' con permisos' : ' con permisos') +
+        (fueraBase.length ? ' (' + fueraBase.length + (fueraBase.length === 1 ? ' es un ID que no está' : ' son IDs que no están') + ' en la base)' : '');
       pintar();
       $('mas').hidden = estado.personas.length >= r.total;
     }).catch(function (e) { if (yo === pedido) $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
   }
   function pintar() {
     var l = estado.personas;
+    // ATC: se buscó un ID que no está en la base → sus permisos se pueden ver y agregar igual (la caseta los ve al leer su credencial)
+    var idQ = idBuscado(), sinEse = idQ && !l.some(function (p) { return claveDe(p.codigo) === claveDe(idQ); });
+    var btnId = sinEse ? '<div class="per-id-fuera"><button class="btn sec chico" type="button" data-perm-id="' + esc(idQ) + '">Ver o agregar permisos del ID ' + esc(idQ) + '</button>' +
+      '<small>El ID ' + esc(idQ) + ' no está en la base: puedes darle un permiso (un equipo o una herramienta) sin agregarlo. La caseta lo ve al leer su credencial.</small></div>' : '';
     if (!l.length) {
-      $('lista').innerHTML = estado.q || estado.filtro ? '<p>Nadie coincide con la búsqueda.</p>'
+      $('lista').innerHTML = estado.q || estado.filtro ? '<p>Nadie coincide con la búsqueda.</p>' + btnId
         : '<p>La base está vacía. Toca <b>Cargar Excel</b> para subir el listado del personal, o <b>Agregar persona</b>.</p>';
       return;
     }
@@ -344,8 +364,31 @@
         '<div class="nom">' + esc(p.nombre) + '</div>' +
         ((p.empresa || p.cargo) ? '<div class="m">' + esc([p.empresa, p.cargo].filter(Boolean).join(' · ')) + '</div>' : '') +
         (p.permisos.length ? '<div>' + etiquetas(p.permisos) + '</div>' : '') + '</div></div>';
+    }).join('') + btnId;
+  }
+  /** El ID como va impreso (5 números con ceros a la izquierda: «287» → «00287») y su llave (sin ceros), como en el servidor */
+  function idMostrado(c) { c = String(c || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase(); return /^\d{1,4}$/.test(c) ? ('0000' + c).slice(-5) : c; }
+  function claveDe(c) { return String(c || '').toUpperCase().replace(/^0+(?=.)/, ''); }
+  /** ATC (el ID es el de la credencial del cliente): lo buscado, si es un ID (sólo números). En CDU los IDs los pone AVBA: no aplica */
+  function idBuscado() {
+    var s = String(estado.q || '').replace(/[\s-]/g, '');
+    return !IDS.automaticos && /^\d{1,12}$/.test(s) && /[1-9]/.test(s) ? idMostrado(s) : '';
+  }
+  /* ══ ATC: permisos de IDs que no están en la base ══ */
+  var fueraBase = [];
+  function pintarFuera(l) {
+    fueraBase = l || [];
+    $('c-fuera').hidden = !fueraBase.length;
+    $('fuera').innerHTML = fueraBase.map(function (x, i) {
+      var u = x.permisos[0] || {};
+      return '<div class="per" data-fuera="' + i + '" tabindex="0" role="button"><span class="id">' + esc(x.codigo) + '</span><div class="datos">' +
+        '<div class="nom">No está en la base</div><div>' + etiquetas(x.permisos) + '</div>' +
+        (u.creado ? '<div class="m">' + (x.permisos.length > 1 ? x.permisos.length + ' permisos · el último, ' : 'Agregado ') + 'el ' + esc(fechaHora(u.creado)) + (u.por ? ' por ' + esc(u.por) : '') + '</div>' : '') +
+        '</div></div>';
     }).join('');
   }
+  $('fuera').addEventListener('click', function (ev) { var d = ev.target.closest('[data-fuera]'); if (d) abrirSoloId(fueraBase[+d.dataset.fuera].codigo); });
+  $('fuera').addEventListener('keydown', function (ev) { var d = ev.target.closest('[data-fuera]'); if (d && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); abrirSoloId(fueraBase[+d.dataset.fuera].codigo); } });
   var tBuscar;
   $('q').addEventListener('input', function () { clearTimeout(tBuscar); tBuscar = setTimeout(function () { estado.q = $('q').value.trim(); cargar(); }, 250); });
   $('f-buscar').addEventListener('submit', function (ev) { ev.preventDefault(); estado.q = $('q').value.trim(); cargar(); });
@@ -355,7 +398,10 @@
     estado.filtro = b.dataset.f; cargar();
   });
   $('b-mas').onclick = function () { estado.desde = estado.personas.length; cargar(true); };
-  $('lista').addEventListener('click', function (ev) { var d = ev.target.closest('.per'); if (d) abrirPersona(estado.personas[+d.dataset.i]); });
+  $('lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-perm-id]'); if (b) { abrirSoloId(b.dataset.permId); return; }
+    var d = ev.target.closest('.per'); if (d) abrirPersona(estado.personas[+d.dataset.i]);
+  });
   $('lista').addEventListener('keydown', function (ev) { var d = ev.target.closest('.per'); if (d && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); abrirPersona(estado.personas[+d.dataset.i]); } });
 
   /* ══ IDs leídos que no están en la base ══ */
@@ -371,11 +417,14 @@
         return '<div class="falta"><span class="id">' + esc(x.codigo) + '</span><div class="datos"><b>' + esc(x.nombre || 'Sin nombre leído') + '</b>' +
           (x.nombre ? ' <span class="m">(leído por la cámara)</span>' : '') + parece +
           '<div class="m">' + x.lecturas + (x.lecturas === 1 ? ' lectura' : ' lecturas') + ' · última ' + esc(fechaHora(x.ultima)) + '</div></div>' +
-          (x.es ? '' : '<button class="btn sec chico" type="button" data-falta="' + i + '">Agregar a la base</button>') + '</div>';
+          (x.es ? '' : '<button class="btn sec chico" type="button" data-falta="' + i + '">Agregar a la base</button>') +
+          // ATC: darle un permiso sin agregarlo (la caseta lo ve al leer su credencial)
+          (x.es || IDS.automaticos ? '' : '<button class="btn sec chico" type="button" data-falta-perm="' + i + '">Permisos</button>') + '</div>';
       }).join('') + (faltan.length > 60 ? '<p class="cifras">Y ' + (faltan.length - 60) + ' más.</p>' : '');
     }).catch(function () {});
   }
   $('faltan').addEventListener('click', function (ev) {
+    var bp = ev.target.closest('[data-falta-perm]'); if (bp) { abrirSoloId(faltan[+bp.dataset.faltaPerm].codigo); return; }
     var b = ev.target.closest('[data-falta]'); if (!b) return;
     var x = faltan[+b.dataset.falta];
     abrirPersona(null, { codigo: x.codigo, nombre: x.nombre });
@@ -399,8 +448,12 @@
   var IDS = { automaticos: false };
   var mismoNombre = '';                              // ya se avisó que hay alguien con ese nombre: el segundo «Guardar» lo agrega
   var actual = null;                                // la persona abierta (null = nueva)
+  var soloId = '';                                  // ATC: un ID que no está en la base, abierto sólo con sus permisos
+  /** El ID de los permisos a la vista: el de la persona o, sin persona, el ID que no está en la base */
+  function codigoPermisos() { return actual ? actual.codigo : soloId; }
   function abrirPersona(p, sugerido) {
     actual = p || null;
+    soloId = ''; $('f-per').hidden = false; $('per-fuera').hidden = true;
     $('per-err').hidden = true; $('f-permiso').hidden = true;
     $('per-tit').textContent = p ? p.nombre : 'Agregar persona';
     $('p-codigo').value = p ? p.codigo : (sugerido && sugerido.codigo) || '';
@@ -419,6 +472,28 @@
     abrirV('v-per');
     (p || auto ? $('p-nombre') : ($('p-codigo').value ? $('p-nombre') : $('p-codigo'))).focus();
   }
+  /* ATC (pedido del usuario: «necesito poder ingresar un ID aunque no exista en la base de datos y agregarle un permiso de algún
+     dispositivo o herramienta»): un ID que no está en la base se abre sólo con sus permisos —verlos, agregar y quitar—, sin pedir
+     su nombre. Se guardan con el ID: la caseta los ve al leer esa credencial y, si después llega en el Excel, se quedan con la
+     persona. «Agregarlo a la base» abre sus datos. Si resulta que sí está en la base, se abre como siempre. */
+  function abrirSoloId(codigo) {
+    codigo = idMostrado(codigo);
+    if (!codigo) return;
+    return get('PADRON_FICHA', { codigo: codigo }).then(function (f) {
+      if (!f || f.status !== 'success') throw new Error((f && f.message) || 'No se pudieron leer sus permisos.');
+      if (f.persona) { abrirPersona(f.persona); return; }
+      abrirPersona(null);                                         // (deja la ventana limpia)
+      soloId = codigo;
+      $('per-tit').textContent = 'ID ' + codigo;
+      $('f-per').hidden = true;
+      $('per-fuera-txt').textContent = 'Este ID no está en la base del personal. Puedes darle permisos sin agregarlo: se guardan con el ID y la caseta ' +
+        'los ve al leer su credencial. Si después llega en el Excel, sus permisos se quedan con la persona.';
+      $('per-fuera').hidden = false;
+      $('sec-permisos').hidden = false;
+      cargarFicha(codigo);
+    }).catch(function (e) { toast(e.message, true); });
+  }
+  $('p-dar-alta').onclick = function () { var c = soloId; abrirPersona(null, { codigo: c }); };
   function cargarFicha(codigo) {
     $('permisos').innerHTML = '<p class="cifras">Cargando permisos…</p>';
     return get('PADRON_FICHA', { codigo: codigo }).then(function (r) {
@@ -451,7 +526,7 @@
       t.disabled = true;
       post('PERMISO_QUITAR', { id: +t.dataset.quitar }).then(function (r) {
         toast(r.message || 'Listo.', r.status !== 'success');
-        cargarFicha(actual.codigo); cargar();
+        cargarFicha(codigoPermisos()); cargar();
       }).catch(function (e) { t.disabled = false; toast(e.message, true); });
     }
   });
@@ -583,7 +658,7 @@
     eqs.reduce(function (pr, e) {
       return pr.then(function () {
         var fd = new FormData();
-        fd.append('action', 'PERMISO_AGREGAR'); fd.append('codigo', actual.codigo); fd.append('tipos', e.tipos.join(','));
+        fd.append('action', 'PERMISO_AGREGAR'); fd.append('codigo', codigoPermisos()); fd.append('tipos', e.tipos.join(','));
         fd.append('detalle', e.detalle); fd.append('vigencia', vig);
         fd.append('uid', 'adm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
         if (fotoPermiso) fd.append('foto', fotoPermiso, 'pase.jpg');
@@ -598,11 +673,11 @@
       $('pm-guardar').disabled = false;
       if (varios) toast(todos.length + ' permisos guardados: uno por equipo, cada uno con su foto.');
       $('f-permiso').hidden = true; $('b-nuevo-permiso').hidden = false;
-      cargarFicha(actual.codigo); cargar();
+      cargarFicha(codigoPermisos()); cargar();
     }).catch(function (e) {
       $('pm-guardar').disabled = false; numerarPm();
       err(e.message + (guardados ? ' Los equipos que dicen «ya guardado» sí quedaron: al volver a guardar sólo se mandan los demás.' : ''));
-      if (guardados) { cargarFicha(actual.codigo); cargar(); }
+      if (guardados) { cargarFicha(codigoPermisos()); cargar(); }
     });
   });
 
@@ -927,13 +1002,14 @@
   // personal.html?id=287 abre esa persona (desde «movimientos por ID» del control de accesos)
   var pedidoId = new URLSearchParams(location.search).get('id');
   cargar().then(function () {
+    cargarFaltan();                                   // (después de la lista: ya se sabe si la planta pone sus IDs)
     if (!pedidoId) return;
     get('PADRON_FICHA', { codigo: pedidoId }).then(function (f) {
       if (f && f.persona) abrirPersona(f.persona);
+      else if (!IDS.automaticos) abrirSoloId(pedidoId);    // ATC: un ID que no está en la base, con sus permisos
       else abrirPersona(null, { codigo: pedidoId });
     });
   });
-  cargarFaltan();
   cargarCargas();
   // Actualizar la base desde SharePoint (sólo con la regla sharepoint: CDU; en ATC el servidor responde disponible: false)
   cargarSp();

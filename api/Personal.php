@@ -822,13 +822,31 @@ class Personal {
         $st->execute($args);
         $filas = $st->fetchAll(PDO::FETCH_ASSOC);
         $perm = $this->permisosDe(array_column($filas, 'clave'), $usr);
-        return ['status' => 'success', 'total' => $total, 'desde' => $desde,
-                'total_base' => (int)$this->pdo->query("SELECT COUNT(*) FROM personal")->fetchColumn(),
-                'con_permisos' => (int)$this->pdo->query("SELECT COUNT(DISTINCT clave) FROM personal_permisos WHERE activo = 1")->fetchColumn(),
-                'personas' => array_map(fn($f) => self::filaPersona($f) + ['permisos' => $perm[$f['clave']] ?? []], $filas),
-                'tipos' => self::tipos(),
-                // La planta que pone sus IDs (CDU): el ID de alguien nuevo puede quedar vacío (se le pone éste)
-                'ids' => Planta::ids()['automaticos'] ? ['automaticos' => true, 'siguiente' => (string)$this->siguienteId()] : ['automaticos' => false]];
+        $r = ['status' => 'success', 'total' => $total, 'desde' => $desde,
+              'total_base' => (int)$this->pdo->query("SELECT COUNT(*) FROM personal")->fetchColumn(),
+              'con_permisos' => (int)$this->pdo->query("SELECT COUNT(DISTINCT clave) FROM personal_permisos WHERE activo = 1")->fetchColumn(),
+              'personas' => array_map(fn($f) => self::filaPersona($f) + ['permisos' => $perm[$f['clave']] ?? []], $filas),
+              'tipos' => self::tipos(),
+              // La planta que pone sus IDs (CDU): el ID de alguien nuevo puede quedar vacío (se le pone éste)
+              'ids' => Planta::ids()['automaticos'] ? ['automaticos' => true, 'siguiente' => (string)$this->siguienteId()] : ['automaticos' => false]];
+        // ATC (el ID es el de la credencial del cliente): los permisos de los IDs que todavía no están en la base, para verlos y
+        // quitarlos aquí (pedido del usuario: «necesito poder ingresar un ID aunque no exista en la base de datos y agregarle un
+        // permiso de algún dispositivo o herramienta»). En CDU los IDs los pone AVBA: la respuesta no cambia
+        if ($desde === 0 && !Planta::ids()['automaticos']) $r['fuera_base'] = $this->permisosFueraDeBase($usr);
+        return $r;
+    }
+    /** Los permisos vigentes de IDs que no están en la base, agrupados por ID (los más recientes primero; hasta 300 permisos). */
+    private function permisosFueraDeBase(?array $usr): array {
+        $st = $this->pdo->query("SELECT pp.* FROM personal_permisos pp WHERE pp.activo = 1
+                                   AND NOT EXISTS (SELECT 1 FROM personal p WHERE p.clave = pp.clave)
+                                 ORDER BY pp.creado DESC, pp.id DESC LIMIT 300");
+        $out = [];
+        foreach ($this->conFotoEquipo($st->fetchAll(PDO::FETCH_ASSOC)) as $f) {
+            $k = (string)$f['clave'];
+            if (!isset($out[$k])) $out[$k] = ['clave' => $k, 'codigo' => self::idMostrado($k), 'permisos' => []];
+            $out[$k]['permisos'][] = $this->filaPermiso($f, $usr);
+        }
+        return array_values($out);
     }
     private static function filaPersona(array $f): array {
         return ['id' => (int)$f['id'], 'clave' => (string)$f['clave'], 'codigo' => (string)$f['codigo'], 'nombre' => (string)$f['nombre'],

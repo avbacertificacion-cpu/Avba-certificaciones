@@ -12,7 +12,8 @@
 //     persona» → «📷 Leer credencial» (QR) → «📱 Dar permiso» con «Celular» ya marcado: el permiso llega y no se registra nada.
 //  3) La caseta del guardia: ENTRADA como siempre y en «Agregar permiso» ya no están «Celular», «Computadora» ni «Radio» (lo
 //     dice) y una bocina escrita como «Otro» no se guarda.
-//  4) ATC sin cambios: el guardia ve todos los tipos y el administrador no tiene «Dar permiso» en «Buscar persona».
+//  4) ATC sin estas reglas: el guardia ve todos los tipos y en «Buscar persona» hay «+ Agregar permiso» (para todos, también a un ID
+//     que no está en la base: permisos_fuera_base_pantalla_test.js), no el «📱 Dar permiso» de CDU.
 // Contra las dos plantas (tests/referencia/plantas.sh); la cámara se simula. Personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -195,7 +196,13 @@ const visible = (p, sel) => p.evaluate(s => { const e = document.querySelector(s
     await aa.fill('#buscar-q', '00287');
     await aa.press('#buscar-q', 'Enter');
     await aa.waitForSelector('#v-persona:not([hidden])', { timeout: 8000 });
-    ok(await aa.isHidden('#per-permiso') && await aa.isVisible('#per-cerrar'), 'ATC: «Buscar persona» queda como siempre (sin «Dar permiso»)');
+    // (ATC: «+ Agregar permiso» en «Buscar persona», también a un ID que no está en la base, sin «Celular» marcado:
+    //  permisos_fuera_base_pantalla_test.js; aquí, que no es el «📱 Dar permiso» de CDU)
+    ok(await visible(aa, '#per-permiso') && (await aa.textContent('#per-permiso')).trim() === '+ Agregar permiso' && await aa.isVisible('#per-cerrar'),
+       'ATC: «Buscar persona» tiene «+ Agregar permiso» (no el «📱 Dar permiso» de CDU)');
+    await aa.click('#per-permiso');
+    await aa.waitForSelector('#v-perm:not([hidden])');
+    ok(await aa.$$eval('#perm-tipos [aria-pressed=true]', l => l.length) === 0, 'ATC: …sin «Celular» ya marcado');
     await aa.close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));

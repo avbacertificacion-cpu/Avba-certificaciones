@@ -224,6 +224,9 @@ correr sigue pantalla/qr_rapido_revision "( bash $T/plantas.sh >/dev/null && nod
 # CDU: el permiso de celular sólo lo da el administrador de la planta (lee la credencial sin registrar nada) y las entradas y salidas
 # sólo las registra el guardia
 correr sigue pantalla/cdu_permisos "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_permisos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# ATC: un permiso (dispositivo o herramienta) a un ID que no está en la base: «Buscar persona» → «+ Agregar permiso» y Personal y
+# permisos (la tarjeta de esos IDs, buscar un ID, ?id=, «Agregarlo a la base»); CDU sin cambios
+correr sigue pantalla/permisos_fuera_base "( bash $T/plantas.sh >/dev/null && node $T/pantalla/permisos_fuera_base_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # Si algo falla al abrir la caseta en un equipo: lo demás sigue, ENTRADA no se bloquea y se avisa (pantalla y Diagnóstico de la app)
 correr sigue pantalla/caseta_arranque "( bash $T/plantas.sh >/dev/null && node $T/pantalla/caseta_arranque_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/cdu_modo_equipo "( bash $T/plantas.sh >/dev/null && node $T/pantalla/cdu_modo_equipo_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
