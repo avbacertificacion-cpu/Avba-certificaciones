@@ -83,6 +83,24 @@ EOF`);
     ok(/No está en la base/.test(await txt(g, '#per-nombre')), '«Buscar persona» con un ID que no está en la base: «No está en la base»');
     ok(await visible(g, '#per-permiso') && await txt(g, '#per-permiso') === '+ Agregar permiso', '…y el guardia tiene «+ Agregar permiso»');
     await g.screenshot({ path: D + 'fuera_base_buscar.png' });
+    // La ventana nunca se esconde detrás de las barras del navegador (pasó en un teléfono: con 94vh quedaba más alta que lo que se
+    // ve, cortada arriba y abajo). Se simulan las barras: el fondo de la ventana pierde 60 px arriba y 90 abajo, como cuando el
+    // navegador enseña su barra de la dirección y su barra de abajo— con una persona de mucha información (su foto, requisitos,
+    // cursos: aquí, un relleno de 1500 px); la ventana debe quedar completa a la vista y deslizarse por dentro hasta «Cerrar»
+    const cabe = await g.evaluate(() => {
+      const f = document.getElementById('v-persona'), ve = f.querySelector('.ventana');
+      const relleno = document.createElement('div'); relleno.style.height = '1500px';
+      ve.insertBefore(relleno, ve.firstChild.nextSibling);
+      f.style.top = '60px'; f.style.bottom = '90px';
+      const v = ve.getBoundingClientRect();
+      ve.scrollTop = ve.scrollHeight;
+      const bt = document.getElementById('per-cerrar').getBoundingClientRect();
+      const r = { arriba: Math.round(v.top), abajo: Math.round(v.bottom), alto: innerHeight,
+                  ok: v.top >= 60 && v.bottom <= innerHeight - 90 && bt.top >= v.top && bt.bottom <= v.bottom + 1 };
+      relleno.remove(); ve.scrollTop = 0; f.style.top = ''; f.style.bottom = '';
+      return r;
+    });
+    ok(cabe.ok, 'con las barras del navegador a la vista, la ventana de «Buscar persona» queda completa y «Cerrar» se alcanza deslizando (de ' + cabe.arriba + ' a ' + cabe.abajo + ' px; la pantalla mide ' + cabe.alto + ')');
     await g.click('#per-permiso');
     await g.waitForSelector('#v-perm:not([hidden])');
     ok(await g.inputValue('#perm-id') === '54321' && await g.$$eval('#perm-tipos [aria-pressed=true]', l => l.length) === 0,
