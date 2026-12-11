@@ -2188,6 +2188,12 @@
       mostrarVetado(codigo, vetoR);
       return;
     }
+    var sustR = tipo === 'entrada' ? sustitutoDe(codigo) : '';
+    if (sustR) {                                   // (CDU) su carnet del cliente ya no sirve: tiene su QR de AVBA (no se registra)
+      ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
+      mostrarSustituido(codigo, sustR);
+      return;
+    }
     var rutaR = tipo === 'entrada' ? rutaCriticaDe(codigo) : [];
     if (rutaR.length) {                            // CDU, la ruta crítica: sin IMSS o sin SUA no entra (como un veto)
       ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
@@ -3145,7 +3151,7 @@
       supervisor del último año; no las observaciones ni el intento de entrar sin IMSS o SUA) y que sí entra: el rojo (vetada, sin su
       ruta crítica) gana. Gana al amarillo (observaciones, requisitos, permisos vencidos: siguen en sus recuadros). */
   function esMorado(codigo, tipo) {
-    return tipo === 'entrada' && !!codigo && conMorado() && incidenciasDe(codigo).length > 0 && !vetoDe(codigo) && !rutaCriticaDe(codigo).length;
+    return tipo === 'entrada' && !!codigo && conMorado() && incidenciasDe(codigo).length > 0 && !vetoDe(codigo) && !sustitutoDe(codigo) && !rutaCriticaDe(codigo).length;
   }
   /** ¿Esta planta tiene la base local del equipo (js/base-local.js: las fotos guardadas en el equipo y «En este equipo…»)? Regla
       baseLocal: sólo CDU. En ATC las fotos de los permisos se piden al servidor, como siempre. */
@@ -3338,6 +3344,31 @@
     }
     if (navigator.vibrate) try { navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) {}
     pitido(true); setTimeout(function () { pitido(true); }, 520);
+  }
+  /** (CDU, el QR propio del personal de AVBA) Su carnet del cliente, cuando Administración ya los apagó (Colaboradores → «Apagar los
+      carnets del cliente»): el QR de AVBA que debe usar, o ''. Viene con la copia de la base (PADRON_CAJA: sustituidos), sin internet. */
+  function sustitutoDe(codigo) {
+    var s = PADRON.sustituidos, k = claveId(String(codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase());
+    return s && k && s[k] ? String(s[k]) : '';
+  }
+  /** ENTRADA con un carnet del cliente apagado: la pantalla en rojo, «ESTE CARNET YA NO SIRVE · usa tu QR de AVBA». No se registra
+      (ni se anota como incidencia: no hizo nada malo); su SALIDA sí se registra. */
+  function mostrarSustituido(codigo, nuevo) {
+    var el = $('hecho'), pb = enPadron(codigo);
+    if (!detrasDeLaCamara()) {
+      el.dataset.uid = '';
+      el.className = 'hecho vetado';
+      el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ESTE CARNET YA NO SIRVE</b>' +
+        '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
+        '<div class="c">Carnet ' + esc(pb ? pb.codigo : codigo) + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' +
+        '<div class="veto-caja" role="alert"><div class="cab">PERSONAL DE AVBA: USA TU QR DE AVBA</div><div class="mot">Su QR de AVBA: ' + esc(nuevo) + '</div>' +
+        '<small>Los carnets del cliente del personal de AVBA ya no sirven en la caseta: pásale su QR de AVBA.</small></div>' +
+        '<div class="prev">No se registró la entrada.</div><div class="ev">Toca para cerrar</div>';
+      el.hidden = false;
+      clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 8000);
+    }
+    if (navigator.vibrate) try { navigator.vibrate([300, 120, 300]); } catch (e) {}
+    pitido(true);
   }
   /** ENTRADA de alguien vetado: la pantalla en rojo, «ACCESO NEGADO». No se registra su entrada (se anota el intento). */
   function mostrarVetado(codigo, v) {
@@ -3723,6 +3754,7 @@
       // Si sólo cambiaron los permisos, sólo llegan los permisos (pocos datos); la base se queda como estaba
       PADRON = r.solo_permisos ? { version: String(r.version || ''), total: PADRON.total, personas: PADRON.personas, permisos: r.permisos || {} }
                                : { version: String(r.version || ''), total: r.total || 0, personas: r.personas || {}, permisos: r.permisos || {} };
+      if (r.sustituidos) PADRON.sustituidos = r.sustituidos;      // (CDU) los carnets del cliente apagados: carnet → su QR de AVBA
       try { localStorage.setItem(CLAVE_PADRON, JSON.stringify(PADRON)); } catch (e) {}
       if (!r.solo_permisos) baseAlLector();
       pintarUltima(); pintarBandaBase(); fotosAlDia(); pintarBaseLocal();
@@ -6259,7 +6291,7 @@
       la cara se guarda en cuanto llega, fotoDeLaLectura) */
   function necesitaCara(tipo, codigo) {
     if (!faltaFoto(codigo)) return false;
-    return !(tipo === 'entrada' && (vetoDe(codigo) || rutaCriticaDe(codigo).length));
+    return !(tipo === 'entrada' && (vetoDe(codigo) || sustitutoDe(codigo) || rutaCriticaDe(codigo).length));
   }
   function procesarContinuo(r, tipo, codigo) {
     var T = tipo === 'entrada' ? 'ENTRADA' : 'SALIDA';
@@ -6275,6 +6307,15 @@
       anotarIntentoVetado(codigo, veto, r);
       mostrarVetado(codigo, veto);
       mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: ['PERSONA VETADA: NO PUEDE ENTRAR', '«' + veto.motivo + '»', textoVeto(veto), 'No se registró su entrada'],
+                     color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
+      return;
+    }
+    var sustC = tipo === 'entrada' ? sustitutoDe(codigo) : '';
+    if (sustC) {                                    // (CDU) su carnet del cliente ya no sirve: tiene su QR de AVBA
+      ponerUltima(codigo, leidoC, v);
+      mostrarSustituido(codigo, sustC);
+      mostrarEnApp({ titulo: '⛔ ESTE CARNET YA NO SIRVE', nombre: nombre, empresa: pb ? pb.empresa : '',
+                     lineas: ['Personal de AVBA: usa tu QR de AVBA (' + sustC + ')', 'No se registró la entrada'],
                      color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
       return;
     }

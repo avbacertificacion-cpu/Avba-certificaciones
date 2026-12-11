@@ -127,8 +127,18 @@ final class Planta {
     public static function ids(): array {
         $i = self::datos()['ids'] ?? null;
         $desde = is_array($i) ? (int)($i['desde'] ?? 0) : 0;
-        return ['automaticos' => is_array($i) && !empty($i['automaticos']), 'desde' => $desde >= 1 && $desde <= 99999 ? $desde : 10001,
-                'fijos' => is_array($i) && !empty($i['fijos'])];
+        $desde = $desde >= 1 && $desde <= 99999 ? $desde : 10001;
+        // ids.propios (CDU): los IDs del QR propio del personal de AVBA (Control de asistencia → Colaboradores), aparte de los del
+        // cliente y de los que pone el sistema: desde ese número hasta el 99998 (el 99999 es el código de prueba del supervisor)
+        $pd = is_array($i) && is_array($i['propios'] ?? null) ? (int)($i['propios']['desde'] ?? 0) : 0;
+        $propios = !empty($i['automaticos']) && $pd > $desde && $pd < 99998 ? ['desde' => $pd, 'hasta' => 99998] : null;
+        return ['automaticos' => is_array($i) && !empty($i['automaticos']), 'desde' => $desde,
+                'fijos' => is_array($i) && !empty($i['fijos']), 'propios' => $propios];
+    }
+    /** ¿Ese ID (la clave, sin ceros) es del QR propio del personal de AVBA (ids.propios: CDU)? Siempre false sin la regla (ATC). */
+    public static function idPropio(string $clave): bool {
+        $p = self::ids()['propios'];
+        return $p !== null && ctype_digit($clave) && strlen($clave) <= 6 && (int)$clave >= $p['desde'] && (int)$clave <= $p['hasta'];
     }
 
     /**

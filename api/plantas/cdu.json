@@ -28,7 +28,9 @@
     "_nota": "En CDU el ID es el número del carnet de ingreso (la columna CARNET del Excel: «AVBA-0001» es el ID 00001); AVBA los numera en su Excel. A quien viene sin carnet en el Excel, o a quien se agrega a mano sin ID, el sistema le pone el siguiente número desde «desde» (10001, 10002…: 5 números, nunca se cruzan con los carnets) y quien ya está en la base (por su nombre) conserva el suyo. Un ID nunca se repite, aunque a la persona se le quite de la base. fijos: un ID nunca cambia de persona, porque su carnet ya está impreso: al cargar el Excel (a mano o la copia de Drive), un renglón que trae un ID de la base con el nombre de OTRA persona no se carga (la revisión lo dice); sí se cargan las correcciones del nombre (acentos, el orden, un apellido que faltaba, un error de dedo). Si son muchos, lo más probable es que se hayan recorrido los números del Excel del cliente (ordenar la hoja, insertar o borrar un renglón). Quitar la regla regresa a como en ATC.",
     "automaticos": true,
     "desde": 10001,
-    "fijos": true
+    "fijos": true,
+    "_propios": "propios: el QR PROPIO del personal de AVBA (pedido del usuario: «que se pueda dar de alta al personal únicamente de AVBA. Se le asigne un QR automáticamente y funcione para ingresos y egresos, que sea independiente a lo de la base… solo vamos a utilizar el propio para tener un control total de nuestro personal»). Se da de alta en Control de asistencia → Colaboradores (Nómina y Administración AVBA) y en ese momento recibe su ID, del 90001 en adelante (nunca se cruza con los carnets del cliente ni con los IDs que pone el sistema), con su QR para imprimir; la caseta lo lee para sus entradas y salidas y la asistencia cuenta sola con él. La carga del Excel del cliente (a mano, SharePoint o Drive) no los toca y en Personal y permisos no se cambian ni se quitan: su nombre y su puesto son los del colaborador. Los carnets del cliente del personal de AVBA siguen sirviendo hasta que Administración los apague (Colaboradores → «Apagar los carnets del cliente»). Quitar la regla regresa a como antes.",
+    "propios": { "desde": 90001 }
   },
   "tarjeta": {
     "qr": {

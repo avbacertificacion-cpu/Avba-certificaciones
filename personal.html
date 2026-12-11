@@ -158,6 +158,9 @@
     </div>
     <form id="f-per" autocomplete="off">
       <div class="aviso mal" id="per-err" hidden role="alert"></div>
+      <!-- (CDU) Personal de AVBA con su QR propio: se cambia en Control de asistencia → Colaboradores -->
+      <p class="aviso info" id="per-propio" hidden>Es <b>personal de AVBA con su QR propio</b>: su nombre y su puesto se cambian, y se le da de baja, en
+        <b>Control de asistencia → Colaboradores</b>. Aquí sí se le dan permisos y se ve su fotografía.</p>
       <div class="fila">
         <div class="campo" style="flex:0 1 170px"><label for="p-codigo">ID de la credencial</label><input id="p-codigo" maxlength="32" inputmode="numeric" required placeholder="Ej. 00287">
           <small id="p-codigo-ayuda" hidden>Déjalo vacío: el sistema le pone el siguiente.</small></div>
@@ -477,7 +480,11 @@
     $('p-codigo-ayuda').hidden = !auto;
     $('p-nombre').value = p ? p.nombre : (sugerido && sugerido.nombre) || '';
     $('p-empresa').value = p ? p.empresa : ''; $('p-cargo').value = p ? p.cargo : '';
-    $('p-eliminar').hidden = !p;
+    $('p-eliminar').hidden = !p || !!p.propio;
+    // (CDU) su QR propio es de la asistencia: aquí no se cambia (el servidor tampoco lo deja)
+    $('per-propio').hidden = !(p && p.propio);
+    ['p-codigo', 'p-nombre', 'p-empresa', 'p-cargo'].forEach(function (k) { $(k).disabled = !!(p && p.propio); });
+    $('p-guardar').hidden = !!(p && p.propio);
     $('p-meta').textContent = p && p.actualizado ? 'Último cambio: ' + fechaHora(p.actualizado) + (p.actualizado_por ? ' por ' + p.actualizado_por : '') : '';
     $('sec-permisos').hidden = !p;
     $('sec-foto').hidden = true; $('per-foto').innerHTML = '';

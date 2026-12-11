@@ -251,6 +251,12 @@
           <a class="btn sec chico" id="c-qr" href="qr.html?quien=asistencia" hidden>Imprimir QR</a>
           <button class="btn chico" type="button" id="c-nuevo">+ Agregar colaborador</button></div></div>
         <p class="aviso info" id="c-cred-aviso" hidden style="margin-top:10px"></p>
+        <!-- (CDU, ids.propios) El QR propio del personal de AVBA: cada quien lo recibe al darlo de alta; los carnets del cliente
+             siguen sirviendo hasta que se apagan aquí -->
+        <div class="aviso info" id="c-propios" hidden style="margin-top:10px">
+          <div id="c-propios-txt"></div>
+          <div class="fila" style="margin-top:8px"><button class="btn sec chico" type="button" id="c-apagar" hidden></button></div>
+        </div>
         <input type="file" id="c-archivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
         <div class="carga" id="c-carga" hidden>
           <h2 id="cg-tit">Cargar colaboradores desde Excel</h2>
@@ -273,8 +279,11 @@
           <div class="fila" style="margin-top:12px"><button class="btn" type="button" id="lg-guardar" hidden>Guardar</button><button class="btn sec" type="button" id="lg-cerrar">Cerrar</button></div>
         </div>
         <div class="carga" id="c-nuevas" hidden>
-          <h2>Darles su credencial de acceso</h2>
-          <p class="nota" style="margin-top:4px">En esta planta los IDs los pone el sistema. A cada quien se le pone <b>el siguiente ID</b>, entra a la base del personal
+          <h2 id="cn-tit">Darles su credencial de acceso</h2>
+          <p class="nota" id="cn-nota-propio" hidden style="margin-top:4px">Cada quien recibe <b>su QR de AVBA</b> (del 90001 en adelante): es suyo y no depende de la base del cliente.
+            Sirve en la caseta para sus entradas y salidas y <b>su asistencia se marca sola</b>. Empieza de cero: la caseta le toma su fotografía la primera vez.
+            Después imprimes sus QR. Nada cambia hasta que toques el botón de abajo.</p>
+          <p class="nota" id="cn-nota" style="margin-top:4px">En esta planta los IDs los pone el sistema. A cada quien se le pone <b>el siguiente ID</b>, entra a la base del personal
             (Personal y permisos) con la empresa de AVBA y su puesto, y su credencial queda ligada: <b>desde que pase su QR por la caseta, su asistencia se marca sola</b>.
             Después imprimes sus QR y los pegas en su credencial. Nada cambia hasta que toques el botón de abajo.</p>
           <div class="aviso mal" id="cn-err" hidden role="alert" style="margin-top:10px"></div>
@@ -293,7 +302,8 @@
             <div class="campo"><label for="fc-planta">Planta donde trabaja</label><select id="fc-planta" required></select></div>
             <div class="campo"><label for="fc-puesto">Puesto</label><input id="fc-puesto" maxlength="100" autocapitalize="characters" placeholder="Opcional"></div>
           </div>
-          <div class="campo"><label for="fc-cred">Número de su credencial de acceso</label><input id="fc-cred" maxlength="40" inputmode="decimal" placeholder="Opcional · el del recuadro azul (5 dígitos)">
+          <p class="nota" id="fc-qr" hidden style="margin:0 0 10px"></p>
+          <div class="campo"><label for="fc-cred" id="fc-l-cred">Número de su credencial de acceso</label><input id="fc-cred" maxlength="40" inputmode="decimal" placeholder="Opcional · el del recuadro azul (5 dígitos)">
             <small><b>No es su número de empleado.</b> Con él, lo que le registra la caseta cuenta como asistencia y no hay que pasarle lista. Si tiene dos credenciales, sepáralas con una coma.</small></div>
           <div class="campo fecha" id="fc-campo-desde" hidden style="max-width:270px"><label for="fc-desde">Contar sus entradas desde</label><input type="date" id="fc-desde"></div>
           <div class="quita" id="fc-quita" hidden><b id="fc-quita-tit"></b>
@@ -946,12 +956,15 @@
   var COLABS = [], editColab = null, SIN_CRED = 0, BASE_CRED = 0, POR_REV = 0, CRED_ANTES = '', DE_LA_BASE = 0, AVISO_PLANTA = '';
   // La planta que pone sus IDs (CDU): a quien no tiene credencial se le da una («Darles credencial»); la que lee QR: se imprimen
   var IDS_AUTO = false, PLANTA_QR = false;
+  // (CDU, ids.propios) el QR propio del personal de AVBA: cada quien lo recibe al darlo de alta; los carnets del cliente se apagan aquí
+  var PROPIOS = false, SIN_QR = 0, APAGADOS = null, CARNETS_CLIENTE = 0;
   function cargarColaboradores() {
     return Promise.all([traerPlantas(), api('ASIS_COLABORADORES', null, 'GET')]).then(function (x) {
       var r = x[1];
       if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer los colaboradores.');
       COLABS = r.colaboradores; SIN_CRED = r.sin_credencial || 0; BASE_CRED = r.base_credenciales || 0; POR_REV = r.por_revisar || 0; DE_LA_BASE = r.de_la_base || 0;
       AVISO_PLANTA = r.aviso_planta || ''; IDS_AUTO = !!r.ids_automaticos; PLANTA_QR = !!r.qr;
+      PROPIOS = !!r.propios; SIN_QR = r.sin_qr_propio || 0; APAGADOS = r.apagados || null; CARNETS_CLIENTE = r.carnets_cliente || 0;
       var sel = +$('c-planta').value || 0;
       opcionesPlantas($('c-planta'), true, false, sel);
       pintarColaboradores();
@@ -970,29 +983,79 @@
     var av = $('c-cred-aviso'), partes = [];
     if (SIN_CRED && (BASE_CRED || IDS_AUTO)) partes.push('<b>' + SIN_CRED + (SIN_CRED === 1 ? ' colaborador no tiene' : ' colaboradores no tienen') + ' ligada su credencial de acceso</b>: su asistencia no se marca sola con la caseta y hay que pasarle' + (SIN_CRED === 1 ? '' : 's') + ' lista.');
     if (POR_REV) partes.push('<b>' + POR_REV + (POR_REV === 1 ? ' credencial ligada necesita' : ' credenciales ligadas necesitan') + ' revisión</b>.');
+    if (PROPIOS) {                                 // (CDU) el aviso es de su QR de AVBA, no de la credencial del cliente
+      partes = [];
+      if (SIN_QR) partes.push('<b>' + SIN_QR + (SIN_QR === 1 ? ' colaborador no tiene' : ' colaboradores no tienen') + ' su QR de AVBA</b>. Toca <b>«' +
+        (SIN_QR === 1 ? 'Darle su QR de AVBA' : 'Darles su QR de AVBA') + '»</b>: el sistema le' + (SIN_QR === 1 ? '' : 's') + ' pone su número y después imprimes ' + (SIN_QR === 1 ? 'su QR' : 'sus QR') + '.');
+      if (POR_REV) partes.push('<b>' + POR_REV + (POR_REV === 1 ? ' carnet del cliente necesita' : ' carnets del cliente necesitan') + ' revisión</b> (en «Ligar credenciales»).');
+    }
     av.hidden = !partes.length || !$('c-ligas').hidden || !$('c-nuevas').hidden;
     // En la planta que pone sus IDs, a quien no tiene credencial se le da una (si ya estaba en la base del cliente, se liga)
-    av.innerHTML = partes.join(' ') + (IDS_AUTO && SIN_CRED ? ' Toca <b>«Darles credencial»</b>: el sistema le' + (SIN_CRED === 1 ? '' : 's') + ' pone su ID y después imprimes ' + (SIN_CRED === 1 ? 'su QR' : 'sus QR') + '.' +
+    if (!PROPIOS) av.innerHTML = partes.join(' ') + (IDS_AUTO && SIN_CRED ? ' Toca <b>«Darles credencial»</b>: el sistema le' + (SIN_CRED === 1 ? '' : 's') + ' pone su ID y después imprimes ' + (SIN_CRED === 1 ? 'su QR' : 'sus QR') + '.' +
                                      (POR_REV ? ' Lo demás, en <b>«Ligar credenciales»</b>.' : '')
                                    : ' Toca <b>«Ligar credenciales»</b>.');
-    $('c-dar').hidden = !IDS_AUTO || !SIN_CRED;
-    $('c-dar').textContent = SIN_CRED > 1 ? 'Darles credencial (' + SIN_CRED + ')' : 'Darle credencial';
-    $('c-qr').hidden = !PLANTA_QR || !COLABS.some(function (c) { return c.activo && (c.credenciales || []).length; });
+    else av.innerHTML = partes.join(' ');
+    $('c-dar').hidden = PROPIOS ? !SIN_QR : (!IDS_AUTO || !SIN_CRED);
+    $('c-dar').textContent = PROPIOS ? (SIN_QR > 1 ? 'Darles su QR de AVBA (' + SIN_QR + ')' : 'Darle su QR de AVBA')
+                                     : (SIN_CRED > 1 ? 'Darles credencial (' + SIN_CRED + ')' : 'Darle credencial');
+    $('c-qr').hidden = !PLANTA_QR || !COLABS.some(function (c) { return c.activo && (PROPIOS ? c.qr_propio : (c.credenciales || []).length); });
+    $('c-qr').textContent = PROPIOS ? 'Imprimir los QR de AVBA' : 'Imprimir QR';
+    pintarPropios();
     // El personal de AVBA sale solo de la base del cliente (la que se carga en Personal y permisos): quién y cómo quitarlo
-    $('c-base').hidden = !DE_LA_BASE && !AVISO_PLANTA;
+    $('c-base').hidden = PROPIOS || (!DE_LA_BASE && !AVISO_PLANTA);     // (CDU: ya no se agrega solo de la base del cliente)
     $('c-base').innerHTML = (DE_LA_BASE ? '<b>' + DE_LA_BASE + (DE_LA_BASE === 1 ? ' colaborador se agregó solo' : ' colaboradores se agregaron solos') + '</b> de la base del cliente: el personal ' +
       'con empresa AVBA, cada uno con su credencial de acceso. Quien entre después a esa base con empresa AVBA se agrega solo. Si alguien no debe estar, dale de baja: no se vuelve a agregar.' : '') +
       (AVISO_PLANTA ? '<span style="display:block;color:var(--ambar);font-weight:700' + (DE_LA_BASE ? ';margin-top:6px' : '') + '">⚠ ' + esc(AVISO_PLANTA) + '</span>' : '');
     $('c-lista').innerHTML = !COLABS.length ? '<p class="nota">Todavía no hay colaboradores. El personal de AVBA se agrega solo en cuanto la base del cliente (Personal y permisos) lo tiene con su empresa (AVBA); también puedes agregarlos con «+ Agregar colaborador».</p>'
       : !v.length ? '<p class="nota">Nadie coincide.</p>' : v.map(function (c) {
+      var cred = (c.credenciales || []).length;
+      // (CDU) su QR de AVBA primero; el carnet del cliente, aparte (sirve mientras no se apaguen)
+      var etqCred = PROPIOS
+        ? (c.qr_propio ? ' · <span class="etq auto" data-qr-propio>QR AVBA ' + esc(c.qr_propio) + '</span>' : c.activo ? ' · <span class="etq gris">Sin QR de AVBA</span>' : '') +
+          (cred ? ' · <span class="etq gris">Carnet del cliente ' + esc(c.credenciales.join(', ')) + (APAGADOS && c.qr_propio ? ' (apagado)' : '') + '</span>' : '')
+        : (cred ? ' · <span class="etq auto">Credencial ' + esc(c.credenciales.join(', ')) + '</span>' : c.activo ? ' · <span class="etq gris">Sin credencial</span>' : '');
+      var acc = PROPIOS
+        ? (c.activo && c.qr_propio ? (PLANTA_QR ? '<a class="btn sec chico" data-imprimir href="qr.html?ids=' + encodeURIComponent(+c.qr_propio) + '">Imprimir su QR</a>' : '')
+           : c.activo ? '<button class="btn sec chico" type="button" data-dar="' + c.id + '">Darle su QR</button>' : '')
+        : (IDS_AUTO && c.activo && !cred ? '<button class="btn sec chico" type="button" data-dar="' + c.id + '">Darle credencial</button>' : '');
       return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' +
         (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.activo ? '' : ' · <span class="etq gris">De baja</span>') +
-        ((c.credenciales || []).length ? ' · <span class="etq auto">Credencial ' + esc(c.credenciales.join(', ')) + '</span>' : c.activo ? ' · <span class="etq gris">Sin credencial</span>' : '') +
-        (c.credencial_mal ? ' · <span class="etq">Revisar credencial</span>' : '') + '</div></div>' +
-        '<div class="acc">' + (IDS_AUTO && c.activo && !(c.credenciales || []).length ? '<button class="btn sec chico" type="button" data-dar="' + c.id + '">Darle credencial</button>' : '') +
-        '<button class="btn sec chico" type="button" data-c="' + c.id + '">Editar</button></div></div>';
+        etqCred + (c.credencial_mal ? ' · <span class="etq">Revisar credencial</span>' : '') + '</div></div>' +
+        '<div class="acc">' + acc + '<button class="btn sec chico" type="button" data-c="' + c.id + '">Editar</button></div></div>';
     }).join('');
   }
+  /** (CDU, ids.propios) El QR propio del personal de AVBA: qué es y los carnets del cliente (siguen sirviendo o ya se apagaron). */
+  function pintarPropios() {
+    var el = $('c-propios');
+    el.hidden = !PROPIOS || !$('c-nuevas').hidden;
+    if (el.hidden) return;
+    var conQr = COLABS.filter(function (c) { return c.activo && c.qr_propio; }).length;
+    var f = APAGADOS ? fechaHora(APAGADOS.fecha) : '';
+    $('c-propios-txt').innerHTML = '<b>Cada colaborador tiene su QR de AVBA</b> (del 90001 en adelante): se le pone al darlo de alta y es independiente de la base del cliente. ' +
+      'Sirve en la caseta para sus entradas y salidas y su asistencia se marca sola. ' + conQr + (conQr === 1 ? ' colaborador lo tiene.' : ' colaboradores lo tienen.') +
+      '<br><span id="c-carnets-txt">' + (APAGADOS
+        ? '⛔ <b>Los carnets del cliente del personal de AVBA ya no sirven</b> en la caseta (desde el ' + esc(f) + (APAGADOS.por ? ', ' + esc(APAGADOS.por) : '') + '): quien pase uno ve que debe usar su QR de AVBA.'
+        : 'Los carnets del cliente (AVBA-…) de ' + CARNETS_CLIENTE + (CARNETS_CLIENTE === 1 ? ' persona' : ' personas') + ' con QR de AVBA <b>siguen sirviendo</b> mientras se reparten los QR nuevos.') + '</span>';
+    var b = $('c-apagar');
+    b.hidden = !APAGADOS && !CARNETS_CLIENTE;
+    b.textContent = APAGADOS ? 'Volver a encender los carnets del cliente' : 'Apagar los carnets del cliente (' + CARNETS_CLIENTE + ')';
+    b.className = 'btn chico ' + (APAGADOS ? 'sec' : 'peligro');
+  }
+  /** «29/12/2026 a las 10:32» */
+  function fechaHora(t) { t = String(t || ''); return t.length >= 16 ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' a las ' + t.slice(11, 16) : t; }
+  $('c-apagar').addEventListener('click', function () {
+    var b = this, apagar = !APAGADOS;
+    if (apagar && !confirm('¿Apagar los carnets del cliente de ' + CARNETS_CLIENTE + (CARNETS_CLIENTE === 1 ? ' persona' : ' personas') + ' del personal de AVBA?\n\n' +
+                            'En la caseta, quien pase su carnet del cliente para ENTRAR verá en rojo que debe usar su QR de AVBA (su salida sí se registra). Se puede volver a encender aquí mismo.')) return;
+    if (!apagar && !confirm('¿Volver a encender los carnets del cliente del personal de AVBA? Servirán otra vez en la caseta.')) return;
+    b.disabled = true;
+    api('ASIS_CARNETS_APAGAR', { apagar: apagar ? 1 : 0 }).then(function (r) {
+      b.disabled = false;
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo.');
+      toast(r.message);
+      return cargarColaboradores();
+    }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
+  });
   ['c-q', 'c-planta', 'c-bajas'].forEach(function (k) { $(k).addEventListener(k === 'c-q' ? 'input' : 'change', pintarColaboradores); });
   function abrirColab(c) {
     editColab = c || null;
@@ -1001,6 +1064,11 @@
     opcionesPlantas($('fc-planta'), false, true, c ? c.planta_id : (+$('c-planta').value || 0));
     CRED_ANTES = c ? (c.credenciales || []).join(', ') : '';
     if (c) { $('fc-numero').value = c.numero; $('fc-nombre').value = c.nombre; $('fc-puesto').value = c.puesto; $('fc-cred').value = CRED_ANTES; }
+    // (CDU) su QR de AVBA (lo pone el sistema: no se escribe); el campo de abajo es el carnet del cliente
+    $('fc-qr').hidden = !PROPIOS;
+    $('fc-qr').innerHTML = !PROPIOS ? '' : c && c.qr_propio ? '<b>Su QR de AVBA: ' + esc(c.qr_propio) + '</b> (se le puso al darlo de alta: es suyo y no se cambia).'
+                                    : c && !c.activo ? 'Al reactivarlo vuelve con su QR de AVBA.' : '<b>Al guardar recibe su QR de AVBA</b> automáticamente (del 90001 en adelante).';
+    $('fc-l-cred').textContent = PROPIOS ? 'Carnet del cliente (opcional)' : 'Número de su credencial de acceso';
     $('fc-desde').value = inicioSemana(hoy()); $('fc-desde').max = hoy();
     revisarCred();
     $('fc-baja').hidden = !c; $('fc-baja').textContent = c && !c.activo ? 'Reactivar' : 'Dar de baja';
@@ -1346,6 +1414,10 @@
     $('f-colab').hidden = true; editColab = null;
     if (!$('c-ligas').hidden) { LIGAS = null; $('c-ligas').hidden = true; }
     var pedido = NUEVAS = { ids: ids || null, r: null };
+    // (CDU, ids.propios) su QR de AVBA, aparte de la base del cliente
+    $('cn-tit').textContent = PROPIOS ? 'Darles su QR de AVBA' : 'Darles su credencial de acceso';
+    $('cn-nota-propio').hidden = !PROPIOS; $('cn-nota').hidden = PROPIOS;
+    $('c-propios').hidden = true;
     $('c-nuevas').hidden = false; $('cn-err').hidden = true; $('cn-guardar').hidden = true; $('cn-imprimir').hidden = true; $('cn-cerrar').textContent = 'Cancelar';
     $('cn-res').innerHTML = '<p class="nota">Revisando…</p>';
     pintarColaboradores();
@@ -1368,7 +1440,10 @@
   }
   function pintarNuevas(r) {
     var n = r.nuevas.length, h = '';
-    if (n) h += '<p style="margin:0"><b>' + (n === 1 ? esc(r.nuevas[0].nombre) + ' recibe' : n + ' colaboradores reciben') + ' credencial nueva: ' + cualesIds(r.nuevas) +
+    if (n && r.propios) h += '<p style="margin:0"><b>' + (n === 1 ? esc(r.nuevas[0].nombre) + ' recibe su QR de AVBA: el ' + esc(r.nuevas[0].codigo)
+                                                               : n + ' colaboradores reciben su QR de AVBA: del ' + esc(r.nuevas[0].codigo) + ' al ' + esc(r.nuevas[n - 1].codigo)) +
+      '</b> (en la caseta salen con la empresa <b>' + esc(r.empresa) + '</b>).</p>' + tablaNuevas(r.nuevas);
+    else if (n) h += '<p style="margin:0"><b>' + (n === 1 ? esc(r.nuevas[0].nombre) + ' recibe' : n + ' colaboradores reciben') + ' credencial nueva: ' + cualesIds(r.nuevas) +
       '</b>, con la empresa <b>' + esc(r.empresa) + '</b> en la base del personal.</p>' + tablaNuevas(r.nuevas);
     if (r.en_base.length) h += '<details open class="mal"' + (n ? ' style="margin-top:10px"' : '') + '><summary>Se llaman como alguien de la base del personal (' + r.en_base.length + ')</summary>' +
       '<p class="nota" style="margin:6px 0 0">Puede ser la misma persona: entonces no le des otra credencial, lígala con <b>«Ligar credenciales»</b>. ' +
@@ -1384,7 +1459,7 @@
       }).join('') + '</details>';
     if (r.omitidos.length) h += '<details><summary>No se les da (' + r.omitidos.length + ')</summary><ul>' +
       r.omitidos.map(function (o) { return '<li>' + esc(o.nombre || 'Colaborador') + ' — ' + esc(o.motivo) + '</li>'; }).join('') + '</ul></details>';
-    if (!n && !r.en_base.length) h += '<p class="nota">No hay a quién darle credencial: ya todos tienen la suya.</p>';
+    if (!n && !r.en_base.length) h += '<p class="nota">' + (r.propios ? 'No hay a quién darle su QR de AVBA: ya todos tienen el suyo.' : 'No hay a quién darle credencial: ya todos tienen la suya.') + '</p>';
     $('cn-res').innerHTML = h;
     contarNuevas();
   }
@@ -1392,7 +1467,7 @@
   function contarNuevas() {
     var r = NUEVAS && NUEVAS.r, k = r ? r.nuevas.length + otrasMarcadas().length : 0;
     $('cn-guardar').hidden = !k;
-    $('cn-guardar').textContent = k === 1 ? 'Darle su credencial' : 'Darles credencial (' + k + ')';
+    $('cn-guardar').textContent = PROPIOS ? (k === 1 ? 'Darle su QR de AVBA' : 'Darles su QR de AVBA (' + k + ')') : k === 1 ? 'Darle su credencial' : 'Darles credencial (' + k + ')';
   }
   $('cn-res').addEventListener('change', contarNuevas);
   $('cn-guardar').addEventListener('click', function () {
@@ -1410,7 +1485,8 @@
         ((x.omitidos || []).length ? '<details><summary>No se les dio (' + x.omitidos.length + ')</summary><ul>' +
           x.omitidos.map(function (o) { return '<li>' + esc(o.nombre || 'Colaborador') + ' — ' + esc(o.motivo) + '</li>'; }).join('') + '</ul></details>' : '');
       if (PLANTA_QR && x.qr) { $('cn-imprimir').href = 'qr.html?ids=' + encodeURIComponent(x.qr); $('cn-imprimir').hidden = false; }
-      toast(x.nuevas.length === 1 ? 'Credencial ' + x.nuevas[0].codigo + ' lista.' : x.nuevas.length + ' credenciales listas.');
+      toast(PROPIOS ? (x.nuevas.length === 1 ? 'QR de AVBA ' + x.nuevas[0].codigo + ' listo.' : x.nuevas.length + ' QR de AVBA listos.')
+                    : x.nuevas.length === 1 ? 'Credencial ' + x.nuevas[0].codigo + ' lista.' : x.nuevas.length + ' credenciales listas.');
       return Promise.all([cargarColaboradores(), cargarInicio()]);
     }).catch(function (e) { b.disabled = false; $('cn-err').textContent = msgError(e); $('cn-err').hidden = false; });
   });

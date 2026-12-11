@@ -175,12 +175,96 @@ class Personal {
        a otra persona (sus entradas y salidas siguen con él). Quien pone IDs toma un candado (GET_LOCK): dos cargas a la vez
        no ponen el mismo. */
     public const ID_MAXIMO = 99999;
+    /** El ID más alto que pone el sistema: ID_MAXIMO o, con los QR propios del personal de AVBA (ids.propios: CDU), el de antes de
+     *  su primer número (así el siguiente ID del sistema nunca se mete en los suyos). */
+    public static function idTope(): int {
+        $p = Planta::ids()['propios'];
+        return $p ? $p['desde'] - 1 : self::ID_MAXIMO;
+    }
+    /** La condición SQL que deja fuera los IDs del QR propio del personal de AVBA ('1' sin la regla). */
+    private static function sinPropios(string $col = 'clave'): string {
+        $p = Planta::ids()['propios'];
+        return $p ? "NOT ($col REGEXP '^[0-9]{1,6}$' AND CAST($col AS UNSIGNED) BETWEEN " . (int)$p['desde'] . ' AND ' . (int)$p['hasta'] . ')' : '1';
+    }
     public function siguienteId(): int {
         self::asegurarTablas($this->pdo);
-        $max = (int)$this->pdo->query("SELECT COALESCE(MAX(CAST(clave AS UNSIGNED)), 0) FROM personal WHERE clave REGEXP '^[0-9]{1,9}$'")->fetchColumn();
+        $max = (int)$this->pdo->query("SELECT COALESCE(MAX(CAST(clave AS UNSIGNED)), 0) FROM personal WHERE clave REGEXP '^[0-9]{1,9}$' AND " . self::sinPropios())->fetchColumn();
         $ult = (int)($this->pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'ids_ultimo'")->fetchColumn() ?: 0);
+        if (Planta::ids()['propios'] && $ult > self::idTope()) $ult = 0;
         return max(Planta::ids()['desde'], $max + 1, $ult + 1);
     }
+
+    /* ── El QR PROPIO del personal de AVBA (ids.propios: CDU; Asistencia::darQrPropio) ──────────────────────────────────────
+       Pedido del usuario: «que se pueda dar de alta al personal únicamente de AVBA. Se le asigne un QR automáticamente y funcione
+       para ingresos y egresos, que sea independiente a lo de la base». Cada colaborador de la asistencia recibe un ID del 90001 en
+       adelante y queda en la tabla de la base del personal con ese ID (así la caseta, Buscar persona, la consulta en línea, los
+       permisos, su fotografía y el tablero lo conocen como a cualquiera), pero es SUYO: la carga del Excel del cliente no lo toca
+       (importar lo deja fuera) y en Personal y permisos no se cambia ni se quita (guardar, eliminar); su nombre y su puesto son los
+       del colaborador. Un ID nunca se repite (ca_ajustes.ids_propios_ultimo), aunque se dé de baja a la persona. */
+    public function siguientePropio(): int {
+        $p = Planta::ids()['propios'];
+        if (!$p) return 0;
+        self::asegurarTablas($this->pdo);
+        $max = (int)$this->pdo->query("SELECT COALESCE(MAX(CAST(clave AS UNSIGNED)), 0) FROM personal WHERE clave REGEXP '^[0-9]{1,6}$'
+                                         AND CAST(clave AS UNSIGNED) BETWEEN " . (int)$p['desde'] . ' AND ' . (int)$p['hasta'])->fetchColumn();
+        $ult = (int)($this->pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'ids_propios_ultimo'")->fetchColumn() ?: 0);
+        return max($p['desde'], $max + 1, $ult + 1);
+    }
+    /** Da de alta a alguien del personal de AVBA con su QR propio. ['codigo' => '90001'] o ['error' => …]. Con $clave (un QR propio
+     *  que ya era suyo: se le había dado de baja), vuelve con ese mismo. */
+    public function agregarPropio(string $nombre, string $empresa, string $cargo, string $quien, string $clave = ''): array {
+        $p = Planta::ids()['propios'];
+        if (!$p) return ['error' => 'En esta planta no hay QR propio del personal de AVBA.'];
+        self::asegurarTablas($this->pdo);
+        $candado = $this->candadoIds();
+        if ($candado === '') return ['error' => 'En este momento se están poniendo otros IDs: inténtalo de nuevo.'];
+        try {
+            if ($clave !== '') {
+                if (!Planta::idPropio($clave)) return ['error' => 'Ese no es un QR de AVBA.'];
+                $st = $this->pdo->prepare("SELECT nombre FROM personal WHERE clave = ?");
+                $st->execute([$clave]);
+                if ($st->fetchColumn() !== false) return ['error' => 'El QR ' . $clave . ' ya está en la base.'];
+                $n = (int)$clave;
+            } else {
+                $n = $this->siguientePropio();
+                if ($n > $p['hasta']) return ['error' => 'Ya no quedan QR de AVBA libres.'];
+            }
+            $codigo = self::idMostrado((string)$n);
+            $this->pdo->prepare("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), ?)")
+                      ->execute([ControlAccesos::claveId($codigo), $codigo, mb_substr(textoEstandar($nombre), 0, 150), mb_substr(textoEstandar($empresa), 0, 150),
+                                 mb_substr(textoEstandar($cargo), 0, 150), mb_substr($quien, 0, 150)]);
+            $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('ids_propios_ultimo', ?, NOW())
+                                 ON DUPLICATE KEY UPDATE valor = GREATEST(CAST(valor AS UNSIGNED), CAST(VALUES(valor) AS UNSIGNED)), actualizado = NOW()")
+                      ->execute([(string)$n]);
+            $this->tocarVersion();                 // las tabletas de la caseta lo conocen en menos de un minuto
+            return ['codigo' => $codigo, 'clave' => ControlAccesos::claveId($codigo)];
+        } catch (\Throwable $e) {
+            error_log('[personal] QR propio: ' . $e->getMessage());
+            return ['error' => 'No se pudo poner su QR: inténtalo de nuevo.'];
+        } finally {
+            $this->soltarCandado($candado);
+        }
+    }
+    /** Su nombre y su puesto cambiaron en la asistencia: en la base también (sólo un QR propio). Va dentro de la transacción de quien
+     *  llama; la versión de la base sube con tocarPropios. */
+    public static function actualizarPropio(PDO $pdo, string $clave, string $nombre, string $cargo): bool {
+        if (!Planta::idPropio($clave)) return false;
+        $st = $pdo->prepare("UPDATE personal SET nombre = ?, cargo = ?, actualizado = NOW() WHERE clave = ? AND (nombre <> ? OR cargo <> ?)");
+        $n = mb_substr(textoEstandar($nombre), 0, 150); $c = mb_substr(textoEstandar($cargo), 0, 150);
+        $st->execute([$n, $c, $clave, $n, $c]);
+        return $st->rowCount() > 0;
+    }
+    /** Se le dio de baja: su QR propio sale de la base (la caseta dice «no está en la base»); sus permisos se quedan por si regresa
+     *  (agregarPropio con su misma clave). Va dentro de la transacción de quien llama. */
+    public static function quitarPropio(PDO $pdo, string $clave): bool {
+        if (!Planta::idPropio($clave)) return false;
+        $st = $pdo->prepare("DELETE FROM personal WHERE clave = ?");
+        $st->execute([$clave]);
+        return $st->rowCount() > 0;
+    }
+    public const TXT_PROPIO = 'Es personal de AVBA con su QR propio: su nombre y su puesto se cambian, y se le da de baja, en Control de asistencia → Colaboradores.';
+    /** Sube la versión de la base (las tabletas bajan la copia): después de actualizarPropio, quitarPropio o de apagar los carnets. */
+    public static function tocarPropios(PDO $pdo): void { (new self($pdo))->tocarVersion(); }
     private function anotarUltimoId(int $n): void {
         $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('ids_ultimo', ?, NOW())
                              ON DUPLICATE KEY UPDATE valor = GREATEST(CAST(valor AS UNSIGNED), CAST(VALUES(valor) AS UNSIGNED)), actualizado = NOW()")
@@ -212,7 +296,7 @@ class Personal {
         $codigos = [];
         try {
             $n = $this->siguienteId();
-            if ($n + count($personas) - 1 > self::ID_MAXIMO) return ['codigos' => [], 'error' => 'Ya no quedan IDs de 5 números libres.'];
+            if ($n + count($personas) - 1 > self::idTope()) return ['codigos' => [], 'error' => 'Ya no quedan IDs de 5 números libres.'];
             $ins = $this->pdo->prepare("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), ?)");
             foreach (array_values($personas) as $i => $x) {
                 $codigo = self::idMostrado((string)$n);
@@ -704,7 +788,7 @@ class Personal {
 
     /** El ID (número) más alto de la base: más arriba, con un margen, son personas nuevas que falta dar de alta. */
     public static function maxIdBase(PDO $pdo): int {
-        try { self::asegurarTablas($pdo); return (int)$pdo->query("SELECT MAX(CAST(clave AS UNSIGNED)) FROM personal WHERE clave REGEXP '^[0-9]+$'")->fetchColumn(); }
+        try { self::asegurarTablas($pdo); return (int)$pdo->query("SELECT MAX(CAST(clave AS UNSIGNED)) FROM personal WHERE clave REGEXP '^[0-9]+$' AND " . self::sinPropios())->fetchColumn(); }
         catch (\Throwable $e) { return 0; }
     }
 
@@ -851,7 +935,8 @@ class Personal {
     private static function filaPersona(array $f): array {
         return ['id' => (int)$f['id'], 'clave' => (string)$f['clave'], 'codigo' => (string)$f['codigo'], 'nombre' => (string)$f['nombre'],
                 'empresa' => (string)$f['empresa'], 'cargo' => (string)$f['cargo'],
-                'actualizado' => (string)$f['actualizado'], 'actualizado_por' => (string)$f['actualizado_por']];
+                'actualizado' => (string)$f['actualizado'], 'actualizado_por' => (string)$f['actualizado_por']]
+               + (Planta::idPropio((string)$f['clave']) ? ['propio' => true] : []);   // (CDU) su QR propio: se cambia en la asistencia
     }
 
     /** Una persona (por ID) con sus permisos, también los quitados (historial). */
@@ -892,8 +977,12 @@ class Personal {
         }
         // Si la base (personas) es la misma que ya tiene el teléfono y sólo cambiaron los permisos, van sólo los
         // permisos (pocos datos): la base completa se baja sólo cuando se carga el Excel o se cambia una persona
+        // (CDU, ids.propios) Los carnets del cliente del personal de AVBA que ya tiene su QR propio, cuando Administración los apagó:
+        // carnet → su QR propio (la caseta no deja entrar con ellos; Asistencia::sustituidos). Va siempre: es poco
+        $sust = Planta::ids()['propios'] && class_exists('Asistencia') ? Asistencia::sustituidos($this->pdo) : [];
+        $extra = Planta::ids()['propios'] ? ['sustituidos' => $sust ?: new \stdClass()] : [];
         if (strpos($tiene, '.') !== false && explode('.', $tiene)[0] === explode('.', $v)[0]) {
-            return ['status' => 'success', 'version' => $v, 'solo_permisos' => true, 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::tipos()];
+            return ['status' => 'success', 'version' => $v, 'solo_permisos' => true, 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::tipos()] + $extra;
         }
         $personas = [];
         $req = Requisitos::de($this->pdo);                // requisitos de ingreso (inducción, examen médico, cursos): la caseta avisa sin señal
@@ -901,7 +990,7 @@ class Personal {
             $personas[$c] = isset($req[(string)$c]) ? [$cod, $n, $e, Requisitos::paraTelefono($req[(string)$c])] : [$cod, $n, $e];
         }
         return ['status' => 'success', 'version' => $v, 'total' => count($personas),
-                'personas' => $personas ?: new \stdClass(), 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::tipos()];
+                'personas' => $personas ?: new \stdClass(), 'permisos' => $permisos ?: new \stdClass(), 'tipos' => self::tipos()] + $extra;
     }
 
     /**
@@ -1058,12 +1147,19 @@ class Personal {
             $candado = $this->candadoIds();
             if ($candado === '') return ['status' => 'error', 'message' => 'En este momento se están poniendo otros IDs: inténtalo de nuevo.'];
             $asignado = $this->siguienteId();
-            if ($asignado > self::ID_MAXIMO) { $this->soltarCandado($candado); return ['status' => 'error', 'message' => 'Ya no quedan IDs de 5 números libres.']; }
+            if ($asignado > self::idTope()) { $this->soltarCandado($candado); return ['status' => 'error', 'message' => 'Ya no quedan IDs de 5 números libres.']; }
             $codigo = self::idMostrado((string)$asignado);
             $clave = ControlAccesos::claveId($codigo);
         }
         if ($clave === '') return ['status' => 'error', 'message' => 'Escribe el ID de la credencial.'];
         if ($nombre === '') return ['status' => 'error', 'message' => 'Escribe el nombre completo.'];
+        // (CDU) El QR propio del personal de AVBA es de la asistencia: aquí no se pone, no se cambia ni se quita
+        $propioAntes = false;
+        if ($id > 0) { $st = $this->pdo->prepare("SELECT clave FROM personal WHERE id = ?"); $st->execute([$id]); $propioAntes = Planta::idPropio((string)$st->fetchColumn()); }
+        if ($propioAntes || Planta::idPropio($clave)) {
+            $this->soltarCandado($candado);
+            return ['status' => 'error', 'message' => self::TXT_PROPIO];
+        }
         $st = $this->pdo->prepare("SELECT * FROM personal WHERE clave = ?");
         $st->execute([$clave]);
         $otro = $st->fetch(PDO::FETCH_ASSOC);
@@ -1202,6 +1298,7 @@ class Personal {
         $st->execute([(int)($p['id'] ?? 0)]);
         $f = $st->fetch(PDO::FETCH_ASSOC);
         if (!$f) return ['status' => 'success', 'message' => 'Esa persona ya no estaba en la base.'];
+        if (Planta::idPropio((string)$f['clave'])) return ['status' => 'error', 'message' => self::TXT_PROPIO];
         $quien = mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 150);
         $this->pdo->prepare("DELETE FROM personal WHERE id = ?")->execute([(int)$f['id']]);
         $st = $this->pdo->prepare("UPDATE personal_permisos SET activo = 0, actualizado = NOW(), quitado_por = ? WHERE clave = ? AND activo = 1");
@@ -1674,6 +1771,11 @@ class Personal {
                 continue;
             }
             $clave = ControlAccesos::claveId($id);
+            // (CDU) Los IDs del QR propio del personal de AVBA son de la asistencia: el Excel del cliente no los pone ni los cambia
+            if (Planta::idPropio($clave)) {
+                $problemas[] = ['renglon' => $num, 'motivo' => 'El ID ' . self::idMostrado($id) . ' es de un QR propio del personal de AVBA (Control de asistencia): el Excel del cliente no lo carga', 'texto' => $nombre];
+                continue;
+            }
             if (isset($nuevos[$clave])) {
                 // El mismo ID otra vez: si es la misma persona (comparten alguna palabra del nombre) queda el último
                 // renglón; si es otra persona, no se sabe de quién es el ID y no se carga ninguno de los dos
@@ -1749,7 +1851,9 @@ class Personal {
             }
         }
         $existen = [];
-        foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa, cargo FROM personal")->fetchAll(PDO::FETCH_ASSOC) as $f) $existen[$f['clave']] = $f;
+        // (CDU) El personal de AVBA con su QR propio no es de la base del cliente: el Excel no lo ve (nadie toma su ID por su nombre,
+        // no «ya no viene», no se le cambia nada)
+        foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa, cargo FROM personal WHERE " . self::sinPropios())->fetchAll(PDO::FETCH_ASSOC) as $f) $existen[$f['clave']] = $f;
         // IDs automáticos (CDU): quien ya está en la base por su nombre conserva su ID; los demás reciben el siguiente, en el
         // orden del archivo. Al guardar, con el candado tomado (dos cargas a la vez no ponen el mismo ID)
         $aplicar = ($p['modo'] ?? 'revisar') === 'aplicar';
@@ -1903,7 +2007,7 @@ class Personal {
                     }
                 }
                 while (isset($nuevos[(string)$siguiente]) || isset($existen[(string)$siguiente])) $siguiente++;
-                if ($siguiente > self::ID_MAXIMO) { $problemas[] = ['renglon' => $x['renglon'], 'motivo' => 'Ya no quedan IDs de 5 números libres', 'texto' => $x['nombre']]; continue; }
+                if ($siguiente > self::idTope()) { $problemas[] = ['renglon' => $x['renglon'], 'motivo' => 'Ya no quedan IDs de 5 números libres', 'texto' => $x['nombre']]; continue; }
                 $c = (string)$siguiente++;
                 $codigo = self::idMostrado($c);
                 $nuevos[ControlAccesos::claveId($codigo)] = ['clave' => ControlAccesos::claveId($codigo), 'codigo' => $codigo, 'nombre' => $x['nombre'],
@@ -2531,7 +2635,7 @@ class Personal {
             [, $lista] = $soloAsistencia ? [null, []] : self::empresas($this->pdo);
             $r = Temporales::reglas();
             return ['status' => 'success', 'empresas' => $lista, 'planta' => Planta::nombre(), 'solo_asistencia' => $soloAsistencia,
-                    'asistencia' => count(Asistencia::clavesDeColaboradores($this->pdo)),
+                    'asistencia' => count(Asistencia::clavesDeColaboradores($this->pdo)), 'propios' => Planta::ids()['propios'] !== null,
                     'temporal' => ['prefijo' => (string)$r['prefijos'][0], 'digitos' => (int)$r['digitos'], 'digitosMax' => (int)$r['digitosMax']]];
         }
         if ($soloAsistencia && !in_array($quien, ['asistencia', 'ids'], true)) {
@@ -2581,7 +2685,8 @@ class Personal {
                 if ($deAsistencia !== null && !isset($deAsistencia[(string)$f['clave']])) { if ($pedidos) $noSon[] = $pedidos[(string)$f['clave']]; continue; }
                 // Con carnet de ingreso (CDU), el QR y la etiqueta llevan el número como va impreso en el carnet («AVBA-0001»)
                 $t = Planta::textoCarnet((string)$f['codigo']);
-                $lista[] = ['texto' => $t, 'titulo' => $t !== (string)$f['codigo'] ? $t : 'ID ' . $f['codigo'], 'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']];
+                $lista[] = ['texto' => $t, 'titulo' => Planta::idPropio((string)$f['clave']) ? 'QR AVBA ' . $f['codigo'] : ($t !== (string)$f['codigo'] ? $t : 'ID ' . $f['codigo']),
+                            'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']];
             }
             // Nómina no sabe quién está en la base: un ID que no es de su personal va con los que no son, esté o no en la base
             foreach ($pedidos as $k => $x) if (!isset($vistos[$k])) { if ($soloAsistencia) $noSon[] = $x; else $noEstan[] = $x; }

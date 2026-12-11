@@ -194,7 +194,7 @@ try {
     }
     if (Asistencia::esNomina($usr) && !in_array($accion, array_merge($asisLista, [
             'ASIS_PLANTAS', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADORES', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR',
-            'ASIS_CREDENCIALES', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA',
+            'ASIS_CREDENCIALES', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR',
             'ASIS_CUENTAS', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_TURNOS',
             'QR_ETIQUETAS',                      // sólo los QR de su personal (Personal::etiquetasQr): en CDU les da su credencial
         ]), true)) {
@@ -234,7 +234,7 @@ try {
                  'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SP_ENLACE_GUARDAR', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR',
                  'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
-                 'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
+                 'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'APP_DIAGNOSTICO'];
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
@@ -403,6 +403,7 @@ try {
         case 'ASIS_CREDENCIALES':        respuesta((new Asistencia($pdo))->credencialesRevisar($datos, $usr));
         case 'ASIS_CREDENCIALES_GUARDAR': respuesta((new Asistencia($pdo))->credencialesGuardar($datos, $usr));
         case 'ASIS_CREDENCIAL_NUEVA':    respuesta((new Asistencia($pdo))->credencialesNuevas($datos, $usr));
+        case 'ASIS_CARNETS_APAGAR':      respuesta((new Asistencia($pdo))->carnetsApagar($datos, $usr));      // (CDU) los carnets del cliente del personal de AVBA con QR propio
         case 'ASIS_CUENTAS':             respuesta((new Asistencia($pdo))->cuentas($usr));
         case 'ASIS_CUENTA_CREAR':        respuesta((new Asistencia($pdo))->cuentaCrear($datos, $usr, $auth));
         case 'ASIS_CUENTA_EDITAR':       respuesta((new Asistencia($pdo))->cuentaEditar($datos, $usr, $auth));

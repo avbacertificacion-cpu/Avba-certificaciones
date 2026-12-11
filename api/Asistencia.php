@@ -477,7 +477,7 @@ final class Asistencia {
             // Con qué se compara la base: con el nombre que esa credencial tenía al ligarla (si no estaba en la base, con el del colaborador)
             $antes = (string)$l['nombre_base'] !== '' ? (string)$l['nombre_base'] : $suyo;
             if ($b && !self::esLaMisma($antes, (string)$b['nombre']) && !self::esLaMisma($suyo, (string)$b['nombre'])) $ahora = ['otra', (string)($b['actualizado'] ?? '')];
-            elseif ((string)$l['origen'] !== 'forzada' && (string)$l['nombre_base'] !== '' && !self::esLaMisma($suyo, (string)$l['nombre_base'])
+            elseif (!in_array((string)$l['origen'], ['forzada', self::ORIGEN_PROPIA], true) && (string)$l['nombre_base'] !== '' && !self::esLaMisma($suyo, (string)$l['nombre_base'])
                     && !($b && self::esLaMisma($suyo, (string)$b['nombre']))) $ahora = ['nombre', (string)($c['actualizado'] ?? '')];
             else $ahora = [$b ? 'ok' : 'fuera', ''];
             // Lo anotado manda: una liga cortada por 'otra' sigue cortada aunque la persona ya no esté en la base; un corte
@@ -880,13 +880,21 @@ final class Asistencia {
         $this->ligarSeguras();
         $filas = $this->pdo->query("SELECT c.*, p.nombre AS planta FROM asis_colaboradores c LEFT JOIN asis_plantas p ON p.id = c.planta_id")->fetchAll(PDO::FETCH_ASSOC);
         $cred = $this->credencialesConEstado();
+        // (CDU, ids.propios) su QR propio va aparte de las credenciales (los carnets del cliente)
+        $propios = self::conPropios();
+        $qrP = [];
+        if ($propios) foreach ($cred as $cid => $l) {
+            foreach ($l as $x) if (Planta::idPropio((string)$x['clave'])) $qrP[(int)$cid] = (string)$x['id'];
+            $cred[$cid] = array_values(array_filter($l, fn($x) => !Planta::idPropio((string)$x['clave'])));
+        }
         // 'credencial_mal': 'otra' la credencial ahora es de otra persona en la base (ya no cuenta) | 'fuera' ya no está en la base
         $mal = function (array $l): string { foreach (['otra', 'nombre', 'fuera'] as $e) foreach ($l as $x) if ($x['estado'] === $e) return $e; return ''; };
         $r = array_map(fn($c) => ['id' => (int)$c['id'], 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
                                   'planta_id' => (int)$c['planta_id'], 'planta' => (string)($c['planta'] ?? ''), 'activo' => (bool)$c['activo'],
-                                  'credenciales' => array_column($cred[(int)$c['id']] ?? [], 'id'), 'credencial_mal' => $mal($cred[(int)$c['id']] ?? [])], $filas);
+                                  'credenciales' => array_column($cred[(int)$c['id']] ?? [], 'id'), 'credencial_mal' => $mal($cred[(int)$c['id']] ?? [])]
+                                 + ($propios ? ['qr_propio' => $qrP[(int)$c['id']] ?? ''] : []), $filas);
         self::ordenar($r);
-        $sin = count(array_filter($r, fn($c) => $c['activo'] && !$c['credenciales']));
+        $sin = count(array_filter($r, fn($c) => $c['activo'] && !$c['credenciales'] && ($c['qr_propio'] ?? '') === ''));
         $revisar = count(array_filter($r, fn($c) => $c['activo'] && $c['credencial_mal'] !== ''));
         // Cuántos de los activos se agregaron solos de la base del cliente (el personal de AVBA: traerDeLaBase)
         $deBase = array_flip(array_map('intval', $this->pdo->query("SELECT DISTINCT colaborador_id FROM asis_desde_base")->fetchAll(PDO::FETCH_COLUMN)));
@@ -894,7 +902,10 @@ final class Asistencia {
         return ['status' => 'success', 'colaboradores' => $r, 'sin_credencial' => $sin, 'por_revisar' => $revisar, 'base_credenciales' => count($this->baseDeCredenciales()),
                 'de_la_base' => $nBase, 'aviso_planta' => $this->avisoPlanta(),
                 // La planta que pone sus IDs y lee QR (CDU): a quien no tiene credencial se le da una («Darles credencial») y se imprime su QR
-                'ids_automaticos' => Planta::ids()['automaticos'], 'qr' => Planta::lector() === 'qr'];
+                'ids_automaticos' => Planta::ids()['automaticos'], 'qr' => Planta::lector() === 'qr']
+             // (CDU) el QR propio del personal de AVBA: quién no lo tiene y si los carnets del cliente ya se apagaron
+             + ($propios ? ['propios' => true, 'sin_qr_propio' => count(array_filter($r, fn($c) => $c['activo'] && $c['qr_propio'] === '')),
+                            'apagados' => self::apagadosInfo($this->pdo), 'carnets_cliente' => count(array_filter($r, fn($c) => $c['activo'] && $c['qr_propio'] !== '' && $c['credenciales']))] : []);
     }
 
     /* ── La credencial de acceso de cada colaborador ─────────────────────────
@@ -944,6 +955,7 @@ final class Asistencia {
                 Personal::asegurarTablas($this->pdo);
                 foreach ($this->pdo->query("SELECT clave, nombre, empresa FROM personal")->fetchAll(PDO::FETCH_ASSOC) as $f) {
                     if (trim((string)$f['nombre']) === '') continue;
+                    if (Planta::idPropio((string)$f['clave'])) continue;      // (CDU) un QR propio de AVBA no es de la base del cliente
                     $this->base[(string)$f['clave']] = ['clave' => (string)$f['clave'], 'id' => Personal::idMostrado((string)$f['clave']),
                                                         'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']];
                 }
@@ -1029,7 +1041,8 @@ final class Asistencia {
             }
         }
         try {
-            return $this->credencialesNuevasCon($p, $usr, $aplicar, $pedidos, $otra);
+            // (CDU, ids.propios) el QR propio del personal de AVBA, aparte de la base del cliente
+            return self::conPropios() ? $this->qrPropiosDar($p, $usr) : $this->credencialesNuevasCon($p, $usr, $aplicar, $pedidos, $otra);
         } finally {
             if ($candado !== '') { try { $this->pdo->query("SELECT RELEASE_LOCK(" . $this->pdo->quote($candado) . ")"); } catch (\Throwable $e) { } }
         }
@@ -1105,6 +1118,142 @@ final class Asistencia {
         return ['nuevas' => $quedaron, 'qr' => $qr, 'message' => $msg] + $res;
     }
 
+    /* ── El QR PROPIO del personal de AVBA (regla ids.propios de la planta: CDU) ─────────────────────────────────────────────
+       Pedido del usuario: «que se pueda dar de alta al personal únicamente de AVBA. Se le asigne un QR automáticamente y funcione
+       para ingresos y egresos, que sea independiente a lo de la base, porque de hecho ya no vamos a utilizar el QR de la base para
+       AVBA, solo vamos a utilizar el propio para tener un control total de nuestro personal». Respuestas: se da de alta aquí
+       (Colaboradores); los carnets del cliente siguen sirviendo hasta que se apaguen con un botón; el QR nuevo empieza de cero (sin
+       fotografía ni permisos). Cada colaborador activo recibe al darlo de alta su ID (del 90001 en adelante: Personal::agregarPropio)
+       ligado con origen «propia»; con su nombre y su puesto (al cambiarlos aquí, cambian en la base) y, al darlo de baja, sale de la
+       base (al reactivarlo vuelve con el MISMO QR). Ya no se agrega solo el personal de AVBA de la base del cliente (traerDeLaBase). */
+    public const ORIGEN_PROPIA = 'propia';
+    public static function conPropios(): bool { return Planta::ids()['propios'] !== null; }
+    /** El QR propio de cada colaborador (los vigentes): [colaborador_id => clave]. */
+    private function qrPropios(?array $soloColaboradores = null): array {
+        $r = [];
+        foreach ($this->ligas($soloColaboradores, true) as $l) if (Planta::idPropio((string)$l['clave'])) $r[(int)$l['colaborador_id']] = (string)$l['clave'];
+        return $r;
+    }
+    /**
+     * Le da su QR propio a un colaborador activo (si no lo tiene ya): entra a la base con su nombre, la empresa de AVBA y su puesto,
+     * y su QR queda ligado desde hoy. Si ya tuvo uno (se le dio de baja), vuelve con ése. ['codigo' => '90001'] o ['error' => …].
+     */
+    private function darQrPropio(int $cid, string $nombre, string $puesto, array $usr): array {
+        $ya = $this->qrPropios([$cid])[$cid] ?? '';
+        if ($ya !== '') return ['codigo' => Personal::idMostrado($ya), 'ya' => true];
+        // ¿Ya tuvo uno? (se le dio de baja y se reactivó): el mismo, si sigue libre
+        $antes = '';
+        $st = $this->pdo->prepare("SELECT clave FROM asis_credenciales WHERE colaborador_id = ? ORDER BY id DESC");
+        $st->execute([$cid]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $cl) if (Planta::idPropio((string)$cl)) { $antes = (string)$cl; break; }
+        if ($antes !== '') {
+            $st = $this->pdo->prepare("SELECT (SELECT COUNT(*) FROM personal WHERE clave = ?) + (SELECT COUNT(*) FROM asis_credenciales WHERE clave = ? AND vigente = 1)");
+            $st->execute([$antes, $antes]);
+            if ((int)$st->fetchColumn() > 0) $antes = '';
+        }
+        $quien = (string)($usr['nombre'] ?? $usr['usuario'] ?? '');
+        $hecho = (new Personal($this->pdo))->agregarPropio($nombre, $this->empresaParaNuevas(), $puesto, $quien, $antes);
+        if (empty($hecho['codigo'])) return ['error' => $hecho['error'] ?? 'No se pudo poner su QR.'];
+        $this->base = null;
+        if (!$this->ligar($cid, (string)$hecho['clave'], self::hoy() . ' 00:00:00', self::ORIGEN_PROPIA, $usr)) return ['error' => 'Su QR ' . $hecho['codigo'] . ' se acaba de ligar a otra persona: vuelve a intentarlo.'];
+        if (self::apagadosInfo($this->pdo)) Personal::tocarPropios($this->pdo);   // sus carnets del cliente ya no sirven
+        return ['codigo' => (string)$hecho['codigo'], 'nuevo' => true];
+    }
+    /**
+     * «Darles su QR de AVBA»: a los colaboradores activos que no lo tienen (los de antes de la regla). Con `ids`, sólo a ésos.
+     * {ids?, modo: revisar | aplicar}. Responde como credencialesNuevas: nuevas [{id, nombre, planta, puesto, codigo}], en_base [],
+     * omitidos [{id, nombre, motivo}] y, al aplicar, qr (sus IDs para qr.html).
+     */
+    private function qrPropiosDar(array $p, array $usr): array {
+        $aplicar = ($p['modo'] ?? '') === 'aplicar';
+        $pedidos = array_values(array_unique(array_filter(array_map('intval', (array)($p['ids'] ?? [])), fn($x) => $x > 0)));
+        if (count($pedidos) > self::MAX_NUEVAS) return ['status' => 'error', 'message' => 'Hasta ' . self::MAX_NUEVAS . ' colaboradores a la vez.'];
+        $todos = [];
+        foreach ($this->pdo->query("SELECT c.id, c.nombre, c.puesto, c.activo, p.nombre AS planta FROM asis_colaboradores c LEFT JOIN asis_plantas p ON p.id = c.planta_id")->fetchAll(PDO::FETCH_ASSOC) as $c) $todos[(int)$c['id']] = $c;
+        $tienen = $this->qrPropios();
+        if (!$pedidos) foreach ($todos as $cid => $c) if ((int)$c['activo'] && !isset($tienen[$cid])) $pedidos[] = $cid;
+        $nuevas = []; $omitidos = [];
+        foreach ($pedidos as $cid) {
+            $c = $todos[$cid] ?? null;
+            if (!$c) { $omitidos[] = ['id' => $cid, 'nombre' => '', 'motivo' => 'Ese colaborador ya no existe.']; continue; }
+            if (!(int)$c['activo']) { $omitidos[] = ['id' => $cid, 'nombre' => (string)$c['nombre'], 'motivo' => 'Está dado de baja.']; continue; }
+            if (isset($tienen[$cid])) { $omitidos[] = ['id' => $cid, 'nombre' => (string)$c['nombre'], 'motivo' => 'Ya tiene su QR de AVBA (' . Personal::idMostrado($tienen[$cid]) . ').']; continue; }
+            $nuevas[] = ['id' => $cid, 'nombre' => (string)$c['nombre'], 'planta' => (string)($c['planta'] ?? ''), 'puesto' => (string)$c['puesto'], 'codigo' => ''];
+        }
+        usort($nuevas, fn($a, $b) => strcmp(self::claveNombre($a['nombre']), self::claveNombre($b['nombre'])) ?: $a['id'] <=> $b['id']);
+        $res = ['status' => 'success', 'modo' => $aplicar ? 'aplicar' : 'revisar', 'propios' => true, 'empresa' => $this->empresaParaNuevas(), 'en_base' => [], 'omitidos' => $omitidos];
+        if (!$aplicar || !$nuevas) {
+            $sig = (new Personal($this->pdo))->siguientePropio();
+            foreach ($nuevas as $i => &$x) $x['codigo'] = Personal::idMostrado((string)($sig + $i));
+            unset($x);
+            return $res + ['nuevas' => $nuevas, 'message' => $aplicar ? 'Todos ya tienen su QR de AVBA.' : ''];
+        }
+        $quedaron = []; $errores = [];
+        foreach ($nuevas as $x) {
+            $h = $this->darQrPropio((int)$x['id'], $x['nombre'], $x['puesto'], $usr);
+            if (!empty($h['codigo'])) $quedaron[] = ['codigo' => $h['codigo'], 'ligada' => true] + $x;
+            else { $errores[] = $x['nombre'] . ': ' . ($h['error'] ?? 'no se pudo'); break; }   // (lo demás, al volver a intentarlo)
+        }
+        $nums = array_map(fn($x) => (int)$x['codigo'], $quedaron);
+        $seguidos = $nums && max($nums) - min($nums) + 1 === count($nums);
+        $qr = !$nums ? '' : ($seguidos && count($nums) > 2 ? min($nums) . '-' . max($nums) : implode(',', $nums));
+        $n = count($quedaron);
+        $cuales = $seguidos ? 'del ' . Personal::idMostrado((string)min($nums)) . ' al ' . Personal::idMostrado((string)max($nums)) : implode(', ', array_column($quedaron, 'codigo'));
+        $msg = !$n ? '' : ($n === 1 ? 'Listo: ' . $quedaron[0]['nombre'] . ' ya tiene su QR de AVBA, el ' . $quedaron[0]['codigo'] . '. Imprímelo: sirve en la caseta para sus entradas y salidas y su asistencia se marca sola.'
+                                    : 'Listo: ' . $n . ' QR de AVBA nuevos (' . $cuales . '). Imprímelos: sirven en la caseta para sus entradas y salidas y su asistencia se marca sola.');
+        if ($errores) return ['status' => $n ? 'success' : 'error', 'nuevas' => $quedaron, 'qr' => $qr, 'message' => trim($msg . ' No se pudo con ' . implode('; ', $errores) . ' (vuelve a intentarlo).')] + $res;
+        return ['nuevas' => $quedaron, 'qr' => $qr, 'message' => $msg] + $res;
+    }
+
+    /* ── Apagar los carnets del cliente del personal de AVBA (cuando ya tienen su QR propio) ──────────────────────────────────
+       Respuesta del usuario: «Siguen sirviendo por ahora» (los dos sirven mientras se reparten los QR nuevos; después se apagan con un
+       botón). Apagados (ca_ajustes.asis_carnets_apagados = «fecha|quién»): el carnet del cliente ligado HOY a un colaborador activo que
+       ya tiene su QR propio no deja entrar en la caseta (rojo, «usa tu QR de AVBA»; su salida sí se registra). Lo saben las tabletas con
+       la copia de la base (PADRON_CAJA: sustituidos), sin internet. Se vuelven a encender con el mismo botón. */
+    public static function apagadosInfo(PDO $pdo): ?array {
+        try {
+            $v = $pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'asis_carnets_apagados'")->fetchColumn();
+            if ($v === false || (string)$v === '') return null;
+            [$fecha, $por] = array_pad(explode('|', (string)$v, 2), 2, '');
+            return ['fecha' => $fecha, 'por' => $por];
+        } catch (\Throwable $e) { return null; }
+    }
+    /** Los carnets del cliente que ya no sirven (apagados): [clave del carnet => su QR propio, como se muestra]. [] si siguen sirviendo. */
+    public static function sustituidos(PDO $pdo): array {
+        if (!self::conPropios() || !self::apagadosInfo($pdo)) return [];
+        try {
+            $a = new self($pdo);
+            $activos = array_flip(array_map('intval', $pdo->query("SELECT id FROM asis_colaboradores WHERE activo = 1")->fetchAll(PDO::FETCH_COLUMN)));
+            $r = [];
+            foreach ($a->credencialesConEstado() as $cid => $l) {
+                if (!isset($activos[(int)$cid])) continue;
+                $propia = '';
+                foreach ($l as $x) if (Planta::idPropio((string)$x['clave'])) $propia = (string)$x['id'];
+                if ($propia === '') continue;
+                foreach ($l as $x) if (!Planta::idPropio((string)$x['clave']) && $x['estado'] !== 'otra') $r[(string)$x['clave']] = $propia;
+            }
+            return $r;
+        } catch (\Throwable $e) { error_log('[asistencia] sustituidos: ' . $e->getMessage()); return []; }
+    }
+    /** ASIS_CARNETS_APAGAR {apagar: 1 | 0}: apaga o vuelve a encender los carnets del cliente del personal de AVBA con QR propio. */
+    public function carnetsApagar(array $p, array $usr): array {
+        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        if (!self::conPropios()) return ['status' => 'error', 'message' => 'En esta planta no hay QR propio del personal de AVBA.'];
+        $apagar = !empty($p['apagar']);
+        if ($apagar) {
+            $quien = mb_substr(str_replace('|', ' ', (string)($usr['nombre'] ?? $usr['usuario'] ?? '')), 0, 120);
+            $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('asis_carnets_apagados', ?, NOW()) ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = NOW()")
+                      ->execute([self::ahoraTexto() . '|' . $quien]);
+        } else {
+            $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave = 'asis_carnets_apagados'");
+        }
+        Personal::tocarPropios($this->pdo);                          // las tabletas lo saben en menos de un minuto
+        $n = count(self::sustituidos($this->pdo));
+        return ['status' => 'success', 'apagados' => self::apagadosInfo($this->pdo), 'cuantos' => $n,
+                'message' => $apagar ? 'Listo: ' . ($n === 1 ? '1 carnet del cliente ya no sirve' : $n . ' carnets del cliente ya no sirven') . ' en la caseta (las tabletas lo saben en menos de un minuto). Quien lo pase verá que debe usar su QR de AVBA.'
+                                     : 'Listo: los carnets del cliente del personal de AVBA vuelven a servir en la caseta.'];
+    }
+
     /** La empresa con la que entra a la base el personal de AVBA al que se le da credencial: la de AVBA que más se repite en la
      *  base, como la escribe el cliente («AVBA INSPECTIONS»), o EMPRESA_NUEVAS si todavía no hay nadie de AVBA. Con ella el
      *  perfil «Personal de AVBA» y la asistencia los reconocen (esEmpresaPropia). */
@@ -1128,9 +1277,10 @@ final class Asistencia {
             $st->execute($plantaId > 0 ? [$plantaId] : []);
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $activos[(int)$c['id']] = (string)$c['nombre'];
             $r = [];
+            $propios = self::conPropios();                   // (CDU) sólo su QR propio: el carnet del cliente ya no se imprime aquí
             foreach ($a->credencialesConEstado() as $cid => $l) {
                 if (!isset($activos[(int)$cid])) continue;
-                foreach ($l as $x) if ($x['estado'] !== 'otra') $r[(string)$x['clave']] = $activos[(int)$cid];
+                foreach ($l as $x) if ($x['estado'] !== 'otra' && (!$propios || Planta::idPropio((string)$x['clave']))) $r[(string)$x['clave']] = $activos[(int)$cid];
             }
             return $r;
         } catch (\Throwable $e) { error_log('[asistencia] credenciales del personal: ' . $e->getMessage()); return []; }
@@ -1346,6 +1496,9 @@ final class Asistencia {
      * impide la consulta. @return int cuántos colaboradores agregó
      */
     public function traerDeLaBase(): int {
+        // (CDU, ids.propios) El personal de AVBA se da de alta aquí con su QR propio: ya no se agrega solo de la base del cliente
+        // (pedido del usuario: «que sea independiente a lo de la base»). Quien ya se agregó, se queda
+        if (self::conPropios()) return 0;
         $lock = '';
         try {
             // Dos consultas a la vez (dos tabletas) no deben agregar dos veces a la misma persona
@@ -1496,6 +1649,8 @@ final class Asistencia {
             $st->execute([(int)$liga['colaborador_id']]);
             return ['message' => "La credencial {$id} ya está ligada a " . ((string)$st->fetchColumn() ?: 'otro colaborador') . '.'];
         }
+        // (CDU) El QR propio del personal de AVBA lo pone el sistema al dar de alta (o «Darles su QR»): no se escribe
+        if (Planta::idPropio($clave)) return ['message' => "El {$id} es un QR de AVBA: esos los pone el sistema al dar de alta a cada colaborador, no se escriben aquí."];
         $admin = ($usr['rol'] ?? '') === 'ADMIN';
         $b = $this->baseDeCredenciales()[$clave] ?? null;
         if ($b && self::nombreIgual((string)$col['nombre'], $b['nombre'])) return ['como' => 'igual'];
@@ -1571,6 +1726,7 @@ final class Asistencia {
             $this->pdo->prepare("INSERT INTO asis_credenciales (clave, colaborador_id, desde, vigente, nombre_base, empresa_base, origen, creado, usuario) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)")
                       ->execute([$clave, $cid, $desde, mb_substr((string)($b['nombre'] ?? ''), 0, 150), mb_substr((string)($b['empresa'] ?? ''), 0, 150), $origen,
                                  self::ahoraTexto(), mb_substr((string)($usr['usuario'] ?? ''), 0, 50)]);
+            $this->siApagados();
             return true;
         } catch (\PDOException $e) {
             if ($e->getCode() !== '23000') throw $e;          // ya hay una liga abierta de esa credencial (otra sesión la ligó un instante antes)
@@ -1589,7 +1745,12 @@ final class Asistencia {
         $st = $this->pdo->prepare("UPDATE asis_credenciales SET vigente = NULL, hasta = " . ($conservar ? '?' : 'desde') . ", quitado = ?, quitado_por = ?, nota = ?
                                     WHERE clave = ? AND colaborador_id = ? AND vigente = 1");
         $st->execute(array_merge($conservar ? [$ahora] : [], [$ahora, mb_substr((string)($usr['usuario'] ?? ''), 0, 50), $conservar ? 'cerrada' : 'anulada', $clave, $cid]));
+        if ($st->rowCount()) $this->siApagados();
         return $st->rowCount();
+    }
+    /** (CDU) Con los carnets del cliente apagados, una liga que cambia cambia cuáles no sirven: las tabletas bajan la copia otra vez. */
+    private function siApagados(): void {
+        if (self::conPropios() && self::apagadosInfo($this->pdo)) Personal::tocarPropios($this->pdo);
     }
 
     /**
@@ -1740,7 +1901,7 @@ final class Asistencia {
             if ($claves && !$activo) return ['status' => 'error', 'message' => 'Está dado de baja: reactívalo primero para ligarle una credencial.'];
             // Lo que la pantalla tenía cuando abrió la ficha: si ya cambió (se ligó en otro lado), no se pisa
             if ($id && array_key_exists('credenciales_antes', $p)) {
-                $ahoraTiene = array_map('strval', array_keys($this->credenciales([$id])));
+                $ahoraTiene = array_values(array_filter(array_map('strval', array_keys($this->credenciales([$id]))), fn($x) => !Planta::idPropio($x)));   // (su QR propio va aparte)
                 sort($ahoraTiene);
                 if (self::clavesEscritas($p['credenciales_antes']) !== $ahoraTiene)
                     return ['status' => 'error', 'message' => 'Las credenciales de esta persona cambiaron mientras tenías abierta su ficha: ciérrala y vuelve a abrirla.'];
@@ -1760,6 +1921,8 @@ final class Asistencia {
         // Antes de la transacción: en MariaDB un CREATE TABLE (aunque la tabla ya exista) confirma la transacción abierta
         // y el commit de después falla. Lo que sigue lee la base de credenciales: sus tablas se aseguran aquí.
         try { Personal::asegurarTablas($this->pdo); } catch (\Throwable $e) { error_log('[asistencia] colaboradorGuardar: ' . $e->getMessage()); }
+        $propios = self::conPropios();
+        $tocar = false;                                // (CDU) cambió lo de su QR propio en la base: las tabletas bajan la copia
         $this->pdo->beginTransaction();
         try {
             if (!$id) {
@@ -1768,8 +1931,12 @@ final class Asistencia {
                 $id = (int)$this->pdo->lastInsertId();
                 if ($claves !== null) $this->ponerCredenciales($id, $como, $usr, true, $p['credenciales_desde'] ?? null);
                 $this->pdo->commit();
-                return ['status' => 'success', 'id' => $id, 'message' => "{$nombre} agregado a {$pl['nombre']}." . $sinLigar . ($this->avisosDeLiga ? ' ' . implode(' ', $this->avisosDeLiga) : ''),
-                        'credencial_pendiente' => implode(', ', $pendientes)];
+                // (CDU) al darlo de alta recibe su QR propio, automáticamente
+                $qr = $propios ? $this->darQrPropio($id, $nombre, $puesto, $usr) : [];
+                $txtQr = !$propios ? '' : (!empty($qr['codigo']) ? ' Su QR de AVBA es el ' . $qr['codigo'] . ': imprímelo y ya sirve en la caseta.'
+                                                                 : ' No se pudo poner su QR de AVBA (' . ($qr['error'] ?? '') . '): toca «Darle su QR».');
+                return ['status' => 'success', 'id' => $id, 'message' => "{$nombre} agregado a {$pl['nombre']}." . $txtQr . $sinLigar . ($this->avisosDeLiga ? ' ' . implode(' ', $this->avisosDeLiga) : ''),
+                        'credencial_pendiente' => implode(', ', $pendientes)] + ($propios ? ['qr_propio' => (string)($qr['codigo'] ?? '')] : []);
             }
             // De quien sigue de baja no se mueve «actualizado»: es la fecha de su baja (la semana y las marcas sin señal la usan)
             $act = !(int)$c['activo'] && !$activo ? (string)$c['actualizado'] : $ahora;
@@ -1779,26 +1946,39 @@ final class Asistencia {
                 $this->pdo->prepare("INSERT INTO asis_cambios_planta (colaborador_id, planta_anterior, planta_nueva, cuando, usuario) VALUES (?, ?, ?, ?, ?)")
                           ->execute([$id, (int)$c['planta_id'], $pid, $ahora, (string)($usr['usuario'] ?? '')]);
             if ($claves !== null) $this->ponerCredenciales($id, $como, $usr, empty($p['anular_credencial']), $p['credenciales_desde'] ?? null);
+            // (CDU) su QR propio en la base lleva su nombre y su puesto; de baja, sale de la base (al reactivarlo vuelve con el mismo)
+            $suQr = $propios ? ($this->qrPropios([$id])[$id] ?? '') : '';
+            if ($suQr !== '' && $activo && Personal::actualizarPropio($this->pdo, $suQr, $nombre, $puesto)) $tocar = true;
             // Quien queda de baja no tiene credenciales ligadas (lo que ya contó se conserva)
             if (!$activo) foreach (array_keys($this->credenciales([$id])) as $cl) $this->desligar($id, (string)$cl, true, $usr);
+            if ($suQr !== '' && !$activo && Personal::quitarPropio($this->pdo, $suQr)) $tocar = true;
             $this->pdo->commit();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             if ($e instanceof \RuntimeException && str_starts_with($e->getMessage(), 'LIGA:')) return ['status' => 'error', 'message' => substr($e->getMessage(), 5)];
             throw $e;
         }
+        if ($tocar) Personal::tocarPropios($this->pdo);
+        // (CDU) Al reactivarlo (o si todavía no tenía), su QR propio: el mismo que tenía si sigue libre
+        $txtQr = '';
+        if ($propios && $activo && ($this->qrPropios([$id])[$id] ?? '') === '') {
+            $qr = $this->darQrPropio($id, $nombre, $puesto, $usr);
+            $txtQr = !empty($qr['codigo']) ? ' Su QR de AVBA es el ' . $qr['codigo'] . '.' : ' No se pudo poner su QR de AVBA (' . ($qr['error'] ?? '') . ').';
+        }
         // Si cambió su nombre y ya no es el de su credencial, esa liga deja de contar desde ahora (se anota la hora). Ya guardado: fuera de la transacción.
         if ($activo && (string)$c['nombre'] !== $nombre) {
             try { $this->estadoDeLigas($this->ligas([$id], true), $ahora); } catch (\Throwable $e) { error_log('[asistencia] colaboradorGuardar, ligas: ' . $e->getMessage()); }
         }
-        return ['status' => 'success', 'id' => $id, 'message' => ($activo ? "{$nombre} guardado." : "{$nombre} dado de baja (ya no aparece en la lista; su historial se queda).")
-                                                                 . ($this->avisosDeLiga ? ' ' . implode(' ', $this->avisosDeLiga) : '')];
+        return ['status' => 'success', 'id' => $id, 'message' => ($activo ? "{$nombre} guardado." : "{$nombre} dado de baja (ya no aparece en la lista; su historial se queda)."
+                                                                             . ($propios ? ' Su QR de AVBA ya no sirve en la caseta.' : ''))
+                                                                 . $txtQr . ($this->avisosDeLiga ? ' ' . implode(' ', $this->avisosDeLiga) : '')];
     }
 
     /** Deja ligadas a ese colaborador exactamente esas credenciales ([clave => cómo], ya revisadas con sePuedeLigar). */
     private function ponerCredenciales(int $id, array $como, array $usr, bool $conservar, $desde = null): void {
         $claves = array_map('strval', array_keys($como));
-        $antes = array_map('strval', array_keys($this->credenciales([$id])));
+        // (CDU) su QR propio no se quita desde aquí: es suyo mientras esté activo (la pantalla no lo pone en este campo)
+        $antes = array_values(array_filter(array_map('strval', array_keys($this->credenciales([$id]))), fn($x) => !Planta::idPropio($x)));
         foreach (array_diff($antes, $claves) as $cl) $this->desligar($id, (string)$cl, $conservar, $usr);
         foreach (array_diff($claves, $antes) as $cl) {
             if (!$this->ligar($id, (string)$cl, self::desdeDeLiga($desde), (string)($como[$cl] ?: 'igual'), $usr))

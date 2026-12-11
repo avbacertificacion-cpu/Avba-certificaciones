@@ -84,8 +84,9 @@ ok(r.fotos_nuevas && r.fotos_nuevas.length === 1 && r.fotos_nuevas[0][0] === '55
 const fv2 = r.fotos_v;
 
 // Administración (o la planta) quita una foto mal tomada: se vuelve a pedir
-r = await post('PERSONA_FOTO_QUITAR', 'tok-punto1', { id: foto1 });
-ok(r.http === 403 || r.status === 'error', 'el guardia no quita fotografías');
+// (el guardia también la quita desde «Buscar persona»: guardia_foto_pantalla_test.js; el cliente no)
+r = await post('PERSONA_FOTO_QUITAR', 'tok-cliente', { id: foto1 });
+ok(r.http === 403 || r.status === 'error', 'el cliente no quita fotografías');
 r = await post('PERSONA_FOTO_QUITAR', 'tok-planta', { id: foto1 });
 ok(r.status === 'success' && sql(`SELECT vigente IS NULL FROM personal_fotos WHERE id=${foto1}`) === '1', 'la planta la quita (queda en el historial, sin vigencia)');
 r = await minuto('tok-punto1', { fotos_v: fv2, fotos_desde: foto3 });

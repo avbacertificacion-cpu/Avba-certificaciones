@@ -147,7 +147,9 @@
   post('QR_ETIQUETAS', { quien: 'empresas' }).then(function (r) {
     if (r.status !== 'success') throw new Error(r.message);
     if (!NOMINA && ses.rol === 'ADMIN' && r.asistencia) $('op-asis').hidden = false;
-    $('c-asis').textContent = ' · ' + (r.asistencia ? r.asistencia + (r.asistencia === 1 ? ' credencial ligada' : ' credenciales ligadas') : 'todavía nadie tiene su credencial ligada');
+    // (CDU, ids.propios) su QR de AVBA (el carnet del cliente ya no se imprime aquí)
+    $('c-asis').textContent = ' · ' + (r.propios ? (r.asistencia ? r.asistencia + (r.asistencia === 1 ? ' con su QR de AVBA' : ' con su QR de AVBA') : 'todavía nadie tiene su QR de AVBA')
+                                     : r.asistencia ? r.asistencia + (r.asistencia === 1 ? ' credencial ligada' : ' credenciales ligadas') : 'todavía nadie tiene su credencial ligada');
     var total = 0;
     $('empresa').innerHTML = '<option value="">Elige la empresa…</option>' + r.empresas.map(function (e) {
       total += e.personas;

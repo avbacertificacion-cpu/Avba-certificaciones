@@ -55,6 +55,7 @@
       if (!r.sin_cambios) {
         P = r.solo_permisos ? { version: String(r.version || ''), total: P.total, personas: P.personas || {}, permisos: r.permisos || {} }
                             : { version: String(r.version || ''), total: r.total || 0, personas: r.personas || {}, permisos: r.permisos || {} };
+        if (r.sustituidos) P.sustituidos = r.sustituidos;      // (CDU) los carnets del cliente apagados (accesos.html: sustitutoDe)
         try { guardar(K.padron, P); } catch (e) { throw new Error('Este equipo no tiene espacio para guardar la base del personal.'); }
       }
       var permisos = 0;
