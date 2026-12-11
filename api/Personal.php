@@ -245,6 +245,30 @@ class Personal {
             $this->soltarCandado($candado);
         }
     }
+    /** Aparta el siguiente QR propio sin darlo de alta todavía (el registro por enlace: api/RegistroAvba.php; no sirve en la caseta
+     *  hasta que Nómina lo apruebe y agregarPropio lo pone en la base con esa misma clave). Nunca se le da a nadie más: queda anotado
+     *  como el último (ids_propios_ultimo). ['codigo' => '90001', 'clave' => '90001'] o ['error' => …]. */
+    public function reservarPropio(): array {
+        $p = Planta::ids()['propios'];
+        if (!$p) return ['error' => 'En esta planta no hay QR propio del personal de AVBA.'];
+        self::asegurarTablas($this->pdo);
+        $candado = $this->candadoIds();
+        if ($candado === '') return ['error' => 'En este momento se están poniendo otros QR: inténtalo de nuevo.'];
+        try {
+            $n = $this->siguientePropio();
+            if ($n > $p['hasta']) return ['error' => 'Ya no quedan QR de AVBA libres: avísale a Nómina de AVBA.'];
+            $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('ids_propios_ultimo', ?, NOW())
+                                 ON DUPLICATE KEY UPDATE valor = GREATEST(CAST(valor AS UNSIGNED), CAST(VALUES(valor) AS UNSIGNED)), actualizado = NOW()")
+                      ->execute([(string)$n]);
+            $codigo = self::idMostrado((string)$n);
+            return ['codigo' => $codigo, 'clave' => ControlAccesos::claveId($codigo)];
+        } catch (\Throwable $e) {
+            error_log('[personal] reservar QR propio: ' . $e->getMessage());
+            return ['error' => 'No se pudo apartar el QR: inténtalo de nuevo.'];
+        } finally {
+            $this->soltarCandado($candado);
+        }
+    }
     /** Su nombre y su puesto cambiaron en la asistencia: en la base también (sólo un QR propio). Va dentro de la transacción de quien
      *  llama; la versión de la base sube con tocarPropios. */
     public static function actualizarPropio(PDO $pdo, string $clave, string $nombre, string $cargo): bool {

@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Registro del personal · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (CDU) y sus datos aparte en el navegador -->
+<!-- Sin js/vista-previa.js a propósito: es una página pública (sin sesión) que se abre con el enlace del registro -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  El REGISTRO del personal de AVBA por enlace (sólo la planta con el QR propio: CDU; api/RegistroAvba.php, cuidado 32).
+  Pedido del usuario: «un apartado donde yo le pueda compartir este link al personal de AVBA y ellos llenen sus datos. Y ahí mismo
+  al guardar, el sistema los asocie con un QR… nombre completo, tipo sanguíneo, altura, peso, alguna identificación oficial y el
+  medio de pago, que pongan su clave interbancaria y a nombre de quién está la cuenta».
+  · Se abre con registro.html#k=<clave> (la crea Nómina en Control de asistencia → Registros). La clave va en el fragmento: el
+    navegador no la manda al abrir la página; las peticiones la mandan en el encabezado X-Registro. El teléfono la recuerda
+    (ca_reg_enlace) para volver a ver cómo va.
+  · Al guardar: quien no tiene QR de AVBA recibe su número y lo ve con su QR, pero en la caseta no sirve hasta que Nómina revisa sus
+    datos y los aprueba (respuesta del usuario). Quien ya tiene escribe su número.
+  · El teléfono guarda sólo el nombre, el QR y una clave suya por registro (ca_reg_envios) para preguntar cómo va (REG_ESTADO);
+    nunca la CLABE, la identificación ni los datos de salud.
+-->
+<style>
+  body{background:#eef2f7}
+  header.cab{padding-bottom:18px}
+  main{max-width:620px}
+  .card h2{display:flex;align-items:center;gap:8px}
+  .card h2 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--azul);color:#fff;font-size:14px;flex:none}
+  .opciones{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+  .opciones.anchas{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+  .opciones button{border:2px solid var(--borde);background:#fff;border-radius:12px;padding:12px 6px;font:inherit;font-size:16px;font-weight:800;cursor:pointer;color:var(--texto);min-height:50px}
+  .opciones button[aria-pressed=true]{border-color:var(--azul);background:var(--azul);color:#fff}
+  .foto{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1.5px dashed var(--borde);border-radius:12px;padding:10px;margin-bottom:12px}
+  .foto img{width:96px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--borde);background:#f6f8fb}
+  .foto .tx{flex:1 1 160px;min-width:0;font-size:14px;line-height:1.4}
+  .foto.lista{border-style:solid;border-color:var(--verde);background:#f3fbf6}
+  .clabe-ok{color:var(--verde);font-weight:800}
+  .clabe-mal{color:var(--rojo);font-weight:800}
+  .aviso-priv{font-size:13.5px;line-height:1.5;background:#f6f8fb;border-radius:10px;padding:10px 12px;margin-bottom:10px}
+  .acepto{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.4;cursor:pointer}
+  .acepto input{width:22px;height:22px;flex:none;margin-top:1px}
+  .grande{width:100%;font-size:19px;padding:16px;border-radius:14px}
+  .avance{height:8px;background:#e3e8ef;border-radius:4px;overflow:hidden;margin-top:10px}
+  .avance div{height:100%;background:var(--azul);width:0;transition:width .2s}
+  .qr-card{text-align:center;background:#fff;border:2px solid var(--azul);border-radius:16px;padding:16px;margin:12px auto 0;max-width:320px}
+  .qr-card svg{width:220px;height:220px;display:block;margin:0 auto}
+  .qr-card .num{font-size:26px;font-weight:900;color:var(--azul-dark);letter-spacing:.04em;margin-top:6px}
+  .qr-card .nom{font-size:14px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+  .estado{display:inline-block;border-radius:20px;padding:4px 12px;font-size:13px;font-weight:800;margin-top:8px}
+  .estado.P{background:#FFF4D6;color:#7A4B00}
+  .estado.A{background:var(--verde-claro);color:var(--verde)}
+  .estado.R{background:var(--rojo-claro);color:var(--rojo)}
+  .envio{border-top:1px solid var(--borde);padding:12px 0}
+  .envio:first-child{border-top:0}
+  .envio b{overflow-wrap:anywhere}
+  .nota{font-size:13px;color:var(--sub);line-height:1.45}
+  .oculta{display:none}
+</style>
+</head>
+<body>
+<header class="cab">
+  <img src="assets/logos/avba.png" alt="AVBA">
+  <h1>Registro del personal de AVBA</h1>
+  <p><span data-planta="siempre"></span> · Tus datos para tu QR de acceso y tu pago</p>
+</header>
+<main>
+  <div class="card" id="cargando"><p>Cargando…</p></div>
+  <div class="card" id="sin-enlace" hidden>
+    <h2>Abre el enlace que te mandaron</h2>
+    <p class="aviso mal" id="sin-enlace-tx">Esta página se abre con el enlace que te mandó Nómina de AVBA (por WhatsApp o correo). Ábrelo desde ese mensaje.</p>
+  </div>
+
+  <!-- Lo que se mandó desde este teléfono y cómo va -->
+  <div class="card" id="c-envios" hidden>
+    <h2>Registros enviados desde este teléfono</h2>
+    <div id="envios"></div>
+    <div class="fila" style="margin-top:8px"><button class="btn sec chico" type="button" id="b-otro">Registrar a otra persona</button></div>
+  </div>
+
+  <!-- Listo: su QR -->
+  <div class="card" id="c-listo" hidden>
+    <h2 style="color:var(--verde)">✔ Tus datos se enviaron</h2>
+    <p id="listo-tx"></p>
+    <div id="listo-qr"></div>
+    <div class="fila" style="margin-top:12px"><button class="btn" type="button" id="b-guardar-qr" hidden>Guardar imagen de mi QR</button>
+      <button class="btn sec" type="button" id="b-otro2">Registrar a otra persona</button></div>
+    <p class="nota" id="listo-nota" style="margin-top:10px">Puedes volver a abrir el enlace en este teléfono para ver si ya se aprobó.</p>
+  </div>
+
+  <form id="f" hidden autocomplete="off" novalidate>
+    <div class="card">
+      <p style="margin:0">Llena tus datos <b>una sola vez</b>. Con ellos Nómina de AVBA te da de alta y tu <b>QR de AVBA</b> sirve para tus entradas y salidas en la caseta.
+        Tarda unos 3 minutos; ten a la mano tu identificación oficial y tu CLABE interbancaria.</p>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">1</span>Tus datos</h2>
+      <div class="campo"><label for="nombre">Nombre completo</label>
+        <input id="nombre" maxlength="150" autocapitalize="characters" autocomplete="name" placeholder="Nombre(s) y apellidos">
+        <small>Como viene en tu identificación oficial.</small></div>
+      <div class="campo" style="margin-bottom:6px"><label>¿Ya tienes tu QR de AVBA?</label></div>
+      <div class="opciones anchas" id="tiene-qr" role="group" aria-label="¿Ya tienes tu QR de AVBA?">
+        <button type="button" data-v="no" aria-pressed="false">No tengo</button>
+        <button type="button" data-v="si" aria-pressed="false">Sí, ya tengo</button>
+      </div>
+      <div class="campo" id="campo-qr" hidden style="margin-top:12px"><label for="qr-pedido">Número de tu QR de AVBA</label>
+        <input id="qr-pedido" maxlength="8" inputmode="numeric" placeholder="Ej. 90001">
+        <small>Son 5 números y empieza con 9. Viene abajo de tu QR.</small></div>
+      <p class="nota" id="nota-qr-no" hidden style="margin-top:10px">Al guardar te damos tu número de QR de AVBA.</p>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">2</span>Salud</h2>
+      <div class="campo" style="margin-bottom:6px"><label>Tipo de sangre</label></div>
+      <div class="opciones" id="sangre" role="group" aria-label="Tipo de sangre"></div>
+      <div class="fila" style="margin-top:14px">
+        <div class="campo"><label for="altura">Altura (metros)</label><input id="altura" inputmode="decimal" maxlength="6" placeholder="Ej. 1.72"></div>
+        <div class="campo"><label for="peso">Peso (kilos)</label><input id="peso" inputmode="decimal" maxlength="6" placeholder="Ej. 78"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">3</span>Identificación oficial</h2>
+      <div class="opciones anchas" id="ident" role="group" aria-label="Identificación oficial"></div>
+      <div class="campo" id="campo-otra" hidden style="margin-top:12px"><label for="ident-otra">¿Qué identificación es?</label>
+        <input id="ident-otra" maxlength="60" placeholder="Ej. cartilla militar, cédula profesional"></div>
+      <div id="fotos" hidden style="margin-top:14px">
+        <p class="nota" style="margin:0 0 10px">Tómale foto <b>completa y que se lea</b>: sobre una mesa, con buena luz y sin reflejos.</p>
+        <div class="foto" id="foto-f"><img alt="" hidden><div class="tx"><b>Frente</b><br><span>Falta la foto</span></div>
+          <button class="btn sec chico" type="button" data-lado="f">📷 Tomar foto</button></div>
+        <div class="foto" id="foto-r"><img alt="" hidden><div class="tx"><b>Parte de atrás</b><br><span>Falta la foto</span></div>
+          <button class="btn sec chico" type="button" data-lado="r">📷 Tomar foto</button></div>
+      </div>
+      <input type="file" id="archivo" accept="image/*" hidden>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">4</span>Medio de pago</h2>
+      <div class="campo"><label for="clabe">CLABE interbancaria</label>
+        <input id="clabe" inputmode="numeric" maxlength="23" autocomplete="off" placeholder="18 números">
+        <small id="clabe-tx">La encuentras en la app de tu banco o en tu estado de cuenta. No es el número de tarjeta.</small></div>
+      <div class="campo"><label for="titular">¿A nombre de quién está la cuenta?</label>
+        <input id="titular" maxlength="150" autocapitalize="characters" placeholder="Nombre(s) y apellidos">
+        <small><button class="btn sec chico" type="button" id="b-mio" style="margin-top:6px">Está a mi nombre</button></small></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">5</span>Aviso de privacidad</h2>
+      <div class="aviso-priv">AVBA usa estos datos —incluidos tu tipo de sangre, tu altura y tu peso, la foto de tu identificación y tu cuenta bancaria— <b>sólo para
+        tu credencial de acceso, tu expediente de personal y el pago de tu nómina</b>. Sólo los ven Nómina y Administración de AVBA; no se comparten con el cliente ni
+        con nadie más. Puedes pedirle a Nómina que los corrija o los borre.</div>
+      <label class="acepto"><input type="checkbox" id="acepto"> <span>Acepto que AVBA guarde y use mis datos para eso.</span></label>
+    </div>
+
+    <div class="aviso mal" id="err" hidden role="alert"></div>
+    <button class="btn grande" type="submit" id="b-enviar">GUARDAR MIS DATOS</button>
+    <div class="avance" id="avance" hidden><div></div></div>
+    <p class="nota" style="text-align:center;margin:12px 0 30px">Tus datos viajan cifrados. En este teléfono sólo queda tu nombre y tu número de QR, para que veas si ya se aprobó.</p>
+  </form>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE_ENLACE = 'ca_reg_enlace', CLAVE_ENVIOS = 'ca_reg_envios';
+  var SANGRE = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'NS'];
+  var IDENT = { INE: 'INE', PASAPORTE: 'Pasaporte', LICENCIA: 'Licencia de conducir', OTRA: 'Otra' };
+  var CON_REVERSO = { INE: 1, LICENCIA: 1 };
+  var BANCOS = {};                         // los manda el servidor (REG_FORM)
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
+  function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4000); }
+  function azar(n) {
+    var a = new Uint8Array(n), s = '', abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256); }
+    for (var j = 0; j < n; j++) s += abc[a[j] % abc.length];
+    return s;
+  }
+  function fechaHora(t) { t = String(t || ''); return t.length >= 16 ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' a las ' + t.slice(11, 16) : t; }
+
+  // La clave del enlace: la de la dirección (#k=…) o la que recuerda el teléfono
+  var m = /(?:^#|&)k=([A-Za-z0-9_-]{20,64})/.exec(location.hash || ''), enlace = m ? m[1] : '';
+  if (enlace) guardar(CLAVE_ENLACE, enlace); else enlace = leer(CLAVE_ENLACE, '');
+  window.addEventListener('hashchange', function () { location.reload(); });
+
+  function api(accion, datos, metodo, conEnlace) {
+    var h = conEnlace ? { 'X-Registro': enlace } : {};
+    var p = metodo === 'GET'
+      ? fetch(API + '?action=' + accion, { headers: h, cache: 'no-store' })
+      : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: datos || {} }) });
+    return p.then(function (r) { return r.json(); });
+  }
+
+  /* ── Lo que se mandó desde este teléfono (sólo el nombre, el QR y su clave para preguntar cómo va) ── */
+  var ENVIOS = leer(CLAVE_ENVIOS, []);
+  if (!Array.isArray(ENVIOS)) ENVIOS = [];
+  function qrSvg(q, etiqueta) {
+    var n = +q.n || 21;
+    return '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges" role="img" aria-label="' + esc(etiqueta) + '">' +
+      '<rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path fill="#000" d="' + esc(q.d) + '"/></svg>';
+  }
+  function textoEstado(e) {
+    if (!e) return '<span class="estado P">Sin noticias</span>';
+    if (e.estado === 'A') return '<span class="estado A">✔ Aprobado: tu QR ya sirve en la caseta</span>';
+    if (e.estado === 'R') return '<span class="estado R">✖ No se aprobó</span>' + (e.motivo ? '<div class="nota" style="margin-top:6px"><b>Motivo:</b> ' + esc(e.motivo) + '</div>' : '');
+    return '<span class="estado P">⏳ En revisión: Nómina revisa tus datos</span>';
+  }
+  function pintarEnvios(estados) {
+    $('c-envios').hidden = !ENVIOS.length;
+    if (!ENVIOS.length) return;
+    $('envios').innerHTML = ENVIOS.slice().reverse().map(function (x, i) {
+      var e = estados ? estados[ENVIOS.length - 1 - i] : null, qr = e ? e.qr : x.qr;
+      return '<div class="envio"><b>' + esc(x.nombre) + '</b><div class="nota">Enviado el ' + esc(fechaHora(x.fecha)) + (qr ? ' · QR de AVBA <b>' + esc(qr) + '</b>' : '') + '</div>' +
+        (estados ? textoEstado(e) : '<span class="estado P">…</span>') +
+        (e && e.qr_d && e.estado !== 'R' ? '<div class="qr-card">' + qrSvg(e.qr_d, 'QR ' + e.qr) + '<div class="num">QR AVBA ' + esc(e.qr) + '</div><div class="nom">' + esc(x.nombre) + '</div>' +
+          (e.estado === 'P' ? '<div class="nota" style="margin-top:6px">Todavía no sirve en la caseta: falta que Nómina apruebe tus datos.</div>' : '') +
+          '<button class="btn sec chico" type="button" data-guardar="' + (ENVIOS.length - 1 - i) + '" style="margin-top:8px">Guardar imagen</button></div>' : '') + '</div>';
+    }).join('');
+  }
+  var ESTADOS = null;
+  function cargarEnvios() {
+    if (!ENVIOS.length) { pintarEnvios(null); return Promise.resolve(); }
+    pintarEnvios(ESTADOS);
+    return api('REG_ESTADO', { tokens: ENVIOS.map(function (x) { return x.token; }) }, 'POST', false).then(function (r) {
+      if (!r || r.status !== 'success') return;
+      ESTADOS = r.registros;
+      pintarEnvios(ESTADOS);
+    }).catch(function () {});
+  }
+  $('envios').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-guardar]'); if (!b || !ESTADOS) return;
+    var i = +b.dataset.guardar, e = ESTADOS[i];
+    if (e && e.qr_d) guardarImagen(e.qr_d, e.qr, ENVIOS[i].nombre);
+  });
+
+  /* ── El formulario ── */
+  var F = null;                                  // {uid, token, sangre, ident, tieneQr, frente: Blob, reverso: Blob}
+  function nuevoFormulario() {
+    F = { uid: 'reg-' + azar(20), token: azar(40), sangre: '', ident: '', tieneQr: '', frente: null, reverso: null };
+    $('f').reset();
+    pulsados('sangre', ''); pulsados('ident', ''); pulsados('tiene-qr', '');
+    $('campo-qr').hidden = true; $('nota-qr-no').hidden = true; $('campo-otra').hidden = true; $('fotos').hidden = true;
+    ponerFoto('f', null); ponerFoto('r', null);
+    $('clabe-tx').className = ''; $('clabe-tx').textContent = 'La encuentras en la app de tu banco o en tu estado de cuenta. No es el número de tarjeta.';
+    $('err').hidden = true; $('avance').hidden = true; $('b-enviar').disabled = false; $('b-enviar').textContent = 'GUARDAR MIS DATOS';
+  }
+  function pulsados(id, v) { $(id).querySelectorAll('button[data-v]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === v ? 'true' : 'false'); }); }
+  $('sangre').innerHTML = SANGRE.map(function (s) { return '<button type="button" data-v="' + s + '" aria-pressed="false">' + (s === 'NS' ? 'No lo sé' : s.replace('-', '−')) + '</button>'; }).join('');
+  $('sangre').lastChild.style.gridColumn = 'span 2';
+  $('ident').innerHTML = Object.keys(IDENT).map(function (k) { return '<button type="button" data-v="' + k + '" aria-pressed="false">' + IDENT[k] + '</button>'; }).join('');
+  $('sangre').addEventListener('click', function (ev) { var b = ev.target.closest('button[data-v]'); if (!b) return; F.sangre = b.dataset.v; pulsados('sangre', F.sangre); });
+  $('tiene-qr').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-v]'); if (!b) return;
+    F.tieneQr = b.dataset.v; pulsados('tiene-qr', F.tieneQr);
+    $('campo-qr').hidden = F.tieneQr !== 'si'; $('nota-qr-no').hidden = F.tieneQr !== 'no';
+    if (F.tieneQr === 'si') $('qr-pedido').focus();
+  });
+  $('ident').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-v]'); if (!b) return;
+    F.ident = b.dataset.v; pulsados('ident', F.ident);
+    $('campo-otra').hidden = F.ident !== 'OTRA'; $('fotos').hidden = false;
+    $('foto-r').querySelector('b').textContent = CON_REVERSO[F.ident] ? 'Parte de atrás' : 'Parte de atrás (si tiene datos)';
+  });
+  var LADO = 'f';
+  $('fotos').addEventListener('click', function (ev) { var b = ev.target.closest('button[data-lado]'); if (!b) return; LADO = b.dataset.lado; $('archivo').value = ''; $('archivo').click(); });
+  $('archivo').addEventListener('change', function () {
+    var a = this.files && this.files[0]; if (!a || !F) return;
+    var lado = LADO, este = F;
+    achicar(a).then(function (b) { if (F !== este) return; F[lado === 'f' ? 'frente' : 'reverso'] = b; ponerFoto(lado, b); },
+                    function (e) { toast(e.message || 'No se pudo leer la foto: vuelve a tomarla.', true); });
+  });
+  function ponerFoto(lado, blob) {
+    var c = $('foto-' + lado), img = c.querySelector('img');
+    if (img.src && img.src.indexOf('blob:') === 0) URL.revokeObjectURL(img.src);
+    if (blob) { img.src = URL.createObjectURL(blob); img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
+    c.classList.toggle('lista', !!blob);
+    c.querySelector('span').textContent = blob ? '✔ Foto lista' : 'Falta la foto';
+    c.querySelector('button').textContent = blob ? 'Tomar otra' : '📷 Tomar foto';
+  }
+  /** La foto a lo más de 1600 px en JPEG (sube rápido y se lee bien) */
+  function achicar(archivo) {
+    return new Promise(function (ok, mal) {
+      var url = URL.createObjectURL(archivo), img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, 1600 / Math.max(w, h));
+          var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+          var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          c.toBlob(function (b) { if (b) ok(b); else mal(new Error('No se pudo preparar la foto.')); }, 'image/jpeg', 0.85);
+        } catch (e) { URL.revokeObjectURL(url); mal(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('No se pudo leer la foto: vuelve a tomarla.')); };
+      img.src = url;
+    });
+  }
+
+  /* La CLABE: 18 números con su dígito de control (el mismo cálculo del servidor) y el banco */
+  function soloNumeros(t) { return String(t || '').replace(/\D+/g, ''); }
+  function clabeValida(c) {
+    if (!/^[0-9]{18}$/.test(c)) return false;
+    var w = [3, 7, 1], s = 0;
+    for (var i = 0; i < 17; i++) s += (+c[i] * w[i % 3]) % 10;
+    return (10 - s % 10) % 10 === +c[17];
+  }
+  $('clabe').addEventListener('input', function () {
+    var c = soloNumeros(this.value), tx = $('clabe-tx');
+    // Se escribe en grupos (3 · 3 · 11 · 1) para revisarla fácil
+    var g = [c.slice(0, 3), c.slice(3, 6), c.slice(6, 17), c.slice(17, 18)].filter(Boolean).join(' ');
+    if (this.value !== g) this.value = g;
+    if (!c.length) { tx.className = ''; tx.textContent = 'La encuentras en la app de tu banco o en tu estado de cuenta. No es el número de tarjeta.'; return; }
+    if (c.length < 18) { tx.className = ''; tx.textContent = c.length + ' de 18 números' + (c.length >= 3 && BANCOS[c.slice(0, 3)] ? ' · ' + BANCOS[c.slice(0, 3)] : ''); return; }
+    if (clabeValida(c)) { tx.className = 'clabe-ok'; tx.textContent = '✔ CLABE correcta' + (BANCOS[c.slice(0, 3)] ? ' · ' + BANCOS[c.slice(0, 3)] : ''); }
+    else { tx.className = 'clabe-mal'; tx.textContent = '✖ Esa CLABE no es correcta: revísala número por número.'; }
+  });
+  $('b-mio').addEventListener('click', function () { $('titular').value = $('nombre').value; });
+
+  /* Lo que se revisa antes de mandar (el servidor revisa lo mismo) */
+  function mayus(t) { return String(t || '').replace(/\s+/g, ' ').trim().toUpperCase(); }
+  function nombreBueno(n) { n = mayus(n); return !/[0-9]/.test(n) && n.split(' ').filter(function (w) { return w.replace(/[.\-]/g, '').length >= 2; }).length >= 2; }
+  function numero(t) { var x = /\d+(?:[.,]\d+)?/.exec(String(t || '')); return x ? parseFloat(x[0].replace(',', '.')) : 0; }
+  function problema() {
+    if (!nombreBueno($('nombre').value)) return ['nombre', 'Escribe tu nombre completo (nombre y apellidos), sin números.'];
+    if (!F.tieneQr) return ['tiene-qr', 'Dinos si ya tienes tu QR de AVBA.'];
+    if (F.tieneQr === 'si' && !/^9[0-9]{4}$/.test(soloNumeros($('qr-pedido').value).replace(/^0+/, ''))) return ['qr-pedido', 'El número de tu QR de AVBA tiene 5 números y empieza con 9. Si no lo sabes, elige «No tengo».'];
+    if (!F.sangre) return ['sangre', 'Elige tu tipo de sangre (o «No lo sé»).'];
+    var al = numero($('altura').value), cm = al < 3 ? al * 100 : al;
+    if (!(cm >= 120 && cm <= 230)) return ['altura', 'Escribe tu altura en metros, por ejemplo 1.72.'];
+    var pe = numero($('peso').value);
+    if (!(pe >= 30 && pe <= 250)) return ['peso', 'Escribe tu peso en kilos, por ejemplo 78.'];
+    if (!F.ident) return ['ident', 'Elige qué identificación oficial vas a fotografiar.'];
+    if (F.ident === 'OTRA' && mayus($('ident-otra').value).length < 3) return ['ident-otra', 'Escribe qué identificación es.'];
+    if (!F.frente) return ['foto-f', 'Falta la foto del frente de tu identificación.'];
+    if (CON_REVERSO[F.ident] && !F.reverso) return ['foto-r', 'Falta la foto de la parte de atrás de tu identificación.'];
+    var c = soloNumeros($('clabe').value);
+    if (c.length !== 18) return ['clabe', 'La CLABE interbancaria tiene 18 números.'];
+    if (!clabeValida(c)) return ['clabe', 'Esa CLABE no es correcta (su último número no cuadra): revísala número por número.'];
+    if (!nombreBueno($('titular').value)) return ['titular', 'Escribe a nombre de quién está la cuenta (nombre y apellidos).'];
+    if (!$('acepto').checked) return ['acepto', 'Para enviar tus datos tienes que aceptar el aviso de privacidad.'];
+    return null;
+  }
+  function error(t, donde) {
+    $('err').textContent = t; $('err').hidden = false;
+    var el = donde && $(donde);
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el.focus && /INPUT/.test(el.tagName)) el.focus({ preventScroll: true }); }
+    else $('err').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  // Al corregir algo, el aviso de lo que faltaba se quita (al volver a tocar «Guardar» se revisa otra vez)
+  $('f').addEventListener('input', function () { $('err').hidden = true; });
+  $('f').addEventListener('change', function () { $('err').hidden = true; });
+  $('f').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    $('err').hidden = true;
+    var p = problema();
+    if (p) { error(p[1], p[0]); return; }
+    var fd = new FormData();
+    fd.append('action', 'REG_ENVIAR'); fd.append('uid', F.uid); fd.append('token', F.token);
+    fd.append('nombre', mayus($('nombre').value));
+    fd.append('qr_pedido', F.tieneQr === 'si' ? soloNumeros($('qr-pedido').value) : '');
+    fd.append('sangre', F.sangre); fd.append('altura', $('altura').value); fd.append('peso', $('peso').value);
+    fd.append('ident_tipo', F.ident); fd.append('ident_otra', F.ident === 'OTRA' ? $('ident-otra').value : '');
+    fd.append('clabe', soloNumeros($('clabe').value)); fd.append('titular', mayus($('titular').value)); fd.append('consentimiento', '1');
+    fd.append('frente', F.frente, 'frente.jpg');
+    if (F.reverso) fd.append('reverso', F.reverso, 'reverso.jpg');
+    var b = $('b-enviar'), av = $('avance');
+    b.disabled = true; b.textContent = 'Enviando…'; av.hidden = false; av.firstChild.style.width = '3%';
+    // Con XMLHttpRequest para ver el avance (las fotos tardan con poca señal)
+    var x = new XMLHttpRequest(), este = F;
+    x.open('POST', API);
+    x.setRequestHeader('X-Registro', enlace);
+    x.upload.onprogress = function (e) { if (e.lengthComputable) av.firstChild.style.width = Math.max(3, Math.round(e.loaded / e.total * 95)) + '%'; };
+    x.onload = function () {
+      var r = null; try { r = JSON.parse(x.responseText); } catch (e) {}
+      b.disabled = false; b.textContent = 'GUARDAR MIS DATOS'; av.hidden = true;
+      if (r && r.codigo === 'ENLACE') { mostrarSinEnlace(r.message); return; }
+      if (!r || r.status !== 'success') { error((r && r.message) || 'No se pudo enviar: inténtalo otra vez.'); return; }
+      listo(r, este);
+    };
+    x.onerror = x.ontimeout = function () { b.disabled = false; b.textContent = 'GUARDAR MIS DATOS'; av.hidden = true; error('No se pudo enviar: revisa tu señal y vuelve a tocar «Guardar mis datos» (no se repite).'); };
+    x.timeout = 120000;
+    x.send(fd);
+  });
+  function listo(r, este) {
+    var nombre = mayus($('nombre').value);
+    if (!ENVIOS.some(function (e) { return e.uid === este.uid; })) ENVIOS.push({ uid: este.uid, token: este.token, nombre: nombre, qr: r.qr || '', fecha: new Date().toISOString().slice(0, 19).replace('T', ' ') });
+    guardar(CLAVE_ENVIOS, ENVIOS.slice(-20));
+    $('f').hidden = true; $('c-listo').hidden = false; $('c-envios').hidden = true;
+    $('listo-tx').textContent = r.message || '';
+    $('listo-qr').innerHTML = r.qr && r.qr_d ? '<div class="qr-card">' + qrSvg(r.qr_d, 'QR ' + r.qr) + '<div class="num">QR AVBA ' + esc(r.qr) + '</div><div class="nom">' + esc(nombre) + '</div>' +
+      '<span class="estado P">⏳ Todavía no sirve: falta que Nómina lo apruebe</span></div>' : '';
+    $('b-guardar-qr').hidden = !(r.qr && r.qr_d);
+    $('b-guardar-qr').onclick = function () { guardarImagen(r.qr_d, r.qr, nombre); };
+    F = null;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  /** La imagen de su QR para guardarla en el teléfono (PNG con el número y el nombre) */
+  function guardarImagen(q, numeroQr, nombre) {
+    try {
+      var n = +q.n || 21, esc2 = 14, mar = 4, lado = (n + mar * 2) * esc2, alto = lado + 110;
+      var c = document.createElement('canvas'); c.width = lado; c.height = alto;
+      var g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, lado, alto);
+      g.save(); g.translate(mar * esc2, mar * esc2); g.scale(esc2, esc2); g.fillStyle = '#000'; g.fill(new Path2D(q.d)); g.restore();
+      g.fillStyle = '#0B2545'; g.textAlign = 'center';
+      g.font = 'bold 34px sans-serif'; g.fillText('QR AVBA ' + numeroQr, lado / 2, lado + 40);
+      g.font = '20px sans-serif'; g.fillStyle = '#5b6676'; g.fillText(String(nombre || '').slice(0, 40), lado / 2, lado + 78);
+      c.toBlob(function (b) {
+        if (!b) { toast('No se pudo preparar la imagen: tómale captura de pantalla.', true); return; }
+        var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'QR_AVBA_' + numeroQr + '.png';
+        document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+        toast('Imagen lista. Si no se guardó, tómale captura de pantalla a tu QR.');
+      }, 'image/png');
+    } catch (e) { toast('No se pudo preparar la imagen: tómale captura de pantalla.', true); }
+  }
+  function otro() { nuevoFormulario(); $('c-listo').hidden = true; $('f').hidden = false; cargarEnvios(); window.scrollTo({ top: 0, behavior: 'smooth' }); $('nombre').focus(); }
+  $('b-otro').addEventListener('click', otro);
+  $('b-otro2').addEventListener('click', otro);
+
+  function mostrarSinEnlace(t) {
+    $('cargando').hidden = true; $('f').hidden = true; $('c-listo').hidden = true;
+    $('sin-enlace').hidden = false; if (t) $('sin-enlace-tx').textContent = t;
+  }
+
+  /* ── Al abrir: que el enlace sirva y lo que ya se mandó desde aquí ── */
+  cargarEnvios();
+  if (!enlace) { mostrarSinEnlace(''); return; }
+  api('REG_FORM', null, 'GET', true).then(function (r) {
+    $('cargando').hidden = true;
+    if (!r || r.status !== 'success') {
+      if (r && r.codigo === 'ENLACE') try { localStorage.removeItem(CLAVE_ENLACE); } catch (e) {}
+      mostrarSinEnlace((r && r.message) || '');
+      return;
+    }
+    BANCOS = r.bancos || {};
+    nuevoFormulario();
+    // Si ya mandó su registro desde este teléfono, lo primero que ve es cómo va
+    $('f').hidden = !!ENVIOS.length;
+    if (ENVIOS.length) $('b-otro').textContent = 'Registrar a otra persona';
+  }).catch(function () {
+    $('cargando').hidden = true;
+    mostrarSinEnlace('No se pudo conectar: revisa tu señal y vuelve a abrir el enlace.');
+  });
+})();
+</script>
+</body>
+</html>

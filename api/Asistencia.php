@@ -894,6 +894,8 @@ final class Asistencia {
                                   'credenciales' => array_column($cred[(int)$c['id']] ?? [], 'id'), 'credencial_mal' => $mal($cred[(int)$c['id']] ?? [])]
                                  + ($propios ? ['qr_propio' => $qrP[(int)$c['id']] ?? ''] : []), $filas);
         self::ordenar($r);
+        // (CDU) quién ya mandó sus datos con el enlace del registro y se le aprobaron (api/RegistroAvba.php)
+        if ($propios) { $cr = $this->conRegistro(); foreach ($r as &$x) $x['con_registro'] = isset($cr[$x['id']]); unset($x); }
         $sin = count(array_filter($r, fn($c) => $c['activo'] && !$c['credenciales'] && ($c['qr_propio'] ?? '') === ''));
         $revisar = count(array_filter($r, fn($c) => $c['activo'] && $c['credencial_mal'] !== ''));
         // Cuántos de los activos se agregaron solos de la base del cliente (el personal de AVBA: traerDeLaBase)
@@ -1138,14 +1140,17 @@ final class Asistencia {
      * Le da su QR propio a un colaborador activo (si no lo tiene ya): entra a la base con su nombre, la empresa de AVBA y su puesto,
      * y su QR queda ligado desde hoy. Si ya tuvo uno (se le dio de baja), vuelve con ése. ['codigo' => '90001'] o ['error' => …].
      */
+    /** (El registro por enlace: api/RegistroAvba.php) el QR que se le apartó al registrarse: darQrPropio lo usa si no tuvo otro */
+    private string $qrPreferido = '';
     private function darQrPropio(int $cid, string $nombre, string $puesto, array $usr): array {
         $ya = $this->qrPropios([$cid])[$cid] ?? '';
         if ($ya !== '') return ['codigo' => Personal::idMostrado($ya), 'ya' => true];
-        // ¿Ya tuvo uno? (se le dio de baja y se reactivó): el mismo, si sigue libre
+        // ¿Ya tuvo uno? (se le dio de baja y se reactivó): el mismo, si sigue libre; si no, el que se le apartó al registrarse
         $antes = '';
         $st = $this->pdo->prepare("SELECT clave FROM asis_credenciales WHERE colaborador_id = ? ORDER BY id DESC");
         $st->execute([$cid]);
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $cl) if (Planta::idPropio((string)$cl)) { $antes = (string)$cl; break; }
+        if ($antes === '' && $this->qrPreferido !== '' && Planta::idPropio($this->qrPreferido)) $antes = $this->qrPreferido;
         if ($antes !== '') {
             $st = $this->pdo->prepare("SELECT (SELECT COUNT(*) FROM personal WHERE clave = ?) + (SELECT COUNT(*) FROM asis_credenciales WHERE clave = ? AND vigente = 1)");
             $st->execute([$antes, $antes]);
@@ -1203,6 +1208,85 @@ final class Asistencia {
                                     : 'Listo: ' . $n . ' QR de AVBA nuevos (' . $cuales . '). Imprímelos: sirven en la caseta para sus entradas y salidas y su asistencia se marca sola.');
         if ($errores) return ['status' => $n ? 'success' : 'error', 'nuevas' => $quedaron, 'qr' => $qr, 'message' => trim($msg . ' No se pudo con ' . implode('; ', $errores) . ' (vuelve a intentarlo).')] + $res;
         return ['nuevas' => $quedaron, 'qr' => $qr, 'message' => $msg] + $res;
+    }
+
+    /* ── El registro del personal de AVBA por enlace (api/RegistroAvba.php; cuidado 32) ───────────────────────────────────── */
+    /** ¿Dos nombres son de la misma persona? (iguales, o con la regla de mismoNombre): para avisar que la cuenta está a nombre de otro */
+    public static function mismaPersona(string $a, string $b): bool { return self::esLaMisma($a, $b); }
+    /** Un colaborador, para enseñarlo: {id, nombre, planta, puesto, activo, qr} o null */
+    public function colaboradorBreve(int $cid): ?array {
+        $st = $this->pdo->prepare("SELECT c.id, c.nombre, c.puesto, c.activo, p.nombre AS planta FROM asis_colaboradores c LEFT JOIN asis_plantas p ON p.id = c.planta_id WHERE c.id = ?");
+        $st->execute([$cid]);
+        $c = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$c) return null;
+        $qr = $this->qrPropios([$cid])[$cid] ?? '';
+        return ['id' => (int)$c['id'], 'nombre' => (string)$c['nombre'], 'planta' => (string)($c['planta'] ?? ''), 'puesto' => (string)$c['puesto'],
+                'activo' => (bool)$c['activo'], 'qr' => $qr !== '' ? Personal::idMostrado($qr) : ''];
+    }
+    /**
+     * Quién de Colaboradores puede ser la persona que se registró: los que se llaman igual o parecido y el dueño del QR que dijo
+     * tener. [{id, nombre, planta, puesto, activo, qr, por: nombre | qr | ambos}], los del nombre igual primero.
+     */
+    public function candidatosRegistro(string $nombre, string $qrPedido): array {
+        $qrs = $this->qrPropios();
+        $deQr = $qrPedido !== '' ? (array_search(ControlAccesos::claveId($qrPedido), array_map('strval', $qrs), true) ?: 0) : 0;
+        $r = [];
+        $filas = $this->pdo->query("SELECT c.id, c.nombre, c.puesto, c.activo, p.nombre AS planta FROM asis_colaboradores c LEFT JOIN asis_plantas p ON p.id = c.planta_id")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($filas as $c) {
+            $cid = (int)$c['id'];
+            $igual = self::nombreIgual($nombre, (string)$c['nombre']);
+            $parece = $igual || self::mismoNombre($nombre, (string)$c['nombre']);
+            if (!$parece && $cid !== (int)$deQr) continue;
+            if (!$parece && !(int)$c['activo']) continue;
+            $r[] = ['id' => $cid, 'nombre' => (string)$c['nombre'], 'planta' => (string)($c['planta'] ?? ''), 'puesto' => (string)$c['puesto'], 'activo' => (bool)$c['activo'],
+                    'qr' => isset($qrs[$cid]) ? Personal::idMostrado($qrs[$cid]) : '', 'igual' => $igual,
+                    'por' => $parece && $cid === (int)$deQr ? 'ambos' : ($parece ? 'nombre' : 'qr')];
+        }
+        usort($r, fn($a, $b) => [($b['por'] === 'ambos'), $b['igual'], $b['activo']] <=> [($a['por'] === 'ambos'), $a['igual'], $a['activo']] ?: strcmp($a['nombre'], $b['nombre']));
+        return array_slice($r, 0, 8);
+    }
+    /**
+     * Aprueba un registro: con $cid, el colaborador que ya existe (activo) conserva su QR (si no tenía, recibe $qrReservado) y, con
+     * $cambiarNombre, toma el nombre del registro; sin $cid, se da de alta en $plantaId con su puesto y $qrReservado.
+     * ['id', 'nombre', 'qr' (como se muestra), 'aviso'?] o ['error' => …].
+     */
+    public function aprobarRegistro(int $cid, string $nombre, int $plantaId, string $puesto, string $qrReservado, bool $cambiarNombre, array $usr): array {
+        if (!self::conPropios()) return ['error' => 'En esta planta no hay QR propio del personal de AVBA.'];
+        $this->qrPreferido = $qrReservado;
+        try {
+            if ($cid) {
+                $c = $this->colaboradorBreve($cid);
+                if (!$c) return ['error' => 'Ese colaborador ya no existe: vuelve a cargar la lista.'];
+                if (!$c['activo']) return ['error' => $c['nombre'] . ' está dado de baja: reactívalo primero en Colaboradores (vuelve con su QR) y después apruebas su registro.'];
+                if ($cambiarNombre && self::claveNombre($c['nombre']) !== self::claveNombre($nombre)) {
+                    $g = $this->colaboradorGuardar(['id' => $cid, 'nombre' => $nombre], $usr);
+                    if (($g['status'] ?? '') !== 'success') return ['error' => $g['message'] ?? 'No se pudo cambiar su nombre.'];
+                    $c['nombre'] = mb_substr(textoEstandar($nombre), 0, 150);
+                }
+                $qr = $c['qr'];
+                $aviso = '';
+                if ($qr === '') {
+                    $h = $this->darQrPropio($cid, $c['nombre'], $c['puesto'], $usr);
+                    if (empty($h['codigo'])) return ['error' => 'No se pudo poner su QR de AVBA: ' . ($h['error'] ?? 'inténtalo de nuevo.')];
+                    $qr = (string)$h['codigo'];
+                }
+                return ['id' => $cid, 'nombre' => $c['nombre'], 'qr' => $qr, 'aviso' => $aviso];
+            }
+            if (!$plantaId) return ['error' => 'Elige la planta donde trabaja.'];
+            $g = $this->colaboradorGuardar(['nombre' => $nombre, 'planta_id' => $plantaId, 'puesto' => $puesto], $usr);
+            if (($g['status'] ?? '') !== 'success') return ['error' => $g['message'] ?? 'No se pudo dar de alta.'];
+            $nuevo = (int)$g['id'];
+            $qr = (string)($g['qr_propio'] ?? '');
+            return ['id' => $nuevo, 'nombre' => mb_substr(textoEstandar($nombre), 0, 150), 'qr' => $qr,
+                    'aviso' => $qr === '' ? 'No se pudo poner su QR de AVBA: en Colaboradores toca «Darle su QR».' : ''];
+        } finally {
+            $this->qrPreferido = '';
+        }
+    }
+    /** Los colaboradores con un registro aprobado (para marcarlos en la lista). [] si todavía no hay registros. */
+    private function conRegistro(): array {
+        try { return array_flip(array_map('intval', $this->pdo->query("SELECT DISTINCT colaborador_id FROM asis_registros WHERE estado = 'A' AND colaborador_id IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN))); }
+        catch (\Throwable $e) { return []; }
     }
 
     /* ── Apagar los carnets del cliente del personal de AVBA (cuando ya tienen su QR propio) ──────────────────────────────────
@@ -2449,7 +2533,8 @@ final class Asistencia {
      * su llave de subida. Sirve igual en todas las plantas (es el mismo código).
      * @return array ['usr' => la cuenta, como la usa el enrutador] o ['error' => '…']
      */
-    public const VISTA_PREVIA = ['SESION', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_PLANTAS', 'ASIS_COLABORADORES', 'ASIS_CREDENCIALES', 'ASIS_CUENTAS'];
+    public const VISTA_PREVIA = ['SESION', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_PLANTAS', 'ASIS_COLABORADORES', 'ASIS_CREDENCIALES', 'ASIS_CUENTAS',
+                                 'REG_ENLACE', 'REG_LISTAR', 'REG_VER'];     // (CDU) los registros por enlace: sólo verlos
     public static function vistaPrevia(PDO $pdo, array $usr, int $id, string $accion): array {
         $roles = self::rolesQueManeja($usr);
         if (!$roles || !empty($usr['por_llave'])) return ['error' => 'Sólo quien administra la asistencia puede ver la pantalla como otra cuenta.'];

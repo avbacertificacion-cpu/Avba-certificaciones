@@ -14,6 +14,7 @@
      descargar.php?tipo=personal&f=<archivo>&token=<sesión>     (Excel de la base del personal)
      descargar.php?tipo=asistencia&f=<archivo>&token=<sesión>   (Excel de la semana de asistencia)
      descargar.php?tipo=drive&id=<copia>&token=<sesión>         (copia de la base que llegó de Drive: api/Drive.php)
+     descargar.php?tipo=registro_id&id=<registro>&lado=f|r&token=<sesión> (la identificación de un registro por enlace: api/RegistroAvba.php)
 
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
@@ -41,6 +42,7 @@ require_once __DIR__ . '/api/Tablero.php';
 require_once __DIR__ . '/api/Personal.php';
 require_once __DIR__ . '/api/Asistencia.php';
 require_once __DIR__ . '/api/Drive.php';
+require_once __DIR__ . '/api/RegistroAvba.php';
 
 $tipo = (string)($_GET['tipo'] ?? '');
 $pdo = Database::conexion();
@@ -53,11 +55,12 @@ if (ControlAccesos::esPersonalAvba($usr) && ($tipo !== 'reporte' || !str_starts_
     fallo(403, 'Esta cuenta sólo descarga los reportes del personal de AVBA.');
 if (Medico::esMedico($usr)) fallo(403, 'Esta cuenta sólo registra tomas del servicio médico.');
 if (ControlAccesos::esSupervisor($usr)) fallo(403, 'Esta cuenta sólo consulta los cursos de cada persona.');
-// Control de asistencia: quien pasa lista no descarga nada; quien administra, sólo el Excel de la semana
-if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && $tipo !== 'asistencia')) fallo(403, 'Esta cuenta sólo maneja el control de asistencia.');
+// Control de asistencia: quien pasa lista no descarga nada; quien administra, sólo el Excel de la semana y (CDU) la identificación de
+// un registro por enlace
+if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && !in_array($tipo, ['asistencia', 'registro_id'], true))) fallo(403, 'Esta cuenta sólo maneja el control de asistencia.');
 // Lista blanca por perfil: lo que cada uno puede pedir aquí (después, cada tipo revisa lo suyo). Un perfil que no está en la lista
 // no baja NADA: así un perfil nuevo empieza sin permiso. El auxiliar (CDU: sólo sube el Excel de la base del personal) no baja nada.
-$tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['reporte'], 'AVBA' => ['reporte'], 'NOMINA' => ['asistencia']];
+$tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['reporte'], 'AVBA' => ['reporte'], 'NOMINA' => ['asistencia', 'registro_id']];
 $puedeTipos = $tiposDe[(string)($usr['rol'] ?? '')] ?? [];
 if ($puedeTipos !== '*' && !in_array($tipo, $puedeTipos, true))
     fallo(403, ControlAccesos::esAuxiliar($usr) ? 'Esta cuenta sólo carga el Excel de la base del personal.' : 'Tu cuenta no descarga archivos.');
@@ -117,6 +120,13 @@ if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     header('Content-Disposition: attachment; filename="' . $archivo . '"');
     header('Cache-Control: no-store');
+} elseif ($tipo === 'registro_id') {
+    // (CDU) La foto de la identificación oficial de un registro del personal de AVBA por enlace: sólo Nómina y Administración AVBA
+    $abs = RegistroAvba::rutaIdentificacion($pdo, (int)($_GET['id'] ?? 0), (string)($_GET['lado'] ?? 'f'), $usr);
+    if (!$abs) fallo(404, 'La foto ya no está disponible.');
+    $mime = (@getimagesize($abs)['mime'] ?? '') ?: 'image/jpeg';
+    header('Content-Type: ' . (in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true) ? $mime : 'image/jpeg'));
+    header('Cache-Control: private, no-store');
 } elseif ($tipo === 'reporte') {
     if (!Tablero::puede($usr)) fallo(403, 'Tu cuenta no tiene acceso al tablero.');
     $archivo = basename((string)($_GET['f'] ?? ''));

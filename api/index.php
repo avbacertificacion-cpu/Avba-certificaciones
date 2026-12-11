@@ -34,6 +34,7 @@ require_once __DIR__ . '/Drive.php';
 require_once __DIR__ . '/SharePoint.php';
 require_once __DIR__ . '/EnlaceSupervisor.php';
 require_once __DIR__ . '/VistaPrevia.php';
+require_once __DIR__ . '/RegistroAvba.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -118,6 +119,29 @@ try {
         respuesta(ControlAccesos::reglasTarjeta());
     }
 
+    // ── El registro del personal de AVBA por enlace (sólo la planta con su QR propio: CDU; api/RegistroAvba.php, cuidado 32) ──
+    // Pedido del usuario: «un apartado donde yo le pueda compartir este link al personal de AVBA y ellos llenen sus datos». Sin
+    // cuenta, con la clave del enlace en el encabezado X-Registro: sólo saber que el enlace sirve (REG_FORM) y mandar un registro
+    // (REG_ENVIAR). Cómo va (REG_ESTADO) se pregunta con la clave que guardó el teléfono que lo mandó (sin el enlace: sirve aunque
+    // Nómina lo haya cambiado). Nada de esto da acceso a la caseta: cada registro lo revisa y lo aprueba Nómina.
+    if ($accion === 'REG_ESTADO') {
+        if ($metodo !== 'POST') respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
+        respuesta((new RegistroAvba($pdo))->estado($datos));
+    }
+    if (in_array($accion, RegistroAvba::ACCIONES_ENLACE, true)) {
+        if (!RegistroAvba::disponible()) respuesta(RegistroAvba::noDisponible());
+        if (!RegistroAvba::valida($pdo, RegistroAvba::dePeticion())) {
+            usleep(300000);                                                // frena a quien quiera adivinar la clave
+            respuesta(['status' => 'error', 'codigo' => 'ENLACE', 'message' => 'Este enlace ya no sirve: Nómina de AVBA lo cambió o lo desactivó. Pídele el enlace nuevo.'], 401);
+        }
+        $rg = new RegistroAvba($pdo);
+        if ($accion === 'REG_FORM') respuesta($rg->form());
+        if ($metodo !== 'POST') respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
+        $r = $rg->enviar($datos, $_FILES['frente'] ?? [], $_FILES['reverso'] ?? []);
+        $http = (int)($r['http'] ?? 200); unset($r['http']);
+        respuesta($r, $http);
+    }
+
     // ── Con sesión ────────────────────────────────────────
     // Lo que el teléfono guardó sin señal llega con la llave de subida de la cuenta que lo capturó
     // (Auth::usuarioDeLlave): se sube a nombre de esa cuenta aunque su sesión se haya cerrado o
@@ -197,7 +221,7 @@ try {
             'ASIS_CREDENCIALES', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR',
             'ASIS_CUENTAS', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_TURNOS',
             'QR_ETIQUETAS',                      // sólo los QR de su personal (Personal::etiquetasQr): en CDU les da su credencial
-        ]), true)) {
+        ], RegistroAvba::ACCIONES), true)) {     // (CDU) los registros del personal de AVBA por enlace: el enlace, revisar, aprobar
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo maneja el control de asistencia.'], 403);
     }
     // El cliente sólo consulta el tablero y descarga sus reportes (también los del servicio médico)
@@ -234,6 +258,7 @@ try {
                  'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SP_ENLACE_GUARDAR', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR',
                  'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
+                 'REG_ENLACE_NUEVO', 'REG_ENLACE_QUITAR', 'REG_APROBAR', 'REG_RECHAZAR',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'APP_DIAGNOSTICO'];
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
@@ -410,6 +435,24 @@ try {
         case 'ASIS_SEMANA':              respuesta((new Asistencia($pdo))->semana($datos, $usr));
         case 'ASIS_SEMANA_EXCEL':        respuesta((new Asistencia($pdo))->semanaExcel($datos, $usr));
         case 'ASIS_TURNOS':              respuesta((new Asistencia($pdo))->turnos($datos, $usr));
+        // (CDU) El registro del personal de AVBA por enlace (api/RegistroAvba.php): el enlace, revisar, aprobar y rechazar. Nómina y ADMIN
+        case 'REG_ENLACE':
+        case 'REG_ENLACE_NUEVO':
+        case 'REG_ENLACE_QUITAR':
+        case 'REG_LISTAR':
+        case 'REG_VER':
+        case 'REG_APROBAR':
+        case 'REG_RECHAZAR':
+            if (!Asistencia::puedeAdministrar($usr)) respuesta(['status' => 'error', 'message' => 'Sólo Nómina y Administración AVBA revisan los registros del personal de AVBA.'], 403);
+            if (!RegistroAvba::disponible()) respuesta(RegistroAvba::noDisponible());
+            $rg = new RegistroAvba($pdo);
+            if ($accion === 'REG_ENLACE') respuesta($rg->enlace($datos));
+            if ($accion === 'REG_ENLACE_NUEVO') respuesta($rg->enlaceNuevo($usr, $datos));
+            if ($accion === 'REG_ENLACE_QUITAR') respuesta($rg->enlaceQuitar($datos));
+            if ($accion === 'REG_LISTAR') respuesta($rg->listar($datos));
+            if ($accion === 'REG_VER') respuesta($rg->ver($datos));
+            if ($accion === 'REG_APROBAR') respuesta($rg->aprobar($datos, $usr));
+            respuesta($rg->rechazar($datos, $usr));
 
         // ── Tablero (Tablero.php): gráficas, Excel y PDF. Cliente, planta y Administración ──
         case 'TABLERO':

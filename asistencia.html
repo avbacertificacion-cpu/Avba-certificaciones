@@ -146,6 +146,23 @@
   .lleg .dentro{color:var(--verde);font-weight:800}
   .lleg .rev{color:var(--ambar);font-weight:700;margin-top:3px;font-size:12.5px}
   .turno details summary{cursor:pointer;font-weight:800;color:var(--azul-dark);font-size:15px}
+  /* (CDU) Registros del personal de AVBA por enlace (api/RegistroAvba.php) */
+  .qrs{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px}
+  .qrs figure{margin:0;flex:1 1 220px;max-width:320px;border:1px solid var(--borde);border-radius:12px;padding:12px;text-align:center;background:#fff}
+  .qrs svg{width:100%;max-width:200px;height:auto;display:block;margin:0 auto 8px}
+  .qrs figcaption{font-size:12.5px;color:var(--sub);line-height:1.45}
+  .reg{border:1.5px solid var(--borde);border-radius:12px;padding:12px;margin-top:10px;background:#fff;overflow-wrap:anywhere}
+  .reg .t{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+  .reg .t b{font-size:16px}
+  .reg .d{font-size:13.5px;line-height:1.55;margin-top:6px}
+  .reg .d .av{color:var(--ambar);font-weight:700}
+  .reg .quien{margin-top:10px;border-top:1px solid var(--borde);padding-top:8px}
+  .reg .quien label{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.4;margin-top:6px;cursor:pointer}
+  .reg .quien label input{margin-top:3px;flex:none;width:18px;height:18px}
+  .reg .alta{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 0 26px}
+  .reg .alta select,.reg .alta input{flex:1 1 180px;min-width:0;padding:9px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;background:#fff}
+  .reg .acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .reg-datos{font-size:13.5px;line-height:1.6;margin-top:8px;background:#f6f8fb;border-radius:10px;padding:8px 10px}
   .mi-pass{text-align:center;margin:6px 0 20px}
   .link{background:none;border:0;color:var(--azul);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px 0}
 </style>
@@ -170,6 +187,8 @@
       <button type="button" role="tab" data-v="lista" aria-selected="true">Pase de lista</button>
       <button type="button" role="tab" data-v="semana" aria-selected="false">Semana</button>
       <button type="button" role="tab" data-v="colab" aria-selected="false">Colaboradores</button>
+      <!-- (CDU) los datos que manda el personal de AVBA con el enlace del registro: se revisan y se aprueban aquí -->
+      <button type="button" role="tab" data-v="registros" aria-selected="false" id="tab-registros" hidden>Registros</button>
       <button type="button" role="tab" data-v="plantas" aria-selected="false">Plantas</button>
       <button type="button" role="tab" data-v="cuentas" aria-selected="false">Cuentas</button>
     </nav>
@@ -303,6 +322,8 @@
             <div class="campo"><label for="fc-puesto">Puesto</label><input id="fc-puesto" maxlength="100" autocapitalize="characters" placeholder="Opcional"></div>
           </div>
           <p class="nota" id="fc-qr" hidden style="margin:0 0 10px"></p>
+          <!-- (CDU) los datos que mandó con el enlace del registro -->
+          <div id="fc-reg" hidden style="margin:0 0 12px"><button class="btn sec chico" type="button" id="fc-reg-ver">📝 Ver sus datos del registro</button><div id="fc-reg-datos"></div></div>
           <div class="campo"><label for="fc-cred" id="fc-l-cred">Número de su credencial de acceso</label><input id="fc-cred" maxlength="40" inputmode="decimal" placeholder="Opcional · el del recuadro azul (5 dígitos)">
             <small><b>No es su número de empleado.</b> Con él, lo que le registra la caseta cuenta como asistencia y no hay que pasarle lista. Si tiene dos credenciales, sepáralas con una coma.</small></div>
           <div class="campo fecha" id="fc-campo-desde" hidden style="max-width:270px"><label for="fc-desde">Contar sus entradas desde</label><input type="date" id="fc-desde"></div>
@@ -321,6 +342,28 @@
         <!-- El personal de AVBA sale solo de la base del cliente (Asistencia::traerDeLaBase) -->
         <p class="nota" id="c-base" hidden></p>
         <div id="c-lista"><p class="nota">Cargando…</p></div>
+      </div>
+    </section>
+
+    <!-- ═══ (CDU) Registros del personal de AVBA por enlace (api/RegistroAvba.php) ═══ -->
+    <section id="v-registros" hidden>
+      <div class="card">
+        <h2>🔗 Enlace del registro del personal de AVBA</h2>
+        <p>Mándalo al personal de AVBA: con él cada quien llena <b>sus datos</b> (nombre completo, tipo de sangre, altura, peso, la foto de su identificación oficial
+          y su CLABE interbancaria con el titular de la cuenta) y, si no tiene, <b>recibe el número de su QR de AVBA</b>. Su QR <b>no sirve en la caseta hasta que tú
+          revises sus datos y los apruebes</b> aquí abajo.</p>
+        <div id="rg-enlace"><p class="nota">Cargando…</p></div>
+      </div>
+      <div class="card">
+        <div class="barra-h"><h2>Registros recibidos</h2><button class="btn sec chico" type="button" id="rg-recargar">Actualizar</button></div>
+        <div class="chips" id="rg-filtro" style="margin-top:10px">
+          <button type="button" data-e="P" aria-pressed="true">Por revisar</button>
+          <button type="button" data-e="A" aria-pressed="false">Aprobados</button>
+          <button type="button" data-e="R" aria-pressed="false">No aprobados</button>
+        </div>
+        <div class="aviso mal" id="rg-err" hidden role="alert" style="margin-top:10px"></div>
+        <div id="rg-lista" style="margin-top:6px"><p class="nota">Cargando…</p></div>
+        <p class="nota">Las fotos de la identificación y la CLABE completa sólo las ven Nómina y Administración AVBA. Al no aprobar un registro se borran sus fotos y sus datos de salud y de la cuenta.</p>
       </div>
     </section>
 
@@ -458,7 +501,8 @@
   var tToast;
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 3500); }
   // En la vista previa sólo se consulta (lo demás ni se manda) y cada consulta dice como quién: el servidor responde como esa cuenta
-  var CONSULTAS = ['SESION', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_PLANTAS', 'ASIS_COLABORADORES', 'ASIS_CREDENCIALES', 'ASIS_CUENTAS'];
+  var CONSULTAS = ['SESION', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_PLANTAS', 'ASIS_COLABORADORES', 'ASIS_CREDENCIALES', 'ASIS_CUENTAS',
+                   'REG_ENLACE', 'REG_LISTAR', 'REG_VER'];
   function soloVer() { return 'Vista previa: aquí sólo se ve cómo lo ve ' + (PREVIA.nombre || PREVIA.usuario) + '; no se marca ni se cambia nada.'; }
   function api(accion, payload, metodo) {
     if (PREVIA) {
@@ -739,8 +783,11 @@
   var VISTA = 'lista';
   function verVista(v) {
     if (!ADMINISTRA) v = 'lista';
-    VISTA = v; guardar(CLAVE_VISTA, v);
-    ['turnos', 'lista', 'semana', 'colab', 'plantas', 'cuentas'].forEach(function (k) { $('v-' + k).hidden = k !== v; });
+    var recordar = true;
+    // «Registros» sólo existe en la planta con el registro por enlace (CDU): hasta que el servidor lo confirma, la primera pestaña
+    if (v === 'registros' && $('tab-registros').hidden) { v = 'turnos'; recordar = false; }
+    VISTA = v; if (recordar) guardar(CLAVE_VISTA, v);
+    ['turnos', 'lista', 'semana', 'colab', 'registros', 'plantas', 'cuentas'].forEach(function (k) { $('v-' + k).hidden = k !== v; });
     document.querySelectorAll('#pestanas button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.v === v ? 'true' : 'false'); });
     if (v === 'turnos') cargarTurnos();
     if (v === 'lista') { cargarInicio().then(cargarLista); }
@@ -748,6 +795,7 @@
     if (v === 'colab') { cargarColaboradores(); if (CARGA && CARGA.info && !CARGA.guardando) enviarCarga('revisar'); }
     if (v === 'plantas') cargarPlantasAdmin();
     if (v === 'cuentas') cargarCuentas();
+    if (v === 'registros') { cargarRegEnlace(); cargarRegistros(); }
   }
   $('pestanas').addEventListener('click', function (ev) { var b = ev.target.closest('button[data-v]'); if (b) verVista(b.dataset.v); });
   var TODAS_PLANTAS = [];         // con las cerradas (administración)
@@ -1020,7 +1068,7 @@
         : (IDS_AUTO && c.activo && !cred ? '<button class="btn sec chico" type="button" data-dar="' + c.id + '">Darle credencial</button>' : '');
       return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' +
         (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.activo ? '' : ' · <span class="etq gris">De baja</span>') +
-        etqCred + (c.credencial_mal ? ' · <span class="etq">Revisar credencial</span>' : '') + '</div></div>' +
+        etqCred + (c.credencial_mal ? ' · <span class="etq">Revisar credencial</span>' : '') + (c.con_registro ? ' · <span class="etq verde">📝 Con registro</span>' : '') + '</div></div>' +
         '<div class="acc">' + acc + '<button class="btn sec chico" type="button" data-c="' + c.id + '">Editar</button></div></div>';
     }).join('');
   }
@@ -1069,6 +1117,8 @@
     $('fc-qr').innerHTML = !PROPIOS ? '' : c && c.qr_propio ? '<b>Su QR de AVBA: ' + esc(c.qr_propio) + '</b> (se le puso al darlo de alta: es suyo y no se cambia).'
                                     : c && !c.activo ? 'Al reactivarlo vuelve con su QR de AVBA.' : '<b>Al guardar recibe su QR de AVBA</b> automáticamente (del 90001 en adelante).';
     $('fc-l-cred').textContent = PROPIOS ? 'Carnet del cliente (opcional)' : 'Número de su credencial de acceso';
+    // (CDU) los datos que mandó con el enlace del registro (sangre, identificación, cuenta): sólo al pedirlos
+    $('fc-reg').hidden = !(c && c.con_registro); $('fc-reg-datos').innerHTML = '';
     $('fc-desde').value = inicioSemana(hoy()); $('fc-desde').max = hoy();
     revisarCred();
     $('fc-baja').hidden = !c; $('fc-baja').textContent = c && !c.activo ? 'Reactivar' : 'Dar de baja';
@@ -1664,12 +1714,211 @@
   // (sólo hoy y ayer: de un día anterior ya no cambia nada)
   setInterval(function () { if (!document.hidden && VISTA === 'turnos' && TUR.fecha >= masDias(hoy(), -1)) cargarTurnos(true); }, 60000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden && VISTA === 'turnos') cargarTurnos(true); });
+  /* ══ (CDU) Registros del personal de AVBA por enlace (api/RegistroAvba.php; cuidado 32) ══
+     Pedido del usuario: «un apartado donde yo le pueda compartir este link al personal de AVBA y ellos llenen sus datos. Y ahí mismo
+     al guardar, el sistema los asocie con un QR». Cada registro llega «por revisar»: su QR no sirve en la caseta hasta que aquí se
+     aprueba (respuesta del usuario). Aprobar: es nuevo (se da de alta en Colaboradores con el QR que se le apartó) o es alguien que
+     ya está (conserva su QR). No aprobar: con el motivo (lo ve en su teléfono); se borran sus fotos y sus datos. */
+  var REG = { estado: 'P', datos: null, enlace: null };
+  function cargarRegEnlace() {
+    return api('REG_ENLACE', { base: baseUrl() }, 'GET').then(function (r) {
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo leer el enlace.');
+      pintarRegEnlace(r);
+    }).catch(function (e) { $('rg-enlace').innerHTML = '<p class="aviso mal">' + esc(msgError(e)) + '</p>'; });
+  }
+  function baseUrl() { return location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, ''); }
+  function qrSvg(q, etiqueta) {
+    var n = +q.n || 21;
+    return '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges" role="img" aria-label="' + esc(etiqueta) + '">' +
+      '<rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path fill="#000" d="' + esc(q.d) + '"/></svg>';
+  }
+  function pintarRegEnlace(r) {
+    REG.enlace = r;
+    var h = '';
+    if (r.activo) {
+      h += '<div class="campo" style="margin-top:10px"><label for="rg-url">El enlace</label><input id="rg-url" readonly value="' + esc(r.url) + '">' +
+           '<small>Creado el ' + esc(fechaHora(r.fecha)) + (r.por ? ' por ' + esc(r.por) : '') + '. Cópialo y mándalo por WhatsApp o correo, o que escaneen su QR.</small></div>' +
+           '<div class="fila"><button class="btn" type="button" id="rg-copiar">Copiar el enlace</button>' +
+           '<a class="btn sec" href="' + esc(r.url) + '" target="_blank" rel="noopener">Abrir</a>' +
+           '<button class="btn sec" type="button" id="rg-cambiar">Cambiar el enlace</button>' +
+           '<button class="btn peligro" type="button" id="rg-quitar">Desactivar</button></div>' +
+           '<p class="aviso info" style="margin:12px 0 0">Mándalo sólo al personal de AVBA. Quien tenga el enlace puede mandar un registro, pero <b>nadie entra a la planta ni cambia la cuenta de otro sin que tú lo apruebes</b>. ' +
+           'Si llega a quien no debe, toca «Cambiar el enlace»: el anterior deja de servir.</p>' +
+           (r.qr ? '<div class="qrs"><figure id="rg-qr">' + qrSvg(r.qr, 'QR del enlace del registro') + '<figcaption><b>El enlace en QR</b>: se escanea con la cámara del teléfono y se abre el registro.</figcaption></figure></div>' : '');
+    } else {
+      h += '<p class="aviso info" style="margin-top:10px">Todavía no hay enlace (o se desactivó): nadie puede mandar su registro.</p><button class="btn" type="button" id="rg-crear">Crear el enlace</button>';
+    }
+    $('rg-enlace').innerHTML = h;
+  }
+  function copiarTexto(t, input) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+    return new Promise(function (ok, mal) { input.focus(); input.select(); try { document.execCommand('copy') ? ok() : mal(new Error('')); } catch (e) { mal(e); } });
+  }
+  $('rg-enlace').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.id === 'rg-copiar') {
+      copiarTexto(REG.enlace.url, $('rg-url')).then(function () { toast('Enlace copiado: pégalo en el mensaje para el personal de AVBA.'); },
+                                                     function () { toast('No se pudo copiar: selecciona el enlace y cópialo a mano.', true); });
+      return;
+    }
+    var accion = b.id === 'rg-quitar' ? 'REG_ENLACE_QUITAR' : (b.id === 'rg-crear' || b.id === 'rg-cambiar') ? 'REG_ENLACE_NUEVO' : '';
+    if (!accion) return;
+    if (b.id === 'rg-cambiar' && !confirm('¿Cambiar el enlace? El anterior deja de servir: tendrás que mandar el nuevo. Los registros que ya llegaron se quedan.')) return;
+    if (b.id === 'rg-quitar' && !confirm('¿Desactivar el enlace? Ya nadie podrá mandar su registro con él. Los que ya llegaron se quedan.')) return;
+    b.disabled = true;
+    api(accion, { base: baseUrl() }).then(function (r) {
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo.');
+      toast(r.message); pintarRegEnlace(r);
+    }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
+  });
+
+  function cargarRegistros() {
+    $('rg-err').hidden = true;
+    if (!REG.datos) $('rg-lista').innerHTML = '<p class="nota">Cargando…</p>';
+    return Promise.all([traerPlantas(), api('REG_LISTAR', { estado: REG.estado }, 'GET')]).then(function (x) {
+      var r = x[1];
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer los registros.');
+      REG.datos = r; pintarRegistros();
+    }).catch(function (e) { $('rg-lista').innerHTML = '<p class="aviso mal">' + esc(msgError(e)) + '</p>'; });
+  }
+  function nombreSangre(s) { return s === 'NS' ? 'no lo sabe' : String(s || '').replace('-', '−'); }
+  function linkIdent(x, lado) { return API.replace('api/index.php', '') + 'descargar.php?tipo=registro_id&id=' + x.id + '&lado=' + lado + '&token=' + encodeURIComponent(ses.token); }
+  function htmlDatos(x) {
+    var fotos = (x.con_frente ? ' · <a href="' + esc(linkIdent(x, 'f')) + '" target="_blank" rel="noopener">Ver frente</a>' : '') +
+                (x.con_reverso ? ' · <a href="' + esc(linkIdent(x, 'r')) + '" target="_blank" rel="noopener">Ver reverso</a>' : '');
+    return 'Sangre <b>' + esc(nombreSangre(x.sangre)) + '</b> · ' + (x.altura ? (x.altura / 100).toFixed(2) + ' m' : '—') + ' · ' + (x.peso ? x.peso + ' kg' : '—') +
+      '<br>Identificación: <b>' + esc(x.ident) + '</b>' + fotos +
+      '<br>Cuenta: <b>' + esc(x.banco || '') + '</b> ' + (x.clabe ? '<span data-clabe>' + esc(x.clabe.replace(/^(\d{3})(\d{3})(\d{11})(\d)$/, '$1 $2 $3 $4')) + '</span>'
+                                                       : '<span data-oculta>···· ' + esc(x.clabe_fin) + ' <button class="link" type="button" data-ver-clabe="' + x.id + '">Ver la CLABE completa</button></span>') +
+      ' · a nombre de <b>' + esc(x.titular) + '</b>' + (x.titular_distinto ? '<br><span class="av">⚠ La cuenta está a nombre de otra persona: confírmalo con él antes de aprobar.</span>' : '');
+  }
+  function pintarRegistros() {
+    var r = REG.datos, c = r.cuenta;
+    $('tab-registros').textContent = 'Registros' + (c.P ? ' (' + c.P + ')' : '');
+    $('rg-filtro').querySelectorAll('button').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.dataset.e === REG.estado ? 'true' : 'false');
+      b.textContent = { P: 'Por revisar', A: 'Aprobados', R: 'No aprobados' }[b.dataset.e] + ' (' + (c[b.dataset.e] || 0) + ')';
+    });
+    if (!r.registros.length) {
+      $('rg-lista').innerHTML = '<p class="nota">' + (REG.estado === 'P' ? (r.enlace ? 'No hay registros por revisar. Llegan en cuanto el personal manda sus datos con el enlace.' : 'No hay registros por revisar. Crea el enlace (arriba) y mándalo al personal de AVBA.')
+                                                       : REG.estado === 'A' ? 'Todavía no hay registros aprobados.' : 'No hay registros sin aprobar.') + '</p>';
+      return;
+    }
+    var activas = TODAS_PLANTAS.filter(function (p) { return p.activo; });
+    var sugerida = activas.filter(function (p) { return sinAcentos(p.nombre) === sinAcentos(r.planta_personal); })[0] || activas[0];
+    $('rg-lista').innerHTML = r.registros.map(function (x) {
+      var cab = '<div class="t"><b>' + esc(x.nombre) + '</b><span class="nota" style="margin:0">Llegó el ' + esc(fechaHora(x.recibido)) + '</span></div>';
+      if (x.estado === 'A') return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="d">✔ Aprobado el ' + esc(fechaHora(x.revisado)) + (x.revisado_por ? ' por ' + esc(x.revisado_por) : '') +
+        (x.colaborador ? ' · colaborador <b>' + esc(x.colaborador.nombre) + '</b>' + (x.colaborador.planta ? ' (' + esc(x.colaborador.planta) + ')' : '') : '') +
+        (x.qr_final ? ' · <span class="etq auto">QR AVBA ' + esc(x.qr_final) + '</span> <a class="link" href="qr.html?ids=' + encodeURIComponent(+x.qr_final) + '">Imprimir su QR</a>' : '') +
+        '</div><div class="reg-datos">' + htmlDatos(x) + '</div></div>';
+      if (x.estado === 'R') return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="d">✖ No se aprobó el ' + esc(fechaHora(x.revisado)) + (x.revisado_por ? ' (' + esc(x.revisado_por) + ')' : '') +
+        '<br><b>Motivo:</b> ' + esc(x.motivo) + '</div></div>';
+      // Por revisar: quién es (nuevo o alguien que ya está) y aprobar o no
+      var cand = x.candidatos || [];
+      var elegido = cand.filter(function (k) { return k.activo && (k.por === 'ambos' || k.igual); })[0];
+      var qrTx = x.qr_pedido ? 'Dice que ya tiene el QR de AVBA <b>' + esc(x.qr_pedido) + '</b>.' : x.qr ? 'Se le apartó el QR de AVBA <b>' + esc(x.qr) + '</b> (no sirve en la caseta hasta que lo apruebes).' : '';
+      var op = cand.map(function (k) {
+        var por = k.por === 'ambos' ? 'se llama ' + (k.igual ? 'igual' : 'parecido') + ' y tiene el QR que dijo' : k.por === 'qr' ? '<span class="av">tiene el QR que dijo, pero se llama distinto</span>' : 'se llama ' + (k.igual ? 'igual' : 'parecido');
+        return '<label><input type="radio" name="rq-' + x.id + '" value="' + k.id + '"' + (elegido && elegido.id === k.id ? ' checked' : '') + (k.activo ? '' : ' disabled') + '><span>Es <b>' + esc(k.nombre) + '</b>' +
+          (k.planta ? ' · ' + esc(k.planta) : '') + (k.puesto ? ' · ' + esc(k.puesto) : '') + (k.qr ? ' · QR ' + esc(k.qr) : ' · sin QR') + ' — ' + por +
+          (k.activo ? '' : ' · <span class="etq gris">De baja: reactívalo en Colaboradores</span>') +
+          (k.cambia_cuenta ? '<br><span class="av">⚠ Cambia su cuenta: ···· ' + esc(k.clabe_antes_fin) + ' → ···· ' + esc(x.clabe_fin) + '</span>' : '') +
+          (k.igual ? '' : '<br><label style="margin:4px 0 0"><input type="checkbox" data-nombre="' + x.id + '-' + k.id + '"> Ponerle el nombre del registro («' + esc(x.nombre) + '»)</label>') + '</span></label>';
+      }).join('');
+      var alta = '<label><input type="radio" name="rq-' + x.id + '" value="0"' + (elegido ? '' : ' checked') + '><span><b>Es nuevo</b>: darlo de alta en Colaboradores' + (x.qr ? ' con el QR ' + esc(x.qr) : ' con su QR de AVBA') + '</span></label>' +
+        '<div class="alta"><select data-planta aria-label="Planta donde trabaja">' + activas.map(function (p) { return '<option value="' + p.id + '"' + (sugerida && p.id === sugerida.id ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('') + '</select>' +
+        '<input data-puesto maxlength="100" placeholder="Puesto (opcional)" autocapitalize="characters"></div>';
+      return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="reg-datos">' + htmlDatos(x) + '</div>' +
+        (qrTx ? '<div class="d">' + qrTx + '</div>' : '') +
+        '<div class="quien"><b>¿Quién es?</b>' + op + alta + '</div>' +
+        '<div class="acc"><button class="btn chico" type="button" data-aprobar="' + x.id + '">Aprobar</button><button class="btn sec chico" type="button" data-rechazar="' + x.id + '">No aprobar</button></div></div>';
+    }).join('');
+  }
+  $('rg-filtro').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-e]'); if (!b) return;
+    REG.estado = b.dataset.e; REG.datos = null; cargarRegistros();
+  });
+  $('rg-recargar').addEventListener('click', function () { cargarRegistros(); });
+  /** La CLABE completa de un registro (sólo al pedirla) */
+  function verClabe(id, donde) {
+    return api('REG_VER', { id: id }, 'GET').then(function (r) {
+      if (!r || r.status !== 'success' || !r.registro) throw errorPropio((r && r.message) || 'No se pudo leer.');
+      var c = r.registro.clabe || '';
+      (donde.closest('[data-oculta]') || donde).outerHTML = '<span data-clabe>' + esc(c.replace(/^(\d{3})(\d{3})(\d{11})(\d)$/, '$1 $2 $3 $4')) + '</span>';
+    }).catch(function (e) { toast(msgError(e), true); });
+  }
+  $('rg-lista').addEventListener('click', function (ev) {
+    var vc = ev.target.closest('button[data-ver-clabe]');
+    if (vc) { verClabe(+vc.dataset.verClabe, vc); return; }
+    var a = ev.target.closest('button[data-aprobar]'), n = ev.target.closest('button[data-rechazar]');
+    if (!a && !n) return;
+    var caja = ev.target.closest('.reg'), id = +caja.dataset.id;
+    var x = (REG.datos.registros || []).filter(function (y) { return y.id === id; })[0]; if (!x) return;
+    if (n) {
+      var motivo = prompt('¿Por qué no se aprueba el registro de ' + x.nombre + '? (lo ve en su teléfono)\n\nSe borran las fotos de su identificación y sus datos de salud y de la cuenta.');
+      if (motivo == null) return;
+      if (motivo.trim().length < 3) { toast('Escribe el motivo.', true); return; }
+      n.disabled = true;
+      api('REG_RECHAZAR', { id: id, motivo: motivo }).then(function (r) {
+        if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo.');
+        toast(r.message); REG.datos = null; cargarRegistros();
+      }).catch(function (e) { n.disabled = false; toast(msgError(e), true); });
+      return;
+    }
+    var sel = caja.querySelector('input[name="rq-' + id + '"]:checked');
+    if (!sel) { toast('Elige quién es: alguien que ya está o es nuevo.', true); return; }
+    var cid = +sel.value, datos = { id: id, colaborador_id: cid };
+    var k = (x.candidatos || []).filter(function (y) { return y.id === cid; })[0];
+    if (cid) {
+      var cn = caja.querySelector('input[data-nombre="' + id + '-' + cid + '"]');
+      if (cn && cn.checked) datos.cambiar_nombre = 1;
+      if (!confirm('¿Aprobar el registro de ' + x.nombre + ' como ' + (k ? k.nombre : 'ese colaborador') + '?' + (k && k.cambia_cuenta ? '\n\n⚠ Le cambia su cuenta bancaria.' : '') +
+                   (k && k.qr ? '\n\nConserva su QR ' + k.qr + '.' : '\n\nRecibe su QR de AVBA y ya sirve en la caseta.'))) return;
+    } else {
+      datos.planta_id = +(caja.querySelector('select[data-planta]') || {}).value || 0;
+      datos.puesto = (caja.querySelector('input[data-puesto]') || {}).value || '';
+      if (!datos.planta_id) { toast('Primero agrega una planta en la pestaña «Plantas».', true); return; }
+      if (cand(x) && !confirm('Hay colaboradores que se llaman parecido. ¿Seguro que ' + x.nombre + ' es otra persona y hay que darlo de alta?')) return;
+      if (!cand(x) && !confirm('¿Dar de alta a ' + x.nombre + ' en Colaboradores' + (x.qr ? ' con el QR ' + x.qr : '') + '? Su QR sirve en la caseta desde ahora.')) return;
+    }
+    a.disabled = true;
+    api('REG_APROBAR', datos).then(function (r) {
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo.');
+      toast(r.message); REG.datos = null; cargarRegistros(); COLABS = [];
+    }).catch(function (e) { a.disabled = false; toast(msgError(e), true); });
+  });
+  function cand(x) { return (x.candidatos || []).some(function (k) { return k.por !== 'qr'; }); }
+  // La ficha del colaborador: sus datos del registro (sólo al pedirlos)
+  $('fc-reg-ver').addEventListener('click', function () {
+    if (!editColab) return;
+    var b = this; b.disabled = true;
+    api('REG_VER', { colaborador_id: editColab.id }, 'GET').then(function (r) {
+      b.disabled = false;
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo leer.');
+      $('fc-reg-datos').innerHTML = r.registro ? '<div class="reg-datos">' + htmlDatos(r.registro) + '<br><span class="nota">Registro aprobado el ' + esc(fechaHora(r.registro.revisado)) +
+        (r.registro.revisado_por ? ' por ' + esc(r.registro.revisado_por) : '') + '.</span></div>' : '<p class="nota">No tiene un registro aprobado.</p>';
+    }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
+  });
+  $('fc-reg-datos').addEventListener('click', function (ev) { var vc = ev.target.closest('button[data-ver-clabe]'); if (vc) verClabe(+vc.dataset.verClabe, vc); });
+  /** ¿Esta planta tiene el registro por enlace? (CDU) Se le pregunta al servidor: si sí, la pestaña con cuántos hay por revisar */
+  function probarRegistros() {
+    if (!ADMINISTRA) return Promise.resolve();
+    return api('REG_LISTAR', { estado: 'P' }, 'GET').then(function (r) {
+      if (!r || r.status !== 'success') return;
+      $('tab-registros').hidden = false;
+      $('tab-registros').textContent = 'Registros' + (r.cuenta && r.cuenta.P ? ' (' + r.cuenta.P + ')' : '');
+      if (VISTA_INICIAL === 'registros' && VISTA !== 'registros') verVista('registros');
+    }).catch(function () {});
+  }
+
   pintarSenal(); pintarPlantas();
   // Quien administra empieza en «Llegadas por turno» (o en la última pestaña que usó). Lo general (plantas, semana,
   // qué cuentas puede crear) se pide siempre al abrir: el pase de lista lo pide solo
   var VISTA_INICIAL = ADMINISTRA ? (leer(CLAVE_VISTA, 'turnos') || 'turnos') : 'lista';
   if (VISTA_INICIAL !== 'lista') cargarInicio();
   verVista(VISTA_INICIAL);
+  probarRegistros();
   enviar();
   // Quien administra: «Ver la pantalla como la ve:» con sus cuentas (en la vista previa no: se sale primero)
   if (ADMINISTRA && !PREVIA && VISTA_INICIAL !== 'cuentas') cargarCuentas();
