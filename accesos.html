@@ -469,6 +469,11 @@
   /* La ficha de la persona en la confirmación: su fotografía (para validar que sea ella), sus incidencias (la pantalla en
      amarillo: pon atención) y si está vetada (en rojo: acceso negado) */
   .hecho.atencion{background:#E0A100;color:#241800}
+  /* CDU (regla incidenciaMorado): la ENTRADA de quien tiene una incidencia, en MORADO: constancia de que incurrió en algo */
+  .hecho.morado{background:#6B21A8;color:#fff}
+  .hecho.morado .inc-caja{border-color:#3B0764;border-width:5px;color:#3B0764}
+  .hecho.morado .inc-caja .cab{color:#6B21A8;font-size:22px}
+  .hecho.morado .inc-caja .cab svg{stroke:#6B21A8}
   .hecho.vetado{background:#8f1010;animation:vetoLatido 1.1s ease-in-out infinite}
   @keyframes vetoLatido{0%,100%{box-shadow:inset 0 0 0 0 rgba(255,255,255,0)}50%{box-shadow:inset 0 0 0 14px rgba(255,255,255,.5)}}
   @media (prefers-reduced-motion:reduce){.hecho.vetado{animation:none;box-shadow:inset 0 0 0 10px rgba(255,255,255,.5)}}
@@ -1168,7 +1173,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
@@ -2096,9 +2101,9 @@
       if (!conConsultaEnLinea()) {                    // (ATC: con la copia del equipo, al momento, como siempre)
         if (r.caraLista && r.__cara === undefined) {  // (el lector de la página sin la consulta en línea: la cara de la 1.ª vez llega aparte)
           leyendoTarjeta = true;
-          return esperarCara(r).then(function () { leyendoTarjeta = false; pitidoLectura(r.codigo); var x = registrarTarjeta(tipo, r); medirResultado(r, tipo); return x; });
+          return esperarCara(r).then(function () { leyendoTarjeta = false; pitidoLectura(r.codigo, tipo); var x = registrarTarjeta(tipo, r); medirResultado(r, tipo); return x; });
         }
-        pitidoLectura(r.codigo);                      // «ya se leyó» (dos tonos si hay algo que ver)
+        pitidoLectura(r.codigo, tipo);                      // «ya se leyó» (dos tonos si hay algo que ver)
         registrarTarjeta(tipo, r);
         medirResultado(r, tipo);
         return;
@@ -2110,7 +2115,7 @@
       leyendoTarjeta = true;                          // (mientras contesta, otro toque no abre la cámara)
       return Promise.all([conAvisoConsulta(consultarEnLinea(r.codigo, 0, true), r), esperarCara(r)]).then(function () {
         leyendoTarjeta = false;
-        pitidoLectura(r.codigo);                      // «ya se leyó» (dos tonos si hay algo que ver)
+        pitidoLectura(r.codigo, tipo);                      // «ya se leyó» (dos tonos si hay algo que ver)
         var x = registrarTarjeta(tipo, r);
         medirResultado(r, tipo);                      // (medición: de la lectura al resultado en la pantalla)
         return x;
@@ -2260,7 +2265,8 @@
     var pideFoto = lectura && faltaFoto(it.codigo);
     // En la ENTRADA, sus requisitos de ingreso (inducción, certificado médico, antidoping): lo vencido o lo que falta, en amarillo
     var reqHtml = lectura && ent ? htmlRequisitos(it.codigo) : '', reqMal = lectura && ent ? requisitosMal(it.codigo) : [];
-    el.className = 'hecho ' + it.tipo + (veto ? ' vetado' : incs.length || reqMal.length ? ' atencion' : '');
+    var morado = lectura && esMorado(it.codigo, it.tipo);              // CDU: la ENTRADA de quien tiene una incidencia, en morado
+    el.className = 'hecho ' + it.tipo + (veto ? ' vetado' : morado ? ' morado' : incs.length || reqMal.length ? ' atencion' : '');
     el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
       '<b>' + (obs ? 'OBSERVACIÓN GUARDADA' : (inc ? 'INCIDENCIA' : ent ? 'ENTRADA' : 'SALIDA') + ' REGISTRADA') + '</b>' + (inc ? '<div class="t-inc">' + esc(TIPOS_INC[it.incidencia]) + '</div>' : '') +
       (obs ? '<div class="t-obs">' + esc(textoArticulos(it.articulos) || 'Observación') + '</div>' : '') +
@@ -2277,7 +2283,7 @@
       (lectura && textoOrigen(it.codigo) ? '<div class="origen">' + esc(textoOrigen(it.codigo)) + '</div>' : '');     // CDU: de dónde salió (consulta en línea)
     el.dataset.uid = it.uid || '';                 // (la foto de la credencial que llega después se le pone: pegarFoto)
     el.hidden = false;
-    if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+    if (navigator.vibrate) try { navigator.vibrate(morado ? [300, 120, 300, 120, 300] : 60); } catch (e) {}
     // Con observaciones o permisos se queda más tiempo para verlo (se quita antes tocándola); con otro aviso, un poco más
     var mucho = !obs && !inc && it.codigo && (observacionesDe(it.codigo).length || permisosDe(it.codigo).length || incs.length || veto || reqMal.length);
     var dura = obs ? 2500 : veto ? 8000 : mucho ? 5500 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500;
@@ -3098,6 +3104,18 @@
       ATC esos cambios no debieron suceder, por eso separamos las plantas»): sin foto de la persona, sin amarillo por incidencias, sin
       vetos y la salida en rojo. */
   function conFicha() { return REGLAS_TARJETA.fichaPersona === true; }
+  /** ¿La ENTRADA de quien tiene una incidencia va en MORADO, toda la pantalla y con su propio sonido? Regla incidenciaMorado de
+      api/plantas/<clave>.json: sólo CDU (pedido del usuario: «a las personas que se les haya detectado una incidencia real, no
+      observación, se muestre en color morado, toda la pantalla en color morado, para que se dé como constancia de que incurrió en
+      algo. Eso solo en la entrada, y preferentemente muestre un sonido diferente»). Sin ella (ATC), como siempre. Necesita la ficha
+      (las incidencias de cada persona: incidenciasDe). */
+  function conMorado() { return conFicha() && REGLAS_TARJETA.incidenciaMorado === true; }
+  /** ¿Esta lectura va en morado? Sólo la ENTRADA de quien tiene alguna incidencia (las de incidenciasDe: las de la caseta y las del
+      supervisor del último año; no las observaciones ni el intento de entrar sin IMSS o SUA) y que sí entra: el rojo (vetada, sin su
+      ruta crítica) gana. Gana al amarillo (observaciones, requisitos, permisos vencidos: siguen en sus recuadros). */
+  function esMorado(codigo, tipo) {
+    return tipo === 'entrada' && !!codigo && conMorado() && incidenciasDe(codigo).length > 0 && !vetoDe(codigo) && !rutaCriticaDe(codigo).length;
+  }
   /** ¿Esta planta tiene la base local del equipo (js/base-local.js: las fotos guardadas en el equipo y «En este equipo…»)? Regla
       baseLocal: sólo CDU. En ATC las fotos de los permisos se piden al servidor, como siempre. */
   function conBaseLocal() { return !!window.CA_BASE && (REGLAS_TARJETA.baseLocal === true || ses.base_local === true); }
@@ -3494,11 +3512,14 @@
   }
   // Algunos navegadores sólo dejan sonar después de que la persona toca la pantalla: se prepara con el primer toque
   document.addEventListener('pointerdown', function preparar() { audio(); document.removeEventListener('pointerdown', preparar); });
+  /* Con una INCIDENCIA (la entrada en morado, CDU): tres tonos que bajan, más graves y largos que los de siempre, para que quien
+     vigila lo distinga sin ver la pantalla (los mismos de js/lector-qr.js: TONOS_INCIDENCIA) */
+  var TONOS_INCIDENCIA = [[988, 0, 0.18], [740, 0.24, 0.18], [494, 0.48, 0.38]];
   function pitido(atencion) {
     var a = audio();
     if (!a) return;
     try {
-      var t = a.currentTime + 0.01, tonos = atencion ? [[1100, 0, 0.13], [740, 0.17, 0.2]] : [[1650, 0, 0.12]];
+      var t = a.currentTime + 0.01, tonos = atencion === 'incidencia' ? TONOS_INCIDENCIA : atencion ? [[1100, 0, 0.13], [740, 0.17, 0.2]] : [[1650, 0, 0.12]];
       tonos.forEach(function (x) {
         var o = a.createOscillator(), g = a.createGain();
         o.type = 'square'; o.frequency.value = x[0];
@@ -3515,8 +3536,10 @@
     return !!codigo && (observacionesDe(codigo).length > 0 || incidenciasDe(codigo).length > 0 || !!vetoDe(codigo) || requisitosMal(codigo).length > 0 ||
                         clasesDePermiso(codigo).some(function (x) { return x.vencido; }) || (PADRON.total > 0 && !enPadron(codigo)));
   }
-  /** Al leer una credencial (botones o la cámara del navegador): un pitido; dos si hay algo que ver. */
-  function pitidoLectura(codigo) {
+  /** Al leer una credencial (botones o la cámara del navegador): un pitido; dos si hay algo que ver; en una ENTRADA de quien tiene
+      una incidencia (CDU, en morado: esMorado), los tres tonos de la incidencia. */
+  function pitidoLectura(codigo, tipo) {
+    if (esMorado(codigo, tipo)) { pitido('incidencia'); return; }
     var ver = hayQueVer(codigo);
     if (ver || !CONTINUO.pitido) pitido(ver);       // la app que pita al leer ya dio el pitido normal
   }
@@ -4534,7 +4557,7 @@
     if (idDeMas(id)) { $('prev-id').focus(); return; }
     var f = fotoActual, seguir = !$('prev-seguir-c').hidden && $('prev-seguir').checked;
     $('v-prev').hidden = true; fotoActual = null;
-    pitidoLectura(id);
+    pitidoLectura(id, tipoActual);
     new Promise(function (ok) { ok(registrar(tipoActual, f.blob, f.capturado, $('prev-nota').value.trim(), id)); }).then(function () {
       if (seguir) setTimeout(function () { capturar(tipoActual); }, 300);
     }).catch(function (e) { toast('No se pudo registrar: ' + ((e && e.message) || e) + '. Inténtalo de nuevo.', true); });
@@ -6183,6 +6206,9 @@
     // requisito vencido, permiso vencido, fuera de la base) pinta amarillo
     var web = !!(LECTOR && LECTOR.web);
     var amarillo = web ? aviso : incC.length > 0 || reqMalC.length > 0 || (aviso && !(CONTINUO.obsApp && obsC.length && !avisoOtro(lineas, clases, pb)));
+    // CDU (regla incidenciaMorado): la ENTRADA de quien tiene una incidencia va en MORADO, con su propio sonido (gana al amarillo;
+    // el rojo ya salió arriba). Sólo con el lector de la página: el panel de la app de ATC no tiene morado (sigue en amarillo)
+    var morado = web && esMorado(codigo, tipo);
     var falta = faltaFoto(codigo), conFotoAqui = !!(LECTOR && LECTOR.web && LECTOR.foto);
     if (falta && !conFotoAqui) lineas.push('📷 Falta su fotografía: tómala en «Última credencial leída»');
     if (falta && conFotoAqui) lineas.push('📷 Primera vez: en un momento la cámara te toma tu foto');
@@ -6195,8 +6221,8 @@
     mostrarEnApp(Object.assign({ titulo: T + ' REGISTRADA', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: lineas, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP),
                    grande: visual ? '' : iconos, grandeTexto: visual ? '' : letreros,
                    permisos: visual ? permisosParaPanel(codigo) : undefined, sinPermisos: visual && !!pb && !clases.length,
-                   color: veto ? 'rojo' : amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'),
-                   segundos: segs, sonido: aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp, incApp));
+                   color: veto ? 'rojo' : morado ? 'morado' : amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'),
+                   segundos: segs, sonido: morado ? 'incidencia' : aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp, incApp));
     // La primera vez (no tiene fotografía): con la cámara de la página se le toma ahí mismo, en cuanto se ve el panel
     if (falta && conFotoAqui) setTimeout(function () { if (CONTINUO.activo && faltaFoto(codigo)) tomarFotoPersona(codigo); }, 1800);
   }

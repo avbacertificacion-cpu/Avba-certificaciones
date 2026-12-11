@@ -12,7 +12,8 @@
                          recuadro, otro QR fuera de él no cuenta (sin guardia al lado, el carnet de la siguiente persona de la
                          fila puede verse en otro lado) y cada credencial a la vista se recuerda aparte (MISMA_MS): dos no se turnan
      mostrar(d)        → el resultado de cada lectura, a PANTALLA COMPLETA de su color (verde entrada, azul salida, amarillo
-                         con algo que ver, rojo vetado, gris «leída»): título, la fotografía registrada SOLA y lo más grande
+                         con algo que ver, morado la ENTRADA de quien tiene una incidencia —con su sonido: sonido
+                         'incidencia'—, rojo vetado, gris «leída»): título, la fotografía registrada SOLA y lo más grande
                          posible (para comparar con la persona), nombre y empresa, la observación y las incidencias en su recuadro,
                          iconos grandes y renglones, con su tono; los botones de abajo siguen a la mano y tocarla la quita. El
                          ROJO se queda su tiempo: el resultado de otra credencial (que no sea rojo) sale cuando termina; y al
@@ -444,13 +445,15 @@
   var PRUEBA_TX = 'Es el código de PRUEBA de la pantalla del supervisor: aquí no se registra nada.';
   function corto(t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 57) + '…' : t; }
 
-  /* ── Tono (el mismo de la caseta): uno normal; dos si hay algo que ver ── */
+  /* ── Tono (el mismo de la caseta): uno normal; dos si hay algo que ver; con una INCIDENCIA (la pantalla morada), tres que bajan,
+     más graves y largos: otro sonido, para que quien vigila lo distinga sin ver la pantalla (TONOS_INCIDENCIA, igual en la caseta) ── */
   var AC = null;
+  var TONOS_INCIDENCIA = [[988, 0, 0.18], [740, 0.24, 0.18], [494, 0.48, 0.38]];
   function tono(atencion) {
     try {
       AC = AC || new (window.AudioContext || window.webkitAudioContext)();
       if (AC.state === 'suspended') AC.resume();
-      var t = AC.currentTime + 0.01, tonos = atencion ? [[1100, 0, 0.13], [740, 0.17, 0.2]] : [[1650, 0, 0.12]];
+      var t = AC.currentTime + 0.01, tonos = atencion === 'incidencia' ? TONOS_INCIDENCIA : atencion ? [[1100, 0, 0.13], [740, 0.17, 0.2]] : [[1650, 0, 0.12]];
       tonos.forEach(function (x) {
         var o = AC.createOscillator(), g = AC.createGain();
         o.type = 'square'; o.frequency.value = x[0];
@@ -530,6 +533,8 @@
     // (columna que llena la pantalla: la foto toma todo lo que dejan el título, el nombre y los avisos; sin foto, todo al centro)
     '#lqr .lqr-p-in{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;width:100%;max-width:980px;margin:0 auto}' +
     '#lqr .lqr-panel.verde{background:#16733a}#lqr .lqr-panel.azul{background:#1557b0}#lqr .lqr-panel.amarillo{background:#f6c026;color:#1d1600}#lqr .lqr-panel.rojo{background:#b3261e}#lqr .lqr-panel.gris{background:#3a3f47}' +
+    // MORADO: la ENTRADA de quien tiene una incidencia (CDU, regla incidenciaMorado de la página): constancia de que incurrió en algo
+    '#lqr .lqr-panel.morado{background:#6b21a8}' +
     '#lqr .lqr-p-tit{font-size:clamp(28px,6vw,48px);font-weight:900;letter-spacing:.02em;line-height:1.1}' +
     '#lqr .lqr-p-nom{font-size:clamp(22px,4.4vw,36px);font-weight:800;margin-top:10px;line-height:1.15}' +
     '#lqr .lqr-p-emp{font-size:clamp(15px,2.6vw,20px);font-weight:600;opacity:.9;margin-top:3px}' +
@@ -571,6 +576,7 @@
     '#lqr .lqr-foto-prev{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none;z-index:1}' +
     '#lqr.congelada .lqr-foto-prev{display:block}#lqr.congelada .lqr-marco{visibility:hidden}' +
     '#lqr .lqr-p-inc{margin:12px auto 0;max-width:900px;border-radius:12px;padding:10px 12px;background:#fff;color:#5c1d00;border:3px solid #c2410c}' +
+    '#lqr .lqr-panel.morado .lqr-p-inc{color:#3b0764;border-color:#3b0764;border-width:4px}#lqr .lqr-panel.morado .lqr-p-inc b{color:#6b21a8;font-size:22px}' +
     '#lqr .lqr-p-inc b{display:block;font-size:18px;color:#9a3412}#lqr .lqr-p-inc .tx{font-weight:800;white-space:pre-line}#lqr .lqr-p-inc .de{font-size:14px;white-space:pre-line;margin-top:2px}' +
     '#lqr .lqr-escribir label{display:block;font-weight:800;font-size:18px;margin-bottom:8px}' +
     '#lqr .lqr-escribir input{width:100%;box-sizing:border-box;font:inherit;font-size:30px;font-weight:800;letter-spacing:.12em;text-align:center;padding:10px;border:2px solid #888;border-radius:12px}' +
@@ -1225,7 +1231,7 @@
   function mostrarPanel(d) {
     var s = st;
     if (!s || s.cerrado) return;
-    var color = { verde: 'verde', azul: 'azul', amarillo: 'amarillo', rojo: 'rojo', gris: 'gris' }[d.color] || '';
+    var color = { verde: 'verde', azul: 'azul', amarillo: 'amarillo', rojo: 'rojo', gris: 'gris', morado: 'morado' }[d.color] || '';
     var seg = Math.max(1, Math.min(8, +d.segundos || 2.5)), ya = Date.now();
     if (s.panel && s.panel.color === 'rojo' && ya < s.panel.hasta && el.panel && !el.panel.hidden && color !== 'rojo' && s.panel.codigo !== sin0(d.codigo)) {
       if (!d._provisional) { s.diferido = { d: d, t: ya }; if (s.provDe === sin0(d.codigo)) clearTimeout(s.tProv); }
@@ -1273,8 +1279,9 @@
       g.onload = function () { if (im.isConnected) { im.src = d.fotoGrande; im.parentNode.classList.remove('sin'); } };
       g.src = d.fotoGrande;
     }
-    if (d.sonido === 'ok' || d.sonido === 'aviso') tono(d.sonido === 'aviso');
-    if (navigator.vibrate && !d._provisional) try { navigator.vibrate(d.sonido === 'aviso' ? [120, 80, 120] : 60); } catch (e) {}
+    if (d.sonido === 'incidencia') tono('incidencia');
+    else if (d.sonido === 'ok' || d.sonido === 'aviso') tono(d.sonido === 'aviso');
+    if (navigator.vibrate && !d._provisional) try { navigator.vibrate(d.sonido === 'incidencia' ? [300, 120, 300, 120, 300] : d.sonido === 'aviso' ? [120, 80, 120] : 60); } catch (e) {}
     s.tPanel = setTimeout(function () {
       if (st !== s) return;
       var dif = s.diferido;                                         // (lo que llegó mientras se veía el rojo)

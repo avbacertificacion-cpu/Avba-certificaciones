@@ -180,7 +180,7 @@ const mias = p => p.evaluate(() => document.getElementById('mis-inc').hidden ? '
     await p.goto(url2);
     ok(await hasta(() => cuantas('S_SENAL') === '1', 10000), 'con el enlace nuevo, lo que estaba por enviar se manda solo');
 
-    // ── 8) La caseta de CDU: al leer su credencial, la pantalla en amarillo con la incidencia del supervisor ──
+    // ── 8) La caseta de CDU: al leer su credencial en la ENTRADA, la pantalla en morado con la incidencia del supervisor ──
     const cc = await b.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
     await cc.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, ['ca_cdu_sesion', ses('punto1', { turno: 'D' })]);
     await cc.addInitScript(camara);
@@ -199,8 +199,8 @@ const mias = p => p.evaluate(() => document.getElementById('mis-inc').hidden ? '
     await c.waitForSelector('#hecho:not([hidden])', { timeout: 8000 });
     await c.evaluate(() => window.__qr(null));
     const h = { clase: await c.getAttribute('#hecho', 'class'), texto: (await c.textContent('#hecho')).replace(/\s+/g, ' ') };
-    ok(/atencion/.test(h.clase) && /TIENE UNA INCIDENCIA/.test(h.texto) && /NO RESPETA SEÑALAMIENTOS O BARRICADAS/.test(h.texto) && /Cruzó la barricada/.test(h.texto) && /JUAN PÉREZ \(supervisor\)/.test(h.texto),
-       'ENTRADA de LUCIA: la pantalla en amarillo con «NO RESPETA SEÑALAMIENTOS O BARRICADAS», el comentario y «JUAN PÉREZ (supervisor)»');
+    ok(/morado/.test(h.clase) && /TIENE UNA INCIDENCIA/.test(h.texto) && /NO RESPETA SEÑALAMIENTOS O BARRICADAS/.test(h.texto) && /Cruzó la barricada/.test(h.texto) && /JUAN PÉREZ \(supervisor\)/.test(h.texto),
+       'ENTRADA de LUCIA: la pantalla en morado con «NO RESPETA SEÑALAMIENTOS O BARRICADAS», el comentario y «JUAN PÉREZ (supervisor)»');
     await c.screenshot({ path: 'tests/referencia/pantalla/sup_incidencia_caseta.png' });
     await c.evaluate(() => { const x = document.getElementById('hecho'); if (!x.hidden) x.click(); });
     ok(await hasta(async () => /NO RESPETA SEÑALAMIENTOS O BARRICADAS/.test(await c.textContent('#lista-inc')) && /Supervisión en planta · JUAN PÉREZ/.test(await c.textContent('#lista-inc'))),

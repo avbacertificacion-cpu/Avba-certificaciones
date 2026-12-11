@@ -112,14 +112,14 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     await p.screenshot({ path: 'tests/referencia/pantalla/fichas_con_foto.png' });
     ok(await alDia(p, `${fichas}.fotos && ${fichas}.fotos['287'] > 0`), 'los demás teléfonos saben que ya tiene fotografía (la consulta de cada minuto)');
 
-    // ── 3) Con incidencias: la pantalla en amarillo (pon atención) con lo que pasó ──
+    // ── 3) Con incidencias: en la ENTRADA la pantalla en MORADO (regla incidenciaMorado de CDU; antes amarillo) con lo que pasó ──
     let r = await post('ACCESO_INCIDENCIA', 'tok-punto2', { uid: 'inc-0000000001', incidencia: 'ALCOHOLIMETRO', detalle: 'Prueba positiva en la mañana', capturado: `${hoy} 06:20:00`, lugar: 'ACCESO', codigo: '00412', origen: 'tarjeta' });
     ok(r.status === 'success', 'otra tableta anota una incidencia de 00412');
     ok(await alDia(p, `(${fichas}.inc || []).some(x => x.codigo === '00412')`), 'el teléfono la recibe');
     h = await leerCon(p, '.cap.ent', '00412');
-    ok(/ENTRADA REGISTRADA/.test(h.texto) && /atencion/.test(h.clase) && /TIENE UNA INCIDENCIA/.test(h.texto) && /ALCOHOLÍMETRO POSITIVO/.test(h.texto) && /Prueba positiva en la mañana/.test(h.texto),
-       'ENTRADA de alguien con incidencias: la pantalla en amarillo, «TIENE UNA INCIDENCIA» y qué pasó');
-    ok(await p.evaluate(() => getComputedStyle(document.getElementById('hecho')).backgroundColor) === 'rgb(224, 161, 0)', '…amarillo de precaución, ya no el verde normal');
+    ok(/ENTRADA REGISTRADA/.test(h.texto) && /morado/.test(h.clase) && /TIENE UNA INCIDENCIA/.test(h.texto) && /ALCOHOLÍMETRO POSITIVO/.test(h.texto) && /Prueba positiva en la mañana/.test(h.texto),
+       'ENTRADA de alguien con incidencias: la pantalla en morado, «TIENE UNA INCIDENCIA» y qué pasó');
+    ok(await p.evaluate(() => getComputedStyle(document.getElementById('hecho')).backgroundColor) === 'rgb(107, 33, 168)', '…morado (constancia de la incidencia), ya no el verde normal');
     await p.screenshot({ path: 'tests/referencia/pantalla/fichas_incidencia.png' });
     await p.click('#hecho [data-foto-no]');
     ok(await p.isHidden('#hecho'), '«Ahora no»: se le pedirá su fotografía la próxima vez');
@@ -141,7 +141,7 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     ok(/SALIDA REGISTRADA/.test(h.texto) && /vetado/.test(h.clase) && /PERSONA VETADA/.test(h.texto), 'su SALIDA sí se registra, en rojo y con el veto a la vista');
     ok(await hasta(() => sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo='00555' AND tipo='salida'") === '1'), '…y llega al servidor');
 
-    // ── 5) Lectura continua (equipo fijo): incidencias en amarillo, vetada en rojo, su foto en el panel y la foto de la primera vez ──
+    // ── 5) Lectura continua (equipo fijo): incidencias en morado (la entrada), vetada en rojo, su foto en el panel y la foto de la primera vez ──
     // 00777 tiene una incidencia y no tiene foto; 00888 ya tiene foto (la tomó otra tableta)
     await post('ACCESO_INCIDENCIA', 'tok-punto2', { uid: 'inc-0000000002', incidencia: 'CONDUCTA', detalle: 'Discutió con el guardia', capturado: `${hoy} 05:50:00`, lugar: 'ACCESO', codigo: '00777', origen: 'tarjeta' });
     const jpg = execSync(`php -r '$i=imagecreatetruecolor(240,320); imagefill($i,0,0,imagecolorallocate($i,90,120,160)); ob_start(); imagejpeg($i,null,85); echo base64_encode(ob_get_clean());'`).toString();
@@ -154,8 +154,8 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     await p.waitForSelector('#lqr:not([hidden])');
     await p.evaluate(u => window.__qr(u), svgQR('00777'));
     await p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && /ENTRADA REGISTRADA/.test(x.textContent); }, null, { timeout: 8000 });
-    ok((await p.getAttribute('#lqr .lqr-panel', 'class')).includes('amarillo') && /TIENE UNA INCIDENCIA/.test(await p.textContent('#lqr .lqr-p-inc')),
-       'lectura continua: con incidencias el panel va en amarillo con su recuadro');
+    ok((await p.getAttribute('#lqr .lqr-panel', 'class')).includes('morado') && /TIENE UNA INCIDENCIA/.test(await p.textContent('#lqr .lqr-p-inc')),
+       'lectura continua: con incidencias, en la entrada el panel va en morado con su recuadro');
     await p.screenshot({ path: 'tests/referencia/pantalla/fichas_continua_incidencia.png' });
     await p.evaluate(() => window.__qr(null));
     await p.waitForSelector('#lqr.modo-foto', { timeout: 6000 });

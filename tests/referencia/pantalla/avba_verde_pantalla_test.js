@@ -2,7 +2,7 @@
 // api/Requisitos.php). Pedido del usuario: «En el ingreso, los que vengan con la compañía Avba deben aparecer en verde aún cuando les
 // falte algo, solo los de Avba». A quien es de AVBA (la palabra completa en su empresa: «AVBA», «AVBA INSPECTIONS»; «AVBAR» no) no se
 // le revisan en la ENTRADA los requisitos de ingreso ni la ruta crítica (sin antidoping, o sin IMSS ni SUA, entra y se registra en
-// verde, sin la caja de requisitos). Lo que no es algo que le falte sigue igual: el veto (rojo) y sus incidencias (amarillo). Con los
+// verde, sin la caja de requisitos). Lo que no es algo que le falte sigue igual: el veto (rojo) y sus incidencias (en la entrada, morado). Con los
 // botones, en la tableta sola y en «Buscar persona» (sus requisitos, sin rojo). Contra las dos plantas (tests/referencia/plantas.sh),
 // con la cámara simulada. Personas, NSS y fechas inventados; las fechas se arman a partir de hoy.
 const { chromium } = require('playwright');
@@ -82,7 +82,7 @@ const registros = c => sql(`SELECT COUNT(*) FROM accesos_registros WHERE codigo 
       ['AVBA-0003', '', '', '', 'LUCIA FERNANDA OCHOA MIRELES', 'MONTAJES DEL GOLFO', 0],        // otra empresa, sin IMSS ni SUA: NO ENTRA
       ['AVBA-0004', '12345678902', '', 'OK', 'OSCAR DANIEL AVENDAÑO RIOS', 'AVBAR SA DE CV', 1], // AVBAR no es AVBA: amarillo
       ['AVBA-0005', '12345678903', '', 'OK', 'TEODORO SAUCEDO IBARRA', 'AVBA', 0],               // de AVBA y VETADO: rojo
-      ['AVBA-0006', '', '', '', 'ROSA ELENA GALVAN PEÑA', 'AVBA', 0],                            // de AVBA con una incidencia: amarillo
+      ['AVBA-0006', '', '', '', 'ROSA ELENA GALVAN PEÑA', 'AVBA', 0],                            // de AVBA con una incidencia: morado
       ['AVBA-0007', '', '', '', 'JULIAN ANDRES BECERRA OLVERA', 'AVBA', 1],                      // de AVBA (la tableta sola): verde
       ['AVBA-0008', '12345678904', '', 'OK', 'NORMA ISELA TREVIÑO GARZA', 'AVBAR SA DE CV', 1]   // AVBAR (la tableta sola): amarillo
     ]));
@@ -154,8 +154,8 @@ EOF`);
     h = await leerCon(p, '.cap.ent', 'AVBA-0005');
     ok(/vetado/.test(h.clase) && /ACCESO NEGADO/.test(h.texto) && /Agresión a un guardia/.test(h.texto), 'TEODORO (AVBA y VETADO): sigue en ROJO, «ACCESO NEGADO» con el motivo del veto');
     h = await leerCon(p, '.cap.ent', 'AVBA-0006');
-    ok(/ENTRADA REGISTRADA/.test(h.texto) && /atencion/.test(h.clase) && /INCIDENCIA/i.test(h.texto) && !h.caja && !/SIN IMSS/.test(h.texto),
-       'ROSA (AVBA, sin IMSS ni SUA, con una incidencia): entra, en AMARILLO por la incidencia (no por lo que le falta)');
+    ok(/ENTRADA REGISTRADA/.test(h.texto) && /morado/.test(h.clase) && /INCIDENCIA/i.test(h.texto) && !h.caja && !/SIN IMSS/.test(h.texto),
+       'ROSA (AVBA, sin IMSS ni SUA, con una incidencia): entra, en MORADO por la incidencia (no por lo que le falta)');
     await espera(2500);
     ok(registros('00001') === '1' && registros('00002') === '1' && registros('00006') === '1', 'las entradas de GERARDO, PAULINA y ROSA (AVBA) se registraron en el servidor');
     ok(registros('00003') === '0' && registros('00005') === '0', 'las de LUCIA (sin IMSS ni SUA) y TEODORO (vetado), no');
