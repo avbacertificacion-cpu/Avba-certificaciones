@@ -49,6 +49,11 @@
   .permiso .datos{flex:1;min-width:0;font-size:13.5px}
   .permiso .det{margin-top:4px;overflow-wrap:anywhere}
   .permiso .m{font-size:12px;color:var(--sub);margin-top:4px}
+  /* La fotografía de la persona (CDU): grande para juzgar si salió bien; «Quitar la fotografía» la vuelve a pedir en la caseta */
+  .foto-per{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:6px}
+  .foto-per img{width:150px;height:200px;object-fit:cover;border-radius:12px;border:1px solid var(--borde);background:#eef1f6;cursor:zoom-in;flex-shrink:0}
+  .foto-per .datos{flex:1;min-width:180px;font-size:13.5px}
+  .foto-per .m{font-size:12.5px;color:var(--sub);margin:4px 0 10px}
   .checks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
   .checks label{display:flex;align-items:center;gap:7px;border:1.5px solid var(--borde);border-radius:10px;padding:9px 12px;font-size:14px;cursor:pointer;background:#fff}
   .checks input{width:18px;height:18px;accent-color:var(--azul)}
@@ -166,6 +171,13 @@
         <button class="btn peligro" type="button" id="p-eliminar" hidden>Quitar de la base</button></div>
       <p class="cifras" id="p-meta"></p>
     </form>
+
+    <!-- CDU (la ficha de la persona): su fotografía, la que la caseta enseña para comparar. Si salió mal, se quita y la caseta
+         le toma otra desde cero la próxima vez que pase su credencial -->
+    <div id="sec-foto" hidden>
+      <h3>Fotografía</h3>
+      <div id="per-foto"></div>
+    </div>
 
     <div id="sec-permisos" hidden>
       <h3>Permisos especiales</h3>
@@ -468,6 +480,7 @@
     $('p-eliminar').hidden = !p;
     $('p-meta').textContent = p && p.actualizado ? 'Último cambio: ' + fechaHora(p.actualizado) + (p.actualizado_por ? ' por ' + p.actualizado_por : '') : '';
     $('sec-permisos').hidden = !p;
+    $('sec-foto').hidden = true; $('per-foto').innerHTML = '';
     if (p) cargarFicha(p.codigo);
     abrirV('v-per');
     (p || auto ? $('p-nombre') : ($('p-codigo').value ? $('p-nombre') : $('p-codigo'))).focus();
@@ -499,6 +512,7 @@
     return get('PADRON_FICHA', { codigo: codigo }).then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer los permisos.');
       if (r.persona && actual) { actual = Object.assign(actual, r.persona); }
+      pintarFotoPersona(r);
       var act = r.permisos.filter(function (x) { return x.activo; }), quit = r.permisos.filter(function (x) { return !x.activo; });
       $('permisos').innerHTML = act.length ? act.map(htmlPermiso).join('') : '<p class="cifras">Sin permisos especiales.</p>';
       $('d-quitados').hidden = !quit.length;
@@ -506,6 +520,40 @@
       $('quitados').innerHTML = quit.map(htmlPermiso).join('');
     }).catch(function (e) { $('permisos').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
   }
+  /* La fotografía de la persona (sólo en la planta con la ficha de la persona: CDU; el servidor manda con_ficha). Pedido del usuario:
+     «al buscar a una persona y seleccionarla, permita eliminar la fotografía que tiene, y la próxima vez que vuelva a escanear,
+     iniciar el proceso desde cero para tener una fotografía mejor». «Quitar la fotografía» (PERSONA_FOTO_QUITAR) la deja en el
+     historial y todas las tabletas se enteran en su consulta de cada minuto: en la siguiente lectura se le pide otra, como la
+     primera vez. En ATC no sale nada. */
+  function urlFotoPersona(id, mini) { return 'descargar.php?tipo=persona_foto&id=' + id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(ses.token); }
+  function pintarFotoPersona(r) {
+    if (!r.con_ficha || !actual) { $('sec-foto').hidden = true; $('per-foto').innerHTML = ''; return; }
+    var f = r.foto_persona;
+    $('per-foto').innerHTML = f
+      ? '<div class="foto-per"><img alt="Fotografía de la persona" title="Ver en grande" src="' + esc(urlFotoPersona(f.id, true)) + '" data-foto-per="' + f.id + '">' +
+        '<div class="datos"><div>La caseta la enseña en grande en cada lectura para comparar con la persona.</div>' +
+        '<div class="m">Tomada el ' + esc(fechaHora(f.tomada)) + (f.por ? ' por ' + esc(f.por) : '') + '</div>' +
+        '<button class="btn peligro chico" type="button" id="b-quitar-foto" data-id="' + f.id + '">Quitar la fotografía</button>' +
+        '<div class="m" style="margin:6px 0 0">Si salió mal (borrosa, de otra persona, con la cara tapada): al quitarla, la caseta le toma una nueva ' +
+        'la próxima vez que pase su credencial, como la primera vez.</div></div></div>'
+      : '<p class="cifras" id="per-sin-foto">Sin fotografía: la caseta se la toma la próxima vez que pase su credencial.</p>';
+    $('sec-foto').hidden = false;
+  }
+  $('sec-foto').addEventListener('click', function (ev) {
+    var t;
+    if ((t = ev.target.closest('[data-foto-per]'))) { $('foto-grande').src = urlFotoPersona(t.dataset.fotoPer, false); $('foto-grande').alt = 'Fotografía de la persona'; abrirV('v-foto'); return; }
+    if ((t = ev.target.closest('#b-quitar-foto'))) {
+      var quien = actual ? actual.nombre : 'esta persona';
+      if (!confirm('¿Quitar la fotografía de ' + quien + '?\n\nLa próxima vez que pase su credencial, la caseta le tomará una nueva, como la primera vez. ' +
+                   'Las tabletas se enterarán en menos de un minuto.')) return;
+      t.disabled = true;
+      post('PERSONA_FOTO_QUITAR', { id: +t.dataset.id }).then(function (r) {
+        toast(r.message || 'Listo.', r.status !== 'success');
+        if (r.status !== 'success') { t.disabled = false; return; }
+        cargarFicha(codigoPermisos());
+      }).catch(function (e) { t.disabled = false; toast(e.message, true); });
+    }
+  });
   function htmlPermiso(x) {
     return '<div class="permiso' + (x.activo ? '' : ' quitado') + '">' +
       (x.con_foto || x.con_foto_equipo ? '<div class="fotos-pm">' +
@@ -520,7 +568,7 @@
   }
   $('sec-permisos').addEventListener('click', function (ev) {
     var t;
-    if ((t = ev.target.closest('[data-foto]'))) { $('foto-grande').src = urlFoto(t.dataset.foto, false, !!t.dataset.equipo); abrirV('v-foto'); return; }
+    if ((t = ev.target.closest('[data-foto]'))) { $('foto-grande').src = urlFoto(t.dataset.foto, false, !!t.dataset.equipo); $('foto-grande').alt = t.dataset.equipo ? 'Foto del equipo' : 'Foto del pase'; abrirV('v-foto'); return; }
     if ((t = ev.target.closest('[data-quitar]'))) {
       if (!confirm('¿Quitar este permiso? La caseta dejará de verlo. Queda en el historial.')) return;
       t.disabled = true;

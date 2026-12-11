@@ -864,8 +864,16 @@ class Personal {
         $f = $st->fetch(PDO::FETCH_ASSOC);
         $st = $this->pdo->prepare("SELECT * FROM personal_permisos WHERE clave = ? ORDER BY activo DESC, creado DESC, id DESC LIMIT 100");
         $st->execute([$clave]);
-        return ['status' => 'success', 'en_base' => (bool)$f, 'persona' => $f ? self::filaPersona($f) : null, 'clave' => $clave,
-                'permisos' => array_map(fn($x) => $this->filaPermiso($x, $usr), $this->conFotoEquipo($st->fetchAll(PDO::FETCH_ASSOC))), 'tipos' => self::tipos()];
+        $r = ['status' => 'success', 'en_base' => (bool)$f, 'persona' => $f ? self::filaPersona($f) : null, 'clave' => $clave,
+              'permisos' => array_map(fn($x) => $this->filaPermiso($x, $usr), $this->conFotoEquipo($st->fetchAll(PDO::FETCH_ASSOC))), 'tipos' => self::tipos()];
+        // La planta con la ficha de la persona (CDU): su fotografía, para quitarla si salió mal (pedido del usuario: «al buscar a una
+        // persona y seleccionarla, permita eliminar la fotografía que tiene, y la próxima vez que vuelva a escanear, iniciar el proceso
+        // desde cero para tener una fotografía mejor»). En ATC no llega nada: la página queda como siempre.
+        if (Planta::fichaPersona() && $f) {
+            $r['con_ficha'] = true;
+            $r['foto_persona'] = (new Personas($this->pdo))->dePersona($clave, $usr)['foto'];
+        }
+        return $r;
     }
 
     /**

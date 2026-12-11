@@ -202,6 +202,8 @@ correr sigue pantalla/ruta_critica "( bash $T/plantas.sh >/dev/null && node $T/p
 correr sigue pantalla/avba_verde "( bash $T/plantas.sh >/dev/null && node $T/pantalla/avba_verde_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # (CDU) La ENTRADA de quien tiene una incidencia, en MORADO con su propio sonido (regla incidenciaMorado); la salida, la observación y el rojo como siempre
 correr sigue pantalla/incidencia_morado "( bash $T/plantas.sh >/dev/null && node $T/pantalla/incidencia_morado_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# (CDU) Quitar la fotografía de una persona desde «Personal y permisos»: la caseta se la vuelve a tomar desde cero; ATC sin la sección
+correr sigue pantalla/personal_foto "( bash $T/plantas.sh >/dev/null && node $T/pantalla/personal_foto_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # Actualizar la base desde el SharePoint del cliente (CDU, regla sharepoint): el enlace, la fecha del Excel y el aviso del más viejo
 correr sigue api/sharepoint     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_sharepoint_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/sharepoint "( bash $T/plantas.sh >/dev/null && node $T/pantalla/sharepoint_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
