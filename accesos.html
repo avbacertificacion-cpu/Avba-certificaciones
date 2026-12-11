@@ -529,6 +529,17 @@
   .ult-foto img{width:96px;height:120px;object-fit:cover;border-radius:12px;border:2px solid var(--borde,#d7dce3);background:#eef1f6}
   .ult-foto span{font-size:13px;font-weight:800;color:var(--texto-sub,#555)}
   .ult-tomar{margin-top:10px;width:100%}
+  /* «Este registro» (CDU): la fotografía registrada junto a la de esa lectura, para quitarla si está mal */
+  .lista li.reg[data-ingreso]{cursor:pointer}
+  .lista li.reg[data-ingreso]:active{background:var(--fondo-sub,#f1f4f8)}
+  .ing-fotos{display:flex;gap:10px;margin:10px 0}
+  .ing-fotos figure{flex:1;margin:0;min-width:0;text-align:center}
+  .ing-fotos img,.ing-fotos .sin{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;border:2px solid var(--borde,#d7dce3);background:#eef1f6;display:block}
+  .ing-fotos img.registrada{cursor:zoom-in}
+  .ing-fotos .sin{display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700;color:#777;padding:8px;box-sizing:border-box}
+  .ing-fotos figcaption{font-size:12px;font-weight:800;color:var(--texto-sub,#555);margin-top:5px}
+  #ing-estado{margin:4px 0 10px}
+  #ing-estado.bien{color:var(--verde,#1b7f3b);font-weight:800}
   .per-ficha{margin:8px 0}
   .per-ficha .fila{display:flex;gap:12px;align-items:flex-start}
   .per-ficha .foto{width:110px;height:138px;object-fit:cover;border-radius:12px;border:2px solid var(--borde,#d7dce3);background:#eef1f6;flex-shrink:0;cursor:zoom-in}
@@ -808,6 +819,7 @@
     <label class="check" id="campo-solo-punto" style="margin-top:8px"><input type="checkbox" id="solo-punto" checked> Sólo este punto de control</label>
     <div class="nota mal" id="err-lista" hidden></div>
     <small class="sinc-lista" id="sinc-lista" hidden></small>
+    <small class="ayuda" id="nota-ingreso-foto" hidden style="margin:6px 2px 0">📷 Toca un registro para ver la fotografía de la persona y quitarla si está mal: la próxima vez que pase su QR se le toma otra.</small>
     <ul class="lista" id="lista"></ul>
     <button class="btn sec ancho" type="button" id="btn-mas" hidden style="margin-top:8px">Ver anteriores</button>
   </div>
@@ -978,6 +990,25 @@
     <div class="botones">
       <button class="btn sec" type="button" id="veto-cancelar">Cancelar</button>
       <button class="btn rojo" type="button" id="veto-guardar">Vetar: negarle el acceso</button>
+    </div>
+  </div>
+</div>
+
+<!-- «Este registro» (CDU: la ficha de la persona): al tocar un registro de la lista, su fotografía registrada junto a la foto de
+     esa lectura y «Quitar su fotografía» (la caseta le toma otra la próxima vez que pase su QR) -->
+<div class="fondo" id="v-ingreso" hidden style="z-index:105">   <!-- debajo de la foto en grande (#v-foto, 110) -->
+  <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="ing-tit">
+    <b id="ing-tit" style="font-size:16px;display:block"></b>
+    <div id="ing-quien" style="margin-top:4px;font-weight:700"></div>
+    <div class="ing-fotos">
+      <figure><div id="ing-reg"></div><figcaption>Su fotografía registrada</figcaption></figure>
+      <figure><div id="ing-lect"></div><figcaption>Foto de este registro</figcaption></figure>
+    </div>
+    <p class="nota" id="ing-estado"></p>
+    <div class="botones" style="flex-wrap:wrap">
+      <button class="btn rojo ancho" type="button" id="ing-quitar" hidden>🗑 Quitar su fotografía</button>
+      <button class="btn sec" type="button" id="ing-persona">Ver sus entradas y salidas</button>
+      <button class="btn sec" type="button" id="ing-cerrar">Cerrar</button>
     </div>
   </div>
 </div>
@@ -5037,6 +5068,16 @@
     var yo = String(ses.usuario || '').toLowerCase();
     var quien = function (x) { var u = cuentaDe(x); return 'Registró: ' + esc(u === yo ? (ses.nombre || ses.usuario) : nombreCuenta(u)); };
     var porTipo = function (x) { return filtro === 'todos' || x.tipo === filtro; };
+    // CDU (la ficha de la persona): cada registro con ID se puede tocar → «Este registro» (su fotografía y quitarla)
+    var conIng = conFicha() && QUITA_FOTO;
+    INGRESOS = {};
+    $('nota-ingreso-foto').hidden = !conIng;
+    var ing = function (x, mi) {
+      if (!conIng || !x.codigo) return '';
+      var k = 'i' + Object.keys(INGRESOS).length;
+      INGRESOS[k] = { codigo: x.codigo, tipo: x.tipo, num: x.num || 0, capturado: x.capturado || '', persona: x.persona || '', foto: mi || '' };
+      return ' data-ingreso="' + k + '"';
+    };
     var ICO_TARJ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.5 16a3.5 3.5 0 0 1 7 0M14 10h4M14 13h4"/></svg>';
     var cuadro = function (x, img) { return x.codigo && !img ? '<div class="tarj">' + ICO_TARJ + 'Tarjeta</div>' : img; };
     var persona = function (x) {
@@ -5051,7 +5092,7 @@
     var html = pend.filter(porTipo).slice().reverse().map(function (x) {
       var estado = x.error ? '<span class="badge rech">No se aceptó</span>' : (enviando === x.uid ? '<span class="badge pend">Enviando…</span>' : '<span class="badge cola">En cola</span>');
       var mi = x.mini || fotosLocales[x.uid];        // (la foto que llegó después de guardar el registro: pegarFoto)
-      return '<li class="reg">' + cuadro(x, mi ? '<img alt="" src="' + esc(mi) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
+      return '<li class="reg"' + ing(x, mi) + '>' + cuadro(x, mi ? '<img alt="" src="' + esc(mi) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
         (x.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + '</span>' + esc(hora(x)) + ' ' + estado + '</div>' + persona(x) +
         '<div class="l2">' + quien(x) + ' · ' + esc(nombrePunto(x.lugar)) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
         (x.error ? '<div class="mini-acc"><button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button></div>' : '') +
@@ -5059,14 +5100,14 @@
     }).join('');
     html += sueltos.filter(porTipo).slice().reverse().map(function (x) {
       var mi = x.mini || fotosLocales[x.uid];
-      return '<li class="reg">' + cuadro(x, mi ? '<img alt="" src="' + esc(mi) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
+      return '<li class="reg"' + ing(x, mi) + '>' + cuadro(x, mi ? '<img alt="" src="' + esc(mi) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
         (x.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + '</span>' + esc(hora(x)) + ' <span class="badge entrada">Enviado ✓</span></div>' + persona(x) +
         '<div class="l2">' + quien(x) + ' · ' + esc(nombrePunto(x.lugar)) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + '</div></div></li>';
     }).join('');
     html += (datos.registros || []).filter(function (x) { return ks.indexOf(x.turno) >= 0 || x.otro_turno; }).filter(porTipo).map(function (x) {
       var ent = x.tipo === 'entrada';
       var foto = imgRegistro(x, 'data-id="' + x.id + '"', urlFoto(x.id, true));
-      return '<li class="reg">' + cuadro(x, foto) +
+      return '<li class="reg"' + ing(x, fotosLocales[x.uid] || (x.con_foto ? urlFoto(x.id, true) : '')) + '>' + cuadro(x, foto) +
         '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' + (ent ? 'ENTRADA' : 'SALIDA') + (x.num ? ' ' + String(x.num).padStart(3, '0') : '') + '</span>' + esc(hora(x)) +
         (x.no_cuenta ? ' <span class="badge pend" title="No entra en los contadores">' + (x.no_cuenta === 'repetida' ? 'No cuenta: entró otra vez sin salida' : 'No cuenta: sin entrada') + '</span>' : '') + '</div>' + persona(x) +
         '<div class="l2">Registró: ' + esc(x.nombre) + ' · ' + esc(nombrePunto(x.lugar)) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + '</div></div>' +
@@ -5111,8 +5152,67 @@
       $('foto-grande').src = urlFoto(t.dataset.id, false);
       $('foto-pie').textContent = (x.tipo === 'entrada' ? 'ENTRADA ' : 'SALIDA ') + String(x.num || '').padStart(3, '0') + ' · ' + (x.hora || '') + ' · ' + (x.lugar || '');
       $('v-foto').hidden = false;
+      return;
     }
+    if ((t = ev.target.closest('li[data-ingreso]')) && INGRESOS[t.dataset.ingreso]) abrirIngreso(INGRESOS[t.dataset.ingreso]);
   });
+
+  /* ── «Este registro» (CDU, la ficha de la persona; pedido del usuario: «que el personal pueda consultar la lista de ingresos como se
+     hace actualmente, y al seleccionar algún ingreso pueda eliminar la fotografía para que al volver a escanear el QR pida nuevamente
+     la fotografía de esa persona para hacerlo más ágil»): al tocar un registro de la lista, su fotografía registrada junto a la foto de
+     esa lectura (la que se quedó en este equipo) y «🗑 Quitar su fotografía» (Administración, la planta y el guardia: QUITA_FOTO; con
+     señal; sin preguntar otra vez: esta ventana ya es el paso a propósito). Con internet se le pregunta al servidor cuál es su
+     fotografía de ahora (la consulta en línea) antes de quitarla. ── */
+  var INGRESOS = INGRESOS || {}, ingAbierto = null;       // (pintarLista ya lo pudo llenar)
+  function abrirIngreso(x) {
+    ingAbierto = x;
+    var pb = enPadron(x.codigo), hora = (x.capturado || '').slice(11, 16);
+    $('ing-tit').textContent = (x.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + (x.num ? ' ' + String(x.num).padStart(3, '0') : '') + (hora ? ' · ' + hora : '');
+    $('ing-quien').textContent = (pb ? pb.nombre : x.persona || 'No está en la base del personal') + ' · ID ' + (pb ? pb.codigo : x.codigo) + (pb && pb.empresa ? ' · ' + pb.empresa : '');
+    $('ing-lect').innerHTML = x.foto ? '<img alt="Foto de este registro" src="' + esc(x.foto) + '" onerror="this.outerHTML=\'<div class=sin>Sin señal para ver la foto</div>\'">'
+                                     : '<div class="sin">Sin foto de este registro en este equipo</div>';
+    pintarIngreso('');
+    $('v-ingreso').hidden = false;
+    if (conConsultaEnLinea() && enLinea()) {                 // su fotografía de AHORA (otra tableta pudo cambiarla)
+      consultarEnLinea(x.codigo).then(function () { if (ingAbierto === x && !$('v-ingreso').hidden) pintarIngreso(''); });
+    }
+  }
+  function pintarIngreso(hecho) {
+    var x = ingAbierto, pb = x && enPadron(x.codigo), f = x ? fotoPersona(x.codigo) : null;
+    if (!x) return;
+    $('ing-reg').innerHTML = f && f.src ? '<img class="registrada" alt="Su fotografía registrada" src="' + esc(f.src) + '"' + (f.id ? ' data-foto-id="' + f.id + '"' : '') +
+                                          ' onerror="this.outerHTML=\'<div class=sin>Sin señal para ver su fotografía</div>\'">'
+                                        : '<div class="sin">Sin fotografía</div>';
+    var est = $('ing-estado');
+    est.className = 'nota' + (hecho ? ' bien' : '');
+    est.textContent = hecho ? hecho
+      : !pb ? 'Este ID no está en la base del personal: no tiene fotografía.'
+      : !f ? 'No tiene fotografía: la próxima vez que pase su QR, la caseta se la toma.'
+      : !f.id ? 'Su fotografía se está enviando desde este equipo: en un momento la podrás quitar.'
+      : 'Si la fotografía no es de esta persona o salió mal, quítala: la próxima vez que pase su QR, la caseta le toma otra.';
+    $('ing-quitar').hidden = !(pb && f && f.id && QUITA_FOTO);
+    $('ing-quitar').disabled = false;
+  }
+  $('ing-reg').addEventListener('click', function (ev) {
+    var im = ev.target.closest('img[data-foto-id]');
+    if (im) verFotoGrande(urlFotoPersona(im.dataset.fotoId, false), 'p:' + im.dataset.fotoId, 'Fotografía registrada · ' + $('ing-quien').textContent);
+  });
+  $('ing-quitar').onclick = function () {
+    var x = ingAbierto, f = x && fotoPersona(x.codigo), b = $('ing-quitar');
+    if (!x || !f || !f.id) return;
+    if (!enLinea()) { toast('Para quitar la fotografía se necesita señal.', true); return; }
+    b.disabled = true;
+    api('PERSONA_FOTO_QUITAR', { id: f.id }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo quitar la fotografía.');
+      olvidarFotoPersona(x.codigo);
+      if (ingAbierto === x) pintarIngreso('✔ Fotografía quitada. La próxima vez que pase su QR, la caseta le toma una nueva.');
+      toast('Fotografía quitada: la próxima vez que pase su QR se le toma otra.');
+      revisar16();
+    }).catch(function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo quitar la fotografía.', true); });
+  };
+  $('ing-persona').onclick = function () { var x = ingAbierto; $('ing-cerrar').onclick(); if (x) abrirPersona(x.codigo); };
+  $('ing-cerrar').onclick = function () { $('v-ingreso').hidden = true; ingAbierto = null; };
+  $('v-ingreso').addEventListener('click', function (ev) { if (ev.target === $('v-ingreso')) $('ing-cerrar').onclick(); });
   $('foto-cerrar').onclick = function () {
     var img = $('foto-grande');
     $('v-foto').hidden = true; img.removeAttribute('src');
@@ -5130,7 +5230,7 @@
   if (!CASETA) $('f-planta').hidden = false;
   function entrarPlanta() {
     modoPlanta = true;
-    ['nav-turno', 'totales', 'btn-mas', 'aviso-dia', 'tarjeta-inc', 'tarjeta-obs', 'tarjeta-tmp', 'campo-cuenta'].forEach(function (id) { $(id).hidden = true; });
+    ['nav-turno', 'totales', 'btn-mas', 'aviso-dia', 'tarjeta-inc', 'tarjeta-obs', 'tarjeta-tmp', 'campo-cuenta', 'nota-ingreso-foto'].forEach(function (id) { $(id).hidden = true; });
     $('planta-cab').hidden = false;
     $('tit-lista').textContent = 'En planta ahora';
     pintarPlanta(); cargarPlanta();
