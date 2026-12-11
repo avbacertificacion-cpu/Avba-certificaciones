@@ -595,6 +595,12 @@
   .pmc .d{font-size:13px;margin-top:2px;overflow-wrap:anywhere}
   .pmc .m{font-size:12px;color:var(--texto-sub);margin-top:2px}
   .sin-perm{font-size:13px;color:var(--texto-sub);margin-top:8px}
+  /* ATC (regla permisosEditables): quitar un permiso o cambiar su vigencia desde la caseta */
+  .pm-acc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+  .pm-acc .btn{min-height:38px;padding:7px 12px;font-size:13px}
+  .pm-acc .btn.quitar{background:#fff;color:var(--rojo);border:1.5px solid var(--rojo)}
+  .pm-acc input[type=date]{font:inherit;font-size:15px;padding:7px 8px;border:1.5px solid var(--borde);border-radius:10px;max-width:100%}
+  .pm-acc .pm-vig-tit{width:100%;font-size:12.5px;font-weight:700;color:var(--texto-sub)}
   #perm-tipos button[aria-pressed=true]{border-color:var(--azul);background:#E6F1FB;color:var(--azul-dark)}
   .perm-quien{font-size:13.5px;margin:-4px 0 10px;min-height:18px}
   /* Equipo fijo */
@@ -1204,7 +1210,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
@@ -4118,8 +4124,98 @@
       (p.vigencia ? '<div class="m"' + (p.vencido ? ' style="color:var(--rojo);font-weight:800"' : '') + '>' + (p.vencido ? 'VENCIÓ el ' : 'Vigente hasta el ') +
         esc(p.vigencia.slice(8, 10) + '/' + p.vigencia.slice(5, 7) + '/' + p.vigencia.slice(0, 4)) + '</div>' : '') +
       '<div class="m">' + (p.pendiente ? (p.error ? '<span style="color:var(--rojo)">No se aceptó: ' + esc(p.error) + '</span>' : '<span class="badge cola">Por enviar</span>')
-        : 'Desde el ' + esc((p.creado || '').slice(8, 10) + '/' + (p.creado || '').slice(5, 7)) + (p.por ? ' · ' + esc(p.por) : '')) + '</div></div></div>';
+        : 'Desde el ' + esc((p.creado || '').slice(8, 10) + '/' + (p.creado || '').slice(5, 7)) + (p.por ? ' · ' + esc(p.por) : '')) + '</div>' +
+      (p.cambio ? '<div class="m">Vigencia cambiada ' + esc(cuandoAutorizado(p.cambio.cuando)) + (p.cambio.por ? ' · ' + esc(p.cambio.por) : '') +
+        ' (antes: ' + esc(p.cambio.antes ? 'hasta el ' + fechaCorta(p.cambio.antes) : 'sin fecha') + ')</div>' : '') +
+      (puedeEditarPermiso(p) ? '<div class="pm-acc" data-pm="' + p.id + '">' + botonesPermiso(p.id) + '</div>' : '') + '</div></div>';
   }
+  /* ══ Quitar un permiso o cambiar su vigencia desde la caseta (regla permisosEditables: ATC) ══════════════════════════════
+     Pedido del usuario: «En ATC necesito… que los guardias puedan quitar un permiso de teléfono o en su defecto modificar la
+     vigencia». En cada permiso de «Última credencial leída» y de «Buscar persona»: «📅 Cambiar vigencia» (una fecha —también una
+     que ya pasó: queda vencido— o sin fecha) y «Quitar permiso» (pregunta antes). Con internet (PERMISO_VIGENCIA, PERMISO_QUITAR);
+     queda en el historial con quién y cuándo y las demás tabletas lo saben en menos de un minuto. En CDU (sin la regla), como siempre. */
+  function permisosEditables() { return REGLAS_TARJETA.permisosEditables === true; }
+  function puedeEditarPermiso(p) {
+    return permisosEditables() && !!p && !!p.id && !p.pendiente && (CASETA ? !MODO_FIJO : (ses.rol === 'ADMIN' || ses.rol === 'PLANTA'));
+  }
+  function botonesPermiso(id) {
+    return '<button type="button" class="btn sec" data-pm-vig="' + id + '">📅 Cambiar vigencia</button>' +
+           '<button type="button" class="btn quitar" data-pm-quitar="' + id + '">Quitar permiso</button>';
+  }
+  /** El permiso (de la copia del equipo o de lo que dijo el servidor) por su id: {p, k} */
+  function permisoPorId(id) {
+    id = +id;
+    var ks = Object.keys(PADRON.permisos || {});
+    for (var i = 0; i < ks.length; i++) {
+      var l = PADRON.permisos[ks[i]] || [];
+      for (var j = 0; j < l.length; j++) if (+l[j].id === id) return { p: l[j], k: ks[i] };
+    }
+    var ek = EN_LINEA ? Object.keys(EN_LINEA) : [];
+    for (i = 0; i < ek.length; i++) {
+      l = EN_LINEA[ek[i]].permisos || [];
+      for (j = 0; j < l.length; j++) if (+l[j].id === id) return { p: l[j], k: ek[i] };
+    }
+    return null;
+  }
+  function queEsPermiso(p) {
+    return (p.tipos || []).map(function (t) { t = tipoVisto(t, p); return String(TIPOS_PERM[t] || t).toLowerCase().replace(/^permiso de /, ''); }).join(' y ') + (p.detalle ? ' («' + p.detalle + '»)' : '');
+  }
+  /** Lo que cambió en el servidor, en la copia del equipo (y en lo que dijo el servidor): así se ve al momento */
+  function aplicarPermiso(id, nuevo) {
+    var f = function (l) { return (l || []).map(function (x) { return +x.id === +id ? (nuevo ? Object.assign({}, x, nuevo) : null) : x; }).filter(Boolean); };
+    Object.keys(PADRON.permisos || {}).forEach(function (k) { PADRON.permisos[k] = f(PADRON.permisos[k]); if (!PADRON.permisos[k].length) delete PADRON.permisos[k]; });
+    if (EN_LINEA) Object.keys(EN_LINEA).forEach(function (k) { EN_LINEA[k].permisos = f(EN_LINEA[k].permisos); });
+    try { localStorage.setItem(CLAVE_PADRON, JSON.stringify(PADRON)); } catch (e) {}
+    pintarUltima();
+    if (personaAbierta && !$('v-persona').hidden) pintarPermisosPersona(personaAbierta);
+    setTimeout(actualizarPadron, 300);              // y la copia completa, del servidor (la versión de los permisos cambió)
+  }
+  function editorVigencia(cont, p) {
+    cont.innerHTML = '<span class="pm-vig-tit">Vigente hasta (si pones una fecha que ya pasó, el permiso queda vencido):</span>' +
+      '<input type="date" aria-label="Vigente hasta" value="' + esc(p.vigencia || '') + '">' +
+      '<button type="button" class="btn prim" data-pm-vig-ok="' + p.id + '">Guardar</button>' +
+      '<button type="button" class="btn sec" data-pm-vig-sin="' + p.id + '">Sin fecha</button>' +
+      '<button type="button" class="btn sec" data-pm-vig-no="' + p.id + '">Cancelar</button>';
+    try { cont.querySelector('input').focus(); } catch (e) {}
+  }
+  function guardarVigencia(id, vigencia, cont) {
+    if (!enLinea()) { toast('Sin internet: para cambiar la vigencia de un permiso hace falta internet.', true); return; }
+    if (vigencia && !/^\d{4}-\d{2}-\d{2}$/.test(vigencia)) { toast('Elige la fecha.', true); return; }
+    Array.prototype.forEach.call(cont.querySelectorAll('button'), function (b) { b.disabled = true; });
+    api('PERMISO_VIGENCIA', { id: id, vigencia: vigencia || '' }).then(function (r) {
+      if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo cambiar la vigencia.', true); Array.prototype.forEach.call(cont.querySelectorAll('button'), function (b) { b.disabled = false; }); return; }
+      toast(r.message || 'Listo.');
+      var x = r.permiso;
+      aplicarPermiso(id, x ? { vigencia: x.vigencia || '', vencido: !!x.vencido, cambio: x.cambio || null } : { vigencia: vigencia || '' });
+    }).catch(function (e) {
+      toast(e.message || 'No se pudo conectar.', true);
+      Array.prototype.forEach.call(cont.querySelectorAll('button'), function (b) { b.disabled = false; });
+    });
+  }
+  function quitarPermisoCaseta(id, boton) {
+    var x = permisoPorId(id);
+    if (!x) return;
+    if (!enLinea()) { toast('Sin internet: para quitar un permiso hace falta internet.', true); return; }
+    var per = enPadron(x.k), quien = per ? per.nombre : 'el ID ' + (per ? per.codigo : x.k);
+    if (!confirm('¿Quitar el permiso de ' + queEsPermiso(x.p) + ' de ' + quien + '?\n\nYa no saldrá al leer su credencial. Queda en el historial con tu nombre.')) return;
+    if (boton) boton.disabled = true;
+    api('PERMISO_QUITAR', { id: id }).then(function (r) {
+      if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo quitar el permiso.', true); if (boton) boton.disabled = false; return; }
+      toast(r.message || 'Se quitó el permiso.');
+      if (x.p.uid) quitarDeEnLinea(x.p.uid);
+      aplicarPermiso(id, null);
+    }).catch(function (e) { toast(e.message || 'No se pudo conectar.', true); if (boton) boton.disabled = false; });
+  }
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest && ev.target.closest('[data-pm-vig],[data-pm-quitar],[data-pm-vig-ok],[data-pm-vig-sin],[data-pm-vig-no]');
+    if (!t) return;
+    var cont = t.closest('.pm-acc');
+    if (t.dataset.pmQuitar) { quitarPermisoCaseta(+t.dataset.pmQuitar, t); return; }
+    if (t.dataset.pmVig) { var x = permisoPorId(+t.dataset.pmVig); if (x && cont) editorVigencia(cont, x.p); return; }
+    if (t.dataset.pmVigNo) { if (cont) cont.innerHTML = botonesPermiso(+t.dataset.pmVigNo); return; }
+    if (t.dataset.pmVigSin) { guardarVigencia(+t.dataset.pmVigSin, '', cont); return; }
+    if (t.dataset.pmVigOk) { var inp = cont && cont.querySelector('input[type=date]'); guardarVigencia(+t.dataset.pmVigOk, inp ? inp.value : '', cont); }
+  });
   function pintarUltima() {
     var t = $('tarjeta-ultima');
     if (!t) return;

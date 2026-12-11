@@ -129,6 +129,20 @@ class Personal {
                creado     DATETIME     NOT NULL,
                UNIQUE KEY uk_permiso (permiso_id, clase)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        // Cada cambio de la vigencia de un permiso (regla permisosEditables: ATC), con quién y cuándo: el historial que dice
+        // «Vigencia cambiada por …» (permisoVigencia). Tabla propia: el hosting no permite ALTER.
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS personal_permisos_cambios (
+               id             INT AUTO_INCREMENT PRIMARY KEY,
+               permiso_id     INT          NOT NULL,
+               antes          DATE         NULL,
+               ahora          DATE         NULL,
+               cuando         DATETIME     NOT NULL,
+               usuario        VARCHAR(50)  NOT NULL DEFAULT '',
+               usuario_nombre VARCHAR(150) NOT NULL DEFAULT '',
+               rol            VARCHAR(20)  NOT NULL DEFAULT '',
+               KEY idx_permiso (permiso_id)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS ca_ajustes (
                clave       VARCHAR(50)  NOT NULL PRIMARY KEY,
@@ -862,6 +876,13 @@ class Personal {
     private function filaPermiso(array $f, ?array $usr): array {
         $tipos = self::tiposDe($f['tipos']);
         $propio = ($f['usuario'] ?? '') === ($usr['usuario'] ?? null) && strtotime((string)$f['creado']) >= time() - self::HORAS_PARA_QUITAR * 3600;
+        // La planta con la regla permisosEditables (ATC): el guardia quita cualquier permiso y, con Administración y la planta,
+        // cambia su vigencia (pedido del usuario: «que los guardias puedan quitar un permiso de teléfono o en su defecto modificar
+        // la vigencia»). Sin la regla (CDU), como siempre: el guardia sólo quita los suyos de sus primeras horas.
+        $editables = ControlAccesos::permisosEditables();
+        $guardia = $editables && ControlAccesos::esCaseta($usr);
+        $cambio = !empty($f['_cambio']) ? ['por' => (string)$f['_cambio']['usuario_nombre'], 'cuando' => (string)$f['_cambio']['cuando'],
+                                           'antes' => $f['_cambio']['antes'] ? (string)$f['_cambio']['antes'] : ''] : null;
         return [
             'id' => (int)$f['id'], 'uid' => (string)$f['uid'], 'clave' => (string)$f['clave'],
             'tipos' => $tipos, 'nombres' => array_map(fn($t) => self::tipos()[$t], $tipos),
@@ -870,19 +891,29 @@ class Personal {
             'con_foto' => (string)$f['foto'] !== '', 'con_foto_equipo' => !empty($f['foto_equipo']), 'origen' => (string)$f['origen'],
             'creado' => (string)$f['creado'], 'por' => (string)$f['usuario_nombre'],
             'activo' => (bool)$f['activo'], 'quitado_por' => (string)($f['quitado_por'] ?? ''),
-            'puede_quitar' => (bool)$f['activo'] && (self::puedeAdministrar($usr) || $propio),
-        ];
+            'puede_quitar' => (bool)$f['activo'] && (self::puedeAdministrar($usr) || $propio || $guardia),
+            'puede_vigencia' => (bool)$f['activo'] && $editables && (self::puedeAdministrar($usr) || $guardia),
+        ] + ($cambio ? ['cambio' => $cambio] : []);
     }
-    /** A cada permiso (filas de personal_permisos) le pone 'foto_equipo': la foto del equipo, si tiene. */
+    /** A cada permiso (filas de personal_permisos) le pone 'foto_equipo': la foto del equipo, si tiene; y '_cambio': el último
+        cambio de su vigencia (personal_permisos_cambios), si se le cambió. */
     private function conFotoEquipo(array $filas): array {
         $ids = array_values(array_unique(array_map(fn($f) => (int)$f['id'], $filas)));
-        $fotos = [];
+        $fotos = []; $cambios = [];
         foreach (array_chunk($ids, 500) as $parte) {
-            $st = $this->pdo->prepare("SELECT permiso_id, foto FROM personal_permisos_fotos WHERE clase = 'E' AND permiso_id IN (" . implode(',', array_fill(0, count($parte), '?')) . ")");
+            $marcas = implode(',', array_fill(0, count($parte), '?'));
+            $st = $this->pdo->prepare("SELECT permiso_id, foto FROM personal_permisos_fotos WHERE clase = 'E' AND permiso_id IN ($marcas)");
             $st->execute($parte);
             $fotos += $st->fetchAll(PDO::FETCH_KEY_PAIR);
+            $st = $this->pdo->prepare("SELECT c.* FROM personal_permisos_cambios c
+                                        JOIN (SELECT MAX(id) m FROM personal_permisos_cambios WHERE permiso_id IN ($marcas) GROUP BY permiso_id) u ON c.id = u.m");
+            $st->execute($parte);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $cambios[(int)$c['permiso_id']] = $c;
         }
-        foreach ($filas as &$f) $f['foto_equipo'] = (string)($fotos[(int)$f['id']] ?? '');
+        foreach ($filas as &$f) {
+            $f['foto_equipo'] = (string)($fotos[(int)$f['id']] ?? '');
+            if (isset($cambios[(int)$f['id']])) $f['_cambio'] = $cambios[(int)$f['id']];
+        }
         return $filas;
     }
     /** Los permisos vigentes (activos) de varias claves: [clave => [permisos]]. */
@@ -1404,7 +1435,8 @@ class Personal {
         return ['status' => 'success', 'id' => $id, 'message' => ucfirst($nombres) . (count($tipos) > 1 ? ' guardados' : ' guardado') . ' para el ID ' . self::idMostrado($codigo) . '.'];
     }
 
-    /** Quitar un permiso (Administración, o quien lo agregó en las primeras horas). Queda en el historial. */
+    /** Quitar un permiso (Administración, o quien lo agregó en las primeras horas; con la regla permisosEditables —ATC—, también
+        el guardia, cualquiera). Queda en el historial con quién lo quitó. */
     public function permisoQuitar(array $p, array $usr): array {
         $st = $this->pdo->prepare("SELECT * FROM personal_permisos WHERE id = ?");
         $st->execute([(int)($p['id'] ?? 0)]);
@@ -1416,7 +1448,50 @@ class Personal {
         $this->pdo->prepare("UPDATE personal_permisos SET activo = 0, actualizado = NOW(), quitado_por = ? WHERE id = ?")
             ->execute([mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 150), (int)$f['id']]);
         $this->tocarVersion('permisos_version');
-        return ['status' => 'success', 'message' => 'Se quitó el permiso.'];
+        return ['status' => 'success', 'message' => 'Se quitó el permiso de ' . self::textoTipos($f) . ' del ID ' . self::idMostrado((string)$f['clave']) . '.'];
+    }
+
+    /** «celular», «computadora y radio»: los tipos de un permiso, para los mensajes. */
+    private static function textoTipos(array $f): string {
+        $t = array_map(fn($x) => preg_replace('/^permiso de /u', '', mb_strtolower(self::tipos()[$x] ?? $x)), self::tiposDe($f['tipos']));
+        return $t ? implode(' y ', $t) : 'equipo';
+    }
+
+    /**
+     * PERMISO_VIGENCIA (regla permisosEditables de la planta: ATC). Pedido del usuario: «En ATC necesito… que los guardias puedan
+     * quitar un permiso de teléfono o en su defecto modificar la vigencia». Cambia la vigencia de un permiso activo (Administración,
+     * la planta y el guardia): una fecha (también una que ya pasó: el permiso queda vencido y la caseta lo enseña en rojo) o vacía
+     * (sin fecha de vencimiento). Queda en personal_permisos_cambios con quién, cuándo y la de antes; las tabletas lo saben en
+     * menos de un minuto (sube la versión de los permisos). Con internet: no va por la cola del teléfono.
+     */
+    public function permisoVigencia(array $p, array $usr): array {
+        if (!ControlAccesos::permisosEditables()) {
+            return ['status' => 'error', 'message' => 'En esta planta la vigencia de un permiso no se cambia: quítalo y agrégalo de nuevo.'];
+        }
+        $st = $this->pdo->prepare("SELECT * FROM personal_permisos WHERE id = ?");
+        $st->execute([(int)($p['id'] ?? 0)]);
+        $f = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$f) return ['status' => 'error', 'message' => 'No se encontró ese permiso.'];
+        if (!$f['activo']) return ['status' => 'error', 'message' => 'Ese permiso ya no está activo: se quitó' . ($f['quitado_por'] !== '' ? ' (' . $f['quitado_por'] . ')' : '') . '.'];
+        if (!$this->filaPermiso($f, $usr)['puede_vigencia']) return self::sinPermiso();
+        $txt = trim((string)($p['vigencia'] ?? ''));
+        $nueva = $txt === '' ? null : self::fechaValida($txt);
+        if ($txt !== '' && !$nueva) return ['status' => 'error', 'message' => 'La fecha de vigencia no es válida.'];
+        if ($nueva && ($nueva < '2000-01-01' || $nueva > date('Y-m-d', strtotime('+10 years')))) return ['status' => 'error', 'message' => 'Revisa el año de la vigencia.'];
+        $antes = $f['vigencia'] ? (string)$f['vigencia'] : null;
+        if ($antes === $nueva) return ['status' => 'success', 'sin_cambios' => true, 'message' => 'La vigencia ya era ésa.'];
+        $this->pdo->prepare("UPDATE personal_permisos SET vigencia = ?, actualizado = NOW() WHERE id = ?")->execute([$nueva, (int)$f['id']]);
+        $this->pdo->prepare("INSERT INTO personal_permisos_cambios (permiso_id, antes, ahora, cuando, usuario, usuario_nombre, rol) VALUES (?, ?, ?, NOW(), ?, ?, ?)")
+            ->execute([(int)$f['id'], $antes, $nueva, mb_substr((string)($usr['usuario'] ?? ''), 0, 50), mb_substr((string)($usr['nombre'] ?? ''), 0, 150),
+                       mb_substr((string)($usr['rol'] ?? ''), 0, 20)]);
+        $this->tocarVersion('permisos_version');
+        $dmy = fn($d) => substr($d, 8, 2) . '/' . substr($d, 5, 2) . '/' . substr($d, 0, 4);
+        $que = 'El permiso de ' . self::textoTipos($f) . ' del ID ' . self::idMostrado((string)$f['clave']);
+        $msg = !$nueva ? $que . ' ya no tiene fecha de vencimiento.'
+             : ($nueva < date('Y-m-d') ? $que . ' queda VENCIDO (desde el ' . $dmy($nueva) . ').' : $que . ' vale hasta el ' . $dmy($nueva) . '.');
+        $st->execute([(int)$f['id']]);
+        $fila = $this->filaPermiso($this->conFotoEquipo([$st->fetch(PDO::FETCH_ASSOC)])[0], $usr);
+        return ['status' => 'success', 'message' => $msg, 'permiso' => $fila];
     }
 
     /** La foto del pase o resguardo, o la del equipo ($equipo) (la ven Administración, la planta y los guardias; el cliente no). */

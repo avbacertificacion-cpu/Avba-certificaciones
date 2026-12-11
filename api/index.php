@@ -200,6 +200,7 @@ try {
             'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR',
             'ACCESOS_EXISTEN', 'ACCESOS_MI_PUNTO', 'ACCESOS_TARJETA_REGLAS', 'ACCESOS_ALERTAS_16H', 'LLAVE_ENVIO',
             'PADRON_CAJA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
+            'PERMISO_VIGENCIA',                                    // ATC (regla permisosEditables): cambiar la vigencia de un permiso
             'PERSONA_FOTO',                                        // la fotografía de la persona, la primera vez que pasa su credencial
             'PERSONA_FOTO_QUITAR',                                 // …y quitarla para tomarle otra («Buscar persona»: «Cambiar la fotografía»)
             'ACCESOS_PERSONA',                                     // «Buscar persona»: sus entradas y salidas, cuánto lleva dentro o fuera
@@ -261,7 +262,7 @@ try {
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'VERIFICAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
                  'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
                  'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
-                 'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
+                 'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR', 'PERMISO_VIGENCIA',
                  'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SP_ENLACE_GUARDAR', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR',
                  'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
@@ -378,6 +379,7 @@ try {
             respuesta((new Personal($pdo))->cursosPersona($datos));
         case 'PERMISO_AGREGAR':   respuesta((new Personal($pdo))->permisoAgregar($datos, $_FILES['foto'] ?? [], $usr, $_FILES['foto_equipo'] ?? []));
         case 'PERMISO_QUITAR':    respuesta((new Personal($pdo))->permisoQuitar($datos, $usr));
+        case 'PERMISO_VIGENCIA':  respuesta((new Personal($pdo))->permisoVigencia($datos, $usr));
         // La fotografía de cada persona (se toma la primera vez) y los vetos (acceso negado): api/Personas.php
         case 'PERSONA_FOTO':        respuesta((new Personas($pdo))->fotoSubir($datos, $_FILES['foto'] ?? [], $usr));
         case 'PERSONA_FOTO_QUITAR': respuesta((new Personas($pdo))->fotoQuitar($datos, $usr));

@@ -195,6 +195,9 @@ correr sigue pantalla/plantas_login "( bash $T/plantas.sh >/dev/null && node $T/
 # Una misma cuenta del cliente (o del personal de AVBA) que ve varias plantas: «Plantas que puede ver» (api/CuentasPlantas.php)
 correr sigue api/multiplanta      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_multiplanta_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/multiplanta "( bash $T/plantas.sh >/dev/null && node $T/pantalla/multiplanta_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# ATC: el guardia quita cualquier permiso y cambia su vigencia (regla permisosEditables); CDU como siempre
+correr sigue api/permisos_editar    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_permisos_editar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/permisos_editar "( bash $T/plantas.sh >/dev/null && node $T/pantalla/permisos_editar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La app propia de CDU («AVBA CDU»): sólo CDU, lee el QR con la página y sus actualizaciones van aparte de las de ATC
 correr sigue pantalla/app_cdu     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/app_cdu_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La ficha de cada persona en la caseta (CDU, QR): la fotografía de la primera vez, incidencias en amarillo y vetos en rojo

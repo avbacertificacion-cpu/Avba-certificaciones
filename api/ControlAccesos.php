@@ -105,6 +105,14 @@ class ControlAccesos {
         return array_values(array_filter(array_map(fn($x) => strtoupper(trim((string)$x)), $l), fn($x) => $x !== ''));
     }
 
+    /** ¿El guardia quita cualquier permiso y se cambia la vigencia de un permiso? (regla permisosEditables: true en
+     *  api/accesos-tarjeta.json —ATC—, false en la de CDU; Personal::filaPermiso, permisoVigencia). Se lee una vez por petición. */
+    private static $editables = null;
+    public static function permisosEditables(): bool {
+        if (self::$editables === null) self::$editables = (self::reglasTarjeta()['reglas']['permisosEditables'] ?? false) === true;
+        return self::$editables;
+    }
+
     /** El cliente: sólo consulta el tablero y descarga sus reportes (Excel y PDF). */
     public static function esCliente(?array $usr): bool {
         return ($usr['rol'] ?? '') === 'CLIENTE';

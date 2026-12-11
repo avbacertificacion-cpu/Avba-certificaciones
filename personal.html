@@ -44,6 +44,11 @@
   .falta .m{font-size:12.5px;color:var(--sub)}
   .permiso{border:1px solid var(--borde);border-radius:12px;padding:10px;display:flex;gap:10px;margin-bottom:8px;align-items:flex-start}
   .permiso.quitado{opacity:.6}
+  /* ATC (regla permisosEditables): cambiar la vigencia de un permiso */
+  .permiso .acc-pm{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+  .permiso .vig-edit{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+  .permiso .vig-edit[hidden]{display:none}
+  .permiso .vig-edit input{font:inherit;font-size:15px;padding:6px 8px;border:1.5px solid var(--borde);border-radius:10px;max-width:100%}
   .permiso img{width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--borde);cursor:zoom-in;flex-shrink:0;background:#eef1f6}
   .permiso .fotos-pm{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
   .permiso .datos{flex:1;min-width:0;font-size:13.5px}
@@ -570,12 +575,37 @@
       (x.detalle ? '<div class="det">' + esc(x.detalle) + '</div>' : '') +
       (x.vigencia ? '<div class="m" style="' + (x.vencido ? 'color:var(--rojo);font-weight:700' : '') + '">' + (x.vencido ? 'Venció el ' : 'Vigente hasta el ') + esc(fecha(x.vigencia)) + '</div>' : '') +
       '<div class="m">Agregado el ' + esc(fechaHora(x.creado)) + (x.por ? ' por ' + esc(x.por) : '') + (x.origen === 'caseta' ? ' (en la caseta)' : x.origen === 'excel' ? ' (lista de Excel)' : '') +
-      (!x.activo && x.quitado_por ? ' · quitado por ' + esc(x.quitado_por) : '') + '</div></div>' +
-      (x.puede_quitar ? '<button class="btn peligro chico" type="button" data-quitar="' + x.id + '">Quitar</button>' : '') + '</div>';
+      (!x.activo && x.quitado_por ? ' · quitado por ' + esc(x.quitado_por) : '') + '</div>' +
+      (x.cambio ? '<div class="m">Vigencia cambiada el ' + esc(fechaHora(x.cambio.cuando)) + (x.cambio.por ? ' por ' + esc(x.cambio.por) : '') +
+        ' (antes: ' + esc(x.cambio.antes ? 'hasta el ' + fecha(x.cambio.antes) : 'sin fecha') + ')</div>' : '') +
+      // ATC (regla permisosEditables): cambiar su vigencia aquí mismo (una fecha, también una que ya pasó, o sin fecha)
+      (x.puede_vigencia ? '<div class="vig-edit" data-vig-de="' + x.id + '" hidden><input type="date" aria-label="Vigente hasta" value="' + esc(x.vigencia || '') + '">' +
+        '<button class="btn chico" type="button" data-vig-ok="' + x.id + '">Guardar</button><button class="btn sec chico" type="button" data-vig-sin="' + x.id + '">Sin fecha</button>' +
+        '<button class="btn sec chico" type="button" data-vig-no="' + x.id + '">Cancelar</button></div>' : '') + '</div>' +
+      (x.puede_vigencia || x.puede_quitar ? '<div class="acc-pm">' +
+        (x.puede_vigencia ? '<button class="btn sec chico" type="button" data-vig="' + x.id + '">📅 Cambiar vigencia</button>' : '') +
+        (x.puede_quitar ? '<button class="btn peligro chico" type="button" data-quitar="' + x.id + '">Quitar</button>' : '') + '</div>' : '') + '</div>';
+  }
+  function guardarVigencia(id, vig, cont) {
+    var bs = cont.querySelectorAll('button');
+    Array.prototype.forEach.call(bs, function (b) { b.disabled = true; });
+    post('PERMISO_VIGENCIA', { id: id, vigencia: vig || '' }).then(function (r) {
+      toast(r.message || 'Listo.', r.status !== 'success');
+      if (r.status !== 'success') { Array.prototype.forEach.call(bs, function (b) { b.disabled = false; }); return; }
+      cargarFicha(codigoPermisos()); cargar();
+    }).catch(function (e) { Array.prototype.forEach.call(bs, function (b) { b.disabled = false; }); toast(e.message, true); });
   }
   $('sec-permisos').addEventListener('click', function (ev) {
     var t;
     if ((t = ev.target.closest('[data-foto]'))) { $('foto-grande').src = urlFoto(t.dataset.foto, false, !!t.dataset.equipo); $('foto-grande').alt = t.dataset.equipo ? 'Foto del equipo' : 'Foto del pase'; abrirV('v-foto'); return; }
+    if ((t = ev.target.closest('[data-vig]'))) { var ed = $('sec-permisos').querySelector('[data-vig-de="' + t.dataset.vig + '"]'); if (ed) { ed.hidden = false; ed.querySelector('input').focus(); } return; }
+    if ((t = ev.target.closest('[data-vig-no]'))) { t.closest('.vig-edit').hidden = true; return; }
+    if ((t = ev.target.closest('[data-vig-sin]'))) { guardarVigencia(+t.dataset.vigSin, '', t.closest('.vig-edit')); return; }
+    if ((t = ev.target.closest('[data-vig-ok]'))) {
+      var c = t.closest('.vig-edit'), v = c.querySelector('input').value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast('Elige la fecha (o «Sin fecha»).', true); return; }
+      guardarVigencia(+t.dataset.vigOk, v, c); return;
+    }
     if ((t = ev.target.closest('[data-quitar]'))) {
       if (!confirm('¿Quitar este permiso? La caseta dejará de verlo. Queda en el historial.')) return;
       t.disabled = true;
