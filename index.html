@@ -9,6 +9,14 @@
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
+<style>
+  /* La cuenta que ve varias plantas (cuidado 33): cambiar de planta desde el menú */
+  .plantas-sel{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;margin:0 0 14px}
+  .plantas-sel[hidden]{display:none}
+  .plantas-sel .h-tit{font-size:12px;font-weight:800;color:var(--sub);text-transform:uppercase;letter-spacing:.04em}
+  .plantas-sel a,.plantas-sel span.actual{border:1.5px solid var(--borde);background:#fff;color:var(--texto);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;text-decoration:none}
+  .plantas-sel span.actual{background:var(--marino);border-color:var(--marino);color:#fff}
+</style>
 <!--
   Entrada de la plataforma de Control de Accesos (gestion.avba.com.mx/controlaccesos/).
   Sin sesión: «Iniciar sesión». Con sesión: el menú del perfil (el guardia de
@@ -41,6 +49,8 @@
     <a class="aviso mal" id="aviso-base" href="personal.html" style="display:none;text-decoration:none;font-weight:600">
       La base del personal está vacía. Sin ella el sistema no puede poner el nombre correcto de nadie: los registros salen sin nombre o sólo con lo que leyó la cámara.
       <u>Toca aquí para cargarla</u> (Personal y permisos → Cargar Excel).</a>
+    <!-- La cuenta que ve varias plantas («Plantas que puede ver» en Cuentas): ir al menú de la otra planta -->
+    <nav class="plantas-sel" id="plantas-sel" aria-label="Planta" hidden></nav>
     <div class="mosaicos">
       <a class="mosaico" href="tablero.html" id="m-tablero">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
@@ -156,6 +166,18 @@
     var otras = (s.plantas || []).filter(function (x) { return P && !P.app && x.clave !== aqui && P.baseDe(x.clave); });
     var b = $('m-tablero').querySelector('b');
     b.textContent = otras.length ? 'Tablero · Planta ' + P.nombre : 'Tablero';
+    // Arriba, un botón por planta: el de otra abre su menú (para el administrador de la planta: su caseta, su Personal y permisos…)
+    var nav = $('plantas-sel');
+    nav.hidden = !otras.length;
+    nav.innerHTML = !otras.length ? '' : '<span class="h-tit">Planta</span>' + [{ clave: aqui, nombre: P.nombre }].concat(otras)
+      .sort(function (a, c) { return a.clave === 'atc' ? -1 : c.clave === 'atc' ? 1 : a.nombre.localeCompare(c.nombre); })
+      .map(function (x) {
+        var n = String(x.nombre).replace(/[&<>"']/g, '');
+        return x.clave === aqui ? '<span class="actual" aria-current="page">Planta ' + n + '</span>'
+          : '<a href="' + (P.baseDe(x.clave) + 'index.html').replace(/"/g, '&quot;') + '" data-ir-planta="' + x.clave.replace(/[^a-z0-9]/g, '') + '">Planta ' + n + '</a>';
+      }).join('');
+    // El cliente y el personal de AVBA sólo usan el tablero: además, el tablero de cada planta
+    if (s.rol !== 'CLIENTE' && s.rol !== 'AVBA') otras = [];
     cont.innerHTML = otras.map(function (x) {
       var n = String(x.nombre).replace(/[&<>"']/g, '');
       return '<a class="mosaico" href="' + (P.baseDe(x.clave) + 'tablero.html').replace(/"/g, '&quot;') + '" data-planta-ir="' + x.clave.replace(/[^a-z0-9]/g, '') + '">' + ICO_TAB +
@@ -186,6 +208,12 @@
     }).catch(function () {});
   }
 
+  // Ir a otra planta: si ese equipo todavía no tiene la base local de esa planta (CDU: la caseta, la planta…), se baja al abrirla (?base=1)
+  $('plantas-sel').addEventListener('click', function (ev) {
+    var a = ev.target.closest('a[data-ir-planta]'), P = window.CA_PLANTA; if (!a || !P) return;
+    var s = null; try { s = JSON.parse(P.leerDe(a.dataset.irPlanta, CLAVE) || 'null'); } catch (e) {}
+    if (s && s.base_local && window.CA_BASE && CA_BASE.necesita(s.rol) && !P.leerDe(a.dataset.irPlanta, 'ca_base_estado')) { ev.preventDefault(); location.href = a.href + '?base=1'; }
+  });
   $('b-salir').addEventListener('click', function () {
     var listo = function () { fuera(); location.replace('login.html'); };
     if (window.CA_PLANTA && CA_PLANTA.salirDeLasOtras && ses) CA_PLANTA.salirDeLasOtras(ses.plantas, CLAVE);   // también de las otras plantas que ve

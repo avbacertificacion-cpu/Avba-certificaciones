@@ -100,9 +100,9 @@
     return JSON.stringify({ token: s.token, usuario: s.usuario, nombre: s.nombre, rol: s.rol, turno: s.turno || '', modo: s.modo || '', expira: s.expira,
                             llave_envio: s.llave_envio || '', base_local: !!s.base_local, plantas: s.plantas || [] });
   }
-  /* La cuenta del cliente (o del personal de AVBA) que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php):
+  /* La cuenta del cliente (o del personal de AVBA, o del administrador de la planta) que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php):
      con el mismo usuario y contraseña se abre también su sesión en las otras, así en el tablero cambia de una a otra sin volver a
-     entrar. Sólo en un navegador (la app es de una planta). Si alguna no responde, no pasa nada: al abrirla pide entrar. */
+     entrar (desde su tablero o su menú). Sólo en un navegador (la app es de una planta). Si alguna no responde, no pasa nada: al abrirla pide entrar. */
   function abrirEnLasOtras(plantas, datos) {
     var P = window.CA_PLANTA;
     if (!plantas || !plantas.length || !datos || !P || P.app) return Promise.resolve();

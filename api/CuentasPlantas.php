@@ -21,8 +21,10 @@
        planta: así se arman los botones sin preguntar) y revisado (la última vez que se le preguntó a su planta).
    ══════════════════════════════════════════════════════════════ */
 final class CuentasPlantas {
-    /** Los perfiles que pueden ver varias plantas con la misma cuenta: los que sólo consultan el tablero. */
-    public const ROLES = ['CLIENTE', 'AVBA'];
+    /** Los perfiles que pueden ver varias plantas con la misma cuenta: el cliente y el personal de AVBA (sólo consultan el tablero) y
+     *  el administrador de accesos de la planta (pedido del usuario: «También debe funcionar para administrador de accesos de planta»:
+     *  en cada planta que ve hace lo mismo que en la suya —la caseta, Personal y permisos, el tablero—, con las reglas de esa planta). */
+    public const ROLES = ['CLIENTE', 'AVBA', 'PLANTA'];
     /** Cada cuánto (con sesión abierta) el espejo le pregunta a la planta de la cuenta si todo sigue igual. */
     public const REVISAR_MIN = 10;
 
@@ -106,7 +108,7 @@ final class CuentasPlantas {
         $quiere = is_array($plantas) ? self::lista(implode(',', array_map('strval', $plantas))) : [];
         $quiere = array_values(array_filter($quiere, fn($c) => $c !== self::aqui()));
         if (!$quiere) return [[], null];
-        if (!in_array($rol, self::ROLES, true)) return [[], 'Sólo el cliente y el personal de AVBA ven varias plantas con la misma cuenta (los demás perfiles son de su planta).'];
+        if (!in_array($rol, self::ROLES, true)) return [[], 'Sólo el cliente, el personal de AVBA y el administrador de accesos de la planta ven varias plantas con la misma cuenta (los demás perfiles son de su planta).'];
         foreach ($quiere as $c) {
             $o = self::planta($c);
             if (!$o) return [[], 'La planta ' . strtoupper($c) . ' no está instalada.'];

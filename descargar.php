@@ -47,6 +47,9 @@ require_once __DIR__ . '/api/RegistroAvba.php';
 $tipo = (string)($_GET['tipo'] ?? '');
 $pdo = Database::conexion();
 $usr = validarToken($pdo, tokenDePeticion());
+// La copia de una cuenta de otra planta (cuidado 33): sólo mientras su planta la deje ver ésta
+require_once __DIR__ . '/api/CuentasPlantas.php';
+if ($usr && in_array((string)$usr['rol'], CuentasPlantas::ROLES, true) && !CuentasPlantas::sigueValiendo($pdo, $usr)) $usr = null;
 if (!$usr || !ControlAccesos::permitido($usr)) fallo(401, 'Tu sesión venció. Vuelve a iniciar sesión.');
 
 if (ControlAccesos::esCliente($usr) && $tipo !== 'reporte') fallo(403, 'Esta cuenta sólo descarga los reportes del tablero.');

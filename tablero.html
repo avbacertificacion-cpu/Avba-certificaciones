@@ -1097,7 +1097,7 @@
   });
   pintarPlantas();
   // Las plantas que ve pueden cambiar (Administración las marca en Cuentas): el servidor dice las de ahora
-  if (ses.rol === 'CLIENTE' || ses.rol === 'AVBA') api('SESION').then(function (r) {
+  if (ses.rol === 'CLIENTE' || ses.rol === 'AVBA' || ses.rol === 'PLANTA') api('SESION').then(function (r) {
     if (!r || r.status !== 'success' || !Array.isArray(r.plantas)) return;
     ses.plantas = r.plantas;
     try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {}

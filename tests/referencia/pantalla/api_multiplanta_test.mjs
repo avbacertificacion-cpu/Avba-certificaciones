@@ -32,13 +32,14 @@ const CFG_ATC = '/tmp/ca-plantas/controlaccesos/config/config.php';
 try {
   // ── 1) Cuentas ofrece las otras plantas (sólo al cliente y al personal de AVBA) ──
   let r = await get(ATC, 'CUENTAS_LISTAR', 'tok-admin');
-  ok(JSON.stringify(r.plantas_otras) === JSON.stringify([{ clave: 'cdu', nombre: 'CDU' }]) && r.planta_clave === 'atc' && r.roles_plantas.join() === 'CLIENTE,AVBA',
+  ok(JSON.stringify(r.plantas_otras) === JSON.stringify([{ clave: 'cdu', nombre: 'CDU' }]) && r.planta_clave === 'atc',
      'Cuentas de ATC: las otras plantas instaladas (CDU) y los perfiles que pueden ver varias');
   r = await get(CDU, 'CUENTAS_LISTAR', 'tok-admin');
   ok(JSON.stringify(r.plantas_otras) === JSON.stringify([{ clave: 'atc', nombre: 'ATC' }]) && r.planta_clave === 'cdu', 'y en CDU, ATC');
-  r = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'planta.multi', nombre: 'Planta varias', rol: 'PLANTA', password: 'clave-multi-1', plantas: ['cdu'] });
-  ok(r.status === 'error' && /Sólo el cliente y el personal de AVBA/.test(r.message), 'un administrador de planta no ve varias plantas: ' + r.message);
-  ok(sql(ATC, "SELECT COUNT(*) FROM usuarios WHERE usuario = 'planta.multi'") === '0', '…y la cuenta no se crea a medias');
+  ok(r.roles_plantas.join() === 'CLIENTE,AVBA,PLANTA', '…y el administrador de accesos de la planta');
+  r = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'guardia.multi', nombre: 'Guardia varias', rol: 'ACCESOS', turno: 'D', password: 'clave-multi-1', plantas: ['cdu'] });
+  ok(r.status === 'error' && /Sólo el cliente, el personal de AVBA y el administrador de accesos de la planta/.test(r.message), 'un guardia no ve varias plantas: ' + r.message);
+  ok(sql(ATC, "SELECT COUNT(*) FROM usuarios WHERE usuario = 'guardia.multi'") === '0', '…y la cuenta no se crea a medias');
   r = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'cliente.mal', nombre: 'Cliente', rol: 'CLIENTE', password: 'clave-multi-1', plantas: ['xyz'] });
   ok(r.status === 'error' && /no está instalada/.test(r.message), 'una planta que no existe: ' + r.message);
 
@@ -174,10 +175,37 @@ try {
 
   // ── 14) Deja de ser cliente: ya sólo ve su planta ──
   c = await cuenta(ATC, 'cliente.multi');
-  r = await post(ATC, 'CUENTA_EDITAR', 'tok-admin', { id: c.id, rol: 'PLANTA' });
-  ok(r.status === 'success' && (await cuenta(ATC, 'cliente.multi')).plantas.length === 0, 'al pasar a administrador de planta, sus otras plantas se quitan solas: ' + r.message);
+  r = await post(ATC, 'CUENTA_EDITAR', 'tok-admin', { id: c.id, rol: 'MEDICO' });
+  ok(r.status === 'success' && (await cuenta(ATC, 'cliente.multi')).plantas.length === 0, 'al pasar al servicio médico, sus otras plantas se quitan solas: ' + r.message);
   r = await entrar(CDU, 'cliente.multi', 'clave-multi-2');
   ok(r.codigo === 'OTRA_PLANTA' && sql(CDU, "SELECT activo FROM usuarios WHERE usuario = 'cliente.multi'") === '0', 'en CDU: su copia se desactiva y la página la lleva a ATC');
+
+  // ── 15) El administrador de accesos de la planta («También debe funcionar para administrador de accesos de planta») ──
+  r = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'planta.multi', nombre: 'Administrador de las dos', rol: 'PLANTA', password: 'clave-planta-1', plantas: ['cdu'] });
+  ok(r.status === 'success' && /También ve la planta CDU/.test(r.message), 'ATC crea al administrador de la planta que también ve CDU');
+  r = await entrar(ATC, 'planta.multi', 'clave-planta-1');
+  ok(r.status === 'success' && r.rol === 'PLANTA' && r.plantas[0].clave === 'cdu' && r.llave_envio, 'en ATC entra como administrador de la planta (con su llave de subida) y ve CDU');
+  r = await entrar(CDU, 'planta.multi', 'clave-planta-1');
+  const tPl = r.token, llPl = r.llave_envio;
+  ok(r.status === 'success' && r.rol === 'PLANTA' && r.base_local === true && /^L[0-9a-f]{48}$/.test(llPl || '') && r.plantas[0].clave === 'atc',
+     'en CDU entra con su copia: administrador de la planta, con la base local de CDU y su propia llave de subida');
+  r = await get(CDU, 'PADRON_LISTAR', tPl);
+  ok(r.status === 'success', 'en CDU administra Personal y permisos');
+  r = await get(CDU, 'CUENTAS_LISTAR', tPl);
+  ok(r.http === 403, '…pero no las cuentas (sigue siendo administrador de la planta, no Administración AVBA)');
+  r = await post(CDU, 'ACCESOS_EXISTEN', null, { uids: ['multi-000000000001'], llave_envio: llPl });
+  ok(r.status === 'success', 'lo que deja en la cola de una tableta de CDU se sube con su llave');
+  // Le quitan CDU en ATC: ni sus descargas ni su llave de CDU sirven (al revisarlas)
+  c = await cuenta(ATC, 'planta.multi');
+  r = await post(ATC, 'CUENTA_EDITAR', 'tok-admin', { id: c.id, plantas: [] });
+  ok(r.status === 'success', 'ATC le quita CDU');
+  envejecer('planta.multi');
+  let d = await fetch(CDU + 'descargar.php?tipo=reporte&f=TABLERO_X.xlsx&token=' + tPl);
+  ok(d.status === 401, 'descargar.php de CDU ya no le da nada (' + d.status + ')');
+  r = await post(CDU, 'ACCESOS_EXISTEN', null, { uids: ['multi-000000000001'], llave_envio: llPl });
+  ok(r.http === 401 && r.codigo === 'LLAVE', 'y su llave de subida de CDU tampoco');
+  r = await get(CDU, 'SESION', tPl);
+  ok(r.http === 401, 'ni su sesión');
 } catch (e) {
   fallas++; console.log('FALLA ' + (e.stack || e));
 }

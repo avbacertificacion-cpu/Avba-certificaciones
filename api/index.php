@@ -149,6 +149,9 @@ try {
     $llave = (string)($datos['llave_envio'] ?? '');
     if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'ACCESO_TEMPORAL', 'PERMISO_AGREGAR', 'PERSONA_FOTO', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'ASIS_MARCAR'], true)) {
         $usr = Auth::usuarioDeLlave($pdo, $llave);
+        // La copia de una cuenta de otra planta (el administrador de la planta que ve varias): su llave sólo sirve mientras su
+        // planta la deje ver ésta
+        if ($usr && in_array((string)$usr['rol'], CuentasPlantas::ROLES, true) && !CuentasPlantas::sigueValiendo($pdo, $usr)) $usr = null;
         if (!$usr) respuesta(['status' => 'error', 'codigo' => 'LLAVE', 'message' => 'No se pudo identificar la cuenta que capturó este registro (la llave venció o la cuenta se desactivó).'], 401);
         $usr['por_llave'] = true;
         $token = '';
