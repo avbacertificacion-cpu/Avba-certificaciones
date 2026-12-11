@@ -31,7 +31,10 @@
    Tomado del Sistema de Gestión (api/Auth.php de la rama principal):
    contraseña con password_hash, una sesión por equipo (sesiones_usuario) y
    la espera que crece con los intentos fallidos.
+   Una cuenta del cliente o del personal de AVBA puede ver VARIAS plantas con el mismo usuario y la misma contraseña
+   («Plantas que puede ver» en Cuentas): api/CuentasPlantas.php.
    ══════════════════════════════════════════════════════════════ */
+require_once __DIR__ . '/CuentasPlantas.php';
 
 class Auth {
     private PDO $pdo;
@@ -119,6 +122,8 @@ class Auth {
                KEY idx_creado (creado)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
+        // Las cuentas que ven varias plantas y sus espejos (api/CuentasPlantas.php)
+        CuentasPlantas::asegurar($pdo);
         $hecho[$k] = true;
     }
 
@@ -160,14 +165,36 @@ class Auth {
         $st = $this->pdo->prepare("SELECT id, usuario, password_hash, rol, nombre, activo FROM usuarios WHERE usuario = ?");
         $st->execute([$usuario]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
-        // Siempre se verifica (aunque no exista la cuenta) para no delatar cuáles existen por el tiempo
-        $hash = $row['password_hash'] ?? password_hash(bin2hex(random_bytes(12)), PASSWORD_DEFAULT);   // en hexadecimal: bcrypt no acepta el carácter nulo
-        $valido = password_verify($pass, $hash) && $row && (int)$row['activo'] === 1;
+        // ¿Es el espejo de una cuenta de otra planta que también ve ésta (el cliente, el personal de AVBA)? Decide su planta: la
+        // contraseña, si sigue activa y si todavía puede ver ésta (api/CuentasPlantas.php)
+        $esp = $row ? CuentasPlantas::espejoDe($this->pdo, (int)$row['id']) : null;
+        if ($esp) {
+            $v = CuentasPlantas::alEntrar($this->pdo, $row, $esp, $pass);
+            $st->execute([$usuario]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            $valido = $v === 'ok' && $row && (int)$row['activo'] === 1;
+            if ($v === 'fuera') {             // la contraseña es la suya, pero ya no puede ver esta planta: que entre a la suya
+                $nom = CuentasPlantas::nombreDe($esp['origen']);
+                return ['status' => 'error', 'codigo' => 'OTRA_PLANTA', 'planta' => $esp['origen'], 'planta_nombre' => $nom, 'message' => 'Tu cuenta es de la planta ' . $nom . '.'];
+            }
+            $hash = '';
+        } else {
+            // Siempre se verifica (aunque no exista la cuenta) para no delatar cuáles existen por el tiempo
+            $hash = $row['password_hash'] ?? password_hash(bin2hex(random_bytes(12)), PASSWORD_DEFAULT);   // en hexadecimal: bcrypt no acepta el carácter nulo
+            $valido = password_verify($pass, $hash) && $row && (int)$row['activo'] === 1;
+        }
         if (!$valido) {
             // ¿La cuenta es de otra planta? Cada quien entra a la suya sin elegir: login.html entra ahí. No es un intento
             // fallido aquí (si alguien de aquí se llama igual, no se le bloquea la cuenta)
-            if (($o = $this->plantaDeLaCuenta($usuario, $pass)) !== null) {
-                return ['status' => 'error', 'codigo' => 'OTRA_PLANTA', 'planta' => $o['clave'] === '' ? 'atc' : $o['clave'],
+            if (!$esp && ($o = $this->plantaDeLaCuenta($usuario, $pass)) !== null) {
+                $clave = $o['clave'] === '' ? 'atc' : $o['clave'];
+                // La cuenta de allá también puede ver esta planta («Plantas que puede ver»): entra aquí con su espejo
+                if (!$row && CuentasPlantas::veAqui($c = CuentasPlantas::enSuPlanta($clave, $usuario))
+                    && ($nuevo = CuentasPlantas::crearEspejo($this->pdo, $usuario, $c)) !== null) {
+                    $this->pdo->prepare("DELETE FROM login_intentos WHERE usuario = ?")->execute([$usuario]);
+                    return $this->abrirSesion($nuevo, 'contraseña', (string)($p['dispositivo_desc'] ?? ''));
+                }
+                return ['status' => 'error', 'codigo' => 'OTRA_PLANTA', 'planta' => $clave,
                         'planta_nombre' => $o['nombre'], 'message' => 'Tu cuenta es de la planta ' . $o['nombre'] . '.'];
             }
             $espera = $this->anotarFallo($usuario);
@@ -175,7 +202,8 @@ class Auth {
             return ['status' => 'error', 'message' => 'Usuario o contraseña incorrectos.'];
         }
         $this->pdo->prepare("DELETE FROM login_intentos WHERE usuario = ?")->execute([$usuario]);
-        if (password_needs_rehash($hash, PASSWORD_DEFAULT)) {
+        // (la contraseña del espejo es la huella de la de su planta: no se vuelve a cifrar aquí, o dejaría de coincidir)
+        if ($hash !== '' && password_needs_rehash($hash, PASSWORD_DEFAULT)) {
             $this->pdo->prepare("UPDATE usuarios SET password_hash = ? WHERE id = ?")->execute([password_hash($pass, PASSWORD_DEFAULT), $row['id']]);
         }
         return $this->abrirSesion($row, 'contraseña', (string)($p['dispositivo_desc'] ?? ''));
@@ -200,7 +228,10 @@ class Auth {
                 // El cliente, el personal de AVBA y el supervisor sólo consultan: no capturan nada que deba subirse después
                 'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA', 'SUPERVISOR', 'AUXILIAR'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id']),
                 // ¿Esta planta baja la base local al iniciar sesión («Preparando este equipo»: regla baseLocal, sólo CDU)? ATC no
-                'base_local' => class_exists('Planta') && Planta::baseLocal()];
+                'base_local' => class_exists('Planta') && Planta::baseLocal(),
+                // El cliente o el personal de AVBA que también ve otras plantas («Plantas que puede ver»): login.html abre su sesión
+                // en ellas con el mismo usuario y contraseña, y el tablero y el menú ofrecen cada una (api/CuentasPlantas.php)
+                'plantas' => CuentasPlantas::deSesion($this->pdo, $row)];
     }
 
     /* ── Llave de subida ─────────────────────────────────────────────────
@@ -313,8 +344,10 @@ class Auth {
         foreach (Planta::otras() as $o) {
             $pdo = Planta::conexionDe($o);
             if (!$pdo) continue;
-            try { foreach ($pdo->query("SELECT usuario FROM usuarios")->fetchAll(PDO::FETCH_COLUMN) as $u) $r[(string)$u] = $r[(string)$u] ?? $o['nombre']; }
-            catch (\Throwable $e) {}
+            // (sin los espejos de allá: la copia de una cuenta de otra planta que también ve ésa no es «otra cuenta»)
+            try { $us = $pdo->query("SELECT u.usuario FROM usuarios u LEFT JOIN cuentas_plantas c ON c.usuario_id = u.id AND c.origen <> '' WHERE c.usuario_id IS NULL")->fetchAll(PDO::FETCH_COLUMN); }
+            catch (\Throwable $e) { try { $us = $pdo->query("SELECT usuario FROM usuarios")->fetchAll(PDO::FETCH_COLUMN); } catch (\Throwable $e2) { $us = []; } }
+            foreach ($us as $u) $r[(string)$u] = $r[(string)$u] ?? $o['nombre'];
         }
         return $r;
     }
@@ -382,22 +415,42 @@ class Auth {
             $sesiones[(int)$f['usuario_id']] = (int)$f['n'];
         }
         $repetidos = self::repetidosEnOtrasPlantas();
-        return ['status' => 'success', 'roles' => self::NOMBRES_ROL, 'planta' => class_exists('Planta') ? Planta::nombre() : '',
-                // Los perfiles que sólo existen en esta planta (CDU: el supervisor de cursos DC-3): Cuentas los ofrece sólo aquí
-                'perfiles_planta' => array_values(array_filter(self::ROLES_DE_PLANTA, fn($r) => self::perfilDisponible($r))),
-                // ¿Cómo registra cada tableta lo decide el guardia? (CDU: regla modoEquipo): lo de Cuentas es con lo que empieza
-                'modo_equipo' => class_exists('Planta') && Planta::modoEquipo(),
-                'cuentas' => array_map(fn($f) => [
-            'otra_planta' => $repetidos[(string)$f['usuario']] ?? '',
+        // Varias plantas con la misma cuenta (api/CuentasPlantas.php): las de aquí que ven otras, los espejos de cuentas de otra
+        // planta y las de otra planta que pueden ver ésta y todavía no han entrado aquí
+        $vePlantas = CuentasPlantas::todasDeAqui($this->pdo);
+        $espejos = CuentasPlantas::espejos($this->pdo);
+        $vienen = CuentasPlantas::queVenEsta();
+        $cuentas = array_map(fn($f) => [
+            'otra_planta' => isset($vePlantas[(int)$f['id']]) || isset($espejos[(int)$f['id']]) ? '' : ($repetidos[(string)$f['usuario']] ?? ''),
             'id' => (int)$f['id'], 'usuario' => $f['usuario'], 'rol' => $f['rol'], 'nombre' => $f['nombre'],
             'activo' => (bool)$f['activo'], 'fecha_alta' => $f['fecha_alta'], 'ultimo_acceso' => $f['ultimo_acceso'],
             'turno' => $f['rol'] === 'ACCESOS' && in_array((string)$f['turno'], ['D', 'N'], true) ? (string)$f['turno'] : '',
             'modo' => $f['rol'] === 'ACCESOS' && in_array((string)$f['modo'], ['E', 'S'], true) ? (string)$f['modo'] : '',
             'sesiones' => $sesiones[(int)$f['id']] ?? 0,
-        ], $filas)];
+            'plantas' => $vePlantas[(int)$f['id']] ?? [],
+            'espejo' => isset($espejos[(int)$f['id']]) ? ['clave' => $espejos[(int)$f['id']], 'nombre' => CuentasPlantas::nombreDe($espejos[(int)$f['id']]),
+                                                          // ¿la cuenta de allá todavía puede ver ésta? (si esa planta no respondió, no se sabe: null)
+                                                          've' => $vienen === null ? null : isset($vienen[(string)$f['usuario']])] : null,
+        ], $filas);
+        $hay = array_flip(array_map(fn($f) => (string)$f['usuario'], $filas));
+        foreach ($vienen ?? [] as $u => $v) {
+            if (isset($hay[$u])) continue;
+            $cuentas[] = ['otra_planta' => '', 'id' => 0, 'usuario' => $u, 'rol' => $v['rol'], 'nombre' => $v['nombre'], 'activo' => $v['activo'],
+                          'fecha_alta' => null, 'ultimo_acceso' => null, 'turno' => '', 'modo' => '', 'sesiones' => 0, 'plantas' => [],
+                          'espejo' => ['clave' => $v['planta'], 'nombre' => $v['planta_nombre'], 've' => true], 'pendiente' => true];
+        }
+        return ['status' => 'success', 'roles' => self::NOMBRES_ROL, 'planta' => class_exists('Planta') ? Planta::nombre() : '',
+                'planta_clave' => CuentasPlantas::aqui(),
+                // Las otras plantas instaladas: las casillas «Plantas que puede ver» del cliente y del personal de AVBA
+                'plantas_otras' => CuentasPlantas::otras(), 'roles_plantas' => CuentasPlantas::ROLES,
+                // Los perfiles que sólo existen en esta planta (CDU: el supervisor de cursos DC-3): Cuentas los ofrece sólo aquí
+                'perfiles_planta' => array_values(array_filter(self::ROLES_DE_PLANTA, fn($r) => self::perfilDisponible($r))),
+                // ¿Cómo registra cada tableta lo decide el guardia? (CDU: regla modoEquipo): lo de Cuentas es con lo que empieza
+                'modo_equipo' => class_exists('Planta') && Planta::modoEquipo(),
+                'cuentas' => $cuentas];
     }
 
-    public function crear(array $p): array {
+    public function crear(array $p, array $yo = []): array {
         $usuario = strtolower(trim((string)($p['usuario'] ?? '')));
         $nombre = mb_substr(textoEstandar($p['nombre'] ?? ''), 0, 150);
         $rol = strtoupper(trim((string)($p['rol'] ?? '')));
@@ -426,10 +479,17 @@ class Auth {
             $sug = $aqui !== '' && self::usuarioValido($aqui . '.' . $usuario) ? ' (por ejemplo «' . $aqui . '.' . $usuario . '»)' : '';
             return ['status' => 'error', 'message' => "Ya existe la cuenta «{$usuario}» en la planta {$o['nombre']}. Cada persona entra con su usuario y el sistema la lleva a su planta, así que un usuario no se repite entre plantas: usa otro{$sug}."];
         }
+        // El cliente o el personal de AVBA que también ve otras plantas (casillas «Plantas que puede ver»): se revisa antes de crearla
+        [$plantas, $errPlantas] = CuentasPlantas::revisar($usuario, $rol, $p['plantas'] ?? []);
+        if ($errPlantas) return ['status' => 'error', 'message' => $errPlantas];
         $this->pdo->prepare("INSERT INTO usuarios (usuario, password_hash, rol, nombre, activo) VALUES (?, ?, ?, ?, 1)")
                   ->execute([$usuario, password_hash($pass, PASSWORD_DEFAULT), $rol, $nombre]);
         $id = (int)$this->pdo->lastInsertId();
         $msg = "Cuenta «{$usuario}» creada.";
+        if ($plantas) {
+            CuentasPlantas::guardar($this->pdo, $id, $plantas, (string)($yo['usuario'] ?? ''));
+            $msg .= ' También ve ' . CuentasPlantas::textoPlantas($plantas) . ': con el mismo usuario y contraseña entra a todas.';
+        }
         if ($turno !== '') {
             if (!ControlAccesos::asegurarTurnoCuentas($this->pdo)) return ['status' => 'success', 'id' => $id, 'message' => $msg . ' El servidor no pudo guardar su turno: avisa a AVBA.'];
             $this->pdo->prepare("UPDATE usuarios SET turno = ? WHERE id = ?")->execute([$turno, $id]);
@@ -453,6 +513,11 @@ class Auth {
         $st->execute([$id]);
         $c = $st->fetch(PDO::FETCH_ASSOC);
         if (!$c) return ['status' => 'error', 'message' => 'Esa cuenta no existe.'];
+        // La copia de una cuenta de otra planta que también ve ésta: se cambia en su planta (aquí sólo la sigue)
+        if ($esp = CuentasPlantas::espejoDe($this->pdo, $id)) {
+            $n = CuentasPlantas::nombreDe($esp['origen']);
+            return ['status' => 'error', 'message' => "La cuenta «{$c['usuario']}» es de la planta {$n} (también ve esta planta): su nombre, su perfil, su contraseña y las plantas que ve se cambian en Cuentas de la planta {$n}."];
+        }
         $sets = []; $args = []; $cerrar = false;
 
         if (array_key_exists('nombre', $p)) {
@@ -500,7 +565,15 @@ class Auth {
             if (!ControlAccesos::asegurarTurnoCuentas($this->pdo)) return ['status' => 'error', 'message' => 'El servidor no pudo guardar el turno: avisa a AVBA.'];
             $sets[] = 'turno = ?'; $args[] = $turno !== '' ? $turno : null;
         }
-        if (!$sets) return ['status' => 'success', 'message' => 'Sin cambios.'];
+        // Las otras plantas que ve (sólo el cliente y el personal de AVBA): se quitan si deja de ser uno de ellos
+        $plantasAntes = CuentasPlantas::plantasDe($this->pdo, $id);
+        $plantas = $plantasAntes;
+        if (array_key_exists('plantas', $p) || !in_array($rol, CuentasPlantas::ROLES, true)) {
+            [$plantas, $errPlantas] = CuentasPlantas::revisar((string)$c['usuario'], $rol, in_array($rol, CuentasPlantas::ROLES, true) ? ($p['plantas'] ?? []) : []);
+            if ($errPlantas) return ['status' => 'error', 'message' => $errPlantas];
+        }
+        $cambianPlantas = $plantas !== $plantasAntes;
+        if (!$sets && !$cambianPlantas) return ['status' => 'success', 'message' => 'Sin cambios.'];
 
         $esYo = (int)$c['id'] === (int)($yo['id'] ?? 0);
         if ($esYo && ($rol !== 'ADMIN' || !$activo)) return ['status' => 'error', 'message' => 'No puedes quitarte el perfil de Administración ni desactivar tu propia cuenta.'];
@@ -510,7 +583,8 @@ class Auth {
         }
 
         $args[] = $id;
-        $this->pdo->prepare("UPDATE usuarios SET " . implode(', ', $sets) . " WHERE id = ?")->execute($args);
+        if ($sets) $this->pdo->prepare("UPDATE usuarios SET " . implode(', ', $sets) . " WHERE id = ?")->execute($args);
+        if ($cambianPlantas) CuentasPlantas::guardar($this->pdo, $id, $plantas, (string)($yo['usuario'] ?? ''));
         // Con contraseña nueva, perfil nuevo o desactivada: se cierran sus sesiones abiertas
         // (las mías, menos la de este equipo).
         if ($cerrar) self::cerrarSesionesDe($this->pdo, $id, $esYo ? ($yo['token'] ?? null) : null);
@@ -518,11 +592,19 @@ class Auth {
         return ['status' => 'success', 'message' => "Cuenta «{$c['usuario']}» actualizada."
                 . ($modo !== $modoAntes ? ($modo !== '' ? ' Ahora es un equipo fijo de ' . ControlAccesos::MODOS[$modo] . 's.'
                                          : ($porTableta ? ' Cómo registra cada tableta lo decide el guardia en la caseta.' : ' Ahora registra con botones.')) : '')
-                . ($turno !== $turnoAntes && $turno !== '' ? ' Ahora es del ' . ControlAccesos::TURNOS[$turno] . '.' : '')];
+                . ($turno !== $turnoAntes && $turno !== '' ? ' Ahora es del ' . ControlAccesos::TURNOS[$turno] . '.' : '')
+                . ($cambianPlantas ? ($plantas ? ' Ve también ' . CuentasPlantas::textoPlantas($plantas) . ': con el mismo usuario y contraseña entra a todas.'
+                                               : ' Ya sólo ve esta planta.') : '')];
     }
 
     /** Cualquier cuenta cambia su propia contraseña (con la actual). */
     public function cambiarMiContrasena(array $p, array $yo): array {
+        // La copia de una cuenta de otra planta: su contraseña es la de su planta y se cambia allá (index.html lleva ahí)
+        if ($esp = CuentasPlantas::espejoDe($this->pdo, (int)$yo['id'])) {
+            $n = CuentasPlantas::nombreDe($esp['origen']);
+            return ['status' => 'error', 'codigo' => 'EN_SU_PLANTA', 'planta' => $esp['origen'], 'planta_nombre' => $n,
+                    'message' => "Tu cuenta es de la planta {$n}: tu contraseña se cambia allá (es la misma para todas tus plantas)."];
+        }
         $st = $this->pdo->prepare("SELECT password_hash FROM usuarios WHERE id = ?");
         $st->execute([(int)$yo['id']]);
         if (!password_verify((string)($p['actual'] ?? ''), (string)$st->fetchColumn())) return ['status' => 'error', 'message' => 'La contraseña actual no es correcta.'];
@@ -530,7 +612,9 @@ class Auth {
         if (mb_strlen($nueva) < self::MIN_CONTRASENA) return ['status' => 'error', 'message' => 'La contraseña nueva debe tener al menos ' . self::MIN_CONTRASENA . ' caracteres.'];
         $this->pdo->prepare("UPDATE usuarios SET password_hash = ? WHERE id = ?")->execute([password_hash($nueva, PASSWORD_DEFAULT), (int)$yo['id']]);
         self::cerrarSesionesDe($this->pdo, (int)$yo['id'], $yo['token'] ?? null);
-        return ['status' => 'success', 'message' => 'Contraseña cambiada. Las sesiones de tus otros equipos se cerraron.'];
+        $otras = CuentasPlantas::deSesion($this->pdo, $yo);
+        return ['status' => 'success', 'message' => 'Contraseña cambiada. Las sesiones de tus otros equipos se cerraron.'
+                . ($otras ? ' En ' . CuentasPlantas::textoPlantas(array_column($otras, 'clave')) . ' entra con la contraseña nueva.' : '')];
     }
 
     /**

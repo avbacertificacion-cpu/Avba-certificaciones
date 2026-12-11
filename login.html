@@ -95,11 +95,36 @@
     }
     return (window.CA_DESTINOS || {})[rol] || 'index.html';
   }
-  function entrar(r) {
-    try { localStorage.setItem(CLAVE, JSON.stringify({ token: r.token, usuario: r.usuario, nombre: r.nombre, rol: r.rol, turno: r.turno || '', modo: r.modo || '', expira: r.expira, llave_envio: r.llave_envio || '', base_local: !!r.base_local })); } catch (e) {}
+  /* Lo que se guarda de una sesión (ca_sesion, o la de otra planta con su prefijo) */
+  function sesionDe(s) {
+    return JSON.stringify({ token: s.token, usuario: s.usuario, nombre: s.nombre, rol: s.rol, turno: s.turno || '', modo: s.modo || '', expira: s.expira,
+                            llave_envio: s.llave_envio || '', base_local: !!s.base_local, plantas: s.plantas || [] });
+  }
+  /* La cuenta del cliente (o del personal de AVBA) que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php):
+     con el mismo usuario y contraseña se abre también su sesión en las otras, así en el tablero cambia de una a otra sin volver a
+     entrar. Sólo en un navegador (la app es de una planta). Si alguna no responde, no pasa nada: al abrirla pide entrar. */
+  function abrirEnLasOtras(plantas, datos) {
+    var P = window.CA_PLANTA;
+    if (!plantas || !plantas.length || !datos || !P || P.app) return Promise.resolve();
+    var aqui = P.clave || 'atc';
+    $('b-login').textContent = 'Entrando también a la planta ' + plantas.map(function (x) { return x.nombre; }).join(' y ') + '…';
+    return Promise.all(plantas.map(function (x) {
+      var base = x.clave === aqui ? '' : P.baseDe(x.clave);
+      if (x.clave !== aqui && !base) return null;
+      var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+      return fetch(base + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl ? ctl.signal : undefined,
+                                             body: JSON.stringify({ action: 'LOGIN', payload: datos }) })
+        .then(function (q) { return q.json(); })
+        .then(function (s) { if (s && s.status === 'success' && s.token) P.guardarDe(x.clave, CLAVE, sesionDe(s)); })
+        .catch(function () {})
+        .then(function () { clearTimeout(t); });
+    }));
+  }
+  function entrar(r, datos) {
+    try { localStorage.setItem(CLAVE, sesionDe(r)); } catch (e) {}
     // En la app, esta tableta queda de la planta de esta cuenta: al abrir la app (que abre ATC) se cambia sola a la suya
     if (window.CA_PLANTA) CA_PLANTA.recordarEquipo();
-    var ir = function () { location.replace(destino(r.rol)); };
+    var ir = function () { abrirEnLasOtras(r.plantas, datos).then(function () { location.replace(destino(r.rol)); }); };
     // Pedido del usuario: «al iniciar sesión se debe descargar una base de datos local para que las consultas sean rápidas
     // y no dependamos del internet». La caseta, Administración, la planta y el servicio médico bajan aquí, con su avance a
     // la vista, la base del personal, los avisos y las fotografías (js/base-local.js); después entran a su pantalla. Sólo en la
@@ -131,12 +156,13 @@
       .then(function (x) { return x.json().catch(function () { throw new Error('El servidor no respondió bien (' + x.status + ').'); }); })
       .then(function (s) {
         if (!s || s.status !== 'success') { fallo((s && s.message) || 'No se pudo entrar.', s && s.espera); return; }
-        P.guardarDe(r.planta, CLAVE, JSON.stringify({ token: s.token, usuario: s.usuario, nombre: s.nombre, rol: s.rol, turno: s.turno || '', modo: s.modo || '',
-                                                      expira: s.expira, llave_envio: s.llave_envio || '', base_local: !!s.base_local }));
+        P.guardarDe(r.planta, CLAVE, sesionDe(s));
         P.recordarEquipo(r.planta);
         // La base local se baja en la primera página de esa planta (con sus datos y su prefijo): ?base=1 (js/base-local.js), si esa
-        // planta la tiene (su servidor lo dice: base_local)
-        location.replace(base + destino(s.rol) + (s.base_local && window.CA_BASE && CA_BASE.necesita(s.rol) ? '?base=1' : ''));
+        // planta la tiene (su servidor lo dice: base_local). Si la cuenta ve varias plantas (el cliente), también abre las otras
+        abrirEnLasOtras(s.plantas, datos).then(function () {
+          location.replace(base + destino(s.rol) + (s.base_local && window.CA_BASE && CA_BASE.necesita(s.rol) ? '?base=1' : ''));
+        });
       })
       .catch(function (e) { fallo(navigator.onLine === false ? 'Sin conexión a internet.' : e.message || 'No se pudo conectar con el servidor.'); });
   }
@@ -169,7 +195,7 @@
     error('err-login', ''); b.disabled = true; b.textContent = 'Entrando…';
     var datos = { usuario: $('usuario').value.trim(), password: $('password').value, dispositivo_desc: equipo() };
     post('LOGIN', datos).then(function (r) {
-      if (r && r.status === 'success') { entrar(r); return; }
+      if (r && r.status === 'success') { entrar(r, datos); return; }
       if (r && r.codigo === 'OTRA_PLANTA') { entrarEnOtraPlanta(r, datos); return; }
       error('err-login', (r && r.message) || 'No se pudo entrar.');
       b.disabled = false; b.textContent = 'Entrar';

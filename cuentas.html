@@ -26,6 +26,10 @@
   .qrs svg{width:100%;max-width:200px;height:auto;display:block;margin:0 auto 8px}
   .qrs figcaption{font-size:12.5px;color:var(--sub);line-height:1.45}
   #enlace-url{font-size:13px}
+  /* «Plantas que puede ver» (el cliente y el personal de AVBA: una misma cuenta para varias plantas) */
+  .plantas-c{display:flex;flex-wrap:wrap;gap:8px 18px;margin:2px 0 6px}
+  .plantas-c label{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--texto);margin:0}
+  .plantas-c input{width:20px;height:20px}
 </style>
 </head>
 <body>
@@ -92,6 +96,12 @@
           </select>
           <small>Todo lo que registre va a este turno, a cualquier hora.</small></div>
       </div>
+      <!-- El cliente y el personal de AVBA: una misma cuenta para varias plantas (api/CuentasPlantas.php) -->
+      <div class="campo" id="campo-plantas" hidden>
+        <label>Plantas que puede ver</label>
+        <div class="plantas-c" id="c-plantas"></div>
+        <small id="s-plantas">Con su mismo usuario y su misma contraseña entra a todas las que marques y en su tablero cambia de una a otra. Su cuenta queda en esta planta: aquí se le cambia la contraseña, se desactiva o se le quitan plantas.</small>
+      </div>
       <p class="aviso info" id="nota-modo-equipo" hidden>En esta planta, <b>cómo registra cada tableta</b> (Normal, Siempre ENTRADA o Siempre SALIDA) <b>lo decide el guardia en la caseta</b>, ya con su sesión: «Cómo registra este equipo» → «Cambiar». Aquí sólo se elige su turno (lo que registre una tableta «Siempre…» va con el turno del reloj).</p>
       <p class="aviso info" id="nota-asis" hidden>Las plantas donde pasa lista se eligen en <a href="asistencia.html">Control de asistencia</a>, pestaña «Cuentas». Ahí también la administración de asistencia crea las cuentas de pase de lista.</p>
       <p class="aviso info" id="nota-avba" hidden>Ve el tablero (entradas y salidas, quién está dentro, horas, Excel y PDF) <b>sólo de la gente de AVBA</b>: quien tiene una empresa de AVBA en la base del personal o su credencial ligada en Control de asistencia. No ve a las demás empresas ni el servicio médico.</p>
@@ -142,6 +152,8 @@
     });
   }
   var cuentas = [], editando = null;
+  /* Las otras plantas instaladas y los perfiles que pueden ver varias (el cliente y el personal de AVBA; CUENTAS_LISTAR) */
+  var PLANTAS_OTRAS = [], ROLES_PLANTAS = ['CLIENTE', 'AVBA'], PLANTA_AQUI = { clave: 'atc', nombre: '' };
 
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fecha(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' ' + t.slice(11, 16) : 'nunca'; }
@@ -162,6 +174,8 @@
     return api('CUENTAS_LISTAR', null, 'GET').then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer las cuentas.');
       if (!!r.modo_equipo !== MODO_EQUIPO) { MODO_EQUIPO = !!r.modo_equipo; camposGuardia(); }
+      PLANTAS_OTRAS = r.plantas_otras || []; if (r.roles_plantas) ROLES_PLANTAS = r.roles_plantas;
+      PLANTA_AQUI = { clave: r.planta_clave || 'atc', nombre: r.planta || '' };
       cuentas = r.cuentas || []; perfilesDePlanta(r.perfiles_planta); pintar();
       if ((r.perfiles_planta || []).indexOf('SUPERVISOR') >= 0 && !ENLACE) cargarEnlace();
     }).catch(function (e) { $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
@@ -236,6 +250,19 @@
     if (!cuentas.length) { $('lista').innerHTML = '<p>Sin cuentas.</p>'; return; }
     $('lista').innerHTML = cuentas.map(function (c) {
       var yo = c.usuario === ses.usuario;
+      // La copia de una cuenta de otra planta que también ve ésta: se administra en su planta
+      if (c.espejo) {
+        return '<div class="cuenta' + (c.activo && c.espejo.ve !== false ? '' : ' inactiva') + '" data-usuario="' + esc(c.usuario) + '"><div class="datos">' +
+          '<b>' + esc(c.nombre) + '</b>' +
+          '<div class="u">' + esc(c.usuario) + '</div>' +
+          '<div class="m"><span class="etq ' + COLOR[c.rol] + '">' + esc(ROLES[c.rol] || c.rol) + '</span> ' +
+          '<span class="etq azul">Cuenta de la planta ' + esc(c.espejo.nombre) + '</span> ' +
+          (c.pendiente ? '<span class="etq gris">Todavía no entra a esta planta</span> '
+            : c.espejo.ve === false || !c.activo ? '<span class="etq gris">Ya no ve esta planta</span> ' : '') +
+          (c.pendiente ? '' : '· último acceso: ' + esc(fecha(c.ultimo_acceso))) + '</div>' +
+          '<div class="m" style="margin-top:4px">También ve esta planta con su mismo usuario y contraseña. Se administra en Cuentas de la planta ' + esc(c.espejo.nombre) + '.</div></div></div>';
+      }
+      var verPlantas = (c.plantas || []).length ? [PLANTA_AQUI.nombre].concat((c.plantas || []).map(nombrePlanta)) : [];
       return '<div class="cuenta' + (c.activo ? '' : ' inactiva') + '" data-id="' + c.id + '"><div class="datos">' +
         '<b>' + esc(c.nombre) + '</b>' + (yo ? ' <span class="etq gris">tú</span>' : '') +
         '<div class="u">' + esc(c.usuario) + '</div>' +
@@ -243,6 +270,7 @@
         (c.rol === 'ACCESOS' ? (c.modo && !MODO_EQUIPO ? '<span class="etq azul">' + MODO[c.modo] + '</span> '
           : c.turno ? '<span class="etq ' + (c.turno === 'N' ? 'noche' : 'dia') + '">' + TURNO[c.turno] + '</span> ' : '<span class="etq">Sin turno</span> ') : '') +
         (c.activo ? '' : '<span class="etq gris">Desactivada</span> ') +
+        (verPlantas.length ? '<span class="etq azul" data-ve-plantas>Ve las plantas ' + esc(verPlantas.join(' y ')) + '</span> ' : '') +
         // El mismo usuario en otra planta: al entrar, la que la acepte primero gana (la de la tableta o la dirección). Mejor cambiar uno
         (c.otra_planta && c.rol !== 'ADMIN' ? '<span class="etq" title="Al entrar, cada quien va a su planta por su usuario: mejor que no se repita entre plantas">⚠ También existe en la planta ' + esc(c.otra_planta) + '</span> ' : '') +
         '· último acceso: ' + esc(fecha(c.ultimo_acceso)) + (c.sesiones ? ' · ' + c.sesiones + ' sesión' + (c.sesiones === 1 ? '' : 'es') + ' abierta' + (c.sesiones === 1 ? '' : 's') : '') + '</div></div>' +
@@ -262,6 +290,7 @@
     $('s-pass').textContent = c ? 'Déjala vacía para no cambiarla. Si la cambias, se cierran sus sesiones abiertas.' : 'Al menos 8 caracteres. Dísela a la persona en persona, no por mensaje.';
     if (c) { $('c-nombre').value = c.nombre; $('c-usuario').value = c.usuario; $('c-rol').value = c.rol; }
     $('c-turno').value = c ? (c.turno || '') : '';
+    pintarPlantasForm(c);
     $('c-modo').value = c && !MODO_EQUIPO ? (c.modo || '') : '';
     camposGuardia();
     $('c-rol').disabled = !!(c && c.usuario === ses.usuario);      // no te quitas tu propio perfil
@@ -269,6 +298,18 @@
     $('f-cuenta').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function cerrar() { $('f-cuenta').hidden = true; editando = null; }
+  function nombrePlanta(clave) {
+    var o = PLANTAS_OTRAS.filter(function (x) { return x.clave === clave; })[0];
+    return o ? o.nombre : String(clave).toUpperCase();
+  }
+  /* «Plantas que puede ver»: ésta (siempre: aquí está su cuenta) y una casilla por cada otra planta instalada */
+  function pintarPlantasForm(c) {
+    var marcadas = c ? (c.plantas || []) : [];
+    $('c-plantas').innerHTML = '<label><input type="checkbox" checked disabled> Planta ' + esc(PLANTA_AQUI.nombre) + ' <span style="font-weight:500;color:var(--sub)">(ésta)</span></label>' +
+      PLANTAS_OTRAS.map(function (x) {
+        return '<label><input type="checkbox" data-planta="' + esc(x.clave) + '"' + (marcadas.indexOf(x.clave) >= 0 ? ' checked' : '') + '> Planta ' + esc(x.nombre) + '</label>';
+      }).join('');
+  }
   /* El turno: sólo para guardias */
   function camposGuardia() {
     var guardia = $('c-rol').value === 'ACCESOS';
@@ -279,6 +320,7 @@
     $('nota-avba').hidden = $('c-rol').value !== 'AVBA';
     $('nota-sup').hidden = $('c-rol').value !== 'SUPERVISOR';
     $('nota-aux').hidden = $('c-rol').value !== 'AUXILIAR';
+    $('campo-plantas').hidden = !PLANTAS_OTRAS.length || ROLES_PLANTAS.indexOf($('c-rol').value) < 0;
     var fijo = !MODO_EQUIPO && $('c-modo').value !== '';
     $('campo-turno').hidden = fijo;                  // el equipo fijo trabaja día y noche: va por el reloj
     var tabletaSola = window.CA_PLANTA && CA_PLANTA.lector === 'qr';    // (CDU: la tableta sola; ATC, como siempre)
@@ -303,6 +345,8 @@
       }
     }
     if ($('c-pass').value) datos.password = $('c-pass').value;
+    // Las otras plantas que ve (sólo si se ven las casillas: el cliente y el personal de AVBA)
+    if (!$('campo-plantas').hidden) datos.plantas = Array.prototype.map.call($('c-plantas').querySelectorAll('input[data-planta]:checked'), function (i) { return i.dataset.planta; });
     var accion = 'CUENTA_CREAR';
     if (editando) { accion = 'CUENTA_EDITAR'; datos.id = editando.id; }
     else datos.usuario = $('c-usuario').value.trim().toLowerCase();

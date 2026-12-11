@@ -45,6 +45,8 @@
       <a class="mosaico" href="tablero.html" id="m-tablero">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
         <b>Tablero</b><span>Gráficas de entradas, salidas, personas en planta, horas e incidencias. Excel y PDF.</span></a>
+      <!-- La cuenta que ve varias plantas (el cliente o el personal de AVBA): el tablero de cada otra planta (pintarPlantas) -->
+      <span id="m-otras-plantas" style="display:contents"></span>
       <a class="mosaico" href="accesos.html" id="m-accesos">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h3"/></svg>
         <b>Control de accesos</b><span>Registros por turno, En planta, movimientos por ID, incidencias y PDF.</span></a>
@@ -133,6 +135,7 @@
     if (!tab.dataset.txt) tab.dataset.txt = tab.textContent;
     tab.textContent = s.rol === 'AVBA' ? 'Entradas y salidas del personal de AVBA: quién está dentro, días y horas de cada quien. Excel y PDF.' : tab.dataset.txt;
     $('m-maqueta').hidden = s.rol !== 'ADMIN';        // la maqueta, sólo Administración AVBA
+    pintarPlantas(s);
     // Las otras plantas, sólo para Administración AVBA: en la app, «Pasar esta tableta a la planta CDU» (la deja de esa planta);
     // en una computadora, ir a la otra. El personal nunca elige: su cuenta es de su planta y entra directo a ella (login.html)
     var P = window.CA_PLANTA, op = $('otra-planta');
@@ -143,6 +146,21 @@
       var url = x.url.replace(/[?#].*$/, '').replace(/[^\/]*$/, 'login.html?cambiar=1').replace(/"/g, '&quot;');
       return '<a href="' + url + '">' + (P.enApp() ? 'Pasarla a la planta ' : 'Ir a la planta ') + x.nombre + '</a>';
     }).join(' · ');
+  }
+  /* La cuenta que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php). Pedido del usuario: «que con una
+     misma cuenta pueda revisar ATC y CDU, que le aparezcan ambas plantas en su perfil». Un mosaico por planta: el de ésta dice su
+     nombre y el de cada otra abre su tablero (su sesión ya se abrió al entrar). En la app no (la app es de una planta). */
+  var ICO_TAB = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>';
+  function pintarPlantas(s) {
+    var P = window.CA_PLANTA, cont = $('m-otras-plantas'), aqui = P ? (P.clave || 'atc') : 'atc';
+    var otras = (s.plantas || []).filter(function (x) { return P && !P.app && x.clave !== aqui && P.baseDe(x.clave); });
+    var b = $('m-tablero').querySelector('b');
+    b.textContent = otras.length ? 'Tablero · Planta ' + P.nombre : 'Tablero';
+    cont.innerHTML = otras.map(function (x) {
+      var n = String(x.nombre).replace(/[&<>"']/g, '');
+      return '<a class="mosaico" href="' + (P.baseDe(x.clave) + 'tablero.html').replace(/"/g, '&quot;') + '" data-planta-ir="' + x.clave.replace(/[^a-z0-9]/g, '') + '">' + ICO_TAB +
+             '<b>Tablero · Planta ' + n + '</b><span>Tu misma cuenta también ve la planta ' + n + ': sus entradas, salidas, gráficas, Excel y PDF.</span></a>';
+    }).join('');
   }
   // Desde la otra planta (?base=1): la base local se baja aquí, con su avance (js/base-local.js). Administración y la planta
   // siguen bajando en segundo plano las fotografías que le falten al equipo, sólo en la planta con la base local (CDU: lo dijo su
@@ -155,6 +173,8 @@
     fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); }).then(function (r) {
       if (r && r.status === 'success') {
         ses.rol = r.rol; ses.nombre = r.nombre; ses.vista_perfiles = !!r.vista_perfiles;
+        if (Array.isArray(r.plantas)) ses.plantas = r.plantas;        // las plantas que ve (el cliente): las de ahora
+        ses.cuenta_de = r.cuenta_de || null;
         try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {} mostrar(ses);
         // La base del personal: vacía, se avisa en grande; con gente, el mosaico dice cuánta
         var av = $('aviso-base');
@@ -168,6 +188,7 @@
 
   $('b-salir').addEventListener('click', function () {
     var listo = function () { fuera(); location.replace('login.html'); };
+    if (window.CA_PLANTA && CA_PLANTA.salirDeLasOtras && ses) CA_PLANTA.salirDeLasOtras(ses.plantas, CLAVE);   // también de las otras plantas que ve
     api('LOGOUT').then(listo, listo);
   });
   $('m-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
@@ -180,7 +201,15 @@
     $('b-pass').disabled = true;
     api('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
       $('b-pass').disabled = false;
-      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); } else msg((r && r.message) || 'No se pudo cambiar.');
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); }
+      else if (r && r.codigo === 'EN_SU_PLANTA' && window.CA_PLANTA && CA_PLANTA.baseDe(r.planta)) {
+        // La cuenta es de otra planta (ve también ésta): su contraseña se cambia allá
+        msg(r.message);
+        var a = document.createElement('a');
+        a.href = CA_PLANTA.baseDe(r.planta) + 'index.html'; a.textContent = ' Ir a la planta ' + (r.planta_nombre || r.planta) + ' ›'; a.style.fontWeight = '800';
+        m.appendChild(a);
+      }
+      else msg((r && r.message) || 'No se pudo cambiar.');
     }).catch(function () { $('b-pass').disabled = false; msg('No se pudo conectar con el servidor.'); });
   });
 })();

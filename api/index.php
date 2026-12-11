@@ -154,6 +154,10 @@ try {
         $token = '';
     } else {
         $usr = validarToken($pdo, $token);
+        // El cliente o el personal de AVBA de OTRA planta que también ve ésta (su copia aquí: api/CuentasPlantas.php): cada pocos
+        // minutos se le pregunta a su planta si todavía puede verla, si sigue activa y si su contraseña es la misma; si no, su
+        // sesión de aquí se cierra
+        if ($usr && in_array((string)$usr['rol'], CuentasPlantas::ROLES, true) && !CuentasPlantas::sigueValiendo($pdo, $usr)) $usr = null;
     }
     if (!$usr) respuesta(['status' => 'error', 'codigo' => 'SIN_SESION', 'message' => 'Tu sesión venció. Vuelve a iniciar sesión.'], 401);
     $usr['token'] = $token;
@@ -277,7 +281,11 @@ try {
                       + (VistaPrevia::puede($usr) ? ['vista_perfiles' => true] : [])
                       // (CDU) el auxiliar: lo que su página (cargar-base.html) necesita saber antes de la primera revisión
                       + (ControlAccesos::esAuxiliar($usr) ? ['carga' => ['ids_automaticos' => Planta::ids()['automaticos'], 'sharepoint' => Planta::sharepoint()]] : [])
-                      + (!empty($usr['vista_previa']) ? ['vista_previa' => true, 'ejemplo' => !empty($usr['ejemplo'])] : []));
+                      + (!empty($usr['vista_previa']) ? ['vista_previa' => true, 'ejemplo' => !empty($usr['ejemplo'])] : [])
+                      // El cliente o el personal de AVBA que ve varias plantas: las otras (sus botones en el tablero y el menú) y, si
+                      // su cuenta es de otra planta, cuál (ahí se cambia su contraseña)
+                      + (in_array((string)$usr['rol'], CuentasPlantas::ROLES, true) && empty($usr['vista_previa'])
+                         ? ['plantas' => CuentasPlantas::deSesion($pdo, $usr), 'cuenta_de' => CuentasPlantas::suPlanta($pdo, $usr)] : []));
         case 'CAMBIAR_MI_CONTRASENA':
             respuesta($auth->cambiarMiContrasena($datos, $usr));
         case 'VERIFICAR_MI_CONTRASENA':
@@ -295,7 +303,7 @@ try {
         case 'CUENTA_EDITAR':
             if (!$esAdmin) respuesta(['status' => 'error', 'message' => 'Sólo Administración AVBA maneja las cuentas.'], 403);
             if ($accion === 'CUENTAS_LISTAR') respuesta($auth->listar());
-            if ($accion === 'CUENTA_CREAR') respuesta($auth->crear($datos));
+            if ($accion === 'CUENTA_CREAR') respuesta($auth->crear($datos, $usr));
             respuesta($auth->editar($datos, $usr));
         // La vista previa de los perfiles (api/VistaPrevia.php, perfiles.html): cada perfil de la planta con sus cuentas. Sólo
         // Administración AVBA y sólo en la planta que la tiene (CDU)

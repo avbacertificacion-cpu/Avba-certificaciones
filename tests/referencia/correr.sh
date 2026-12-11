@@ -192,6 +192,9 @@ correr sigue pantalla/drive      "( bash $T/plantas.sh >/dev/null && node $T/pan
 # Cada quien entra a SU planta sin elegir: el inicio de sesión reconoce la planta de la cuenta; usuarios únicos entre plantas
 correr sigue api/plantas_login   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_plantas_login_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/plantas_login "( bash $T/plantas.sh >/dev/null && node $T/pantalla/plantas_login_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# Una misma cuenta del cliente (o del personal de AVBA) que ve varias plantas: «Plantas que puede ver» (api/CuentasPlantas.php)
+correr sigue api/multiplanta      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_multiplanta_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/multiplanta "( bash $T/plantas.sh >/dev/null && node $T/pantalla/multiplanta_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La app propia de CDU («AVBA CDU»): sólo CDU, lee el QR con la página y sus actualizaciones van aparte de las de ATC
 correr sigue pantalla/app_cdu     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/app_cdu_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La ficha de cada persona en la caseta (CDU, QR): la fotografía de la primera vez, incidencias en amarillo y vetos en rojo

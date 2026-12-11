@@ -124,6 +124,12 @@
   .pie{font-size:12px;color:var(--sub);line-height:1.5;margin-top:4px}
   #fuera-pdf{position:fixed;left:-10000px;top:0;width:540px;height:290px}
   /* Pestañas: Accesos | Servicio médico */
+  /* La cuenta que ve varias plantas (el cliente o el personal de AVBA): cambiar de planta */
+  .plantas-sel{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-bottom:10px}
+  .plantas-sel[hidden]{display:none}
+  .plantas-sel a,.plantas-sel span.actual{border:1.5px solid var(--borde);background:#fff;color:var(--texto);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;text-decoration:none}
+  .plantas-sel span.actual{background:var(--marino);border-color:var(--marino);color:#fff}
+  .plantas-sel a:hover{border-color:var(--azul);color:var(--azul-dark)}
   .vistas{display:flex;gap:4px;background:#e4eaf2;border-radius:12px;padding:4px;margin-bottom:12px;width:max-content;max-width:100%}
   .vistas button{border:0;background:none;border-radius:9px;padding:9px 16px;font:inherit;font-size:14px;font-weight:700;color:var(--sub);cursor:pointer}
   .vistas button[aria-selected="true"]{background:#fff;color:var(--azul-dark);box-shadow:0 1px 3px rgba(11,37,69,.12)}
@@ -140,6 +146,8 @@
 </header>
 
 <main class="tab" id="todo">
+  <!-- La cuenta que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php): el tablero de cada una -->
+  <nav class="plantas-sel" id="plantas-sel" aria-label="Planta" hidden></nav>
   <div class="vistas" role="tablist" aria-label="Qué ver">
     <button type="button" role="tab" data-v="accesos" aria-selected="true" aria-controls="v-accesos">Accesos</button>
     <button type="button" role="tab" data-v="medico" aria-selected="false" aria-controls="v-medico">Servicio médico</button>
@@ -1066,8 +1074,39 @@
     }, 'PDF');
   });
 
+  /* ══ Varias plantas con la misma cuenta ══
+     Pedido del usuario: «que con una misma cuenta pueda revisar ATC y CDU, que le aparezcan ambas plantas en su perfil». Al entrar,
+     login.html abrió su sesión en cada planta que ve (Cuentas: «Plantas que puede ver»); aquí, arriba, un botón por planta: el de
+     otra abre su tablero, con el mismo periodo y la misma pestaña. En la app no (la app es de una planta). */
+  var PL = window.CA_PLANTA;
+  function pintarPlantas() {
+    var nav = $('plantas-sel'), aqui = PL ? (PL.clave || 'atc') : 'atc';
+    var otras = (ses.plantas || []).filter(function (x) { return PL && x.clave !== aqui && PL.baseDe(x.clave); });
+    nav.hidden = !otras.length || !PL || !!PL.app;
+    if (nav.hidden) { nav.innerHTML = ''; return; }
+    var todas = [{ clave: aqui, nombre: PL.nombre }].concat(otras).sort(function (a, b) { return a.clave === 'atc' ? -1 : b.clave === 'atc' ? 1 : a.nombre.localeCompare(b.nombre); });
+    nav.innerHTML = '<span class="h-tit">Planta</span>' + todas.map(function (x) {
+      return x.clave === aqui ? '<span class="actual" aria-current="page">Planta ' + esc(x.nombre) + '</span>'
+        : '<a href="' + esc(PL.baseDe(x.clave) + 'tablero.html') + '" data-planta-ir="' + esc(x.clave) + '">Planta ' + esc(x.nombre) + '</a>';
+    }).join('');
+  }
+  $('plantas-sel').addEventListener('click', function (ev) {
+    var a = ev.target.closest('a[data-planta-ir]'); if (!a) return;
+    // La otra planta abre con lo mismo que se está viendo (el periodo, el horario y la pestaña)
+    try { PL.guardarDe(a.dataset.plantaIr, CLAVE_PERIODO, JSON.stringify(P)); PL.guardarDe(a.dataset.plantaIr, CLAVE_VISTA, VISTA); } catch (e) {}
+  });
+  pintarPlantas();
+  // Las plantas que ve pueden cambiar (Administración las marca en Cuentas): el servidor dice las de ahora
+  if (ses.rol === 'CLIENTE' || ses.rol === 'AVBA') api('SESION').then(function (r) {
+    if (!r || r.status !== 'success' || !Array.isArray(r.plantas)) return;
+    ses.plantas = r.plantas;
+    try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {}
+    pintarPlantas();
+  }).catch(function () {});
+
   $('b-salir').addEventListener('click', function () {
     var fuera = function () { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html'); };
+    if (PL && PL.salirDeLasOtras) PL.salirDeLasOtras(ses.plantas, CLAVE);       // también sale de las otras plantas que ve
     api('LOGOUT', {}).then(fuera, fuera);
   });
 

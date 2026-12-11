@@ -40,7 +40,7 @@
   var prefijo = p.clave ? 'ca_' + p.clave + '_' : 'ca_';
   // Las funciones de siempre, antes de cambiarlas: para guardar la sesión de OTRA planta (login.html, cuenta de otra planta)
   var crudo = null;
-  try { var S0 = window.Storage && window.Storage.prototype; if (S0) crudo = { set: S0.__caSet || S0.setItem }; } catch (e) {}
+  try { var S0 = window.Storage && window.Storage.prototype; if (S0) crudo = { set: S0.__caSet || S0.setItem, get: S0.__caGet || S0.getItem, rem: S0.__caRem || S0.removeItem }; } catch (e) {}
   function mapa(k) {
     k = String(k);
     return p.clave && k.indexOf('ca_') === 0 && k.indexOf(prefijo) !== 0 ? prefijo + k.slice(3) : k;
@@ -50,7 +50,7 @@
       var S = window.Storage && window.Storage.prototype;
       if (S && !S.__caPlanta) {
         var get = S.getItem, set = S.setItem, rem = S.removeItem;
-        S.__caSet = set;
+        S.__caSet = set; S.__caGet = get; S.__caRem = rem;
         S.getItem = function (k) { return get.call(this, mapa(k)); };
         S.setItem = function (k, v) { return set.call(this, mapa(k), v); };
         S.removeItem = function (k) { return rem.call(this, mapa(k)); };
@@ -66,6 +66,12 @@
     } catch (e) {}
   }
 
+  /** La clave con la que guarda algo OTRA planta en el navegador («ca_sesion» → «ca_cdu_sesion»; en ATC, tal cual). */
+  function claveDe(otra, k) {
+    var pre = otra && otra !== 'atc' ? 'ca_' + otra + '_' : 'ca_';
+    k = String(k);
+    return k.indexOf('ca_') === 0 ? pre + k.slice(3) : k;
+  }
   /** La misma página en otra planta ('' si esta página no está en la carpeta de una planta, como en las pruebas). */
   function urlDe(otra) {
     if (!m) return '';
@@ -124,9 +130,34 @@
     recordarEquipo: function (otra) { if (!enApp() || appPlanta) return; try { localStorage.setItem(CLAVE_EQUIPO, otra || aqui); } catch (e) {} },
     /** Guarda algo de OTRA planta con el prefijo de ella («ca_sesion» → «ca_cdu_sesion»; en ATC, tal cual). */
     guardarDe: function (otra, k, v) {
-      var pre = otra && otra !== 'atc' ? 'ca_' + otra + '_' : 'ca_';
-      k = String(k);
-      try { (crudo ? crudo.set : localStorage.setItem).call(localStorage, k.indexOf('ca_') === 0 ? pre + k.slice(3) : k, v); } catch (e) {}
+      try { (crudo ? crudo.set : localStorage.setItem).call(localStorage, claveDe(otra, k), v); } catch (e) {}
+    },
+    /** Lee (o quita) algo de OTRA planta: la sesión de la cuenta que ve varias plantas (el cliente; tablero.html, index.html). */
+    leerDe: function (otra, k) {
+      try { return (crudo ? crudo.get : localStorage.getItem).call(localStorage, claveDe(otra, k)); } catch (e) { return null; }
+    },
+    quitarDe: function (otra, k) {
+      try { (crudo ? crudo.rem : localStorage.removeItem).call(localStorage, claveDe(otra, k)); } catch (e) {}
+    },
+    /** La carpeta de otra planta en este dominio («/controlaccesos-cdu/»), o '' si esta página no está en la carpeta de una planta. */
+    baseDe: function (otra) {
+      var o = null;
+      PLANTAS.forEach(function (x) { if ((x.clave || 'atc') === (otra || 'atc')) o = x; });
+      return o && m ? m[1] + o.carpeta + '/' : '';
+    },
+    /** Al salir, la cuenta que ve varias plantas cierra también su sesión en las otras (plantas: [{clave}] de su sesión). */
+    salirDeLasOtras: function (plantas, k) {
+      (plantas || []).forEach(function (x) {
+        var s = null, base = window.CA_PLANTA.baseDe(x.clave);
+        try { s = JSON.parse(window.CA_PLANTA.leerDe(x.clave, k) || 'null'); } catch (e) {}
+        if (s && s.token && base) {
+          try {
+            fetch(base + 'api/index.php', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
+                                            body: JSON.stringify({ action: 'LOGOUT', payload: {} }) }).catch(function () {});
+          } catch (e) {}
+        }
+        window.CA_PLANTA.quitarDe(x.clave, k);
+      });
     },
     enApp: enApp
   };

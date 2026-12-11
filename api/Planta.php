@@ -198,7 +198,8 @@ final class Planta {
        seleccionar una. Nosotros con antelación se las debemos de asignar». La cuenta se crea en su planta (eso es asignarla) y
        al entrar el sistema reconoce de qué planta es (Auth::login → OTRA_PLANTA: login.html entra ahí sola); además un usuario
        no se repite entre plantas (Auth::crear). Para eso una planta consulta las CUENTAS de las otras: sólo lectura y sólo las
-       tablas usuarios y login_intentos. Cada planta vive en su carpeta (public_html/controlaccesos, …-cdu) con su config.php. */
+       tablas usuarios, login_intentos y cuentas_plantas (la cuenta del cliente que ve varias plantas: api/CuentasPlantas.php).
+       Cada planta vive en su carpeta (public_html/controlaccesos, …-cdu) con su config.php. */
 
     /** Las otras plantas con su config.php (las instaladas): [{clave '' | 'cdu', nombre, carpeta, config}]. */
     public static function otras(): array {
