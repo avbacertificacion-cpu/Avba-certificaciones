@@ -1783,7 +1783,7 @@
   }
   function nombreSangre(s) { return s === 'NS' ? 'no lo sabe' : String(s || '').replace('-', '−'); }
   function linkIdent(x, lado) { return API.replace('api/index.php', '') + 'descargar.php?tipo=registro_id&id=' + x.id + '&lado=' + lado + '&token=' + encodeURIComponent(ses.token); }
-  function htmlDatos(x) {
+  function htmlRegDatos(x) {
     var fotos = (x.con_frente ? ' · <a href="' + esc(linkIdent(x, 'f')) + '" target="_blank" rel="noopener">Ver frente</a>' : '') +
                 (x.con_reverso ? ' · <a href="' + esc(linkIdent(x, 'r')) + '" target="_blank" rel="noopener">Ver reverso</a>' : '');
     return 'Sangre <b>' + esc(nombreSangre(x.sangre)) + '</b> · ' + (x.altura ? (x.altura / 100).toFixed(2) + ' m' : '—') + ' · ' + (x.peso ? x.peso + ' kg' : '—') +
@@ -1811,7 +1811,7 @@
       if (x.estado === 'A') return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="d">✔ Aprobado el ' + esc(fechaHora(x.revisado)) + (x.revisado_por ? ' por ' + esc(x.revisado_por) : '') +
         (x.colaborador ? ' · colaborador <b>' + esc(x.colaborador.nombre) + '</b>' + (x.colaborador.planta ? ' (' + esc(x.colaborador.planta) + ')' : '') : '') +
         (x.qr_final ? ' · <span class="etq auto">QR AVBA ' + esc(x.qr_final) + '</span> <a class="link" href="qr.html?ids=' + encodeURIComponent(+x.qr_final) + '">Imprimir su QR</a>' : '') +
-        '</div><div class="reg-datos">' + htmlDatos(x) + '</div></div>';
+        '</div><div class="reg-datos">' + htmlRegDatos(x) + '</div></div>';
       if (x.estado === 'R') return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="d">✖ No se aprobó el ' + esc(fechaHora(x.revisado)) + (x.revisado_por ? ' (' + esc(x.revisado_por) + ')' : '') +
         '<br><b>Motivo:</b> ' + esc(x.motivo) + '</div></div>';
       // Por revisar: quién es (nuevo o alguien que ya está) y aprobar o no
@@ -1829,7 +1829,7 @@
       var alta = '<label><input type="radio" name="rq-' + x.id + '" value="0"' + (elegido ? '' : ' checked') + '><span><b>Es nuevo</b>: darlo de alta en Colaboradores' + (x.qr ? ' con el QR ' + esc(x.qr) : ' con su QR de AVBA') + '</span></label>' +
         '<div class="alta"><select data-planta aria-label="Planta donde trabaja">' + activas.map(function (p) { return '<option value="' + p.id + '"' + (sugerida && p.id === sugerida.id ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('') + '</select>' +
         '<input data-puesto maxlength="100" placeholder="Puesto (opcional)" autocapitalize="characters"></div>';
-      return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="reg-datos">' + htmlDatos(x) + '</div>' +
+      return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="reg-datos">' + htmlRegDatos(x) + '</div>' +
         (qrTx ? '<div class="d">' + qrTx + '</div>' : '') +
         '<div class="quien"><b>¿Quién es?</b>' + op + alta + '</div>' +
         '<div class="acc"><button class="btn chico" type="button" data-aprobar="' + x.id + '">Aprobar</button><button class="btn sec chico" type="button" data-rechazar="' + x.id + '">No aprobar</button></div></div>';
@@ -1896,7 +1896,7 @@
     api('REG_VER', { colaborador_id: editColab.id }, 'GET').then(function (r) {
       b.disabled = false;
       if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo leer.');
-      $('fc-reg-datos').innerHTML = r.registro ? '<div class="reg-datos">' + htmlDatos(r.registro) + '<br><span class="nota">Registro aprobado el ' + esc(fechaHora(r.registro.revisado)) +
+      $('fc-reg-datos').innerHTML = r.registro ? '<div class="reg-datos">' + htmlRegDatos(r.registro) + '<br><span class="nota">Registro aprobado el ' + esc(fechaHora(r.registro.revisado)) +
         (r.registro.revisado_por ? ' por ' + esc(r.registro.revisado_por) : '') + '.</span></div>' : '<p class="nota">No tiene un registro aprobado.</p>';
     }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
   });
