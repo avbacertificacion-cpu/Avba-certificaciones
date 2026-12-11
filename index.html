@@ -11,7 +11,9 @@
 <link rel="stylesheet" href="css/ca.css">
 <style>
   /* La cuenta que ve varias plantas (cuidado 33): cambiar de planta desde el menú */
-  .plantas-sel{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;margin:0 0 14px}
+  /* su propia tarjeta blanca: el menú sube sobre la franja azul (main con margen negativo) y sin ella quedaba en la orilla */
+  .plantas-sel{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;margin:0 0 12px;
+               background:#fff;border:1px solid var(--borde);border-radius:14px;padding:10px 12px}
   .plantas-sel[hidden]{display:none}
   .plantas-sel .h-tit{font-size:12px;font-weight:800;color:var(--sub);text-transform:uppercase;letter-spacing:.04em}
   .plantas-sel a,.plantas-sel span.actual{border:1.5px solid var(--borde);background:#fff;color:var(--texto);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;text-decoration:none}
