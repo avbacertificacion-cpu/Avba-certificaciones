@@ -138,7 +138,8 @@
      y, en la app, la tableta queda de esa planta (al abrirla, va directo a la suya). */
   function entrarEnOtraPlanta(r, datos) {
     var b = $('b-login'), P = window.CA_PLANTA;
-    var o = P && P.plantas.filter(function (x) { return x.clave === r.planta && x.url; })[0];
+    // (también una planta que la página todavía no conoce por nombre: su carpeta es controlaccesos-<clave>)
+    var o = P && P.baseDe(r.planta) ? { url: P.baseDe(r.planta) + 'login.html' } : null;
     var fallo = function (msg, espera) {
       error('err-login', msg); b.disabled = false; b.textContent = 'Entrar';
       if (espera > 0) esperar(espera);

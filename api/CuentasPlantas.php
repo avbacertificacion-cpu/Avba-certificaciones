@@ -140,7 +140,9 @@ final class CuentasPlantas {
     }
     public static function textoPlantas(array $plantas): string {
         $n = array_map(fn($c) => self::nombreDe($c), $plantas);
-        return count($n) === 1 ? 'la planta ' . $n[0] : 'las plantas ' . implode(' y ', $n);
+        if (count($n) === 1) return 'la planta ' . $n[0];
+        $ultima = array_pop($n);
+        return 'las plantas ' . implode(', ', $n) . ' y ' . $ultima;          // «las plantas CDU, TRES y CUATRO»
     }
 
     /* ── El espejo de una cuenta de otra planta ─────────────────────────── */

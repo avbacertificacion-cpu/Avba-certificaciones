@@ -25,16 +25,23 @@
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
+  // Las plantas conocidas (con su lector y su app). Una planta nueva funciona aunque todavía no esté aquí (carpeta
+  // «controlaccesos-<clave>», su nombre en mayúsculas: plantaDe); agregarla aquí le pone su lector y su app
   var PLANTAS = [
     { clave: '',    nombre: 'ATC', carpeta: 'controlaccesos',     lector: 'ocr', apk: 'avba-control-accesos',     appNombre: 'AVBA Control de Accesos' },
     { clave: 'cdu', nombre: 'CDU', carpeta: 'controlaccesos-cdu', lector: 'qr',  apk: 'avba-control-accesos-cdu', appNombre: 'AVBA CDU' }
   ];
+  /** Los datos de una planta por su clave ('' o 'atc' = ATC), también de una que no está en la lista. */
+  function plantaDe(c) {
+    c = String(c || '').toLowerCase(); if (c === 'atc') c = '';
+    var o = null;
+    PLANTAS.forEach(function (x) { if (x.clave === c) o = x; });
+    return o || (/^[a-z0-9]{1,20}$/.test(c) ? { clave: c, nombre: c.toUpperCase(), carpeta: 'controlaccesos-' + c, lector: 'ocr', apk: 'avba-control-accesos', appNombre: 'AVBA Control de Accesos' } : null);
+  }
   var ruta = String(location.pathname || '');
   var m = /^(.*\/)(controlaccesos(?:-([a-z0-9]+))?)\/(.*)$/i.exec(ruta);
   var clave = m && m[3] ? m[3].toLowerCase() : '';
-  var p = null;
-  PLANTAS.forEach(function (x) { if (x.clave === clave) p = x; });
-  if (!p) p = { clave: clave, nombre: clave.toUpperCase(), carpeta: 'controlaccesos-' + clave, lector: 'ocr', apk: 'avba-control-accesos', appNombre: 'AVBA Control de Accesos' };
+  var p = plantaDe(clave) || plantaDe('');
 
   /* 1) localStorage, sessionStorage e IndexedDB con el prefijo de la planta (sólo fuera de ATC) */
   var prefijo = p.clave ? 'ca_' + p.clave + '_' : 'ca_';
@@ -75,8 +82,7 @@
   /** La misma página en otra planta ('' si esta página no está en la carpeta de una planta, como en las pruebas). */
   function urlDe(otra) {
     if (!m) return '';
-    var o = null;
-    PLANTAS.forEach(function (x) { if (x.clave === otra || (otra === 'atc' && x.clave === '')) o = x; });
+    var o = plantaDe(otra);
     return o ? m[1] + o.carpeta + '/' + m[4] + (location.search || '') : '';
   }
   function enApp() {
@@ -141,8 +147,7 @@
     },
     /** La carpeta de otra planta en este dominio («/controlaccesos-cdu/»), o '' si esta página no está en la carpeta de una planta. */
     baseDe: function (otra) {
-      var o = null;
-      PLANTAS.forEach(function (x) { if ((x.clave || 'atc') === (otra || 'atc')) o = x; });
+      var o = plantaDe(otra);
       return o && m ? m[1] + o.carpeta + '/' : '';
     },
     /** Al salir, la cuenta que ve varias plantas cierra también su sesión en las otras (plantas: [{clave}] de su sesión). */

@@ -270,7 +270,7 @@
         (c.rol === 'ACCESOS' ? (c.modo && !MODO_EQUIPO ? '<span class="etq azul">' + MODO[c.modo] + '</span> '
           : c.turno ? '<span class="etq ' + (c.turno === 'N' ? 'noche' : 'dia') + '">' + TURNO[c.turno] + '</span> ' : '<span class="etq">Sin turno</span> ') : '') +
         (c.activo ? '' : '<span class="etq gris">Desactivada</span> ') +
-        (verPlantas.length ? '<span class="etq azul" data-ve-plantas>Ve las plantas ' + esc(verPlantas.join(' y ')) + '</span> ' : '') +
+        (verPlantas.length ? '<span class="etq azul" data-ve-plantas>Ve las plantas ' + esc(enLista(verPlantas)) + '</span> ' : '') +
         // El mismo usuario en otra planta: al entrar, la que la acepte primero gana (la de la tableta o la dirección). Mejor cambiar uno
         (c.otra_planta && c.rol !== 'ADMIN' ? '<span class="etq" title="Al entrar, cada quien va a su planta por su usuario: mejor que no se repita entre plantas">⚠ También existe en la planta ' + esc(c.otra_planta) + '</span> ' : '') +
         '· último acceso: ' + esc(fecha(c.ultimo_acceso)) + (c.sesiones ? ' · ' + c.sesiones + ' sesión' + (c.sesiones === 1 ? '' : 'es') + ' abierta' + (c.sesiones === 1 ? '' : 's') : '') + '</div></div>' +
@@ -298,6 +298,8 @@
     $('f-cuenta').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function cerrar() { $('f-cuenta').hidden = true; editando = null; }
+  /** «ATC y CDU», «ATC, CDU y TRES» */
+  function enLista(n) { return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1]; }
   function nombrePlanta(clave) {
     var o = PLANTAS_OTRAS.filter(function (x) { return x.clave === clave; })[0];
     return o ? o.nombre : String(clave).toUpperCase();
