@@ -142,7 +142,7 @@ async function leer(p, codigo, boton) {
     ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(h.texto), 'sin internet: el nombre de la base');
     ok(h.imgs.length && h.imgs.every(i => i.blob && i.carga), 'sin internet: su fotografía sale del equipo (y se ve)');
     h = await leer(p, '00412', 'ent');
-    ok(/LUCIA FERNANDA OCHOA MIRELES/.test(h.texto) && /TIENE UNA INCIDENCIA/.test(h.texto) && /atencion/.test(h.clase), 'sin internet: su incidencia, en amarillo');
+    ok(/LUCIA FERNANDA OCHOA MIRELES/.test(h.texto) && /TIENE UNA INCIDENCIA/.test(h.texto) && /morado/.test(h.clase), 'sin internet: su incidencia (en la entrada, en morado: con la copia del equipo)');
     // Al escanear, en CDU, sus permisos son iconos muy grandes, sin serie ni fotos (regla permisosVisual); las fotos del pase y del
     // equipo están en el equipo y se ven en «Buscar persona»
     ok(/CELULAR/.test(h.texto) && await p.$('#hecho .pmv[data-permiso=CELULAR]'), 'sin internet: su permiso de celular, con su icono grande');
