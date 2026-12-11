@@ -6,8 +6,9 @@
 //  2) Personal y permisos (personal.html): «Permisos de IDs que no están en la base» (verlos y quitarlos), buscar un ID que no está →
 //     «Ver o agregar permisos del ID …» (sin pedir su nombre), personal.html?id=… de un ID que no está, «Permisos» en «Leídos en la
 //     caseta y no están en la base» y «Agregarlo a la base»: el permiso se queda con la persona.
-//  3) CDU sin cambios (sus IDs los pone AVBA): ni el botón ni la tarjeta, ?id= abre «Agregar persona» como siempre y el guardia no
-//     tiene «Dar permiso» en «Buscar persona».
+//  3) CDU sin cambios en Personal y permisos (sus IDs los pone AVBA): ni el botón ni la tarjeta y ?id= abre «Agregar persona» como
+//     siempre. En «Buscar persona» de la caseta el guardia de CDU sí tiene «+ Agregar permiso» (pedido del usuario: «El perfil de
+//     guardia deberá también poder agregar permisos»; cdu_permisos_pantalla_test.js).
 // Contra las dos plantas (tests/referencia/plantas.sh); la app de ATC se simula. Personas, IDs y equipos inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -221,7 +222,7 @@ EOF`);
     await c2.close();
     const cg = await caseta(b, CDU, ses('punto2', 'ACCESOS'), false);
     await buscar(cg, '00287');
-    ok(await cg.isHidden('#per-permiso'), 'CDU: el guardia no tiene botón de permiso en «Buscar persona» (como siempre)');
+    ok(await cg.isVisible('#per-permiso') && (await txt(cg, '#per-permiso')).trim() === '+ Agregar permiso', 'CDU: el guardia tiene «+ Agregar permiso» en «Buscar persona» (ya da todos los permisos)');
     await cg.close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));

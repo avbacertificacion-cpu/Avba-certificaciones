@@ -1,19 +1,18 @@
-// CDU: los permisos de dispositivos electrónicos sólo los da el administrador de la planta y las entradas y salidas sólo las
-// registra el guardia. Pedido del usuario: «En CDU, el ingreso o los guardias no podrán asignar permisos de celular. Eso lo podrá
-// asignar solo el administrador de planta. El administrador de planta podrá ingresar el ID manualmente o escanearlo y desde ahí dar
-// el permiso para teléfonos. Hay que tomar en cuenta que ese escaneo no debe registrar ni un ingreso ni una salida desde el perfil del
-// administrador. Solo las entradas y salidas las registra el perfil del guardia»; y después: «Es de celular y de computadora o de
-// dispositivos electrónicos. Herramientas sí». «No tenemos que hacer modificaciones en ATC».
-// Reglas de la planta (api/plantas/cdu.json → tarjeta: registraSoloGuardia y permisosAdministracion); ATC no las tiene.
-//  1) El servidor: el guardia no da permisos de celular, computadora, radio ni otro electrónico (tampoco escrito como «Otro» o como
-//     herramienta); herramientas (también eléctricas) y otras cosas sí; el administrador de la planta y Administración sí; el
-//     administrador no registra entradas, salidas ni credenciales temporales (el guardia sí); «Dar salida» sigue; en ATC, todo igual.
+// CDU: las entradas y salidas sólo las registra el guardia (regla registraSoloGuardia; pedido del usuario: «Solo las entradas y
+// salidas las registra el perfil del guardia… ese escaneo no debe registrar ni un ingreso ni una salida desde el perfil del
+// administrador») y los permisos, TODOS, los da también el guardia (pedido del usuario: «El perfil de guardia deberá también poder
+// agregar permisos»; antes CDU tenía la regla permisosAdministracion: los de celular, computadora, radio y otros electrónicos sólo
+// los daba el administrador de la planta. Ya no está en api/plantas/cdu.json; el código de la regla se queda por si otra planta la
+// pide y su parte del servidor la prueba php/permisos_administracion.php). «No tenemos que hacer modificaciones en ATC».
+//  1) El servidor: el guardia da permisos de celular, computadora, radio, otros electrónicos y herramientas; el administrador de la
+//     planta y Administración también; el administrador no registra entradas, salidas ni credenciales temporales (el guardia sí);
+//     «Dar salida» sigue; en ATC, todo igual.
 //  2) La caseta del administrador de la planta: sin ENTRADA, SALIDA ni temporales (con el aviso de cómo dar un permiso); «Buscar
-//     persona» → «📷 Leer credencial» (QR) → «📱 Dar permiso» con «Celular» ya marcado: el permiso llega y no se registra nada.
-//  3) La caseta del guardia: ENTRADA como siempre y en «Agregar permiso» ya no están «Celular», «Computadora» ni «Radio» (lo
-//     dice) y una bocina escrita como «Otro» no se guarda.
+//     persona» → «📷 Leer credencial» (QR) → «+ Agregar permiso»: el permiso de celular llega y no se registra nada.
+//  3) La caseta del guardia: ENTRADA como siempre; «Agregar permiso» con «Celular», «Computadora» y «Radio», sin el aviso de antes;
+//     y desde «Buscar persona» → «+ Agregar permiso» guarda un permiso de celular con sus dos fotos.
 //  4) ATC sin estas reglas: el guardia ve todos los tipos y en «Buscar persona» hay «+ Agregar permiso» (para todos, también a un ID
-//     que no está en la base: permisos_fuera_base_pantalla_test.js), no el «📱 Dar permiso» de CDU.
+//     que no está en la base: permisos_fuera_base_pantalla_test.js).
 // Contra las dos plantas (tests/referencia/plantas.sh); la cámara se simula. Personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -80,25 +79,18 @@ const visible = (p, sel) => p.evaluate(s => { const e = document.querySelector(s
       ok(r.status === 'success', (raiz === CDU ? 'CDU' : 'ATC') + ': una persona en la base');
     }
     const reglas = await (await fetch(CDU + 'api/index.php?action=ACCESOS_TARJETA_REGLAS', { headers: { Authorization: 'Bearer tok-punto1' } })).json();
-    ok(reglas.reglas && reglas.reglas.registraSoloGuardia === true && JSON.stringify(reglas.reglas.permisosAdministracion) === '["CELULAR","COMPUTADORA","RADIO","ELECTRONICO"]',
-       'CDU tiene sus reglas: registraSoloGuardia y permisosAdministracion (los dispositivos electrónicos)');
+    ok(reglas.reglas && reglas.reglas.registraSoloGuardia === true && !('permisosAdministracion' in reglas.reglas),
+       'CDU tiene registraSoloGuardia y ya no permisosAdministracion (el guardia da todos los permisos)');
     const atcReglas = await (await fetch(ATC + 'api/index.php?action=ACCESOS_TARJETA_REGLAS', { headers: { Authorization: 'Bearer tok-punto1' } })).json();
     ok(atcReglas.reglas && !('registraSoloGuardia' in atcReglas.reglas) && !('permisosAdministracion' in atcReglas.reglas), 'ATC no tiene esas reglas');
 
     // ── 1) El servidor ──
-    let r = await permisoConFoto(CDU, 'tok-punto1', '00287', 'CELULAR');
-    ok(r.status === 'error' && r.codigo === 'SOLO_ADMINISTRACION' && /el permiso de celular sólo lo autoriza el administrador de la planta/.test(r.message),
-       'CDU: el guardia NO da un permiso de celular («' + r.message + '»)');
-    for (const [tipos, detalle, que] of [['COMPUTADORA', 'Laptop Dell', 'el permiso de computadora o tablet'], ['RADIO', '', 'el permiso de radio'],
-                                         ['OTRO', 'Bocina bluetooth JBL', 'un dispositivo electrónico'], ['OTRO', 'Tablet Samsung', 'el permiso de computadora o tablet'],
-                                         ['HERRAMIENTA', 'Celular Samsung', 'el permiso de celular'], ['OTRO', 'Cámara fotográfica', 'un dispositivo electrónico']]) {
+    let r;
+    for (const [tipos, detalle] of [['CELULAR', 'Samsung Galaxy A56, serie RZ0000TEST'], ['COMPUTADORA', 'Laptop Dell'], ['RADIO', ''], ['OTRO', 'Bocina bluetooth JBL'],
+                                    ['OTRO', 'Tablet Samsung'], ['HERRAMIENTA', 'Celular Samsung'], ['OTRO', 'Cámara fotográfica'],
+                                    ['HERRAMIENTA', 'Manguera hidráulica'], ['HERRAMIENTA', 'Taladro y multímetro'], ['OTRO', 'Pantalla facial'], ['HERRAMIENTA', '']]) {
       r = await permisoConFoto(CDU, 'tok-punto1', '00287', tipos, detalle);
-      ok(r.status === 'error' && r.codigo === 'SOLO_ADMINISTRACION' && r.message.indexOf(que + ' sólo lo autoriza el administrador de la planta') >= 0,
-         'CDU: el guardia NO da ' + tipos + (detalle ? ' «' + detalle + '»' : '') + ' («' + r.message + '»)');
-    }
-    for (const [tipos, detalle] of [['HERRAMIENTA', 'Manguera hidráulica'], ['HERRAMIENTA', 'Taladro y multímetro'], ['OTRO', 'Pantalla facial'], ['HERRAMIENTA', '']]) {
-      r = await permisoConFoto(CDU, 'tok-punto1', '00287', tipos, detalle);
-      ok(r.status === 'success', 'CDU: el guardia sí da ' + tipos + (detalle ? ' «' + detalle + '»' : '') + ' (herramientas, también eléctricas, y lo que no es electrónico)');
+      ok(r.status === 'success', 'CDU: el guardia SÍ da ' + tipos + (detalle ? ' «' + detalle + '»' : '') + (r.status === 'success' ? '' : ' («' + r.message + '»)'));
     }
     r = await post(CDU, 'PERMISO_AGREGAR', 'tok-planta', { uid: uid('pm'), codigo: '00287', tipos: 'CELULAR', detalle: 'Celular Samsung negro' });
     ok(r.status === 'success', 'CDU: el administrador de la planta sí da el permiso de celular');
@@ -131,8 +123,8 @@ const visible = (p, sel) => p.evaluate(s => { const e = document.querySelector(s
     ok(!(await visible(a, '.cap.ent')) && !(await visible(a, '.cap.sal')) && !(await visible(a, '.cap.tmpe')) && !(await visible(a, '.cap.tmps')),
        'el administrador de la planta no ve ENTRADA, SALIDA ni los temporales');
     ok(await visible(a, '.cap.inc') && await visible(a, '.cap.obs'), '…sí INCIDENCIA y OBSERVACIÓN');
-    ok(/las entradas y salidas las registra la cuenta del guardia/.test(await a.textContent('#nota-solo-guardia')) && /Dar permiso/.test(await a.textContent('#nota-solo-guardia')),
-       '…y el aviso le dice cómo dar un permiso («Buscar persona» → «📱 Dar permiso»)');
+    ok(/las entradas y salidas las registra la cuenta del guardia/.test(await a.textContent('#nota-solo-guardia')) && /«\+ Agregar permiso»/.test(await a.textContent('#nota-solo-guardia')),
+       '…y el aviso le dice cómo dar un permiso («Buscar persona» → «+ Agregar permiso»)');
     await a.screenshot({ path: 'tests/referencia/pantalla/cdu_permisos_admin.png' });
     const antes = sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros");
     await a.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
@@ -143,11 +135,11 @@ const visible = (p, sel) => p.evaluate(s => { const e = document.querySelector(s
     // Con internet, «Buscar persona» le pregunta primero al servidor (la consulta en línea, cuidado 25): «Consultando la base de datos…»
     await a.waitForFunction(() => !/Consultando/.test(document.getElementById('per-nombre').textContent), null, { timeout: 8000 }).catch(() => {});
     ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(await a.textContent('#per-nombre')), '«📷 Leer credencial» lee el QR y abre a la persona');
-    ok(await visible(a, '#per-permiso') && (await a.textContent('#per-permiso')).trim() === '📱 Dar permiso', '…con «📱 Dar permiso»');
+    ok(await visible(a, '#per-permiso') && (await a.textContent('#per-permiso')).trim() === '+ Agregar permiso', '…con «+ Agregar permiso»');
     await a.click('#per-permiso');
     await a.waitForSelector('#v-perm:not([hidden])');
-    ok(await a.inputValue('#perm-id') === '00287' && await a.getAttribute('#perm-tipos [data-v=CELULAR]', 'aria-pressed') === 'true' && await a.isHidden('#perm-nota-adm'),
-       'el permiso se abre con su ID y «Celular» ya marcado');
+    ok(await a.inputValue('#perm-id') === '00287' && await a.isHidden('#perm-nota-adm'), 'el permiso se abre con su ID');
+    await a.click('#perm-tipos [data-v=CELULAR]');
     await a.fill('#perm-detalle', 'Celular Xiaomi gris, serie 4K2J');
     await a.click('#perm-guardar');
     ok(await hasta(() => sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_permisos WHERE clave='287' AND tipos='CELULAR' AND origen='admin' AND detalle LIKE '%Xiaomi%'") === '1'),
@@ -156,7 +148,7 @@ const visible = (p, sel) => p.evaluate(s => { const e = document.querySelector(s
     ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros") === antes, 'leer la credencial para el permiso NO registró ninguna entrada ni salida');
     await a.close();
 
-    // ── 3) La caseta del guardia (CDU): «Celular» ya no está en sus permisos ──
+    // ── 3) La caseta del guardia (CDU): da todos los permisos, también de celular ──
     const g = await caseta(b, CDU, ses('punto2', 'ACCESOS'));
     ok(await visible(g, '.cap.ent') && await visible(g, '.cap.sal') && await g.isHidden('#nota-solo-guardia'), 'el guardia ve ENTRADA y SALIDA como siempre');
     await g.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
@@ -167,21 +159,36 @@ const visible = (p, sel) => p.evaluate(s => { const e = document.querySelector(s
     await g.evaluate(() => document.getElementById('hecho').click());
     await g.click('#btn-permiso');
     await g.waitForSelector('#v-perm:not([hidden])');
-    ok(await g.isHidden('#perm-tipos [data-v=CELULAR]') && await g.isHidden('#perm-tipos [data-v=COMPUTADORA]') && await g.isHidden('#perm-tipos [data-v=RADIO]') &&
-       await g.isVisible('#perm-tipos [data-v=HERRAMIENTA]') && await g.isVisible('#perm-tipos [data-v=OTRO]'),
-       'en «Agregar permiso» del guardia ya no están «Celular», «Computadora o tablet» ni «Radio» (sí «Herramienta o material» y «Otro»)');
-    const notaG = await g.textContent('#perm-nota-adm');
-    ok(/los permisos de celular, computadora o tablet, radio y otros dispositivos electrónicos .* los autoriza el administrador de la planta/.test(notaG) && /Tú puedes dar los de herramienta o material/.test(notaG),
-       '…y lo dice: «' + notaG + '»');
-    await g.click('#perm-tipos [data-v=OTRO]');
-    await g.fill('#perm-detalle', 'Bocina bluetooth');
-    await g.click('#perm-guardar');
-    ok(/un dispositivo electrónico sólo lo autoriza el administrador de la planta/.test(await g.textContent('#perm-err')) && await g.isVisible('#v-perm'),
-       'una bocina escrita como «Otro» no se guarda: «' + (await g.textContent('#perm-err')) + '»');
+    ok(await g.isVisible('#perm-tipos [data-v=CELULAR]') && await g.isVisible('#perm-tipos [data-v=COMPUTADORA]') && await g.isVisible('#perm-tipos [data-v=RADIO]') &&
+       await g.isVisible('#perm-tipos [data-v=HERRAMIENTA]') && await g.isVisible('#perm-tipos [data-v=MOCHILA]') && await g.isHidden('#perm-nota-adm'),
+       'en «Agregar permiso» del guardia están «Celular», «Computadora o tablet», «Radio», «Herramienta» y «Mochila», sin el aviso de antes');
     await g.click('#perm-mas');
-    ok(await g.evaluate(() => { const bs = document.querySelectorAll('#perm-eqs .perm-eq'); const b = bs[bs.length - 1]; return ['CELULAR', 'COMPUTADORA', 'RADIO'].every(v => b.querySelector('[data-v=' + v + ']').hidden) && !b.querySelector('[data-v=HERRAMIENTA]').hidden; }),
-       '…tampoco en el segundo equipo');
+    ok(await g.evaluate(() => { const bs = document.querySelectorAll('#perm-eqs .perm-eq'); const b = bs[bs.length - 1]; return ['CELULAR', 'COMPUTADORA', 'RADIO', 'HERRAMIENTA'].every(v => !b.querySelector('[data-v=' + v + ']').hidden); }),
+       '…también en el segundo equipo');
+    await g.click('#perm-cancelar');
+    // «Buscar persona» → «+ Agregar permiso» (el guardia también): un celular con la foto del pase y la del equipo
+    const antesG = sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros");
+    await g.fill('#buscar-q', '00287');
+    await g.press('#buscar-q', 'Enter');
+    await g.waitForSelector('#v-persona:not([hidden])', { timeout: 8000 });
+    await g.waitForFunction(() => !/Consultando/.test(document.getElementById('per-nombre').textContent), null, { timeout: 8000 }).catch(() => {});
+    ok(await visible(g, '#per-permiso') && (await g.textContent('#per-permiso')).trim() === '+ Agregar permiso', 'el guardia tiene «+ Agregar permiso» en «Buscar persona»');
+    await g.click('#per-permiso');
+    await g.waitForSelector('#v-perm:not([hidden])');
+    ok(await g.inputValue('#perm-id') === '00287', '…se abre con su ID');
+    const jpgs = require('os').tmpdir() + '/cdu_perm_';
+    for (const [n, c] of [['pase', '200,200,200'], ['equipo', '40,40,60']])
+      execSync(`php -r '$i=imagecreatetruecolor(160,120); imagefill($i,0,0,imagecolorallocate($i,${c})); imagejpeg($i,"${jpgs}${n}.jpg",80);'`);
+    await g.setInputFiles('#perm-archivo', jpgs + 'pase.jpg'); await espera(500);
+    await g.click('#perm-tipos [data-v=CELULAR]');
+    await g.setInputFiles('#perm-archivo-equipo', jpgs + 'equipo.jpg'); await espera(500);
+    await g.fill('#perm-detalle', 'Celular Samsung Galaxy A56 negro, serie RZ0000PRUEBA');
     await g.screenshot({ path: 'tests/referencia/pantalla/cdu_permisos_guardia.png' });
+    await g.click('#perm-guardar');
+    ok(await hasta(() => sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_permisos WHERE clave='287' AND tipos='CELULAR' AND usuario='punto2' AND detalle LIKE '%RZ0000PRUEBA%'") === '1'),
+       'el permiso de celular del guardia llega al servidor (a su nombre)');
+    await espera(800);
+    ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros") === antesG, '…y no registró ninguna entrada ni salida');
     await g.close();
 
     // ── ATC no cambia: el guardia ve «Celular» y el administrador de la planta registra ──
@@ -197,9 +204,9 @@ const visible = (p, sel) => p.evaluate(s => { const e = document.querySelector(s
     await aa.press('#buscar-q', 'Enter');
     await aa.waitForSelector('#v-persona:not([hidden])', { timeout: 8000 });
     // (ATC: «+ Agregar permiso» en «Buscar persona», también a un ID que no está en la base, sin «Celular» marcado:
-    //  permisos_fuera_base_pantalla_test.js; aquí, que no es el «📱 Dar permiso» de CDU)
+    //  permisos_fuera_base_pantalla_test.js; aquí, el botón y sin tipo marcado)
     ok(await visible(aa, '#per-permiso') && (await aa.textContent('#per-permiso')).trim() === '+ Agregar permiso' && await aa.isVisible('#per-cerrar'),
-       'ATC: «Buscar persona» tiene «+ Agregar permiso» (no el «📱 Dar permiso» de CDU)');
+       'ATC: «Buscar persona» tiene «+ Agregar permiso»');
     await aa.click('#per-permiso');
     await aa.waitForSelector('#v-perm:not([hidden])');
     ok(await aa.$$eval('#perm-tipos [aria-pressed=true]', l => l.length) === 0, 'ATC: …sin «Celular» ya marcado');

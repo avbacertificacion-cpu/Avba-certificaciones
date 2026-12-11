@@ -2145,7 +2145,7 @@
                         leido: leidoInc, codigoLeido: vi.codigo_leido || '', val: vi.resultado || '', sugerido: vi.sugerido || '' });
       return;
     }
-    if (soloGuardiaRegistra()) { toast(SOLO_GUARDIA_TX, true); return; }     // (CDU: la entrada y la salida, sólo la cuenta del guardia)
+    if (soloGuardiaRegistra()) { toast(soloGuardiaTx(), true); return; }     // (CDU: la entrada y la salida, sólo la cuenta del guardia)
     var codigo = String(r.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
     if (!codigo) { toast('No se leyó el ID de la credencial. Inténtalo de nuevo o escríbelo.', true); return; }
     if (r.manual && idDeMas(codigo)) return;
@@ -2853,7 +2853,7 @@
 
   /** A la cola (sin señal se envía después): el ingreso, con la foto de la INE (sólo en este equipo); la salida, con su ingreso */
   function registrarTmp(x) {
-    if (soloGuardiaRegistra()) { toast(SOLO_GUARDIA_TX, true); return Promise.resolve(); }
+    if (soloGuardiaRegistra()) { toast(soloGuardiaTx(), true); return Promise.resolve(); }
     var cap = x.capturado || ahoraLocal(), ing = ingresoAbiertoTmp(x.cred.clave, cap);
     var it = { uid: nuevoUid(), clase: 'temporal', tipo: x.tipo, capturado: cap, turno: turnoTmp(x.tipo, x.cred.clave, cap),
                lugar: normaLugar($('lugar').value), nota: x.nota || '',
@@ -3329,23 +3329,55 @@
   function tomarFotoPersona(codigo) {
     var pb = enPadron(codigo);
     if (!pb) { toast('Ese ID no está en la base del personal: sólo se toma la fotografía de las personas de la base.', true); return; }
+    capturarFotoPersona(pb, 'FOTOGRAFÍA', function (b, b64) {
+      guardarFotoPersona(pb, b);
+      // La tableta sola: la pantalla completa lo confirma, con la foto que se guardó junto a la cámara
+      if (b64 && CONTINUO.activo) mostrarEnApp({ titulo: '✔ FOTO GUARDADA', nombre: pb.nombre, empresa: pb.empresa, foto: 'data:image/jpeg;base64,' + b64,
+                                                 lineas: ['Desde hoy se verá cada vez que pases tu credencial'], color: 'verde', segundos: 3, sonido: 'ok', codigo: pb.codigo });
+    });
+  }
+  /** La cámara para la fotografía de la persona: la de la página (un óvalo para la cara) o la del teléfono (o un archivo, en una
+      computadora). alTomar(blob, base64 | '') sólo si se tomó; si se cancela, nada. */
+  function capturarFotoPersona(pb, titulo, alTomar) {
     if (LECTOR && LECTOR.web && LECTOR.foto) {
-      Promise.resolve(LECTOR.foto({ titulo: 'FOTOGRAFÍA', subtitulo: pb.nombre + ' · ID ' + pb.codigo, camara: REGLAS_TARJETA.camara }))
+      Promise.resolve(LECTOR.foto({ titulo: titulo, subtitulo: pb.nombre + ' · ID ' + pb.codigo, camara: REGLAS_TARJETA.camara }))
         .then(function (r) {
           var b = r && r.foto ? fotoDeLectura({ foto: r.foto }) : null;
-          if (!b) return;
-          guardarFotoPersona(pb, b);
-          // La tableta sola: la pantalla completa lo confirma, con la foto que se guardó junto a la cámara
-          if (CONTINUO.activo) mostrarEnApp({ titulo: '✔ FOTO GUARDADA', nombre: pb.nombre, empresa: pb.empresa, foto: 'data:image/jpeg;base64,' + r.foto,
-                                              lineas: ['Desde hoy se verá cada vez que pases tu credencial'], color: 'verde', segundos: 3, sonido: 'ok', codigo: pb.codigo });
+          if (b) alTomar(b, r.foto);
         })
         .catch(function (e) { toast((e && e.message) || 'No se pudo abrir la cámara.', true); });
       return;
     }
     var inp = $('per-archivo');
     inp.value = '';
-    inp.onchange = function () { var f = inp.files && inp.files[0]; if (f) guardarFotoPersona(pb, f); };
+    inp.onchange = function () { var f = inp.files && inp.files[0]; if (f) alTomar(f, ''); };
     inp.click();
+  }
+  /** «📷 Cambiar la fotografía» (Buscar persona; Administración, la planta y el guardia): primero se toma la nueva —si se cancela, se
+      queda la que tiene—, después se quita la anterior en el servidor (PERSONA_FOTO_QUITAR: el servidor guarda una sola por persona y la
+      nueva no entraría con la anterior vigente) y la nueva va por la cola como la de la primera vez. Con señal. */
+  function cambiarFotoPersona(codigo, fotoId) {
+    var pb = enPadron(codigo);
+    if (!pb) { toast('Ese ID no está en la base del personal: sólo se toma la fotografía de las personas de la base.', true); return; }
+    if (!enLinea()) { toast('Para cambiar la fotografía se necesita señal.', true); return; }
+    capturarFotoPersona(pb, 'NUEVA FOTOGRAFÍA', function (b) {
+      api('PERSONA_FOTO_QUITAR', { id: fotoId }).then(function (r) {
+        if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo quitar la fotografía anterior.');
+        olvidarFotoPersona(pb.codigo);
+        return guardarFotoPersona(pb, b);
+      }).then(function () { revisar16(); })
+        .catch(function (e) { toast('No se cambió la fotografía: ' + ((e && e.message) || 'sin respuesta del servidor') + '. Se queda la que tenía.', true); });
+    });
+  }
+  /** Se quitó su fotografía en el servidor: este equipo la olvida al momento (la copia de las fichas, lo que dijo el servidor en la
+      consulta en línea y lo que subió este equipo); las demás tabletas, en su consulta de cada minuto (cambió la versión de las fotos) */
+  function olvidarFotoPersona(codigo) {
+    var k = claveId(codigo);
+    if (!k) return;
+    if (FICHAS.fotos[k]) { delete FICHAS.fotos[k]; guardarFichas(); }
+    delete FOTOS_SUBIDAS[k]; delete FOTOS_NUEVAS[k];
+    if (EN_LINEA[k] && EN_LINEA[k].ficha) EN_LINEA[k].foto = 0;
+    pintarUltima();
   }
   function lienzoA(c, lado) {
     var k = Math.min(1, lado / Math.max(c.width, c.height)), x = document.createElement('canvas');
@@ -3383,7 +3415,10 @@
     }).join('');
   }
   $('lista-vetos').addEventListener('click', function (ev) { var t = ev.target.closest('[data-persona]'); if (t) abrirPersona(t.dataset.persona); });
-  /* ── En «Buscar persona»: su fotografía (tomarla si no tiene; Administración y la planta la pueden quitar) y su veto ── */
+  /* ── En «Buscar persona»: su fotografía (tomarla si no tiene; cambiarla o quitarla: Administración, la planta y el guardia —pedido
+     del usuario: «El perfil de guardia deberá también poder… realizar la eliminación de la fotografía para cambiarla por una nueva»—)
+     y su veto (Administración y la planta) ── */
+  var QUITA_FOTO = GESTOR_INC || CASETA;
   function pintarFichaPersona(codigo, srv) {
     var el = $('per-ficha'), pb = enPadron(codigo), f = fotoPersona(codigo);
     if (!conFicha()) { el.hidden = true; el.innerHTML = ''; return; }       // (ATC: sin la ficha de la persona)
@@ -3393,7 +3428,8 @@
                                         : '<div class="foto sin">Sin fotografía</div>') + '<div class="acc">' +
       (srv && srv.foto ? '<small>Fotografía tomada ' + esc(cuandoObs(srv.foto.tomada)) + (srv.foto.por ? ' · ' + esc(srv.foto.por) : '') + '</small>' : '') +
       (!src && pb ? '<button class="btn sec" type="button" data-per-tomar="' + esc(pb.codigo) + '">📷 Tomar su fotografía</button>' : '') +
-      (src && fotoId && GESTOR_INC ? '<button class="btn sec" type="button" data-per-quitar-foto="' + fotoId + '">Quitar la fotografía</button>' : '') +
+      (src && fotoId && QUITA_FOTO && pb ? '<button class="btn sec" type="button" data-per-cambiar-foto="' + fotoId + '" data-codigo="' + esc(pb.codigo) + '">📷 Cambiar la fotografía</button>' : '') +
+      (src && fotoId && QUITA_FOTO ? '<button class="btn sec" type="button" data-per-quitar-foto="' + fotoId + '" data-codigo="' + esc(pb ? pb.codigo : codigo) + '">Quitar la fotografía</button>' : '') +
       (GESTOR_INC && !v ? '<button class="btn rojo" type="button" data-per-vetar="' + esc(pb ? pb.codigo : codigo) + '">⛔ Vetar: negarle el acceso</button>' : '') +
       '</div></div>' +
       (v ? htmlVeto(v) + (GESTOR_INC && v.id ? '<button class="btn sec" type="button" data-per-quitar-veto="' + v.id + '" style="margin-top:8px;width:100%">Quitar el veto</button>' : '') : '');
@@ -3402,6 +3438,7 @@
   $('per-ficha').addEventListener('click', function (ev) {
     var t;
     if ((t = ev.target.closest('[data-per-tomar]'))) { tomarFotoPersona(t.dataset.perTomar); return; }
+    if ((t = ev.target.closest('[data-per-cambiar-foto]'))) { cambiarFotoPersona(t.dataset.codigo, +t.dataset.perCambiarFoto); return; }
     if ((t = ev.target.closest('[data-per-vetar]'))) { abrirVeto(t.dataset.perVetar); return; }
     if ((t = ev.target.closest('[data-foto-per-grande]')) && +t.dataset.fotoPerGrande) {
       verFotoGrande(urlFotoPersona(t.dataset.fotoPerGrande, false), 'p:' + t.dataset.fotoPerGrande, 'Fotografía de la persona'); return;
@@ -3420,7 +3457,9 @@
     if ((t = ev.target.closest('[data-per-quitar-foto]'))) {
       if (!enLinea()) { toast('Para quitar la fotografía se necesita señal.', true); return; }
       if (!confirm('¿Quitar su fotografía? La caseta le tomará otra la próxima vez que pase su credencial.')) return;
-      api('PERSONA_FOTO_QUITAR', { id: +t.dataset.perQuitarFoto }).then(hecho).catch(falla);
+      var codQ = t.dataset.codigo;
+      api('PERSONA_FOTO_QUITAR', { id: +t.dataset.perQuitarFoto }).then(function (r) { if (r && r.status === 'success') olvidarFotoPersona(codQ); return r; })
+        .then(hecho).catch(falla);
     }
   });
   /* ── Ventana «Negarle el acceso» (Administración y la planta, con señal) ── */
@@ -4495,7 +4534,7 @@
       if (CASETA) fijarPunto(PUNTOS_FIJOS[0]);
       else { toast('Escribe primero el punto de control.', true); $('lugar').focus(); return; }
     }
-    if (soloGuardiaRegistra() && tipo !== 'incidencia' && tipo !== 'observacion') { toast(SOLO_GUARDIA_TX, true); return; }
+    if (soloGuardiaRegistra() && tipo !== 'incidencia' && tipo !== 'observacion') { toast(soloGuardiaTx(), true); return; }
     if (tipo === 'tmp_entrada' || tipo === 'tmp_salida') { capturarTmp(tipo === 'tmp_entrada' ? 'entrada' : 'salida'); return; }
     if (tipo === 'observacion' && !LECTOR) { abrirObservacion({}); return; }   // sin la app: se escribe el ID (sin foto)
     // Administración y la planta sin la app (en la computadora): la ventana directo, para anotar con su ID (también lo de otro
@@ -5443,12 +5482,13 @@
     pintarPermisosPersona(id);
     $('per-personal').hidden = !ES_GESTOR;
     $('per-personal').href = 'personal.html?id=' + encodeURIComponent(pb ? pb.codigo : id);
-    // CDU (el guardia no da todos los permisos: permisosAdministracion): «📱 Dar permiso», sólo quien administra, con «Celular» ya
-    // marcado. ATC: «+ Agregar permiso» para todos los que dan permisos (el guardia también), aunque el ID no esté en la base
-    // (pedido del usuario: «necesito poder ingresar un ID aunque no exista en la base de datos y agregarle un permiso de algún
+    // Una planta donde el guardia no da todos los permisos (regla permisosAdministracion; hoy ninguna: CDU la tuvo hasta que el usuario
+    // pidió «El perfil de guardia deberá también poder agregar permisos»): «📱 Dar permiso», sólo quien administra, con «Celular» ya
+    // marcado. Si no (ATC y CDU): «+ Agregar permiso» para todos los que dan permisos (el guardia también), aunque el ID no esté en la
+    // base (pedido del usuario: «necesito poder ingresar un ID aunque no exista en la base de datos y agregarle un permiso de algún
     // dispositivo o herramienta»); el equipo fijo (Siempre ENTRADA/SALIDA) no da permisos, como en «Última credencial leída»
     var admPlanta = permisosDePlanta().length > 0;
-    $('per-permiso').textContent = admPlanta ? '📱 Dar permiso' : '+ Agregar permiso';
+    $('per-permiso').textContent = textoBotonPermiso();
     $('per-permiso').hidden = admPlanta ? !ES_GESTOR : (!!MODO_FIJO || !(CASETA || ES_GESTOR));
     $('v-persona').hidden = false;
     var local = function (motivo) {
@@ -5649,9 +5689,9 @@
       .then(function () { $('per-salida').disabled = false; });
   };
   $('per-cerrar').onclick = function () { $('v-persona').hidden = true; personaAbierta = ''; };
-  /* CDU: el administrador de la planta (y Administración) da los permisos de dispositivos electrónicos desde «Buscar persona»
-     (su ID escrito o leyendo su credencial con «📷 Leer credencial»: no se registra entrada ni salida), con «Celular» ya marcado.
-     ATC: cualquiera que da permisos, también a un ID que no está en la base, sin tipo marcado */
+  /* «Buscar persona» → el permiso (su ID escrito o leyendo su credencial con «📷 Leer credencial»: no se registra entrada ni salida).
+     Con la regla permisosAdministracion: sólo quien administra, con «Celular» ya marcado. Sin ella (ATC y CDU): cualquiera que da
+     permisos —el guardia también—, también a un ID que no está en la base, sin tipo marcado */
   $('per-permiso').onclick = function () {
     var id = personaAbierta, pb = enPadron(id);
     $('v-persona').hidden = true; personaAbierta = '';
@@ -5880,7 +5920,8 @@
      el administrador de planta… Solo las entradas y salidas las registra el perfil del guardia»): registraSoloGuardia y
      permisosAdministracion. El servidor también las revisa. */
   function soloGuardiaRegistra() { return !CASETA && !!REGLAS_TARJETA.registraSoloGuardia; }
-  var SOLO_GUARDIA_TX = 'En esta planta, las entradas y salidas sólo las registra la cuenta del guardia. Para dar un permiso: «Buscar persona» → «📱 Dar permiso».';
+  function textoBotonPermiso() { return permisosDePlanta().length ? '📱 Dar permiso' : '+ Agregar permiso'; }
+  function soloGuardiaTx() { return 'En esta planta, las entradas y salidas sólo las registra la cuenta del guardia. Para dar un permiso: «Buscar persona» → «' + textoBotonPermiso() + '».'; }
   /** Los permisos que en esta planta sólo autoriza el administrador (CDU: los dispositivos electrónicos); en ATC, ninguno */
   function permisosDePlanta() {
     return Array.isArray(REGLAS_TARJETA.permisosAdministracion) ? REGLAS_TARJETA.permisosAdministracion.map(function (x) { return String(x).toUpperCase(); }) : [];
@@ -5921,7 +5962,7 @@
     document.querySelectorAll('.cap.tmpe, .cap.tmps').forEach(function (b) { b.hidden = !!MODO_FIJO || sinReg; });
     $('nota-solo-guardia').hidden = !sinReg;
     if (sinReg) $('nota-solo-guardia').innerHTML = 'En esta planta, <b>las entradas y salidas las registra la cuenta del guardia</b>. ' +
-      'Para dar un permiso (por ejemplo, de celular): <b>«Buscar persona»</b> → escribe su ID o toca «📷 Leer credencial» → <b>«📱 Dar permiso»</b>. Así no se registra nada.';
+      'Para dar un permiso (por ejemplo, de celular): <b>«Buscar persona»</b> → escribe su ID o toca «📷 Leer credencial» → <b>«' + textoBotonPermiso() + '»</b>. Así no se registra nada.';
     $('btn-permiso').hidden = !!MODO_FIJO;
     $('btn-obs-ultima').hidden = !!MODO_FIJO;
     $('captura').style.gridTemplateColumns = MODO_FIJO ? '1fr' : '';

@@ -170,6 +170,7 @@ try {
             'ACCESOS_EXISTEN', 'ACCESOS_MI_PUNTO', 'ACCESOS_TARJETA_REGLAS', 'ACCESOS_ALERTAS_16H', 'LLAVE_ENVIO',
             'PADRON_CAJA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
             'PERSONA_FOTO',                                        // la fotografía de la persona, la primera vez que pasa su credencial
+            'PERSONA_FOTO_QUITAR',                                 // …y quitarla para tomarle otra («Buscar persona»: «Cambiar la fotografía»)
             'ACCESOS_PERSONA',                                     // «Buscar persona»: sus entradas y salidas, cuánto lleva dentro o fuera
             'PERSONA_EN_LINEA',                                    // CDU, con internet: lo de la persona que se leyó, de la base de datos
             'APP_DIAGNOSTICO',                                     // lo que la app anotó cuando la pantalla se trabó

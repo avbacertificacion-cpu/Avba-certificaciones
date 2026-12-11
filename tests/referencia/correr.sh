@@ -87,6 +87,7 @@ correr sigue php/jornadas        "php $T/php/asistencia_jornadas.php"
 # Fechas de salud escritas mes/día (sólo CDU; ATC como siempre): api/Requisitos.php fechasMesDia
 correr sigue php/fechas_mes_dia  "php $T/php/fechas_mes_dia.php cdu && php $T/php/fechas_mes_dia.php atc"
 correr sigue php/ruta_critica   "php $T/php/ruta_critica.php cdu && php $T/php/ruta_critica.php atc"
+correr sigue php/permisos_administracion "php $T/php/permisos_administracion.php cdu && php $T/php/permisos_administracion.php atc"
 # Los acentos descompuestos (NFD) de una celda se juntan al leerla, con intl y sin ella (api/lib/xlsx_lector.php)
 correr sigue php/nfc             "php $T/php/nfc.php"
 # La lectura de la base de ingreso (CDU, base 3_32): cada fecha dudosa se decide una vez (contra el día en que se guardó el Excel) y
@@ -204,6 +205,7 @@ correr sigue pantalla/avba_verde "( bash $T/plantas.sh >/dev/null && node $T/pan
 correr sigue pantalla/incidencia_morado "( bash $T/plantas.sh >/dev/null && node $T/pantalla/incidencia_morado_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # (CDU) Quitar la fotografía de una persona desde «Personal y permisos»: la caseta se la vuelve a tomar desde cero; ATC sin la sección
 correr sigue pantalla/personal_foto "( bash $T/plantas.sh >/dev/null && node $T/pantalla/personal_foto_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/guardia_foto "( bash $T/plantas.sh >/dev/null && node $T/pantalla/guardia_foto_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # Actualizar la base desde el SharePoint del cliente (CDU, regla sharepoint): el enlace, la fecha del Excel y el aviso del más viejo
 correr sigue api/sharepoint     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_sharepoint_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/sharepoint "( bash $T/plantas.sh >/dev/null && node $T/pantalla/sharepoint_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"

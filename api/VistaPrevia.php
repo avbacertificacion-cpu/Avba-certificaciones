@@ -34,7 +34,7 @@ class VistaPrevia {
 
     /** Los perfiles que se pueden ver, en este orden, y qué ve cada uno (perfiles.html). Administración AVBA no: es quien mira. */
     public const PERFILES = [
-        'ACCESOS'    => 'Registra entradas y salidas con el QR de la credencial, incidencias, observaciones y credenciales temporales; ve la lista del turno y busca personas.',
+        'ACCESOS'    => 'Registra entradas y salidas con el QR de la credencial, incidencias, observaciones y credenciales temporales; da permisos (también de celular); ve la lista del turno y busca personas (y les cambia la fotografía).',
         'PLANTA'     => 'Su menú: el tablero, el control de accesos (registros, En planta, dar salida, vetos y los permisos de celular) y Personal y permisos.',
         'CLIENTE'    => 'Sólo el tablero (accesos y servicio médico), con sus gráficas, Excel y PDF.',
         'AVBA'       => 'El tablero de entradas y salidas sólo con la gente de AVBA: días y horas de cada quien.',

@@ -100,11 +100,11 @@ const cuadros = (p, sel) => p.evaluate(sel => [...document.querySelectorAll(sel)
     ok((await cuadros(g, '#ultima .pmv')).length === 4 && !SERIES.test(ult.replace(/Serie, modelo y fotos/, '')), '«Última credencial leída»: los mismos cuadros, sin serie ni modelo');
     t = await leer('AVBA-0312');
     ok(/SIN PERMISOS DE EQUIPOS/.test(t) && !(await g.$('#hecho .pmv')), 'quien no tiene permisos: «SIN PERMISOS DE EQUIPOS»');
-    // «Agregar permiso»: el guardia ve «🎒 Mochila» (y no los electrónicos)
+    // «Agregar permiso»: el guardia ve «🎒 Mochila» y también los electrónicos (ya da todos los permisos: cdu_permisos_pantalla_test.js)
     await g.evaluate(() => { const h = document.getElementById('hecho'); if (!h.hidden) h.click(); });
     await g.click('#btn-permiso'); await g.waitForSelector('#v-perm:not([hidden])');
     const visibles = await g.evaluate(() => [...document.querySelectorAll('#perm-tipos button')].filter(x => !x.hidden).map(x => x.dataset.v).join(','));
-    ok(visibles === 'HERRAMIENTA,MOCHILA,OTRO', '«Agregar permiso» del guardia en CDU: ' + visibles);
+    ok(visibles === 'HERRAMIENTA,CELULAR,COMPUTADORA,RADIO,MOCHILA,OTRO', '«Agregar permiso» del guardia en CDU: ' + visibles);
     await g.click('#perm-cancelar');
     // «Buscar persona» sigue con los detalles
     await g.evaluate(() => { const h = document.getElementById('hecho'); if (!h.hidden) h.click(); });

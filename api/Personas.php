@@ -152,9 +152,12 @@ class Personas {
             ->execute([self::ahoraTxt(), self::POR_OMITIDA, $clave]);
     }
 
-    /** PERSONA_FOTO_QUITAR (Administración y la planta): una foto mal tomada. La próxima vez que pase su credencial se le pide otra. */
+    /** PERSONA_FOTO_QUITAR (Administración, la planta y la caseta): una foto mal tomada. La próxima vez que pase su credencial se le
+     *  pide otra (o la caseta se la toma en ese momento: «Cambiar la fotografía» de «Buscar persona»). */
     public function fotoQuitar(array $p, array $usr): array {
-        if (!Personal::puedeAdministrar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración y el administrador de la planta quitan una fotografía.'];
+        // Administración, el administrador de la planta y el guardia (pedido del usuario: «El perfil de guardia deberá también poder…
+        // realizar la eliminación de la fotografía para cambiarla por una nueva»: la caseta la quita y toma otra en ese momento)
+        if (!Personal::puedeAdministrar($usr) && !ControlAccesos::esCaseta($usr)) return ['status' => 'error', 'message' => 'Sólo Administración, el administrador de la planta y la caseta quitan una fotografía.'];
         $st = $this->pdo->prepare("SELECT * FROM personal_fotos WHERE id = ?");
         $st->execute([(int)($p['id'] ?? 0)]);
         $f = $st->fetch(PDO::FETCH_ASSOC);
