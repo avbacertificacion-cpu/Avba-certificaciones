@@ -208,6 +208,10 @@ correr sigue pantalla/atc_como_antes "( bash $T/plantas.sh >/dev/null && node $T
 correr sigue pantalla/requisitos  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/requisitos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/ruta_critica    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_ruta_critica_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/ruta_critica "( bash $T/plantas.sh >/dev/null && node $T/pantalla/ruta_critica_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# (CDU) Las condiciones de trabajo de la base («NO APTO PARA ALTURAS»: su columna con título o la BS sin título; regla ingreso.condiciones)
+# en la caseta y el supervisor; ATC sin cambios
+correr sigue api/condiciones      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_condiciones_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/condiciones "( bash $T/plantas.sh >/dev/null && node $T/pantalla/condiciones_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # (CDU) El personal de AVBA entra en verde aunque le falte algo (regla ingreso.exentas); el veto y las incidencias siguen igual
 correr sigue pantalla/avba_verde "( bash $T/plantas.sh >/dev/null && node $T/pantalla/avba_verde_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # (CDU) La ENTRADA de quien tiene una incidencia, en MORADO con su propio sonido (regla incidenciaMorado); la salida, la observación y el rojo como siempre

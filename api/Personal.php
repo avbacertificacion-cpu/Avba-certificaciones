@@ -1062,7 +1062,9 @@ class Personal {
         $personas = []; $cursos = 0;
         foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa FROM personal")->fetchAll(PDO::FETCH_NUM) as [$c, $cod, $n, $e]) {
             $cu = $req[(string)$c]['cu'] ?? [];
-            $personas[$c] = $cu ? [$cod, $n, $e, $cu] : [$cod, $n, $e];
+            // (CDU) 5.º dato: sus condiciones de trabajo u observaciones (Requisitos::condiciones), si tiene
+            $ct = (string)($req[(string)$c]['ct'] ?? '');
+            $personas[$c] = $ct !== '' ? [$cod, $n, $e, $cu, $ct] : ($cu ? [$cod, $n, $e, $cu] : [$cod, $n, $e]);
             $cursos += count($cu);
         }
         return ['status' => 'success', 'version' => $v, 'total' => count($personas), 'cursos' => $cursos, 'personas' => $personas ?: new \stdClass()];
@@ -1111,8 +1113,10 @@ class Personal {
         $f = $st->fetch(PDO::FETCH_NUM);
         $persona = null;
         if ($f) {
-            $cu = Requisitos::de($this->pdo, [$clave])[$clave]['cu'] ?? [];
-            $persona = $cu ? [(string)$f[0], (string)$f[1], (string)$f[2], $cu] : [(string)$f[0], (string)$f[1], (string)$f[2]];
+            $q = Requisitos::de($this->pdo, [$clave])[$clave] ?? [];
+            $cu = $q['cu'] ?? []; $ct = (string)($q['ct'] ?? '');                 // (CDU) como en cursosCaja: sus condiciones de trabajo, 5.º dato
+            $persona = $ct !== '' ? [(string)$f[0], (string)$f[1], (string)$f[2], $cu, $ct]
+                     : ($cu ? [(string)$f[0], (string)$f[1], (string)$f[2], $cu] : [(string)$f[0], (string)$f[1], (string)$f[2]]);
         }
         return ['status' => 'success', 'clave' => $clave, 'persona' => $persona, 'version' => explode('.', $this->version())[0],
                 'ahora' => date('Y-m-d H:i:s', ControlAccesos::ahora()), 'ms' => ControlAccesos::msPhp()];   // ms: lo que tardó el PHP (la medición en la planta)

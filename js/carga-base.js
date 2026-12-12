@@ -387,6 +387,10 @@
           // (CDU) el personal de una empresa exenta (AVBA): en la caseta entra en verde aunque le falte algo
           (q.exentos && q.exentas && q.exentas.length ? '<span id="imp-exentos"><b>' + q.exentos + '</b> ' + (q.exentos === 1 ? 'persona' : 'personas') + ' de ' + esc(q.exentas.join(', ')) +
             ' (' + (q.exentos === 1 ? 'entra' : 'entran') + ' en verde aunque les falte algo: en el ingreso no se les revisan). </span>' : '') +
+          // (CDU) las condiciones de trabajo u observaciones de la base de ingreso («NO APTO PARA ALTURAS»): la caseta y el supervisor las enseñan
+          (q.condiciones ? '<span id="imp-condiciones"><b>' + q.condiciones + '</b> ' + (q.condiciones === 1 ? 'persona trae' : 'personas traen') +
+            ' condiciones de trabajo' + ((q.condiciones_ej || []).length ? ' (p. ej. «' + esc(q.condiciones_ej.join('», «')) + '»)' : '') +
+            ': la caseta y el supervisor las enseñan al leer su carnet. </span>' : '') +
           textoCambianReq(q, r) + '</div>';
         // CDU, la RUTA CRÍTICA (api/Requisitos.php): sin el IMSS o el SUA (o con la póliza de seguro vencida) no entra
         if (q.con_ruta) {

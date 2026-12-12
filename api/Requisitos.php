@@ -85,8 +85,8 @@ final class Requisitos {
             foreach ($r as $k => $v) foreach ($v as $kk => $_)
                 if (isset($capa[$k][$kk]) && is_numeric($capa[$k][$kk])) $r[$k][$kk] = max(0, min(120, (int)$capa[$k][$kk]));
         }
-        $r['rutaCritica'] = false; $r['calificacionEstricta'] = false;
-        foreach ($capas as $capa) if (is_array($capa)) foreach (['rutaCritica', 'calificacionEstricta'] as $b)
+        $r['rutaCritica'] = false; $r['calificacionEstricta'] = false; $r['condiciones'] = false;
+        foreach ($capas as $capa) if (is_array($capa)) foreach (['rutaCritica', 'calificacionEstricta', 'condiciones'] as $b)
             if (array_key_exists($b, $capa)) $r[$b] = $capa[$b] === true;
         $r['exentas'] = [];
         foreach ($capas as $capa) if (is_array($capa) && array_key_exists('exentas', $capa)) {
@@ -100,6 +100,23 @@ final class Requisitos {
     }
     /** ¿La planta revisa la ruta crítica (el IMSS y el SUA)? Sólo CDU (tarjeta.ingreso.rutaCritica de api/plantas/cdu.json). */
     public static function rutaCritica(): bool { return self::reglas()['rutaCritica'] === true; }
+    /**
+     * ¿La planta lee las CONDICIONES DE TRABAJO de cada persona? Sólo CDU (tarjeta.ingreso.condiciones de api/plantas/cdu.json). Pedido
+     * del usuario: «para CDU en la columna BS vamos a encontrar unas leyendas. Ahí se van a poner las condiciones de trabajo. Por
+     * ejemplo, no apto para alturas. Cuando el supervisor escanee o cuando los del ingreso escaneen, deberá aparecer esa leyenda… O en
+     * su defecto cualquier otra observación que se tenga». La columna se reconoce por su título (esCondicion: «CONDICIONES DE TRABAJO»,
+     * «RESTRICCIONES», «OBSERVACIONES»…, en cualquier hoja y letra) o, si no hay ninguna con título, es la columna BS sin título
+     * (COLUMNA_BS). Lo que dice se guarda con los requisitos (`ct`, en mayúsculas) y viaja a la caseta y al supervisor. No cambia los
+     * requisitos ni su color: la caseta la enseña aparte, como una observación.
+     */
+    public static function condiciones(): bool { return self::reglas()['condiciones'] === true; }
+    /** La columna BS (A = 0): en la 3_41, en PARO la primera libre después de «TIEMPO DE SUSPENSIÓN» (en GE es el curso «DC3 SGA»: tiene título, no se toma). */
+    public const COLUMNA_BS = 70;
+    /** ¿Ese título (ya normalizado) es el de la columna de las condiciones de trabajo u observaciones? */
+    private static function esCondicion(string $t): bool {
+        return (bool)preg_match('/^(CONDICION|RESTRICCION|LIMITACION|LEYENDA|APTITUD|NO APTO|OBSERVACION|COMENTARIO|NOTAS?( |$))/', $t)
+            || strpos($t, 'CONDICIONES DE TRABAJO') !== false || strpos($t, 'RESTRICCION') !== false;
+    }
 
     /** La empresa para compararla, la misma regla de Personal::claveEmpresa: mayúsculas, sin acentos, sin puntos ni comas. */
     private static function claveEmpresa(string $e): string {
@@ -149,13 +166,21 @@ final class Requisitos {
         $ruta = self::rutaCritica();
         $c = ['in' => [], 'me' => -1, 'ad' => -1, 'sa' => [], 'hs' => -1, 'cu' => []];
         if ($ruta) $c += ['im' => -1, 'su' => []];        // la ruta crítica (CDU): el N° IMSS y las columnas del SUA (una por mes)
+        $cond = self::condiciones();
+        if ($cond) $c['ct'] = [];                           // (CDU) las condiciones de trabajo u observaciones (ver condiciones)
         $grupo = ''; $despues = false;
         foreach ($titulos as $i => $t0) {
             $g = trim((string)preg_replace('/\s+/u', ' ', (string)($grupos[$i] ?? '')));
             if ($g !== '') $grupo = $g;
             $t = self::norma($t0);
-            if ($t === '') continue;
+            if ($t === '') {
+                // (CDU) sin título, pero con el de su grupo arriba («CONDICIONES DE TRABAJO» en el renglón de los grupos)
+                if ($cond && $g !== '' && self::esCondicion(self::norma($g))) $c['ct'][] = $i;
+                continue;
+            }
             $p = ' ' . $t . ' ';
+            // (CDU) antes que todo lo demás: una columna de observaciones después de la salud no es un curso
+            if ($cond && self::esCondicion($t)) { $c['ct'][] = $i; continue; }
             // (el registro patronal de la empresa no es el número del trabajador)
             if ($ruta && $c['im'] < 0 && strpos($t, 'PATRONAL') === false && preg_match('/ (IMSS|NSS|SEGURO SOCIAL|AFILIACION) /', $p)) { $c['im'] = $i; continue; }
             if ($ruta && preg_match('/^SUA( |$)/', $t)) { $c['su'][] = $i; continue; }
@@ -183,6 +208,10 @@ final class Requisitos {
             if ($despues || preg_match('/(^| )(DC ?3|NOM \d|CURSO|CERTIFICADO|CAPACITACION)( |$)/', $t))
                 $c['cu'][] = [self::nombreCurso((string)$t0), mb_strtoupper(mb_substr($grupo, 0, 60), 'UTF-8'), $i, -1];
         }
+        // (CDU) sin una columna de condiciones con título, la columna BS si no tiene título (pedido del usuario: «en la columna BS vamos a
+        // encontrar unas leyendas»); con título (en GE la BS es el curso «DC3 SGA») no se toma
+        if ($cond && !$c['ct'] && trim((string)($titulos[self::COLUMNA_BS] ?? '')) === '' && trim((string)($grupos[self::COLUMNA_BS] ?? '')) === '')
+            $c['ct'][] = self::COLUMNA_BS;
         // Una lista que sólo trae el NSS (cualquier lista de RR. HH.) no es la base de ingreso: guardarla borraría la inducción, la salud
         // y los cursos de esas personas. Sin la salud ni la inducción, hace falta el SUA.
         $hay = $c['in'] || $c['me'] >= 0 || $c['ad'] >= 0 || ($ruta && $c['su']);
@@ -574,6 +603,18 @@ final class Requisitos {
         $sa = array_values(array_filter(array_map(fn($i) => $cel($i), $c['sa']), fn($x) => $x !== '' && !preg_match('/^(N ?\/ ?A|NA|NO|NINGUNA?|-+|0)$/i', $x)));
         if ($sa) $q['sa'] = mb_substr(mb_strtoupper(implode(' · ', $sa), 'UTF-8'), 0, 200);
         if (($h = $cel($c['hs'])) !== '') $q['hs'] = mb_substr(mb_strtoupper($h, 'UTF-8'), 0, 40);
+        // (CDU) Las condiciones de trabajo u observaciones (ver condiciones): lo que diga, en mayúsculas; «NA», «NINGUNA», «-» o un número
+        // (una fecha de Excel) no. No va en `k`: quien no trae nada se queda igual que antes (su huella no cambia)
+        if (!empty($c['ct'])) {
+            $ct = [];
+            foreach ($c['ct'] as $i) {
+                $v = self::crudo($cel($i));
+                if ($v === '' || $na($v) || preg_match('/^(NO|NINGUNA?|NINGUNO|NADA|SIN (OBSERVACION(ES)?|RESTRICCION(ES)?|CONDICION(ES)?)|-+|\.+|0|\d+([.,]\d+)?)$/iu', textoEstandar($v))) continue;
+                $v = mb_strtoupper($v, 'UTF-8');
+                if (!in_array($v, $ct, true)) $ct[] = $v;
+            }
+            if ($ct) $q['ct'] = mb_substr(implode(' · ', $ct), 0, 300);
+        }
         // La ruta crítica (sólo con la regla: columnas() no las da sin ella). Del IMSS sólo si lo tiene, nunca el número
         if (($c['im'] ?? -1) >= 0) {
             $q['k'][] = 'im';
@@ -905,6 +946,7 @@ final class Requisitos {
                      . (!empty($x['fu']) ? ' (posterior a cuando se guardó el Excel: revisa)' : '')));
         }
         if (($q['sa'] ?? '') !== '') $o['Sanción'] = (string)$q['sa'];
+        if (($q['ct'] ?? '') !== '') $o['Condiciones de trabajo'] = (string)$q['ct'];
         if (($q['hs'] ?? '') !== '') $o['Examen HSE'] = (string)$q['hs'];
         foreach ($q['cu'] ?? [] as $c) {
             $e = self::curso($c, $hoy, $R);
@@ -937,7 +979,7 @@ final class Requisitos {
             $va = $a[$k] ?? null; $vb = $b[$k] ?? null;
             if ($va === $vb) continue;
             if ($k === 'En la base de ingreso') { $out[] = $vb === null ? 'Vuelve a venir en la base de ingreso' : 'Ya no viene en la base de ingreso'; continue; }
-            $sin = fn(bool $antes) => strpos($k, 'Curso ') === 0 ? ($antes ? '(no lo tenía)' : '(ya no viene)') : ($k === 'Sanción' ? '(ninguna)' : '(sin dato)');
+            $sin = fn(bool $antes) => strpos($k, 'Curso ') === 0 ? ($antes ? '(no lo tenía)' : '(ya no viene)') : (in_array($k, ['Sanción', 'Condiciones de trabajo'], true) ? '(ninguna)' : '(sin dato)');
             $txt = $k . ': ' . ($va ?? $sin(true)) . ' → ' . ($vb ?? $sin(false));
             if (strpos($k, 'Curso ') === 0) $cursos[] = $txt; else $out[] = $txt;
         }
@@ -1021,13 +1063,19 @@ final class Requisitos {
               // las empresas exentas (CDU: AVBA): su personal entra en verde aunque le falte algo
               'exentas' => self::reglas()['exentas'], 'exentos' => 0, 'ruta_exentos' => 0,
               // (CDU) marcados «no viene en la última base de ingreso» (nv)
-              'no_viene' => 0];
+              'no_viene' => 0,
+              // (CDU) con condiciones de trabajo u observaciones (ct) y hasta 3 de ellas, para el texto de la revisión
+              'condiciones' => 0, 'condiciones_ej' => []];
         $emps = array_values($empresas);
         foreach (array_values($qs) as $i => $q) {
             $ex = self::exentaDe((string)($emps[$i] ?? '')) !== '';
             if ($ex) $r['exentos']++;
             $r['cursos'] += count($q['cu'] ?? []);
             if (!empty($q['nv'])) $r['no_viene']++;
+            if (($q['ct'] ?? '') !== '') {
+                $r['condiciones']++;
+                if (count($r['condiciones_ej']) < 3 && !in_array($q['ct'], $r['condiciones_ej'], true)) $r['condiciones_ej'][] = mb_substr((string)$q['ct'], 0, 80);
+            }
             foreach (['me', 'ad'] as $kk) {
                 if (!empty($q[$kk]['md'])) $r['fechas_mes_dia']++;
                 if (!empty($q[$kk]['fu'])) $r['fechas_futuras']++;

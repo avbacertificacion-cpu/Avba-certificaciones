@@ -221,6 +221,9 @@
   .obs-caja .art svg{width:36px;height:36px;stroke:#b45309;flex-shrink:0}
   .obs-caja .com{font-size:15.5px;font-weight:700;margin-top:8px;overflow-wrap:anywhere}
   .obs-caja .m{font-size:12.5px;margin-top:6px;color:#7a5a20}
+  /* (CDU) Las condiciones de trabajo de la base de ingreso («NO APTO PARA ALTURAS»): como una observación, con la leyenda en grande */
+  .obs-caja.cond-caja{border-color:#B45309}
+  .obs-caja.cond-caja .ley{font-size:21px;font-weight:900;line-height:1.25;margin-top:6px;overflow-wrap:anywhere}
   .obs-caja.mas{font-size:14px;font-weight:800;padding:8px 14px}
   .hecho .obs-caja + .obs-caja{margin-top:8px}
   .ultima .obs-caja{margin-top:10px;max-width:none;padding:10px 12px}
@@ -2330,7 +2333,7 @@
     el.hidden = false;
     if (navigator.vibrate) try { navigator.vibrate(morado ? [300, 120, 300, 120, 300] : 60); } catch (e) {}
     // Con observaciones o permisos se queda más tiempo para verlo (se quita antes tocándola); con otro aviso, un poco más
-    var mucho = !obs && !inc && it.codigo && (observacionesDe(it.codigo).length || permisosDe(it.codigo).length || incs.length || veto || reqMal.length);
+    var mucho = !obs && !inc && it.codigo && (observacionesDe(it.codigo).length || permisosDe(it.codigo).length || incs.length || veto || reqMal.length || condicionesDe(it.codigo));
     var dura = obs ? 2500 : veto ? 8000 : mucho ? 5500 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500;
     // La primera vez, un poco más para tocar «Tomar su fotografía» (no tapa la caseta: si no se toca, se quita sola y el botón
     // sigue en «Última credencial leída»)
@@ -3125,6 +3128,18 @@
         '<div class="m">Anotada ' + esc(cuandoObs(x.capturado)) + (x.nombre ? ' · ' + esc(x.nombre) : '') + (x.local ? ' · por enviar' : '') + '</div></div>';
     }).join('') + (l.length > max ? '<div class="obs-caja mas">… y ' + (l.length - max) + (l.length - max === 1 ? ' observación más' : ' observaciones más') + '</div>' : '');
   }
+  /* (CDU) Las CONDICIONES DE TRABAJO de la persona (regla ingreso.condiciones; Requisitos::condiciones): lo que dice la columna de
+     condiciones de trabajo u observaciones de la base de ingreso («NO APTO PARA ALTURAS»), que viene con sus requisitos (`ct`; con
+     internet, los del servidor). Pedido del usuario: «Cuando el supervisor escanee o cuando los del ingreso escaneen, deberá aparecer
+     esa leyenda de no apto para alturas. O en su defecto cualquier otra observación que se tenga». Se enseña como una observación
+     (entrada y salida, también al personal de AVBA): su recuadro, dos tonos y, en la tableta sola, el panel en amarillo. */
+  function condicionesDe(codigo) { var q = codigo ? requisitosDe(codigo) : null; return q && q.ct ? String(q.ct) : ''; }
+  /** texto: lo que dijo el servidor («» si no tiene); sin él (null), la copia del equipo */
+  function htmlCondiciones(codigo, texto) {
+    var t = texto != null ? texto : condicionesDe(codigo);
+    return t ? '<div class="obs-caja cond-caja" role="note" data-cond="1"><div class="cab">' + SVG_ALERTA + 'CONDICIONES DE TRABAJO</div>' +
+               '<div class="ley">' + esc(t) + '</div><div class="m">De la base de ingreso</div></div>' : '';
+  }
   /** La respuesta de la consulta de cada minuto: todas, sólo las nuevas o nada (sin cambios). */
   function aplicarObs(r, n0) {
     if (r.observaciones && r.obs_v) OBS.lista = r.observaciones;
@@ -3642,7 +3657,7 @@
   }
   /** ¿Hay algo que ver de esta persona? (observación, permiso vencido o fuera de la base) */
   function hayQueVer(codigo) {
-    return !!codigo && (observacionesDe(codigo).length > 0 || incidenciasDe(codigo).length > 0 || !!vetoDe(codigo) || requisitosMal(codigo).length > 0 ||
+    return !!codigo && (observacionesDe(codigo).length > 0 || incidenciasDe(codigo).length > 0 || !!vetoDe(codigo) || requisitosMal(codigo).length > 0 || condicionesDe(codigo) !== '' ||
                         clasesDePermiso(codigo).some(function (x) { return x.vencido; }) || (PADRON.total > 0 && !enPadron(codigo)));
   }
   /** Al leer una credencial (botones o la cámara del navegador): un pitido; dos si hay algo que ver; en una ENTRADA de quien tiene
@@ -4042,7 +4057,7 @@
     var hse = srv ? srv.examen_hse : q ? q.hs : '';
     var exenta = (srv && srv.exenta) || exentoDe(codigo);      // (CDU) el personal de AVBA: sus requisitos, sin rojo ni amarillo
     if (!estado && !cursos) { el.hidden = true; el.innerHTML = ''; return; }
-    el.innerHTML = htmlRequisitos(codigo, estado || [], exenta) + (hse ? '<p class="ayuda" style="margin:8px 0 0">Calificación del examen HSE: <b>' + esc(hse) + '</b></p>' : '') +
+    el.innerHTML = htmlCondiciones(codigo, srv && srv.q ? String(srv.q.ct || '') : null) + htmlRequisitos(codigo, estado || [], exenta) + (hse ? '<p class="ayuda" style="margin:8px 0 0">Calificación del examen HSE: <b>' + esc(hse) + '</b></p>' : '') +
       (cursos && cursos.length ? htmlCursos(cursos) : '<p class="ayuda" style="margin:8px 0 0">Sin cursos registrados en la base de ingreso.</p>');
     el.hidden = false;
   }
@@ -4066,7 +4081,7 @@
   function avisosPersona(codigo) {
     if (!codigo) return '';
     var v = vetoDe(codigo);
-    var h = (v ? htmlVeto(v) : '') + htmlIncidencias(codigo) + htmlObservaciones(codigo) +
+    var h = (v ? htmlVeto(v) : '') + htmlIncidencias(codigo) + htmlCondiciones(codigo) + htmlObservaciones(codigo) +
             (conPermisosVisual() ? (enPadron(codigo) ? htmlPermisosVisual(codigo) : '') : htmlPermisosHecho(codigo));
     if (PADRON.total && !enPadron(codigo)) h += '<div class="fuera">⚠ Este ID no está en la base del personal</div>';
     return h;
@@ -4233,7 +4248,7 @@
       '<button type="button" class="liga-persona" data-persona="' + esc(p ? p.codigo : ULTIMA.codigo) + '">Ver sus entradas y salidas ›</button></div></div>' +
       (ULTIMA.aviso ? '<div class="' + (ULTIMA.aviso.charAt(0) === '⚠' ? 'fuera-base' : 'm') + '">' + esc(ULTIMA.aviso) + '</div>' : '') +
       (PADRON.total && !p ? '<div class="fuera-base">⚠ Este ID no está en la base del personal. Revisa que el número sea correcto; avisa a Administración si es alguien nuevo.</div>' : '') +
-      htmlFichaUltima(ULTIMA.codigo) + htmlRequisitos(ULTIMA.codigo) + htmlObservaciones(ULTIMA.codigo) +
+      htmlFichaUltima(ULTIMA.codigo) + htmlRequisitos(ULTIMA.codigo) + htmlCondiciones(ULTIMA.codigo) + htmlObservaciones(ULTIMA.codigo) +
       (conPermisosVisual() ? (p || pms.length ? htmlPermisosVisual(ULTIMA.codigo) + (pms.length ? '<p class="pmv-nota">Serie, modelo y fotos: toca «Ver sus entradas y salidas» (Buscar persona) o búscalo en Personal y permisos.</p>' +
         // CDU (permisosEditables): cambiar la vigencia o quitar un permiso, en «Buscar persona» (aquí sólo los iconos grandes)
         (pms.some(puedeEditarPermiso) ? '<button type="button" class="btn sec pmv-editar" data-persona="' + esc(p ? p.codigo : ULTIMA.codigo) + '">📅 Cambiar vigencia o quitar ›</button>' : '') : '') : '')
@@ -6466,6 +6481,9 @@
     var reqMalC = reqC.filter(function (x) { return x[1] === 'mal' || x[1] === 'critico'; });
     if (reqC.length) lineas = reqC.slice(0, 4).map(function (x) { return (x[1] === 'critico' ? '⛔ ' : x[1] === 'mal' ? '✖ ' : '⚠ ') + x[2]; }).concat(lineas);
     if (reqMalC.length) aviso = true;
+    // (CDU) sus condiciones de trabajo («NO APTO PARA ALTURAS»), arriba de todo (sólo el veto va antes); en amarillo, como una observación
+    var ctC = condicionesDe(codigo);
+    if (ctC) { lineas.unshift('⚠ CONDICIONES DE TRABAJO: ' + ctC); aviso = true; }
     if (veto) { lineas.unshift('⛔ PERSONA VETADA: «' + veto.motivo + '»'); aviso = true; }      // su salida sí se registra
     if (!pb && soloLeido && PADRON.total) lineas.push('La cámara leyó: ' + soloLeido);
     if (txtPrevio) lineas.push(txtPrevio);
@@ -6500,7 +6518,7 @@
     if (fotoNueva) lineas.push('📷 Primera vez: se tomó tu foto (la verás cada vez que pases)');
     var orgC = conConsultaEnLinea() ? origenDe(codigo) : null;      // CDU: sin internet, lo dice (los datos son los de la copia del equipo)
     if (orgC && orgC.de === 'equipo') lineas.push(textoOrigen(codigo));
-    var segs = veto || incC.length || obsC.length || clases.length || reqMalC.length ? 6 : aviso ? 3.5 : 2.5;
+    var segs = veto || incC.length || obsC.length || clases.length || reqMalC.length || ctC ? 6 : aviso ? 3.5 : 2.5;
     if (web && fotoUrl) segs = Math.max(segs, 4);      // con su foto en grande: tiempo para comparar
     segs = segResultado(segs);                         // CDU (la tableta sola): a lo más 3 s (SEG_RESULTADO_QR)
     mostrarEnApp(Object.assign({ titulo: T + ' REGISTRADA', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: lineas, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP),
