@@ -573,9 +573,11 @@
   .pmv.venc{background:#ffe1e1;color:#8f1f1f}
   .pmv-sin{margin-top:16px;display:inline-block;background:#fff;color:#0b2545;border-radius:14px;padding:10px 16px;font-size:clamp(16px,4vw,21px);font-weight:900}
   .pmv-nota{font-size:12.5px;color:var(--texto-sub,#555);margin:8px 0 0}
+  .pmv-editar{display:block;width:100%;margin-top:8px;min-height:44px;font-size:14px}
   .ultima .pmvs{justify-content:flex-start}
   .ultima .pmv{width:min(40vw,150px);border:1.5px solid var(--borde);box-shadow:none}
   .ultima .pmv svg{width:min(26vw,96px);height:min(26vw,96px)}
+  .ultima .pmv b{font-size:clamp(13px,3.6vw,19px)}            /* «COMPUTADORA» cabe en un renglón en un teléfono de 390 px */
   .ultima .pmv-sin{border:1.5px solid var(--borde)}
   .ultima .pms{justify-content:flex-start;margin-top:10px}
   .ultima .pm{width:104px;border:1.5px solid var(--borde);box-shadow:none}
@@ -4129,11 +4131,14 @@
         ' (antes: ' + esc(p.cambio.antes ? 'hasta el ' + fechaCorta(p.cambio.antes) : 'sin fecha') + ')</div>' : '') +
       (puedeEditarPermiso(p) ? '<div class="pm-acc" data-pm="' + p.id + '">' + botonesPermiso(p.id) + '</div>' : '') + '</div></div>';
   }
-  /* ══ Quitar un permiso o cambiar su vigencia desde la caseta (regla permisosEditables: ATC) ══════════════════════════════
+  /* ══ Quitar un permiso o cambiar su vigencia desde la caseta (regla permisosEditables: ATC y CDU) ═════════════════════════
      Pedido del usuario: «En ATC necesito… que los guardias puedan quitar un permiso de teléfono o en su defecto modificar la
-     vigencia». En cada permiso de «Última credencial leída» y de «Buscar persona»: «📅 Cambiar vigencia» (una fecha —también una
-     que ya pasó: queda vencido— o sin fecha) y «Quitar permiso» (pregunta antes). Con internet (PERMISO_VIGENCIA, PERMISO_QUITAR);
-     queda en el historial con quién y cuándo y las demás tabletas lo saben en menos de un minuto. En CDU (sin la regla), como siempre. */
+     vigencia» y «En Cdu también se debe poder modificar el permiso de dispositivos, en cualquier perfil de los que gestionan eso».
+     En cada permiso de «Buscar persona» y, en ATC, de «Última credencial leída» (en CDU ahí sólo van los iconos grandes —regla
+     permisosVisual— con «📅 Cambiar vigencia o quitar ›», que abre «Buscar persona»): «📅 Cambiar vigencia» (una
+     fecha —también una que ya pasó: queda vencido— o sin fecha) y «Quitar permiso» (pregunta antes). Con internet
+     (PERMISO_VIGENCIA, PERMISO_QUITAR); queda en el historial con quién y cuándo y las demás tabletas lo saben en menos de un
+     minuto. Una planta con la regla en false, como antes. */
   function permisosEditables() { return REGLAS_TARJETA.permisosEditables === true; }
   function puedeEditarPermiso(p) {
     return permisosEditables() && !!p && !!p.id && !p.pendiente && (CASETA ? !MODO_FIJO : (ses.rol === 'ADMIN' || ses.rol === 'PLANTA'));
@@ -4229,7 +4234,9 @@
       (ULTIMA.aviso ? '<div class="' + (ULTIMA.aviso.charAt(0) === '⚠' ? 'fuera-base' : 'm') + '">' + esc(ULTIMA.aviso) + '</div>' : '') +
       (PADRON.total && !p ? '<div class="fuera-base">⚠ Este ID no está en la base del personal. Revisa que el número sea correcto; avisa a Administración si es alguien nuevo.</div>' : '') +
       htmlFichaUltima(ULTIMA.codigo) + htmlRequisitos(ULTIMA.codigo) + htmlObservaciones(ULTIMA.codigo) +
-      (conPermisosVisual() ? (p || pms.length ? htmlPermisosVisual(ULTIMA.codigo) + (pms.length ? '<p class="pmv-nota">Serie, modelo y fotos: toca «Ver sus entradas y salidas» (Buscar persona) o búscalo en Personal y permisos.</p>' : '') : '')
+      (conPermisosVisual() ? (p || pms.length ? htmlPermisosVisual(ULTIMA.codigo) + (pms.length ? '<p class="pmv-nota">Serie, modelo y fotos: toca «Ver sus entradas y salidas» (Buscar persona) o búscalo en Personal y permisos.</p>' +
+        // CDU (permisosEditables): cambiar la vigencia o quitar un permiso, en «Buscar persona» (aquí sólo los iconos grandes)
+        (pms.some(puedeEditarPermiso) ? '<button type="button" class="btn sec pmv-editar" data-persona="' + esc(p ? p.codigo : ULTIMA.codigo) + '">📅 Cambiar vigencia o quitar ›</button>' : '') : '') : '')
        : pms.length ? htmlPermisosGrandes(ULTIMA.codigo) + pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular, computadora, tablet o radio).</p>') +
       (textoOrigen(ULTIMA.codigo) ? '<p class="ult-origen">' + esc(textoOrigen(ULTIMA.codigo)) + '</p>' : '');     // CDU: de dónde salió (consulta en línea)
     t.hidden = false;

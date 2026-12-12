@@ -1,8 +1,10 @@
-// ATC: el guardia quita cualquier permiso y cambia su vigencia desde la caseta (accesos.html: «Buscar persona» y «Última credencial
+// ATC y CDU: el guardia quita cualquier permiso y cambia su vigencia desde la caseta (accesos.html: «Buscar persona» y «Última credencial
 // leída») y Administración y la planta también desde Personal y permisos (personal.html). Pedido del usuario: «En ATC necesito ver
 // el tema de los permisos para poder quitar o que los guardias puedan quitar un permiso de teléfono o en su defecto modificar la
-// vigencia». En CDU (regla permisosEditables false) no salen los botones. Contra las dos plantas (tests/referencia/plantas.sh); la
-// app de ATC se simula. Personas y equipos inventados.
+// vigencia». En CDU también (desde el 12/12/2026: «En Cdu también se debe poder modificar el permiso de dispositivos, en cualquier
+// perfil de los que gestionan eso»): «Buscar persona», y «Última credencial leída» (ahí sólo los iconos grandes) lleva a «Buscar
+// persona». Contra las dos plantas (tests/referencia/plantas.sh); la app de ATC y la cámara de CDU se simulan. Personas y equipos
+// inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
@@ -20,6 +22,22 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 const hasta = async (f, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await f()) return true; await espera(250); } return false; };
 const txt = async (pg, sel) => ((await pg.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 
+const svgQR = t => 'data:image/svg+xml;base64,' + Buffer.from(execSync('php tests/referencia/php/qr_svg.php ' + JSON.stringify(t))).toString('base64');
+// La cámara de la tableta de CDU (el lector de QR de la página): un lienzo con una cara y, abajo, el QR que se le ponga
+function camara() {
+  const lienzo = document.createElement('canvas'); lienzo.width = 720; lienzo.height = 1280;
+  const g = lienzo.getContext('2d');
+  window.__cam = { img: null };
+  (function pinta() {
+    g.fillStyle = '#c9d3dc'; g.fillRect(0, 0, 720, 1280);
+    g.fillStyle = '#c68e64'; g.beginPath(); g.ellipse(360, 420, 125, 160, 0, 0, Math.PI * 2); g.fill();
+    const i = window.__cam.img;
+    if (i) { const s = 280, cy = 930; g.fillStyle = '#fff'; g.fillRect(360 - s / 2 - 22, cy - s / 2 - 22, s + 44, s + 44); g.drawImage(i, 360 - s / 2, cy - s / 2, s, s); }
+    setTimeout(pinta, 50);
+  })();
+  window.__qr = url => new Promise(ok => { if (!url) { window.__cam.img = null; ok(); return; } const i = new Image(); i.onload = () => { window.__cam.img = i; ok(); }; i.src = url; });
+  if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => lienzo.captureStream(15);
+}
 function app() {
   window.__lecturas = [];
   window.Capacitor = { isNativePlatform: () => true, Plugins: { LectorTarjeta: {
@@ -32,7 +50,8 @@ async function pagina(b, raiz, s, ruta, conApp) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
   const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
   await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
-  if (conApp) await ctx.addInitScript(app);
+  if (conApp === 'camara') await ctx.addInitScript(camara);
+  else if (conApp) await ctx.addInitScript(app);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => { p.__dialogo = d.message(); d.accept(); });
@@ -62,6 +81,7 @@ async function buscar(p, q) {
       const r = await post(raiz, 'PERMISO_AGREGAR', 'tok-admin', { codigo: '00287', tipos: 'CELULAR', detalle: 'Samsung A15 negro', vigencia: '2027-06-30' });
       ids[base] = r.id;
       ok(!!r.id, (raiz === CDU ? 'CDU' : 'ATC') + ': una persona con un permiso de celular (lo dio Administración)');
+      if (raiz === CDU) ids.cdu2 = (await post(CDU, 'PERMISO_AGREGAR', 'tok-planta', { codigo: '00287', tipos: 'COMPUTADORA', detalle: 'Laptop HP ProBook', vigencia: '2027-02-28' })).id;
     }
     const id1 = ids.ca_prueba;
 
@@ -136,14 +156,57 @@ async function buscar(p, q) {
     await ad.screenshot({ path: D + 'permisos_editar_personal.png', fullPage: true });
     await ad.close();
 
-    // ── 4) CDU: como siempre ──
-    const c = await caseta(b, CDU, ses('punto1', 'ACCESOS'), false);
+    // ── 4) CDU: también, en cualquier perfil de los que dan permisos ──
+    const idc = ids.ca_prueba_cdu, idc2 = ids.cdu2;
+    const c = await caseta(b, CDU, ses('punto1', 'ACCESOS'), 'camara');
     await buscar(c, '00287');
-    ok(await c.$('#per-permisos .pmc') && !(await c.$('[data-pm-vig]')) && !(await c.$('[data-pm-quitar]')), 'CDU: el permiso se ve, sin «Cambiar vigencia» ni «Quitar permiso»');
+    ok(await c.isVisible('#per-permisos [data-pm-vig="' + idc + '"]') && await c.isVisible('#per-permisos [data-pm-quitar="' + idc2 + '"]'),
+       'CDU, el guardia en «Buscar persona»: «📅 Cambiar vigencia» y «Quitar permiso» en cada permiso (los dieron Administración y la planta)');
+    ok(/Consultado en la base de datos/.test(await txt(c, '#per-sub')), 'CDU: …con lo que dijo el servidor (consulta en línea)');
+    await c.click('#per-permisos [data-pm-vig="' + idc + '"]');
+    await c.fill('#per-permisos .pm-acc input[type=date]', '2027-01-31');
+    await c.click('#per-permisos [data-pm-vig-ok]');
+    ok(await hasta(async () => /Vigente hasta el 31\/01\/2027/.test(await txt(c, '#per-permisos')) && /antes: hasta el 30\/06\/2027/.test(await txt(c, '#per-permisos'))),
+       'CDU: el guardia cambia la vigencia del celular y se ve al momento, con quién (antes: 30/06/2027)');
+    ok(sql('ca_prueba_cdu', `SELECT vigencia FROM personal_permisos WHERE id=${idc}`) === '2027-01-31', 'CDU: …en el servidor');
+    const anchoC = await c.evaluate(() => document.documentElement.scrollWidth);
+    ok(anchoC <= 390, 'CDU: en el teléfono (390 px) nada se sale de lado (' + anchoC + ' px)');
+    await c.screenshot({ path: D + 'permisos_editar_cdu.png' });
+    await c.click('#per-cerrar');
+    // «Última credencial leída»: los iconos grandes y el botón que lleva a «Buscar persona»
+    await c.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
+    await c.click('.cap.ent'); await c.waitForSelector('#lqr:not([hidden])');
+    await c.evaluate(u => window.__qr(u), svgQR('AVBA-0287'));
+    await c.waitForSelector('#hecho:not([hidden])', { timeout: 10000 });
+    await c.evaluate(() => window.__qr(null));
+    await c.evaluate(() => { const h = document.getElementById('hecho'); if (!h.hidden) h.click(); });
+    await c.waitForSelector('#hecho', { state: 'hidden', timeout: 8000 }).catch(() => {});
+    ok(await c.isVisible('#tarjeta-ultima .pmv') && await c.isVisible('#tarjeta-ultima .pmv-editar') && !(await c.$('#tarjeta-ultima [data-pm-quitar]')),
+       'CDU, «Última credencial leída»: los iconos grandes y «📅 Cambiar vigencia o quitar ›»');
+    await (await c.$('#tarjeta-ultima')).screenshot({ path: D + 'permisos_editar_cdu_ultima.png' });
+    await c.click('#tarjeta-ultima .pmv-editar');
+    await c.waitForSelector('#v-persona:not([hidden])', { timeout: 8000 });
+    await c.waitForFunction(() => !/Consultando/.test(document.getElementById('per-nombre').textContent), null, { timeout: 8000 }).catch(() => {});
+    ok(await c.isVisible('#per-permisos [data-pm-quitar="' + idc2 + '"]'), '…que abre «Buscar persona» con los botones');
+    c.__dialogo = '';
+    await c.click('#per-permisos [data-pm-quitar="' + idc2 + '"]');
+    ok(/¿Quitar el permiso de computadora o tablet \(«Laptop HP ProBook»\) de RAMIRO ESTEBAN VILLARREAL DUARTE\?/.test(c.__dialogo || ''), 'CDU: pregunta antes: «' + (c.__dialogo || '').split('\n')[0] + '»');
+    ok(await hasta(() => sql('ca_prueba_cdu', `SELECT CONCAT(activo,'|',quitado_por) FROM personal_permisos WHERE id=${idc2}`) === '0|CASETA PUNTO 1'), 'CDU: el guardia quita la computadora (la dio la planta)');
+    ok(await hasta(async () => !(await c.$('#per-permisos [data-pm-quitar="' + idc2 + '"]')) && !!(await c.$('#per-permisos [data-pm-quitar="' + idc + '"]'))), '…y deja de verse al momento (el celular sigue)');
     await c.close();
+    // El administrador de la planta, en la caseta: también
+    const pl = await caseta(b, CDU, ses('planta', 'PLANTA'), false);
+    await buscar(pl, '00287');
+    ok(await pl.isVisible('#per-permisos [data-pm-vig="' + idc + '"]') && await pl.isVisible('#per-permisos [data-pm-quitar="' + idc + '"]'), 'CDU, el administrador de la planta: los mismos botones en «Buscar persona»');
+    await pl.close();
+    // Personal y permisos (Administración)
     const ac = await pagina(b, CDU, ses('admin', 'ADMIN'), 'personal.html?id=287', false);
     await ac.waitForSelector('#sec-permisos:not([hidden]) .permiso', { timeout: 10000 });
-    ok(!(await ac.$('[data-vig]')) && !!(await ac.$('[data-quitar]')), 'CDU, Personal y permisos: «Quitar» como siempre, sin «Cambiar vigencia»');
+    ok(await ac.isVisible('[data-vig="' + idc + '"]') && await ac.isVisible('[data-quitar="' + idc + '"]'), 'CDU, Personal y permisos: «📅 Cambiar vigencia» y «Quitar»');
+    await ac.click('[data-vig="' + idc + '"]');
+    await ac.click('[data-vig-sin="' + idc + '"]');
+    ok(await hasta(async () => /antes: hasta el 31\/01\/2027/.test(await txt(ac, '#sec-permisos'))) && sql('ca_prueba_cdu', `SELECT IFNULL(vigencia,'-') FROM personal_permisos WHERE id=${idc}`) === '-',
+       'CDU: Administración le quita la fecha («Sin fecha»)');
     await ac.close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e.stack || e));

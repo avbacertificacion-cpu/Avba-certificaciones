@@ -129,7 +129,7 @@ class Personal {
                creado     DATETIME     NOT NULL,
                UNIQUE KEY uk_permiso (permiso_id, clase)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        // Cada cambio de la vigencia de un permiso (regla permisosEditables: ATC), con quién y cuándo: el historial que dice
+        // Cada cambio de la vigencia de un permiso (regla permisosEditables: ATC y CDU), con quién y cuándo: el historial que dice
         // «Vigencia cambiada por …» (permisoVigencia). Tabla propia: el hosting no permite ALTER.
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS personal_permisos_cambios (
@@ -876,7 +876,7 @@ class Personal {
     private function filaPermiso(array $f, ?array $usr): array {
         $tipos = self::tiposDe($f['tipos']);
         $propio = ($f['usuario'] ?? '') === ($usr['usuario'] ?? null) && strtotime((string)$f['creado']) >= time() - self::HORAS_PARA_QUITAR * 3600;
-        // La planta con la regla permisosEditables (ATC): el guardia quita cualquier permiso y, con Administración y la planta,
+        // La planta con la regla permisosEditables (ATC y CDU): el guardia quita cualquier permiso y, con Administración y la planta,
         // cambia su vigencia (pedido del usuario: «que los guardias puedan quitar un permiso de teléfono o en su defecto modificar
         // la vigencia»). Sin la regla (CDU), como siempre: el guardia sólo quita los suyos de sus primeras horas.
         $editables = ControlAccesos::permisosEditables();
@@ -1435,7 +1435,7 @@ class Personal {
         return ['status' => 'success', 'id' => $id, 'message' => ucfirst($nombres) . (count($tipos) > 1 ? ' guardados' : ' guardado') . ' para el ID ' . self::idMostrado($codigo) . '.'];
     }
 
-    /** Quitar un permiso (Administración, o quien lo agregó en las primeras horas; con la regla permisosEditables —ATC—, también
+    /** Quitar un permiso (Administración, o quien lo agregó en las primeras horas; con la regla permisosEditables —ATC y CDU—, también
         el guardia, cualquiera). Queda en el historial con quién lo quitó. */
     public function permisoQuitar(array $p, array $usr): array {
         $st = $this->pdo->prepare("SELECT * FROM personal_permisos WHERE id = ?");
@@ -1458,7 +1458,7 @@ class Personal {
     }
 
     /**
-     * PERMISO_VIGENCIA (regla permisosEditables de la planta: ATC). Pedido del usuario: «En ATC necesito… que los guardias puedan
+     * PERMISO_VIGENCIA (regla permisosEditables de la planta: ATC y CDU). Pedido del usuario: «En ATC necesito… que los guardias puedan
      * quitar un permiso de teléfono o en su defecto modificar la vigencia». Cambia la vigencia de un permiso activo (Administración,
      * la planta y el guardia): una fecha (también una que ya pasó: el permiso queda vencido y la caseta lo enseña en rojo) o vacía
      * (sin fecha de vencimiento). Queda en personal_permisos_cambios con quién, cuándo y la de antes; las tabletas lo saben en

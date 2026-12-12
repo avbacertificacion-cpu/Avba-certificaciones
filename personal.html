@@ -44,7 +44,7 @@
   .falta .m{font-size:12.5px;color:var(--sub)}
   .permiso{border:1px solid var(--borde);border-radius:12px;padding:10px;display:flex;gap:10px;margin-bottom:8px;align-items:flex-start}
   .permiso.quitado{opacity:.6}
-  /* ATC (regla permisosEditables): cambiar la vigencia de un permiso */
+  /* ATC y CDU (regla permisosEditables): cambiar la vigencia de un permiso */
   .permiso .acc-pm{display:flex;flex-direction:column;gap:6px;align-items:stretch}
   .permiso .vig-edit{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
   .permiso .vig-edit[hidden]{display:none}
@@ -578,7 +578,7 @@
       (!x.activo && x.quitado_por ? ' · quitado por ' + esc(x.quitado_por) : '') + '</div>' +
       (x.cambio ? '<div class="m">Vigencia cambiada el ' + esc(fechaHora(x.cambio.cuando)) + (x.cambio.por ? ' por ' + esc(x.cambio.por) : '') +
         ' (antes: ' + esc(x.cambio.antes ? 'hasta el ' + fecha(x.cambio.antes) : 'sin fecha') + ')</div>' : '') +
-      // ATC (regla permisosEditables): cambiar su vigencia aquí mismo (una fecha, también una que ya pasó, o sin fecha)
+      // ATC y CDU (regla permisosEditables): cambiar su vigencia aquí mismo (una fecha, también una que ya pasó, o sin fecha)
       (x.puede_vigencia ? '<div class="vig-edit" data-vig-de="' + x.id + '" hidden><input type="date" aria-label="Vigente hasta" value="' + esc(x.vigencia || '') + '">' +
         '<button class="btn chico" type="button" data-vig-ok="' + x.id + '">Guardar</button><button class="btn sec chico" type="button" data-vig-sin="' + x.id + '">Sin fecha</button>' +
         '<button class="btn sec chico" type="button" data-vig-no="' + x.id + '">Cancelar</button></div>' : '') + '</div>' +

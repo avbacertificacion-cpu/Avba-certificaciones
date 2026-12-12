@@ -200,7 +200,7 @@ try {
             'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR',
             'ACCESOS_EXISTEN', 'ACCESOS_MI_PUNTO', 'ACCESOS_TARJETA_REGLAS', 'ACCESOS_ALERTAS_16H', 'LLAVE_ENVIO',
             'PADRON_CAJA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR',
-            'PERMISO_VIGENCIA',                                    // ATC (regla permisosEditables): cambiar la vigencia de un permiso
+            'PERMISO_VIGENCIA',                                    // ATC y CDU (regla permisosEditables): cambiar la vigencia
             'PERSONA_FOTO',                                        // la fotografía de la persona, la primera vez que pasa su credencial
             'PERSONA_FOTO_QUITAR',                                 // …y quitarla para tomarle otra («Buscar persona»: «Cambiar la fotografía»)
             'ACCESOS_PERSONA',                                     // «Buscar persona»: sus entradas y salidas, cuánto lleva dentro o fuera

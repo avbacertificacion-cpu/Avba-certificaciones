@@ -1,6 +1,7 @@
-// ATC: el guardia quita cualquier permiso y cambia su vigencia (regla permisosEditables; api/Personal.php permisoQuitar,
+// ATC y CDU: el guardia quita cualquier permiso y cambia su vigencia (regla permisosEditables; api/Personal.php permisoQuitar,
 // permisoVigencia). Pedido del usuario: «En ATC necesito ver el tema de los permisos para poder quitar o que los guardias puedan
-// quitar un permiso de teléfono o en su defecto modificar la vigencia». En CDU (permisosEditables false) todo sigue como estaba.
+// quitar un permiso de teléfono o en su defecto modificar la vigencia». En CDU también (desde el 12/12/2026: «En Cdu también se
+// debe poder modificar el permiso de dispositivos, en cualquier perfil de los que gestionan eso»).
 // Contra las dos plantas (tests/referencia/plantas.sh). Personas y equipos inventados.
 import { execSync } from 'child_process';
 const B = 'http://localhost:8796/';
@@ -89,24 +90,49 @@ try {
   r = await post(ATC, 'PERMISO_QUITAR', 'tok-punto1', { id: id3 });
   ok(r.status === 'success' && /radio/.test(r.message) && /54321/.test(r.message), 'también el de un ID que no está en la base: «' + r.message + '»');
 
-  // ── CDU: como siempre (permisosEditables false) ──
+  // ── CDU: también (pedido del usuario: «En Cdu también se debe poder modificar el permiso de dispositivos, en cualquier perfil
+  //    de los que gestionan eso»): el guardia, el administrador de la planta y Administración ──
   r = await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES DEL GOLFO', cargo: 'SOLDADOR' });
   r = await post(CDU, 'PERMISO_AGREGAR', 'tok-admin', { codigo: '00287', tipos: 'CELULAR', detalle: 'iPhone 13', vigencia: '2027-06-30' });
   const c1 = r.id;
-  ok(!!c1, 'CDU: Administración agrega un permiso');
+  r = await post(CDU, 'PERMISO_AGREGAR', 'tok-planta', { codigo: '00287', tipos: 'COMPUTADORA', detalle: 'Laptop HP ProBook', vigencia: '2027-02-28' });
+  const c2 = r.id;
+  r = await post(CDU, 'PERMISO_AGREGAR', 'tok-admin', { codigo: '00287', tipos: 'RADIO', detalle: 'Radio Kenwood', vigencia: '2027-05-31' });
+  const c3 = r.id;
+  ok(c1 && c2 && c3, 'CDU: tres permisos de dispositivos (celular, computadora y radio), de Administración y de la planta');
   caja = await get(CDU, 'PADRON_CAJA', 'tok-punto1', { version: '' });
+  const vc = caja.version;
   const pc = permisosDe(caja, '287').find(x => x.id === c1);
-  ok(pc && pc.puede_quitar === false && pc.puede_vigencia === false, 'CDU: el guardia no puede quitar el de otro ni cambiar la vigencia');
-  r = await post(CDU, 'PERMISO_VIGENCIA', 'tok-admin', { id: c1, vigencia: '2027-01-01' });
-  ok(r.status === 'error' && /no se cambia/.test(r.message) && sql('ca_prueba_cdu', `SELECT vigencia FROM personal_permisos WHERE id=${c1}`) === '2027-06-30',
-     'CDU: ni Administración cambia la vigencia: «' + r.message + '»');
-  r = await post(CDU, 'PERMISO_QUITAR', 'tok-punto1', { id: c1 });
-  ok(r.status === 'error' && sql('ca_prueba_cdu', `SELECT activo FROM personal_permisos WHERE id=${c1}`) === '1', 'CDU: el guardia no quita un permiso que dio Administración (como siempre)');
-  r = await post(CDU, 'PERMISO_QUITAR', 'tok-admin', { id: c1 });
-  ok(r.status === 'success', 'CDU: Administración sí lo quita (como siempre)');
+  ok(pc && pc.puede_quitar === true && pc.puede_vigencia === true, 'CDU: la copia del guardia: puede quitarlo y cambiar su vigencia aunque lo dio Administración');
+  r = await post(CDU, 'PERMISO_VIGENCIA', 'tok-punto1', { id: c1, vigencia: '2027-01-31' });
+  ok(r.status === 'success' && /celular/.test(r.message) && sql('ca_prueba_cdu', `SELECT vigencia FROM personal_permisos WHERE id=${c1}`) === '2027-01-31',
+     'CDU: el guardia cambia la vigencia del celular: «' + r.message + '»');
+  ok(sql('ca_prueba_cdu', `SELECT CONCAT(IFNULL(antes,''),'>',IFNULL(ahora,''),'|',usuario,'|',rol) FROM personal_permisos_cambios WHERE permiso_id=${c1}`) === '2027-06-30>2027-01-31|punto1|ACCESOS',
+     'CDU: …con su historial');
+  caja = await get(CDU, 'PADRON_CAJA', 'tok-punto2', { version: vc });
+  ok(caja.version !== vc && caja.solo_permisos === true && (permisosDe(caja, '287').find(x => x.id === c1) || {}).vigencia === '2027-01-31',
+     'CDU: las demás tabletas reciben la vigencia nueva (sólo los permisos)');
+  r = await post(CDU, 'PERMISO_VIGENCIA', 'tok-planta', { id: c2, vigencia: '2026-11-30' });
+  ok(r.status === 'success' && /queda VENCIDO/.test(r.message), 'CDU: el administrador de la planta deja vencida la computadora: «' + r.message + '»');
+  r = await post(CDU, 'PERMISO_VIGENCIA', 'tok-admin', { id: c3, vigencia: '' });
+  ok(r.status === 'success' && sql('ca_prueba_cdu', `SELECT IFNULL(vigencia,'-') FROM personal_permisos WHERE id=${c3}`) === '-', 'CDU: Administración le quita la fecha al radio');
+  const pl = await get(CDU, 'PERSONA_EN_LINEA', 'tok-punto1', { id: '00287' });
+  const pe = (pl.permisos || []).find(x => x.id === c2);
+  ok(pe && pe.vencido === true && pe.puede_vigencia === true && pe.cambio && pe.cambio.antes === '2027-02-28',
+     'CDU: la consulta en línea («Buscar persona» con internet) trae el cambio y los botones');
+  for (const [tok, nom] of [['tok-cliente', 'el cliente'], ['tok-medico', 'el servicio médico'], ['tok-nomina', 'Nómina']]) {
+    r = await post(CDU, 'PERMISO_VIGENCIA', tok, { id: c1, vigencia: '2027-04-01' });
+    ok(r.status !== 'success' && sql('ca_prueba_cdu', `SELECT vigencia FROM personal_permisos WHERE id=${c1}`) === '2027-01-31', 'CDU: ' + nom + ' no la cambia (' + (r.http || '') + ')');
+  }
+  r = await post(CDU, 'PERMISO_QUITAR', 'tok-punto2', { id: c1 });
+  ok(r.status === 'success' && /Se quitó el permiso de celular/.test(r.message) &&
+     sql('ca_prueba_cdu', `SELECT CONCAT(activo,'|',quitado_por) FROM personal_permisos WHERE id=${c1}`) === '0|CASETA PUNTO 2',
+     'CDU: otro guardia quita el celular que dio Administración: «' + r.message + '»');
+  r = await post(CDU, 'PERMISO_QUITAR', 'tok-planta', { id: c3 });
+  ok(r.status === 'success', 'CDU: el administrador de la planta quita el radio');
   const rc = await get(CDU, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
   const ra = await get(ATC, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
-  ok(ra.reglas.permisosEditables === true && rc.reglas.permisosEditables === false, 'las reglas: ATC permisosEditables true, CDU false');
+  ok(ra.reglas.permisosEditables === true && rc.reglas.permisosEditables === true, 'las reglas: permisosEditables true en ATC y en CDU');
 } catch (e) {
   fallas++; console.log('FALLA ' + (e.stack || e));
 }

@@ -106,7 +106,7 @@ class ControlAccesos {
     }
 
     /** ¿El guardia quita cualquier permiso y se cambia la vigencia de un permiso? (regla permisosEditables: true en
-     *  api/accesos-tarjeta.json —ATC—, false en la de CDU; Personal::filaPermiso, permisoVigencia). Se lee una vez por petición. */
+     *  api/accesos-tarjeta.json —ATC y CDU; una planta la apaga con false en su tarjeta—; Personal::filaPermiso, permisoVigencia). Se lee una vez por petición. */
     private static $editables = null;
     public static function permisosEditables(): bool {
         if (self::$editables === null) self::$editables = (self::reglasTarjeta()['reglas']['permisosEditables'] ?? false) === true;
