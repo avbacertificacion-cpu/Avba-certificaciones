@@ -1,6 +1,6 @@
 // La plantilla de la semana (ASIS_PLANTILLA y ASIS_SEMANA_CARGAR, api/Asistencia.php) contra la API local. Datos inventados.
 // Pedido del usuario: la semana pasada se contó a mano (sin QR); descargar un Excel, poner A o F por día (semana corrida de 7
-// días, de lunes a domingo) y bonos o descuentos, y cargarlo para la nómina.
+// días; la semana de la nómina es de domingo a sábado) y bonos o descuentos, y cargarlo para la nómina.
 // La plantilla se llena aquí con openpyxl (como la llenaría quien la descarga) y, si hay LibreOffice, se revisa que abra y
 // que sus fórmulas («Días laborados», «Faltas») den lo que deben.
 import { execSync } from 'node:child_process';
@@ -14,8 +14,8 @@ const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') +
 const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba -e "${q}"`).toString().trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const dia = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
-const lunesDe = f => { const d = new Date(f + 'T12:00:00Z').getUTCDay() || 7; return dia(f, 1 - d); };
-const LUNES = dia(lunesDe(hoy), -7);                        // la semana pasada
+const domingoDe = f => dia(f, -new Date(f + 'T12:00:00Z').getUTCDay());     // la semana de la nómina: de domingo a sábado
+const DOMINGO = dia(domingoDe(hoy), -7);                    // la semana pasada
 const H = { 'X-Prueba-Ahora': `${hoy} 12:00:00` };
 const get = async (accion, tok, q = {}) => {
   const r = await fetch(A + '?' + new URLSearchParams({ ...q, action: accion }), { headers: { ...H, Authorization: 'Bearer ' + tok } });
@@ -78,7 +78,7 @@ const bajar = async (url, tok) => {
 const tituloDia = (f) => ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][(new Date(f + 'T12:00:00Z').getUTCDay() + 6) % 7] + ' ' + f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4);
 
 (async () => {
-  const D0 = LUNES, D1 = dia(LUNES, 1), D6 = dia(LUNES, 6);
+  const D0 = DOMINGO, D1 = dia(DOMINGO, 1), D6 = dia(DOMINGO, 6);
   // ── Plantas y colaboradores (dados de alta HOY: la plantilla de la semana pasada también los trae) ──
   const NORTE = (await post('ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'PLANTA NORTE' })).id;
   const SUR = (await post('ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'PLANTA SUR' })).id;
@@ -87,9 +87,9 @@ const tituloDia = (f) => ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][(new 
   const N2 = await alta('102', 'LUCIA MENDEZ RIOS', NORTE, 'Paramédicos');
   const S1 = await alta('201', 'ERNESTO FABIAN QUINTERO LUGO', SUR);
   ok(NORTE && SUR && N1 && N2 && S1, 'dos plantas y tres colaboradores');
-  // Lo que ya sabe el sistema: LUCIA con falta el lunes (pase de lista)
+  // Lo que ya sabe el sistema: LUCIA con falta el domingo (pase de lista)
   let r = await post('ASIS_MARCAR', 'tok-nomina', { marcas: [{ uid: 'plantilla-0001', colaborador_id: N2, estado: 'F', fecha: D0, capturado: `${hoy} 09:00:00` }] });
-  ok(r.status === 'success' && r.guardadas === 1, 'LUCIA ya tenía «No asistió» el lunes de la semana pasada');
+  ok(r.status === 'success' && r.guardadas === 1, 'LUCIA ya tenía «No asistió» el domingo de la semana pasada');
 
   // ── Quién puede ──
   r = await post('ASIS_PLANTILLA', 'tok-lista1', { desde: D0 });
@@ -99,8 +99,8 @@ const tituloDia = (f) => ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][(new 
   r = await post('ASIS_PLANTILLA', 'tok-cliente', { desde: D0 });
   ok(r._http === 403 || r.status === 'error', 'el cliente no: ' + r.message);
 
-  // ── La plantilla: siempre de lunes a domingo ──
-  r = await post('ASIS_PLANTILLA', 'tok-nomina', { desde: dia(D0, 2), planta_id: 0 });
+  // ── La plantilla: siempre de domingo a sábado (la semana de la nómina) ──
+  r = await post('ASIS_PLANTILLA', 'tok-nomina', { desde: dia(D0, 3), planta_id: 0 });
   ok(r.status === 'success' && r.desde === D0 && r.hasta === D6 && r.personas === 3, `plantilla de la semana pasada (pedida desde el miércoles): ${r.desde} a ${r.hasta}, ${r.personas} personas`);
   ok(/^ASISTENCIA_PLANTILLA_\d{4}-\d{2}-\d{2}_[a-f0-9]{12}\.xlsx$/.test(r.archivo), 'el archivo: ' + r.archivo);
   let b = await bajar(r.url, 'tok-nomina');
@@ -113,10 +113,10 @@ const tituloDia = (f) => ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][(new 
   ok(JSON.stringify(x.titulos) === JSON.stringify(['Clave (no la cambies)', 'N.º', 'Nombre', 'Puesto', 'Planta', 'QR o credencial', ...DIAS, 'Días laborados', 'Faltas', 'Bonos ($)', 'Descuentos ($)', 'Concepto (bonos o descuentos)']),
      'los títulos: ' + x.titulos.join(' | '));
   ok(Object.keys(x.filas).length === 3 && x.filas[N1] && x.filas[N2] && x.filas[S1], 'un renglón por colaborador, con su Clave');
-  ok(x.valores[N2][6] === 'F' && x.valores[N2][7] === null && x.valores[N1][6] === null, 'lo que ya sabía el sistema viene escrito (la F de LUCIA el lunes)');
+  ok(x.valores[N2][6] === 'F' && x.valores[N2][7] === null && x.valores[N1][6] === null, 'lo que ya sabía el sistema viene escrito (la F de LUCIA el domingo)');
   ok(String(x.valores[N1][13]).startsWith('=COUNTIF(G') && String(x.valores[N1][14]).includes('"F"'), 'Días laborados y Faltas con fórmula: ' + x.valores[N1][13]);
   ok(x.validaciones.length === 7 && x.validaciones.every(v => v.endsWith('"A,F"')), 'cada día con su lista para elegir A o F');
-  ok(x.arriba.some(t => /Semana del lunes/.test(t || '')) && x.arriba.some(t => /de la planta ATC/.test(t || '')), 'arriba: la semana y la planta');
+  ok(x.arriba.some(t => /Semana de la nómina del domingo \d\d\/\d\d\/\d{4} al sábado/.test(t || '')) && x.arriba.some(t => /de la planta ATC/.test(t || '')), 'arriba: la semana y la planta');
   // ¿Abre en una hoja de cálculo de verdad y sus fórmulas dan?
   if (existsSync('/usr/bin/soffice')) {
     execSync(`cd "${dir}" && soffice --headless --convert-to csv:"Text - txt - csv (StarCalc)":44,34,76,1,,0,false,true,false,false,false,-1 plantilla.xlsx >/dev/null 2>&1`, { timeout: 90000 });
@@ -156,15 +156,15 @@ const tituloDia = (f) => ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][(new 
   const ram = r.cambios.find(c => c.id === N1);
   ok(ram && ram.quedan.A === 6 && ram.quedan.F === 1 && ram.montos && ram.montos.ahora.bonos === 500 && ram.montos.ahora.descuentos === 120.5, 'RAMIRO: quedan 6 asistencias, 1 falta, $500 de bonos y $120.50 de descuentos');
   const luc = r.cambios.find(c => c.id === N2);
-  ok(luc && luc.quedan.A === 6 && luc.quedan.F === 1 && luc.dias.length === 6, 'LUCIA: su F del lunes se queda (en la plantilla) y 6 asistencias');
+  ok(luc && luc.quedan.A === 6 && luc.quedan.F === 1 && luc.dias.length === 6, 'LUCIA: su F del domingo se queda (en la plantilla) y 6 asistencias');
   ok(+sql('SELECT COUNT(*) FROM asis_marcas') === antes && +sql('SELECT COUNT(*) FROM asis_montos') === 0, 'revisar no guarda nada');
 
   // ── Guardar ──
   r = await subir('tok-nomina', llena, 'aplicar');
-  ok(r.status === 'success' && r.aplicado && /Se cargó la semana del lunes .* 15 días \(13 asistencias y 2 faltas\) y los bonos o descuentos de 1 colaborador\./.test(r.message), r.message);
+  ok(r.status === 'success' && r.aplicado && /Se cargó la semana del domingo \d\d\/\d\d\/\d{4} al sábado \d\d\/\d\d\/\d{4}: 15 días \(13 asistencias y 2 faltas\) y los bonos o descuentos de 1 colaborador\./.test(r.message), r.message);
   ok(+sql('SELECT COUNT(*) FROM asis_marcas') === antes + 15, '15 marcas nuevas');
   ok(sql(`SELECT COUNT(*) FROM asis_marcas WHERE usuario_nombre LIKE '%(plantilla de la semana)%' AND uid LIKE 'xls-%'`) === '15', 'cada una dice que salió de la plantilla');
-  ok(sql(`SELECT CONCAT(bonos, '|', descuentos, '|', concepto) FROM asis_montos WHERE colaborador_id = ${N1} AND semana = '${D0}'`) === '500.00|120.50|Bono de puntualidad; préstamo', 'los montos de RAMIRO guardados para la semana del lunes ' + D0);
+  ok(sql(`SELECT CONCAT(bonos, '|', descuentos, '|', concepto) FROM asis_montos WHERE colaborador_id = ${N1} AND semana = '${D0}'`) === '500.00|120.50|Bono de puntualidad; préstamo', 'los montos de RAMIRO guardados para la semana del domingo ' + D0);
   ok(sql(`SELECT planta_id FROM asis_marcas WHERE colaborador_id = ${S1} AND uid LIKE 'xls-%' LIMIT 1`) === String(SUR), 'la marca va en la planta de esa persona');
   // La semana lo dice
   r = await get('ASIS_SEMANA', 'tok-nomina', { desde: D0 });
@@ -200,7 +200,7 @@ const tituloDia = (f) => ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][(new 
   r = await subir('tok-nomina', join(dir, 'otra-planta.xlsx'));
   ok(r.status === 'error' && /es del control de accesos de la planta CDU/.test(r.message), 'una plantilla de otra planta no se carga: ' + r.message);
   // Una semana que todavía no llega: nada de lo escrito se carga
-  const prox = dia(lunesDe(hoy), 7);
+  const prox = dia(domingoDe(hoy), 7);
   const fut = [0, 1, 2, 3, 4, 5, 6].map(i => tituloDia(dia(prox, i)));
   llenar(PLANTILLA, join(dir, 'futura.xlsx'), [[N1, DIAS[0], 'A']], DIAS.map((d, i) => [String.fromCharCode(71 + i) + x.tit, fut[i]]));
   r = await subir('tok-nomina', join(dir, 'futura.xlsx'));

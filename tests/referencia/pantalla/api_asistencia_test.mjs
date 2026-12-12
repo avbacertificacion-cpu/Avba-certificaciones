@@ -157,7 +157,9 @@ const marca = (colaborador_id, estado, capturado, fecha = hoy) => ({ uid: uid(),
   ok(fS.marcas[ANTIER] === 'A' && fS.asistencias === 1, 'S1: asistió antier (la corrigió nómina)');
   ok(r.dias.filter(d => d.futuro).length === 4 && r.totales.asistencias === 3 && r.totales.faltas === 2, `totales: ${r.totales.asistencias} asistencias, ${r.totales.faltas} faltas`);
   r = await get('ASIS_SEMANA', 'tok-nomina', {});
-  ok(r.desde === lunes, `sin fecha, la semana empieza el lunes (${r.desde})`);
+  // La semana de la nómina es de domingo a sábado (respuesta del usuario; INICIO_NOMINA)
+  const domingo = sql(`SELECT DATE_SUB('${hoy}', INTERVAL DAYOFWEEK('${hoy}') - 1 DAY)`);
+  ok(r.desde === domingo, `sin fecha, la semana empieza el domingo, la de la nómina (${r.desde})`);
   r = await get('ASIS_SEMANA', 'tok-nomina', { desde: ANTIER, planta_id: SUR });
   ok(r.colaboradores.length === 1 && r.colaboradores[0].id === S1, 'semana de una sola planta');
 

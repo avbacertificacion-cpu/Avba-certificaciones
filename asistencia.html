@@ -263,7 +263,7 @@
              bonos y descuentos) y se carga con su revisión (ASIS_PLANTILLA, ASIS_SEMANA_CARGAR) -->
         <div class="plantilla" id="s-plantilla-caja">
           <b>¿Contaste una semana a mano?</b>
-          <p class="nota" style="margin:4px 0 8px">Descarga la plantilla de esa semana (de lunes a domingo), escribe <b>A</b> (asistió) o <b>F</b> (falta) en cada día
+          <p class="nota" style="margin:4px 0 8px">Descarga la plantilla de esa semana (de domingo a sábado, la semana de la nómina), escribe <b>A</b> (asistió) o <b>F</b> (falta) en cada día
             y, si hay, los <b>bonos</b> y <b>descuentos</b> en pesos; después cárgala aquí. Antes de guardar te dice qué cambia.</p>
           <div class="fila" style="gap:8px"><button class="btn sec chico" type="button" id="s-plantilla">📥 Descargar plantilla</button>
             <button class="btn chico" type="button" id="s-cargar">📤 Cargar la semana llena</button>
@@ -285,7 +285,7 @@
         <p class="nota">✓ asistió · ✗ no asistió · <b>SE</b> sin entrada (tiene su credencial ligada y ese día no la pasó por la caseta) · · sin marcar (desde que se dio de alta).
           Con fondo azul: la asistencia salió de <b>la caseta</b>. Con una raya ámbar abajo: hay algo que revisar (la lista está debajo de la tabla).
           A nadie se le pone falta sola: «sin entrada» se queda así hasta que alguien lo marque.
-          <span id="s-nota-montos">Los bonos y descuentos de la plantilla se ven con la semana desde el lunes.</span>
+          <span id="s-nota-montos">Los bonos y descuentos de la plantilla se ven con la semana desde el domingo.</span>
           El pago de nómina y los descuentos de Infonavit se agregan con las fórmulas de su Excel.</p>
       </div>
     </section>
@@ -842,7 +842,16 @@
     var ini = (CACHE.inicio && CACHE.inicio.inicio_semana) || 1, n = new Date(f + 'T12:00:00').getDay() || 7;
     return masDias(f, -(((n - ini) % 7 + 7) % 7));
   }
-  var SEM = { desde: inicioSemana(hoy()), planta: 0 };
+  /** El domingo de la semana de la NÓMINA que contiene a f (respuesta del usuario: «La nómina es de domingo a sábado»): la
+      pestaña Semana y su plantilla. inicioSemana (lunes) sigue para desde cuándo cuentan las credenciales. */
+  function inicioNomina(f) {
+    var ini = (CACHE.inicio && CACHE.inicio.inicio_nomina) || 7, n = new Date(f + 'T12:00:00').getDay() || 7;
+    return masDias(f, -(((n - ini) % 7 + 7) % 7));
+  }
+  var DIAS_LARGOS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  /** «domingo 06/12/2026» */
+  function diaYFecha(f) { return DIAS_LARGOS[new Date(f + 'T12:00:00').getDay()] + ' ' + f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4); }
+  var SEM = { desde: inicioNomina(hoy()), planta: 0 };
   $('s-desde').value = SEM.desde;
   function cargarSemana() {
     $('s-tabla').innerHTML = '<p class="nota">Cargando…</p>'; $('s-revisar').innerHTML = '';
@@ -878,7 +887,7 @@
       (rev.length ? '<div class="revisar"><b>Para revisar (' + rev.length + ')</b><ul>' + rev.join('') + '</ul></div>' : '');
     if (!r.colaboradores.length) {
       // (una semana pasada en la que nadie tenía nada: quien se dio de alta después no sale hasta que se le cargue algo)
-      $('s-tabla').innerHTML = '<p class="nota">' + (r.desde < (CACHE.inicio && CACHE.inicio.hoy || hoy()) && r.desde < inicioSemana(hoy())
+      $('s-tabla').innerHTML = '<p class="nota">' + (r.desde < (CACHE.inicio && CACHE.inicio.hoy || hoy()) && r.desde < inicioNomina(hoy())
         ? 'Nadie tiene asistencia en esta semana (' + esc(r.planta) + '). Si la contaste a mano, descarga la plantilla de arriba: trae a todos los colaboradores activos.'
         : 'No hay colaboradores en ' + esc(r.planta) + '.') + '</p>';
       return;
@@ -921,15 +930,15 @@
   });
 
   /* ── La plantilla de la semana (ASIS_PLANTILLA y ASIS_SEMANA_CARGAR) ──
-     Para una semana que se contó a mano (sin la caseta): la plantilla (de lunes a domingo, la semana de la fecha elegida) trae a
+     Para una semana que se contó a mano (sin la caseta): la plantilla (de domingo a sábado, la semana de la nómina de la fecha elegida) trae a
      cada colaborador con lo que el sistema ya sabe; se escribe A o F por día y los bonos y descuentos, y se carga: primero se
      revisa (qué cambia, de quién, lo que no se entiende) y, si se acepta, se guarda. El archivo se manda dos veces, como en
      «Cargar Excel» de Colaboradores (se copia a la memoria al elegirlo: se guarda exactamente lo que se revisó). */
   function fechaDMA(f) { return f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4); }
   function pintarSemPlantilla() {
-    var l = inicioSemana(SEM.desde), futura = l > hoy();
+    var l = inicioNomina(SEM.desde), futura = l > hoy();
     $('s-plantilla-sem').textContent = futura ? 'Esa semana todavía no empieza.' :
-      'La plantilla es de la semana del lunes ' + fechaDMA(l) + ' al domingo ' + fechaDMA(masDias(l, 6)) + ' (la de la fecha elegida arriba) · ' + ($('s-planta').selectedOptions[0] ? $('s-planta').selectedOptions[0].textContent : 'Todas las plantas') + '.';
+      'La plantilla es de la semana de la nómina del ' + diaYFecha(l) + ' al ' + diaYFecha(masDias(l, 6)) + ' (la de la fecha elegida arriba) · ' + ($('s-planta').selectedOptions[0] ? $('s-planta').selectedOptions[0].textContent : 'Todas las plantas') + '.';
     $('s-plantilla').disabled = futura;
   }
   $('s-plantilla').addEventListener('click', function () {
@@ -980,7 +989,7 @@
   function pintarSCarga(r) {
     var c = r.cuenta, nada = !c.marcas && !c.montos;
     var h = '<p style="font-weight:800;margin:0 0 4px">' + esc(r.archivo || 'Archivo') + '</p>' +
-      '<p class="nota" style="margin:0">Semana del <b>lunes ' + fechaDMA(r.desde) + ' al domingo ' + fechaDMA(r.hasta) + '</b>.</p>';
+      '<p class="nota" style="margin:0">Semana del <b>' + diaYFecha(r.desde) + ' al ' + diaYFecha(r.hasta) + '</b>.</p>';
     h += '<div class="resumen"><div><b>' + c.personas + '</b>' + (c.personas === 1 ? 'colaborador' : 'colaboradores') + '</div>' +
       '<div><b>' + c.marcas + '</b>' + (c.marcas === 1 ? 'día cambia' : 'días cambian') + '</div>' +
       '<div><b style="color:var(--verde)">' + c.asistencias + '</b>a «asistió»</div><div><b style="color:var(--rojo)">' + c.faltas + '</b>a «falta»</div>' +

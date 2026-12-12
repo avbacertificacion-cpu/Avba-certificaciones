@@ -22,8 +22,14 @@ final class Asistencia {
     public const ROL_LISTA = 'ASISTENCIA';
     public const ROL_NOMINA = 'NOMINA';
     public const ESTADOS = ['A' => 'Asistió', 'F' => 'No asistió'];
-    /** Día en que empieza la semana del resumen (1 = lunes … 7 = domingo; date('N')). */
+    /** Día en que empieza la semana del cálculo de las asistencias de la caseta (porSemanas) y del «desde» de las credenciales
+     *  ligadas (1 = lunes … 7 = domingo; date('N')). */
     public const INICIO_SEMANA = 1;
+    /** Día en que empieza la semana de la NÓMINA (respuesta del usuario: «La nómina es de domingo a sábado»): la pestaña Semana,
+     *  la plantilla de la semana y sus bonos y descuentos (cuidado 35). INICIO_SEMANA no se toca: cambiaría cómo se calculan las
+     *  asistencias de la caseta y desde cuándo cuentan las credenciales. */
+    public const INICIO_NOMINA = 7;
+    private const DIAS_LARGOS = [1 => 'lunes', 2 => 'martes', 3 => 'miércoles', 4 => 'jueves', 5 => 'viernes', 6 => 'sábado', 7 => 'domingo'];
     private const DIAS_CORTOS = [1 => 'lun', 2 => 'mar', 3 => 'mié', 4 => 'jue', 5 => 'vie', 6 => 'sáb', 7 => 'dom'];
     private const MAX_MARCAS = 500;               // por envío
 
@@ -238,7 +244,7 @@ final class Asistencia {
         return ['status' => 'success', 'hoy' => $hoy, 'fecha' => $fecha, 'plantas' => $plantas,
                 'administra' => self::puedeAdministrar($usr), 'crea_nomina' => ($usr['rol'] ?? '') === 'ADMIN',
                 'todas' => self::esLista($usr) ? !$this->plantasAsignadas((int)$usr['id']) : true,
-                'inicio_semana' => self::INICIO_SEMANA, 'estados' => self::ESTADOS, 'accesos' => $this->accesosLeidos];
+                'inicio_semana' => self::INICIO_SEMANA, 'inicio_nomina' => self::INICIO_NOMINA, 'estados' => self::ESTADOS, 'accesos' => $this->accesosLeidos];
     }
 
     /* ── Las marcas: la última de cada colaborador en cada día ─────────── */
@@ -2850,6 +2856,13 @@ final class Asistencia {
     /* ── Resumen de la semana ───────────────────────────────────────────── */
 
     /** El primer día de la semana que contiene a $f (según INICIO_SEMANA). */
+    /** El primer día de la semana de la nómina que contiene a $f (domingo: INICIO_NOMINA). */
+    public static function inicioDeNomina(string $f): string {
+        $n = (int)date('N', strtotime($f . ' 12:00:00'));
+        return self::masDias($f, -((($n - self::INICIO_NOMINA) % 7 + 7) % 7));
+    }
+    /** «domingo 06/12/2026» */
+    private static function diaYFecha(string $f): string { return self::DIAS_LARGOS[(int)date('N', strtotime($f . ' 12:00:00'))] . ' ' . self::fechaTexto($f); }
     public static function inicioDeSemana(string $f): string {
         $n = (int)date('N', strtotime($f . ' 12:00:00'));
         return self::masDias($f, -((($n - self::INICIO_SEMANA) % 7 + 7) % 7));
@@ -2857,7 +2870,7 @@ final class Asistencia {
 
     private function calcularSemana(array $p, array $usr): array {
         $hoy = self::hoy();
-        $desde = self::fechaValida($p['desde'] ?? null) ? (string)$p['desde'] : self::inicioDeSemana($hoy);
+        $desde = self::fechaValida($p['desde'] ?? null) ? (string)$p['desde'] : self::inicioDeNomina($hoy);   // la semana de la nómina: de domingo a sábado
         $hasta = self::masDias($desde, 6);
         $pid = (int)($p['planta_id'] ?? 0);
         $plantas = [];
@@ -2865,8 +2878,8 @@ final class Asistencia {
         if ($pid && !isset($plantas[$pid])) return ['status' => 'error', 'message' => 'Esa planta no existe.'];
 
         $marcas = $this->ultimasMarcas($desde, $hasta);
-        // Los bonos y descuentos de la semana (de la plantilla): sólo con la semana desde su lunes (así se guardan)
-        $conMontos = $desde === self::inicioDeSemana($desde);
+        // Los bonos y descuentos de la semana (de la plantilla): sólo con la semana desde su domingo (así se guardan)
+        $conMontos = $desde === self::inicioDeNomina($desde);
         $montos = $conMontos ? $this->montosDe($desde) : [];
         $col = $this->pdo->query("SELECT * FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC);
         // Los días en que cada quien tenía su credencial ligada: un día pasado sin nada es «sin entrada» (no pasó su
@@ -3022,16 +3035,16 @@ final class Asistencia {
     /* ── La plantilla de la semana ──
        Pedido del usuario: «Esta semana que pasó ya la contabilicé, pero no se hizo con control de acceso… Mándame alguna manera
        de que yo pueda descargar un Excel y ponga los días laborados y tú me ayudes cargando esto de la semana que ya pasó.
-       También las faltas y todo lo que concierne… me vas a ayudar a generar la nómina» (semana corrida de 7 días, de lunes a
-       domingo: sólo «asistió» o «falta» por día; y por semana, bonos o descuentos).
-       ASIS_PLANTILLA arma el Excel de una semana (lunes a domingo) con cada colaborador, lo que el sistema ya sabe de cada día
+       También las faltas y todo lo que concierne… me vas a ayudar a generar la nómina» (semana corrida de 7 días: sólo «asistió» o
+       «falta» por día; y por semana, bonos o descuentos; «La nómina es de domingo a sábado»).
+       ASIS_PLANTILLA arma el Excel de una semana de la nómina (domingo a sábado: INICIO_NOMINA) con cada colaborador, lo que el sistema ya sabe de cada día
        (A o F: del pase de lista o de la caseta) y sus bonos y descuentos; se llena y ASIS_SEMANA_CARGAR lo carga: primero lo
        revisa (qué cambia, de quién, lo que no se entiende) y, al aplicarlo, cada día que cambia queda como una marca a mano —la
        última cuenta, como en el pase de lista, y gana a lo que registró la caseta: quien llenó la plantilla lo tenía a la vista—
        y los montos en asis_montos. Lo que va en blanco no cambia nada. */
     private const DIAS_PLANTILLA = [1 => 'LUN', 2 => 'MAR', 3 => 'MIE', 4 => 'JUE', 5 => 'VIE', 6 => 'SAB', 7 => 'DOM'];
     private const MAX_MONTO = 1000000;                          // pesos: más que eso es un error de dedo
-    private const COL_DIA0 = 6;                                 // la columna del lunes en la plantilla (G)
+    private const COL_DIA0 = 6;                                 // la columna del primer día (el domingo) en la plantilla (G)
 
     private static function fechaTexto(string $f): string { return substr($f, 8, 2) . '/' . substr($f, 5, 2) . '/' . substr($f, 0, 4); }
 
@@ -3074,7 +3087,7 @@ final class Asistencia {
     public function plantilla(array $p, array $usr): array {
         if (!self::puedeAdministrar($usr)) return self::sinPermiso();
         $hoy = self::hoy();
-        $desde = self::inicioDeSemana(self::fechaValida($p['desde'] ?? null) ? (string)$p['desde'] : $hoy);   // siempre de lunes a domingo
+        $desde = self::inicioDeNomina(self::fechaValida($p['desde'] ?? null) ? (string)$p['desde'] : $hoy);   // siempre de domingo a sábado
         if ($desde > $hoy) return ['status' => 'error', 'message' => 'Esa semana todavía no empieza.'];
         $hasta = self::masDias($desde, 6);
         $pid = (int)($p['planta_id'] ?? 0);
@@ -3093,7 +3106,7 @@ final class Asistencia {
                                ["COUNTIF({$colA}{r}:{$colZ}{r},\"A\")", "COUNTIF({$colA}{r}:{$colZ}{r},\"F\")",
                                 $mo ? $mo['bonos'] : '', $mo ? $mo['descuentos'] : '', $mo ? $mo['concepto'] : '']);
         }, $r['filas']);
-        $arriba = ['Plantilla de asistencia AVBA · Semana del lunes ' . self::fechaTexto($desde) . ' al domingo ' . self::fechaTexto($hasta) . ' · ' . $r['planta'],
+        $arriba = ['Plantilla de asistencia AVBA · Semana de la nómina del ' . self::diaYFecha($desde) . ' al ' . self::diaYFecha($hasta) . ' · ' . $r['planta'],
                    'Escribe en cada día A (asistió) o F (falta); también se puede elegir de la lista. En blanco: ese día no se cambia. Lo que el sistema ya sabía viene escrito.',
                    'Bonos y Descuentos en pesos, sin el signo $ (en blanco: no se cambia; 0 lo quita). En «Concepto», de qué son. No cambies la columna Clave ni los títulos.',
                    'Al terminar, guárdalo y cárgalo en Control de asistencia → Semana → «Cargar la semana llena»: antes de guardar te dice qué cambia.',
@@ -3170,10 +3183,10 @@ final class Asistencia {
         }
         $fechas = array_values(array_unique($cols['dias']));
         sort($fechas);
-        $desde = self::inicioDeSemana($fechas[0]);
+        $desde = self::inicioDeNomina($fechas[0]);
         $hasta = self::masDias($desde, 6);
         if (end($fechas) > $hasta || count($fechas) !== count($cols['dias'])) {
-            return ['status' => 'error', 'message' => 'Los días de los títulos no son de una sola semana (de lunes a domingo) o hay uno repetido. Descarga la plantilla de esa semana otra vez.'];
+            return ['status' => 'error', 'message' => 'Los días de los títulos no son de una sola semana de la nómina (de domingo a sábado) o hay uno repetido. Descarga la plantilla de esa semana otra vez.'];
         }
         $hoy = self::hoy();
         $hayMontos = $cols['bonos'] >= 0 || $cols['descuentos'] >= 0;
@@ -3304,7 +3317,7 @@ final class Asistencia {
             $this->pdo->rollBack();
             throw $e;
         }
-        $txt = 'Se cargó la semana del lunes ' . self::fechaTexto($desde) . ' al domingo ' . self::fechaTexto($hasta) . ': ';
+        $txt = 'Se cargó la semana del ' . self::diaYFecha($desde) . ' al ' . self::diaYFecha($hasta) . ': ';
         $partes = [];
         if ($cuenta['marcas']) $partes[] = $cuenta['marcas'] . ($cuenta['marcas'] === 1 ? ' día' : ' días') . ' (' . $cuenta['asistencias'] . ' asistencias y ' . $cuenta['faltas'] . ' faltas)';
         if ($cuenta['montos']) $partes[] = 'los bonos o descuentos de ' . $cuenta['montos'] . ($cuenta['montos'] === 1 ? ' colaborador' : ' colaboradores');
