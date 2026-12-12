@@ -76,6 +76,14 @@
   .etq.si{background:var(--verde-claro);color:var(--verde)}
   .etq.auto{background:#E6F1FB;color:var(--azul-dark)}
   .etq.foraneo{background:#F3E8FF;color:#6B21A8}
+  .etq.infonavit{background:#FFEDD5;color:#9A3412}
+  .etq.desc{background:#eef2f7;color:#334155}
+  /* Infonavit y otro descuento en la ficha del colaborador */
+  .descf{border:1.5px solid var(--borde);border-radius:10px;padding:8px 12px 10px;margin:0 0 14px}
+  .descf .sw{display:flex;gap:10px;align-items:center;font-size:15px;cursor:pointer;padding:7px 0;width:fit-content}
+  .descf .sw input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--azul)}
+  .descf .campo{margin-bottom:6px}
+  .descf small{display:block;font-size:12px;color:var(--sub);margin-top:6px;line-height:1.4}
   .tabla td.A.auto{background:#EEF6FF}
   /* Ligar credenciales */
   .liga{border-top:1px solid var(--borde);padding:10px 0}
@@ -365,6 +373,18 @@
           <!-- Local o foráneo: es de cada persona; el apoyo por día laborado es sólo de los foráneos (cuidado 35) -->
           <div class="campo" style="max-width:270px"><label for="fc-origen">Local o foráneo</label>
             <select id="fc-origen"><option value="0">Local</option><option value="1">Foráneo (recibe apoyo por día laborado)</option></select></div>
+          <!-- Infonavit y otro descuento: fijos de cada persona; el monto es opcional (cómo se descuenta se define con la nómina; cuidado 35) -->
+          <div class="descf" id="fc-descuentos">
+            <label class="sw"><input type="checkbox" id="fc-infonavit"><span><b>🏠 Tiene Infonavit</b></span></label>
+            <div class="campo" id="fc-campo-inf" hidden style="max-width:300px"><label for="fc-inf-monto">Monto del descuento de Infonavit ($)</label>
+              <input id="fc-inf-monto" inputmode="decimal" maxlength="15" placeholder="Opcional · por ejemplo 850.50"></div>
+            <label class="sw"><input type="checkbox" id="fc-otro"><span><b>➖ Otro descuento</b></span></label>
+            <div class="fila" id="fc-campo-otro" hidden>
+              <div class="campo"><label for="fc-otro-concepto">¿De qué es?</label><input id="fc-otro-concepto" maxlength="150" placeholder="Por ejemplo: préstamo o uniforme"></div>
+              <div class="campo" style="flex:0 1 180px"><label for="fc-otro-monto">Monto ($)</label><input id="fc-otro-monto" inputmode="decimal" maxlength="15" placeholder="Opcional"></div>
+            </div>
+            <small id="fc-desc-nota">Por ahora sólo se anota (sale en la semana y en su Excel): cómo se descuenta cada semana se define con el cálculo de la nómina.</small>
+          </div>
           <p class="nota" id="fc-qr" hidden style="margin:0 0 10px"></p>
           <!-- (CDU) los datos que mandó con el enlace del registro -->
           <div id="fc-reg" hidden style="margin:0 0 12px"><button class="btn sec chico" type="button" id="fc-reg-ver">📝 Ver sus datos del registro</button><div id="fc-reg-datos"></div></div>
@@ -888,6 +908,12 @@
   }
   /** «$1,250.00» */
   function pesos(n) { return '$' + (+n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  /** Las etiquetas de Infonavit y otro descuento (de su ficha), con su monto si se anotó. */
+  function etqDescuentos(c, sep) {
+    var con = function (n) { return n === null || n === undefined ? '' : ' ' + pesos(n); };
+    return (c.infonavit ? sep + '<span class="etq infonavit" data-etq-inf>Infonavit' + con(c.infonavit_monto) + '</span>' : '') +
+      (c.otro_descuento ? sep + '<span class="etq desc" data-etq-desc>Descuento: ' + esc(c.otro_concepto) + con(c.otro_monto) + '</span>' : '');
+  }
   function pintarSemana(r) {
     var t = r.totales, se = t.sin_entrada || 0, mon = !!r.hay_montos;
     var apo = !!(r.apoyo && r.apoyo.monto > 0);                    // el apoyo a foráneos: días laborados × el monto por día
@@ -895,7 +921,8 @@
     $('s-resumen').innerHTML = '<div><b>' + t.personas + '</b>Colaboradores</div><div><b style="color:var(--verde)">' + t.asistencias + '</b>Asistencias</div>' +
       '<div><b style="color:var(--rojo)">' + t.faltas + '</b>Faltas</div><div><b style="color:var(--ambar)">' + se + '</b>Sin entrada</div><div><b>' + t.sin_marcar + '</b>Sin marcar</div>' +
       (apo || t.foraneos ? '<div><b>' + (t.foraneos || 0) + '</b>Foráneos</div>' : '') + (apo ? '<div><b style="color:#6B21A8">' + pesos(t.apoyo) + '</b>Apoyo a foráneos</div>' : '') +
-      (mon ? '<div><b>' + pesos(t.bonos) + '</b>Bonos</div><div><b>' + pesos(t.descuentos) + '</b>Descuentos</div>' : '');
+      (mon ? '<div><b>' + pesos(t.bonos) + '</b>Bonos</div><div><b>' + pesos(t.descuentos) + '</b>Descuentos</div>' : '') +
+      (t.infonavit ? '<div><b style="color:#9A3412">' + t.infonavit + '</b>Con Infonavit</div>' : '') + (t.otro_descuento ? '<div><b>' + t.otro_descuento + '</b>Con otro descuento</div>' : '');
     $('s-nota-montos').hidden = r.con_montos !== false;
     // Lo que conviene revisar antes de pagar (una falta a mano con registro de la caseta, una salida sin entrada, un ID escrito a mano…)
     var rev = [];
@@ -923,7 +950,7 @@
     };
     r.colaboradores.forEach(function (c) {
       if (!r.planta_id && c.planta !== planta) { planta = c.planta; h += '<tr class="planta"><td colspan="' + ncol + '">' + esc(planta) + '</td></tr>'; }
-      h += '<tr><td class="num">' + esc(c.numero) + '</td><td class="n">' + esc(c.nombre) + (c.foraneo ? ' <span class="etq foraneo">Foráneo</span>' : '') + (c.activo ? '' : ' <span class="etq gris">De baja</span>') + (c.puesto ? '<div class="nota" style="margin:0">' + esc(c.puesto) + '</div>' : '') +
+      h += '<tr><td class="num">' + esc(c.numero) + '</td><td class="n">' + esc(c.nombre) + (c.foraneo ? ' <span class="etq foraneo">Foráneo</span>' : '') + etqDescuentos(c, ' ') + (c.activo ? '' : ' <span class="etq gris">De baja</span>') + (c.puesto ? '<div class="nota" style="margin:0">' + esc(c.puesto) + '</div>' : '') +
         (mon && c.concepto ? '<div class="nota" style="margin:0">💲 ' + esc(c.concepto) + '</div>' : '') + '</td>' +
         r.dias.map(function (d) { return celdaSemana(c, d); }).join('') +
         '<td class="num">' + c.asistencias + '</td><td class="num">' + c.faltas + '</td><td class="num">' + (c.sin_entrada || 0) + '</td><td class="num">' + c.sin_marcar + '</td>' + apoyo(c) + montos(c) + '</tr>';
@@ -1289,7 +1316,7 @@
         : (IDS_AUTO && c.activo && !cred ? '<button class="btn sec chico" type="button" data-dar="' + c.id + '">Darle credencial</button>' : '');
       return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' +
         (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.foraneo ? ' · <span class="etq foraneo">Foráneo</span>' : '') +
-        (c.activo ? '' : ' · <span class="etq gris">De baja</span>') +
+        etqDescuentos(c, ' · ') + (c.activo ? '' : ' · <span class="etq gris">De baja</span>') +
         etqCred + (c.credencial_mal ? ' · <span class="etq">Revisar credencial</span>' : '') + (c.con_registro ? ' · <span class="etq verde">📝 Con registro</span>' : '') + '</div></div>' +
         '<div class="acc">' + acc + '<button class="btn sec chico" type="button" data-c="' + c.id + '">Editar</button></div></div>';
     }).join('');
@@ -1335,6 +1362,12 @@
     CRED_ANTES = c ? (c.credenciales || []).join(', ') : '';
     if (c) { $('fc-numero').value = c.numero; $('fc-nombre').value = c.nombre; $('fc-puesto').value = c.puesto; $('fc-cred').value = CRED_ANTES; }
     $('fc-origen').value = c && c.foraneo ? '1' : '0';
+    // Infonavit y otro descuento (fijos de cada persona; el monto es opcional)
+    $('fc-infonavit').checked = !!(c && c.infonavit); $('fc-inf-monto').value = c ? montoTxt(c.infonavit_monto) : '';
+    $('fc-otro').checked = !!(c && c.otro_descuento); $('fc-otro-concepto').value = c ? (c.otro_concepto || '') : ''; $('fc-otro-monto').value = c ? montoTxt(c.otro_monto) : '';
+    $('fc-desc-nota').textContent = 'Por ahora sólo se anota (sale en la semana y en su Excel): cómo se descuenta cada semana se define con el cálculo de la nómina.' +
+      (c && c.descuentos_cambio ? ' Último cambio: ' + fechaHora(c.descuentos_cambio.cuando) + (c.descuentos_cambio.por ? ', ' + c.descuentos_cambio.por : '') + '.' : '');
+    pintarDescFicha();
     // (CDU) su QR de AVBA (lo pone el sistema: no se escribe); el campo de abajo es el carnet del cliente
     $('fc-qr').hidden = !PROPIOS;
     $('fc-qr').innerHTML = !PROPIOS ? '' : c && c.qr_propio ? '<b>Su QR de AVBA: ' + esc(c.qr_propio) + '</b> (se le puso al darlo de alta: es suyo y no se cambia).'
@@ -1348,6 +1381,15 @@
     $('fc-baja').className = 'btn ' + (c && !c.activo ? 'sec' : 'peligro');
     $('fc-nombre').focus();
   }
+  /** «850.50» para el campo (vacío si no tiene monto). */
+  function montoTxt(n) { return n === null || n === undefined || n === '' ? '' : (+n).toFixed(2); }
+  /** Infonavit y otro descuento: su monto (y de qué es) sólo se ve encendido. */
+  function pintarDescFicha() {
+    $('fc-campo-inf').hidden = !$('fc-infonavit').checked;
+    $('fc-campo-otro').hidden = !$('fc-otro').checked;
+  }
+  $('fc-infonavit').addEventListener('change', function () { pintarDescFicha(); if (this.checked) $('fc-inf-monto').focus(); });
+  $('fc-otro').addEventListener('change', function () { pintarDescFicha(); if (this.checked) $('fc-otro-concepto').focus(); });
   /** Los números de credencial escritos, sin ceros a la izquierda (como los compara el servidor). */
   function idsDe(t) { var r = {}; String(t || '').split(/[^0-9]+/).forEach(function (x) { if (x) r[String(+x)] = 1; }); return Object.keys(r).sort(); }
   function idCinco(x) { return x.length < 5 ? ('0000' + x).slice(-5) : x; }
@@ -1526,7 +1568,12 @@
   }
   $('f-colab').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var datos = { numero: $('fc-numero').value, nombre: $('fc-nombre').value, planta_id: +$('fc-planta').value, puesto: $('fc-puesto').value, foraneo: +$('fc-origen').value };
+    var datos = { numero: $('fc-numero').value, nombre: $('fc-nombre').value, planta_id: +$('fc-planta').value, puesto: $('fc-puesto').value, foraneo: +$('fc-origen').value,
+                  infonavit: $('fc-infonavit').checked ? 1 : 0, infonavit_monto: $('fc-inf-monto').value,
+                  otro_descuento: $('fc-otro').checked ? 1 : 0, otro_concepto: $('fc-otro-concepto').value, otro_monto: $('fc-otro-monto').value };
+    if (datos.otro_descuento && !datos.otro_concepto.trim()) {
+      $('fc-err').textContent = 'Escribe de qué es el otro descuento (por ejemplo: préstamo o uniforme).'; $('fc-err').hidden = false; $('fc-otro-concepto').focus(); return;
+    }
     if (editColab) datos.id = editColab.id;
     // Sus credenciales sólo viajan si se cambiaron (con lo que la ficha tenía al abrirla, para no pisar un cambio hecho en otro lado)
     if ($('fc-cred').value.replace(/\s+/g, '') !== CRED_ANTES.replace(/\s+/g, '')) {

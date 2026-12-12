@@ -105,7 +105,34 @@ const DIAS = [0, 1, 2, 3, 4, 5, 6].map(i => { const f = dia(DOMINGO, i); return 
   await pg.click('#fc-guardar'); await pg.waitForTimeout(1200);
   ok(sql(`SELECT foraneo FROM asis_origen WHERE colaborador_id = ${R} ORDER BY id DESC LIMIT 1`) === '1', 'se guarda como foráneo');
   ok(/RAMIRO ESTEBAN VILLARREAL DUARTE.*Foráneo/.test(await texto(pg, '#c-lista')) && !/LUCIA MENDEZ RIOS[^]*?Foráneo[^]*?Editar[^]*?$/.test(await texto(pg, '#c-lista')), 'la lista dice «Foráneo» junto a su nombre');
+
+  // ── Infonavit y otro descuento en la ficha (el monto es opcional: todavía no se sabe cómo se descuenta) ──
+  await pg.click(`#c-lista button[data-c="${R}"]`); await pg.waitForTimeout(300);
+  ok(await pg.isVisible('#fc-infonavit') && await pg.isVisible('#fc-otro') && await pg.isHidden('#fc-campo-inf') && await pg.isHidden('#fc-campo-otro'),
+     'la ficha: «Tiene Infonavit» y «Otro descuento», apagados y sin sus campos');
+  await pg.check('#fc-infonavit');
+  ok(await pg.isVisible('#fc-inf-monto') && await pg.evaluate(() => document.activeElement.id) === 'fc-inf-monto', 'al encender Infonavit aparece su monto');
+  await pg.fill('#fc-inf-monto', '850.50');
+  await pg.check('#fc-otro');
+  ok(await pg.isVisible('#fc-otro-concepto') && await pg.isVisible('#fc-otro-monto'), 'al encender «Otro descuento»: de qué es y su monto');
+  await pg.click('#fc-guardar'); await pg.waitForTimeout(400);
+  ok(/de qué es el otro descuento/.test(await texto(pg, '#fc-err')) && sql(`SELECT COUNT(*) FROM asis_descuentos`) === '0', 'sin decir de qué es no se guarda: ' + await texto(pg, '#fc-err'));
+  await pg.fill('#fc-otro-concepto', 'Préstamo de nómina'); await pg.fill('#fc-otro-monto', '300');
+  await pg.click('#fc-guardar'); await pg.waitForTimeout(1200);
+  ok(sql(`SELECT CONCAT_WS('|', infonavit, infonavit_monto, otro, otro_concepto, otro_monto) FROM asis_descuentos WHERE colaborador_id = ${R} ORDER BY id DESC LIMIT 1`) === '1|850.50|1|Préstamo de nómina|300.00',
+     'se guarda: Infonavit $850.50 y préstamo de $300');
+  t = await texto(pg, '#c-lista');
+  ok(/RAMIRO ESTEBAN VILLARREAL DUARTE[^]*Infonavit \$850\.50[^]*Descuento: Préstamo de nómina \$300\.00/.test(t), 'la lista dice «Infonavit $850.50» y el descuento');
+  await pg.click(`#c-lista button[data-c="${R}"]`); await pg.waitForTimeout(300);
+  ok(await pg.isChecked('#fc-infonavit') && await pg.inputValue('#fc-inf-monto') === '850.50' && await pg.inputValue('#fc-otro-concepto') === 'Préstamo de nómina'
+     && /Último cambio: \d\d\/\d\d\/\d{4} a las \d\d:\d\d/.test(await texto(pg, '#fc-desc-nota')), 'al volver a abrir su ficha: lo guardado y su último cambio');
+  await pg.uncheck('#fc-otro');
+  await pg.click('#fc-guardar'); await pg.waitForTimeout(1200);
+  ok(sql(`SELECT CONCAT_WS('|', infonavit, otro, otro_concepto, IFNULL(otro_monto, 'NULL')) FROM asis_descuentos WHERE colaborador_id = ${R} ORDER BY id DESC LIMIT 1`) === '1|0||NULL'
+     && !/Descuento: Préstamo/.test(await texto(pg, '#c-lista')), 'quitarle el otro descuento (Infonavit se queda)');
   await pg.click('#pestanas button[data-v="semana"]'); await pg.waitForTimeout(1200);
+  ok(/RAMIRO ESTEBAN VILLARREAL DUARTE Foráneo Infonavit \$850\.50/.test(await texto(pg, '#s-tabla')) && /1\s*Con Infonavit/.test(await texto(pg, '#s-resumen')),
+     'Semana: la etiqueta de Infonavit junto a su nombre y «Con Infonavit» arriba');
   ok(/Apoyo a foráneos.*todavía no tiene monto.*Los locales no reciben apoyo/.test(await texto(pg, '#s-apoyo-tx')), 'Semana: «Apoyo a foráneos: todavía no tiene monto»: ' + await texto(pg, '#s-apoyo-tx'));
   await pg.click('#s-apoyo-cambiar');
   ok(/Vale desde la semana del domingo .* en adelante; las semanas anteriores se quedan con el monto que tenían/.test(await texto(pg, '#s-apoyo-nota')), 'dice desde cuándo vale');
@@ -115,6 +142,7 @@ const DIAS = [0, 1, 2, 3, 4, 5, 6].map(i => { const f = dia(DOMINGO, i); return 
   ok(/Apoyo a foráneos: \$350\.00 por día laborado/.test(await texto(pg, '#s-apoyo-tx')), 'la caja dice el monto');
   t = await texto(pg, '#s-tabla');
   ok(/Apoyo\s*Bonos\s*Desc\./.test(t) && /RAMIRO ESTEBAN VILLARREAL DUARTE Foráneo/.test(t) && /\$2,100\.00/.test(t), 'la columna «Apoyo»: RAMIRO (foráneo, 6 días) $2,100.00');
+  // (el apoyo se cuenta igual con Infonavit: son cosas aparte)
   ok(/1\s*Foráneos\s*\$2,100\.00\s*Apoyo a foráneos/.test(await texto(pg, '#s-resumen')), 'y arriba: 1 foráneo y el apoyo total: ' + await texto(pg, '#s-resumen'));
   await pg.screenshot({ path: path.join(__dirname, 'asis_apoyo_semana.png'), fullPage: true });
 
@@ -125,6 +153,12 @@ const DIAS = [0, 1, 2, 3, 4, 5, 6].map(i => { const f = dia(DOMINGO, i); return 
   await tel.setFiles(path.join(dir, 'otra.xlsx')); await pg.waitForTimeout(1500);
   ok(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'en un teléfono de 390 px la revisión no se sale de lado');
   await pg.screenshot({ path: path.join(__dirname, 'asis_plantilla_telefono.png'), fullPage: false });
+  await pg.click('#sc-cerrar');
+  await pg.click('#pestanas button[data-v="colab"]'); await pg.waitForTimeout(900);
+  await pg.click(`#c-lista button[data-c="${R}"]`); await pg.waitForTimeout(300);
+  await pg.check('#fc-otro'); await pg.waitForTimeout(100);
+  ok(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'en el teléfono la ficha con Infonavit y otro descuento no se sale de lado');
+  await (await pg.$('#fc-descuentos')).screenshot({ path: path.join(__dirname, 'asis_infonavit_ficha.png') });
 
   ok(!errores.length, 'sin errores en la página' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await b.close();

@@ -267,6 +267,55 @@ const tituloDia = (f) => ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][(new 
   const tSem2 = execSync(`python3 -I -c "import openpyxl,sys; ws=openpyxl.load_workbook(sys.argv[1])['Semana']; c=[x.value for x in ws[5]]; print(c); print([[x.value for x in r] for r in ws.iter_rows(min_row=6) if 'LUCIA' in str(r[1].value)])" "${join(dir, 'semana2.xlsx')}"`).toString();
   ok(/'Local o foráneo', 'Apoyo \(\$\)'/.test(tSem2) && /'FORÁNEO', 2100/.test(tSem2), 'el Excel de la semana: «Local o foráneo» y «Apoyo ($)»');
 
+  // ── Infonavit y otro descuento en la ficha (pedido del usuario: «debe especificarse si cuenta con Infonavit o con algún otro
+  // descuento. Si habilitamos la pestaña de Infonavit, nos permita ingresar algún monto. Todavía no lo tengo claro») ──
+  r = await get('ASIS_COLABORADORES', 'tok-nomina');
+  let cN1 = r.colaboradores.find(c => c.id === N1);
+  ok(cN1.infonavit === false && cN1.infonavit_monto === null && cN1.otro_descuento === false && !cN1.descuentos_cambio, 'sin marcar: sin Infonavit ni otro descuento');
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N1, infonavit: 1, infonavit_monto: '' });
+  ok(r.status === 'success' && sql(`SELECT CONCAT_WS('|', infonavit, IFNULL(infonavit_monto, 'NULL'), otro, origen) FROM asis_descuentos WHERE colaborador_id = ${N1} ORDER BY id DESC LIMIT 1`) === '1|NULL|0|colaborador',
+     'RAMIRO tiene Infonavit, todavía sin monto (es opcional)');
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N1, infonavit: 1, infonavit_monto: '$1,250.50' });
+  ok(r.status === 'success' && sql(`SELECT infonavit_monto FROM asis_descuentos WHERE colaborador_id = ${N1} ORDER BY id DESC LIMIT 1`) === '1250.50', 'su monto: $1,250.50 (con «$» y comas también)');
+  const nDesc = sql(`SELECT COUNT(*) FROM asis_descuentos WHERE colaborador_id = ${N1}`);
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N1, nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', infonavit: 1, infonavit_monto: '1250.5' });
+  ok(r.status === 'success' && sql(`SELECT COUNT(*) FROM asis_descuentos WHERE colaborador_id = ${N1}`) === nDesc, 'guardar sin cambiarlo no agrega otro renglón');
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N1, infonavit: 1, infonavit_monto: 'mil' });
+  ok(r.status === 'error' && /monto de Infonavit va en pesos/.test(r.message), 'un monto que no es número: ' + r.message);
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N1, infonavit: 1, infonavit_monto: '-5' });
+  ok(r.status === 'error', 'un monto negativo no');
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N2, otro_descuento: 1, otro_concepto: '  ', otro_monto: '300' });
+  ok(r.status === 'error' && /de qué es el otro descuento/.test(r.message), 'otro descuento sin decir de qué es: ' + r.message);
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N2, infonavit: 0, infonavit_monto: 'cualquier cosa', otro_descuento: 1, otro_concepto: 'Préstamo de nómina', otro_monto: '300' });
+  ok(r.status === 'success' && sql(`SELECT CONCAT_WS('|', infonavit, IFNULL(infonavit_monto, 'NULL'), otro, otro_concepto, otro_monto) FROM asis_descuentos WHERE colaborador_id = ${N2} ORDER BY id DESC LIMIT 1`) === '0|NULL|1|Préstamo de nómina|300.00',
+     'LUCIA: otro descuento (préstamo, $300); con Infonavit apagado su monto no cuenta');
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-lista1', { id: N2, infonavit: 1 });
+  ok(r._http === 403 || r.status === 'error', 'quien pasa lista no lo cambia');
+  // Uno nuevo con Infonavit desde el alta
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { numero: '103', nombre: 'MARTHA ISELA GARZA ORTIZ', planta_id: NORTE, infonavit: 1, infonavit_monto: '640' });
+  const N3 = r.id;
+  ok(r.status === 'success' && sql(`SELECT CONCAT_WS('|', infonavit, infonavit_monto) FROM asis_descuentos WHERE colaborador_id = ${N3}`) === '1|640.00', 'al dar de alta a alguien también');
+  r = await get('ASIS_COLABORADORES', 'tok-nomina');
+  cN1 = r.colaboradores.find(c => c.id === N1);
+  const cN2 = r.colaboradores.find(c => c.id === N2);
+  ok(cN1.infonavit === true && cN1.infonavit_monto === 1250.5 && cN1.descuentos_cambio && /\d{4}-\d\d-\d\d \d\d:\d\d/.test(cN1.descuentos_cambio.cuando), 'Colaboradores: RAMIRO con Infonavit $1,250.50 y cuándo se cambió');
+  ok(cN2.infonavit === false && cN2.otro_descuento === true && cN2.otro_concepto === 'Préstamo de nómina' && cN2.otro_monto === 300, 'Colaboradores: LUCIA con su préstamo');
+  // Dar de baja no lo toca (no manda los campos)
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N3, activo: 0 });
+  ok(r.status === 'success' && sql(`SELECT COUNT(*) FROM asis_descuentos WHERE colaborador_id = ${N3}`) === '1', 'dar de baja no cambia sus descuentos');
+  r = await get('ASIS_SEMANA', 'tok-nomina', { desde: D0 });
+  ok(r.colaboradores.find(c => c.id === N1).infonavit === true && r.colaboradores.find(c => c.id === N1).infonavit_monto === 1250.5 && r.totales.infonavit === 1 && r.totales.otro_descuento === 1,
+     'la semana: quién tiene Infonavit (1) y otro descuento (1)');
+  r = await post('ASIS_SEMANA_EXCEL', 'tok-nomina', { desde: D0 });
+  writeFileSync(join(dir, 'semana3.xlsx'), (await bajar(r.url, 'tok-nomina')).datos);
+  const tSem3 = execSync(`python3 -I -c "import openpyxl,sys; ws=openpyxl.load_workbook(sys.argv[1])['Semana']; c=[x.value for x in ws[5]]; print(c[-4:]); print([[x.value for x in r][-4:] for r in ws.iter_rows(min_row=6) if 'RAMIRO' in str(r[1].value) or 'LUCIA' in str(r[1].value)]); print(ws['A2'].value)" "${join(dir, 'semana3.xlsx')}"`).toString();
+  ok(/\['Infonavit', 'Infonavit \(\$\)', 'Otro descuento', 'Otro descuento \(\$\)'\]/.test(tSem3) && /\['SÍ', 1250\.5, None, None\]/.test(tSem3) && /\[None, None, 'Préstamo de nómina', 300\]/.test(tSem3)
+     && /Infonavit y otro descuento: lo anotado en la ficha/.test(tSem3), 'el Excel de la semana: Infonavit y otro descuento con sus montos');
+  // Se apaga: queda el historial
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N1, infonavit: 0, infonavit_monto: '1250.5' });
+  ok(r.status === 'success' && sql(`SELECT CONCAT_WS('|', infonavit, IFNULL(infonavit_monto, 'NULL')) FROM asis_descuentos WHERE colaborador_id = ${N1} ORDER BY id DESC LIMIT 1`) === '0|NULL'
+     && +sql(`SELECT COUNT(*) FROM asis_descuentos WHERE colaborador_id = ${N1}`) === +nDesc + 1, 'quitarle el Infonavit: el historial se queda');
+
   // Administración AVBA también
   r = await subir('tok-admin', join(dir, 'cero.xlsx'));
   ok(r.status === 'success', 'Administración AVBA también la revisa');

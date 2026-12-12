@@ -200,6 +200,26 @@ final class Asistencia {
                KEY idx_desde (desde, id)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
+        // Infonavit y otro descuento de cada colaborador (pedido del usuario: «en el perfil de colaboradores debe especificarse si
+        // cuenta con Infonavit o con algún otro descuento. Si habilitamos la pestaña de Infonavit, nos permita ingresar algún monto.
+        // Todavía no lo tengo claro»). Son fijos de cada persona; el monto es opcional (cómo se descuenta se define con el cálculo
+        // de la nómina). Cuenta el último renglón de cada colaborador; nada se borra (queda quién lo cambió y cuándo).
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS asis_descuentos (
+               id              INT AUTO_INCREMENT PRIMARY KEY,
+               colaborador_id  INT           NOT NULL,
+               infonavit       TINYINT(1)    NOT NULL DEFAULT 0,
+               infonavit_monto DECIMAL(12,2) NULL,
+               otro            TINYINT(1)    NOT NULL DEFAULT 0,
+               otro_concepto   VARCHAR(150)  NOT NULL DEFAULT '',
+               otro_monto      DECIMAL(12,2) NULL,
+               cambiado        DATETIME      NOT NULL,
+               usuario         VARCHAR(50)   NOT NULL DEFAULT '',
+               usuario_nombre  VARCHAR(150)  NOT NULL DEFAULT '',
+               origen          VARCHAR(20)   NOT NULL DEFAULT '',
+               KEY idx_colaborador (colaborador_id, id)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
         $hecho[$k] = true;
     }
 
@@ -943,9 +963,12 @@ final class Asistencia {
         // 'credencial_mal': 'otra' la credencial ahora es de otra persona en la base (ya no cuenta) | 'fuera' ya no está en la base
         $mal = function (array $l): string { foreach (['otra', 'nombre', 'fuera'] as $e) foreach ($l as $x) if ($x['estado'] === $e) return $e; return ''; };
         $for = $this->foraneos();                          // local o foráneo (el apoyo por día laborado es sólo de los foráneos)
+        $des = $this->descuentosFijos();                   // Infonavit y otro descuento (con quién y cuándo los cambió)
         $r = array_map(fn($c) => ['id' => (int)$c['id'], 'foraneo' => isset($for[(int)$c['id']]), 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
                                   'planta_id' => (int)$c['planta_id'], 'planta' => (string)($c['planta'] ?? ''), 'activo' => (bool)$c['activo'],
                                   'credenciales' => array_column($cred[(int)$c['id']] ?? [], 'id'), 'credencial_mal' => $mal($cred[(int)$c['id']] ?? [])]
+                                 + self::descuentosDeFila($des[(int)$c['id']] ?? null)
+                                 + (isset($des[(int)$c['id']]) ? ['descuentos_cambio' => ['cuando' => $des[(int)$c['id']]['cuando'], 'por' => $des[(int)$c['id']]['por']]] : [])
                                  + ($propios ? ['qr_propio' => $qrP[(int)$c['id']] ?? ''] : []), $filas);
         self::ordenar($r);
         // (CDU) quién ya mandó sus datos con el enlace del registro y se le aprobaron (api/RegistroAvba.php)
@@ -2073,6 +2096,12 @@ final class Asistencia {
                 $pendientes[] = Personal::idMostrado($cl);
             }
         }
+        // Infonavit y otro descuento (si viene alguno de sus campos): se revisan antes de guardar nada
+        $desc = null;
+        if (array_intersect(self::CAMPOS_DESCUENTOS, array_keys($p))) {
+            $desc = self::leerDescuentos($p, $id ? ($this->descuentosFijos($id)[$id] ?? self::SIN_DESCUENTOS) : self::SIN_DESCUENTOS);
+            if (is_string($desc)) return ['status' => 'error', 'message' => $desc];
+        }
         $ahora = self::ahoraTexto();
         // Antes de la transacción: en MariaDB un CREATE TABLE (aunque la tabla ya exista) confirma la transacción abierta
         // y el commit de después falla. Lo que sigue lee la base de credenciales: sus tablas se aseguran aquí.
@@ -2087,6 +2116,7 @@ final class Asistencia {
                 $id = (int)$this->pdo->lastInsertId();
                 if ($claves !== null) $this->ponerCredenciales($id, $como, $usr, true, $p['credenciales_desde'] ?? null);
                 if (array_key_exists('foraneo', $p)) $this->ponerForaneo($id, self::esForaneo($p['foraneo']), $usr, (string)($p['_origen'] ?? 'colaborador'));
+                if ($desc !== null) $this->ponerDescuentos($id, $desc, $usr, 'colaborador');
                 $this->pdo->commit();
                 // (CDU) al darlo de alta recibe su QR propio, automáticamente
                 $qr = $propios ? $this->darQrPropio($id, $nombre, $puesto, $usr) : [];
@@ -2104,6 +2134,7 @@ final class Asistencia {
                           ->execute([$id, (int)$c['planta_id'], $pid, $ahora, (string)($usr['usuario'] ?? '')]);
             if ($claves !== null) $this->ponerCredenciales($id, $como, $usr, empty($p['anular_credencial']), $p['credenciales_desde'] ?? null);
             if (array_key_exists('foraneo', $p)) $this->ponerForaneo($id, self::esForaneo($p['foraneo']), $usr, (string)($p['_origen'] ?? 'colaborador'));
+            if ($desc !== null) $this->ponerDescuentos($id, $desc, $usr, 'colaborador');
             // (CDU) su QR propio en la base lleva su nombre y su puesto; de baja, sale de la base (al reactivarlo vuelve con el mismo)
             $suQr = $propios ? ($this->qrPropios([$id])[$id] ?? '') : '';
             if ($suQr !== '' && $activo && Personal::actualizarPropio($this->pdo, $suQr, $nombre, $puesto)) $tocar = true;
@@ -2924,6 +2955,7 @@ final class Asistencia {
         $montos = $conMontos ? $this->montosDe($desde) : [];
         // Local o foráneo de cada quien y el apoyo por día laborado a los foráneos (también sólo con la semana desde su domingo)
         $foraneos = $this->foraneos();
+        $descFijos = $this->descuentosFijos();                       // Infonavit y otro descuento (de su ficha: valen cada semana)
         $apoyo = $conMontos ? $this->apoyoDe($desde) : null;
         $porDia = $apoyo ? $apoyo['monto'] : 0.0;
         $col = $this->pdo->query("SELECT * FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC);
@@ -2936,7 +2968,8 @@ final class Asistencia {
                        'futuro' => $d > $hoy, 'asistieron' => 0, 'faltaron' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0];
         }
         $filas = [];
-        $tot = ['asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0, 'bonos' => 0.0, 'descuentos' => 0.0, 'apoyo' => 0.0, 'foraneos' => 0];
+        $tot = ['asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0, 'bonos' => 0.0, 'descuentos' => 0.0, 'apoyo' => 0.0, 'foraneos' => 0,
+                'infonavit' => 0, 'otro_descuento' => 0];
         foreach ($col as $c) {
             $cid = (int)$c['id'];
             $m = $marcas[$cid] ?? [];
@@ -2959,8 +2992,10 @@ final class Asistencia {
                      'asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0,
                      // (la plantilla de la semana) sus bonos y descuentos en pesos, para la nómina; null: no se le cargaron
                      'bonos' => $mo ? $mo['bonos'] : null, 'descuentos' => $mo ? $mo['descuentos'] : null, 'concepto' => $mo ? $mo['concepto'] : '',
-                     'foraneo' => isset($foraneos[$cid]), 'apoyo' => null];
+                     'foraneo' => isset($foraneos[$cid]), 'apoyo' => null] + self::descuentosDeFila($descFijos[$cid] ?? null);
             if ($mo) { $tot['bonos'] += $mo['bonos']; $tot['descuentos'] += $mo['descuentos']; }
+            if ($fila['infonavit']) $tot['infonavit']++;
+            if ($fila['otro_descuento']) $tot['otro_descuento']++;
             foreach ($dias as $k => $d) {
                 $f = $d['fecha'];
                 $e = $m[$f]['estado'] ?? '';
@@ -3012,6 +3047,66 @@ final class Asistencia {
         if ((bool)(int)($ya === false ? 0 : $ya) === $foraneo) return false;
         $this->pdo->prepare("INSERT INTO asis_origen (colaborador_id, foraneo, cambiado, usuario, usuario_nombre, origen) VALUES (?, ?, ?, ?, ?, ?)")
                   ->execute([$cid, $foraneo ? 1 : 0, self::ahoraTexto(), (string)($usr['usuario'] ?? ''), (string)($usr['nombre'] ?? ''), $origen]);
+        return true;
+    }
+    /* ── Infonavit y otro descuento de cada colaborador (cuidado 35) ──
+       Pedido del usuario: «en el perfil de colaboradores debe especificarse si cuenta con Infonavit o con algún otro descuento. Si
+       habilitamos la pestaña de Infonavit, nos permita ingresar algún monto. Todavía no lo tengo claro, pero que sí exista el botón».
+       Son fijos de cada persona (en su ficha); el monto es opcional y por ahora sólo se anota: cómo se descuenta cada semana se
+       define con el cálculo de la nómina. Salen en Colaboradores, en la semana y en su Excel. */
+    private const SIN_DESCUENTOS = ['infonavit' => false, 'infonavit_monto' => null, 'otro' => false, 'otro_concepto' => '', 'otro_monto' => null];
+    private const CAMPOS_DESCUENTOS = ['infonavit', 'infonavit_monto', 'otro_descuento', 'otro_concepto', 'otro_monto'];
+    /** [colaborador_id => {infonavit, infonavit_monto, otro, otro_concepto, otro_monto, cuando, por}]: el último renglón de cada uno. */
+    private function descuentosFijos(?int $soloDe = null): array {
+        $st = $this->pdo->prepare("SELECT * FROM asis_descuentos" . ($soloDe !== null ? " WHERE colaborador_id = ?" : "") . " ORDER BY id");
+        $st->execute($soloDe !== null ? [$soloDe] : []);
+        $r = [];
+        $m = fn($v) => $v === null ? null : round((float)$v, 2);
+        while ($f = $st->fetch(PDO::FETCH_ASSOC)) {
+            $r[(int)$f['colaborador_id']] = ['infonavit' => (bool)(int)$f['infonavit'], 'infonavit_monto' => $m($f['infonavit_monto']),
+                                             'otro' => (bool)(int)$f['otro'], 'otro_concepto' => (string)$f['otro_concepto'], 'otro_monto' => $m($f['otro_monto']),
+                                             'cuando' => (string)$f['cambiado'], 'por' => (string)$f['usuario_nombre']];
+        }
+        return $r;
+    }
+    /** Lo de Infonavit y otro descuento como lo leen las pantallas (Colaboradores y la semana). */
+    private static function descuentosDeFila(?array $d): array {
+        $d = $d ?? self::SIN_DESCUENTOS;
+        return ['infonavit' => $d['infonavit'], 'infonavit_monto' => $d['infonavit_monto'], 'otro_descuento' => $d['otro'],
+                'otro_concepto' => $d['otro_concepto'], 'otro_monto' => $d['otro_monto']];
+    }
+    /**
+     * Lo que llegó de la ficha ({infonavit, infonavit_monto, otro_descuento, otro_concepto, otro_monto}; lo que no viene se queda
+     * como estaba) encima de lo que tenía: el arreglo, o el texto del error. Apagado, su monto (y su concepto) no se guarda.
+     */
+    private static function leerDescuentos(array $p, array $ya): array|string {
+        $si = fn($v) => !in_array(strtolower(trim((string)$v)), ['', '0', 'false', 'no'], true);
+        $d = array_intersect_key($ya, self::SIN_DESCUENTOS) + self::SIN_DESCUENTOS;
+        if (array_key_exists('infonavit', $p)) $d['infonavit'] = $si($p['infonavit']);
+        if (array_key_exists('otro_descuento', $p)) $d['otro'] = $si($p['otro_descuento']);
+        if (array_key_exists('otro_concepto', $p)) $d['otro_concepto'] = textoLibre($p['otro_concepto'], 150);
+        foreach (['infonavit_monto' => ['infonavit', 'de Infonavit'], 'otro_monto' => ['otro', 'del otro descuento']] as $k => [$flag, $de]) {
+            if (!array_key_exists($k, $p) || !$d[$flag]) continue;
+            $v = self::valorMonto((string)$p[$k]);
+            if ($v === null || ($v !== '' && ($v < 0 || $v > self::MAX_MONTO)))
+                return "El monto {$de} va en pesos, sólo con números (por ejemplo 850.50); si todavía no lo sabes, déjalo en blanco.";
+            $d[$k] = $v === '' ? null : $v;
+        }
+        if (!$d['infonavit']) $d['infonavit_monto'] = null;
+        if (!$d['otro']) { $d['otro_concepto'] = ''; $d['otro_monto'] = null; }
+        elseif ($d['otro_concepto'] === '') return 'Escribe de qué es el otro descuento (por ejemplo: préstamo o uniforme).';
+        return $d;
+    }
+    /** Le pone Infonavit y otro descuento a un colaborador (sólo si cambia). true si cambió. */
+    private function ponerDescuentos(int $cid, array $d, array $usr, string $origen): bool {
+        $ya = $this->descuentosFijos($cid)[$cid] ?? self::SIN_DESCUENTOS;
+        $igual = fn($a, $b) => $a === null || $b === null ? $a === $b : abs((float)$a - (float)$b) < 0.004;
+        if ($ya['infonavit'] === $d['infonavit'] && $ya['otro'] === $d['otro'] && $ya['otro_concepto'] === $d['otro_concepto']
+            && $igual($ya['infonavit_monto'], $d['infonavit_monto']) && $igual($ya['otro_monto'], $d['otro_monto'])) return false;
+        $this->pdo->prepare("INSERT INTO asis_descuentos (colaborador_id, infonavit, infonavit_monto, otro, otro_concepto, otro_monto, cambiado, usuario, usuario_nombre, origen)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                  ->execute([$cid, $d['infonavit'] ? 1 : 0, $d['infonavit_monto'], $d['otro'] ? 1 : 0, $d['otro_concepto'], $d['otro_monto'],
+                             self::ahoraTexto(), (string)($usr['usuario'] ?? ''), (string)($usr['nombre'] ?? ''), $origen]);
         return true;
     }
     /** El apoyo a los foráneos que vale en la semana de la nómina que empieza en $semana: {monto, desde, cambiado, por} o null. */
@@ -3070,18 +3165,26 @@ final class Asistencia {
         $conApoyo = !empty($s['apoyo']) && $s['apoyo']['monto'] > 0;
         $conOrigen = $conApoyo || $s['totales']['foraneos'] > 0;
         if ($conApoyo) $titulo[1] .= ' · Apoyo a foráneos: $' . number_format($s['apoyo']['monto'], 2) . ' por día laborado (los locales no reciben)';
+        // Infonavit y otro descuento de la ficha de cada quien (sólo si alguien de la hoja tiene): lo anotado, tal cual
+        $conInf = $s['totales']['infonavit'] > 0;
+        $conOtro = $s['totales']['otro_descuento'] > 0;
+        if ($conInf || $conOtro) $titulo[1] .= ' · ' . ($conInf ? 'Infonavit' . ($conOtro ? ' y otro descuento' : '') : 'Otro descuento') . ': lo anotado en la ficha de cada colaborador';
         $cab = array_merge(['N.º', 'Nombre', 'Planta', 'Puesto'], array_map(fn($d) => $d['nombre'], $s['dias']), ['Asistencias', 'Faltas', 'Sin entrada', 'Sin marcar'],
-                           $conOrigen ? ['Local o foráneo'] : [], $conApoyo ? ['Apoyo ($)'] : [], $montos ? ['Bonos ($)', 'Descuentos ($)', 'Concepto'] : []);
-        $ren = array_map(function ($f) use ($montos, $conOrigen, $conApoyo) {
+                           $conOrigen ? ['Local o foráneo'] : [], $conApoyo ? ['Apoyo ($)'] : [], $montos ? ['Bonos ($)', 'Descuentos ($)', 'Concepto'] : [],
+                           $conInf ? ['Infonavit', 'Infonavit ($)'] : [], $conOtro ? ['Otro descuento', 'Otro descuento ($)'] : []);
+        $ren = array_map(function ($f) use ($montos, $conOrigen, $conApoyo, $conInf, $conOtro) {
             $dias = [];
             foreach ($f['marcas'] as $fecha => $e) $dias[] = $e !== '' ? $e : (in_array($fecha, $f['sin_entrada_dias'], true) ? 'SE' : '');
             return array_merge([$f['numero'], $f['nombre'] . ($f['activo'] ? '' : ' (BAJA)'), $f['planta'], $f['puesto']], $dias, [$f['asistencias'], $f['faltas'], $f['sin_entrada'], $f['sin_marcar']],
                                $conOrigen ? [$f['foraneo'] ? 'FORÁNEO' : 'LOCAL'] : [], $conApoyo ? [$f['apoyo'] ?? 0] : [],
-                               $montos ? [$f['bonos'], $f['descuentos'], $f['concepto']] : []);
+                               $montos ? [$f['bonos'], $f['descuentos'], $f['concepto']] : [],
+                               $conInf ? [$f['infonavit'] ? 'SÍ' : '', $f['infonavit'] ? $f['infonavit_monto'] : null] : [],
+                               $conOtro ? [$f['otro_concepto'], $f['otro_descuento'] ? $f['otro_monto'] : null] : []);
         }, $s['colaboradores']);
-        $x->hoja('Semana', $cab, $ren, array_merge([9, 36, 22, 18], array_fill(0, 7, 8), [12, 9, 12, 11], $conOrigen ? [15] : [], $conApoyo ? [12] : [], $montos ? [12, 14, 40] : []),
+        $x->hoja('Semana', $cab, $ren, array_merge([9, 36, 22, 18], array_fill(0, 7, 8), [12, 9, 12, 11], $conOrigen ? [15] : [], $conApoyo ? [12] : [], $montos ? [12, 14, 40] : [],
+                                                   $conInf ? [11, 14] : [], $conOtro ? [30, 18] : []),
                  array_merge(['texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'texto'), ['entero', 'entero', 'entero', 'entero'], $conOrigen ? ['texto'] : [], $conApoyo ? ['pesos'] : [],
-                             $montos ? ['pesos', 'pesos', 'texto'] : []), $titulo);
+                             $montos ? ['pesos', 'pesos', 'texto'] : [], $conInf ? ['texto', 'pesos'] : [], $conOtro ? ['texto', 'pesos'] : []), $titulo);
         // El historial: cada marca con quién y a qué hora (también las que se corrigieron después), de las mismas
         // personas que la hoja Semana
         $ids = array_column($s['colaboradores'], 'id');
