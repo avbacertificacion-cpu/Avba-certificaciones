@@ -351,17 +351,21 @@ final class RegistroAvba {
             if ($elegido === '') return self::error('Elige su puesto en la lista desplegable (' . implode(', ', $lista) . ').');
             $puesto = $elegido;
         }
+        // Local o foráneo (el apoyo por día laborado es sólo de los foráneos: cuidado 35); sin el dato, no se cambia
+        $foraneo = array_key_exists('foraneo', $p) && $p['foraneo'] !== '' && $p['foraneo'] !== null
+                 ? in_array(textoEstandar((string)$p['foraneo']), ['1', 'F', 'FORANEO', 'TRUE'], true) : null;
         $asis = new Asistencia($this->pdo);
         $h = $asis->aprobarRegistro($cid, (string)$f['nombre'], (int)($p['planta_id'] ?? 0), $puesto,
-                                    (string)$f['qr'], !empty($p['cambiar_nombre']), $usr);
+                                    (string)$f['qr'], !empty($p['cambiar_nombre']), $usr, $foraneo);
         if (isset($h['error'])) return self::error($h['error']);
         $quien = mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 150);
         $st = $this->pdo->prepare("UPDATE asis_registros SET estado = 'A', colaborador_id = ?, qr_final = ?, revisado = ?, revisado_por = ? WHERE id = ? AND estado = 'P'");
         $st->execute([(int)$h['id'], ControlAccesos::claveId((string)$h['qr']), date('Y-m-d H:i:s', ControlAccesos::ahora()), $quien, (int)$f['id']]);
         $qr = (string)$h['qr'];
         return ['status' => 'success', 'colaborador_id' => (int)$h['id'], 'qr' => $qr,
-                'puesto' => (string)($h['puesto'] ?? ''),
+                'puesto' => (string)($h['puesto'] ?? ''), 'foraneo' => $foraneo,
                 'message' => 'Aprobado: ' . $h['nombre'] . ($cid ? ' (ya era colaborador)' : ' quedó en Colaboradores') . (!empty($h['puesto']) ? ' como ' . ($lista ? $puesto : $h['puesto']) : '') .
+                             ($foraneo === null ? '' : ($foraneo ? ' (foráneo)' : ' (local)')) .
                              ($qr !== '' ? ', con su QR de AVBA ' . $qr . ': ya sirve en la caseta.' : '.')
                              . (!empty($h['aviso']) ? ' ' . $h['aviso'] : '')];
     }

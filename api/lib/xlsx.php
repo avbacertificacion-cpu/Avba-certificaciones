@@ -17,7 +17,8 @@
    pesos (#,##0.00). Para una plantilla que se llena: llenar (texto) y
    llenar_pesos (pesos) van con fondo amarillo, también vacías; formula: el
    valor es la fórmula sin «=», con {r} en lugar del número de su renglón
-   (p. ej. 'COUNTIF(G{r}:M{r},"A")'; Excel la calcula al abrir).
+   (p. ej. 'COUNTIF(G{r}:M{r},"A")'; Excel la calcula al abrir); formula_pesos, con
+   el formato de pesos.
    Opciones de la hoja (7.º parámetro): 'listas' => [columna => 'A,F'] (una
    lista para elegir en esas columnas, en los renglones de la tabla).
    ══════════════════════════════════════════════════════════════ */
@@ -55,7 +56,7 @@ class XlsxSimple {
             $r++;
             $celdas = '';
             foreach (array_values($ren) as $c => $v) {
-                if (($tipos[$c] ?? '') === 'formula' && $v !== null && $v !== '') $this->conFormulas = true;
+                if (str_starts_with((string)($tipos[$c] ?? ''), 'formula') && $v !== null && $v !== '') $this->conFormulas = true;
                 $celdas .= self::celda(self::col($c) . $r, $v, $tipos[$c] ?? 'texto');
             }
             $filas[] = '<row r="' . $r . '">' . $celdas . '</row>';
@@ -174,8 +175,9 @@ class XlsxSimple {
                 if (!is_numeric($v)) return self::celdaTexto($ref, (string)$v, $tipo === 'pesos' ? 0 : self::S_LLENAR);
                 return '<c r="' . $ref . '" s="' . ($tipo === 'pesos' ? self::S_PESOS : self::S_LLENAR_PESOS) . '"><v>' . rtrim(rtrim(sprintf('%.2F', (float)$v), '0'), '.') . '</v></c>';
             case 'formula':
+            case 'formula_pesos':
                 $fila = preg_replace('/^[A-Z]+/', '', $ref);
-                return '<c r="' . $ref . '"><f>' . self::x(str_replace('{r}', $fila, ltrim((string)$v, '='))) . '</f></c>';
+                return '<c r="' . $ref . '"' . ($tipo === 'formula_pesos' ? ' s="' . self::S_PESOS . '"' : '') . '><f>' . self::x(str_replace('{r}', $fila, ltrim((string)$v, '='))) . '</f></c>';
             case 'entero':
             case 'decimal':
                 if (!is_numeric($v)) return self::celdaTexto($ref, (string)$v, 0);

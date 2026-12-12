@@ -97,6 +97,27 @@ const DIAS = [0, 1, 2, 3, 4, 5, 6].map(i => { const f = dia(DOMINGO, i); return 
   ok(/No hay nada que cargar/.test(await texto(pg, '#sc-res')) && await pg.isHidden('#sc-guardar'), 'el mismo archivo otra vez: no hay nada que cargar');
   await pg.click('#sc-cerrar');
 
+  // ── Local o foráneo (Colaboradores) y el apoyo por día laborado a los foráneos (Semana) ──
+  await pg.click('#pestanas button[data-v="colab"]'); await pg.waitForTimeout(900);
+  await pg.click(`#c-lista button[data-c="${R}"]`); await pg.waitForTimeout(300);
+  ok(await pg.$eval('#fc-origen', s => s.value) === '0' && /Foráneo \(recibe apoyo por día laborado\)/.test(await texto(pg, '#fc-origen')), 'la ficha: «Local o foráneo» (empieza en Local)');
+  await pg.selectOption('#fc-origen', '1');
+  await pg.click('#fc-guardar'); await pg.waitForTimeout(1200);
+  ok(sql(`SELECT foraneo FROM asis_origen WHERE colaborador_id = ${R} ORDER BY id DESC LIMIT 1`) === '1', 'se guarda como foráneo');
+  ok(/RAMIRO ESTEBAN VILLARREAL DUARTE.*Foráneo/.test(await texto(pg, '#c-lista')) && !/LUCIA MENDEZ RIOS[^]*?Foráneo[^]*?Editar[^]*?$/.test(await texto(pg, '#c-lista')), 'la lista dice «Foráneo» junto a su nombre');
+  await pg.click('#pestanas button[data-v="semana"]'); await pg.waitForTimeout(1200);
+  ok(/Apoyo a foráneos.*todavía no tiene monto.*Los locales no reciben apoyo/.test(await texto(pg, '#s-apoyo-tx')), 'Semana: «Apoyo a foráneos: todavía no tiene monto»: ' + await texto(pg, '#s-apoyo-tx'));
+  await pg.click('#s-apoyo-cambiar');
+  ok(/Vale desde la semana del domingo .* en adelante; las semanas anteriores se quedan con el monto que tenían/.test(await texto(pg, '#s-apoyo-nota')), 'dice desde cuándo vale');
+  await pg.fill('#s-apoyo-monto', '350');
+  await pg.click('#s-apoyo-guardar'); await pg.waitForTimeout(1500);
+  ok(/Desde la semana del domingo .*\$350\.00 por día laborado/.test(await texto(pg, '#toast')), 'guardado: ' + await texto(pg, '#toast'));
+  ok(/Apoyo a foráneos: \$350\.00 por día laborado/.test(await texto(pg, '#s-apoyo-tx')), 'la caja dice el monto');
+  t = await texto(pg, '#s-tabla');
+  ok(/Apoyo\s*Bonos\s*Desc\./.test(t) && /RAMIRO ESTEBAN VILLARREAL DUARTE Foráneo/.test(t) && /\$2,100\.00/.test(t), 'la columna «Apoyo»: RAMIRO (foráneo, 6 días) $2,100.00');
+  ok(/1\s*Foráneos\s*\$2,100\.00\s*Apoyo a foráneos/.test(await texto(pg, '#s-resumen')), 'y arriba: 1 foráneo y el apoyo total: ' + await texto(pg, '#s-resumen'));
+  await pg.screenshot({ path: path.join(__dirname, 'asis_apoyo_semana.png'), fullPage: true });
+
   // ── Un teléfono: la revisión no se sale de lado ──
   await pg.setViewportSize({ width: 390, height: 800 }); await pg.waitForTimeout(300);
   const [tel] = await Promise.all([pg.waitForEvent('filechooser'), pg.click('#s-cargar')]);

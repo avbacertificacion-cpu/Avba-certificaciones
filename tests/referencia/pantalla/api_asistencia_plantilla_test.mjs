@@ -110,12 +110,13 @@ const tituloDia = (f) => ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][(new 
   writeFileSync(PLANTILLA, b.datos);
   let x = llenar(PLANTILLA, join(dir, 'sin-cambios.xlsx'));
   const DIAS = [0, 1, 2, 3, 4, 5, 6].map(i => tituloDia(dia(D0, i)));
-  ok(JSON.stringify(x.titulos) === JSON.stringify(['Clave (no la cambies)', 'N.º', 'Nombre', 'Puesto', 'Planta', 'QR o credencial', ...DIAS, 'Días laborados', 'Faltas', 'Bonos ($)', 'Descuentos ($)', 'Concepto (bonos o descuentos)']),
+  ok(JSON.stringify(x.titulos) === JSON.stringify(['Clave (no la cambies)', 'N.º', 'Nombre', 'Puesto', 'Planta', 'QR o credencial', ...DIAS, 'Días laborados', 'Faltas', 'Local o foráneo', 'Bonos ($)', 'Descuentos ($)', 'Concepto (bonos o descuentos)']),
      'los títulos: ' + x.titulos.join(' | '));
   ok(Object.keys(x.filas).length === 3 && x.filas[N1] && x.filas[N2] && x.filas[S1], 'un renglón por colaborador, con su Clave');
   ok(x.valores[N2][6] === 'F' && x.valores[N2][7] === null && x.valores[N1][6] === null, 'lo que ya sabía el sistema viene escrito (la F de LUCIA el domingo)');
   ok(String(x.valores[N1][13]).startsWith('=COUNTIF(G') && String(x.valores[N1][14]).includes('"F"'), 'Días laborados y Faltas con fórmula: ' + x.valores[N1][13]);
-  ok(x.validaciones.length === 7 && x.validaciones.every(v => v.endsWith('"A,F"')), 'cada día con su lista para elegir A o F');
+  ok(x.validaciones.length === 8 && x.validaciones.filter(v => v.endsWith('"A,F"')).length === 7 && x.validaciones.some(v => v.endsWith('"LOCAL,FORÁNEO"')),
+     'cada día con su lista para elegir A o F (y «Local o foráneo» con la suya)');
   ok(x.arriba.some(t => /Semana de la nómina del domingo \d\d\/\d\d\/\d{4} al sábado/.test(t || '')) && x.arriba.some(t => /de la planta ATC/.test(t || '')), 'arriba: la semana y la planta');
   // ¿Abre en una hoja de cálculo de verdad y sus fórmulas dan?
   if (existsSync('/usr/bin/soffice')) {
@@ -188,7 +189,7 @@ const tituloDia = (f) => ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][(new 
   r = await post('ASIS_PLANTILLA', 'tok-nomina', { desde: D0, planta_id: NORTE });
   writeFileSync(join(dir, 'plantilla2.xlsx'), (await bajar(r.url, 'tok-nomina')).datos);
   x = llenar(join(dir, 'plantilla2.xlsx'), join(dir, 'plantilla2b.xlsx'));
-  ok(r.personas === 2 && x.valores[N1].slice(6, 13).join('') === 'AAAAAAF' && x.valores[N1][15] === 500 && x.valores[N1][16] === 120.5, 'la plantilla de PLANTA NORTE ya trae lo cargado (y sólo su gente)');
+  ok(r.personas === 2 && x.valores[N1].slice(6, 13).join('') === 'AAAAAAF' && x.valores[N1][15] === 'LOCAL' && x.valores[N1][16] === 500 && x.valores[N1][17] === 120.5, 'la plantilla de PLANTA NORTE ya trae lo cargado (y sólo su gente)');
   // Un monto en 0 lo quita; en blanco no cambia
   llenar(join(dir, 'plantilla2.xlsx'), join(dir, 'cero.xlsx'), [[N1, 'Bonos ($)', 0]]);
   r = await subir('tok-nomina', join(dir, 'cero.xlsx'), 'aplicar');
@@ -218,6 +219,54 @@ const tituloDia = (f) => ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][(new 
   const idLista = sql(`SELECT id FROM usuarios WHERE usuario = 'lista1'`);
   r = await subir('tok-nomina', llena, 'revisar', { como: idLista });
   ok(r.status === 'error' && /Vista previa/.test(r.message), 'en la vista previa no se carga: ' + r.message);
+  // ── Local o foráneo y el apoyo por día laborado a los foráneos (los locales no reciben) ──
+  r = await post('ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: N1, foraneo: 1 });
+  ok(r.status === 'success' && sql(`SELECT CONCAT_WS('|', foraneo, origen) FROM asis_origen WHERE colaborador_id = ${N1} ORDER BY id DESC LIMIT 1`) === '1|colaborador', 'RAMIRO pasa a foráneo desde su ficha');
+  r = await get('ASIS_COLABORADORES', 'tok-nomina');
+  ok(r.colaboradores.find(c => c.id === N1).foraneo === true && r.colaboradores.find(c => c.id === N2).foraneo === false, 'Colaboradores dice quién es foráneo (sin marcar: local)');
+  r = await post('ASIS_APOYO_GUARDAR', 'tok-lista1', { monto: 350, desde: D0 });
+  ok(r._http === 403, 'quien pasa lista no pone el apoyo');
+  r = await post('ASIS_APOYO_GUARDAR', 'tok-nomina', { monto: 'abc', desde: D0 });
+  ok(r.status === 'error' && /apoyo por día en pesos/.test(r.message), 'un monto que no es número no se guarda');
+  r = await post('ASIS_APOYO_GUARDAR', 'tok-nomina', { monto: '$350', desde: dia(D0, 3) });
+  ok(r.status === 'success' && r.apoyo.desde === D0 && r.apoyo.monto === 350 && /Desde la semana del domingo .*\$350\.00 por día laborado/.test(r.message), 'el apoyo: $350 por día desde la semana del domingo ' + D0 + ': ' + r.message);
+  r = await post('ASIS_APOYO_GUARDAR', 'tok-nomina', { monto: 400, desde: dia(D0, 7) });
+  ok(r.status === 'success' && r.apoyo.desde === dia(D0, 7), 'desde la semana siguiente, $400');
+  r = await get('ASIS_SEMANA', 'tok-nomina', { desde: D0 });
+  const s2 = id => r.colaboradores.find(c => c.id === id) || {};
+  ok(r.apoyo.monto === 350 && s2(N1).foraneo === true && s2(N1).apoyo === 6 * 350 && s2(N2).apoyo === null && r.totales.apoyo === 2100 && r.totales.foraneos === 1,
+     'Semana: RAMIRO (foráneo, 6 días) $2,100 de apoyo; LUCIA (local), nada; la semana siguiente no cambia ésta');
+  r = await get('ASIS_SEMANA', 'tok-nomina', { desde: dia(D0, -7) });
+  ok(r.apoyo === null && (r.colaboradores.find(c => c.id === N1) || { apoyo: null }).apoyo === null, 'antes del primer monto no hay apoyo');
+  // La plantilla trae «Local o foráneo» y el apoyo con su fórmula
+  r = await post('ASIS_PLANTILLA', 'tok-nomina', { desde: D0, planta_id: NORTE });
+  writeFileSync(join(dir, 'plantilla3.xlsx'), (await bajar(r.url, 'tok-nomina')).datos);
+  x = llenar(join(dir, 'plantilla3.xlsx'), join(dir, 'plantilla3b.xlsx'));
+  ok(x.titulos.slice(13, 17).join('|') === 'Días laborados|Faltas|Local o foráneo|Apoyo ($)' && x.valores[N1][15] === 'FORÁNEO' && x.valores[N2][15] === 'LOCAL'
+     && /^=IF\(LEFT\(UPPER\(P\d+\),1\)="F",N\d+\*350,0\)$/.test(x.valores[N1][16]), 'la plantilla: «Local o foráneo» y «Apoyo ($)» con su fórmula: ' + x.valores[N1][16]);
+  ok(x.validaciones.some(v => v.endsWith('"LOCAL,FORÁNEO"')) && x.arriba.some(t => /Apoyo a foráneos: \$350\.00 por día laborado/.test(t || '')), 'con su lista LOCAL/FORÁNEO y el monto arriba');
+  if (existsSync('/usr/bin/soffice')) {
+    execSync(`cd "${dir}" && rm -f plantilla3*.csv && soffice --headless --convert-to csv:"Text - txt - csv (StarCalc)":44,34,76,1,,0,false,true,false,false,false,-1 plantilla3.xlsx >/dev/null 2>&1`, { timeout: 90000 });
+    const f = existsSync(join(dir, 'plantilla3-Semana.csv')) ? join(dir, 'plantilla3-Semana.csv') : join(dir, 'plantilla3.csv');
+    const ram = (existsSync(f) ? readFileSync(f, 'utf8') : '').split('\n').find(l => l.includes('RAMIRO')) || '';
+    ok(ram.split(',')[16] === '2100', 'LibreOffice calcula el apoyo de RAMIRO: 6 × $350 = ' + ram.split(',')[16]);
+  }
+  // Cargar: LUCIA pasa a foráneo; un valor que no se entiende
+  const celdas2 = [[N2, 'Local o foráneo', 'Foráneo'], [N1, 'Local o foráneo', 'quizá']];
+  llenar(join(dir, 'plantilla3.xlsx'), join(dir, 'origen.xlsx'), celdas2);
+  r = await subir('tok-nomina', join(dir, 'origen.xlsx'));
+  const lu = r.cambios.find(c => c.id === N2);
+  ok(r.cuenta.origen === 1 && lu && lu.origen.antes === false && lu.origen.ahora === true && lu.apoyo === 6 * 350, 'revisión: LUCIA, local → foráneo, con su apoyo de $2,100');
+  ok(/Local o foráneo: «quizá» no se entiende/.test(r.problemas.map(p => p.motivo).join(' ')), 'lo que no se entiende se avisa');
+  r = await subir('tok-nomina', join(dir, 'origen.xlsx'), 'aplicar');
+  ok(r.aplicado && /si es local o foráneo de 1 colaborador/.test(r.message) && sql(`SELECT CONCAT_WS('|', foraneo, origen) FROM asis_origen WHERE colaborador_id = ${N2} ORDER BY id DESC LIMIT 1`) === '1|plantilla', 'guardado: ' + r.message);
+  r = await get('ASIS_SEMANA', 'tok-nomina', { desde: D0 });
+  ok(r.totales.apoyo === 4200 && r.totales.foraneos === 2, 'la semana: dos foráneos, $4,200 de apoyo');
+  r = await post('ASIS_SEMANA_EXCEL', 'tok-nomina', { desde: D0 });
+  writeFileSync(join(dir, 'semana2.xlsx'), (await bajar(r.url, 'tok-nomina')).datos);
+  const tSem2 = execSync(`python3 -I -c "import openpyxl,sys; ws=openpyxl.load_workbook(sys.argv[1])['Semana']; c=[x.value for x in ws[5]]; print(c); print([[x.value for x in r] for r in ws.iter_rows(min_row=6) if 'LUCIA' in str(r[1].value)])" "${join(dir, 'semana2.xlsx')}"`).toString();
+  ok(/'Local o foráneo', 'Apoyo \(\$\)'/.test(tSem2) && /'FORÁNEO', 2100/.test(tSem2), 'el Excel de la semana: «Local o foráneo» y «Apoyo ($)»');
+
   // Administración AVBA también
   r = await subir('tok-admin', join(dir, 'cero.xlsx'));
   ok(r.status === 'success', 'Administración AVBA también la revisa');

@@ -168,8 +168,10 @@ const baja = async (url, tok) => { const r = await fetch(url + '&token=' + tok);
     r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CHOFER' });
     ok(r.status === 'error' && /Elige su puesto/.test(r.message), 'un puesto que no es de la lista, tampoco');
     ok(cdu(`SELECT estado FROM asis_registros WHERE id = ${x1.id}`) === 'P', '…y el registro sigue por revisar');
-    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CONTROL DE ACCESO' });
+    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CONTROL DE ACCESO', foraneo: 1 });
     const DIANA = r.colaborador_id;
+    ok(r.foraneo === true && /\(foráneo\)/.test(r.message) && cdu(`SELECT CONCAT_WS('|', foraneo, origen) FROM asis_origen WHERE colaborador_id = ${DIANA} ORDER BY id DESC LIMIT 1`) === '1|registro',
+       'al aprobarlo se elige si es local o foráneo (foráneo: recibe el apoyo por día laborado; cuidado 35)');
     ok(r.status === 'success' && r.qr === '90001' && /ya sirve en la caseta/.test(r.message) && /como Control de acceso/.test(r.message), 'aprobado como nuevo (el puesto escrito en mayúsculas también vale): ' + r.message);
     ok(cdu(`SELECT puesto FROM asis_colaboradores WHERE id = ${DIANA}`) === 'CONTROL DE ACCESO', 'en Colaboradores, con su puesto «CONTROL DE ACCESO»');
     ok(cdu("SELECT CONCAT_WS('|', codigo, nombre, empresa, cargo) FROM personal WHERE clave = '90001'") === '90001|DIANA PAOLA ROBLES ACUÑA|AVBA INSPECTIONS|CONTROL DE ACCESO'

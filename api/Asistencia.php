@@ -172,6 +172,34 @@ final class Asistencia {
                KEY idx_colaborador (colaborador_id, semana)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
+        // Local o foráneo de cada colaborador (pedido del usuario: «necesito poner si son locales o foráneos, porque ahí aplica
+        // diferente el monto de apoyo»; es fijo de cada persona). Cuenta el último renglón de cada colaborador; sin renglón, local.
+        // Nada se borra: queda quién lo cambió, cuándo y desde dónde (colaborador, plantilla, registro). Nace completa (sin ALTER).
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS asis_origen (
+               id             INT AUTO_INCREMENT PRIMARY KEY,
+               colaborador_id INT          NOT NULL,
+               foraneo        TINYINT(1)   NOT NULL DEFAULT 0,
+               cambiado       DATETIME     NOT NULL,
+               usuario        VARCHAR(50)  NOT NULL DEFAULT '',
+               usuario_nombre VARCHAR(150) NOT NULL DEFAULT '',
+               origen         VARCHAR(20)  NOT NULL DEFAULT '',
+               KEY idx_colaborador (colaborador_id, id)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+        // El apoyo a los foráneos: pesos por día laborado (los locales no reciben), desde la semana de la nómina que empieza en
+        // «desde» (su domingo). Cambiarlo no toca las semanas anteriores: cada semana usa el último que valía en su domingo.
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS asis_apoyo (
+               id             INT AUTO_INCREMENT PRIMARY KEY,
+               desde          DATE          NOT NULL,
+               monto          DECIMAL(10,2) NOT NULL DEFAULT 0,
+               cambiado       DATETIME      NOT NULL,
+               usuario        VARCHAR(50)   NOT NULL DEFAULT '',
+               usuario_nombre VARCHAR(150)  NOT NULL DEFAULT '',
+               KEY idx_desde (desde, id)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
         $hecho[$k] = true;
     }
 
@@ -914,7 +942,8 @@ final class Asistencia {
         }
         // 'credencial_mal': 'otra' la credencial ahora es de otra persona en la base (ya no cuenta) | 'fuera' ya no está en la base
         $mal = function (array $l): string { foreach (['otra', 'nombre', 'fuera'] as $e) foreach ($l as $x) if ($x['estado'] === $e) return $e; return ''; };
-        $r = array_map(fn($c) => ['id' => (int)$c['id'], 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
+        $for = $this->foraneos();                          // local o foráneo (el apoyo por día laborado es sólo de los foráneos)
+        $r = array_map(fn($c) => ['id' => (int)$c['id'], 'foraneo' => isset($for[(int)$c['id']]), 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
                                   'planta_id' => (int)$c['planta_id'], 'planta' => (string)($c['planta'] ?? ''), 'activo' => (bool)$c['activo'],
                                   'credenciales' => array_column($cred[(int)$c['id']] ?? [], 'id'), 'credencial_mal' => $mal($cred[(int)$c['id']] ?? [])]
                                  + ($propios ? ['qr_propio' => $qrP[(int)$c['id']] ?? ''] : []), $filas);
@@ -1256,6 +1285,7 @@ final class Asistencia {
      */
     public function candidatosRegistro(string $nombre, string $qrPedido): array {
         $qrs = $this->qrPropios();
+        $for = $this->foraneos();
         $deQr = $qrPedido !== '' ? (array_search(ControlAccesos::claveId($qrPedido), array_map('strval', $qrs), true) ?: 0) : 0;
         $r = [];
         $filas = $this->pdo->query("SELECT c.id, c.nombre, c.puesto, c.activo, p.nombre AS planta FROM asis_colaboradores c LEFT JOIN asis_plantas p ON p.id = c.planta_id")->fetchAll(PDO::FETCH_ASSOC);
@@ -1266,7 +1296,7 @@ final class Asistencia {
             if (!$parece && $cid !== (int)$deQr) continue;
             if (!$parece && !(int)$c['activo']) continue;
             $r[] = ['id' => $cid, 'nombre' => (string)$c['nombre'], 'planta' => (string)($c['planta'] ?? ''), 'puesto' => (string)$c['puesto'], 'activo' => (bool)$c['activo'],
-                    'qr' => isset($qrs[$cid]) ? Personal::idMostrado($qrs[$cid]) : '', 'igual' => $igual,
+                    'qr' => isset($qrs[$cid]) ? Personal::idMostrado($qrs[$cid]) : '', 'igual' => $igual, 'foraneo' => isset($for[$cid]),
                     'por' => $parece && $cid === (int)$deQr ? 'ambos' : ($parece ? 'nombre' : 'qr')];
         }
         usort($r, fn($a, $b) => [($b['por'] === 'ambos'), $b['igual'], $b['activo']] <=> [($a['por'] === 'ambos'), $a['igual'], $a['activo']] ?: strcmp($a['nombre'], $b['nombre']));
@@ -1277,7 +1307,7 @@ final class Asistencia {
      * $cambiarNombre, toma el nombre del registro; sin $cid, se da de alta en $plantaId con su puesto y $qrReservado.
      * ['id', 'nombre', 'qr' (como se muestra), 'aviso'?] o ['error' => …].
      */
-    public function aprobarRegistro(int $cid, string $nombre, int $plantaId, string $puesto, string $qrReservado, bool $cambiarNombre, array $usr): array {
+    public function aprobarRegistro(int $cid, string $nombre, int $plantaId, string $puesto, string $qrReservado, bool $cambiarNombre, array $usr, ?bool $foraneo = null): array {
         if (!self::conPropios()) return ['error' => 'En esta planta no hay QR propio del personal de AVBA.'];
         $this->qrPreferido = $qrReservado;
         try {
@@ -1296,6 +1326,8 @@ final class Asistencia {
                     if (($g['status'] ?? '') !== 'success') return ['error' => $g['message'] ?? 'No se pudo cambiar su puesto.'];
                     $c['puesto'] = mb_substr(textoEstandar($puesto), 0, 100);
                 }
+                // Local o foráneo, si se eligió al aprobar
+                if ($foraneo !== null) $this->ponerForaneo($cid, $foraneo, $usr, 'registro');
                 $qr = $c['qr'];
                 $aviso = '';
                 if ($qr === '') {
@@ -1306,7 +1338,8 @@ final class Asistencia {
                 return ['id' => $cid, 'nombre' => $c['nombre'], 'qr' => $qr, 'aviso' => $aviso, 'puesto' => (string)$c['puesto']];
             }
             if (!$plantaId) return ['error' => 'Elige la planta donde trabaja.'];
-            $g = $this->colaboradorGuardar(['nombre' => $nombre, 'planta_id' => $plantaId, 'puesto' => $puesto], $usr);
+            $g = $this->colaboradorGuardar(['nombre' => $nombre, 'planta_id' => $plantaId, 'puesto' => $puesto]
+                                           + ($foraneo !== null ? ['foraneo' => $foraneo ? 1 : 0, '_origen' => 'registro'] : []), $usr);
             if (($g['status'] ?? '') !== 'success') return ['error' => $g['message'] ?? 'No se pudo dar de alta.'];
             $nuevo = (int)$g['id'];
             $qr = (string)($g['qr_propio'] ?? '');
@@ -1978,6 +2011,12 @@ final class Asistencia {
         } catch (\Throwable $e) { error_log('[asistencia] alCambiarId: ' . $e->getMessage()); }
     }
 
+    /** «foraneo» de la página: 1, true, «1», «F», «FORANEO» → foráneo; lo demás, local. */
+    private static function esForaneo($v): bool {
+        if (is_bool($v)) return $v;
+        $t = textoEstandar((string)$v);
+        return $t === '1' || $t === 'F' || str_starts_with($t, 'FOR') || $t === 'TRUE';
+    }
     public function colaboradorGuardar(array $p, array $usr): array {
         if (!self::puedeAdministrar($usr)) return self::sinPermiso();
         $id = (int)($p['id'] ?? 0);
@@ -2047,6 +2086,7 @@ final class Asistencia {
                           ->execute([$numero !== '' ? $numero : null, $nombre, $pid, $puesto, $ahora, $ahora]);
                 $id = (int)$this->pdo->lastInsertId();
                 if ($claves !== null) $this->ponerCredenciales($id, $como, $usr, true, $p['credenciales_desde'] ?? null);
+                if (array_key_exists('foraneo', $p)) $this->ponerForaneo($id, self::esForaneo($p['foraneo']), $usr, (string)($p['_origen'] ?? 'colaborador'));
                 $this->pdo->commit();
                 // (CDU) al darlo de alta recibe su QR propio, automáticamente
                 $qr = $propios ? $this->darQrPropio($id, $nombre, $puesto, $usr) : [];
@@ -2063,6 +2103,7 @@ final class Asistencia {
                 $this->pdo->prepare("INSERT INTO asis_cambios_planta (colaborador_id, planta_anterior, planta_nueva, cuando, usuario) VALUES (?, ?, ?, ?, ?)")
                           ->execute([$id, (int)$c['planta_id'], $pid, $ahora, (string)($usr['usuario'] ?? '')]);
             if ($claves !== null) $this->ponerCredenciales($id, $como, $usr, empty($p['anular_credencial']), $p['credenciales_desde'] ?? null);
+            if (array_key_exists('foraneo', $p)) $this->ponerForaneo($id, self::esForaneo($p['foraneo']), $usr, (string)($p['_origen'] ?? 'colaborador'));
             // (CDU) su QR propio en la base lleva su nombre y su puesto; de baja, sale de la base (al reactivarlo vuelve con el mismo)
             $suQr = $propios ? ($this->qrPropios([$id])[$id] ?? '') : '';
             if ($suQr !== '' && $activo && Personal::actualizarPropio($this->pdo, $suQr, $nombre, $puesto)) $tocar = true;
@@ -2881,6 +2922,10 @@ final class Asistencia {
         // Los bonos y descuentos de la semana (de la plantilla): sólo con la semana desde su domingo (así se guardan)
         $conMontos = $desde === self::inicioDeNomina($desde);
         $montos = $conMontos ? $this->montosDe($desde) : [];
+        // Local o foráneo de cada quien y el apoyo por día laborado a los foráneos (también sólo con la semana desde su domingo)
+        $foraneos = $this->foraneos();
+        $apoyo = $conMontos ? $this->apoyoDe($desde) : null;
+        $porDia = $apoyo ? $apoyo['monto'] : 0.0;
         $col = $this->pdo->query("SELECT * FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC);
         // Los días en que cada quien tenía su credencial ligada: un día pasado sin nada es «sin entrada» (no pasó su
         // credencial), no «sin marcar» (nadie le pasó lista)
@@ -2891,7 +2936,7 @@ final class Asistencia {
                        'futuro' => $d > $hoy, 'asistieron' => 0, 'faltaron' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0];
         }
         $filas = [];
-        $tot = ['asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0, 'bonos' => 0.0, 'descuentos' => 0.0];
+        $tot = ['asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0, 'bonos' => 0.0, 'descuentos' => 0.0, 'apoyo' => 0.0, 'foraneos' => 0];
         foreach ($col as $c) {
             $cid = (int)$c['id'];
             $m = $marcas[$cid] ?? [];
@@ -2913,7 +2958,8 @@ final class Asistencia {
                      'caseta' => [], 'sin_entrada_dias' => [], 'avisos' => [],
                      'asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0,
                      // (la plantilla de la semana) sus bonos y descuentos en pesos, para la nómina; null: no se le cargaron
-                     'bonos' => $mo ? $mo['bonos'] : null, 'descuentos' => $mo ? $mo['descuentos'] : null, 'concepto' => $mo ? $mo['concepto'] : ''];
+                     'bonos' => $mo ? $mo['bonos'] : null, 'descuentos' => $mo ? $mo['descuentos'] : null, 'concepto' => $mo ? $mo['concepto'] : '',
+                     'foraneo' => isset($foraneos[$cid]), 'apoyo' => null];
             if ($mo) { $tot['bonos'] += $mo['bonos']; $tot['descuentos'] += $mo['descuentos']; }
             foreach ($dias as $k => $d) {
                 $f = $d['fecha'];
@@ -2932,6 +2978,8 @@ final class Asistencia {
                 }
             }
             foreach (['asistencias', 'faltas', 'sin_marcar', 'sin_entrada'] as $t) $tot[$t] += $fila[$t];
+            // El apoyo: días laborados × el monto por día, sólo a los foráneos
+            if ($fila['foraneo']) { $tot['foraneos']++; if ($porDia > 0) { $fila['apoyo'] = round($fila['asistencias'] * $porDia, 2); $tot['apoyo'] += $fila['apoyo']; } }
             $filas[] = $fila;
         }
         usort($filas, fn($a, $b) => strcmp($a['planta'], $b['planta']) ?: 0);
@@ -2943,7 +2991,48 @@ final class Asistencia {
         unset($f);
         return ['status' => 'success', 'desde' => $desde, 'hasta' => $hasta, 'hoy' => $hoy, 'planta_id' => $pid,
                 'planta' => $pid ? $plantas[$pid] : 'Todas las plantas', 'dias' => $dias, 'colaboradores' => $filas, 'totales' => $tot + ['personas' => count($filas)],
-                'accesos' => $this->accesosLeidos, 'con_montos' => $conMontos, 'hay_montos' => (bool)$montos];
+                'accesos' => $this->accesosLeidos, 'con_montos' => $conMontos, 'hay_montos' => (bool)$montos, 'apoyo' => $apoyo];
+    }
+
+    /* ── Local o foráneo y el apoyo (cuidado 35) ── */
+    public const MAX_APOYO = 100000;                              // pesos por día: más que eso es un error de dedo
+    /** Los colaboradores foráneos: [colaborador_id => true] (el último renglón de cada uno; sin renglón, local). */
+    private function foraneos(): array {
+        $r = [];
+        foreach ($this->pdo->query("SELECT colaborador_id, foraneo FROM asis_origen ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $f) {
+            if ((int)$f['foraneo']) $r[(int)$f['colaborador_id']] = true; else unset($r[(int)$f['colaborador_id']]);
+        }
+        return $r;
+    }
+    /** Le pone local o foráneo a un colaborador (sólo si cambia). true si cambió. */
+    private function ponerForaneo(int $cid, bool $foraneo, array $usr, string $origen): bool {
+        $st = $this->pdo->prepare("SELECT foraneo FROM asis_origen WHERE colaborador_id = ? ORDER BY id DESC LIMIT 1");
+        $st->execute([$cid]);
+        $ya = $st->fetchColumn();
+        if ((bool)(int)($ya === false ? 0 : $ya) === $foraneo) return false;
+        $this->pdo->prepare("INSERT INTO asis_origen (colaborador_id, foraneo, cambiado, usuario, usuario_nombre, origen) VALUES (?, ?, ?, ?, ?, ?)")
+                  ->execute([$cid, $foraneo ? 1 : 0, self::ahoraTexto(), (string)($usr['usuario'] ?? ''), (string)($usr['nombre'] ?? ''), $origen]);
+        return true;
+    }
+    /** El apoyo a los foráneos que vale en la semana de la nómina que empieza en $semana: {monto, desde, cambiado, por} o null. */
+    private function apoyoDe(string $semana): ?array {
+        $st = $this->pdo->prepare("SELECT desde, monto, cambiado, usuario_nombre FROM asis_apoyo WHERE desde <= ? ORDER BY desde DESC, id DESC LIMIT 1");
+        $st->execute([$semana]);
+        $f = $st->fetch(PDO::FETCH_ASSOC);
+        return $f ? ['monto' => round((float)$f['monto'], 2), 'desde' => (string)$f['desde'], 'cambiado' => (string)$f['cambiado'], 'por' => (string)$f['usuario_nombre']] : null;
+    }
+    /** ASIS_APOYO_GUARDAR {monto, desde}: el apoyo por día laborado a los foráneos desde la semana de la nómina de «desde» en adelante. */
+    public function apoyoGuardar(array $p, array $usr): array {
+        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        $t = trim(str_replace(['$', ',', ' '], '', (string)($p['monto'] ?? '')));
+        if ($t === '' || !is_numeric($t) || (float)$t < 0 || (float)$t > self::MAX_APOYO) return ['status' => 'error', 'message' => 'Escribe el apoyo por día en pesos (por ejemplo 350).'];
+        $monto = round((float)$t, 2);
+        $desde = self::inicioDeNomina(self::fechaValida($p['desde'] ?? null) ? (string)$p['desde'] : self::hoy());
+        $this->pdo->prepare("INSERT INTO asis_apoyo (desde, monto, cambiado, usuario, usuario_nombre) VALUES (?, ?, ?, ?, ?)")
+                  ->execute([$desde, $monto, self::ahoraTexto(), (string)($usr['usuario'] ?? ''), (string)($usr['nombre'] ?? '')]);
+        return ['status' => 'success', 'apoyo' => $this->apoyoDe($desde),
+                'message' => 'Desde la semana del ' . self::diaYFecha($desde) . ', el apoyo a foráneos es de $' . number_format($monto, 2) . ' por día laborado'
+                             . ($monto > 0 ? '.' : ' (sin apoyo).') . ' Las semanas anteriores se quedan con el que tenían.'];
     }
 
     /** [colaborador_id => {bonos, descuentos, concepto, capturado, por}]: lo último que se cargó de cada quien para la semana que empieza en $semana. */
@@ -2977,16 +3066,22 @@ final class Asistencia {
         $x = new XlsxSimple();
         // Los bonos y descuentos que se cargaron con la plantilla de la semana (sólo si hay)
         $montos = !empty($s['hay_montos']);
+        // Local o foráneo y el apoyo (días laborados × el monto por día, sólo a los foráneos): si hay foráneos o un monto
+        $conApoyo = !empty($s['apoyo']) && $s['apoyo']['monto'] > 0;
+        $conOrigen = $conApoyo || $s['totales']['foraneos'] > 0;
+        if ($conApoyo) $titulo[1] .= ' · Apoyo a foráneos: $' . number_format($s['apoyo']['monto'], 2) . ' por día laborado (los locales no reciben)';
         $cab = array_merge(['N.º', 'Nombre', 'Planta', 'Puesto'], array_map(fn($d) => $d['nombre'], $s['dias']), ['Asistencias', 'Faltas', 'Sin entrada', 'Sin marcar'],
-                           $montos ? ['Bonos ($)', 'Descuentos ($)', 'Concepto'] : []);
-        $ren = array_map(function ($f) use ($montos) {
+                           $conOrigen ? ['Local o foráneo'] : [], $conApoyo ? ['Apoyo ($)'] : [], $montos ? ['Bonos ($)', 'Descuentos ($)', 'Concepto'] : []);
+        $ren = array_map(function ($f) use ($montos, $conOrigen, $conApoyo) {
             $dias = [];
             foreach ($f['marcas'] as $fecha => $e) $dias[] = $e !== '' ? $e : (in_array($fecha, $f['sin_entrada_dias'], true) ? 'SE' : '');
             return array_merge([$f['numero'], $f['nombre'] . ($f['activo'] ? '' : ' (BAJA)'), $f['planta'], $f['puesto']], $dias, [$f['asistencias'], $f['faltas'], $f['sin_entrada'], $f['sin_marcar']],
+                               $conOrigen ? [$f['foraneo'] ? 'FORÁNEO' : 'LOCAL'] : [], $conApoyo ? [$f['apoyo'] ?? 0] : [],
                                $montos ? [$f['bonos'], $f['descuentos'], $f['concepto']] : []);
         }, $s['colaboradores']);
-        $x->hoja('Semana', $cab, $ren, array_merge([9, 36, 22, 18], array_fill(0, 7, 8), [12, 9, 12, 11], $montos ? [12, 14, 40] : []),
-                 array_merge(['texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'texto'), ['entero', 'entero', 'entero', 'entero'], $montos ? ['pesos', 'pesos', 'texto'] : []), $titulo);
+        $x->hoja('Semana', $cab, $ren, array_merge([9, 36, 22, 18], array_fill(0, 7, 8), [12, 9, 12, 11], $conOrigen ? [15] : [], $conApoyo ? [12] : [], $montos ? [12, 14, 40] : []),
+                 array_merge(['texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'texto'), ['entero', 'entero', 'entero', 'entero'], $conOrigen ? ['texto'] : [], $conApoyo ? ['pesos'] : [],
+                             $montos ? ['pesos', 'pesos', 'texto'] : []), $titulo);
         // El historial: cada marca con quién y a qué hora (también las que se corrigieron después), de las mismas
         // personas que la hoja Semana
         $ids = array_column($s['colaboradores'], 'id');
@@ -3055,6 +3150,7 @@ final class Asistencia {
         foreach ($this->plantasDe($usr, true) as $pl) $plantas[$pl['id']] = $pl['nombre'];
         $marcas = $this->ultimasMarcas($desde, $hasta);
         $montos = $this->montosDe($desde);
+        $for = $this->foraneos();
         $qr = self::conPropios() ? $this->qrPropios() : [];
         $cred = [];
         foreach ($this->credenciales() as $clave => $cid) $cred[$cid][] = Personal::idMostrado((string)$clave);
@@ -3074,7 +3170,7 @@ final class Asistencia {
             $filas[] = ['id' => $cid, 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
                         'planta' => $plantas[$pl] . ($activo ? '' : ' (de baja)'), 'activo' => $activo,
                         'qr' => isset($qr[$cid]) ? 'QR AVBA ' . Personal::idMostrado($qr[$cid]) : implode(', ', $cred[$cid] ?? []),
-                        'dias' => $dias, 'montos' => $montos[$cid] ?? null];
+                        'dias' => $dias, 'montos' => $montos[$cid] ?? null, 'foraneo' => isset($for[$cid])];
         }
         usort($filas, fn($a, $b) => strcmp($a['planta'], $b['planta']));
         $porPlanta = [];
@@ -3096,25 +3192,36 @@ final class Asistencia {
         if (!$r['existe']) return ['status' => 'error', 'message' => 'Esa planta no existe.'];
         $fechas = [];
         for ($i = 0, $d = $desde; $i < 7; $i++, $d = self::masDias($d, 1)) $fechas[] = $d;
+        // El apoyo a los foráneos de esa semana (por día laborado; los locales no reciben): con un monto, la columna «Apoyo ($)» lo calcula
+        $apoyo = $this->apoyoDe($desde);
+        $porDia = $apoyo ? $apoyo['monto'] : 0.0;
         $cab = array_merge(['Clave (no la cambies)', 'N.º', 'Nombre', 'Puesto', 'Planta', 'QR o credencial'],
                            array_map(fn($f) => self::DIAS_PLANTILLA[(int)date('N', strtotime($f . ' 12:00:00'))] . ' ' . self::fechaTexto($f), $fechas),
-                           ['Días laborados', 'Faltas', 'Bonos ($)', 'Descuentos ($)', 'Concepto (bonos o descuentos)']);
+                           ['Días laborados', 'Faltas', 'Local o foráneo'], $porDia > 0 ? ['Apoyo ($)'] : [], ['Bonos ($)', 'Descuentos ($)', 'Concepto (bonos o descuentos)']);
         $colA = XlsxSimple::columna(self::COL_DIA0); $colZ = XlsxSimple::columna(self::COL_DIA0 + 6);
-        $ren = array_map(function ($f) use ($colA, $colZ) {
+        $colDias = XlsxSimple::columna(self::COL_DIA0 + 7); $colOrigen = XlsxSimple::columna(self::COL_DIA0 + 9);
+        $monto = rtrim(rtrim(sprintf('%.2F', $porDia), '0'), '.');
+        $ren = array_map(function ($f) use ($colA, $colZ, $colDias, $colOrigen, $porDia, $monto) {
             $mo = $f['montos'];
             return array_merge([(string)$f['id'], $f['numero'], $f['nombre'], $f['puesto'], $f['planta'], $f['qr']], array_values($f['dias']),
-                               ["COUNTIF({$colA}{r}:{$colZ}{r},\"A\")", "COUNTIF({$colA}{r}:{$colZ}{r},\"F\")",
-                                $mo ? $mo['bonos'] : '', $mo ? $mo['descuentos'] : '', $mo ? $mo['concepto'] : '']);
+                               ["COUNTIF({$colA}{r}:{$colZ}{r},\"A\")", "COUNTIF({$colA}{r}:{$colZ}{r},\"F\")", $f['foraneo'] ? 'FORÁNEO' : 'LOCAL'],
+                               $porDia > 0 ? ["IF(LEFT(UPPER({$colOrigen}{r}),1)=\"F\",{$colDias}{r}*{$monto},0)"] : [],
+                               [$mo ? $mo['bonos'] : '', $mo ? $mo['descuentos'] : '', $mo ? $mo['concepto'] : '']);
         }, $r['filas']);
         $arriba = ['Plantilla de asistencia AVBA · Semana de la nómina del ' . self::diaYFecha($desde) . ' al ' . self::diaYFecha($hasta) . ' · ' . $r['planta'],
                    'Escribe en cada día A (asistió) o F (falta); también se puede elegir de la lista. En blanco: ese día no se cambia. Lo que el sistema ya sabía viene escrito.',
                    'Bonos y Descuentos en pesos, sin el signo $ (en blanco: no se cambia; 0 lo quita). En «Concepto», de qué son. No cambies la columna Clave ni los títulos.',
+                   'Local o foráneo: es de cada persona (si lo cambias aquí, cambia en Colaboradores). ' . ($porDia > 0
+                       ? 'Apoyo a foráneos: $' . number_format($porDia, 2) . ' por día laborado (los locales no reciben); la columna «Apoyo» lo calcula.'
+                       : 'El apoyo a foráneos se calcula cuando Nómina ponga su monto por día en la pestaña Semana.'),
                    'Al terminar, guárdalo y cárgalo en Control de asistencia → Semana → «Cargar la semana llena»: antes de guardar te dice qué cambia.',
                    'Generada el ' . date('d/m/Y H:i', ControlAccesos::ahora()) . ' por ' . ($usr['nombre'] ?? $usr['usuario'] ?? '') . ' · control de accesos de la planta ' . Planta::nombre()];
         $x = new XlsxSimple();
-        $x->hoja('Semana', $cab, $ren, array_merge([19, 9, 36, 20, 18, 16], array_fill(0, 7, 15), [14, 8, 12, 14, 36]),
-                 array_merge(['texto', 'texto', 'texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'llenar'), ['formula', 'formula', 'llenar_pesos', 'llenar_pesos', 'llenar']),
-                 $arriba, ['listas' => array_fill_keys(range(self::COL_DIA0, self::COL_DIA0 + 6), 'A,F'), 'columnas_fijas' => 3]);   // la Clave, el N.º y el Nombre, fijos
+        $x->hoja('Semana', $cab, $ren, array_merge([19, 9, 36, 20, 18, 16], array_fill(0, 7, 15), [14, 8, 15], $porDia > 0 ? [12] : [], [12, 14, 36]),
+                 array_merge(['texto', 'texto', 'texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'llenar'), ['formula', 'formula', 'llenar'], $porDia > 0 ? ['formula_pesos'] : [],
+                             ['llenar_pesos', 'llenar_pesos', 'llenar']),
+                 $arriba, ['listas' => array_fill_keys(range(self::COL_DIA0, self::COL_DIA0 + 6), 'A,F') + [self::COL_DIA0 + 9 => 'LOCAL,FORÁNEO'],
+                           'columnas_fijas' => 3]);   // la Clave, el N.º y el Nombre, fijos
         $archivo = 'ASISTENCIA_PLANTILLA_' . $desde . '_' . bin2hex(random_bytes(6)) . '.xlsx';
         if (!$x->guardar(Tablero::carpetaReportes() . $archivo)) return ['status' => 'error', 'message' => 'No se pudo guardar el Excel en el servidor.'];
         return ['status' => 'success', 'archivo' => $archivo, 'url' => 'descargar.php?tipo=asistencia&f=' . rawurlencode($archivo),
@@ -3158,7 +3265,7 @@ final class Asistencia {
         $hoja = null; $tit = 0; $cols = null;
         foreach ($l['hojas'] as $h) {
             foreach (array_slice($h['renglones'], 0, 30, true) as $n => $r) {
-                $c = ['clave' => -1, 'numero' => -1, 'nombre' => -1, 'bonos' => -1, 'descuentos' => -1, 'concepto' => -1, 'dias' => []];
+                $c = ['clave' => -1, 'numero' => -1, 'nombre' => -1, 'bonos' => -1, 'descuentos' => -1, 'concepto' => -1, 'origen' => -1, 'dias' => []];
                 foreach ($r as $i => $v) {
                     $t = textoEstandar($v);
                     if ($t === '') continue;
@@ -3169,6 +3276,7 @@ final class Asistencia {
                     elseif (str_starts_with($t, 'BONO') && $c['bonos'] < 0) $c['bonos'] = $i;
                     elseif (str_starts_with($t, 'DESCUENTO') && $c['descuentos'] < 0) $c['descuentos'] = $i;
                     elseif ((str_starts_with($t, 'CONCEPTO') || str_starts_with($t, 'OBSERVACION')) && $c['concepto'] < 0) $c['concepto'] = $i;
+                    elseif ((str_starts_with($t, 'LOCAL') || str_starts_with($t, 'FORANEO')) && $c['origen'] < 0) $c['origen'] = $i;
                 }
                 if ($c['nombre'] >= 0 && $c['dias']) { $hoja = $h; $tit = $n; $cols = $c; break 2; }
             }
@@ -3201,9 +3309,12 @@ final class Asistencia {
         }
         $marcas = $this->ultimasMarcas($desde, $hasta);
         $montos = $this->montosDe($desde);
+        $foraneos = $this->foraneos();
+        $apoyo = $this->apoyoDe($desde);
+        $porDia = $apoyo ? $apoyo['monto'] : 0.0;
 
-        $problemas = []; $cambios = []; $vistos = []; $marcasNuevas = []; $montosNuevos = [];
-        $cuenta = ['personas' => 0, 'marcas' => 0, 'asistencias' => 0, 'faltas' => 0, 'iguales' => 0, 'en_blanco' => 0, 'montos' => 0];
+        $problemas = []; $cambios = []; $vistos = []; $marcasNuevas = []; $montosNuevos = []; $origenNuevos = [];
+        $cuenta = ['personas' => 0, 'marcas' => 0, 'asistencias' => 0, 'faltas' => 0, 'iguales' => 0, 'en_blanco' => 0, 'montos' => 0, 'origen' => 0];
         $txtDia = fn(string $f) => self::DIAS_PLANTILLA[(int)date('N', strtotime($f . ' 12:00:00'))] . ' ' . substr($f, 8, 2) . '/' . substr($f, 5, 2);
         foreach ($hoja['renglones'] as $n => $r) {
             if ($n <= $tit) continue;
@@ -3212,7 +3323,7 @@ final class Asistencia {
             $numero = $cols['numero'] >= 0 ? trim((string)($r[$cols['numero']] ?? '')) : '';
             $algo = false;
             foreach ($cols['dias'] as $i => $f) if (trim((string)($r[$i] ?? '')) !== '') $algo = true;
-            foreach (['bonos', 'descuentos', 'concepto'] as $k) if ($cols[$k] >= 0 && trim((string)($r[$cols[$k]] ?? '')) !== '') $algo = true;
+            foreach (['bonos', 'descuentos', 'concepto', 'origen'] as $k) if ($cols[$k] >= 0 && trim((string)($r[$cols[$k]] ?? '')) !== '') $algo = true;
             if ($nombre === '' && $clave === '') { if ($algo) $problemas[] = ['renglon' => $n, 'texto' => '', 'motivo' => 'El renglón no dice de quién es (sin Clave ni Nombre): no se carga.']; continue; }
             if (in_array(textoEstandar($nombre), ['TOTAL', 'TOTALES'], true)) continue;
             // ¿De quién es?
@@ -3239,7 +3350,7 @@ final class Asistencia {
             if (isset($vistos[$cid])) { $problemas[] = ['renglon' => $n, 'texto' => $nombre, 'motivo' => (string)$col[$cid]['nombre'] . ' ya viene en el renglón ' . $vistos[$cid] . ': no se carga dos veces.']; continue; }
             $vistos[$cid] = $n;
             $cuenta['personas']++;
-            $persona = ['id' => $cid, 'nombre' => (string)$col[$cid]['nombre'], 'numero' => (string)($col[$cid]['numero'] ?? ''), 'renglon' => $n, 'dias' => [], 'montos' => null, 'avisos' => []];
+            $persona = ['id' => $cid, 'nombre' => (string)$col[$cid]['nombre'], 'numero' => (string)($col[$cid]['numero'] ?? ''), 'renglon' => $n, 'dias' => [], 'montos' => null, 'origen' => null, 'avisos' => []];
             $antes = $marcas[$cid] ?? [];
             $quedan = ['A' => 0, 'F' => 0];
             foreach ($cols['dias'] as $i => $f) {
@@ -3283,13 +3394,28 @@ final class Asistencia {
                     $cuenta['montos']++;
                 }
             }
-            if ($persona['dias'] || $persona['montos']) $cambios[] = $persona;
+            // Local o foráneo (de la persona: si cambia, cambia en Colaboradores); en blanco no cambia
+            if ($cols['origen'] >= 0) {
+                $crudo = trim((string)($r[$cols['origen']] ?? ''));
+                $t = textoEstandar($crudo);
+                $v = $t === '' ? null : (($t === 'F' || str_starts_with($t, 'FOR')) ? true : (($t === 'L' || str_starts_with($t, 'LOC')) ? false : 'mal'));
+                if ($v === 'mal') $problemas[] = ['renglon' => $n, 'texto' => (string)$col[$cid]['nombre'], 'motivo' => 'Local o foráneo: «' . $crudo . '» no se entiende: escribe LOCAL o FORÁNEO.'];
+                elseif ($v !== null && $v !== isset($foraneos[$cid])) {
+                    $persona['origen'] = ['antes' => isset($foraneos[$cid]), 'ahora' => $v];
+                    $origenNuevos[] = ['cid' => $cid, 'foraneo' => $v];
+                    $cuenta['origen']++;
+                }
+            }
+            // Cómo queda: foráneo o local y su apoyo de la semana (días laborados × el monto por día)
+            $persona['foraneo'] = $persona['origen'] ? $persona['origen']['ahora'] : isset($foraneos[$cid]);
+            $persona['apoyo'] = $persona['foraneo'] && $porDia > 0 ? round($quedan['A'] * $porDia, 2) : null;
+            if ($persona['dias'] || $persona['montos'] || $persona['origen']) $cambios[] = $persona;
         }
         $res = ['status' => 'success', 'desde' => $desde, 'hasta' => $hasta, 'archivo' => (string)($archivo['name'] ?? ''), 'cuenta' => $cuenta,
-                'con_montos' => $hayMontos, 'cambios' => array_slice($cambios, 0, 400), 'total_cambios' => count($cambios),
+                'con_montos' => $hayMontos, 'con_origen' => $cols['origen'] >= 0, 'apoyo' => $apoyo, 'cambios' => array_slice($cambios, 0, 400), 'total_cambios' => count($cambios),
                 'problemas' => array_slice($problemas, 0, 200), 'total_problemas' => count($problemas)];
         if (!$aplicar) return $res;
-        if (!$marcasNuevas && !$montosNuevos) return ['status' => 'error', 'message' => 'No hay nada que cargar: la plantilla dice lo mismo que el sistema (o va en blanco).'] + $res;
+        if (!$marcasNuevas && !$montosNuevos && !$origenNuevos) return ['status' => 'error', 'message' => 'No hay nada que cargar: la plantilla dice lo mismo que el sistema (o va en blanco).'] + $res;
 
         // Al guardar: una marca a mano por día que cambia (con la planta que tenía ese día) y los montos de quien cambian
         $plantaEn = $this->pdo->prepare("SELECT planta_anterior FROM asis_cambios_planta WHERE colaborador_id = ? AND cuando > ? ORDER BY cuando, id LIMIT 1");
@@ -3312,6 +3438,7 @@ final class Asistencia {
                 $vio->execute([$uid, $ahora]);                           // quien la llenó tenía a la vista lo de la caseta: gana lo de la plantilla
             }
             foreach ($montosNuevos as $m) $monto->execute([$desde, $m['cid'], $m['bonos'], $m['descuentos'], $m['concepto'], $ahora, (string)$usr['usuario'], $quien, $nombreArchivo]);
+            foreach ($origenNuevos as $m) $this->ponerForaneo($m['cid'], $m['foraneo'], $usr, 'plantilla');
             $this->pdo->commit();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
@@ -3321,6 +3448,7 @@ final class Asistencia {
         $partes = [];
         if ($cuenta['marcas']) $partes[] = $cuenta['marcas'] . ($cuenta['marcas'] === 1 ? ' día' : ' días') . ' (' . $cuenta['asistencias'] . ' asistencias y ' . $cuenta['faltas'] . ' faltas)';
         if ($cuenta['montos']) $partes[] = 'los bonos o descuentos de ' . $cuenta['montos'] . ($cuenta['montos'] === 1 ? ' colaborador' : ' colaboradores');
+        if ($cuenta['origen']) $partes[] = 'si es local o foráneo de ' . $cuenta['origen'] . ($cuenta['origen'] === 1 ? ' colaborador' : ' colaboradores');
         return ['status' => 'success', 'aplicado' => true, 'message' => $txt . implode(' y ', $partes) . '.'] + $res;
     }
 

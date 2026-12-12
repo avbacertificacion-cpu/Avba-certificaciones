@@ -136,11 +136,16 @@ async function foto(p, boton) {
     ok((await n.getAttribute('.reg select[data-puesto-lista]', 'class') || '').includes('falta') && cdu(`SELECT estado FROM asis_registros WHERE nombre = 'DIANA PAOLA ROBLES ACUÑA'`) === 'P',
        'sin elegirlo no se aprueba: «Elige su puesto en la lista desplegable antes de aprobar» (la lista en rojo)');
     await n.selectOption('.reg select[data-puesto-lista]', 'Supervisores de seguridad');
+    // Local o foráneo (el apoyo por día laborado es sólo de los foráneos: cuidado 35); nuevo, local
+    ok(await n.$eval('.reg select[data-origen-reg]', s => s.value) === '0', '«Local o foráneo» al aprobar: un nuevo empieza en Local');
+    await n.selectOption('.reg select[data-origen-reg]', '1');
     await n.screenshot({ path: 'tests/referencia/pantalla/registro_puesto.png', fullPage: true });
     await n.click('.reg button[data-aprobar]');
     await n.waitForFunction(() => /Aprobado/.test(document.getElementById('toast').textContent));
     ok(/como Supervisores de seguridad/.test(await texto(n, '#toast')) && /con su QR de AVBA 90001: ya sirve en la caseta/.test(await texto(n, '#toast')), 'aprobado: ' + await texto(n, '#toast'));
     ok(cdu("SELECT puesto FROM asis_colaboradores WHERE nombre = 'DIANA PAOLA ROBLES ACUÑA'") === 'SUPERVISORES DE SEGURIDAD', 'en Colaboradores, con el puesto que se eligió');
+    ok(/\(foráneo\)/.test(await texto(n, '#toast')) && cdu("SELECT o.foraneo FROM asis_origen o JOIN asis_colaboradores c ON c.id = o.colaborador_id WHERE c.nombre = 'DIANA PAOLA ROBLES ACUÑA' ORDER BY o.id DESC LIMIT 1") === '1',
+       '…y como foráneo');
     ok(cdu("SELECT nombre FROM personal WHERE clave = '90001'") === 'DIANA PAOLA ROBLES ACUÑA', 'ya está en la base con su QR (sirve en la caseta)');
     await n.click('#rg-filtro button[data-e=A]');
     await n.waitForFunction(() => /QR AVBA 90001/.test(document.getElementById('rg-lista').textContent));

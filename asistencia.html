@@ -75,6 +75,7 @@
   .etq.no{background:var(--rojo-claro);color:var(--rojo)}
   .etq.si{background:var(--verde-claro);color:var(--verde)}
   .etq.auto{background:#E6F1FB;color:var(--azul-dark)}
+  .etq.foraneo{background:#F3E8FF;color:#6B21A8}
   .tabla td.A.auto{background:#EEF6FF}
   /* Ligar credenciales */
   .liga{border-top:1px solid var(--borde);padding:10px 0}
@@ -121,6 +122,7 @@
   /* Cargar colaboradores desde Excel */
   .carga{border:1.5px solid var(--borde);border-radius:12px;padding:14px;margin-top:12px;background:#fbfcfe;overflow-wrap:anywhere}
   .plantilla{border:1.5px dashed var(--borde);border-radius:12px;padding:12px 14px;margin-top:12px;background:#fffdf3;overflow-wrap:anywhere}
+  .plantilla.apoyo{background:#faf5ff;border-color:#e9d5ff}
   .carga .dias-cambian{display:block;color:var(--sub);font-size:13px;margin-top:2px}
   .carga .aviso-dia{display:block;color:#92400e;font-size:13px;margin-top:2px}
   td.dinero,th.dinero{text-align:right;white-space:nowrap}
@@ -270,6 +272,15 @@
             <input type="file" id="s-archivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
           <div class="nota" id="s-plantilla-sem" style="margin:6px 0 0"></div>
         </div>
+        <!-- El apoyo a los foráneos: pesos por día laborado (los locales no reciben), desde la semana que se ve (ASIS_APOYO_GUARDAR) -->
+        <div class="plantilla apoyo" id="s-apoyo-caja">
+          <div id="s-apoyo-tx"></div>
+          <div class="fila" id="s-apoyo-edit" hidden style="gap:8px;margin-top:8px;align-items:flex-end">
+            <div class="campo" style="flex:0 1 200px;margin:0"><label for="s-apoyo-monto">Apoyo por día laborado ($)</label><input id="s-apoyo-monto" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ej. 350"></div>
+            <button class="btn chico" type="button" id="s-apoyo-guardar">Guardar</button><button class="btn sec chico" type="button" id="s-apoyo-cancelar">Cancelar</button>
+          </div>
+          <div class="nota" id="s-apoyo-nota" hidden style="margin:6px 0 0"></div>
+        </div>
         <div class="carga" id="s-carga" hidden>
           <h2>Cargar la semana desde la plantilla</h2>
           <p class="nota" style="margin-top:4px">Cada día con <b>A</b> o <b>F</b> queda como una marca a mano (gana a lo que haya registrado la caseta); lo que va en blanco no cambia.
@@ -351,6 +362,9 @@
             <div class="campo"><label for="fc-planta">Planta donde trabaja</label><select id="fc-planta" required></select></div>
             <div class="campo"><label for="fc-puesto">Puesto</label><input id="fc-puesto" maxlength="100" autocapitalize="characters" placeholder="Opcional" list="fc-puestos"><datalist id="fc-puestos"></datalist></div>
           </div>
+          <!-- Local o foráneo: es de cada persona; el apoyo por día laborado es sólo de los foráneos (cuidado 35) -->
+          <div class="campo" style="max-width:270px"><label for="fc-origen">Local o foráneo</label>
+            <select id="fc-origen"><option value="0">Local</option><option value="1">Foráneo (recibe apoyo por día laborado)</option></select></div>
           <p class="nota" id="fc-qr" hidden style="margin:0 0 10px"></p>
           <!-- (CDU) los datos que mandó con el enlace del registro -->
           <div id="fc-reg" hidden style="margin:0 0 12px"><button class="btn sec chico" type="button" id="fc-reg-ver">📝 Ver sus datos del registro</button><div id="fc-reg-datos"></div></div>
@@ -876,8 +890,11 @@
   function pesos(n) { return '$' + (+n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function pintarSemana(r) {
     var t = r.totales, se = t.sin_entrada || 0, mon = !!r.hay_montos;
+    var apo = !!(r.apoyo && r.apoyo.monto > 0);                    // el apoyo a foráneos: días laborados × el monto por día
+    SEM.apoyo = r.apoyo || null; SEM.con_montos = r.con_montos !== false; pintarApoyo();
     $('s-resumen').innerHTML = '<div><b>' + t.personas + '</b>Colaboradores</div><div><b style="color:var(--verde)">' + t.asistencias + '</b>Asistencias</div>' +
       '<div><b style="color:var(--rojo)">' + t.faltas + '</b>Faltas</div><div><b style="color:var(--ambar)">' + se + '</b>Sin entrada</div><div><b>' + t.sin_marcar + '</b>Sin marcar</div>' +
+      (apo || t.foraneos ? '<div><b>' + (t.foraneos || 0) + '</b>Foráneos</div>' : '') + (apo ? '<div><b style="color:#6B21A8">' + pesos(t.apoyo) + '</b>Apoyo a foráneos</div>' : '') +
       (mon ? '<div><b>' + pesos(t.bonos) + '</b>Bonos</div><div><b>' + pesos(t.descuentos) + '</b>Descuentos</div>' : '');
     $('s-nota-montos').hidden = r.con_montos !== false;
     // Lo que conviene revisar antes de pagar (una falta a mano con registro de la caseta, una salida sin entrada, un ID escrito a mano…)
@@ -894,8 +911,9 @@
     }
     var h = '<div class="tabla"><table><thead><tr><th>N.º</th><th class="n">Nombre</th>' +
       r.dias.map(function (d) { return '<th>' + esc(d.nombre) + '</th>'; }).join('') + '<th>Asist.</th><th>Faltas</th><th>Sin entrada</th><th>Sin marcar</th>' +
-      (mon ? '<th class="dinero">Bonos</th><th class="dinero">Desc.</th>' : '') + '</tr></thead><tbody>';
-    var planta = null, ncol = 13 + (mon ? 2 : 0);
+      (apo ? '<th class="dinero">Apoyo</th>' : '') + (mon ? '<th class="dinero">Bonos</th><th class="dinero">Desc.</th>' : '') + '</tr></thead><tbody>';
+    var planta = null, ncol = 13 + (apo ? 1 : 0) + (mon ? 2 : 0);
+    var apoyo = function (c) { return !apo ? '' : '<td class="num dinero">' + (c.apoyo ? pesos(c.apoyo) : '') + '</td>'; };
     // (la plantilla de la semana) sus bonos y descuentos; el concepto, al pasar el dedo o el ratón
     var montos = function (c) {
       if (!mon) return '';
@@ -905,14 +923,14 @@
     };
     r.colaboradores.forEach(function (c) {
       if (!r.planta_id && c.planta !== planta) { planta = c.planta; h += '<tr class="planta"><td colspan="' + ncol + '">' + esc(planta) + '</td></tr>'; }
-      h += '<tr><td class="num">' + esc(c.numero) + '</td><td class="n">' + esc(c.nombre) + (c.activo ? '' : ' <span class="etq gris">De baja</span>') + (c.puesto ? '<div class="nota" style="margin:0">' + esc(c.puesto) + '</div>' : '') +
+      h += '<tr><td class="num">' + esc(c.numero) + '</td><td class="n">' + esc(c.nombre) + (c.foraneo ? ' <span class="etq foraneo">Foráneo</span>' : '') + (c.activo ? '' : ' <span class="etq gris">De baja</span>') + (c.puesto ? '<div class="nota" style="margin:0">' + esc(c.puesto) + '</div>' : '') +
         (mon && c.concepto ? '<div class="nota" style="margin:0">💲 ' + esc(c.concepto) + '</div>' : '') + '</td>' +
         r.dias.map(function (d) { return celdaSemana(c, d); }).join('') +
-        '<td class="num">' + c.asistencias + '</td><td class="num">' + c.faltas + '</td><td class="num">' + (c.sin_entrada || 0) + '</td><td class="num">' + c.sin_marcar + '</td>' + montos(c) + '</tr>';
+        '<td class="num">' + c.asistencias + '</td><td class="num">' + c.faltas + '</td><td class="num">' + (c.sin_entrada || 0) + '</td><td class="num">' + c.sin_marcar + '</td>' + apoyo(c) + montos(c) + '</tr>';
     });
     h += '</tbody><tfoot><tr><td></td><td class="n">Asistieron</td>' + r.dias.map(function (d) { return '<td class="num">' + (d.futuro ? '' : d.asistieron) + '</td>'; }).join('') +
       '<td class="num">' + t.asistencias + '</td><td class="num">' + t.faltas + '</td><td class="num">' + se + '</td><td class="num">' + t.sin_marcar + '</td>' +
-      (mon ? '<td class="num dinero">' + pesos(t.bonos) + '</td><td class="num dinero">' + pesos(t.descuentos) + '</td>' : '') + '</tr></tfoot></table></div>';
+      (apo ? '<td class="num dinero">' + pesos(t.apoyo) + '</td>' : '') + (mon ? '<td class="num dinero">' + pesos(t.bonos) + '</td><td class="num dinero">' + pesos(t.descuentos) + '</td>' : '') + '</tr></tfoot></table></div>';
     $('s-tabla').innerHTML = h;
   }
   $('s-desde').addEventListener('change', function () { if (this.value) { SEM.desde = this.value; cargarSemana(); } });
@@ -927,6 +945,35 @@
       var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(ses.token); a.download = r.archivo;
       document.body.appendChild(a); a.click(); a.remove();
     }).catch(function () { b.disabled = false; b.textContent = antes; toast('No se pudo conectar con el servidor.', true); });
+  });
+
+  /* ── El apoyo a los foráneos (ASIS_APOYO_GUARDAR; cuidado 35): pesos por día laborado (los locales no reciben), desde la semana que
+     se ve (su domingo) en adelante; las semanas anteriores se quedan con el que tenían. La semana lo calcula: días laborados × el monto. */
+  function pintarApoyo() {
+    var a = SEM.apoyo, lunesNo = SEM.con_montos === false;
+    $('s-apoyo-tx').innerHTML = lunesNo ? '<b>Apoyo a foráneos</b>: se ve con la semana desde el domingo (la de la nómina).'
+      : (a && a.monto > 0 ? '<b>Apoyo a foráneos: ' + pesos(a.monto) + ' por día laborado</b> (desde la semana del ' + esc(diaYFecha(a.desde)) + '). Los locales no reciben apoyo. '
+                          : '<b>Apoyo a foráneos</b>: todavía no tiene monto' + (a ? ' en esta semana' : '') + '. Los locales no reciben apoyo. ') +
+        (PREVIA ? '' : '<button class="btn sec chico" type="button" id="s-apoyo-cambiar">' + (a && a.monto > 0 ? 'Cambiar el monto' : 'Poner el monto') + '</button>');
+  }
+  $('s-apoyo-caja').addEventListener('click', function (ev) {
+    if (!ev.target.closest('#s-apoyo-cambiar')) return;
+    $('s-apoyo-edit').hidden = false; $('s-apoyo-monto').value = SEM.apoyo && SEM.apoyo.monto > 0 ? SEM.apoyo.monto : '';
+    $('s-apoyo-nota').hidden = false;
+    $('s-apoyo-nota').textContent = 'Vale desde la semana del ' + diaYFecha(inicioNomina(SEM.desde)) + ' (la de arriba) en adelante; las semanas anteriores se quedan con el monto que tenían. Con 0, sin apoyo.';
+    $('s-apoyo-monto').focus();
+  });
+  $('s-apoyo-cancelar').addEventListener('click', function () { $('s-apoyo-edit').hidden = true; $('s-apoyo-nota').hidden = true; });
+  $('s-apoyo-guardar').addEventListener('click', function () {
+    var b = this, v = $('s-apoyo-monto').value.trim();
+    if (v === '' || isNaN(+v) || +v < 0) { toast('Escribe el apoyo por día en pesos (por ejemplo 350).', true); $('s-apoyo-monto').focus(); return; }
+    b.disabled = true;
+    api('ASIS_APOYO_GUARDAR', { monto: v, desde: inicioNomina(SEM.desde) }).then(function (r) {
+      b.disabled = false;
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo guardar.');
+      toast(r.message); $('s-apoyo-edit').hidden = true; $('s-apoyo-nota').hidden = true;
+      cargarSemana();
+    }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
   });
 
   /* ── La plantilla de la semana (ASIS_PLANTILLA y ASIS_SEMANA_CARGAR) ──
@@ -987,13 +1034,14 @@
   }
   var LETRA = { A: '✓ A', F: '✗ F', '': '(sin marcar)' };
   function pintarSCarga(r) {
-    var c = r.cuenta, nada = !c.marcas && !c.montos;
+    var c = r.cuenta, nada = !c.marcas && !c.montos && !c.origen;
     var h = '<p style="font-weight:800;margin:0 0 4px">' + esc(r.archivo || 'Archivo') + '</p>' +
       '<p class="nota" style="margin:0">Semana del <b>' + diaYFecha(r.desde) + ' al ' + diaYFecha(r.hasta) + '</b>.</p>';
     h += '<div class="resumen"><div><b>' + c.personas + '</b>' + (c.personas === 1 ? 'colaborador' : 'colaboradores') + '</div>' +
       '<div><b>' + c.marcas + '</b>' + (c.marcas === 1 ? 'día cambia' : 'días cambian') + '</div>' +
       '<div><b style="color:var(--verde)">' + c.asistencias + '</b>a «asistió»</div><div><b style="color:var(--rojo)">' + c.faltas + '</b>a «falta»</div>' +
       (r.con_montos ? '<div><b>' + c.montos + '</b>con bonos o descuentos nuevos</div>' : '') +
+      (r.con_origen ? '<div><b>' + (c.origen || 0) + '</b>cambian a local o foráneo</div>' : '') +
       '<div><b>' + c.iguales + '</b>ya estaban así</div>' +
       (r.total_problemas ? '<div style="color:var(--rojo)"><b style="color:var(--rojo)">' + r.total_problemas + '</b>no se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + '</div>' : '') + '</div>';
     h += listaCarga('No se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + ' (' + r.total_problemas + '): corrígelo en tu Excel y elige el archivo otra vez', r.problemas.map(function (x) {
@@ -1004,8 +1052,11 @@
       var mo = x.montos ? 'Bonos ' + (x.montos.antes ? pesos(x.montos.antes.bonos) + ' → ' : '') + pesos(x.montos.ahora.bonos) +
                           ' · Descuentos ' + (x.montos.antes ? pesos(x.montos.antes.descuentos) + ' → ' : '') + pesos(x.montos.ahora.descuentos) +
                           (x.montos.ahora.concepto ? ' · ' + esc(x.montos.ahora.concepto) : '') : '';
-      return '<li><b>' + esc(x.nombre) + '</b>' + (x.numero ? ' · N.º ' + esc(x.numero) : '') + ' — queda con <b>' + q.A + (q.A === 1 ? ' día laborado' : ' días laborados') + '</b> y <b>' + q.F + (q.F === 1 ? ' falta' : ' faltas') + '</b>' +
-        (dias ? '<span class="dias-cambian">' + dias + '</span>' : '') + (mo ? '<span class="dias-cambian">💲 ' + mo + '</span>' : '') +
+      var org = x.origen ? (x.origen.antes ? 'Foráneo' : 'Local') + ' → <b>' + (x.origen.ahora ? 'Foráneo' : 'Local') + '</b>' : '';
+      return '<li><b>' + esc(x.nombre) + '</b>' + (x.foraneo ? ' <span class="etq foraneo">Foráneo</span>' : '') + (x.numero ? ' · N.º ' + esc(x.numero) : '') +
+        ' — queda con <b>' + q.A + (q.A === 1 ? ' día laborado' : ' días laborados') + '</b> y <b>' + q.F + (q.F === 1 ? ' falta' : ' faltas') + '</b>' +
+        (x.apoyo ? ' · apoyo <b>' + pesos(x.apoyo) + '</b>' : '') +
+        (dias ? '<span class="dias-cambian">' + dias + '</span>' : '') + (org ? '<span class="dias-cambian">🧳 ' + org + '</span>' : '') + (mo ? '<span class="dias-cambian">💲 ' + mo + '</span>' : '') +
         (x.avisos || []).map(function (a) { return '<span class="aviso-dia">⚠ ' + esc(a) + '</span>'; }).join('') + '</li>';
     }), '', true, r.total_cambios);
     if (nada) h += '<p class="aviso info" style="margin-top:10px">No hay nada que cargar: la plantilla dice lo mismo que el sistema (o va en blanco).</p>';
@@ -1020,7 +1071,8 @@
     var c = SCARGA.info.cuenta;
     if (!confirm('¿Cargar la semana del ' + fechaDMA(SCARGA.info.desde) + ' al ' + fechaDMA(SCARGA.info.hasta) + '?\n\n' +
                  (c.marcas ? c.marcas + (c.marcas === 1 ? ' día cambia' : ' días cambian') + ' (' + c.asistencias + ' a «asistió» y ' + c.faltas + ' a «falta»)' : 'Ningún día cambia') +
-                 (c.montos ? ' y los bonos o descuentos de ' + c.montos + (c.montos === 1 ? ' colaborador' : ' colaboradores') : '') + '.' +
+                 (c.montos ? ' y los bonos o descuentos de ' + c.montos + (c.montos === 1 ? ' colaborador' : ' colaboradores') : '') +
+                 (c.origen ? ' y si es local o foráneo de ' + c.origen + (c.origen === 1 ? ' colaborador' : ' colaboradores') : '') + '.' +
                  (SCARGA.info.total_problemas ? '\n\n' + SCARGA.info.total_problemas + ' no se ' + (SCARGA.info.total_problemas === 1 ? 'carga' : 'cargan') + ' (están en la lista en rojo).' : ''))) return;
     enviarSCarga('aplicar');
   });
@@ -1236,7 +1288,8 @@
            : c.activo ? '<button class="btn sec chico" type="button" data-dar="' + c.id + '">Darle su QR</button>' : '')
         : (IDS_AUTO && c.activo && !cred ? '<button class="btn sec chico" type="button" data-dar="' + c.id + '">Darle credencial</button>' : '');
       return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' +
-        (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.activo ? '' : ' · <span class="etq gris">De baja</span>') +
+        (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.foraneo ? ' · <span class="etq foraneo">Foráneo</span>' : '') +
+        (c.activo ? '' : ' · <span class="etq gris">De baja</span>') +
         etqCred + (c.credencial_mal ? ' · <span class="etq">Revisar credencial</span>' : '') + (c.con_registro ? ' · <span class="etq verde">📝 Con registro</span>' : '') + '</div></div>' +
         '<div class="acc">' + acc + '<button class="btn sec chico" type="button" data-c="' + c.id + '">Editar</button></div></div>';
     }).join('');
@@ -1281,6 +1334,7 @@
     opcionesPlantas($('fc-planta'), false, true, c ? c.planta_id : (+$('c-planta').value || 0));
     CRED_ANTES = c ? (c.credenciales || []).join(', ') : '';
     if (c) { $('fc-numero').value = c.numero; $('fc-nombre').value = c.nombre; $('fc-puesto').value = c.puesto; $('fc-cred').value = CRED_ANTES; }
+    $('fc-origen').value = c && c.foraneo ? '1' : '0';
     // (CDU) su QR de AVBA (lo pone el sistema: no se escribe); el campo de abajo es el carnet del cliente
     $('fc-qr').hidden = !PROPIOS;
     $('fc-qr').innerHTML = !PROPIOS ? '' : c && c.qr_propio ? '<b>Su QR de AVBA: ' + esc(c.qr_propio) + '</b> (se le puso al darlo de alta: es suyo y no se cambia).'
@@ -1472,7 +1526,7 @@
   }
   $('f-colab').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var datos = { numero: $('fc-numero').value, nombre: $('fc-nombre').value, planta_id: +$('fc-planta').value, puesto: $('fc-puesto').value };
+    var datos = { numero: $('fc-numero').value, nombre: $('fc-nombre').value, planta_id: +$('fc-planta').value, puesto: $('fc-puesto').value, foraneo: +$('fc-origen').value };
     if (editColab) datos.id = editColab.id;
     // Sus credenciales sólo viajan si se cambiaron (con lo que la ficha tenía al abrirla, para no pisar un cambio hecho en otro lado)
     if ($('fc-cred').value.replace(/\s+/g, '') !== CRED_ANTES.replace(/\s+/g, '')) {
@@ -2001,7 +2055,7 @@
         (puestos.length ? '' : '<input data-puesto maxlength="100" placeholder="Puesto (opcional)" autocapitalize="characters">') + '</div>';
       return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="reg-datos">' + htmlRegDatos(x) + '</div>' +
         (qrTx ? '<div class="d">' + qrTx + '</div>' : '') +
-        '<div class="quien"><b>¿Quién es?</b>' + op + alta + '</div>' + htmlPuestoReg(x, elegido, puestos) +
+        '<div class="quien"><b>¿Quién es?</b>' + op + alta + '</div>' + htmlPuestoReg(x, elegido, puestos) + htmlOrigenReg(x, elegido) +
         '<div class="acc"><button class="btn chico" type="button" data-aprobar="' + x.id + '">Aprobar</button><button class="btn sec chico" type="button" data-rechazar="' + x.id + '">No aprobar</button></div></div>';
     }).join('');
   }
@@ -2020,15 +2074,25 @@
       '<option value="">— Elige su puesto —</option>' + puestos.map(function (p) { return '<option' + (p === ya ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') +
       '</select></div>';
   }
-  // Al elegir a quién es, si todavía no se eligió el puesto, el que ya tiene ese colaborador (si es de la lista)
+  /** Local o foráneo (el apoyo por día laborado es sólo de los foráneos: cuidado 35): el que ya tiene el colaborador que se propone; nuevo, local. */
+  function htmlOrigenReg(x, elegido) {
+    var f = !!(elegido && elegido.foraneo);
+    return '<div class="puesto-reg"><label for="ro-' + x.id + '">Local o foráneo</label><select id="ro-' + x.id + '" data-origen-reg>' +
+      '<option value="0"' + (f ? '' : ' selected') + '>Local</option><option value="1"' + (f ? ' selected' : '') + '>Foráneo (recibe apoyo por día laborado)</option></select></div>';
+  }
+  // Al elegir a quién es, si todavía no se eligió el puesto, el que ya tiene ese colaborador (si es de la lista); y si es local o foráneo
   $('rg-lista').addEventListener('change', function (ev) {
     var t = ev.target;
     if (t.matches && t.matches('select[data-puesto-lista]')) { t.classList.toggle('falta', !t.value); return; }
     if (!(t.matches && t.matches('input[type=radio][name^="rq-"]'))) return;
-    var caja = t.closest('.reg'), sel = caja && caja.querySelector('select[data-puesto-lista]');
-    if (!sel || sel.value || !REG.datos) return;
+    var caja = t.closest('.reg');
+    if (!caja || !REG.datos) return;
     var x = (REG.datos.registros || []).filter(function (y) { return y.id === +caja.dataset.id; })[0];
     var k = x && (x.candidatos || []).filter(function (y) { return y.id === +t.value; })[0];
+    var org = caja.querySelector('select[data-origen-reg]');
+    if (org) org.value = k && k.foraneo ? '1' : '0';
+    var sel = caja.querySelector('select[data-puesto-lista]');
+    if (!sel || sel.value) return;
     var p = k ? puestoDeLista(k.puesto, REG.datos.puestos || []) : '';
     if (p) sel.value = p;
   });
@@ -2066,6 +2130,8 @@
     var sel = caja.querySelector('input[name="rq-' + id + '"]:checked');
     if (!sel) { toast('Elige quién es: alguien que ya está o es nuevo.', true); return; }
     var cid = +sel.value, datos = { id: id, colaborador_id: cid };
+    var org = caja.querySelector('select[data-origen-reg]');
+    if (org) datos.foraneo = +org.value;
     var lista = caja.querySelector('select[data-puesto-lista]');
     if (lista) {
       if (!lista.value) { lista.classList.add('falta'); lista.focus(); toast('Elige su puesto en la lista desplegable antes de aprobar.', true); return; }
@@ -2075,14 +2141,14 @@
     if (cid) {
       var cn = caja.querySelector('input[data-nombre="' + id + '-' + cid + '"]');
       if (cn && cn.checked) datos.cambiar_nombre = 1;
-      if (!confirm('¿Aprobar el registro de ' + x.nombre + ' como ' + (k ? k.nombre : 'ese colaborador') + '?' + (datos.puesto ? '\n\nPuesto: ' + datos.puesto : '') + (k && k.cambia_cuenta ? '\n\n⚠ Le cambia su cuenta bancaria.' : '') +
+      if (!confirm('¿Aprobar el registro de ' + x.nombre + ' como ' + (k ? k.nombre : 'ese colaborador') + '?' + (datos.puesto ? '\n\nPuesto: ' + datos.puesto : '') + (datos.foraneo ? ' · Foráneo' : ' · Local') + (k && k.cambia_cuenta ? '\n\n⚠ Le cambia su cuenta bancaria.' : '') +
                    (k && k.qr ? '\n\nConserva su QR ' + k.qr + '.' : '\n\nRecibe su QR de AVBA y ya sirve en la caseta.'))) return;
     } else {
       datos.planta_id = +(caja.querySelector('select[data-planta]') || {}).value || 0;
       if (!lista) datos.puesto = (caja.querySelector('input[data-puesto]') || {}).value || '';
       if (!datos.planta_id) { toast('Primero agrega una planta en la pestaña «Plantas».', true); return; }
       if (cand(x) && !confirm('Hay colaboradores que se llaman parecido. ¿Seguro que ' + x.nombre + ' es otra persona y hay que darlo de alta?')) return;
-      if (!cand(x) && !confirm('¿Dar de alta a ' + x.nombre + ' en Colaboradores' + (datos.puesto ? ' como ' + datos.puesto : '') + (x.qr ? ' con el QR ' + x.qr : '') + '? Su QR sirve en la caseta desde ahora.')) return;
+      if (!cand(x) && !confirm('¿Dar de alta a ' + x.nombre + ' en Colaboradores' + (datos.puesto ? ' como ' + datos.puesto : '') + (datos.foraneo ? ' (foráneo)' : ' (local)') + (x.qr ? ' con el QR ' + x.qr : '') + '? Su QR sirve en la caseta desde ahora.')) return;
     }
     a.disabled = true;
     api('REG_APROBAR', datos).then(function (r) {
