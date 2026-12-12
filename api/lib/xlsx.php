@@ -13,15 +13,22 @@
      $x->guardar('/ruta/archivo.xlsx');
 
    Tipos de columna: texto (el ID va como texto: no pierde sus ceros), entero,
-   decimal (0.0), fechahora ('YYYY-MM-DD HH:MM:SS'), fecha ('YYYY-MM-DD').
+   decimal (0.0), fechahora ('YYYY-MM-DD HH:MM:SS'), fecha ('YYYY-MM-DD'),
+   pesos (#,##0.00). Para una plantilla que se llena: llenar (texto) y
+   llenar_pesos (pesos) van con fondo amarillo, también vacías; formula: el
+   valor es la fórmula sin «=», con {r} en lugar del número de su renglón
+   (p. ej. 'COUNTIF(G{r}:M{r},"A")'; Excel la calcula al abrir).
+   Opciones de la hoja (7.º parámetro): 'listas' => [columna => 'A,F'] (una
+   lista para elegir en esas columnas, en los renglones de la tabla).
    ══════════════════════════════════════════════════════════════ */
 
 class XlsxSimple {
     /** @var array<int,array{nombre:string,xml:string}> */
     private array $hojas = [];
+    private bool $conFormulas = false;
 
     // Estilos (índices de cellXfs en styles.xml)
-    private const S_TITULO = 1, S_ENCABEZADO = 2, S_FECHAHORA = 3, S_FECHA = 4, S_DECIMAL = 5, S_NEGRITA = 6;
+    private const S_TITULO = 1, S_ENCABEZADO = 2, S_FECHAHORA = 3, S_FECHA = 4, S_DECIMAL = 5, S_NEGRITA = 6, S_PESOS = 7, S_LLENAR = 8, S_LLENAR_PESOS = 9;
 
     /**
      * Agrega una hoja con tabla: títulos y renglones.
@@ -31,7 +38,7 @@ class XlsxSimple {
      * @param string[] $tipos tipo de cada columna
      * @param string[] $arriba renglones de texto antes de la tabla (título, periodo…)
      */
-    public function hoja(string $nombre, array $titulos, array $renglones, array $anchos = [], array $tipos = [], array $arriba = []): void {
+    public function hoja(string $nombre, array $titulos, array $renglones, array $anchos = [], array $tipos = [], array $arriba = [], array $opciones = []): void {
         $filas = [];
         $r = 0;
         foreach ($arriba as $i => $t) {
@@ -48,6 +55,7 @@ class XlsxSimple {
             $r++;
             $celdas = '';
             foreach (array_values($ren) as $c => $v) {
+                if (($tipos[$c] ?? '') === 'formula' && $v !== null && $v !== '') $this->conFormulas = true;
                 $celdas .= self::celda(self::col($c) . $r, $v, $tipos[$c] ?? 'texto');
             }
             $filas[] = '<row r="' . $r . '">' . $celdas . '</row>';
@@ -55,15 +63,29 @@ class XlsxSimple {
         $ultimaCol = self::col(max(0, count($titulos) - 1));
         $cols = '';
         foreach (array_values($anchos) as $c => $w) $cols .= '<col min="' . ($c + 1) . '" max="' . ($c + 1) . '" width="' . max(4, (int)$w) . '" customWidth="1"/>';
+        // Listas para elegir (p. ej. A o F) en las columnas dadas, en los renglones de la tabla
+        $valid = '';
+        if ($renglones && !empty($opciones['listas'])) {
+            foreach ($opciones['listas'] as $c => $lista) {
+                $ref = self::col((int)$c) . ($encabezado + 1) . ':' . self::col((int)$c) . $r;
+                $valid .= '<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="warning" errorTitle="Valor no válido"'
+                        . ' error="' . self::x('Elige de la lista: ' . str_replace(',', ', ', (string)$lista)) . '" sqref="' . $ref . '">'
+                        . '<formula1>' . self::x('"' . $lista . '"') . '</formula1></dataValidation>';
+            }
+            $valid = '<dataValidations count="' . count($opciones['listas']) . '">' . $valid . '</dataValidations>';
+        }
         $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
              . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
              . '<sheetViews><sheetView workbookViewId="0">'
-             . '<pane ySplit="' . $encabezado . '" topLeftCell="A' . ($encabezado + 1) . '" activePane="bottomLeft" state="frozen"/>'
+             . (!empty($opciones['columnas_fijas'])                // también las primeras columnas fijas al moverse a la derecha (los nombres)
+                ? '<pane xSplit="' . (int)$opciones['columnas_fijas'] . '" ySplit="' . $encabezado . '" topLeftCell="' . self::col((int)$opciones['columnas_fijas']) . ($encabezado + 1) . '" activePane="bottomRight" state="frozen"/>'
+                : '<pane ySplit="' . $encabezado . '" topLeftCell="A' . ($encabezado + 1) . '" activePane="bottomLeft" state="frozen"/>')
              . '</sheetView></sheetViews>'
              . '<sheetFormatPr defaultRowHeight="15"/>'
              . ($cols !== '' ? '<cols>' . $cols . '</cols>' : '')
              . '<sheetData>' . implode('', $filas) . '</sheetData>'
              . ($renglones ? '<autoFilter ref="A' . $encabezado . ':' . $ultimaCol . $r . '"/>' : '')
+             . $valid
              . '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>'
              . '</worksheet>';
         $this->hojas[] = ['nombre' => self::nombreHoja($nombre), 'xml' => $xml];
@@ -126,7 +148,8 @@ class XlsxSimple {
                 . '</cp:coreProperties>',
             'xl/workbook.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-                . '<bookViews><workbookView/></bookViews><sheets>' . $hojasWb . '</sheets></workbook>',
+                . '<bookViews><workbookView/></bookViews><sheets>' . $hojasWb . '</sheets>'
+                . ($this->conFormulas ? '<calcPr fullCalcOnLoad="1"/>' : '') . '</workbook>',
             'xl/_rels/workbook.xml.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $rels . '</Relationships>',
             'xl/styles.xml' => self::estilos(),
@@ -137,8 +160,22 @@ class XlsxSimple {
 
     /* ── Celdas ── */
     private static function celda(string $ref, $v, string $tipo): string {
-        if ($v === null || $v === '') return '';
+        if ($v === null || $v === '') {
+            // Lo que se llena va con fondo amarillo aunque esté vacío
+            if ($tipo === 'llenar') return '<c r="' . $ref . '" s="' . self::S_LLENAR . '"/>';
+            if ($tipo === 'llenar_pesos') return '<c r="' . $ref . '" s="' . self::S_LLENAR_PESOS . '"/>';
+            return '';
+        }
         switch ($tipo) {
+            case 'llenar':
+                return self::celdaTexto($ref, (string)$v, self::S_LLENAR);
+            case 'pesos':
+            case 'llenar_pesos':
+                if (!is_numeric($v)) return self::celdaTexto($ref, (string)$v, $tipo === 'pesos' ? 0 : self::S_LLENAR);
+                return '<c r="' . $ref . '" s="' . ($tipo === 'pesos' ? self::S_PESOS : self::S_LLENAR_PESOS) . '"><v>' . rtrim(rtrim(sprintf('%.2F', (float)$v), '0'), '.') . '</v></c>';
+            case 'formula':
+                $fila = preg_replace('/^[A-Z]+/', '', $ref);
+                return '<c r="' . $ref . '"><f>' . self::x(str_replace('{r}', $fila, ltrim((string)$v, '='))) . '</f></c>';
             case 'entero':
             case 'decimal':
                 if (!is_numeric($v)) return self::celdaTexto($ref, (string)$v, 0);
@@ -164,6 +201,8 @@ class XlsxSimple {
         $seg = (int)($m[4] ?? 0) * 3600 + (int)($m[5] ?? 0) * 60 + (int)($m[6] ?? 0);
         return rtrim(rtrim(sprintf('%.10F', $dias + $seg / 86400), '0'), '.');
     }
+    /** La letra de una columna (0 → A, 26 → AA): para armar fórmulas. */
+    public static function columna(int $i): string { return self::col($i); }
     private static function col(int $i): string {
         $s = '';
         for ($i++; $i > 0; $i = intdiv($i - 1, 26)) $s = chr(65 + ($i - 1) % 26) . $s;
@@ -181,18 +220,22 @@ class XlsxSimple {
     private static function estilos(): string {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            . '<numFmts count="3"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/><numFmt numFmtId="166" formatCode="0.0"/></numFmts>'
+            . '<numFmts count="4"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/><numFmt numFmtId="166" formatCode="0.0"/>'
+            . '<numFmt numFmtId="167" formatCode="#,##0.00"/></numFmts>'
             . '<fonts count="4">'
             . '<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>'
             . '<font><b/><sz val="14"/><color rgb="FF0C447C"/><name val="Calibri"/><family val="2"/></font>'
             . '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>'
             . '<font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font>'
             . '</fonts>'
-            . '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
-            . '<fill><patternFill patternType="solid"><fgColor rgb="FF0C447C"/><bgColor indexed="64"/></patternFill></fill></fills>'
-            . '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+            . '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FF0C447C"/><bgColor indexed="64"/></patternFill></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills>'
+            . '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'
+            . '<border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right>'
+            . '<top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders>'
             . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            . '<cellXfs count="7">'
+            . '<cellXfs count="10">'
             . '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
             . '<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
@@ -200,6 +243,9 @@ class XlsxSimple {
             . '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
             . '<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
             . '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+            . '<xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+            . '<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
+            . '<xf numFmtId="167" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>'
             . '</cellXfs>'
             . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
             . '</styleSheet>';

@@ -116,15 +116,15 @@ const p287 = r.permisos['287'] || [];
 ok(p287.length === 2 && p287.some(x => x.tipos.join() === 'CELULAR,COMPUTADORA' && x.detalle) && p287.some(x => x.tipos.join() === 'HERRAMIENTA' && x.con_foto && x.origen === 'caseta'),
    'y los permisos de cada ID (los de Administración y los de la caseta)');
 ok((r.permisos['412'] || []).some(x => x.vencido), 'el permiso con vigencia pasada viene marcado como vencido');
-ok(p287.find(x => x.id === idPermCaseta).puede_quitar === true && p287.find(x => x.id === idPermCel).puede_quitar === false, 'el guardia puede quitar sólo lo que él agregó');
+ok(p287.find(x => x.id === idPermCaseta).puede_quitar === true && p287.find(x => x.id === idPermCel).puede_quitar === true,
+   'con la regla permisosEditables (ATC y CDU) el guardia puede quitar cualquier permiso, también los de Administración (cuidado 8; lo prueba api_permisos_editar)');
 const pEq = (r.permisos['412'] || []).find(x => x.id === idPermEquipo);
 ok(pEq && pEq.con_foto && pEq.con_foto_equipo === true && p287.every(x => x.con_foto_equipo === false), 'la copia dice qué permisos tienen foto del equipo');
 r = await get('PADRON_CAJA', 'tok-punto1', { version: v1 });
 ok(r.sin_cambios === true && !r.personas, 'con la misma versión no se manda todo otra vez');
 
 // ── 6) Quitar permisos ──
-r = await post('PERMISO_QUITAR', 'tok-punto1', { id: idPermCel });
-ok(r.status === 'error', 'el guardia no quita permisos de Administración');
+// (el de Administración se queda: con permisosEditables el guardia también lo podría quitar; eso lo prueba api_permisos_editar)
 r = await post('PERMISO_QUITAR', 'tok-punto1', { id: idPermCaseta });
 ok(r.status === 'success', 'el guardia deshace el que acaba de agregar');
 r = await get('PADRON_CAJA', 'tok-punto1', { version: v1 });

@@ -120,6 +120,10 @@
   .barra-h .bts{display:flex;gap:6px;flex-wrap:wrap}
   /* Cargar colaboradores desde Excel */
   .carga{border:1.5px solid var(--borde);border-radius:12px;padding:14px;margin-top:12px;background:#fbfcfe;overflow-wrap:anywhere}
+  .plantilla{border:1.5px dashed var(--borde);border-radius:12px;padding:12px 14px;margin-top:12px;background:#fffdf3;overflow-wrap:anywhere}
+  .carga .dias-cambian{display:block;color:var(--sub);font-size:13px;margin-top:2px}
+  .carga .aviso-dia{display:block;color:#92400e;font-size:13px;margin-top:2px}
+  td.dinero,th.dinero{text-align:right;white-space:nowrap}
   .carga .hoja{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--borde);padding:10px 0}
   .carga .hoja:first-child{border-top:0}
   .carga .hoja .cd{flex:1 1 200px;min-width:0}
@@ -255,12 +259,33 @@
           <div class="campo"><label for="s-planta">Planta</label><select id="s-planta"></select></div>
           <div class="fila" style="gap:6px"><button class="btn sec chico" type="button" id="s-ant">‹ Anterior</button><button class="btn sec chico" type="button" id="s-sig">Siguiente ›</button></div>
         </div>
+        <!-- La plantilla de la semana: para una semana que se contó a mano (sin la caseta): se descarga, se llena (A o F por día,
+             bonos y descuentos) y se carga con su revisión (ASIS_PLANTILLA, ASIS_SEMANA_CARGAR) -->
+        <div class="plantilla" id="s-plantilla-caja">
+          <b>¿Contaste una semana a mano?</b>
+          <p class="nota" style="margin:4px 0 8px">Descarga la plantilla de esa semana (de lunes a domingo), escribe <b>A</b> (asistió) o <b>F</b> (falta) en cada día
+            y, si hay, los <b>bonos</b> y <b>descuentos</b> en pesos; después cárgala aquí. Antes de guardar te dice qué cambia.</p>
+          <div class="fila" style="gap:8px"><button class="btn sec chico" type="button" id="s-plantilla">📥 Descargar plantilla</button>
+            <button class="btn chico" type="button" id="s-cargar">📤 Cargar la semana llena</button>
+            <input type="file" id="s-archivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
+          <div class="nota" id="s-plantilla-sem" style="margin:6px 0 0"></div>
+        </div>
+        <div class="carga" id="s-carga" hidden>
+          <h2>Cargar la semana desde la plantilla</h2>
+          <p class="nota" style="margin-top:4px">Cada día con <b>A</b> o <b>F</b> queda como una marca a mano (gana a lo que haya registrado la caseta); lo que va en blanco no cambia.
+            Los bonos y descuentos quedan para la nómina de esa semana. Nada cambia hasta que toques «Cargar a la semana».</p>
+          <div class="aviso mal" id="sc-err" hidden role="alert" style="margin-top:10px"></div>
+          <div id="sc-res" style="margin-top:10px"></div>
+          <div class="fila" style="margin-top:12px"><button class="btn" type="button" id="sc-guardar" hidden>Cargar a la semana</button>
+            <button class="btn sec" type="button" id="sc-otro">Elegir otro archivo</button><button class="btn sec" type="button" id="sc-cerrar">Cancelar</button></div>
+        </div>
         <div class="resumen" id="s-resumen"></div>
         <div id="s-tabla"><p class="nota">Cargando…</p></div>
         <div id="s-revisar"></div>
         <p class="nota">✓ asistió · ✗ no asistió · <b>SE</b> sin entrada (tiene su credencial ligada y ese día no la pasó por la caseta) · · sin marcar (desde que se dio de alta).
           Con fondo azul: la asistencia salió de <b>la caseta</b>. Con una raya ámbar abajo: hay algo que revisar (la lista está debajo de la tabla).
           A nadie se le pone falta sola: «sin entrada» se queda así hasta que alguien lo marque.
+          <span id="s-nota-montos">Los bonos y descuentos de la plantilla se ven con la semana desde el lunes.</span>
           El pago de nómina y los descuentos de Infonavit se agregan con las fórmulas de su Excel.</p>
       </div>
     </section>
@@ -823,6 +848,7 @@
     $('s-tabla').innerHTML = '<p class="nota">Cargando…</p>'; $('s-revisar').innerHTML = '';
     return traerPlantas().then(function () {
       opcionesPlantas($('s-planta'), true, false, SEM.planta);
+      pintarSemPlantilla();
       return api('ASIS_SEMANA', { desde: SEM.desde, planta_id: SEM.planta }, 'GET');
     }).then(function (r) {
       if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo leer la semana.');
@@ -837,27 +863,47 @@
     if ((c.sin_entrada_dias || []).indexOf(d.fecha) >= 0) return '<td class="SE" title="Sin entrada: tiene su credencial ligada y ese día no la pasó por la caseta">SE</td>';
     return d.futuro || d.fecha < c.alta || (!c.activo && d.fecha >= c.baja) ? '<td></td>' : '<td class="S" title="Sin marcar">·</td>';
   }
+  /** «$1,250.00» */
+  function pesos(n) { return '$' + (+n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function pintarSemana(r) {
-    var t = r.totales, se = t.sin_entrada || 0;
+    var t = r.totales, se = t.sin_entrada || 0, mon = !!r.hay_montos;
     $('s-resumen').innerHTML = '<div><b>' + t.personas + '</b>Colaboradores</div><div><b style="color:var(--verde)">' + t.asistencias + '</b>Asistencias</div>' +
-      '<div><b style="color:var(--rojo)">' + t.faltas + '</b>Faltas</div><div><b style="color:var(--ambar)">' + se + '</b>Sin entrada</div><div><b>' + t.sin_marcar + '</b>Sin marcar</div>';
+      '<div><b style="color:var(--rojo)">' + t.faltas + '</b>Faltas</div><div><b style="color:var(--ambar)">' + se + '</b>Sin entrada</div><div><b>' + t.sin_marcar + '</b>Sin marcar</div>' +
+      (mon ? '<div><b>' + pesos(t.bonos) + '</b>Bonos</div><div><b>' + pesos(t.descuentos) + '</b>Descuentos</div>' : '');
+    $('s-nota-montos').hidden = r.con_montos !== false;
     // Lo que conviene revisar antes de pagar (una falta a mano con registro de la caseta, una salida sin entrada, un ID escrito a mano…)
     var rev = [];
     r.colaboradores.forEach(function (c) { Object.keys(c.avisos || {}).sort().forEach(function (f) { rev.push('<li><b>' + esc(fechaCorta(f)) + ' · ' + esc(c.nombre) + '</b>: ' + esc(c.avisos[f]) + '</li>'); }); });
     $('s-revisar').innerHTML = (r.accesos === false ? '<p class="aviso mal" style="margin-top:12px">No se pudo leer el control de accesos: esta semana sólo muestra las marcas hechas a mano.</p>' : '') +
       (rev.length ? '<div class="revisar"><b>Para revisar (' + rev.length + ')</b><ul>' + rev.join('') + '</ul></div>' : '');
-    if (!r.colaboradores.length) { $('s-tabla').innerHTML = '<p class="nota">No hay colaboradores en ' + esc(r.planta) + '.</p>'; return; }
+    if (!r.colaboradores.length) {
+      // (una semana pasada en la que nadie tenía nada: quien se dio de alta después no sale hasta que se le cargue algo)
+      $('s-tabla').innerHTML = '<p class="nota">' + (r.desde < (CACHE.inicio && CACHE.inicio.hoy || hoy()) && r.desde < inicioSemana(hoy())
+        ? 'Nadie tiene asistencia en esta semana (' + esc(r.planta) + '). Si la contaste a mano, descarga la plantilla de arriba: trae a todos los colaboradores activos.'
+        : 'No hay colaboradores en ' + esc(r.planta) + '.') + '</p>';
+      return;
+    }
     var h = '<div class="tabla"><table><thead><tr><th>N.º</th><th class="n">Nombre</th>' +
-      r.dias.map(function (d) { return '<th>' + esc(d.nombre) + '</th>'; }).join('') + '<th>Asist.</th><th>Faltas</th><th>Sin entrada</th><th>Sin marcar</th></tr></thead><tbody>';
-    var planta = null, ncol = 13;
+      r.dias.map(function (d) { return '<th>' + esc(d.nombre) + '</th>'; }).join('') + '<th>Asist.</th><th>Faltas</th><th>Sin entrada</th><th>Sin marcar</th>' +
+      (mon ? '<th class="dinero">Bonos</th><th class="dinero">Desc.</th>' : '') + '</tr></thead><tbody>';
+    var planta = null, ncol = 13 + (mon ? 2 : 0);
+    // (la plantilla de la semana) sus bonos y descuentos; el concepto, al pasar el dedo o el ratón
+    var montos = function (c) {
+      if (!mon) return '';
+      if (c.bonos === null && c.descuentos === null) return '<td></td><td></td>';
+      var tt = c.concepto ? ' title="' + esc(c.concepto) + '"' : '';
+      return '<td class="num dinero"' + tt + '>' + (c.bonos ? pesos(c.bonos) : '') + '</td><td class="num dinero"' + tt + '>' + (c.descuentos ? pesos(c.descuentos) : '') + '</td>';
+    };
     r.colaboradores.forEach(function (c) {
       if (!r.planta_id && c.planta !== planta) { planta = c.planta; h += '<tr class="planta"><td colspan="' + ncol + '">' + esc(planta) + '</td></tr>'; }
-      h += '<tr><td class="num">' + esc(c.numero) + '</td><td class="n">' + esc(c.nombre) + (c.activo ? '' : ' <span class="etq gris">De baja</span>') + (c.puesto ? '<div class="nota" style="margin:0">' + esc(c.puesto) + '</div>' : '') + '</td>' +
+      h += '<tr><td class="num">' + esc(c.numero) + '</td><td class="n">' + esc(c.nombre) + (c.activo ? '' : ' <span class="etq gris">De baja</span>') + (c.puesto ? '<div class="nota" style="margin:0">' + esc(c.puesto) + '</div>' : '') +
+        (mon && c.concepto ? '<div class="nota" style="margin:0">💲 ' + esc(c.concepto) + '</div>' : '') + '</td>' +
         r.dias.map(function (d) { return celdaSemana(c, d); }).join('') +
-        '<td class="num">' + c.asistencias + '</td><td class="num">' + c.faltas + '</td><td class="num">' + (c.sin_entrada || 0) + '</td><td class="num">' + c.sin_marcar + '</td></tr>';
+        '<td class="num">' + c.asistencias + '</td><td class="num">' + c.faltas + '</td><td class="num">' + (c.sin_entrada || 0) + '</td><td class="num">' + c.sin_marcar + '</td>' + montos(c) + '</tr>';
     });
     h += '</tbody><tfoot><tr><td></td><td class="n">Asistieron</td>' + r.dias.map(function (d) { return '<td class="num">' + (d.futuro ? '' : d.asistieron) + '</td>'; }).join('') +
-      '<td class="num">' + t.asistencias + '</td><td class="num">' + t.faltas + '</td><td class="num">' + se + '</td><td class="num">' + t.sin_marcar + '</td></tr></tfoot></table></div>';
+      '<td class="num">' + t.asistencias + '</td><td class="num">' + t.faltas + '</td><td class="num">' + se + '</td><td class="num">' + t.sin_marcar + '</td>' +
+      (mon ? '<td class="num dinero">' + pesos(t.bonos) + '</td><td class="num dinero">' + pesos(t.descuentos) + '</td>' : '') + '</tr></tfoot></table></div>';
     $('s-tabla').innerHTML = h;
   }
   $('s-desde').addEventListener('change', function () { if (this.value) { SEM.desde = this.value; cargarSemana(); } });
@@ -872,6 +918,113 @@
       var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(ses.token); a.download = r.archivo;
       document.body.appendChild(a); a.click(); a.remove();
     }).catch(function () { b.disabled = false; b.textContent = antes; toast('No se pudo conectar con el servidor.', true); });
+  });
+
+  /* ── La plantilla de la semana (ASIS_PLANTILLA y ASIS_SEMANA_CARGAR) ──
+     Para una semana que se contó a mano (sin la caseta): la plantilla (de lunes a domingo, la semana de la fecha elegida) trae a
+     cada colaborador con lo que el sistema ya sabe; se escribe A o F por día y los bonos y descuentos, y se carga: primero se
+     revisa (qué cambia, de quién, lo que no se entiende) y, si se acepta, se guarda. El archivo se manda dos veces, como en
+     «Cargar Excel» de Colaboradores (se copia a la memoria al elegirlo: se guarda exactamente lo que se revisó). */
+  function fechaDMA(f) { return f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4); }
+  function pintarSemPlantilla() {
+    var l = inicioSemana(SEM.desde), futura = l > hoy();
+    $('s-plantilla-sem').textContent = futura ? 'Esa semana todavía no empieza.' :
+      'La plantilla es de la semana del lunes ' + fechaDMA(l) + ' al domingo ' + fechaDMA(masDias(l, 6)) + ' (la de la fecha elegida arriba) · ' + ($('s-planta').selectedOptions[0] ? $('s-planta').selectedOptions[0].textContent : 'Todas las plantas') + '.';
+    $('s-plantilla').disabled = futura;
+  }
+  $('s-plantilla').addEventListener('click', function () {
+    var b = this, antes = b.textContent; b.disabled = true; b.textContent = 'Preparando…';
+    api('ASIS_PLANTILLA', { desde: SEM.desde, planta_id: SEM.planta }).then(function (r) {
+      b.disabled = false; b.textContent = antes;
+      if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo preparar la plantilla.', true); return; }
+      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(ses.token); a.download = r.archivo;
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('Plantilla de la semana del ' + fechaDMA(r.desde) + ' al ' + fechaDMA(r.hasta) + ' con ' + r.personas + (r.personas === 1 ? ' colaborador.' : ' colaboradores.'));
+    }).catch(function () { b.disabled = false; b.textContent = antes; toast('No se pudo conectar con el servidor.', true); });
+  });
+  var SCARGA = null;                      // { archivo, info, guardando }
+  function cerrarSCarga() { SCARGA = null; $('s-carga').hidden = true; $('s-archivo').value = ''; $('sc-res').innerHTML = ''; $('sc-err').hidden = true; $('sc-guardar').hidden = true; }
+  function errorSCarga(t) { $('sc-err').textContent = t; $('sc-err').hidden = false; }
+  function enviarSCarga(modo) {
+    if (!SCARGA || !SCARGA.archivo) return Promise.resolve();
+    if (PREVIA) { errorSCarga(soloVer()); return Promise.resolve(); }
+    var esta = SCARGA, fd = new FormData();
+    fd.append('action', 'ASIS_SEMANA_CARGAR'); fd.append('modo', modo); fd.append('archivo', esta.archivo);
+    $('sc-err').hidden = true; $('sc-guardar').disabled = true;
+    if (modo === 'aplicar') { esta.guardando = true; $('sc-guardar').textContent = 'Guardando…'; $('sc-otro').disabled = $('sc-cerrar').disabled = true; }
+    else $('sc-res').innerHTML = '<p class="nota">Revisando el archivo…</p>';
+    var soltar = function () { esta.guardando = false; $('sc-otro').disabled = $('sc-cerrar').disabled = false; $('sc-guardar').textContent = 'Cargar a la semana'; };
+    return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(function (r) { return r.json(); }).then(function (r) {
+      soltar();
+      // Lo que ya se guardó se avisa siempre y la semana se abre en esa semana
+      if (r && r.aplicado) {
+        toast(r.message);
+        if (SCARGA === esta) cerrarSCarga();
+        SEM.desde = r.desde; $('s-desde').value = SEM.desde; cargarSemana();
+        return;
+      }
+      if (SCARGA !== esta) return;
+      if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); return; }
+      if (!r || !r.cuenta) { $('sc-res').innerHTML = ''; $('sc-guardar').hidden = true; errorSCarga((r && r.message) || 'No se pudo leer el archivo.'); return; }
+      esta.info = r;
+      pintarSCarga(r);
+      if (r.status !== 'success') errorSCarga(r.message || 'No se pudo guardar.');
+    }).catch(function () {
+      soltar();
+      if (SCARGA !== esta) return;
+      if (esta.info) pintarSCarga(esta.info); else $('sc-res').innerHTML = '';
+      errorSCarga(modo === 'aplicar' ? 'No se pudo conectar con el servidor. Revisa en la semana si se alcanzó a guardar antes de intentarlo otra vez.' : 'No se pudo conectar con el servidor.');
+    });
+  }
+  var LETRA = { A: '✓ A', F: '✗ F', '': '(sin marcar)' };
+  function pintarSCarga(r) {
+    var c = r.cuenta, nada = !c.marcas && !c.montos;
+    var h = '<p style="font-weight:800;margin:0 0 4px">' + esc(r.archivo || 'Archivo') + '</p>' +
+      '<p class="nota" style="margin:0">Semana del <b>lunes ' + fechaDMA(r.desde) + ' al domingo ' + fechaDMA(r.hasta) + '</b>.</p>';
+    h += '<div class="resumen"><div><b>' + c.personas + '</b>' + (c.personas === 1 ? 'colaborador' : 'colaboradores') + '</div>' +
+      '<div><b>' + c.marcas + '</b>' + (c.marcas === 1 ? 'día cambia' : 'días cambian') + '</div>' +
+      '<div><b style="color:var(--verde)">' + c.asistencias + '</b>a «asistió»</div><div><b style="color:var(--rojo)">' + c.faltas + '</b>a «falta»</div>' +
+      (r.con_montos ? '<div><b>' + c.montos + '</b>con bonos o descuentos nuevos</div>' : '') +
+      '<div><b>' + c.iguales + '</b>ya estaban así</div>' +
+      (r.total_problemas ? '<div style="color:var(--rojo)"><b style="color:var(--rojo)">' + r.total_problemas + '</b>no se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + '</div>' : '') + '</div>';
+    h += listaCarga('No se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + ' (' + r.total_problemas + '): corrígelo en tu Excel y elige el archivo otra vez', r.problemas.map(function (x) {
+      return '<li><b>Renglón ' + x.renglon + (x.texto ? ' · ' + esc(x.texto) : '') + '</b>: ' + esc(x.motivo) + '</li>'; }), 'mal', true, r.total_problemas);
+    h += listaCarga('Qué cambia (' + r.total_cambios + (r.total_cambios === 1 ? ' colaborador' : ' colaboradores') + ')', r.cambios.map(function (x) {
+      var q = x.quedan || { A: 0, F: 0 };
+      var dias = x.dias.map(function (d) { return d.fecha.slice(8, 10) + '/' + d.fecha.slice(5, 7) + ': ' + LETRA[d.antes] + (d.caseta ? ' (caseta)' : '') + ' → ' + LETRA[d.ahora]; }).join(' · ');
+      var mo = x.montos ? 'Bonos ' + (x.montos.antes ? pesos(x.montos.antes.bonos) + ' → ' : '') + pesos(x.montos.ahora.bonos) +
+                          ' · Descuentos ' + (x.montos.antes ? pesos(x.montos.antes.descuentos) + ' → ' : '') + pesos(x.montos.ahora.descuentos) +
+                          (x.montos.ahora.concepto ? ' · ' + esc(x.montos.ahora.concepto) : '') : '';
+      return '<li><b>' + esc(x.nombre) + '</b>' + (x.numero ? ' · N.º ' + esc(x.numero) : '') + ' — queda con <b>' + q.A + (q.A === 1 ? ' día laborado' : ' días laborados') + '</b> y <b>' + q.F + (q.F === 1 ? ' falta' : ' faltas') + '</b>' +
+        (dias ? '<span class="dias-cambian">' + dias + '</span>' : '') + (mo ? '<span class="dias-cambian">💲 ' + mo + '</span>' : '') +
+        (x.avisos || []).map(function (a) { return '<span class="aviso-dia">⚠ ' + esc(a) + '</span>'; }).join('') + '</li>';
+    }), '', true, r.total_cambios);
+    if (nada) h += '<p class="aviso info" style="margin-top:10px">No hay nada que cargar: la plantilla dice lo mismo que el sistema (o va en blanco).</p>';
+    $('sc-res').innerHTML = h;
+    $('sc-guardar').hidden = nada; $('sc-guardar').disabled = false;
+  }
+  $('s-cargar').addEventListener('click', function () { if (PREVIA) { toast(soloVer(), true); return; } $('s-archivo').value = ''; $('s-archivo').click(); });
+  $('sc-otro').addEventListener('click', function () { $('s-archivo').value = ''; $('s-archivo').click(); });
+  $('sc-cerrar').addEventListener('click', function () { if (!SCARGA || !SCARGA.guardando) cerrarSCarga(); });
+  $('sc-guardar').addEventListener('click', function () {
+    if (!SCARGA || !SCARGA.info || SCARGA.guardando) return;
+    var c = SCARGA.info.cuenta;
+    if (!confirm('¿Cargar la semana del ' + fechaDMA(SCARGA.info.desde) + ' al ' + fechaDMA(SCARGA.info.hasta) + '?\n\n' +
+                 (c.marcas ? c.marcas + (c.marcas === 1 ? ' día cambia' : ' días cambian') + ' (' + c.asistencias + ' a «asistió» y ' + c.faltas + ' a «falta»)' : 'Ningún día cambia') +
+                 (c.montos ? ' y los bonos o descuentos de ' + c.montos + (c.montos === 1 ? ' colaborador' : ' colaboradores') : '') + '.' +
+                 (SCARGA.info.total_problemas ? '\n\n' + SCARGA.info.total_problemas + ' no se ' + (SCARGA.info.total_problemas === 1 ? 'carga' : 'cargan') + ' (están en la lista en rojo).' : ''))) return;
+    enviarSCarga('aplicar');
+  });
+  $('s-archivo').addEventListener('change', function () {
+    var f = $('s-archivo').files[0]; if (!f) return;
+    if (SCARGA && SCARGA.guardando) return;
+    var c = SCARGA = { archivo: null, info: null, guardando: false };
+    $('s-carga').hidden = false; $('sc-guardar').hidden = true; $('sc-err').hidden = true; $('sc-res').innerHTML = '<p class="nota">Leyendo el archivo…</p>';
+    $('s-carga').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    var listo = function (a) { if (SCARGA !== c) return; c.archivo = a; enviarSCarga('revisar'); };
+    if (!f.arrayBuffer || typeof File !== 'function') { listo(f); return; }
+    f.arrayBuffer().then(function (b) { listo(new File([b], f.name, { type: f.type || 'application/octet-stream' })); },
+                         function () { if (SCARGA !== c) return; $('sc-res').innerHTML = ''; errorSCarga('No se pudo leer el archivo: vuelve a elegirlo.'); });
   });
 
   /* ── Llegadas por turno (ASIS_TURNOS) ──

@@ -28,7 +28,7 @@ class VistaPrevia {
         'PADRON_IMPORTAR',                                   // sólo la revisión (como() rechaza aplicar y la copia de Drive): nada se guarda
         'MEDICO_REGLAS', 'MEDICO_EXISTEN', 'MEDICO_LISTAR', 'MEDICO_PERSONA', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF',
         'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_PLANTAS', 'ASIS_COLABORADORES',
-        'ASIS_CREDENCIALES', 'ASIS_CUENTAS',
+        'ASIS_CREDENCIALES', 'ASIS_CUENTAS', 'ASIS_PLANTILLA',  // la plantilla de la semana sólo se genera (cargarla, no)
         'REG_ENLACE', 'REG_LISTAR', 'REG_VER',              // (CDU) los registros del personal de AVBA por enlace: sólo verlos
         'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF',
     ];

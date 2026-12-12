@@ -228,6 +228,7 @@ try {
             'ASIS_PLANTAS', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADORES', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR',
             'ASIS_CREDENCIALES', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR',
             'ASIS_CUENTAS', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_TURNOS',
+            'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR',          // la plantilla de la semana en Excel: descargarla y cargarla llena
             'QR_ETIQUETAS',                      // sólo los QR de su personal (Personal::etiquetasQr): en CDU les da su credencial
         ], RegistroAvba::ACCIONES), true)) {     // (CDU) los registros del personal de AVBA por enlace: el enlace, revisar, aprobar
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo maneja el control de asistencia.'], 403);
@@ -268,7 +269,7 @@ try {
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
                  'REG_ENLACE_NUEVO', 'REG_ENLACE_QUITAR', 'REG_APROBAR', 'REG_RECHAZAR',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
-                 'APP_DIAGNOSTICO'];
+                 'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'APP_DIAGNOSTICO'];
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
     $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
@@ -447,6 +448,8 @@ try {
         case 'ASIS_CUENTA_EDITAR':       respuesta((new Asistencia($pdo))->cuentaEditar($datos, $usr, $auth));
         case 'ASIS_SEMANA':              respuesta((new Asistencia($pdo))->semana($datos, $usr));
         case 'ASIS_SEMANA_EXCEL':        respuesta((new Asistencia($pdo))->semanaExcel($datos, $usr));
+        case 'ASIS_PLANTILLA':           respuesta((new Asistencia($pdo))->plantilla($datos, $usr));          // la plantilla de la semana (A/F, bonos y descuentos)
+        case 'ASIS_SEMANA_CARGAR':       respuesta((new Asistencia($pdo))->semanaCargar($datos, $_FILES['archivo'] ?? [], $usr));
         case 'ASIS_TURNOS':              respuesta((new Asistencia($pdo))->turnos($datos, $usr));
         // (CDU) El registro del personal de AVBA por enlace (api/RegistroAvba.php): el enlace, revisar, aprobar y rechazar. Nómina y ADMIN
         case 'REG_ENLACE':

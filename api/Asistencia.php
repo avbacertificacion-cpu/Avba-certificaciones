@@ -147,6 +147,25 @@ final class Asistencia {
                KEY idx_colaborador (colaborador_id)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
+        // Los bonos y descuentos de cada colaborador en una semana (la plantilla de la semana: ASIS_SEMANA_CARGAR), para la
+        // nómina. Nada se borra: cuenta el último renglón de cada semana y colaborador (por id). Nace completa (sin ALTER).
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS asis_montos (
+               id             INT AUTO_INCREMENT PRIMARY KEY,
+               semana         DATE          NOT NULL,
+               colaborador_id INT           NOT NULL,
+               bonos          DECIMAL(12,2) NOT NULL DEFAULT 0,
+               descuentos     DECIMAL(12,2) NOT NULL DEFAULT 0,
+               concepto       VARCHAR(300)  NOT NULL DEFAULT '',
+               capturado      DATETIME      NOT NULL,
+               usuario        VARCHAR(50)   NOT NULL DEFAULT '',
+               usuario_nombre VARCHAR(150)  NOT NULL DEFAULT '',
+               origen         VARCHAR(20)   NOT NULL DEFAULT '',
+               archivo        VARCHAR(150)  NOT NULL DEFAULT '',
+               KEY idx_semana (semana, colaborador_id),
+               KEY idx_colaborador (colaborador_id, semana)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
         $hecho[$k] = true;
     }
 
@@ -2846,6 +2865,9 @@ final class Asistencia {
         if ($pid && !isset($plantas[$pid])) return ['status' => 'error', 'message' => 'Esa planta no existe.'];
 
         $marcas = $this->ultimasMarcas($desde, $hasta);
+        // Los bonos y descuentos de la semana (de la plantilla): sólo con la semana desde su lunes (así se guardan)
+        $conMontos = $desde === self::inicioDeSemana($desde);
+        $montos = $conMontos ? $this->montosDe($desde) : [];
         $col = $this->pdo->query("SELECT * FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC);
         // Los días en que cada quien tenía su credencial ligada: un día pasado sin nada es «sin entrada» (no pasó su
         // credencial), no «sin marcar» (nadie le pasó lista)
@@ -2856,7 +2878,7 @@ final class Asistencia {
                        'futuro' => $d > $hoy, 'asistieron' => 0, 'faltaron' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0];
         }
         $filas = [];
-        $tot = ['asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0];
+        $tot = ['asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0, 'bonos' => 0.0, 'descuentos' => 0.0];
         foreach ($col as $c) {
             $cid = (int)$c['id'];
             $m = $marcas[$cid] ?? [];
@@ -2864,8 +2886,9 @@ final class Asistencia {
             $activo = (int)$c['activo'] === 1;
             $alta = substr((string)$c['creado'], 0, 10);              // antes de darse de alta no se le cuenta «sin marcar»
             $baja = $activo ? '' : substr((string)$c['actualizado'], 0, 10);   // ni desde el día en que se dio de baja
-            if ($alta > $hasta && !$m) continue;                       // todavía no estaba
-            if (!$activo && !$m && $baja <= $desde) continue;          // ya se había ido antes de la semana
+            $mo = $montos[$cid] ?? null;
+            if ($alta > $hasta && !$m && !$mo) continue;               // todavía no estaba (sí, si la plantilla le cargó algo)
+            if (!$activo && !$m && !$mo && $baja <= $desde) continue;  // ya se había ido antes de la semana
             $plantaFila = (int)$c['planta_id'];
             if ($m && !$activo) { $u = end($m); $plantaFila = $u['planta_id']; }   // de baja: la planta de su última marca (por fecha)
             if ($pid && $plantaFila !== $pid) continue;
@@ -2875,7 +2898,10 @@ final class Asistencia {
                      // 'caseta': los días en que la asistencia salió del control de accesos, con lo que pasó («entró 06:05»);
                      // 'sin_entrada_dias': días ya pasados en que tenía su credencial ligada y no la pasó; 'avisos': lo que hay que revisar
                      'caseta' => [], 'sin_entrada_dias' => [], 'avisos' => [],
-                     'asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0];
+                     'asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0,
+                     // (la plantilla de la semana) sus bonos y descuentos en pesos, para la nómina; null: no se le cargaron
+                     'bonos' => $mo ? $mo['bonos'] : null, 'descuentos' => $mo ? $mo['descuentos'] : null, 'concepto' => $mo ? $mo['concepto'] : ''];
+            if ($mo) { $tot['bonos'] += $mo['bonos']; $tot['descuentos'] += $mo['descuentos']; }
             foreach ($dias as $k => $d) {
                 $f = $d['fecha'];
                 $e = $m[$f]['estado'] ?? '';
@@ -2904,7 +2930,19 @@ final class Asistencia {
         unset($f);
         return ['status' => 'success', 'desde' => $desde, 'hasta' => $hasta, 'hoy' => $hoy, 'planta_id' => $pid,
                 'planta' => $pid ? $plantas[$pid] : 'Todas las plantas', 'dias' => $dias, 'colaboradores' => $filas, 'totales' => $tot + ['personas' => count($filas)],
-                'accesos' => $this->accesosLeidos];
+                'accesos' => $this->accesosLeidos, 'con_montos' => $conMontos, 'hay_montos' => (bool)$montos];
+    }
+
+    /** [colaborador_id => {bonos, descuentos, concepto, capturado, por}]: lo último que se cargó de cada quien para la semana que empieza en $semana. */
+    private function montosDe(string $semana): array {
+        $st = $this->pdo->prepare("SELECT colaborador_id, bonos, descuentos, concepto, capturado, usuario_nombre FROM asis_montos WHERE semana = ? ORDER BY id");
+        $st->execute([$semana]);
+        $r = [];
+        while ($f = $st->fetch(PDO::FETCH_ASSOC)) {
+            $r[(int)$f['colaborador_id']] = ['bonos' => round((float)$f['bonos'], 2), 'descuentos' => round((float)$f['descuentos'], 2),
+                                              'concepto' => (string)$f['concepto'], 'capturado' => (string)$f['capturado'], 'por' => (string)$f['usuario_nombre']];
+        }
+        return $r;
     }
 
     public function semana(array $p, array $usr): array {
@@ -2924,14 +2962,18 @@ final class Asistencia {
                    'Generado el ' . date('d/m/Y H:i', ControlAccesos::ahora()) . ' por ' . ($usr['nombre'] ?? $usr['usuario'] ?? '')
                    . ($s['accesos'] ? '' : ' · ATENCIÓN: no se pudo leer el control de accesos; sólo aparecen las marcas hechas a mano')];
         $x = new XlsxSimple();
-        $cab = array_merge(['N.º', 'Nombre', 'Planta', 'Puesto'], array_map(fn($d) => $d['nombre'], $s['dias']), ['Asistencias', 'Faltas', 'Sin entrada', 'Sin marcar']);
-        $ren = array_map(function ($f) {
+        // Los bonos y descuentos que se cargaron con la plantilla de la semana (sólo si hay)
+        $montos = !empty($s['hay_montos']);
+        $cab = array_merge(['N.º', 'Nombre', 'Planta', 'Puesto'], array_map(fn($d) => $d['nombre'], $s['dias']), ['Asistencias', 'Faltas', 'Sin entrada', 'Sin marcar'],
+                           $montos ? ['Bonos ($)', 'Descuentos ($)', 'Concepto'] : []);
+        $ren = array_map(function ($f) use ($montos) {
             $dias = [];
             foreach ($f['marcas'] as $fecha => $e) $dias[] = $e !== '' ? $e : (in_array($fecha, $f['sin_entrada_dias'], true) ? 'SE' : '');
-            return array_merge([$f['numero'], $f['nombre'] . ($f['activo'] ? '' : ' (BAJA)'), $f['planta'], $f['puesto']], $dias, [$f['asistencias'], $f['faltas'], $f['sin_entrada'], $f['sin_marcar']]);
+            return array_merge([$f['numero'], $f['nombre'] . ($f['activo'] ? '' : ' (BAJA)'), $f['planta'], $f['puesto']], $dias, [$f['asistencias'], $f['faltas'], $f['sin_entrada'], $f['sin_marcar']],
+                               $montos ? [$f['bonos'], $f['descuentos'], $f['concepto']] : []);
         }, $s['colaboradores']);
-        $x->hoja('Semana', $cab, $ren, array_merge([9, 36, 22, 18], array_fill(0, 7, 8), [12, 9, 12, 11]),
-                 array_merge(['texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'texto'), ['entero', 'entero', 'entero', 'entero']), $titulo);
+        $x->hoja('Semana', $cab, $ren, array_merge([9, 36, 22, 18], array_fill(0, 7, 8), [12, 9, 12, 11], $montos ? [12, 14, 40] : []),
+                 array_merge(['texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'texto'), ['entero', 'entero', 'entero', 'entero'], $montos ? ['pesos', 'pesos', 'texto'] : []), $titulo);
         // El historial: cada marca con quién y a qué hora (también las que se corrigieron después), de las mismas
         // personas que la hoja Semana
         $ids = array_column($s['colaboradores'], 'id');
@@ -2977,8 +3019,300 @@ final class Asistencia {
         return ['status' => 'success', 'archivo' => $archivo, 'url' => 'descargar.php?tipo=asistencia&f=' . rawurlencode($archivo)];
     }
 
+    /* ── La plantilla de la semana ──
+       Pedido del usuario: «Esta semana que pasó ya la contabilicé, pero no se hizo con control de acceso… Mándame alguna manera
+       de que yo pueda descargar un Excel y ponga los días laborados y tú me ayudes cargando esto de la semana que ya pasó.
+       También las faltas y todo lo que concierne… me vas a ayudar a generar la nómina» (semana corrida de 7 días, de lunes a
+       domingo: sólo «asistió» o «falta» por día; y por semana, bonos o descuentos).
+       ASIS_PLANTILLA arma el Excel de una semana (lunes a domingo) con cada colaborador, lo que el sistema ya sabe de cada día
+       (A o F: del pase de lista o de la caseta) y sus bonos y descuentos; se llena y ASIS_SEMANA_CARGAR lo carga: primero lo
+       revisa (qué cambia, de quién, lo que no se entiende) y, al aplicarlo, cada día que cambia queda como una marca a mano —la
+       última cuenta, como en el pase de lista, y gana a lo que registró la caseta: quien llenó la plantilla lo tenía a la vista—
+       y los montos en asis_montos. Lo que va en blanco no cambia nada. */
+    private const DIAS_PLANTILLA = [1 => 'LUN', 2 => 'MAR', 3 => 'MIE', 4 => 'JUE', 5 => 'VIE', 6 => 'SAB', 7 => 'DOM'];
+    private const MAX_MONTO = 1000000;                          // pesos: más que eso es un error de dedo
+    private const COL_DIA0 = 6;                                 // la columna del lunes en la plantilla (G)
+
+    private static function fechaTexto(string $f): string { return substr($f, 8, 2) . '/' . substr($f, 5, 2) . '/' . substr($f, 0, 4); }
+
+    /** Los colaboradores de la plantilla: los activos (de la planta elegida) y quien se dio de baja durante la semana o tiene algo en ella. */
+    private function filasPlantilla(string $desde, int $pid, array $usr): array {
+        $hasta = self::masDias($desde, 6);
+        $plantas = [];
+        foreach ($this->plantasDe($usr, true) as $pl) $plantas[$pl['id']] = $pl['nombre'];
+        $marcas = $this->ultimasMarcas($desde, $hasta);
+        $montos = $this->montosDe($desde);
+        $qr = self::conPropios() ? $this->qrPropios() : [];
+        $cred = [];
+        foreach ($this->credenciales() as $clave => $cid) $cred[$cid][] = Personal::idMostrado((string)$clave);
+        $filas = [];
+        foreach ($this->pdo->query("SELECT * FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC) as $c) {
+            $cid = (int)$c['id'];
+            $m = $marcas[$cid] ?? [];
+            ksort($m);
+            $activo = (int)$c['activo'] === 1;
+            $baja = $activo ? '' : substr((string)$c['actualizado'], 0, 10);
+            if (!$activo && !$m && !isset($montos[$cid]) && $baja <= $desde) continue;     // ya se había ido antes de la semana
+            $pl = (int)$c['planta_id'];
+            if ($m && !$activo) { $u = end($m); $pl = $u['planta_id']; }
+            if (!isset($plantas[$pl]) || ($pid && $pl !== $pid)) continue;
+            $dias = [];
+            for ($i = 0, $d = $desde; $i < 7; $i++, $d = self::masDias($d, 1)) $dias[$d] = $m[$d]['estado'] ?? '';
+            $filas[] = ['id' => $cid, 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
+                        'planta' => $plantas[$pl] . ($activo ? '' : ' (de baja)'), 'activo' => $activo,
+                        'qr' => isset($qr[$cid]) ? 'QR AVBA ' . Personal::idMostrado($qr[$cid]) : implode(', ', $cred[$cid] ?? []),
+                        'dias' => $dias, 'montos' => $montos[$cid] ?? null];
+        }
+        usort($filas, fn($a, $b) => strcmp($a['planta'], $b['planta']));
+        $porPlanta = [];
+        foreach ($filas as $f) $porPlanta[$f['planta']][] = $f;
+        $filas = [];
+        foreach ($porPlanta as $g) { self::ordenar($g); array_push($filas, ...$g); }
+        return ['filas' => $filas, 'planta' => $pid ? ($plantas[$pid] ?? '') : 'Todas las plantas', 'existe' => !$pid || isset($plantas[$pid])];
+    }
+
+    public function plantilla(array $p, array $usr): array {
+        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        $hoy = self::hoy();
+        $desde = self::inicioDeSemana(self::fechaValida($p['desde'] ?? null) ? (string)$p['desde'] : $hoy);   // siempre de lunes a domingo
+        if ($desde > $hoy) return ['status' => 'error', 'message' => 'Esa semana todavía no empieza.'];
+        $hasta = self::masDias($desde, 6);
+        $pid = (int)($p['planta_id'] ?? 0);
+        $this->ligarSeguras();
+        $r = $this->filasPlantilla($desde, $pid, $usr);
+        if (!$r['existe']) return ['status' => 'error', 'message' => 'Esa planta no existe.'];
+        $fechas = [];
+        for ($i = 0, $d = $desde; $i < 7; $i++, $d = self::masDias($d, 1)) $fechas[] = $d;
+        $cab = array_merge(['Clave (no la cambies)', 'N.º', 'Nombre', 'Puesto', 'Planta', 'QR o credencial'],
+                           array_map(fn($f) => self::DIAS_PLANTILLA[(int)date('N', strtotime($f . ' 12:00:00'))] . ' ' . self::fechaTexto($f), $fechas),
+                           ['Días laborados', 'Faltas', 'Bonos ($)', 'Descuentos ($)', 'Concepto (bonos o descuentos)']);
+        $colA = XlsxSimple::columna(self::COL_DIA0); $colZ = XlsxSimple::columna(self::COL_DIA0 + 6);
+        $ren = array_map(function ($f) use ($colA, $colZ) {
+            $mo = $f['montos'];
+            return array_merge([(string)$f['id'], $f['numero'], $f['nombre'], $f['puesto'], $f['planta'], $f['qr']], array_values($f['dias']),
+                               ["COUNTIF({$colA}{r}:{$colZ}{r},\"A\")", "COUNTIF({$colA}{r}:{$colZ}{r},\"F\")",
+                                $mo ? $mo['bonos'] : '', $mo ? $mo['descuentos'] : '', $mo ? $mo['concepto'] : '']);
+        }, $r['filas']);
+        $arriba = ['Plantilla de asistencia AVBA · Semana del lunes ' . self::fechaTexto($desde) . ' al domingo ' . self::fechaTexto($hasta) . ' · ' . $r['planta'],
+                   'Escribe en cada día A (asistió) o F (falta); también se puede elegir de la lista. En blanco: ese día no se cambia. Lo que el sistema ya sabía viene escrito.',
+                   'Bonos y Descuentos en pesos, sin el signo $ (en blanco: no se cambia; 0 lo quita). En «Concepto», de qué son. No cambies la columna Clave ni los títulos.',
+                   'Al terminar, guárdalo y cárgalo en Control de asistencia → Semana → «Cargar la semana llena»: antes de guardar te dice qué cambia.',
+                   'Generada el ' . date('d/m/Y H:i', ControlAccesos::ahora()) . ' por ' . ($usr['nombre'] ?? $usr['usuario'] ?? '') . ' · control de accesos de la planta ' . Planta::nombre()];
+        $x = new XlsxSimple();
+        $x->hoja('Semana', $cab, $ren, array_merge([19, 9, 36, 20, 18, 16], array_fill(0, 7, 15), [14, 8, 12, 14, 36]),
+                 array_merge(['texto', 'texto', 'texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'llenar'), ['formula', 'formula', 'llenar_pesos', 'llenar_pesos', 'llenar']),
+                 $arriba, ['listas' => array_fill_keys(range(self::COL_DIA0, self::COL_DIA0 + 6), 'A,F'), 'columnas_fijas' => 3]);   // la Clave, el N.º y el Nombre, fijos
+        $archivo = 'ASISTENCIA_PLANTILLA_' . $desde . '_' . bin2hex(random_bytes(6)) . '.xlsx';
+        if (!$x->guardar(Tablero::carpetaReportes() . $archivo)) return ['status' => 'error', 'message' => 'No se pudo guardar el Excel en el servidor.'];
+        return ['status' => 'success', 'archivo' => $archivo, 'url' => 'descargar.php?tipo=asistencia&f=' . rawurlencode($archivo),
+                'desde' => $desde, 'hasta' => $hasta, 'personas' => count($ren)];
+    }
+
+    /** 'A' | 'F' | '' (en blanco: no cambia) | null (no se entiende) */
+    private static function valorDia(string $v): ?string {
+        $t = trim((string)preg_replace('/[\s.]+/', ' ', textoEstandar($v)));
+        if ($t === '' || in_array($t, ['-', '—', '–'], true)) return '';
+        if (in_array($t, ['A', 'ASISTIO', 'ASISTENCIA', 'SI', '1', '✓', '✔'], true)) return 'A';
+        if (in_array($t, ['F', 'FALTA', 'FALTO', 'NO', '0', '✗', '✘'], true)) return 'F';
+        return null;
+    }
+    /** Un monto en pesos: float, '' (en blanco) o null (no se entiende). */
+    private static function valorMonto(string $v): float|string|null {
+        $t = trim(str_replace(['$', ',', ' ', 'MXN', 'mxn'], '', $v));
+        if ($t === '' || $t === '-') return '';
+        if (!is_numeric($t)) return null;
+        return round((float)$t, 2);
+    }
+    /** La fecha de un título de la plantilla («LUN 30/11/2026»), o de una celda de fecha de Excel; null si no es un día. */
+    private static function fechaDeTitulo(string $v): ?string {
+        if (preg_match('/(\d{1,2})\/(\d{1,2})\/(\d{4})/', $v, $m) && checkdate((int)$m[2], (int)$m[1], (int)$m[3])) return sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $v, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1])) return sprintf('%04d-%02d-%02d', $m[1], $m[2], $m[3]);
+        if (preg_match('/^\d{5}(\.0+)?$/', trim($v)) && (int)$v > 40000 && (int)$v < 60000) return gmdate('Y-m-d', ((int)$v - 25569) * 86400);   // número de serie de Excel
+        return null;
+    }
+
+    /**
+     * Carga la plantilla de la semana llena: modo «revisar» (no cambia nada) o «aplicar».
+     * Cada renglón es de un colaborador por su Clave (y su nombre tiene que ser el suyo); sin Clave, por su número o su nombre.
+     */
+    public function semanaCargar(array $p, array $archivo, array $usr): array {
+        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        if (empty($archivo['tmp_name']) || (int)($archivo['error'] ?? 1) !== UPLOAD_ERR_OK) return ['status' => 'error', 'message' => 'Elige el archivo de Excel.'];
+        $aplicar = ($p['modo'] ?? 'revisar') === 'aplicar';
+        $l = LectorTabla::leerHojas((string)$archivo['tmp_name'], (string)($archivo['name'] ?? ''));
+        if (!$l['ok']) return ['status' => 'error', 'message' => $l['message']];
+        // La hoja con la tabla: un renglón de títulos con «Nombre» y los días de la semana
+        $hoja = null; $tit = 0; $cols = null;
+        foreach ($l['hojas'] as $h) {
+            foreach (array_slice($h['renglones'], 0, 30, true) as $n => $r) {
+                $c = ['clave' => -1, 'numero' => -1, 'nombre' => -1, 'bonos' => -1, 'descuentos' => -1, 'concepto' => -1, 'dias' => []];
+                foreach ($r as $i => $v) {
+                    $t = textoEstandar($v);
+                    if ($t === '') continue;
+                    if (($f = self::fechaDeTitulo($v)) !== null) { $c['dias'][$i] = $f; continue; }
+                    if (str_starts_with($t, 'CLAVE') && $c['clave'] < 0) $c['clave'] = $i;
+                    elseif (str_starts_with($t, 'NOMBRE') && $c['nombre'] < 0) $c['nombre'] = $i;
+                    elseif (preg_match('/^(N\.?\s*º|N\.?\s*°|NO\.|NUM|N\.?$)/u', $t) && $c['numero'] < 0) $c['numero'] = $i;
+                    elseif (str_starts_with($t, 'BONO') && $c['bonos'] < 0) $c['bonos'] = $i;
+                    elseif (str_starts_with($t, 'DESCUENTO') && $c['descuentos'] < 0) $c['descuentos'] = $i;
+                    elseif ((str_starts_with($t, 'CONCEPTO') || str_starts_with($t, 'OBSERVACION')) && $c['concepto'] < 0) $c['concepto'] = $i;
+                }
+                if ($c['nombre'] >= 0 && $c['dias']) { $hoja = $h; $tit = $n; $cols = $c; break 2; }
+            }
+        }
+        if (!$hoja) return ['status' => 'error', 'message' => 'No encontré la tabla de la plantilla: un renglón de títulos con «Nombre» y los días («LUN 30/11/2026»…). Descarga la plantilla y llénala sin cambiar los títulos.'];
+        // ¿Es de esta planta? (la plantilla lo dice arriba de la tabla)
+        foreach ($hoja['renglones'] as $n => $r) {
+            if ($n >= $tit) break;
+            if (preg_match('/DE LA PLANTA ([A-Z0-9-]+)/', textoEstandar(implode(' ', $r)), $m) && $m[1] !== textoEstandar(Planta::nombre())) {
+                return ['status' => 'error', 'message' => 'Esta plantilla es del control de accesos de la planta ' . $m[1] . ' y aquí es la planta ' . Planta::nombre() . ': cárgala allá.'];
+            }
+        }
+        $fechas = array_values(array_unique($cols['dias']));
+        sort($fechas);
+        $desde = self::inicioDeSemana($fechas[0]);
+        $hasta = self::masDias($desde, 6);
+        if (end($fechas) > $hasta || count($fechas) !== count($cols['dias'])) {
+            return ['status' => 'error', 'message' => 'Los días de los títulos no son de una sola semana (de lunes a domingo) o hay uno repetido. Descarga la plantilla de esa semana otra vez.'];
+        }
+        $hoy = self::hoy();
+        $hayMontos = $cols['bonos'] >= 0 || $cols['descuentos'] >= 0;
+
+        // Los colaboradores (todos: también los de baja) y lo que ya sabe el sistema de esa semana
+        $col = [];
+        foreach ($this->pdo->query("SELECT id, numero, nombre, planta_id, activo, creado FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC) as $c) $col[(int)$c['id']] = $c;
+        $porNumero = []; $porNombre = [];
+        foreach ($col as $cid => $c) {
+            if ((string)$c['numero'] !== '') $porNumero[textoEstandar($c['numero'])][] = $cid;
+            $porNombre[self::claveNombre((string)$c['nombre'])][] = $cid;
+        }
+        $marcas = $this->ultimasMarcas($desde, $hasta);
+        $montos = $this->montosDe($desde);
+
+        $problemas = []; $cambios = []; $vistos = []; $marcasNuevas = []; $montosNuevos = [];
+        $cuenta = ['personas' => 0, 'marcas' => 0, 'asistencias' => 0, 'faltas' => 0, 'iguales' => 0, 'en_blanco' => 0, 'montos' => 0];
+        $txtDia = fn(string $f) => self::DIAS_PLANTILLA[(int)date('N', strtotime($f . ' 12:00:00'))] . ' ' . substr($f, 8, 2) . '/' . substr($f, 5, 2);
+        foreach ($hoja['renglones'] as $n => $r) {
+            if ($n <= $tit) continue;
+            $nombre = trim((string)($r[$cols['nombre']] ?? ''));
+            $clave = $cols['clave'] >= 0 ? trim((string)($r[$cols['clave']] ?? '')) : '';
+            $numero = $cols['numero'] >= 0 ? trim((string)($r[$cols['numero']] ?? '')) : '';
+            $algo = false;
+            foreach ($cols['dias'] as $i => $f) if (trim((string)($r[$i] ?? '')) !== '') $algo = true;
+            foreach (['bonos', 'descuentos', 'concepto'] as $k) if ($cols[$k] >= 0 && trim((string)($r[$cols[$k]] ?? '')) !== '') $algo = true;
+            if ($nombre === '' && $clave === '') { if ($algo) $problemas[] = ['renglon' => $n, 'texto' => '', 'motivo' => 'El renglón no dice de quién es (sin Clave ni Nombre): no se carga.']; continue; }
+            if (in_array(textoEstandar($nombre), ['TOTAL', 'TOTALES'], true)) continue;
+            // ¿De quién es?
+            $cid = 0;
+            if ($clave !== '') {
+                if (!ctype_digit($clave) || !isset($col[(int)$clave])) { $problemas[] = ['renglon' => $n, 'texto' => $nombre, 'motivo' => 'La Clave «' . $clave . '» no es de ningún colaborador: descarga la plantilla otra vez (o borra la Clave y deja su nombre como está en Colaboradores).']; continue; }
+                $cid = (int)$clave;
+                if ($nombre !== '' && !self::esLaMisma($nombre, (string)$col[$cid]['nombre'])) {
+                    $problemas[] = ['renglon' => $n, 'texto' => $nombre, 'motivo' => 'La Clave ' . $clave . ' es de ' . $col[$cid]['nombre'] . ', no de ' . textoEstandar($nombre) . ': no se carga. Revisa que no se hayan movido los renglones.'];
+                    continue;
+                }
+            } else {
+                $c1 = $numero !== '' ? ($porNumero[textoEstandar($numero)] ?? []) : [];
+                $c2 = $porNombre[self::claveNombre($nombre)] ?? [];
+                $cand = $c1 ? array_values(array_filter($c1, fn($x) => $nombre === '' || self::esLaMisma($nombre, (string)$col[$x]['nombre']))) : $c2;
+                if (count($cand) !== 1) {
+                    $problemas[] = ['renglon' => $n, 'texto' => $nombre, 'motivo' => count($cand) > 1
+                        ? 'Hay ' . count($cand) . ' colaboradores que se llaman así: escribe su Clave (descarga la plantilla otra vez).'
+                        : 'No está en Colaboradores: agrégalo primero en la pestaña Colaboradores y descarga la plantilla otra vez.'];
+                    continue;
+                }
+                $cid = $cand[0];
+            }
+            if (isset($vistos[$cid])) { $problemas[] = ['renglon' => $n, 'texto' => $nombre, 'motivo' => (string)$col[$cid]['nombre'] . ' ya viene en el renglón ' . $vistos[$cid] . ': no se carga dos veces.']; continue; }
+            $vistos[$cid] = $n;
+            $cuenta['personas']++;
+            $persona = ['id' => $cid, 'nombre' => (string)$col[$cid]['nombre'], 'numero' => (string)($col[$cid]['numero'] ?? ''), 'renglon' => $n, 'dias' => [], 'montos' => null, 'avisos' => []];
+            $antes = $marcas[$cid] ?? [];
+            $quedan = ['A' => 0, 'F' => 0];
+            foreach ($cols['dias'] as $i => $f) {
+                $crudo = trim((string)($r[$i] ?? ''));
+                $v = self::valorDia($crudo);
+                $ya = (string)($antes[$f]['estado'] ?? '');
+                if ($v === null) { $problemas[] = ['renglon' => $n, 'texto' => (string)$col[$cid]['nombre'], 'motivo' => 'El ' . $txtDia($f) . ' dice «' . $crudo . '»: escribe A (asistió) o F (falta). Ese día no se carga.']; $v = ''; }
+                elseif ($v !== '' && $f > $hoy) { $problemas[] = ['renglon' => $n, 'texto' => (string)$col[$cid]['nombre'], 'motivo' => 'El ' . $txtDia($f) . ' todavía no llega: ese día no se carga.']; $v = ''; }
+                $queda = $v !== '' ? $v : $ya;
+                if (isset($quedan[$queda])) $quedan[$queda]++;
+                if ($v === '') { $cuenta['en_blanco']++; continue; }
+                if ($v === $ya) { $cuenta['iguales']++; continue; }
+                $persona['dias'][] = ['fecha' => $f, 'antes' => $ya, 'ahora' => $v, 'caseta' => ($antes[$f]['origen'] ?? '') === 'accesos'];
+                if ($v === 'F' && ($antes[$f]['origen'] ?? '') === 'accesos') {
+                    $persona['avisos'][] = 'El ' . $txtDia($f) . ' la caseta registró su ' . ($antes[$f]['entro'] !== '' ? 'entrada a las ' . $antes[$f]['entro'] : 'salida a las ' . $antes[$f]['salio']) . ': con la F cuenta la falta (la semana lo marca para revisar).';
+                }
+                $marcasNuevas[] = ['cid' => $cid, 'fecha' => $f, 'estado' => $v];
+                $cuenta['marcas']++;
+                $cuenta[$v === 'A' ? 'asistencias' : 'faltas']++;
+            }
+            $persona['quedan'] = $quedan;
+            // Bonos y descuentos: en blanco no cambia; lo demás, sobre lo que ya tenía
+            if ($hayMontos) {
+                $ya = $montos[$cid] ?? ['bonos' => 0.0, 'descuentos' => 0.0, 'concepto' => ''];
+                $nuevo = ['bonos' => $ya['bonos'], 'descuentos' => $ya['descuentos'], 'concepto' => $ya['concepto']];
+                $bien = true;
+                foreach (['bonos', 'descuentos'] as $k) {
+                    if ($cols[$k] < 0) continue;
+                    $crudo = trim((string)($r[$cols[$k]] ?? ''));
+                    $v = self::valorMonto($crudo);
+                    if ($v === null || (is_float($v) && ($v < 0 || $v > self::MAX_MONTO))) {
+                        $problemas[] = ['renglon' => $n, 'texto' => (string)$col[$cid]['nombre'], 'motivo' => ucfirst($k) . ': «' . $crudo . '» no es una cantidad en pesos (sin signo menos). Sus bonos y descuentos no se cargan.'];
+                        $bien = false;
+                    } elseif ($v !== '') $nuevo[$k] = $v;
+                }
+                if ($cols['concepto'] >= 0 && ($t = textoLibre($r[$cols['concepto']] ?? '', 300)) !== '') $nuevo['concepto'] = $t;
+                $cambia = $bien && (abs($nuevo['bonos'] - $ya['bonos']) > 0.004 || abs($nuevo['descuentos'] - $ya['descuentos']) > 0.004 || $nuevo['concepto'] !== $ya['concepto']);
+                if ($cambia) {
+                    $persona['montos'] = ['antes' => isset($montos[$cid]) ? $ya : null, 'ahora' => $nuevo];
+                    $montosNuevos[] = ['cid' => $cid] + $nuevo;
+                    $cuenta['montos']++;
+                }
+            }
+            if ($persona['dias'] || $persona['montos']) $cambios[] = $persona;
+        }
+        $res = ['status' => 'success', 'desde' => $desde, 'hasta' => $hasta, 'archivo' => (string)($archivo['name'] ?? ''), 'cuenta' => $cuenta,
+                'con_montos' => $hayMontos, 'cambios' => array_slice($cambios, 0, 400), 'total_cambios' => count($cambios),
+                'problemas' => array_slice($problemas, 0, 200), 'total_problemas' => count($problemas)];
+        if (!$aplicar) return $res;
+        if (!$marcasNuevas && !$montosNuevos) return ['status' => 'error', 'message' => 'No hay nada que cargar: la plantilla dice lo mismo que el sistema (o va en blanco).'] + $res;
+
+        // Al guardar: una marca a mano por día que cambia (con la planta que tenía ese día) y los montos de quien cambian
+        $plantaEn = $this->pdo->prepare("SELECT planta_anterior FROM asis_cambios_planta WHERE colaborador_id = ? AND cuando > ? ORDER BY cuando, id LIMIT 1");
+        $insertar = $this->pdo->prepare("INSERT INTO asis_marcas (uid, fecha, colaborador_id, planta_id, estado, capturado, recibido, usuario, usuario_nombre)
+                                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $vio = $this->pdo->prepare("INSERT INTO asis_marcas_vio (uid, visto) VALUES (?, ?)");
+        $monto = $this->pdo->prepare("INSERT INTO asis_montos (semana, colaborador_id, bonos, descuentos, concepto, capturado, usuario, usuario_nombre, origen, archivo)
+                                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'plantilla', ?)");
+        $ahora = self::ahoraTexto();
+        $quien = (string)($usr['nombre'] ?? '') !== '' ? (string)$usr['nombre'] : (string)$usr['usuario'];
+        $nombreArchivo = mb_substr(basename((string)($archivo['name'] ?? '')), 0, 150);
+        $this->pdo->beginTransaction();
+        try {
+            foreach ($marcasNuevas as $m) {
+                $pid = (int)$col[$m['cid']]['planta_id'];
+                $plantaEn->execute([$m['cid'], $m['fecha'] . ' 23:59:59']);
+                if (($a = $plantaEn->fetchColumn()) !== false) $pid = (int)$a;
+                $uid = 'xls-' . bin2hex(random_bytes(12));
+                $insertar->execute([$uid, $m['fecha'], $m['cid'], $pid, $m['estado'], $ahora, $ahora, (string)$usr['usuario'], $quien . ' (plantilla de la semana)']);
+                $vio->execute([$uid, $ahora]);                           // quien la llenó tenía a la vista lo de la caseta: gana lo de la plantilla
+            }
+            foreach ($montosNuevos as $m) $monto->execute([$desde, $m['cid'], $m['bonos'], $m['descuentos'], $m['concepto'], $ahora, (string)$usr['usuario'], $quien, $nombreArchivo]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+        $txt = 'Se cargó la semana del lunes ' . self::fechaTexto($desde) . ' al domingo ' . self::fechaTexto($hasta) . ': ';
+        $partes = [];
+        if ($cuenta['marcas']) $partes[] = $cuenta['marcas'] . ($cuenta['marcas'] === 1 ? ' día' : ' días') . ' (' . $cuenta['asistencias'] . ' asistencias y ' . $cuenta['faltas'] . ' faltas)';
+        if ($cuenta['montos']) $partes[] = 'los bonos o descuentos de ' . $cuenta['montos'] . ($cuenta['montos'] === 1 ? ' colaborador' : ' colaboradores');
+        return ['status' => 'success', 'aplicado' => true, 'message' => $txt . implode(' y ', $partes) . '.'] + $res;
+    }
+
     public static function rutaExcel(string $archivo): ?string {
-        if (!preg_match('/^ASISTENCIA_\d{4}-\d{2}-\d{2}_[a-f0-9]{12}\.xlsx$/', $archivo)) return null;
+        if (!preg_match('/^ASISTENCIA_(PLANTILLA_)?\d{4}-\d{2}-\d{2}_[a-f0-9]{12}\.xlsx$/', $archivo)) return null;
         $abs = ControlAccesos::carpeta() . 'reportes/' . $archivo;
         return is_file($abs) ? $abs : null;
     }
