@@ -91,9 +91,15 @@
   .res .nota{font-size:14px;color:var(--sub);line-height:1.5;margin-top:10px}
   .res .fuera{font-size:20px;font-weight:800;color:var(--rojo);margin-top:8px;line-height:1.3}
   /* (CDU) Las condiciones de trabajo de la base de ingreso («NO APTO PARA ALTURAS»): muy a la vista, antes de los cursos */
-  .res .condiciones{margin-top:14px;border:3px solid #B45309;background:var(--ambar-claro);color:#7A3E00;border-radius:14px;padding:12px 14px}
-  .res .condiciones b{display:block;font-size:14px;letter-spacing:.4px}
-  .res .condiciones span{display:block;font-size:22px;font-weight:900;line-height:1.25;margin-top:4px;overflow-wrap:anywhere}
+  .res .condiciones{margin-top:14px;border:3px solid #B45309;background:var(--ambar-claro);color:#7A3E00;border-radius:14px;padding:14px 16px}
+  .res .condiciones b{display:block;font-size:15px;letter-spacing:.4px}
+  .res .condiciones span{display:block;font-size:26px;font-weight:900;line-height:1.2;margin-top:4px;overflow-wrap:anywhere}
+  .res .condiciones small{display:block;font-size:15px;font-weight:700;margin-top:8px;line-height:1.35}
+  /* la leyenda dice que NO puede hacer algo («NO APTO PARA ALTURAS»): en rojo, lo primero que se ve */
+  .res .condiciones.no-apto{border-color:var(--rojo);background:var(--rojo-claro);color:#7F1D1D}
+  /* un curso vigente que choca con la leyenda: no lo puede realizar aunque esté vigente */
+  .res li.cu.restringido i{background:var(--rojo-claro);color:var(--rojo)}
+  .res li.cu.restringido .vig{color:var(--rojo);font-weight:900}
   .res .hora{font-size:12.5px;color:var(--sub);margin-top:12px}
   .base-tx{font-size:13px;color:var(--sub);line-height:1.5;margin:6px 4px 0;text-align:center}
   .base-tx.mal{color:var(--rojo);font-weight:600}
@@ -519,14 +525,46 @@
     if (c[4] === 'por_vencer') { var d = diasEntre(h, c[3]); return '⚠ Vence el ' + dmy(c[3]) + ' · ' + (d <= 0 ? 'hoy' : d === 1 ? 'mañana' : 'en ' + d + ' días'); }
     return 'Vigente hasta ' + dmy(c[3]);
   }
-  function filaCurso(c, h) {
+  /** restringido: la leyenda de sus condiciones de trabajo, si el curso choca con ella (no lo puede realizar aunque esté vigente) */
+  function filaCurso(c, h, restringido) {
     var vencido = c[4] === 'vencido';
     var det = [];
+    if (restringido) det.push('Su curso: ' + textoVigencia(c, h));
     if (c[2]) det.push('Tomado el ' + dmy(c[2]));
     if (c[5]) det.push('vigencia calculada: ' + R_CURSOS.meses + ' meses desde el curso');
     if (c[1] && c[1] !== c[0]) det.push(c[1]);
-    return '<li class="cu ' + c[4] + '" data-curso="' + esc(c[0]) + '"><i>' + (vencido ? '✖' : c[4] === 'por_vencer' ? '!' : '✔') + '</i><div><b>' + esc(c[0]) + '</b>' +
-      '<span class="vig">' + esc(vencido ? 'Venció el ' + dmy(c[3]) : textoVigencia(c, h)) + '</span>' + (det.length ? '<small>' + esc(det.join(' · ')) + '</small>' : '') + '</div></li>';
+    return '<li class="cu ' + c[4] + (restringido ? ' restringido' : '') + '" data-curso="' + esc(c[0]) + '"><i>' + (restringido ? '⛔' : vencido ? '✖' : c[4] === 'por_vencer' ? '!' : '✔') + '</i><div><b>' + esc(c[0]) + '</b>' +
+      '<span class="vig">' + esc(restringido ? 'NO PUEDE REALIZARLO: ' + restringido : vencido ? 'Venció el ' + dmy(c[3]) : textoVigencia(c, h)) + '</span>' + (det.length ? '<small>' + esc(det.join(' · ')) + '</small>' : '') + '</div></li>';
+  }
+  /* (CDU) Las condiciones de trabajo que dicen que NO puede hacer algo («NO APTO PARA ALTURAS», «NO ESPACIOS CONFINADOS»): las palabras
+     de lo que no puede (sin las de relleno; las primeras 6 letras: ALTURA, ESPACI, CONFIN…), para poner la leyenda en rojo y marcar el
+     curso que choca con ella (pedido del usuario: «el supervisor debe ver la leyenda de que no se puede realizar trabajos en altura… y debe
+     ser la prioridad, debe aparecer antes que todos los cursos»). Un renglón sin «NO» («SÓLO TRABAJOS EN PISO») no marca ningún curso. */
+  var RELLENO = {};
+  ('APTO APTA APTOS APTAS PARA PUEDE PUEDEN DEBE DEBEN REALIZAR REALIZA HACER TRABAJO TRABAJOS TRABAJAR ACTIVIDAD ACTIVIDADES LABOR LABORES ' +
+   'OPERAR SOLO NINGUN NINGUNA NINGUNO TIPO TIPOS CUALQUIER ESTA ESTE ESTAS ESTOS HASTA NUEVO AVISO PERMITIDO PERMITIDA AUTORIZADO ' +
+   'AUTORIZADA RESTRINGIDO RESTRINGIDA RESTRICCION RESTRICCIONES PROHIBIDO PROHIBIDA IMPEDIDO IMPEDIDA MEDICO MEDICA ORDEN CONDICION ' +
+   'CONDICIONES PERSONA PERSONAL PLANTA AREA AREAS ZONA ZONAS DONDE COMO SEGUN PUESTO ENTRAR INGRESAR ESTAR TAREA TAREAS DESDE MIENTRAS ' +
+   'EJEMPLO PRUEBA').split(' ').forEach(function (w) { RELLENO[w] = 1; });
+  function letras(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); }
+  function noPuede(ct) {
+    var out = [];
+    letras(ct).split(/[;,·\/\n.()]+/).forEach(function (renglon) {
+      var ws = renglon.replace(/[^A-Z0-9 ]+/g, ' ').trim().split(/\s+/);
+      if (!ws.some(function (w) { return w === 'NO' || w === 'NI' || /^(PROHIBID|RESTRING|RESTRICC|IMPEDID)/.test(w); })) return;
+      ws.forEach(function (w) {
+        if (w.length < 4 || RELLENO[w] || /^\d+$/.test(w)) return;
+        var k = w.length <= 6 && /S$/.test(w) ? w.slice(0, -1) : w.slice(0, 6);      // «GRUAS» → «GRUA» (también «GRUA»)
+        if (out.indexOf(k) < 0) out.push(k);
+      });
+    });
+    return out;
+  }
+  /** ¿El curso (su nombre o su grupo: «IZAJE», «ALTURAS») es de lo que no puede hacer? */
+  function chocaCurso(c, claves) {
+    if (!claves.length) return false;
+    var ws = letras(c[0] + ' ' + (c[1] || '')).replace(/[^A-Z0-9 ]+/g, ' ').trim().split(/\s+/);
+    return ws.some(function (w) { return claves.some(function (k) { return w.length >= k.length && w.slice(0, k.length) === k; }); });
   }
   function mostrar(r, callado) {
     ULTIMA = r;
@@ -548,17 +586,28 @@
       var orden = { vigente: 0, por_vencer: 1, vencido: 2 };
       cursos.sort(function (a, b) { return orden[a[4]] - orden[b[4]] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0); });
       var activos = cursos.filter(function (c) { return c[4] !== 'vencido'; }), vencidos = cursos.filter(function (c) { return c[4] === 'vencido'; });
+      // (CDU) sus condiciones de trabajo: lo que NO puede hacer, y los cursos vigentes que chocan con eso (no los puede realizar)
+      var ct = x[4] ? String(x[4]) : '', claves = noPuede(ct);
+      var restringidos = activos.filter(function (c) { return chocaCurso(c, claves); });
+      var puede = activos.filter(function (c) { return !chocaCurso(c, claves); });
       html = (prueba ? '<div class="prueba" id="res-prueba"><i>🧪</i><span>Código de PRUEBA: así se ven los cursos de una persona. No es una persona real.</span></div>' : '') +
              '<span class="carnet">' + esc(prueba ? 'PRUEBA · ' + codigo : textoCarnet(String(x[0] || codigo))) + '</span>' +
              '<div class="nombre" id="res-nombre">' + esc(x[1] || '') + '</div><div class="empresa">' + esc(x[2] || 'Sin empresa en la base') + '</div>';
-      // (CDU) sus condiciones de trabajo u observaciones de la base de ingreso, antes de los cursos (pedido del usuario: «Cuando el
-      // supervisor escanee… deberá aparecer esa leyenda de no apto para alturas»)
-      if (x[4]) html += '<div class="condiciones" id="res-condiciones"><b>⚠ CONDICIONES DE TRABAJO</b><span>' + esc(String(x[4])) + '</span></div>';
+      // (CDU) sus condiciones de trabajo u observaciones de la base de ingreso: LA PRIORIDAD, antes de todos los cursos (pedido del
+      // usuario: «Cuando el supervisor escanee… deberá aparecer esa leyenda de no apto para alturas» y «debe ser la prioridad, debe
+      // aparecer antes que todos los cursos»); en rojo si dice que NO puede hacer algo
+      if (ct) html += '<div class="condiciones' + (claves.length ? ' no-apto' : '') + '" id="res-condiciones"><b>' + (claves.length ? '⛔' : '⚠') +
+        ' CONDICIONES DE TRABAJO</b><span>' + esc(ct) + '</span>' + (restringidos.length ? '<small>No puede realizar ' +
+        esc(restringidos.map(function (c) { return c[0]; }).join(', ')) + ' aunque su curso esté vigente.</small>' : '') + '</div>';
       if (!cursos.length) html += '<div class="resumen gris"><i>—</i><span>Sin cursos registrados</span></div><p class="nota">La base de ingreso no trae cursos DC-3 de esta persona.</p>';
       else {
-        html += activos.length ? '<div class="resumen si" id="res-resumen"><i>✔</i><span>' + activos.length + (activos.length === 1 ? ' curso DC-3 vigente' : ' cursos DC-3 vigentes') + '</span></div>'
-                               : '<div class="resumen no" id="res-resumen"><i>✖</i><span>Sin cursos DC-3 vigentes</span></div>';
-        if (activos.length) html += '<ul id="res-activos">' + activos.map(function (c) { return filaCurso(c, h); }).join('') + '</ul>';
+        // primero los cursos vigentes que NO puede realizar (chocan con sus condiciones de trabajo), después los que sí
+        if (restringidos.length) html += '<div class="resumen no" id="res-restringidos-tx"><i>⛔</i><span>' + restringidos.length +
+          (restringidos.length === 1 ? ' curso vigente que NO puede realizar' : ' cursos vigentes que NO puede realizar') + '</span></div>' +
+          '<ul id="res-restringidos">' + restringidos.map(function (c) { return filaCurso(c, h, ct); }).join('') + '</ul>';
+        html += puede.length ? '<div class="resumen si" id="res-resumen"><i>✔</i><span>' + puede.length + (puede.length === 1 ? ' curso DC-3 vigente' : ' cursos DC-3 vigentes') + '</span></div>'
+                             : '<div class="resumen no" id="res-resumen"><i>✖</i><span>' + (restringidos.length ? 'Sin otros cursos DC-3 vigentes' : 'Sin cursos DC-3 vigentes') + '</span></div>';
+        if (puede.length) html += '<ul id="res-activos">' + puede.map(function (c) { return filaCurso(c, h); }).join('') + '</ul>';
         if (vencidos.length) html += '<details id="res-vencidos"' + (activos.length ? '' : ' open') + '><summary>' + vencidos.length + (vencidos.length === 1 ? ' vencido (no cuenta)' : ' vencidos (no cuentan)') + '</summary><ul>' +
                                      vencidos.map(function (c) { return filaCurso(c, h); }).join('') + '</ul></details>';
       }

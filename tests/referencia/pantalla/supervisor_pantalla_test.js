@@ -361,11 +361,12 @@ EOF`);
     cu = await cursosEnPantalla(ps);
     ok(await ps.isVisible('#res-prueba') && /Código de PRUEBA/.test(t) && /No es una persona real/.test(t) && /PERSONA DE PRUEBA/.test(t) && /PRUEBA · 99999/.test(t),
        'el QR de prueba: «🧪 Código de PRUEBA… No es una persona real» y «PERSONA DE PRUEBA»');
-    ok(/3 cursos DC-3 vigentes/.test(await ps.textContent('#res-resumen')), '«✔ 3 cursos DC-3 vigentes»');
+    ok(/2 cursos DC-3 vigentes/.test(await ps.textContent('#res-resumen')), '«✔ 2 cursos DC-3 vigentes» (el de alturas no cuenta: su leyenda dice NO APTO PARA ALTURAS)');
     const curso = n => cu.find(c => c.nombre === n) || {};
-    ok(curso('TRABAJOS EN ALTURAS').clase === 'vigente' && curso('BLOQUEO Y ETIQUETADO (LOTO)').clase === 'vigente' && /vigencia calculada/.test(curso('BLOQUEO Y ETIQUETADO (LOTO)').texto) &&
+    ok(curso('TRABAJOS EN ALTURAS').clase === 'vigente restringido' && /NO PUEDE REALIZARLO/.test(curso('TRABAJOS EN ALTURAS').texto) &&
+       curso('BLOQUEO Y ETIQUETADO (LOTO)').clase === 'vigente' && /vigencia calculada/.test(curso('BLOQUEO Y ETIQUETADO (LOTO)').texto) &&
        curso('MONTACARGAS').clase === 'por_vencer' && /en 12 días/.test(curso('MONTACARGAS').texto) && curso('ANDAMIERO').vencido === true,
-       'un curso de cada clase: vigente, con la vigencia calculada, por vencer («en 12 días») y vencido (aparte)');
+       'un curso de cada clase: vigente que NO puede realizar (sus condiciones de trabajo), vigente con la vigencia calculada, por vencer («en 12 días») y vencido (aparte)');
     await ps.screenshot({ path: 'tests/referencia/pantalla/supervisor_prueba.png', fullPage: true });
     await ps.click('#b-escanear');
     await ps.waitForSelector('#lqr:not([hidden])');

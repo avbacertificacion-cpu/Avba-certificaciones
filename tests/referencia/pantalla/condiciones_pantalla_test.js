@@ -190,22 +190,37 @@ EOF`);
     await ps.goto(url);
     await ps.waitForFunction(() => /5 personas/.test(document.getElementById('base-tx').textContent), null, { timeout: 10000 });
     await ps.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
+    // Pedido del usuario: «el supervisor debe ver la leyenda de que no se puede realizar trabajos en altura… y debe ser la prioridad,
+    // debe aparecer antes que todos los cursos»
     let s = await escanear(ps, 'AVBA-0001');
-    ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(s.texto) && /CONDICIONES DE TRABAJO/.test(s.cond) && /NO APTO PARA ALTURAS/.test(s.cond), 'supervisor: RAMIRO con «⚠ CONDICIONES DE TRABAJO · NO APTO PARA ALTURAS»');
-    ok(await ps.evaluate(() => { const c = document.getElementById('res-condiciones'), r = document.getElementById('res-resumen');
-                                 return !!c && !!r && (c.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; }), '…arriba de sus cursos');
-    ok(/1 curso DC-3 vigente/.test(s.texto), '…y su curso de alturas sigue (vigente)');
+    ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(s.texto) && /⛔ CONDICIONES DE TRABAJO/.test(s.cond) && /NO APTO PARA ALTURAS/.test(s.cond) &&
+       (await ps.getAttribute('#res-condiciones', 'class')).includes('no-apto'), 'supervisor: RAMIRO con «⛔ CONDICIONES DE TRABAJO · NO APTO PARA ALTURAS», en rojo');
+    ok(/No puede realizar TRABAJOS EN ALTURAS aunque su curso esté vigente/.test(s.cond), '…y dice qué curso no puede realizar aunque esté vigente');
+    const orden = await ps.evaluate(() => [...document.querySelectorAll('#res-condiciones, #res-restringidos-tx, #res-resumen, #res li.cu')].map(e => e.id || 'curso'));
+    ok(orden[0] === 'res-condiciones' && orden.indexOf('res-restringidos-tx') > 0, '…la leyenda es lo primero, antes que todos los cursos: ' + orden.join(' > '));
+    ok(await ps.evaluate(() => { const li = document.querySelector('#res-restringidos li.cu');
+                                 return !!li && li.classList.contains('restringido') && li.dataset.curso === 'TRABAJOS EN ALTURAS' && /NO PUEDE REALIZARLO/.test(li.textContent) && /Su curso: Vigente hasta/.test(li.textContent); }),
+       '…su curso de alturas, vigente, marcado «⛔ NO PUEDE REALIZARLO» (con su vigencia)');
+    ok(/1 curso vigente que NO puede realizar/.test(s.texto) && /Sin otros cursos DC-3 vigentes/.test(await ps.textContent('#res-resumen')), '…«⛔ 1 curso vigente que NO puede realizar» y «✖ Sin otros cursos DC-3 vigentes»');
+    const tamSup = await ps.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#res-condiciones span')).fontSize));
+    ok(tamSup >= 24, '…la leyenda en letra grande (' + tamSup + ' px)');
     ok(await ps.evaluate(() => document.documentElement.scrollWidth <= 390), '…sin moverse de lado en 390 px');
     await ps.screenshot({ path: 'tests/referencia/pantalla/condiciones_supervisor.png' });
     s = await escanear(ps, 'AVBA-0002');
-    ok(/LUCIA FERNANDA/.test(s.texto) && s.cond === '', 'supervisor: LUCIA, sin el recuadro');
+    ok(/LUCIA FERNANDA/.test(s.texto) && s.cond === '' && /1 curso DC-3 vigente/.test(s.texto), 'supervisor: LUCIA, sin el recuadro y con su curso vigente');
+    s = await escanear(ps, 'AVBA-0004');
+    ok(/SÓLO TRABAJOS EN PISO/.test(s.cond) && !(await ps.getAttribute('#res-condiciones', 'class')).includes('no-apto') && /1 curso DC-3 vigente/.test(s.texto) &&
+       await ps.isHidden('#res-restringidos').catch(() => true), 'supervisor: PAULINA («Sólo trabajos en piso», sin un «NO»): la leyenda arriba, en ámbar, y no se le marca ningún curso');
     // Sin internet: con la copia del equipo
     await ps.context().setOffline(true);
     s = await escanear(ps, 'AVBA-0003');
     ok(/TEODORO SAUCEDO IBARRA/.test(s.texto) && /NO APTO PARA ESPACIOS CONFINADOS/.test(s.cond) && /sin internet|copia/i.test(await ps.textContent('#res')),
        'supervisor SIN INTERNET: TEODORO con su leyenda, de la copia del equipo');
+    ok((await ps.getAttribute('#res-condiciones', 'class')).includes('no-apto') && /1 curso DC-3 vigente/.test(s.texto) && !(await ps.$('#res-restringidos')),
+       '…en rojo, y su curso de alturas no choca con «espacios confinados»: sigue vigente');
     s = await escanear(ps, '99999');
-    ok(/PERSONA DE PRUEBA/.test(s.texto) && /NO APTO PARA ALTURAS \(EJEMPLO DE PRUEBA\)/.test(s.cond), 'el código de PRUEBA enseña una leyenda de ejemplo');
+    ok(/PERSONA DE PRUEBA/.test(s.texto) && /NO APTO PARA ALTURAS \(EJEMPLO DE PRUEBA\)/.test(s.cond) && /1 curso vigente que NO puede realizar/.test(s.texto),
+       'el código de PRUEBA enseña una leyenda de ejemplo y su curso de alturas como que no lo puede realizar');
     await ps.context().setOffline(false);
     await ps.context().close();
   } catch (e) {
