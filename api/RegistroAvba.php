@@ -286,7 +286,8 @@ final class RegistroAvba {
         $asis = new Asistencia($this->pdo);
         $filas = array_map(fn($f) => $this->fila($f, $asis, $estado === 'P'), $st->fetchAll(PDO::FETCH_ASSOC));
         return ['status' => 'success', 'estado' => $estado, 'cuenta' => $cuenta, 'registros' => $filas,
-                'planta_personal' => Asistencia::plantaDelPersonalNombre(), 'enlace' => self::ajuste($this->pdo, 'reg_enlace') !== ''];
+                'planta_personal' => Asistencia::plantaDelPersonalNombre(), 'enlace' => self::ajuste($this->pdo, 'reg_enlace') !== '',
+                'puestos' => Planta::puestosAvba()];     // (CDU) la lista desplegable del puesto al aprobar (regla puestosAvba)
     }
 
     /** REG_VER {id} o {colaborador_id} (su último registro aprobado): todo, con la CLABE completa */
@@ -340,8 +341,18 @@ final class RegistroAvba {
         $f = $this->pendiente((int)($p['id'] ?? 0));
         if (isset($f['status'])) return $f;
         $cid = (int)($p['colaborador_id'] ?? 0);
+        // (CDU) el puesto se elige de la lista desplegable (regla puestosAvba), también si ya era colaborador (pedido del usuario: «Antes de
+        // aprobar, me debe aparecer esa lista desplegable y poder seleccionar»)
+        $puesto = trim((string)($p['puesto'] ?? ''));
+        $lista = Planta::puestosAvba();
+        if ($lista) {
+            $elegido = '';
+            foreach ($lista as $x) if ($puesto !== '' && textoEstandar($x) === textoEstandar($puesto)) $elegido = $x;
+            if ($elegido === '') return self::error('Elige su puesto en la lista desplegable (' . implode(', ', $lista) . ').');
+            $puesto = $elegido;
+        }
         $asis = new Asistencia($this->pdo);
-        $h = $asis->aprobarRegistro($cid, (string)$f['nombre'], (int)($p['planta_id'] ?? 0), (string)($p['puesto'] ?? ''),
+        $h = $asis->aprobarRegistro($cid, (string)$f['nombre'], (int)($p['planta_id'] ?? 0), $puesto,
                                     (string)$f['qr'], !empty($p['cambiar_nombre']), $usr);
         if (isset($h['error'])) return self::error($h['error']);
         $quien = mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 150);
@@ -349,7 +360,9 @@ final class RegistroAvba {
         $st->execute([(int)$h['id'], ControlAccesos::claveId((string)$h['qr']), date('Y-m-d H:i:s', ControlAccesos::ahora()), $quien, (int)$f['id']]);
         $qr = (string)$h['qr'];
         return ['status' => 'success', 'colaborador_id' => (int)$h['id'], 'qr' => $qr,
-                'message' => 'Aprobado: ' . $h['nombre'] . ($cid ? ' (ya era colaborador)' : ' quedó en Colaboradores') . ($qr !== '' ? ' con su QR de AVBA ' . $qr . ': ya sirve en la caseta.' : '.')
+                'puesto' => (string)($h['puesto'] ?? ''),
+                'message' => 'Aprobado: ' . $h['nombre'] . ($cid ? ' (ya era colaborador)' : ' quedó en Colaboradores') . (!empty($h['puesto']) ? ' como ' . ($lista ? $puesto : $h['puesto']) : '') .
+                             ($qr !== '' ? ', con su QR de AVBA ' . $qr . ': ya sirve en la caseta.' : '.')
                              . (!empty($h['aviso']) ? ' ' . $h['aviso'] : '')];
     }
 

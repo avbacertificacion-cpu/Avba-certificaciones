@@ -157,12 +157,22 @@ const baja = async (url, tok) => { const r = await fetch(url + '&token=' + tok);
     }
 
     // ── Aprobar: es nuevo → Colaboradores con el QR apartado; ya sirve en la caseta ──
-    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CONTROL DE ACCESOS' }, 'GET');
+    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'Control de acceso' }, 'GET');
     ok(r._http === 405, 'aprobar sólo por POST');
-    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CONTROL DE ACCESOS' });
+    // El puesto, de la lista desplegable (regla puestosAvba de CDU). Pedido del usuario: «En la lista desplegable para el personal de AVBA
+    // debe aparecer control de acceso, supervisores de seguridad, paramédicos y punto de hidratación. Antes de aprobar…»
+    r = await pide(CDU, 'REG_LISTAR', 'tok-nomina', {}, 'GET');
+    ok(JSON.stringify(r.puestos) === '["Control de acceso","Supervisores de seguridad","Paramédicos","Punto de hidratación"]', 'REG_LISTAR trae la lista de puestos: ' + JSON.stringify(r.puestos));
+    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA });
+    ok(r.status === 'error' && /Elige su puesto en la lista desplegable/.test(r.message), 'sin puesto no se aprueba: ' + r.message);
+    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CHOFER' });
+    ok(r.status === 'error' && /Elige su puesto/.test(r.message), 'un puesto que no es de la lista, tampoco');
+    ok(cdu(`SELECT estado FROM asis_registros WHERE id = ${x1.id}`) === 'P', '…y el registro sigue por revisar');
+    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CONTROL DE ACCESO' });
     const DIANA = r.colaborador_id;
-    ok(r.status === 'success' && r.qr === '90001' && /ya sirve en la caseta/.test(r.message), 'aprobado como nuevo: ' + r.message);
-    ok(cdu("SELECT CONCAT_WS('|', codigo, nombre, empresa, cargo) FROM personal WHERE clave = '90001'") === '90001|DIANA PAOLA ROBLES ACUÑA|AVBA INSPECTIONS|CONTROL DE ACCESOS'
+    ok(r.status === 'success' && r.qr === '90001' && /ya sirve en la caseta/.test(r.message) && /como Control de acceso/.test(r.message), 'aprobado como nuevo (el puesto escrito en mayúsculas también vale): ' + r.message);
+    ok(cdu(`SELECT puesto FROM asis_colaboradores WHERE id = ${DIANA}`) === 'CONTROL DE ACCESO', 'en Colaboradores, con su puesto «CONTROL DE ACCESO»');
+    ok(cdu("SELECT CONCAT_WS('|', codigo, nombre, empresa, cargo) FROM personal WHERE clave = '90001'") === '90001|DIANA PAOLA ROBLES ACUÑA|AVBA INSPECTIONS|CONTROL DE ACCESO'
        && cdu(`SELECT CONCAT_WS('|', colaborador_id, origen, vigente) FROM asis_credenciales WHERE clave = '90001'`) === `${DIANA}|propia|1`,
        'ahora sí: en la base con su QR 90001 (empresa de AVBA) y ligado a su colaborador');
     ok(cdu(`SELECT CONCAT_WS('|', estado, colaborador_id, qr_final, revisado_por) FROM asis_registros WHERE id = ${x1.id}`) === `A|${DIANA}|90001|NOMINA DE PRUEBA`, 'el registro queda aprobado, con quién');
@@ -185,7 +195,11 @@ const baja = async (url, tok) => { const r = await fetch(url + '&token=' + tok);
     let k2 = (x2.candidatos || [])[0] || {};
     ok(k2.id === HECTOR && k2.por === 'ambos' && k2.igual === true && k2.qr === '90002' && k2.cambia_cuenta === false, 'Nómina ve que es él: se llama igual y tiene el QR que dijo');
     r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x2.id, colaborador_id: HECTOR });
+    ok(r.status === 'error' && /Elige su puesto/.test(r.message), 'también si ya era colaborador: hay que elegir su puesto');
+    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x2.id, colaborador_id: HECTOR, puesto: 'Paramédicos' });
     ok(r.status === 'success' && r.qr === '90002' && r.colaborador_id === HECTOR, 'aprobado: conserva su QR 90002');
+    ok(cdu(`SELECT puesto FROM asis_colaboradores WHERE id = ${HECTOR}`) === 'PARAMEDICOS' && cdu("SELECT cargo FROM personal WHERE clave = '90002'") === 'PARAMEDICOS',
+       'su puesto pasa de «TUM» al que se eligió («PARAMEDICOS»), también en la base');
     ok(cdu('SELECT COUNT(*) FROM asis_colaboradores') === '2', 'no se duplicó a nadie');
 
     // ── Otro registro con su nombre y OTRA cuenta (¿alguien quiere cambiarle la cuenta?): se avisa ──
@@ -220,7 +234,7 @@ const baja = async (url, tok) => { const r = await fetch(url + '&token=' + tok);
     r = await pide(CDU, 'REG_LISTAR', 'tok-nomina', {}, 'GET');
     const x4 = (r.registros || []).filter(x => x.nombre.startsWith('NORMA ISELA'))[0] || {};
     ok((x4.candidatos || []).some(k => k.id === NORMA && k.activo === false), 'se propone aunque esté de baja (marcado así)');
-    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x4.id, colaborador_id: NORMA });
+    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x4.id, colaborador_id: NORMA, puesto: 'Punto de hidratación' });
     ok(r.status === 'error' && /dado de baja/.test(r.message), 'pero no se aprueba como ella hasta reactivarla: ' + r.message);
 
     // ── Vista previa: Administración ve como Nómina, sin aprobar nada ──

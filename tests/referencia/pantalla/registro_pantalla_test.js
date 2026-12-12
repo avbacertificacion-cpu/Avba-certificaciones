@@ -124,10 +124,23 @@ async function foto(p, boton) {
     await fotoTab.waitForLoadState();
     ok(true, 'la foto del frente se abre aparte');
     await fotoTab.close();
-    await n.screenshot({ path: '/tmp/registro_revisar.png', fullPage: true });
+    // El puesto, de la lista desplegable, antes de aprobar (pedido del usuario: «En la lista desplegable para el personal de AVBA debe
+    // aparecer control de acceso, supervisores de seguridad, paramédicos y punto de hidratación. Antes de aprobar, me debe aparecer esa
+    // lista desplegable y poder seleccionar»)
+    const opciones = await n.$$eval('.reg select[data-puesto-lista] option', os => os.map(o => o.textContent));
+    ok(JSON.stringify(opciones) === '["— Elige su puesto —","Control de acceso","Supervisores de seguridad","Paramédicos","Punto de hidratación"]',
+       'antes de aprobar, la lista desplegable del puesto: ' + opciones.join(' · '));
+    ok(!(await n.$('.reg input[data-puesto]')), '…en lugar del puesto escrito a mano');
+    await n.click('.reg button[data-aprobar]');
+    await n.waitForFunction(() => /Elige su puesto/.test(document.getElementById('toast').textContent));
+    ok((await n.getAttribute('.reg select[data-puesto-lista]', 'class') || '').includes('falta') && cdu(`SELECT estado FROM asis_registros WHERE nombre = 'DIANA PAOLA ROBLES ACUÑA'`) === 'P',
+       'sin elegirlo no se aprueba: «Elige su puesto en la lista desplegable antes de aprobar» (la lista en rojo)');
+    await n.selectOption('.reg select[data-puesto-lista]', 'Supervisores de seguridad');
+    await n.screenshot({ path: 'tests/referencia/pantalla/registro_puesto.png', fullPage: true });
     await n.click('.reg button[data-aprobar]');
     await n.waitForFunction(() => /Aprobado/.test(document.getElementById('toast').textContent));
-    ok(/con su QR de AVBA 90001: ya sirve en la caseta/.test(await texto(n, '#toast')), 'aprobado: ' + await texto(n, '#toast'));
+    ok(/como Supervisores de seguridad/.test(await texto(n, '#toast')) && /con su QR de AVBA 90001: ya sirve en la caseta/.test(await texto(n, '#toast')), 'aprobado: ' + await texto(n, '#toast'));
+    ok(cdu("SELECT puesto FROM asis_colaboradores WHERE nombre = 'DIANA PAOLA ROBLES ACUÑA'") === 'SUPERVISORES DE SEGURIDAD', 'en Colaboradores, con el puesto que se eligió');
     ok(cdu("SELECT nombre FROM personal WHERE clave = '90001'") === 'DIANA PAOLA ROBLES ACUÑA', 'ya está en la base con su QR (sirve en la caseta)');
     await n.click('#rg-filtro button[data-e=A]');
     await n.waitForFunction(() => /QR AVBA 90001/.test(document.getElementById('rg-lista').textContent));

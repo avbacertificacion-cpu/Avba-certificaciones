@@ -39,6 +39,18 @@ final class Planta {
         return self::$datos = $d;
     }
 
+    /** Los puestos del personal de AVBA de la planta (regla puestosAvba; CDU: «Control de acceso», «Supervisores de seguridad»…): la lista
+        desplegable al aprobar un registro por enlace. [] sin la regla. */
+    public static function puestosAvba(): array {
+        $l = self::datos()['puestosAvba'] ?? [];
+        $out = [];
+        foreach (is_array($l) ? $l : [] as $x) {
+            $x = trim((string)preg_replace('/\s+/u', ' ', (string)$x));
+            if ($x !== '' && !in_array($x, $out, true)) $out[] = mb_substr($x, 0, 100);
+        }
+        return $out;
+    }
+
     /** «ATC», «CDU». */
     public static function nombre(): string {
         $n = trim((string)(self::datos()['nombre'] ?? ''));

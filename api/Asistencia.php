@@ -907,7 +907,9 @@ final class Asistencia {
                 'ids_automaticos' => Planta::ids()['automaticos'], 'qr' => Planta::lector() === 'qr']
              // (CDU) el QR propio del personal de AVBA: quién no lo tiene y si los carnets del cliente ya se apagaron
              + ($propios ? ['propios' => true, 'sin_qr_propio' => count(array_filter($r, fn($c) => $c['activo'] && $c['qr_propio'] === '')),
-                            'apagados' => self::apagadosInfo($this->pdo), 'carnets_cliente' => count(array_filter($r, fn($c) => $c['activo'] && $c['qr_propio'] !== '' && $c['credenciales']))] : []);
+                            'apagados' => self::apagadosInfo($this->pdo), 'carnets_cliente' => count(array_filter($r, fn($c) => $c['activo'] && $c['qr_propio'] !== '' && $c['credenciales'])),
+                            // los puestos de la planta (regla puestosAvba): el campo «Puesto» de la ficha los sugiere
+                            'puestos' => Planta::puestosAvba()] : []);
     }
 
     /* ── La credencial de acceso de cada colaborador ─────────────────────────
@@ -1263,6 +1265,12 @@ final class Asistencia {
                     if (($g['status'] ?? '') !== 'success') return ['error' => $g['message'] ?? 'No se pudo cambiar su nombre.'];
                     $c['nombre'] = mb_substr(textoEstandar($nombre), 0, 150);
                 }
+                // (CDU) el puesto que se eligió de la lista al aprobar (regla puestosAvba)
+                if ($puesto !== '' && textoEstandar($puesto) !== textoEstandar((string)$c['puesto'])) {
+                    $g = $this->colaboradorGuardar(['id' => $cid, 'puesto' => $puesto], $usr);
+                    if (($g['status'] ?? '') !== 'success') return ['error' => $g['message'] ?? 'No se pudo cambiar su puesto.'];
+                    $c['puesto'] = mb_substr(textoEstandar($puesto), 0, 100);
+                }
                 $qr = $c['qr'];
                 $aviso = '';
                 if ($qr === '') {
@@ -1270,14 +1278,14 @@ final class Asistencia {
                     if (empty($h['codigo'])) return ['error' => 'No se pudo poner su QR de AVBA: ' . ($h['error'] ?? 'inténtalo de nuevo.')];
                     $qr = (string)$h['codigo'];
                 }
-                return ['id' => $cid, 'nombre' => $c['nombre'], 'qr' => $qr, 'aviso' => $aviso];
+                return ['id' => $cid, 'nombre' => $c['nombre'], 'qr' => $qr, 'aviso' => $aviso, 'puesto' => (string)$c['puesto']];
             }
             if (!$plantaId) return ['error' => 'Elige la planta donde trabaja.'];
             $g = $this->colaboradorGuardar(['nombre' => $nombre, 'planta_id' => $plantaId, 'puesto' => $puesto], $usr);
             if (($g['status'] ?? '') !== 'success') return ['error' => $g['message'] ?? 'No se pudo dar de alta.'];
             $nuevo = (int)$g['id'];
             $qr = (string)($g['qr_propio'] ?? '');
-            return ['id' => $nuevo, 'nombre' => mb_substr(textoEstandar($nombre), 0, 150), 'qr' => $qr,
+            return ['id' => $nuevo, 'nombre' => mb_substr(textoEstandar($nombre), 0, 150), 'qr' => $qr, 'puesto' => mb_substr(textoEstandar($puesto), 0, 100),
                     'aviso' => $qr === '' ? 'No se pudo poner su QR de AVBA: en Colaboradores toca «Darle su QR».' : ''];
         } finally {
             $this->qrPreferido = '';

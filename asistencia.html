@@ -162,6 +162,11 @@
   .reg .alta{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 0 26px}
   .reg .alta select,.reg .alta input{flex:1 1 180px;min-width:0;padding:9px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;background:#fff}
   .reg .acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  /* (CDU) el puesto: la lista desplegable de la regla puestosAvba, obligatoria antes de aprobar */
+  .reg .puesto-reg{margin-top:10px;border-top:1px solid var(--borde);padding-top:8px}
+  .reg .puesto-reg label{display:block;font-size:14px;font-weight:700;margin-bottom:4px}
+  .reg .puesto-reg select{width:100%;padding:10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:16px;background:#fff}
+  .reg .puesto-reg select.falta{border-color:var(--rojo);box-shadow:0 0 0 3px rgba(220,38,38,.18)}
   .reg-datos{font-size:13.5px;line-height:1.6;margin-top:8px;background:#f6f8fb;border-radius:10px;padding:8px 10px}
   .mi-pass{text-align:center;margin:6px 0 20px}
   .link{background:none;border:0;color:var(--azul);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px 0}
@@ -319,7 +324,7 @@
           </div>
           <div class="fila">
             <div class="campo"><label for="fc-planta">Planta donde trabaja</label><select id="fc-planta" required></select></div>
-            <div class="campo"><label for="fc-puesto">Puesto</label><input id="fc-puesto" maxlength="100" autocapitalize="characters" placeholder="Opcional"></div>
+            <div class="campo"><label for="fc-puesto">Puesto</label><input id="fc-puesto" maxlength="100" autocapitalize="characters" placeholder="Opcional" list="fc-puestos"><datalist id="fc-puestos"></datalist></div>
           </div>
           <p class="nota" id="fc-qr" hidden style="margin:0 0 10px"></p>
           <!-- (CDU) los datos que mandó con el enlace del registro -->
@@ -1013,6 +1018,8 @@
       COLABS = r.colaboradores; SIN_CRED = r.sin_credencial || 0; BASE_CRED = r.base_credenciales || 0; POR_REV = r.por_revisar || 0; DE_LA_BASE = r.de_la_base || 0;
       AVISO_PLANTA = r.aviso_planta || ''; IDS_AUTO = !!r.ids_automaticos; PLANTA_QR = !!r.qr;
       PROPIOS = !!r.propios; SIN_QR = r.sin_qr_propio || 0; APAGADOS = r.apagados || null; CARNETS_CLIENTE = r.carnets_cliente || 0;
+      // (CDU) los puestos de la planta (regla puestosAvba): sugerencias del campo «Puesto» de la ficha
+      $('fc-puestos').innerHTML = (Array.isArray(r.puestos) ? r.puestos : []).map(function (p) { return '<option value="' + esc(mayus(p)) + '">'; }).join('');
       var sel = +$('c-planta').value || 0;
       opcionesPlantas($('c-planta'), true, false, sel);
       pintarColaboradores();
@@ -1806,6 +1813,7 @@
     }
     var activas = TODAS_PLANTAS.filter(function (p) { return p.activo; });
     var sugerida = activas.filter(function (p) { return sinAcentos(p.nombre) === sinAcentos(r.planta_personal); })[0] || activas[0];
+    var puestos = Array.isArray(r.puestos) ? r.puestos : [];      // (CDU) la lista desplegable del puesto (regla puestosAvba)
     $('rg-lista').innerHTML = r.registros.map(function (x) {
       var cab = '<div class="t"><b>' + esc(x.nombre) + '</b><span class="nota" style="margin:0">Llegó el ' + esc(fechaHora(x.recibido)) + '</span></div>';
       if (x.estado === 'A') return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="d">✔ Aprobado el ' + esc(fechaHora(x.revisado)) + (x.revisado_por ? ' por ' + esc(x.revisado_por) : '') +
@@ -1828,13 +1836,40 @@
       }).join('');
       var alta = '<label><input type="radio" name="rq-' + x.id + '" value="0"' + (elegido ? '' : ' checked') + '><span><b>Es nuevo</b>: darlo de alta en Colaboradores' + (x.qr ? ' con el QR ' + esc(x.qr) : ' con su QR de AVBA') + '</span></label>' +
         '<div class="alta"><select data-planta aria-label="Planta donde trabaja">' + activas.map(function (p) { return '<option value="' + p.id + '"' + (sugerida && p.id === sugerida.id ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('') + '</select>' +
-        '<input data-puesto maxlength="100" placeholder="Puesto (opcional)" autocapitalize="characters"></div>';
+        (puestos.length ? '' : '<input data-puesto maxlength="100" placeholder="Puesto (opcional)" autocapitalize="characters">') + '</div>';
       return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="reg-datos">' + htmlRegDatos(x) + '</div>' +
         (qrTx ? '<div class="d">' + qrTx + '</div>' : '') +
-        '<div class="quien"><b>¿Quién es?</b>' + op + alta + '</div>' +
+        '<div class="quien"><b>¿Quién es?</b>' + op + alta + '</div>' + htmlPuestoReg(x, elegido, puestos) +
         '<div class="acc"><button class="btn chico" type="button" data-aprobar="' + x.id + '">Aprobar</button><button class="btn sec chico" type="button" data-rechazar="' + x.id + '">No aprobar</button></div></div>';
     }).join('');
   }
+  /* (CDU) El puesto, de la lista desplegable (regla puestosAvba de la planta), antes de aprobar: también si ya era colaborador (pedido del
+     usuario: «En la lista desplegable para el personal de AVBA debe aparecer control de acceso, supervisores de seguridad, paramédicos y
+     punto de hidratación. Antes de aprobar, me debe aparecer esa lista desplegable y poder seleccionar»). Ya elegido si el colaborador
+     que se propone tiene uno de la lista. */
+  function puestoDeLista(puesto, puestos) {
+    var k = sinAcentos(String(puesto || '').trim());
+    return k ? (puestos.filter(function (p) { return sinAcentos(p) === k; })[0] || '') : '';
+  }
+  function htmlPuestoReg(x, elegido, puestos) {
+    if (!puestos.length) return '';
+    var ya = elegido ? puestoDeLista(elegido.puesto, puestos) : '';
+    return '<div class="puesto-reg"><label for="rp-' + x.id + '">Puesto (elígelo antes de aprobar)</label><select id="rp-' + x.id + '" data-puesto-lista>' +
+      '<option value="">— Elige su puesto —</option>' + puestos.map(function (p) { return '<option' + (p === ya ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') +
+      '</select></div>';
+  }
+  // Al elegir a quién es, si todavía no se eligió el puesto, el que ya tiene ese colaborador (si es de la lista)
+  $('rg-lista').addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (t.matches && t.matches('select[data-puesto-lista]')) { t.classList.toggle('falta', !t.value); return; }
+    if (!(t.matches && t.matches('input[type=radio][name^="rq-"]'))) return;
+    var caja = t.closest('.reg'), sel = caja && caja.querySelector('select[data-puesto-lista]');
+    if (!sel || sel.value || !REG.datos) return;
+    var x = (REG.datos.registros || []).filter(function (y) { return y.id === +caja.dataset.id; })[0];
+    var k = x && (x.candidatos || []).filter(function (y) { return y.id === +t.value; })[0];
+    var p = k ? puestoDeLista(k.puesto, REG.datos.puestos || []) : '';
+    if (p) sel.value = p;
+  });
   $('rg-filtro').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-e]'); if (!b) return;
     REG.estado = b.dataset.e; REG.datos = null; cargarRegistros();
@@ -1869,18 +1904,23 @@
     var sel = caja.querySelector('input[name="rq-' + id + '"]:checked');
     if (!sel) { toast('Elige quién es: alguien que ya está o es nuevo.', true); return; }
     var cid = +sel.value, datos = { id: id, colaborador_id: cid };
+    var lista = caja.querySelector('select[data-puesto-lista]');
+    if (lista) {
+      if (!lista.value) { lista.classList.add('falta'); lista.focus(); toast('Elige su puesto en la lista desplegable antes de aprobar.', true); return; }
+      datos.puesto = lista.value;
+    }
     var k = (x.candidatos || []).filter(function (y) { return y.id === cid; })[0];
     if (cid) {
       var cn = caja.querySelector('input[data-nombre="' + id + '-' + cid + '"]');
       if (cn && cn.checked) datos.cambiar_nombre = 1;
-      if (!confirm('¿Aprobar el registro de ' + x.nombre + ' como ' + (k ? k.nombre : 'ese colaborador') + '?' + (k && k.cambia_cuenta ? '\n\n⚠ Le cambia su cuenta bancaria.' : '') +
+      if (!confirm('¿Aprobar el registro de ' + x.nombre + ' como ' + (k ? k.nombre : 'ese colaborador') + '?' + (datos.puesto ? '\n\nPuesto: ' + datos.puesto : '') + (k && k.cambia_cuenta ? '\n\n⚠ Le cambia su cuenta bancaria.' : '') +
                    (k && k.qr ? '\n\nConserva su QR ' + k.qr + '.' : '\n\nRecibe su QR de AVBA y ya sirve en la caseta.'))) return;
     } else {
       datos.planta_id = +(caja.querySelector('select[data-planta]') || {}).value || 0;
-      datos.puesto = (caja.querySelector('input[data-puesto]') || {}).value || '';
+      if (!lista) datos.puesto = (caja.querySelector('input[data-puesto]') || {}).value || '';
       if (!datos.planta_id) { toast('Primero agrega una planta en la pestaña «Plantas».', true); return; }
       if (cand(x) && !confirm('Hay colaboradores que se llaman parecido. ¿Seguro que ' + x.nombre + ' es otra persona y hay que darlo de alta?')) return;
-      if (!cand(x) && !confirm('¿Dar de alta a ' + x.nombre + ' en Colaboradores' + (x.qr ? ' con el QR ' + x.qr : '') + '? Su QR sirve en la caseta desde ahora.')) return;
+      if (!cand(x) && !confirm('¿Dar de alta a ' + x.nombre + ' en Colaboradores' + (datos.puesto ? ' como ' + datos.puesto : '') + (x.qr ? ' con el QR ' + x.qr : '') + '? Su QR sirve en la caseta desde ahora.')) return;
     }
     a.disabled = true;
     api('REG_APROBAR', datos).then(function (r) {
