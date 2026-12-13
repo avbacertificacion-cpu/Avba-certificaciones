@@ -59,6 +59,9 @@ async function toast(p, re) {
     const PL = (await post(CDU, 'ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'CDU' })).id;
     const RAMIRO = (await post(CDU, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', puesto: 'Control de acceso', planta_id: PL, foraneo: 1 })).id;
     const LUCIA = (await post(CDU, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { nombre: 'LUCIA MENDEZ RIOS', puesto: 'Paramédicos', planta_id: PL, infonavit: 1, infonavit_monto: '850.50' })).id;
+    // MARTHA ya estaba esa semana (dada de alta antes) pero no tiene días: nada que pagar
+    const MARTHA = (await post(CDU, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { nombre: 'MARTHA PRUEBA SIN DIAS', puesto: 'Punto de hidratación', planta_id: PL })).id;
+    cdu(`UPDATE asis_colaboradores SET creado = '${dia(D0, -30)} 08:00:00' WHERE id = ${+MARTHA}`);
     const marcas = [];
     for (let n = 0; n < 7; n++) marcas.push({ uid: `pagos-pant-r-${n}`, colaborador_id: RAMIRO, estado: 'A', fecha: dia(D0, n), capturado: `${hoy} 08:00:00` });
     for (let n = 0; n < 6; n++) marcas.push({ uid: `pagos-pant-l-${n}`, colaborador_id: LUCIA, estado: 'A', fecha: dia(D0, n), capturado: `${hoy} 08:00:00` });
@@ -126,41 +129,67 @@ async function toast(p, re) {
     ok(/Comprobante SPEI\.pdf/.test(await texto(n, 'form[data-form-pago] [data-archivo]')), 'dice qué archivo se adjuntó');
     await n.fill('#pp-ref', 'SPEI 777');
     await n.click('form[data-form-pago] button[type=submit]');
-    ok(/Pago de \$5,250\.00 a RAMIRO/.test(await toast(n, /Pago de/)), 'el pago se guarda');
-    await n.waitForSelector(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + '.pagado');
+    ok(/Pago de \$5,250\.00 a RAMIRO.*Pasó a la pestaña «Pagados»/.test(await toast(n, /Pago de/)), 'el pago se guarda y el aviso dice que pasa a «Pagados»');
+    // Pedido del usuario: la tarjeta se pone en verde y se va de «Por pagar» a la pestaña «Pagados»
+    await n.waitForSelector(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + '.pagado.recien');
+    ok(/✔ Pagado · pasa a la pestaña «Pagados»/.test(await texto(n, tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' .sale')), 'un momento en verde en «Por pagar»: «✔ Pagado · pasa a la pestaña «Pagados»»');
+    await n.screenshot({ path: path.join(__dirname, 'asis_pagos_recien.png'), fullPage: true });
+    await n.waitForSelector(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE'), { state: 'detached', timeout: 6000 });
+    ok(await n.locator('#pg-lista .pago').count() === 1 && await n.isVisible(tarjeta('LUCIA MENDEZ RIOS')), '…y se va: en «Por pagar» sólo queda LUCIA');
+    ok(await texto(n, '#p-filtro [data-n=pend]') === '1' && await texto(n, '#p-filtro [data-n=pag]') === '1', 'las pestañas: Por pagar (1) y Pagados (1)');
+    ok(/Pagado \(1\)/.test(await texto(n, '#p-resumen')) && /Por pagar \(1\)/.test(await texto(n, '#p-resumen')), 'arriba: pagado (1) y por pagar (1)');
+
+    // ── La pestaña «Pagados» ──
+    await n.click('#p-filtro button[data-f=pag]');
+    ok(await n.locator('#pg-lista .pago').count() === 1 && await n.isVisible(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + '.pagado'), '«Pagados»: sólo RAMIRO, en verde');
     const tp = await texto(n, tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE'));
-    ok(/✔ Pagado \$5,250\.00 el/.test(tp) && /Ref\. SPEI 777/.test(tp) && /NOMINA DE PRUEBA/.test(tp), 'la tarjeta: «Pagado», la referencia y quién lo registró');
+    ok(/✔ Pagado \$5,250\.00 el/.test(tp) && /Ref\. SPEI 777/.test(tp) && /NOMINA DE PRUEBA/.test(tp) && !/pasa a la pestaña/.test(tp), 'la tarjeta: «Pagado», la referencia y quién lo registró');
     const href = await n.getAttribute(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' a[data-comprobante]', 'href');
     ok(/Ver comprobante \(PDF\)/.test(tp) && /tipo=pago_comprobante/.test(href), '«Ver comprobante (PDF)»');
     const resp = await n.request.get(CDU + href);
     ok(resp.status() === 200 && (await resp.body()).equals(PDF), '…abre el PDF que se adjuntó');
-    ok(/Pagado \(1\)/.test(await texto(n, '#p-resumen')) && /Por pagar \(1\)/.test(await texto(n, '#p-resumen')), 'arriba: pagado (1) y por pagar (1)');
-
-    // ── Los filtros ──
-    await n.click('#p-filtro button[data-f=pag]');
-    ok(await n.locator('#pg-lista .pago').count() === 1 && await n.isVisible(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE')), '«Pagados»: sólo RAMIRO');
+    await n.screenshot({ path: path.join(__dirname, 'asis_pagos.png'), fullPage: true });
     await n.click('#p-filtro button[data-f=pend]');
     ok(await n.locator('#pg-lista .pago').count() === 1 && await n.isVisible(tarjeta('LUCIA MENDEZ RIOS')), '«Por pagar»: sólo LUCIA');
-    await n.click('#p-filtro button[data-f=""]');
     await n.fill('#p-q', 'lucia');
     ok(await n.locator('#pg-lista .pago').count() === 1, 'buscar por nombre');
+    await n.fill('#p-q', 'ramiro');
+    ok(/Nadie con esa búsqueda en «Por pagar»/.test(await texto(n, '#pg-lista')), 'la búsqueda es de la pestaña (RAMIRO ya está en «Pagados»)');
     await n.fill('#p-q', '');
-    await n.screenshot({ path: path.join(__dirname, 'asis_pagos.png'), fullPage: true });
+    // «Nada que pagar»: quien no tiene días ni nada que pagar esta semana (no está pendiente)
+    ok(await n.isVisible('#p-filtro button[data-f=cero]') && await texto(n, '#p-filtro [data-n=cero]') === '1', '«Nada que pagar (1)»: MARTHA, sin días esa semana');
+    await n.click('#p-filtro button[data-f=cero]');
+    ok(await n.locator('#pg-lista .pago').count() === 1 && /Sin días laborados esta semana/.test(await texto(n, tarjeta('MARTHA PRUEBA SIN DIAS'))), '…con su tarjeta: «Sin días laborados esta semana: nada que pagar»');
 
-    // ── Quitar el pago ──
+    // ── Quitar el pago: regresa a «Por pagar» ──
+    await n.click('#p-filtro button[data-f=pag]');
     await n.click(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' [data-quitar-pago]');
-    ok(/Se quitó el pago de \$5,250\.00/.test(await toast(n, /Se quitó/)), 'quitar el pago (pregunta por qué)');
+    ok(/Se quitó el pago de \$5,250\.00.*Regresó a la pestaña «Por pagar»/.test(await toast(n, /Se quitó/)), 'quitar el pago (pregunta por qué) y regresa a «Por pagar»');
+    await n.waitForFunction(() => /Todavía no hay pagos registrados esta semana/.test(document.getElementById('pg-lista').textContent));
+    ok(await texto(n, '#p-filtro [data-n=pag]') === '0' && await texto(n, '#p-filtro [data-n=pend]') === '2', '«Pagados» queda vacía y «Por pagar» con 2');
+    await n.click('#p-filtro button[data-f=pend]');
     await n.waitForSelector(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' [data-registrar-pago]');
     ok(cdu("SELECT quitado_motivo FROM asis_pagos WHERE vigente IS NULL") === 'Comprobante equivocado', 'queda en el historial con el motivo');
     await n.context().close();
 
-    // ── En un teléfono de 390 px ──
+    // ── En un teléfono de 390 px: pagarles a los dos deja «Por pagar» vacía ──
     const t = await pagina(b, CDU, NOMINA, 390);
     await abrirPagos(t, CDU);
     await t.click(tarjeta('LUCIA MENDEZ RIOS') + ' [data-registrar-pago]');
     const ancho = await t.evaluate(() => document.documentElement.scrollWidth);
     ok(ancho <= 390, 'en el teléfono nada se sale de lado (' + ancho + ' px)');
     await t.screenshot({ path: path.join(__dirname, 'asis_pagos_telefono.png'), fullPage: true });
+    for (const nom of ['LUCIA MENDEZ RIOS', 'RAMIRO ESTEBAN VILLARREAL DUARTE']) {
+      if (nom !== 'LUCIA MENDEZ RIOS') await t.click(tarjeta(nom) + ' [data-registrar-pago]');
+      await t.setInputFiles('form[data-form-pago] input[name=comprobante]', { name: 'pago.png', mimeType: 'image/png', buffer: PNG });
+      await t.click('form[data-form-pago] button[type=submit]');
+      await t.waitForSelector(tarjeta(nom), { state: 'detached', timeout: 8000 });
+    }
+    await t.waitForFunction(() => /No hay pagos pendientes/.test(document.getElementById('pg-lista').textContent));
+    ok(/Todos los de esta semana ya están pagados/.test(await texto(t, '#pg-lista')) && await texto(t, '#p-filtro [data-n=pag]') === '2',
+       'con todos pagados, «Por pagar» dice «✔ No hay pagos pendientes» y «Pagados (2)»');
+    ok(await t.evaluate(() => document.documentElement.scrollWidth) <= 390, 'las pestañas tampoco se salen de lado');
+    await t.screenshot({ path: path.join(__dirname, 'asis_pagos_telefono_vacio.png'), fullPage: true });
     await t.context().close();
 
     // ── La vista previa (Administración, como Nómina): sólo ver ──
@@ -170,8 +199,11 @@ async function toast(p, re) {
     await v.waitForSelector('#previa:not([hidden])');
     await v.click('#pestanas button[data-v=pagos]');
     await v.click('#p-ant');
-    await v.waitForSelector('#pg-lista .pago');
-    ok(await v.locator('[data-registrar-pago], [data-pto-cambiar], [data-cambiar-sueldo], [data-quitar-pago]').count() === 0, 'en la vista previa se ven los pagos sin botones para cambiar nada');
+    await v.waitForFunction(d => (document.getElementById('p-sem').textContent || '').includes(d) && /No hay pagos pendientes/.test(document.getElementById('pg-lista').textContent), dma(D0));
+    await v.click('#p-filtro button[data-f=pag]');
+    await v.waitForSelector('#pg-lista .pago.pagado');
+    ok(await v.locator('#pg-lista .pago').count() === 2 && await v.locator('[data-registrar-pago], [data-pto-cambiar], [data-cambiar-sueldo], [data-quitar-pago]').count() === 0,
+       'en la vista previa se ven los pagos (en «Pagados») sin botones para cambiar nada');
     await v.context().close();
 
     // ── ATC: los pagos sin datos de pago ──

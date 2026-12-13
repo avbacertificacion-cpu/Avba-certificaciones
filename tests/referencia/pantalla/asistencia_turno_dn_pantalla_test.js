@@ -125,12 +125,12 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
 
     // ── Pagos: separados por turno, con lo que suma cada uno ──
     await n.click('#pestanas button[data-v=pagos]');
-    await n.waitForSelector('#pg-lista .pago');
+    await n.waitForFunction(() => document.getElementById('p-sem').textContent && !/Cargando/.test(document.getElementById('pg-lista').textContent));   // esta semana nadie tiene días: «Por pagar» vacía
     await n.click('#p-ant');
     await n.waitForFunction(d => (document.getElementById('p-sem').textContent || '').includes(d) && document.querySelector('#pg-lista .gturno'), dma(D0));
     const pg = await n.$$eval('#pg-lista > *', l => l.map(x => x.classList.contains('gturno') ? '[' + x.dataset.gturno + ']' : x.querySelector('b') ? x.querySelector('b').textContent.split(' ')[0] : '?' + x.className + ':' + x.textContent.slice(0, 60)));
     ok(pg.join(',') === '[D],RAMIRO,[N],ERNESTO,LUCIA,[U],MARTHA', 'los pagos: ' + pg.join(','));
-    ok(/2 personas · \$6,650\.00 · por pagar \$6,650\.00/.test(await texto(n, '#pg-lista .gturno.N')), 'el turno de noche suma lo de Ernesto y Lucía: ' + await texto(n, '#pg-lista .gturno.N'));
+    ok(/2 personas · por pagar \$6,650\.00/.test(await texto(n, '#pg-lista .gturno.N')), 'el turno de noche suma lo de Ernesto y Lucía: ' + await texto(n, '#pg-lista .gturno.N'));
     ok(/\$3,150\.00/.test(await texto(n, '#pg-lista .gturno.D')) && /\$2,100\.00/.test(await texto(n, '#pg-lista .gturno.U')), 'día $3,150.00 y un solo turno $2,100.00');
     ok(/7 días × \$450\.00/.test(await texto(n, '.pago:has(b:text-is("ERNESTO FABIAN QUINTERO LUGO"))')) && /7 días × \$450\.00/.test(await texto(n, '.pago:has(b:text-is("RAMIRO ESTEBAN VILLARREAL DUARTE"))')),
        'el mismo sueldo por día de día y de noche ($450)');
@@ -140,8 +140,9 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
     const pagN = await n.$$eval('#pg-lista .pago b', l => l.filter(b => b.parentElement.classList.contains('t')).map(b => b.textContent.split(' ')[0]));
     ok(pagN.join(',') === 'ERNESTO,LUCIA' && await n.locator('#pg-lista .gturno').count() === 1, 'los pagos con «🌙 Noche»: sólo Ernesto y Lucía');
     await n.click('#p-filtro button[data-f=pag]');
-    ok(/Nadie con ese filtro/.test(await texto(n, '#pg-lista')), 'se junta con «Pagados» (nadie de noche pagado todavía)');
-    await n.click('#p-filtro button[data-f=""]');
+    ok(/Nadie de «🌙 Turno de noche» en «Pagados»/.test(await texto(n, '#pg-lista')) && await n.$eval('#ft-pagos button[data-t=N]', b => b.getAttribute('aria-pressed')) === 'true',
+       'se junta con la pestaña «Pagados» (nadie de noche pagado todavía; el filtro se queda en «Noche»)');
+    await n.click('#p-filtro button[data-f=pend]');
     await n.click('#ft-pagos button[data-t=""]');
     ok(await n.locator('#pg-lista .pago').count() === 4, '«Todos los turnos»: los 4');
     await n.screenshot({ path: 'tests/referencia/pantalla/asis_turno_dn_pagos.png', fullPage: true });
@@ -176,7 +177,7 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
     const t = await pagina(b, CDU, NOMINA, 390);
     await t.goto(CDU + 'asistencia.html');
     await t.click('#pestanas button[data-v=pagos]');
-    await t.waitForSelector('#pg-lista .pago');
+    await t.waitForFunction(() => document.getElementById('p-sem').textContent && !/Cargando/.test(document.getElementById('pg-lista').textContent));
     await t.click('#p-ant');
     await t.waitForFunction(d => (document.getElementById('p-sem').textContent || '').includes(d) && document.querySelector('#pg-lista .gturno'), dma(D0));
     ok(await sinScroll(t), 'teléfono: los pagos separados por turno no se salen de lado');

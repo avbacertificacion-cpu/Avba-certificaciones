@@ -206,6 +206,24 @@
   /* Pagos de nómina (api/Pagos.php) */
   .pago{border:1.5px solid var(--borde);border-radius:12px;padding:12px;margin-top:10px;background:#fff;overflow-wrap:anywhere}
   .pago.pagado{border-color:#a7d8b9;background:#f6fcf8}
+  /* Las pestañas «Por pagar» y «Pagados»: la tarjeta recién pagada se queda un momento en verde y se va a «Pagados» */
+  .ptabs{display:flex;flex-wrap:wrap;border-bottom:2px solid var(--borde);margin:0 0 8px}
+  .ptabs button{flex:1 1 0;min-width:0;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;background:none;padding:10px 6px 9px;
+    font:inherit;font-size:15px;font-weight:800;color:var(--sub);cursor:pointer}
+  .ptabs button[aria-selected=true]{color:var(--azul-dark);border-bottom-color:var(--azul-dark)}
+  .ptabs button[data-f=pag][aria-selected=true]{color:var(--verde);border-bottom-color:var(--verde)}
+  .ptabs .n{display:inline-block;min-width:24px;padding:1px 7px;border-radius:12px;background:#eef2f7;color:var(--sub);font-size:13px;text-align:center}
+  .ptabs button[aria-selected=true] .n{background:var(--azul-dark);color:#fff}
+  .ptabs button[data-f=pag] .n{background:var(--verde-claro);color:var(--verde)}
+  .ptabs button[data-f=pag][aria-selected=true] .n{background:var(--verde);color:#fff}
+  @media (max-width:480px){.ptabs button{font-size:14px;padding:9px 3px 8px}}
+  .ptabs .n.salta{animation:salta .6s ease 2}
+  @keyframes salta{50%{transform:scale(1.35)}}
+  .pago.recien{border-color:var(--verde);box-shadow:0 0 0 3px var(--verde-claro);transition:opacity .45s ease, transform .45s ease}
+  .pago.recien.saliendo{opacity:0;transform:translateX(40px)}
+  .pago .sale{margin:-2px 0 8px;padding:6px 10px;border-radius:8px;background:var(--verde);color:#fff;font-size:13.5px;font-weight:800}
+  .vacio-pagos{text-align:center;padding:18px 8px;color:var(--sub);font-size:14.5px;line-height:1.5}
+  .vacio-pagos b{display:block;font-size:17px;color:var(--verde);margin-bottom:2px}
   .pago .t{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
   .pago .t b{font-size:16px}
   .pago .tot{font-size:21px;font-weight:900;color:var(--azul-dark);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -389,9 +407,14 @@
         </details>
       </div>
       <div class="card">
-        <div class="filtros"><input type="search" id="p-q" placeholder="Buscar por nombre o número" aria-label="Buscar en los pagos">
-          <div class="chips" id="p-filtro"><button type="button" data-f="" aria-pressed="true">Todos</button><button type="button" data-f="pend" aria-pressed="false">Por pagar</button>
-            <button type="button" data-f="pag" aria-pressed="false">Pagados</button></div></div>
+        <!-- Pedido del usuario: en «Por pagar» sólo los que de verdad faltan; al registrar el pago con su comprobante, la tarjeta (en verde) pasa a «Pagados» -->
+        <div class="ptabs" id="p-filtro" role="tablist" aria-label="Pagos de la semana">
+          <button type="button" role="tab" data-f="pend" aria-selected="true">⏳ Por pagar <span class="n" data-n="pend"></span></button>
+          <button type="button" role="tab" data-f="pag" aria-selected="false">✔ Pagados <span class="n" data-n="pag"></span></button>
+          <button type="button" role="tab" data-f="cero" aria-selected="false" hidden>Nada que pagar <span class="n" data-n="cero"></span></button>
+        </div>
+        <p class="nota" id="p-tab-nota" style="margin:0 0 6px"></p>
+        <div class="filtros"><input type="search" id="p-q" placeholder="Buscar por nombre o número" aria-label="Buscar en los pagos"></div>
         <div class="chips fturno" id="ft-pagos" hidden></div>
         <div id="pg-lista"><p class="nota">Cargando…</p></div>
       </div>
@@ -678,14 +701,16 @@
      identificarlos?»): Pase de lista, Semana y Pagos. No se recuerda: cada vez empieza en «Todos los turnos». */
   var FT = { lista: '', semana: '', pagos: '' };
   /** Las fichas «Turno: Todos · ☀ Día · 🌙 Noche · (⚠ Sin turno) · Un solo turno», con cuántos de la lista (sólo en la planta que los separa). */
-  function pintarFiltroTurno(donde, lista) {
+  /** cuenta (opcional): de quiénes se dicen los números (en Pagos, los de la pestaña); si no, de la lista */
+  function pintarFiltroTurno(donde, lista, cuenta) {
     var el = $('ft-' + donde), hay = lista.some(function (c) { return grupoTurno(c); });
     el.hidden = !hay;
     if (!hay) { FT[donde] = ''; el.innerHTML = ''; return; }
-    var n = { D: 0, N: 0, S: 0, U: 0 };
-    lista.forEach(function (c) { var g = grupoTurno(c); if (g) n[g]++; });
-    if (FT[donde] && !n[FT[donde]]) FT[donde] = '';                  // ya no hay nadie de ese turno
-    var op = [['', 'Todos los turnos', lista.length], ['D', '☀ Día', n.D], ['N', '🌙 Noche', n.N], ['S', '⚠ Sin turno', n.S], ['U', 'Un solo turno', n.U]];
+    var n = { D: 0, N: 0, S: 0, U: 0 }, de = cuenta || lista;
+    de.forEach(function (c) { var g = grupoTurno(c); if (g) n[g]++; });
+    // ya no hay nadie de ese turno (con «cuenta», día y noche se quedan: sus botones siempre se ven y la pestaña lo dice)
+    if (FT[donde] && !n[FT[donde]] && !(cuenta && /^[DN]$/.test(FT[donde]))) FT[donde] = '';
+    var op = [['', 'Todos los turnos', de.length], ['D', '☀ Día', n.D], ['N', '🌙 Noche', n.N], ['S', '⚠ Sin turno', n.S], ['U', 'Un solo turno', n.U]];
     el.innerHTML = '<span class="ft-tit">Turno:</span>' + op.filter(function (o) { return o[0] === '' || o[0] === 'D' || o[0] === 'N' || o[2] > 0; }).map(function (o) {
       return '<button type="button" data-t="' + o[0] + '" aria-pressed="' + (FT[donde] === o[0]) + '">' + o[1] + ' (' + o[2] + ')</button>';
     }).join('');
@@ -2453,7 +2478,9 @@
      datos de pago que subió cada uno. Adicional, adjuntar el comprobante de pago». Total = días laborados × sueldo por día (el de su
      puesto o el suyo) + apoyo a foráneos + bonos − descuentos − Infonavit − otro descuento (sus respuestas). El comprobante (PDF o
      foto) se queda en el servidor: sólo Nómina y Administración AVBA lo ven. */
-  var PAG = { desde: inicioNomina(hoy()), planta: 0, filtro: '', q: '', datos: null, editPuesto: '', abierto: 0, sueldoDe: 0 };
+  // filtro: la pestaña (pend «Por pagar» —empieza ahí—, pag «Pagados», cero «Nada que pagar»); recien: el id de quien se acaba de pagar
+  // (su tarjeta se queda un momento en verde en «Por pagar» y se va a «Pagados»)
+  var PAG = { desde: inicioNomina(hoy()), planta: 0, filtro: 'pend', q: '', datos: null, editPuesto: '', abierto: 0, sueldoDe: 0, recien: 0 };
   $('p-desde').value = PAG.desde;
   var PAG_PIDE = 0;                                   // sólo cuenta la última consulta (si se cambia de semana antes de que llegue la anterior)
   function cargarPagos() {
@@ -2529,12 +2556,47 @@
   });
 
   /* ── Cada persona: su desglose, sus datos de pago y su pago con el comprobante ── */
+  /** En qué pestaña va: «pag» con su pago registrado; «pend» si hay algo que pagarle o trabajó (aunque le falte su sueldo por día:
+   *  sigue pendiente); «cero» sin días ni nada que pagar. Es lo mismo que decide si su tarjeta trae «Registrar pago». */
+  function pestanaPago(x) { return x.pago ? 'pag' : (x.total > 0 || x.dias > 0) ? 'pend' : 'cero'; }
+  function enPestana(x) {
+    return pestanaPago(x) === PAG.filtro || (PAG.filtro === 'pend' && x.pago && x.id === PAG.recien);   // la recién pagada, un momento más
+  }
   function visiblePago(x) {
     if (FT.pagos && grupoTurno(x) !== FT.pagos) return false;          // (cuidado 37) el filtro por turno
-    if (PAG.filtro === 'pend' && (x.pago || x.total <= 0)) return false;
-    if (PAG.filtro === 'pag' && !x.pago) return false;
+    if (!enPestana(x)) return false;
     var q = sinAcentos(PAG.q);
     return !q || sinAcentos(x.nombre + ' ' + x.numero + ' ' + x.puesto).indexOf(q) >= 0;
+  }
+  var NOMBRE_PESTANA = { pend: 'Por pagar', pag: 'Pagados', cero: 'Nada que pagar' };
+  /** Las pestañas con cuántos hay en cada una (de la semana y la planta, sin el turno ni la búsqueda) */
+  function pintarPestanasPago(r) {
+    var n = { pend: 0, pag: 0, cero: 0 };
+    r.personas.forEach(function (x) { n[pestanaPago(x)]++; });
+    if (PAG.filtro === 'cero' && !n.cero) PAG.filtro = 'pend';
+    var el = $('p-filtro'), antes = +(el.querySelector('[data-n=pag]').textContent || 0);
+    el.querySelectorAll('button[data-f]').forEach(function (b) {
+      var f = b.dataset.f;
+      b.setAttribute('aria-selected', f === PAG.filtro ? 'true' : 'false');
+      b.querySelector('.n').textContent = n[f];
+      if (f === 'cero') b.hidden = !n.cero;
+    });
+    var np = el.querySelector('[data-n=pag]');
+    if (PAG.recien && n.pag > antes) { np.classList.remove('salta'); void np.offsetWidth; np.classList.add('salta'); }
+    $('p-tab-nota').textContent = PAG.filtro === 'pend' ? 'Al guardar el pago con su comprobante, la persona pasa a la pestaña «Pagados».'
+      : PAG.filtro === 'pag' ? 'Los que ya tienen su pago registrado con su comprobante. «Quitar el pago» la regresa a «Por pagar».'
+      : 'Sin días laborados ni nada que pagar esta semana.';
+    return n;
+  }
+  /** Qué decir cuando la pestaña queda vacía */
+  function vacioPagos(n) {
+    var tab = '«' + NOMBRE_PESTANA[PAG.filtro] + '»';
+    if (PAG.q.trim()) return '<p class="nota">Nadie con esa búsqueda en ' + tab + '.</p>';
+    if (FT.pagos) return '<p class="nota">Nadie de «' + esc(NOMBRE_TURNO[FT.pagos]) + '» en ' + tab + '.</p>';
+    if (PAG.filtro === 'pend') return '<div class="vacio-pagos">' + (n.pag ? '<b>✔ No hay pagos pendientes</b>Todos los de esta semana ya están pagados: los ves en la pestaña «Pagados».'
+      : 'Nadie por pagar esta semana.') + '</div>';
+    if (PAG.filtro === 'pag') return '<div class="vacio-pagos">Todavía no hay pagos registrados esta semana: al guardar el pago de alguien con su comprobante, pasa aquí.</div>';
+    return '<p class="nota">Nadie.</p>';
   }
   function filaDesg(txt, monto, clase) { return '<div class="r' + (clase ? ' ' + clase : '') + '"><span>' + txt + '</span><span>' + monto + '</span></div>'; }
   function formPago(x) {
@@ -2578,7 +2640,9 @@
       (x.sueldo_propio ? '<button class="btn sec chico" type="button" data-sueldo-puesto>Usar el de su puesto</button>' : '') +
       '<button class="btn sec chico" type="button" data-sueldo-cancelar>Cancelar</button><div class="nota" style="flex-basis:100%;margin:0">Sólo para ' + esc(x.nombre) +
       ', desde la semana del ' + esc(diaYFecha(r.desde)) + ' en adelante' + (x.puesto_clave ? ' (su puesto, ' + esc(x.puesto_clave) + ', sigue con el suyo)' : '') + '.</div></div>';
-    return '<div class="pago' + (p ? ' pagado' : '') + '" data-pid="' + x.id + '"><div class="t"><b>' + esc(x.nombre) + '</b><span class="tot' + (x.total < 0 ? ' neg' : '') + '">' + pesosS(x.total) + '</span></div>' +
+    var recien = p && x.id === PAG.recien && PAG.filtro === 'pend';
+    return '<div class="pago' + (p ? ' pagado' : '') + (recien ? ' recien' : '') + '" data-pid="' + x.id + '">' +
+      (recien ? '<div class="sale">✔ Pagado · pasa a la pestaña «Pagados»</div>' : '') + '<div class="t"><b>' + esc(x.nombre) + '</b><span class="tot' + (x.total < 0 ? ' neg' : '') + '">' + pesosS(x.total) + '</span></div>' +
       '<div class="m">' + [x.numero ? 'N.º ' + x.numero : '', x.puesto, r.planta_id ? '' : x.planta].filter(Boolean).map(esc).join(' · ') + etqTurno(x, ' ') +
       (x.foraneo ? ' <span class="etq foraneo">Foráneo</span>' : '') + (x.activo ? '' : ' <span class="etq gris">De baja</span>') +
       '<br>' + x.dias + (x.dias === 1 ? ' día laborado' : ' días laborados') + (x.faltas ? ' · ' + x.faltas + (x.faltas === 1 ? ' falta' : ' faltas') : '') + '</div>' +
@@ -2587,17 +2651,32 @@
   }
   function pintarListaPagos() {
     var r = PAG.datos; if (!r) return;
+    var n = pintarPestanasPago(r);
     if (!r.personas.length) { $('ft-pagos').hidden = true; $('pg-lista').innerHTML = '<p class="nota">No hay colaboradores en ' + esc(r.planta) + ' esta semana.</p>'; return; }
-    pintarFiltroTurno('pagos', r.personas);
-    var vis = r.personas.filter(visiblePago);
-    // (cuidado 37) separada por turno, con lo que suma cada uno (de todos, no sólo lo que deja ver el filtro)
+    var deLaPestana = r.personas.filter(enPestana);
+    pintarFiltroTurno('pagos', r.personas, deLaPestana);              // (cuidado 37) cuántos de cada turno hay en esta pestaña
+    var vis = deLaPestana.filter(visiblePago);
+    // (cuidado 37) separada por turno, con lo que suma cada uno en esta pestaña (no sólo lo que deja ver la búsqueda)
     var sub = function (g, grupo) {
-      var tot = 0, pp = 0;
-      grupo.forEach(function (x) { tot += x.total; if (!x.pago && x.total > 0) pp += x.total; });
-      return ' · ' + pesosS(tot) + (pp > 0.004 ? ' · por pagar ' + pesos(pp) : '');
+      var pp = 0, pg = 0;
+      grupo.forEach(function (x) { if (x.pago) pg += x.pago.monto; else if (x.total > 0) pp += x.total; });
+      return PAG.filtro === 'pend' ? (pp > 0.004 ? ' · por pagar ' + pesos(pp) : '') : PAG.filtro === 'pag' ? ' · pagado ' + pesos(pg) : '';
     };
-    $('pg-lista').innerHTML = vis.length ? porTurno(vis, htmlPago, !r.planta_id, sub, r.personas) : '<p class="nota">Nadie con ese filtro.</p>';
+    $('pg-lista').innerHTML = vis.length ? porTurno(vis, htmlPago, !r.planta_id, sub, deLaPestana) : vacioPagos(n);
   }
+  /** Se acaba de pagar a alguien: su tarjeta se queda en verde en «Por pagar» un momento y se va a «Pagados» */
+  var tRecien = 0;
+  function despedirPagado(id) {
+    clearTimeout(tRecien);
+    PAG.recien = id;
+    tRecien = setTimeout(function () {
+      var c = document.querySelector('#pg-lista .pago.recien[data-pid="' + id + '"]');
+      if (c) c.classList.add('saliendo');
+      tRecien = setTimeout(function () { if (PAG.recien === id) { PAG.recien = 0; pintarListaPagos(); } }, c ? 480 : 0);
+    }, 1800);
+  }
+  /** Al cambiar de semana o de planta, nada queda a medias */
+  function limpiarPagos() { PAG.abierto = PAG.sueldoDe = 0; PAG.recien = 0; clearTimeout(tRecien); }
   function personaPago(el) { var c = el.closest('.pago'), id = c ? +c.dataset.pid : 0; return id && PAG.datos ? PAG.datos.personas.filter(function (x) { return x.id === id; })[0] : null; }
   function guardarSueldoPropio(x, monto, b) {
     b.disabled = true;
@@ -2641,7 +2720,8 @@
       api('ASIS_PAGO_QUITAR', { id: x.pago.id, motivo: motivo }).then(function (r) {
         b.disabled = false;
         if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo quitar.');
-        toast(r.message); cargarPagos();
+        if (x.id === PAG.recien) { PAG.recien = 0; clearTimeout(tRecien); }
+        toast(r.message + (x.total > 0 || x.dias > 0 ? ' Regresó a la pestaña «Por pagar».' : '')); cargarPagos();
       }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
     }
   });
@@ -2666,19 +2746,24 @@
     fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(function (r) { return r.json(); }).then(function (r) {
       if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); return; }
       if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo guardar el pago.');
-      toast(r.message); PAG.abierto = 0; cargarPagos();
+      // En «Por pagar» su tarjeta se queda un momento en verde (ya con «Pagado») y se va a «Pagados»
+      var id = x.id;
+      PAG.abierto = 0;
+      if (PAG.filtro === 'pend') { clearTimeout(tRecien); PAG.recien = id; }
+      toast(r.message + ' Pasó a la pestaña «Pagados».');
+      cargarPagos().then(function () { if (PAG.recien === id) despedirPagado(id); });
     }).catch(function (e) { b.disabled = false; b.textContent = 'Guardar pago'; toast(msgError(e) + (e && e.propio ? '' : ' Revisa en la lista si se alcanzó a guardar antes de intentarlo otra vez.'), true); });
   });
-  $('p-desde').addEventListener('change', function () { if (this.value) { PAG.desde = inicioNomina(this.value); PAG.abierto = PAG.sueldoDe = 0; cargarPagos(); } });
-  $('p-planta').addEventListener('change', function () { PAG.planta = +this.value; PAG.abierto = PAG.sueldoDe = 0; cargarPagos(); });
-  $('p-ant').addEventListener('click', function () { PAG.desde = masDias(PAG.desde, -7); PAG.abierto = PAG.sueldoDe = 0; cargarPagos(); });
-  $('p-sig').addEventListener('click', function () { PAG.desde = masDias(PAG.desde, 7); PAG.abierto = PAG.sueldoDe = 0; cargarPagos(); });
-  $('p-recargar').addEventListener('click', function () { PAG.abierto = PAG.sueldoDe = 0; cargarPagos(); });
+  $('p-desde').addEventListener('change', function () { if (this.value) { PAG.desde = inicioNomina(this.value); limpiarPagos(); cargarPagos(); } });
+  $('p-planta').addEventListener('change', function () { PAG.planta = +this.value; limpiarPagos(); cargarPagos(); });
+  $('p-ant').addEventListener('click', function () { PAG.desde = masDias(PAG.desde, -7); limpiarPagos(); cargarPagos(); });
+  $('p-sig').addEventListener('click', function () { PAG.desde = masDias(PAG.desde, 7); limpiarPagos(); cargarPagos(); });
+  $('p-recargar').addEventListener('click', function () { limpiarPagos(); cargarPagos(); });
   $('p-q').addEventListener('input', function () { PAG.q = this.value; pintarListaPagos(); });
   $('p-filtro').addEventListener('click', function (ev) {
-    var b = ev.target.closest('button[data-f]'); if (!b) return;
-    PAG.filtro = b.dataset.f;
-    this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    var b = ev.target.closest('button[data-f]'); if (!b || b.dataset.f === PAG.filtro) return;
+    PAG.filtro = b.dataset.f; PAG.abierto = PAG.sueldoDe = 0;
+    if (PAG.recien) { PAG.recien = 0; clearTimeout(tRecien); }     // ya se fue de «Por pagar»
     pintarListaPagos();
   });
 
