@@ -62,24 +62,26 @@ ok(r.status === 'success' && r.kpis.incidencias === 5, 'el tablero de ayer cuent
 
 // ── 2) Administración: el PDF con todo y la foto de evidencia del supervisor ──
 r = await post('TABLERO_INC_PDF', 'tok-admin', periodo);
-ok(r.status === 'success' && /^TABLERO_INCIDENCIAS_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}_[a-f0-9]{12}\.pdf$/.test(r.archivo || '') && r.incidencias === 5 && r.fotos === 1,
-   'Administración genera el PDF de incidencias: ' + r.archivo + ' (' + r.incidencias + ' incidencias, ' + r.fotos + ' foto, ' + r.paginas + ' páginas)');
+ok(r.status === 'success' && /^TABLERO_INCIDENCIAS_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}_[a-f0-9]{12}\.pdf$/.test(r.archivo || '') && r.incidencias === 4 && r.omitidas_avba === 1 && r.fotos === 1,
+   'Administración genera el PDF de incidencias: ' + r.archivo + ' (' + r.incidencias + ' incidencias —sin la de PEDRO, de AVBA INSPECTIONS: ' + r.omitidas_avba + '—, ' + r.fotos + ' foto, ' + r.paginas + ' páginas)');
 let p = await pdfDe(r.url, 'tok-admin');
 ok(p.status === 200 && /application\/pdf/.test(p.tipo), 'se baja con descargar.php (PDF)');
 ok(/INCIDENCIAS · PLANTA CDU/.test(p.plano), 'el título: «INCIDENCIAS · PLANTA CDU»');
 const [a, m, dd] = AYER.split('-');
 ok(p.plano.includes('del ' + dd + '/' + m + '/' + a), 'el periodo: del ' + dd + '/' + m + '/' + a);
-ok(/Incidencias 5 En el periodo/.test(p.plano) && /Personas 3 Con su ID de credencial · 1 sin credencial/.test(p.plano), 'cifras: 5 incidencias, 3 personas con ID y 1 sin credencial');
-ok(/Con más de una 1/.test(p.plano) && /Del supervisor 1 Las demás, de la caseta \(4\)/.test(p.plano), '…1 persona con más de una y 1 del supervisor (4 de la caseta)');
-ok(/Por tipo/.test(p.plano) && /Mala conducta 2 40\.0/.test(p.plano) && /Mal uso del EPP 1 20\.0/.test(p.plano) && /Alcoholímetro positivo 1 20\.0/.test(p.plano),
-   'por tipo, con su porcentaje (Mala conducta 2 · 40 %; Mal uso del EPP, Alcoholímetro positivo)');
+ok(/Sin las incidencias del personal de AVBA \(1 en el periodo, no se incluye\)/.test(p.plano), 'arriba dice que no trae las del personal de AVBA (1 en el periodo)');
+ok(!/PEDRO ALONSO GARZA TREVIÑO/.test(p.plano) && !/AVBA INSPECTIONS/.test(p.plano) && !/Corrió dentro del área/.test(p.plano), '…y no la trae en ninguna parte (ni su nombre, ni su empresa, ni lo que pasó)');
+ok(/Incidencias 4 En el periodo/.test(p.plano) && /Personas 2 Con su ID de credencial · 1 sin credencial/.test(p.plano), 'cifras: 4 incidencias, 2 personas con ID y 1 sin credencial');
+ok(/Con más de una 1/.test(p.plano) && /Del supervisor 1 Las demás, de la caseta \(3\)/.test(p.plano), '…1 persona con más de una y 1 del supervisor (3 de la caseta)');
+ok(/Por tipo/.test(p.plano) && /Mala conducta 1 25\.0/.test(p.plano) && /Mal uso del EPP 1 25\.0/.test(p.plano) && /Alcoholímetro positivo 1 25\.0/.test(p.plano),
+   'por tipo, con su porcentaje, sin la de AVBA (Mala conducta 1 · 25 %; Mal uso del EPP, Alcoholímetro positivo)');
 ok(!/Problema con la persona/.test(p.plano), '…sin los tipos que no tuvieron ninguna');
 ok(/Por empresa/.test(p.plano) && /CONSTRUCTORA DEMO 2 1/.test(p.plano) && /Sin credencial \(con su nombre\) 1/.test(p.plano), 'por empresa: CONSTRUCTORA DEMO 2 incidencias de 1 persona; sin credencial aparte');
 ok(/Personas con más de una incidencia/.test(p.plano) && /00287 RAMIRO ESTEBAN VILLARREAL DUARTE CONSTRUCTORA DEMO 2 /.test(p.plano), 'quién tiene más de una: RAMIRO (2)');
 const lista = p.plano.slice(p.plano.indexOf('Lista de incidencias'));
 ok(/De la más antigua a la más reciente/.test(lista), 'la lista, de la más antigua a la más reciente');
-const pos = ['Sin casco en el área de izaje', 'Prueba positiva 0.4', 'Gritó al guardia', 'Discutió en la caseta', 'Corrió dentro del área'].map(t => lista.indexOf(t));
-ok(pos.every(x => x > 0) && pos.every((x, i) => !i || x > pos[i - 1]), '…en orden (09:00 supervisor, 10:30, 14:00, 22:15, 23:00)');
+const pos = ['Sin casco en el área de izaje', 'Prueba positiva 0.4', 'Gritó al guardia', 'Discutió en la caseta'].map(t => lista.indexOf(t));
+ok(pos.every(x => x > 0) && pos.every((x, i) => !i || x > pos[i - 1]), '…en orden (09:00 supervisor, 10:30, 14:00, 22:15)');
 ok(!/Fuera del periodo/.test(p.plano), '…sin la de hace 5 días');
 ok(/JUAN PÉREZ SUPERVISOR \(supervisor\)/.test(p.plano) && /CASETA PUNTO 1/.test(p.plano), 'cada una con quién la reportó (el supervisor, la caseta)');
 ok(/Noche/.test(lista) && /Día/.test(lista), '…y su turno (Día, Noche)');
@@ -95,8 +97,8 @@ ok(r.status === 'success', 'la caseta registra «TELEFONO»: ' + r.message);
 r = await post('TABLERO_INC_PDF', 'tok-admin', periodo);
 p = await pdfDe(r.url, 'tok-admin');
 const apartado = p.plano.slice(p.plano.indexOf('Ingreso de teléfono sin permiso Fecha y hora'), p.plano.indexOf('Personas con más de una incidencia'));
-ok(r.incidencias === 6 && /Teléfono sin permiso 1 Ingreso registrado/.test(p.plano), 'el PDF la cuenta: 6 incidencias y «Teléfono sin permiso 1»');
-ok(/Ingreso de teléfono sin permiso 1 16\.7/.test(p.plano), 'por tipo: «Ingreso de teléfono sin permiso 1 · 16.7 %»');
+ok(r.incidencias === 5 && /Teléfono sin permiso 1 Ingreso registrado/.test(p.plano), 'el PDF la cuenta: 5 incidencias y «Teléfono sin permiso 1»');
+ok(/Ingreso de teléfono sin permiso 1 20\.0/.test(p.plano), 'por tipo: «Ingreso de teléfono sin permiso 1 · 20 %»');
 ok(/16:20 Día (00)?412 LUCIA FERNANDA OCHOA MIRELES MONTAJES EJEMPLO Celular Samsung azul; se le pidió dejarlo en la caseta CASETA PUNTO 1/.test(apartado),
    'su apartado: cuándo, turno, ID, nombre, empresa, qué traía y quién la reportó');
 ok(!/Discutió en la caseta/.test(apartado) && /Celular Samsung azul/.test(p.plano.slice(p.plano.indexOf('Lista de incidencias'))), '…sólo los teléfonos (las demás no) y también va en la lista completa');
@@ -129,6 +131,13 @@ ok(f.status === 403, 'el personal de AVBA no baja el de toda la planta (403)');
 // ── 5) Lo que no se puede ──
 r = await post('TABLERO_INC_PDF', 'tok-admin', { desde: fecha(new Date(Date.now() - 40 * 86400000)).slice(0, 10), hasta: fecha(new Date(Date.now() - 39 * 86400000)).slice(0, 10) });
 ok(r.status === 'error' && /No se reportaron incidencias en este periodo/.test(r.message), 'un periodo sin incidencias: «' + r.message + '»');
+const HACE3 = fecha(new Date(Date.now() - 3 * 86400000)).slice(0, 10);
+sql(`INSERT INTO accesos_incidencias (uid,tipo,detalle,fecha,capturado,recibido,turno_fecha,turno,lugar,codigo,nombre,usuario,usuario_nombre)
+     VALUES ('pdf-avba-sola','CONDUCTA','Sólo de AVBA','${HACE3}','${HACE3} 09:00:00',NOW(),'${HACE3}','D','ACCESO','00500','PEDRO ALONSO GARZA TREVIÑO','punto1','CASETA PUNTO 1')`);
+r = await post('TABLERO_INC_PDF', 'tok-admin', { desde: HACE3, hasta: HACE3 });
+ok(r.status === 'error' && /sólo hay incidencias del personal de AVBA/.test(r.message), 'un periodo con sólo incidencias de AVBA: «' + r.message + '»');
+r = await post('TABLERO_INC_PDF', 'tok-admin', { desde: HACE3, hasta: HACE3, personal: 'avba' });
+ok(r.status === 'success' && r.incidencias === 1, '…y el de «sólo el personal de AVBA» sí la trae');
 for (const t of ['tok-punto1', 'tok-medico', 'tok-nomina']) {
   r = await post('TABLERO_INC_PDF', t, periodo);
   ok(r.http === 403, t + ': no (403)');

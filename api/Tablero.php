@@ -1168,7 +1168,19 @@ class Tablero {
         }
         if (function_exists('set_time_limit')) @set_time_limit(120);
         $c = $this->calcular($per[0], $per[1], $usr, $per[2], $per[3], $per[4], self::soloPersonal($usr, $p));
-        if (!$c['incidencias']) return ['status' => 'error', 'message' => 'No se reportaron incidencias en este periodo: no hay nada que poner en el PDF.'];
+        // Sin las del personal de AVBA (pedido del usuario: «En el reporte omite las incidencias de Avba»; la misma gente que el perfil
+        // «Personal de AVBA»: Asistencia::clavesPersonal). El reporte que es sólo del personal de AVBA sí las trae (es lo único que tiene).
+        $omitidasAvba = 0;
+        if (empty($c['solo_personal'])) {
+            $avba = Asistencia::clavesPersonal($this->pdo);
+            $antes = count($c['incidencias']);
+            $c['incidencias'] = array_values(array_filter($c['incidencias'],
+                fn($i) => (string)$i['id'] === '' || !isset($avba[ControlAccesos::claveId(Personal::limpiarId((string)$i['id']))])));
+            $omitidasAvba = $antes - count($c['incidencias']);
+        }
+        if (!$c['incidencias']) return ['status' => 'error', 'message' => $omitidasAvba
+            ? 'En este periodo sólo hay incidencias del personal de AVBA, y ésas no van en este PDF.'
+            : 'No se reportaron incidencias en este periodo: no hay nada que poner en el PDF.'];
         // Las fotos de evidencia del supervisor, sólo para quien las puede ver (descargar.php: Administración y la planta)
         $fotos = [];
         if (in_array((string)($usr['rol'] ?? ''), ['ADMIN', 'PLANTA'], true)) {
@@ -1195,14 +1207,15 @@ class Tablero {
         $mpdf->SetTitle('Incidencias · ' . self::periodoTexto($c) . Planta::enTitulo());
         $mpdf->SetAuthor('AVBA Control de Accesos');
         $mpdf->SetFooter('Incidencias · ' . $quien . '|' . self::periodoTexto($c, true) . '|Página {PAGENO} de {nbpg}');
-        $mpdf->WriteHTML($this->htmlPdfIncidencias($c, $fotos, $usr));
+        $mpdf->WriteHTML($this->htmlPdfIncidencias($c, $fotos, $usr, $omitidasAvba));
         $archivo = self::nombreArchivo($c, 'pdf', 'INCIDENCIAS_');
         $mpdf->Output($dir . $archivo, 'F');
         return ['status' => 'success', 'archivo' => $archivo, 'url' => 'descargar.php?tipo=reporte&f=' . rawurlencode($archivo),
-                'paginas' => (int)$mpdf->page, 'incidencias' => count($c['incidencias']), 'fotos' => count($fotos), 'bytes' => (int)@filesize($dir . $archivo)];
+                'paginas' => (int)$mpdf->page, 'incidencias' => count($c['incidencias']), 'omitidas_avba' => $omitidasAvba, 'fotos' => count($fotos),
+                'bytes' => (int)@filesize($dir . $archivo)];
     }
 
-    private function htmlPdfIncidencias(array $c, array $fotos, array $usr): string {
+    private function htmlPdfIncidencias(array $c, array $fotos, array $usr, int $omitidasAvba = 0): string {
         $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         $n = fn($v) => number_format((float)$v, 0, '.', ',');
         $inc = $c['incidencias'];                                            // de la más reciente a la más antigua
@@ -1220,7 +1233,9 @@ class Tablero {
                . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">INCIDENCIAS' . mb_strtoupper(Planta::enTitulo(), 'UTF-8') . '</div>'
                . '<div style="font-size:11pt">' . ($c['solo_personal'] ? 'Personal de AVBA · ' : '') . $h(self::periodoTexto($c)) . '</div>'
                . '<div class="nota">' . $h(self::generadoTexto($c, $usr)) . '</div>'
-               . ($c['solo_personal'] ? '<div class="nota">' . $h(self::textoSoloPersonal($c)) . '</div>' : '') . '</td></tr></table>';
+               . ($c['solo_personal'] ? '<div class="nota">' . $h(self::textoSoloPersonal($c)) . '</div>'
+                  : '<div class="nota">Sin las incidencias del personal de AVBA' . ($omitidasAvba ? ' (' . $n($omitidasAvba) . ($omitidasAvba === 1 ? ' en el periodo, no se incluye)' : ' en el periodo, no se incluyen)') : '') . '.</div>')
+               . '</td></tr></table>';
 
         // Cuántas, de cuántas personas, quién tiene más de una y quién las reportó
         $porPersona = []; $sinId = 0; $deSup = 0;
@@ -1251,8 +1266,13 @@ class Tablero {
         $html .= '</tr></table>';
 
         // Por tipo y por empresa, lado a lado
-        $tipos = array_values(array_filter($c['incidencias_tipo'], fn($t) => $t['n'] > 0));
-        usort($tipos, fn($a, $b) => $b['n'] <=> $a['n']);
+        $tipos = [];                                                         // de la lista de este PDF (sin las del personal de AVBA)
+        foreach ($inc as $i) {
+            if (!isset($tipos[$i['tipo']])) $tipos[$i['tipo']] = ['nombre' => $i['nombre_tipo'], 'n' => 0];
+            $tipos[$i['tipo']]['n']++;
+        }
+        $tipos = array_values($tipos);
+        usort($tipos, fn($a, $b) => $b['n'] <=> $a['n'] ?: strcmp($a['nombre'], $b['nombre']));
         $tTipos = '<h2>Por tipo</h2><table class="t"><thead><tr><th>Tipo</th><th class="n">Incidencias</th><th class="n">%</th></tr></thead><tbody>';
         foreach ($tipos as $t) $tTipos .= '<tr><td>' . $h($t['nombre']) . '</td><td class="n"><b>' . $n($t['n']) . '</b></td><td class="n">' . number_format($t['n'] * 100 / $total, 1) . '</td></tr>';
         $tTipos .= '</tbody></table>';

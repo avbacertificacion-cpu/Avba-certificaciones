@@ -106,15 +106,15 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   const ri = await (await respInc).json(), pedidaInc = JSON.parse((await respInc).request().postData()).payload;
   await d.saveAs(D + 'tablero_incidencias.pdf');
   const nInc = Number((await p.textContent('#n-incs')).replace(/\D/g, ''));
-  ok(/^TABLERO_INCIDENCIAS_.*\.pdf$/.test(d.suggestedFilename()) && fs.readFileSync(D + 'tablero_incidencias.pdf').slice(0, 4).toString() === '%PDF' && ri.incidencias === nInc,
-     `Descargar el PDF de incidencias: ${d.suggestedFilename()} (${ri.incidencias} incidencias, las mismas que dice la tarjeta)`);
+  ok(/^TABLERO_INCIDENCIAS_.*\.pdf$/.test(d.suggestedFilename()) && fs.readFileSync(D + 'tablero_incidencias.pdf').slice(0, 4).toString() === '%PDF' && ri.incidencias + ri.omitidas_avba === nInc,
+     `Descargar el PDF de incidencias: ${d.suggestedFilename()} (${ri.incidencias} incidencias + ${ri.omitidas_avba} del personal de AVBA, que no van: las que dice la tarjeta)`);
   ok(pedidaInc.desde === rp.archivo.split('_')[1] && pedidaInc.hasta === rp.archivo.split('_')[2], '…con el mismo periodo que se ve (' + pedidaInc.desde + ' a ' + pedidaInc.hasta + ')');
   ok(/Listo: el PDF de incidencias se está descargando/.test(await p.textContent('#msg')), 'aviso: ' + (await p.textContent('#msg')).trim());
   // También arriba, junto a «Descargar PDF» (el usuario lo buscaba ahí)
   ok(await p.isVisible('.descargas #b-inc-pdf-top') && /Descargar PDF de incidencias/.test(await p.textContent('#b-inc-pdf-top')), 'arriba, junto a «Descargar PDF»: «📄 Descargar PDF de incidencias»');
   const respTop = p.waitForResponse(r => r.request().method() === 'POST' && /TABLERO_INC_PDF/.test(r.request().postData() || ''));
   [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#b-inc-pdf-top')]);
-  ok(/^TABLERO_INCIDENCIAS_.*\.pdf$/.test(d.suggestedFilename()) && (await (await respTop).json()).incidencias === nInc, '…el de arriba baja el mismo PDF: ' + d.suggestedFilename());
+  ok(/^TABLERO_INCIDENCIAS_.*\.pdf$/.test(d.suggestedFilename()) && (await (await respTop).json()).incidencias === ri.incidencias, '…el de arriba baja el mismo PDF: ' + d.suggestedFilename());
 
   // ── Horario: el reporte de la noche y el del día (las horas de cada día del periodo) ──
   await p.click('[data-p="ayer"]'); await p.waitForTimeout(1300);
