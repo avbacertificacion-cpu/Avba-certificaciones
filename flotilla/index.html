@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Control de flotilla · Demo · AVBA</title>
+<meta name="theme-color" content="#0B2545">
+<link rel="icon" href="../assets/logos/avba_icono.png">
+<link rel="stylesheet" href="../assets/fonts/fuentes.css">
+<!--
+  AVBA — DEMO de control de flotilla de transporte pesado (tractocamiones).
+  Página independiente: no usa la API ni la base del sistema de certificaciones.
+  Todo se genera en el navegador con datos de ejemplo (12 unidades, 14
+  operadores, 90 días); lo que se captura se guarda sólo en el navegador de
+  quien la usa (localStorage) y «Reiniciar demo» lo borra.
+  Usuarios de demostración: admin, trafico y operador, contraseña Flota2026.
+-->
+<style>
+/* Diseño AVBA: azul #185FA5, marino #0B2545, fondo #f0f4f9, tarjetas blancas
+   redondeadas; Montserrat en títulos y cifras, Inter en el texto (locales). */
+:root{color-scheme:light;
+--bg:#f0f4f9;--panel:#ffffff;--ink:#1a1a2e;--sub:#5a6072;--line:#dfe5ef;
+--g:#185FA5;--gd:#0B2545;--gm:#0C447C;--g2:#9cc3ea;--slate:#5b6b7d;--acc:#d9480f;--red:#A32D2D;--amb:#c98a00;--ok:#2F6B1E;--soft:#E6F1FB}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:Montserrat,Inter,system-ui,sans-serif;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.oculto{display:none!important}
+/* ── acceso ── */
+#login{min-height:100%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.lg-arte{background:linear-gradient(160deg,var(--gd),var(--gm));color:#fff;position:relative;overflow:hidden;padding:48px max(5vw,24px);display:flex;flex-direction:column;justify-content:space-between}
+.lg-arte h1{font-size:clamp(34px,4.4vw,56px);line-height:1.02;margin:0;max-width:12ch}
+.lg-arte p{opacity:.85;max-width:44ch;font-size:16px}
+.lg-arte svg{position:absolute;inset:auto 0 0 0;width:100%;height:46%}
+.lg-form{display:flex;align-items:center;justify-content:center;padding:40px max(5vw,16px)}
+.lg-caja{width:100%;max-width:380px}
+.lg-caja h2{font-size:30px;margin:0 0 4px}
+.campo{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.campo label{font-size:13px;font-weight:600;color:var(--sub)}
+.campo input,.campo select,.campo textarea{border:1.5px solid var(--line);background:var(--panel);border-radius:9px;padding:10px 12px;font-size:16px}
+.campo input:focus,.campo select:focus{outline:2px solid var(--g);outline-offset:1px;border-color:transparent}
+.btn{border:0;border-radius:12px;font-weight:700;background:var(--g);color:#fff;font-weight:600;padding:11px 16px;min-height:44px}
+.btn:hover{filter:brightness(1.08)}
+.btn.sec{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.btn.chico{min-height:34px;padding:6px 12px;font-size:13.5px}
+.demo-us{display:grid;gap:8px;margin-top:18px}
+.demo-us button{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px}
+.demo-us button:hover{border-color:var(--g)}
+.demo-us b{display:block}
+.demo-us small{color:var(--sub)}
+.err{color:var(--red);font-size:14px;min-height:20px}
+/* ── estructura ── */
+#app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
+.lado{background:linear-gradient(180deg,var(--gd),var(--gm));color:#e8eef7;padding:18px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.marca{display:flex;gap:10px;align-items:center;padding:4px 8px 16px;font-family:Montserrat,Inter,sans-serif;font-size:20px;font-weight:700}
+.marca img{height:34px;width:34px;border-radius:8px;background:#fff;padding:3px;object-fit:contain}
+.nav a{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;padding:9px 10px;border-radius:8px;font-weight:500}
+.nav a:hover{background:rgba(255,255,255,.08)}
+.nav a.on{background:#fff;color:var(--gd);font-weight:700}
+.nav .cta{margin-left:auto;background:var(--acc);color:#fff;border-radius:20px;font-size:11.5px;padding:1px 7px;font-weight:700}
+.lado .pie{margin-top:auto;font-size:12.5px;opacity:.8;padding:8px}
+.lado .pie button{background:none;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:7px;padding:5px 9px;margin-top:6px}
+.cabeza{display:none}
+main{padding:22px max(3vw,16px) 60px;max-width:1440px;width:100%;overflow-x:clip}
+.panel h2{overflow-wrap:anywhere}
+.titulo{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px}
+.titulo h1{font-size:clamp(24px,2.8vw,34px);line-height:1.15;margin:0;font-weight:800;color:var(--gd)}
+.titulo p{margin:4px 0 0;color:var(--sub)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 4px 16px rgba(12,68,124,.05)}
+.kpi span{font-size:13px;color:var(--sub)}
+.kpi .num{font-size:26px;font-weight:800;color:var(--gd);line-height:1.1;display:block;white-space:nowrap}
+.kpi em{font-style:normal;font-size:12.5px;font-weight:600}
+.sube{color:var(--ok)}.baja{color:var(--red)}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.g2b{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:0 6px 24px rgba(12,68,124,.06)}
+.panel h2{font-size:19px;margin:0 0 2px}
+.panel .nota{color:var(--sub);font-size:13px;margin:0 0 10px}
+.fig{position:relative;height:260px}
+.fig.alto{height:320px}.fig.bajo{height:210px}
+#mapa{position:relative;height:430px}
+#mapa svg{position:absolute;inset:0;width:100%;height:100%}
+#mapa svg text{paint-order:stroke;stroke:var(--panel);stroke-width:4px;font-family:Inter,sans-serif;font-size:13px;fill:var(--sub)}
+.leyenda{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--sub)}
+.leyenda i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.lista{display:flex;flex-direction:column}
+.fila{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.fila:last-child{border-bottom:0}
+.fila .t{flex:1}
+.fila b{font-weight:600}
+.fila small{display:block;color:var(--sub);font-size:13px}
+.pill{display:inline-block;border-radius:20px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+.p-g{background:#E8F3E1;color:var(--ok)}
+.p-a{background:#FDEBDD;color:var(--acc)}
+.p-r{background:#FCEBEB;color:var(--red)}
+.p-s{background:#E9EDF2;color:var(--slate)}
+.eco{font-family:Montserrat,Inter,sans-serif;font-weight:800;background:var(--gm);color:#fff;border-radius:7px;padding:3px 8px;font-size:14px;white-space:nowrap}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:600;color:var(--sub);text-align:left;padding:8px;border-bottom:1.5px solid var(--line);white-space:nowrap;font-size:13px}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.clic{cursor:pointer}
+tr.clic:hover td{background:var(--soft)}
+.barra{height:8px;border-radius:5px;background:var(--soft);overflow:hidden}
+.barra i{display:block;height:100%;border-radius:5px;background:var(--g)}
+.filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.filtros select,.filtros input{border:1.5px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 10px;font-size:15px;min-height:40px}
+.tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.uc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;text-align:left}
+.uc:hover{border-color:var(--g)}
+.uc .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.uc h3{margin:0;font-size:18px}
+.uc .mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.uc .mini div{background:var(--soft);border-radius:8px;padding:6px 8px}
+.uc .mini span{display:block;font-size:11.5px;color:var(--sub)}
+.uc .mini b{font-family:Montserrat,Inter,sans-serif;font-size:17px}
+/* cajón de detalle */
+#cajon{position:fixed;inset:0;z-index:40;display:flex;justify-content:flex-end;background:rgba(10,20,14,.45)}
+#cajon .caja{width:min(860px,100%);height:100%;overflow-y:auto;background:var(--bg);padding:18px max(3vw,16px) 40px;padding-right:max(3vw,16px,env(safe-area-inset-right,0px))}
+.caja-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.caja-cab h2{font-size:30px;margin:0;line-height:1.1}
+.cerrar{border:1px solid var(--line);background:var(--panel);border-radius:9px;width:44px;height:44px;font-size:20px;flex:none}
+#modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(10,20,14,.5);padding:16px}
+#modal .caja{width:min(520px,100%);max-height:92vh;overflow:auto;background:var(--panel);border-radius:14px;padding:18px}
+.dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+.aviso{border-radius:9px;padding:9px 12px;font-size:14px;margin-bottom:10px}
+.aviso.a{background:#FDEBDD;color:var(--acc)}
+.aviso.r{background:#FCEBEB;color:var(--red)}
+.aviso.g{background:#E6F1FB;color:var(--g)}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--gd);color:#fff;border-radius:10px;padding:10px 16px;z-index:60;font-weight:600;max-width:90vw}
+/* llantas */
+.llantas svg{width:100%;height:auto;max-height:340px}
+/* nom-087 */
+.tl{display:flex;height:22px;border-radius:5px;overflow:hidden;background:var(--soft)}
+.tl i{display:block;height:100%}
+/* vista operador */
+.movil{max-width:460px;margin:0 auto}
+.movil .gran{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.movil .gran button{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:16px 12px;text-align:left;min-height:92px}
+.movil .gran button b{display:block;font-family:Montserrat,Inter,sans-serif;font-size:19px}
+.movil .gran button small{color:var(--sub)}
+.chk{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);min-height:48px}
+.chk input{width:22px;height:22px;accent-color:var(--g)}
+.sel-seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.sel-seg button{flex:1;border:0;background:var(--panel);padding:8px;min-height:40px}
+.sel-seg button.on{background:var(--g);color:#fff;font-weight:600}
+@media(max-width:1100px){.g3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:900px){.g2,.g2b,.g3{grid-template-columns:minmax(0,1fr)}#mapa{height:360px}}
+@media(max-width:760px){
+#login{grid-template-columns:minmax(0,1fr)}
+.lg-arte{min-height:300px;padding-top:calc(env(safe-area-inset-top,0px) + 28px)}
+#app{grid-template-columns:minmax(0,1fr)}
+.lado{display:none}
+.cabeza{display:block;position:sticky;top:0;z-index:30;background:linear-gradient(160deg,var(--gd),var(--gm));color:#fff;padding-top:env(safe-area-inset-top,0px)}
+.cabeza .fila1{display:flex;align-items:center;justify-content:space-between;padding:10px 16px}
+.cabeza .marca{padding:0;font-size:18px}
+.cabeza .nav{display:flex;overflow-x:auto;gap:4px;padding:0 12px 10px;scrollbar-width:none}
+.cabeza .nav a{white-space:nowrap;padding:7px 11px;background:rgba(255,255,255,.08);flex:none}
+.cabeza .nav a.on{background:#fff;color:var(--gd)}
+#mapa{height:300px}
+.cabeza button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:7px;padding:5px 10px}
+main{padding:16px 16px 60px}
+.fig{height:230px}
+.dos{grid-template-columns:minmax(0,1fr)}
+table{font-size:13px}th,td{padding:6px 5px}
+}
+@media(prefers-reduced-motion:no-preference){.camion{transition:transform .8s ease}}
+</style>
+</head>
+<body>
+
+<!-- ═════════ ACCESO ═════════ -->
+<section id="login">
+  <div class="lg-arte">
+    <div>
+      <div class="marca" style="padding:0 0 26px"><img src="../assets/logos/avba_icono.png" alt="AVBA">AVBA Flotilla</div>
+      <h1>Toda tu flotilla en un tablero</h1>
+      <p>Diésel, kilómetros, horómetros, viajes, mantenimiento, llantas y operadores. Demostración de AVBA con datos de ejemplo de 12 unidades y 14 operadores en los últimos 90 días.</p>
+    </div>
+    <svg viewBox="0 0 800 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M0 230 L800 230 L800 300 L0 300Z" fill="#081a33"/>
+      <path d="M0 262 L800 262" stroke="#ffd166" stroke-width="5" stroke-dasharray="38 30"/>
+      <g transform="translate(250 120)">
+        <rect x="150" y="18" width="320" height="92" rx="4" fill="#eef3fa"/>
+        <rect x="150" y="18" width="320" height="10" fill="#c9d6e8"/>
+        <path d="M30 110 V48 Q30 24 54 22 L118 18 L140 50 L148 110Z" fill="#ffffff"/>
+        <path d="M56 32 L108 30 L124 52 L56 54Z" fill="#9cc3ea"/>
+        <rect x="8" y="86" width="30" height="20" rx="3" fill="#cfd9e6"/>
+        <rect x="60" y="0" width="7" height="30" rx="2" fill="#cfd9e6"/>
+        <g fill="#111827"><circle cx="66" cy="114" r="20"/><circle cx="196" cy="114" r="20"/><circle cx="240" cy="114" r="20"/><circle cx="410" cy="114" r="20"/><circle cx="454" cy="114" r="20"/></g>
+        <g fill="#9aa8bc"><circle cx="66" cy="114" r="7"/><circle cx="196" cy="114" r="7"/><circle cx="240" cy="114" r="7"/><circle cx="410" cy="114" r="7"/><circle cx="454" cy="114" r="7"/></g>
+        <text x="300" y="72" font-family="Montserrat, sans-serif" font-weight="700" font-size="26" fill="#0C447C" text-anchor="middle">ECO 04</text>
+      </g>
+    </svg>
+  </div>
+  <div class="lg-form">
+    <form class="lg-caja" id="fLogin" autocomplete="off">
+      <h2>Iniciar sesión</h2>
+      <p style="color:var(--sub);margin:0 0 16px">Elige un usuario de demostración o escríbelo.</p>
+      <div class="campo"><label for="lgU">Usuario</label><input id="lgU" autocapitalize="none" required></div>
+      <div class="campo"><label for="lgP">Contraseña</label><input id="lgP" type="password" required></div>
+      <div class="err" id="lgErr"></div>
+      <button class="btn" style="width:100%">Entrar</button>
+      <div class="demo-us" id="demoUs"></div>
+    </form>
+  </div>
+</section>
+
+<!-- ═════════ APLICACIÓN ═════════ -->
+<div id="app" class="oculto">
+  <aside class="lado">
+    <div class="marca"><img src="../assets/logos/avba_icono.png" alt="AVBA">AVBA Flotilla</div>
+    <nav class="nav" id="navL"></nav>
+    <div class="pie"><div id="quienL"></div><button id="salirL">Cerrar sesión</button> <button id="resetL">Reiniciar demo</button></div>
+  </aside>
+  <div class="cabeza">
+    <div class="fila1"><div class="marca"><img src="../assets/logos/avba_icono.png" alt="AVBA">AVBA Flotilla</div><button id="salirM">Salir</button></div>
+    <nav class="nav" id="navM"></nav>
+  </div>
+  <main id="vista"></main>
+</div>
+
+<div id="cajon" class="oculto"><div class="caja" id="cajonC"></div></div>
+<div id="modal" class="oculto"><div class="caja" id="modalC"></div></div>
+<div id="toast" class="oculto"></div>
+
+<script src="../js/chart/chart.umd.min.js"></script>
+<script>
+{
+/* ════════════════ utilidades ════════════════ */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf = (n, d = 0) => Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: d, maximumFractionDigits: d });
+const mx = (n, d = 0) => '$' + nf(n, d);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const dmy = s => { const [a, m, d] = String(s).split('-'); return `${d}/${m}/${a}`; };
+const corta = s => { const [, m, d] = String(s).split('-'); return `${+d} ${'ene feb mar abr may jun jul ago sep oct nov dic'.split(' ')[+m - 1]}`; };
+const HOY = new Date(); HOY.setHours(0, 0, 0, 0);
+const dia = k => { const d = new Date(HOY); d.setDate(d.getDate() + k); return ymd(d); };
+const diasA = s => Math.round((new Date(s + 'T00:00:00') - HOY) / 864e5);
+const sum = (a, f) => a.reduce((t, x) => t + (f ? f(x) : x), 0);
+let semilla = 20261213;
+const rnd = () => (semilla = semilla * 16807 % 2147483647) / 2147483647;
+const entre = (a, b) => a + rnd() * (b - a);
+const elige = a => a[Math.floor(rnd() * a.length)];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const color = v => { const e = document.createElement('i'); e.style.color = `var(${v})`; document.body.appendChild(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+const alfa = (c, a) => c.replace(/^rgb\(([^)]+)\)$/, `rgba($1,${a})`);
+
+/* ════════════════ catálogo de ejemplo ════════════════ */
+const CIUDADES = {
+  'Nuevo Laredo': [27.48, -99.52, 'r'], 'Monterrey': [25.67, -100.31, 'r'], 'Saltillo': [25.42, -101.0, 'l'],
+  'San Luis Potosí': [22.15, -100.98, 'r'], 'Querétaro': [20.59, -100.39, 'r'], 'CDMX': [19.43, -99.13, 'b'],
+  'Puebla': [19.04, -98.2, 'b'], 'Veracruz': [19.17, -96.13, 'r'], 'Guadalajara': [20.67, -103.35, 'l'],
+  'Manzanillo': [19.05, -104.31, 'b'], 'Lagos de Moreno': [21.36, -101.93, 'l'], 'León': [21.12, -101.68, 'b'], 'Celaya': [20.52, -100.81, 'b']
+};
+const CORREDORES = [
+  ['Nuevo Laredo', 'Monterrey', 'Saltillo', 'San Luis Potosí', 'Querétaro', 'CDMX'],
+  ['Manzanillo', 'Guadalajara', 'Lagos de Moreno', 'León', 'Celaya', 'Querétaro'],
+  ['CDMX', 'Puebla', 'Veracruz'], ['Lagos de Moreno', 'San Luis Potosí']
+];
+const RUTAS = [
+  ['Monterrey', 'Saltillo', 'San Luis Potosí', 'Querétaro', 'CDMX'],
+  ['Nuevo Laredo', 'Monterrey', 'Saltillo', 'San Luis Potosí', 'Querétaro'],
+  ['Manzanillo', 'Guadalajara', 'Lagos de Moreno', 'León', 'Celaya', 'Querétaro', 'CDMX'],
+  ['Manzanillo', 'Guadalajara'], ['CDMX', 'Puebla', 'Veracruz'],
+  ['Guadalajara', 'Lagos de Moreno', 'San Luis Potosí', 'Saltillo', 'Monterrey'],
+  ['Querétaro', 'Celaya', 'León', 'Lagos de Moreno', 'Guadalajara']
+];
+const CLIENTES = ['Aceros del Norte', 'Cervecera del Bajío', 'Distribuidora La Huasteca', 'Plásticos Industriales de Occidente', 'Autopartes Querétaro', 'Abarrotes Central', 'Papelera del Golfo', 'Cementos Potosinos'];
+const CARGAS_TIPO = ['Acero en rollo', 'Cerveza en tarima', 'Abarrotes', 'Resina plástica', 'Autopartes', 'Papel', 'Cemento ensacado', 'Electrodomésticos'];
+const ESTACIONES = ['Pemex 4521 Saltillo', 'BP Libramiento Querétaro', 'G500 San Luis Potosí', 'Mobil Lagos de Moreno', 'Pemex 7810 Monterrey', 'Shell Guadalajara Periférico', 'Pemex 2240 Celaya', 'BP Puebla Autopista'];
+const km2 = (a, b) => { const [la1, lo1] = CIUDADES[a], [la2, lo2] = CIUDADES[b], R = 6371, r = Math.PI / 180;
+  const h = Math.sin((la2 - la1) * r / 2) ** 2 + Math.cos(la1 * r) * Math.cos(la2 * r) * Math.sin((lo2 - lo1) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)) * 1.2; };
+const kmRuta = r => sum(r.slice(1).map((c, i) => km2(r[i], c)));
+
+const UNIDADES_BASE = [
+  ['01', 'Kenworth', 'T680', 2022, 'PACCAR MX-13', 'T3-S2-R4', 2.32, 455000],
+  ['02', 'Freightliner', 'Cascadia 126', 2023, 'Detroit DD15', 'T3-S2', 2.71, 238000],
+  ['03', 'International', 'LT625', 2021, 'Cummins X15', 'T3-S2-R4', 2.24, 560000],
+  ['04', 'Volvo', 'VNL 760', 2022, 'Volvo D13', 'T3-S2', 2.66, 402000],
+  ['05', 'Kenworth', 'T880', 2020, 'PACCAR MX-13', 'T3-S2-R4', 2.18, 690000],
+  ['06', 'Freightliner', 'Cascadia 126', 2024, 'Detroit DD15', 'T3-S2', 2.78, 121000],
+  ['07', 'International', 'LT625', 2019, 'Cummins X15', 'T3-S2-R4', 2.02, 812000],
+  ['08', 'Kenworth', 'T680', 2023, 'PACCAR MX-13', 'T3-S2', 2.63, 265000],
+  ['09', 'Volvo', 'VNL 760', 2021, 'Volvo D13', 'T3-S2-R4', 2.36, 498000],
+  ['10', 'Freightliner', 'M2 106 Plus', 2022, 'Cummins L9', 'C3 Torton', 3.55, 311000],
+  ['11', 'Kenworth', 'T680', 2024, 'PACCAR MX-13', 'T3-S2', 2.69, 98000],
+  ['12', 'International', 'HV607', 2020, 'Cummins L9', 'C2 Rabón', 4.05, 356000]
+];
+const META = { 'T3-S2-R4': 2.25, 'T3-S2': 2.6, 'C3 Torton': 3.4, 'C2 Rabón': 3.9 };
+const TANQUE = { 'T3-S2-R4': 900, 'T3-S2': 900, 'C3 Torton': 400, 'C2 Rabón': 300 };
+const TARIFA = { 'T3-S2-R4': 38, 'T3-S2': 31, 'C3 Torton': 24, 'C2 Rabón': 19 };       // $/km de flete
+const CASETA = { 'T3-S2-R4': 4.6, 'T3-S2': 3.7, 'C3 Torton': 2.6, 'C2 Rabón': 1.9 };  // $/km de peaje aprox.
+const NOMBRES = ['Luis Ángel Ramírez Soto', 'Juan Carlos Méndez Ruiz', 'Rogelio Treviño Garza', 'Marco Antonio Delgado Pérez', 'Efraín Castillo Mora', 'José Guadalupe Ibarra León',
+  'Raúl Hernández Cruz', 'Óscar Daniel Navarro Lugo', 'Sergio Alvarado Rivas', 'Martín Salinas Ortega', 'Francisco Javier Torres Gil', 'Ernesto Villarreal Cano', 'Héctor Medina Ávila', 'Iván Ramos Cuéllar'];
+
+/* ════════════════ simulación de 90 días ════════════════ */
+function generar() {
+  semilla = 20261213;
+  const D = 90, unidades = [], operadores = [], dias = [], cargas = [], viajes = [], ordenes = [];
+  NOMBRES.forEach((n, i) => operadores.push({
+    id: 'OP' + pad(i + 1), nombre: n, factor: [1.03, 0.99, 1.0, 1.05, 0.94, 1.01, 0.97, 1.02, 0.96, 1.0, 1.04, 0.98, 1.0, 0.99][i],
+    lic: i % 5 === 3 ? 'Federal tipo B' : 'Federal tipo E', licVence: dia([210, 380, 25, 520, 140, 61, 300, 18, 450, 700, 95, 230, 330, 12][i]),
+    psicofisico: dia([150, 44, 260, 300, -6, 190, 70, 400, 33, 210, 120, 9, 280, 360][i]), ingreso: dia(-[2200, 1500, 3100, 900, 2600, 700, 1800, 1200, 400, 2900, 1000, 2100, 300, 150][i]),
+    tel: '33 1' + (100 + i * 37) + ' ' + (4000 + i * 211), unidad: i < 12 ? UNIDADES_BASE[i][0] : '', frenados: 0, excesos: 0, sesiones: 0
+  }));
+  UNIDADES_BASE.forEach(([eco, marca, modelo, anio, motor, config, rend, odo0], i) => {
+    const u = { eco, marca, modelo, anio, motor, config, rendBase: rend, meta: META[config], tanque: TANQUE[config],
+      placas: `${10 + i * 7}-${'ABCDEFGHJKLM'[i]}${'KLMNPRSTUVWX'[(i * 5) % 12]}-${(i * 3 + 2) % 10}${'ACEFHJLNPRTW'[(i * 7) % 12]}`,
+      vin: '3' + ['WK', 'AK', 'HS', '4V', 'WK', 'AK', 'HS', 'WK', '4V', '1F', 'WK', 'HS'][i] + 'ZZ' + (anio % 100) + 'X' + (100000 + i * 7919),
+      odo0, horo0: Math.round(odo0 / 46), operador: 'OP' + pad(i + 1), ralBase: [0.13, 0.09, 0.17, 0.08, 0.21, 0.07, 0.24, 0.11, 0.15, 0.12, 0.08, 0.1][i],
+      seguro: dia([120, 260, 33, 180, 14, 300, 75, 200, 48, 155, 330, 22][i]), fisicoMec: dia([65, 120, 9, 150, 40, 170, 2, 95, 130, 26, 160, 57][i]),
+      emisiones: dia([80, 140, 35, 21, 110, 175, -3, 60, 150, 90, 45, 120][i]), permiso: dia(400 + i * 23), tanqueNivel: 0.75 };
+    unidades.push(u);
+  });
+  // viajes y días por unidad
+  unidades.forEach((u, ui) => {
+    let d = -D + 1, odo = u.odo0, horo = u.horo0, nivel = u.tanque * 0.7, kmDesde = 0, ruta = ui % RUTAS.length, ida = true, nViaje = 0;
+    const reg = (fecha, km, op, viaje) => {
+      const opo = operadores.find(o => o.id === op);
+      const lento = (u.eco === '05' && diasA(fecha) > -16) ? 0.86 : 1;            // la 05 pierde rendimiento las últimas dos semanas
+      const rend = km ? u.rendBase * entre(0.94, 1.05) * (opo ? opo.factor : 1) * lento : 0;
+      const ral = km ? entre(0.6, 1.2) * (u.ralBase * 12) : 0;
+      const hrs = km ? km / entre(56, 64) + ral : 0;
+      const lit = km ? km / rend + ral * 3.1 : 0;
+      dias.push({ u: u.eco, fecha, km, lit, hrs, ral, op, viaje });
+      if (km && nivel - lit < u.tanque * 0.12) cargar(fecha, op, false);
+      odo += km; horo += hrs; nivel -= lit; kmDesde += km;
+      if (km && opo) { opo.sesiones++; if (rnd() < 0.18 + (1 - opo.factor) * 3) opo.frenados++; if (rnd() < 0.1 + (1 - opo.factor) * 2.5) opo.excesos++; }
+      if (nivel < u.tanque * 0.32) cargar(fecha, op, true);
+    };
+    const cargar = (fecha, op, finDia) => {
+      {
+        let litros = u.tanque * entre(0.9, 0.95) - nivel;
+        if (u.eco === '07' && diasA(fecha) === -9) litros = u.tanque * 1.08;      // carga mayor a la capacidad: alerta
+        cargas.push({ id: 'C' + (cargas.length + 1001), u: u.eco, fecha, op, est: elige(ESTACIONES), litros: Math.round(litros), precio: +(25.6 + Math.sin((diasA(fecha) + 90) / 14) * 0.45 + entre(-0.15, 0.15)).toFixed(2),
+          odo: Math.round(odo), horo: Math.round(horo), kmTramo: Math.round(kmDesde), def: Math.round(litros * entre(0.028, 0.036)), lleno: true });
+        nivel = Math.min(u.tanque * 0.95, nivel + litros); kmDesde = 0;
+      }
+    };
+    while (d <= 0) {
+      if (rnd() < 0.07) {                                       // taller
+        const n = rnd() < 0.5 ? 1 : 2, prev = rnd() < 0.55;
+        ordenes.push({ folio: 'OT-' + (2400 + ordenes.length), u: u.eco, fecha: dia(d), tipo: prev ? 'Preventivo' : 'Correctivo',
+          desc: prev ? elige(['Servicio A: aceite de motor y filtros', 'Servicio B: aceite, filtros, aire y secador', 'Engrasado general y ajuste de frenos'])
+                     : elige(['Cambio de bolsas de aire de suspensión', 'Fuga en manguera de radiador', 'Cambio de balatas eje motriz', 'Falla en sensor NOx', 'Reemplazo de alternador', 'Ajuste de quinta rueda', 'Reparación de compresor de aire']),
+          costo: Math.round(prev ? entre(6800, 14500) : entre(4200, 38000)), estado: 'Cerrada', dias: n, odo: Math.round(odo) });
+        for (let k = 0; k < n && d <= 0; k++, d++) reg(dia(d), 0, u.operador, null);
+        continue;
+      }
+      const r = ida ? RUTAS[ruta] : [...RUTAS[ruta]].reverse(), km = kmRuta(r), dur = Math.max(1, Math.round(km / entre(560, 680)));
+      const op = rnd() < 0.12 ? elige(['OP13', 'OP14']) : u.operador, folio = 'V-' + u.eco + '-' + pad(++nViaje);
+      const vacio = !ida && rnd() < 0.3;
+      const cliente = vacio ? '' : elige(CLIENTES), carga = vacio ? 'Regreso en vacío' : elige(CARGAS_TIPO), peso = u.config.startsWith('T3-S2-R4') ? entre(42, 58) : u.config === 'T3-S2' ? entre(22, 31) : u.config.startsWith('C3') ? entre(9, 15) : entre(4, 8);
+      const v = { folio, u: u.eco, op, cliente, carga, peso: vacio ? 0 : +peso.toFixed(1), ruta: r, origen: r[0], destino: r[r.length - 1], km: Math.round(km), salida: dia(d), llegada: dia(d + dur - 1),
+        vacio, flete: vacio ? 0 : Math.round(km * TARIFA[u.config] * entre(0.95, 1.08)), casetas: Math.round(km * CASETA[u.config] * entre(0.9, 1.1)), viaticos: dur * 550, sueldo: Math.round(km * (u.config.startsWith('T3') ? 2.1 : 1.6)),
+        cartaPorte: 'CP-' + (58000 + viajes.length * 3), diesel: 0, litros: 0, estado: 'Terminado', avance: 1 };
+      viajes.push(v);
+      for (let k = 0; k < dur; k++, d++) {
+        if (d > 0) { v.estado = 'En ruta'; v.avance = k / dur + 0.5 / dur; break; }
+        if (d === 0) { v.estado = 'En ruta'; v.avance = (k + 0.55) / dur; }   // hoy va a medio camino
+        reg(dia(d), km / dur, op, folio);
+      }
+      ida = !ida; if (ida) ruta = (ruta + 1 + Math.floor(rnd() * 2)) % RUTAS.length;
+      // carga, descarga y espera en patio: entre medio día y dos días sin rodar
+      const espera = rnd() < 0.45 ? 1 : rnd() < 0.5 ? 2 : 0;
+      for (let k = 0; k < espera && d <= 0; k++, d++) reg(dia(d), 0, op, null);
+    }
+    u.odo = Math.round(odo); u.horo = Math.round(horo); u.nivel = nivel / u.tanque;
+  });
+  // costo del diésel por viaje
+  const precioDia = f => { const c = cargas.filter(x => x.fecha <= f).slice(-1)[0]; return c ? c.precio : 25.7; };
+  viajes.forEach(v => { const ds = dias.filter(x => x.viaje === v.folio); v.litros = Math.round(sum(ds, x => x.lit)); v.diesel = Math.round(v.litros * precioDia(v.salida)); v.kmReal = Math.round(sum(ds, x => x.km)); });
+  // una orden abierta
+  ordenes.push({ folio: 'OT-' + (2400 + ordenes.length), u: '07', fecha: dia(-1), tipo: 'Correctivo', desc: 'Diagnóstico de consumo alto e inyectores', costo: 0, estado: 'Abierta', dias: 0, odo: unidades[6].odo });
+  // estado actual de cada unidad
+  unidades.forEach(u => {
+    const v = viajes.filter(x => x.u === u.eco && x.estado === 'En ruta')[0];
+    const ult = dias.filter(x => x.u === u.eco).slice(-1)[0];
+    u.estado = v ? 'En ruta' : ordenes.some(o => o.u === u.eco && o.estado === 'Abierta') ? 'Taller' : (ult && !ult.km && ordenes.some(o => o.u === u.eco && o.fecha === ult.fecha)) ? 'Taller' : 'Disponible';
+    u.viaje = v ? v.folio : '';
+  });
+  // plan de mantenimiento
+  const PLAN = [['Aceite de motor y filtros', 40000, 800], ['Filtro de aire y secador', 80000, 1600], ['Engrasado de chasis y quinta rueda', 10000, 220], ['Revisión de frenos y balatas', 30000, 600], ['Aceite de transmisión y diferenciales', 240000, 4800]];
+  unidades.forEach((u, i) => {
+    u.servicios = PLAN.map(([nombre, cadaKm, cadaH], j) => {
+      const usado = [[.62, .3, .95, .4, .7], [.2, .55, 1.04, .5, .2], [.97, .8, .6, 1.1, .5], [.4, .1, .3, .8, .9], [1.08, .9, .7, .5, .6], [.15, .2, .5, .3, .1],
+        [.92, 1.02, .4, .7, .95], [.5, .6, .2, .9, .3], [.75, .4, .85, .2, .8], [.3, .7, .5, .6, .4], [.1, .1, .2, .15, .05], [.85, .5, .99, .6, .7]][i][j];
+      return { nombre, cadaKm, cadaH, ultimoKm: Math.round(u.odo - cadaKm * usado), ultimoH: Math.round(u.horo - cadaH * usado * 0.97) };
+    });
+    const pos = u.config.startsWith('T3') ? 10 : u.config.startsWith('C3') ? 10 : 6;
+    u.llantas = Array.from({ length: pos }, (_, k) => { const dir = k < 2; const nueva = dir ? 15 : 22;
+      let mm = +(entre(0.25, 0.95) * nueva).toFixed(1); if ((u.eco === '05' && k === 4) || (u.eco === '07' && k === 1) || (u.eco === '03' && k === 7)) mm = dir ? 2.6 : 2.9;
+      return { pos: k + 1, eje: dir ? 'Direccional' : 'Tracción', marca: dir ? elige(['Michelin X Multi Z', 'Bridgestone R268']) : elige(['Michelin X Multi D', 'Goodyear G677', 'Continental HDR2']), mm, nueva, psi: Math.round(entre(100, 112) - (mm < 4 ? 8 : 0)), km: Math.round(entre(20000, 160000)) }; });
+  });
+  return { unidades, operadores, dias, cargas, viajes, ordenes, extras: [], checks: [] };
+}
+
+/* ════════════════ estado ════════════════ */
+const CLAVE = 'avba_flotilla_demo_v1';
+let S;
+function cargar() {
+  S = generar();
+  try { const x = JSON.parse(localStorage.getItem(CLAVE) || 'null'); if (x) { S.extras = x.extras || []; S.checks = x.checks || []; (x.ordenes || []).forEach(o => S.ordenes.push(o)); } } catch (e) {}
+  S.extras.forEach(aplicarCarga);
+}
+function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify({ extras: S.extras, checks: S.checks, ordenes: S.ordenes.filter(o => o.nueva) })); } catch (e) {} }
+function aplicarCarga(c) {
+  const u = S.unidades.find(x => x.eco === c.u); if (!u) return;
+  const prev = S.cargas.filter(x => x.u === c.u).slice(-1)[0];
+  c.kmTramo = prev ? Math.max(0, c.odo - prev.odo) : 0;
+  S.cargas.push(c); if (c.odo > u.odo) u.odo = c.odo; if (c.horo > u.horo) u.horo = c.horo;
+}
+const U = eco => S.unidades.find(u => u.eco === eco);
+const OP = id => S.operadores.find(o => o.id === id) || { nombre: '—' };
+const rendCarga = c => c.kmTramo && c.litros ? c.kmTramo / c.litros : null;
+function periodo(eco, desde, hasta = 0) {
+  const ds = S.dias.filter(x => (!eco || x.u === eco) && diasA(x.fecha) > desde && diasA(x.fecha) <= hasta);
+  const km = sum(ds, x => x.km), lit = sum(ds, x => x.lit), hrs = sum(ds, x => x.hrs), ral = sum(ds, x => x.ral);
+  return { km, lit, hrs, ral, rend: lit ? km / lit : 0, ralPct: hrs ? ral / hrs : 0 };
+}
+const precioProm = () => { const c = S.cargas.filter(x => diasA(x.fecha) > -30); return c.length ? sum(c, x => x.precio * x.litros) / sum(c, x => x.litros) : 25.7; };
+function costoKm(eco) {
+  const p = periodo(eco, -30), vs = S.viajes.filter(v => (!eco || v.u === eco) && diasA(v.salida) > -30), km = p.km || 1;
+  const ot = S.ordenes.filter(o => (!eco || o.u === eco) && diasA(o.fecha) > -30);
+  const unidadesN = eco ? 1 : S.unidades.length;
+  return { diesel: p.lit * precioProm() / km, casetas: sum(vs, v => v.casetas) / km, sueldos: sum(vs, v => v.sueldo + v.viaticos) / km,
+    mtto: sum(ot, o => o.costo) / km, llantas: 0.62, fijos: unidadesN * 46000 / km };   // llantas ≈ $0.62/km; fijos: seguro, financiamiento, GPS
+}
+function alertas() {
+  const a = [];
+  S.unidades.forEach(u => {
+    [['Póliza de seguro', u.seguro], ['Verificación físico-mecánica (NOM-068)', u.fisicoMec], ['Verificación de emisiones', u.emisiones]].forEach(([n, f]) => {
+      const d = diasA(f); if (d <= 30) a.push({ nivel: d < 0 ? 'r' : 'a', tipo: 'Documento', txt: `${n} · Eco ${u.eco}`, det: d < 0 ? `Vencida hace ${-d} días` : `Vence en ${d} días (${dmy(f)})`, u: u.eco, d });
+    });
+    u.servicios.forEach(s => { const p = (u.odo - s.ultimoKm) / s.cadaKm; if (p >= 0.9) a.push({ nivel: p >= 1 ? 'r' : 'a', tipo: 'Mantenimiento', txt: `${s.nombre} · Eco ${u.eco}`, det: p >= 1 ? `Excedido por ${nf(u.odo - s.ultimoKm - s.cadaKm)} km` : `Faltan ${nf(s.cadaKm - (u.odo - s.ultimoKm))} km`, u: u.eco, d: (1 - p) * 100 }); });
+    u.llantas.filter(l => l.mm < 4).forEach(l => a.push({ nivel: 'r', tipo: 'Llantas', txt: `Llanta posición ${l.pos} (${l.eje.toLowerCase()}) · Eco ${u.eco}`, det: `${nf(l.mm, 1)} mm de dibujo: cambiar o renovar`, u: u.eco, d: -1 }));
+    const r14 = periodo(u.eco, -14), r60 = periodo(u.eco, -74, -14);
+    if (r14.km > 1500 && r14.rend < r60.rend * 0.93) a.push({ nivel: 'r', tipo: 'Combustible', txt: `Rendimiento a la baja · Eco ${u.eco}`, det: `${nf(r14.rend, 2)} km/L en 14 días contra ${nf(r60.rend, 2)} antes (${nf((1 - r14.rend / r60.rend) * 100, 0)}% menos): revisar fugas, inyectores o descarga indebida`, u: u.eco, d: -2 });
+  });
+  S.cargas.forEach(c => { const u = U(c.u); if (u && c.litros > u.tanque) a.push({ nivel: 'r', tipo: 'Combustible', txt: `Carga mayor a la capacidad del tanque · Eco ${c.u}`, det: `${nf(c.litros)} L en tanques de ${nf(u.tanque)} L (${dmy(c.fecha)}, ${c.est})`, u: c.u, d: -3 }); });
+  S.operadores.forEach(o => {
+    [['Licencia federal', o.licVence], ['Examen psicofísico integral', o.psicofisico]].forEach(([n, f]) => { const d = diasA(f); if (d <= 30) a.push({ nivel: d < 0 ? 'r' : 'a', tipo: 'Operador', txt: `${n} · ${o.nombre}`, det: d < 0 ? `Vencido hace ${-d} días: no debe conducir` : `Vence en ${d} días (${dmy(f)})`, op: o.id, d }); });
+  });
+  return a.sort((x, y) => (x.nivel === 'r' ? 0 : 1) - (y.nivel === 'r' ? 0 : 1) || x.d - y.d);
+}
+
+/* ════════════════ gráficas ════════════════ */
+const CH = {};
+function grafica(id, cfg) {
+  const el = document.getElementById(id); if (!el || !window.Chart) return;
+  if (CH[id]) CH[id].destroy();
+  const tinta = color('--sub'), linea = color('--line');
+  Chart.defaults.font.family = 'Inter, system-ui, sans-serif'; Chart.defaults.font.size = 13; Chart.defaults.color = tinta;
+  cfg.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: { duration: 450 } }, cfg.options || {});
+  cfg.options.plugins = Object.assign({ legend: { display: false } }, cfg.options.plugins || {});
+  const ejes = cfg.options.scales || {};
+  Object.values(ejes).forEach(e => { e.grid = Object.assign({ color: linea, drawTicks: false }, e.grid || {}); e.border = { display: false }; e.ticks = Object.assign({ padding: 6 }, e.ticks || {}); });
+  CH[id] = new Chart(el, cfg);
+}
+function limpiarGraficas() { Object.keys(CH).forEach(k => { CH[k].destroy(); delete CH[k]; }); }
+
+/* ════════════════ mapa de corredores ════════════════ */
+function mapa(caja, filtroEco) {
+  const dibujar = () => {
+    const W = caja.clientWidth, H = caja.clientHeight; if (!W) return;
+    const pts = Object.values(CIUDADES), lats = pts.map(p => p[0]), lons = pts.map(p => p[1]);
+    const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons), k = Math.cos(23 * Math.PI / 180);
+    const ang = W < 520, m = { l: ang ? 74 : 92, r: ang ? 74 : 96, t: 20, b: 26 }, sx = (W - m.l - m.r) / ((lo1 - lo0) * k), sy = (H - m.t - m.b) / (la1 - la0), s = Math.min(sx, sy);
+    const ox = m.l + ((W - m.l - m.r) - (lo1 - lo0) * k * s) / 2, oy = m.t + ((H - m.t - m.b) - (la1 - la0) * s) / 2;
+    const P = c => { const [la, lo] = CIUDADES[c]; return [ox + (lo - lo0) * k * s, oy + (la1 - la) * s]; };
+    const g = css('--g'), slate = css('--slate');
+    let h = '';
+    CORREDORES.forEach(cs => { h += `<polyline points="${cs.map(c => P(c).join(',')).join(' ')}" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>`;
+      h += `<polyline points="${cs.map(c => P(c).join(',')).join(' ')}" fill="none" stroke="var(--panel)" stroke-width="2" stroke-dasharray="7 7"/>`; });
+    const enRuta = S.viajes.filter(v => v.estado === 'En ruta' && (!filtroEco || v.u === filtroEco));
+    enRuta.forEach(v => h += `<polyline points="${v.ruta.map(c => P(c).join(',')).join(' ')}" fill="none" stroke="var(--g2)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>`);
+    Object.entries(CIUDADES).forEach(([n, [, , lado]]) => { const [x, y] = P(n);
+      const t = lado === 'l' ? `x="${x - 11}" y="${y + 4}" text-anchor="end"` : lado === 'b' ? `x="${x}" y="${y + 21}" text-anchor="middle"` : `x="${x + 11}" y="${y + 4}"`;
+      h += `<circle cx="${x}" cy="${y}" r="5" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/><text ${t}>${esc(n)}</text>`; });
+    const pos = v => { const segs = v.ruta.slice(1).map((c, i) => [v.ruta[i], c, km2(v.ruta[i], c)]); let falta = v.avance * sum(segs, x => x[2]);
+      for (const [a, b, d] of segs) { if (falta <= d) { const [x1, y1] = P(a), [x2, y2] = P(b), f = falta / d; return [x1 + (x2 - x1) * f, y1 + (y2 - y1) * f]; } falta -= d; } return P(v.destino); };
+    enRuta.forEach(v => { const [x, y] = pos(v); const u = U(v.u), bajo = periodo(u.eco, -14).rend < u.meta;
+      h += `<g class="camion" data-eco="${u.eco}" style="cursor:pointer"><rect x="${x - 19}" y="${y - 12}" width="38" height="24" rx="6" fill="${bajo ? 'var(--acc)' : 'var(--g)'}" stroke="var(--panel)" stroke-width="2.5"/><text x="${x}" y="${y + 5}" text-anchor="middle" style="fill:#fff;stroke:none;font-family:Montserrat,sans-serif;font-weight:700;font-size:14px">${u.eco}</text></g>`; });
+    caja.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Unidades en ruta sobre los corredores">${h}</svg>`;
+    caja.querySelectorAll('.camion').forEach(e => e.addEventListener('click', () => verUnidad(e.dataset.eco)));
+  };
+  if (caja._ro) caja._ro.disconnect();
+  caja._ro = new ResizeObserver(dibujar); caja._ro.observe(caja);
+}
+
+/* ════════════════ navegación y sesión ════════════════ */
+const USUARIOS = {
+  admin: { clave: 'Flota2026', nombre: 'Administración', rol: 'Administrador', vistas: ['tablero', 'unidades', 'combustible', 'viajes', 'mantenimiento', 'llantas', 'operadores', 'alertas'] },
+  trafico: { clave: 'Flota2026', nombre: 'Jefe de tráfico', rol: 'Tráfico', vistas: ['tablero', 'unidades', 'combustible', 'viajes', 'operadores', 'alertas'] },
+  operador: { clave: 'Flota2026', nombre: 'Luis Ángel Ramírez', rol: 'Operador · Eco 01', vistas: ['operador'], op: 'OP01' }
+};
+const VISTAS = { tablero: 'Tablero', unidades: 'Unidades', combustible: 'Combustible', viajes: 'Viajes', mantenimiento: 'Mantenimiento', llantas: 'Llantas', operadores: 'Operadores', alertas: 'Alertas', operador: 'Mi unidad' };
+let yo = null;
+$('#demoUs').innerHTML = Object.entries(USUARIOS).map(([u, d]) => `<button type="button" data-u="${u}"><span><b>${d.rol}</b><small>Usuario <b style="display:inline">${u}</b> · contraseña <b style="display:inline">${d.clave}</b></small></span><span style="color:var(--g);font-weight:700">Entrar →</span></button>`).join('');
+$('#demoUs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('#lgU').value = b.dataset.u; $('#lgP').value = USUARIOS[b.dataset.u].clave; entrar(); });
+$('#fLogin').addEventListener('submit', e => { e.preventDefault(); entrar(); });
+function entrar() {
+  const u = $('#lgU').value.trim().toLowerCase(), d = USUARIOS[u];
+  if (!d || d.clave !== $('#lgP').value) { $('#lgErr').textContent = 'Usuario o contraseña incorrectos.'; return; }
+  $('#lgErr').textContent = ''; yo = Object.assign({ usuario: u }, d);
+  try { sessionStorage.setItem('avba_flotilla_sesion', u); } catch (e) {}
+  arrancar();
+}
+function salir() { yo = null; try { sessionStorage.removeItem('avba_flotilla_sesion'); } catch (e) {} limpiarGraficas(); $('#app').classList.add('oculto'); $('#login').classList.remove('oculto'); location.hash = ''; }
+$('#salirL').onclick = salir; $('#salirM').onclick = salir;
+$('#resetL').onclick = () => { try { localStorage.removeItem(CLAVE); } catch (e) {} cargar(); ir(); toast('Demo reiniciado con los datos de ejemplo'); };
+function arrancar() {
+  cargar();
+  $('#login').classList.add('oculto'); $('#app').classList.remove('oculto');
+  const nAl = alertas().filter(a => a.nivel === 'r').length;
+  const links = yo.vistas.map(v => `<a href="#${v}" data-v="${v}">${VISTAS[v]}${v === 'alertas' && nAl ? `<span class="cta">${nAl}</span>` : ''}</a>`).join('');
+  $('#navL').innerHTML = links; $('#navM').innerHTML = links;
+  $('#quienL').innerHTML = `<b>${esc(yo.nombre)}</b><br>${esc(yo.rol)}`;
+  ir();
+}
+function ir() {
+  if (!yo) return;
+  let v = location.hash.slice(1); if (!yo.vistas.includes(v)) v = yo.vistas[0];
+  document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  limpiarGraficas(); cerrarCajon();
+  ({ tablero: vTablero, unidades: vUnidades, combustible: vCombustible, viajes: vViajes, mantenimiento: vMantenimiento, llantas: vLlantas, operadores: vOperadores, alertas: vAlertas, operador: vOperador })[v]();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', ir);
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.remove('oculto'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.add('oculto'), 3200); }
+const kpi = (t, v, extra = '') => `<div class="kpi"><span>${t}</span><b class="num">${v}</b>${extra}</div>`;
+const delta = (a, b, mejorSube = true, suf = '%') => { if (!b) return ''; const d = (a / b - 1) * 100, bien = mejorSube ? d >= 0 : d <= 0; return `<em class="${bien ? 'sube' : 'baja'}">${d >= 0 ? '▲' : '▼'} ${nf(Math.abs(d), 1)}${suf} vs 30 días previos</em>`; };
+const estadoPill = e => `<span class="pill ${e === 'En ruta' ? 'p-g' : e === 'Taller' ? 'p-a' : 'p-s'}">${e}</span>`;
+
+/* ════════════════ TABLERO ════════════════ */
+function vTablero() {
+  const p = periodo(null, -30), q = periodo(null, -60, -30), ck = costoKm(), ckT = sum(Object.values(ck)), ckQ = (() => { const pq = periodo(null, -60, -30); return pq.lit * precioProm() / (pq.km || 1); })();
+  const bajo = S.unidades.filter(u => periodo(u.eco, -30).rend < u.meta), al = alertas(), ruta = S.unidades.filter(u => u.estado === 'En ruta');
+  $('#vista').innerHTML = `
+  <div class="titulo"><div><h1>La flotilla rinde ${nf(p.rend, 2)} km/L este mes; ${bajo.length} unidades están bajo su meta</h1>
+    <p>Últimos 30 días · ${S.unidades.length} unidades · datos de ejemplo</p></div>
+    <button class="btn" id="bNuevaCarga">＋ Registrar carga de diésel</button></div>
+  <div class="kpis">
+    ${kpi('Kilómetros recorridos', nf(p.km), delta(p.km, q.km))}
+    ${kpi('Diésel consumido', nf(p.lit) + ' L', delta(p.lit, q.lit, false))}
+    ${kpi('Rendimiento', nf(p.rend, 2) + ' km/L', delta(p.rend, q.rend))}
+    ${kpi('Costo total por km', mx(ckT, 2), `<em style="color:var(--sub)">diésel ${mx(ck.diesel, 2)}/km</em>`)}
+    ${kpi('Horas de motor', nf(p.hrs), `<em class="${p.ralPct > 0.15 ? 'baja' : 'sube'}">${nf(p.ralPct * 100, 1)}% en ralentí</em>`)}
+    ${kpi('En ruta ahora', `${ruta.length} de ${S.unidades.length}`, `<em style="color:var(--sub)">${S.unidades.filter(u => u.estado === 'Taller').length} en taller</em>`)}
+  </div>
+  <div class="grid g2" style="margin-bottom:14px">
+    <div class="panel"><h2>Unidades en ruta ahora</h2><p class="nota">Cada recuadro es un tractocamión en su punto del viaje; naranja si rinde menos que su meta. Tócalo para ver su ficha.</p>
+      <div id="mapa"></div>
+      <div class="leyenda" style="margin-top:6px"><span><i style="background:var(--g)"></i>Dentro de meta</span><span><i style="background:var(--acc)"></i>Bajo meta de rendimiento</span><span><i style="background:var(--g2);border-radius:2px"></i>Ruta del viaje</span></div></div>
+    <div class="panel"><h2>Lo que pide atención</h2><p class="nota">${al.filter(a => a.nivel === 'r').length} críticas · ${al.filter(a => a.nivel === 'a').length} por vencer</p>
+      <div class="lista">${al.slice(0, 7).map(a => `<div class="fila"><span class="pill ${a.nivel === 'r' ? 'p-r' : 'p-a'}">${a.tipo}</span><div class="t"><b>${esc(a.txt)}</b><small>${esc(a.det)}</small></div></div>`).join('')}</div>
+      <a href="#alertas" style="color:var(--g);font-weight:600">Ver todas las alertas →</a></div>
+  </div>
+  <div class="panel" style="margin-bottom:14px"><h2>Diésel por día y rendimiento de la flotilla</h2><p class="nota">Barras: litros consumidos por día · línea: km/L del día · últimos 90 días</p><div class="fig alto"><canvas id="gDiario"></canvas></div></div>
+  <div class="grid g2b" style="margin-bottom:14px">
+    <div class="panel"><h2>Rendimiento por unidad contra su meta</h2><p class="nota">km/L de los últimos 30 días; la marca es la meta según su configuración</p><div class="fig alto"><canvas id="gRendU"></canvas></div></div>
+    <div class="panel"><h2>¿En qué se va cada kilómetro?</h2><p class="nota">Costo total por km de la flotilla: ${mx(ckT, 2)} · últimos 30 días</p><div class="fig alto"><canvas id="gCosto"></canvas></div></div>
+  </div>
+  <div class="grid g2b">
+    <div class="panel"><h2>Kilómetros por semana</h2><p class="nota">Toda la flotilla, últimas 13 semanas</p><div class="fig"><canvas id="gSemana"></canvas></div></div>
+    <div class="panel"><h2>Tiempo en ralentí por unidad</h2><p class="nota">% de horas de motor detenido y encendido; arriba de 15% se quema diésel sin avanzar (≈3 L por hora)</p><div class="fig"><canvas id="gRal"></canvas></div></div>
+  </div>`;
+  $('#bNuevaCarga').onclick = () => formCarga();
+  mapa($('#mapa'));
+  const fechas = Array.from({ length: 90 }, (_, i) => dia(i - 89));
+  const lit = fechas.map(f => sum(S.dias.filter(x => x.fecha === f), x => x.lit)), km = fechas.map(f => sum(S.dias.filter(x => x.fecha === f), x => x.km));
+  const g = color('--g'), acc = color('--acc'), sl = color('--slate'), g2 = color('--g2'), red = color('--red'), amb = color('--amb');
+  grafica('gDiario', { data: { labels: fechas.map(corta), datasets: [
+    { type: 'bar', label: 'Litros', data: lit.map(Math.round), backgroundColor: alfa(g2, .7), yAxisID: 'y', order: 2, borderRadius: 2 },
+    { type: 'line', label: 'km/L', data: fechas.map((f, i) => lit[i] ? +(km[i] / lit[i]).toFixed(2) : null), borderColor: acc, backgroundColor: acc, pointRadius: 0, tension: .35, borderWidth: 2.5, yAxisID: 'y1', order: 1, spanGaps: true }] },
+    options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: true, position: 'top', align: 'end', labels: { boxWidth: 12 } } },
+      scales: { x: { ticks: { maxTicksLimit: 10, autoSkip: true }, grid: { display: false } }, y: { title: { display: true, text: 'Litros' } }, y1: { position: 'right', suggestedMin: 2, suggestedMax: 3.2, title: { display: true, text: 'km/L' }, grid: { display: false } } } } });
+  const us = [...S.unidades].map(u => ({ u, r: periodo(u.eco, -30).rend })).sort((a, b) => a.r / a.u.meta - b.r / b.u.meta);
+  grafica('gRendU', { type: 'bar', data: { labels: us.map(x => 'Eco ' + x.u.eco + ' · ' + x.u.config.replace('C3 ', '').replace('C2 ', '')), datasets: [
+    { label: '% de su meta', data: us.map(x => +(x.r / x.u.meta * 100).toFixed(1)), backgroundColor: us.map(x => x.r < x.u.meta ? acc : g), borderRadius: 4 }] },
+    options: { indexAxis: 'y', scales: { x: { min: 70, max: 120, ticks: { callback: v => v + '%' } }, y: { grid: { display: false } } },
+      plugins: { tooltip: { callbacks: { label: c => { const x = us[c.dataIndex]; return ` ${nf(x.r, 2)} km/L · meta ${nf(x.u.meta, 2)} (${c.raw}%)`; } } } } },
+    plugins: [{ id: 'meta', afterDatasetsDraw(ch) { const x = ch.scales.x.getPixelForValue(100), { top, bottom } = ch.chartArea, c = ch.ctx; c.save(); c.strokeStyle = color('--ink'); c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, top); c.lineTo(x, bottom); c.stroke(); c.fillStyle = color('--ink'); c.font = '600 12px Inter, sans-serif'; c.fillText('meta', x + 4, top + 10); c.restore(); } }] });
+  const partes = [['Diésel', ck.diesel, g], ['Operador y viáticos', ck.sueldos, sl], ['Casetas', ck.casetas, amb], ['Mantenimiento', ck.mtto, acc], ['Llantas', ck.llantas, g2], ['Seguro y financiamiento', ck.fijos, red]];
+  grafica('gCosto', { type: 'doughnut', data: { labels: partes.map(p => p[0]), datasets: [{ data: partes.map(p => +p[1].toFixed(2)), backgroundColor: partes.map(p => p[2]), borderColor: color('--panel'), borderWidth: 3 }] },
+    options: { cutout: '58%', plugins: { legend: { display: true, position: 'right', labels: { boxWidth: 12, generateLabels: ch => partes.map((p, i) => ({ text: `${p[0]} ${mx(p[1], 2)}`, fillStyle: p[2], strokeStyle: p[2], index: i, fontColor: color('--ink') })) } },
+      tooltip: { callbacks: { label: c => ` ${mx(c.raw, 2)} por km (${nf(c.raw / ckT * 100, 0)}%)` } } } } });
+  const sem = Array.from({ length: 13 }, (_, i) => { const a = -7 * (13 - i), b = a + 7; return { l: corta(dia(a + 1)), km: sum(S.dias.filter(x => diasA(x.fecha) > a && diasA(x.fecha) <= b), x => x.km) }; });
+  grafica('gSemana', { type: 'bar', data: { labels: sem.map(s => s.l), datasets: [{ data: sem.map(s => Math.round(s.km)), backgroundColor: sem.map((s, i) => i === 12 ? g : alfa(g, .45)), borderRadius: 4 }] },
+    options: { scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => nf(v / 1000) + ' mil' } } }, plugins: { tooltip: { callbacks: { label: c => ' ' + nf(c.raw) + ' km' } } } } });
+  const rl = S.unidades.map(u => ({ e: u.eco, p: periodo(u.eco, -30).ralPct * 100 })).sort((a, b) => b.p - a.p);
+  grafica('gRal', { type: 'bar', data: { labels: rl.map(x => 'Eco ' + x.e), datasets: [{ data: rl.map(x => +x.p.toFixed(1)), backgroundColor: rl.map(x => x.p > 15 ? acc : alfa(sl, .6)), borderRadius: 4 }] },
+    options: { scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => v + '%' } } }, plugins: { tooltip: { callbacks: { label: c => ' ' + c.raw + '% del tiempo de motor' } } } } });
+}
+
+/* ════════════════ UNIDADES ════════════════ */
+function vUnidades() {
+  $('#vista').innerHTML = `<div class="titulo"><div><h1>Unidades</h1><p>${S.unidades.length} unidades · toca una para ver su ficha completa</p></div>
+    <div class="filtros" style="margin:0"><select id="fEst"><option value="">Todos los estados</option><option>En ruta</option><option>Disponible</option><option>Taller</option></select>
+    <select id="fCfg"><option value="">Todas las configuraciones</option>${Object.keys(META).map(c => `<option>${c}</option>`).join('')}</select></div></div>
+    <div class="tarjetas" id="tarj"></div>`;
+  const pinta = () => {
+    const fe = $('#fEst').value, fc = $('#fCfg').value;
+    $('#tarj').innerHTML = S.unidades.filter(u => (!fe || u.estado === fe) && (!fc || u.config === fc)).map(u => {
+      const p = periodo(u.eco, -30), v = S.viajes.find(x => x.folio === u.viaje), prox = u.servicios.map(s => (u.odo - s.ultimoKm) / s.cadaKm).sort((a, b) => b - a)[0];
+      return `<button class="uc" data-eco="${u.eco}"><div class="top"><span class="eco">ECO ${u.eco}</span>${estadoPill(u.estado)}</div>
+        <h3>${esc(u.marca)} ${esc(u.modelo)} ${u.anio}</h3><small style="color:var(--sub)">${esc(u.config)} · ${esc(u.placas)} · ${esc(OP(u.operador).nombre)}</small>
+        ${v ? `<div style="margin-top:8px;font-size:13.5px"><b>${esc(v.origen)} → ${esc(v.destino)}</b><div class="barra" style="margin-top:4px"><i style="width:${Math.round(v.avance * 100)}%"></i></div></div>` : ''}
+        <div class="mini"><div><span>Odómetro</span><b>${nf(u.odo)}</b></div><div><span>Horómetro</span><b>${nf(u.horo)} h</b></div><div><span>km/L 30 d</span><b style="color:${p.rend < u.meta ? 'var(--acc)' : 'var(--g)'}">${nf(p.rend, 2)}</b></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--sub);margin-top:8px"><span>Diésel ${nf(u.nivel * 100)}%</span><span style="color:${prox >= 1 ? 'var(--red)' : prox >= .9 ? 'var(--acc)' : 'inherit'}">Próx. servicio ${prox >= 1 ? 'vencido' : 'al ' + nf(prox * 100) + '%'}</span></div></button>`;
+    }).join('') || '<p>No hay unidades con ese filtro.</p>';
+  };
+  $('#fEst').onchange = pinta; $('#fCfg').onchange = pinta; pinta();
+  $('#tarj').addEventListener('click', e => { const b = e.target.closest('.uc'); if (b) verUnidad(b.dataset.eco); });
+}
+function cerrarCajon() { $('#cajon').classList.add('oculto'); ['gU1', 'gU2', 'gU3', 'gO1', 'gO2'].forEach(k => { if (CH[k]) { CH[k].destroy(); delete CH[k]; } }); }
+$('#cajon').addEventListener('click', e => { if (e.target.id === 'cajon' || e.target.closest('.cerrar')) cerrarCajon(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { cerrarCajon(); cerrarModal(); } });
+function verUnidad(eco) {
+  const u = U(eco), p = periodo(eco, -30), v = S.viajes.find(x => x.folio === u.viaje), ck = costoKm(eco), cs = S.cargas.filter(c => c.u === eco).slice(-8).reverse();
+  $('#cajonC').innerHTML = `<div class="caja-cab"><div><span class="eco">ECO ${u.eco}</span> ${estadoPill(u.estado)}<h2>${esc(u.marca)} ${esc(u.modelo)} ${u.anio}</h2>
+    <small style="color:var(--sub)">${esc(u.config)} · placas ${esc(u.placas)} · VIN ${esc(u.vin)} · ${esc(u.motor)} · tanques ${nf(u.tanque)} L</small></div><button class="cerrar" aria-label="Cerrar">×</button></div>
+    ${v ? `<div class="aviso g"><b>En ruta:</b> ${esc(v.origen)} → ${esc(v.destino)} · ${esc(v.cliente)} · ${esc(v.carga)} ${nf(v.peso, 1)} t · ${nf(v.avance * 100)}% del recorrido · Carta Porte ${esc(v.cartaPorte)}</div>` : ''}
+    <div class="kpis">${kpi('Odómetro', nf(u.odo) + ' km')}${kpi('Horómetro', nf(u.horo) + ' h')}${kpi('Rendimiento 30 d', nf(p.rend, 2) + ' km/L', `<em class="${p.rend < u.meta ? 'baja' : 'sube'}">meta ${nf(u.meta, 2)}</em>`)}
+      ${kpi('Km en 30 días', nf(p.km))}${kpi('Ralentí', nf(p.ralPct * 100, 1) + '%')}${kpi('Costo por km', mx(sum(Object.values(ck)), 2))}</div>
+    <div class="panel" style="margin-bottom:14px"><h2>Kilómetros y rendimiento por día</h2><p class="nota">Últimos 60 días · operador: ${esc(OP(u.operador).nombre)}</p><div class="fig"><canvas id="gU1"></canvas></div></div>
+    <div class="grid g2b" style="margin-bottom:14px">
+      <div class="panel"><h2>Odómetro contra horómetro</h2><p class="nota">Si el horómetro sube y el odómetro no, la unidad estuvo encendida sin moverse</p><div class="fig bajo"><canvas id="gU2"></canvas></div></div>
+      <div class="panel"><h2>Rendimiento por carga</h2><p class="nota">Método tanque lleno a tanque lleno: km del tramo ÷ litros cargados</p><div class="fig bajo"><canvas id="gU3"></canvas></div></div></div>
+    <div class="grid g2b" style="margin-bottom:14px">
+      <div class="panel"><h2>Mantenimiento preventivo</h2><p class="nota">Avance desde el último servicio, por km y por horas de motor</p>${servicios(u)}</div>
+      <div class="panel llantas"><h2>Llantas</h2><p class="nota">Profundidad de dibujo en mm; rojo bajo 4 mm</p>${llantasSvg(u)}</div></div>
+    <div class="grid g2b">
+      <div class="panel"><h2>Documentos</h2><div class="lista">${[['Póliza de seguro', u.seguro], ['Verificación físico-mecánica NOM-068', u.fisicoMec], ['Verificación de emisiones', u.emisiones], ['Permiso SICT y tarjeta de circulación', u.permiso]].map(([n, f]) => docFila(n, f)).join('')}</div></div>
+      <div class="panel"><h2>Últimas cargas de diésel</h2><div class="scroll"><table><thead><tr><th>Fecha</th><th class="n">Litros</th><th class="n">km/L</th><th>Estación</th></tr></thead><tbody>
+        ${cs.map(c => `<tr><td>${dmy(c.fecha)}</td><td class="n">${nf(c.litros)}</td><td class="n">${rendCarga(c) ? nf(rendCarga(c), 2) : '—'}</td><td>${esc(c.est)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+  $('#cajon').classList.remove('oculto');
+  const ds = S.dias.filter(x => x.u === eco && diasA(x.fecha) > -60), g = color('--g'), acc = color('--acc'), sl = color('--slate'), g2 = color('--g2');
+  grafica('gU1', { data: { labels: ds.map(x => corta(x.fecha)), datasets: [{ type: 'bar', data: ds.map(x => Math.round(x.km)), backgroundColor: alfa(g2, .75), yAxisID: 'y', borderRadius: 2, label: 'km' },
+    { type: 'line', data: ds.map(x => x.km ? +(x.km / x.lit).toFixed(2) : null), borderColor: acc, pointRadius: 0, borderWidth: 2, tension: .3, yAxisID: 'y1', spanGaps: true, label: 'km/L' }] },
+    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 8 }, grid: { display: false } }, y: { title: { display: true, text: 'km' } }, y1: { position: 'right', grid: { display: false }, title: { display: true, text: 'km/L' } } } } });
+  let o = u.odo - sum(ds, x => x.km), h = u.horo - sum(ds, x => x.hrs); const od = [], ho = []; ds.forEach(x => { o += x.km; h += x.hrs; od.push(Math.round(o)); ho.push(Math.round(h)); });
+  grafica('gU2', { type: 'line', data: { labels: ds.map(x => corta(x.fecha)), datasets: [{ data: od, borderColor: g, pointRadius: 0, borderWidth: 2.5, yAxisID: 'y', label: 'Odómetro km' }, { data: ho, borderColor: sl, pointRadius: 0, borderWidth: 2.5, borderDash: [5, 4], yAxisID: 'y1', label: 'Horómetro h' }] },
+    options: { plugins: { legend: { display: true, labels: { boxWidth: 12 } } }, scales: { x: { ticks: { maxTicksLimit: 5 }, grid: { display: false } }, y: { ticks: { callback: v => nf(v / 1000) + ' mil' } }, y1: { position: 'right', grid: { display: false } } } } });
+  const cc = S.cargas.filter(c => c.u === eco && rendCarga(c));
+  grafica('gU3', { type: 'line', data: { labels: cc.map(c => corta(c.fecha)), datasets: [{ data: cc.map(c => +rendCarga(c).toFixed(2)), borderColor: g, backgroundColor: cc.map(c => rendCarga(c) < u.meta ? acc : g), pointRadius: 4, borderWidth: 2, tension: .2 }] },
+    options: { scales: { x: { ticks: { maxTicksLimit: 6 }, grid: { display: false } }, y: { suggestedMin: u.meta * 0.8, suggestedMax: u.meta * 1.25 } } },
+    plugins: [{ id: 'meta', afterDatasetsDraw(ch) { const y = ch.scales.y.getPixelForValue(u.meta), { left, right } = ch.chartArea, c = ch.ctx; c.save(); c.strokeStyle = color('--ink'); c.setLineDash([4, 4]); c.beginPath(); c.moveTo(left, y); c.lineTo(right, y); c.stroke(); c.fillStyle = color('--ink'); c.font = '600 12px Inter, sans-serif'; c.fillText('meta ' + nf(u.meta, 2), left + 4, y - 5); c.restore(); } }] });
+}
+const docFila = (n, f) => { const d = diasA(f); return `<div class="fila"><div class="t"><b>${n}</b><small>Vence ${dmy(f)}</small></div><span class="pill ${d < 0 ? 'p-r' : d <= 30 ? 'p-a' : 'p-g'}">${d < 0 ? 'Vencido' : d <= 30 ? d + ' días' : 'Vigente'}</span></div>`; };
+function servicios(u) {
+  return u.servicios.map(s => { const pk = (u.odo - s.ultimoKm) / s.cadaKm, ph = (u.horo - s.ultimoH) / s.cadaH, p = Math.max(pk, ph), c = p >= 1 ? 'var(--red)' : p >= .9 ? 'var(--acc)' : 'var(--g)';
+    return `<div style="margin-bottom:11px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><b>${s.nombre}</b><span style="color:${c};font-weight:600;white-space:nowrap">${p >= 1 ? 'Vencido' : 'Faltan ' + nf(s.cadaKm - (u.odo - s.ultimoKm)) + ' km'}</span></div>
+      <div class="barra" style="margin:4px 0 2px"><i style="width:${Math.min(100, p * 100)}%;background:${c}"></i></div><small style="color:var(--sub)">Cada ${nf(s.cadaKm)} km o ${nf(s.cadaH)} h · último a los ${nf(s.ultimoKm)} km</small></div>`; }).join('');
+}
+function llantasSvg(u) {
+  const ejes = u.llantas.length === 6 ? [[0, 1], [2, 3, 4, 5]] : [[0, 1], [2, 3, 4, 5], [6, 7, 8, 9]];
+  const col = l => l.mm < 4 ? 'var(--red)' : l.mm / l.nueva < 0.4 ? 'var(--acc)' : 'var(--g)';
+  let h = `<rect x="118" y="18" width="84" height="${ejes.length * 92 + 10}" rx="12" fill="var(--soft)" stroke="var(--line)"/><rect x="128" y="26" width="64" height="50" rx="8" fill="var(--panel)" stroke="var(--line)"/><text x="160" y="56" text-anchor="middle" style="font-size:12px;fill:var(--sub)">cabina</text>`;
+  ejes.forEach((ej, i) => { const y = 34 + i * 92; h += `<line x1="70" y1="${y + 24}" x2="250" y2="${y + 24}" stroke="var(--sub)" stroke-width="4"/>`;
+    const xs = ej.length === 2 ? [86, 210] : [52, 86, 210, 244];
+    ej.forEach((k, j) => { const l = u.llantas[k]; h += `<rect x="${xs[j] - 13}" y="${y}" width="26" height="48" rx="6" fill="${col(l)}"><title>Posición ${l.pos}: ${l.marca}, ${l.mm} mm, ${l.psi} psi</title></rect><text x="${xs[j]}" y="${y + 66}" text-anchor="middle" style="font-size:12px;fill:var(--ink);font-weight:600">${nf(l.mm, 1)}</text>`; }); });
+  return `<svg viewBox="0 0 320 ${ejes.length * 92 + 40}">${h}</svg><div class="leyenda"><span><i style="background:var(--g)"></i>Bien</span><span><i style="background:var(--acc)"></i>Menos de 40% de vida</span><span><i style="background:var(--red)"></i>Bajo 4 mm</span></div>`;
+}
+
+/* ════════════════ COMBUSTIBLE ════════════════ */
+function vCombustible() {
+  const c30 = S.cargas.filter(c => diasA(c.fecha) > -30), lit = sum(c30, c => c.litros), gasto = sum(c30, c => c.litros * c.precio), p = periodo(null, -30), def = sum(c30, c => c.def || 0);
+  $('#vista').innerHTML = `<div class="titulo"><div><h1>Diésel: ${mx(gasto)} en ${nf(lit)} litros este mes</h1><p>${c30.length} cargas · precio promedio ${mx(precioProm(), 2)}/L · últimos 30 días</p></div><button class="btn" id="bCarga">＋ Registrar carga</button></div>
+  <div class="kpis">${kpi('Rendimiento flotilla', nf(p.rend, 2) + ' km/L')}${kpi('Litros por hora de motor', nf(p.lit / (p.hrs || 1), 1) + ' L/h')}${kpi('Diésel en ralentí', nf(p.ral * 3.1) + ' L', `<em class="baja">${mx(p.ral * 3.1 * precioProm())} sin avanzar</em>`)}${kpi('AdBlue (DEF)', nf(def) + ' L', `<em style="color:var(--sub)">${nf(def / (lit || 1) * 100, 1)}% del diésel</em>`)}</div>
+  <div class="grid g2b" style="margin-bottom:14px">
+    <div class="panel"><h2>Kilómetros contra litros, carga por carga</h2><p class="nota">Cada punto es una carga de tanque lleno. En naranja, las que pidieron más litros de lo normal para sus kilómetros (10% bajo la meta): posible fuga, ordeña o mal manejo.</p><div class="fig alto"><canvas id="gDisp"></canvas></div></div>
+    <div class="panel"><h2>Precio del diésel pagado</h2><p class="nota">Promedio ponderado por día de carga · 90 días</p><div class="fig alto"><canvas id="gPrecio"></canvas></div></div></div>
+  <div class="grid g2b" style="margin-bottom:14px">
+    <div class="panel"><h2>Litros por estación</h2><p class="nota">Últimos 30 días</p><div class="fig"><canvas id="gEst"></canvas></div></div>
+    <div class="panel"><h2>Gasto en diésel por unidad</h2><p class="nota">Últimos 30 días, de mayor a menor</p><div class="fig"><canvas id="gGastoU"></canvas></div></div></div>
+  <div class="panel"><h2>Bitácora de cargas</h2><div class="filtros"><select id="fcU"><option value="">Todas las unidades</option>${S.unidades.map(u => `<option value="${u.eco}">Eco ${u.eco}</option>`).join('')}</select></div>
+    <div class="scroll"><table><thead><tr><th>Fecha</th><th>Unidad</th><th>Operador</th><th>Estación</th><th class="n">Litros</th><th class="n">$/L</th><th class="n">Importe</th><th class="n">Odómetro</th><th class="n">Horómetro</th><th class="n">km tramo</th><th class="n">km/L</th></tr></thead><tbody id="tbC"></tbody></table></div></div>`;
+  $('#bCarga').onclick = () => formCarga();
+  const pinta = () => { const fu = $('#fcU').value; $('#tbC').innerHTML = S.cargas.filter(c => !fu || c.u === fu).slice().sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 60).map(c => { const r = rendCarga(c), u = U(c.u), mal = r && r < u.meta * 0.9, exc = c.litros > u.tanque;
+    return `<tr><td>${dmy(c.fecha)}${c.nueva ? ' <span class="pill p-g">nueva</span>' : ''}</td><td><span class="eco">${c.u}</span></td><td>${esc(OP(c.op).nombre)}</td><td>${esc(c.est)}</td><td class="n" style="${exc ? 'color:var(--red);font-weight:700' : ''}">${nf(c.litros)}</td><td class="n">${nf(c.precio, 2)}</td><td class="n">${mx(c.litros * c.precio)}</td><td class="n">${nf(c.odo)}</td><td class="n">${nf(c.horo)}</td><td class="n">${nf(c.kmTramo)}</td><td class="n" style="${mal ? 'color:var(--acc);font-weight:700' : ''}">${r ? nf(r, 2) : '—'}</td></tr>`; }).join(''); };
+  $('#fcU').onchange = pinta; pinta();
+  const g = color('--g'), acc = color('--acc'), sl = color('--slate'), g2 = color('--g2'), red = color('--red');
+  const cc = S.cargas.filter(c => rendCarga(c));
+  grafica('gDisp', { type: 'scatter', data: { datasets: [{ data: cc.map(c => ({ x: c.kmTramo, y: c.litros, c })), pointRadius: 4, backgroundColor: cc.map(c => rendCarga(c) < U(c.u).meta * 0.9 ? acc : alfa(g, .55)) }] },
+    options: { scales: { x: { title: { display: true, text: 'km del tramo' } }, y: { title: { display: true, text: 'Litros cargados' } } },
+      plugins: { tooltip: { callbacks: { label: c => { const x = c.raw.c; return ` Eco ${x.u} · ${dmy(x.fecha)} · ${nf(x.kmTramo)} km / ${nf(x.litros)} L = ${nf(rendCarga(x), 2)} km/L`; } } } } } });
+  const fechas = [...new Set(S.cargas.map(c => c.fecha))].sort();
+  grafica('gPrecio', { type: 'line', data: { labels: fechas.map(corta), datasets: [{ data: fechas.map(f => { const cs = S.cargas.filter(c => c.fecha === f); return +(sum(cs, c => c.precio * c.litros) / sum(cs, c => c.litros)).toFixed(2); }), borderColor: g, backgroundColor: alfa(g, .12), fill: true, pointRadius: 0, tension: .35, borderWidth: 2.5 }] },
+    options: { scales: { x: { ticks: { maxTicksLimit: 8 }, grid: { display: false } }, y: { ticks: { callback: v => '$' + nf(v, 2) } } } } });
+  const est = ESTACIONES.map(e => ({ e, l: sum(c30.filter(c => c.est === e), c => c.litros) })).sort((a, b) => b.l - a.l);
+  grafica('gEst', { type: 'bar', data: { labels: est.map(x => x.e), datasets: [{ data: est.map(x => x.l), backgroundColor: alfa(sl, .7), borderRadius: 4 }] }, options: { indexAxis: 'y', scales: { y: { grid: { display: false } }, x: { ticks: { callback: v => nf(v) } } } } });
+  const gu = S.unidades.map(u => ({ e: u.eco, g: sum(c30.filter(c => c.u === u.eco), c => c.litros * c.precio) })).sort((a, b) => b.g - a.g);
+  grafica('gGastoU', { type: 'bar', data: { labels: gu.map(x => 'Eco ' + x.e), datasets: [{ data: gu.map(x => Math.round(x.g)), backgroundColor: gu.map((x, i) => i === 0 ? g : alfa(g, .5)), borderRadius: 4 }] }, options: { scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => '$' + nf(v / 1000) + ' mil' } } }, plugins: { tooltip: { callbacks: { label: c => ' ' + mx(c.raw) } } } } });
+}
+function cerrarModal() { $('#modal').classList.add('oculto'); }
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.target.closest('[data-cancelar]')) cerrarModal(); });
+function formCarga(ecoFijo, opFijo) {
+  const eco = ecoFijo || S.unidades[0].eco;
+  $('#modalC').innerHTML = `<h2 style="margin:0 0 4px">Registrar carga de diésel</h2><p style="color:var(--sub);margin:0 0 12px">Tanque lleno, con lectura de odómetro y horómetro: así se calcula el rendimiento.</p>
+    <form id="fCarga"><div class="dos"><div class="campo"><label for="cU">Unidad</label><select id="cU" ${ecoFijo ? 'disabled' : ''}>${S.unidades.map(u => `<option value="${u.eco}" ${u.eco === eco ? 'selected' : ''}>Eco ${u.eco} · ${esc(u.marca)}</option>`).join('')}</select></div>
+    <div class="campo"><label for="cF">Fecha</label><input id="cF" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}"></div>
+    <div class="campo"><label for="cL">Litros</label><input id="cL" type="number" inputmode="decimal" min="1" step="0.1" required></div>
+    <div class="campo"><label for="cP">Precio por litro</label><input id="cP" type="number" inputmode="decimal" step="0.01" value="${nf(precioProm(), 2)}" required></div>
+    <div class="campo"><label for="cO">Odómetro (km)</label><input id="cO" type="number" inputmode="numeric" required></div>
+    <div class="campo"><label for="cH">Horómetro (h)</label><input id="cH" type="number" inputmode="numeric" required></div></div>
+    <div class="campo"><label for="cE">Estación</label><select id="cE">${ESTACIONES.map(e => `<option>${esc(e)}</option>`).join('')}</select></div>
+    <div class="campo"><label for="cT">Foto del ticket (opcional)</label><input id="cT" type="file" accept="image/*"></div>
+    <div id="cAv"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn sec" data-cancelar>Cancelar</button><button class="btn">Guardar carga</button></div></form>`;
+  $('#modal').classList.remove('oculto');
+  const ref = () => { const u = U($('#cU').value); $('#cO').placeholder = 'Último: ' + nf(u.odo); $('#cH').placeholder = 'Último: ' + nf(u.horo); revisar(); };
+  const revisar = () => { const u = U($('#cU').value), L = +$('#cL').value, O = +$('#cO').value, H = +$('#cH').value, av = [];
+    if (L > u.tanque) av.push(['r', `Son más litros que la capacidad de los tanques (${nf(u.tanque)} L). Revisa el ticket.`]);
+    if (O && O <= u.odo) av.push(['r', `El odómetro debe ser mayor al último registrado (${nf(u.odo)} km).`]);
+    if (H && H < u.horo) av.push(['r', `El horómetro no puede ser menor al último (${nf(u.horo)} h).`]);
+    if (L && O > u.odo) { const r = (O - (S.cargas.filter(c => c.u === u.eco).slice(-1)[0] || { odo: u.odo }).odo) / L; if (r) av.push([r < u.meta * 0.9 ? 'a' : 'g', `Rendimiento de este tramo: ${nf(r, 2)} km/L (meta ${nf(u.meta, 2)}).`]); }
+    $('#cAv').innerHTML = av.map(([n, t]) => `<div class="aviso ${n}">${t}</div>`).join(''); return !av.some(a => a[0] === 'r'); };
+  $('#cU').onchange = ref; ['#cL', '#cO', '#cH'].forEach(s => $(s).oninput = revisar); ref();
+  $('#fCarga').onsubmit = e => { e.preventDefault(); if (!revisar()) return;
+    const u = U($('#cU').value), c = { id: 'C' + (S.cargas.length + 1001), u: u.eco, fecha: $('#cF').value || ymd(new Date()), op: opFijo || u.operador, est: $('#cE').value, litros: Math.round(+$('#cL').value), precio: +(+$('#cP').value).toFixed(2), odo: Math.round(+$('#cO').value), horo: Math.round(+$('#cH').value), def: 0, lleno: true, nueva: true };
+    S.extras.push(Object.assign({}, c)); aplicarCarga(c); guardar(); cerrarModal(); toast(`Carga de ${nf(c.litros)} L registrada para la Eco ${c.u}`); ir(); };
+}
+
+/* ════════════════ VIAJES ════════════════ */
+function vViajes() {
+  const v30 = S.viajes.filter(v => diasA(v.salida) > -30), ing = sum(v30, v => v.flete), cost = sum(v30, v => v.diesel + v.casetas + v.viaticos + v.sueldo);
+  $('#vista').innerHTML = `<div class="titulo"><div><h1>${v30.length} viajes este mes dejaron ${mx(ing - cost)} de margen operativo</h1><p>Ingreso por flete ${mx(ing)} · costos directos ${mx(cost)} (diésel, casetas, operador y viáticos) · últimos 30 días</p></div></div>
+  <div class="kpis">${kpi('Viajes en ruta', S.viajes.filter(v => v.estado === 'En ruta').length)}${kpi('Toneladas movidas', nf(sum(v30, v => v.peso)))}${kpi('Ingreso por km', mx(ing / (sum(v30, v => v.kmReal) || 1), 2))}${kpi('Margen', nf((ing - cost) / (ing || 1) * 100, 1) + '%')}</div>
+  <div class="grid g2b" style="margin-bottom:14px">
+    <div class="panel"><h2>Ingreso y costo directo por semana</h2><p class="nota">Barras apiladas: diésel, casetas, operador y viáticos · línea: flete cobrado</p><div class="fig alto"><canvas id="gVSem"></canvas></div></div>
+    <div class="panel"><h2>Margen por ruta</h2><p class="nota">Promedio por viaje, últimos 90 días</p><div class="fig alto"><canvas id="gVRuta"></canvas></div></div></div>
+  <div class="panel"><h2>Viajes</h2><div class="filtros"><select id="fvE"><option value="">Todos</option><option>En ruta</option><option>Terminado</option></select><select id="fvU"><option value="">Todas las unidades</option>${S.unidades.map(u => `<option value="${u.eco}">Eco ${u.eco}</option>`).join('')}</select></div>
+    <div class="scroll"><table><thead><tr><th>Folio</th><th>Unidad</th><th>Operador</th><th>Ruta</th><th>Cliente y carga</th><th>Salida</th><th class="n">km</th><th class="n">Diésel</th><th class="n">Casetas</th><th class="n">Flete</th><th class="n">Margen</th><th>Estado</th></tr></thead><tbody id="tbV"></tbody></table></div></div>`;
+  const pinta = () => { const fe = $('#fvE').value, fu = $('#fvU').value; $('#tbV').innerHTML = S.viajes.filter(v => (!fe || v.estado === fe) && (!fu || v.u === fu)).slice().sort((a, b) => b.salida.localeCompare(a.salida)).slice(0, 80).map(v => { const m = v.flete - v.diesel - v.casetas - v.viaticos - v.sueldo;
+    return `<tr><td style="white-space:nowrap">${v.folio}<small style="display:block;color:var(--sub)">${v.cartaPorte}</small></td><td><span class="eco">${v.u}</span></td><td>${esc(OP(v.op).nombre)}</td><td style="white-space:nowrap">${esc(v.origen)} → ${esc(v.destino)}</td><td>${esc(v.cliente)}<small style="display:block;color:var(--sub)">${esc(v.carga)} · ${nf(v.peso, 1)} t</small></td><td style="white-space:nowrap">${dmy(v.salida)}</td><td class="n">${nf(v.km)}</td><td class="n">${mx(v.diesel)}</td><td class="n">${mx(v.casetas)}</td><td class="n">${mx(v.flete)}</td><td class="n" style="color:${m < 0 ? 'var(--red)' : 'var(--g)'};font-weight:600">${mx(m)}</td><td>${v.estado === 'En ruta' ? `<span class="pill p-g">En ruta ${nf(v.avance * 100)}%</span>` : '<span class="pill p-s">Terminado</span>'}</td></tr>`; }).join(''); };
+  $('#fvE').onchange = pinta; $('#fvU').onchange = pinta; pinta();
+  const g = color('--g'), acc = color('--acc'), sl = color('--slate'), amb = color('--amb'), g2 = color('--g2');
+  const sem = Array.from({ length: 12 }, (_, i) => { const a = -7 * (12 - i), b = a + 7, vs = S.viajes.filter(v => diasA(v.salida) > a && diasA(v.salida) <= b); return { l: corta(dia(a + 1)), d: sum(vs, v => v.diesel), c: sum(vs, v => v.casetas), o: sum(vs, v => v.viaticos + v.sueldo), f: sum(vs, v => v.flete) }; });
+  grafica('gVSem', { data: { labels: sem.map(s => s.l), datasets: [{ type: 'bar', label: 'Diésel', data: sem.map(s => s.d), backgroundColor: g2, stack: 'c' }, { type: 'bar', label: 'Casetas', data: sem.map(s => s.c), backgroundColor: amb, stack: 'c' }, { type: 'bar', label: 'Operador y viáticos', data: sem.map(s => s.o), backgroundColor: alfa(sl, .7), stack: 'c' },
+    { type: 'line', label: 'Flete', data: sem.map(s => s.f), borderColor: g, backgroundColor: g, borderWidth: 2.5, pointRadius: 3, tension: .3 }] },
+    options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: true, position: 'top', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${mx(c.raw)}` } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: v => '$' + nf(v / 1000) + ' mil' } } } } });
+  const rs = {}; S.viajes.filter(v => v.estado === 'Terminado').forEach(v => { const k = v.origen + ' → ' + v.destino; (rs[k] = rs[k] || []).push(v.flete - v.diesel - v.casetas - v.viaticos - v.sueldo); });
+  const rr = Object.entries(rs).map(([k, a]) => ({ k, m: sum(a) / a.length, n: a.length })).filter(x => x.n >= 2).sort((a, b) => b.m - a.m).slice(0, 10);
+  grafica('gVRuta', { type: 'bar', data: { labels: rr.map(x => x.k), datasets: [{ data: rr.map(x => Math.round(x.m)), backgroundColor: rr.map(x => x.m < 0 ? acc : g), borderRadius: 4 }] },
+    options: { indexAxis: 'y', scales: { y: { grid: { display: false } }, x: { ticks: { callback: v => '$' + nf(v / 1000) + ' mil' } } }, plugins: { tooltip: { callbacks: { label: c => ` ${mx(c.raw)} por viaje (${rr[c.dataIndex].n} viajes)` } } } } });
+}
+
+/* ════════════════ MANTENIMIENTO ════════════════ */
+function vMantenimiento() {
+  const items = []; S.unidades.forEach(u => u.servicios.forEach(s => { const p = Math.max((u.odo - s.ultimoKm) / s.cadaKm, (u.horo - s.ultimoH) / s.cadaH); items.push({ u, s, p }); }));
+  const venc = items.filter(x => x.p >= 1), prox = items.filter(x => x.p >= .85 && x.p < 1), ot90 = S.ordenes.filter(o => diasA(o.fecha) > -90), prev = ot90.filter(o => o.tipo === 'Preventivo'), corr = ot90.filter(o => o.tipo === 'Correctivo');
+  $('#vista').innerHTML = `<div class="titulo"><div><h1>${venc.length} servicios vencidos y ${prox.length} por llegar</h1><p>Plan por kilómetros y horas de motor · lo que llegue primero</p></div><button class="btn" id="bOT">＋ Orden de trabajo</button></div>
+  <div class="kpis">${kpi('Gasto en taller (90 d)', mx(sum(ot90, o => o.costo)))}${kpi('Preventivo', nf(sum(prev, o => o.costo) / (sum(ot90, o => o.costo) || 1) * 100) + '%', '<em style="color:var(--sub)">del gasto; meta arriba de 70%</em>')}${kpi('Días de unidad en taller', nf(sum(ot90, o => o.dias)))}${kpi('Órdenes abiertas', S.ordenes.filter(o => o.estado === 'Abierta').length)}</div>
+  <div class="grid g2b" style="margin-bottom:14px">
+    <div class="panel"><h2>Próximos servicios</h2><p class="nota">Los más cercanos a vencer, de toda la flotilla</p>${items.sort((a, b) => b.p - a.p).slice(0, 9).map(({ u, s, p }) => { const c = p >= 1 ? 'var(--red)' : p >= .9 ? 'var(--acc)' : 'var(--g)';
+      return `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><span><span class="eco">${u.eco}</span> <b>${s.nombre}</b></span><span style="color:${c};font-weight:600;white-space:nowrap">${p >= 1 ? 'Vencido' : nf(p * 100) + '%'}</span></div><div class="barra" style="margin-top:4px"><i style="width:${Math.min(100, p * 100)}%;background:${c}"></i></div></div>`; }).join('')}</div>
+    <div class="panel"><h2>Gasto mensual: preventivo contra correctivo</h2><p class="nota">El correctivo cuesta más y para la unidad sin aviso</p><div class="fig alto"><canvas id="gMtto"></canvas></div></div></div>
+  <div class="panel"><h2>Órdenes de trabajo</h2><div class="scroll"><table><thead><tr><th>Folio</th><th>Unidad</th><th>Fecha</th><th>Tipo</th><th>Trabajo</th><th class="n">Odómetro</th><th class="n">Costo</th><th>Estado</th></tr></thead><tbody>
+    ${S.ordenes.slice().sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 40).map(o => `<tr><td>${esc(o.folio)}</td><td><span class="eco">${esc(o.u)}</span></td><td>${dmy(o.fecha)}</td><td><span class="pill ${o.tipo === 'Preventivo' ? 'p-g' : 'p-a'}">${esc(o.tipo)}</span></td><td>${esc(o.desc)}</td><td class="n">${nf(o.odo)}</td><td class="n">${o.costo ? mx(o.costo) : '—'}</td><td>${o.estado === 'Abierta' ? '<span class="pill p-r">Abierta</span>' : '<span class="pill p-s">Cerrada</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  $('#bOT').onclick = formOT;
+  const meses = [-2, -1, 0].map(k => { const d = new Date(HOY.getFullYear(), HOY.getMonth() + k, 1); return { l: d.toLocaleDateString('es-MX', { month: 'long' }), a: d.getFullYear(), m: d.getMonth() }; });
+  const enMes = (o, x) => { const d = new Date(o.fecha + 'T00:00:00'); return d.getFullYear() === x.a && d.getMonth() === x.m; };
+  grafica('gMtto', { type: 'bar', data: { labels: meses.map(x => x.l), datasets: [{ label: 'Preventivo', data: meses.map(x => sum(S.ordenes.filter(o => o.tipo === 'Preventivo' && enMes(o, x)), o => o.costo)), backgroundColor: color('--g'), borderRadius: 4 }, { label: 'Correctivo', data: meses.map(x => sum(S.ordenes.filter(o => o.tipo === 'Correctivo' && enMes(o, x)), o => o.costo)), backgroundColor: color('--acc'), borderRadius: 4 }] },
+    options: { plugins: { legend: { display: true, position: 'top', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${mx(c.raw)}` } } }, scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => '$' + nf(v / 1000) + ' mil' } } } } });
+}
+function formOT() {
+  $('#modalC').innerHTML = `<h2 style="margin:0 0 12px">Nueva orden de trabajo</h2><form id="fOT"><div class="dos"><div class="campo"><label for="oU">Unidad</label><select id="oU">${S.unidades.map(u => `<option value="${u.eco}">Eco ${u.eco}</option>`).join('')}</select></div>
+    <div class="campo"><label for="oT">Tipo</label><select id="oT"><option>Preventivo</option><option>Correctivo</option></select></div></div>
+    <div class="campo"><label for="oD">Trabajo a realizar</label><input id="oD" required placeholder="Ej. Servicio A: aceite y filtros"></div>
+    <div class="campo"><label for="oC">Costo estimado</label><input id="oC" type="number" inputmode="numeric" min="0"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn sec" data-cancelar>Cancelar</button><button class="btn">Abrir orden</button></div></form>`;
+  $('#modal').classList.remove('oculto');
+  $('#fOT').onsubmit = e => { e.preventDefault(); const u = U($('#oU').value); S.ordenes.push({ folio: 'OT-' + (2400 + S.ordenes.length), u: u.eco, fecha: ymd(new Date()), tipo: $('#oT').value, desc: $('#oD').value.trim(), costo: Math.round(+$('#oC').value || 0), estado: 'Abierta', dias: 0, odo: u.odo, nueva: true });
+    guardar(); cerrarModal(); toast('Orden de trabajo abierta'); ir(); };
+}
+
+/* ════════════════ LLANTAS ════════════════ */
+function vLlantas() {
+  const todas = S.unidades.flatMap(u => u.llantas.map(l => ({ u, l }))), bajas = todas.filter(x => x.l.mm < 4), medias = todas.filter(x => x.l.mm >= 4 && x.l.mm / x.l.nueva < .4);
+  $('#vista').innerHTML = `<div class="titulo"><div><h1>${bajas.length} llantas bajo 4 mm de dibujo</h1><p>${todas.length} llantas montadas · ${medias.length} con menos de 40% de vida · toca una unidad para ver su ficha</p></div></div>
+  <div class="grid g2b" style="margin-bottom:14px"><div class="panel"><h2>Vida restante de todas las llantas</h2><p class="nota">Cuántas llantas hay en cada rango de % de dibujo que les queda</p><div class="fig"><canvas id="gLl"></canvas></div></div>
+    <div class="panel"><h2>Para cambio o renovado</h2><div class="lista">${bajas.concat(medias.sort((a, b) => a.l.mm - b.l.mm).slice(0, 6 - Math.min(6, bajas.length))).map(({ u, l }) => `<div class="fila"><span class="eco">${u.eco}</span><div class="t"><b>Posición ${l.pos} · ${l.eje}</b><small>${esc(l.marca)} · ${nf(l.km)} km recorridos · ${l.psi} psi</small></div><span class="pill ${l.mm < 4 ? 'p-r' : 'p-a'}">${nf(l.mm, 1)} mm</span></div>`).join('')}</div></div></div>
+  <div class="tarjetas">${S.unidades.map(u => `<button class="uc" data-eco="${u.eco}"><div class="top"><span class="eco">ECO ${u.eco}</span><small style="color:var(--sub)">${esc(u.config)}</small></div><div class="llantas">${llantasSvg(u)}</div></button>`).join('')}</div>`;
+  document.querySelectorAll('.uc').forEach(b => b.onclick = () => verUnidad(b.dataset.eco));
+  const rangos = ['0–20%', '20–40%', '40–60%', '60–80%', '80–100%'], cnt = [0, 0, 0, 0, 0]; todas.forEach(({ l }) => cnt[Math.min(4, Math.floor(l.mm / l.nueva * 5))]++);
+  grafica('gLl', { type: 'bar', data: { labels: rangos, datasets: [{ data: cnt, backgroundColor: [color('--red'), color('--acc'), color('--g2'), color('--g'), color('--g')], borderRadius: 4 }] }, options: { scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } } } });
+}
+
+/* ════════════════ OPERADORES ════════════════ */
+function scoreOp(o) {
+  const ds = S.dias.filter(x => x.op === o.id && diasA(x.fecha) > -30 && x.km), km = sum(ds, x => x.km), lit = sum(ds, x => x.lit), ral = sum(ds, x => x.ral), hrs = sum(ds, x => x.hrs);
+  const metaPond = km ? sum(ds, x => U(x.u).meta * x.km) / km : 2.4, rend = lit ? km / lit : 0;
+  const pRend = Math.max(0, Math.min(100, 72 + (rend / metaPond - 1) * 260)), pSeg = Math.max(0, 100 - (o.frenados + o.excesos * 2) * 100 / Math.max(1, o.sesiones) * 0.6), pRal = Math.max(0, 100 - (hrs ? ral / hrs : 0) * 300);
+  const docsOk = diasA(o.licVence) >= 0 && diasA(o.psicofisico) >= 0, pDoc = docsOk ? (Math.min(diasA(o.licVence), diasA(o.psicofisico)) > 30 ? 100 : 70) : 0;
+  return { km, lit, rend, metaPond, pRend, pSeg, pRal, pDoc, total: Math.round(pRend * .4 + pSeg * .3 + pRal * .15 + pDoc * .15), viajes: new Set(ds.map(x => x.viaje)).size };
+}
+function vOperadores() {
+  const ops = S.operadores.map(o => ({ o, s: scoreOp(o) })).sort((a, b) => b.s.total - a.s.total);
+  $('#vista').innerHTML = `<div class="titulo"><div><h1>${esc(ops[0].o.nombre.split(' ').slice(0, 2).join(' '))} encabeza el ranking de operadores</h1><p>Calificación de 30 días: rendimiento contra meta (40%), manejo seguro (30%), ralentí (15%) y documentos vigentes (15%)</p></div></div>
+  <div class="grid g2b" style="margin-bottom:14px"><div class="panel"><h2>Ranking de operadores</h2><p class="nota">Calificación de 0 a 100</p><div class="fig alto" style="height:420px"><canvas id="gOps"></canvas></div></div>
+    <div class="panel"><h2>Horas de conducción hoy · NOM-087-SCT-2-2017</h2><p class="nota">Pausa de al menos 30 minutos después de 5 horas de manejo continuo. En rojo, tramos que ya pasaron de 5 horas.</p>${horasHoy()}</div></div>
+  <div class="panel"><h2>Operadores</h2><div class="scroll"><table><thead><tr><th>Operador</th><th>Unidad</th><th class="n">Calif.</th><th class="n">km 30 d</th><th class="n">km/L</th><th class="n">Frenados bruscos</th><th class="n">Excesos de velocidad</th><th>Licencia</th><th>Psicofísico</th></tr></thead><tbody>
+    ${ops.map(({ o, s }) => { const dl = diasA(o.licVence), dp = diasA(o.psicofisico); return `<tr class="clic" data-op="${o.id}"><td><b>${esc(o.nombre)}</b><small style="display:block;color:var(--sub)">${esc(o.lic)} · ${esc(o.tel)}</small></td><td>${o.unidad ? `<span class="eco">${o.unidad}</span>` : '<span class="pill p-s">Relevo</span>'}</td>
+      <td class="n"><b style="color:${s.total >= 80 ? 'var(--g)' : s.total >= 65 ? 'var(--amb)' : 'var(--acc)'}">${s.total}</b></td><td class="n">${nf(s.km)}</td><td class="n">${s.rend ? nf(s.rend, 2) : '—'}</td><td class="n">${o.frenados}</td><td class="n">${o.excesos}</td>
+      <td><span class="pill ${dl < 0 ? 'p-r' : dl <= 30 ? 'p-a' : 'p-g'}">${dl < 0 ? 'Vencida' : dmy(o.licVence)}</span></td><td><span class="pill ${dp < 0 ? 'p-r' : dp <= 30 ? 'p-a' : 'p-g'}">${dp < 0 ? 'Vencido' : dmy(o.psicofisico)}</span></td></tr>`; }).join('')}</tbody></table></div></div>`;
+  document.querySelectorAll('tr[data-op]').forEach(t => t.onclick = () => verOperador(t.dataset.op));
+  grafica('gOps', { type: 'bar', data: { labels: ops.map(x => x.o.nombre.split(' ').slice(0, 2).join(' ')), datasets: [{ data: ops.map(x => x.s.total), backgroundColor: ops.map(x => x.s.total >= 80 ? color('--g') : x.s.total >= 65 ? color('--amb') : color('--acc')), borderRadius: 4 }] },
+    options: { indexAxis: 'y', scales: { x: { min: 0, max: 100 }, y: { grid: { display: false } } }, onClick: (e, el) => { if (el[0]) verOperador(ops[el[0].index].o.id); } } });
+}
+function horasHoy() {
+  semilla = 77; const ahora = new Date(), hAhora = Math.max(9, ahora.getHours() + ahora.getMinutes() / 60);
+  return S.unidades.filter(u => u.estado === 'En ruta').map(u => { const o = OP(S.viajes.find(v => v.folio === u.viaje).op), bloques = []; let h = 5 + rnd() * 1.5, maxCont = 0;
+    while (h < hAhora) { const c = Math.min(hAhora - h, (o.id === 'OP07' || o.id === 'OP05') ? entre(4.8, 6.2) : entre(2.5, 4.8)); bloques.push(['c', h, c]); maxCont = Math.max(maxCont, c); h += c; if (h >= hAhora) break; const p = entre(0.5, 1); bloques.push(['p', h, p]); h += p; }
+    const tot = sum(bloques.filter(b => b[0] === 'c'), b => b[2]), x = t => (t / 24 * 100).toFixed(2);
+    return `<div style="margin-bottom:11px"><div style="display:flex;justify-content:space-between;font-size:13.5px;gap:8px"><span><span class="eco">${u.eco}</span> ${esc(o.nombre.split(' ').slice(0, 2).join(' '))}</span><span style="white-space:nowrap;${maxCont > 5 ? 'color:var(--red);font-weight:700' : 'color:var(--sub)'}">${nf(tot, 1)} h manejadas${maxCont > 5 ? ' · sin pausa a tiempo' : ''}</span></div>
+      <div class="tl" style="margin-top:4px;position:relative">${bloques.map(b => `<i style="position:absolute;left:${x(b[1])}%;width:${x(b[2])}%;background:${b[0] === 'p' ? 'var(--amb)' : b[2] > 5 ? 'var(--red)' : 'var(--g)'}"></i>`).join('')}</div></div>`; }).join('')
+    + `<div class="leyenda" style="margin-top:6px"><span><i style="background:var(--g)"></i>Conducción</span><span><i style="background:var(--amb)"></i>Pausa</span><span><i style="background:var(--red)"></i>Más de 5 h seguidas</span><span>Escala: 0 a 24 h</span></div>`;
+}
+function verOperador(id) {
+  const o = OP(id), s = scoreOp(o), u = U(o.unidad);
+  $('#cajonC').innerHTML = `<div class="caja-cab"><div>${u ? `<span class="eco">ECO ${u.eco}</span>` : '<span class="pill p-s">Relevo</span>'}<h2>${esc(o.nombre)}</h2><small style="color:var(--sub)">${esc(o.lic)} · ingreso ${dmy(o.ingreso)} · ${esc(o.tel)}</small></div><button class="cerrar" aria-label="Cerrar">×</button></div>
+    <div class="kpis">${kpi('Calificación', s.total)}${kpi('km en 30 días', nf(s.km))}${kpi('Rendimiento', s.rend ? nf(s.rend, 2) + ' km/L' : '—', `<em style="color:var(--sub)">meta ${nf(s.metaPond, 2)}</em>`)}${kpi('Viajes en 30 días', s.viajes)}</div>
+    <div class="grid g2b" style="margin-bottom:14px"><div class="panel"><h2>Perfil de manejo</h2><div class="fig"><canvas id="gO1"></canvas></div></div>
+      <div class="panel"><h2>Kilómetros por día</h2><p class="nota">Últimos 30 días</p><div class="fig"><canvas id="gO2"></canvas></div></div></div>
+    <div class="panel"><h2>Documentos del operador</h2><div class="lista">${docFila('Licencia federal de conductor (' + esc(o.lic) + ')', o.licVence)}${docFila('Examen psicofísico integral', o.psicofisico)}${docFila('Constancia de capacitación en manejo defensivo', dia(180 + o.id.slice(2) * 9))}</div></div>`;
+  $('#cajon').classList.remove('oculto');
+  grafica('gO1', { type: 'radar', data: { labels: ['Rendimiento', 'Manejo seguro', 'Poco ralentí', 'Documentos'], datasets: [{ data: [s.pRend, s.pSeg, s.pRal, s.pDoc].map(Math.round), borderColor: color('--g'), backgroundColor: alfa(color('--g'), .2), pointBackgroundColor: color('--g') }] },
+    options: { scales: { r: { min: 0, max: 100, ticks: { display: false }, grid: { color: color('--line') }, angleLines: { color: color('--line') }, pointLabels: { font: { size: 13 } } } } } });
+  const fechas = Array.from({ length: 30 }, (_, i) => dia(i - 29));
+  grafica('gO2', { type: 'bar', data: { labels: fechas.map(corta), datasets: [{ data: fechas.map(f => Math.round(sum(S.dias.filter(x => x.op === id && x.fecha === f), x => x.km))), backgroundColor: color('--g2'), borderRadius: 2 }] }, options: { scales: { x: { ticks: { maxTicksLimit: 6 }, grid: { display: false } }, y: {} } } });
+}
+
+/* ════════════════ ALERTAS ════════════════ */
+function vAlertas() {
+  const al = alertas(), tipos = [...new Set(al.map(a => a.tipo))];
+  $('#vista').innerHTML = `<div class="titulo"><div><h1>${al.filter(a => a.nivel === 'r').length} alertas críticas y ${al.filter(a => a.nivel === 'a').length} por vencer</h1><p>Documentos de unidades y operadores, mantenimiento, llantas y combustible</p></div></div>
+  <div class="grid g2" style="margin-bottom:14px"><div class="panel"><h2>Vencimientos de los próximos 90 días</h2><p class="nota">Documentos de unidades y operadores por semana</p><div class="fig"><canvas id="gVenc"></canvas></div></div>
+    <div class="panel"><h2>Por tipo</h2><div class="fig"><canvas id="gTipo"></canvas></div></div></div>
+  ${tipos.map(t => `<div class="panel" style="margin-bottom:12px"><h2>${t}</h2><div class="lista">${al.filter(a => a.tipo === t).map(a => `<div class="fila"><span class="pill ${a.nivel === 'r' ? 'p-r' : 'p-a'}">${a.nivel === 'r' ? 'Crítica' : 'Atender'}</span><div class="t"><b>${esc(a.txt)}</b><small>${esc(a.det)}</small></div>${a.u ? `<button class="btn sec chico" data-eco="${a.u}">Ver unidad</button>` : a.op ? `<button class="btn sec chico" data-op="${a.op}">Ver operador</button>` : ''}</div>`).join('')}</div></div>`).join('')}`;
+  document.querySelectorAll('[data-eco]').forEach(b => b.onclick = () => verUnidad(b.dataset.eco));
+  document.querySelectorAll('button[data-op]').forEach(b => b.onclick = () => verOperador(b.dataset.op));
+  const docs = []; S.unidades.forEach(u => [u.seguro, u.fisicoMec, u.emisiones, u.permiso].forEach(f => docs.push(f))); S.operadores.forEach(o => docs.push(o.licVence, o.psicofisico));
+  const sem = Array.from({ length: 13 }, (_, i) => ({ l: corta(dia(i * 7)), n: docs.filter(f => diasA(f) >= i * 7 && diasA(f) < i * 7 + 7).length }));
+  grafica('gVenc', { type: 'bar', data: { labels: ['Vencidos', ...sem.map(s => s.l)], datasets: [{ data: [docs.filter(f => diasA(f) < 0).length, ...sem.map(s => s.n)], backgroundColor: [color('--red'), ...sem.map((s, i) => i < 5 ? color('--acc') : alfa(color('--slate'), .6))], borderRadius: 4 }] }, options: { scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } } } });
+  const pal = [color('--red'), color('--acc'), color('--g'), color('--slate'), color('--amb')];
+  grafica('gTipo', { type: 'doughnut', data: { labels: tipos, datasets: [{ data: tipos.map(t => al.filter(a => a.tipo === t).length), backgroundColor: pal, borderColor: color('--panel'), borderWidth: 3 }] }, options: { cutout: '55%', plugins: { legend: { display: true, position: 'right', labels: { boxWidth: 12 } } } } });
+}
+
+/* ════════════════ VISTA DEL OPERADOR (teléfono) ════════════════ */
+function vOperador() {
+  const o = OP(yo.op), u = U(o.unidad), v = S.viajes.find(x => x.folio === u.viaje) || S.viajes.filter(x => x.u === u.eco).slice(-1)[0], p = periodo(u.eco, -7), hoy = ymd(new Date()), hecho = S.checks.find(c => c.fecha === hoy && c.u === u.eco);
+  $('#vista').innerHTML = `<div class="movil"><div class="titulo" style="margin-bottom:8px"><div><h1>Hola, ${esc(o.nombre.split(' ')[0])}</h1><p>Eco ${u.eco} · ${esc(u.marca)} ${esc(u.modelo)} · ${esc(u.placas)}</p></div></div>
+    ${v ? `<div class="panel"><small style="color:var(--sub)">${v.estado === 'En ruta' ? 'Viaje en curso' : 'Último viaje'} · ${v.folio} · Carta Porte ${v.cartaPorte}</small><h2 style="font-size:24px;margin:2px 0">${esc(v.origen)} → ${esc(v.destino)}</h2>
+      <div style="color:var(--sub);font-size:14px">${esc(v.cliente)} · ${esc(v.carga)} ${nf(v.peso, 1)} t · ${nf(v.km)} km</div><div class="barra" style="margin-top:10px;height:12px"><i style="width:${Math.round(v.avance * 100)}%"></i></div><small style="color:var(--sub)">${nf(v.avance * 100)}% del recorrido</small></div>` : ''}
+    ${hecho ? '<div class="aviso g" style="margin-top:10px">Checklist pre-viaje de hoy completo ✓</div>' : '<div class="aviso a" style="margin-top:10px">Falta el checklist pre-viaje de hoy.</div>'}
+    <div class="gran"><button id="mCarga"><b>Cargar diésel</b><small>Litros, odómetro, horómetro y foto del ticket</small></button><button id="mCheck"><b>Checklist pre-viaje</b><small>Llantas, frenos, luces, niveles</small></button></div>
+    <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">${kpi('Diésel', nf(u.nivel * 100) + '%')}${kpi('km/L 7 días', nf(p.rend, 2))}${kpi('km 7 días', nf(p.km))}</div>
+    <div class="panel"><h2>Mis horas de hoy</h2><p class="nota">Recuerda: pausa de 30 minutos después de 5 horas de manejo continuo (NOM-087).</p>
+      <div class="sel-seg" id="mEstado"><button data-e="c" class="on">Manejando</button><button data-e="p">En pausa</button><button data-e="d">Descanso</button></div>
+      <div id="mHoras" style="margin-top:10px"></div></div>
+    <div class="panel" style="margin-top:12px"><h2>Mi rendimiento por día</h2><div class="fig bajo"><canvas id="gMi"></canvas></div></div></div>`;
+  $('#mCarga').onclick = () => formCarga(u.eco, o.id);
+  $('#mCheck').onclick = () => checklist(u);
+  let cont = 3.6; const pintaH = () => { const fal = 5 - cont; $('#mHoras').innerHTML = `<div class="num" style="font-size:34px;font-weight:700;color:${fal < 0.5 ? 'var(--acc)' : 'var(--g)'}">${nf(cont, 1)} h seguidas</div><div class="barra" style="height:12px"><i style="width:${Math.min(100, cont / 5 * 100)}%;background:${fal < 0.5 ? 'var(--acc)' : 'var(--g)'}"></i></div><small style="color:var(--sub)">${fal > 0 ? `Te toca pausa en ${Math.floor(fal)} h ${Math.round((fal % 1) * 60)} min` : 'Toca tu pausa de 30 minutos'}</small>`; };
+  pintaH(); $('#mEstado').onclick = e => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#mEstado button').forEach(x => x.classList.toggle('on', x === b)); if (b.dataset.e !== 'c') cont = 0; pintaH(); toast(b.dataset.e === 'c' ? 'Manejando' : b.dataset.e === 'p' ? 'Pausa registrada' : 'Descanso registrado'); };
+  const ds = S.dias.filter(x => x.u === u.eco && diasA(x.fecha) > -21 && x.km);
+  grafica('gMi', { type: 'line', data: { labels: ds.map(x => corta(x.fecha)), datasets: [{ data: ds.map(x => +(x.km / x.lit).toFixed(2)), borderColor: color('--g'), backgroundColor: alfa(color('--g'), .12), fill: true, pointRadius: 3, tension: .3 }] }, options: { scales: { x: { ticks: { maxTicksLimit: 5 }, grid: { display: false } }, y: { suggestedMin: u.meta * .85 } } } });
+}
+function checklist(u) {
+  const items = ['Presión y estado de llantas', 'Frenos de aire: purga de tanques y presión', 'Luces, direccionales y reflejantes', 'Niveles: aceite, refrigerante y AdBlue', 'Quinta rueda y perno rey asegurados', 'Mangueras y conexiones del remolque', 'Extintor, triángulos y botiquín', 'Documentos: licencia, tarjeta de circulación, póliza y Carta Porte'];
+  $('#modalC').innerHTML = `<h2 style="margin:0 0 4px">Checklist pre-viaje · Eco ${u.eco}</h2><p style="color:var(--sub);margin:0 0 8px">Marca cada punto revisado. Lo que no esté bien, déjalo sin marcar y escribe qué viste.</p>
+    <form id="fChk">${items.map((t, i) => `<label class="chk"><input type="checkbox" id="k${i}"> ${t}</label>`).join('')}<div class="campo" style="margin-top:10px"><label for="kN">Observaciones</label><textarea id="kN" rows="2"></textarea></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn sec" data-cancelar>Cancelar</button><button class="btn">Enviar checklist</button></div></form>`;
+  $('#modal').classList.remove('oculto');
+  $('#fChk').onsubmit = e => { e.preventDefault(); const mal = items.filter((_, i) => !$('#k' + i).checked); S.checks.push({ fecha: ymd(new Date()), u: u.eco, mal, nota: $('#kN').value.trim() }); guardar(); cerrarModal();
+    toast(mal.length ? `Checklist enviado con ${mal.length} punto(s) por revisar` : 'Checklist completo: unidad lista para salir'); ir(); };
+}
+
+/* ════════════════ inicio ════════════════ */
+try { const s = sessionStorage.getItem('avba_flotilla_sesion'); if (s && USUARIOS[s]) { yo = Object.assign({ usuario: s }, USUARIOS[s]); arrancar(); } } catch (e) {}
+}
+</script>
+</body>
+</html>
