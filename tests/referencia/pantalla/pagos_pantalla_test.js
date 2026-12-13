@@ -41,10 +41,10 @@ const tarjeta = nombre => `.pago:has(b:text-is("${nombre}"))`;
 async function abrirPagos(p, raiz) {
   await p.goto(raiz + 'asistencia.html');
   await p.click('#pestanas button[data-v=pagos]');
-  await p.waitForSelector('#p-lista .pago, #p-lista .nota, #p-lista .aviso');
+  await p.waitForSelector('#pg-lista .pago, #pg-lista .nota, #pg-lista .aviso');
   await p.click('#p-ant');                                    // la semana pasada
   await p.waitForFunction(d => (document.getElementById('p-sem').textContent || '').includes(d), dma(D0));
-  await p.waitForSelector('#p-lista .pago');
+  await p.waitForSelector('#pg-lista .pago');
 }
 async function toast(p, re) {
   await p.waitForFunction(r => { const t = document.getElementById('toast'); return t && !t.hidden && new RegExp(r).test(t.textContent); }, re.source, { timeout: 8000 });
@@ -72,7 +72,7 @@ async function toast(p, re) {
     fd.append('frente', new Blob([PNG], { type: 'image/png' }), 'frente.png');
     await (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { 'X-Registro': K }, body: fd })).json();
     const regId = cdu("SELECT id FROM asis_registros WHERE uid = 'reg-pp-1'");
-    const ap = await post(CDU, 'REG_APROBAR', 'tok-nomina', { id: +regId, colaborador_id: RAMIRO, puesto: 'CONTROL DE ACCESO' });
+    const ap = await post(CDU, 'REG_APROBAR', 'tok-nomina', { id: +regId, colaborador_id: RAMIRO, puesto: 'CONTROL DE ACCESO', turno: 'D' });
     ok(ap.status === 'success' && mr.guardadas === 13, 'preparado: dos colaboradores, sus días de la semana pasada y el registro aprobado de RAMIRO');
 
     // ── Nómina abre «Pagos» en la semana pasada: todavía sin sueldos ──
@@ -88,12 +88,12 @@ async function toast(p, re) {
     await n.fill('.pto[data-pto="CONTROL DE ACCESO"] [data-pto-monto]', '450');
     await n.click('.pto[data-pto="CONTROL DE ACCESO"] [data-pto-guardar]');
     ok(/CONTROL DE ACCESO es de \$450\.00/.test(await toast(n, /CONTROL DE ACCESO/)), 'Nómina pone $450 a «Control de acceso»');
-    await n.waitForFunction(() => /\$5,250\.00/.test(document.querySelector('#p-lista').textContent));
+    await n.waitForFunction(() => /\$5,250\.00/.test(document.querySelector('#pg-lista').textContent));
     await n.click('.pto[data-pto="PARAMEDICOS"] [data-pto-cambiar]');
     await n.fill('.pto[data-pto="PARAMEDICOS"] [data-pto-monto]', '520');
     await n.click('.pto[data-pto="PARAMEDICOS"] [data-pto-guardar]');
     await toast(n, /PARAMEDICOS/);
-    await n.waitForFunction(() => /\$2,269\.50/.test(document.querySelector('#p-lista').textContent));
+    await n.waitForFunction(() => /\$2,269\.50/.test(document.querySelector('#pg-lista').textContent));
     const tr = await texto(n, tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE'));
     ok(/7 días × \$450\.00 \(de su puesto\)\s*\$3,150\.00/.test(tr) && /Apoyo a foráneo\s*\$2,100\.00/.test(tr) && /Total a pagar\s*\$5,250\.00/.test(tr), 'RAMIRO: 7 × $450 + apoyo $2,100 = $5,250 (el desglose)');
     const tl = await texto(n, tarjeta('LUCIA MENDEZ RIOS'));
@@ -114,7 +114,7 @@ async function toast(p, re) {
     await n.fill('#ps-monto', '600');
     await n.click('[data-sueldo-guardar]');
     ok(/LUCIA MENDEZ RIOS gana \$600\.00/.test(await toast(n, /LUCIA/)), 'LUCIA gana distinto a su puesto: $600');
-    await n.waitForFunction(() => /\$2,749\.50/.test(document.querySelector('#p-lista').textContent));
+    await n.waitForFunction(() => /\$2,749\.50/.test(document.querySelector('#pg-lista').textContent));
     ok(/6 días × \$600\.00 \(su sueldo\)/.test(await texto(n, tarjeta('LUCIA MENDEZ RIOS'))), 'su tarjeta dice «su sueldo»');
 
     // ── Registrar el pago de RAMIRO con su comprobante ──
@@ -138,12 +138,12 @@ async function toast(p, re) {
 
     // ── Los filtros ──
     await n.click('#p-filtro button[data-f=pag]');
-    ok(await n.locator('#p-lista .pago').count() === 1 && await n.isVisible(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE')), '«Pagados»: sólo RAMIRO');
+    ok(await n.locator('#pg-lista .pago').count() === 1 && await n.isVisible(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE')), '«Pagados»: sólo RAMIRO');
     await n.click('#p-filtro button[data-f=pend]');
-    ok(await n.locator('#p-lista .pago').count() === 1 && await n.isVisible(tarjeta('LUCIA MENDEZ RIOS')), '«Por pagar»: sólo LUCIA');
+    ok(await n.locator('#pg-lista .pago').count() === 1 && await n.isVisible(tarjeta('LUCIA MENDEZ RIOS')), '«Por pagar»: sólo LUCIA');
     await n.click('#p-filtro button[data-f=""]');
     await n.fill('#p-q', 'lucia');
-    ok(await n.locator('#p-lista .pago').count() === 1, 'buscar por nombre');
+    ok(await n.locator('#pg-lista .pago').count() === 1, 'buscar por nombre');
     await n.fill('#p-q', '');
     await n.screenshot({ path: path.join(__dirname, 'asis_pagos.png'), fullPage: true });
 
@@ -170,7 +170,7 @@ async function toast(p, re) {
     await v.waitForSelector('#previa:not([hidden])');
     await v.click('#pestanas button[data-v=pagos]');
     await v.click('#p-ant');
-    await v.waitForSelector('#p-lista .pago');
+    await v.waitForSelector('#pg-lista .pago');
     ok(await v.locator('[data-registrar-pago], [data-pto-cambiar], [data-cambiar-sueldo], [data-quitar-pago]').count() === 0, 'en la vista previa se ven los pagos sin botones para cambiar nada');
     await v.context().close();
 

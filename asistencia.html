@@ -78,6 +78,19 @@
   .etq.foraneo{background:#F3E8FF;color:#6B21A8}
   .etq.infonavit{background:#FFEDD5;color:#9A3412}
   .etq.desc{background:#eef2f7;color:#334155}
+  /* Turno de día y de noche (cuidado 37): sólo los puestos que lo tienen (CDU: Control de acceso, Paramédicos) */
+  .etq.turno.D{background:#FEF3C7;color:#92400E}
+  .etq.turno.N{background:#1E3A5F;color:#fff}
+  .etq.turno.S{background:#FFF1E6;color:#B45309}
+  .gturno{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;align-items:baseline;margin:16px 0 2px;padding:8px 12px;border-radius:10px;
+          font-weight:800;font-size:15px;background:#eef2f7;color:#334155;overflow-wrap:anywhere}
+  .gturno:first-child{margin-top:2px}
+  .gturno small{font-weight:700;font-size:12.5px}
+  .gturno.D, .tabla tr.turno.D td{background:#FEF3C7;color:#92400E}
+  .gturno.N, .tabla tr.turno.N td{background:#1E3A5F;color:#fff}
+  .gturno.S, .tabla tr.turno.S td{background:#FFF1E6;color:#B45309}
+  .tabla tr.turno td{text-align:left;font-weight:800;background:#eef2f7;color:#334155}
+  .gturno + .col{border-top:0}
   /* Infonavit y otro descuento en la ficha del colaborador */
   .descf{border:1.5px solid var(--borde);border-radius:10px;padding:8px 12px 10px;margin:0 0 14px}
   .descf .sw{display:flex;gap:10px;align-items:center;font-size:15px;cursor:pointer;padding:7px 0;width:fit-content}
@@ -371,7 +384,7 @@
         <div class="filtros"><input type="search" id="p-q" placeholder="Buscar por nombre o número" aria-label="Buscar en los pagos">
           <div class="chips" id="p-filtro"><button type="button" data-f="" aria-pressed="true">Todos</button><button type="button" data-f="pend" aria-pressed="false">Por pagar</button>
             <button type="button" data-f="pag" aria-pressed="false">Pagados</button></div></div>
-        <div id="p-lista"><p class="nota">Cargando…</p></div>
+        <div id="pg-lista"><p class="nota">Cargando…</p></div>
       </div>
     </section>
 
@@ -439,6 +452,9 @@
           <!-- Local o foráneo: es de cada persona; el apoyo por día laborado es sólo de los foráneos (cuidado 35) -->
           <div class="campo" style="max-width:270px"><label for="fc-origen">Local o foráneo</label>
             <select id="fc-origen"><option value="0">Local</option><option value="1">Foráneo (recibe apoyo por día laborado)</option></select></div>
+          <div class="campo" id="fc-campo-turno" hidden style="max-width:420px"><label for="fc-turno">Turno</label>
+            <select id="fc-turno" style="max-width:270px"><option value="">— Elige su turno —</option><option value="D">☀ Día</option><option value="N">🌙 Noche</option></select>
+            <small class="nota" id="fc-turno-nota" style="display:block;margin:4px 0 0"></small></div>
           <!-- Infonavit y otro descuento: fijos de cada persona; el monto es opcional (cómo se descuenta se define con la nómina; cuidado 35) -->
           <div class="descf" id="fc-descuentos">
             <label class="sw"><input type="checkbox" id="fc-infonavit"><span><b>🏠 Tiene Infonavit</b></span></label>
@@ -449,7 +465,7 @@
               <div class="campo"><label for="fc-otro-concepto">¿De qué es?</label><input id="fc-otro-concepto" maxlength="150" placeholder="Por ejemplo: préstamo o uniforme"></div>
               <div class="campo" style="flex:0 1 180px"><label for="fc-otro-monto">Monto ($)</label><input id="fc-otro-monto" inputmode="decimal" maxlength="15" placeholder="Opcional"></div>
             </div>
-            <small id="fc-desc-nota">Por ahora sólo se anota (sale en la semana y en su Excel): cómo se descuenta cada semana se define con el cálculo de la nómina.</small>
+            <small id="fc-desc-nota">Se resta cada semana en la pestaña Pagos (sin monto, no se resta nada); también sale en la semana y en su Excel.</small>
           </div>
           <p class="nota" id="fc-qr" hidden style="margin:0 0 10px"></p>
           <!-- (CDU) los datos que mandó con el enlace del registro -->
@@ -466,6 +482,8 @@
         <div class="filtros" style="margin-top:12px">
           <input type="search" id="c-q" placeholder="Buscar por nombre o número" aria-label="Buscar colaborador">
           <select id="c-planta" aria-label="Planta" style="padding:10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit"></select>
+          <select id="c-turno" aria-label="Turno" hidden style="padding:10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit"><option value="">Todos los turnos</option>
+            <option value="D">☀ Turno de día</option><option value="N">🌙 Turno de noche</option><option value="S">⚠ Sin turno asignado</option><option value="U">Un solo turno</option></select>
           <label style="font-size:13.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="c-bajas"> Ver dados de baja</label>
         </div>
         <p class="nota" id="c-n"></p>
@@ -624,6 +642,45 @@
   function fechaHora(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' ' + t.slice(11, 16) : 'nunca'; }
   function mayus(t) { return String(t || '').replace(/\s+/g, ' ').trim().toUpperCase(); }
   function sinAcentos(t) { return mayus(t).normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  /* ── Turno de día y de noche (cuidado 37): sólo los puestos de la regla de la planta (CDU: Control de acceso, Paramédicos y Médicos);
+     los demás (hidratación, supervisores), un solo turno. TURNOS: {puestos, texto} de la última respuesta que lo trae, o null. ── */
+  var TURNOS = null;
+  function reglaTurnos(r) { if (r && 'turnos' in r) TURNOS = r.turnos || null; }
+  /** «Paramédicos» → «PARAMEDIC» (sin la «s» ni la vocal del final): la misma regla del servidor (Asistencia::tieneTurno). */
+  function raizPuesto(p) { return sinAcentos(p).replace(/[^A-Z0-9Ñ ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/S$/, '').replace(/[AEO]$/, ''); }
+  function tieneTurno(puesto) {
+    if (!TURNOS) return false;
+    var k = sinAcentos(puesto).replace(/[^A-Z0-9Ñ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return !!k && (TURNOS.puestos || []).some(function (x) { var r = raizPuesto(x); return r.length >= 4 && k.indexOf(r) >= 0; });
+  }
+  /** El grupo de una persona: D día, N noche, S sin turno todavía, U un solo turno; '' si la planta no separa turnos. */
+  function grupoTurno(c) { return !c || !('con_turno' in c) ? '' : !c.con_turno ? 'U' : (c.turno === 'D' || c.turno === 'N' ? c.turno : 'S'); }
+  var NOMBRE_TURNO = { D: '☀ Turno de día', N: '🌙 Turno de noche', S: '⚠ Sin turno asignado', U: 'Un solo turno' };
+  /** La etiqueta de su turno (nada si es de un solo turno o la planta no los separa). */
+  function etqTurno(c, sep) {
+    var g = grupoTurno(c);
+    return g && g !== 'U' ? sep + '<span class="etq turno ' + g + '" data-etq-turno="' + g + '">' + { D: '☀ Día', N: '🌙 Noche', S: '⚠ Sin turno' }[g] + '</span>' : '';
+  }
+  /**
+   * Una lista (ya ordenada por el servidor: planta y turno) con un título antes de cada turno: «☀ Turno de día · 4 personas». conPlanta:
+   * el título también dice la planta (con todas las plantas). extra(clave, lista del grupo): lo que se agrega al título.
+   */
+  function porTurno(lista, pinta, conPlanta, extra, todos) {
+    if (!lista.some(function (c) { return grupoTurno(c); })) return lista.map(pinta).join('');
+    var clave = function (c) { return (conPlanta ? (c.planta || '') : '') + '|' + grupoTurno(c); };
+    var grupos = {};
+    (todos || lista).forEach(function (c) { (grupos[clave(c)] = grupos[clave(c)] || []).push(c); });
+    var antes = null;
+    return lista.map(function (c) {
+      var k = clave(c), g = grupoTurno(c), n = (grupos[k] || []).length, h = '';
+      if (k !== antes) {
+        antes = k;
+        h = '<div class="gturno ' + g + '" data-gturno="' + g + '"><span>' + (conPlanta && c.planta ? esc(c.planta) + ' · ' : '') + NOMBRE_TURNO[g] + '</span><small>' +
+            n + (n === 1 ? ' persona' : ' personas') + (extra ? extra(g, grupos[k] || []) : '') + '</small></div>';
+      }
+      return h + pinta(c);
+    }).join('');
+  }
   function enLinea() { return navigator.onLine !== false; }
   /** Un error con texto propio (el del servidor); de cualquier otro (la red) se dice «No se pudo conectar». */
   function errorPropio(t) { var e = new Error(t); e.propio = true; return e; }
@@ -814,7 +871,7 @@
       return true;
     });
     $('lista').innerHTML = !d.filas.length ? '<p>Esta planta todavía no tiene colaboradores.' + (ADMINISTRA ? ' Agrégalos en la pestaña «Colaboradores».' : '') + '</p>'
-      : !v.length ? '<p>Nadie coincide.</p>' : v.map(htmlFila).join('');
+      : !v.length ? '<p>Nadie coincide.</p>' : porTurno(v, htmlFila, false, null, d.filas);     // (cuidado 37) separada por turno
   }
   $('planta').addEventListener('change', function () { PLANTA = +this.value; guardar(CLAVE_PLANTA, PLANTA); ERROR_LISTA = ''; pintarLista(); cargarLista(); });
   $('fecha').addEventListener('change', function () {
@@ -982,6 +1039,7 @@
       (c.otro_descuento ? sep + '<span class="etq desc" data-etq-desc>Descuento: ' + esc(c.otro_concepto) + con(c.otro_monto) + '</span>' : '');
   }
   function pintarSemana(r) {
+    reglaTurnos(r);
     var t = r.totales, se = t.sin_entrada || 0, mon = !!r.hay_montos;
     var apo = !!(r.apoyo && r.apoyo.monto > 0);                    // el apoyo a foráneos: días laborados × el monto por día
     SEM.apoyo = r.apoyo || null; SEM.con_montos = r.con_montos !== false; pintarApoyo();
@@ -989,7 +1047,11 @@
       '<div><b style="color:var(--rojo)">' + t.faltas + '</b>Faltas</div><div><b style="color:var(--ambar)">' + se + '</b>Sin entrada</div><div><b>' + t.sin_marcar + '</b>Sin marcar</div>' +
       (apo || t.foraneos ? '<div><b>' + (t.foraneos || 0) + '</b>Foráneos</div>' : '') + (apo ? '<div><b style="color:#6B21A8">' + pesos(t.apoyo) + '</b>Apoyo a foráneos</div>' : '') +
       (mon ? '<div><b>' + pesos(t.bonos) + '</b>Bonos</div><div><b>' + pesos(t.descuentos) + '</b>Descuentos</div>' : '') +
-      (t.infonavit ? '<div><b style="color:#9A3412">' + t.infonavit + '</b>Con Infonavit</div>' : '') + (t.otro_descuento ? '<div><b>' + t.otro_descuento + '</b>Con otro descuento</div>' : '');
+      (t.infonavit ? '<div><b style="color:#9A3412">' + t.infonavit + '</b>Con Infonavit</div>' : '') + (t.otro_descuento ? '<div><b>' + t.otro_descuento + '</b>Con otro descuento</div>' : '') +
+      // (cuidado 37) cuántos de cada turno
+      ('turno_dia' in t ? '<div data-cifra-turno="D"><b style="color:#92400E">' + t.turno_dia + '</b>☀ Turno de día</div><div data-cifra-turno="N"><b style="color:#1E3A5F">' + t.turno_noche + '</b>🌙 Turno de noche</div>' +
+                          (t.sin_turno ? '<div data-cifra-turno="S"><b style="color:#B45309">' + t.sin_turno + '</b>⚠ Sin turno asignado</div>' : '') +
+                          (t.un_turno ? '<div data-cifra-turno="U"><b>' + t.un_turno + '</b>Un solo turno</div>' : '') : '');
     $('s-nota-montos').hidden = r.con_montos !== false;
     // Lo que conviene revisar antes de pagar (una falta a mano con registro de la caseta, una salida sin entrada, un ID escrito a mano…)
     var rev = [];
@@ -1015,8 +1077,17 @@
       var tt = c.concepto ? ' title="' + esc(c.concepto) + '"' : '';
       return '<td class="num dinero"' + tt + '>' + (c.bonos ? pesos(c.bonos) : '') + '</td><td class="num dinero"' + tt + '>' + (c.descuentos ? pesos(c.descuentos) : '') + '</td>';
     };
+    // (cuidado 37) separada por turno: día, noche, sin turno todavía y un solo turno (el servidor ya la manda en ese orden)
+    var nTurno = {}, gAntes = null;
+    r.colaboradores.forEach(function (c) { var k = c.planta + '|' + grupoTurno(c); nTurno[k] = (nTurno[k] || 0) + 1; });
     r.colaboradores.forEach(function (c) {
-      if (!r.planta_id && c.planta !== planta) { planta = c.planta; h += '<tr class="planta"><td colspan="' + ncol + '">' + esc(planta) + '</td></tr>'; }
+      if (!r.planta_id && c.planta !== planta) { planta = c.planta; gAntes = null; h += '<tr class="planta"><td colspan="' + ncol + '">' + esc(planta) + '</td></tr>'; }
+      var g = grupoTurno(c);
+      if (g && g !== gAntes) {
+        gAntes = g; var n = nTurno[c.planta + '|' + g];
+        h += '<tr class="turno ' + g + '" data-tr-turno="' + g + '"><td colspan="' + ncol + '">' + NOMBRE_TURNO[g] + ' · ' + n + (n === 1 ? ' persona' : ' personas') +
+             (g === 'U' && TURNOS ? ' (sólo ' + esc(TURNOS.texto) + ' van de día o de noche)' : g === 'S' ? ' (ponle su turno en Colaboradores)' : '') + '</td></tr>';
+      }
       h += '<tr><td class="num">' + esc(c.numero) + '</td><td class="n">' + esc(c.nombre) + (c.foraneo ? ' <span class="etq foraneo">Foráneo</span>' : '') + etqDescuentos(c, ' ') + (c.activo ? '' : ' <span class="etq gris">De baja</span>') + (c.puesto ? '<div class="nota" style="margin:0">' + esc(c.puesto) + '</div>' : '') +
         (mon && c.concepto ? '<div class="nota" style="margin:0">💲 ' + esc(c.concepto) + '</div>' : '') + '</td>' +
         r.dias.map(function (d) { return celdaSemana(c, d); }).join('') +
@@ -1128,7 +1199,7 @@
   }
   var LETRA = { A: '✓ A', F: '✗ F', '': '(sin marcar)' };
   function pintarSCarga(r) {
-    var c = r.cuenta, nada = !c.marcas && !c.montos && !c.origen;
+    var c = r.cuenta, nada = !c.marcas && !c.montos && !c.origen && !c.turno;
     var h = '<p style="font-weight:800;margin:0 0 4px">' + esc(r.archivo || 'Archivo') + '</p>' +
       '<p class="nota" style="margin:0">Semana del <b>' + diaYFecha(r.desde) + ' al ' + diaYFecha(r.hasta) + '</b>.</p>';
     h += '<div class="resumen"><div><b>' + c.personas + '</b>' + (c.personas === 1 ? 'colaborador' : 'colaboradores') + '</div>' +
@@ -1136,6 +1207,7 @@
       '<div><b style="color:var(--verde)">' + c.asistencias + '</b>a «asistió»</div><div><b style="color:var(--rojo)">' + c.faltas + '</b>a «falta»</div>' +
       (r.con_montos ? '<div><b>' + c.montos + '</b>con bonos o descuentos nuevos</div>' : '') +
       (r.con_origen ? '<div><b>' + (c.origen || 0) + '</b>cambian a local o foráneo</div>' : '') +
+      (r.con_turno ? '<div><b>' + (c.turno || 0) + '</b>cambian de turno</div>' : '') +
       '<div><b>' + c.iguales + '</b>ya estaban así</div>' +
       (r.total_problemas ? '<div style="color:var(--rojo)"><b style="color:var(--rojo)">' + r.total_problemas + '</b>no se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + '</div>' : '') + '</div>';
     h += listaCarga('No se ' + (r.total_problemas === 1 ? 'carga' : 'cargan') + ' (' + r.total_problemas + '): corrígelo en tu Excel y elige el archivo otra vez', r.problemas.map(function (x) {
@@ -1147,10 +1219,12 @@
                           ' · Descuentos ' + (x.montos.antes ? pesos(x.montos.antes.descuentos) + ' → ' : '') + pesos(x.montos.ahora.descuentos) +
                           (x.montos.ahora.concepto ? ' · ' + esc(x.montos.ahora.concepto) : '') : '';
       var org = x.origen ? (x.origen.antes ? 'Foráneo' : 'Local') + ' → <b>' + (x.origen.ahora ? 'Foráneo' : 'Local') + '</b>' : '';
+      var TT = { D: 'Día', N: 'Noche', '': 'sin turno' };      // (cuidado 37) vale desde esa semana en adelante
+      var tur = x.turno ? 'Turno: ' + TT[x.turno.antes || ''] + ' → <b>' + TT[x.turno.ahora] + '</b> (desde esta semana)' : '';
       return '<li><b>' + esc(x.nombre) + '</b>' + (x.foraneo ? ' <span class="etq foraneo">Foráneo</span>' : '') + (x.numero ? ' · N.º ' + esc(x.numero) : '') +
         ' — queda con <b>' + q.A + (q.A === 1 ? ' día laborado' : ' días laborados') + '</b> y <b>' + q.F + (q.F === 1 ? ' falta' : ' faltas') + '</b>' +
         (x.apoyo ? ' · apoyo <b>' + pesos(x.apoyo) + '</b>' : '') +
-        (dias ? '<span class="dias-cambian">' + dias + '</span>' : '') + (org ? '<span class="dias-cambian">🧳 ' + org + '</span>' : '') + (mo ? '<span class="dias-cambian">💲 ' + mo + '</span>' : '') +
+        (dias ? '<span class="dias-cambian">' + dias + '</span>' : '') + (org ? '<span class="dias-cambian">🧳 ' + org + '</span>' : '') + (tur ? '<span class="dias-cambian" data-cambia-turno>' + (x.turno.ahora === 'N' ? '🌙 ' : '☀ ') + tur + '</span>' : '') + (mo ? '<span class="dias-cambian">💲 ' + mo + '</span>' : '') +
         (x.avisos || []).map(function (a) { return '<span class="aviso-dia">⚠ ' + esc(a) + '</span>'; }).join('') + '</li>';
     }), '', true, r.total_cambios);
     if (nada) h += '<p class="aviso info" style="margin-top:10px">No hay nada que cargar: la plantilla dice lo mismo que el sistema (o va en blanco).</p>';
@@ -1323,6 +1397,7 @@
     return Promise.all([traerPlantas(), api('ASIS_COLABORADORES', null, 'GET')]).then(function (x) {
       var r = x[1];
       if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer los colaboradores.');
+      reglaTurnos(r);
       COLABS = r.colaboradores; SIN_CRED = r.sin_credencial || 0; BASE_CRED = r.base_credenciales || 0; POR_REV = r.por_revisar || 0; DE_LA_BASE = r.de_la_base || 0;
       AVISO_PLANTA = r.aviso_planta || ''; IDS_AUTO = !!r.ids_automaticos; PLANTA_QR = !!r.qr;
       PROPIOS = !!r.propios; SIN_QR = r.sin_qr_propio || 0; APAGADOS = r.apagados || null; CARNETS_CLIENTE = r.carnets_cliente || 0;
@@ -1335,9 +1410,11 @@
   }
   function pintarColaboradores() {
     var q = sinAcentos($('c-q').value), pl = +$('c-planta').value || 0, bajas = $('c-bajas').checked;
+    $('c-turno').hidden = !TURNOS; var tu = TURNOS ? $('c-turno').value : '';     // (cuidado 37) por turno
     var v = COLABS.filter(function (c) {
       if (!bajas && !c.activo) return false;
       if (pl && c.planta_id !== pl) return false;
+      if (tu && grupoTurno(c) !== tu) return false;
       return !q || sinAcentos(c.nombre).indexOf(q) >= 0 || String(c.numero).toUpperCase().indexOf(q) === 0;
     });
     var activos = COLABS.filter(function (c) { return c.activo; }).length;
@@ -1382,7 +1459,7 @@
            : c.activo ? '<button class="btn sec chico" type="button" data-dar="' + c.id + '">Darle su QR</button>' : '')
         : (IDS_AUTO && c.activo && !cred ? '<button class="btn sec chico" type="button" data-dar="' + c.id + '">Darle credencial</button>' : '');
       return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b><div class="nota" style="margin:2px 0 0">' +
-        (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + (c.foraneo ? ' · <span class="etq foraneo">Foráneo</span>' : '') +
+        (c.numero ? 'N.º ' + esc(c.numero) + ' · ' : '') + esc(c.planta) + (c.puesto ? ' · ' + esc(c.puesto) : '') + etqTurno(c, ' · ') + (c.foraneo ? ' · <span class="etq foraneo">Foráneo</span>' : '') +
         etqDescuentos(c, ' · ') + (c.activo ? '' : ' · <span class="etq gris">De baja</span>') +
         etqCred + (c.credencial_mal ? ' · <span class="etq">Revisar credencial</span>' : '') + (c.con_registro ? ' · <span class="etq verde">📝 Con registro</span>' : '') + '</div></div>' +
         '<div class="acc">' + acc + '<button class="btn sec chico" type="button" data-c="' + c.id + '">Editar</button></div></div>';
@@ -1420,7 +1497,7 @@
       return cargarColaboradores();
     }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
   });
-  ['c-q', 'c-planta', 'c-bajas'].forEach(function (k) { $(k).addEventListener(k === 'c-q' ? 'input' : 'change', pintarColaboradores); });
+  ['c-q', 'c-planta', 'c-bajas', 'c-turno'].forEach(function (k) { $(k).addEventListener(k === 'c-q' ? 'input' : 'change', pintarColaboradores); });
   function abrirColab(c) {
     editColab = c || null;
     $('f-colab').reset(); $('fc-err').hidden = true; $('f-colab').hidden = false;
@@ -1429,10 +1506,13 @@
     CRED_ANTES = c ? (c.credenciales || []).join(', ') : '';
     if (c) { $('fc-numero').value = c.numero; $('fc-nombre').value = c.nombre; $('fc-puesto').value = c.puesto; $('fc-cred').value = CRED_ANTES; }
     $('fc-origen').value = c && c.foraneo ? '1' : '0';
+    // (cuidado 37) su turno de día o de noche, sólo si su puesto lo tiene
+    $('fc-turno').value = c && c.con_turno && (c.turno === 'D' || c.turno === 'N') ? c.turno : '';
+    pintarTurnoFicha();
     // Infonavit y otro descuento (fijos de cada persona; el monto es opcional)
     $('fc-infonavit').checked = !!(c && c.infonavit); $('fc-inf-monto').value = c ? montoTxt(c.infonavit_monto) : '';
     $('fc-otro').checked = !!(c && c.otro_descuento); $('fc-otro-concepto').value = c ? (c.otro_concepto || '') : ''; $('fc-otro-monto').value = c ? montoTxt(c.otro_monto) : '';
-    $('fc-desc-nota').textContent = 'Por ahora sólo se anota (sale en la semana y en su Excel): cómo se descuenta cada semana se define con el cálculo de la nómina.' +
+    $('fc-desc-nota').textContent = 'Se resta cada semana en la pestaña Pagos (sin monto, no se resta nada); también sale en la semana y en su Excel.' +
       (c && c.descuentos_cambio ? ' Último cambio: ' + fechaHora(c.descuentos_cambio.cuando) + (c.descuentos_cambio.por ? ', ' + c.descuentos_cambio.por : '') + '.' : '');
     pintarDescFicha();
     // (CDU) su QR de AVBA (lo pone el sistema: no se escribe); el campo de abajo es el carnet del cliente
@@ -1448,6 +1528,18 @@
     $('fc-baja').className = 'btn ' + (c && !c.activo ? 'sec' : 'peligro');
     $('fc-nombre').focus();
   }
+  /** (cuidado 37) El turno sólo se ve si el puesto escrito lo tiene (Control de acceso, Paramédicos): un cambio vale desde esta semana. */
+  function pintarTurnoFicha() {
+    var con = tieneTurno($('fc-puesto').value), c = editColab;
+    $('fc-campo-turno').hidden = !con;
+    if (!con) return;
+    var ya = c && c.con_turno && c.turno;
+    $('fc-turno-nota').textContent = 'Sólo ' + TURNOS.texto + ' trabajan de día o de noche (los demás puestos, un solo turno). ' +
+      (ya ? 'Si lo cambias, vale desde esta semana; las anteriores se quedan con el que tenían (para una semana pasada, cámbialo en su plantilla).'
+          : 'El primero que le pongas vale para todas las semanas.') +
+      (c && c.turno_cambio ? ' Último cambio: ' + fechaHora(c.turno_cambio.cuando) + (c.turno_cambio.por ? ', ' + c.turno_cambio.por : '') + '.' : '');
+  }
+  $('fc-puesto').addEventListener('input', pintarTurnoFicha);
   /** «850.50» para el campo (vacío si no tiene monto). */
   function montoTxt(n) { return n === null || n === undefined || n === '' ? '' : (+n).toFixed(2); }
   /** Infonavit y otro descuento: su monto (y de qué es) sólo se ve encendido. */
@@ -1638,6 +1730,7 @@
     var datos = { numero: $('fc-numero').value, nombre: $('fc-nombre').value, planta_id: +$('fc-planta').value, puesto: $('fc-puesto').value, foraneo: +$('fc-origen').value,
                   infonavit: $('fc-infonavit').checked ? 1 : 0, infonavit_monto: $('fc-inf-monto').value,
                   otro_descuento: $('fc-otro').checked ? 1 : 0, otro_concepto: $('fc-otro-concepto').value, otro_monto: $('fc-otro-monto').value };
+    if (!$('fc-campo-turno').hidden && $('fc-turno').value) datos.turno = $('fc-turno').value;     // (cuidado 37) en blanco: se queda como estaba
     if (datos.otro_descuento && !datos.otro_concepto.trim()) {
       $('fc-err').textContent = 'Escribe de qué es el otro descuento (por ejemplo: préstamo o uniforme).'; $('fc-err').hidden = false; $('fc-otro-concepto').focus(); return;
     }
@@ -2144,6 +2237,7 @@
     var activas = TODAS_PLANTAS.filter(function (p) { return p.activo; });
     var sugerida = activas.filter(function (p) { return sinAcentos(p.nombre) === sinAcentos(r.planta_personal); })[0] || activas[0];
     var puestos = Array.isArray(r.puestos) ? r.puestos : [];      // (CDU) la lista desplegable del puesto (regla puestosAvba)
+    var puestosTurno = Array.isArray(r.puestos_turno) ? r.puestos_turno : [];   // (cuidado 37) los que trabajan de día o de noche
     $('rg-lista').innerHTML = r.registros.map(function (x) {
       var cab = '<div class="t"><b>' + esc(x.nombre) + '</b><span class="nota" style="margin:0">Llegó el ' + esc(fechaHora(x.recibido)) + '</span></div>';
       if (x.estado === 'A') return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="d">✔ Aprobado el ' + esc(fechaHora(x.revisado)) + (x.revisado_por ? ' por ' + esc(x.revisado_por) : '') +
@@ -2169,7 +2263,7 @@
         (puestos.length ? '' : '<input data-puesto maxlength="100" placeholder="Puesto (opcional)" autocapitalize="characters">') + '</div>';
       return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="reg-datos">' + htmlRegDatos(x) + '</div>' +
         (qrTx ? '<div class="d">' + qrTx + '</div>' : '') +
-        '<div class="quien"><b>¿Quién es?</b>' + op + alta + '</div>' + htmlPuestoReg(x, elegido, puestos) + htmlOrigenReg(x, elegido) +
+        '<div class="quien"><b>¿Quién es?</b>' + op + alta + '</div>' + htmlPuestoReg(x, elegido, puestos) + htmlTurnoReg(x, elegido, puestos, puestosTurno) + htmlOrigenReg(x, elegido) +
         '<div class="acc"><button class="btn chico" type="button" data-aprobar="' + x.id + '">Aprobar</button><button class="btn sec chico" type="button" data-rechazar="' + x.id + '">No aprobar</button></div></div>';
     }).join('');
   }
@@ -2188,6 +2282,15 @@
       '<option value="">— Elige su puesto —</option>' + puestos.map(function (p) { return '<option' + (p === ya ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') +
       '</select></div>';
   }
+  /** (cuidado 37) El turno, sólo si el puesto elegido lo tiene (Control de acceso, Paramédicos): obligatorio; ya elegido con el del colaborador que se propone. */
+  function htmlTurnoReg(x, elegido, puestos, puestosTurno) {
+    if (!puestosTurno.length) return '';
+    var ya = elegido ? puestoDeLista(elegido.puesto, puestos) : '';
+    var t = elegido && (elegido.turno === 'D' || elegido.turno === 'N') ? elegido.turno : '';
+    return '<div class="puesto-reg" data-turno-caja' + (puestosTurno.indexOf(ya) >= 0 ? '' : ' hidden') + '><label for="rt-' + x.id + '">Turno (' + esc(puestosTurno.join(' y ')) + ')</label>' +
+      '<select id="rt-' + x.id + '" data-turno-reg><option value="">— Elige su turno —</option><option value="D"' + (t === 'D' ? ' selected' : '') + '>☀ Día</option>' +
+      '<option value="N"' + (t === 'N' ? ' selected' : '') + '>🌙 Noche</option></select></div>';
+  }
   /** Local o foráneo (el apoyo por día laborado es sólo de los foráneos: cuidado 35): el que ya tiene el colaborador que se propone; nuevo, local. */
   function htmlOrigenReg(x, elegido) {
     var f = !!(elegido && elegido.foraneo);
@@ -2197,7 +2300,13 @@
   // Al elegir a quién es, si todavía no se eligió el puesto, el que ya tiene ese colaborador (si es de la lista); y si es local o foráneo
   $('rg-lista').addEventListener('change', function (ev) {
     var t = ev.target;
-    if (t.matches && t.matches('select[data-puesto-lista]')) { t.classList.toggle('falta', !t.value); return; }
+    if (t.matches && t.matches('select[data-turno-reg]')) { t.classList.toggle('falta', !t.value); return; }
+    if (t.matches && t.matches('select[data-puesto-lista]')) {
+      t.classList.toggle('falta', !t.value);
+      var tc = t.closest('.reg') && t.closest('.reg').querySelector('[data-turno-caja]');      // (cuidado 37) el turno, sólo de los puestos que lo tienen
+      if (tc) tc.hidden = ((REG.datos && REG.datos.puestos_turno) || []).indexOf(t.value) < 0;
+      return;
+    }
     if (!(t.matches && t.matches('input[type=radio][name^="rq-"]'))) return;
     var caja = t.closest('.reg');
     if (!caja || !REG.datos) return;
@@ -2205,10 +2314,12 @@
     var k = x && (x.candidatos || []).filter(function (y) { return y.id === +t.value; })[0];
     var org = caja.querySelector('select[data-origen-reg]');
     if (org) org.value = k && k.foraneo ? '1' : '0';
+    var ts = caja.querySelector('select[data-turno-reg]');
+    if (ts && !ts.value && k && (k.turno === 'D' || k.turno === 'N')) ts.value = k.turno;
     var sel = caja.querySelector('select[data-puesto-lista]');
     if (!sel || sel.value) return;
     var p = k ? puestoDeLista(k.puesto, REG.datos.puestos || []) : '';
-    if (p) sel.value = p;
+    if (p) { sel.value = p; var tc = caja.querySelector('[data-turno-caja]'); if (tc) tc.hidden = (REG.datos.puestos_turno || []).indexOf(p) < 0; }
   });
   $('rg-filtro').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-e]'); if (!b) return;
@@ -2251,18 +2362,24 @@
       if (!lista.value) { lista.classList.add('falta'); lista.focus(); toast('Elige su puesto en la lista desplegable antes de aprobar.', true); return; }
       datos.puesto = lista.value;
     }
+    var tsel = caja.querySelector('select[data-turno-reg]');                 // (cuidado 37) Control de acceso y Paramédicos: de día o de noche
+    if (tsel && !tsel.closest('[data-turno-caja]').hidden) {
+      if (!tsel.value) { tsel.classList.add('falta'); tsel.focus(); toast('Elige su turno (de día o de noche) antes de aprobar.', true); return; }
+      datos.turno = tsel.value;
+    }
+    var txtTurno = datos.turno ? ' · turno de ' + (datos.turno === 'D' ? 'día' : 'noche') : '';
     var k = (x.candidatos || []).filter(function (y) { return y.id === cid; })[0];
     if (cid) {
       var cn = caja.querySelector('input[data-nombre="' + id + '-' + cid + '"]');
       if (cn && cn.checked) datos.cambiar_nombre = 1;
-      if (!confirm('¿Aprobar el registro de ' + x.nombre + ' como ' + (k ? k.nombre : 'ese colaborador') + '?' + (datos.puesto ? '\n\nPuesto: ' + datos.puesto : '') + (datos.foraneo ? ' · Foráneo' : ' · Local') + (k && k.cambia_cuenta ? '\n\n⚠ Le cambia su cuenta bancaria.' : '') +
+      if (!confirm('¿Aprobar el registro de ' + x.nombre + ' como ' + (k ? k.nombre : 'ese colaborador') + '?' + (datos.puesto ? '\n\nPuesto: ' + datos.puesto : '') + txtTurno + (datos.foraneo ? ' · Foráneo' : ' · Local') + (k && k.cambia_cuenta ? '\n\n⚠ Le cambia su cuenta bancaria.' : '') +
                    (k && k.qr ? '\n\nConserva su QR ' + k.qr + '.' : '\n\nRecibe su QR de AVBA y ya sirve en la caseta.'))) return;
     } else {
       datos.planta_id = +(caja.querySelector('select[data-planta]') || {}).value || 0;
       if (!lista) datos.puesto = (caja.querySelector('input[data-puesto]') || {}).value || '';
       if (!datos.planta_id) { toast('Primero agrega una planta en la pestaña «Plantas».', true); return; }
       if (cand(x) && !confirm('Hay colaboradores que se llaman parecido. ¿Seguro que ' + x.nombre + ' es otra persona y hay que darlo de alta?')) return;
-      if (!cand(x) && !confirm('¿Dar de alta a ' + x.nombre + ' en Colaboradores' + (datos.puesto ? ' como ' + datos.puesto : '') + (datos.foraneo ? ' (foráneo)' : ' (local)') + (x.qr ? ' con el QR ' + x.qr : '') + '? Su QR sirve en la caseta desde ahora.')) return;
+      if (!cand(x) && !confirm('¿Dar de alta a ' + x.nombre + ' en Colaboradores' + (datos.puesto ? ' como ' + datos.puesto : '') + txtTurno + (datos.foraneo ? ' (foráneo)' : ' (local)') + (x.qr ? ' con el QR ' + x.qr : '') + '? Su QR sirve en la caseta desde ahora.')) return;
     }
     a.disabled = true;
     api('REG_APROBAR', datos).then(function (r) {
@@ -2290,28 +2407,37 @@
      foto) se queda en el servidor: sólo Nómina y Administración AVBA lo ven. */
   var PAG = { desde: inicioNomina(hoy()), planta: 0, filtro: '', q: '', datos: null, editPuesto: '', abierto: 0, sueldoDe: 0 };
   $('p-desde').value = PAG.desde;
+  var PAG_PIDE = 0;                                   // sólo cuenta la última consulta (si se cambia de semana antes de que llegue la anterior)
   function cargarPagos() {
-    $('p-lista').innerHTML = '<p class="nota">Cargando…</p>';
+    var esta = ++PAG_PIDE;
+    $('pg-lista').innerHTML = '<p class="nota">Cargando…</p>';
     return traerPlantas().then(function () {
       opcionesPlantas($('p-planta'), true, false, PAG.planta);
       return api('ASIS_PAGOS', { desde: PAG.desde, planta_id: PAG.planta }, 'GET');
     }).then(function (r) {
+      if (esta !== PAG_PIDE) return;
       if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer los pagos.');
       PAG.datos = r; PAG.desde = r.desde; $('p-desde').value = r.desde;
       pintarPagos();
-    }).catch(function (e) { PAG.datos = null; $('p-resumen').innerHTML = ''; $('p-aviso').hidden = true; $('p-lista').innerHTML = '<p class="aviso mal">' + esc(msgError(e)) + '</p>'; });
+    }).catch(function (e) { if (esta !== PAG_PIDE) return; PAG.datos = null; $('p-resumen').innerHTML = ''; $('p-aviso').hidden = true; $('pg-lista').innerHTML = '<p class="aviso mal">' + esc(msgError(e)) + '</p>'; });
   }
   /** «$1,250.00» o «−$80.00» */
   function pesosS(n) { return n < 0 ? '−' + pesos(-n) : pesos(n); }
   function pintarPagos() {
     var r = PAG.datos; if (!r) return;
+    reglaTurnos(r);
     var t = r.totales;
     $('p-sem').textContent = 'Semana de la nómina del ' + diaYFecha(r.desde) + ' al ' + diaYFecha(r.hasta) + ' · ' + r.planta + '.';
     $('p-resumen').innerHTML = '<div><b>' + pesosS(t.total) + '</b>Total de la semana (' + t.personas + (t.personas === 1 ? ' persona' : ' personas') + ')</div>' +
       '<div><b style="color:var(--verde)">' + pesos(t.pagado) + '</b>Pagado (' + t.pagados + ')</div>' +
       '<div><b style="color:var(--azul-dark)">' + pesos(t.por_pagar) + '</b>Por pagar (' + t.pendientes + ')</div>' +
       (t.sin_sueldo ? '<div><b style="color:var(--rojo)">' + t.sin_sueldo + '</b>Sin sueldo por día</div>' : '') +
-      (r.con_registro && t.sin_cuenta ? '<div><b style="color:var(--ambar)">' + t.sin_cuenta + '</b>Por pagar sin datos de pago</div>' : '');
+      (r.con_registro && t.sin_cuenta ? '<div><b style="color:var(--ambar)">' + t.sin_cuenta + '</b>Por pagar sin datos de pago</div>' : '') +
+      // (cuidado 37) lo de cada turno (el sueldo por día es el mismo en los dos)
+      (t.por_turno ? ['D', 'N', 'S', 'U'].filter(function (g) { return t.por_turno[g]; }).map(function (g) {
+        var x = t.por_turno[g];
+        return '<div data-pago-turno="' + g + '"><b>' + pesosS(x.total) + '</b>' + NOMBRE_TURNO[g] + ' (' + x.personas + ')</div>';
+      }).join('') : '');
     var av = [];
     if (r.futura) av.push('Esa semana todavía no empieza.');
     if (t.sin_sueldo) av.push(t.sin_sueldo + (t.sin_sueldo === 1 ? ' persona no tiene' : ' personas no tienen') + ' sueldo por día: ponle su sueldo a cada puesto en «Sueldo por día de cada puesto» (abajo).');
@@ -2404,7 +2530,7 @@
       '<button class="btn sec chico" type="button" data-sueldo-cancelar>Cancelar</button><div class="nota" style="flex-basis:100%;margin:0">Sólo para ' + esc(x.nombre) +
       ', desde la semana del ' + esc(diaYFecha(r.desde)) + ' en adelante' + (x.puesto_clave ? ' (su puesto, ' + esc(x.puesto_clave) + ', sigue con el suyo)' : '') + '.</div></div>';
     return '<div class="pago' + (p ? ' pagado' : '') + '" data-pid="' + x.id + '"><div class="t"><b>' + esc(x.nombre) + '</b><span class="tot' + (x.total < 0 ? ' neg' : '') + '">' + pesosS(x.total) + '</span></div>' +
-      '<div class="m">' + [x.numero ? 'N.º ' + x.numero : '', x.puesto, r.planta_id ? '' : x.planta].filter(Boolean).map(esc).join(' · ') +
+      '<div class="m">' + [x.numero ? 'N.º ' + x.numero : '', x.puesto, r.planta_id ? '' : x.planta].filter(Boolean).map(esc).join(' · ') + etqTurno(x, ' ') +
       (x.foraneo ? ' <span class="etq foraneo">Foráneo</span>' : '') + (x.activo ? '' : ' <span class="etq gris">De baja</span>') +
       '<br>' + x.dias + (x.dias === 1 ? ' día laborado' : ' días laborados') + (x.faltas ? ' · ' + x.faltas + (x.faltas === 1 ? ' falta' : ' faltas') : '') + '</div>' +
       '<div class="desg">' + d + '</div>' + ((x.bonos || x.descuentos) && x.concepto ? '<div class="m">💲 ' + esc(x.concepto) + '</div>' : '') +
@@ -2412,9 +2538,15 @@
   }
   function pintarListaPagos() {
     var r = PAG.datos; if (!r) return;
-    if (!r.personas.length) { $('p-lista').innerHTML = '<p class="nota">No hay colaboradores en ' + esc(r.planta) + ' esta semana.</p>'; return; }
+    if (!r.personas.length) { $('pg-lista').innerHTML = '<p class="nota">No hay colaboradores en ' + esc(r.planta) + ' esta semana.</p>'; return; }
     var vis = r.personas.filter(visiblePago);
-    $('p-lista').innerHTML = vis.length ? vis.map(htmlPago).join('') : '<p class="nota">Nadie con ese filtro.</p>';
+    // (cuidado 37) separada por turno, con lo que suma cada uno (de todos, no sólo lo que deja ver el filtro)
+    var sub = function (g, grupo) {
+      var tot = 0, pp = 0;
+      grupo.forEach(function (x) { tot += x.total; if (!x.pago && x.total > 0) pp += x.total; });
+      return ' · ' + pesosS(tot) + (pp > 0.004 ? ' · por pagar ' + pesos(pp) : '');
+    };
+    $('pg-lista').innerHTML = vis.length ? porTurno(vis, htmlPago, !r.planta_id, sub, r.personas) : '<p class="nota">Nadie con ese filtro.</p>';
   }
   function personaPago(el) { var c = el.closest('.pago'), id = c ? +c.dataset.pid : 0; return id && PAG.datos ? PAG.datos.personas.filter(function (x) { return x.id === id; })[0] : null; }
   function guardarSueldoPropio(x, monto, b) {
@@ -2425,7 +2557,7 @@
       toast(r.message); PAG.sueldoDe = 0; cargarPagos();
     }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
   }
-  $('p-lista').addEventListener('click', function (ev) {
+  $('pg-lista').addEventListener('click', function (ev) {
     var x = personaPago(ev.target); if (!x) return;
     var b;
     if (ev.target.closest('[data-registrar-pago]')) { PAG.abierto = x.id; PAG.sueldoDe = 0; pintarListaPagos(); var m = $('pp-monto'); if (m) m.focus(); return; }
@@ -2463,12 +2595,12 @@
       }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
     }
   });
-  $('p-lista').addEventListener('change', function (ev) {
+  $('pg-lista').addEventListener('change', function (ev) {
     var f = ev.target.closest('input[name=comprobante]'); if (!f) return;
     var a = f.files && f.files[0], el = f.closest('form').querySelector('[data-archivo]');
     el.textContent = a ? '📎 ' + a.name + ' (' + (a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB') + ')' : 'Todavía no adjuntas el comprobante.';
   });
-  $('p-lista').addEventListener('submit', function (ev) {
+  $('pg-lista').addEventListener('submit', function (ev) {
     var form = ev.target.closest('form[data-form-pago]'); if (!form) return;
     ev.preventDefault();
     var x = personaPago(form); if (!x) return;

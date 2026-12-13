@@ -168,7 +168,7 @@ const baja = async (url, tok) => { const r = await fetch(url + '&token=' + tok);
     r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CHOFER' });
     ok(r.status === 'error' && /Elige su puesto/.test(r.message), 'un puesto que no es de la lista, tampoco');
     ok(cdu(`SELECT estado FROM asis_registros WHERE id = ${x1.id}`) === 'P', '…y el registro sigue por revisar');
-    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CONTROL DE ACCESO', foraneo: 1 });
+    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CONTROL DE ACCESO', foraneo: 1, turno: 'D' });
     const DIANA = r.colaborador_id;
     ok(r.foraneo === true && /\(foráneo\)/.test(r.message) && cdu(`SELECT CONCAT_WS('|', foraneo, origen) FROM asis_origen WHERE colaborador_id = ${DIANA} ORDER BY id DESC LIMIT 1`) === '1|registro',
        'al aprobarlo se elige si es local o foráneo (foráneo: recibe el apoyo por día laborado; cuidado 35)');
@@ -198,7 +198,7 @@ const baja = async (url, tok) => { const r = await fetch(url + '&token=' + tok);
     ok(k2.id === HECTOR && k2.por === 'ambos' && k2.igual === true && k2.qr === '90002' && k2.cambia_cuenta === false, 'Nómina ve que es él: se llama igual y tiene el QR que dijo');
     r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x2.id, colaborador_id: HECTOR });
     ok(r.status === 'error' && /Elige su puesto/.test(r.message), 'también si ya era colaborador: hay que elegir su puesto');
-    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x2.id, colaborador_id: HECTOR, puesto: 'Paramédicos' });
+    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x2.id, colaborador_id: HECTOR, puesto: 'Paramédicos', turno: 'N' });
     ok(r.status === 'success' && r.qr === '90002' && r.colaborador_id === HECTOR, 'aprobado: conserva su QR 90002');
     ok(cdu(`SELECT puesto FROM asis_colaboradores WHERE id = ${HECTOR}`) === 'PARAMEDICOS' && cdu("SELECT cargo FROM personal WHERE clave = '90002'") === 'PARAMEDICOS',
        'su puesto pasa de «TUM» al que se eligió («PARAMEDICOS»), también en la base');

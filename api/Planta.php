@@ -51,6 +51,18 @@ final class Planta {
         return $out;
     }
 
+    /** Los puestos del personal de AVBA que trabajan en turno de día o de noche (regla puestosConTurno; CDU: «Control de acceso»,
+        «Paramédicos», «Médicos»; cuidado 37). Los demás, un solo turno. [] sin la regla: nadie tiene turno (ATC). */
+    public static function puestosConTurno(): array {
+        $l = self::datos()['puestosConTurno'] ?? [];
+        $out = [];
+        foreach (is_array($l) ? $l : [] as $x) {
+            $x = trim((string)preg_replace('/\s+/u', ' ', (string)$x));
+            if ($x !== '' && !in_array($x, $out, true)) $out[] = mb_substr($x, 0, 100);
+        }
+        return $out;
+    }
+
     /** «ATC», «CDU». */
     public static function nombre(): string {
         $n = trim((string)(self::datos()['nombre'] ?? ''));

@@ -220,6 +220,22 @@ final class Asistencia {
                KEY idx_colaborador (colaborador_id, id)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
+        // El turno de día o de noche de cada colaborador de los puestos que lo tienen (regla puestosConTurno; cuidado 37), desde la
+        // semana de la nómina que empieza en «desde» (su domingo; el primero que se le pone, desde siempre). Cada semana usa el último
+        // que valía en su domingo: cambiarlo no toca las semanas anteriores. Nada se borra. Nace completa (sin ALTER).
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS asis_turnos (
+               id             INT AUTO_INCREMENT PRIMARY KEY,
+               colaborador_id INT          NOT NULL,
+               desde          DATE         NOT NULL,
+               turno          CHAR(1)      NOT NULL,
+               cambiado       DATETIME     NOT NULL,
+               usuario        VARCHAR(50)  NOT NULL DEFAULT '',
+               usuario_nombre VARCHAR(150) NOT NULL DEFAULT '',
+               origen         VARCHAR(20)  NOT NULL DEFAULT '',
+               KEY idx_colaborador (colaborador_id, desde, id)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
         $hecho[$k] = true;
     }
 
@@ -803,6 +819,7 @@ final class Asistencia {
         $ids = array_map(fn($c) => (int)$c['id'], $col);
         $marcas = $this->ultimasMarcas($fecha, $fecha, $ids, array_intersect_key($auto, array_flip($ids)));
         $conCredencial = $this->diasConCredencial();                               // quién no necesita pase de lista (su credencial cuenta ese día)
+        $tur = $this->turnosDe(self::inicioDeNomina($fecha));                      // (cuidado 37) el turno de día o de noche de esa semana
         $filas = [];
         foreach ($col as $c) {
             $m = $marcas[(int)$c['id']][$fecha] ?? null;
@@ -818,11 +835,13 @@ final class Asistencia {
                         // sin marca hoy, pero entró ayer por la tarde y sigue en ese turno (de noche): ese turno ya contó ayer
                         'entro_ayer' => !$m && $fecha === $hoy ? self::entradaDeNoche($auto[(int)$c['id']] ?? [], $fecha, self::ahoraTexto()) : '',
                         // si no se pudo leer el control de accesos no se dice «sin entrada» de nadie
-                        'credencial' => $this->accesosLeidos && self::conCredencialEl($conCredencial[(int)$c['id']] ?? [], $fecha)];
+                        'credencial' => $this->accesosLeidos && self::conCredencialEl($conCredencial[(int)$c['id']] ?? [], $fecha)]
+                      + self::turnoDeFila((string)$c['puesto'], $tur[(int)$c['id']] ?? null);
         }
-        self::ordenar($filas);
+        self::ordenarPorPlantaYTurno($filas);                                      // (cuidado 37) día, noche, sin turno, un solo turno
         $resp = ['status' => 'success', 'planta' => ['id' => $pid, 'nombre' => (string)$planta['nombre']], 'fecha' => $fecha, 'hoy' => $hoy, 'colaboradores' => $filas,
-                 'accesos' => $this->accesosLeidos];         // false: no se pudo leer el control de accesos (sólo se ven las marcas a mano)
+                 'accesos' => $this->accesosLeidos,          // false: no se pudo leer el control de accesos (sólo se ven las marcas a mano)
+                 'turnos' => self::reglaTurnos()];
         $resp['firma'] = substr(md5(json_encode($resp)), 0, 16);          // sin cambios: sólo se dice (pocos datos)
         // 'ahora': la hora del servidor de esta lista. El teléfono la manda con cada marca ('visto') para que se sepa
         // si quien marcó tenía a la vista el registro de la caseta. No entra en la firma.
@@ -964,10 +983,14 @@ final class Asistencia {
         $mal = function (array $l): string { foreach (['otra', 'nombre', 'fuera'] as $e) foreach ($l as $x) if ($x['estado'] === $e) return $e; return ''; };
         $for = $this->foraneos();                          // local o foráneo (el apoyo por día laborado es sólo de los foráneos)
         $des = $this->descuentosFijos();                   // Infonavit y otro descuento (con quién y cuándo los cambió)
+        $tur = $this->turnosDe(self::inicioDeNomina(self::hoy()));   // (cuidado 37) el turno de día o de noche de esta semana
         $r = array_map(fn($c) => ['id' => (int)$c['id'], 'foraneo' => isset($for[(int)$c['id']]), 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
                                   'planta_id' => (int)$c['planta_id'], 'planta' => (string)($c['planta'] ?? ''), 'activo' => (bool)$c['activo'],
                                   'credenciales' => array_column($cred[(int)$c['id']] ?? [], 'id'), 'credencial_mal' => $mal($cred[(int)$c['id']] ?? [])]
                                  + self::descuentosDeFila($des[(int)$c['id']] ?? null)
+                                 + self::turnoDeFila((string)$c['puesto'], $tur[(int)$c['id']] ?? null)
+                                 + (isset($tur[(int)$c['id']]) ? ['turno_cambio' => ['desde' => $tur[(int)$c['id']]['desde'] > self::DESDE_SIEMPRE ? $tur[(int)$c['id']]['desde'] : '',
+                                                                                    'cuando' => $tur[(int)$c['id']]['cambiado'], 'por' => $tur[(int)$c['id']]['por']]] : [])
                                  + (isset($des[(int)$c['id']]) ? ['descuentos_cambio' => ['cuando' => $des[(int)$c['id']]['cuando'], 'por' => $des[(int)$c['id']]['por']]] : [])
                                  + ($propios ? ['qr_propio' => $qrP[(int)$c['id']] ?? ''] : []), $filas);
         self::ordenar($r);
@@ -979,7 +1002,7 @@ final class Asistencia {
         $deBase = array_flip(array_map('intval', $this->pdo->query("SELECT DISTINCT colaborador_id FROM asis_desde_base")->fetchAll(PDO::FETCH_COLUMN)));
         $nBase = count(array_filter($r, fn($c) => $c['activo'] && isset($deBase[$c['id']])));
         return ['status' => 'success', 'colaboradores' => $r, 'sin_credencial' => $sin, 'por_revisar' => $revisar, 'base_credenciales' => count($this->baseDeCredenciales()),
-                'de_la_base' => $nBase, 'aviso_planta' => $this->avisoPlanta(),
+                'de_la_base' => $nBase, 'aviso_planta' => $this->avisoPlanta(), 'turnos' => self::reglaTurnos(),
                 // La planta que pone sus IDs y lee QR (CDU): a quien no tiene credencial se le da una («Darles credencial») y se imprime su QR
                 'ids_automaticos' => Planta::ids()['automaticos'], 'qr' => Planta::lector() === 'qr']
              // (CDU) el QR propio del personal de AVBA: quién no lo tiene y si los carnets del cliente ya se apagaron
@@ -1309,6 +1332,7 @@ final class Asistencia {
     public function candidatosRegistro(string $nombre, string $qrPedido): array {
         $qrs = $this->qrPropios();
         $for = $this->foraneos();
+        $tur = $this->turnosDe(self::inicioDeNomina(self::hoy()));
         $deQr = $qrPedido !== '' ? (array_search(ControlAccesos::claveId($qrPedido), array_map('strval', $qrs), true) ?: 0) : 0;
         $r = [];
         $filas = $this->pdo->query("SELECT c.id, c.nombre, c.puesto, c.activo, p.nombre AS planta FROM asis_colaboradores c LEFT JOIN asis_plantas p ON p.id = c.planta_id")->fetchAll(PDO::FETCH_ASSOC);
@@ -1320,6 +1344,7 @@ final class Asistencia {
             if (!$parece && !(int)$c['activo']) continue;
             $r[] = ['id' => $cid, 'nombre' => (string)$c['nombre'], 'planta' => (string)($c['planta'] ?? ''), 'puesto' => (string)$c['puesto'], 'activo' => (bool)$c['activo'],
                     'qr' => isset($qrs[$cid]) ? Personal::idMostrado($qrs[$cid]) : '', 'igual' => $igual, 'foraneo' => isset($for[$cid]),
+                    'turno' => (string)($tur[$cid]['turno'] ?? ''),
                     'por' => $parece && $cid === (int)$deQr ? 'ambos' : ($parece ? 'nombre' : 'qr')];
         }
         usort($r, fn($a, $b) => [($b['por'] === 'ambos'), $b['igual'], $b['activo']] <=> [($a['por'] === 'ambos'), $a['igual'], $a['activo']] ?: strcmp($a['nombre'], $b['nombre']));
@@ -1330,7 +1355,7 @@ final class Asistencia {
      * $cambiarNombre, toma el nombre del registro; sin $cid, se da de alta en $plantaId con su puesto y $qrReservado.
      * ['id', 'nombre', 'qr' (como se muestra), 'aviso'?] o ['error' => …].
      */
-    public function aprobarRegistro(int $cid, string $nombre, int $plantaId, string $puesto, string $qrReservado, bool $cambiarNombre, array $usr, ?bool $foraneo = null): array {
+    public function aprobarRegistro(int $cid, string $nombre, int $plantaId, string $puesto, string $qrReservado, bool $cambiarNombre, array $usr, ?bool $foraneo = null, ?string $turno = null): array {
         if (!self::conPropios()) return ['error' => 'En esta planta no hay QR propio del personal de AVBA.'];
         $this->qrPreferido = $qrReservado;
         try {
@@ -1351,6 +1376,8 @@ final class Asistencia {
                 }
                 // Local o foráneo, si se eligió al aprobar
                 if ($foraneo !== null) $this->ponerForaneo($cid, $foraneo, $usr, 'registro');
+                // (cuidado 37) su turno de día o de noche, si su puesto lo tiene: desde esta semana
+                if ($turno !== null && self::tieneTurno((string)$c['puesto'])) $this->ponerTurno($cid, $turno, self::inicioDeNomina(self::hoy()), $usr, 'registro');
                 $qr = $c['qr'];
                 $aviso = '';
                 if ($qr === '') {
@@ -1361,8 +1388,8 @@ final class Asistencia {
                 return ['id' => $cid, 'nombre' => $c['nombre'], 'qr' => $qr, 'aviso' => $aviso, 'puesto' => (string)$c['puesto']];
             }
             if (!$plantaId) return ['error' => 'Elige la planta donde trabaja.'];
-            $g = $this->colaboradorGuardar(['nombre' => $nombre, 'planta_id' => $plantaId, 'puesto' => $puesto]
-                                           + ($foraneo !== null ? ['foraneo' => $foraneo ? 1 : 0, '_origen' => 'registro'] : []), $usr);
+            $g = $this->colaboradorGuardar(['nombre' => $nombre, 'planta_id' => $plantaId, 'puesto' => $puesto, '_origen' => 'registro']
+                                           + ($foraneo !== null ? ['foraneo' => $foraneo ? 1 : 0] : []) + ($turno !== null ? ['turno' => $turno] : []), $usr);
             if (($g['status'] ?? '') !== 'success') return ['error' => $g['message'] ?? 'No se pudo dar de alta.'];
             $nuevo = (int)$g['id'];
             $qr = (string)($g['qr_propio'] ?? '');
@@ -2102,6 +2129,13 @@ final class Asistencia {
             $desc = self::leerDescuentos($p, $id ? ($this->descuentosFijos($id)[$id] ?? self::SIN_DESCUENTOS) : self::SIN_DESCUENTOS);
             if (is_string($desc)) return ['status' => 'error', 'message' => $desc];
         }
+        // (cuidado 37) Su turno de día o de noche, si su puesto lo tiene (en blanco: se queda como estaba); vale desde esta semana
+        $turno = null;
+        if (array_key_exists('turno', $p) && self::conTurnos() && self::tieneTurno($puesto)) {
+            $turno = self::turnoDeTexto($p['turno']);
+            if ($turno === null) return ['status' => 'error', 'message' => 'El turno es de día o de noche.'];
+            if ($turno === '') $turno = null;
+        }
         $ahora = self::ahoraTexto();
         // Antes de la transacción: en MariaDB un CREATE TABLE (aunque la tabla ya exista) confirma la transacción abierta
         // y el commit de después falla. Lo que sigue lee la base de credenciales: sus tablas se aseguran aquí.
@@ -2117,6 +2151,7 @@ final class Asistencia {
                 if ($claves !== null) $this->ponerCredenciales($id, $como, $usr, true, $p['credenciales_desde'] ?? null);
                 if (array_key_exists('foraneo', $p)) $this->ponerForaneo($id, self::esForaneo($p['foraneo']), $usr, (string)($p['_origen'] ?? 'colaborador'));
                 if ($desc !== null) $this->ponerDescuentos($id, $desc, $usr, 'colaborador');
+                if ($turno !== null) $this->ponerTurno($id, $turno, self::inicioDeNomina(self::hoy()), $usr, (string)($p['_origen'] ?? 'colaborador'));
                 $this->pdo->commit();
                 // (CDU) al darlo de alta recibe su QR propio, automáticamente
                 $qr = $propios ? $this->darQrPropio($id, $nombre, $puesto, $usr) : [];
@@ -2135,6 +2170,7 @@ final class Asistencia {
             if ($claves !== null) $this->ponerCredenciales($id, $como, $usr, empty($p['anular_credencial']), $p['credenciales_desde'] ?? null);
             if (array_key_exists('foraneo', $p)) $this->ponerForaneo($id, self::esForaneo($p['foraneo']), $usr, (string)($p['_origen'] ?? 'colaborador'));
             if ($desc !== null) $this->ponerDescuentos($id, $desc, $usr, 'colaborador');
+            if ($turno !== null) $this->ponerTurno($id, $turno, self::inicioDeNomina(self::hoy()), $usr, (string)($p['_origen'] ?? 'colaborador'));
             // (CDU) su QR propio en la base lleva su nombre y su puesto; de baja, sale de la base (al reactivarlo vuelve con el mismo)
             $suQr = $propios ? ($this->qrPropios([$id])[$id] ?? '') : '';
             if ($suQr !== '' && $activo && Personal::actualizarPropio($this->pdo, $suQr, $nombre, $puesto)) $tocar = true;
@@ -2957,6 +2993,7 @@ final class Asistencia {
         // Local o foráneo de cada quien y el apoyo por día laborado a los foráneos (también sólo con la semana desde su domingo)
         $foraneos = $this->foraneos();
         $descFijos = $this->descuentosFijos();                       // Infonavit y otro descuento (de su ficha: valen cada semana)
+        $turnos = $this->turnosDe(self::inicioDeNomina($desde));     // (cuidado 37) el turno de día o de noche de esa semana
         $apoyo = $conMontos ? $this->apoyoDe($desde) : null;
         $porDia = $apoyo ? $apoyo['monto'] : 0.0;
         $col = $this->pdo->query("SELECT * FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC);
@@ -2970,7 +3007,8 @@ final class Asistencia {
         }
         $filas = [];
         $tot = ['asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0, 'bonos' => 0.0, 'descuentos' => 0.0, 'apoyo' => 0.0, 'foraneos' => 0,
-                'infonavit' => 0, 'otro_descuento' => 0];
+                'infonavit' => 0, 'otro_descuento' => 0]
+             + (self::conTurnos() ? ['turno_dia' => 0, 'turno_noche' => 0, 'sin_turno' => 0, 'un_turno' => 0] : []);
         foreach ($col as $c) {
             $cid = (int)$c['id'];
             $m = $marcas[$cid] ?? [];
@@ -2993,8 +3031,10 @@ final class Asistencia {
                      'asistencias' => 0, 'faltas' => 0, 'sin_marcar' => 0, 'sin_entrada' => 0,
                      // (la plantilla de la semana) sus bonos y descuentos en pesos, para la nómina; null: no se le cargaron
                      'bonos' => $mo ? $mo['bonos'] : null, 'descuentos' => $mo ? $mo['descuentos'] : null, 'concepto' => $mo ? $mo['concepto'] : '',
-                     'foraneo' => isset($foraneos[$cid]), 'apoyo' => null] + self::descuentosDeFila($descFijos[$cid] ?? null);
+                     'foraneo' => isset($foraneos[$cid]), 'apoyo' => null] + self::descuentosDeFila($descFijos[$cid] ?? null)
+                   + self::turnoDeFila((string)$c['puesto'], $turnos[$cid] ?? null);
             if ($mo) { $tot['bonos'] += $mo['bonos']; $tot['descuentos'] += $mo['descuentos']; }
+            if (($g = self::grupoTurno($fila)) > 0) $tot[[1 => 'turno_dia', 2 => 'turno_noche', 3 => 'sin_turno', 4 => 'un_turno'][$g]]++;
             if ($fila['infonavit']) $tot['infonavit']++;
             if ($fila['otro_descuento']) $tot['otro_descuento']++;
             foreach ($dias as $k => $d) {
@@ -3018,16 +3058,12 @@ final class Asistencia {
             if ($fila['foraneo']) { $tot['foraneos']++; if ($porDia > 0) { $fila['apoyo'] = round($fila['asistencias'] * $porDia, 2); $tot['apoyo'] += $fila['apoyo']; } }
             $filas[] = $fila;
         }
-        usort($filas, fn($a, $b) => strcmp($a['planta'], $b['planta']) ?: 0);
-        $porPlanta = [];
-        foreach ($filas as $f) $porPlanta[$f['planta']][] = $f;
-        $filas = [];
-        foreach ($porPlanta as $grupo) { self::ordenar($grupo); array_push($filas, ...$grupo); }
+        self::ordenarPorPlantaYTurno($filas);                        // por planta y (cuidado 37) por turno: día, noche, sin turno, un solo turno
         foreach ($filas as &$f) foreach (['caseta', 'avisos'] as $k) if (!$f[$k]) $f[$k] = (object)[];       // en JSON, siempre un objeto {fecha: texto}
         unset($f);
         return ['status' => 'success', 'desde' => $desde, 'hasta' => $hasta, 'hoy' => $hoy, 'planta_id' => $pid,
                 'planta' => $pid ? $plantas[$pid] : 'Todas las plantas', 'dias' => $dias, 'colaboradores' => $filas, 'totales' => $tot + ['personas' => count($filas)],
-                'accesos' => $this->accesosLeidos, 'con_montos' => $conMontos, 'hay_montos' => (bool)$montos, 'apoyo' => $apoyo];
+                'accesos' => $this->accesosLeidos, 'con_montos' => $conMontos, 'hay_montos' => (bool)$montos, 'apoyo' => $apoyo, 'turnos' => self::reglaTurnos()];
     }
 
     /* ── Local o foráneo y el apoyo (cuidado 35) ── */
@@ -3050,6 +3086,100 @@ final class Asistencia {
                   ->execute([$cid, $foraneo ? 1 : 0, self::ahoraTexto(), (string)($usr['usuario'] ?? ''), (string)($usr['nombre'] ?? ''), $origen]);
         return true;
     }
+    /* ── Turno de día y de noche (cuidado 37) ──
+       Pedido del usuario: «vamos a hacer la separación entre turno de día y turno de noche. Solo aplica para control de acceso y para
+       médicos. Para hidratación es solo un turno». Sólo los puestos de la regla puestosConTurno de la planta (CDU) tienen turno; los
+       demás, un solo turno. Cada colaborador de esos puestos tiene el suyo (D | N) desde una semana de la nómina (su domingo) en
+       adelante; el primero que se le pone vale desde siempre. Sólo separa a la gente (la semana, la plantilla, los pagos): el sueldo
+       por día es el mismo en los dos turnos (respuesta del usuario). */
+    public const TURNOS = ['D' => 'Día', 'N' => 'Noche'];
+    private const DESDE_SIEMPRE = '2000-01-02';                 // un domingo antes de todo: el primer turno de cada quien vale para todas las semanas
+    /** ¿La planta separa a su gente en turno de día y de noche? (regla puestosConTurno) */
+    public static function conTurnos(): bool { return (bool)Planta::puestosConTurno(); }
+    /** El nombre de un puesto para compararlo, sin la «s» ni la vocal del final: «Paramédicos» → «PARAMEDIC». */
+    private static function raizPuesto(string $p): string {
+        $k = trim((string)preg_replace('/\s+/', ' ', textoEstandar($p)));
+        $k = (string)preg_replace('/S$/', '', $k);
+        return (string)preg_replace('/[AEO]$/', '', $k);
+    }
+    /** ¿Ese puesto trabaja en turno de día o de noche? («CONTROL DE ACCESOS», «PARAMÉDICA»… sí; «PUNTO DE HIDRATACIÓN», no) */
+    public static function tieneTurno(string $puesto): bool {
+        $k = trim((string)preg_replace('/\s+/', ' ', textoEstandar($puesto)));
+        if ($k === '') return false;
+        foreach (Planta::puestosConTurno() as $x) { $r = self::raizPuesto($x); if (mb_strlen($r) >= 4 && str_contains($k, $r)) return true; }
+        return false;
+    }
+    /** Los puestos con turno, en palabras: «Control de acceso, Paramédicos y Médicos». */
+    public static function textoPuestosConTurno(): string {
+        $l = Planta::puestosConTurno();
+        return count($l) > 1 ? implode(', ', array_slice($l, 0, -1)) . ' y ' . end($l) : (string)($l[0] ?? '');
+    }
+    /** Lo que se escribió como turno: 'D' | 'N' | '' (en blanco) | null (no se entiende). */
+    public static function turnoDeTexto($v): ?string {
+        $t = trim((string)preg_replace('/[\s.]+/', ' ', textoEstandar((string)$v)));
+        $t = (string)preg_replace('/^(TURNO )?(DE )?/', '', $t);
+        if ($t === '' || in_array($t, ['-', '—', '–'], true)) return '';
+        if ($t === 'D' || str_starts_with($t, 'DIA') || $t === 'DIURNO' || $t === 'MATUTINO') return 'D';
+        if ($t === 'N' || str_starts_with($t, 'NOCHE') || $t === 'NOCTURNO') return 'N';
+        return null;
+    }
+    /** [colaborador_id => {turno, desde, cambiado, por}]: el turno que vale en la semana de la nómina que empieza en $semana. */
+    private function turnosDe(string $semana, ?int $soloDe = null): array {
+        if (!self::conTurnos()) return [];
+        $st = $this->pdo->prepare("SELECT colaborador_id, desde, turno, cambiado, usuario_nombre FROM asis_turnos WHERE desde <= ?"
+                                  . ($soloDe !== null ? " AND colaborador_id = ?" : "") . " ORDER BY desde, id");
+        $st->execute($soloDe !== null ? [$semana, $soloDe] : [$semana]);
+        $r = [];
+        while ($f = $st->fetch(PDO::FETCH_ASSOC)) {
+            $r[(int)$f['colaborador_id']] = ['turno' => (string)$f['turno'], 'desde' => (string)$f['desde'], 'cambiado' => (string)$f['cambiado'], 'por' => (string)$f['usuario_nombre']];
+        }
+        return $r;
+    }
+    /** El turno de una fila (con su puesto): {turno: 'D' | 'N' | '', con_turno: bool}. Sin turno en su puesto: un solo turno. */
+    private static function turnoDeFila(string $puesto, ?array $t): array {
+        if (!self::conTurnos()) return [];
+        $con = self::tieneTurno($puesto);
+        return ['turno' => $con ? (string)($t['turno'] ?? '') : '', 'con_turno' => $con];
+    }
+    /** El grupo de una fila para separarlas: 1 día, 2 noche, 3 sin turno todavía, 4 un solo turno (sin la regla, todos 0). */
+    private static function grupoTurno(array $f): int {
+        if (!array_key_exists('con_turno', $f)) return 0;
+        if (!$f['con_turno']) return 4;
+        return ['D' => 1, 'N' => 2][$f['turno']] ?? 3;
+    }
+    /** El turno de una fila en palabras, para los Excel: «DÍA», «NOCHE», «SIN TURNO» o «UN SOLO TURNO». */
+    private static function textoTurno(array $f): string {
+        return [1 => 'DÍA', 2 => 'NOCHE', 3 => 'SIN TURNO', 4 => 'UN SOLO TURNO'][self::grupoTurno($f)] ?? '';
+    }
+    /** Ordena por planta, por turno (día, noche, sin turno, un solo turno) y por número y nombre. */
+    private static function ordenarPorPlantaYTurno(array &$filas): void {
+        usort($filas, fn($a, $b) => strcmp((string)($a['planta'] ?? ''), (string)($b['planta'] ?? '')));
+        $grupos = [];
+        foreach ($filas as $f) $grupos[($f['planta'] ?? '') . "\x00" . self::grupoTurno($f)][] = $f;
+        ksort($grupos, SORT_STRING);
+        $filas = [];
+        foreach ($grupos as $g) { self::ordenar($g); array_push($filas, ...$g); }
+    }
+    /**
+     * Le pone su turno (D | N) a un colaborador desde la semana de la nómina que empieza en $semana (sólo si cambia). El primero que
+     * se le pone vale desde siempre. true si cambió.
+     */
+    private function ponerTurno(int $cid, string $turno, string $semana, array $usr, string $origen): bool {
+        if (!isset(self::TURNOS[$turno])) return false;
+        $ya = $this->turnosDe($semana, $cid)[$cid] ?? null;
+        if ($ya && $ya['turno'] === $turno) return false;
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM asis_turnos WHERE colaborador_id = ?");
+        $st->execute([$cid]);
+        $desde = (int)$st->fetchColumn() === 0 ? self::DESDE_SIEMPRE : $semana;
+        $this->pdo->prepare("INSERT INTO asis_turnos (colaborador_id, desde, turno, cambiado, usuario, usuario_nombre, origen) VALUES (?, ?, ?, ?, ?, ?, ?)")
+                  ->execute([$cid, $desde, $turno, self::ahoraTexto(), (string)($usr['usuario'] ?? ''), (string)($usr['nombre'] ?? ''), $origen]);
+        return true;
+    }
+    /** La regla para las pantallas: {puestos, texto} o null (sin turnos en la planta). */
+    private static function reglaTurnos(): ?array {
+        return self::conTurnos() ? ['puestos' => Planta::puestosConTurno(), 'texto' => self::textoPuestosConTurno()] : null;
+    }
+
     /* ── Infonavit y otro descuento de cada colaborador (cuidado 35) ──
        Pedido del usuario: «en el perfil de colaboradores debe especificarse si cuenta con Infonavit o con algún otro descuento. Si
        habilitamos la pestaña de Infonavit, nos permita ingresar algún monto. Todavía no lo tengo claro, pero que sí exista el botón».
@@ -3170,21 +3300,25 @@ final class Asistencia {
         $conInf = $s['totales']['infonavit'] > 0;
         $conOtro = $s['totales']['otro_descuento'] > 0;
         if ($conInf || $conOtro) $titulo[1] .= ' · ' . ($conInf ? 'Infonavit' . ($conOtro ? ' y otro descuento' : '') : 'Otro descuento') . ': lo anotado en la ficha de cada colaborador';
-        $cab = array_merge(['N.º', 'Nombre', 'Planta', 'Puesto'], array_map(fn($d) => $d['nombre'], $s['dias']), ['Asistencias', 'Faltas', 'Sin entrada', 'Sin marcar'],
+        // (cuidado 37) el turno de día o de noche, después del puesto (sólo en la planta que los separa)
+        $conTurno = !empty($s['turnos']);
+        if ($conTurno) $titulo[1] .= ' · Turno: DÍA o NOCHE (' . $s['turnos']['texto'] . '); los demás puestos, UN SOLO TURNO';
+        $cab = array_merge(['N.º', 'Nombre', 'Planta', 'Puesto'], $conTurno ? ['Turno'] : [], array_map(fn($d) => $d['nombre'], $s['dias']), ['Asistencias', 'Faltas', 'Sin entrada', 'Sin marcar'],
                            $conOrigen ? ['Local o foráneo'] : [], $conApoyo ? ['Apoyo ($)'] : [], $montos ? ['Bonos ($)', 'Descuentos ($)', 'Concepto'] : [],
                            $conInf ? ['Infonavit', 'Infonavit ($)'] : [], $conOtro ? ['Otro descuento', 'Otro descuento ($)'] : []);
-        $ren = array_map(function ($f) use ($montos, $conOrigen, $conApoyo, $conInf, $conOtro) {
+        $ren = array_map(function ($f) use ($montos, $conOrigen, $conApoyo, $conInf, $conOtro, $conTurno) {
             $dias = [];
             foreach ($f['marcas'] as $fecha => $e) $dias[] = $e !== '' ? $e : (in_array($fecha, $f['sin_entrada_dias'], true) ? 'SE' : '');
-            return array_merge([$f['numero'], $f['nombre'] . ($f['activo'] ? '' : ' (BAJA)'), $f['planta'], $f['puesto']], $dias, [$f['asistencias'], $f['faltas'], $f['sin_entrada'], $f['sin_marcar']],
+            return array_merge([$f['numero'], $f['nombre'] . ($f['activo'] ? '' : ' (BAJA)'), $f['planta'], $f['puesto']], $conTurno ? [self::textoTurno($f)] : [],
+                               $dias, [$f['asistencias'], $f['faltas'], $f['sin_entrada'], $f['sin_marcar']],
                                $conOrigen ? [$f['foraneo'] ? 'FORÁNEO' : 'LOCAL'] : [], $conApoyo ? [$f['apoyo'] ?? 0] : [],
                                $montos ? [$f['bonos'], $f['descuentos'], $f['concepto']] : [],
                                $conInf ? [$f['infonavit'] ? 'SÍ' : '', $f['infonavit'] ? $f['infonavit_monto'] : null] : [],
                                $conOtro ? [$f['otro_concepto'], $f['otro_descuento'] ? $f['otro_monto'] : null] : []);
         }, $s['colaboradores']);
-        $x->hoja('Semana', $cab, $ren, array_merge([9, 36, 22, 18], array_fill(0, 7, 8), [12, 9, 12, 11], $conOrigen ? [15] : [], $conApoyo ? [12] : [], $montos ? [12, 14, 40] : [],
+        $x->hoja('Semana', $cab, $ren, array_merge([9, 36, 22, 18], $conTurno ? [15] : [], array_fill(0, 7, 8), [12, 9, 12, 11], $conOrigen ? [15] : [], $conApoyo ? [12] : [], $montos ? [12, 14, 40] : [],
                                                    $conInf ? [11, 14] : [], $conOtro ? [30, 18] : []),
-                 array_merge(['texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'texto'), ['entero', 'entero', 'entero', 'entero'], $conOrigen ? ['texto'] : [], $conApoyo ? ['pesos'] : [],
+                 array_merge(['texto', 'texto', 'texto', 'texto'], $conTurno ? ['texto'] : [], array_fill(0, 7, 'texto'), ['entero', 'entero', 'entero', 'entero'], $conOrigen ? ['texto'] : [], $conApoyo ? ['pesos'] : [],
                              $montos ? ['pesos', 'pesos', 'texto'] : [], $conInf ? ['texto', 'pesos'] : [], $conOtro ? ['texto', 'pesos'] : []), $titulo);
         // El historial: cada marca con quién y a qué hora (también las que se corrigieron después), de las mismas
         // personas que la hoja Semana
@@ -3255,6 +3389,7 @@ final class Asistencia {
         $marcas = $this->ultimasMarcas($desde, $hasta);
         $montos = $this->montosDe($desde);
         $for = $this->foraneos();
+        $tur = $this->turnosDe($desde);                  // (cuidado 37) el turno de día o de noche de esa semana
         $qr = self::conPropios() ? $this->qrPropios() : [];
         $cred = [];
         foreach ($this->credenciales() as $clave => $cid) $cred[$cid][] = Personal::idMostrado((string)$clave);
@@ -3274,13 +3409,10 @@ final class Asistencia {
             $filas[] = ['id' => $cid, 'numero' => (string)($c['numero'] ?? ''), 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'],
                         'planta' => $plantas[$pl] . ($activo ? '' : ' (de baja)'), 'activo' => $activo,
                         'qr' => isset($qr[$cid]) ? 'QR AVBA ' . Personal::idMostrado($qr[$cid]) : implode(', ', $cred[$cid] ?? []),
-                        'dias' => $dias, 'montos' => $montos[$cid] ?? null, 'foraneo' => isset($for[$cid])];
+                        'dias' => $dias, 'montos' => $montos[$cid] ?? null, 'foraneo' => isset($for[$cid])]
+                     + self::turnoDeFila((string)$c['puesto'], $tur[$cid] ?? null);
         }
-        usort($filas, fn($a, $b) => strcmp($a['planta'], $b['planta']));
-        $porPlanta = [];
-        foreach ($filas as $f) $porPlanta[$f['planta']][] = $f;
-        $filas = [];
-        foreach ($porPlanta as $g) { self::ordenar($g); array_push($filas, ...$g); }
+        self::ordenarPorPlantaYTurno($filas);
         return ['filas' => $filas, 'planta' => $pid ? ($plantas[$pid] ?? '') : 'Todas las plantas', 'existe' => !$pid || isset($plantas[$pid])];
     }
 
@@ -3299,15 +3431,19 @@ final class Asistencia {
         // El apoyo a los foráneos de esa semana (por día laborado; los locales no reciben): con un monto, la columna «Apoyo ($)» lo calcula
         $apoyo = $this->apoyoDe($desde);
         $porDia = $apoyo ? $apoyo['monto'] : 0.0;
-        $cab = array_merge(['Clave (no la cambies)', 'N.º', 'Nombre', 'Puesto', 'Planta', 'QR o credencial'],
+        // (cuidado 37) el turno, después del puesto: DÍA o NOCHE para llenar (de los puestos que lo tienen); los demás, UN SOLO TURNO
+        $conTurno = self::conTurnos();
+        $c0 = self::COL_DIA0 + ($conTurno ? 1 : 0);                 // la columna del domingo
+        $cab = array_merge(['Clave (no la cambies)', 'N.º', 'Nombre', 'Puesto'], $conTurno ? ['Turno'] : [], ['Planta', 'QR o credencial'],
                            array_map(fn($f) => self::DIAS_PLANTILLA[(int)date('N', strtotime($f . ' 12:00:00'))] . ' ' . self::fechaTexto($f), $fechas),
                            ['Días laborados', 'Faltas', 'Local o foráneo'], $porDia > 0 ? ['Apoyo ($)'] : [], ['Bonos ($)', 'Descuentos ($)', 'Concepto (bonos o descuentos)']);
-        $colA = XlsxSimple::columna(self::COL_DIA0); $colZ = XlsxSimple::columna(self::COL_DIA0 + 6);
-        $colDias = XlsxSimple::columna(self::COL_DIA0 + 7); $colOrigen = XlsxSimple::columna(self::COL_DIA0 + 9);
+        $colA = XlsxSimple::columna($c0); $colZ = XlsxSimple::columna($c0 + 6);
+        $colDias = XlsxSimple::columna($c0 + 7); $colOrigen = XlsxSimple::columna($c0 + 9);
         $monto = rtrim(rtrim(sprintf('%.2F', $porDia), '0'), '.');
-        $ren = array_map(function ($f) use ($colA, $colZ, $colDias, $colOrigen, $porDia, $monto) {
+        $ren = array_map(function ($f) use ($colA, $colZ, $colDias, $colOrigen, $porDia, $monto, $conTurno) {
             $mo = $f['montos'];
-            return array_merge([(string)$f['id'], $f['numero'], $f['nombre'], $f['puesto'], $f['planta'], $f['qr']], array_values($f['dias']),
+            $turno = !$conTurno ? [] : [$f['con_turno'] ? (['D' => 'DÍA', 'N' => 'NOCHE'][$f['turno']] ?? '') : ['v' => 'UN SOLO TURNO', 'tipo' => 'texto']];
+            return array_merge([(string)$f['id'], $f['numero'], $f['nombre'], $f['puesto']], $turno, [$f['planta'], $f['qr']], array_values($f['dias']),
                                ["COUNTIF({$colA}{r}:{$colZ}{r},\"A\")", "COUNTIF({$colA}{r}:{$colZ}{r},\"F\")", $f['foraneo'] ? 'FORÁNEO' : 'LOCAL'],
                                $porDia > 0 ? ["IF(LEFT(UPPER({$colOrigen}{r}),1)=\"F\",{$colDias}{r}*{$monto},0)"] : [],
                                [$mo ? $mo['bonos'] : '', $mo ? $mo['descuentos'] : '', $mo ? $mo['concepto'] : '']);
@@ -3318,13 +3454,14 @@ final class Asistencia {
                    'Local o foráneo: es de cada persona (si lo cambias aquí, cambia en Colaboradores). ' . ($porDia > 0
                        ? 'Apoyo a foráneos: $' . number_format($porDia, 2) . ' por día laborado (los locales no reciben); la columna «Apoyo» lo calcula.'
                        : 'El apoyo a foráneos se calcula cuando Nómina ponga su monto por día en la pestaña Semana.'),
+                   ...($conTurno ? ['Turno: DÍA o NOCHE, sólo ' . self::textoPuestosConTurno() . ' (los demás puestos, un solo turno). Si lo cambias aquí, cambia desde esta semana (en Colaboradores también).'] : []),
                    'Al terminar, guárdalo y cárgalo en Control de asistencia → Semana → «Cargar la semana llena»: antes de guardar te dice qué cambia.',
                    'Generada el ' . date('d/m/Y H:i', ControlAccesos::ahora()) . ' por ' . ($usr['nombre'] ?? $usr['usuario'] ?? '') . ' · control de accesos de la planta ' . Planta::nombre()];
         $x = new XlsxSimple();
-        $x->hoja('Semana', $cab, $ren, array_merge([19, 9, 36, 20, 18, 16], array_fill(0, 7, 15), [14, 8, 15], $porDia > 0 ? [12] : [], [12, 14, 36]),
-                 array_merge(['texto', 'texto', 'texto', 'texto', 'texto', 'texto'], array_fill(0, 7, 'llenar'), ['formula', 'formula', 'llenar'], $porDia > 0 ? ['formula_pesos'] : [],
+        $x->hoja('Semana', $cab, $ren, array_merge([19, 9, 36, 20], $conTurno ? [16] : [], [18, 16], array_fill(0, 7, 15), [14, 8, 15], $porDia > 0 ? [12] : [], [12, 14, 36]),
+                 array_merge(['texto', 'texto', 'texto', 'texto'], $conTurno ? ['llenar'] : [], ['texto', 'texto'], array_fill(0, 7, 'llenar'), ['formula', 'formula', 'llenar'], $porDia > 0 ? ['formula_pesos'] : [],
                              ['llenar_pesos', 'llenar_pesos', 'llenar']),
-                 $arriba, ['listas' => array_fill_keys(range(self::COL_DIA0, self::COL_DIA0 + 6), 'A,F') + [self::COL_DIA0 + 9 => 'LOCAL,FORÁNEO'],
+                 $arriba, ['listas' => array_fill_keys(range($c0, $c0 + 6), 'A,F') + [$c0 + 9 => 'LOCAL,FORÁNEO'] + ($conTurno ? [4 => 'DÍA,NOCHE'] : []),
                            'columnas_fijas' => 3]);   // la Clave, el N.º y el Nombre, fijos
         $archivo = 'ASISTENCIA_PLANTILLA_' . $desde . '_' . bin2hex(random_bytes(6)) . '.xlsx';
         if (!$x->guardar(Tablero::carpetaReportes() . $archivo)) return ['status' => 'error', 'message' => 'No se pudo guardar el Excel en el servidor.'];
@@ -3369,7 +3506,7 @@ final class Asistencia {
         $hoja = null; $tit = 0; $cols = null;
         foreach ($l['hojas'] as $h) {
             foreach (array_slice($h['renglones'], 0, 30, true) as $n => $r) {
-                $c = ['clave' => -1, 'numero' => -1, 'nombre' => -1, 'bonos' => -1, 'descuentos' => -1, 'concepto' => -1, 'origen' => -1, 'dias' => []];
+                $c = ['clave' => -1, 'numero' => -1, 'nombre' => -1, 'bonos' => -1, 'descuentos' => -1, 'concepto' => -1, 'origen' => -1, 'turno' => -1, 'dias' => []];
                 foreach ($r as $i => $v) {
                     $t = textoEstandar($v);
                     if ($t === '') continue;
@@ -3381,6 +3518,7 @@ final class Asistencia {
                     elseif (str_starts_with($t, 'DESCUENTO') && $c['descuentos'] < 0) $c['descuentos'] = $i;
                     elseif ((str_starts_with($t, 'CONCEPTO') || str_starts_with($t, 'OBSERVACION')) && $c['concepto'] < 0) $c['concepto'] = $i;
                     elseif ((str_starts_with($t, 'LOCAL') || str_starts_with($t, 'FORANEO')) && $c['origen'] < 0) $c['origen'] = $i;
+                    elseif (str_starts_with($t, 'TURNO') && $c['turno'] < 0 && self::conTurnos()) $c['turno'] = $i;     // (cuidado 37)
                 }
                 if ($c['nombre'] >= 0 && $c['dias']) { $hoja = $h; $tit = $n; $cols = $c; break 2; }
             }
@@ -3405,7 +3543,7 @@ final class Asistencia {
 
         // Los colaboradores (todos: también los de baja) y lo que ya sabe el sistema de esa semana
         $col = [];
-        foreach ($this->pdo->query("SELECT id, numero, nombre, planta_id, activo, creado FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC) as $c) $col[(int)$c['id']] = $c;
+        foreach ($this->pdo->query("SELECT id, numero, nombre, puesto, planta_id, activo, creado FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC) as $c) $col[(int)$c['id']] = $c;
         $porNumero = []; $porNombre = [];
         foreach ($col as $cid => $c) {
             if ((string)$c['numero'] !== '') $porNumero[textoEstandar($c['numero'])][] = $cid;
@@ -3414,11 +3552,12 @@ final class Asistencia {
         $marcas = $this->ultimasMarcas($desde, $hasta);
         $montos = $this->montosDe($desde);
         $foraneos = $this->foraneos();
+        $turnos = $this->turnosDe($desde);
         $apoyo = $this->apoyoDe($desde);
         $porDia = $apoyo ? $apoyo['monto'] : 0.0;
 
-        $problemas = []; $cambios = []; $vistos = []; $marcasNuevas = []; $montosNuevos = []; $origenNuevos = [];
-        $cuenta = ['personas' => 0, 'marcas' => 0, 'asistencias' => 0, 'faltas' => 0, 'iguales' => 0, 'en_blanco' => 0, 'montos' => 0, 'origen' => 0];
+        $problemas = []; $cambios = []; $vistos = []; $marcasNuevas = []; $montosNuevos = []; $origenNuevos = []; $turnosNuevos = [];
+        $cuenta = ['personas' => 0, 'marcas' => 0, 'asistencias' => 0, 'faltas' => 0, 'iguales' => 0, 'en_blanco' => 0, 'montos' => 0, 'origen' => 0, 'turno' => 0];
         $txtDia = fn(string $f) => self::DIAS_PLANTILLA[(int)date('N', strtotime($f . ' 12:00:00'))] . ' ' . substr($f, 8, 2) . '/' . substr($f, 5, 2);
         foreach ($hoja['renglones'] as $n => $r) {
             if ($n <= $tit) continue;
@@ -3427,7 +3566,7 @@ final class Asistencia {
             $numero = $cols['numero'] >= 0 ? trim((string)($r[$cols['numero']] ?? '')) : '';
             $algo = false;
             foreach ($cols['dias'] as $i => $f) if (trim((string)($r[$i] ?? '')) !== '') $algo = true;
-            foreach (['bonos', 'descuentos', 'concepto', 'origen'] as $k) if ($cols[$k] >= 0 && trim((string)($r[$cols[$k]] ?? '')) !== '') $algo = true;
+            foreach (['bonos', 'descuentos', 'concepto', 'origen', 'turno'] as $k) if ($cols[$k] >= 0 && trim((string)($r[$cols[$k]] ?? '')) !== '') $algo = true;
             if ($nombre === '' && $clave === '') { if ($algo) $problemas[] = ['renglon' => $n, 'texto' => '', 'motivo' => 'El renglón no dice de quién es (sin Clave ni Nombre): no se carga.']; continue; }
             if (in_array(textoEstandar($nombre), ['TOTAL', 'TOTALES'], true)) continue;
             // ¿De quién es?
@@ -3454,7 +3593,7 @@ final class Asistencia {
             if (isset($vistos[$cid])) { $problemas[] = ['renglon' => $n, 'texto' => $nombre, 'motivo' => (string)$col[$cid]['nombre'] . ' ya viene en el renglón ' . $vistos[$cid] . ': no se carga dos veces.']; continue; }
             $vistos[$cid] = $n;
             $cuenta['personas']++;
-            $persona = ['id' => $cid, 'nombre' => (string)$col[$cid]['nombre'], 'numero' => (string)($col[$cid]['numero'] ?? ''), 'renglon' => $n, 'dias' => [], 'montos' => null, 'origen' => null, 'avisos' => []];
+            $persona = ['id' => $cid, 'nombre' => (string)$col[$cid]['nombre'], 'numero' => (string)($col[$cid]['numero'] ?? ''), 'renglon' => $n, 'dias' => [], 'montos' => null, 'origen' => null, 'turno' => null, 'avisos' => []];
             $antes = $marcas[$cid] ?? [];
             $quedan = ['A' => 0, 'F' => 0];
             foreach ($cols['dias'] as $i => $f) {
@@ -3510,16 +3649,30 @@ final class Asistencia {
                     $cuenta['origen']++;
                 }
             }
+            // (cuidado 37) Su turno de día o de noche, sólo si su puesto lo tiene (de la persona: si cambia, cambia desde esta semana); en blanco no cambia
+            if ($cols['turno'] >= 0) {
+                $crudo = trim((string)($r[$cols['turno']] ?? ''));
+                $v = self::turnoDeTexto($crudo);
+                $ya = (string)($turnos[$cid]['turno'] ?? '');
+                if (!self::tieneTurno((string)$col[$cid]['puesto'])) {
+                    if ($v === 'D' || $v === 'N') $problemas[] = ['renglon' => $n, 'texto' => (string)$col[$cid]['nombre'], 'motivo' => 'Su puesto (' . ((string)$col[$cid]['puesto'] !== '' ? (string)$col[$cid]['puesto'] : 'sin puesto') . ') es de un solo turno: el turno «' . $crudo . '» no se carga. Sólo ' . self::textoPuestosConTurno() . ' trabajan de día o de noche.'];
+                } elseif ($v === null) $problemas[] = ['renglon' => $n, 'texto' => (string)$col[$cid]['nombre'], 'motivo' => 'Turno: «' . $crudo . '» no se entiende: escribe DÍA o NOCHE.'];
+                elseif ($v !== '' && $v !== $ya) {
+                    $persona['turno'] = ['antes' => $ya, 'ahora' => $v];
+                    $turnosNuevos[] = ['cid' => $cid, 'turno' => $v];
+                    $cuenta['turno']++;
+                }
+            }
             // Cómo queda: foráneo o local y su apoyo de la semana (días laborados × el monto por día)
             $persona['foraneo'] = $persona['origen'] ? $persona['origen']['ahora'] : isset($foraneos[$cid]);
             $persona['apoyo'] = $persona['foraneo'] && $porDia > 0 ? round($quedan['A'] * $porDia, 2) : null;
-            if ($persona['dias'] || $persona['montos'] || $persona['origen']) $cambios[] = $persona;
+            if ($persona['dias'] || $persona['montos'] || $persona['origen'] || $persona['turno']) $cambios[] = $persona;
         }
         $res = ['status' => 'success', 'desde' => $desde, 'hasta' => $hasta, 'archivo' => (string)($archivo['name'] ?? ''), 'cuenta' => $cuenta,
-                'con_montos' => $hayMontos, 'con_origen' => $cols['origen'] >= 0, 'apoyo' => $apoyo, 'cambios' => array_slice($cambios, 0, 400), 'total_cambios' => count($cambios),
+                'con_montos' => $hayMontos, 'con_origen' => $cols['origen'] >= 0, 'con_turno' => $cols['turno'] >= 0, 'apoyo' => $apoyo, 'cambios' => array_slice($cambios, 0, 400), 'total_cambios' => count($cambios),
                 'problemas' => array_slice($problemas, 0, 200), 'total_problemas' => count($problemas)];
         if (!$aplicar) return $res;
-        if (!$marcasNuevas && !$montosNuevos && !$origenNuevos) return ['status' => 'error', 'message' => 'No hay nada que cargar: la plantilla dice lo mismo que el sistema (o va en blanco).'] + $res;
+        if (!$marcasNuevas && !$montosNuevos && !$origenNuevos && !$turnosNuevos) return ['status' => 'error', 'message' => 'No hay nada que cargar: la plantilla dice lo mismo que el sistema (o va en blanco).'] + $res;
 
         // Al guardar: una marca a mano por día que cambia (con la planta que tenía ese día) y los montos de quien cambian
         $plantaEn = $this->pdo->prepare("SELECT planta_anterior FROM asis_cambios_planta WHERE colaborador_id = ? AND cuando > ? ORDER BY cuando, id LIMIT 1");
@@ -3543,6 +3696,7 @@ final class Asistencia {
             }
             foreach ($montosNuevos as $m) $monto->execute([$desde, $m['cid'], $m['bonos'], $m['descuentos'], $m['concepto'], $ahora, (string)$usr['usuario'], $quien, $nombreArchivo]);
             foreach ($origenNuevos as $m) $this->ponerForaneo($m['cid'], $m['foraneo'], $usr, 'plantilla');
+            foreach ($turnosNuevos as $m) $this->ponerTurno($m['cid'], $m['turno'], $desde, $usr, 'plantilla');
             $this->pdo->commit();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
@@ -3553,6 +3707,7 @@ final class Asistencia {
         if ($cuenta['marcas']) $partes[] = $cuenta['marcas'] . ($cuenta['marcas'] === 1 ? ' día' : ' días') . ' (' . $cuenta['asistencias'] . ' asistencias y ' . $cuenta['faltas'] . ' faltas)';
         if ($cuenta['montos']) $partes[] = 'los bonos o descuentos de ' . $cuenta['montos'] . ($cuenta['montos'] === 1 ? ' colaborador' : ' colaboradores');
         if ($cuenta['origen']) $partes[] = 'si es local o foráneo de ' . $cuenta['origen'] . ($cuenta['origen'] === 1 ? ' colaborador' : ' colaboradores');
+        if ($cuenta['turno']) $partes[] = 'el turno de ' . $cuenta['turno'] . ($cuenta['turno'] === 1 ? ' colaborador' : ' colaboradores') . ' (desde esta semana)';
         return ['status' => 'success', 'aplicado' => true, 'message' => $txt . implode(' y ', $partes) . '.'] + $res;
     }
 

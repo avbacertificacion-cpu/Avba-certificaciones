@@ -205,6 +205,9 @@ class PagosNomina {
         foreach (Planta::puestosAvba() as $x) { $k = self::clavePuesto($x); if ($k !== '') $puestos[$k] = ['clave' => $k, 'nombre' => $k, 'personas' => 0]; }
         $personas = [];
         $tot = ['personas' => 0, 'total' => 0.0, 'pagado' => 0.0, 'pagados' => 0, 'por_pagar' => 0.0, 'pendientes' => 0, 'sin_sueldo' => 0, 'sin_cuenta' => 0, 'cambiaron' => 0];
+        // (cuidado 37) lo de cada turno: D día, N noche, S sin turno todavía, U un solo turno (sólo en la planta que los separa)
+        $conTurno = !empty($s['turnos']);
+        $porTurno = [];
         foreach ($s['colaboradores'] as $c) {
             $cid = (int)$c['id'];
             $kp = self::clavePuesto((string)$c['puesto']);
@@ -247,7 +250,14 @@ class PagosNomina {
                 if (!$cuenta) $tot['sin_cuenta']++;
             }
             $tot['personas']++; $tot['total'] += $total;
-            $personas[] = ['id' => $cid, 'numero' => (string)$c['numero'], 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'], 'puesto_clave' => $kp,
+            if ($conTurno) {
+                $g = !$c['con_turno'] ? 'U' : ($c['turno'] !== '' ? $c['turno'] : 'S');
+                $porTurno[$g] = $porTurno[$g] ?? ['personas' => 0, 'total' => 0.0, 'pagado' => 0.0, 'pagados' => 0, 'por_pagar' => 0.0];
+                $porTurno[$g]['personas']++; $porTurno[$g]['total'] += $total;
+                if ($pago) { $porTurno[$g]['pagados']++; $porTurno[$g]['pagado'] += $pago['monto']; }
+                elseif ($total > 0) $porTurno[$g]['por_pagar'] += $total;
+            }
+            $personas[] = ($conTurno ? ['turno' => (string)$c['turno'], 'con_turno' => (bool)$c['con_turno']] : []) + ['id' => $cid, 'numero' => (string)$c['numero'], 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'], 'puesto_clave' => $kp,
                            'planta' => (string)$c['planta'], 'activo' => (bool)$c['activo'], 'foraneo' => (bool)$c['foraneo'],
                            'dias' => $dias, 'faltas' => (int)$c['faltas'], 'pendientes_dias' => $pend,
                            'sueldo_dia' => $dia, 'sueldo_de' => $propio ? 'propio' : ($delPuesto ? 'puesto' : ''),
@@ -262,9 +272,12 @@ class PagosNomina {
         $puestos = array_values(array_filter($puestos, fn($x) => $x['personas'] > 0 || $x['sueldo'] !== null || in_array($x['clave'], array_map([self::class, 'clavePuesto'], Planta::puestosAvba()), true)));
         usort($puestos, fn($a, $b) => strcmp($a['clave'], $b['clave']));
         foreach (['total', 'pagado', 'por_pagar'] as $k) $tot[$k] = round($tot[$k], 2);
+        foreach ($porTurno as &$x) foreach (['total', 'pagado', 'por_pagar'] as $k) $x[$k] = round($x[$k], 2);
+        unset($x);
+        if ($conTurno) $tot['por_turno'] = (object)$porTurno;
         return ['status' => 'success', 'desde' => $desde, 'hasta' => $s['hasta'], 'hoy' => $s['hoy'], 'planta_id' => $s['planta_id'], 'planta' => $s['planta'],
                 'personas' => $personas, 'puestos' => $puestos, 'totales' => $tot, 'apoyo' => $s['apoyo'], 'accesos' => $s['accesos'],
-                'con_registro' => $conRegistro, 'futura' => $desde > self::hoy()];
+                'con_registro' => $conRegistro, 'futura' => $desde > self::hoy(), 'turnos' => $s['turnos'] ?? null];
     }
 
     /* ── Registrar y quitar un pago ─────────────────────────────────────────────── */

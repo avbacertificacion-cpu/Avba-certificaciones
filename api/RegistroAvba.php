@@ -287,7 +287,9 @@ final class RegistroAvba {
         $filas = array_map(fn($f) => $this->fila($f, $asis, $estado === 'P'), $st->fetchAll(PDO::FETCH_ASSOC));
         return ['status' => 'success', 'estado' => $estado, 'cuenta' => $cuenta, 'registros' => $filas,
                 'planta_personal' => Asistencia::plantaDelPersonalNombre(), 'enlace' => self::ajuste($this->pdo, 'reg_enlace') !== '',
-                'puestos' => Planta::puestosAvba()];     // (CDU) la lista desplegable del puesto al aprobar (regla puestosAvba)
+                'puestos' => Planta::puestosAvba(),      // (CDU) la lista desplegable del puesto al aprobar (regla puestosAvba)
+                // (cuidado 37) de esa lista, los que trabajan en turno de día o de noche: al elegirlos se elige también su turno
+                'puestos_turno' => array_values(array_filter(Planta::puestosAvba(), fn($x) => Asistencia::tieneTurno($x)))];
     }
 
     /** REG_VER {id} o {colaborador_id} (su último registro aprobado): todo, con la CLABE completa */
@@ -354,17 +356,24 @@ final class RegistroAvba {
         // Local o foráneo (el apoyo por día laborado es sólo de los foráneos: cuidado 35); sin el dato, no se cambia
         $foraneo = array_key_exists('foraneo', $p) && $p['foraneo'] !== '' && $p['foraneo'] !== null
                  ? in_array(textoEstandar((string)$p['foraneo']), ['1', 'F', 'FORANEO', 'TRUE'], true) : null;
+        // (cuidado 37) el turno de día o de noche: obligatorio si su puesto lo tiene (Control de acceso, Paramédicos)
+        $turno = null;
+        if (Asistencia::conTurnos() && Asistencia::tieneTurno($puesto)) {
+            $turno = Asistencia::turnoDeTexto($p['turno'] ?? '');
+            if ($turno === null || $turno === '') return self::error('Elige su turno: de día o de noche (' . Asistencia::textoPuestosConTurno() . ' trabajan en uno de los dos).');
+        }
         $asis = new Asistencia($this->pdo);
         $h = $asis->aprobarRegistro($cid, (string)$f['nombre'], (int)($p['planta_id'] ?? 0), $puesto,
-                                    (string)$f['qr'], !empty($p['cambiar_nombre']), $usr, $foraneo);
+                                    (string)$f['qr'], !empty($p['cambiar_nombre']), $usr, $foraneo, $turno);
         if (isset($h['error'])) return self::error($h['error']);
         $quien = mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 150);
         $st = $this->pdo->prepare("UPDATE asis_registros SET estado = 'A', colaborador_id = ?, qr_final = ?, revisado = ?, revisado_por = ? WHERE id = ? AND estado = 'P'");
         $st->execute([(int)$h['id'], ControlAccesos::claveId((string)$h['qr']), date('Y-m-d H:i:s', ControlAccesos::ahora()), $quien, (int)$f['id']]);
         $qr = (string)$h['qr'];
         return ['status' => 'success', 'colaborador_id' => (int)$h['id'], 'qr' => $qr,
-                'puesto' => (string)($h['puesto'] ?? ''), 'foraneo' => $foraneo,
+                'puesto' => (string)($h['puesto'] ?? ''), 'foraneo' => $foraneo, 'turno' => $turno,
                 'message' => 'Aprobado: ' . $h['nombre'] . ($cid ? ' (ya era colaborador)' : ' quedó en Colaboradores') . (!empty($h['puesto']) ? ' como ' . ($lista ? $puesto : $h['puesto']) : '') .
+                             ($turno ? ', turno de ' . mb_strtolower(Asistencia::TURNOS[$turno]) : '') .
                              ($foraneo === null ? '' : ($foraneo ? ' (foráneo)' : ' (local)')) .
                              ($qr !== '' ? ', con su QR de AVBA ' . $qr . ': ya sirve en la caseta.' : '.')
                              . (!empty($h['aviso']) ? ' ' . $h['aviso'] : '')];

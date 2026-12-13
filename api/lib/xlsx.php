@@ -56,8 +56,11 @@ class XlsxSimple {
             $r++;
             $celdas = '';
             foreach (array_values($ren) as $c => $v) {
-                if (str_starts_with((string)($tipos[$c] ?? ''), 'formula') && $v !== null && $v !== '') $this->conFormulas = true;
-                $celdas .= self::celda(self::col($c) . $r, $v, $tipos[$c] ?? 'texto');
+                // Una celda con su propio tipo: ['v' => valor, 'tipo' => 'texto'] (p. ej. una celda de una columna para llenar que no se llena)
+                $tipo = $tipos[$c] ?? 'texto';
+                if (is_array($v)) { $tipo = (string)($v['tipo'] ?? 'texto'); $v = $v['v'] ?? ''; }
+                if (str_starts_with($tipo, 'formula') && $v !== null && $v !== '') $this->conFormulas = true;
+                $celdas .= self::celda(self::col($c) . $r, $v, $tipo);
             }
             $filas[] = '<row r="' . $r . '">' . $celdas . '</row>';
         }

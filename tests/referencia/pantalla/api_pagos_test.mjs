@@ -146,7 +146,7 @@ const cerca = (a, b) => Math.abs(a - b) < 0.005;
     r = await (await fetch(CDU, { method: 'POST', headers: Object.assign({}, H, { 'X-Registro': K }), body: fd })).json();
     ok(r.status === 'success', 'RAMIRO manda su registro con su CLABE');
     const regId = +cdu("SELECT id FROM asis_registros WHERE uid = 'reg-pagos-0001'");
-    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: regId, colaborador_id: RAMIRO, puesto: 'CONTROL DE ACCESO' });
+    r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: regId, colaborador_id: RAMIRO, puesto: 'CONTROL DE ACCESO', turno: 'D' });
     ok(r.status === 'success', 'Nómina aprueba su registro (es RAMIRO, que ya estaba): ' + r.message);
     r = await pide(CDU, 'ASIS_PAGOS', 'tok-nomina', { desde: D0 }, 'GET');
     const cta = de(r, RAMIRO).cuenta;
