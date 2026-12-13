@@ -264,6 +264,8 @@ correr sigue pantalla/supervisor   "( bash $T/plantas.sh >/dev/null && node $T/p
 # caseta las avisa en amarillo y el tablero las cuenta por tipo; en ATC no existen
 correr sigue api/sup_incidencias   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_sup_incidencias_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/sup_incidencias "( bash $T/plantas.sh >/dev/null && node $T/pantalla/sup_incidencias_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# El PDF de incidencias del tablero (TABLERO_INC_PDF): cifras, por tipo y empresa, quién tiene más de una, la lista y la foto del supervisor
+correr sigue api/incidencias_pdf    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_incidencias_pdf_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # El auxiliar (sólo CDU): sólo sube el Excel de la base (cargar-base.html: SharePoint y «Cargar Excel» con su revisión), con sus guardas,
 # sin bajar nada (descargar.php) y con el historial de las cargas; en ATC no existe (cuidado 30)
 correr sigue api/auxiliar          "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_auxiliar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"

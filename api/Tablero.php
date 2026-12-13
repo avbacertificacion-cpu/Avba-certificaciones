@@ -10,6 +10,7 @@
      TABLERO        los datos para las gráficas de tablero.html
      TABLERO_EXCEL  el mismo periodo en un Excel (.xlsx) con todo el detalle
      TABLERO_PDF    un reporte en PDF con las gráficas (las manda la pantalla)
+     TABLERO_INC_PDF  un PDF sólo de las incidencias del periodo (pdfIncidencias)
 
    Lo ven el cliente (perfil CLIENTE, sólo esto), el administrador de la
    planta y Administración AVBA. Los archivos se guardan en
@@ -52,6 +53,9 @@ class Tablero {
     public const MOVS_PDF = 400;
     /** Las observaciones que van en la tabla del PDF (las más recientes; todas van en el Excel). */
     public const OBS_PDF = 300;
+    /** El PDF de incidencias: cuántas van en su lista (las más recientes; todas van en el Excel) y cuántas fotos de evidencia. */
+    public const INC_PDF = 2000;
+    public const INC_PDF_FOTOS = 300;
     private const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
     public function __construct(PDO $pdo) {
@@ -481,7 +485,7 @@ class Tablero {
 
         // Incidencias del periodo (la fecha guardada es la del día en que se reportó: la noche llega al día siguiente)
         $st = $this->pdo->prepare(
-            "SELECT id, tipo, detalle, capturado, codigo, nombre, usuario_nombre, origen
+            "SELECT id, tipo, detalle, capturado, codigo, nombre, usuario_nombre, origen, turno, (foto <> '') AS con_foto
                FROM accesos_incidencias
               WHERE fecha BETWEEN ? AND ? AND capturado BETWEEN ? AND ? AND " . Omitidos::fuera($this->pdo) . "
               ORDER BY capturado DESC, id DESC");
@@ -504,7 +508,9 @@ class Tablero {
             $incidencias[] = ['capturado' => (string)$f['capturado'], 'tipo' => $tipo, 'nombre_tipo' => $nombreTipo[$tipo],
                               'id' => (string)$f['codigo'], 'nombre' => (string)$f['nombre'], 'detalle' => (string)$f['detalle'],
                               'leido' => !empty($f['nombre_de_lectura']),      // el nombre es sólo lo que leyó la cámara (no lo escribió el guardia)
-                              'reporto' => (string)$f['usuario_nombre'] . ($sup ? ' (supervisor)' : '')];
+                              'reporto' => (string)$f['usuario_nombre'] . ($sup ? ' (supervisor)' : ''),
+                              // Para el PDF de incidencias (pdfIncidencias): su renglón, de quién es, su turno y si trae la foto de evidencia del supervisor
+                              'iid' => (int)$f['id'], 'sup' => $sup, 'turno' => (string)$f['turno'], 'con_foto' => $sup && !empty($f['con_foto'])];
         }
 
         // Observaciones del periodo (botón OBSERVACIÓN de la caseta, cuidado 16; pedido del usuario: verlas en el tablero): lo que
@@ -1144,6 +1150,164 @@ class Tablero {
                 'paginas' => $paginas, 'graficas' => count($graficas), 'bytes' => (int)@filesize($dir . $archivo)];
     }
 
+    /**
+     * PDF sólo de las incidencias del periodo (TABLERO_INC_PDF; pedido del usuario: «Necesito poder descargar un pdf con las
+     * incidencias»). Son las mismas del tablero: el periodo, el horario o la sesión que se ve, sin los días omitidos y, del personal
+     * de AVBA, sólo las de su gente. Trae cuántas hubo, de cuántas personas, cuántas de cada tipo, por empresa, quién tiene más de
+     * una y la lista, de la más antigua a la más reciente, con quién la reportó. A Administración y al administrador de la planta
+     * (los que ven esas fotos en descargar.php) también la foto de evidencia que tomó el supervisor (cuidado 24); la que toma la
+     * caseta se queda en el teléfono (cuidado 7).
+     */
+    public function pdfIncidencias(array $p, array $usr): array {
+        $per = self::periodo($p);
+        if (is_string($per)) return ['status' => 'error', 'message' => $per];
+        if (!class_exists('Mpdf\Mpdf')) {
+            $autoload = __DIR__ . '/../vendor/autoload.php';
+            if (!is_file($autoload)) return ['status' => 'error', 'message' => 'No está instalado el generador de PDF.'];
+            require_once $autoload;
+        }
+        if (function_exists('set_time_limit')) @set_time_limit(120);
+        $c = $this->calcular($per[0], $per[1], $usr, $per[2], $per[3], $per[4], self::soloPersonal($usr, $p));
+        if (!$c['incidencias']) return ['status' => 'error', 'message' => 'No se reportaron incidencias en este periodo: no hay nada que poner en el PDF.'];
+        // Las fotos de evidencia del supervisor, sólo para quien las puede ver (descargar.php: Administración y la planta)
+        $fotos = [];
+        if (in_array((string)($usr['rol'] ?? ''), ['ADMIN', 'PLANTA'], true)) {
+            $ids = [];
+            foreach (array_slice($c['incidencias'], 0, self::INC_PDF) as $i) if (!empty($i['con_foto']) && count($ids) < self::INC_PDF_FOTOS) $ids[] = (int)$i['iid'];
+            if ($ids) {
+                $st = $this->pdo->prepare('SELECT id, foto, foto_mini FROM accesos_incidencias WHERE origen = ? AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+                $st->execute(array_merge([IncidenciasSupervisor::ORIGEN], $ids));
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) {
+                    $rel = (string)($f['foto_mini'] !== '' ? $f['foto_mini'] : $f['foto']);
+                    if ($rel === '' || strpos($rel, '..') !== false) continue;
+                    $abs = ControlAccesos::carpeta() . $rel;
+                    if (is_file($abs) && @getimagesize($abs)) $fotos[(int)$f['id']] = $abs;
+                }
+            }
+        }
+        $dir = self::carpetaReportes();
+        $mpdf = new \Mpdf\Mpdf([
+            'mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'L',
+            'margin_top' => 10, 'margin_bottom' => 14, 'margin_left' => 10, 'margin_right' => 10,
+            'margin_header' => 0, 'margin_footer' => 6,
+        ]);
+        $quien = $c['solo_personal'] ? 'Personal de AVBA' : 'Control de accesos';
+        $mpdf->SetTitle('Incidencias · ' . self::periodoTexto($c) . Planta::enTitulo());
+        $mpdf->SetAuthor('AVBA Control de Accesos');
+        $mpdf->SetFooter('Incidencias · ' . $quien . '|' . self::periodoTexto($c, true) . '|Página {PAGENO} de {nbpg}');
+        $mpdf->WriteHTML($this->htmlPdfIncidencias($c, $fotos, $usr));
+        $archivo = self::nombreArchivo($c, 'pdf', 'INCIDENCIAS_');
+        $mpdf->Output($dir . $archivo, 'F');
+        return ['status' => 'success', 'archivo' => $archivo, 'url' => 'descargar.php?tipo=reporte&f=' . rawurlencode($archivo),
+                'paginas' => (int)$mpdf->page, 'incidencias' => count($c['incidencias']), 'fotos' => count($fotos), 'bytes' => (int)@filesize($dir . $archivo)];
+    }
+
+    private function htmlPdfIncidencias(array $c, array $fotos, array $usr): string {
+        $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+        $n = fn($v) => number_format((float)$v, 0, '.', ',');
+        $inc = $c['incidencias'];                                            // de la más reciente a la más antigua
+        $total = count($inc);
+        $logo = realpath(__DIR__ . '/../assets/logos/avba.png');
+        $html = '<style>body{font-family:sans-serif;color:#1a1a2e;font-size:9.5pt}'
+              . 'h2{font-size:12pt;color:#0C447C;margin:6mm 0 2mm}'
+              . 'table.t{border-collapse:collapse;width:100%;font-size:8.6pt}'
+              . 'table.t th{background:#0C447C;color:#fff;font-weight:bold;padding:1.6mm 2mm;text-align:left}'
+              . 'table.t td{padding:1.4mm 2mm;border-bottom:0.2mm solid #dfe5ef;vertical-align:top}'
+              . 'table.t td.n,table.t th.n{text-align:right}'
+              . '.nota{font-size:8.3pt;color:#5a6072}.tipo{color:#8A3B00;font-weight:bold}</style>';
+        $html .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>'
+               . '<td style="width:42mm;vertical-align:middle">' . ($logo ? '<img src="' . $h($logo) . '" style="width:38mm">' : '') . '</td>'
+               . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">INCIDENCIAS' . mb_strtoupper(Planta::enTitulo(), 'UTF-8') . '</div>'
+               . '<div style="font-size:11pt">' . ($c['solo_personal'] ? 'Personal de AVBA · ' : '') . $h(self::periodoTexto($c)) . '</div>'
+               . '<div class="nota">' . $h(self::generadoTexto($c, $usr)) . '</div>'
+               . ($c['solo_personal'] ? '<div class="nota">' . $h(self::textoSoloPersonal($c)) . '</div>' : '') . '</td></tr></table>';
+
+        // Cuántas, de cuántas personas, quién tiene más de una y quién las reportó
+        $porPersona = []; $sinId = 0; $deSup = 0;
+        foreach ($inc as $i) {
+            if (!empty($i['sup'])) $deSup++;
+            if ((string)$i['id'] === '') { $sinId++; continue; }
+            $k = ControlAccesos::claveId(Personal::limpiarId((string)$i['id']));
+            if (!isset($porPersona[$k])) $porPersona[$k] = ['x' => $i, 'n' => 0, 'tipos' => [], 'ultima' => $i['capturado']];
+            $porPersona[$k]['n']++;
+            $porPersona[$k]['tipos'][$i['nombre_tipo']] = ($porPersona[$k]['tipos'][$i['nombre_tipo']] ?? 0) + 1;
+        }
+        $repiten = array_values(array_filter($porPersona, fn($q) => $q['n'] > 1));
+        usort($repiten, fn($a, $b) => $b['n'] <=> $a['n'] ?: strcmp((string)$b['ultima'], (string)$a['ultima']));
+        $cajas = [['Incidencias', $n($total), 'En el periodo'],
+                  ['Personas', $n(count($porPersona)), 'Con su ID de credencial' . ($sinId ? ' · ' . $n($sinId) . ' sin credencial (con su nombre)' : '')],
+                  ['Con más de una', $n(count($repiten)), count($repiten) === 1 ? 'Persona con 2 o más' : 'Personas con 2 o más']];
+        if ($deSup) $cajas[] = ['Del supervisor', $n($deSup), 'Las demás, de la caseta (' . $n($total - $deSup) . ')'];
+        $ancho = round(100 / count($cajas), 1);
+        $html .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:4mm"><tr>';
+        foreach ($cajas as [$t, $v, $sub]) {
+            $html .= '<td style="width:' . $ancho . '%;background:#eef3f9;padding:2.5mm 3mm;border:1.5mm solid #ffffff;vertical-align:top">'
+                   . '<div style="font-size:8.5pt;color:#5a6072">' . $h($t) . '</div><div style="font-size:17pt;font-weight:bold;color:#0B2545">' . $v . '</div>'
+                   . '<div style="font-size:8pt;color:#5a6072">' . $h($sub) . '</div></td>';
+        }
+        $html .= '</tr></table>';
+
+        // Por tipo y por empresa, lado a lado
+        $tipos = array_values(array_filter($c['incidencias_tipo'], fn($t) => $t['n'] > 0));
+        usort($tipos, fn($a, $b) => $b['n'] <=> $a['n']);
+        $tTipos = '<h2>Por tipo</h2><table class="t"><thead><tr><th>Tipo</th><th class="n">Incidencias</th><th class="n">%</th></tr></thead><tbody>';
+        foreach ($tipos as $t) $tTipos .= '<tr><td>' . $h($t['nombre']) . '</td><td class="n"><b>' . $n($t['n']) . '</b></td><td class="n">' . number_format($t['n'] * 100 / $total, 1) . '</td></tr>';
+        $tTipos .= '</tbody></table>';
+        $empresas = [];
+        foreach ($inc as $i) {
+            $e = (string)$i['id'] === '' ? 'Sin credencial (con su nombre)' : self::empresaReporte($i);
+            if (!isset($empresas[$e])) $empresas[$e] = ['n' => 0, 'p' => []];
+            $empresas[$e]['n']++;
+            if ((string)$i['id'] !== '') $empresas[$e]['p'][ControlAccesos::claveId(Personal::limpiarId((string)$i['id']))] = true;
+        }
+        uasort($empresas, fn($a, $b) => $b['n'] <=> $a['n']);
+        $tEmp = '<h2>Por empresa</h2><table class="t"><thead><tr><th>Empresa</th><th class="n">Incidencias</th><th class="n">Personas</th></tr></thead><tbody>';
+        foreach (array_slice($empresas, 0, 30, true) as $e => $x) $tEmp .= '<tr><td>' . $h($e) . '</td><td class="n"><b>' . $n($x['n']) . '</b></td><td class="n">' . ($x['p'] ? $n(count($x['p'])) : '') . '</td></tr>';
+        $tEmp .= '</tbody></table>' . (count($empresas) > 30 ? '<p class="nota">Y ' . $n(count($empresas) - 30) . ' empresas más.</p>' : '');
+        $html .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>'
+               . '<td style="width:49%;vertical-align:top;padding-right:3mm">' . $tTipos . '</td>'
+               . '<td style="width:51%;vertical-align:top;padding-left:3mm">' . $tEmp . '</td></tr></table>';
+
+        // Quién tiene más de una
+        if ($repiten) {
+            $html .= '<h2>Personas con más de una incidencia</h2><table class="t" repeat_header="1"><thead><tr><th>ID</th><th>Nombre</th><th>Empresa</th>'
+                   . '<th class="n">Incidencias</th><th>De qué tipo</th><th>La última</th></tr></thead><tbody>';
+            foreach (array_slice($repiten, 0, 50) as $q) {
+                $x = $q['x'];
+                arsort($q['tipos']);
+                $html .= '<tr><td><b>' . $h($x['id']) . '</b></td><td>' . $h(self::nombreReporte($x)) . '</td><td' . (empty($x['en_base']) ? ' style="color:#8b91a0"' : '') . '>' . $h(self::empresaReporte($x)) . '</td>'
+                       . '<td class="n"><b>' . $n($q['n']) . '</b></td><td>' . $h(implode(' · ', array_map(fn($t, $k) => $t . ($k > 1 ? ' ×' . $k : ''), array_keys($q['tipos']), $q['tipos']))) . '</td>'
+                       . '<td>' . $h(self::fechaHora((string)$q['ultima'])) . '</td></tr>';
+            }
+            $html .= '</tbody></table>' . (count($repiten) > 50 ? '<p class="nota">Se muestran las 50 con más incidencias de ' . $n(count($repiten)) . '.</p>' : '');
+        }
+
+        // La lista: de la más antigua a la más reciente, numeradas
+        $lista = array_reverse(array_slice($inc, 0, self::INC_PDF));
+        $desde = $total - count($lista);
+        $conFoto = (bool)$fotos;
+        $html .= '<h2>Lista de incidencias</h2><p class="nota" style="margin-top:0">De la más antigua a la más reciente.'
+               . ($total > count($lista) ? ' Se muestran las ' . $n(count($lista)) . ' más recientes de ' . $n($total) . '; todas vienen en el Excel del tablero.' : '') . '</p>'
+               . '<table class="t" repeat_header="1"><thead><tr><th class="n" width="4%">N.º</th><th width="10%">Fecha y hora</th><th width="5%">Turno</th><th width="11%">Tipo</th>'
+               . '<th width="6%">ID</th><th width="14%">Nombre</th><th width="11%">Empresa</th><th width="' . ($conFoto ? 18 : 28) . '%">Qué pasó</th><th width="10%">Reportó</th>'
+               . ($conFoto ? '<th width="10%">Evidencia</th>' : '') . '</tr></thead><tbody>';
+        foreach ($lista as $j => $i) {
+            $foto = $fotos[(int)($i['iid'] ?? 0)] ?? null;
+            $html .= '<tr><td class="n" style="color:#5a6072">' . ($desde + $j + 1) . '</td><td style="white-space:nowrap">' . $h(self::fechaHora((string)$i['capturado'])) . '</td>'
+                   . '<td>' . ($i['turno'] === 'N' ? 'Noche' : ($i['turno'] === 'D' ? 'Día' : '')) . '</td><td class="tipo">' . $h($i['nombre_tipo']) . '</td>'
+                   . '<td><b>' . $h($i['id']) . '</b></td><td>' . $h($i['nombre'] !== '' ? self::nombreReporte($i) : '') . '</td>'
+                   . ((string)$i['id'] !== '' ? '<td' . (empty($i['en_base']) ? ' style="color:#8b91a0"' : '') . '>' . $h(self::empresaReporte($i)) . '</td>' : '<td></td>')
+                   . '<td>' . $h($i['detalle']) . '</td><td>' . $h($i['reporto']) . '</td>'
+                   . ($conFoto ? '<td>' . ($foto ? '<img src="' . $h($foto) . '" style="width:22mm">' : '') . '</td>' : '') . '</tr>';
+        }
+        $html .= '</tbody></table>';
+        if ($conFoto) $html .= '<p class="nota">Evidencia: la foto que tomó el supervisor al levantar la incidencia'
+                             . (count($fotos) >= self::INC_PDF_FOTOS ? ' (las primeras ' . self::INC_PDF_FOTOS . ')' : '') . '. Las fotos de la caseta se quedan en el teléfono que registró la incidencia.</p>';
+        $html .= '<p class="nota">Turno: el del reloj de la planta (día 05:30 a 17:30, noche 17:30 a 05:30). Los días omitidos no cuentan. '
+               . 'Nombre y empresa, los de la base del personal; de quien no está en ella, lo que leyó la cámara.</p>';
+        return $html;
+    }
+
     /* ── PDF ─────────────────────────────────────────────────────────────── */
 
     private function htmlPdf(array $c, array $graficas, array $usr): string {
@@ -1385,17 +1549,17 @@ class Tablero {
         return $dir;
     }
     public static function rutaReporte(string $archivo): ?string {
-        // MEDICO_: servicio médico; TABLERO_AVBA_: sólo el personal de AVBA. Con horario, el nombre lo dice: _DIA, _NOCHE o
+        // MEDICO_: servicio médico; TABLERO_AVBA_: sólo el personal de AVBA; …_INCIDENCIAS_: el PDF de incidencias. Con horario, el nombre lo dice: _DIA, _NOCHE o
         // _2200-0600; una sesión, _SESION_1730-0530
-        if (!preg_match('/^(TABLERO(_AVBA)?|MEDICO)_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}(_(DIA|NOCHE|\d{4}-\d{4}|SESION_\d{4}-\d{4}))?_[a-f0-9]{12}\.(xlsx|pdf)$/', $archivo)) return null;
+        if (!preg_match('/^(TABLERO(_AVBA)?(_INCIDENCIAS)?|MEDICO)_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}(_(DIA|NOCHE|\d{4}-\d{4}|SESION_\d{4}-\d{4}))?_[a-f0-9]{12}\.(xlsx|pdf)$/', $archivo)) return null;
         $abs = ControlAccesos::carpeta() . 'reportes/' . $archivo;
         return is_file($abs) ? $abs : null;
     }
-    private static function nombreArchivo(array $c, string $ext): string {
+    private static function nombreArchivo(array $c, string $ext, string $que = ''): string {
         $h = $c['horario'] ?? null;
         $sufijo = !$h ? '' : '_' . ($h['tipo'] === 'dia' ? 'DIA' : ($h['tipo'] === 'noche' ? 'NOCHE'
                 : ($h['tipo'] === 'sesion' ? 'SESION_' : '') . str_replace(':', '', $h['de']) . '-' . str_replace(':', '', $h['a'])));
-        return (!empty($c['solo_personal']) ? self::PREFIJO_PERSONAL : 'TABLERO_') . $c['desde'] . '_' . $c['hasta'] . $sufijo . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+        return (!empty($c['solo_personal']) ? self::PREFIJO_PERSONAL : 'TABLERO_') . $que . $c['desde'] . '_' . $c['hasta'] . $sufijo . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
     }
     /** De quién es el reporte cuando es sólo del personal de AVBA. */
     private static function textoSoloPersonal(array $c): string {

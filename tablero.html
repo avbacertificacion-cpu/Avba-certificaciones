@@ -265,7 +265,8 @@
       <div class="tabla-env" id="t-planta"></div>
     </section>
     <section class="card" id="c-incs">
-      <div class="lista-cab"><h2>Incidencias del periodo</h2><span class="etq gris" id="n-incs"></span></div>
+      <div class="lista-cab"><h2>Incidencias del periodo</h2><span class="etq gris" id="n-incs"></span>
+        <button class="btn sec chico" type="button" id="b-inc-pdf" hidden style="margin-left:auto">📄 PDF de incidencias</button></div>
       <div class="tabla-env" id="t-incs"></div>
     </section>
     <!-- Observaciones (botón OBSERVACIÓN de la caseta): informativas, no cuentan como entrada ni salida -->
@@ -873,6 +874,7 @@
   function pintarIncidencias(d) {
     var l = d.incidencias || [];
     $('n-incs').textContent = num(d.kpis.incidencias);
+    $('b-inc-pdf').hidden = !d.kpis.incidencias;                     // el PDF sólo de las incidencias del periodo (TABLERO_INC_PDF)
     $('t-incs').innerHTML = !l.length ? '<p class="pie">No se reportaron incidencias en este periodo.</p>' :
       '<table class="t"><thead><tr><th>Fecha</th><th>Tipo</th><th>ID</th><th>Nombre</th><th>Empresa</th><th>Qué pasó</th></tr></thead><tbody>' +
       l.map(function (x) {
@@ -1066,6 +1068,8 @@
       aviso(esc(e && e.message ? e.message : 'No se pudo conectar con el servidor.'), 'mal');
     });
   }
+  // Pedido del usuario: «Necesito poder descargar un pdf con las incidencias». El mismo periodo, horario o sesión de la pantalla.
+  $('b-inc-pdf').addEventListener('click', function () { descargar(this, 'TABLERO_INC_PDF', null, 'PDF de incidencias'); });
   $('b-excel').addEventListener('click', function () { descargar(this, VISTA === 'medico' ? 'MEDICO_EXCEL' : 'TABLERO_EXCEL', null, 'Excel'); });
   $('b-pdf').addEventListener('click', function () {
     var medico = VISTA === 'medico';

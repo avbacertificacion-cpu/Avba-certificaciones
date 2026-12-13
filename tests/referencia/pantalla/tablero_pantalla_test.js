@@ -99,6 +99,17 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   ok(/\.pdf$/.test(d.suggestedFilename()) && fs.readFileSync(D + 'tablero_pantalla.pdf').slice(0, 4).toString() === '%PDF', 'Descargar PDF: ' + d.suggestedFilename());
   ok(rp.graficas === 6 && rp.paginas >= 2, `el PDF lleva las ${rp.graficas} gráficas (${rp.paginas} páginas)`);
   ok(/Listo: el PDF/.test(await p.textContent('#msg')), 'aviso: ' + await p.textContent('#msg'));
+  // El PDF sólo de las incidencias (pedido del usuario: «Necesito poder descargar un pdf con las incidencias»): en su tarjeta, el mismo periodo
+  ok(await p.isVisible('#c-incs #b-inc-pdf') && /PDF de incidencias/.test(await p.textContent('#b-inc-pdf')), 'la tarjeta de incidencias trae «📄 PDF de incidencias»');
+  const respInc = p.waitForResponse(r => r.request().method() === 'POST' && /TABLERO_INC_PDF/.test(r.request().postData() || ''));
+  [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#b-inc-pdf')]);
+  const ri = await (await respInc).json(), pedidaInc = JSON.parse((await respInc).request().postData()).payload;
+  await d.saveAs(D + 'tablero_incidencias.pdf');
+  const nInc = Number((await p.textContent('#n-incs')).replace(/\D/g, ''));
+  ok(/^TABLERO_INCIDENCIAS_.*\.pdf$/.test(d.suggestedFilename()) && fs.readFileSync(D + 'tablero_incidencias.pdf').slice(0, 4).toString() === '%PDF' && ri.incidencias === nInc,
+     `Descargar el PDF de incidencias: ${d.suggestedFilename()} (${ri.incidencias} incidencias, las mismas que dice la tarjeta)`);
+  ok(pedidaInc.desde === rp.archivo.split('_')[1] && pedidaInc.hasta === rp.archivo.split('_')[2], '…con el mismo periodo que se ve (' + pedidaInc.desde + ' a ' + pedidaInc.hasta + ')');
+  ok(/Listo: el PDF de incidencias se está descargando/.test(await p.textContent('#msg')), 'aviso: ' + (await p.textContent('#msg')).trim());
 
   // ── Horario: el reporte de la noche y el del día (las horas de cada día del periodo) ──
   await p.click('[data-p="ayer"]'); await p.waitForTimeout(1300);

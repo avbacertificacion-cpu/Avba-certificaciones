@@ -238,13 +238,13 @@ try {
     }
     // El cliente sólo consulta el tablero y descarga sus reportes (también los del servicio médico)
     if (ControlAccesos::esCliente($usr) && !in_array($accion, [
-            'SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF', 'APP_DIAGNOSTICO',
+            'SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'TABLERO_INC_PDF', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF', 'APP_DIAGNOSTICO',
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta el tablero y sus reportes.'], 403);
     }
     // El personal de AVBA sólo consulta el tablero de entradas y salidas de su gente (Tablero::soloPersonal lo filtra):
     // ni el servicio médico ni nada de las demás empresas
-    if (ControlAccesos::esPersonalAvba($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'APP_DIAGNOSTICO'], true)) {
+    if (ControlAccesos::esPersonalAvba($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'TABLERO_INC_PDF', 'APP_DIAGNOSTICO'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta las entradas y salidas del personal de AVBA.'], 403);
     }
     // El supervisor (perfil de la planta que lo tiene: CDU) sólo consulta los cursos DC-3 de cada persona: su copia de la base
@@ -265,7 +265,7 @@ try {
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'VERIFICAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
                  'ACCESO_INCIDENCIA', 'INCIDENCIA_ELIMINAR', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'OBSERVACION_ELIMINAR', 'REVISION_ELIMINAR',
-                 'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF',
+                 'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF', 'TABLERO_INC_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR', 'PERMISO_VIGENCIA',
                  'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SP_ENLACE_GUARDAR', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR',
                  'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
@@ -483,10 +483,12 @@ try {
         case 'TABLERO':
         case 'TABLERO_EXCEL':
         case 'TABLERO_PDF':
+        case 'TABLERO_INC_PDF':                              // el PDF sólo de las incidencias del periodo
             if (!Tablero::puede($usr)) respuesta(['status' => 'error', 'message' => 'Tu cuenta no tiene acceso al tablero.'], 403);
             $tb = new Tablero($pdo);
             if ($accion === 'TABLERO') respuesta($tb->datos($datos, $usr));
             if ($accion === 'TABLERO_EXCEL') respuesta($tb->excel($datos, $usr));
+            if ($accion === 'TABLERO_INC_PDF') respuesta($tb->pdfIncidencias($datos, $usr));
             respuesta($tb->pdf($datos, $usr));
     }
     respuesta(['status' => 'error', 'message' => 'Acción no reconocida.'], 400);
