@@ -110,6 +110,11 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
      `Descargar el PDF de incidencias: ${d.suggestedFilename()} (${ri.incidencias} incidencias, las mismas que dice la tarjeta)`);
   ok(pedidaInc.desde === rp.archivo.split('_')[1] && pedidaInc.hasta === rp.archivo.split('_')[2], '…con el mismo periodo que se ve (' + pedidaInc.desde + ' a ' + pedidaInc.hasta + ')');
   ok(/Listo: el PDF de incidencias se está descargando/.test(await p.textContent('#msg')), 'aviso: ' + (await p.textContent('#msg')).trim());
+  // También arriba, junto a «Descargar PDF» (el usuario lo buscaba ahí)
+  ok(await p.isVisible('.descargas #b-inc-pdf-top') && /Descargar PDF de incidencias/.test(await p.textContent('#b-inc-pdf-top')), 'arriba, junto a «Descargar PDF»: «📄 Descargar PDF de incidencias»');
+  const respTop = p.waitForResponse(r => r.request().method() === 'POST' && /TABLERO_INC_PDF/.test(r.request().postData() || ''));
+  [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#b-inc-pdf-top')]);
+  ok(/^TABLERO_INCIDENCIAS_.*\.pdf$/.test(d.suggestedFilename()) && (await (await respTop).json()).incidencias === nInc, '…el de arriba baja el mismo PDF: ' + d.suggestedFilename());
 
   // ── Horario: el reporte de la noche y el del día (las horas de cada día del periodo) ──
   await p.click('[data-p="ayer"]'); await p.waitForTimeout(1300);
@@ -158,6 +163,7 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   ok(await p.isHidden('#horario'), '«Turno de hoy» ya trae sus horas: sin horario');
   await p.click('[data-v="medico"]'); await p.waitForTimeout(1200);
   ok(await p.isHidden('#horario'), 'el servicio médico cuenta días completos: sin horario');
+  ok(await p.isHidden('#b-inc-pdf-top'), 'en el servicio médico no sale «Descargar PDF de incidencias»');
   await p.click('[data-v="accesos"]'); await p.waitForTimeout(800);
   // ── Sesión: inicio y fin con fecha y hora (para compartir con la planta el reporte de un turno) ──
   await p.click('[data-p="sesion"]'); await p.waitForTimeout(1500);
@@ -214,6 +220,8 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   await pt.goto(B + 'tablero.html'); await pt.waitForTimeout(1500);
   const ancho = await pt.evaluate(() => document.documentElement.scrollWidth);
   ok(ancho <= 390, 'en el teléfono no se sale de lado (' + ancho + ' px)');
+  ok(await pt.isVisible('#b-inc-pdf-top'), 'en el teléfono se ve «Descargar PDF de incidencias» junto a las otras descargas');
+  await pt.locator('.descargas').screenshot({ path: D + 'tab_descargas_telefono.png' });
   const etq = await pt.evaluate(() => Chart.getChart(document.querySelector('[data-g="top"] canvas')).data.labels);
   ok(etq.every(x => x.length <= 19), 'nombres cortos en «más horas» para que quepan: ' + etq[0]);
   await pt.screenshot({ path: D + 'tab_telefono.png', fullPage: true });

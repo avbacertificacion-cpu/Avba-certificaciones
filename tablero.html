@@ -167,6 +167,8 @@
     <div class="descargas">
       <button class="btn sec chico" type="button" id="b-excel">Descargar Excel</button>
       <button class="btn chico" type="button" id="b-pdf">Descargar PDF</button>
+      <!-- Sólo las incidencias del periodo (TABLERO_INC_PDF); también está en la tarjeta «Incidencias del periodo» -->
+      <button class="btn sec chico" type="button" id="b-inc-pdf-top">📄 Descargar PDF de incidencias</button>
     </div>
     <form class="fechas" id="fechas" hidden>
       <label>Desde <input type="date" id="desde" required></label>
@@ -950,6 +952,7 @@
     document.querySelectorAll('.vistas button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.v === v ? 'true' : 'false'); });
     $('v-accesos').hidden = v !== 'accesos'; $('v-medico').hidden = v !== 'medico';
     $('personal').hidden = ses.rol !== 'ADMIN' || v !== 'accesos';
+    $('b-inc-pdf-top').hidden = v !== 'accesos';                     // el servicio médico no tiene incidencias
     $('sub').textContent = (ses.nombre || ses.usuario || '') + ' · ' + (PERFIL[ses.rol] || '') + (v === 'medico' ? ' · Servicio médico' : '');
     marcar();                                                         // el servicio médico no tiene horario
     if (recargar) cargar();
@@ -1069,7 +1072,9 @@
     });
   }
   // Pedido del usuario: «Necesito poder descargar un pdf con las incidencias». El mismo periodo, horario o sesión de la pantalla.
+  // Arriba, junto a «Descargar PDF» (pedido del usuario, con una captura del tablero: lo buscaba ahí), y en la tarjeta de incidencias
   $('b-inc-pdf').addEventListener('click', function () { descargar(this, 'TABLERO_INC_PDF', null, 'PDF de incidencias'); });
+  $('b-inc-pdf-top').addEventListener('click', function () { descargar(this, 'TABLERO_INC_PDF', null, 'PDF de incidencias'); });
   $('b-excel').addEventListener('click', function () { descargar(this, VISTA === 'medico' ? 'MEDICO_EXCEL' : 'TABLERO_EXCEL', null, 'Excel'); });
   $('b-pdf').addEventListener('click', function () {
     var medico = VISTA === 'medico';
