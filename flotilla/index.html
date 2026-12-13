@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#0B2545">
 <link rel="icon" href="../assets/logos/avba_icono.png">
 <link rel="stylesheet" href="../assets/fonts/fuentes.css">
+<link rel="stylesheet" href="../js/leaflet/leaflet.css">
 <!--
   AVBA — DEMO de control de flotilla de transporte pesado (tractocamiones).
   Página independiente: no usa la API ni la base del sistema de certificaciones.
@@ -78,6 +79,7 @@ main{padding:22px max(3vw,16px) 60px;max-width:1440px;width:100%;overflow-x:clip
 .grid{display:grid;gap:14px}
 .g2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 .g2b{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:0 6px 24px rgba(12,68,124,.06)}
 .panel h2{font-size:19px;margin:0 0 2px}
@@ -127,7 +129,7 @@ tr.clic:hover td{background:var(--soft)}
 .caja-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
 .caja-cab h2{font-size:30px;margin:0;line-height:1.1}
 .cerrar{border:1px solid var(--line);background:var(--panel);border-radius:9px;width:44px;height:44px;font-size:20px;flex:none}
-#modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(10,20,14,.5);padding:16px}
+#modal{position:fixed;inset:0;z-index:65;display:grid;place-items:center;background:rgba(10,20,14,.5);padding:16px}
 #modal .caja{width:min(520px,100%);max-height:92vh;overflow:auto;background:var(--panel);border-radius:14px;padding:18px}
 .dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
 .aviso{border-radius:9px;padding:9px 12px;font-size:14px;margin-bottom:10px}
@@ -152,7 +154,7 @@ tr.clic:hover td{background:var(--soft)}
 .sel-seg button{flex:1;border:0;background:var(--panel);padding:8px;min-height:40px}
 .sel-seg button.on{background:var(--g);color:#fff;font-weight:600}
 @media(max-width:1100px){.g3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-@media(max-width:900px){.g2,.g2b,.g3{grid-template-columns:minmax(0,1fr)}#mapa{height:360px}}
+@media(max-width:900px){.g2,.g2b,.g3,.g21{grid-template-columns:minmax(0,1fr)}#mapa{height:360px}}
 @media(max-width:760px){
 #login{grid-template-columns:minmax(0,1fr)}
 .lg-arte{min-height:300px;padding-top:calc(env(safe-area-inset-top,0px) + 28px)}
@@ -172,6 +174,107 @@ main{padding:16px 16px 60px}
 table{font-size:13px}th,td{padding:6px 5px}
 }
 @media(prefers-reduced-motion:no-preference){.camion{transition:transform .8s ease}}
+
+/* ── barra superior, avisos y campana ── */
+.der{min-width:0;display:flex;flex-direction:column}
+.sup{position:sticky;top:0;z-index:25;display:flex;align-items:center;gap:10px;justify-content:flex-end;padding:10px max(3vw,16px);background:rgba(240,244,249,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.sup .en-vivo{margin-right:auto;display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--gd)}
+.vivo-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#2F9E44;box-shadow:0 0 0 0 rgba(47,158,68,.6);margin-right:8px;vertical-align:2px}
+@media(prefers-reduced-motion:no-preference){.vivo-dot{animation:pulso 1.6s infinite}}
+@keyframes pulso{0%{box-shadow:0 0 0 0 rgba(47,158,68,.55)}70%{box-shadow:0 0 0 10px rgba(47,158,68,0)}100%{box-shadow:0 0 0 0 rgba(47,158,68,0)}}
+.campana{position:relative;border:1px solid var(--line);background:var(--panel);border-radius:10px;width:44px;height:40px;display:grid;place-items:center}
+.campana b{position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;font-weight:700}
+#campanaP{position:absolute;right:max(3vw,16px);top:56px;width:min(380px,92vw);max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(12,68,124,.18);padding:12px 14px;z-index:30}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}.d-r{background:var(--red)}.d-a{background:var(--amb)}.d-i{background:var(--g)}
+#avisos{position:fixed;right:16px;top:70px;z-index:45;display:flex;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 32px))}
+.av{background:var(--panel);border-radius:12px;box-shadow:0 12px 32px rgba(12,68,124,.22);padding:11px 13px;border-left:5px solid var(--amb);font-size:13.5px;display:flex;flex-direction:column;gap:3px}
+.av b{color:var(--gd)}.av span{color:var(--sub)}
+.av.av-r{border-left-color:var(--red)}.av.av-i{border-left-color:var(--g)}
+.av div{display:flex;gap:8px;margin-top:4px}.av button{border:1px solid var(--line);background:var(--soft);border-radius:8px;padding:5px 10px;font-size:12.5px;font-weight:600}
+@media(prefers-reduced-motion:no-preference){.av{animation:entra .35s ease}}
+@keyframes entra{from{transform:translateX(30px);opacity:0}}
+.clicable{cursor:pointer}.clicable:hover{background:var(--soft)}
+/* ── hero del tablero ── */
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;align-items:center;background:linear-gradient(135deg,var(--gd),var(--gm));color:#fff;border-radius:18px;padding:22px 24px;margin-bottom:14px;box-shadow:0 10px 30px rgba(12,68,124,.25)}
+.hero small{opacity:.8;font-size:13px}
+.hero .grande{font-family:Montserrat,sans-serif;font-weight:900;font-size:clamp(34px,4.6vw,56px);line-height:1;display:block;margin:6px 0}
+.hero p{margin:6px 0 12px;opacity:.88}
+.hero .btn{background:#fff;color:var(--gd)}
+.hero-ops{display:flex;flex-direction:column;gap:8px}
+.hero-ops div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;font-size:13.5px}
+.hero-ops i{grid-column:1/-1;height:8px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden;display:block}
+.hero-ops i u{display:block;height:100%;background:#7cc4ff;border-radius:5px}
+/* ── mapa ── */
+.lmap{position:relative;z-index:0;background:#e8eef5}
+.tk{position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:26px;border-radius:13px;background:var(--g);color:#fff;font:800 13px Montserrat,sans-serif;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.tk.tk-a{background:var(--acc)}.tk.tk-p{background:#6b7280}
+.tk i{position:absolute;left:50%;top:50%;width:0;height:0;margin:-24px 0 0 -6px;border:6px solid transparent;border-bottom:9px solid var(--gd);transform-origin:6px 24px}
+.tk span{position:relative}
+.pop{font:13.5px Inter,sans-serif;min-width:210px}.pop small{color:var(--sub)}
+.leaflet-container{font-family:Inter,sans-serif}
+/* ── asistente ── */
+.ops{display:flex;flex-direction:column;gap:10px}
+.op{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.op-cab{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.op-area{font-size:13px;color:var(--sub);font-weight:600}
+.op-monto{margin-left:auto;font-family:Montserrat,sans-serif;font-size:20px;color:var(--ok);white-space:nowrap}.op-monto small{font-size:12px;color:var(--sub);font-weight:600}
+.op-t{display:block;font-size:15.5px}.op p{margin:4px 0 8px;color:var(--sub);font-size:14px}
+.chat{height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+.msg{max-width:88%;border-radius:14px;padding:9px 12px;font-size:14px;line-height:1.45}
+.msg.ia{background:var(--soft);align-self:flex-start;border-bottom-left-radius:4px}
+.msg.yo{background:var(--g);color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+.msg.escribiendo{color:var(--sub);font-style:italic}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{border:1px solid var(--line);background:var(--panel);border-radius:20px;padding:6px 11px;font-size:13px;min-height:36px}
+.chips button:hover{border-color:var(--g);color:var(--g)}
+/* ── calculadora ── */
+.rng{margin-bottom:14px}
+.rng>div{display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-bottom:4px}
+.rng label{font-weight:600}.rng output{font-family:Montserrat,sans-serif;font-weight:800;color:var(--gd);white-space:nowrap}
+.rng input{width:100%;accent-color:var(--g);height:28px}
+.roi-hero{background:linear-gradient(135deg,#1f6a2a,#2F6B1E);color:#fff;border-radius:18px;padding:20px 22px}
+.roi-hero span{opacity:.85}.roi-hero b{display:block;font-size:clamp(34px,4.4vw,52px);font-weight:900;line-height:1.05;margin:4px 0}.roi-hero small{opacity:.9;font-size:14px}
+/* ── mapa de calor ── */
+.calor{overflow-x:auto}
+.cal-g{display:grid;grid-template-columns:38px repeat(24,minmax(10px,1fr));gap:3px;min-width:340px}
+.cal-g i{display:block;aspect-ratio:1;border-radius:3px}
+.cal-d{font-size:12px;color:var(--sub);align-self:center;text-transform:capitalize}
+.cal-h{font-size:11px;color:var(--sub)}
+/* ── pánico ── */
+.panico-cab{background:var(--red);color:#fff;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.panico-cab b{font-family:Montserrat,sans-serif;font-size:20px;letter-spacing:.02em}
+@media(prefers-reduced-motion:no-preference){.panico-cab{animation:late 1s infinite alternate}}
+@keyframes late{to{background:#7f1d1d}}
+/* ── seguimiento para el cliente ── */
+#rastreo{min-height:100%;background:var(--bg)}
+.rs-top{background:linear-gradient(160deg,var(--gd),var(--gm));color:#fff;padding:14px max(4vw,16px);display:flex;align-items:center;gap:10px;font-family:Montserrat,sans-serif;font-weight:800}
+.rs-top img{height:34px;width:34px;background:#fff;border-radius:8px;padding:3px}
+#rastreoC{max-width:1180px;margin:0 auto;padding:18px max(3vw,16px) 40px}
+.rs-cab h1{margin:2px 0;font-size:clamp(24px,3vw,34px);color:var(--gd);font-weight:800}.rs-cab p{margin:0;color:var(--sub)}.rs-cab small{color:var(--sub)}
+.rs-eta span{color:var(--sub);font-size:14px}.rs-eta b{display:block;font-size:44px;font-weight:900;color:var(--gd);line-height:1.1}.rs-eta small{color:var(--sub)}
+.pasos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:16px;position:relative}
+.pasos div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;color:var(--sub);text-align:center;position:relative}
+.pasos div::before{content:'';position:absolute;top:8px;left:-50%;width:100%;height:3px;background:var(--line);z-index:0}
+.pasos div:first-child::before{display:none}
+.pasos i{width:18px;height:18px;border-radius:50%;background:var(--line);border:3px solid var(--panel);box-shadow:0 0 0 2px var(--line);position:relative;z-index:1}
+.pasos .ok{color:var(--gd);font-weight:600}.pasos .ok i{background:var(--ok);box-shadow:0 0 0 2px var(--ok)}.pasos .ok::before{background:var(--ok)}
+/* ── recorrido guiado ── */
+#tour{position:fixed;inset:0;z-index:70;pointer-events:none}
+#tourLuz{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(11,37,69,.55);transition:all .35s ease;pointer-events:none}
+#tourG{position:fixed;width:min(360px,calc(100vw - 24px));background:var(--panel);border-radius:14px;padding:14px 16px;box-shadow:0 18px 40px rgba(0,0,0,.3);pointer-events:auto}
+#tourG small{color:var(--g);font-weight:700}#tourG b{display:block;font-family:Montserrat,sans-serif;font-size:18px;margin:2px 0;color:var(--gd)}#tourG p{margin:0 0 10px;color:var(--sub);font-size:14px}
+#tourG div{display:flex;gap:6px;justify-content:flex-end}
+/* ── acceso: lo que incluye ── */
+.lg-lista{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;font-size:14.5px;max-width:520px}
+.lg-lista li{display:flex;gap:8px;align-items:flex-start;opacity:.92}
+.lg-lista li::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:#7cc4ff;margin-top:7px}
+.lg-rastreo{display:block;margin-top:16px;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;color:var(--g);font-weight:600;text-decoration:none}
+/* ── app del operador ── */
+.btn-panico{width:100%;border:0;border-radius:16px;background:var(--red);color:#fff;font:800 18px Montserrat,sans-serif;min-height:64px;margin-top:12px;box-shadow:0 8px 20px rgba(163,45,45,.3)}
+.medallas{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.medallas span{background:var(--soft);border-radius:20px;padding:4px 10px;font-size:12.5px;font-weight:600;color:var(--gd)}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}.lg-lista{grid-template-columns:1fr}}
+@media(max-width:760px){.sup{position:static;padding:8px 16px;flex-wrap:wrap}.sup .en-vivo span{display:none}#avisos{top:auto;bottom:16px}}
+@media print{.lado,.cabeza,.sup,#avisos,.btn,.filtros,#tour{display:none!important}#app{display:block}main{padding:0;max-width:none}.panel,.kpi{break-inside:avoid;box-shadow:none}body{background:#fff}}
 </style>
 </head>
 <body>
@@ -181,8 +284,9 @@ table{font-size:13px}th,td{padding:6px 5px}
   <div class="lg-arte">
     <div>
       <div class="marca" style="padding:0 0 26px"><img src="../assets/logos/avba_icono.png" alt="AVBA">AVBA Flotilla</div>
-      <h1>Toda tu flotilla en un tablero</h1>
-      <p>Diésel, kilómetros, horómetros, viajes, mantenimiento, llantas y operadores. Demostración de AVBA con datos de ejemplo de 12 unidades y 14 operadores en los últimos 90 días.</p>
+      <h1>Toda tu flotilla, en vivo y en pesos</h1>
+      <p>Control de transporte pesado: ubicación en tiempo real, diésel y rendimiento, seguridad contra robo y ordeña, mantenimiento, operadores y rentabilidad por viaje. Demostración con datos de ejemplo de 12 unidades y 14 operadores.</p>
+      <ul class="lg-lista"><li>Mapa en vivo con alertas al instante</li><li>Detección de ordeña de combustible</li><li>Botón de pánico y zonas de riesgo</li><li>Asistente que encuentra ahorros</li><li>Mantenimiento por km y horas de motor</li><li>Seguimiento del envío para tu cliente</li><li>App para el operador</li><li>Calculadora de retorno de inversión</li></ul>
     </div>
     <svg viewBox="0 0 800 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <path d="M0 230 L800 230 L800 300 L0 300Z" fill="#081a33"/>
@@ -209,6 +313,7 @@ table{font-size:13px}th,td{padding:6px 5px}
       <div class="err" id="lgErr"></div>
       <button class="btn" style="width:100%">Entrar</button>
       <div class="demo-us" id="demoUs"></div>
+      <a class="lg-rastreo" id="lgRastreo" href="#">Ver como cliente: seguimiento de un envío en vivo →</a>
     </form>
   </div>
 </section>
@@ -224,13 +329,24 @@ table{font-size:13px}th,td{padding:6px 5px}
     <div class="fila1"><div class="marca"><img src="../assets/logos/avba_icono.png" alt="AVBA">AVBA Flotilla</div><button id="salirM">Salir</button></div>
     <nav class="nav" id="navM"></nav>
   </div>
-  <main id="vista"></main>
+  <div class="der">
+    <div class="sup" id="sup"><div class="en-vivo"><span class="vivo-dot"></span><b id="supVivo">En vivo</b></div>
+      <button class="btn sec chico" data-tour>Recorrido guiado</button>
+      <button class="btn sec chico" id="bImprimir">Reporte PDF</button>
+      <button class="campana" id="campana" aria-label="Notificaciones"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg><b id="campanaN" hidden>0</b></button>
+      <div id="campanaP" hidden></div></div>
+    <main id="vista"></main>
+  </div>
 </div>
+<section id="rastreo" class="oculto"><div class="rs-top"><img src="../assets/logos/avba_icono.png" alt="AVBA">Seguimiento de envío</div><div id="rastreoC"></div></section>
+<div id="avisos"></div>
+<div id="tour" class="oculto"><div id="tourLuz"></div><div id="tourG"></div></div>
 
 <div id="cajon" class="oculto"><div class="caja" id="cajonC"></div></div>
 <div id="modal" class="oculto"><div class="caja" id="modalC"></div></div>
 <div id="toast" class="oculto"></div>
 
+<script src="../js/leaflet/leaflet.js"></script>
 <script src="../js/chart/chart.umd.min.js"></script>
 <script>
 {
@@ -410,10 +526,11 @@ const CLAVE = 'avba_flotilla_demo_v1';
 let S;
 function cargar() {
   S = generar();
-  try { const x = JSON.parse(localStorage.getItem(CLAVE) || 'null'); if (x) { S.extras = x.extras || []; S.checks = x.checks || []; (x.ordenes || []).forEach(o => S.ordenes.push(o)); } } catch (e) {}
+  try { const x = JSON.parse(localStorage.getItem(CLAVE) || 'null'); if (x) { S.extras = x.extras || []; S.checks = x.checks || []; S.eventosUsuario = x.eventosUsuario || []; (x.ordenes || []).forEach(o => S.ordenes.push(o)); } } catch (e) {}
   S.extras.forEach(aplicarCarga);
+  sembrarEventos();
 }
-function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify({ extras: S.extras, checks: S.checks, ordenes: S.ordenes.filter(o => o.nueva) })); } catch (e) {} }
+function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify({ extras: S.extras, checks: S.checks, eventosUsuario: S.eventosUsuario || [], ordenes: S.ordenes.filter(o => o.nueva) })); } catch (e) {} }
 function aplicarCarga(c) {
   const u = S.unidades.find(x => x.eco === c.u); if (!u) return;
   const prev = S.cargas.filter(x => x.u === c.u).slice(-1)[0];
@@ -469,42 +586,13 @@ function grafica(id, cfg) {
 }
 function limpiarGraficas() { Object.keys(CH).forEach(k => { CH[k].destroy(); delete CH[k]; }); }
 
-/* ════════════════ mapa de corredores ════════════════ */
-function mapa(caja, filtroEco) {
-  const dibujar = () => {
-    const W = caja.clientWidth, H = caja.clientHeight; if (!W) return;
-    const pts = Object.values(CIUDADES), lats = pts.map(p => p[0]), lons = pts.map(p => p[1]);
-    const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons), k = Math.cos(23 * Math.PI / 180);
-    const ang = W < 520, m = { l: ang ? 74 : 92, r: ang ? 74 : 96, t: 20, b: 26 }, sx = (W - m.l - m.r) / ((lo1 - lo0) * k), sy = (H - m.t - m.b) / (la1 - la0), s = Math.min(sx, sy);
-    const ox = m.l + ((W - m.l - m.r) - (lo1 - lo0) * k * s) / 2, oy = m.t + ((H - m.t - m.b) - (la1 - la0) * s) / 2;
-    const P = c => { const [la, lo] = CIUDADES[c]; return [ox + (lo - lo0) * k * s, oy + (la1 - la) * s]; };
-    const g = css('--g'), slate = css('--slate');
-    let h = '';
-    CORREDORES.forEach(cs => { h += `<polyline points="${cs.map(c => P(c).join(',')).join(' ')}" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>`;
-      h += `<polyline points="${cs.map(c => P(c).join(',')).join(' ')}" fill="none" stroke="var(--panel)" stroke-width="2" stroke-dasharray="7 7"/>`; });
-    const enRuta = S.viajes.filter(v => v.estado === 'En ruta' && (!filtroEco || v.u === filtroEco));
-    enRuta.forEach(v => h += `<polyline points="${v.ruta.map(c => P(c).join(',')).join(' ')}" fill="none" stroke="var(--g2)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>`);
-    Object.entries(CIUDADES).forEach(([n, [, , lado]]) => { const [x, y] = P(n);
-      const t = lado === 'l' ? `x="${x - 11}" y="${y + 4}" text-anchor="end"` : lado === 'b' ? `x="${x}" y="${y + 21}" text-anchor="middle"` : `x="${x + 11}" y="${y + 4}"`;
-      h += `<circle cx="${x}" cy="${y}" r="5" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/><text ${t}>${esc(n)}</text>`; });
-    const pos = v => { const segs = v.ruta.slice(1).map((c, i) => [v.ruta[i], c, km2(v.ruta[i], c)]); let falta = v.avance * sum(segs, x => x[2]);
-      for (const [a, b, d] of segs) { if (falta <= d) { const [x1, y1] = P(a), [x2, y2] = P(b), f = falta / d; return [x1 + (x2 - x1) * f, y1 + (y2 - y1) * f]; } falta -= d; } return P(v.destino); };
-    enRuta.forEach(v => { const [x, y] = pos(v); const u = U(v.u), bajo = periodo(u.eco, -14).rend < u.meta;
-      h += `<g class="camion" data-eco="${u.eco}" style="cursor:pointer"><rect x="${x - 19}" y="${y - 12}" width="38" height="24" rx="6" fill="${bajo ? 'var(--acc)' : 'var(--g)'}" stroke="var(--panel)" stroke-width="2.5"/><text x="${x}" y="${y + 5}" text-anchor="middle" style="fill:#fff;stroke:none;font-family:Montserrat,sans-serif;font-weight:700;font-size:14px">${u.eco}</text></g>`; });
-    caja.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Unidades en ruta sobre los corredores">${h}</svg>`;
-    caja.querySelectorAll('.camion').forEach(e => e.addEventListener('click', () => verUnidad(e.dataset.eco)));
-  };
-  if (caja._ro) caja._ro.disconnect();
-  caja._ro = new ResizeObserver(dibujar); caja._ro.observe(caja);
-}
-
 /* ════════════════ navegación y sesión ════════════════ */
 const USUARIOS = {
-  admin: { clave: 'Flota2026', nombre: 'Administración', rol: 'Administrador', vistas: ['tablero', 'unidades', 'combustible', 'viajes', 'mantenimiento', 'llantas', 'operadores', 'alertas'] },
-  trafico: { clave: 'Flota2026', nombre: 'Jefe de tráfico', rol: 'Tráfico', vistas: ['tablero', 'unidades', 'combustible', 'viajes', 'operadores', 'alertas'] },
+  admin: { clave: 'Flota2026', nombre: 'Administración', rol: 'Administrador', vistas: ['tablero', 'vivo', 'seguridad', 'asistente', 'unidades', 'combustible', 'viajes', 'mantenimiento', 'llantas', 'operadores', 'alertas', 'roi'] },
+  trafico: { clave: 'Flota2026', nombre: 'Jefe de tráfico', rol: 'Tráfico', vistas: ['tablero', 'vivo', 'seguridad', 'asistente', 'unidades', 'combustible', 'viajes', 'operadores', 'alertas'] },
   operador: { clave: 'Flota2026', nombre: 'Luis Ángel Ramírez', rol: 'Operador · Eco 01', vistas: ['operador'], op: 'OP01' }
 };
-const VISTAS = { tablero: 'Tablero', unidades: 'Unidades', combustible: 'Combustible', viajes: 'Viajes', mantenimiento: 'Mantenimiento', llantas: 'Llantas', operadores: 'Operadores', alertas: 'Alertas', operador: 'Mi unidad' };
+const VISTAS = { tablero: 'Tablero', vivo: 'En vivo', seguridad: 'Seguridad', asistente: 'Asistente IA', roi: 'Calculadora de ahorro', unidades: 'Unidades', combustible: 'Combustible', viajes: 'Viajes', mantenimiento: 'Mantenimiento', llantas: 'Llantas', operadores: 'Operadores', alertas: 'Alertas', operador: 'Mi unidad' };
 let yo = null;
 $('#demoUs').innerHTML = Object.entries(USUARIOS).map(([u, d]) => `<button type="button" data-u="${u}"><span><b>${d.rol}</b><small>Usuario <b style="display:inline">${u}</b> · contraseña <b style="display:inline">${d.clave}</b></small></span><span style="color:var(--g);font-weight:700">Entrar →</span></button>`).join('');
 $('#demoUs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('#lgU').value = b.dataset.u; $('#lgP').value = USUARIOS[b.dataset.u].clave; entrar(); });
@@ -516,12 +604,20 @@ function entrar() {
   try { sessionStorage.setItem('avba_flotilla_sesion', u); } catch (e) {}
   arrancar();
 }
-function salir() { yo = null; try { sessionStorage.removeItem('avba_flotilla_sesion'); } catch (e) {} limpiarGraficas(); $('#app').classList.add('oculto'); $('#login').classList.remove('oculto'); location.hash = ''; }
+function salir() { yo = null; detenerVivo(); limpiarMapas(); $('#avisos').innerHTML = ''; finTour(); try { sessionStorage.removeItem('avba_flotilla_sesion'); } catch (e) {} limpiarGraficas(); $('#app').classList.add('oculto'); $('#login').classList.remove('oculto'); location.hash = ''; }
 $('#salirL').onclick = salir; $('#salirM').onclick = salir;
-$('#resetL').onclick = () => { try { localStorage.removeItem(CLAVE); } catch (e) {} cargar(); ir(); toast('Demo reiniciado con los datos de ejemplo'); };
+$('#resetL').onclick = () => { try { localStorage.removeItem(CLAVE); localStorage.removeItem('avba_flotilla_roi'); } catch (e) {} detenerVivo(); cargar(); iniciarVivo(true); ir(); toast('Demo reiniciado con los datos de ejemplo'); };
+$('#campana').onclick = abrirCampana;
+$('#bImprimir').onclick = () => { location.hash = 'tablero'; setTimeout(() => window.print(), 900); };
+document.addEventListener('click', e => { if (!e.target.closest('#campana, #campanaP')) { const p = $('#campanaP'); if (p) p.hidden = true; } });
 function arrancar() {
-  cargar();
-  $('#login').classList.add('oculto'); $('#app').classList.remove('oculto');
+  if (!S || !S._listo) cargar(); S._listo = true;
+  $('#login').classList.add('oculto'); $('#rastreo').classList.add('oculto'); $('#app').classList.remove('oculto');
+  const op = yo.rol.startsWith('Operador');
+  iniciarVivo(!op);
+  $('#sup').hidden = op;
+  const vivoTxt = () => { const n = Object.keys(VIVO.camiones).length; $('#supVivo').textContent = `En vivo · ${n} unidades transmitiendo`; };
+  vivoTxt(); pintarCampana();
   const nAl = alertas().filter(a => a.nivel === 'r').length;
   const links = yo.vistas.map(v => `<a href="#${v}" data-v="${v}">${VISTAS[v]}${v === 'alertas' && nAl ? `<span class="cta">${nAl}</span>` : ''}</a>`).join('');
   $('#navL').innerHTML = links; $('#navM').innerHTML = links;
@@ -529,11 +625,13 @@ function arrancar() {
   ir();
 }
 function ir() {
-  if (!yo) return;
+  if (location.hash.startsWith('#rastreo/')) { vRastreo(decodeURIComponent(location.hash.slice(9))); return; }
+  if (!yo) { $('#rastreo').classList.add('oculto'); $('#login').classList.remove('oculto'); return; }
+  if (!$('#rastreo').classList.contains('oculto')) { $('#rastreo').classList.add('oculto'); $('#app').classList.remove('oculto'); }
   let v = location.hash.slice(1); if (!yo.vistas.includes(v)) v = yo.vistas[0];
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
-  limpiarGraficas(); cerrarCajon();
-  ({ tablero: vTablero, unidades: vUnidades, combustible: vCombustible, viajes: vViajes, mantenimiento: vMantenimiento, llantas: vLlantas, operadores: vOperadores, alertas: vAlertas, operador: vOperador })[v]();
+  limpiarGraficas(); limpiarMapas(); cerrarCajon(); cerrarModal();
+  ({ vivo: vVivo, seguridad: vSeguridad, asistente: vAsistente, roi: vRoi, tablero: vTablero, unidades: vUnidades, combustible: vCombustible, viajes: vViajes, mantenimiento: vMantenimiento, llantas: vLlantas, operadores: vOperadores, alertas: vAlertas, operador: vOperador })[v]();
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', ir);
@@ -546,7 +644,10 @@ const estadoPill = e => `<span class="pill ${e === 'En ruta' ? 'p-g' : e === 'Ta
 function vTablero() {
   const p = periodo(null, -30), q = periodo(null, -60, -30), ck = costoKm(), ckT = sum(Object.values(ck)), ckQ = (() => { const pq = periodo(null, -60, -30); return pq.lit * precioProm() / (pq.km || 1); })();
   const bajo = S.unidades.filter(u => periodo(u.eco, -30).rend < u.meta), al = alertas(), ruta = S.unidades.filter(u => u.estado === 'En ruta');
+  const opsA = oportunidades(), totA = sum(opsA, o => o.monto), maxA = Math.max(...opsA.map(o => o.monto), 1);
   $('#vista').innerHTML = `
+  <div class="hero" id="hero"><div><small>Oportunidades de ahorro detectadas este mes</small><b class="grande">${mx(totA)}</b><p>${mx(totA * 12)} al año si se atienden. El asistente las ordena por impacto y dice qué hacer con cada una.</p><a class="btn" href="#asistente" style="text-decoration:none;display:inline-flex;align-items:center">Ver qué hacer →</a></div>
+    <div class="hero-ops">${opsA.slice(0, 5).map(o => `<div><span>${esc(o.area)}</span><b>${mx(o.monto)}</b><i><u style="width:${Math.round(o.monto / maxA * 100)}%"></u></i></div>`).join('')}</div></div>
   <div class="titulo"><div><h1>La flotilla rinde ${nf(p.rend, 2)} km/L este mes; ${bajo.length} unidades están bajo su meta</h1>
     <p>Últimos 30 días · ${S.unidades.length} unidades · datos de ejemplo</p></div>
     <button class="btn" id="bNuevaCarga">＋ Registrar carga de diésel</button></div>
@@ -559,9 +660,8 @@ function vTablero() {
     ${kpi('En ruta ahora', `${ruta.length} de ${S.unidades.length}`, `<em style="color:var(--sub)">${S.unidades.filter(u => u.estado === 'Taller').length} en taller</em>`)}
   </div>
   <div class="grid g2" style="margin-bottom:14px">
-    <div class="panel"><h2>Unidades en ruta ahora</h2><p class="nota">Cada recuadro es un tractocamión en su punto del viaje; naranja si rinde menos que su meta. Tócalo para ver su ficha.</p>
-      <div id="mapa"></div>
-      <div class="leyenda" style="margin-top:6px"><span><i style="background:var(--g)"></i>Dentro de meta</span><span><i style="background:var(--acc)"></i>Bajo meta de rendimiento</span><span><i style="background:var(--g2);border-radius:2px"></i>Ruta del viaje</span></div></div>
+    <div class="panel"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><div><h2><span class="vivo-dot"></span>Unidades en ruta, en vivo</h2><p class="nota">Toca un camión para ver velocidad, diésel y hora de llegada. Naranja: rinde menos que su meta; gris: detenido.</p></div><a href="#vivo" class="btn sec chico" style="text-decoration:none">Pantalla completa</a></div>
+      <div id="mapa" class="lmap" style="height:400px;border-radius:12px;overflow:hidden"></div></div>
     <div class="panel"><h2>Lo que pide atención</h2><p class="nota">${al.filter(a => a.nivel === 'r').length} críticas · ${al.filter(a => a.nivel === 'a').length} por vencer</p>
       <div class="lista">${al.slice(0, 7).map(a => `<div class="fila"><span class="pill ${a.nivel === 'r' ? 'p-r' : 'p-a'}">${a.tipo}</span><div class="t"><b>${esc(a.txt)}</b><small>${esc(a.det)}</small></div></div>`).join('')}</div>
       <a href="#alertas" style="color:var(--g);font-weight:600">Ver todas las alertas →</a></div>
@@ -576,7 +676,7 @@ function vTablero() {
     <div class="panel"><h2>Tiempo en ralentí por unidad</h2><p class="nota">% de horas de motor detenido y encendido; arriba de 15% se quema diésel sin avanzar (≈3 L por hora)</p><div class="fig"><canvas id="gRal"></canvas></div></div>
   </div>`;
   $('#bNuevaCarga').onclick = () => formCarga();
-  mapa($('#mapa'));
+  mapaVivo($('#mapa'));
   const fechas = Array.from({ length: 90 }, (_, i) => dia(i - 89));
   const lit = fechas.map(f => sum(S.dias.filter(x => x.fecha === f), x => x.lit)), km = fechas.map(f => sum(S.dias.filter(x => x.fecha === f), x => x.km));
   const g = color('--g'), acc = color('--acc'), sl = color('--slate'), g2 = color('--g2'), red = color('--red'), amb = color('--amb');
@@ -630,7 +730,7 @@ function verUnidad(eco) {
   const u = U(eco), p = periodo(eco, -30), v = S.viajes.find(x => x.folio === u.viaje), ck = costoKm(eco), cs = S.cargas.filter(c => c.u === eco).slice(-8).reverse();
   $('#cajonC').innerHTML = `<div class="caja-cab"><div><span class="eco">ECO ${u.eco}</span> ${estadoPill(u.estado)}<h2>${esc(u.marca)} ${esc(u.modelo)} ${u.anio}</h2>
     <small style="color:var(--sub)">${esc(u.config)} · placas ${esc(u.placas)} · VIN ${esc(u.vin)} · ${esc(u.motor)} · tanques ${nf(u.tanque)} L</small></div><button class="cerrar" aria-label="Cerrar">×</button></div>
-    ${v ? `<div class="aviso g"><b>En ruta:</b> ${esc(v.origen)} → ${esc(v.destino)} · ${esc(v.cliente)} · ${esc(v.carga)} ${nf(v.peso, 1)} t · ${nf(v.avance * 100)}% del recorrido · Carta Porte ${esc(v.cartaPorte)}</div>` : ''}
+    ${v ? `<div class="aviso g"><b>En ruta:</b> ${esc(v.origen)} → ${esc(v.destino)} · ${esc(v.cliente)} · ${esc(v.carga)} ${nf(v.peso, 1)} t · ${nf(v.avance * 100)}% del recorrido · Carta Porte ${esc(v.cartaPorte)} <button class="btn sec chico" data-rastreo="${esc(v.folio)}" style="margin-left:6px">Compartir seguimiento</button></div>` : ''}
     <div class="kpis">${kpi('Odómetro', nf(u.odo) + ' km')}${kpi('Horómetro', nf(u.horo) + ' h')}${kpi('Rendimiento 30 d', nf(p.rend, 2) + ' km/L', `<em class="${p.rend < u.meta ? 'baja' : 'sube'}">meta ${nf(u.meta, 2)}</em>`)}
       ${kpi('Km en 30 días', nf(p.km))}${kpi('Ralentí', nf(p.ralPct * 100, 1) + '%')}${kpi('Costo por km', mx(sum(Object.values(ck)), 2))}</div>
     <div class="panel" style="margin-bottom:14px"><h2>Kilómetros y rendimiento por día</h2><p class="nota">Últimos 60 días · operador: ${esc(OP(u.operador).nombre)}</p><div class="fig"><canvas id="gU1"></canvas></div></div>
@@ -684,12 +784,13 @@ function vCombustible() {
   <div class="grid g2b" style="margin-bottom:14px">
     <div class="panel"><h2>Litros por estación</h2><p class="nota">Últimos 30 días</p><div class="fig"><canvas id="gEst"></canvas></div></div>
     <div class="panel"><h2>Gasto en diésel por unidad</h2><p class="nota">Últimos 30 días, de mayor a menor</p><div class="fig"><canvas id="gGastoU"></canvas></div></div></div>
-  <div class="panel"><h2>Bitácora de cargas</h2><div class="filtros"><select id="fcU"><option value="">Todas las unidades</option>${S.unidades.map(u => `<option value="${u.eco}">Eco ${u.eco}</option>`).join('')}</select></div>
+  <div class="panel"><h2>Bitácora de cargas</h2><div class="filtros"><button class="btn sec chico" id="bCsvC">Descargar Excel</button><select id="fcU"><option value="">Todas las unidades</option>${S.unidades.map(u => `<option value="${u.eco}">Eco ${u.eco}</option>`).join('')}</select></div>
     <div class="scroll"><table><thead><tr><th>Fecha</th><th>Unidad</th><th>Operador</th><th>Estación</th><th class="n">Litros</th><th class="n">$/L</th><th class="n">Importe</th><th class="n">Odómetro</th><th class="n">Horómetro</th><th class="n">km tramo</th><th class="n">km/L</th></tr></thead><tbody id="tbC"></tbody></table></div></div>`;
   $('#bCarga').onclick = () => formCarga();
   const pinta = () => { const fu = $('#fcU').value; $('#tbC').innerHTML = S.cargas.filter(c => !fu || c.u === fu).slice().sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 60).map(c => { const r = rendCarga(c), u = U(c.u), mal = r && r < u.meta * 0.9, exc = c.litros > u.tanque;
     return `<tr><td>${dmy(c.fecha)}${c.nueva ? ' <span class="pill p-g">nueva</span>' : ''}</td><td><span class="eco">${c.u}</span></td><td>${esc(OP(c.op).nombre)}</td><td>${esc(c.est)}</td><td class="n" style="${exc ? 'color:var(--red);font-weight:700' : ''}">${nf(c.litros)}</td><td class="n">${nf(c.precio, 2)}</td><td class="n">${mx(c.litros * c.precio)}</td><td class="n">${nf(c.odo)}</td><td class="n">${nf(c.horo)}</td><td class="n">${nf(c.kmTramo)}</td><td class="n" style="${mal ? 'color:var(--acc);font-weight:700' : ''}">${r ? nf(r, 2) : '—'}</td></tr>`; }).join(''); };
   $('#fcU').onchange = pinta; pinta();
+  $('#bCsvC').onclick = () => csv('cargas-diesel', ['Fecha', 'Unidad', 'Operador', 'Estación', 'Litros', 'Precio', 'Importe', 'Odómetro', 'Horómetro', 'Km tramo', 'km/L'], S.cargas.slice().sort((a, b) => b.fecha.localeCompare(a.fecha)).map(c => [c.fecha, c.u, OP(c.op).nombre, c.est, c.litros, c.precio, Math.round(c.litros * c.precio), c.odo, c.horo, c.kmTramo, rendCarga(c) ? rendCarga(c).toFixed(2) : '']));
   const g = color('--g'), acc = color('--acc'), sl = color('--slate'), g2 = color('--g2'), red = color('--red');
   const cc = S.cargas.filter(c => rendCarga(c));
   grafica('gDisp', { type: 'scatter', data: { datasets: [{ data: cc.map(c => ({ x: c.kmTramo, y: c.litros, c })), pointRadius: 4, backgroundColor: cc.map(c => rendCarga(c) < U(c.u).meta * 0.9 ? acc : alfa(g, .55)) }] },
@@ -739,17 +840,26 @@ function vViajes() {
   <div class="grid g2b" style="margin-bottom:14px">
     <div class="panel"><h2>Ingreso y costo directo por semana</h2><p class="nota">Barras apiladas: diésel, casetas, operador y viáticos · línea: flete cobrado</p><div class="fig alto"><canvas id="gVSem"></canvas></div></div>
     <div class="panel"><h2>Margen por ruta</h2><p class="nota">Promedio por viaje, últimos 90 días</p><div class="fig alto"><canvas id="gVRuta"></canvas></div></div></div>
-  <div class="panel"><h2>Viajes</h2><div class="filtros"><select id="fvE"><option value="">Todos</option><option>En ruta</option><option>Terminado</option></select><select id="fvU"><option value="">Todas las unidades</option>${S.unidades.map(u => `<option value="${u.eco}">Eco ${u.eco}</option>`).join('')}</select></div>
-    <div class="scroll"><table><thead><tr><th>Folio</th><th>Unidad</th><th>Operador</th><th>Ruta</th><th>Cliente y carga</th><th>Salida</th><th class="n">km</th><th class="n">Diésel</th><th class="n">Casetas</th><th class="n">Flete</th><th class="n">Margen</th><th>Estado</th></tr></thead><tbody id="tbV"></tbody></table></div></div>`;
+  <div class="grid g2b" style="margin-bottom:14px">
+    <div class="panel"><h2>Utilidad de cada unidad este mes</h2><p class="nota">Flete menos diésel, casetas, operador, mantenimiento, llantas, seguro y financiamiento</p><div class="fig alto"><canvas id="gVUni"></canvas></div></div>
+    <div class="panel"><h2>Ingreso por cliente</h2><p class="nota">Últimos 90 días</p><div class="fig alto"><canvas id="gVCli"></canvas></div></div></div>
+  <div class="panel"><h2>Viajes</h2><div class="filtros"><button class="btn sec chico" id="bCsvV">Descargar Excel</button><select id="fvE"><option value="">Todos</option><option>En ruta</option><option>Terminado</option></select><select id="fvU"><option value="">Todas las unidades</option>${S.unidades.map(u => `<option value="${u.eco}">Eco ${u.eco}</option>`).join('')}</select></div>
+    <div class="scroll"><table><thead><tr><th>Folio</th><th>Unidad</th><th>Operador</th><th>Ruta</th><th>Cliente y carga</th><th>Salida</th><th class="n">km</th><th class="n">Diésel</th><th class="n">Casetas</th><th class="n">Flete</th><th class="n">Margen</th><th>Estado</th><th></th></tr></thead><tbody id="tbV"></tbody></table></div></div>`;
   const pinta = () => { const fe = $('#fvE').value, fu = $('#fvU').value; $('#tbV').innerHTML = S.viajes.filter(v => (!fe || v.estado === fe) && (!fu || v.u === fu)).slice().sort((a, b) => b.salida.localeCompare(a.salida)).slice(0, 80).map(v => { const m = v.flete - v.diesel - v.casetas - v.viaticos - v.sueldo;
-    return `<tr><td style="white-space:nowrap">${v.folio}<small style="display:block;color:var(--sub)">${v.cartaPorte}</small></td><td><span class="eco">${v.u}</span></td><td>${esc(OP(v.op).nombre)}</td><td style="white-space:nowrap">${esc(v.origen)} → ${esc(v.destino)}</td><td>${esc(v.cliente)}<small style="display:block;color:var(--sub)">${esc(v.carga)} · ${nf(v.peso, 1)} t</small></td><td style="white-space:nowrap">${dmy(v.salida)}</td><td class="n">${nf(v.km)}</td><td class="n">${mx(v.diesel)}</td><td class="n">${mx(v.casetas)}</td><td class="n">${mx(v.flete)}</td><td class="n" style="color:${m < 0 ? 'var(--red)' : 'var(--g)'};font-weight:600">${mx(m)}</td><td>${v.estado === 'En ruta' ? `<span class="pill p-g">En ruta ${nf(v.avance * 100)}%</span>` : '<span class="pill p-s">Terminado</span>'}</td></tr>`; }).join(''); };
+    return `<tr><td style="white-space:nowrap">${v.folio}<small style="display:block;color:var(--sub)">${v.cartaPorte}</small></td><td><span class="eco">${v.u}</span></td><td>${esc(OP(v.op).nombre)}</td><td style="white-space:nowrap">${esc(v.origen)} → ${esc(v.destino)}</td><td>${esc(v.cliente)}<small style="display:block;color:var(--sub)">${esc(v.carga)} · ${nf(v.peso, 1)} t</small></td><td style="white-space:nowrap">${dmy(v.salida)}</td><td class="n">${nf(v.km)}</td><td class="n">${mx(v.diesel)}</td><td class="n">${mx(v.casetas)}</td><td class="n">${mx(v.flete)}</td><td class="n" style="color:${m < 0 ? 'var(--red)' : 'var(--g)'};font-weight:600">${mx(m)}</td><td>${v.estado === 'En ruta' ? `<span class="pill p-g">En ruta ${nf(v.avance * 100)}%</span>` : '<span class="pill p-s">Terminado</span>'}</td><td>${v.estado === 'En ruta' ? `<button class="btn sec chico" data-rastreo="${esc(v.folio)}">Compartir</button>` : ''}</td></tr>`; }).join(''); };
+  $('#bCsvV').onclick = () => csv('viajes', ['Folio', 'Carta Porte', 'Unidad', 'Operador', 'Origen', 'Destino', 'Cliente', 'Carga', 'Toneladas', 'Salida', 'Km', 'Diésel', 'Casetas', 'Operador y viáticos', 'Flete', 'Margen', 'Estado'], S.viajes.slice().sort((a, b) => b.salida.localeCompare(a.salida)).map(v => [v.folio, v.cartaPorte, v.u, OP(v.op).nombre, v.origen, v.destino, v.cliente, v.carga, v.peso, v.salida, v.km, v.diesel, v.casetas, v.sueldo + v.viaticos, v.flete, v.flete - v.diesel - v.casetas - v.viaticos - v.sueldo, v.estado]));
   $('#fvE').onchange = pinta; $('#fvU').onchange = pinta; pinta();
   const g = color('--g'), acc = color('--acc'), sl = color('--slate'), amb = color('--amb'), g2 = color('--g2');
   const sem = Array.from({ length: 12 }, (_, i) => { const a = -7 * (12 - i), b = a + 7, vs = S.viajes.filter(v => diasA(v.salida) > a && diasA(v.salida) <= b); return { l: corta(dia(a + 1)), d: sum(vs, v => v.diesel), c: sum(vs, v => v.casetas), o: sum(vs, v => v.viaticos + v.sueldo), f: sum(vs, v => v.flete) }; });
   grafica('gVSem', { data: { labels: sem.map(s => s.l), datasets: [{ type: 'bar', label: 'Diésel', data: sem.map(s => s.d), backgroundColor: g2, stack: 'c' }, { type: 'bar', label: 'Casetas', data: sem.map(s => s.c), backgroundColor: amb, stack: 'c' }, { type: 'bar', label: 'Operador y viáticos', data: sem.map(s => s.o), backgroundColor: alfa(sl, .7), stack: 'c' },
     { type: 'line', label: 'Flete', data: sem.map(s => s.f), borderColor: g, backgroundColor: g, borderWidth: 2.5, pointRadius: 3, tension: .3 }] },
     options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: true, position: 'top', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${mx(c.raw)}` } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: v => '$' + nf(v / 1000) + ' mil' } } } } });
-  const rs = {}; S.viajes.filter(v => v.estado === 'Terminado').forEach(v => { const k = v.origen + ' → ' + v.destino; (rs[k] = rs[k] || []).push(v.flete - v.diesel - v.casetas - v.viaticos - v.sueldo); });
+  const pu = S.unidades.map(u => { const vs = S.viajes.filter(v => v.u === u.eco && diasA(v.salida) > -30), km = sum(vs, v => v.kmReal || v.km), ot = sum(S.ordenes.filter(o => o.u === u.eco && diasA(o.fecha) > -30), o => o.costo);
+    return { e: u.eco, m: sum(vs, v => v.flete - v.diesel - v.casetas - v.viaticos - v.sueldo) - ot - km * 0.62 - 46000 }; }).sort((a, b) => b.m - a.m);
+  grafica('gVUni', { type: 'bar', data: { labels: pu.map(x => 'Eco ' + x.e), datasets: [{ data: pu.map(x => Math.round(x.m)), backgroundColor: pu.map(x => x.m < 0 ? color('--red') : color('--ok')), borderRadius: 4 }] }, options: { scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => '$' + nf(v / 1000) + ' mil' } } }, plugins: { tooltip: { callbacks: { label: c => ' ' + mx(c.raw) + ' de utilidad' } } } } });
+  const pc = CLIENTES.map(c => ({ c, f: sum(S.viajes.filter(v => v.cliente === c), v => v.flete) })).sort((a, b) => b.f - a.f);
+  grafica('gVCli', { type: 'doughnut', data: { labels: pc.map(x => x.c), datasets: [{ data: pc.map(x => x.f), backgroundColor: ['#0B2545', '#0C447C', '#185FA5', '#3f86cc', '#7cb3e6', '#a9cdef', '#c98a00', '#2F6B1E'], borderColor: color('--panel'), borderWidth: 2 }] }, options: { cutout: '55%', plugins: { legend: { display: true, position: 'right', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => ` ${mx(c.raw)}` } } } } });
+  const rs = {}; S.viajes.filter(v => v.estado === 'Terminado' && !v.vacio).forEach(v => { const k = v.origen + ' → ' + v.destino; (rs[k] = rs[k] || []).push(v.flete - v.diesel - v.casetas - v.viaticos - v.sueldo); });
   const rr = Object.entries(rs).map(([k, a]) => ({ k, m: sum(a) / a.length, n: a.length })).filter(x => x.n >= 2).sort((a, b) => b.m - a.m).slice(0, 10);
   grafica('gVRuta', { type: 'bar', data: { labels: rr.map(x => x.k), datasets: [{ data: rr.map(x => Math.round(x.m)), backgroundColor: rr.map(x => x.m < 0 ? acc : g), borderRadius: 4 }] },
     options: { indexAxis: 'y', scales: { y: { grid: { display: false } }, x: { ticks: { callback: v => '$' + nf(v / 1000) + ' mil' } } }, plugins: { tooltip: { callbacks: { label: c => ` ${mx(c.raw)} por viaje (${rr[c.dataIndex].n} viajes)` } } } } });
@@ -809,11 +919,12 @@ function vOperadores() {
   $('#vista').innerHTML = `<div class="titulo"><div><h1>${esc(ops[0].o.nombre.split(' ').slice(0, 2).join(' '))} encabeza el ranking de operadores</h1><p>Calificación de 30 días: rendimiento contra meta (40%), manejo seguro (30%), ralentí (15%) y documentos vigentes (15%)</p></div></div>
   <div class="grid g2b" style="margin-bottom:14px"><div class="panel"><h2>Ranking de operadores</h2><p class="nota">Calificación de 0 a 100</p><div class="fig alto" style="height:420px"><canvas id="gOps"></canvas></div></div>
     <div class="panel"><h2>Horas de conducción hoy · NOM-087-SCT-2-2017</h2><p class="nota">Pausa de al menos 30 minutos después de 5 horas de manejo continuo. En rojo, tramos que ya pasaron de 5 horas.</p>${horasHoy()}</div></div>
-  <div class="panel"><h2>Operadores</h2><div class="scroll"><table><thead><tr><th>Operador</th><th>Unidad</th><th class="n">Calif.</th><th class="n">km 30 d</th><th class="n">km/L</th><th class="n">Frenados bruscos</th><th class="n">Excesos de velocidad</th><th>Licencia</th><th>Psicofísico</th></tr></thead><tbody>
+  <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>Operadores</h2><button class="btn sec chico" id="bCsvO">Descargar Excel</button></div><div class="scroll"><table><thead><tr><th>Operador</th><th>Unidad</th><th class="n">Calif.</th><th class="n">km 30 d</th><th class="n">km/L</th><th class="n">Frenados bruscos</th><th class="n">Excesos de velocidad</th><th>Licencia</th><th>Psicofísico</th></tr></thead><tbody>
     ${ops.map(({ o, s }) => { const dl = diasA(o.licVence), dp = diasA(o.psicofisico); return `<tr class="clic" data-op="${o.id}"><td><b>${esc(o.nombre)}</b><small style="display:block;color:var(--sub)">${esc(o.lic)} · ${esc(o.tel)}</small></td><td>${o.unidad ? `<span class="eco">${o.unidad}</span>` : '<span class="pill p-s">Relevo</span>'}</td>
       <td class="n"><b style="color:${s.total >= 80 ? 'var(--g)' : s.total >= 65 ? 'var(--amb)' : 'var(--acc)'}">${s.total}</b></td><td class="n">${nf(s.km)}</td><td class="n">${s.rend ? nf(s.rend, 2) : '—'}</td><td class="n">${o.frenados}</td><td class="n">${o.excesos}</td>
       <td><span class="pill ${dl < 0 ? 'p-r' : dl <= 30 ? 'p-a' : 'p-g'}">${dl < 0 ? 'Vencida' : dmy(o.licVence)}</span></td><td><span class="pill ${dp < 0 ? 'p-r' : dp <= 30 ? 'p-a' : 'p-g'}">${dp < 0 ? 'Vencido' : dmy(o.psicofisico)}</span></td></tr>`; }).join('')}</tbody></table></div></div>`;
   document.querySelectorAll('tr[data-op]').forEach(t => t.onclick = () => verOperador(t.dataset.op));
+  $('#bCsvO').onclick = () => csv('operadores', ['Operador', 'Unidad', 'Calificación', 'Km 30 días', 'km/L', 'Frenados bruscos', 'Excesos de velocidad', 'Licencia vence', 'Psicofísico vence'], ops.map(({ o, s }) => [o.nombre, o.unidad, s.total, Math.round(s.km), s.rend ? s.rend.toFixed(2) : '', o.frenados, o.excesos, o.licVence, o.psicofisico]));
   grafica('gOps', { type: 'bar', data: { labels: ops.map(x => x.o.nombre.split(' ').slice(0, 2).join(' ')), datasets: [{ data: ops.map(x => x.s.total), backgroundColor: ops.map(x => x.s.total >= 80 ? color('--g') : x.s.total >= 65 ? color('--amb') : color('--acc')), borderRadius: 4 }] },
     options: { indexAxis: 'y', scales: { x: { min: 0, max: 100 }, y: { grid: { display: false } } }, onClick: (e, el) => { if (el[0]) verOperador(ops[el[0].index].o.id); } } });
 }
@@ -864,6 +975,9 @@ function vOperador() {
       <div style="color:var(--sub);font-size:14px">${esc(v.cliente)} · ${esc(v.carga)} ${nf(v.peso, 1)} t · ${nf(v.km)} km</div><div class="barra" style="margin-top:10px;height:12px"><i style="width:${Math.round(v.avance * 100)}%"></i></div><small style="color:var(--sub)">${nf(v.avance * 100)}% del recorrido</small></div>` : ''}
     ${hecho ? '<div class="aviso g" style="margin-top:10px">Checklist pre-viaje de hoy completo ✓</div>' : '<div class="aviso a" style="margin-top:10px">Falta el checklist pre-viaje de hoy.</div>'}
     <div class="gran"><button id="mCarga"><b>Cargar diésel</b><small>Litros, odómetro, horómetro y foto del ticket</small></button><button id="mCheck"><b>Checklist pre-viaje</b><small>Llantas, frenos, luces, niveles</small></button></div>
+    <button class="btn-panico" id="mPanico">Botón de pánico</button>
+    <div class="gran"><button id="mInc"><b>Reportar incidente</b><small>Falla, accidente, retén o asalto, con foto</small></button><button id="mDocs"><b>Mis documentos</b><small>Licencia, psicofísico y póliza</small></button></div>
+    ${(() => { const r = S.operadores.map(x => ({ x, s: scoreOp(x) })).sort((a, b) => b.s.total - a.s.total), i = r.findIndex(z => z.x.id === o.id), s = r[i].s; return `<div class="panel" style="margin-bottom:12px"><h2>Mi calificación: ${s.total}</h2><p class="nota">Lugar ${i + 1} de ${r.length} operadores este mes</p><div class="barra" style="height:12px"><i style="width:${s.total}%"></i></div><div class="medallas">${s.pRend >= 75 ? '<span>Manejo económico</span>' : ''}${s.pSeg >= 85 ? '<span>Cero excesos</span>' : ''}${s.pDoc === 100 ? '<span>Documentos al día</span>' : ''}<span>${nf(s.km)} km este mes</span></div></div>`; })()}
     <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">${kpi('Diésel', nf(u.nivel * 100) + '%')}${kpi('km/L 7 días', nf(p.rend, 2))}${kpi('km 7 días', nf(p.km))}</div>
     <div class="panel"><h2>Mis horas de hoy</h2><p class="nota">Recuerda: pausa de 30 minutos después de 5 horas de manejo continuo (NOM-087).</p>
       <div class="sel-seg" id="mEstado"><button data-e="c" class="on">Manejando</button><button data-e="p">En pausa</button><button data-e="d">Descanso</button></div>
@@ -871,6 +985,22 @@ function vOperador() {
     <div class="panel" style="margin-top:12px"><h2>Mi rendimiento por día</h2><div class="fig bajo"><canvas id="gMi"></canvas></div></div></div>`;
   $('#mCarga').onclick = () => formCarga(u.eco, o.id);
   $('#mCheck').onclick = () => checklist(u);
+  $('#mPanico').onclick = () => {
+    $('#modalC').innerHTML = `<div class="panico-cab"><b>¿Enviar alerta de pánico?</b></div><p style="margin:12px 0">Tráfico recibe tu ubicación al instante y te llama. Úsalo sólo en una emergencia.</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn sec" data-cancelar>Cancelar</button><button class="btn" id="pnSi" style="background:var(--red)">Enviar alerta</button></div>`;
+    $('#modal').classList.remove('oculto');
+    $('#pnSi').onclick = () => { registrarEvento('panico', u.eco, { op: o.id, guardar: true }); cerrarModal(); toast('Alerta enviada a tráfico. Mantén la calma; te llamarán en segundos.'); };
+  };
+  $('#mInc').onclick = () => {
+    $('#modalC').innerHTML = `<h2 style="margin:0 0 10px">Reportar incidente</h2><form id="fInc"><div class="campo"><label for="iT">¿Qué pasó?</label><select id="iT"><option>Falla mecánica</option><option>Ponchadura</option><option>Accidente</option><option>Retén o revisión</option><option>Robo o asalto</option><option>Carretera cerrada o clima</option></select></div>
+      <div class="campo"><label for="iD">Detalles</label><textarea id="iD" rows="3" placeholder="Qué ves, si hay heridos, si puedes seguir"></textarea></div><div class="campo"><label for="iF">Foto (opcional)</label><input id="iF" type="file" accept="image/*"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn sec" data-cancelar>Cancelar</button><button class="btn">Enviar reporte</button></div></form>`;
+    $('#modal').classList.remove('oculto');
+    $('#fInc').onsubmit = e => { e.preventDefault(); const t = $('#iT').value; registrarEvento('incidente', u.eco, { op: o.id, txt: 'Incidente: ' + t, det: ($('#iD').value.trim() || 'Sin detalles') + ' · ' + o.nombre.split(' ')[0], guardar: true }); cerrarModal(); toast('Reporte enviado a tráfico'); };
+  };
+  $('#mDocs').onclick = () => {
+    $('#modalC').innerHTML = `<h2 style="margin:0 0 10px">Mis documentos</h2><div class="lista">${docFila('Licencia federal (' + esc(o.lic) + ')', o.licVence)}${docFila('Examen psicofísico integral', o.psicofisico)}${docFila('Póliza de seguro de la Eco ' + u.eco, u.seguro)}${docFila('Verificación físico-mecánica', u.fisicoMec)}</div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn" data-cancelar>Cerrar</button></div>`;
+    $('#modal').classList.remove('oculto');
+  };
   let cont = 3.6; const pintaH = () => { const fal = 5 - cont; $('#mHoras').innerHTML = `<div class="num" style="font-size:34px;font-weight:700;color:${fal < 0.5 ? 'var(--acc)' : 'var(--g)'}">${nf(cont, 1)} h seguidas</div><div class="barra" style="height:12px"><i style="width:${Math.min(100, cont / 5 * 100)}%;background:${fal < 0.5 ? 'var(--acc)' : 'var(--g)'}"></i></div><small style="color:var(--sub)">${fal > 0 ? `Te toca pausa en ${Math.floor(fal)} h ${Math.round((fal % 1) * 60)} min` : 'Toca tu pausa de 30 minutos'}</small>`; };
   pintaH(); $('#mEstado').onclick = e => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#mEstado button').forEach(x => x.classList.toggle('on', x === b)); if (b.dataset.e !== 'c') cont = 0; pintaH(); toast(b.dataset.e === 'c' ? 'Manejando' : b.dataset.e === 'p' ? 'Pausa registrada' : 'Descanso registrado'); };
   const ds = S.dias.filter(x => x.u === u.eco && diasA(x.fecha) > -21 && x.km);
@@ -886,8 +1016,478 @@ function checklist(u) {
     toast(mal.length ? `Checklist enviado con ${mal.length} punto(s) por revisar` : 'Checklist completo: unidad lista para salir'); ir(); };
 }
 
+/* ════════════════ caminos: puntos intermedios sobre la carretera ════════════════ */
+const CAMINOS = {
+  'Nuevo Laredo|Monterrey': [[26.95, -99.85], [26.5, -100.18], [26.05, -100.27]],
+  'Monterrey|Saltillo': [[25.67, -100.46], [25.6, -100.75], [25.54, -100.95]],
+  'Saltillo|San Luis Potosí': [[25.2, -100.83], [24.62, -100.34], [23.65, -100.64], [22.9, -100.45], [22.45, -100.75]],
+  'San Luis Potosí|Querétaro': [[21.8, -100.73], [21.3, -100.52], [20.85, -100.43]],
+  'Querétaro|CDMX': [[20.39, -99.99], [20.32, -99.81], [19.9, -99.34], [19.62, -99.2]],
+  'Manzanillo|Guadalajara': [[19.24, -103.72], [19.7, -103.46], [20.42, -103.6]],
+  'Guadalajara|Lagos de Moreno': [[20.81, -102.76], [21.25, -102.33]],
+  'León|Celaya': [[20.94, -101.43], [20.68, -101.35]],
+  'CDMX|Puebla': [[19.35, -98.67]],
+  'Puebla|Veracruz': [[18.86, -97.37], [18.85, -97.1], [18.89, -96.93]],
+  'Lagos de Moreno|San Luis Potosí': [[21.86, -101.59], [21.9, -101.38]]
+};
+const tramo = (a, b) => { const d = CAMINOS[a + '|' + b], r = CAMINOS[b + '|' + a]; return [CIUDADES[a].slice(0, 2), ...(d || (r ? [...r].reverse() : [])), CIUDADES[b].slice(0, 2)]; };
+const trazo = ruta => { const pts = []; ruta.slice(1).forEach((c, i) => tramo(ruta[i], c).forEach((p, j) => { if (i === 0 || j > 0) pts.push(p); })); return pts; };
+const hav = (p, q) => { const r = Math.PI / 180, h = Math.sin((q[0] - p[0]) * r / 2) ** 2 + Math.cos(p[0] * r) * Math.cos(q[0] * r) * Math.sin((q[1] - p[1]) * r / 2) ** 2; return 2 * 6371 * Math.asin(Math.sqrt(h)); };
+const largoKm = pts => sum(pts.slice(1).map((p, i) => hav(pts[i], p)));
+function puntoEn(pts, f) {
+  let falta = Math.max(0, Math.min(1, f)) * largoKm(pts);
+  for (let i = 1; i < pts.length; i++) {
+    const d = hav(pts[i - 1], pts[i]);
+    if (falta <= d || i === pts.length - 1) {
+      const t = d ? Math.min(1, falta / d) : 0, a = pts[i - 1], b = pts[i];
+      const rumbo = Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]) * 180 / Math.PI;
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, rumbo];
+    }
+    falta -= d;
+  }
+  return [...pts[pts.length - 1], 0];
+}
+const hora = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const hace = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'ahora' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; };
+
+/* ════════════════ geocercas ════════════════ */
+const GEOCERCAS = [
+  { n: 'Patio central Querétaro', t: 'patio', c: [20.62, -100.42], r: 4 },
+  { n: 'Patio Monterrey', t: 'patio', c: [25.72, -100.22], r: 4 },
+  { n: 'Aceros del Norte (Monterrey)', t: 'cliente', c: [25.64, -100.36], r: 3 },
+  { n: 'Cervecera del Bajío (Celaya)', t: 'cliente', c: [20.55, -100.78], r: 3 },
+  { n: 'Puerto de Manzanillo', t: 'cliente', c: [19.07, -104.29], r: 5 },
+  { n: 'Zona de riesgo · Palmillas (Méx–Qro)', t: 'riesgo', c: [20.32, -99.81], r: 18 },
+  { n: 'Zona de riesgo · Esperanza–Puebla', t: 'riesgo', c: [18.95, -97.75], r: 22 },
+  { n: 'Zona de riesgo · Libramiento Celaya', t: 'riesgo', c: [20.6, -100.9], r: 12 }
+];
+
+/* ════════════════ eventos de seguridad y operación ════════════════ */
+const TIPOS_EV = {
+  exceso: { n: 'Exceso de velocidad', nivel: 'a', peso: 22 }, frenado: { n: 'Frenado brusco', nivel: 'a', peso: 20 },
+  ralenti: { n: 'Ralentí prolongado', nivel: 'a', peso: 12 }, geocerca: { n: 'Entrada a geocerca', nivel: 'i', peso: 14 },
+  pausa: { n: 'Conducción continua sin pausa', nivel: 'a', peso: 8 }, desvio: { n: 'Desvío de ruta', nivel: 'r', peso: 6 },
+  parada: { n: 'Parada no autorizada', nivel: 'r', peso: 8 }, ordena: { n: 'Posible ordeña de combustible', nivel: 'r', peso: 2 },
+  panico: { n: 'Botón de pánico', nivel: 'r', peso: 0 }, incidente: { n: 'Incidente reportado', nivel: 'r', peso: 0 }
+};
+function detalleEv(tipo, eco, extra = {}) {
+  const u = U(eco), o = OP(extra.op || u.operador);
+  return ({
+    exceso: `${extra.vel || Math.round(entre(97, 112))} km/h en tramo de 90 km/h · ${o.nombre.split(' ').slice(0, 2).join(' ')}`,
+    frenado: `Desaceleración de ${nf(entre(0.45, 0.7), 2)} g · ${o.nombre.split(' ').slice(0, 2).join(' ')}`,
+    ralenti: `${Math.round(entre(22, 48))} min con el motor encendido y la unidad detenida (≈${nf(entre(1.2, 2.4), 1)} L)`,
+    geocerca: `Llegó a ${extra.lugar || elige(GEOCERCAS.filter(g => g.t !== 'riesgo')).n}`,
+    pausa: `${nf(entre(5.1, 5.9), 1)} h manejando sin la pausa de 30 min (NOM-087)`,
+    desvio: `${nf(entre(2.1, 6.5), 1)} km fuera de la ruta asignada`,
+    parada: `${Math.round(entre(12, 35))} min detenida fuera de parador autorizado`,
+    ordena: `El nivel bajó ${Math.round(entre(70, 140))} L en ${Math.round(entre(3, 8))} min con la unidad detenida`,
+    panico: `Activado por ${o.nombre.split(' ').slice(0, 2).join(' ')}`,
+    incidente: extra.det || 'Reportado desde la app del operador'
+  })[tipo];
+}
+function sembrarEventos() {
+  semilla = 31337; const ev = [], ahora = Date.now();
+  const corrPts = CORREDORES.map(trazo);
+  for (let i = 0; i < 160; i++) {
+    const tot = sum(Object.values(TIPOS_EV), t => t.peso); let x = rnd() * tot, tipo = 'exceso';
+    for (const [k, t] of Object.entries(TIPOS_EV)) { if ((x -= t.peso) < 0) { tipo = k; break; } }
+    const nocturno = ['parada', 'ordena', 'desvio'].includes(tipo) && rnd() < 0.6;
+    const d = Math.floor(rnd() * 7), h = nocturno ? (22 + Math.floor(rnd() * 6)) % 24 : 6 + Math.floor(rnd() * 15);
+    const t = new Date(); t.setDate(t.getDate() - d); t.setHours(h, Math.floor(rnd() * 60), 0, 0); if (t.getTime() > ahora) t.setDate(t.getDate() - 1);
+    const u = elige(S.unidades), p = puntoEn(elige(corrPts), rnd());
+    ev.push({ id: 'E' + i, t: t.getTime(), u: u.eco, tipo, nivel: TIPOS_EV[tipo].nivel, txt: TIPOS_EV[tipo].n, det: detalleEv(tipo, u.eco), lat: p[0], lon: p[1], leido: true, atendido: rnd() < 0.8 });
+  }
+  S.eventos = ev.concat(S.eventosUsuario || []).sort((a, b) => b.t - a.t);
+}
+
+/* ════════════════ simulación en vivo (1 s = 1 min de viaje) ════════════════ */
+const VIVO = { t: null, ev: null, camiones: {}, mapas: [], oyentes: new Set(), avisos: true, kmHoy: 0 };
+function iniciarVivo(conAvisos = true) {
+  VIVO.avisos = conAvisos;
+  if (VIVO.t) return;
+  S.viajes.filter(v => v.estado === 'En ruta').forEach(v => {
+    const pts = trazo(v.ruta), u = U(v.u);
+    VIVO.camiones[v.u] = { eco: v.u, v, pts, km: largoKm(pts) * 1.06, f: v.avance, vel: Math.round(entre(70, 86)), comb: u.nivel * u.tanque, parado: 0, rpm: 1350 };
+  });
+  VIVO.kmHoy = sum(S.dias.filter(x => x.fecha === dia(0)), x => x.km) * 0.6;
+  VIVO.t = setInterval(tick, 1000);
+  programarEvento();
+}
+function detenerVivo() { clearInterval(VIVO.t); clearTimeout(VIVO.ev); VIVO.t = null; VIVO.camiones = {}; }
+function tick() {
+  Object.values(VIVO.camiones).forEach(c => {
+    const u = U(c.eco);
+    if (c.parado > 0) { c.parado--; c.vel = 0; c.rpm = c.ralenti ? 650 : 0; }
+    else {
+      if (Math.random() < 0.012) { c.parado = Math.round(entre(15, 45)); c.ralenti = Math.random() < 0.5; }
+      c.vel = Math.max(48, Math.min(96, c.vel + (Math.random() - 0.5) * 7)); c.rpm = Math.round(1150 + c.vel * 4);
+      const km = c.vel / 60; c.f += km / c.km; c.comb = Math.max(40, c.comb - km / u.rendBase); u.odo += km; u.horo += 1 / 60; VIVO.kmHoy += km;
+      if (c.comb < u.tanque * 0.18) { c.comb = u.tanque * 0.93; if (VIVO.avisos) aviso({ tipo: 'geocerca', nivel: 'i', txt: 'Carga de diésel registrada', det: `Eco ${c.eco} cargó en ruta`, u: c.eco, t: Date.now() }, false); }
+      if (c.f >= 1) {                                    // llegó: descarga y regresa
+        registrarEvento('geocerca', c.eco, { lugar: c.v.destino });
+        const r = [...c.v.ruta].reverse();
+        c.v = Object.assign({}, c.v, { ruta: r, origen: r[0], destino: r[r.length - 1], salida: dia(0), avance: 0 });
+        c.pts = trazo(r); c.km = largoKm(c.pts) * 1.06; c.f = 0; c.parado = 40;
+      }
+    }
+    c.v.avance = Math.min(1, c.f);
+  });
+  VIVO.mapas.forEach(m => m.actualizar());
+  VIVO.oyentes.forEach(f => { try { f(); } catch (e) {} });
+}
+function programarEvento() { clearTimeout(VIVO.ev); VIVO.ev = setTimeout(() => { eventoAzar(); programarEvento(); }, entre(9000, 17000)); }
+function eventoAzar() {
+  const cs = Object.values(VIVO.camiones); if (!cs.length) return;
+  const tot = sum(Object.values(TIPOS_EV), t => t.peso); let x = Math.random() * tot, tipo = 'exceso';
+  for (const [k, t] of Object.entries(TIPOS_EV)) { if ((x -= t.peso) < 0) { tipo = k; break; } }
+  const c = elige(cs);
+  if (tipo === 'parada' || tipo === 'ordena') { c.parado = 35; c.ralenti = tipo === 'parada'; }
+  if (tipo === 'ordena') c.comb = Math.max(60, c.comb - entre(70, 140));
+  registrarEvento(tipo, c.eco, tipo === 'exceso' ? { vel: Math.round(entre(98, 112)) } : {});
+}
+function posDe(eco) { const c = VIVO.camiones[eco]; if (c) { const p = puntoEn(c.pts, c.f); return [p[0], p[1]]; } const g = GEOCERCAS[0]; return g.c; }
+function registrarEvento(tipo, eco, extra = {}) {
+  const [lat, lon] = posDe(eco), t = TIPOS_EV[tipo];
+  const ev = { id: 'E' + Date.now() + Math.floor(Math.random() * 999), t: Date.now(), u: eco, tipo, nivel: t.nivel, txt: extra.txt || t.n, det: detalleEv(tipo, eco, extra), lat, lon, leido: false, atendido: false };
+  S.eventos.unshift(ev);
+  if (extra.guardar) { (S.eventosUsuario = S.eventosUsuario || []).push(ev); guardar(); }
+  if (VIVO.avisos) aviso(ev);
+  pintarCampana();
+  return ev;
+}
+
+/* ════════════════ avisos emergentes y campana ════════════════ */
+function aviso(ev, cuenta = true) {
+  if (!yo || yo.rol.startsWith('Operador') || paso >= 0) return;
+  const caja = $('#avisos'), d = document.createElement('div');
+  d.className = 'av av-' + ev.nivel;
+  d.innerHTML = `<b>${esc(ev.txt)} · Eco ${esc(ev.u)}</b><span>${esc(ev.det)}</span><div><button data-ver="${esc(ev.u)}">Ver en mapa</button><button data-cerrar>Cerrar</button></div>`;
+  caja.prepend(d);
+  while (caja.children.length > 3) caja.lastChild.remove();
+  setTimeout(() => d.remove(), ev.nivel === 'r' ? 11000 : 7000);
+}
+function pintarCampana() {
+  const n = (S.eventos || []).filter(e => !e.leido).length, b = $('#campanaN');
+  if (b) { b.textContent = n > 99 ? '99+' : n; b.hidden = !n; }
+}
+document.addEventListener('click', e => {
+  const v = e.target.closest('[data-ver]');
+  if (v) { e.preventDefault(); verEnMapa(v.dataset.ver); v.closest('.av')?.remove(); return; }
+  const c = e.target.closest('.av [data-cerrar]'); if (c) c.closest('.av').remove();
+  const f = e.target.closest('[data-ficha]'); if (f) verUnidad(f.dataset.ficha);
+  const r = e.target.closest('[data-rastreo]'); if (r) compartirRastreo(r.dataset.rastreo);
+});
+function verEnMapa(eco) {
+  if (location.hash !== '#vivo') { VIVO.enfocar = eco; location.hash = 'vivo'; }
+  else enfocar(eco);
+}
+function abrirCampana() {
+  const p = $('#campanaP'); if (!p.hidden) { p.hidden = true; return; }
+  p.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Notificaciones</b><a href="#seguridad" style="color:var(--g);font-weight:600;font-size:13px">Ver todo</a></div>` +
+    S.eventos.slice(0, 12).map(e => `<div class="fila"><span class="dot d-${e.nivel}"></span><div class="t"><b>${esc(e.txt)} · Eco ${esc(e.u)}</b><small>${esc(e.det)} · ${hace(e.t)}</small></div></div>`).join('');
+  p.hidden = false; S.eventos.forEach(e => e.leido = true); pintarCampana();
+}
+
+/* ════════════════ mapa real (Leaflet + teselas del propio sitio) ════════════════ */
+function mapaVivo(el, op = {}) {
+  if (!window.L) { el.innerHTML = '<p style="padding:20px;color:var(--sub)">No se pudo cargar el mapa.</p>'; return null; }
+  const m = L.map(el, { scrollWheelZoom: false, zoomControl: true, attributionControl: true });
+  L.tileLayer('../tile.php?z={z}&x={x}&y={y}', { maxZoom: 17, attribution: '© OpenStreetMap' }).addTo(m);
+  CORREDORES.forEach(cs => L.polyline(trazo(cs), { color: '#0C447C', weight: 5, opacity: .18 }).addTo(m));
+  if (op.geocercas) GEOCERCAS.forEach(g => L.circle(g.c, { radius: g.r * 1000, color: g.t === 'riesgo' ? '#A32D2D' : g.t === 'patio' ? '#185FA5' : '#2F6B1E', weight: 1.5, fillOpacity: g.t === 'riesgo' ? .16 : .1 }).bindTooltip(g.n).addTo(m));
+  if (op.eventos) op.eventos.forEach(e => L.circleMarker([e.lat, e.lon], { radius: 5, color: e.nivel === 'r' ? '#A32D2D' : '#c98a00', weight: 2, fillOpacity: .6 }).bindTooltip(`${e.txt} · Eco ${e.u} · ${hace(e.t)}`).addTo(m));
+  const capaRutas = L.layerGroup().addTo(m), marcas = {};
+  const reg = {
+    m, marcas,
+    actualizar() {
+      Object.values(VIVO.camiones).forEach(c => {
+        if (op.solo && c.eco !== op.solo) return;
+        const [la, lo, rb] = puntoEn(c.pts, c.f), u = U(c.eco), bajo = periodo(u.eco, -14).rend < u.meta, cls = c.parado ? 'tk tk-p' : bajo ? 'tk tk-a' : 'tk';
+        const llave = cls + Math.round(rb / 15);
+        let mk = marcas[c.eco];
+        if (!mk) {
+          mk = marcas[c.eco] = L.marker([la, lo], { icon: L.divIcon({ className: '', html: '', iconSize: [44, 26] }) }).addTo(m);
+          mk.bindPopup(() => popupCamion(c.eco), { maxWidth: 260 });
+          mk._ruta = L.polyline(c.pts, { color: '#185FA5', weight: 4, opacity: .55 }).addTo(capaRutas);
+        }
+        if (mk._llave !== llave) { mk.setIcon(L.divIcon({ className: '', iconSize: [44, 26], iconAnchor: [22, 13], html: `<div class="${cls}"><i style="transform:rotate(${rb}deg)"></i><span>${c.eco}</span></div>` })); mk._llave = llave; }
+        mk.setLatLng([la, lo]);
+        if (mk._pts !== c.pts) { mk._ruta.setLatLngs(c.pts); mk._pts = c.pts; }
+        if (mk.isPopupOpen()) mk.setPopupContent(popupCamion(c.eco));
+      });
+    }
+  };
+  reg.actualizar();
+  if (op.solo && VIVO.camiones[op.solo]) m.fitBounds(L.latLngBounds(VIVO.camiones[op.solo].pts), { padding: [30, 30] });
+  else m.fitBounds(L.latLngBounds(Object.values(CIUDADES).map(c => c.slice(0, 2))), { padding: [20, 20] });
+  VIVO.mapas.push(reg);
+  return reg;
+}
+function popupCamion(eco) {
+  const c = VIVO.camiones[eco], u = U(eco), o = OP(c.v.op), rest = (1 - c.f) * c.km, eta = Date.now() + rest / 68 * 3600e3;
+  return `<div class="pop"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eco">ECO ${eco}</span><b style="color:${c.parado ? 'var(--acc)' : 'var(--ok)'}">${c.parado ? 'Detenida' : Math.round(c.vel) + ' km/h'}</b></div>
+    <b style="display:block;margin-top:6px">${esc(c.v.origen)} → ${esc(c.v.destino)}</b><small>${esc(o.nombre)}</small>
+    <div class="barra" style="margin:6px 0 2px"><i style="width:${Math.round(c.f * 100)}%"></i></div><small>${nf(c.f * 100)}% · faltan ${nf(rest)} km · llega ~${hora(eta)}</small>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px;font-size:12.5px"><span>Diésel <b>${nf(c.comb / u.tanque * 100)}%</b></span><span>RPM <b>${nf(c.rpm)}</b></span></div>
+    <div style="display:flex;gap:6px;margin-top:8px"><button class="btn chico" data-ficha="${eco}">Ficha</button><button class="btn sec chico" data-rastreo="${esc(c.v.folio)}">Compartir</button></div></div>`;
+}
+function limpiarMapas() { VIVO.mapas.forEach(r => { try { r.m.remove(); } catch (e) {} }); VIVO.mapas = []; VIVO.oyentes.clear(); }
+function enfocar(eco) {
+  const reg = VIVO.mapas[0], c = VIVO.camiones[eco]; if (!reg || !c) { verUnidad(eco); return; }
+  const [la, lo] = puntoEn(c.pts, c.f); reg.m.setView([la, lo], 9, { animate: true }); setTimeout(() => reg.marcas[eco] && reg.marcas[eco].openPopup(), 350);
+}
+
+/* ════════════════ oportunidades de ahorro (asistente) ════════════════ */
+function oportunidades() {
+  const pr = precioProm(), op = [];
+  const bajos = S.unidades.map(u => ({ u, p: periodo(u.eco, -30) })).filter(x => x.p.rend && x.p.rend < x.u.meta);
+  const litDiesel = sum(bajos, x => x.p.lit - x.p.km / x.u.meta);
+  if (litDiesel > 0) op.push({ area: 'Combustible', prio: 'Alta', monto: litDiesel * pr, titulo: `Llevar ${bajos.map(x => 'Eco ' + x.u.eco).join(', ')} a su meta de rendimiento`,
+    det: `Gastaron ${nf(litDiesel)} L de más en 30 días. Revisar inyectores y presión de llantas, y capacitar en manejo económico a sus operadores.`, ir: 'combustible' });
+  const ral = S.unidades.map(u => ({ u, p: periodo(u.eco, -30) })).filter(x => x.p.ralPct > 0.12);
+  const litRal = sum(ral, x => (x.p.ralPct - 0.08) * x.p.hrs * 3.1);
+  if (litRal > 0) op.push({ area: 'Ralentí', prio: 'Media', monto: litRal * pr, titulo: `Bajar el ralentí de ${ral.length} unidades a 8%`,
+    det: `${ral.map(x => `Eco ${x.u.eco} (${nf(x.p.ralPct * 100)}%)`).join(', ')}. Activar el apagado automático del motor a los 5 minutos detenido.`, ir: 'tablero' });
+  const vac = S.viajes.filter(v => v.vacio && diasA(v.salida) > -30), kmVac = sum(vac, v => v.km);
+  if (kmVac) op.push({ area: 'Viajes', prio: 'Alta', monto: kmVac * 0.3 * 14, titulo: `Conseguir carga de regreso en ${vac.length} viajes en vacío`,
+    det: `${nf(kmVac)} km sin carga este mes. Con carga en 3 de cada 10 de esos regresos, el margen adicional sería de unos $14 por km (el diésel y las casetas ya se pagan de todos modos).`, ir: 'viajes' });
+  const venc = []; S.unidades.forEach(u => u.servicios.forEach(s => { if ((u.odo - s.ultimoKm) / s.cadaKm >= 1) venc.push({ u, s }); }));
+  if (venc.length) op.push({ area: 'Mantenimiento', prio: 'Alta', monto: venc.length * 9500 * 0.4, titulo: `Atender ${venc.length} servicios preventivos vencidos esta semana`,
+    det: `${venc.map(x => `Eco ${x.u.eco}: ${x.s.nombre.toLowerCase()}`).join('; ')}. Un correctivo cuesta en promedio el triple que el preventivo y para la unidad sin aviso; la cifra es el costo esperado que se evita.`, ir: 'mantenimiento' });
+  const ord = S.eventos.filter(e => e.tipo === 'ordena' && Date.now() - e.t < 7 * 864e5);
+  if (ord.length) op.push({ area: 'Seguridad', prio: 'Alta', monto: ord.length * 105 * pr * (30 / 7) * 0.7, titulo: `${ord.length} posibles ordeñas de diésel en 7 días`,
+    det: `En ${[...new Set(ord.map(e => 'Eco ' + e.u))].join(', ')}. Instalar tapón antirrobo y sensor de nivel; revisar con los operadores las paradas fuera de parador.`, ir: 'seguridad' });
+  const ops = S.operadores.map(o => ({ o, s: scoreOp(o) })).filter(x => x.s.km > 1500).sort((a, b) => a.s.total - b.s.total).slice(0, 2);
+  if (ops.length) op.push({ area: 'Operadores', prio: 'Media', monto: sum(ops, x => Math.max(0, x.s.lit - x.s.km / x.s.metaPond)) * pr, titulo: `Capacitar en manejo económico a ${ops.map(x => x.o.nombre.split(' ')[0]).join(' y ')}`,
+    det: `Tienen la calificación más baja (${ops.map(x => x.s.total).join(' y ')}). Frenados bruscos y excesos de velocidad elevan el consumo y el desgaste de balatas y llantas.`, ir: 'operadores' });
+  const ll = S.unidades.flatMap(u => u.llantas.filter(l => l.mm < 4).map(l => ({ u, l })));
+  if (ll.length) op.push({ area: 'Llantas', prio: 'Media', monto: ll.length * 1800, titulo: `Renovar ${ll.length} llantas antes de que lleguen al casco`,
+    det: `Renovar a tiempo cuesta cerca de 40% de una llanta nueva; esperar de más pierde el casco y arriesga una ponchadura en carretera.`, ir: 'llantas' });
+  return op.sort((a, b) => b.monto - a.monto);
+}
+
+/* ════════════════ EN VIVO ════════════════ */
+function vVivo() {
+  const cs = Object.values(VIVO.camiones);
+  $('#vista').innerHTML = `<div class="titulo"><div><h1><span class="vivo-dot"></span>${cs.length} unidades transmitiendo en este momento</h1><p>Simulación acelerada: cada segundo equivale a un minuto de viaje · toca un camión para ver su telemetría</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="bPanico" style="border-color:var(--red);color:var(--red)">Simular botón de pánico</button><button class="btn" data-tour>Recorrido guiado</button></div></div>
+  <div class="kpis" id="vKpis"></div>
+  <div class="grid g21">
+    <div class="panel" style="padding:0;overflow:hidden"><div id="mapaV" class="lmap" style="height:min(68vh,620px)"></div></div>
+    <div class="panel"><div class="sel-seg" id="vTab" style="margin-bottom:8px"><button class="on" data-t="u">Unidades</button><button data-t="e">Eventos</button></div><div id="vLista" style="max-height:min(60vh,560px);overflow-y:auto"></div></div>
+  </div>`;
+  mapaVivo($('#mapaV'), { geocercas: true });
+  let tab = 'u';
+  $('#vTab').onclick = e => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.t; document.querySelectorAll('#vTab button').forEach(x => x.classList.toggle('on', x === b)); pinta(); };
+  const pinta = () => {
+    const cs = Object.values(VIVO.camiones), mov = cs.filter(c => !c.parado), hoyEv = S.eventos.filter(e => Date.now() - e.t < 864e5);
+    $('#vKpis').innerHTML = kpi('Velocidad promedio', nf(mov.length ? sum(mov, c => c.vel) / mov.length : 0) + ' km/h') + kpi('Detenidas', cs.length - mov.length) +
+      kpi('Km recorridos hoy', nf(VIVO.kmHoy)) + kpi('Alertas en 24 h', hoyEv.filter(e => e.nivel !== 'i').length, `<em class="baja">${hoyEv.filter(e => e.nivel === 'r').length} críticas</em>`);
+    $('#vLista').innerHTML = tab === 'u'
+      ? cs.map(c => { const u = U(c.eco); return `<div class="fila clicable" data-enf="${c.eco}"><span class="eco">${c.eco}</span><div class="t"><b>${esc(c.v.origen)} → ${esc(c.v.destino)}</b><small>${esc(OP(c.v.op).nombre.split(' ').slice(0, 2).join(' '))} · diésel ${nf(c.comb / u.tanque * 100)}%</small><div class="barra" style="margin-top:4px;height:6px"><i style="width:${Math.round(c.f * 100)}%"></i></div></div><b style="white-space:nowrap;color:${c.parado ? 'var(--acc)' : 'var(--ink)'}">${c.parado ? 'Detenida' : Math.round(c.vel) + ' km/h'}</b></div>`; }).join('')
+      : S.eventos.slice(0, 40).map(e => `<div class="fila clicable" data-enf="${e.u}"><span class="dot d-${e.nivel}"></span><div class="t"><b>${esc(e.txt)} · Eco ${esc(e.u)}</b><small>${esc(e.det)} · ${hora(e.t)}</small></div></div>`).join('');
+  };
+  $('#vLista').onclick = e => { const f = e.target.closest('[data-enf]'); if (f) enfocar(f.dataset.enf); };
+  $('#bPanico').onclick = () => panico(elige(Object.values(VIVO.camiones)).eco);
+  pinta(); let n = 0; VIVO.oyentes.add(() => { if (++n % 2 === 0) pinta(); });
+  if (VIVO.enfocar) { const e = VIVO.enfocar; VIVO.enfocar = null; setTimeout(() => enfocar(e), 400); }
+}
+function panico(eco) {
+  const ev = registrarEvento('panico', eco), c = VIVO.camiones[eco], u = U(eco), o = OP(c ? c.v.op : u.operador);
+  if (c) c.parado = 60;
+  $('#modalC').innerHTML = `<div class="panico-cab"><b>BOTÓN DE PÁNICO</b><span>Eco ${eco} · ${hora(ev.t)}</span></div>
+    <p style="margin:12px 0 4px"><b>${esc(o.nombre)}</b> activó el botón de pánico${c ? ` en el tramo ${esc(c.v.origen)} → ${esc(c.v.destino)}` : ''}.</p>
+    <p style="color:var(--sub);margin:0 0 10px">Ubicación ${nf(ev.lat, 4)}, ${nf(ev.lon, 4)} · ${esc(u.marca)} ${esc(u.modelo)} · placas ${esc(u.placas)}</p>
+    <div id="pnPasos" class="lista">${['Llamar al operador · ' + o.tel, 'Avisar al 911 y a la Guardia Nacional (088)', 'Compartir ubicación en tiempo real con la aseguradora', 'Activar paro de motor a distancia'].map((t, i) => `<label class="chk"><input type="checkbox" data-p="${i}"> ${esc(t)}</label>`).join('')}</div>
+    <div class="aviso a" style="margin-top:10px">El paro de motor sólo se aplica con la unidad detenida o a baja velocidad, para no provocar un accidente.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn sec" data-ver="${eco}">Ver en mapa</button><button class="btn" id="pnOk" style="background:var(--red)">Marcar como atendida</button></div>`;
+  $('#modal').classList.remove('oculto');
+  $('#pnOk').onclick = () => { ev.atendido = true; ev.det += ' · atendida ' + hora(Date.now()); cerrarModal(); toast('Alerta de pánico atendida y registrada en la bitácora'); };
+  document.querySelectorAll('#pnPasos input').forEach(i => i.onchange = () => { if (i.checked) toast(['Llamando al operador…', 'Aviso enviado al 911 y 088 (simulado)', 'Ubicación compartida con la aseguradora', 'Paro de motor programado: se aplicará al detenerse'][+i.dataset.p]); });
+}
+
+/* ════════════════ SEGURIDAD ════════════════ */
+function vSeguridad() {
+  const sem = S.eventos.filter(e => Date.now() - e.t < 7 * 864e5), crit = sem.filter(e => e.nivel === 'r');
+  const porTipo = Object.keys(TIPOS_EV).map(k => ({ k, n: sem.filter(e => e.tipo === k).length })).filter(x => x.n).sort((a, b) => b.n - a.n);
+  $('#vista').innerHTML = `<div class="titulo"><div><h1>${crit.length} eventos críticos de seguridad en 7 días</h1><p>Ordeña de combustible, paradas no autorizadas, desvíos, botón de pánico y zonas de riesgo</p></div><button class="btn sec" id="bCsvEv">Descargar Excel</button></div>
+  <div class="kpis">${kpi('Posibles ordeñas', sem.filter(e => e.tipo === 'ordena').length, `<em class="baja">≈${nf(sem.filter(e => e.tipo === 'ordena').length * 105)} L en riesgo</em>`)}${kpi('Paradas no autorizadas', sem.filter(e => e.tipo === 'parada').length)}${kpi('Desvíos de ruta', sem.filter(e => e.tipo === 'desvio').length)}${kpi('Botón de pánico', sem.filter(e => e.tipo === 'panico').length)}${kpi('Atendidos', nf(sem.filter(e => e.atendido).length / (sem.length || 1) * 100) + '%')}</div>
+  <div class="grid g2" style="margin-bottom:14px"><div class="panel" style="padding:0;overflow:hidden"><div class="lmap" id="mapaS" style="height:440px"></div>
+      <div class="leyenda" style="padding:8px 14px"><span><i style="background:#A32D2D"></i>Zona de riesgo</span><span><i style="background:#185FA5"></i>Patio</span><span><i style="background:#2F6B1E"></i>Cliente</span><span><i style="background:#c98a00"></i>Evento</span></div></div>
+    <div class="panel"><h2>¿A qué hora pasan?</h2><p class="nota">Eventos críticos y de alerta por día y hora, últimos 7 días. Las ordeñas y paradas se concentran de noche.</p>${calor(sem)}</div></div>
+  <div class="grid g2b" style="margin-bottom:14px"><div class="panel"><h2>Eventos por tipo</h2><div class="fig"><canvas id="gEvTipo"></canvas></div></div>
+    <div class="panel"><h2>Unidades con más eventos</h2><div class="fig"><canvas id="gEvU"></canvas></div></div></div>
+  <div class="panel"><h2>Bitácora de eventos</h2><div class="scroll"><table><thead><tr><th>Hora</th><th>Unidad</th><th>Evento</th><th>Detalle</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${sem.slice(0, 50).map(e => `<tr><td style="white-space:nowrap">${dmy(ymd(new Date(e.t)))} ${hora(e.t)}</td><td><span class="eco">${esc(e.u)}</span></td><td><span class="pill ${e.nivel === 'r' ? 'p-r' : e.nivel === 'a' ? 'p-a' : 'p-s'}">${esc(e.txt)}</span></td><td>${esc(e.det)}</td><td>${e.atendido ? '<span class="pill p-g">Atendido</span>' : '<span class="pill p-r">Pendiente</span>'}</td><td><button class="btn sec chico" data-ver="${esc(e.u)}">Mapa</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  mapaVivo($('#mapaS'), { geocercas: true, eventos: sem.filter(e => e.nivel !== 'i') });
+  $('#bCsvEv').onclick = () => csv('eventos-seguridad', ['Fecha', 'Hora', 'Unidad', 'Evento', 'Detalle', 'Latitud', 'Longitud', 'Atendido'], sem.map(e => [ymd(new Date(e.t)), hora(e.t), e.u, e.txt, e.det, e.lat.toFixed(5), e.lon.toFixed(5), e.atendido ? 'Sí' : 'No']));
+  grafica('gEvTipo', { type: 'bar', data: { labels: porTipo.map(x => TIPOS_EV[x.k].n), datasets: [{ data: porTipo.map(x => x.n), backgroundColor: porTipo.map(x => TIPOS_EV[x.k].nivel === 'r' ? color('--red') : TIPOS_EV[x.k].nivel === 'a' ? color('--amb') : color('--g2')), borderRadius: 4 }] }, options: { indexAxis: 'y', scales: { y: { grid: { display: false } }, x: { ticks: { precision: 0 } } } } });
+  const pu = S.unidades.map(u => ({ e: u.eco, r: sem.filter(x => x.u === u.eco && x.nivel === 'r').length, a: sem.filter(x => x.u === u.eco && x.nivel === 'a').length })).sort((a, b) => (b.r * 3 + b.a) - (a.r * 3 + a.a));
+  grafica('gEvU', { type: 'bar', data: { labels: pu.map(x => 'Eco ' + x.e), datasets: [{ label: 'Críticos', data: pu.map(x => x.r), backgroundColor: color('--red'), stack: 's' }, { label: 'Alertas', data: pu.map(x => x.a), backgroundColor: color('--amb'), stack: 's' }] }, options: { plugins: { legend: { display: true, position: 'top', labels: { boxWidth: 12 } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { precision: 0 } } } } });
+}
+function calor(evs) {
+  const dias = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 6 + i); return d; });
+  const m = dias.map(d => Array.from({ length: 24 }, (_, h) => evs.filter(e => e.nivel !== 'i' && new Date(e.t).toDateString() === d.toDateString() && new Date(e.t).getHours() === h).length));
+  const mx = Math.max(1, ...m.flat());
+  return `<div class="calor"><div class="cal-g">${m.map((fila, i) => `<span class="cal-d">${dias[i].toLocaleDateString('es-MX', { weekday: 'short' })}</span>${fila.map((n, h) => `<i title="${n} eventos a las ${h}:00" style="background:${n ? `rgba(163,45,45,${(0.15 + 0.85 * n / mx).toFixed(2)})` : 'var(--soft)'}"></i>`).join('')}`).join('')}
+    <span></span>${Array.from({ length: 24 }, (_, h) => `<span class="cal-h">${h % 6 === 0 ? h + 'h' : ''}</span>`).join('')}</div></div>`;
+}
+
+/* ════════════════ ASISTENTE ════════════════ */
+function vAsistente() {
+  const op = oportunidades(), tot = sum(op, o => o.monto);
+  $('#vista').innerHTML = `<div class="titulo"><div><h1>Encontré ${mx(tot)} al mes en ahorros posibles</h1><p>Asistente AVBA · analiza combustible, ralentí, viajes, mantenimiento, seguridad y operadores con los datos de la flotilla</p></div></div>
+  <div class="grid g2" style="margin-bottom:14px"><div class="panel"><h2>Oportunidades, de mayor a menor impacto</h2><p class="nota">Cifras mensuales estimadas con los datos del demo</p>
+    <div class="ops">${op.map(o => `<div class="op"><div class="op-cab"><span class="pill ${o.prio === 'Alta' ? 'p-r' : 'p-a'}">${o.prio}</span><span class="op-area">${o.area}</span><b class="op-monto">${mx(o.monto)}<small>/mes</small></b></div>
+      <b class="op-t">${esc(o.titulo)}</b><p>${esc(o.det)}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sec chico" href="#${o.ir}">Ver detalle</a><button class="btn chico" data-tarea="${esc(o.titulo)}">Crear tarea</button></div></div>`).join('')}</div></div>
+    <div class="panel"><h2>Pregúntale a la flotilla</h2><p class="nota">Responde con los datos del demo</p><div id="chat" class="chat"></div>
+      <div class="chips" id="chips">${['¿Cuánto puedo ahorrar este mes?', '¿Qué unidad gasta más diésel?', '¿Qué operador maneja mejor?', '¿Qué servicios están vencidos?', '¿Qué ruta deja más dinero?', '¿Hubo robos de combustible?'].map(q => `<button>${q}</button>`).join('')}</div>
+      <form id="fChat" style="display:flex;gap:8px;margin-top:8px"><input id="qChat" placeholder="Escribe tu pregunta…" style="flex:1;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px"><button class="btn">Preguntar</button></form>
+      <div class="fig bajo" style="margin-top:14px"><canvas id="gOps"></canvas></div></div></div>`;
+  document.querySelectorAll('[data-tarea]').forEach(b => b.onclick = () => { b.textContent = 'Tarea creada ✓'; b.disabled = true; toast('Tarea asignada al jefe de tráfico'); });
+  const chat = $('#chat');
+  const decir = (quien, html) => { const d = document.createElement('div'); d.className = 'msg ' + quien; d.innerHTML = html; chat.appendChild(d); chat.scrollTop = chat.scrollHeight; };
+  const preguntar = q => { decir('yo', esc(q)); const d = document.createElement('div'); d.className = 'msg ia escribiendo'; d.textContent = 'Analizando…'; chat.appendChild(d); setTimeout(() => { d.remove(); decir('ia', responder(q)); }, 700); };
+  decir('ia', `Hola. Revisé los últimos 30 días de ${S.unidades.length} unidades. La mayor oportunidad es <b>${esc(op[0].area.toLowerCase())}</b>: ${esc(op[0].titulo.toLowerCase())}, unos <b>${mx(op[0].monto)}</b> al mes.`);
+  $('#chips').onclick = e => { const b = e.target.closest('button'); if (b) preguntar(b.textContent); };
+  $('#fChat').onsubmit = e => { e.preventDefault(); const q = $('#qChat').value.trim(); if (q) { preguntar(q); $('#qChat').value = ''; } };
+  grafica('gOps', { type: 'bar', data: { labels: op.map(o => o.area), datasets: [{ data: op.map(o => Math.round(o.monto)), backgroundColor: op.map((o, i) => i === 0 ? color('--g') : alfa(color('--g'), .45)), borderRadius: 4 }] }, options: { indexAxis: 'y', scales: { y: { grid: { display: false } }, x: { ticks: { callback: v => '$' + nf(v / 1000) + ' mil' } } }, plugins: { tooltip: { callbacks: { label: c => ' ' + mx(c.raw) + ' al mes' } } } } });
+}
+function responder(q) {
+  const t = q.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (/ahorr|dinero.*mes|cuanto puedo/.test(t)) { const op = oportunidades(); return `Calculo <b>${mx(sum(op, o => o.monto))} al mes</b>: ${op.slice(0, 3).map(o => `${o.area.toLowerCase()} ${mx(o.monto)}`).join(', ')}${op.length > 3 ? ' y otras ' + (op.length - 3) : ''}. Al año serían <b>${mx(sum(op, o => o.monto) * 12)}</b>.`; }
+  if (/diesel|gasta|combustible|consum/.test(t) && !/robo|orden/.test(t)) { const r = S.unidades.map(u => ({ u, p: periodo(u.eco, -30) })).sort((a, b) => a.p.rend / a.u.meta - b.p.rend / b.u.meta); const w = r[0]; return `La <b>Eco ${w.u.eco}</b> (${esc(w.u.marca)} ${esc(w.u.modelo)}) es la menos eficiente: <b>${nf(w.p.rend, 2)} km/L</b> contra una meta de ${nf(w.u.meta, 2)}. Le siguen ${r.slice(1, 3).map(x => `Eco ${x.u.eco} (${nf(x.p.rend, 2)})`).join(' y ')}.`; }
+  if (/operador|maneja|chofer|conductor/.test(t)) { const r = S.operadores.map(o => ({ o, s: scoreOp(o) })).sort((a, b) => b.s.total - a.s.total); return `El mejor es <b>${esc(r[0].o.nombre)}</b> con ${r[0].s.total} puntos y ${nf(r[0].s.rend, 2)} km/L. El de menor calificación es ${esc(r[r.length - 1].o.nombre)} (${r[r.length - 1].s.total}); le recomiendo un curso de manejo económico.`; }
+  if (/servicio|manten|vencid|taller/.test(t)) { const v = []; S.unidades.forEach(u => u.servicios.forEach(s => { const p = (u.odo - s.ultimoKm) / s.cadaKm; if (p >= 0.95) v.push(`Eco ${u.eco}: ${s.nombre.toLowerCase()} (${p >= 1 ? 'vencido' : 'al ' + nf(p * 100) + '%'})`); })); return v.length ? `Hay ${v.length} servicios vencidos o por vencer:<br>• ${v.join('<br>• ')}` : 'No hay servicios vencidos.'; }
+  if (/ruta|viaje|rentab|margen/.test(t)) { const rs = {}; S.viajes.filter(v => v.estado === 'Terminado' && !v.vacio).forEach(v => { const k = v.origen + ' → ' + v.destino; (rs[k] = rs[k] || []).push(v.flete - v.diesel - v.casetas - v.viaticos - v.sueldo); }); const r = Object.entries(rs).map(([k, a]) => [k, sum(a) / a.length]).sort((a, b) => b[1] - a[1]); return `La ruta más rentable es <b>${esc(r[0][0])}</b>: ${mx(r[0][1])} de margen por viaje. La menos rentable es ${esc(r[r.length - 1][0])} con ${mx(r[r.length - 1][1])}.`; }
+  if (/robo|orden|segur|panico/.test(t)) { const o = S.eventos.filter(e => e.tipo === 'ordena' && Date.now() - e.t < 7 * 864e5); return o.length ? `Sí: <b>${o.length} posibles ordeñas</b> en 7 días, en ${[...new Set(o.map(e => 'Eco ' + e.u))].join(', ')}. La mayoría de noche y con la unidad detenida fuera de parador.` : 'No detecté ordeñas esta semana.'; }
+  if (/llanta/.test(t)) { const l = S.unidades.flatMap(u => u.llantas.filter(x => x.mm < 4).map(x => `Eco ${u.eco} posición ${x.pos} (${nf(x.mm, 1)} mm)`)); return l.length ? `Hay ${l.length} llantas bajo 4 mm: ${l.join(', ')}.` : 'Todas las llantas están arriba de 4 mm.'; }
+  if (/document|licencia|seguro|vence/.test(t)) { const a = alertas().filter(x => x.tipo === 'Documento' || x.tipo === 'Operador'); return a.length ? `Atención a ${a.length} documentos:<br>• ${a.slice(0, 6).map(x => esc(x.txt) + ' — ' + esc(x.det)).join('<br>• ')}` : 'Todos los documentos están vigentes.'; }
+  return 'Puedo responder sobre ahorro, diésel, operadores, mantenimiento, rutas, seguridad, llantas y documentos. Prueba con una de las preguntas sugeridas.';
+}
+
+/* ════════════════ CALCULADORA DE AHORRO ════════════════ */
+function vRoi() {
+  const def = { u: 25, km: 11000, rend: 2.2, precio: Math.round(precioProm() * 100) / 100, ral: 18, robo: 1.5, mejora: 5, costo: 590, inst: 3500 };
+  let v; try { v = Object.assign({}, def, JSON.parse(localStorage.getItem('avba_flotilla_roi') || '{}')); } catch (e) { v = def; }
+  const campos = [['u', 'Unidades en la flotilla', 1, 300, 1, ''], ['km', 'Km por unidad al mes', 2000, 25000, 500, 'km'], ['rend', 'Rendimiento actual', 1.5, 4.5, 0.05, 'km/L'], ['precio', 'Precio del diésel', 20, 32, 0.1, '$/L'],
+    ['ral', 'Tiempo en ralentí actual', 5, 35, 1, '%'], ['robo', 'Diésel perdido por ordeña o fugas', 0, 8, 0.5, '%'], ['mejora', 'Mejora de rendimiento esperada', 2, 15, 1, '%'], ['costo', 'Costo de la plataforma por unidad', 200, 1500, 10, '$/mes'], ['inst', 'Equipo GPS e instalación por unidad (una vez)', 0, 12000, 100, '$']];
+  $('#vista').innerHTML = `<div class="titulo"><div><h1>¿Cuánto ahorraría tu flotilla?</h1><p>Mueve los valores con los datos de tu operación; los supuestos son editables</p></div></div>
+  <div class="grid g2b"><div class="panel">${campos.map(([k, n, a, b, s, uni]) => `<div class="rng"><div><label for="r_${k}">${n}</label><output id="o_${k}"></output></div><input type="range" id="r_${k}" min="${a}" max="${b}" step="${s}" value="${v[k]}" data-u="${uni}"></div>`).join('')}
+      <button class="btn sec chico" id="rReset" style="margin-top:6px">Valores de ejemplo</button></div>
+    <div><div class="roi-hero"><span>Ahorro neto al año</span><b class="num" id="rAnual">—</b><small id="rRoi"></small></div>
+      <div class="kpis" id="rKpis" style="margin-top:12px;grid-template-columns:repeat(2,minmax(0,1fr))"></div>
+      <div class="panel"><h2>Ahorro acumulado contra costo de la plataforma</h2><p class="nota">24 meses</p><div class="fig"><canvas id="gRoi"></canvas></div></div>
+      <div class="panel" style="margin-top:14px"><h2>De dónde sale el ahorro</h2><div class="fig bajo"><canvas id="gRoiD"></canvas></div></div></div></div>
+  <p style="color:var(--sub);font-size:13px;margin-top:14px">Supuestos: la mejora de rendimiento sale de detectar unidades y operadores bajo su meta; el ralentí baja una tercera parte con alertas y apagado automático (≈3 L por hora detenido); se recupera 70% del diésel perdido por ordeña o fugas; el mantenimiento correctivo baja 10% (referencia: $1.30 por km). Los proveedores de telemetría suelen citar ahorros de combustible de 5 a 15%; aquí se parte de 5%. Son estimaciones para conversar, no una promesa de resultados.</p>`;
+  const calc = () => {
+    const x = {}; campos.forEach(([k]) => x[k] = +$('#r_' + k).value);
+    campos.forEach(([k, , , , s, uni]) => { $('#o_' + k).textContent = (uni.startsWith('$') ? '$' : '') + nf(x[k], s < 1 ? (s < 0.1 ? 2 : 1) : 0) + (uni && !uni.startsWith('$') ? ' ' + uni : uni === '$/L' ? '/L' : uni === '$/mes' ? '/mes' : '');
+    });
+    const kmMes = x.u * x.km, litros = kmMes / x.rend, dineroDiesel = litros * x.precio;
+    const aRend = dineroDiesel * (1 - 1 / (1 + x.mejora / 100));
+    const hrsMes = kmMes / 60 / (1 - x.ral / 100), aRal = hrsMes * (x.ral / 100) * (1 / 3) * 3.1 * x.precio;
+    const aRobo = dineroDiesel * x.robo / 100 * 0.7, aMtto = kmMes * 1.3 * 0.1, ahorro = aRend + aRal + aRobo + aMtto, costo = x.u * x.costo, neto = ahorro - costo;
+    $('#rAnual').textContent = mx(neto * 12);
+    const dias = neto > 0 ? Math.max(1, Math.ceil(x.u * x.inst / (neto / 30))) : 0;
+    $('#rRoi').textContent = neto > 0 ? `Por cada peso de mensualidad regresan ${nf(ahorro / (costo || 1), 1)} · el equipo y la instalación se recuperan en ${dias} ${dias === 1 ? 'día' : 'días'}` : 'Con estos valores el ahorro no cubre el costo de la plataforma.';
+    $('#rKpis').innerHTML = kpi('Ahorro al mes', mx(ahorro)) + kpi('Mensualidad', mx(costo)) + kpi('Ahorro por unidad al mes', mx(ahorro / x.u)) + kpi('Gasto actual en diésel al mes', mx(dineroDiesel));
+    const meses = Array.from({ length: 24 }, (_, i) => i + 1);
+    grafica('gRoi', { type: 'line', data: { labels: meses.map(m => 'Mes ' + m), datasets: [{ label: 'Ahorro acumulado', data: meses.map(m => Math.round(ahorro * m * Math.min(1, 0.55 + m * 0.15))), borderColor: color('--ok'), backgroundColor: alfa(color('--ok'), .12), fill: true, pointRadius: 0, borderWidth: 3, tension: .3 }, { label: 'Costo acumulado (con instalación)', data: meses.map(m => costo * m + x.u * x.inst), borderColor: color('--red'), borderDash: [6, 5], pointRadius: 0, borderWidth: 2 }] },
+      options: { animation: false, plugins: { legend: { display: true, position: 'top', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${mx(c.raw)}` } } }, scales: { x: { ticks: { maxTicksLimit: 8 }, grid: { display: false } }, y: { ticks: { callback: v => '$' + nf(v / 1e6, 1) + ' M' } } } } });
+    const partes = [['Mejor rendimiento', aRend, color('--g')], ['Menos ralentí', aRal, color('--g2')], ['Ordeña y fugas', aRobo, color('--red')], ['Menos correctivos', aMtto, color('--amb')]];
+    grafica('gRoiD', { type: 'bar', data: { labels: partes.map(p => p[0]), datasets: [{ data: partes.map(p => Math.round(p[1])), backgroundColor: partes.map(p => p[2]), borderRadius: 4 }] }, options: { animation: false, indexAxis: 'y', scales: { y: { grid: { display: false } }, x: { ticks: { callback: v => '$' + nf(v / 1000) + ' mil' } } }, plugins: { tooltip: { callbacks: { label: c => ' ' + mx(c.raw) + ' al mes' } } } } });
+    try { localStorage.setItem('avba_flotilla_roi', JSON.stringify(x)); } catch (e) {}
+  };
+  campos.forEach(([k]) => $('#r_' + k).oninput = calc);
+  $('#rReset').onclick = () => { campos.forEach(([k]) => $('#r_' + k).value = def[k]); calc(); };
+  calc();
+}
+
+/* ════════════════ SEGUIMIENTO PARA EL CLIENTE ════════════════ */
+function compartirRastreo(folio) {
+  const url = location.origin + location.pathname + '#rastreo/' + encodeURIComponent(folio);
+  $('#modalC').innerHTML = `<h2 style="margin:0 0 4px">Seguimiento para el cliente</h2><p style="color:var(--sub);margin:0 0 12px">El cliente ve dónde va su carga, el avance y la hora estimada de llegada, sin entrar al sistema ni ver costos.</p>
+    <div class="campo"><label for="rUrl">Enlace del viaje ${esc(folio)}</label><input id="rUrl" readonly value="${esc(url)}"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn sec" data-cancelar>Cerrar</button><a class="btn sec" href="${esc(url)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Abrir</a><button class="btn" id="rCopiar">Copiar enlace</button></div>`;
+  $('#modal').classList.remove('oculto');
+  $('#rCopiar').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Enlace copiado: pégalo en WhatsApp o en un correo'); } catch (e) { $('#rUrl').select(); toast('Selecciona y copia el enlace'); } };
+}
+function vRastreo(folio) {
+  if (!S) cargar();
+  limpiarMapas(); limpiarGraficas();
+  iniciarVivo(false);
+  $('#login').classList.add('oculto'); $('#app').classList.add('oculto'); $('#rastreo').classList.remove('oculto');
+  const c = VIVO.camiones[(S.viajes.find(v => v.folio === folio) || {}).u];
+  const v = (c && (c.v.folio === folio)) ? c.v : S.viajes.find(x => x.folio === folio);
+  if (!v) { $('#rastreoC').innerHTML = `<div class="panel" style="text-align:center;padding:40px"><h2>No encontramos ese envío</h2><p class="nota">Revisa el enlace que te compartieron.</p></div>`; return; }
+  const u = U(v.u), o = OP(v.op);
+  const pinta = () => {
+    const cc = VIVO.camiones[v.u], f = cc && cc.v.folio === folio ? cc.f : (v.estado === 'Terminado' ? 1 : v.avance), rest = cc ? (1 - f) * cc.km : 0, eta = Date.now() + rest / 68 * 3600e3, llego = f >= 1 || !cc;
+    const pasos = [['Asignado', true], ['Cargado', true], ['En tránsito', f > 0], ['En destino', llego], ['Entregado', v.estado === 'Terminado']];
+    $('#rsEstado').innerHTML = `<div class="rs-eta"><span>${llego ? 'Llegó a destino' : 'Llegada estimada'}</span><b class="num">${llego ? '✓' : hora(eta)}</b><small>${llego ? '' : 'Faltan ' + nf(rest) + ' km · ' + (cc && cc.parado ? 'detenida momentáneamente' : 'en movimiento a ' + Math.round(cc ? cc.vel : 0) + ' km/h')}</small></div>
+      <div class="barra" style="height:12px;margin:12px 0 6px"><i style="width:${Math.round(f * 100)}%"></i></div><small style="color:var(--sub)">${nf(f * 100)}% del recorrido</small>
+      <div class="pasos">${pasos.map(([n, ok]) => `<div class="${ok ? 'ok' : ''}"><i></i><span>${n}</span></div>`).join('')}</div>`;
+  };
+  $('#rastreoC').innerHTML = `<div class="rs-cab"><div><small>Envío ${esc(v.folio)} · Carta Porte ${esc(v.cartaPorte)}</small><h1>${esc(v.origen)} → ${esc(v.destino)}</h1><p>${esc(v.cliente || 'Cliente')} · ${esc(v.carga)}${v.peso ? ' · ' + nf(v.peso, 1) + ' t' : ''}</p></div></div>
+    <div class="grid g2" style="margin-top:14px"><div class="panel" style="padding:0;overflow:hidden"><div class="lmap" id="mapaR" style="height:420px"></div></div>
+      <div><div class="panel" id="rsEstado"></div><div class="panel" style="margin-top:14px"><h2>Unidad</h2><div class="lista"><div class="fila"><div class="t"><b>Eco ${esc(u.eco)} · ${esc(u.marca)} ${esc(u.modelo)}</b><small>Placas ${esc(u.placas)} · ${esc(u.config)}</small></div></div>
+        <div class="fila"><div class="t"><b>Operador: ${esc(o.nombre.split(' ')[0])}</b><small>Unidad con GPS, botón de pánico y monitoreo 24 h</small></div></div></div></div></div></div>`;
+  mapaVivo($('#mapaR'), { solo: v.u });
+  pinta(); VIVO.oyentes.add(pinta);
+}
+
+/* ════════════════ exportar a Excel (CSV) ════════════════ */
+function csv(nombre, cab, filas) {
+  const q = x => { const s = String(x ?? ''); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const txt = '﻿' + [cab, ...filas].map(f => f.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })); a.download = `${nombre}-${ymd(new Date())}.csv`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  toast('Archivo descargado: se abre en Excel');
+}
+
+/* ════════════════ recorrido guiado ════════════════ */
+const TOUR = [
+  ['tablero', '#hero', 'Lo que la plataforma encuentra', 'Desde el primer día, AVBA Flotilla convierte la operación en pesos: aquí están las oportunidades de ahorro detectadas este mes.'],
+  ['tablero', '.kpis', 'La operación en una línea', 'Kilómetros, diésel, rendimiento, costo por kilómetro, horas de motor y unidades en ruta, comparados contra el mes anterior.'],
+  ['vivo', '#mapaV', 'Toda la flotilla, en vivo', 'Cada camión en el mapa con su velocidad, combustible y hora de llegada. Toca uno para ver su telemetría.'],
+  ['vivo', '#vLista', 'Alertas al instante', 'Excesos de velocidad, paradas no autorizadas, desvíos y caídas de combustible llegan en segundos, con su ubicación.'],
+  ['seguridad', '.calor', 'Seguridad y robo de combustible', 'La ordeña y las paradas se concentran de noche y en zonas de riesgo: aquí se ve dónde y cuándo.'],
+  ['combustible', '#gDisp', 'Cada litro, justificado', 'Las cargas que pidieron más diésel del normal para sus kilómetros se marcan solas: fuga, ordeña o mal manejo.'],
+  ['asistente', '.ops', 'Un asistente que dice qué hacer', 'Ordena las acciones por impacto en pesos y responde preguntas sobre la flotilla en lenguaje natural.'],
+  ['roi', '.roi-hero', 'El retorno de inversión', 'Con los datos de cualquier transportista se calcula cuánto ahorra y en cuántos días se paga la plataforma.'],
+  ['viajes', '#tbV', 'Seguimiento para el cliente', 'Cada viaje se comparte con un enlace: el cliente ve dónde va su carga y cuándo llega, sin llamar. Prueba también la app del operador con el usuario «operador».']
+];
+let paso = -1;
+function tour(i = 0) {
+  const pasos = TOUR.filter(x => yo && yo.vistas.includes(x[0]));
+  paso = i; const t = pasos[i]; if (!t) return finTour();
+  if (location.hash !== '#' + t[0]) location.hash = t[0];
+  setTimeout(() => {
+    const el = $(t[1]); const cap = $('#tour');
+    cap.classList.remove('oculto');
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setTimeout(() => {
+      const r = el ? el.getBoundingClientRect() : { left: innerWidth / 2 - 150, top: innerHeight / 2 - 60, width: 300, height: 120 };
+      const luz = $('#tourLuz'); Object.assign(luz.style, { left: r.left - 8 + 'px', top: r.top - 8 + 'px', width: r.width + 16 + 'px', height: Math.min(r.height, innerHeight * 0.6) + 16 + 'px' });
+      const g = $('#tourG'); g.innerHTML = `<small>Paso ${i + 1} de ${pasos.length}</small><b>${t[2]}</b><p>${t[3]}</p><div><button class="btn sec chico" id="tAnt" ${i ? '' : 'disabled'}>Anterior</button><button class="btn sec chico" id="tFin">Salir</button><button class="btn chico" id="tSig">${i === pasos.length - 1 ? 'Terminar' : 'Siguiente'}</button></div>`;
+      const abajo = r.top + Math.min(r.height, innerHeight * 0.6) + 24, arriba = r.top - 24;
+      g.style.left = Math.max(12, Math.min(innerWidth - g.offsetWidth - 12, r.left)) + 'px';
+      g.style.top = (abajo + g.offsetHeight < innerHeight ? abajo : Math.max(12, arriba - g.offsetHeight)) + 'px';
+      $('#tSig').onclick = () => tour(i + 1); $('#tAnt').onclick = () => tour(i - 1); $('#tFin').onclick = finTour;
+    }, 550);
+  }, location.hash === '#' + t[0] ? 50 : 900);
+}
+function finTour() { paso = -1; $('#tour').classList.add('oculto'); }
+document.addEventListener('click', e => { if (e.target.closest('[data-tour]')) { e.preventDefault(); tour(0); } });
+
+/* Acceso para revisar el demo desde la consola del navegador. */
+window.AVBAFlotilla = { VIVO, tour, finTour, enfocar, oportunidades };
+
 /* ════════════════ inicio ════════════════ */
-try { const s = sessionStorage.getItem('avba_flotilla_sesion'); if (s && USUARIOS[s]) { yo = Object.assign({ usuario: s }, USUARIOS[s]); arrancar(); } } catch (e) {}
+$('#lgRastreo').addEventListener('click', e => { e.preventDefault(); if (!S) cargar(); const v = S.viajes.find(x => x.estado === 'En ruta' && !x.vacio) || S.viajes.find(x => x.estado === 'En ruta'); location.hash = 'rastreo/' + encodeURIComponent(v.folio); });
+if (location.hash.startsWith('#rastreo/')) vRastreo(decodeURIComponent(location.hash.slice(9)));
+else { try { const s = sessionStorage.getItem('avba_flotilla_sesion'); if (s && USUARIOS[s]) { yo = Object.assign({ usuario: s }, USUARIOS[s]); arrancar(); } } catch (e) {} }
 }
 </script>
 </body>
