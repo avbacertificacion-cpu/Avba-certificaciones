@@ -91,6 +91,12 @@
   .gturno.S, .tabla tr.turno.S td{background:#FFF1E6;color:#B45309}
   .tabla tr.turno td{text-align:left;font-weight:800;background:#eef2f7;color:#334155}
   .gturno + .col{border-top:0}
+  /* El filtro por turno (Pase de lista, Semana y Pagos) */
+  .chips.fturno{align-items:center;margin-top:8px}
+  .chips.fturno .ft-tit{font-size:13px;font-weight:800;color:var(--sub);margin-right:2px}
+  .chips.fturno button[data-t=D][aria-pressed=true]{border-color:#B45309;background:#B45309}
+  .chips.fturno button[data-t=N][aria-pressed=true]{border-color:#1E3A5F;background:#1E3A5F}
+  .ft-nota{margin:8px 0 0;font-size:13px;color:var(--sub);line-height:1.45}
   /* Infonavit y otro descuento en la ficha del colaborador */
   .descf{border:1.5px solid var(--borde);border-radius:10px;padding:8px 12px 10px;margin:0 0 14px}
   .descf .sw{display:flex;gap:10px;align-items:center;font-size:15px;cursor:pointer;padding:7px 0;width:fit-content}
@@ -280,6 +286,7 @@
             <button type="button" data-f="A" aria-pressed="false">Asistió</button>
             <button type="button" data-f="F" aria-pressed="false">No asistió</button>
           </div>
+          <div class="chips fturno" id="ft-lista" hidden></div>
         </div>
         <p class="aviso info" id="aviso-lista" hidden></p>
         <p class="nota" id="nota-auto" hidden>Quien tiene ligada su credencial no necesita pase de lista: lo que le registra <b>la caseta</b> cuenta como asistencia y aparece solo aquí.
@@ -348,6 +355,7 @@
             <button class="btn sec" type="button" id="sc-otro">Elegir otro archivo</button><button class="btn sec" type="button" id="sc-cerrar">Cancelar</button></div>
         </div>
         <div class="resumen" id="s-resumen"></div>
+        <div class="chips fturno" id="ft-semana" hidden></div>
         <div id="s-tabla"><p class="nota">Cargando…</p></div>
         <div id="s-revisar"></div>
         <p class="nota">✓ asistió · ✗ no asistió · <b>SE</b> sin entrada (tiene su credencial ligada y ese día no la pasó por la caseta) · · sin marcar (desde que se dio de alta).
@@ -384,6 +392,7 @@
         <div class="filtros"><input type="search" id="p-q" placeholder="Buscar por nombre o número" aria-label="Buscar en los pagos">
           <div class="chips" id="p-filtro"><button type="button" data-f="" aria-pressed="true">Todos</button><button type="button" data-f="pend" aria-pressed="false">Por pagar</button>
             <button type="button" data-f="pag" aria-pressed="false">Pagados</button></div></div>
+        <div class="chips fturno" id="ft-pagos" hidden></div>
         <div id="pg-lista"><p class="nota">Cargando…</p></div>
       </div>
     </section>
@@ -665,6 +674,30 @@
    * Una lista (ya ordenada por el servidor: planta y turno) con un título antes de cada turno: «☀ Turno de día · 4 personas». conPlanta:
    * el título también dice la planta (con todas las plantas). extra(clave, lista del grupo): lo que se agrega al título.
    */
+  /* El filtro por turno (pedido del usuario: «¿Existe alguna manera de filtrar turnos de día y turnos de noche para que sea más fácil
+     identificarlos?»): Pase de lista, Semana y Pagos. No se recuerda: cada vez empieza en «Todos los turnos». */
+  var FT = { lista: '', semana: '', pagos: '' };
+  /** Las fichas «Turno: Todos · ☀ Día · 🌙 Noche · (⚠ Sin turno) · Un solo turno», con cuántos de la lista (sólo en la planta que los separa). */
+  function pintarFiltroTurno(donde, lista) {
+    var el = $('ft-' + donde), hay = lista.some(function (c) { return grupoTurno(c); });
+    el.hidden = !hay;
+    if (!hay) { FT[donde] = ''; el.innerHTML = ''; return; }
+    var n = { D: 0, N: 0, S: 0, U: 0 };
+    lista.forEach(function (c) { var g = grupoTurno(c); if (g) n[g]++; });
+    if (FT[donde] && !n[FT[donde]]) FT[donde] = '';                  // ya no hay nadie de ese turno
+    var op = [['', 'Todos los turnos', lista.length], ['D', '☀ Día', n.D], ['N', '🌙 Noche', n.N], ['S', '⚠ Sin turno', n.S], ['U', 'Un solo turno', n.U]];
+    el.innerHTML = '<span class="ft-tit">Turno:</span>' + op.filter(function (o) { return o[0] === '' || o[0] === 'D' || o[0] === 'N' || o[2] > 0; }).map(function (o) {
+      return '<button type="button" data-t="' + o[0] + '" aria-pressed="' + (FT[donde] === o[0]) + '">' + o[1] + ' (' + o[2] + ')</button>';
+    }).join('');
+  }
+  function enTurno(donde) { return function (c) { return !FT[donde] || grupoTurno(c) === FT[donde]; }; }
+  ['lista', 'semana', 'pagos'].forEach(function (d) {
+    $('ft-' + d).addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-t]'); if (!b) return;
+      FT[d] = b.dataset.t;
+      if (d === 'lista') pintarLista(); else if (d === 'semana') { if (SEM.datos) pintarSemana(SEM.datos); } else pintarListaPagos();
+    });
+  });
   function porTurno(lista, pinta, conPlanta, extra, todos) {
     if (!lista.some(function (c) { return grupoTurno(c); })) return lista.map(pinta).join('');
     var clave = function (c) { return (conPlanta ? (c.planta || '') : '') + '|' + grupoTurno(c); };
@@ -862,16 +895,18 @@
       $('lista').innerHTML = '<p>' + (CACHE.inicio ? (ADMINISTRA ? 'Todavía no hay plantas: agrégalas en la pestaña «Plantas».' : 'Tu cuenta todavía no tiene plantas para pasar lista.') : enLinea() ? 'Cargando…' : 'Sin señal y sin la lista guardada en este equipo.') + '</p>';
       return;
     }
-    if (!d.filas) { pintarCifras([]); $('lista').innerHTML = '<p>' + (enLinea() ? 'Cargando…' : 'Sin señal y sin la lista de esta planta guardada en este equipo.') + '</p>'; return; }
-    pintarCifras(d.filas);
+    if (!d.filas) { pintarCifras([]); $('ft-lista').hidden = true; $('lista').innerHTML = '<p>' + (enLinea() ? 'Cargando…' : 'Sin señal y sin la lista de esta planta guardada en este equipo.') + '</p>'; return; }
+    pintarFiltroTurno('lista', d.filas);
+    var delTurno = d.filas.filter(enTurno('lista'));                  // (cuidado 37) las cifras, del turno elegido
+    pintarCifras(delTurno);
     var q = sinAcentos($('q').value);
-    var v = d.filas.filter(function (c) {
+    var v = delTurno.filter(function (c) {
       if (q && sinAcentos(c.nombre).indexOf(q) < 0 && String(c.numero || '').toUpperCase().indexOf(q) !== 0) return false;
       if (FILTRO) { var e = efectiva(c).estado || 'S'; if (e !== FILTRO) return false; }
       return true;
     });
     $('lista').innerHTML = !d.filas.length ? '<p>Esta planta todavía no tiene colaboradores.' + (ADMINISTRA ? ' Agrégalos en la pestaña «Colaboradores».' : '') + '</p>'
-      : !v.length ? '<p>Nadie coincide.</p>' : porTurno(v, htmlFila, false, null, d.filas);     // (cuidado 37) separada por turno
+      : !v.length ? '<p>Nadie coincide.</p>' : porTurno(v, htmlFila, false, null, delTurno);     // (cuidado 37) separada por turno
   }
   $('planta').addEventListener('change', function () { PLANTA = +this.value; guardar(CLAVE_PLANTA, PLANTA); ERROR_LISTA = ''; pintarLista(); cargarLista(); });
   $('fecha').addEventListener('change', function () {
@@ -1040,6 +1075,7 @@
   }
   function pintarSemana(r) {
     reglaTurnos(r);
+    SEM.datos = r;
     var t = r.totales, se = t.sin_entrada || 0, mon = !!r.hay_montos;
     var apo = !!(r.apoyo && r.apoyo.monto > 0);                    // el apoyo a foráneos: días laborados × el monto por día
     SEM.apoyo = r.apoyo || null; SEM.con_montos = r.con_montos !== false; pintarApoyo();
@@ -1059,13 +1095,25 @@
     $('s-revisar').innerHTML = (r.accesos === false ? '<p class="aviso mal" style="margin-top:12px">No se pudo leer el control de accesos: esta semana sólo muestra las marcas hechas a mano.</p>' : '') +
       (rev.length ? '<div class="revisar"><b>Para revisar (' + rev.length + ')</b><ul>' + rev.join('') + '</ul></div>' : '');
     if (!r.colaboradores.length) {
+      $('ft-semana').hidden = true;
       // (una semana pasada en la que nadie tenía nada: quien se dio de alta después no sale hasta que se le cargue algo)
       $('s-tabla').innerHTML = '<p class="nota">' + (r.desde < (CACHE.inicio && CACHE.inicio.hoy || hoy()) && r.desde < inicioNomina(hoy())
         ? 'Nadie tiene asistencia en esta semana (' + esc(r.planta) + '). Si la contaste a mano, descarga la plantilla de arriba: trae a todos los colaboradores activos.'
         : 'No hay colaboradores en ' + esc(r.planta) + '.') + '</p>';
       return;
     }
-    var h = '<div class="tabla"><table><thead><tr><th>N.º</th><th class="n">Nombre</th>' +
+    // (cuidado 37) el filtro por turno: la tabla y sus totales de abajo, sólo de ese turno (las cifras de arriba siguen siendo de toda la semana)
+    pintarFiltroTurno('semana', r.colaboradores);
+    var cols = r.colaboradores.filter(enTurno('semana'));
+    var nota = FT.semana ? '<p class="ft-nota" data-ft-nota>Sólo <b>' + { D: 'el turno de día', N: 'el turno de noche', S: 'quien no tiene turno todavía', U: 'los de un solo turno' }[FT.semana] + '</b>: ' + cols.length +
+      (cols.length === 1 ? ' persona' : ' personas') + '. Las cifras de arriba son de toda la semana; los totales de abajo, sólo de ' + (cols.length === 1 ? 'ella' : 'ellas') + '.</p>' : '';
+    var tv = { asistencias: 0, faltas: 0, sin_entrada: 0, sin_marcar: 0, apoyo: 0, bonos: 0, descuentos: 0 }, porDia = {};
+    cols.forEach(function (c) {
+      ['asistencias', 'faltas', 'sin_entrada', 'sin_marcar'].forEach(function (k) { tv[k] += +c[k] || 0; });
+      tv.apoyo += +c.apoyo || 0; tv.bonos += +c.bonos || 0; tv.descuentos += +c.descuentos || 0;
+      r.dias.forEach(function (d) { if (c.marcas[d.fecha] === 'A') porDia[d.fecha] = (porDia[d.fecha] || 0) + 1; });
+    });
+    var h = nota + '<div class="tabla"><table><thead><tr><th>N.º</th><th class="n">Nombre</th>' +
       r.dias.map(function (d) { return '<th>' + esc(d.nombre) + '</th>'; }).join('') + '<th>Asist.</th><th>Faltas</th><th>Sin entrada</th><th>Sin marcar</th>' +
       (apo ? '<th class="dinero">Apoyo</th>' : '') + (mon ? '<th class="dinero">Bonos</th><th class="dinero">Desc.</th>' : '') + '</tr></thead><tbody>';
     var planta = null, ncol = 13 + (apo ? 1 : 0) + (mon ? 2 : 0);
@@ -1079,8 +1127,8 @@
     };
     // (cuidado 37) separada por turno: día, noche, sin turno todavía y un solo turno (el servidor ya la manda en ese orden)
     var nTurno = {}, gAntes = null;
-    r.colaboradores.forEach(function (c) { var k = c.planta + '|' + grupoTurno(c); nTurno[k] = (nTurno[k] || 0) + 1; });
-    r.colaboradores.forEach(function (c) {
+    cols.forEach(function (c) { var k = c.planta + '|' + grupoTurno(c); nTurno[k] = (nTurno[k] || 0) + 1; });
+    cols.forEach(function (c) {
       if (!r.planta_id && c.planta !== planta) { planta = c.planta; gAntes = null; h += '<tr class="planta"><td colspan="' + ncol + '">' + esc(planta) + '</td></tr>'; }
       var g = grupoTurno(c);
       if (g && g !== gAntes) {
@@ -1093,9 +1141,9 @@
         r.dias.map(function (d) { return celdaSemana(c, d); }).join('') +
         '<td class="num">' + c.asistencias + '</td><td class="num">' + c.faltas + '</td><td class="num">' + (c.sin_entrada || 0) + '</td><td class="num">' + c.sin_marcar + '</td>' + apoyo(c) + montos(c) + '</tr>';
     });
-    h += '</tbody><tfoot><tr><td></td><td class="n">Asistieron</td>' + r.dias.map(function (d) { return '<td class="num">' + (d.futuro ? '' : d.asistieron) + '</td>'; }).join('') +
-      '<td class="num">' + t.asistencias + '</td><td class="num">' + t.faltas + '</td><td class="num">' + se + '</td><td class="num">' + t.sin_marcar + '</td>' +
-      (apo ? '<td class="num dinero">' + pesos(t.apoyo) + '</td>' : '') + (mon ? '<td class="num dinero">' + pesos(t.bonos) + '</td><td class="num dinero">' + pesos(t.descuentos) + '</td>' : '') + '</tr></tfoot></table></div>';
+    h += '</tbody><tfoot><tr><td></td><td class="n">Asistieron</td>' + r.dias.map(function (d) { return '<td class="num">' + (d.futuro ? '' : (porDia[d.fecha] || 0)) + '</td>'; }).join('') +
+      '<td class="num">' + tv.asistencias + '</td><td class="num">' + tv.faltas + '</td><td class="num">' + tv.sin_entrada + '</td><td class="num">' + tv.sin_marcar + '</td>' +
+      (apo ? '<td class="num dinero">' + pesos(tv.apoyo) + '</td>' : '') + (mon ? '<td class="num dinero">' + pesos(tv.bonos) + '</td><td class="num dinero">' + pesos(tv.descuentos) + '</td>' : '') + '</tr></tfoot></table></div>';
     $('s-tabla').innerHTML = h;
   }
   $('s-desde').addEventListener('change', function () { if (this.value) { SEM.desde = this.value; cargarSemana(); } });
@@ -2482,6 +2530,7 @@
 
   /* ── Cada persona: su desglose, sus datos de pago y su pago con el comprobante ── */
   function visiblePago(x) {
+    if (FT.pagos && grupoTurno(x) !== FT.pagos) return false;          // (cuidado 37) el filtro por turno
     if (PAG.filtro === 'pend' && (x.pago || x.total <= 0)) return false;
     if (PAG.filtro === 'pag' && !x.pago) return false;
     var q = sinAcentos(PAG.q);
@@ -2538,7 +2587,8 @@
   }
   function pintarListaPagos() {
     var r = PAG.datos; if (!r) return;
-    if (!r.personas.length) { $('pg-lista').innerHTML = '<p class="nota">No hay colaboradores en ' + esc(r.planta) + ' esta semana.</p>'; return; }
+    if (!r.personas.length) { $('ft-pagos').hidden = true; $('pg-lista').innerHTML = '<p class="nota">No hay colaboradores en ' + esc(r.planta) + ' esta semana.</p>'; return; }
+    pintarFiltroTurno('pagos', r.personas);
     var vis = r.personas.filter(visiblePago);
     // (cuidado 37) separada por turno, con lo que suma cada uno (de todos, no sólo lo que deja ver el filtro)
     var sub = function (g, grupo) {

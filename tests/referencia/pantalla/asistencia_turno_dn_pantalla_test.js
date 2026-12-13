@@ -2,7 +2,7 @@
 // turno de día y turno de noche. Solo aplica para control de acceso y para médicos. Para hidratación es solo un turno». Nómina ve las
 // etiquetas en Colaboradores y filtra por turno; en la ficha el campo «Turno» sólo sale con Control de acceso o Paramédicos (también al
 // escribir el puesto) y se guarda; la semana, el pase de lista y los pagos vienen separados por turno (con sus cifras y lo que suma cada
-// uno); al aprobar un registro de Control de acceso hay que elegir el turno (de Hidratación, no). En un teléfono de 390 px nada se sale
+// uno) y se filtran por turno («Todos · ☀ Día · 🌙 Noche · Un solo turno»); al aprobar un registro de Control de acceso hay que elegir el turno (de Hidratación, no). En un teléfono de 390 px nada se sale
 // de lado. ATC sin nada de esto. Contra las dos plantas (plantas.sh). Personas inventadas.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -102,12 +102,26 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
     ok(/☀ Turno de día · 1 persona/.test(await texto(n, '#s-tabla tr.turno.D')) && /Un solo turno · 1 persona \(sólo Control de acceso, Paramédicos y Médicos/.test(await texto(n, '#s-tabla tr.turno.U')),
        'cada turno con su título: ' + await texto(n, '#s-tabla tr.turno.U'));
     ok(/1\s*☀ Turno de día/.test(await texto(n, '[data-cifra-turno=D]')) && /2\s*🌙 Turno de noche/.test(await texto(n, '[data-cifra-turno=N]')), 'las cifras de cada turno arriba');
+    // El filtro por turno (pedido del usuario: «¿Existe alguna manera de filtrar turnos de día y turnos de noche…?»)
+    ok(await n.isVisible('#ft-semana') && /Turno:\s*Todos los turnos \(4\)\s*☀ Día \(1\)\s*🌙 Noche \(2\)\s*Un solo turno \(1\)/.test(await texto(n, '#ft-semana')), 'la semana: el filtro por turno: ' + await texto(n, '#ft-semana'));
+    await n.click('#ft-semana button[data-t=N]');
+    const soloN = await n.$$eval('#s-tabla tbody tr:not(.planta):not(.turno)', l => l.map(tr => tr.querySelector('td.n').textContent.split(' ')[0]));
+    ok(soloN.join(',') === 'ERNESTO,LUCIA' && /Sólo el turno de noche: 2 personas/.test(await texto(n, '[data-ft-nota]')), 'filtrar «🌙 Noche»: sólo Ernesto y Lucía, con su nota: ' + await texto(n, '[data-ft-nota]'));
+    ok(/Asistieron(\s*2){7}\s*14\s*0/.test(await texto(n, '#s-tabla tfoot')), 'los totales de abajo, sólo de ellos (2 por día, 14 asistencias): ' + await texto(n, '#s-tabla tfoot'));
+    ok(await n.getAttribute('#ft-semana button[data-t=N]', 'aria-pressed') === 'true', 'la ficha elegida queda marcada');
+    await n.click('#ft-semana button[data-t=""]');
+    ok(await n.locator('#s-tabla tbody tr:not(.planta):not(.turno)').count() === 4 && await n.locator('[data-ft-nota]').count() === 0, '«Todos los turnos» vuelve a enseñar a los 4');
 
     // ── El pase de lista: separado por turno ──
     await n.click('#pestanas button[data-v=lista]');
     await n.waitForSelector('#lista .gturno');
     const pl = await n.$$eval('#lista > *', l => l.map(x => x.classList.contains('gturno') ? '[' + x.dataset.gturno + ']' : (x.querySelector('b') || {}).textContent.split(' ')[0]));
     ok(pl.join(',') === '[D],RAMIRO,[N],ERNESTO,LUCIA,[U],MARTHA', 'el pase de lista: ' + pl.join(','));
+    await n.click('#ft-lista button[data-t=D]');
+    ok(await n.locator('#lista .col').count() === 1 && /RAMIRO/.test(await texto(n, '#lista')) && /^0\s*Asistieron\s*0\s*No asistieron\s*1\s*Sin marcar/.test(await texto(n, '#cifras')),
+       'el pase de lista con «☀ Día»: sólo Ramiro, y las cifras de ese turno: ' + await texto(n, '#cifras'));
+    await n.click('#ft-lista button[data-t=""]');
+    ok(await n.locator('#lista .col').count() === 4, '…y «Todos los turnos» otra vez');
 
     // ── Pagos: separados por turno, con lo que suma cada uno ──
     await n.click('#pestanas button[data-v=pagos]');
@@ -122,6 +136,14 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
        'el mismo sueldo por día de día y de noche ($450)');
     ok(await n.locator('.pago:has(b:text-is("LUCIA MENDEZ RIOS")) [data-etq-turno=N]').count() === 1, 'la tarjeta dice su turno');
     ok(/\$6,650\.00\s*🌙 Turno de noche \(2\)/.test(await texto(n, '[data-pago-turno=N]')), 'arriba, lo de cada turno: ' + await texto(n, '#p-resumen'));
+    await n.click('#ft-pagos button[data-t=N]');
+    const pagN = await n.$$eval('#pg-lista .pago b', l => l.filter(b => b.parentElement.classList.contains('t')).map(b => b.textContent.split(' ')[0]));
+    ok(pagN.join(',') === 'ERNESTO,LUCIA' && await n.locator('#pg-lista .gturno').count() === 1, 'los pagos con «🌙 Noche»: sólo Ernesto y Lucía');
+    await n.click('#p-filtro button[data-f=pag]');
+    ok(/Nadie con ese filtro/.test(await texto(n, '#pg-lista')), 'se junta con «Pagados» (nadie de noche pagado todavía)');
+    await n.click('#p-filtro button[data-f=""]');
+    await n.click('#ft-pagos button[data-t=""]');
+    ok(await n.locator('#pg-lista .pago').count() === 4, '«Todos los turnos»: los 4');
     await n.screenshot({ path: 'tests/referencia/pantalla/asis_turno_dn_pagos.png', fullPage: true });
     // La pestaña Plantas tiene su propia lista (antes Pagos usaba el mismo id y Plantas se quedaba en «Cargando…»)
     await n.click('#pestanas button[data-v=plantas]');
@@ -172,11 +194,12 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
     await a.click('#pestanas button[data-v=colab]');
     await a.waitForSelector('#c-lista .reng');
     ok(await a.isHidden('#c-turno') && await a.locator('[data-etq-turno]').count() === 0, 'ATC: Colaboradores sin filtro ni etiquetas de turno');
+    ok(await a.isHidden('#ft-lista'), 'ATC: el pase de lista sin el filtro por turno');
     await a.click('#c-lista .reng button[data-c]');
     ok(await a.isHidden('#fc-campo-turno'), 'ATC: la ficha sin «Turno» (aunque sea Control de acceso)');
     await a.click('#pestanas button[data-v=semana]');
     await a.waitForSelector('#s-tabla table');
-    ok(await a.locator('#s-tabla tr.turno').count() === 0 && await a.locator('[data-cifra-turno]').count() === 0, 'ATC: la semana como antes');
+    ok(await a.locator('#s-tabla tr.turno').count() === 0 && await a.locator('[data-cifra-turno]').count() === 0 && await a.isHidden('#ft-semana'), 'ATC: la semana como antes (sin el filtro)');
     await a.click('#pestanas button[data-v=lista]');
     await a.waitForSelector('#lista .col');
     ok(await a.locator('#lista .gturno').count() === 0, 'ATC: el pase de lista como antes');
