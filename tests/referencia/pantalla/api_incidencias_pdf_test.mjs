@@ -85,6 +85,21 @@ ok(/JUAN PÉREZ SUPERVISOR \(supervisor\)/.test(p.plano) && /CASETA PUNTO 1/.tes
 ok(/Noche/.test(lista) && /Día/.test(lista), '…y su turno (Día, Noche)');
 ok(/Evidencia/.test(lista) && p.imgs === 2, 'la columna «Evidencia» con la foto del supervisor (2 imágenes: el logo y la foto): ' + p.imgs);
 ok(/Las fotos de la caseta se quedan en el teléfono/.test(p.plano), '…y la nota: las de la caseta se quedan en el teléfono');
+ok(/Teléfono sin permiso 0 Ingresos registrados/.test(p.plano) && /Ingreso de teléfono sin permiso No se registraron ingresos de teléfono sin permiso en el periodo/.test(p.plano),
+   'el apartado «Ingreso de teléfono sin permiso» sale aunque no haya ninguno (su cifra en 0 y «No se registraron…»)');
+
+// ── 2b) El guardia registra un ingreso de teléfono sin permiso (INCIDENCIA → «Teléfono sin permiso») ──
+r = await post('ACCESO_INCIDENCIA', 'tok-punto1', { uid: 'pdf-tel-000000001', incidencia: 'TELEFONO', codigo: '412', detalle: 'Celular Samsung azul; se le pidió dejarlo en la caseta',
+                                                   capturado: AYER + ' 16:20:00' });
+ok(r.status === 'success', 'la caseta registra «TELEFONO»: ' + r.message);
+r = await post('TABLERO_INC_PDF', 'tok-admin', periodo);
+p = await pdfDe(r.url, 'tok-admin');
+const apartado = p.plano.slice(p.plano.indexOf('Ingreso de teléfono sin permiso Fecha y hora'), p.plano.indexOf('Personas con más de una incidencia'));
+ok(r.incidencias === 6 && /Teléfono sin permiso 1 Ingreso registrado/.test(p.plano), 'el PDF la cuenta: 6 incidencias y «Teléfono sin permiso 1»');
+ok(/Ingreso de teléfono sin permiso 1 16\.7/.test(p.plano), 'por tipo: «Ingreso de teléfono sin permiso 1 · 16.7 %»');
+ok(/16:20 Día (00)?412 LUCIA FERNANDA OCHOA MIRELES MONTAJES EJEMPLO Celular Samsung azul; se le pidió dejarlo en la caseta CASETA PUNTO 1/.test(apartado),
+   'su apartado: cuándo, turno, ID, nombre, empresa, qué traía y quién la reportó');
+ok(!/Discutió en la caseta/.test(apartado) && /Celular Samsung azul/.test(p.plano.slice(p.plano.indexOf('Lista de incidencias'))), '…sólo los teléfonos (las demás no) y también va en la lista completa');
 
 // ── 3) La planta también con la foto; el cliente sin ella ──
 r = await post('TABLERO_INC_PDF', 'tok-planta', periodo);

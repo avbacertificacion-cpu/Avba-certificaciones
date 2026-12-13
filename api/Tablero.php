@@ -1237,6 +1237,9 @@ class Tablero {
         $cajas = [['Incidencias', $n($total), 'En el periodo'],
                   ['Personas', $n(count($porPersona)), 'Con su ID de credencial' . ($sinId ? ' · ' . $n($sinId) . ' sin credencial (con su nombre)' : '')],
                   ['Con más de una', $n(count($repiten)), count($repiten) === 1 ? 'Persona con 2 o más' : 'Personas con 2 o más']];
+        // El apartado del ingreso de teléfono sin permiso (pedido del usuario): su cifra siempre, aunque sea 0
+        $telefonos = array_reverse(array_values(array_filter($inc, fn($i) => $i['tipo'] === 'TELEFONO')));
+        $cajas[] = ['Teléfono sin permiso', $n(count($telefonos)), count($telefonos) === 1 ? 'Ingreso registrado' : 'Ingresos registrados'];
         if ($deSup) $cajas[] = ['Del supervisor', $n($deSup), 'Las demás, de la caseta (' . $n($total - $deSup) . ')'];
         $ancho = round(100 / count($cajas), 1);
         $html .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:4mm"><tr>';
@@ -1267,6 +1270,22 @@ class Tablero {
         $html .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>'
                . '<td style="width:49%;vertical-align:top;padding-right:3mm">' . $tTipos . '</td>'
                . '<td style="width:51%;vertical-align:top;padding-left:3mm">' . $tEmp . '</td></tr></table>';
+
+        // Ingreso de teléfono sin permiso: su propio apartado, de la más antigua a la más reciente (también van en la lista completa)
+        $html .= '<h2>Ingreso de teléfono sin permiso</h2>';
+        if (!$telefonos) {
+            $html .= '<p class="nota" style="margin-top:0">No se registraron ingresos de teléfono sin permiso en el periodo. La caseta los registra con INCIDENCIA → «Teléfono sin permiso».</p>';
+        } else {
+            $html .= '<table class="t" repeat_header="1"><thead><tr><th width="11%">Fecha y hora</th><th width="5%">Turno</th><th width="7%">ID</th><th width="19%">Nombre</th>'
+                   . '<th width="15%">Empresa</th><th width="29%">Qué teléfono traía y qué se hizo</th><th width="14%">Reportó</th></tr></thead><tbody>';
+            foreach ($telefonos as $i) {
+                $html .= '<tr><td>' . $h(self::fechaHora((string)$i['capturado'])) . '</td><td>' . ($i['turno'] === 'N' ? 'Noche' : ($i['turno'] === 'D' ? 'Día' : '')) . '</td>'
+                       . '<td><b>' . $h($i['id']) . '</b></td><td>' . $h($i['nombre'] !== '' ? self::nombreReporte($i) : '') . '</td>'
+                       . ((string)$i['id'] !== '' ? '<td' . (empty($i['en_base']) ? ' style="color:#8b91a0"' : '') . '>' . $h(self::empresaReporte($i)) . '</td>' : '<td></td>')
+                       . '<td>' . $h($i['detalle']) . '</td><td>' . $h($i['reporto']) . '</td></tr>';
+            }
+            $html .= '</tbody></table>';
+        }
 
         // Quién tiene más de una
         if ($repiten) {

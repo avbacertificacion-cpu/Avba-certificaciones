@@ -1063,6 +1063,8 @@ class ControlAccesos {
         'ALCOHOLIMETRO' => 'Alcoholímetro positivo',
         'CONDUCTA'      => 'Mala conducta',
         'PERSONA'       => 'Problema con la persona',
+        // Pedido del usuario: «un apartado de ingreso de teléfono sin permiso» (un tipo de incidencia; el PDF de incidencias lo trae aparte)
+        'TELEFONO'      => 'Ingreso de teléfono sin permiso',
         'OTRO'          => 'Otro',
         'VETADO'        => 'Intentó entrar estando vetado',   // lo anota la caseta sola (Personas: vetos), no es un botón
     ];

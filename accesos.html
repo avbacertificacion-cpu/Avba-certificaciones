@@ -166,6 +166,7 @@
   .inc-tipos button{border:2px solid var(--borde);background:#fff;border-radius:12px;padding:12px 8px;font-size:14px;font-weight:800;color:var(--texto);
     cursor:pointer;font-family:inherit;min-height:56px;line-height:1.2}
   .inc-tipos button[aria-pressed=true]{border-color:#b45309;background:#FDEBD3;color:#7A3A00}
+  #inc-tipos button[data-v=OTRO]{grid-column:1/-1}      /* con «Teléfono sin permiso» son 5: «Otro» abajo, a lo ancho */
   .btn.naranja{background:#b45309;color:#fff}
   .btn.naranja:disabled{opacity:.55;cursor:default}
   /* Botón OBSERVACIÓN: a lo ancho, debajo de INCIDENCIA (morado). Informativa y permanente: se ve en cada lectura */
@@ -916,6 +917,7 @@
       <button type="button" data-v="ALCOHOLIMETRO" aria-pressed="false">Alcoholímetro positivo</button>
       <button type="button" data-v="CONDUCTA" aria-pressed="false">Mala conducta</button>
       <button type="button" data-v="PERSONA" aria-pressed="false">Problema con la persona</button>
+      <button type="button" data-v="TELEFONO" aria-pressed="false">📱 Teléfono sin permiso</button>
       <button type="button" data-v="OTRO" aria-pressed="false">Otro</button>
     </div>
     <div class="campo"><label for="inc-detalle" id="inc-detalle-lbl">Qué pasó (opcional)</label>
@@ -1737,7 +1739,7 @@
     return r.json();
   }
   function sesionVencida() { $('banda-sesion').hidden = false; }
-  var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado',
+  var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', TELEFONO: 'Ingreso de teléfono sin permiso', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado',
                    RUTA_CRITICA: 'Intentó entrar sin IMSS o SUA (ruta crítica)' };
   /** El nombre del tipo de una incidencia: el que dice el servidor, los de la caseta o los del supervisor (TIPOS_SUP) */
   function nombreTipoInc(x) {
@@ -2380,6 +2382,7 @@
     $('inc-detalle').value = ''; $('inc-err').hidden = true;
     $('inc-tipos').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
     $('inc-detalle-lbl').textContent = 'Qué pasó (opcional)';
+    $('inc-detalle').placeholder = 'Ej. Se negó a la prueba, llegó con aliento alcohólico, se le negó el acceso…';
     var img = $('inc-img');
     if (img.dataset.url) { URL.revokeObjectURL(img.dataset.url); delete img.dataset.url; }
     if (incActual.blob) { img.dataset.url = URL.createObjectURL(incActual.blob); img.src = img.dataset.url; img.hidden = false; }
@@ -2504,7 +2507,9 @@
   $('inc-tipos').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
     $('inc-tipos').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-    $('inc-detalle-lbl').textContent = b.dataset.v === 'OTRO' ? 'Qué pasó (obligatorio)' : 'Qué pasó (opcional)';
+    $('inc-detalle-lbl').textContent = b.dataset.v === 'OTRO' ? 'Qué pasó (obligatorio)' : b.dataset.v === 'TELEFONO' ? 'Qué teléfono traía y qué se hizo (opcional)' : 'Qué pasó (opcional)';
+    $('inc-detalle').placeholder = b.dataset.v === 'TELEFONO' ? 'Ej. iPhone negro; se le pidió dejarlo en la caseta…'
+                                 : 'Ej. Se negó a la prueba, llegó con aliento alcohólico, se le negó el acceso…';
     $('inc-err').hidden = true;
   });
   function errorInc(m) { $('inc-err').textContent = m; $('inc-err').hidden = false; }

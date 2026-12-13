@@ -158,6 +158,25 @@ const tarjetaInc = p => p.$$eval('#lista-inc li', l => l.map(x => x.innerText.re
   ok(sql("SELECT CONCAT(codigo,'|',nombre) FROM accesos_incidencias WHERE tipo='CONDUCTA' AND usuario='punto2'") === '00316|PEDRO VEGA CRUZ', 'se guarda con el nombre de la base');
   ok(!M.p.errores.length, 'sin errores de JavaScript (corrección del ID)' + (M.p.errores.length ? ': ' + M.p.errores.join(' | ') : ''));
 
+  // ── 6) «Teléfono sin permiso» (pedido del usuario: «un apartado de ingreso de teléfono sin permiso»): un tipo más de INCIDENCIA ──
+  await M.p.evaluate(f => window.__lecturas.push({ codigo: '00316', nombre: 'PEDRO VEGA CRUZ', foto: f, ms: 700 }), foto);
+  await M.p.click('.cap.inc'); await M.p.waitForTimeout(800);
+  const tipos = await M.p.$$eval('#inc-tipos button', l => l.map(x => x.textContent.trim()));
+  ok(tipos.join(' | ') === 'Alcoholímetro positivo | Mala conducta | Problema con la persona | 📱 Teléfono sin permiso | Otro', 'los tipos: ' + tipos.join(' | '));
+  const anchoOtro = await M.p.$eval('#inc-tipos [data-v="OTRO"]', e => e.getBoundingClientRect().width), anchoTel = await M.p.$eval('#inc-tipos [data-v="TELEFONO"]', e => e.getBoundingClientRect().width);
+  ok(anchoOtro > anchoTel * 1.8, '«Otro» queda abajo, a lo ancho (' + Math.round(anchoOtro) + ' px contra ' + Math.round(anchoTel) + ')');
+  await M.p.click('#inc-tipos [data-v="TELEFONO"]');
+  ok(/Qué teléfono traía/.test(await M.p.textContent('#inc-detalle-lbl')) && /iPhone/.test(await M.p.getAttribute('#inc-detalle', 'placeholder')), 'con el teléfono, el texto pide qué teléfono traía (opcional)');
+  await M.p.locator('#v-inc .ventana').screenshot({ path: D + 'inc_telefono.png' });
+  await M.p.fill('#inc-detalle', 'Celular Samsung azul; se le pidió dejarlo en la caseta');
+  await M.p.click('#inc-guardar'); await M.p.waitForTimeout(3000);
+  ok(sql("SELECT CONCAT(codigo,'|',nombre,'|',detalle) FROM accesos_incidencias WHERE tipo='TELEFONO'") === '00316|PEDRO VEGA CRUZ|Celular Samsung azul; se le pidió dejarlo en la caseta', 'se guarda como «TELEFONO» con lo que traía');
+  filas = await tarjetaInc(M.p);
+  ok(filas.some(t => /INGRESO DE TELÉFONO SIN PERMISO/i.test(t) && /PEDRO VEGA CRUZ/.test(t)), 'la tarjeta de incidencias del turno la dice: «Ingreso de teléfono sin permiso»');
+  await M.p.click('.cap.inc'); await M.p.waitForTimeout(800);
+  ok(/Qué pasó \(opcional\)/.test(await M.p.textContent('#inc-detalle-lbl')) && /aliento/.test(await M.p.getAttribute('#inc-detalle', 'placeholder')), 'la siguiente vez la ventana vuelve a empezar sin tipo');
+  ok(!M.p.errores.length, 'sin errores de JavaScript (teléfono sin permiso)' + (M.p.errores.length ? ': ' + M.p.errores.join(' | ') : ''));
+
   await b.close();
   console.log(fallas ? fallas + ' FALLAS' : 'TODO BIEN');
   process.exit(fallas ? 1 : 0);
