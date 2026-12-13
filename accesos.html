@@ -275,6 +275,11 @@
   .per-inc li{list-style:none;border-left:4px solid #f08c00;background:#FFF7EC;border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;line-height:1.45}
   .per-inc-quitar{float:right;margin-left:8px;border:1px solid #c92a2a;color:#c92a2a;background:#fff;border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:700;cursor:pointer}
   .per-inc-quitar:disabled{opacity:.5}
+  /* CDU: las incidencias que se quitaron y quién las quitó (Administración y la planta) */
+  .per-inc-qt{margin-top:8px}
+  .per-inc-qt summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--texto-sub);padding:4px 0}
+  .per-inc-qt li{border-left-color:#adb5bd;background:#f6f7f9;color:#495057}
+  .per-inc-qt .qt-por{color:#c92a2a;font-weight:600}
   .aviso-dia{font-size:13px;color:var(--ambar);background:var(--ambar-light);border-radius:10px;padding:10px 12px;margin-bottom:12px}
 
   /* Totales */
@@ -1217,7 +1222,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
@@ -4476,7 +4481,8 @@
       anotadaDespues(x) +
       (pendiente && x.error ? '<div class="mini-acc"><button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button></div>' : '') +
       '</div>' +
-      (!pendiente && x.puede_borrar ? '<button class="borrar" type="button" data-borrar-inc="' + x.id + '" aria-label="Eliminar incidencia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' : '') +
+      (!pendiente && puedeQuitarInc(x) ? '<button class="borrar" type="button" data-borrar-inc="' + x.id + '" data-uid="' + esc(x.uid || '') + '" data-que="' +
+        esc(nombreTipo.toUpperCase() + ' · ' + (x.persona || (x.codigo ? 'ID ' + x.codigo : 'sin credencial')) + ' · ' + cuando(x.capturado || '')) + '" aria-label="Eliminar incidencia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' : '') +
       '</li>';
   }
   function pintarIncidencias() {
@@ -4485,7 +4491,7 @@
     var srv = (datos.incidencias || []).filter(function (x) { return !pend.some(function (p) { return p.uid === x.uid; }); });
     var n = pend.length + srv.length;
     $('tarjeta-inc').hidden = !n || modoPlanta;
-    $('tit-inc').innerHTML = (CASETA ? 'Tus incidencias' : 'Incidencias') + (ks.length > 1 ? ' de los dos turnos' : ' del turno') + ' <em>' + n + '</em>';
+    $('tit-inc').innerHTML = (CASETA && !incEliminables() ? 'Tus incidencias' : 'Incidencias') + (ks.length > 1 ? ' de los dos turnos' : ' del turno') + ' <em>' + n + '</em>';
     $('lista-inc').innerHTML = pend.slice().reverse().map(function (x) { return filaInc(x, true); }).join('') +
                                srv.map(function (x) { return filaInc(x, false); }).join('');
   }
@@ -4524,10 +4530,14 @@
     }
     if ((t = ev.target.closest('[data-borrar-inc]'))) {
       if (!enLinea()) { toast('Para eliminar se necesita señal.', true); return; }
-      if (!confirm('¿Eliminar esta incidencia y su foto?')) return;
+      if (!confirm(incEliminables() ? textoQuitarInc(t.dataset.que) : '¿Eliminar esta incidencia y su foto?')) return;
+      var bt = t;
+      bt.disabled = true;
       api('INCIDENCIA_ELIMINAR', { id: +t.dataset.borrarInc }).then(function (r) {
-        if (r.status !== 'success') throw new Error(r.message); toast(r.message); cargar(true);
-      }).catch(function (e) { toast(e.message || 'No se pudo eliminar.', true); });
+        if (r.status !== 'success') throw new Error(r.message);
+        alQuitarIncidencia(bt.dataset.uid);
+        toast(incEliminables() ? 'Incidencia quitada. Las demás tabletas dejan de avisarla en menos de un minuto.' : r.message); cargar(true);
+      }).catch(function (e) { bt.disabled = false; toast(e.message || 'No se pudo eliminar.', true); });
       return;
     }
     if ((t = ev.target.closest('img[data-local]'))) {
@@ -5770,21 +5780,23 @@
       if (r.requisitos) pintarRequisitosPersona(r.id, r.requisitos);      // los del servidor (con la fecha del servidor)
       pintarPermisosPersona(r.id);
       $('per-personal').href = 'personal.html?id=' + encodeURIComponent(r.id);
-      var inc = r.incidencias || [];
-      $('per-inc').hidden = !inc.length;
+      var inc = r.incidencias || [], qt = r.incidencias_quitadas || [];
+      $('per-inc').hidden = !inc.length && !qt.length;
       // CDU (la ficha: sus incidencias lo acompañan en cada lectura un año): las del último año y, a quien puede (Administración
-      // AVBA; quien la registró, en sus primeras 18 h), «Quitar» la que se anotó por error o como prueba (pedido del usuario: «los
-      // alcoholímetros se los pusimos como prueba… ¿cómo quito esos reportes? No hay una opción. Quiero que sea desde administrador»)
+      // AVBA; quien la registró, en sus primeras 18 h; con la regla incidenciasEliminables —CDU—, también el guardia y la planta,
+      // cualquiera), «Quitar» la que se anotó por error o como prueba (pedido del usuario: «los alcoholímetros se los pusimos como
+      // prueba… ¿cómo quito esos reportes? No hay una opción. Quiero que sea desde administrador»; y «El guardia deberá poder
+      // eliminar incidencias»). A Administración y a la planta, además, las que se quitaron y quién las quitó.
       var quita = conFicha();
-      $('per-inc').innerHTML = inc.length ? '<h3>Incidencias' + (r.dias_inc >= 365 ? ' del último año' : '') + ' (' + inc.length + ')</h3><ul>' + inc.map(function (x) {
+      $('per-inc').innerHTML = (inc.length ? '<h3>Incidencias' + (r.dias_inc >= 365 ? ' del último año' : '') + ' (' + inc.length + ')</h3><ul>' + inc.map(function (x) {
         return '<li><span class="badge incidencia">' + esc(x.tipo_nombre.toUpperCase()) + '</span> ' + esc(cuando(x.capturado)) + ' · ' + esc(nombrePunto(x.lugar)) +
-          (quita && x.puede_borrar && x.id ? '<button type="button" class="per-inc-quitar" data-quitar-inc="' + x.id + '" data-uid="' + esc(x.uid) + '" data-que="' +
+          (quita && puedeQuitarInc(x) ? '<button type="button" class="per-inc-quitar" data-quitar-inc="' + x.id + '" data-uid="' + esc(x.uid) + '" data-que="' +
             esc(x.tipo_nombre.toUpperCase() + ' · ' + cuando(x.capturado)) + '">Quitar</button>' : '') +
           (x.detalle ? '<br>' + esc(x.detalle) : '') + '<br><small style="color:var(--texto-sub)">Reportó: ' + esc(x.nombre) + (x.supervisor ? ' (supervisor)' : '') + '</small>' +
           (x.con_foto ? '<div class="mov-fotos"><figure><img loading="lazy" alt="' + (x.supervisor ? 'Foto que tomó el supervisor' : 'Foto de la credencial (incidencia)') + '" data-foto-inc="' + x.id + '" data-pie="' +
             esc('INCIDENCIA · ' + x.tipo_nombre + ' · ' + cuando(x.capturado)) + '" src="' + esc(urlFotoInc(x.id, true)) + '" onerror="this.parentNode.remove()"></figure></div>' : '') +
           '</li>';
-      }).join('') + '</ul>' : '';
+      }).join('') + '</ul>' : '') + htmlIncQuitadas(qt);
       if (!r.registros && inc.length) $('per-resumen').textContent = 'Sin entradas ni salidas en los últimos ' + r.dias + ' días; tiene incidencias.';
       var ob2 = r.observaciones || [];
       $('per-obs').innerHTML = htmlObsPersona(ob2); $('per-obs').hidden = !ob2.length;
@@ -5916,21 +5928,60 @@
   function quitarIncidenciaPersona(b) {
     var id = personaAbierta, nom = $('per-nombre').textContent;
     if (!enLinea()) { toast('Para quitar una incidencia se necesita señal.', true); return; }
-    if (!confirm('¿Quitar esta incidencia de ' + nom + '?\n\n' + b.dataset.que + '\n\nÚsalo sólo si se anotó por error o fue una prueba: deja de verse en ' +
-                 'todas las tabletas (ya no pinta su pantalla en amarillo), en el tablero y en los reportes, y su foto se borra. No se puede deshacer.')) return;
+    if (!confirm(textoQuitarInc(b.dataset.que, nom))) return;
     b.disabled = true;
     api('INCIDENCIA_ELIMINAR', { id: +b.dataset.quitarInc }).then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo quitar.');
-      var uid = b.dataset.uid, antes = FICHAS.inc.length;
-      FICHAS.inc = FICHAS.inc.filter(function (x) { return x.uid !== uid; });
-      quitarDeEnLinea(uid);                        // (y de lo que dijo el servidor: consulta en línea)
-      if (FICHAS.inc.length !== antes) guardarFichas();
-      pintarUltima();
+      alQuitarIncidencia(b.dataset.uid);
       toast('Incidencia quitada. Las demás tabletas dejan de avisarla en menos de un minuto.');
-      revisar16();
       if (id) abrirPersona(id);
       if (!modoPlanta) cargar(true);
     }).catch(function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo quitar.', true); });
+  }
+  /* ══ Quitar una incidencia (regla incidenciasEliminables: CDU) ═══════════════════════════════════════════════════════════
+     Pedido del usuario: «El guardia deberá poder eliminar incidencias». Con la regla, el guardia y el administrador de la planta
+     quitan cualquier incidencia (de cualquier cuenta y de cualquier día; el servidor lo dice en puede_borrar) desde «Buscar
+     persona» y desde la lista de incidencias del turno; sin ella (ATC), como siempre: quien la registró, en sus primeras 18 h, o
+     Administración AVBA. La tableta en «Siempre ENTRADA/SALIDA» (la tableta sola: cualquiera que pase la tiene a la mano) sigue
+     como antes. Cada incidencia que se quita queda anotada con quién la quitó (Administración y la planta lo ven en «Buscar
+     persona»: htmlIncQuitadas). */
+  function incEliminables() { return REGLAS_TARJETA.incidenciasEliminables === true; }
+  function puedeQuitarInc(x) {
+    if (!x || !x.puede_borrar || !x.id) return false;
+    if (CASETA && MODO_FIJO && incEliminables()) {
+      return String(x.usuario || '').toLowerCase() === String(ses.usuario || '').toLowerCase() &&
+             /^\d{4}-\d\d-\d\d \d\d:\d\d/.test(String(x.recibido || '')) && Date.now() - msDe(String(x.recibido)) < 18 * 3600e3;
+    }
+    return true;
+  }
+  function textoQuitarInc(que, nom) {
+    return '¿Quitar esta incidencia' + (nom ? ' de ' + nom : '') + '?\n\n' + (que || '') + '\n\nÚsalo sólo si se anotó por error o fue una prueba: deja de verse en ' +
+      'todas las tabletas (ya no pinta su entrada en morado ni su pantalla en amarillo), en el tablero y en los reportes, y su foto se borra. No se puede deshacer.' +
+      (incEliminables() ? '\n\nQueda anotado que tú la quitaste.' : '');
+  }
+  /** Lo que sabe este equipo de una incidencia que se quitó: deja de avisarla al momento (las demás tabletas, en su consulta de
+      cada minuto: cambia la versión de sus incidencias y reciben la lista completa) */
+  function alQuitarIncidencia(uid) {
+    if (!uid) return;
+    var antes = FICHAS.inc.length, f = function (x) { return x.uid !== uid; };
+    FICHAS.inc = FICHAS.inc.filter(f);
+    quitarDeEnLinea(uid);                          // (y de lo que dijo el servidor: consulta en línea)
+    if (FICHAS.inc.length !== antes) guardarFichas();
+    if (COPIA && COPIA.incidencias) COPIA.incidencias = COPIA.incidencias.filter(f);
+    if (datos && datos.incidencias) datos.incidencias = datos.incidencias.filter(f);
+    pintarUltima();
+    revisar16();
+  }
+  /** Las incidencias que se le quitaron a la persona y quién las quitó (sólo Administración AVBA y la planta, con la regla) */
+  function htmlIncQuitadas(qt) {
+    if (!qt || !qt.length) return '';
+    var rol = { ACCESOS: 'guardia', PLANTA: 'administrador de la planta', ADMIN: 'Administración AVBA' };
+    return '<details class="per-inc-qt"><summary>Incidencias quitadas (' + qt.length + ')</summary><ul>' + qt.map(function (x) {
+      return '<li><span class="badge">' + esc(String(x.tipo_nombre || '').toUpperCase()) + '</span> ' + esc(cuando(x.capturado)) + ' · ' + esc(nombrePunto(x.lugar)) +
+        (x.detalle ? '<br>' + esc(x.detalle) : '') +
+        '<br><small style="color:var(--texto-sub)">Reportó: ' + esc(x.nombre) + (x.supervisor ? ' (supervisor)' : '') + '</small>' +
+        '<br><small class="qt-por">La quitó ' + esc(x.quitado_por) + (rol[x.quitado_rol] ? ' (' + rol[x.quitado_rol] + ')' : '') + ' · ' + esc(cuando(x.quitado)) + '</small></li>';
+    }).join('') + '</ul></details>';
   }
   $('per-salida').onclick = function () {
     var id = $('per-id').textContent, nom = $('per-nombre').textContent;

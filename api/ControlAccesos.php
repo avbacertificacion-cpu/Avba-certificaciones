@@ -113,6 +113,15 @@ class ControlAccesos {
         return self::$editables;
     }
 
+    /** ¿El guardia y el administrador de la planta quitan cualquier incidencia? (regla tarjeta.incidenciasEliminables: CDU; pedido
+     *  del usuario: «El guardia deberá poder eliminar incidencias»). Sin ella (ATC), como siempre: quien la registró, en sus primeras
+     *  horas, o Administración AVBA. Con ella, cada incidencia que se quita queda anotada (accesos_incidencias_quitadas). */
+    private static $incEliminables = null;
+    public static function incidenciasEliminables(): bool {
+        if (self::$incEliminables === null) self::$incEliminables = (self::reglasTarjeta()['reglas']['incidenciasEliminables'] ?? false) === true;
+        return self::$incEliminables;
+    }
+
     /** El cliente: sólo consulta el tablero y descarga sus reportes (Excel y PDF). */
     public static function esCliente(?array $usr): bool {
         return ($usr['rol'] ?? '') === 'CLIENTE';
@@ -1193,8 +1202,63 @@ class ControlAccesos {
             'persona' => (string)$f['nombre'], 'en_base' => $f['en_base'] ?? null, 'origen' => (string)$f['origen'], 'con_foto' => (string)$f['foto'] !== '',
             'leido' => !empty($f['nombre_de_lectura']),          // el nombre es sólo lo que leyó la cámara (no lo escribió el guardia)
             'usuario' => $f['usuario'], 'nombre' => $f['usuario_nombre'] ?: $f['usuario'],
-            'puede_borrar' => $esAdmin || ($f['usuario'] === ($usr['usuario'] ?? null) && self::reciente((string)$f['recibido'])),
+            'puede_borrar' => $esAdmin || self::quitaCualquierIncidencia($usr)
+                              || ($f['usuario'] === ($usr['usuario'] ?? null) && self::reciente((string)$f['recibido'])),
         ];
+    }
+
+    /** Con la regla incidenciasEliminables (CDU): el guardia y el administrador de la planta quitan cualquier incidencia, de
+     *  cualquier cuenta y de cualquier día (también las del supervisor). Administración AVBA, en todas las plantas. */
+    private static function quitaCualquierIncidencia(?array $usr): bool {
+        return self::incidenciasEliminables() && in_array($usr['rol'] ?? '', ['ACCESOS', 'PLANTA'], true);
+    }
+
+    /** Cada incidencia que se quita (con la regla incidenciasEliminables: CDU), con quién la quitó y cuándo: así Administración ve
+     *  en «Buscar persona» lo que se quitó (nace completa; en ATC no se crea). */
+    public static function asegurarIncQuitadas(PDO $pdo): void {
+        static $hecho = [];
+        $k = spl_object_id($pdo);
+        if (isset($hecho[$k])) return;
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS accesos_incidencias_quitadas (
+               id             INT AUTO_INCREMENT PRIMARY KEY,
+               inc_id         INT          NOT NULL,
+               uid            VARCHAR(64)  NOT NULL DEFAULT '',
+               tipo           VARCHAR(20)  NOT NULL DEFAULT '',
+               detalle        VARCHAR(500) NOT NULL DEFAULT '',
+               capturado      DATETIME     NULL,
+               recibido       DATETIME     NULL,
+               lugar          VARCHAR(120) NOT NULL DEFAULT '',
+               codigo         VARCHAR(32)  NOT NULL DEFAULT '',
+               clave          VARCHAR(32)  NOT NULL DEFAULT '',
+               nombre         VARCHAR(150) NOT NULL DEFAULT '',
+               origen         VARCHAR(12)  NOT NULL DEFAULT '',
+               usuario        VARCHAR(50)  NOT NULL DEFAULT '',
+               usuario_nombre VARCHAR(150) NOT NULL DEFAULT '',
+               con_foto       TINYINT      NOT NULL DEFAULT 0,
+               quitado        DATETIME     NOT NULL,
+               quitado_por    VARCHAR(50)  NOT NULL DEFAULT '',
+               quitado_nombre VARCHAR(150) NOT NULL DEFAULT '',
+               quitado_rol    VARCHAR(20)  NOT NULL DEFAULT '',
+               KEY idx_clave (clave),
+               KEY idx_quitado (quitado)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+        $hecho[$k] = true;
+    }
+
+    /** Las incidencias que se le quitaron a una persona (ACCESOS_PERSONA, sólo para Administración AVBA y la planta, con la regla) */
+    public function incidenciasQuitadas(string $clave, int $dias): array {
+        self::asegurarIncQuitadas($this->pdo);
+        $st = $this->pdo->prepare("SELECT * FROM accesos_incidencias_quitadas WHERE clave = ? AND quitado >= ? ORDER BY quitado DESC, id DESC LIMIT 50");
+        $st->execute([$clave, date('Y-m-d H:i:s', self::ahora() - $dias * 86400)]);
+        return array_map(fn($f) => [
+            'tipo' => (string)$f['tipo'], 'tipo_nombre' => self::nombreIncidencia((string)$f['tipo']),
+            'supervisor' => (string)$f['origen'] === IncidenciasSupervisor::ORIGEN,
+            'detalle' => (string)$f['detalle'], 'capturado' => (string)$f['capturado'], 'lugar' => (string)$f['lugar'],
+            'nombre' => (string)($f['usuario_nombre'] ?: $f['usuario']),
+            'quitado' => (string)$f['quitado'], 'quitado_por' => (string)($f['quitado_nombre'] ?: $f['quitado_por']), 'quitado_rol' => (string)$f['quitado_rol'],
+        ], $st->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /** Incidencias de los turnos que muestra la pantalla (de todas las cuentas) */
@@ -1217,7 +1281,23 @@ class ControlAccesos {
         $f = $st->fetch(PDO::FETCH_ASSOC);
         if (!$f) return ['status' => 'success', 'message' => 'La incidencia ya no existía.'];
         if (!$this->filaIncidencia($f, $usr)['puede_borrar']) {
-            return ['status' => 'error', 'message' => 'Sólo quien la registró (en las primeras ' . self::HORAS_PARA_BORRAR . ' horas) o Administración puede eliminarla.'];
+            return ['status' => 'error', 'message' => self::incidenciasEliminables()
+                ? 'Sólo la caseta, el administrador de la planta o Administración AVBA pueden quitarla.'
+                : 'Sólo quien la registró (en las primeras ' . self::HORAS_PARA_BORRAR . ' horas) o Administración puede eliminarla.'];
+        }
+        // CDU (regla incidenciasEliminables): queda anotado qué se quitó y quién lo quitó (la foto sí se borra)
+        if (self::incidenciasEliminables()) {
+            self::asegurarIncQuitadas($this->pdo);
+            $this->pdo->prepare(
+                "INSERT INTO accesos_incidencias_quitadas (inc_id, uid, tipo, detalle, capturado, recibido, lugar, codigo, clave, nombre, origen,
+                                                           usuario, usuario_nombre, con_foto, quitado, quitado_por, quitado_nombre, quitado_rol)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            )->execute([(int)$f['id'], (string)$f['uid'], (string)$f['tipo'], (string)$f['detalle'], $f['capturado'], $f['recibido'],
+                        (string)$f['lugar'], (string)$f['codigo'], (string)$f['codigo'] !== '' ? self::claveId((string)$f['codigo']) : '',
+                        (string)$f['nombre'], (string)$f['origen'], (string)$f['usuario'], (string)$f['usuario_nombre'],
+                        (string)$f['foto'] !== '' ? 1 : 0, date('Y-m-d H:i:s', self::ahora()),
+                        mb_substr((string)($usr['usuario'] ?? ''), 0, 50), mb_substr((string)($usr['nombre'] ?? ''), 0, 150),
+                        mb_substr((string)($usr['rol'] ?? ''), 0, 20)]);
         }
         foreach (['foto', 'foto_mini'] as $c) {
             if ($f[$c] !== '' && strpos($f[$c], '..') === false) @unlink(self::carpeta() . $f[$c]);
@@ -1607,8 +1687,12 @@ class ControlAccesos {
         $incidencias = array_values(array_map(fn($f) => $this->filaIncidencia($f, $usr),
             array_filter(Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)), fn($f) => self::claveId((string)$f['codigo']) === $clave)));
         $ahora = self::ahora();
+        // CDU (regla incidenciasEliminables): a Administración AVBA y a la planta, las que se le quitaron y quién las quitó
+        $quitadas = self::incidenciasEliminables() && in_array($usr['rol'] ?? '', ['ADMIN', 'PLANTA'], true)
+            ? $this->incidenciasQuitadas($clave, $diasInc) : null;
         $base = ['status' => 'success', 'id' => $raw, 'nombre' => '', 'movimientos' => [], 'en_planta' => false,
                  'dias' => $dias, 'registros' => 0, 'incidencias' => $incidencias, 'dias_inc' => $diasInc,
+                 'incidencias_quitadas' => $quitadas,
                  'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $usr),
                  'ficha' => Planta::fichaPersona() ? (new Personas($this->pdo))->dePersona($clave, $usr) : null,   // su fotografía y sus vetos (CDU)
                  'requisitos' => Requisitos::dePersona($this->pdo, $clave),              // inducción, examen médico, antidoping y cursos
