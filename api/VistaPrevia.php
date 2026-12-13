@@ -30,6 +30,7 @@ class VistaPrevia {
         'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_PLANTAS', 'ASIS_COLABORADORES',
         'ASIS_CREDENCIALES', 'ASIS_CUENTAS', 'ASIS_PLANTILLA',  // la plantilla de la semana sólo se genera (cargarla, no)
         'REG_ENLACE', 'REG_LISTAR', 'REG_VER',              // (CDU) los registros del personal de AVBA por enlace: sólo verlos
+        'ASIS_PAGOS',                                        // los pagos de nómina: sólo verlos (registrar o quitar un pago, no)
         'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF',
     ];
 

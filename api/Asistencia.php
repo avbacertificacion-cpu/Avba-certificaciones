@@ -2639,7 +2639,8 @@ final class Asistencia {
      * @return array ['usr' => la cuenta, como la usa el enrutador] o ['error' => '…']
      */
     public const VISTA_PREVIA = ['SESION', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_PLANTAS', 'ASIS_COLABORADORES', 'ASIS_CREDENCIALES', 'ASIS_CUENTAS',
-                                 'REG_ENLACE', 'REG_LISTAR', 'REG_VER'];     // (CDU) los registros por enlace: sólo verlos
+                                 'REG_ENLACE', 'REG_LISTAR', 'REG_VER',      // (CDU) los registros por enlace: sólo verlos
+                                 'ASIS_PAGOS'];                              // los pagos de nómina: sólo verlos (api/Pagos.php)
     public static function vistaPrevia(PDO $pdo, array $usr, int $id, string $accion): array {
         $roles = self::rolesQueManeja($usr);
         if (!$roles || !empty($usr['por_llave'])) return ['error' => 'Sólo quien administra la asistencia puede ver la pantalla como otra cuenta.'];

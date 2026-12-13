@@ -184,6 +184,41 @@
   .reg-datos{font-size:13.5px;line-height:1.6;margin-top:8px;background:#f6f8fb;border-radius:10px;padding:8px 10px}
   .mi-pass{text-align:center;margin:6px 0 20px}
   .link{background:none;border:0;color:var(--azul);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px 0}
+  /* Pagos de nómina (api/Pagos.php) */
+  .pago{border:1.5px solid var(--borde);border-radius:12px;padding:12px;margin-top:10px;background:#fff;overflow-wrap:anywhere}
+  .pago.pagado{border-color:#a7d8b9;background:#f6fcf8}
+  .pago .t{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+  .pago .t b{font-size:16px}
+  .pago .tot{font-size:21px;font-weight:900;color:var(--azul-dark);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pago .tot.neg{color:var(--rojo)}
+  .pago .m{font-size:12.5px;color:var(--sub);margin-top:2px;line-height:1.45}
+  .pago .desg{font-size:13.5px;line-height:1.55;margin-top:8px;background:#f6f8fb;border-radius:10px;padding:8px 10px;font-variant-numeric:tabular-nums}
+  .pago .desg .r{display:flex;justify-content:space-between;gap:10px}
+  .pago .desg .r span:last-child{white-space:nowrap}
+  .pago .desg .r.menos span:last-child{color:var(--rojo)}
+  .pago .desg .r.total{border-top:1px solid var(--borde);margin-top:4px;padding-top:4px;font-weight:800}
+  .pago .desg .falta{color:var(--rojo);font-weight:700}
+  .pago .pcta{font-size:13.5px;margin-top:8px;line-height:1.55}
+  .pago .pcta.no{color:#92400e;font-weight:700}
+  .pago .pcta .clabe{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;letter-spacing:.02em}
+  .pago .avs{margin:8px 0 0;padding-left:18px;font-size:13px;color:#92400e;line-height:1.45}
+  .pago .hecho{margin-top:10px;font-size:13.5px;line-height:1.55;color:var(--verde);font-weight:700}
+  .pago .hecho .nota{margin-top:2px}
+  .pago .acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+  .pago form{margin-top:10px;border-top:1px solid var(--borde);padding-top:10px}
+  .pago form .fila2{display:flex;gap:8px;flex-wrap:wrap}
+  .pago form .campo{flex:1 1 150px;margin-bottom:8px;min-width:0}
+  .pago form .archivo{font-size:13.5px;margin:4px 0 8px;overflow-wrap:anywhere}
+  .pago .sueldo-ed{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
+  .pago .sueldo-ed .campo{flex:0 1 180px;margin:0}
+  .pto{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--borde);padding:10px 0}
+  .pto:first-child{border-top:0}
+  .pto .cd{flex:1 1 200px;min-width:0}
+  .pto .m{font-size:12.5px;color:var(--sub);line-height:1.45}
+  .pto .m.falta{color:var(--rojo);font-weight:700}
+  .pto .ed{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;flex-basis:100%}
+  .pto .ed .campo{flex:0 1 180px;margin:0}
+  #p-puestos-caja summary{cursor:pointer;font-weight:800;font-size:16px;color:var(--azul-dark)}
 </style>
 </head>
 <body>
@@ -205,6 +240,7 @@
       <button type="button" role="tab" data-v="turnos" aria-selected="false">Llegadas por turno</button>
       <button type="button" role="tab" data-v="lista" aria-selected="true">Pase de lista</button>
       <button type="button" role="tab" data-v="semana" aria-selected="false">Semana</button>
+      <button type="button" role="tab" data-v="pagos" aria-selected="false">Pagos</button>
       <button type="button" role="tab" data-v="colab" aria-selected="false">Colaboradores</button>
       <!-- (CDU) los datos que manda el personal de AVBA con el enlace del registro: se revisan y se aprueban aquí -->
       <button type="button" role="tab" data-v="registros" aria-selected="false" id="tab-registros" hidden>Registros</button>
@@ -305,7 +341,37 @@
           Con fondo azul: la asistencia salió de <b>la caseta</b>. Con una raya ámbar abajo: hay algo que revisar (la lista está debajo de la tabla).
           A nadie se le pone falta sola: «sin entrada» se queda así hasta que alguien lo marque.
           <span id="s-nota-montos">Los bonos y descuentos de la plantilla se ven con la semana desde el domingo.</span>
-          El pago de nómina y los descuentos de Infonavit se agregan con las fórmulas de su Excel.</p>
+          Lo que se le paga a cada quien (con su sueldo, Infonavit y su comprobante) está en la pestaña <b>Pagos</b>.</p>
+      </div>
+    </section>
+
+    <!-- ═══ Pagos de nómina (api/Pagos.php, cuidado 36): lo que hay que pagarle a cada persona en la semana, sus datos de pago y el comprobante ═══ -->
+    <section id="v-pagos" hidden>
+      <div class="card">
+        <div class="barra-h"><h2>Pagos de nómina</h2><button class="btn sec chico" type="button" id="p-recargar">Actualizar</button></div>
+        <div class="elegir" style="margin-top:10px">
+          <div class="campo fecha"><label for="p-desde">Semana de</label><input type="date" id="p-desde"></div>
+          <div class="campo"><label for="p-planta">Planta</label><select id="p-planta"></select></div>
+          <div class="fila" style="gap:6px"><button class="btn sec chico" type="button" id="p-ant">‹ Anterior</button><button class="btn sec chico" type="button" id="p-sig">Siguiente ›</button></div>
+        </div>
+        <div class="nota" id="p-sem"></div>
+        <div class="resumen" id="p-resumen"></div>
+        <p class="aviso mal" id="p-aviso" hidden style="margin:12px 0 0"></p>
+        <p class="nota">Lo que se le paga a cada quien: <b>días laborados × sueldo por día</b> (el de su puesto, o el suyo si gana distinto) + apoyo a foráneos + bonos
+          − descuentos de la semana − Infonavit y otro descuento de su ficha. Los días, el apoyo, los bonos y los descuentos son los de la pestaña <b>Semana</b>.
+          Los datos de pago son los que mandó cada quien con el enlace del registro.</p>
+      </div>
+      <div class="card">
+        <details id="p-puestos-caja"><summary>Sueldo por día de cada puesto</summary>
+          <p class="nota" id="p-puestos-nota"></p>
+          <div id="p-puestos"></div>
+        </details>
+      </div>
+      <div class="card">
+        <div class="filtros"><input type="search" id="p-q" placeholder="Buscar por nombre o número" aria-label="Buscar en los pagos">
+          <div class="chips" id="p-filtro"><button type="button" data-f="" aria-pressed="true">Todos</button><button type="button" data-f="pend" aria-pressed="false">Por pagar</button>
+            <button type="button" data-f="pag" aria-pressed="false">Pagados</button></div></div>
+        <div id="p-lista"><p class="nota">Cargando…</p></div>
       </div>
     </section>
 
@@ -566,7 +632,7 @@
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 3500); }
   // En la vista previa sólo se consulta (lo demás ni se manda) y cada consulta dice como quién: el servidor responde como esa cuenta
   var CONSULTAS = ['SESION', 'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_PLANTAS', 'ASIS_COLABORADORES', 'ASIS_CREDENCIALES', 'ASIS_CUENTAS',
-                   'REG_ENLACE', 'REG_LISTAR', 'REG_VER'];
+                   'REG_ENLACE', 'REG_LISTAR', 'REG_VER', 'ASIS_PAGOS'];
   function soloVer() { return 'Vista previa: aquí sólo se ve cómo lo ve ' + (PREVIA.nombre || PREVIA.usuario) + '; no se marca ni se cambia nada.'; }
   function api(accion, payload, metodo) {
     if (PREVIA) {
@@ -851,11 +917,12 @@
     // «Registros» sólo existe en la planta con el registro por enlace (CDU): hasta que el servidor lo confirma, la primera pestaña
     if (v === 'registros' && $('tab-registros').hidden) { v = 'turnos'; recordar = false; }
     VISTA = v; if (recordar) guardar(CLAVE_VISTA, v);
-    ['turnos', 'lista', 'semana', 'colab', 'registros', 'plantas', 'cuentas'].forEach(function (k) { $('v-' + k).hidden = k !== v; });
+    ['turnos', 'lista', 'semana', 'pagos', 'colab', 'registros', 'plantas', 'cuentas'].forEach(function (k) { $('v-' + k).hidden = k !== v; });
     document.querySelectorAll('#pestanas button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.v === v ? 'true' : 'false'); });
     if (v === 'turnos') cargarTurnos();
     if (v === 'lista') { cargarInicio().then(cargarLista); }
     if (v === 'semana') cargarSemana();
+    if (v === 'pagos') cargarPagos();
     if (v === 'colab') { cargarColaboradores(); if (CARGA && CARGA.info && !CARGA.guardando) enviarCarga('revisar'); }
     if (v === 'plantas') cargarPlantasAdmin();
     if (v === 'cuentas') cargarCuentas();
@@ -2216,6 +2283,223 @@
     }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
   });
   $('fc-reg-datos').addEventListener('click', function (ev) { var vc = ev.target.closest('button[data-ver-clabe]'); if (vc) verClabe(+vc.dataset.verClabe, vc); });
+  /* ══ Pagos de nómina (api/Pagos.php, cuidado 36) ══
+     Pedido del usuario: «un apartado de pagos de nómina en donde me muestre la cantidad total que debo pagar por persona, así como los
+     datos de pago que subió cada uno. Adicional, adjuntar el comprobante de pago». Total = días laborados × sueldo por día (el de su
+     puesto o el suyo) + apoyo a foráneos + bonos − descuentos − Infonavit − otro descuento (sus respuestas). El comprobante (PDF o
+     foto) se queda en el servidor: sólo Nómina y Administración AVBA lo ven. */
+  var PAG = { desde: inicioNomina(hoy()), planta: 0, filtro: '', q: '', datos: null, editPuesto: '', abierto: 0, sueldoDe: 0 };
+  $('p-desde').value = PAG.desde;
+  function cargarPagos() {
+    $('p-lista').innerHTML = '<p class="nota">Cargando…</p>';
+    return traerPlantas().then(function () {
+      opcionesPlantas($('p-planta'), true, false, PAG.planta);
+      return api('ASIS_PAGOS', { desde: PAG.desde, planta_id: PAG.planta }, 'GET');
+    }).then(function (r) {
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer los pagos.');
+      PAG.datos = r; PAG.desde = r.desde; $('p-desde').value = r.desde;
+      pintarPagos();
+    }).catch(function (e) { PAG.datos = null; $('p-resumen').innerHTML = ''; $('p-aviso').hidden = true; $('p-lista').innerHTML = '<p class="aviso mal">' + esc(msgError(e)) + '</p>'; });
+  }
+  /** «$1,250.00» o «−$80.00» */
+  function pesosS(n) { return n < 0 ? '−' + pesos(-n) : pesos(n); }
+  function pintarPagos() {
+    var r = PAG.datos; if (!r) return;
+    var t = r.totales;
+    $('p-sem').textContent = 'Semana de la nómina del ' + diaYFecha(r.desde) + ' al ' + diaYFecha(r.hasta) + ' · ' + r.planta + '.';
+    $('p-resumen').innerHTML = '<div><b>' + pesosS(t.total) + '</b>Total de la semana (' + t.personas + (t.personas === 1 ? ' persona' : ' personas') + ')</div>' +
+      '<div><b style="color:var(--verde)">' + pesos(t.pagado) + '</b>Pagado (' + t.pagados + ')</div>' +
+      '<div><b style="color:var(--azul-dark)">' + pesos(t.por_pagar) + '</b>Por pagar (' + t.pendientes + ')</div>' +
+      (t.sin_sueldo ? '<div><b style="color:var(--rojo)">' + t.sin_sueldo + '</b>Sin sueldo por día</div>' : '') +
+      (r.con_registro && t.sin_cuenta ? '<div><b style="color:var(--ambar)">' + t.sin_cuenta + '</b>Por pagar sin datos de pago</div>' : '');
+    var av = [];
+    if (r.futura) av.push('Esa semana todavía no empieza.');
+    if (t.sin_sueldo) av.push(t.sin_sueldo + (t.sin_sueldo === 1 ? ' persona no tiene' : ' personas no tienen') + ' sueldo por día: ponle su sueldo a cada puesto en «Sueldo por día de cada puesto» (abajo).');
+    if (t.cambiaron) av.push(t.cambiaron + (t.cambiaron === 1 ? ' pago registrado ya no coincide' : ' pagos registrados ya no coinciden') + ' con el cálculo: cambió algo de su semana después del pago (lo dice en su renglón).');
+    if (r.accesos === false) av.push('No se pudo leer el control de accesos: los días sólo cuentan las marcas hechas a mano.');
+    $('p-aviso').hidden = !av.length; $('p-aviso').innerHTML = av.map(esc).join('<br>');
+    pintarPuestos();
+    pintarListaPagos();
+  }
+
+  /* ── El sueldo por día de cada puesto (ASIS_SUELDO_GUARDAR): desde la semana que se ve en adelante ── */
+  function pintarPuestos() {
+    var r = PAG.datos;
+    if (r.puestos.some(function (x) { return x.personas > 0 && !x.sueldo; })) $('p-puestos-caja').open = true;
+    $('p-puestos-nota').textContent = 'Cada sueldo vale desde la semana de arriba (la del ' + diaYFecha(r.desde) + ') en adelante; las semanas anteriores se quedan con el que tenían. ' +
+      'A quien gane distinto a su puesto, ponle el suyo en su renglón («Cambiar su sueldo»).';
+    if (!r.puestos.length) { $('p-puestos').innerHTML = '<p class="nota">Nadie tiene puesto esta semana.</p>'; return; }
+    $('p-puestos').innerHTML = r.puestos.map(function (x) {
+      var s = x.sueldo, ed = PAG.editPuesto === x.clave;
+      return '<div class="pto" data-pto="' + esc(x.clave) + '"><div class="cd"><b>' + esc(x.nombre) + '</b><div class="m' + (!s && x.personas ? ' falta' : '') + '">' +
+        x.personas + (x.personas === 1 ? ' persona' : ' personas') + ' · ' + (s ? pesos(s.monto) + ' por día (desde la semana del ' + esc(diaYFecha(s.desde)) + ')' : 'sin sueldo por día') + '</div></div>' +
+        (PREVIA || ed ? '' : '<button class="btn sec chico" type="button" data-pto-cambiar>' + (s ? 'Cambiar' : 'Poner sueldo') + '</button>') +
+        (ed ? '<div class="ed"><div class="campo"><label>Sueldo por día ($)</label><input type="number" min="0" step="0.01" inputmode="decimal" data-pto-monto value="' + (s ? s.monto : '') + '" placeholder="Ej. 450"></div>' +
+              '<button class="btn chico" type="button" data-pto-guardar>Guardar</button><button class="btn sec chico" type="button" data-pto-cancelar>Cancelar</button></div>' : '') + '</div>';
+    }).join('');
+    var i = PAG.editPuesto && $('p-puestos').querySelector('[data-pto-monto]'); if (i) i.focus();
+  }
+  $('p-puestos').addEventListener('click', function (ev) {
+    var fila = ev.target.closest('.pto'); if (!fila) return;
+    if (ev.target.closest('[data-pto-cambiar]')) { PAG.editPuesto = fila.dataset.pto; pintarPuestos(); return; }
+    if (ev.target.closest('[data-pto-cancelar]')) { PAG.editPuesto = ''; pintarPuestos(); return; }
+    var g = ev.target.closest('[data-pto-guardar]'); if (!g) return;
+    var v = fila.querySelector('[data-pto-monto]').value.trim();
+    if (v === '' || isNaN(+v) || +v < 0) { toast('Escribe el sueldo por día en pesos (por ejemplo 450).', true); return; }
+    g.disabled = true;
+    api('ASIS_SUELDO_GUARDAR', { puesto: fila.dataset.pto, monto: v, desde: PAG.desde }).then(function (r) {
+      g.disabled = false;
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo guardar.');
+      toast(r.message); PAG.editPuesto = ''; cargarPagos();
+    }).catch(function (e) { g.disabled = false; toast(msgError(e), true); });
+  });
+
+  /* ── Cada persona: su desglose, sus datos de pago y su pago con el comprobante ── */
+  function visiblePago(x) {
+    if (PAG.filtro === 'pend' && (x.pago || x.total <= 0)) return false;
+    if (PAG.filtro === 'pag' && !x.pago) return false;
+    var q = sinAcentos(PAG.q);
+    return !q || sinAcentos(x.nombre + ' ' + x.numero + ' ' + x.puesto).indexOf(q) >= 0;
+  }
+  function filaDesg(txt, monto, clase) { return '<div class="r' + (clase ? ' ' + clase : '') + '"><span>' + txt + '</span><span>' + monto + '</span></div>'; }
+  function formPago(x) {
+    return '<form data-form-pago novalidate><b>Registrar el pago de ' + esc(x.nombre) + '</b>' +
+      '<div class="fila2" style="margin-top:8px"><div class="campo"><label for="pp-monto">Monto pagado ($)</label><input id="pp-monto" type="number" min="0" step="0.01" inputmode="decimal" name="monto" value="' + (x.total > 0 ? x.total.toFixed(2) : '') + '"></div>' +
+      '<div class="campo"><label for="pp-fecha">Fecha del pago</label><input id="pp-fecha" type="date" name="fecha" value="' + hoy() + '" max="' + hoy() + '"></div></div>' +
+      '<div class="campo"><label for="pp-ref">Referencia o folio (opcional)</label><input id="pp-ref" type="text" name="referencia" maxlength="150" placeholder="Ej. el folio de la transferencia"></div>' +
+      '<label class="btn sec chico" style="display:inline-flex;cursor:pointer">📎 Adjuntar comprobante (PDF o foto)<input type="file" name="comprobante" accept="application/pdf,.pdf,image/*" hidden></label>' +
+      '<div class="archivo" data-archivo>Todavía no adjuntas el comprobante.</div>' +
+      '<div class="acc"><button class="btn" type="submit">Guardar pago</button><button class="btn sec" type="button" data-cancelar-pago>Cancelar</button></div></form>';
+  }
+  function htmlPago(x) {
+    var r = PAG.datos, p = x.pago, d = '';
+    d += x.sueldo_dia === null
+      ? filaDesg(x.dias + (x.dias === 1 ? ' día' : ' días') + ' × <span class="falta">sin sueldo por día</span>', pesos(0))
+      : filaDesg(x.dias + (x.dias === 1 ? ' día' : ' días') + ' × ' + pesos(x.sueldo_dia) + ' (' + (x.sueldo_de === 'propio' ? 'su sueldo' : 'de su puesto') + ')', pesos(x.sueldo));
+    if (x.apoyo) d += filaDesg('+ Apoyo a foráneo', pesos(x.apoyo));
+    if (x.bonos) d += filaDesg('+ Bonos', pesos(x.bonos));
+    if (x.descuentos) d += filaDesg('− Descuentos de la semana', '−' + pesos(x.descuentos), 'menos');
+    if (x.infonavit) d += filaDesg('− Infonavit', '−' + pesos(x.infonavit), 'menos');
+    if (x.otro) d += filaDesg('− ' + esc(x.otro_concepto || 'Otro descuento'), '−' + pesos(x.otro), 'menos');
+    d += filaDesg('Total a pagar', pesosS(x.total), 'total');
+    var cta = x.cuenta
+      ? '<div class="pcta">💳 <b>' + esc(x.cuenta.banco) + '</b> · CLABE <span data-clabe-de="' + x.id + '">···· ' + esc(x.cuenta.clabe_fin) +
+        ' <button class="link" type="button" data-ver-clabe-pago>Ver la CLABE completa</button></span>' +
+        '<br>A nombre de: <b>' + esc(x.cuenta.titular) + '</b>' + (x.cuenta.titular_distinto ? ' <span style="color:#92400e;font-weight:700">⚠ la cuenta está a nombre de otra persona</span>' : '') + '</div>'
+      : '<div class="pcta no">' + (r.con_registro ? 'Sin datos de pago: no tiene un registro aprobado (mándale el enlace de la pestaña Registros).' : 'Sin datos de pago en el sistema.') + '</div>';
+    var sueldoBtn = PREVIA ? '' : '<button class="link" type="button" data-cambiar-sueldo>Cambiar su sueldo</button>';
+    var est = '';
+    if (p) {
+      est = '<div class="hecho">✔ Pagado ' + pesos(p.monto) + ' el ' + esc(fechaDMA(p.fecha)) + (p.referencia ? ' · Ref. ' + esc(p.referencia) : '') +
+        '<div class="nota">Lo registró ' + esc(p.por || '') + ' el ' + esc(fechaHora(p.registrado)) + (Math.abs(p.monto - p.calculado) > 0.004 ? ' · el cálculo daba ' + pesos(p.calculado) : '') + '</div></div>' +
+        '<div class="acc">' + (p.con_comprobante ? '<a class="btn sec chico" target="_blank" rel="noopener" data-comprobante href="descargar.php?tipo=pago_comprobante&id=' + p.id + '&token=' + encodeURIComponent(ses.token) + '">📎 Ver comprobante' + (p.tipo === 'pdf' ? ' (PDF)' : '') + '</a>' : '') +
+        (PREVIA ? '' : '<button class="btn sec chico" type="button" data-quitar-pago>Quitar el pago</button>') + sueldoBtn + '</div>';
+    } else if (PAG.abierto === x.id) est = formPago(x);
+    else if (!x.dias && x.total <= 0) est = '<div class="acc"><span class="nota" style="margin:0">Sin días laborados esta semana: nada que pagar.</span>' + sueldoBtn + '</div>';
+    else est = '<div class="acc">' + (PREVIA || r.futura ? '' : '<button class="btn chico" type="button" data-registrar-pago>💸 Registrar pago con comprobante</button>') + sueldoBtn + '</div>';
+    var sEd = PAG.sueldoDe !== x.id ? '' :
+      '<div class="sueldo-ed"><div class="campo"><label for="ps-monto">Su sueldo por día ($)</label><input id="ps-monto" type="number" min="0" step="0.01" inputmode="decimal" data-sueldo-monto value="' +
+      (x.sueldo_propio ? x.sueldo_propio.monto : '') + '" placeholder="Ej. 450"></div><button class="btn chico" type="button" data-sueldo-guardar>Guardar</button>' +
+      (x.sueldo_propio ? '<button class="btn sec chico" type="button" data-sueldo-puesto>Usar el de su puesto</button>' : '') +
+      '<button class="btn sec chico" type="button" data-sueldo-cancelar>Cancelar</button><div class="nota" style="flex-basis:100%;margin:0">Sólo para ' + esc(x.nombre) +
+      ', desde la semana del ' + esc(diaYFecha(r.desde)) + ' en adelante' + (x.puesto_clave ? ' (su puesto, ' + esc(x.puesto_clave) + ', sigue con el suyo)' : '') + '.</div></div>';
+    return '<div class="pago' + (p ? ' pagado' : '') + '" data-pid="' + x.id + '"><div class="t"><b>' + esc(x.nombre) + '</b><span class="tot' + (x.total < 0 ? ' neg' : '') + '">' + pesosS(x.total) + '</span></div>' +
+      '<div class="m">' + [x.numero ? 'N.º ' + x.numero : '', x.puesto, r.planta_id ? '' : x.planta].filter(Boolean).map(esc).join(' · ') +
+      (x.foraneo ? ' <span class="etq foraneo">Foráneo</span>' : '') + (x.activo ? '' : ' <span class="etq gris">De baja</span>') +
+      '<br>' + x.dias + (x.dias === 1 ? ' día laborado' : ' días laborados') + (x.faltas ? ' · ' + x.faltas + (x.faltas === 1 ? ' falta' : ' faltas') : '') + '</div>' +
+      '<div class="desg">' + d + '</div>' + ((x.bonos || x.descuentos) && x.concepto ? '<div class="m">💲 ' + esc(x.concepto) + '</div>' : '') +
+      cta + (x.avisos.length ? '<ul class="avs">' + x.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') + est + sEd + '</div>';
+  }
+  function pintarListaPagos() {
+    var r = PAG.datos; if (!r) return;
+    if (!r.personas.length) { $('p-lista').innerHTML = '<p class="nota">No hay colaboradores en ' + esc(r.planta) + ' esta semana.</p>'; return; }
+    var vis = r.personas.filter(visiblePago);
+    $('p-lista').innerHTML = vis.length ? vis.map(htmlPago).join('') : '<p class="nota">Nadie con ese filtro.</p>';
+  }
+  function personaPago(el) { var c = el.closest('.pago'), id = c ? +c.dataset.pid : 0; return id && PAG.datos ? PAG.datos.personas.filter(function (x) { return x.id === id; })[0] : null; }
+  function guardarSueldoPropio(x, monto, b) {
+    b.disabled = true;
+    api('ASIS_SUELDO_GUARDAR', { colaborador_id: x.id, monto: monto, desde: PAG.desde }).then(function (r) {
+      b.disabled = false;
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo guardar.');
+      toast(r.message); PAG.sueldoDe = 0; cargarPagos();
+    }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
+  }
+  $('p-lista').addEventListener('click', function (ev) {
+    var x = personaPago(ev.target); if (!x) return;
+    var b;
+    if (ev.target.closest('[data-registrar-pago]')) { PAG.abierto = x.id; PAG.sueldoDe = 0; pintarListaPagos(); var m = $('pp-monto'); if (m) m.focus(); return; }
+    if (ev.target.closest('[data-cancelar-pago]')) { PAG.abierto = 0; pintarListaPagos(); return; }
+    if (ev.target.closest('[data-cambiar-sueldo]')) { PAG.sueldoDe = x.id; PAG.abierto = 0; pintarListaPagos(); var s = $('ps-monto'); if (s) s.focus(); return; }
+    if (ev.target.closest('[data-sueldo-cancelar]')) { PAG.sueldoDe = 0; pintarListaPagos(); return; }
+    if ((b = ev.target.closest('[data-sueldo-guardar]'))) {
+      var v = $('ps-monto').value.trim();
+      if (v === '' || isNaN(+v) || +v < 0) { toast('Escribe su sueldo por día en pesos (por ejemplo 450).', true); $('ps-monto').focus(); return; }
+      guardarSueldoPropio(x, v, b); return;
+    }
+    if ((b = ev.target.closest('[data-sueldo-puesto]'))) { guardarSueldoPropio(x, '', b); return; }
+    if ((b = ev.target.closest('[data-ver-clabe-pago]'))) {
+      b.disabled = true;
+      api('REG_VER', { colaborador_id: x.id }, 'GET').then(function (r) {
+        if (!r || r.status !== 'success' || !r.registro || !r.registro.clabe) throw errorPropio((r && r.message) || 'No se pudo leer la CLABE.');
+        var c = r.registro.clabe;
+        b.closest('[data-clabe-de]').innerHTML = '<span class="clabe">' + esc(c.replace(/^(\d{3})(\d{3})(\d{11})(\d)$/, '$1 $2 $3 $4')) + '</span> <button class="link" type="button" data-copiar-clabe="' + esc(c) + '">Copiar</button>';
+      }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
+      return;
+    }
+    if ((b = ev.target.closest('[data-copiar-clabe]'))) {
+      var clabe = b.dataset.copiarClabe;
+      (navigator.clipboard ? navigator.clipboard.writeText(clabe) : Promise.reject()).then(function () { toast('CLABE copiada: ' + clabe); }, function () { toast('No se pudo copiar: selecciónala y cópiala a mano.', true); });
+      return;
+    }
+    if ((b = ev.target.closest('[data-quitar-pago]'))) {
+      var motivo = prompt('¿Quitar el pago de ' + pesos(x.pago.monto) + ' a ' + x.nombre + '? Queda en el historial con su comprobante.\nEscribe por qué (opcional):', '');
+      if (motivo === null) return;
+      b.disabled = true;
+      api('ASIS_PAGO_QUITAR', { id: x.pago.id, motivo: motivo }).then(function (r) {
+        b.disabled = false;
+        if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo quitar.');
+        toast(r.message); cargarPagos();
+      }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
+    }
+  });
+  $('p-lista').addEventListener('change', function (ev) {
+    var f = ev.target.closest('input[name=comprobante]'); if (!f) return;
+    var a = f.files && f.files[0], el = f.closest('form').querySelector('[data-archivo]');
+    el.textContent = a ? '📎 ' + a.name + ' (' + (a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB') + ')' : 'Todavía no adjuntas el comprobante.';
+  });
+  $('p-lista').addEventListener('submit', function (ev) {
+    var form = ev.target.closest('form[data-form-pago]'); if (!form) return;
+    ev.preventDefault();
+    var x = personaPago(form); if (!x) return;
+    if (PREVIA) { toast(soloVer(), true); return; }
+    var archivo = form.comprobante.files && form.comprobante.files[0], monto = form.monto.value.trim();
+    if (monto === '' || isNaN(+monto) || +monto <= 0) { toast('Escribe lo que le pagaste en pesos.', true); form.monto.focus(); return; }
+    if (!archivo) { toast('Adjunta el comprobante del pago (PDF o foto).', true); return; }
+    if (archivo.size > 10 * 1048576) { toast('El comprobante pesa demasiado (máximo 10 MB).', true); return; }
+    var b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Guardando…';
+    var fd = new FormData();
+    fd.append('action', 'ASIS_PAGO_REGISTRAR'); fd.append('semana', PAG.desde); fd.append('colaborador_id', x.id);
+    fd.append('monto', monto); fd.append('fecha', form.fecha.value); fd.append('referencia', form.referencia.value); fd.append('comprobante', archivo);
+    fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(function (r) { return r.json(); }).then(function (r) {
+      if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); return; }
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo guardar el pago.');
+      toast(r.message); PAG.abierto = 0; cargarPagos();
+    }).catch(function (e) { b.disabled = false; b.textContent = 'Guardar pago'; toast(msgError(e) + (e && e.propio ? '' : ' Revisa en la lista si se alcanzó a guardar antes de intentarlo otra vez.'), true); });
+  });
+  $('p-desde').addEventListener('change', function () { if (this.value) { PAG.desde = inicioNomina(this.value); PAG.abierto = PAG.sueldoDe = 0; cargarPagos(); } });
+  $('p-planta').addEventListener('change', function () { PAG.planta = +this.value; PAG.abierto = PAG.sueldoDe = 0; cargarPagos(); });
+  $('p-ant').addEventListener('click', function () { PAG.desde = masDias(PAG.desde, -7); PAG.abierto = PAG.sueldoDe = 0; cargarPagos(); });
+  $('p-sig').addEventListener('click', function () { PAG.desde = masDias(PAG.desde, 7); PAG.abierto = PAG.sueldoDe = 0; cargarPagos(); });
+  $('p-recargar').addEventListener('click', function () { PAG.abierto = PAG.sueldoDe = 0; cargarPagos(); });
+  $('p-q').addEventListener('input', function () { PAG.q = this.value; pintarListaPagos(); });
+  $('p-filtro').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-f]'); if (!b) return;
+    PAG.filtro = b.dataset.f;
+    this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    pintarListaPagos();
+  });
+
   /** ¿Esta planta tiene el registro por enlace? (CDU) Se le pregunta al servidor: si sí, la pestaña con cuántos hay por revisar */
   function probarRegistros() {
     if (!ADMINISTRA) return Promise.resolve();

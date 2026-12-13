@@ -187,6 +187,9 @@ correr sigue pantalla/cdu_asistencia "( bash $T/plantas.sh >/dev/null && node $T
 # El registro del personal de AVBA por enlace (sólo CDU): sus datos y su QR, que sirve hasta que Nómina lo aprueba (api/RegistroAvba.php)
 correr sigue api/registro          "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_registro_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/registro     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/registro_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# Los pagos de nómina (api/Pagos.php, cuidado 36): el total de cada persona, sus datos de pago y el comprobante; ATC sin datos de pago
+correr sigue api/pagos             "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_pagos_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/pagos        "( bash $T/plantas.sh >/dev/null && node $T/pantalla/pagos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La copia automática de la base desde Drive: lo que manda el script de Google, la carga sola de lo seguro (ATC y CDU) y la tarjeta
 # de Personal y permisos con el script generado corriendo en un Google simulado
 correr sigue api/drive           "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_drive_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"

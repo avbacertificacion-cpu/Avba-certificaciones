@@ -15,6 +15,7 @@
      descargar.php?tipo=asistencia&f=<archivo>&token=<sesión>   (Excel de la semana de asistencia)
      descargar.php?tipo=drive&id=<copia>&token=<sesión>         (copia de la base que llegó de Drive: api/Drive.php)
      descargar.php?tipo=registro_id&id=<registro>&lado=f|r&token=<sesión> (la identificación de un registro por enlace: api/RegistroAvba.php)
+     descargar.php?tipo=pago_comprobante&id=<pago>&token=<sesión>  (el comprobante de un pago de nómina: api/Pagos.php)
 
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
@@ -43,6 +44,7 @@ require_once __DIR__ . '/api/Personal.php';
 require_once __DIR__ . '/api/Asistencia.php';
 require_once __DIR__ . '/api/Drive.php';
 require_once __DIR__ . '/api/RegistroAvba.php';
+require_once __DIR__ . '/api/Pagos.php';
 
 $tipo = (string)($_GET['tipo'] ?? '');
 $pdo = Database::conexion();
@@ -58,12 +60,12 @@ if (ControlAccesos::esPersonalAvba($usr) && ($tipo !== 'reporte' || !str_starts_
     fallo(403, 'Esta cuenta sólo descarga los reportes del personal de AVBA.');
 if (Medico::esMedico($usr)) fallo(403, 'Esta cuenta sólo registra tomas del servicio médico.');
 if (ControlAccesos::esSupervisor($usr)) fallo(403, 'Esta cuenta sólo consulta los cursos de cada persona.');
-// Control de asistencia: quien pasa lista no descarga nada; quien administra, sólo el Excel de la semana y (CDU) la identificación de
-// un registro por enlace
-if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && !in_array($tipo, ['asistencia', 'registro_id'], true))) fallo(403, 'Esta cuenta sólo maneja el control de asistencia.');
+// Control de asistencia: quien pasa lista no descarga nada; quien administra, sólo el Excel de la semana, (CDU) la identificación de
+// un registro por enlace y los comprobantes de los pagos de nómina
+if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && !in_array($tipo, ['asistencia', 'registro_id', 'pago_comprobante'], true))) fallo(403, 'Esta cuenta sólo maneja el control de asistencia.');
 // Lista blanca por perfil: lo que cada uno puede pedir aquí (después, cada tipo revisa lo suyo). Un perfil que no está en la lista
 // no baja NADA: así un perfil nuevo empieza sin permiso. El auxiliar (CDU: sólo sube el Excel de la base del personal) no baja nada.
-$tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['reporte'], 'AVBA' => ['reporte'], 'NOMINA' => ['asistencia', 'registro_id']];
+$tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['reporte'], 'AVBA' => ['reporte'], 'NOMINA' => ['asistencia', 'registro_id', 'pago_comprobante']];
 $puedeTipos = $tiposDe[(string)($usr['rol'] ?? '')] ?? [];
 if ($puedeTipos !== '*' && !in_array($tipo, $puedeTipos, true))
     fallo(403, ControlAccesos::esAuxiliar($usr) ? 'Esta cuenta sólo carga el Excel de la base del personal.' : 'Tu cuenta no descarga archivos.');
@@ -129,6 +131,15 @@ if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     if (!$abs) fallo(404, 'La foto ya no está disponible.');
     $mime = (@getimagesize($abs)['mime'] ?? '') ?: 'image/jpeg';
     header('Content-Type: ' . (in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true) ? $mime : 'image/jpeg'));
+    header('Cache-Control: private, no-store');
+} elseif ($tipo === 'pago_comprobante') {
+    // El comprobante de un pago de nómina (api/Pagos.php): sólo Nómina y Administración AVBA
+    $c = PagosNomina::rutaComprobante($pdo, (int)($_GET['id'] ?? 0), $usr);
+    if (!$c) fallo(404, 'El comprobante ya no está disponible.');
+    [$abs, $ext, $nombre] = $c;
+    $mimes = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
+    header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
+    header('Content-Disposition: inline; filename="' . $nombre . '"');
     header('Cache-Control: private, no-store');
 } elseif ($tipo === 'reporte') {
     if (!Tablero::puede($usr)) fallo(403, 'Tu cuenta no tiene acceso al tablero.');
