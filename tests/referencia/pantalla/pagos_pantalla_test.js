@@ -111,6 +111,20 @@ async function toast(p, re) {
     await n.waitForSelector(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' .clabe');
     ok((await texto(n, tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' .clabe')) === C1.replace(/^(\d{3})(\d{3})(\d{11})(\d)$/, '$1 $2 $3 $4'), '«Ver la CLABE completa» la enseña en grupos');
     ok(await n.isVisible(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' [data-copiar-clabe]'), '…con «Copiar»');
+    // Pedido del usuario: «así como da la opción de copiar la clave interbancaria. También debe existir la opción de copiar el nombre»
+    await n.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: B.replace(/\/$/, '') });
+    const portapapeles = () => n.evaluate(() => navigator.clipboard.readText());
+    await n.click(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' [data-copiar-clabe]');
+    ok(/CLABE copiada/.test(await toast(n, /CLABE copiada/)) && await portapapeles() === C1, '«Copiar» la CLABE: queda en el portapapeles');
+    ok(await texto(n, tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' [data-copiar-nombre]') === 'Copiar el nombre', 'junto al titular, «Copiar el nombre»');
+    await n.click(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' [data-copiar-nombre]');
+    ok(/Nombre copiado: RAMIRO ESTEBAN VILLARREAL DUARTE/.test(await toast(n, /Nombre copiado/)) && await portapapeles() === 'RAMIRO ESTEBAN VILLARREAL DUARTE',
+       '«Copiar el nombre» copia el nombre del titular de la cuenta');
+    // Un teléfono sin el portapapeles del navegador: se copia con un campo oculto
+    await n.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }); });
+    await n.click(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' [data-copiar-nombre]');
+    ok(/Nombre copiado/.test(await toast(n, /Nombre copiado|No se pudo copiar/)) && await n.locator('body > textarea').count() === 0, 'sin el portapapeles del navegador también se copia (y no deja nada en la página)');
+    await n.screenshot({ path: path.join(__dirname, 'asis_pagos_copiar.png'), clip: await n.locator(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE')).boundingBox() });
 
     // ── A LUCIA, su propio sueldo ──
     await n.click(tarjeta('LUCIA MENDEZ RIOS') + ' [data-cambiar-sueldo]');

@@ -2257,6 +2257,20 @@
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
     return new Promise(function (ok, mal) { input.focus(); input.select(); try { document.execCommand('copy') ? ok() : mal(new Error('')); } catch (e) { mal(e); } });
   }
+  /** Copia un texto sin campo a la vista (la CLABE y el nombre del titular en Pagos): sin el portapapeles del navegador, con un campo oculto */
+  function copiarSolo(t) {
+    var vale = navigator.clipboard && window.isSecureContext;
+    return (vale ? navigator.clipboard.writeText(t) : Promise.reject()).catch(function () {
+      var x = document.createElement('textarea');
+      x.value = t; x.setAttribute('readonly', ''); x.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+      document.body.appendChild(x);
+      x.focus(); x.select(); x.setSelectionRange(0, t.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      x.remove();
+      if (!ok) throw new Error('No se pudo copiar');
+    });
+  }
   $('rg-enlace').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
     if (b.id === 'rg-copiar') {
@@ -2622,7 +2636,8 @@
     var cta = x.cuenta
       ? '<div class="pcta">💳 <b>' + esc(x.cuenta.banco) + '</b> · CLABE <span data-clabe-de="' + x.id + '">···· ' + esc(x.cuenta.clabe_fin) +
         ' <button class="link" type="button" data-ver-clabe-pago>Ver la CLABE completa</button></span>' +
-        '<br>A nombre de: <b>' + esc(x.cuenta.titular) + '</b>' + (x.cuenta.titular_distinto ? ' <span style="color:#92400e;font-weight:700">⚠ la cuenta está a nombre de otra persona</span>' : '') + '</div>'
+        '<br>A nombre de: <b>' + esc(x.cuenta.titular) + '</b>' +
+        (x.cuenta.titular ? ' <button class="link" type="button" data-copiar-nombre="' + esc(x.cuenta.titular) + '">Copiar el nombre</button>' : '') + (x.cuenta.titular_distinto ? ' <span style="color:#92400e;font-weight:700">⚠ la cuenta está a nombre de otra persona</span>' : '') + '</div>'
       : '<div class="pcta no">' + (r.con_registro ? 'Sin datos de pago: no tiene un registro aprobado (mándale el enlace de la pestaña Registros).' : 'Sin datos de pago en el sistema.') + '</div>';
     var sueldoBtn = PREVIA ? '' : '<button class="link" type="button" data-cambiar-sueldo>Cambiar su sueldo</button>';
     var est = '';
@@ -2710,7 +2725,12 @@
     }
     if ((b = ev.target.closest('[data-copiar-clabe]'))) {
       var clabe = b.dataset.copiarClabe;
-      (navigator.clipboard ? navigator.clipboard.writeText(clabe) : Promise.reject()).then(function () { toast('CLABE copiada: ' + clabe); }, function () { toast('No se pudo copiar: selecciónala y cópiala a mano.', true); });
+      copiarSolo(clabe).then(function () { toast('CLABE copiada: ' + clabe); }, function () { toast('No se pudo copiar: selecciónala y cópiala a mano.', true); });
+      return;
+    }
+    if ((b = ev.target.closest('[data-copiar-nombre]'))) {             // el titular de la cuenta, para la transferencia
+      var nom = b.dataset.copiarNombre;
+      copiarSolo(nom).then(function () { toast('Nombre copiado: ' + nom); }, function () { toast('No se pudo copiar: selecciona el nombre y cópialo a mano.', true); });
       return;
     }
     if ((b = ev.target.closest('[data-quitar-pago]'))) {
