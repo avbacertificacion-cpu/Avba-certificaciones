@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Carnets del personal de AVBA · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  El carnet del personal de AVBA para enmicar (sólo la planta con el QR propio de AVBA: CDU; cuidado 38). Pedido del usuario, con
+  el PDF de los carnets de ingreso de los contratistas: «Este es el diseño que manejamos para los QRs. Necesito que me lo mejores
+  para el personal de AVBA y que se pueda generar desde la propia plataforma». El mismo formato de esos carnets (4.8 × 7.96 cm: con
+  la mica, el tamaño de una INE; 12 por hoja carta, pegados —un solo corte separa dos—, frente y reverso a doble cara volteando por
+  el borde largo, marcas y líneas de corte, crucecitas y la regla de 5 cm) con lo propio del personal de AVBA: la banda verde
+  «PERSONAL AVBA», su fotografía (la que tomó la caseta la primera vez), su puesto, su tipo de sangre (de su registro) y, si se
+  pide, su turno; el QR es SU QR de AVBA (90001…). Nómina y Administración AVBA: Control de asistencia → Colaboradores. Los datos
+  (con el QR ya dibujado y la foto) los da el servidor: CARNETS_AVBA (Asistencia::carnets), de 40 en 40.
+-->
+<style>
+  /* Las letras del carnet, de la propia carpeta (css/fuentes/LEEME.txt): igual en cualquier computadora */
+  @font-face{font-family:'Inter Carnet';font-style:normal;font-weight:400;src:url(css/fuentes/inter-latin-400.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'Inter Carnet';font-style:normal;font-weight:600;src:url(css/fuentes/inter-latin-600.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'Inter Carnet';font-style:normal;font-weight:700;src:url(css/fuentes/inter-latin-700.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'Inter Carnet';font-style:normal;font-weight:800;src:url(css/fuentes/inter-latin-800.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'Inter Carnet';font-style:normal;font-weight:400;src:url(css/fuentes/inter-latin-ext-400.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+  @font-face{font-family:'Inter Carnet';font-style:normal;font-weight:600;src:url(css/fuentes/inter-latin-ext-600.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+  @font-face{font-family:'Inter Carnet';font-style:normal;font-weight:700;src:url(css/fuentes/inter-latin-ext-700.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+  @font-face{font-family:'Inter Carnet';font-style:normal;font-weight:800;src:url(css/fuentes/inter-latin-ext-800.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+  @font-face{font-family:'Mono Carnet';font-style:normal;font-weight:800;src:url(css/fuentes/jetbrains-mono-800.woff2) format('woff2')}
+
+  /* La pantalla: elegir de quién y qué lleva */
+  .opciones{display:grid;gap:8px;margin-top:6px}
+  .opcion{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--borde);border-radius:12px;padding:10px 12px;cursor:pointer}
+  .opcion input[type=radio]{margin-top:4px;width:18px;height:18px;flex-shrink:0}
+  .opcion b{display:block}
+  .opcion .mas{margin-top:8px;display:none}
+  .opcion.sel{border-color:var(--azul);background:#f2f7ff}
+  .opcion.sel .mas{display:block}
+  .opcion select,.opcion textarea{font:inherit;font-size:15px;border:1.5px solid var(--borde);border-radius:10px;padding:9px 10px;width:100%;box-sizing:border-box;background:#fff}
+  .opcion textarea{min-height:64px;resize:vertical}
+  .lleva{display:grid;gap:6px;margin-top:6px}
+  .lleva label{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;cursor:pointer}
+  .lleva input{width:18px;height:18px;margin-top:1px;flex-shrink:0}
+  .lleva small{display:block;color:var(--sub);font-size:12.5px}
+  .cifras{font-size:14px;color:var(--sub)}
+  .listo{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+  .pasos{margin:8px 0 0 18px;font-size:14px;line-height:1.55;color:var(--texto)}
+  .pasos b{color:var(--azul-dark)}
+  #vista{margin-top:6px;overflow:hidden}
+  #vista .hoja{box-shadow:0 2px 10px rgba(11,37,69,.18);margin:0 auto 18px;background:#fff}
+  #vista .cara{font-size:12px;font-weight:700;color:var(--sub);margin:0 0 4px;text-align:center}
+
+  /* ── El carnet: medidas en mm (las mismas de los carnets de ingreso) ── */
+  .hojas{font-family:'Inter Carnet',sans-serif;color:#0B2545;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hoja{position:relative;width:215.9mm;height:279.4mm;overflow:hidden;background:#fff}
+  .hoja *{box-sizing:border-box;margin:0;padding:0}
+  .c{position:absolute;overflow:hidden}
+  .bd{position:absolute;background:#0B7A53}
+  .c .f{position:absolute}
+  .t{position:absolute;width:48mm;height:79.6mm}
+  /* frente */
+  .logos{position:absolute;top:0;left:0;right:0;height:13mm;display:flex;align-items:center;justify-content:center;gap:2.9mm;padding:0 2.6mm}
+  .lg-a{height:9.4mm;width:auto}
+  .lg-q{height:8.6mm;width:19.8mm;object-fit:contain}
+  .sep{width:.22mm;height:7.6mm;background:#D3DBE6}
+  .banda{position:absolute;top:13mm;left:0;right:0;height:4.9mm;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 2.5mm;font-size:5.2pt;line-height:1;letter-spacing:.1em}
+  .banda b{font-weight:800}.banda span{font-weight:600;opacity:.9}
+  .nombre span{font-weight:800;line-height:1.08;letter-spacing:-.005em;display:block}
+  .puesto{font-weight:700;letter-spacing:.04em;color:#0D71AF;text-transform:uppercase;line-height:1.2}
+  .chips{display:flex;flex-wrap:wrap;gap:.9mm;line-height:1}
+  .chip{display:inline-block;font-size:5pt;font-weight:700;letter-spacing:.04em;padding:.55mm 1.2mm;border-radius:.9mm;border:.2mm solid transparent;white-space:nowrap}
+  .chip b{font-weight:800}
+  .chip.sangre{background:#FDECEC;color:#A61B1B;border-color:#F2B8B8}
+  .chip.dia{background:#FFF4D6;color:#7A4D00;border-color:#F1D894}
+  .chip.noche{background:#E6ECFA;color:#1F3A8A;border-color:#BCC8EE}
+  .qr{position:absolute;left:50%}
+  .qr svg{display:block;width:100%;height:100%}
+  .num{position:absolute;left:0;right:0;text-align:center;font-family:'Mono Carnet',monospace;font-weight:800;font-size:12pt;line-height:1.1;letter-spacing:.03em;color:#06407C}
+  .num small{font-family:'Inter Carnet',sans-serif;font-weight:800;font-size:6.6pt;letter-spacing:.08em;color:#0B7A53;margin-right:1.2mm;vertical-align:.35mm}
+  /* con su fotografía: la foto a la izquierda y nombre, puesto y datos a la derecha; el QR abajo */
+  .con-foto .foto{position:absolute;left:2.6mm;top:19.1mm;width:15.6mm;height:20.8mm;border-radius:1.2mm;overflow:hidden;border:.3mm solid #C9D5E4;background:#EEF2F7}
+  .con-foto .foto img{display:block;width:100%;height:100%;object-fit:cover}
+  .con-foto .info{position:absolute;left:20.4mm;right:2.3mm;top:19.1mm;height:20.8mm;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+  .con-foto .nombre span{font-size:8.4pt}
+  .con-foto .puesto{font-size:5.6pt;margin-top:1mm}
+  .con-foto .chips{margin-top:1.3mm}
+  .con-foto .qr{top:42.1mm;width:27.4mm;height:27.4mm;margin-left:-13.7mm}
+  .con-foto .num{top:70.4mm}
+  /* sin fotografía: como el carnet de ingreso (todo centrado) */
+  .sin-foto .nombre{position:absolute;top:18.9mm;left:2.3mm;right:2.3mm;height:8.2mm;display:flex;align-items:center;justify-content:center;text-align:center}
+  .sin-foto .nombre span{font-size:9.2pt}
+  .sin-foto .puesto{position:absolute;top:27.5mm;left:2.3mm;right:2.3mm;text-align:center;white-space:nowrap;font-size:6pt}
+  .sin-foto .chips{position:absolute;top:31mm;left:2.3mm;right:2.3mm;justify-content:center}
+  .sin-foto .qr{top:35.6mm;width:32mm;height:32mm;margin-left:-16mm}
+  .sin-foto .num{top:68.9mm}
+  /* reverso */
+  .rev .banda.arriba{top:0;height:6.4mm}
+  .reglas{position:absolute;top:10.2mm;left:3.8mm;right:3.6mm;list-style:none}
+  .reglas li{position:relative;padding-left:3.1mm;font-size:6pt;line-height:1.32;margin-bottom:2.1mm}
+  .reglas li::before{content:'';position:absolute;left:0;top:1mm;width:1.35mm;height:1.35mm;border-radius:50%;background:#0F9566}
+  .encontrado{position:absolute;top:48mm;left:3.8mm;right:3.6mm;padding:2mm 2.2mm;border:.28mm solid #C9D5E4;border-radius:1.3mm;font-size:5.6pt;line-height:1.3;color:#06407C;font-weight:600;text-align:center}
+  .pie{position:absolute;bottom:5.4mm;left:3.8mm;right:3.8mm;display:flex;align-items:center;justify-content:space-between}
+  .lg-a-mini{height:7.2mm}
+  .num-mini{font-family:'Mono Carnet',monospace;font-weight:800;font-size:8.2pt;color:#06407C}
+  .num-mini small{font-family:'Inter Carnet',sans-serif;font-size:5.4pt;letter-spacing:.08em;color:#0B7A53;margin-right:.8mm}
+  /* la hoja: marcas, crucecitas, regla y letreros */
+  .m{position:absolute;background:#000}
+  .cruz{position:absolute;width:5mm;height:5mm;border:.2mm solid #000;border-radius:50%}
+  .cruz i{position:absolute;background:#000}
+  .cruz i:first-child{left:50%;top:-1mm;bottom:-1mm;width:.2mm;margin-left:-.1mm}
+  .cruz i:last-child{top:50%;left:-1mm;right:-1mm;height:.2mm;margin-top:-.1mm}
+  .cortes{position:absolute;left:0;top:0;width:215.9mm;height:279.4mm;overflow:visible}
+  .txt{position:absolute;font-size:6.4pt;line-height:1.2;color:#556;white-space:nowrap}
+  .txt.centro{left:0;right:0;text-align:center}
+
+  @media print {
+    @page{size:215.9mm 279.4mm;margin:0}
+    html,body{background:#fff!important;margin:0!important;padding:0!important;min-height:0!important}
+    body>*:not(main),header.barra,#controles,#toast,#app-aviso,#app-version,#vista .cara,[id^=vp-]{display:none!important}
+    main{margin:0!important;padding:0!important;max-width:none!important}
+    #vista{margin:0!important;overflow:visible!important;zoom:1!important}
+    #vista .hoja{box-shadow:none!important;margin:0!important;page-break-after:always;break-after:page}
+    #vista .hoja:last-child{page-break-after:auto;break-after:auto}
+  }
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" id="atras" href="asistencia.html" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Carnets del personal de AVBA <span class="planta-nombre" data-planta hidden></span></h1><div class="sub">Para imprimir, recortar y enmicar</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Sólo Nómina y Administración AVBA imprimen los carnets del personal de AVBA.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="controles" hidden>
+    <form class="card" id="f-carnet">
+      <h2>¿De quién?</h2>
+      <p class="cifras">El carnet lleva su QR de AVBA (el que la caseta lee al entrar y al salir), su nombre y su puesto. Se imprime a doble cara, se recorta y se enmica.</p>
+      <div class="opciones" id="opciones">
+        <label class="opcion sel"><input type="radio" name="quien" value="todos" checked><div><b>Todo el personal de AVBA con su QR</b><span class="cifras" id="c-todos"></span></div></label>
+        <label class="opcion" id="op-planta"><input type="radio" name="quien" value="planta"><div style="flex:1"><b>Una planta</b>
+          <div class="mas"><select id="planta" aria-label="Planta"></select></div></div></label>
+        <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1"><b>Unos QR</b>
+          <div class="mas"><textarea id="ids" placeholder="Ej. 90001, 90005 90012 · o de corrido: 90001-90010" aria-label="Números de su QR de AVBA"></textarea></div></div></label>
+      </div>
+      <h2 style="margin-top:14px">¿Qué más lleva?</h2>
+      <div class="lleva">
+        <label id="op-foto"><input type="checkbox" id="l-foto" checked><span>Su fotografía<small>La que le tomó la caseta la primera vez que pasó su QR. Quien todavía no tiene, sale sin foto (con el QR más grande).</small></span></label>
+        <label><input type="checkbox" id="l-sangre" checked><span>Su tipo de sangre<small>El que escribió en su registro (si no lo sabe o no se registró, no sale).</small></span></label>
+        <label id="op-turno" hidden><input type="checkbox" id="l-turno"><span>Su turno (día o noche)<small>Si le cambian el turno, el carnet ya no estaría al día.</small></span></label>
+      </div>
+      <div class="listo">
+        <button class="btn" type="submit" id="b-preparar">Preparar los carnets</button>
+        <button class="btn sec" type="button" id="b-imprimir" hidden>🖨 Imprimir</button>
+        <span class="cifras" id="estado" aria-live="polite"></span>
+      </div>
+      <div class="aviso info" id="avisos" hidden style="margin-top:12px"></div>
+      <div id="como-imprimir" hidden style="margin-top:6px">
+        <p class="cifras"><b style="color:var(--texto)">En la ventana de impresión:</b></p>
+        <ol class="pasos">
+          <li><b>Tamaño del papel: Carta</b> y <b>escala 100 %</b> (o «Tamaño real»; nunca «Ajustar a la página»).</li>
+          <li><b>A doble cara, volteando por el borde largo</b> (así cada reverso queda detrás de su frente).</li>
+          <li><b>Gráficos de fondo</b> activados (en «Más opciones»), para las bandas de color.</li>
+          <li>Para guardar el archivo en lugar de imprimir: <b>«Guardar como PDF»</b>.</li>
+        </ol>
+        <p class="cifras" style="margin-top:6px">Antes de imprimir todas, imprime la primera hoja y mide con una regla la raya de arriba: debe medir 5 cm. Contra la luz, las crucecitas del frente y del reverso coinciden.</p>
+      </div>
+    </form>
+  </div>
+  <div id="vista" class="hojas" aria-label="Carnets"></div>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/destinos.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=carnet-avba.html'); return; }
+  if (ses.rol !== 'ADMIN' && ses.rol !== 'NOMINA') { $('sin-permiso').hidden = false; return; }
+  var URL_Q = new URLSearchParams(location.search);
+  var PLANTA_TX = 'PLANTA ' + String((window.CA_PLANTA && CA_PLANTA.nombre) || '').toUpperCase();
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4500); }
+  function json(r) {
+    if (r.status === 401) { location.replace('login.html?volver=carnet-avba.html'); throw new Error('Tu sesión venció.'); }
+    return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); });
+  }
+  function post(accion, payload) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token },
+                        body: JSON.stringify({ action: accion, payload: payload || {} }) }).then(json);
+  }
+
+  /* ── Las opciones ── */
+  document.querySelectorAll('#opciones input[name=quien]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      document.querySelectorAll('#opciones .opcion').forEach(function (o) { o.classList.toggle('sel', o.querySelector('input').checked); });
+    });
+  });
+  function elegir(v) { var r = document.querySelector('#opciones input[value=' + v + ']'); r.checked = true; r.dispatchEvent(new Event('change')); }
+
+  var arranque = post('CARNETS_AVBA', { cuantos: 1 }).then(function (r) {
+    if (r.status !== 'success') {           // en ATC (sin QR propio) o sin permiso: lo dice el servidor
+      $('sin-permiso-tx').textContent = r.message || 'No se pueden imprimir los carnets aquí.';
+      $('sin-permiso').hidden = false;
+      return false;
+    }
+    $('controles').hidden = false;
+    $('c-todos').textContent = ' · ' + (r.total ? r.total + (r.total === 1 ? ' persona' : ' personas') : 'todavía nadie tiene su QR de AVBA') +
+      (r.sin_qr_total ? ' (' + r.sin_qr_total + ' sin su QR todavía: dáselo en Colaboradores)' : '');
+    $('planta').innerHTML = '<option value="">Elige la planta…</option>' + (r.plantas || []).map(function (p) {
+      return '<option value="' + p.id + '">' + esc(p.nombre) + ' (' + p.n + ')</option>';
+    }).join('');
+    $('op-planta').hidden = (r.plantas || []).length < 2;
+    if (!r.con_ficha) { $('op-foto').hidden = true; $('l-foto').checked = false; }
+    $('op-turno').hidden = !r.turnos;
+    return true;
+  }).catch(function (e) { toast(e.message || 'No se pudo conectar con el servidor.', true); return false; });
+
+  /* ── El dibujo (mm): el MISMO formato de los carnets de ingreso ── */
+  var W = 48, H = 79.6, B = 2, PW = 215.9, PH = 279.4, COLS = 4, FILAS = 3, POR_HOJA = COLS * FILAS;
+  var X0 = (PW - COLS * W) / 2, Y0 = (PH - FILAS * H) / 2;
+  var BANDA_Y = 13, BANDA_H = 4.9, FRANJA_H = 2.2;
+  function r2(n) { return Math.round(n * 1000) / 1000; }
+  var GENTE = [], OP = {};
+
+  function svgQr(p) {
+    return '<svg viewBox="0 0 ' + p.n + ' ' + p.n + '" shape-rendering="crispEdges" role="img" aria-label="QR ' + esc(p.qr) + '"><path fill="#000" d="' + esc(p.d) + '"/></svg>';
+  }
+  /* Cada carnet en una caja de su tamaño más el sangrado SÓLO en los lados de afuera (sin vecino): entre dos carnets pegados la
+     línea de corte es la misma para los dos. s = {l, r, t, b} en mm. */
+  function caja(x, y, s, clase, qr, dentro) {
+    return '<div class="c ' + clase + '" data-qr="' + esc(qr) + '" data-x="' + r2(x) + '" data-y="' + r2(y) + '" ' +
+      'style="left:' + r2(x - s.l) + 'mm;top:' + r2(y - s.t) + 'mm;width:' + r2(W + s.l + s.r) + 'mm;height:' + r2(H + s.t + s.b) + 'mm">' + dentro(s) + '</div>';
+  }
+  // La franja de abajo (tres colores de AVBA, cada uno un tercio del carnet), con su sangrado donde lo haya
+  function franja(s) {
+    var t = W / 3, top = r2(s.t + H - FRANJA_H), h = r2(FRANJA_H + s.b);
+    return '<i class="f" style="left:0;width:' + r2(s.l + t) + 'mm;top:' + top + 'mm;height:' + h + 'mm;background:#06407C"></i>' +
+           '<i class="f" style="left:' + r2(s.l + t) + 'mm;width:' + r2(t) + 'mm;top:' + top + 'mm;height:' + h + 'mm;background:#0D71AF"></i>' +
+           '<i class="f" style="left:' + r2(s.l + 2 * t) + 'mm;width:' + r2(t + s.r) + 'mm;top:' + top + 'mm;height:' + h + 'mm;background:#0F9566"></i>';
+  }
+  function interior(s, html) { return '<div class="t" style="left:' + s.l + 'mm;top:' + s.t + 'mm">' + html + '</div>'; }
+  function chips(p) {
+    var h = '';
+    if (OP.sangre && p.sangre) h += '<span class="chip sangre">SANGRE <b>' + esc(p.sangre) + '</b></span>';
+    if (OP.turno && p.turno === 'D') h += '<span class="chip dia">TURNO DE DÍA</span>';
+    if (OP.turno && p.turno === 'N') h += '<span class="chip noche">TURNO DE NOCHE</span>';
+    return h ? '<div class="chips">' + h + '</div>' : '';
+  }
+  var LOGOS = '<div class="logos"><img class="lg-a" src="assets/logos/avba.png" alt="AVBA"><i class="sep"></i><img class="lg-q" src="assets/logos/quantum.svg" alt="Quantum Energía"></div>';
+  function frente(p, x, y, s) {
+    var conFoto = !!(OP.foto && p.foto);
+    return caja(x, y, s, conFoto ? 'con-foto' : 'sin-foto', p.qr, function (s) {
+      return franja(s) + interior(s, LOGOS +
+        '<div class="banda"><b>PERSONAL AVBA</b><span>' + esc(PLANTA_TX) + '</span></div>' +
+        (conFoto
+          ? '<div class="foto"><img src="' + esc(p.foto) + '" alt=""></div>' +
+            '<div class="info"><div class="info-in"><div class="nombre"><span>' + esc(p.nombre) + '</span></div>' +
+            (p.puesto ? '<div class="puesto">' + esc(p.puesto) + '</div>' : '') + chips(p) + '</div></div>'
+          : '<div class="nombre"><span>' + esc(p.nombre) + '</span></div>' +
+            (p.puesto ? '<div class="puesto"><span>' + esc(p.puesto) + '</span></div>' : '') + chips(p)) +
+        '<div class="qr">' + svgQr(p) + '</div>' +
+        '<div class="num"><small>AVBA</small>' + esc(p.qr) + '</div>');
+    });
+  }
+  function reverso(p, x, y, s) {
+    return caja(x, y, s, 'rev', p.qr, function (s) {
+      return franja(s) + interior(s,
+        '<div class="banda arriba"><b>PERSONAL AVBA</b><span>' + esc(PLANTA_TX) + '</span></div>' +
+        '<ul class="reglas">' +
+          '<li>Es <b>personal e intransferible</b>.</li>' +
+          '<li>Pórtalo <b>a la vista</b> en todo momento dentro de la planta.</li>' +
+          '<li>Muestra el <b>código QR</b> en la caseta al <b>entrar y al salir</b>: así se registra tu <b>asistencia</b>.</li>' +
+          '<li>Si lo pierdes, avisa de inmediato a tu supervisor de AVBA.</li>' +
+        '</ul>' +
+        '<div class="encontrado">Si encuentras este carnet, entrégalo en la caseta de acceso.</div>' +
+        '<div class="pie"><img class="lg-a-mini" src="assets/logos/avba.png" alt="AVBA"><span class="num-mini"><small>AVBA</small>' + esc(p.qr) + '</span></div>');
+    });
+  }
+
+  /* Qué celdas de la hoja tienen carnet (la última hoja puede venir incompleta) */
+  function celdas(n) {
+    var ocupada = {};
+    GENTE.slice((n - 1) * POR_HOJA, n * POR_HOJA).forEach(function (p, j) { ocupada[Math.floor(j / COLS) + ',' + (j % COLS)] = p; });
+    return ocupada;
+  }
+  // El sangrado de un carnet en (r, c): sólo hacia donde no tiene vecino. espejo: la columna del reverso
+  function sangrado(ocupada, r, c, espejo) {
+    function hay(rr, cc) { return !!ocupada[rr + ',' + (espejo ? COLS - 1 - cc : cc)]; }
+    return { l: hay(r, c - 1) ? 0 : B, r: hay(r, c + 1) ? 0 : B, t: hay(r - 1, c) ? 0 : B, b: hay(r + 1, c) ? 0 : B };
+  }
+  /* La banda verde de cada renglón, de una sola pieza (dos rectángulos pegados dejan una rayita clara en la unión) */
+  function bandas(ocupada, rev) {
+    var h = '';
+    for (var r = 0; r < FILAS; r++) {
+      var cols = [];
+      for (var c = 0; c < COLS; c++) if (ocupada[r + ',' + c]) cols.push(rev ? COLS - 1 - c : c);
+      if (!cols.length) continue;
+      var c0 = Math.min.apply(null, cols), c1 = Math.max.apply(null, cols), y = Y0 + r * H, arriba = rev && !(r > 0) ? B : 0;
+      var top = rev ? y - arriba : y + BANDA_Y, alto = rev ? 6.4 + arriba : BANDA_H;
+      h += '<i class="bd" style="left:' + r2(X0 + c0 * W - B) + 'mm;width:' + r2((c1 - c0 + 1) * W + 2 * B) + 'mm;top:' + r2(top) + 'mm;height:' + r2(alto) + 'mm"></i>';
+    }
+    return h;
+  }
+  /* Marcas de corte (sólo en el frente): en el margen, una por cada línea de corte */
+  function marcas(ocupada) {
+    var L = 5, SEP = B + 0.8, GR = 0.2, h = '', cols = {}, filas = {};
+    Object.keys(ocupada).forEach(function (k) { var a = k.split(',').map(Number); cols[a[1]] = 1; cols[a[1] + 1] = 1; filas[a[0]] = 1; filas[a[0] + 1] = 1; });
+    var ultFila = Math.max.apply(null, Object.keys(filas).map(Number)), ultCol = Math.max.apply(null, Object.keys(cols).map(Number));
+    var arriba = Y0, abajo = Y0 + ultFila * H, izq = X0, der = X0 + ultCol * W;
+    Object.keys(cols).map(Number).forEach(function (c) {
+      var x = X0 + c * W;
+      h += '<i class="m" style="left:' + r2(x - GR / 2) + 'mm;top:' + r2(arriba - SEP - L) + 'mm;width:' + GR + 'mm;height:' + L + 'mm"></i>';
+      h += '<i class="m" style="left:' + r2(x - GR / 2) + 'mm;top:' + r2(abajo + SEP) + 'mm;width:' + GR + 'mm;height:' + L + 'mm"></i>';
+    });
+    Object.keys(filas).map(Number).forEach(function (r) {
+      var y = Y0 + r * H;
+      h += '<i class="m" style="top:' + r2(y - GR / 2) + 'mm;left:' + r2(izq - SEP - L) + 'mm;height:' + GR + 'mm;width:' + L + 'mm"></i>';
+      h += '<i class="m" style="top:' + r2(y - GR / 2) + 'mm;left:' + r2(der + SEP) + 'mm;height:' + GR + 'mm;width:' + L + 'mm"></i>';
+    });
+    return h;
+  }
+  /* Líneas de corte PUNTEADAS (sólo en el frente): sobre lo blanco en gris oscuro y sobre la banda y la franja en blanco */
+  var RAYA = 1.4, HUECO = 0.9, PERIODO = RAYA + HUECO, GRIS = '#5E6878';
+  function lineasCorte(ocupada) {
+    function occ(r, c) { return !!ocupada[r + ',' + c]; }
+    var segs = [], c, r, x, y, t;
+    for (c = 0; c <= COLS; c++) {
+      x = X0 + c * W; t = [];
+      for (r = 0; r < FILAS; r++) {
+        if (!occ(r, c - 1) && !occ(r, c)) continue;
+        y = Y0 + r * H;
+        if (!occ(r - 1, c - 1) && !occ(r - 1, c)) t.push([y - B, y, false]);
+        t.push([y, y + BANDA_Y, false], [y + BANDA_Y, y + BANDA_Y + BANDA_H, true], [y + BANDA_Y + BANDA_H, y + H - FRANJA_H, false], [y + H - FRANJA_H, y + H, true]);
+        if (!occ(r + 1, c - 1) && !occ(r + 1, c)) t.push([y + H, y + H + B, true]);
+      }
+      t.forEach(function (g) { segs.push({ x1: x, y1: g[0], x2: x, y2: g[1], color: g[2], d: g[0] - t[0][0] }); });
+    }
+    for (r = 0; r <= FILAS; r++) {
+      y = Y0 + r * H; t = [];
+      for (c = 0; c < COLS; c++) {
+        var ar = occ(r - 1, c), ab = occ(r, c);
+        if (!ar && !ab) continue;
+        x = X0 + c * W; var color = ar && !ab;
+        if (!occ(r - 1, c - 1) && !occ(r, c - 1)) t.push([x - B, x, color]);
+        t.push([x, x + W, color]);
+        if (!occ(r - 1, c + 1) && !occ(r, c + 1)) t.push([x + W, x + W + B, color]);
+      }
+      t.forEach(function (g) { segs.push({ x1: g[0], y1: y, x2: g[1], y2: y, color: g[2], d: g[0] - t[0][0] }); });
+    }
+    return '<svg class="cortes" viewBox="0 0 ' + PW + ' ' + PH + '" aria-hidden="true">' + segs.map(function (g) {
+      return '<line x1="' + r2(g.x1) + '" y1="' + r2(g.y1) + '" x2="' + r2(g.x2) + '" y2="' + r2(g.y2) + '" stroke="' + (g.color ? '#FFFFFF' : GRIS) + '" stroke-width="' + (g.color ? 0.24 : 0.2) + '" ' +
+        'stroke-dasharray="' + RAYA + ' ' + HUECO + '" stroke-dashoffset="' + r2(g.d % PERIODO) + '"/>';
+    }).join('') + '</svg>';
+  }
+  /* Crucecitas para revisar la doble cara (coinciden al voltear por el borde largo) */
+  function crucecitas() {
+    function t(x, y) { return '<div class="cruz" style="left:' + r2(x - 2.5) + 'mm;top:' + r2(y - 2.5) + 'mm"><i></i><i></i></div>'; }
+    return t(X0 + W / 2, 8) + t(PW - X0 - W / 2, 8);
+  }
+  /* Regla de 5 cm para comprobar que se imprimió al 100 % */
+  function regla() {
+    var x = PW / 2 - 40, y = 8, h = '<i class="m" style="left:' + x + 'mm;top:' + y + 'mm;width:50mm;height:.25mm"></i>';
+    for (var k = 0; k <= 5; k++) h += '<i class="m" style="left:' + r2(x + k * 10 - 0.1) + 'mm;top:' + (y - (k % 5 ? 1 : 1.8)) + 'mm;width:.2mm;height:' + (k % 5 ? 1 : 1.8) + 'mm"></i>';
+    return h + '<div class="txt" style="left:' + (x + 52) + 'mm;top:' + (y - 1.9) + 'mm">← Esta raya mide 5 cm</div>';
+  }
+  function hoja(n, total) {
+    var ocupada = celdas(n), lote = GENTE.slice((n - 1) * POR_HOJA, n * POR_HOJA);
+    var de = 'PERSONAL DE AVBA · Hoja ' + n + ' de ' + total + ' · ' + esc(lote[0].qr) + (lote.length > 1 ? ' a ' + esc(lote[lote.length - 1].qr) : '');
+    var fr = '<div class="hoja" data-cara="frente" data-hoja="' + n + '">' + bandas(ocupada, false), rv = '<div class="hoja" data-cara="reverso" data-hoja="' + n + '">' + bandas(ocupada, true);
+    lote.forEach(function (p, j) {
+      var c = j % COLS, r = Math.floor(j / COLS), y = Y0 + r * H, ce = COLS - 1 - c;   // al voltear por el borde largo, la columna se invierte
+      fr += frente(p, X0 + c * W, y, sangrado(ocupada, r, c, false));
+      rv += reverso(p, X0 + ce * W, y, sangrado(ocupada, r, ce, true));
+    });
+    fr += lineasCorte(ocupada) + marcas(ocupada) + crucecitas() + regla() +
+      '<div class="txt centro" style="top:' + (PH - 9) + 'mm"><b>FRENTE</b> · ' + de + ' · Corta por las líneas punteadas · Imprimir al 100 %, a doble cara, volteando por el borde largo</div></div>';
+    rv += crucecitas() +
+      '<div class="txt centro" style="top:6.4mm"><b>REVERSO</b> · ' + de + ' · Va detrás del frente: contra la luz, las crucecitas coinciden</div></div>';
+    return '<p class="cara">Hoja ' + n + ' · frente</p>' + fr + '<p class="cara">Hoja ' + n + ' · reverso</p>' + rv;
+  }
+
+  /* El nombre (con foto: hasta 3 renglones; sin foto: 2) baja su letra hasta 6.4 pt para caber, y el puesto también */
+  var PX_PT = 96 / 72;
+  function ajustar() {
+    var chicos = [];
+    document.querySelectorAll('#vista .c:not(.rev)').forEach(function (c) {
+      var s = c.querySelector('.nombre span'), pu = c.querySelector('.puesto');
+      var t, tp, cabe;
+      if (c.classList.contains('con-foto')) {
+        var info = c.querySelector('.info'), dentro = c.querySelector('.info-in');
+        var renglones = function () { return Math.round(s.offsetHeight / (t * 1.08 * PX_PT)); };
+        t = 8.4; tp = 5.6;
+        var sobra = function () { return dentro.offsetHeight > info.clientHeight + 0.5 || renglones() > 3 || s.scrollWidth > s.clientWidth + 0.5; };
+        while (sobra() && t > 6.4) { t -= 0.2; s.style.fontSize = t.toFixed(1) + 'pt'; }
+        while (pu && dentro.offsetHeight > info.clientHeight + 0.5 && tp > 4.6) { tp -= 0.2; pu.style.fontSize = tp.toFixed(1) + 'pt'; }
+        cabe = !sobra();
+      } else {
+        var caja = c.querySelector('.nombre');
+        t = 9.2; tp = 6;
+        while ((s.offsetHeight > caja.clientHeight + 0.5 || s.scrollWidth > caja.clientWidth + 0.5) && t > 6.4) { t -= 0.2; s.style.fontSize = t.toFixed(1) + 'pt'; }
+        cabe = s.offsetHeight <= caja.clientHeight + 0.5 && s.scrollWidth <= caja.clientWidth + 0.5;
+        if (pu) {
+          var ps = pu.querySelector('span');
+          while (ps.offsetWidth > pu.clientWidth + 0.5 && tp > 4.6) { tp -= 0.2; pu.style.fontSize = tp.toFixed(1) + 'pt'; }
+          cabe = cabe && ps.offsetWidth <= pu.clientWidth + 0.5;
+        }
+      }
+      c.dataset.nombrePt = t.toFixed(1);
+      if (!cabe) chicos.push(c.dataset.qr);
+    });
+    return chicos;
+  }
+  /* La vista en la pantalla: las hojas reducidas al ancho que hay (al imprimir, a su tamaño: @media print) */
+  function escalar() {
+    var v = $('vista'), hj = v.querySelector('.hoja');
+    if (!hj) return;
+    v.style.zoom = '';
+    var ancho = v.parentElement.clientWidth, real = hj.offsetWidth;
+    v.style.zoom = real > ancho ? String(Math.max(0.2, (ancho - 2) / real)) : '';
+  }
+  window.addEventListener('resize', escalar);
+
+  function letrasListas() {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    return Promise.all(['400 8pt "Inter Carnet"', '600 8pt "Inter Carnet"', '700 8pt "Inter Carnet"', '800 8pt "Inter Carnet"',
+                        '800 8pt "Inter Carnet" ĀŁ', '800 12pt "Mono Carnet"'].map(function (f) { return document.fonts.load(f).catch(function () {}); }))
+      .then(function () { return document.fonts.ready; });
+  }
+  function imagenesListas() {
+    return Promise.all(Array.prototype.map.call(document.querySelectorAll('#vista img'), function (i) {
+      return i.decode ? i.decode().catch(function () {}) : Promise.resolve();
+    }));
+  }
+
+  $('f-carnet').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var quien = document.querySelector('#opciones input[name=quien]:checked').value;
+    var p = { quien: quien, foto: $('l-foto').checked ? 1 : 0 };
+    if (quien === 'planta') { p.planta_id = +$('planta').value || 0; if (!p.planta_id) { toast('Elige la planta.', true); return; } }
+    if (quien === 'ids') { p.ids = $('ids').value; if (!p.ids.trim()) { toast('Escribe los números de su QR de AVBA.', true); $('ids').focus(); return; } }
+    OP = { foto: $('l-foto').checked, sangre: $('l-sangre').checked, turno: $('l-turno').checked && !$('op-turno').hidden };
+    var b = $('b-preparar'), gente = [], info = null;
+    b.disabled = true; $('b-imprimir').hidden = true; $('avisos').hidden = true; $('como-imprimir').hidden = true; $('vista').innerHTML = '';
+    $('estado').textContent = 'Preparando…';
+    (function lote(desde) {
+      p.desde_n = desde;
+      return post('CARNETS_AVBA', p).then(function (r) {
+        if (r.status !== 'success') throw new Error(r.message);
+        if (!info) info = r; else info.sin_foto = (info.sin_foto || 0) + (r.sin_foto || 0);
+        gente = gente.concat(r.carnets || []);
+        if (r.siguiente != null) { $('estado').textContent = 'Preparando… ' + gente.length + ' de ' + r.total; return lote(r.siguiente); }
+        return r.total;
+      });
+    })(0).then(function (total) {
+      GENTE = gente;
+      var hojas = Math.ceil(GENTE.length / POR_HOJA), html = '';
+      for (var n = 1; n <= hojas; n++) html += hoja(n, hojas);
+      $('vista').style.zoom = '';
+      $('vista').innerHTML = html;
+      return Promise.all([letrasListas(), imagenesListas()]).then(function () {
+        var chicos = ajustar();
+        escalar();
+        b.disabled = false;
+        $('estado').textContent = total ? total + (total === 1 ? ' carnet listo' : ' carnets listos') + ' en ' + hojas + (hojas === 1 ? ' hoja' : ' hojas') + ' (frente y reverso).'
+                                        : 'No hay a quién imprimirle carnet con eso.';
+        $('b-imprimir').hidden = !total; $('como-imprimir').hidden = !total;
+        var av = [];
+        if (OP.foto && info.sin_foto) av.push(info.sin_foto + (info.sin_foto === 1 ? ' persona todavía no tiene fotografía: su carnet sale sin foto' : ' personas todavía no tienen fotografía: su carnet sale sin foto') +
+          ' (la caseta se la toma la primera vez que pase su QR; después puedes volver a imprimirlo).');
+        if (info.sin_qr_total) av.push(info.sin_qr_total + (info.sin_qr_total === 1 ? ' colaborador activo no tiene' : ' colaboradores activos no tienen') + ' su QR de AVBA (no se imprimen): ' +
+          info.sin_qr.join(', ') + (info.sin_qr_total > info.sin_qr.length ? '…' : '') + '. Dáselo en Colaboradores.');
+        if ((info.no_son || []).length) av.push('No son el QR de AVBA de un colaborador activo (no se imprimen): ' + info.no_son.join(', ') + '.');
+        if (chicos.length) av.push('Con el nombre muy largo, revisa cómo quedó: ' + chicos.join(', ') + '.');
+        if (av.length) { $('avisos').innerHTML = av.map(function (t) { return '<div>' + esc(t) + '</div>'; }).join(''); $('avisos').hidden = false; }
+      });
+    }).catch(function (e) {
+      b.disabled = false; $('estado').textContent = '';
+      toast(e.message || 'No se pudieron preparar los carnets.', true);
+    });
+  });
+  $('b-imprimir').addEventListener('click', function () { window.print(); });
+  window.addEventListener('beforeprint', function () { $('vista').style.zoom = ''; });
+  window.addEventListener('afterprint', escalar);
+
+  /* Desde Colaboradores: carnet-avba.html?ids=90001 (su carnet) o ?planta=3; sin nada, todo el personal */
+  arranque.then(function (ok) {
+    if (!ok) return;
+    var ids = URL_Q.get('ids'), pl = URL_Q.get('planta');
+    if (ids) { elegir('ids'); $('ids').value = ids.slice(0, 5000); $('b-preparar').click(); }
+    else if (pl && document.querySelector('#planta option[value="' + (+pl) + '"]')) { elegir('planta'); $('planta').value = String(+pl); $('b-preparar').click(); }
+  });
+})();
+</script>
+</body>
+</html>

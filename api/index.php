@@ -233,6 +233,7 @@ try {
             'ASIS_APOYO_GUARDAR',                            // el apoyo por día laborado a los foráneos
             'ASIS_PAGOS', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR',   // los pagos de nómina (api/Pagos.php)
             'QR_ETIQUETAS',                      // sólo los QR de su personal (Personal::etiquetasQr): en CDU les da su credencial
+            'CARNETS_AVBA',                      // (CDU) los carnets del personal de AVBA para enmicar (Asistencia::carnets)
         ], RegistroAvba::ACCIONES), true)) {     // (CDU) los registros del personal de AVBA por enlace: el enlace, revisar, aprobar
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo maneja el control de asistencia.'], 403);
     }
@@ -451,6 +452,7 @@ try {
         case 'ASIS_CUENTA_EDITAR':       respuesta((new Asistencia($pdo))->cuentaEditar($datos, $usr, $auth));
         case 'ASIS_SEMANA':              respuesta((new Asistencia($pdo))->semana($datos, $usr));
         case 'ASIS_SEMANA_EXCEL':        respuesta((new Asistencia($pdo))->semanaExcel($datos, $usr));
+        case 'CARNETS_AVBA':             respuesta((new Asistencia($pdo))->carnets($datos, $usr));           // (CDU) el carnet del personal de AVBA para enmicar
         case 'ASIS_PLANTILLA':           respuesta((new Asistencia($pdo))->plantilla($datos, $usr));          // la plantilla de la semana (A/F, bonos y descuentos)
         case 'ASIS_SEMANA_CARGAR':       respuesta((new Asistencia($pdo))->semanaCargar($datos, $_FILES['archivo'] ?? [], $usr));
         case 'ASIS_APOYO_GUARDAR':       respuesta((new Asistencia($pdo))->apoyoGuardar($datos, $usr));      // el apoyo por día a los foráneos (cuidado 35)

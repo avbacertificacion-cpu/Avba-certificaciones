@@ -31,6 +31,7 @@ class VistaPrevia {
         'ASIS_CREDENCIALES', 'ASIS_CUENTAS', 'ASIS_PLANTILLA',  // la plantilla de la semana sólo se genera (cargarla, no)
         'REG_ENLACE', 'REG_LISTAR', 'REG_VER',              // (CDU) los registros del personal de AVBA por enlace: sólo verlos
         'ASIS_PAGOS',                                        // los pagos de nómina: sólo verlos (registrar o quitar un pago, no)
+        'CARNETS_AVBA',                                      // (CDU) los carnets del personal de AVBA: sólo se arman para imprimir
         'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'TABLERO_INC_PDF',
     ];
 

@@ -1,0 +1,5 @@
+Letras de los carnets para enmicar (carnet-avba.html), servidas desde la propia carpeta: así el carnet sale igual en cualquier
+computadora y la impresora las recibe como letra normal.
+- inter-latin-*.woff2 e inter-latin-ext-*.woff2: Inter 4 (de @fontsource/inter 5.3.0), pesos 400, 600, 700 y 800. LICENSE-Inter.txt.
+- jetbrains-mono-800.woff2: JetBrains Mono ExtraBold (2.304), sólo letras básicas, números y signos. LICENSE-JetBrainsMono.txt.
+Las dos con la licencia SIL Open Font License 1.1.
