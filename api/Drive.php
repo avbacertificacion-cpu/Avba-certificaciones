@@ -160,6 +160,10 @@ final class CopiaDrive {
                 return $this->resultado($id, 'retenida', $cifras + ['mensaje' => 'Es un archivo más viejo (se guardó el ' . self::fecha((string)$rev['excel_guardado'])
                     . ') que el último que se cargó (del ' . self::fecha((string)$rev['excel_mas_viejo']) . '): revísalo antes de cargarlo («Revisar y cargar»).']);
             }
+            // (CDU, IDs fijos) la hoja ordenada o con renglones movidos: los números del carnet cambiaron de persona (Personal::importar)
+            if (!empty($rev['hoja_reordenada'])) {
+                return $this->resultado($id, 'retenida', $cifras + ['mensaje' => (string)$rev['hoja_reordenada']['mensaje'] . ' (No se cargó nada.)']);
+            }
             if ($nuevos > $limite) {
                 return $this->resultado($id, 'retenida', $cifras + ['mensaje' => 'Trae ' . $nuevos . ' personas nuevas de golpe (más de ' . $limite . '): revísala antes de cargarla; puede que el archivo haya cambiado de columnas.']);
             }

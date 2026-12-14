@@ -100,6 +100,9 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
                                                    ['', 'ANDREA SOFIA MALDONADO RIOS', 'MONTAJES DEL GOLFO', 'AYUDANTE', IND]]);
     excel(D + 'viejo.xlsx', '2026-12-06T16:00:00Z', BASE);
     excel(D + 'b4.xlsx', '2026-12-09T16:00:00Z', [...BASE.slice(0, 2), P(3, 'GRISELDA PAOLA RENTERIA ACUÑA'), BASE[3], P(5, 'OSCAR IVAN PALOMARES LEAL', 'SUPERVISOR')]);
+    // La hoja ordenada: ANA arriba y todos recorridos un número; RAMIRO (AVBA-0001) queda con el AVBA-0006
+    excel(D + 'ordenada.xlsx', '2026-12-10T16:00:00Z', [P(1, 'ANA KAREN GUTIERREZ SOLIS'), P(2, 'GRISELDA PAOLA RENTERIA ACUÑA'), P(3, 'JOEL ARMANDO CASTRO PEÑA'),
+                                                       P(4, 'LUCIA FERNANDA OCHOA MIRELES', 'AYUDANTE'), P(5, 'OSCAR IVAN PALOMARES LEAL'), P(6, 'RAMIRO ESTEBAN VILLARREAL DUARTE')]);
     let r = await cargarComoAdmin(D + 'b1.xlsx');
     ok(r.status === 'success' && r.aplicado, 'CDU: Administración carga la primera base (4 personas inventadas)');
 
@@ -186,6 +189,11 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
        'Un Excel más viejo: el aviso rojo, «no lo puedes cargar tú» y sin «Cargar a la base»');
     ok(/Administración AVBA/.test(await texto(p, '#imp-bloqueo')), '…«Avísale a Administración AVBA»');
     await p.click('#v-imp [data-cerrar]');
+    // La hoja ordenada (el número del carnet es una fórmula: al ordenar cambia de persona): el bloqueo lo dice, sin repetirlo aparte
+    await elegirArchivo(p, D + 'ordenada.xlsx');
+    ok(/parece ordenada o con renglones movidos/.test(await texto(p, '#imp-bloqueo')) && !(await p.$('#imp-reordenada')) && !(await visible(p, '#imp-aplicar')),
+       'La hoja ordenada: «no lo puedes cargar tú» con el motivo, una sola vez, y sin «Cargar a la base»');
+    await p.click('#v-imp [data-cerrar]');
 
     // ══ 6) Las otras páginas lo regresan a la suya ══
     for (const pag of ['index.html', 'personal.html', 'tablero.html', 'accesos.html', 'cuentas.html?x=1']) {
@@ -222,6 +230,12 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
     ok(/«Es la misma persona».*AVBA-0003/.test(hist), '…y la «misma persona» que aprobó el auxiliar (AVBA-0003)');
     ok(/IDs nuevos: el 10001/.test(hist) && await p.$('#cargas a[href^="qr.html?ids=10001"]') !== null, '…y los IDs nuevos, con «Imprimir sus QR»');
     ok(await visible(p, '#c-sp') && await visible(p, '#b-importar'), 'Personal y permisos sigue con su tarjeta de SharePoint y «Cargar Excel» (el mismo módulo)');
+    // La hoja ordenada: Administración la ve con el aviso rojo arriba (la puede cargar: lo que no es de cada quien no se carga)
+    await elegirArchivo(p, D + 'ordenada.xlsx');
+    ok(await visible(p, '#imp-reordenada') && /parece ordenada/.test(await texto(p, '#imp-reordenada')) && /Es la misma persona/.test(await texto(p, '#imp-reordenada')) &&
+       !(await p.$('#imp-bloqueo')) && /otra persona \(ANA KAREN/.test(await texto(p, '#v-imp')),
+       'Administración: «⚠ Este Excel parece reordenado» arriba, y RAMIRO con otro número en «Renglones que no se van a cargar»');
+    await p.click('#v-imp [data-cerrar]');
 
     // ══ 10) La vista previa: «Ver como el auxiliar» revisa y no carga ══
     await p.goto(CDU + 'perfiles.html');

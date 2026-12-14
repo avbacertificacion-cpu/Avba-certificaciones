@@ -9,6 +9,7 @@
 // Contra las dos plantas en el mismo dominio (tests/referencia/plantas.sh). Personas, empresas e IDs inventados.
 import { execSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 const B = 'http://localhost:8796/';
 const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
 let fallas = 0;
@@ -263,6 +264,21 @@ try {
   ok(rc.length === 3 && rc.some(x => x.tipo === 'parecido' && /VILLARREAL DUARTE \(10001\)/.test(x.motivo)) && rc.filter(x => x.tipo === 'mismo').length === 2,
      'por revisar en CDU: el nombre parecido al de la base y los dos renglones del mismo nombre con otro puesto');
   ok(base().length === 7, 'ATC no cambió con lo de CDU');
+
+  // ── 13) CDU: la hoja ORDENADA (el número del carnet es una fórmula en el Excel del cliente: al ordenar, cambia de persona;
+  //    pasó el 14/12/2026 con la hoja PARO). La copia automática no carga nada: queda «retenida» con el aviso ──
+  const K = ['CARNET', 'NOMBRE', 'EMPRESA', 'PUESTO'];
+  const GENTE = ['TERESA ISABEL ROJAS MUÑOZ', 'BRUNO ALEJANDRO SEPULVEDA RICO', 'FABIOLA ESTHER CANTU VELA', 'MAURICIO ELIAS DOMINGUEZ PAZ',
+                 'CINTHIA MARLENE OROZCO LARA', 'EDGAR IVAN NAVARRO SOLIS'];
+  fs.writeFileSync('/tmp/ca_drive_carnets.xlsx', xlsx([K, ...GENTE.map((n, i) => ['AVBA-' + String(201 + i).padStart(4, '0'), n, 'MONTAJES DEL GOLFO', 'AYUDANTE'])]));
+  r = await importar(CDU, 'tok-admin', { modo: 'aplicar', archivo: new Blob([fs.readFileSync('/tmp/ca_drive_carnets.xlsx')]) });
+  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE clave BETWEEN 201 AND 206") === '6', 'CDU: 6 personas con su carnet (AVBA-0201 a 0206)');
+  const antesOrd = base('ca_prueba_cdu').join('/');
+  const ordenada = [...GENTE].sort();                                    // ordenada de la A a la Z: los números ya no son de quien eran
+  r = await drive(CDU, claveCdu, xlsx([K, ...ordenada.map((n, i) => ['AVBA-' + String(201 + i).padStart(4, '0'), n, 'MONTAJES DEL GOLFO', 'AYUDANTE'])]));
+  ok(r.resultado === 'retenida' && /parece ordenada o con renglones movidos/.test(r.message) && /No se cargó nada/.test(r.message) &&
+     base('ca_prueba_cdu').join('/') === antesOrd,
+     'CDU: la copia de Drive con la hoja ordenada queda retenida y la base no cambia: ' + r.message.slice(0, 120));
 } catch (e) {
   fallas++;
   console.log('FALLA (error) ' + (e.stack || e));

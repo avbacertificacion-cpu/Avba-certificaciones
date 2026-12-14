@@ -226,6 +226,42 @@ ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT valor FROM ca_ajustes 
 excel(D + 'hace1h.xlsx', new Date(Date.now() - 3600e3).toISOString().slice(0, 19) + 'Z', ESTADO);
 r = await cargar(CDU, TOK, D + 'hace1h.xlsx', 'revisar');
 ok(r.status === 'success' && !r.excel_mas_viejo && !r.bloqueo_auxiliar, '…así un Excel guardado hace 1 hora no sale «más viejo» y el auxiliar lo carga');
+// La hoja ORDENADA (pasó el 14/12/2026: la hoja PARO del cliente se ordenó de la A a la Z y su columna CARNET, una fórmula, le
+// cambió el número a casi todos). Aquí: alguien agregó a ANA arriba y ordenó; RAMIRO (AVBA-0001) quedó con el AVBA-0006, que la base
+// no tiene, y su AVBA-0001 lo trae ANA. Antes RAMIRO se cargaba otra vez, repetido, con el 0006
+const hace30 = new Date(Date.now() - 1800e3).toISOString().slice(0, 19) + 'Z';
+const ANA = 'ANA KAREN GUTIERREZ SOLIS';
+excel(D + 'ordenada.xlsx', hace30, [p(1, ANA), p(2, 'GRISELDA PAOLA RENTERIA ACUÑA'), p(3, 'JOEL ARMANDO CASTRO PEÑA', 'MONTAJES DEL GOLFO', 'SUPERVISOR'),
+                                     p(4, 'LUCIA FERNANDA OCHOA MIRELES', 'MONTAJES DEL GOLFO', 'AYUDANTE'), p(5, 'OSCAR IVAN PALOMARES LEAL'),
+                                     p(6, 'RAMIRO ESTEBAN VILLARREAL DUARTE')]);
+r = await cargar(CDU, TOK, D + 'ordenada.xlsx', 'revisar');
+const ram = (r.problemas || []).find(x => x.reorden);
+ok(r.status === 'success' && r.hoja_reordenada && r.hoja_reordenada.renglones === 5 && r.hoja_reordenada.otro_numero === 1 && r.otro_numero === 1 &&
+   r.ids_otra_persona === 4 && r.cuenta.nuevos === 0 && /parece ordenada o con renglones movidos: 5 renglones/.test(r.bloqueo_auxiliar || '') &&
+   r.hoja_reordenada.hojas[0].hoja === 'GE Y SUS CONTRATISTAS',
+   'Hoja ordenada: la revisión lo dice (5 renglones con un carnet que no es el suyo, 1 con otro número) y el auxiliar no la carga: ' + (r.bloqueo_auxiliar || '').slice(0, 90));
+ok(ram && /RAMIRO/.test(ram.texto) && /Ya está en la base con el carnet AVBA-0001 y este renglón le pone el AVBA-0006, y el AVBA-0001 lo trae en este Excel otra persona \(ANA KAREN/.test(ram.motivo) &&
+   /avísale a Administración AVBA/.test(ram.motivo),
+   'RAMIRO no se carga otra vez con el AVBA-0006 (ya está con el AVBA-0001): ' + (ram && ram.motivo));
+r = await cargar(CDU, TOK, D + 'ordenada.xlsx', 'aplicar');
+ok(r.status === 'error' && r.codigo === 'AUXILIAR' && /parece ordenada/.test(r.message), '…y no la carga: ' + r.message.slice(0, 60));
+r = await cargar(CDU, 'tok-admin', D + 'ordenada.xlsx', 'revisar');
+ok(r.status === 'success' && !r.bloqueo_auxiliar && r.hoja_reordenada && /cámbiale el ID en «Personal y permisos»/.test(((r.problemas || []).find(x => x.reorden) || {}).motivo || ''),
+   'Administración: la misma revisión con el aviso de la hoja ordenada (sin bloqueo)');
+// …aun si la aprueba con la casilla «Es la misma persona» en todos, el aviso sigue (con la hoja ordenada, esa casilla pasaría cada carnet a otra persona)
+const todos = (r.problemas || []).filter(x => x.misma).map(x => x.misma);
+r = await cargar(CDU, TOK, D + 'ordenada.xlsx', 'revisar', { misma_persona: todos.map(m => ({ c: m.c, antes: m.antes, ahora: m.ahora })) });
+ok(todos.length === 4 && r.status === 'success' && (r.misma_persona || []).length === 4 && /parece ordenada/.test(r.bloqueo_auxiliar || ''),
+   '…y si el auxiliar marca «Es la misma persona» en los 4, la hoja sigue bloqueada');
+r = await cargar(CDU, 'tok-admin', D + 'ordenada.xlsx', 'aplicar');
+ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE nombre='RAMIRO ESTEBAN VILLARREAL DUARTE'") === '1' &&
+   sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE clave IN ('6')") === '0' && sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='1'") === 'RAMIRO ESTEBAN VILLARREAL DUARTE',
+   'Si Administración la carga de todos modos: nadie queda repetido y el AVBA-0001 sigue siendo de RAMIRO');
+// Un solo renglón así (le dieron otro carnet, o se movió un renglón): no se carga ese renglón, pero el archivo no se bloquea
+excel(D + 'uno.xlsx', hace30, [...ESTADO.slice(1), p(6, 'RAMIRO ESTEBAN VILLARREAL DUARTE'), p(1, ANA)]);
+r = await cargar(CDU, TOK, D + 'uno.xlsx', 'revisar');
+ok(r.status === 'success' && !r.hoja_reordenada && !r.bloqueo_auxiliar && r.otro_numero === 1 && r.ids_otra_persona === 1 && r.cuenta.nuevos === 0,
+   'Un solo renglón con otro número: no se carga ese renglón (ni el de ANA en el AVBA-0001), sin bloquear el archivo');
 
 // ══ Todo lo demás: 403 ═════════════════════════════════════════════════════════════════════════════════════════════════
 const NO_GET = ['PADRON_LISTAR', 'PADRON_FICHA', 'PADRON_FALTANTES', 'PADRON_CAJA', 'PADRON_CARGAS', 'CURSOS_CAJA', 'CURSOS_PERSONA',

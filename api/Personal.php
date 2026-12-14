@@ -56,6 +56,8 @@ class Personal {
     /** Un Excel de varias hojas (CDU): mientras se revisa, el renglón de la hoja k es k × HOJA_RENGLONES + su renglón de Excel
         (más que el último renglón de Excel, 1 048 576); al responder se separa en «hoja» y «renglón». */
     private const HOJA_RENGLONES = 10000000;
+    /** (CDU, IDs fijos) Con tantos renglones con una persona en un carnet que no es el suyo, la hoja parece ordenada (importar). */
+    public const REORDEN_MIN = 5;
     /** Quien agregó un permiso lo puede quitar en este tiempo (como los registros). */
     private const HORAS_PARA_QUITAR = 18;
 
@@ -1975,12 +1977,37 @@ class Personal {
         //  - si no (tiene otro carnet, o hay varias personas con ese nombre), no se carga: quedaría dos veces. Se revisa a mano: si
         //    es la misma persona, se le cambia el ID en «Personal y permisos».
         $cambiosId = []; $tomados = []; $detenidosDe = [];
+        // (CDU, IDs fijos) La hoja ORDENADA o con renglones movidos (pasó el 14/12/2026: la hoja PARO del cliente se ordenó de la A a
+        // la Z y su columna CARNET, una fórmula que suma 1 al renglón de arriba, le cambió el número a 250 de 252 personas): quien ya
+        // está en la base con su carnet llega con OTRO número que la base no tiene y su carnet lo trae otra persona. Antes ese renglón
+        // se cargaba como persona nueva (51 personas repetidas en la simulación). Ahora no se carga y se cuenta: con muchos, la hoja
+        // parece reordenada (ver $reorden, abajo)
+        $fijos = Planta::ids()['fijos'];
+        $otroNumero = 0; $reordenHoja = [];                               // renglones así; por hoja (el índice de la hoja)
         if ($auto && $existen) {
             $desdeSistema = Planta::ids()['desde'];
             foreach ($nuevos as $c => $x) {
                 if (isset($existen[$c])) continue;
                 $enBase = array_map('strval', array_keys($porNombre[self::letras($x['nombre'])] ?? []));
                 $fuera = array_values(array_filter($enBase, fn($o) => !isset($nuevos[$o])));
+                // …su carnet viene en el archivo, pero con OTRA persona (no una corrección de su nombre)
+                $ocupado = $fijos && !$fuera ? array_values(array_filter($enBase, fn($o) => isset($nuevos[$o]) && $nuevos[$o]['nombre'] !== (string)$existen[$o]['nombre']
+                                                                            && !self::correccionDeNombre((string)$existen[$o]['nombre'], $nuevos[$o]['nombre']))) : [];
+                if ($ocupado) {
+                    $o = $ocupado[0];
+                    $carnetO = Planta::textoCarnet((string)$existen[$o]['codigo']);
+                    $problemas[] = ['renglon' => $x['renglon'], 'texto' => $x['codigo'] . ' · ' . $x['nombre'], 'reorden' => true,
+                                    'motivo' => 'Ya está en la base con el carnet ' . $carnetO . ' y este renglón le pone el ' . Planta::textoCarnet((string)$x['codigo']) .
+                                                ', y el ' . $carnetO . ' lo trae en este Excel otra persona (' . $nuevos[$o]['nombre'] . '): no se carga, para que no quede dos veces. ' .
+                                                'Revisa que no se hayan recorrido los números del Excel (pasa al ordenar la hoja); si de verdad le dieron otro carnet, ' .
+                                                ($auxiliar ? 'avísale a Administración AVBA: le cambia el ID en «Personal y permisos».' : 'cámbiale el ID en «Personal y permisos».')]
+                                  + (($nr = $notaReq($o, $x, $existen[$o])) ? ['req' => $nr + ['de' => (string)$existen[$o]['codigo']]] : []);
+                    $otroNumero++;
+                    $kh = intdiv((int)$x['renglon'], self::HOJA_RENGLONES);
+                    $reordenHoja[$kh] = ($reordenHoja[$kh] ?? 0) + 1;
+                    unset($nuevos[$c]);
+                    continue;
+                }
                 if (!$fuera) continue;
                 $otra = $fuera[0];
                 if (isset($tomados[$otra])) continue;                     // ya se le cambió con otro renglón: éste es otro carnet suyo
@@ -2027,10 +2054,14 @@ class Personal {
             if (is_array($a) && isset($a['c'], $a['antes'], $a['ahora']) && is_scalar($a['c']) && is_string($a['antes']) && is_string($a['ahora']))
                 $misma[(string)$a['c']] = [$a['antes'], $a['ahora']];
         }
-        if (Planta::ids()['fijos'] && $existen) {
+        if ($fijos && $existen) {
             foreach ($nuevos as $c => $x) {
                 $e = $existen[$c] ?? null;
                 if (!$e || $e['nombre'] === $x['nombre'] || self::correccionDeNombre((string)$e['nombre'], $x['nombre'])) continue;
+                // (para ver si la hoja se reordenó cuenta también lo que quien revisa marcó «Es la misma persona»: con la hoja ordenada,
+                // esa casilla pasaría cada carnet a otra persona)
+                $kh = intdiv((int)$x['renglon'], self::HOJA_RENGLONES);
+                $reordenHoja[$kh] = ($reordenHoja[$kh] ?? 0) + 1;
                 $carnet = Planta::textoCarnet((string)$e['codigo']);
                 if (($misma[(string)$c] ?? null) === [(string)$e['nombre'], (string)$x['nombre']]) {
                     $mismaPersona[] = ['renglon' => $x['renglon'], 'carnet' => $carnet, 'antes' => (string)$e['nombre'], 'ahora' => (string)$x['nombre']];
@@ -2045,6 +2076,17 @@ class Personal {
                 unset($nuevos[$c]);
                 $otraPersona++;
             }
+        }
+        // (CDU, IDs fijos) ¿La hoja se ordenó o se le movieron renglones? Con REORDEN_MIN renglones o más que traen a una persona con
+        // un carnet que no es el suyo (el suyo lo trae otra persona, o su carnet ya es de alguien más), sí: la revisión lo dice arriba
+        // en rojo, el auxiliar no lo carga y la copia de Drive tampoco (bloqueoAuxiliar, CopiaDrive::procesar)
+        $reorden = null;
+        if ($fijos && array_sum($reordenHoja) >= self::REORDEN_MIN) {
+            arsort($reordenHoja);
+            $hojasR = [];
+            foreach ($reordenHoja as $k => $n) $hojasR[] = ['hoja' => (string)($nombresHojas[$k] ?? ''), 'renglones' => $n];
+            $reorden = ['renglones' => array_sum($reordenHoja), 'otro_numero' => $otroNumero, 'hojas' => $hojasR];
+            $reorden['mensaje'] = self::textoReorden($reorden);
         }
         if ($sinId) {
             if ($aplicar && ($candado = $this->candadoIds()) === '')
@@ -2348,6 +2390,8 @@ class Personal {
                          'muestra' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1, 'ce' => 1, 'cc' => 1]), $nuevos)), 0, 8)),
                          'en_base' => count($existen)];
         if ($otraPersona) $info['ids_otra_persona'] = $otraPersona;       // (CDU, IDs fijos) renglones con un ID que ya es de otra persona
+        if ($otroNumero) $info['otro_numero'] = $otroNumero;              // (CDU, IDs fijos) …y quien ya está con su carnet y llega con otro número
+        if ($reorden) $info['hoja_reordenada'] = $reorden;                // (CDU, IDs fijos) la hoja parece ordenada o con renglones movidos
         if ($mismaPersona) $info['misma_persona'] = $conHoja($mismaPersona);   // (CDU) …que quien revisa aprobó: la misma persona, nombre corregido
         if ($cambiosId) $info += ['ids_cambian' => count($cambiosId), 'cambios_id' => $conHoja(array_slice($cambiosId, 0, 60))];   // (CDU) del ID del sistema a su carnet
         if ($hojasFaltan) $info['hojas_faltan'] = $hojasFaltan;          // (CDU) las hojas que traía la última base de ingreso y éste no
@@ -2427,7 +2471,7 @@ class Personal {
         // personas nuevas de golpe (la misma regla de la copia de Drive). La revisión lo dice (bloqueo_auxiliar) y la página esconde
         // «Cargar a la base»; ésos los carga Administración AVBA o el administrador de la planta, como siempre.
         if ($auxiliar) {
-            $bloqueo = $this->bloqueoAuxiliar((bool)$colsReqTodas, $guardado, count($existen), (int)$cuenta['nuevos'], $guardadoFuturo);
+            $bloqueo = $this->bloqueoAuxiliar((bool)$colsReqTodas, $guardado, count($existen), (int)$cuenta['nuevos'], $guardadoFuturo, $reorden ? $reorden['mensaje'] : '');
             if ($bloqueo !== '') {
                 $info['bloqueo_auxiliar'] = $bloqueo;
                 if ($aplicar) { $this->soltarCandado($candado); return ['status' => 'error', 'codigo' => 'AUXILIAR', 'message' => $bloqueo . ' Pídele a Administración AVBA que lo revise.'] + $info; }
@@ -2574,7 +2618,7 @@ class Personal {
     /** (CDU) Por qué el auxiliar no puede cargar este archivo ('' si puede). Ver importar. */
     /** Cuántos segundos después de la hora del servidor puede decir el archivo que se guardó (un reloj un poco adelantado). */
     const GUARDADO_FUTURO_S = 600;
-    private function bloqueoAuxiliar(bool $esIngreso, ?string $guardado, int $enBase, int $nuevos, bool $futuro = false): string {
+    private function bloqueoAuxiliar(bool $esIngreso, ?string $guardado, int $enBase, int $nuevos, bool $futuro = false, string $reorden = ''): string {
         if (!$esIngreso) return 'Este archivo no es la base de ingreso del cliente: no trae los requisitos de ingreso (inducción, salud, IMSS o SUA).';
         if (!$guardado) return 'El archivo no dice cuándo se guardó (¿es un .csv?): carga el Excel (.xlsx) tal como lo descargaste de SharePoint.';
         if ($futuro) return 'El archivo dice que se guardó el ' . self::fechaCorta((string)$guardado) . ', después de la hora de ahora: no puede ser (¿el reloj de esa computadora está mal?). '
@@ -2583,10 +2627,26 @@ class Personal {
         if (!empty($f['excel_mas_viejo'])) return 'Este archivo es más viejo que el último que se cargó (se guardó el ' . self::fechaCorta((string)$guardado)
             . '; el último, el ' . self::fechaCorta((string)$f['excel_mas_viejo']) . '): descarga la versión más nueva de SharePoint.';
         if ($enBase === 0) return 'La base del personal está vacía: la primera carga la hace Administración AVBA.';
+        if ($reorden !== '') return $reorden;
         if (!class_exists('CopiaDrive')) require_once __DIR__ . '/Drive.php';
         $limite = max(CopiaDrive::NUEVOS_MIN, (int)ceil($enBase * CopiaDrive::NUEVOS_PARTE));
         if ($nuevos > $limite) return 'Trae ' . $nuevos . ' personas nuevas de golpe (más de ' . $limite . '): puede que el archivo haya cambiado de columnas.';
         return '';
+    }
+    /**
+     * (CDU) El aviso de la hoja ordenada o con renglones movidos (ver importar): «La hoja «PARO» parece ordenada o con renglones
+     * movidos: 230 renglones…». $r: renglones, otro_numero y hojas [{hoja, renglones}].
+     */
+    private static function textoReorden(array $r): string {
+        $hojas = array_values(array_filter($r['hojas'], fn($h) => $h['hoja'] !== ''));
+        $donde = !$hojas ? 'El archivo parece ordenado'
+            : (count($hojas) === 1 ? 'La hoja «' . $hojas[0]['hoja'] . '» parece ordenada'
+               : 'Las hojas ' . implode(', ', array_map(fn($h) => '«' . $h['hoja'] . '» (' . $h['renglones'] . ')', $hojas)) . ' parecen ordenadas');
+        return $donde . ' o con renglones movidos: ' . $r['renglones'] .
+            ' renglones traen a una persona con un número de carnet que no es el suyo. En el Excel del cliente el número del carnet es una fórmula ' .
+            '(cada renglón suma 1 al de arriba): al ordenar la hoja, o al insertar o borrar un renglón a la mitad, los números cambian de persona ' .
+            'y ya no coinciden con los carnets impresos. No lo cargues: pide la versión anterior del archivo (en SharePoint, «Historial de versiones») ' .
+            'o que regresen la hoja a como estaba.';
     }
     private static function fechaCorta(string $t): string {
         return strlen($t) >= 16 ? substr($t, 8, 2) . '/' . substr($t, 5, 2) . '/' . substr($t, 0, 4) . ' a las ' . substr($t, 11, 5) : $t;

@@ -325,6 +325,11 @@
       if (r.hojas_faltan && r.hojas_faltan.length) h += '<div class="aviso mal" id="imp-hojas-faltan" style="margin-top:10px"><b>Este archivo no trae ' +
         (r.hojas_faltan.length === 1 ? 'la hoja ' : 'las hojas ') + r.hojas_faltan.map(function (x) { return '«' + esc(x) + '»'; }).join(', ') + '</b>, que traía la última base que se cargó. ' +
         'Su gente no se toca (se queda con lo de la última vez) y no se le pone «No viene en la última base de ingreso». Revisa que hayas descargado el Excel completo.</div>';
+      // CDU (regla ids.fijos): la hoja ordenada o con renglones movidos (el número del carnet es una fórmula en el Excel del cliente:
+      // al ordenar, cambia de persona). Al auxiliar ya se lo dice el bloqueo; a Administración y a la planta, aquí, arriba
+      if (r.hoja_reordenada && r.bloqueo_auxiliar !== r.hoja_reordenada.mensaje)
+        h += '<div class="aviso mal" id="imp-reordenada" style="margin-top:10px"><b>⚠ Este Excel parece reordenado.</b> ' + esc(r.hoja_reordenada.mensaje) +
+          ' Con la hoja así, las casillas «Es la misma persona» de abajo no son de fiar: le pasarían cada carnet a otra persona.</div>';
       // CDU (regla ids.fijos): un ID nunca cambia de persona porque su carnet ya está impreso. Los renglones que traen un ID de la
       // base con el nombre de otra persona no se cargan (las correcciones del nombre sí); si son muchos, se recorrió la numeración
       if (r.ids_otra_persona) {
