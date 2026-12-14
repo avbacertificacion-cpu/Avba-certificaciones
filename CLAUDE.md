@@ -1652,8 +1652,9 @@ enrutador le rechaza todo lo demás (`ControlAccesos::esSupervisor`) y `descarga
    entró) y responde `descanso`: la tableta lo avisa. Una tableta con la página de antes abierta no lo sabe: hay que cerrar y abrir la app.
    Pruebas: `api_descansos_test.mjs` y `descansos_pantalla_test.js` (con `plantas.sh`). **Lo que no se pudo probar aquí:** la app real de
    ATC en una tableta (el panel rojo de la lectura continua es el mismo del veto: se probó simulado). **Pendiente** (decidir con el
-   usuario): si el cliente debe poder cargar los descansos de muchas personas desde un Excel, si el descanso debe repetirse solo cada
-   semana (hoy se programa cada día o un rango) y si el administrador de la planta también debe verlos o programarlos.
+   usuario): si el cliente debe poder cargar los descansos de muchas personas desde un Excel y si el administrador de la planta también
+   debe verlos o programarlos. **Se llama «descanso programado»** (pedido del usuario: «No mencionar que es descanso semanal, es
+   solo descanso programado»): las pantallas, los ejemplos y las pruebas no dicen «semanal».
 
 ## Cómo probar
 

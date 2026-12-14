@@ -66,10 +66,10 @@ try {
   ok(r.status === 'error' && /antes/.test(r.message), '«hasta» antes del inicio: «' + r.message + '»');
   r = await post(ATC, 'DESCANSO_AGREGAR', 'tok-cliente', { ids: '287', desde: '2026-12-15', hasta: '2027-02-15' });
   ok(r.status === 'error' && /31 días/.test(r.message), 'más de 31 días de una vez: «' + r.message + '»');
-  r = await post(ATC, 'DESCANSO_AGREGAR', 'tok-cliente', { ids: '287', desde: '2026-12-14', motivo: 'Descanso semanal' });
+  r = await post(ATC, 'DESCANSO_AGREGAR', 'tok-cliente', { ids: '287', desde: '2026-12-14', motivo: 'Vacaciones' });
   ok(r.status === 'success' && r.nuevos === 1 && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(r.message) && /lun 14\/12\/2026/.test(r.message),
      'hoy, a un ID: «' + r.message + '»');
-  ok(sql('ca_prueba', `SELECT CONCAT(codigo,'|',fecha,'|',motivo,'|',usuario,'|',rol) FROM accesos_descansos WHERE clave='287'`) === '00287|2026-12-14|Descanso semanal|cliente|CLIENTE',
+  ok(sql('ca_prueba', `SELECT CONCAT(codigo,'|',fecha,'|',motivo,'|',usuario,'|',rol) FROM accesos_descansos WHERE clave='287'`) === '00287|2026-12-14|Vacaciones|cliente|CLIENTE',
      '…queda en la base con el ID como viene en la base, el día, el motivo y quién');
   r = await post(ATC, 'DESCANSO_AGREGAR', 'tok-cliente', { ids: '287', desde: '2026-12-14' });
   ok(r.status === 'success' && r.nuevos === 0 && /Ya estaba programado/.test(r.message), 'el mismo otra vez no se repite: «' + r.message + '»');

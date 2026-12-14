@@ -100,12 +100,12 @@ const cuenta = (cod, tipo) => sql('ca_prueba', `SELECT COUNT(*) FROM accesos_reg
     // Hoy, a Ramiro
     await p.fill('#d-ids', '287');
     await p.fill('#d-desde', HOY);
-    await p.fill('#d-motivo', 'Descanso semanal');
+    await p.fill('#d-motivo', 'Vacaciones');
     await p.click('#b-programar');
     await p.waitForSelector('#toast:not([hidden])');
     ok(/Descanso programado: RAMIRO ESTEBAN VILLARREAL DUARTE/.test(await txt(p, '#toast')), 'programa el de hoy: «' + await txt(p, '#toast') + '»');
     await p.waitForFunction(() => /RAMIRO/.test(document.getElementById('lista').textContent));
-    ok(/HOY: no puede entrar/.test(await txt(p, '#lista')) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(await txt(p, '#lista')) && /Descanso semanal/.test(await txt(p, '#lista')),
+    ok(/HOY: no puede entrar/.test(await txt(p, '#lista')) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(await txt(p, '#lista')) && /Vacaciones/.test(await txt(p, '#lista')),
        '…la lista lo enseña con «HOY: no puede entrar», su nombre y el motivo');
     // Varios días a otra persona y un ID que no está en la base
     await p.fill('#d-ids', '412, 99999');
@@ -132,7 +132,7 @@ const cuenta = (cod, tipo) => sql('ca_prueba', `SELECT COUNT(*) FROM accesos_reg
     await g.click('.cap.ent');
     await g.waitForSelector('#hecho:not([hidden])', { timeout: 8000 });
     let hecho = await txt(g, '#hecho');
-    ok(/ACCESO NEGADO/.test(hecho) && hecho.indexOf(TEXTO) >= 0 && /Descanso semanal/.test(hecho) && await g.getAttribute('#hecho', 'class') === 'hecho vetado',
+    ok(/ACCESO NEGADO/.test(hecho) && hecho.indexOf(TEXTO) >= 0 && /Vacaciones/.test(hecho) && await g.getAttribute('#hecho', 'class') === 'hecho vetado',
        'ENTRADA de quien descansa hoy: la pantalla en rojo «' + hecho.slice(0, 140) + '…»');
     await g.screenshot({ path: D + 'descansos_caseta.png' });
     ok(await hasta(() => sql('ca_prueba', "SELECT COUNT(*) FROM accesos_incidencias WHERE tipo='DESCANSO' AND TRIM(LEADING '0' FROM codigo)='287'") === '1'),
