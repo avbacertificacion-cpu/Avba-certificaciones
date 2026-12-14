@@ -179,16 +179,6 @@ class Personas {
         return $st->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
-    /** (El carnet del personal de AVBA, Asistencia::carnets) el archivo de su foto vigente, o null. Sólo con la ficha (CDU). */
-    public function archivoFotoVigente(string $clave): ?string {
-        if (!Planta::fichaPersona()) return null;
-        try { self::asegurar($this->pdo); $f = $this->fotoVigente($clave); } catch (\Throwable $e) { return null; }
-        if (!$f) return null;
-        $rel = (string)$f['foto'] !== '' ? (string)$f['foto'] : (string)$f['foto_mini'];
-        if ($rel === '' || strpos($rel, '..') !== false) return null;
-        $abs = ControlAccesos::carpeta() . $rel;
-        return is_file($abs) ? $abs : null;
-    }
 
     private function borrarArchivos(array $g): void {
         foreach ($g as $rel) if (is_string($rel) && $rel !== '' && strpos($rel, '..') === false) @unlink(ControlAccesos::carpeta() . $rel);

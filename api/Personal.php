@@ -2019,9 +2019,11 @@ class Personal {
         $otraPersona = 0; $misma = []; $mismaPersona = [];
         $pm = $p['misma_persona'] ?? null;
         if (is_string($pm)) $pm = json_decode($pm, true);
-        // (CDU) El auxiliar no lo aprueba: le pasaría un carnet impreso —con su fotografía, sus permisos y su veto— a cualquier nombre
-        // (revisión: «misma_persona acepta cualquier par de nombres»). Se lo deja a Administración AVBA o al administrador de la planta
-        if (is_array($pm) && !$seguro && !$auxiliar) foreach (array_slice($pm, 0, 500) as $a) {
+        // (CDU) El auxiliar también lo aprueba (pedido del usuario, 14/12/2026: «Vamos a habilitar la aceptación de cambios en el perfil
+        // auxiliar… si no coinciden los nombres y esa persona determina que son el mismo individuo, deberá poder aceptar ese cambio antes
+        // de cargar la base»; antes se lo dejaba a Administración). Queda en «Últimas cargas de la base» con su nombre, «(auxiliar)», el
+        // carnet y los dos nombres, así Administración lo revisa
+        if (is_array($pm) && !$seguro) foreach (array_slice($pm, 0, 500) as $a) {
             if (is_array($a) && isset($a['c'], $a['antes'], $a['ahora']) && is_scalar($a['c']) && is_string($a['antes']) && is_string($a['ahora']))
                 $misma[(string)$a['c']] = [$a['antes'], $a['ahora']];
         }
@@ -2037,9 +2039,6 @@ class Personal {
                 $motivo = 'El ' . ($carnet !== (string)$e['codigo'] ? 'carnet ' . $carnet : 'ID ' . $e['codigo']) . ' ya es de ' . $e['nombre'] .
                           ' (su carnet ya está impreso) y este renglón trae a otra persona: no se carga, para que ese carnet no cambie de dueño. Si de verdad es otra persona, necesita su propio número';
                 if ($seguro) $retenidos[] = ['tipo' => 'otra', 'codigo' => $x['codigo'], 'nombre' => $x['nombre'], 'renglon' => $x['renglon'], 'antes' => (string)$e['nombre'], 'motivo' => $motivo];
-                elseif ($auxiliar) $problemas[] = ['renglon' => $x['renglon'], 'texto' => $x['codigo'] . ' · ' . $x['nombre'],
-                                                   'motivo' => $motivo . '. Si es la misma persona y sólo corrigieron su nombre, avísale a Administración AVBA: lo aprueba al cargar']
-                                                 + (($nr = $notaReq((string)$c, $x, $e)) ? ['req' => $nr] : []);
                 else $problemas[] = ['renglon' => $x['renglon'], 'texto' => $x['codigo'] . ' · ' . $x['nombre'], 'motivo' => $motivo,
                                      'misma' => ['c' => (string)$c, 'antes' => (string)$e['nombre'], 'ahora' => (string)$x['nombre'], 'carnet' => $carnet]]
                                    + (($nr = $notaReq((string)$c, $x, $e)) ? ['req' => $nr] : []);

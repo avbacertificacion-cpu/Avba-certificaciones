@@ -15,9 +15,10 @@
   para el personal de AVBA y que se pueda generar desde la propia plataforma». El mismo formato de esos carnets (4.8 × 7.96 cm: con
   la mica, el tamaño de una INE; 12 por hoja carta, pegados —un solo corte separa dos—, frente y reverso a doble cara volteando por
   el borde largo, marcas y líneas de corte, crucecitas y la regla de 5 cm) con lo propio del personal de AVBA: la banda verde
-  «PERSONAL AVBA», su fotografía (la que tomó la caseta la primera vez), su puesto, su tipo de sangre (de su registro) y, si se
-  pide, su turno; el QR es SU QR de AVBA (90001…). Nómina y Administración AVBA: Control de asistencia → Colaboradores. Los datos
-  (con el QR ya dibujado y la foto) los da el servidor: CARNETS_AVBA (Asistencia::carnets), de 40 en 40.
+  «PERSONAL AVBA», su nombre, su puesto, su tipo de sangre (de su registro) y, si se pide, su turno; el QR es SU QR de AVBA
+  (90001…). SIN FOTO (pedido del usuario, 14/12/2026: «El carnet de AVBA sin foto»; la primera versión llevaba la que tomó la
+  caseta). Nómina y Administración AVBA: Control de asistencia → Colaboradores. Los datos (con el QR ya dibujado) los da el
+  servidor: CARNETS_AVBA (Asistencia::carnets), de 40 en 40.
 -->
 <style>
   /* Las letras del carnet, de la propia carpeta (css/fuentes/LEEME.txt): igual en cualquier computadora */
@@ -80,22 +81,13 @@
   .qr svg{display:block;width:100%;height:100%}
   .num{position:absolute;left:0;right:0;text-align:center;font-family:'Mono Carnet',monospace;font-weight:800;font-size:12pt;line-height:1.1;letter-spacing:.03em;color:#06407C}
   .num small{font-family:'Inter Carnet',sans-serif;font-weight:800;font-size:6.6pt;letter-spacing:.08em;color:#0B7A53;margin-right:1.2mm;vertical-align:.35mm}
-  /* con su fotografía: la foto a la izquierda y nombre, puesto y datos a la derecha; el QR abajo */
-  .con-foto .foto{position:absolute;left:2.6mm;top:19.1mm;width:15.6mm;height:20.8mm;border-radius:1.2mm;overflow:hidden;border:.3mm solid #C9D5E4;background:#EEF2F7}
-  .con-foto .foto img{display:block;width:100%;height:100%;object-fit:cover}
-  .con-foto .info{position:absolute;left:20.4mm;right:2.3mm;top:19.1mm;height:20.8mm;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
-  .con-foto .nombre span{font-size:8.4pt}
-  .con-foto .puesto{font-size:5.6pt;margin-top:1mm}
-  .con-foto .chips{margin-top:1.3mm}
-  .con-foto .qr{top:42.1mm;width:27.4mm;height:27.4mm;margin-left:-13.7mm}
-  .con-foto .num{top:70.4mm}
-  /* sin fotografía: como el carnet de ingreso (todo centrado) */
-  .sin-foto .nombre{position:absolute;top:18.9mm;left:2.3mm;right:2.3mm;height:8.2mm;display:flex;align-items:center;justify-content:center;text-align:center}
-  .sin-foto .nombre span{font-size:9.2pt}
-  .sin-foto .puesto{position:absolute;top:27.5mm;left:2.3mm;right:2.3mm;text-align:center;white-space:nowrap;font-size:6pt}
-  .sin-foto .chips{position:absolute;top:31mm;left:2.3mm;right:2.3mm;justify-content:center}
-  .sin-foto .qr{top:35.6mm;width:32mm;height:32mm;margin-left:-16mm}
-  .sin-foto .num{top:68.9mm}
+  /* el frente: como el carnet de ingreso (todo centrado), sin foto */
+  .fr .nombre{position:absolute;top:18.9mm;left:2.3mm;right:2.3mm;height:8.2mm;display:flex;align-items:center;justify-content:center;text-align:center}
+  .fr .nombre span{font-size:9.2pt}
+  .fr .puesto{position:absolute;top:27.5mm;left:2.3mm;right:2.3mm;text-align:center;white-space:nowrap;font-size:6pt}
+  .fr .chips{position:absolute;top:31mm;left:2.3mm;right:2.3mm;justify-content:center}
+  .fr .qr{top:35.6mm;width:32mm;height:32mm;margin-left:-16mm}
+  .fr .num{top:68.9mm}
   /* reverso */
   .rev .banda.arriba{top:0;height:6.4mm}
   .reglas{position:absolute;top:10.2mm;left:3.8mm;right:3.6mm;list-style:none}
@@ -148,7 +140,6 @@
       </div>
       <h2 style="margin-top:14px">¿Qué más lleva?</h2>
       <div class="lleva">
-        <label id="op-foto"><input type="checkbox" id="l-foto" checked><span>Su fotografía<small>La que le tomó la caseta la primera vez que pasó su QR. Quien todavía no tiene, sale sin foto (con el QR más grande).</small></span></label>
         <label><input type="checkbox" id="l-sangre" checked><span>Su tipo de sangre<small>El que escribió en su registro (si no lo sabe o no se registró, no sale).</small></span></label>
         <label id="op-turno" hidden><input type="checkbox" id="l-turno"><span>Su turno (día o noche)<small>Si le cambian el turno, el carnet ya no estaría al día.</small></span></label>
       </div>
@@ -220,7 +211,6 @@
       return '<option value="' + p.id + '">' + esc(p.nombre) + ' (' + p.n + ')</option>';
     }).join('');
     $('op-planta').hidden = (r.plantas || []).length < 2;
-    if (!r.con_ficha) { $('op-foto').hidden = true; $('l-foto').checked = false; }
     $('op-turno').hidden = !r.turnos;
     return true;
   }).catch(function (e) { toast(e.message || 'No se pudo conectar con el servidor.', true); return false; });
@@ -258,16 +248,11 @@
   }
   var LOGOS = '<div class="logos"><img class="lg-a" src="assets/logos/avba.png" alt="AVBA"><i class="sep"></i><img class="lg-q" src="assets/logos/quantum.svg" alt="Quantum Energía"></div>';
   function frente(p, x, y, s) {
-    var conFoto = !!(OP.foto && p.foto);
-    return caja(x, y, s, conFoto ? 'con-foto' : 'sin-foto', p.qr, function (s) {
+    return caja(x, y, s, 'fr', p.qr, function (s) {
       return franja(s) + interior(s, LOGOS +
         '<div class="banda"><b>PERSONAL AVBA</b><span>' + esc(PLANTA_TX) + '</span></div>' +
-        (conFoto
-          ? '<div class="foto"><img src="' + esc(p.foto) + '" alt=""></div>' +
-            '<div class="info"><div class="info-in"><div class="nombre"><span>' + esc(p.nombre) + '</span></div>' +
-            (p.puesto ? '<div class="puesto">' + esc(p.puesto) + '</div>' : '') + chips(p) + '</div></div>'
-          : '<div class="nombre"><span>' + esc(p.nombre) + '</span></div>' +
-            (p.puesto ? '<div class="puesto"><span>' + esc(p.puesto) + '</span></div>' : '') + chips(p)) +
+        '<div class="nombre"><span>' + esc(p.nombre) + '</span></div>' +
+        (p.puesto ? '<div class="puesto"><span>' + esc(p.puesto) + '</span></div>' : '') + chips(p) +
         '<div class="qr">' + svgQr(p) + '</div>' +
         '<div class="num"><small>AVBA</small>' + esc(p.qr) + '</div>');
     });
@@ -389,31 +374,18 @@
     return '<p class="cara">Hoja ' + n + ' · frente</p>' + fr + '<p class="cara">Hoja ' + n + ' · reverso</p>' + rv;
   }
 
-  /* El nombre (con foto: hasta 3 renglones; sin foto: 2) baja su letra hasta 6.4 pt para caber, y el puesto también */
-  var PX_PT = 96 / 72;
+  /* El nombre (hasta 2 renglones) baja su letra hasta 6.4 pt para caber, y el puesto también */
   function ajustar() {
     var chicos = [];
     document.querySelectorAll('#vista .c:not(.rev)').forEach(function (c) {
       var s = c.querySelector('.nombre span'), pu = c.querySelector('.puesto');
-      var t, tp, cabe;
-      if (c.classList.contains('con-foto')) {
-        var info = c.querySelector('.info'), dentro = c.querySelector('.info-in');
-        var renglones = function () { return Math.round(s.offsetHeight / (t * 1.08 * PX_PT)); };
-        t = 8.4; tp = 5.6;
-        var sobra = function () { return dentro.offsetHeight > info.clientHeight + 0.5 || renglones() > 3 || s.scrollWidth > s.clientWidth + 0.5; };
-        while (sobra() && t > 6.4) { t -= 0.2; s.style.fontSize = t.toFixed(1) + 'pt'; }
-        while (pu && dentro.offsetHeight > info.clientHeight + 0.5 && tp > 4.6) { tp -= 0.2; pu.style.fontSize = tp.toFixed(1) + 'pt'; }
-        cabe = !sobra();
-      } else {
-        var caja = c.querySelector('.nombre');
-        t = 9.2; tp = 6;
-        while ((s.offsetHeight > caja.clientHeight + 0.5 || s.scrollWidth > caja.clientWidth + 0.5) && t > 6.4) { t -= 0.2; s.style.fontSize = t.toFixed(1) + 'pt'; }
-        cabe = s.offsetHeight <= caja.clientHeight + 0.5 && s.scrollWidth <= caja.clientWidth + 0.5;
-        if (pu) {
-          var ps = pu.querySelector('span');
-          while (ps.offsetWidth > pu.clientWidth + 0.5 && tp > 4.6) { tp -= 0.2; pu.style.fontSize = tp.toFixed(1) + 'pt'; }
-          cabe = cabe && ps.offsetWidth <= pu.clientWidth + 0.5;
-        }
+      var caja = c.querySelector('.nombre'), t = 9.2, tp = 6;
+      while ((s.offsetHeight > caja.clientHeight + 0.5 || s.scrollWidth > caja.clientWidth + 0.5) && t > 6.4) { t -= 0.2; s.style.fontSize = t.toFixed(1) + 'pt'; }
+      var cabe = s.offsetHeight <= caja.clientHeight + 0.5 && s.scrollWidth <= caja.clientWidth + 0.5;
+      if (pu) {
+        var ps = pu.querySelector('span');
+        while (ps.offsetWidth > pu.clientWidth + 0.5 && tp > 4.6) { tp -= 0.2; pu.style.fontSize = tp.toFixed(1) + 'pt'; }
+        cabe = cabe && ps.offsetWidth <= pu.clientWidth + 0.5;
       }
       c.dataset.nombrePt = t.toFixed(1);
       if (!cabe) chicos.push(c.dataset.qr);
@@ -445,10 +417,10 @@
   $('f-carnet').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var quien = document.querySelector('#opciones input[name=quien]:checked').value;
-    var p = { quien: quien, foto: $('l-foto').checked ? 1 : 0 };
+    var p = { quien: quien };
     if (quien === 'planta') { p.planta_id = +$('planta').value || 0; if (!p.planta_id) { toast('Elige la planta.', true); return; } }
     if (quien === 'ids') { p.ids = $('ids').value; if (!p.ids.trim()) { toast('Escribe los números de su QR de AVBA.', true); $('ids').focus(); return; } }
-    OP = { foto: $('l-foto').checked, sangre: $('l-sangre').checked, turno: $('l-turno').checked && !$('op-turno').hidden };
+    OP = { sangre: $('l-sangre').checked, turno: $('l-turno').checked && !$('op-turno').hidden };
     var b = $('b-preparar'), gente = [], info = null;
     b.disabled = true; $('b-imprimir').hidden = true; $('avisos').hidden = true; $('como-imprimir').hidden = true; $('vista').innerHTML = '';
     $('estado').textContent = 'Preparando…';
@@ -456,7 +428,7 @@
       p.desde_n = desde;
       return post('CARNETS_AVBA', p).then(function (r) {
         if (r.status !== 'success') throw new Error(r.message);
-        if (!info) info = r; else info.sin_foto = (info.sin_foto || 0) + (r.sin_foto || 0);
+        if (!info) info = r;
         gente = gente.concat(r.carnets || []);
         if (r.siguiente != null) { $('estado').textContent = 'Preparando… ' + gente.length + ' de ' + r.total; return lote(r.siguiente); }
         return r.total;
@@ -475,8 +447,6 @@
                                         : 'No hay a quién imprimirle carnet con eso.';
         $('b-imprimir').hidden = !total; $('como-imprimir').hidden = !total;
         var av = [];
-        if (OP.foto && info.sin_foto) av.push(info.sin_foto + (info.sin_foto === 1 ? ' persona todavía no tiene fotografía: su carnet sale sin foto' : ' personas todavía no tienen fotografía: su carnet sale sin foto') +
-          ' (la caseta se la toma la primera vez que pase su QR; después puedes volver a imprimirlo).');
         if (info.sin_qr_total) av.push(info.sin_qr_total + (info.sin_qr_total === 1 ? ' colaborador activo no tiene' : ' colaboradores activos no tienen') + ' su QR de AVBA (no se imprimen): ' +
           info.sin_qr.join(', ') + (info.sin_qr_total > info.sin_qr.length ? '…' : '') + '. Dáselo en Colaboradores.');
         if ((info.no_son || []).length) av.push('No son el QR de AVBA de un colaborador activo (no se imprimen): ' + info.no_son.join(', ') + '.');

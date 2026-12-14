@@ -2,9 +2,10 @@
 // con el PDF de los carnets de ingreso: «Este es el diseño que manejamos para los QRs. Necesito que me lo mejores para el personal de
 // AVBA y que se pueda generar desde la propia plataforma». Contra las dos plantas (plantas.sh), con personas inventadas:
 //  · ATC (sin QR propio): la página dice que ahí no hay carnet de AVBA; en CDU, la planta (PLANTA) no entra.
-//  · El servidor: cuántos hay (cuantos), cada carnet con su QR de AVBA dibujado, nombre, puesto, sangre (de su registro aprobado), turno
-//    y su foto (la de la caseta, recortada 3:4); quien no es colaborador activo con su QR va en no_son; la vista previa la arma.
-//  · Colaboradores: «🪪 Imprimir carnets» y «🪪 Su carnet»; la página arma 1 hoja (frente y reverso) con la foto, los datos y el QR;
+//  · El servidor: cuántos hay (cuantos), cada carnet con su QR de AVBA dibujado, nombre, puesto, sangre (de su registro aprobado) y
+//    turno, SIN FOTO (pedido del usuario, 14/12/2026: «El carnet de AVBA sin foto»: aunque la caseta ya le tomó su fotografía, no se
+//    manda); quien no es colaborador activo con su QR va en no_son; la vista previa la arma.
+//  · Colaboradores: «🪪 Imprimir carnets» y «🪪 Su carnet»; la página arma 1 hoja (frente y reverso) con los datos y el QR, sin foto;
 //    cada QR se lee (jsQR, el lector de respaldo de la caseta) y dice su número; cada reverso queda detrás de su frente (volteando por
 //    el borde largo) con su número; con «Su turno», la etiqueta; ?ids= arma sólo ésos; un número que no es, el aviso.
 //  · Impreso como PDF (la ventana de impresión de Chrome): 2 páginas carta, las letras Inter y JetBrains Mono dentro del PDF (no
@@ -23,7 +24,7 @@ const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/
 const post = async (raiz, accion, tok, payload = {}, h = {}) => (await fetch(raiz + 'api/index.php', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, h), body: JSON.stringify({ action: accion, payload }) })).json();
 const clabe = base17 => { const w = [3, 7, 1]; let s = 0; for (let i = 0; i < 17; i++) s += (+base17[i] * w[i % 3]) % 10; return base17 + ((10 - s % 10) % 10); };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
-// Una «fotografía» inventada (una silueta), horizontal a propósito: el servidor la recorta vertical 3:4
+// Una «fotografía» inventada (una silueta): la caseta se la toma a RAMIRO, y aun así su carnet sale sin foto
 const JPG = Buffer.from(execSync(`php -r '$i=imagecreatetruecolor(960,720); imagefill($i,0,0,imagecolorallocate($i,214,224,236)); $p=imagecolorallocate($i,60,82,110); imagefilledellipse($i,480,300,230,280,imagecolorallocate($i,226,188,158)); imagefilledellipse($i,480,760,520,420,$p); imagefilledrectangle($i,0,0,200,720,imagecolorallocate($i,200,40,40)); ob_start(); imagejpeg($i,null,88); echo base64_encode(ob_get_clean());'`).toString(), 'base64');
 const NOMINA = { token: 'tok-nomina', rol: 'NOMINA', usuario: 'nomina', nombre: 'NOMINA DE PRUEBA' };
 const PLANTA = { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' };
@@ -69,7 +70,7 @@ async function leerQrDePantalla(p) {
     const QR = {};
     for (const [k, r] of [['RAMIRO', r1], ['LUCIA', r2], ['MAX', r3]]) QR[k] = cdu(`SELECT clave FROM asis_credenciales WHERE colaborador_id = ${+r.id} AND vigente = 1 AND origen = 'propia'`);
     ok(QR.RAMIRO === '90001' && QR.LUCIA === '90002' && QR.MAX === '90003', 'preparado: tres colaboradores con su QR de AVBA (90001 a 90003)');
-    // RAMIRO: turno de día, su registro aprobado (sangre O+) y su fotografía (la que toma la caseta)
+    // RAMIRO: turno de día, su registro aprobado (sangre O+) y su fotografía de la caseta (el carnet no la lleva)
     await post(CDU, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: r1.id, nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', puesto: 'Control de acceso', planta_id: PL, turno: 'D' });
     const K = (/k=([A-Za-z0-9_-]{32})$/.exec((await post(CDU, 'REG_ENLACE_NUEVO', 'tok-nomina', { base: CDU })).url || '') || [])[1];
     const fd = new FormData();
@@ -90,21 +91,17 @@ async function leerQrDePantalla(p) {
     r = await post(CDU, 'CARNETS_AVBA', 'tok-planta', { cuantos: 1 });
     ok(r.status === 'error', 'CDU: el administrador de la planta no los imprime (sólo Nómina y Administración)');
     r = await post(CDU, 'CARNETS_AVBA', 'tok-nomina', { cuantos: 1 });
-    ok(r.status === 'success' && r.total === 3 && r.plantas.length === 1 && r.plantas[0].n === 3 && r.con_ficha === true && r.turnos === true && !r.carnets, 'cuantos: 3 en la planta CDU, sin armar nada');
-    r = await post(CDU, 'CARNETS_AVBA', 'tok-nomina', { quien: 'todos', foto: 1 });
+    ok(r.status === 'success' && r.total === 3 && r.plantas.length === 1 && r.plantas[0].n === 3 && r.turnos === true && !r.carnets, 'cuantos: 3 en la planta CDU, sin armar nada');
+    r = await post(CDU, 'CARNETS_AVBA', 'tok-nomina', { quien: 'todos', foto: 1 });   // (una página de antes pedía la foto: ya no hay)
     const porQr = Object.fromEntries((r.carnets || []).map(c => [c.qr, c]));
-    ok(r.status === 'success' && r.total === 3 && r.carnets.length === 3 && r.sin_foto === 2, 'todos: 3 carnets, 2 sin fotografía');
+    ok(r.status === 'success' && r.total === 3 && r.carnets.length === 3, 'todos: 3 carnets');
+    ok(r.carnets.every(c => !('foto' in c)) && !('sin_foto' in r) && !JSON.stringify(r).includes('data:image'), 'sin foto: ningún carnet trae fotografía (aunque se pida)');
     ok(r.carnets.map(c => c.nombre).join('|') === 'LUCIA FERNANDA OCHOA MIRELES|MAXIMILIANO GUADALUPE DE LA FUENTE CASTAÑEDA|RAMIRO ESTEBAN VILLARREAL DUARTE', 'por planta y por nombre (así se reparten)');
     const ram = porQr['90001'] || {};
-    ok(ram.sangre === 'O+' && ram.turno === 'D' && /^data:image\/jpeg;base64,/.test(ram.foto || '') && ram.n === 21 && ram.d && ram.puesto === 'CONTROL DE ACCESO', 'RAMIRO: sangre O+, turno de día, su foto y su QR dibujado (21 × 21)');
-    const ijpg = Buffer.from((ram.foto || ',').split(',')[1], 'base64');
-    const dim = ijpg.length > 30 ? execSync('php -r \'$d=getimagesizefromstring(base64_decode(stream_get_contents(STDIN))); echo $d[0]."x".$d[1];\'', { input: ijpg.toString('base64') }).toString() : '';
-    ok(dim === '360x480', 'la foto viene recortada vertical 3:4, de 360 × 480 (la de la caseta era horizontal): ' + dim);
+    ok(ram.sangre === 'O+' && ram.turno === 'D' && ram.n === 21 && ram.d && ram.puesto === 'CONTROL DE ACCESO', 'RAMIRO: sangre O+, turno de día y su QR dibujado (21 × 21), sin su foto de la caseta');
     ok(porQr['90002'].turno === 'N' || porQr['90002'].turno === '', 'LUCIA (paramédica): sin turno puesto todavía');
-    ok(porQr['90003'].sangre === '' && porQr['90003'].foto === '' && porQr['90003'].turno === '', 'MAXIMILIANO (supervisor, un solo turno): sin sangre, sin foto y sin turno');
-    r = await post(CDU, 'CARNETS_AVBA', 'tok-nomina', { quien: 'todos', foto: 0 });
-    ok(r.carnets.every(c => c.foto === '') && r.sin_foto === 0, 'sin «Su fotografía» no se manda ninguna foto');
-    r = await post(CDU, 'CARNETS_AVBA', 'tok-nomina', { quien: 'ids', ids: '90003, 90099 00287', foto: 0 });
+    ok(porQr['90003'].sangre === '' && porQr['90003'].turno === '', 'MAXIMILIANO (supervisor, un solo turno): sin sangre y sin turno');
+    r = await post(CDU, 'CARNETS_AVBA', 'tok-nomina', { quien: 'ids', ids: '90003, 90099 00287' });
     ok(r.carnets.length === 1 && r.carnets[0].qr === '90003' && r.no_son.join(',') === '90099,00287', 'unos QR: sólo los de un colaborador activo; los demás en no_son');
     r = await post(CDU, 'CARNETS_AVBA', 'tok-admin', { cuantos: 1 }, { 'X-Vista-Previa': 'rol:NOMINA' });
     ok(r.status === 'success' && r.total === 3, 'la vista previa de los perfiles (como Nómina) también los arma');
@@ -135,10 +132,11 @@ async function leerQrDePantalla(p) {
     await n.waitForSelector('#b-imprimir:not([hidden])');
     ok(/3 carnets listos en 1 hoja/.test(await texto(n, '#estado')), 'listo: ' + await texto(n, '#estado'));
     ok((await n.$$('#vista .hoja')).length === 2 && (await n.$$('#vista .hoja[data-cara=frente] .c')).length === 3 && (await n.$$('#vista .hoja[data-cara=reverso] .c')).length === 3, 'una hoja: el frente y el reverso con 3 carnets');
-    ok(/2 personas todavía no tienen fotografía/.test(await texto(n, '#avisos')), 'el aviso: quién sale sin foto — ' + await texto(n, '#avisos'));
+    ok(await n.$('#l-foto') === null && !/fotograf/i.test(await texto(n, '#controles')), 'sin la opción «Su fotografía»');
+    ok(await n.isHidden('#avisos') || !/fotograf/i.test(await texto(n, '#avisos')), 'y ningún aviso de fotografías');
     const fr = sel => `#vista .hoja[data-cara=frente] .c[data-qr="${sel}"]`;
-    ok(await n.$eval(fr('90001'), c => c.classList.contains('con-foto') && !!c.querySelector('.foto img[src^="data:image/jpeg"]')), 'RAMIRO: con su fotografía');
-    ok(await n.$eval(fr('90003'), c => c.classList.contains('sin-foto')), 'MAXIMILIANO: sin foto (el QR más grande)');
+    ok(await n.$$eval('#vista .hoja[data-cara=frente] .c', l => l.length === 3 && l.every(c => c.classList.contains('fr') && !c.querySelector('.foto') &&
+       [...c.querySelectorAll('img')].every(i => /assets\/logos\//.test(i.getAttribute('src'))))), 'los 3 frentes sin foto (RAMIRO tampoco, aunque la caseta le tomó una): sólo los logos');
     const tRam = await texto(n, fr('90001'));
     ok(/PERSONAL AVBA/.test(tRam) && /PLANTA CDU/.test(tRam) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(tRam) && /CONTROL DE ACCESO/.test(tRam) && /SANGRE O\+/.test(tRam) && /AVBA\s*90001/.test(tRam), 'el frente de RAMIRO: banda «PERSONAL AVBA · PLANTA CDU», nombre, puesto, sangre y «AVBA 90001»');
     ok(!/TURNO/.test(tRam), 'el turno no sale si no se pide');

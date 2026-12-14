@@ -1315,9 +1315,10 @@ final class Asistencia {
     /* ── El carnet del personal de AVBA para enmicar (carnet-avba.html; cuidado 38) ──────────────────────────────────────────
        Pedido del usuario (con el PDF de los carnets de ingreso): «Este es el diseño que manejamos para los QRs. Necesito que me lo
        mejores para el personal de AVBA y que se pueda generar desde la propia plataforma». Sólo en la planta con el QR propio (CDU):
-       el carnet lleva SU QR de AVBA (90001…), nombre, puesto y, si se pide, su fotografía (la que tomó la caseta), su tipo de
-       sangre (de su registro aprobado) y su turno. La página dibuja las hojas (12 por hoja, frente y reverso) y las imprime. */
-    public const CARNET_LOTE = 40;                              // con su foto (~30 KB cada una): de 40 en 40
+       el carnet lleva SU QR de AVBA (90001…), nombre, puesto, su tipo de sangre (de su registro aprobado) y, si se pide, su turno.
+       SIN FOTO (pedido del usuario, 14/12/2026: «El carnet de AVBA sin foto»; la primera versión llevaba la que tomó la caseta). La
+       página dibuja las hojas (12 por hoja, frente y reverso) y las imprime. */
+    public const CARNET_LOTE = 40;                              // de 40 en 40
     public function carnets(array $p, array $usr): array {
         if (!self::puedeAdministrar($usr)) return ['status' => 'error', 'message' => 'Sólo Nómina y Administración AVBA imprimen los carnets del personal de AVBA.'];
         if (!self::conPropios()) {
@@ -1327,7 +1328,6 @@ final class Asistencia {
         if (!in_array($quien, ['todos', 'planta', 'ids'], true)) $quien = 'todos';
         $plantaId = $quien === 'planta' ? (int)($p['planta_id'] ?? 0) : 0;
         if ($quien === 'planta' && $plantaId <= 0) return ['status' => 'error', 'message' => 'Elige la planta.'];
-        $conFoto = !array_key_exists('foto', $p) || !empty($p['foto']);
         $pedidos = [];                                          // clave del QR => como se escribió
         if ($quien === 'ids') {
             foreach (preg_split('/[\s,;]+/', (string)($p['ids'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $x) {
@@ -1362,7 +1362,7 @@ final class Asistencia {
             foreach ($lista as $e) { $k = (string)$activos[$e['cid']]['planta_id']; $porPlanta[$k] = ['id' => (int)$k, 'nombre' => $e['planta'], 'n' => ($porPlanta[$k]['n'] ?? 0) + 1]; }
             usort($porPlanta, fn($a, $b) => strcmp($a['nombre'], $b['nombre']));
             return ['status' => 'success', 'total' => count($lista), 'plantas' => array_values($porPlanta), 'sin_qr_total' => count($sinQr),
-                    'con_ficha' => Planta::fichaPersona(), 'turnos' => self::conTurnos(), 'planta' => Planta::nombre()];
+                    'turnos' => self::conTurnos(), 'planta' => Planta::nombre()];
         }
         $noSon = [];                                            // pedidos que no son el QR de AVBA de un colaborador activo
         foreach ($pedidos as $k => $x) if (!isset($vistos[$k])) $noSon[] = $x;
@@ -1372,9 +1372,7 @@ final class Asistencia {
         $total = count($lista);
         $desdeN = max(0, (int)($p['desde_n'] ?? 0));
         $lote = array_slice($lista, $desdeN, self::CARNET_LOTE);
-        $sinFoto = 0;
         if ($lote) {
-            if (function_exists('set_time_limit')) @set_time_limit(120);
             $cids = array_column($lote, 'cid');
             $turnos = self::conTurnos() ? $this->turnosDe(self::inicioDeNomina(self::hoy())) : [];
             $sangre = [];                                       // su último registro aprobado (cuidado 32): «No lo sé» no se imprime
@@ -1384,13 +1382,10 @@ final class Asistencia {
                 $sq->execute($cids);
                 while ($f = $sq->fetch(PDO::FETCH_ASSOC)) { $s = (string)$f['sangre']; $sangre[(int)$f['colaborador_id']] = in_array($s, RegistroAvba::SANGRE, true) && $s !== 'NS' ? $s : ''; }
             } catch (\Throwable $e) {}                          // todavía no hay registros por enlace
-            $personas = $conFoto ? new Personas($this->pdo) : null;
             foreach ($lote as &$e) {
                 $t = self::turnoDeFila($e['puesto'], $turnos[$e['cid']] ?? null);
                 $e['turno'] = (string)($t['turno'] ?? '');
                 $e['sangre'] = $sangre[$e['cid']] ?? '';
-                $e['foto'] = $personas ? self::fotoParaCarnet($personas->archivoFotoVigente($e['clave'])) : '';
-                if ($conFoto && $e['foto'] === '') $sinFoto++;
                 $e += Personal::caminoQr($e['qr']);
                 unset($e['cid'], $e['clave']);
             }
@@ -1398,27 +1393,9 @@ final class Asistencia {
         }
         return ['status' => 'success', 'carnets' => $lote, 'total' => $total, 'desde_n' => $desdeN,
                 'siguiente' => $desdeN + count($lote) < $total ? $desdeN + count($lote) : null,
-                'sin_foto' => $sinFoto, 'con_ficha' => Planta::fichaPersona(), 'turnos' => self::conTurnos(),
+                'turnos' => self::conTurnos(),
                 'sin_qr' => array_slice($sinQr, 0, 50), 'sin_qr_total' => count($sinQr), 'no_son' => array_slice($noSon, 0, 200),
                 'planta' => Planta::nombre(), 'empresa' => $this->empresaParaNuevas()];
-    }
-    /** Su foto para el carnet: un recorte vertical 3:4 del centro de a lo más 360 × 480 (~2.5 × 3.4 cm a 360 ppp), en JPEG, como
-     *  «data:» (la página no la vuelve a pedir y la impresión no espera nada); '' si no tiene o no se pudo leer. */
-    private static function fotoParaCarnet(?string $abs): string {
-        if ($abs === null || !function_exists('imagecreatefromstring')) return '';
-        $datos = @file_get_contents($abs);
-        $img = $datos !== false ? @imagecreatefromstring($datos) : false;
-        if (!$img) return '';
-        $w = imagesx($img); $h = imagesy($img);
-        if ($w * 4 > $h * 3) { $cw = (int)round($h * 3 / 4); $ch = $h; } else { $cw = $w; $ch = (int)round($w * 4 / 3); }
-        $x = (int)(($w - $cw) / 2); $y = (int)(($h - $ch) / 2);
-        $k = min(1, 360 / max(1, $cw));
-        $nw = max(1, (int)round($cw * $k)); $nh = max(1, (int)round($ch * $k));
-        $out = imagecreatetruecolor($nw, $nh);
-        imagecopyresampled($out, $img, 0, 0, $x, $y, $nw, $nh, $cw, $ch);
-        ob_start(); imagejpeg($out, null, 84); $jpg = (string)ob_get_clean();
-        imagedestroy($img); imagedestroy($out);
-        return $jpg !== '' ? 'data:image/jpeg;base64,' . base64_encode($jpg) : '';
     }
 
     /* ── El registro del personal de AVBA por enlace (api/RegistroAvba.php; cuidado 32) ───────────────────────────────────── */

@@ -332,8 +332,7 @@
         h += '<div class="aviso mal" id="imp-otra-persona" style="margin-top:10px"><b>' + r.ids_otra_persona + (n1 ? ' renglón trae un ID que ya es de otra persona' : ' renglones traen un ID que ya es de otra persona') +
           '</b>: no se ' + (n1 ? 'carga' : 'cargan') + ', porque el carnet de ese número ya está impreso y en esta planta un ID nunca cambia de persona (las correcciones del nombre sí se cargan). ' +
           (r.ids_otra_persona >= 3 ? 'Son varios: revisa que no se hayan recorrido los números del Excel (pasa al ordenar la hoja o al insertar o borrar un renglón a la mitad). ' : '') +
-          (O.auxiliar ? 'Están en «Renglones que no se van a cargar»: si es <b>la misma persona</b> y sólo corrigieron su nombre, avísale a Administración AVBA: lo aprueba al cargar.</div>'
-            : 'Están en «Renglones que no se van a cargar»: si es <b>la misma persona</b> y sólo corrigieron su nombre, márcalo ahí y se carga con el nombre corregido.</div>');
+          'Están en «Renglones que no se van a cargar»: si es <b>la misma persona</b> y sólo corrigieron su nombre, márcalo ahí y se carga con el nombre corregido.</div>';
       }
       // …los que quien revisa marcó como LA MISMA PERSONA: se cargan con el nombre corregido (el carnet sigue siendo de ella, con su
       // fotografía, sus permisos y su historial); quitar la marca los vuelve a detener
@@ -460,7 +459,7 @@
           (c.cambian > r.cambios.length ? '<p class="cifras">Y ' + (c.cambian - r.cambios.length) + ' más.</p>' : '');
       }
       if (r.problemas && r.problemas.length) {
-        h += '<h3>Renglones que no se van a cargar</h3>' + (O.auxiliar ? '<p class="cifras" id="imp-problemas-aux">Si alguno debe cargarse, avísale a Administración AVBA: lo corrige en «Personal y permisos».</p>' : '') +
+        h += '<h3>Renglones que no se van a cargar</h3>' + (O.auxiliar ? '<p class="cifras" id="imp-problemas-aux">Si en un renglón es <b>la misma persona</b> y sólo corrigieron su nombre, márcalo ahí antes de cargar. Si otro debe cargarse, avísale a Administración AVBA: lo corrige en «Personal y permisos».</p>' : '') +
           '<div class="tabla-env"><table class="t" id="imp-problemas"><thead><tr><th>Renglón</th><th>Motivo</th><th>Dato</th></tr></thead><tbody>' +
           r.problemas.map(function (x) {
             // (CDU) el carnet «ya es de otra persona»: si es la misma y sólo corrigieron el nombre, quien revisa lo aprueba aquí

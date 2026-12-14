@@ -157,17 +157,28 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
        'Sin «Imprimir los QR»: dice que Administración los imprime (' + await texto(p, '#imp-msg') + ')');
     ok(sql("SELECT actualizado_por FROM personal WHERE clave='10001'") === 'MARIELA AUXILIAR DE PRUEBA', 'La persona nueva quedó con su nombre');
 
-    // ══ 4) «Es la misma persona»: el auxiliar no la aprueba (revisión): se lo dice a Administración, que la aprueba ══
+    // ══ 4) «Es la misma persona»: desde el 14/12/2026 el auxiliar también la aprueba antes de cargar (pedido del usuario) ══
     await p.click('#v-imp [data-cerrar]');
     await elegirArchivo(p, D + 'b3.xlsx');
-    ok(await visible(p, '#imp-otra-persona') && /avísale a Administración AVBA: lo aprueba al cargar/.test(await texto(p, '#imp-otra-persona')),
-       'Un carnet con el nombre de otra persona se detiene y le dice que lo aprueba Administración AVBA');
-    ok(await p.$('#imp-problemas input[data-misma]') === null && /avísale a Administración AVBA: lo aprueba al cargar/.test(await texto(p, '#imp-problemas')),
-       '…sin la casilla «Es la misma persona» en su renglón');
+    ok(await visible(p, '#imp-otra-persona') && /márcalo ahí y se carga con el nombre corregido/.test(await texto(p, '#imp-otra-persona')) &&
+       !/avísale a Administración AVBA: lo aprueba/.test(await texto(p, '#imp-detalle')),
+       'Un carnet con el nombre de otra persona se detiene y le dice que lo marque si es la misma persona');
+    ok(await p.$('#imp-problemas input[data-misma]') !== null, '…con la casilla «Es la misma persona» en su renglón');
+    ok(/la misma persona.*márcalo ahí antes de cargar/i.test(await texto(p, '#imp-problemas-aux')), '…y la nota de arriba lo explica');
+    await p.check('#imp-problemas input[data-misma]');
+    await p.waitForSelector('#imp-misma', { timeout: 10000 });
+    await p.waitForFunction(() => !document.getElementById('imp-revisar').disabled, null, { timeout: 10000 });
+    const filasM = await p.$$eval('#imp-misma-t tbody tr', l => l.map(tr => tr.textContent));
+    ok(filasM.length === 1 && /AVBA-0003/.test(filasM[0]) && /GRISELDA PAOLA RENTERIA ACUÑA/.test(filasM[0]),
+       'Al marcarla, la revisión la pasa a «La misma persona, con el nombre corregido» (' + filasM.join(' / ') + ')');
+    ok(await visible(p, '#imp-aplicar'), '…y deja «Cargar a la base»');
     ok(await sinScrollLateral(p), 'A 390 px, sin moverse de lado');
+    p.__dialogos.length = 0;
+    await p.click('#imp-aplicar');
+    await p.waitForFunction(() => /Base actualizada/.test(document.getElementById('imp-msg').textContent), null, { timeout: 10000 });
+    ok(/se le corrigió el nombre \(la misma persona\)/.test(await texto(p, '#imp-msg')), 'Se carga: ' + await texto(p, '#imp-msg'));
+    ok(sql("SELECT nombre FROM personal WHERE clave='3'") === 'GRISELDA PAOLA RENTERIA ACUÑA', 'El carnet AVBA-0003 quedó con el nombre corregido');
     await p.click('#v-imp [data-cerrar]');
-    r = await cargarComoAdmin(D + 'b3.xlsx', { misma_persona: [{ c: '3', antes: 'NORMA ISELA TREVIÑO GARZA', ahora: 'GRISELDA PAOLA RENTERIA ACUÑA' }] });
-    ok(r.status === 'success' && sql("SELECT nombre FROM personal WHERE clave='3'") === 'GRISELDA PAOLA RENTERIA ACUÑA', 'Administración lo aprueba y se carga con el nombre corregido');
 
     // ══ 5) Un Excel más viejo: el aviso y sin «Cargar a la base» ══
     await elegirArchivo(p, D + 'viejo.xlsx');
@@ -208,7 +219,7 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
     await p.waitForSelector('#c-cargas:not([hidden])', { timeout: 8000 }).catch(() => {});
     const hist = await texto(p, '#cargas');
     ok(await visible(p, '#c-cargas') && /MARIELA AUXILIAR DE PRUEBA \(auxiliar\)/.test(hist) && /Archivo de SharePoint|Cargar Excel/.test(hist), 'Personal y permisos: «Últimas cargas de la base» con «(auxiliar)»');
-    ok(/«Es la misma persona».*AVBA-0003/.test(hist), '…y la «misma persona» que aprobó Administración (AVBA-0003)');
+    ok(/«Es la misma persona».*AVBA-0003/.test(hist), '…y la «misma persona» que aprobó el auxiliar (AVBA-0003)');
     ok(/IDs nuevos: el 10001/.test(hist) && await p.$('#cargas a[href^="qr.html?ids=10001"]') !== null, '…y los IDs nuevos, con «Imprimir sus QR»');
     ok(await visible(p, '#c-sp') && await visible(p, '#b-importar'), 'Personal y permisos sigue con su tarjeta de SharePoint y «Cargar Excel» (el mismo módulo)');
 

@@ -122,25 +122,32 @@ let h = sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', usuario, rol, origen, archiv
 ok(h === 'aux.base|AUXILIAR|sharepoint|b2.xlsx|2026-12-07 10:00:00|64', 'CDU: el historial guarda quién, su perfil, de dónde, el archivo, cuándo se guardó y su huella: ' + h);
 ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_cargas WHERE rol='ADMIN' AND origen='excel'") === '1', 'CDU: la carga de Administración también quedó (origen «excel»)');
 
-// «Es la misma persona»: el carnet AVBA-0003 trae otro nombre (no es una corrección): se detiene. El auxiliar NO lo aprueba (revisión:
-// le pasaría un carnet impreso, con su fotografía, sus permisos y su veto, a cualquier nombre): se lo deja a Administración AVBA
+// «Es la misma persona»: el carnet AVBA-0003 trae otro nombre (no es una corrección): se detiene. Desde el 14/12/2026 el auxiliar
+// también lo aprueba (pedido del usuario: «si no coinciden los nombres y esa persona determina que son el mismo individuo, deberá
+// poder aceptar ese cambio antes de cargar la base»); queda en el historial con su nombre
 excel(D + 'b3.xlsx', '2026-12-08T16:00:00Z', [...BASE.slice(0, 2), p(3, 'GRISELDA PAOLA RENTERIA ACUÑA'), p(4, 'JOEL ARMANDO CASTRO PEÑA', 'MONTAJES DEL GOLFO', 'SUPERVISOR'), p(5, 'OSCAR IVAN PALOMARES LEAL')]);
 r = await cargar(CDU, TOK, D + 'b3.xlsx', 'revisar');
 let det = (r.problemas || []).find(x => /AVBA-0003/.test(x.motivo || ''));
-ok(r.status === 'success' && r.ids_otra_persona === 1 && det && !det.misma && /avísale a Administración AVBA: lo aprueba al cargar/.test(det.motivo),
-   'CDU: el renglón con el carnet de otra persona se detiene y, al auxiliar, sin «Es la misma persona»: «' + (det && det.motivo) + '»');
-r = await cargar(CDU, TOK, D + 'b3.xlsx', 'aplicar', { misma_persona: [{ c: '3', antes: 'NORMA ISELA TREVIÑO GARZA', ahora: 'GRISELDA PAOLA RENTERIA ACUÑA' }] });
+ok(r.status === 'success' && r.ids_otra_persona === 1 && det && det.misma && det.misma.c === '3' && !/avísale a Administración/.test(det.motivo),
+   'CDU: el renglón con el carnet de otra persona se detiene y, también al auxiliar, trae «Es la misma persona»: «' + (det && det.motivo) + '»');
+// …con otros nombres de los que le enseñó la revisión, no vale (la base o el archivo cambiaron)
+r = await cargar(CDU, TOK, D + 'b3.xlsx', 'aplicar', { misma_persona: [{ c: '3', antes: 'OTRO NOMBRE CUALQUIERA', ahora: 'GRISELDA PAOLA RENTERIA ACUÑA' }] });
 ok(sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='3'") === 'NORMA ISELA TREVIÑO GARZA' && !(r.misma_persona || []).length,
-   'CDU: aunque el auxiliar mande misma_persona a mano, no se aplica: el carnet AVBA-0003 sigue siendo de NORMA ISELA TREVIÑO GARZA');
-r = await cargar(CDU, 'tok-admin', D + 'b3.xlsx', 'revisar');
-det = (r.problemas || []).find(x => x.misma);
-ok(det && det.misma.c === '3', 'Administración sí ve «Es la misma persona» en ese renglón');
-r = await cargar(CDU, 'tok-admin', D + 'b3.xlsx', 'aplicar', { misma_persona: [{ c: det.misma.c, antes: det.misma.antes, ahora: det.misma.ahora }] });
+   'CDU: con un nombre de la base que no es el de la revisión no se aplica: AVBA-0003 sigue siendo de NORMA ISELA TREVIÑO GARZA');
+r = await cargar(CDU, TOK, D + 'b3.xlsx', 'revisar', { misma_persona: [{ c: det.misma.c, antes: det.misma.antes, ahora: det.misma.ahora }] });
+ok(r.status === 'success' && (r.misma_persona || []).length === 1 && !(r.problemas || []).some(x => /AVBA-0003/.test(x.motivo || '')),
+   'CDU: marcada, la revisión del auxiliar la pasa a «La misma persona, con el nombre corregido»');
+r = await cargar(CDU, TOK, D + 'b3.xlsx', 'aplicar', { misma_persona: [{ c: det.misma.c, antes: det.misma.antes, ahora: det.misma.ahora }] });
 ok(r.status === 'success' && r.aplicado && sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='3'") === 'GRISELDA PAOLA RENTERIA ACUÑA',
-   'CDU: Administración lo aprueba y se carga con el nombre corregido');
+   'CDU: el auxiliar lo aprueba y se carga con el nombre corregido: ' + r.message);
+ok(/se le corrigió el nombre \(la misma persona\)/.test(r.message || ''), 'CDU: el mensaje lo dice');
 h = JSON.parse(sql('ca_prueba_cdu', "SELECT resumen FROM personal_cargas ORDER BY id DESC LIMIT 1"));
-ok(h.misma_persona && h.misma_persona.length === 1 && h.misma_persona[0].carnet === 'AVBA-0003' && h.misma_persona[0].ahora === 'GRISELDA PAOLA RENTERIA ACUÑA',
-   'CDU: el historial dice qué «misma persona» se aprobó (carnet, antes y ahora)');
+let quien = sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', usuario, rol) FROM personal_cargas ORDER BY id DESC LIMIT 1");
+ok(quien === 'aux.base|AUXILIAR' && h.misma_persona && h.misma_persona.length === 1 && h.misma_persona[0].carnet === 'AVBA-0003' && h.misma_persona[0].ahora === 'GRISELDA PAOLA RENTERIA ACUÑA',
+   'CDU: el historial dice quién la aprobó (el auxiliar) y qué «misma persona» (carnet, antes y ahora)');
+// La copia automática de Drive sigue sin aprobarla sola (solo_seguro: al auxiliar ni se le acepta)
+r = await cargar(CDU, TOK, D + 'b3.xlsx', 'revisar', { solo_seguro: '1' });
+ok(r.status !== 'success', 'CDU: el auxiliar no puede pedir la carga «sólo lo seguro» (la de la copia de Drive)');
 
 // (revisión) Cambiar la EMPRESA de alguien a AVBA lo volvería «personal de AVBA»: entra en verde sin IMSS ni SUA. El auxiliar no lo carga
 excel(D + 'exenta.xlsx', '2026-12-08T18:00:00Z', [...BASE.slice(0, 2), p(3, 'GRISELDA PAOLA RENTERIA ACUÑA'), p(4, 'JOEL ARMANDO CASTRO PEÑA', 'AVBA INSPECTIONS', 'SUPERVISOR'), p(5, 'OSCAR IVAN PALOMARES LEAL')]);
@@ -160,7 +167,7 @@ ok(r.status === 'success' && !(r.problemas || []).some(x => /Cambia de empresa/.
 // El historial: ADMIN y PLANTA lo ven; el auxiliar no
 r = await get(CDU, 'PADRON_CARGAS', 'tok-admin');
 const roles = (r.cargas || []).map(c => c.rol + ':' + c.origen).join(',');
-ok(r.status === 'success' && roles === 'ADMIN:drive_auto,AUXILIAR:excel,ADMIN:excel,AUXILIAR:excel,AUXILIAR:sharepoint,ADMIN:excel' && r.cargas[1].auxiliar === true &&
+ok(r.status === 'success' && roles === 'ADMIN:drive_auto,AUXILIAR:excel,AUXILIAR:excel,AUXILIAR:excel,AUXILIAR:sharepoint,ADMIN:excel' && r.cargas[1].auxiliar === true &&
    r.cargas[1].nombre === 'MARIELA AUXILIAR DE PRUEBA' && r.cargas[4].resumen.nuevos === 1, 'CDU: PADRON_CARGAS (Administración): las 6 cargas, la más nueva primero (' + roles + ')');
 r = await get(CDU, 'PADRON_CARGAS', 'tok-planta');
 ok(r.status === 'success' && r.cargas.length === 6, 'CDU: el administrador de la planta también lo ve');
