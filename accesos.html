@@ -138,6 +138,24 @@
   .cap span{font-size:12px;opacity:.9}
   .cap.ent{background:linear-gradient(160deg,#3d8a27,var(--verde))}
   .cap.sal{background:linear-gradient(160deg,#c0392b,var(--rojo))}
+  /* «VALIDAR PERSONA»: sólo consulta (¿tiene todo para entrar o qué le falta?); no registra entrada ni salida */
+  .cap.val{grid-column:1/-1;min-height:66px;flex-direction:row;gap:12px;background:linear-gradient(160deg,#2b86c2,#0b4f73)}
+  .cap.val svg{width:30px;height:30px;flex-shrink:0}
+  .cap.val .t{display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+  /* El veredicto de «Buscar persona»: las mismas reglas de una ENTRADA, sin registrar nada */
+  .vered{border-radius:14px;padding:12px 14px;margin:8px 0 4px;border:3px solid}
+  .vered .tit{font-size:20px;font-weight:900;letter-spacing:.3px;line-height:1.2}
+  .vered .sub{font-size:14px;font-weight:700;margin-top:3px;line-height:1.35}
+  .vered ul{margin:8px 0 0;padding:0;list-style:none}
+  .vered li{display:flex;gap:8px;align-items:flex-start;font-size:15.5px;line-height:1.3;margin-top:5px;font-weight:800;overflow-wrap:anywhere}
+  .vered li i{font-style:normal;font-weight:900;width:20px;flex-shrink:0;text-align:center}
+  .vered li.critico{color:#7f1010} .vered li.mal{color:#B42318} .vered li.aviso{color:#92400E} .vered li.info{color:#374151;font-weight:700}
+  .vered .eti{margin-top:10px;font-size:12.5px;font-weight:900;letter-spacing:.4px;text-transform:uppercase;opacity:.8}
+  .vered .solo{margin-top:10px;padding-top:8px;border-top:1px dashed currentColor;font-size:12.5px;font-weight:700;opacity:.85}
+  .vered.verde{background:#E8F3E1;color:#14532d;border-color:#2F6B1E}
+  .vered.amarillo{background:#FFF7E0;color:#7a4a00;border-color:#B45309}
+  .vered.rojo{background:#FCEBEB;color:#7f1010;border-color:#7f1010}
+  .vered.gris{background:#eef1f6;color:#1f2937;border-color:#94a3b8}
   /* Botón INCIDENCIA: a lo ancho, debajo de ENTRADA y SALIDA */
   .cap.inc{grid-column:1/-1;min-height:70px;flex-direction:row;gap:12px;background:linear-gradient(160deg,#f08c00,#b45309)}
   .cap.inc svg{width:30px;height:30px}
@@ -750,6 +768,10 @@
       <button class="cap obs" type="button" data-tipo="observacion">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1z"/><path d="M16 5h2a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h2"/><path d="M8 12h8M8 16h5"/></svg>
         <span class="t"><b>OBSERVACIÓN</b><span id="lbl-obs">Trae cadena, pulsera, reloj… todos los guardias lo verán</span></span></button>
+      <!-- «Validar persona»: lee su credencial (o se escribe su ID) y dice si tiene todo para entrar o qué le falta. Sólo consulta: no registra -->
+      <button class="cap val" type="button" id="btn-validar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M7.8 10.6l1.9 1.9 3.6-3.8"/></svg>
+        <span class="t"><b>VALIDAR PERSONA</b><span>¿Tiene todo o qué le falta? No registra entrada ni salida</span></span></button>
     </div>
   </div>
   <input type="file" id="archivo" accept="image/*" capture="environment" hidden>
@@ -768,13 +790,13 @@
   <!-- Buscar a una persona (todos los perfiles, también el guardia): por su ID o, con la base del equipo, por su nombre.
        Abre su ventana: cómo está ahora (dentro o fuera y cuánto lleva), sus entradas y salidas, permisos, observaciones… -->
   <div class="tarjeta" id="tarjeta-buscar">
-    <h2>Buscar persona</h2>
+    <h2>Buscar o validar persona</h2>
     <form class="buscar-fila" id="buscar-form" autocomplete="off">
       <input type="search" id="buscar-q" placeholder="ID o nombre" aria-label="ID o nombre de la persona" maxlength="60" enterkeyhint="search">
       <button class="btn prim" type="submit">Buscar</button>
       <button class="btn sec" type="button" id="buscar-leer" hidden>📷 Leer credencial</button>
     </form>
-    <small class="ayuda" style="display:block;margin-top:6px">Sus entradas y salidas, cuánto lleva dentro o fuera, sus requisitos de ingreso y cursos, sus permisos, observaciones e incidencias.</small>
+    <small class="ayuda" style="display:block;margin-top:6px">Arriba dice si <b>tiene todo para entrar o qué le falta</b>; después sus requisitos de ingreso y cursos, sus entradas y salidas, permisos, observaciones e incidencias. <b>Sólo consulta: no registra entrada ni salida.</b></small>
     <small class="ayuda base-local" id="base-local-txt" hidden></small>
     <ul class="buscar-res" id="buscar-res" hidden></ul>
   </div>
@@ -1085,6 +1107,8 @@
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="per-nombre">
     <div class="per-cab"><span class="id-azul" id="per-id"></span><div><b id="per-nombre"></b><span id="per-estado"></span></div></div>
     <p class="ayuda" id="per-sub" style="font-size:12.5px;color:var(--texto-sub)"></p>
+    <!-- ¿Puede entrar? ¿Tiene todo o qué le falta? (las reglas de una ENTRADA; sólo consulta: no se registra nada) -->
+    <div class="vered" id="per-vered" hidden role="status"></div>
     <div class="per-ficha" id="per-ficha" hidden></div>
     <div class="per-req" id="per-req" hidden></div>
     <!-- (ATC) Sus descansos programados por el cliente: hoy en rojo y los que siguen (api/Descansos.php) -->
@@ -4148,6 +4172,68 @@
         sig.slice(0, 12).map(function (d) { return esc(fechaCorta(d.fecha)) + (d.motivo ? ' (' + esc(d.motivo) + ')' : ''); }).join(' · ') +
         (sig.length > 12 ? ' · y ' + (sig.length - 12) + ' más' : '') + '<small>Esos días, de las 00:00 a las 23:59, la caseta no le deja entrar.</small></div>' : '');
   }
+  /* ══ «Validar persona»: el veredicto arriba de «Buscar persona» ═════════════════════════════════════════════════════════════
+     Pedido del usuario: «necesito que desde perfil de guardia puedan hacer una búsqueda de personas y que les muestre qué les
+     falta o si tienen todo. Que esta búsqueda y esta validación no cuente como entrada». Las MISMAS reglas que la caseta aplica a
+     una ENTRADA (registrarTarjeta): el veto, el descanso programado de hoy, el carnet del cliente apagado y la ruta crítica la
+     niegan (rojo); lo que le falta o tiene vencido (✖), amarillo; el personal de AVBA (exento), verde aunque le falte algo; si no,
+     verde «TIENE TODO». srv: la respuesta de ACCESOS_PERSONA (sus requisitos, su veto y sus descansos según el servidor); sin ella,
+     lo del equipo (con internet en CDU, lo de la consulta en línea). Sólo consulta: no registra nada. */
+  function veredictoDe(codigo, srv) {
+    var hoy = hoyLocal(), pb = enPadron(codigo), rq = srv && srv.requisitos ? srv.requisitos : null, q = requisitosDe(codigo);
+    var estado = rq ? rq.estado || [] : q ? estadoRequisitos(q, hoy) : null;
+    var exenta = (rq && rq.exenta) || exentoDe(codigo);
+    var veto = !conFicha() ? null : srv && srv.ficha ? srv.ficha.veto || null : vetoDe(codigo);
+    var desc = !conDescansos() ? null : srv && Array.isArray(srv.descansos)
+      ? srv.descansos.filter(function (d) { return d.fecha === hoy; })[0] || null : descansoDe(codigo);
+    var sust = sustitutoDe(codigo), l = estado || [], no = [];
+    if (veto) no.push(['critico', 'Está VETADA: «' + (veto.motivo || '') + '»' + (veto.hasta ? ' (hasta el ' + fechaCorta(veto.hasta) + ')' : '')]);
+    if (desc) no.push(['critico', 'Tiene DESCANSO PROGRAMADO hoy' + (desc.motivo ? ': «' + desc.motivo + '»' : '')]);
+    if (sust) no.push(['critico', 'Su carnet del cliente ya no sirve: debe pasar su QR de AVBA (' + sust + ')']);
+    if (!exenta) l.forEach(function (x) { if (x[1] === 'critico') no.push(['critico', x[2]]); });
+    // (al personal de AVBA, lo que le falta —también el IMSS o el SUA— no le niega la entrada: se dice como pendiente)
+    var falta = l.filter(function (x) { return x[1] === 'mal' || (exenta && x[1] === 'critico'); }).map(function (x) { return ['mal', x[2]]; }),
+        vence = l.filter(function (x) { return x[1] === 'aviso'; }).map(function (x) { return ['aviso', x[2]]; });
+    // Lo demás que la caseta le enseña al entrar (no le niega el acceso): para que el guardia lo sepa de una vez
+    var extra = [], ct = rq && rq.q ? String(rq.q.ct || '') : condicionesDe(codigo);
+    if (ct) extra.push(['aviso', 'Condiciones de trabajo: ' + ct]);
+    var inc = incidenciasDe(codigo);
+    if (inc.length) extra.push(['aviso', (inc.length === 1 ? 'Tiene 1 incidencia' : 'Tiene ' + inc.length + ' incidencias') + (conMorado() ? ': su entrada sale en MORADO' : '') + ' (abajo, el detalle)']);
+    var pv = permisosDe(codigo).filter(function (p) { return p.vencido; });
+    if (pv.length) extra.push(['aviso', pv.length === 1 ? 'Tiene un permiso vencido' : 'Tiene ' + pv.length + ' permisos vencidos']);
+    var v = { color: 'verde', tit: '', sub: '', l: [], extra: extra };
+    if (no.length) { v.color = 'rojo'; v.tit = '⛔ NO PUEDE ENTRAR'; v.sub = 'Si pasa su credencial en la ENTRADA, la caseta le niega el acceso.'; v.l = no.concat(falta, vence); }
+    else if (!pb) {
+      v.color = PADRON.total ? 'amarillo' : 'gris';
+      v.tit = PADRON.total ? '⚠ NO ESTÁ EN LA BASE DEL PERSONAL' : 'SIN LA BASE DEL PERSONAL';
+      v.sub = PADRON.total ? 'No se puede revisar qué le falta. Si entra, su entrada se registra con ese aviso.' : 'Este equipo todavía no tiene la base del personal: no se puede revisar qué le falta.';
+    } else if (exenta) {
+      v.tit = '✔ PUEDE ENTRAR · PERSONAL DE ' + exenta; v.l = falta.concat(vence);
+      v.sub = v.l.length ? 'Entra en verde aunque le falte algo (en el ingreso no se le revisa). Lo que tiene pendiente:' : 'Sus requisitos de ingreso están al día.';
+    } else if (falta.length) {
+      v.color = 'amarillo'; v.tit = falta.length === 1 ? '⚠ LE FALTA 1 REQUISITO' : '⚠ LE FALTAN ' + falta.length + ' REQUISITOS';
+      v.sub = 'Puede entrar, pero la caseta lo enseña en amarillo:'; v.l = falta.concat(vence);
+    } else if (!l.length) {
+      v.color = 'gris'; v.tit = '✔ SIN IMPEDIMENTOS PARA ENTRAR';
+      v.sub = 'La base del personal no trae sus requisitos de ingreso (salud, inducción, cursos): no hay qué revisar.';
+    } else {
+      v.tit = '✔ TIENE TODO · PUEDE ENTRAR'; v.l = vence;
+      v.sub = vence.length ? 'Sus requisitos de ingreso están al día. Vence pronto:' : 'Sus requisitos de ingreso están al día.';
+    }
+    return v;
+  }
+  function pintarVeredicto(codigo, srv) {
+    var el = $('per-vered'); if (!el) return;
+    var v = veredictoDe(codigo, srv), ico = { critico: '⛔', mal: '✖', aviso: '⚠', bien: '✔', info: '•' };
+    var li = function (x) { return '<li class="' + x[0] + '"><i>' + (ico[x[0]] || '•') + '</i><span>' + esc(x[1]) + '</span></li>'; };
+    el.className = 'vered ' + v.color;
+    el.dataset.vered = v.color;
+    el.innerHTML = '<div class="tit">' + esc(v.tit) + '</div>' + (v.sub ? '<div class="sub">' + esc(v.sub) + '</div>' : '') +
+      (v.l.length ? '<ul>' + v.l.map(li).join('') + '</ul>' : '') +
+      (v.extra.length ? '<div class="eti">También</div><ul>' + v.extra.map(li).join('') + '</ul>' : '') +
+      '<div class="solo">🔎 Sólo consulta: no se registró ninguna entrada ni salida.</div>';
+    el.hidden = false;
+  }
   function pintarRequisitosPersona(codigo, srv) {
     var el = $('per-req'), q = requisitosDe(codigo), hoy = hoyLocal();
     var estado = srv ? srv.estado : q ? estadoRequisitos(q, hoy) : null;
@@ -4672,7 +4758,7 @@
     $('t-sig').disabled = !vista;
     $('aviso-dia').hidden = !vista || modoPlanta;
     // En un turno anterior no se registra nada, salvo que Administración y la planta anoten sus incidencias (con «¿Cuándo pasó?»)
-    document.querySelectorAll('.cap').forEach(function (b) { b.disabled = bloqueado || (!!vista && !(GESTOR_INC && b.dataset.tipo === 'incidencia')); });
+    document.querySelectorAll('.cap[data-tipo]').forEach(function (b) { b.disabled = bloqueado || (!!vista && !(GESTOR_INC && b.dataset.tipo === 'incidencia')); });
     $('aviso-dia-inc').hidden = !GESTOR_INC;
     if (!modoPlanta) $('tit-lista').textContent = 'Registros' + (ks.length > 1 ? ' de los dos turnos' : ' del turno');
   }
@@ -4856,7 +4942,7 @@
     }).catch(function (e) { toast(e.message, true); });
   }
   $('archivo').addEventListener('change', function () { var f = $('archivo').files[0]; if (f) desArchivo(f); });
-  document.querySelectorAll('.cap').forEach(function (b) { b.addEventListener('click', function () { capturar(b.dataset.tipo); }); });
+  document.querySelectorAll('.cap[data-tipo]').forEach(function (b) { b.addEventListener('click', function () { capturar(b.dataset.tipo); }); });
 
   function mostrarPrevia(blob, mini, cuando, conSeguir) {
     fotoActual = { blob: blob, mini: mini, capturado: cuando };
@@ -5815,7 +5901,7 @@
     // requisitos…); sin respuesta a tiempo, lo de la copia del equipo, como siempre
     $('per-id').textContent = id; $('per-nombre').textContent = 'Consultando la base de datos…'; $('per-sub').textContent = '';
     $('per-estado').textContent = ''; $('per-estado').className = ''; $('per-movs').innerHTML = '';
-    ['per-ficha', 'per-req', 'per-ahora', 'per-resumen', 'per-inc', 'per-obs', 'per-permisos', 'per-salida', 'per-permiso', 'per-personal'].forEach(function (x) { $(x).hidden = true; });
+    ['per-vered', 'per-ficha', 'per-req', 'per-ahora', 'per-resumen', 'per-inc', 'per-obs', 'per-permisos', 'per-salida', 'per-permiso', 'per-personal'].forEach(function (x) { $(x).hidden = true; });
     $('v-persona').hidden = false;
     consultarEnLinea(id).then(function () { if (personaAbierta === id && !$('v-persona').hidden) pintarPersona(id); });
   }
@@ -5835,6 +5921,7 @@
     pintarRequisitosPersona(id, null);
     pintarDescansosPersona(id, null);
     pintarPermisosPersona(id);
+    pintarVeredicto(id, null);
     $('per-personal').hidden = !ES_GESTOR;
     $('per-personal').href = 'personal.html?id=' + encodeURIComponent(pb ? pb.codigo : id);
     // Una planta donde el guardia no da todos los permisos (regla permisosAdministracion; hoy ninguna: CDU la tuvo hasta que el usuario
@@ -5892,6 +5979,7 @@
       var ob2 = r.observaciones || [];
       $('per-obs').innerHTML = htmlObsPersona(ob2); $('per-obs').hidden = !ob2.length;
       if (r.ficha) pintarFichaPersona(r.id, r.ficha);
+      pintarVeredicto(r.id, r);                                        // con lo que dijo el servidor (requisitos, veto, descansos)
     }).catch(function (e) {
       if (personaAbierta !== id) return;
       local('No se pudo consultar el servidor' + (e && e.message ? ' (' + e.message + ')' : '') + '.');
@@ -5952,14 +6040,15 @@
   }
   /* «📷 Leer credencial»: la cámara (el QR en CDU, la credencial con la app en ATC) y se abre esa persona (sus requisitos de
      ingreso y sus cursos: así el supervisor ve qué tiene vigente) */
-  $('buscar-leer').hidden = !LECTOR;
-  $('buscar-leer').onclick = function () {
+  /* Leer la credencial SÓLO para ver a la persona («📷 Leer credencial» de «Buscar persona» y el botón «VALIDAR PERSONA»): nunca
+     registra una entrada ni una salida; abre su ventana con el veredicto (¿tiene todo o qué le falta?) */
+  function leerParaVer(titulo, subtitulo) {
     if (!LECTOR || leyendoTarjeta) return;
     leyendoTarjeta = true;
     var o = opcionesLector('entrada');
     if (LECTOR.web) { o.foto = false; delete o.quiereCara; }   // (el lector de la página: aquí no se usan la foto ni la cara)
-    o.titulo = 'BUSCAR PERSONA';
-    o.subtitulo = 'Lee su credencial: se abre su información (entradas y salidas, requisitos de ingreso y cursos).';
+    o.titulo = titulo;
+    o.subtitulo = subtitulo;
     LECTOR.leer(o).then(function (r) {
       leyendoTarjeta = false;
       corregirLectura(r);
@@ -5972,6 +6061,18 @@
       var pb = enPadron(codigo);
       abrirPersona(pb ? pb.codigo : codigo);
     }, function (e) { leyendoTarjeta = false; toast((e && e.message) || 'No se pudo abrir el lector.', true); });
+  }
+  $('buscar-leer').hidden = !LECTOR;
+  $('buscar-leer').onclick = function () {
+    leerParaVer('BUSCAR PERSONA', 'Lee su credencial: se abre su información (si tiene todo para entrar, requisitos de ingreso, cursos, entradas y salidas). No registra nada.');
+  };
+  // «VALIDAR PERSONA» (pedido del usuario: «que les muestre qué les falta o si tienen todo… que esta búsqueda y esta validación no
+  // cuente como entrada»): con el lector, lee su credencial (o «Escribir ID»); sin él, se escribe su ID o su nombre en «Buscar persona»
+  $('btn-validar').onclick = function () {
+    if (LECTOR) { leerParaVer('VALIDAR PERSONA · NO REGISTRA', 'Lee su credencial: se dice si tiene todo para entrar o qué le falta. No se registra entrada ni salida.'); return; }
+    $('tarjeta-buscar').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('buscar-q').focus();
+    toast('Escribe su ID o su nombre y toca «Buscar»: se dice si tiene todo o qué le falta (no registra nada).');
   };
   var tBuscar = 0;
   $('buscar-q').addEventListener('input', function () {
@@ -6356,6 +6457,7 @@
     document.querySelector('.cap.sal').hidden = MODO_FIJO === 'entrada' || sinReg;
     document.querySelector('.cap.inc').hidden = !!MODO_FIJO;           // la cuenta de modo fijo sólo lee
     document.querySelector('.cap.obs').hidden = !!MODO_FIJO;
+    $('btn-validar').hidden = !!MODO_FIJO;                              // (la tableta sola sólo lee: se valida en «Buscar persona»)
     document.querySelectorAll('.cap.tmpe, .cap.tmps').forEach(function (b) { b.hidden = !!MODO_FIJO || sinReg; });
     $('nota-solo-guardia').hidden = !sinReg;
     if (sinReg) $('nota-solo-guardia').innerHTML = 'En esta planta, <b>las entradas y salidas las registra la cuenta del guardia</b>. ' +
@@ -6720,7 +6822,7 @@
   function bloquear(msg) {
     bloqueado = !!msg;
     $('banda-punto').hidden = !msg; $('banda-punto').textContent = msg || '';
-    document.querySelectorAll('.cap').forEach(function (b) { b.disabled = bloqueado || !!vista; });
+    document.querySelectorAll('.cap[data-tipo]').forEach(function (b) { b.disabled = bloqueado || !!vista; });
   }
   if (CASETA) paso('punto de control', function () {
     $('lugar').readOnly = true; $('lugar').removeAttribute('list');

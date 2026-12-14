@@ -225,6 +225,8 @@ correr sigue pantalla/ruta_critica "( bash $T/plantas.sh >/dev/null && node $T/p
 # en la caseta y el supervisor; ATC sin cambios
 correr sigue api/condiciones      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_condiciones_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/condiciones "( bash $T/plantas.sh >/dev/null && node $T/pantalla/condiciones_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# «VALIDAR PERSONA»: el guardia ve si tiene todo para entrar o qué le falta, sin registrar nada (CDU con QR y ATC con la app)
+correr sigue pantalla/validar    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/validar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # (CDU) El personal de AVBA entra en verde aunque le falte algo (regla ingreso.exentas); el veto y las incidencias siguen igual
 correr sigue pantalla/avba_verde "( bash $T/plantas.sh >/dev/null && node $T/pantalla/avba_verde_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # (CDU) La ENTRADA de quien tiene una incidencia, en MORADO con su propio sonido (regla incidenciaMorado); la salida, la observación y el rojo como siempre

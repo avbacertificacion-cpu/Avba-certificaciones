@@ -62,7 +62,7 @@ const cerrar = async p => { await p.click('#per-cerrar'); await p.waitForTimeout
 
   // ══ El guardia: por ID ══
   let { ctx, p } = await telefono(b, ses('punto1'));
-  ok(await p.isVisible('#tarjeta-buscar') && /Buscar persona/.test(await texto(p, '#tarjeta-buscar')), 'el guardia tiene la tarjeta «Buscar persona»');
+  ok(await p.isVisible('#tarjeta-buscar') && /Buscar o validar persona/.test(await texto(p, '#tarjeta-buscar')), 'el guardia tiene la tarjeta «Buscar o validar persona»');
   await buscar(p, '287');
   let ahoraTxt = await texto(p, '#per-ahora');
   ok(await p.isVisible('#v-persona') && await texto(p, '#per-id') === '00287' && await texto(p, '#per-nombre') === 'RAMIRO ESTEBAN VILLARREAL DUARTE' && await texto(p, '#per-sub') === 'ACEROS DEL NORTE',
