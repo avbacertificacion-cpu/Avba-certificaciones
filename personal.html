@@ -814,6 +814,10 @@
             (x.colores_total > x.colores.length ? '<div>Y ' + (x.colores_total - x.colores.length) + ' más.</div>' : '') + '</details>';
         }
         if (x.ligas_quitadas) mas += '<div class="m">Se ' + (x.ligas_quitadas === 1 ? 'quitó 1 liga' : 'quitaron ' + x.ligas_quitadas + ' ligas') + '</div>';
+        // (CDU) «Reemplazar la base con este Excel»: quién salió de la base (sus registros, fotografía y permisos se quedan)
+        if (x.quitados) mas += '<details class="m" data-quitados><summary><b>Base reemplazada:</b> ' + x.quitados + (x.quitados === 1 ? ' persona salió' : ' personas salieron') +
+          ' de la base (no venían en el Excel)</summary>' + (x.quitados_lista || []).map(function (m) { return '<div>' + esc(m.carnet) + ' · ' + esc(m.nombre) + '</div>'; }).join('') +
+          (x.quitados > (x.quitados_lista || []).length ? '<div>Y ' + (x.quitados - (x.quitados_lista || []).length) + ' más.</div>' : '') + '</details>';
         if (x.excel_mas_viejo) mas += '<div class="m" style="color:var(--rojo);font-weight:700">Era más viejo que el último que se había cargado (del ' + esc(fechaALas(x.excel_mas_viejo)) + ')</div>';
         return '<div class="dr-linea" data-carga-id="' + c.id + '"><div><b>' + esc(fechaHora(c.cuando)) + '</b> · ' + esc(c.nombre || c.usuario) +
           (c.auxiliar ? ' <span class="etq azul">(auxiliar)</span>' : '') + '</div>' +

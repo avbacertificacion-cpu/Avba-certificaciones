@@ -58,6 +58,8 @@ class Personal {
     private const HOJA_RENGLONES = 10000000;
     /** (CDU, IDs fijos) Con tantos renglones con una persona en un carnet que no es el suyo, la hoja parece ordenada (importar). */
     public const REORDEN_MIN = 5;
+    /** (CDU) «Reemplazar la base con este Excel»: cuántas personas pueden salir de la base de una vez (o el 25 % de la base, si es más). */
+    public const REEMPLAZO_MAX = 60;
     /** Quien agregó un permiso lo puede quitar en este tiempo (como los registros). */
     private const HORAS_PARA_QUITAR = 18;
 
@@ -1977,6 +1979,12 @@ class Personal {
         //  - si no (tiene otro carnet, o hay varias personas con ese nombre), no se carga: quedaría dos veces. Se revisa a mano: si
         //    es la misma persona, se le cambia el ID en «Personal y permisos».
         $cambiosId = []; $tomados = []; $detenidosDe = [];
+        // (CDU, Administración AVBA) «Reemplazar la base con este Excel» (ver abajo, $reemplazo): quien está en la base con un carnet que el
+        // archivo no trae y viene en el archivo con OTRO carnet (la única persona de la base con ese nombre) pasa a ese carnet con lo suyo
+        // (fotografía, permisos, veto: moverDatosDeId), como el ID del sistema que pasa a su carnet; sin reemplazar, no se carga (abajo)
+        $puedeReemplazar = $ingreso && ($usr['rol'] ?? '') === 'ADMIN' && !$seguro && !$auxiliar;
+        $pideReemplazo = $puedeReemplazar && !empty($p['reemplazar']);
+        $cambiosCarnet = [];
         // (CDU, IDs fijos) La hoja ORDENADA o con renglones movidos (pasó el 14/12/2026: la hoja PARO del cliente se ordenó de la A a
         // la Z y su columna CARNET, una fórmula que suma 1 al renglón de arriba, le cambió el número a 250 de 252 personas): quien ya
         // está en la base con su carnet llega con OTRO número que la base no tiene y su carnet lo trae otra persona. Antes ese renglón
@@ -2024,6 +2032,13 @@ class Personal {
                         $nuevos[$c]['de'] = $otra;
                         $cambiosId[] = ['renglon' => $x['renglon'], 'nombre' => $x['nombre'], 'antes' => $antes, 'ahora' => $carnet];
                     }
+                    continue;
+                }
+                if ($pideReemplazo && count($enBase) === 1) {
+                    $tomados[$otra] = true;
+                    $nuevos[$c]['de'] = $otra;
+                    $cambiosCarnet[] = ['renglon' => $x['renglon'], 'nombre' => $x['nombre'], 'antes' => Planta::textoCarnet((string)$existen[$otra]['codigo']),
+                                        'ahora' => Planta::textoCarnet((string)$x['codigo'])];
                     continue;
                 }
                 $problemas[] = ['renglon' => $x['renglon'], 'texto' => $x['codigo'] . ' · ' . $x['nombre'],
@@ -2360,6 +2375,85 @@ class Personal {
                 }
             }
         }
+        // (CDU, la base de ingreso; sólo Administración AVBA) «Reemplazar la base con este Excel» (pedido del usuario, después de cargar
+        // una hoja ordenada: «se me ocurre hacer una sustitución completa de la información por esta nueva base, sin perder registros y
+        // todo, solo la información»): quien está en la base y no viene en el archivo SALE de la base (su renglón y sus requisitos); sus
+        // entradas y salidas, su fotografía, sus permisos, su veto, sus incidencias y su liga de la asistencia SE QUEDAN (van por su ID: si
+        // vuelve en otro Excel, los recupera). `reemplazar` 1 y `quitar` {clave: true | false} (lo que quien revisa cambió de lo propuesto:
+        // quien tiene requisitos —vino de una base de ingreso— se quita y quien no —agregado a mano o por la asistencia— se queda). No sale quien
+        // el archivo trae aunque su renglón no se cargue, quien se cambia del ID del sistema a su carnet ni un carnet ligado. Sólo con la
+        // base completa (todas sus hojas, no más vieja que la última) y sin la hoja ordenada; a lo más REEMPLAZO_MAX o el 25 % de la base.
+        $reemplazo = null; $quitarRepl = [];
+        if ($pideReemplazo) {
+            $elegidos = [];
+            $qp = $p['quitar'] ?? null;
+            if (is_string($qp)) $qp = json_decode($qp, true);
+            // (lo que quien revisa cambió de lo propuesto: {clave: true se quita | false se queda}; lo demás, lo propuesto)
+            if (is_array($qp)) { $elegidos = []; foreach (array_slice($qp, 0, 5000, true) as $c => $v) if (is_scalar($v)) $elegidos[(string)$c] = (bool)$v; }
+            $cand = [];
+            foreach ($existen as $c => $e) {
+                $c = (string)$c;
+                if (isset($enArchivo[$c]) || isset($nuevos[$c]) || isset($movidosDe[$c]) || isset($detenidosDe[$c]) || isset($tomados[$c]) || isset($porAlias[$c])) continue;
+                $cand[$c] = $e;
+            }
+            // Lo que se sabe de cada quien (para que quien revisa decida): su nombre en el archivo con otro carnet, cuándo pasó por la
+            // caseta (60 días), su fotografía, sus permisos, su veto, su liga de la asistencia y si vino de una base de ingreso
+            $porLetras = [];
+            foreach ($filasArchivo as $f) if ($f['codigo'] !== '') $porLetras[self::letras($f['nombre'])][] = $f;
+            $cuenta1 = function (string $sql, array $args = []) use ($cand): array {
+                $r = [];
+                if (!$cand) return $r;
+                try {
+                    $st = $this->pdo->prepare($sql); $st->execute($args);
+                    foreach ($st->fetchAll(PDO::FETCH_NUM) as [$k, $v]) { $k = (string)$k; if (isset($cand[$k])) $r[$k] = $v; }
+                } catch (\Throwable $e) { /* (una tabla que todavía no existe: nada que avisar) */ }
+                return $r;
+            };
+            $desde60 = date('Y-m-d', ControlAccesos::ahora() - 60 * 86400);
+            $ultima = $cuenta1("SELECT TRIM(LEADING '0' FROM codigo) k, MAX(capturado) FROM accesos_registros WHERE fecha >= ? AND codigo <> '' GROUP BY k", [$desde60]);
+            $fotos = $cuenta1("SELECT clave, COUNT(*) FROM personal_fotos WHERE vigente = 1 GROUP BY clave");
+            $perms = $cuenta1("SELECT clave, COUNT(*) FROM personal_permisos WHERE activo = 1 GROUP BY clave");
+            $vetos = $cuenta1("SELECT clave, COUNT(*) FROM personal_vetos WHERE vigente = 1 GROUP BY clave");
+            $asis = $cuenta1("SELECT clave, COUNT(*) FROM asis_credenciales WHERE vigente = 1 GROUP BY clave");
+            $idsSistema = (int)Planta::ids()['desde'];
+            $personas = [];
+            foreach ($cand as $c => $e) {
+                $c = (string)$c; $avisos = [];
+                foreach ($porLetras[self::letras((string)$e['nombre'])] ?? [] as $f) if (ControlAccesos::claveId($f['codigo']) !== $c) {
+                    $avisos[] = ['t' => 'repetido', 'x' => 'Su nombre viene en el Excel con el carnet ' . Planta::textoCarnet($f['codigo']) . ' (renglón ' . $etiquetaRenglon((int)$f['renglon']) . ')'];
+                    break;
+                }
+                if (!isset($guardReq[$c])) $avisos[] = ['t' => 'mano', 'x' => 'No venía en la base de ingreso (se agregó a mano o desde la asistencia)'];
+                elseif ($idsSistema && ctype_digit($c) && (int)$c >= (int)$idsSistema) $avisos[] = ['t' => 'sistema', 'x' => 'Su ID lo puso el sistema (no trae carnet)'];
+                if (isset($ultima[$c])) $avisos[] = ['t' => 'entro', 'x' => 'Pasó por la caseta el ' . self::fechaCorta((string)$ultima[$c])];
+                if (isset($fotos[$c])) $avisos[] = ['t' => 'foto', 'x' => 'Tiene fotografía'];
+                if (isset($perms[$c])) $avisos[] = ['t' => 'permisos', 'x' => (int)$perms[$c] === 1 ? 'Tiene 1 permiso' : 'Tiene ' . (int)$perms[$c] . ' permisos'];
+                if (isset($vetos[$c])) $avisos[] = ['t' => 'veto', 'x' => 'Está vetado'];
+                if (isset($asis[$c])) $avisos[] = ['t' => 'asistencia', 'x' => 'Su credencial cuenta su asistencia (Control de asistencia)'];
+                $porOmision = isset($guardReq[$c]);
+                $quitar = $elegidos[$c] ?? $porOmision;
+                if ($quitar) $quitarRepl[$c] = (string)$e['codigo'];
+                $personas[] = ['c' => $c, 'codigo' => (string)$e['codigo'], 'carnet' => Planta::textoCarnet((string)$e['codigo']), 'nombre' => (string)$e['nombre'],
+                               'empresa' => (string)$e['empresa'], 'avisos' => $avisos, 'quitar' => $quitar, 'por_omision' => $porOmision];
+            }
+            // Primero los repetidos (el caso de la hoja ordenada), luego los que se quitan y al final los que se quedan
+            $peso = fn($x) => ($x['avisos'] && $x['avisos'][0]['t'] === 'repetido' ? 0 : 2) + ($x['quitar'] ? 0 : 1);
+            usort($personas, fn($a, $b) => [$peso($a), $a['codigo']] <=> [$peso($b), $b['codigo']]);
+            $sinLeerR = array_values(array_filter($hojas, fn($h) => empty($h['leida'])));
+            $limiteR = max(self::REEMPLAZO_MAX, (int)floor(count($existen) * 0.25));
+            $bloqueoR = '';
+            if (!empty($fechaExcel['excel_mas_viejo'])) $bloqueoR = 'Este archivo es más viejo que el último que se cargó: no se puede reemplazar la base con él.';
+            elseif ($hojasFaltan) $bloqueoR = 'Al archivo le falta ' . (count($hojasFaltan) === 1 ? 'la hoja ' : 'las hojas ') . implode(', ', array_map(fn($h) => '«' . $h . '»', $hojasFaltan))
+                . ', que traía la última base que se cargó: no es la base completa (su gente saldría de la base).';
+            elseif ($sinLeerR) $bloqueoR = 'No se leyeron todas sus hojas (' . implode(', ', array_map(fn($h) => '«' . $h['nombre'] . '»', $sinLeerR)) . '): no es la base completa.';
+            elseif ($reorden) $bloqueoR = 'La hoja parece ordenada o con renglones movidos (ver el aviso rojo de arriba): no se puede reemplazar la base con este archivo.';
+            elseif (count($quitarRepl) > $limiteR) $bloqueoR = 'Saldrían ' . count($quitarRepl) . ' personas de la base (más de ' . $limiteR . '): ¿es la base completa? Revisa el archivo.';
+            $reemplazo = ['total' => count($personas), 'quitan' => count($quitarRepl), 'limite' => $limiteR, 'bloqueo' => $bloqueoR,
+                          'personas' => array_slice($personas, 0, 2000), 'cambian_carnet' => $conHoja($cambiosCarnet)];
+            if ($bloqueoR !== '') $quitarRepl = [];
+            // quien sale de la base no se marca «no viene» (no queda nada que marcar)
+            foreach ($quitarRepl as $c => $_) unset($marcarNv[$c]);
+        }
         usort($problemas, fn($a, $b) => $a['renglon'] <=> $b['renglon']);
         // Qué pasaría con cada uno
         $cuenta = ['nuevos' => 0, 'cambian' => 0, 'iguales' => 0];
@@ -2477,6 +2571,14 @@ class Personal {
                 if ($aplicar) { $this->soltarCandado($candado); return ['status' => 'error', 'codigo' => 'AUXILIAR', 'message' => $bloqueo . ' Pídele a Administración AVBA que lo revise.'] + $info; }
             }
         }
+        // (CDU) «Reemplazar la base con este Excel» (ver arriba): sólo Administración AVBA y sólo con la base completa
+        if ($puedeReemplazar) $info['reemplazo_disponible'] = true;
+        if ($reemplazo) $info['reemplazo'] = $reemplazo;
+        if ($aplicar && !empty($p['reemplazar'])) {
+            $noR = !$puedeReemplazar ? 'Reemplazar la base con el Excel sólo lo hace Administración AVBA, con la base de ingreso del cliente.'
+                 : ($reemplazo['bloqueo'] !== '' ? 'No se puede reemplazar la base: ' . $reemplazo['bloqueo'] : '');
+            if ($noR !== '') { $this->soltarCandado($candado); return ['status' => 'error', 'codigo' => 'REEMPLAZO', 'message' => $noR . ' Quita la marca «Reemplazar la base» para cargar el Excel sin quitar a nadie.'] + $info; }
+        }
         if (!$aplicar) return $info + ['aplicado' => false];
         if (!$nuevos) {
             $this->soltarCandado($candado);
@@ -2508,7 +2610,7 @@ class Personal {
         $mover = $this->pdo->prepare("UPDATE personal SET clave = ?, codigo = ?, nombre = ?, empresa = IF(? = 1 OR ? <> '', ?, empresa), cargo = IF(? = 1 OR ? <> '', ?, cargo),
                                         actualizado = NOW(), actualizado_por = ? WHERE clave = ?");
         $movidos = [];
-        if ($cambiosId) self::antesDeMover($this->pdo);   // antes de la transacción (crear una tabla la cerraría)
+        if ($cambiosId || $cambiosCarnet) self::antesDeMover($this->pdo);   // antes de la transacción (crear una tabla la cerraría)
         if ($ingreso) { self::asegurarLigas($this->pdo); Requisitos::asegurar($this->pdo); }
         $this->pdo->beginTransaction();
         try {
@@ -2539,14 +2641,28 @@ class Personal {
             // (un carnet viejo ligado cuyo renglón quedó por revisar en la copia de Drive tampoco toma sus requisitos)
             foreach ($reqsAparte as $c => $_) if (isset($porAlias[$c]) && !isset($reqs[$porAlias[$c]['alias']])) unset($reqsAparte[$c]);
             $hechos['requisitos'] = Requisitos::guardar($this->pdo, $reqs + $reqsAparte, $quien);
+            // (CDU) «Reemplazar la base con este Excel»: quien no viene sale de la base con sus requisitos (y su liga, si tenía); sus
+            // entradas y salidas, su fotografía, sus permisos, su veto, sus incidencias y su liga de la asistencia se quedan con su ID
+            if ($quitarRepl) {
+                $borrar = $this->pdo->prepare("DELETE FROM personal WHERE clave = ?");
+                $borrarReq = $this->pdo->prepare("DELETE FROM personal_requisitos WHERE clave = ?");
+                $cerrarL = $this->pdo->prepare("UPDATE personal_alias SET vigente = NULL, quitado = NOW(), quitado_por = ? WHERE clave = ? AND vigente = 1");
+                $hechos['quitados'] = 0;
+                foreach ($quitarRepl as $c => $_) {
+                    $borrar->execute([(string)$c]);
+                    if ($borrar->rowCount()) $hechos['quitados']++;
+                    $borrarReq->execute([(string)$c]);
+                    $cerrarL->execute([$quien, (string)$c]);
+                }
+            }
             $this->pdo->commit();
         } catch (\Throwable $e) { $this->pdo->rollBack(); $this->soltarCandado($candado); throw $e; }
         $this->soltarCandado($candado);
         // Si su ID del sistema estaba ligado a un colaborador del control de asistencia, su carnet queda ligado (como en «guardar»)
         if ($movidos && class_exists('Asistencia')) foreach ($movidos as [$a, $b]) Asistencia::alCambiarId($this->pdo, $a, $b, $usr);
         if ($movidos) $hechos['ids_cambiados'] = count($movidos);
-        if ($hechos['requisitos'] && !$hechos['nuevos'] && !$hechos['actualizados']) $this->tocarVersion();   // las tabletas bajan los requisitos nuevos
-        if ($hechos['nuevos'] || $hechos['actualizados']) {
+        if ($hechos['requisitos'] && !$hechos['nuevos'] && !$hechos['actualizados'] && empty($hechos['quitados'])) $this->tocarVersion();   // las tabletas bajan los requisitos nuevos
+        if ($hechos['nuevos'] || $hechos['actualizados'] || !empty($hechos['quitados'])) {
             $this->tocarVersion();                                        // sólo si cambió algo: si no, las tabletas no vuelven a bajar la base
             // Control de asistencia: si algún ID ligado a un colaborador cambió de persona, esa liga deja de contar desde ahora
             if (class_exists('Asistencia')) Asistencia::alCambiarBase($this->pdo);
@@ -2555,7 +2671,9 @@ class Personal {
         $idsNuevos = $asignados ? ' IDs nuevos: ' . (count($asignados) === 1 ? 'el ' . $asignados[0] : 'del ' . $asignados[0] . ' al ' . end($asignados)) . '.' : '';
         $noSeCargaron = count($problemas) ? ' ' . count($problemas) . (count($problemas) === 1 ? ' renglón no se cargó' : ' renglones no se cargaron') . ' (ver la lista).' : '';
         $req = $hechos['requisitos'] ? ' Requisitos de ingreso al día de ' . $hechos['requisitos'] . ($hechos['requisitos'] === 1 ? ' persona.' : ' personas.') : '';
-        $carnets = $movidos ? ' ' . count($movidos) . (count($movidos) === 1 ? ' persona cambió' : ' personas cambiaron') . ' el ID que le había puesto el sistema por el de su carnet.' : '';
+        $nSis = count($movidos) - count($cambiosCarnet); $nCar = count($movidos) - $nSis;
+        $carnets = ($nSis > 0 ? ' ' . $nSis . ($nSis === 1 ? ' persona cambió' : ' personas cambiaron') . ' el ID que le había puesto el sistema por el de su carnet.' : '')
+                 . ($nCar > 0 ? ' ' . $nCar . ($nCar === 1 ? ' persona pasó' : ' personas pasaron') . ' al carnet que trae el Excel (con su fotografía, sus permisos y su veto).' : '');
         // (CDU) lo que quien revisó aprobó como la misma persona: su carnet conserva a su dueño, con el nombre corregido
         if ($mismaPersona) $carnets .= ' ' . (count($mismaPersona) === 1 ? 'A 1 carnet se le corrigió el nombre' : 'A ' . count($mismaPersona) . ' carnets se les corrigió el nombre') . ' (la misma persona).';
         // (CDU) lo que cambia de los requisitos, los carnets ligados y quien ya no viene
@@ -2565,6 +2683,8 @@ class Personal {
                                    ($altaAlias ? ' (' . count($altaAlias) . (count($altaAlias) === 1 ? ' liga nueva' : ' ligas nuevas') . ')' : '') . '.';
         if ($quitarAlias) $ingresoTxt .= ' Se ' . (count($quitarAlias) === 1 ? 'quitó 1 liga' : 'quitaron ' . count($quitarAlias) . ' ligas') . '.';
         if ($marcarNv) $ingresoTxt .= ' ' . count($marcarNv) . (count($marcarNv) === 1 ? ' persona ya no viene' : ' personas ya no vienen') . ' en la base de ingreso: la caseta lo avisa en amarillo.';
+        if (!empty($hechos['quitados'])) $ingresoTxt .= ' Se ' . ($hechos['quitados'] === 1 ? 'quitó de la base 1 persona que no venía' : 'quitaron de la base ' . $hechos['quitados'] . ' personas que no venían')
+            . ' en el Excel (sus entradas, salidas, fotografías y permisos se quedan).';
         $mensaje = $seguro
             ? 'Base actualizada: ' . $hechos['nuevos'] . ' nuevos y ' . $hechos['actualizados'] . ' con cambios de empresa o cargo.' . $ingresoTxt . $idsNuevos . $req
               . ($retenidos ? ' ' . count($retenidos) . (count($retenidos) === 1 ? ' queda' : ' quedan') . ' por revisar.' : '') . $noSeCargaron
@@ -2602,11 +2722,15 @@ class Personal {
                 'colores_total' => count(array_filter($reqCambios, fn($x) => $x['antes'] !== $x['ahora'])),
                 'ids_asignados' => count($asignados), 'ids_desde' => $asignados[0] ?? '', 'ids_hasta' => $asignados ? (string)end($asignados) : '',
                 'ids_cambiados' => count($movidos),
-                'cambios_id' => array_map(fn($x) => ['nombre' => $x['nombre'], 'antes' => $x['antes'], 'ahora' => $x['ahora']], array_slice($cambiosId, 0, 60)),
+                'cambios_id' => array_map(fn($x) => ['nombre' => $x['nombre'], 'antes' => $x['antes'], 'ahora' => $x['ahora']], array_slice(array_merge($cambiosId, $cambiosCarnet), 0, 60)),
                 'misma_persona' => array_map(fn($x) => ['carnet' => $x['carnet'], 'antes' => $x['antes'], 'ahora' => $x['ahora']], $mismaPersona),
                 'ligas' => array_values(array_map(fn($a) => ['carnet' => Planta::textoCarnet((string)$a['codigo']), 'nombre' => $a['nombre'],
                                                              'con' => Planta::textoCarnet((string)$a['codigo_de']), 'nombre_con' => $a['nombre_de']], $altaAlias)),
                 'ligas_quitadas' => count($quitarAlias), 'no_vienen' => count($marcarNv), 'no_cargados' => count($problemas), 'retenidos' => count($retenidos),
+                // (CDU) «Reemplazar la base con este Excel»: quién salió de la base (sus registros, fotografía y permisos se quedan)
+                'quitados' => (int)($hechos['quitados'] ?? 0),
+                'quitados_lista' => array_values(array_map(fn($c) => ['carnet' => Planta::textoCarnet((string)$quitarRepl[$c]), 'nombre' => (string)($existen[$c]['nombre'] ?? '')],
+                                                           array_slice(array_keys($quitarRepl), 0, 200))),
                 'excel_mas_viejo' => $fechaExcel['excel_mas_viejo'] ?? null, 'mensaje' => $mensaje,
             ]);
         } catch (\Throwable $e) {

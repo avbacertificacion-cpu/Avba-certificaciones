@@ -275,6 +275,8 @@ correr sigue api/incidencias_pdf    "( bash $T/plantas.sh >/dev/null && node $T/
 # sin bajar nada (descargar.php) y con el historial de las cargas; en ATC no existe (cuidado 30)
 correr sigue api/auxiliar          "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_auxiliar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/auxiliar     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/auxiliar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue api/reemplazar        "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_reemplazar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/reemplazar   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/reemplazar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La vista previa de los perfiles (sólo CDU): Administración AVBA ve el sistema como cada perfil, sólo para ver; en ATC no existe
 correr sigue api/vista_previa      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_vista_previa_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/vista_previa "( bash $T/plantas.sh >/dev/null && node $T/pantalla/vista_previa_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"

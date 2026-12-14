@@ -100,7 +100,11 @@
     // (CDU, la base de ingreso) «Es la misma persona que el renglón…» de quien ya no viene en el Excel: su carnet viejo queda LIGADO a ese
     // renglón (clave → {c, de, antes, ahora}); las ligas que se quitan (clave → true) y si Administración pide marcar a quienes ya no vienen
     var MISMA_QUE = {}, QUITAR_LIGA = {}, MARCAR_NV = false;
-    function limpiarAprobaciones() { MISMA = {}; MISMA_QUE = {}; QUITAR_LIGA = {}; MARCAR_NV = false; }
+    // (CDU, sólo Administración AVBA) «Reemplazar la base con este Excel»: quien está en la base y no viene en el archivo sale de la base
+    // (sus entradas y salidas, su fotografía y sus permisos se quedan). QUITAR_R: lo que quien revisa cambió de lo propuesto (clave →
+    // true se quita | false se queda); viaja como `quitar`
+    var REEMPLAZAR = false, QUITAR_R = {};
+    function limpiarAprobaciones() { MISMA = {}; MISMA_QUE = {}; QUITAR_LIGA = {}; MARCAR_NV = false; REEMPLAZAR = false; QUITAR_R = {}; }
     var origen = 'excel';                             // de dónde viene (para el historial): «Cargar Excel» o el archivo de SharePoint
     function abrirImp(copia, de) {
       impDrive = copia || null; limpiarAprobaciones(); origen = de === 'sharepoint' ? 'sharepoint' : 'excel';
@@ -134,6 +138,8 @@
         enviarImp('revisar'); return;
       }
       if (t.id === 'imp-marcar-nv') { MARCAR_NV = t.checked; enviarImp('revisar'); return; }
+      if (t.id === 'imp-reemplazar') { REEMPLAZAR = t.checked; QUITAR_R = {}; enviarImp('revisar'); return; }
+      if (t.matches('input[data-quitar-r]')) { QUITAR_R[t.getAttribute('data-quitar-r')] = t.checked; cuentaReemplazo(); return; }
       if (!t.matches('input[data-misma]')) return;
       var m = null;
       try { m = JSON.parse(t.getAttribute('data-misma')); } catch (e) {}
@@ -162,6 +168,7 @@
       var ql = Object.keys(QUITAR_LIGA);
       if (ql.length) fd.append('quitar_liga', JSON.stringify(ql));
       if (MARCAR_NV && !O.auxiliar) fd.append('marcar_no_vienen', '1');
+      if (REEMPLAZAR && !O.auxiliar) { fd.append('reemplazar', '1'); if (Object.keys(QUITAR_R).length) fd.append('quitar', JSON.stringify(QUITAR_R)); }
       $('imp-revisar').disabled = $('imp-aplicar').disabled = true;
       msgImp(modo === 'aplicar' ? 'Cargando a la base…' : 'Revisando el archivo…');
       O.postForm(fd).then(function (r) {
@@ -179,12 +186,14 @@
         } else {
           // (CDU) el auxiliar no carga un Excel viejo, sin fecha, que no es la base de ingreso o con demasiadas personas nuevas
           msgImp(r.bloqueo_auxiliar ? '' : 'Revisa lo que va a pasar. Si las columnas no son las correctas, cámbialas y toca «Revisar».');
-          $('imp-aplicar').hidden = !r.renglones || !!r.bloqueo_auxiliar;
+          $('imp-aplicar').hidden = !r.renglones || !!r.bloqueo_auxiliar || !!(REEMPLAZAR && r.reemplazo && r.reemplazo.bloqueo);
+          $('imp-aplicar').textContent = REEMPLAZAR && r.reemplazo ? 'Cargar y reemplazar la base' : 'Cargar a la base';
         }
       }).catch(function (e) { $('imp-revisar').disabled = $('imp-aplicar').disabled = false; msgImp(esc(e.message), 'mal'); });
     }
     $('imp-revisar').onclick = function () { enviarImp('revisar'); };
     $('imp-aplicar').onclick = function () {
+      var nq = REEMPLAZAR && imp && imp.reemplazo ? cuentaReemplazo() : -1;
       if (!imp || !confirm((imp.excel_mas_viejo ? '⚠ Este archivo es MÁS VIEJO que el último que se cargó (se guardó el ' + fechaALas(imp.excel_guardado) + '; el último, el ' + fechaALas(imp.excel_mas_viejo) + ').\n\n' : '') +
                            '¿Cargar a la base? Se agregan ' + imp.cuenta.nuevos + ' personas y se actualizan ' + imp.cuenta.cambian + '.' +
                            (imp.asignados ? ' A ' + imp.asignados + ' se les pone su ID.' : '') +
@@ -194,7 +203,9 @@
                            // (CDU, la base de ingreso) los requisitos que cambian, las ligas y quien ya no viene
                            (imp.cuenta.requisitos ? ' A ' + imp.cuenta.requisitos + (imp.cuenta.requisitos === 1 ? ' persona que ya estaba le cambian' : ' personas que ya estaban les cambian') + ' sus requisitos de ingreso.' : '') +
                            (imp.cuenta.ligados ? ' ' + imp.cuenta.ligados + (imp.cuenta.ligados === 1 ? ' carnet ligado toma' : ' carnets ligados toman') + ' los datos de su renglón.' : '') +
-                           (imp.no_vienen && imp.no_vienen.se_marcan && imp.no_vienen.por_marcar ? ' ' + imp.no_vienen.por_marcar + (imp.no_vienen.por_marcar === 1 ? ' persona que ya no viene se marca' : ' personas que ya no vienen se marcan') +
+                           (nq >= 0 ? '\n\n⚠ REEMPLAZAR LA BASE: ' + (nq ? (nq === 1 ? 'sale de la base 1 persona que no viene' : 'salen de la base ' + nq + ' personas que no vienen') +
+                             ' en este Excel (sus entradas, salidas, fotografías y permisos se quedan).' : 'nadie sale de la base.') :
+                           imp.no_vienen && imp.no_vienen.se_marcan && imp.no_vienen.por_marcar ? ' ' + imp.no_vienen.por_marcar + (imp.no_vienen.por_marcar === 1 ? ' persona que ya no viene se marca' : ' personas que ya no vienen se marcan') +
                              ' «no viene en la última base» (la caseta lo avisa en amarillo).' : ''))) return;
       enviarImp('aplicar');
     };
@@ -222,10 +233,52 @@
       if (igual) partes.push(igual + (igual === 1 ? ' que sólo se guarda de nuevo (no cambia nada que se vea)' : ' que sólo se guardan de nuevo (no cambia nada que se vea)'));
       return 'Requisitos al día de <b>' + q.cambian + '</b> ' + (q.cambian === 1 ? 'persona' : 'personas') + (partes.length ? ' (' + partes.join(', ') + ')' : '') + '.';
     }
+    /** (CDU, sólo Administración AVBA) «Reemplazar la base con este Excel»: la casilla y, marcada, quién sale de la base (con lo que se sabe de
+     *  cada quien: su nombre en el Excel con otro carnet, cuándo pasó por la caseta, su fotografía, sus permisos…). Cada uno con su casilla:
+     *  quien tiene requisitos (vino de una base de ingreso) sale; quien no (agregado a mano o desde la asistencia), se queda si no se marca */
+    var ICONO_R = { repetido: '🔁', mano: '✋', sistema: '🔢', entro: '🚪', foto: '📷', permisos: '📱', veto: '⛔', asistencia: '🕘' };
+    function htmlReemplazo(r) {
+      if (O.auxiliar || !r.reemplazo_disponible) return '';
+      var h = '<label class="misma-ok" id="imp-reemplazar-l" style="margin-top:12px"><input type="checkbox" id="imp-reemplazar"' + (REEMPLAZAR ? ' checked' : '') + '> <span><b>Reemplazar la base con este Excel</b>: ' +
+        'quien está en la base y no viene en este archivo sale de la base. Sus entradas y salidas, su fotografía, sus permisos y sus incidencias se quedan ' +
+        '(van por su ID: si vuelve en otro Excel, los recupera).</span></label>';
+      var R = r.reemplazo;
+      if (!REEMPLAZAR || !R) return h;
+      if (R.bloqueo) h += '<div class="aviso mal" id="imp-reemplazo-bloqueo" style="margin-top:8px"><b>No se puede reemplazar la base con este archivo.</b> ' + esc(R.bloqueo) +
+        ' Quita la marca de arriba para cargarlo sin quitar a nadie.</div>';
+      var cc = R.cambian_carnet || [];
+      if (cc.length) h += '<h3>Pasan al carnet que trae el Excel (' + cc.length + ')</h3><p class="cifras" id="imp-cambian-carnet">Estaban en la base con otro carnet que este Excel no trae: ' +
+        'al cargar pasan a su carnet del Excel con su fotografía, sus permisos y su veto (así no quedan dos veces).</p><ul class="imp-l" id="imp-cambian-carnet-l">' +
+        cc.map(function (x) { return '<li><div class="t">' + esc(x.nombre) + '</div><div class="m">' + enRenglon(x) + ': ' + esc(x.antes) + ' → <b>' + esc(x.ahora) + '</b></div></li>'; }).join('') + '</ul>';
+      if (!R.total) return h + '<div class="aviso bien" id="imp-reemplazo" style="margin-top:8px">Todos los de la base vienen en este Excel: nadie sale de la base.</div>';
+      h += '<h3>Salen de la base (<span id="imp-reemplazo-n">' + R.quitan + '</span> de ' + R.total + ')</h3><div class="aviso info" id="imp-reemplazo" style="margin-top:6px">' +
+        'Están en la base y <b>no vienen en este Excel</b>. Los marcados salen de la base al cargar; <b>quita la marca</b> a quien deba quedarse. ' +
+        'Quien no venía en la base de ingreso (lo agregaron a mano o desde la asistencia) empieza sin marcar. ' +
+        'Lo que sale de la base es su renglón y sus requisitos; <b>sus entradas, salidas, fotografía, permisos e incidencias se quedan</b>.</div>' +
+        '<ul class="imp-l" id="imp-reemplazo-l">' + R.personas.map(function (x) {
+          var q = Object.prototype.hasOwnProperty.call(QUITAR_R, x.c) ? QUITAR_R[x.c] : x.quitar;
+          return '<li data-r="' + esc(x.c) + '"><label class="misma-ok"><input type="checkbox" data-quitar-r="' + esc(x.c) + '"' + (q ? ' checked' : '') + '> <span><b>' + esc(x.carnet) + ' · ' + esc(x.nombre) + '</b>' +
+            (x.empresa ? ' · ' + esc(x.empresa) : '') + '</span></label>' +
+            x.avisos.map(function (a) { return '<div class="m" data-aviso="' + esc(a.t) + '">' + (ICONO_R[a.t] || '•') + ' ' + esc(a.x) + '</div>'; }).join('') + '</li>';
+        }).join('') + '</ul>' + (R.total > R.personas.length ? '<p class="cifras">Y ' + (R.total - R.personas.length) + ' más (salen como se propone).</p>' : '');
+      return h;
+    }
+    /** Cuántos salen de la base con lo marcado ahora (sin volver a revisar) */
+    function cuentaReemplazo() {
+      var R = imp && imp.reemplazo;
+      if (!R) return 0;
+      var n = 0, en = {};
+      $('imp-detalle').querySelectorAll('input[data-quitar-r]').forEach(function (i) { en[i.getAttribute('data-quitar-r')] = 1; if (i.checked) n++; });
+      R.personas.forEach(function (x) { if (!en[x.c] && x.quitar) n++; });
+      n += Math.max(0, R.quitan - R.personas.filter(function (x) { return x.quitar; }).length);   // (los que no caben en la lista)
+      if ($('imp-reemplazo-n')) $('imp-reemplazo-n').textContent = n;
+      if ($('imp-reemplazo-cifra')) $('imp-reemplazo-cifra').textContent = n;
+      return n;
+    }
     /** (CDU, la base de ingreso) Quien ya no viene en el Excel (con «Es la misma persona que el renglón…») y los carnets ya ligados */
     function htmlNoVienen(r) {
       var h = '', nv = r.no_vienen;
-      if (r.ya_no_vienen && r.ya_no_vienen.length) {
+      if (r.ya_no_vienen && r.ya_no_vienen.length && !(REEMPLAZAR && r.reemplazo)) {
         h += '<h3>Ya no vienen en este Excel (' + nv.total + ')</h3><div class="aviso info" id="imp-no-vienen" style="margin-top:6px">Están en la base con sus requisitos, pero este archivo ya no los trae: ' +
           'se quedarían con lo de la última vez que vinieron. Casi siempre es <b>la misma persona</b> que el Excel trae ahora con <b>otro carnet</b>: si es así, márcalo y su carnet de antes ' +
           'toma la empresa y los requisitos de ese renglón en esta carga y en las siguientes (conserva su nombre, su fotografía, sus permisos y su historial). ' +
@@ -306,7 +359,8 @@
         (r.repetidos ? '<div><b>' + r.repetidos + '</b>' + (r.ids_automaticos ? 'renglones repetidos (se carga una vez)' : 'IDs repetidos (queda el último)') + '</div>' : '') +
         (c.requisitos ? '<div><b>' + c.requisitos + '</b>' + (c.requisitos === 1 ? 'cambia en sus requisitos de ingreso' : 'cambian en sus requisitos de ingreso') + '</div>' : '') +
         (c.ligados ? '<div><b>' + c.ligados + '</b>' + (c.ligados === 1 ? 'carnet ligado a su renglón' : 'carnets ligados a su renglón') + '</div>' : '') +
-        (r.no_vienen ? '<div><b>' + r.no_vienen.total + '</b>' + (r.no_vienen.total === 1 ? 'ya no viene en el Excel' : 'ya no vienen en el Excel') + '</div>' : '') +
+        (REEMPLAZAR && r.reemplazo ? '<div><b id="imp-reemplazo-cifra">' + r.reemplazo.quitan + '</b>' + (r.reemplazo.quitan === 1 ? 'sale de la base' : 'salen de la base') + '</div>'
+          : r.no_vienen ? '<div><b>' + r.no_vienen.total + '</b>' + (r.no_vienen.total === 1 ? 'ya no viene en el Excel' : 'ya no vienen en el Excel') + '</div>' : '') +
         (r.asignados ? '<div><b>' + r.asignados + '</b>IDs nuevos que pone el sistema</div>' : '') +
         (r.por_nombre ? '<div><b>' + r.por_nombre + '</b>ya estaban (conservan su ID)</div>' : '') +
         // El Excel ya numera carnets que todavía no son de nadie (sólo traen el número): no se cargan y no son un error
@@ -364,7 +418,7 @@
           r.cambios_id.map(function (x) { return '<tr><td>' + renDe(x) + '</td><td>' + esc(x.nombre) + '</td><td>' + esc(x.antes) + '</td><td><b>' + esc(x.ahora) + '</b></td></tr>'; }).join('') + '</tbody></table></div>' +
           (r.ids_cambian > r.cambios_id.length ? '<p class="cifras">Y ' + (r.ids_cambian - r.cambios_id.length) + ' más.</p>' : '');
       }
-      h += htmlNoVienen(r);
+      h += htmlReemplazo(r) + htmlNoVienen(r);
       // Requisitos de ingreso que trae el archivo (inducción, certificado médico, antidoping, cursos): la caseta los avisa al leer
       if (r.requisitos) {
         var q = r.requisitos, que = [q.imss || q.sua ? 'IMSS y SUA' : '', q.induccion ? 'inducción' : '', q.medico ? 'certificado médico' : '', q.antidoping ? 'antidoping' : '',
