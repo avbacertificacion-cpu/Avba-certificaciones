@@ -98,7 +98,8 @@
   /* Lo que se guarda de una sesión (ca_sesion, o la de otra planta con su prefijo) */
   function sesionDe(s) {
     return JSON.stringify({ token: s.token, usuario: s.usuario, nombre: s.nombre, rol: s.rol, turno: s.turno || '', modo: s.modo || '', expira: s.expira,
-                            llave_envio: s.llave_envio || '', base_local: !!s.base_local, plantas: s.plantas || [] });
+                            llave_envio: s.llave_envio || '', base_local: !!s.base_local, plantas: s.plantas || [],
+                            descansos: !!s.descansos });       // (ATC) programa descansos: su menú y su tablero lo ofrecen
   }
   /* La cuenta del cliente (o del personal de AVBA, o del administrador de la planta) que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php):
      con el mismo usuario y contraseña se abre también su sesión en las otras, así en el tablero cambia de una a otra sin volver a

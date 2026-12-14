@@ -557,6 +557,10 @@
   .per-ficha .acc .btn{width:100%}
   .per-ficha .acc small{font-size:12px;color:var(--texto-sub,#555)}
   .per-ficha .veto-caja{max-width:none}
+  .per-desc{margin:10px 0}
+  .per-desc .veto-caja{max-width:none;margin-top:0}
+  .desc-sig{background:#FDECEC;color:#7f1010;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;margin-top:8px}
+  .desc-sig small{display:block;font-size:12.5px;margin-top:3px;color:#5f1111}
   .badge.vetado{background:#8f1010;color:#fff}
   /* Los permisos de la persona, MUY a la vista: un cuadro por permiso con su icono grande (herramienta, celular,
      computadora o tablet) y su letrero; en rojo y con «VENCIDO» si ya venció */
@@ -1083,6 +1087,8 @@
     <p class="ayuda" id="per-sub" style="font-size:12.5px;color:var(--texto-sub)"></p>
     <div class="per-ficha" id="per-ficha" hidden></div>
     <div class="per-req" id="per-req" hidden></div>
+    <!-- (ATC) Sus descansos programados por el cliente: hoy en rojo y los que siguen (api/Descansos.php) -->
+    <div class="per-desc" id="per-desc" hidden></div>
     <div id="per-ahora" hidden></div>
     <p class="per-resumen" id="per-resumen" hidden></p>
     <ul class="movs" id="per-movs"></ul>
@@ -1222,7 +1228,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
@@ -1745,7 +1751,7 @@
   }
   function sesionVencida() { $('banda-sesion').hidden = false; }
   var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', TELEFONO: 'Ingreso de teléfono sin permiso', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado',
-                   RUTA_CRITICA: 'Intentó entrar sin IMSS o SUA (ruta crítica)' };
+                   RUTA_CRITICA: 'Intentó entrar sin IMSS o SUA (ruta crítica)', DESCANSO: 'Intentó entrar con descanso programado' };
   /** El nombre del tipo de una incidencia: el que dice el servidor, los de la caseta o los del supervisor (TIPOS_SUP) */
   function nombreTipoInc(x) {
     var t = x.tipo || x.incidencia || '';
@@ -1930,6 +1936,7 @@
             // Entró alguien vetado desde un teléfono que no tenía el veto (sin señal): ya está registrado; se avisa
             if (j.vetado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que está VETADO: ' + j.vetado, true);
             if (j.ruta_critica && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ' sin su ruta crítica: ' + j.ruta_critica, true);
+            if (j.descanso && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que tiene DESCANSO PROGRAMADO el ' + j.descanso, true);
             if (j.codigo && it.codigo && claveId(j.codigo) !== claveId(it.codigo)) {
               if (!it.codigo_leido) it.codigo_leido = it.codigo;
               it.codigo = j.codigo; it.persona = j.persona || ''; it.val = j.validacion || it.val;
@@ -2204,6 +2211,13 @@
       ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
       anotarIntentoVetado(codigo, vetoR, r);
       mostrarVetado(codigo, vetoR);
+      return;
+    }
+    var descR = tipo === 'entrada' ? descansoDe(codigo) : null;
+    if (descR) {                                   // (ATC) descanso programado hoy: no se registra su entrada; en rojo y el intento queda anotado
+      ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
+      anotarIntentoDescanso(codigo, descR, r);
+      mostrarDescanso(codigo, descR);
       return;
     }
     var sustR = tipo === 'entrada' ? sustitutoDe(codigo) : '';
@@ -3184,7 +3198,7 @@
       supervisor del último año; no las observaciones ni el intento de entrar sin IMSS o SUA) y que sí entra: el rojo (vetada, sin su
       ruta crítica) gana. Gana al amarillo (observaciones, requisitos, permisos vencidos: siguen en sus recuadros). */
   function esMorado(codigo, tipo) {
-    return tipo === 'entrada' && !!codigo && conMorado() && incidenciasDe(codigo).length > 0 && !vetoDe(codigo) && !sustitutoDe(codigo) && !rutaCriticaDe(codigo).length;
+    return tipo === 'entrada' && !!codigo && conMorado() && incidenciasDe(codigo).length > 0 && !vetoDe(codigo) && !descansoDe(codigo) && !sustitutoDe(codigo) && !rutaCriticaDe(codigo).length;
   }
   /** ¿Esta planta tiene la base local del equipo (js/base-local.js: las fotos guardadas en el equipo y «En este equipo…»)? Regla
       baseLocal: sólo CDU. En ATC las fotos de los permisos se piden al servidor, como siempre. */
@@ -3196,6 +3210,65 @@
     FICHAS = { fotos_v: fotosOk ? f.fotos_v || '' : '', fotos: fotosOk ? f.fotos : {}, vetos_v: vetosOk ? f.vetos_v || '' : '', vetos: vetosOk ? f.vetos : [],
                incp_v: incOk ? f.incp_v || '' : '', inc: incOk ? f.inc : [] };
   })(FICHAS);
+  /* (ATC, regla descansos) Los DESCANSOS PROGRAMADOS por el cliente (api/Descansos.php, descansos.html). Pedido del usuario: «cuando el
+     usuario pase su ID en el ingreso, mande la leyenda en rojo que diga persona no puede ingresar porque tiene descanso programado. Y
+     ese descanso programado dura 24 horas, desde la hora 0 hasta el final del día». [clave, día, motivo, quién] de ayer en adelante:
+     llegan con la consulta de cada minuto (sólo si cambiaron: desc_v) y se guardan en el equipo, así sirven sin señal. */
+  var CLAVE_DESC = 'ca_accesos_descansos';
+  var DESC = (function () { var d = leer(CLAVE_DESC, null); return d && Array.isArray(d.l) ? d : { v: '', l: [] }; })();
+  var TEXTO_DESCANSO = 'PERSONA NO PUEDE INGRESAR PORQUE TIENE DESCANSO PROGRAMADO';
+  var INTENTOS_DESC = {};                          // clave → hora: el intento se anota una vez cada 2 min por persona
+  var descPedidos = false;
+  function conDescansos() { return REGLAS_TARJETA.descansos === true; }
+  function paramsDescansos() { if (!conDescansos()) return {}; descPedidos = true; return { desc_v: DESC.v || '' }; }
+  function aplicarDescansos(r) {
+    if (!r || !r.desc_v) return;                   // (una planta sin la regla o un servidor anterior: se queda lo que hay)
+    if (Array.isArray(r.descansos)) DESC = { v: r.desc_v, l: r.descansos };
+    else if (!r.desc_sin_cambios || DESC.v === r.desc_v) return;
+    else DESC.v = r.desc_v;
+    guardar(CLAVE_DESC, DESC); pintarUltima();
+  }
+  /** Su descanso de HOY (el día del equipo, de las 00:00 a las 23:59), o null */
+  function descansoDe(codigo) {
+    if (!conDescansos() || !codigo) return null;
+    var k = claveId(codigo), hoy = hoyLocal();
+    var x = DESC.l.filter(function (d) { return d && String(d[0]) === k && d[1] === hoy; })[0];
+    return x ? { fecha: x[1], motivo: x[2] || '', por: x[3] || '' } : null;
+  }
+  function textoDescanso(d) { return 'Descanso programado hoy (' + fechaCorta(d.fecha) + ', de las 00:00 a las 23:59)' + (d.por ? ' · lo programó ' + d.por : ''); }
+  function htmlDescanso(d) {
+    return '<div class="veto-caja" role="alert"><div class="cab">⛔ ' + TEXTO_DESCANSO + '</div>' + (d.motivo ? '<div class="mot">«' + esc(d.motivo) + '»</div>' : '') +
+      '<small>' + esc(textoDescanso(d)) + '</small></div>';
+  }
+  /** El intento de entrar en su día de descanso: su entrada no se registra; queda como incidencia (una vez cada 2 min por persona) */
+  function anotarIntentoDescanso(codigo, d, r) {
+    var k = claveId(codigo), ahora = Date.now();
+    if (INTENTOS_DESC[k] && ahora - INTENTOS_DESC[k] < 120000) return;
+    INTENTOS_DESC[k] = ahora;
+    var pb = enPadron(codigo), cap = ahoraLocal();
+    var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: 'DESCANSO',
+               detalle: ('Descanso programado: ' + fechaCorta(d.fecha) + (d.motivo ? ' · ' + d.motivo : '')).slice(0, 500),
+               capturado: cap, turno: turnoDeCuenta() ? turnoGuardia(cap) : turnoReloj(cap), lugar: normaLugar($('lugar').value), nota: '', mini: '',
+               codigo: pb ? pb.codigo : codigo, persona: pb ? pb.nombre : '', origen: r && r.manual ? 'manual' : 'tarjeta',
+               nombre_leido: r ? soloNombre(r.__leido !== undefined ? r.__leido : r.nombre) : '', creado: Date.now() };
+    guardarRegistro(it, { sinToast: true }).then(function () { pintarIncidencias(); });
+  }
+  /** ENTRADA de quien tiene descanso programado hoy: la pantalla en rojo, «ACCESO NEGADO». No se registra (se anota el intento). */
+  function mostrarDescanso(codigo, d) {
+    var el = $('hecho'), pb = enPadron(codigo);
+    if (!detrasDeLaCamara()) {                      // (la tableta sola: el rojo sale en el panel de la cámara)
+      el.dataset.uid = '';
+      el.className = 'hecho vetado';
+      el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ACCESO NEGADO</b>' + htmlFotoPersona(codigo, 'Su fotografía') +
+        '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
+        '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' + htmlDescanso(d) +
+        '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div><div class="ev">Toca para cerrar</div>';
+      el.hidden = false;
+      clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
+    }
+    if (navigator.vibrate) try { navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) {}
+    pitido(true); setTimeout(function () { pitido(true); }, 520);
+  }
   var FOTOS_SUBIDAS = {};                          // clave → {id, mini, t}: las que subió este equipo y la lista todavía no trae
   var FOTOS_NUEVAS = {};                           // clave → {src, t}: la que se acaba de tomar de la lectura (mientras llega a la cola)
   var NUEVA_MS = 120000;                           // FOTOS_NUEVAS sólo cuenta 2 min: después la foto ya está en la cola o en el servidor
@@ -4060,6 +4133,21 @@
       }).join('') + '</div>';
   }
   /** «Buscar persona»: requisitos y cursos (primero los de la copia de este equipo; con el servidor, los suyos) */
+  /** (ATC) «Buscar persona»: sus descansos programados de hoy en adelante (srv: los del servidor; sin él, los del equipo) */
+  function pintarDescansosPersona(codigo, srv) {
+    var el = $('per-desc'); if (!el) return;
+    var k = claveId(codigo), hoy = hoyLocal();
+    var l = srv || (conDescansos() ? DESC.l.filter(function (d) { return d && String(d[0]) === k && d[1] >= hoy; })
+                                          .map(function (d) { return { fecha: d[1], motivo: d[2] || '', por: d[3] || '' }; }) : []);
+    l = l.slice().sort(function (a, b) { return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0; });
+    el.hidden = !l.length;
+    if (!l.length) { el.innerHTML = ''; return; }
+    var deHoy = l.filter(function (d) { return d.fecha === hoy; })[0], sig = l.filter(function (d) { return d.fecha > hoy; });
+    el.innerHTML = (deHoy ? htmlDescanso(deHoy) : '') +
+      (sig.length ? '<div class="desc-sig"><b>📅 Descansos programados' + (deHoy ? ' después de hoy' : '') + ':</b> ' +
+        sig.slice(0, 12).map(function (d) { return esc(fechaCorta(d.fecha)) + (d.motivo ? ' (' + esc(d.motivo) + ')' : ''); }).join(' · ') +
+        (sig.length > 12 ? ' · y ' + (sig.length - 12) + ' más' : '') + '<small>Esos días, de las 00:00 a las 23:59, la caseta no le deja entrar.</small></div>' : '');
+  }
   function pintarRequisitosPersona(codigo, srv) {
     var el = $('per-req'), q = requisitosDe(codigo), hoy = hoyLocal();
     var estado = srv ? srv.estado : q ? estadoRequisitos(q, hoy) : null;
@@ -4271,7 +4359,7 @@
     var f = fotoPersona(codigo), v = vetoDe(codigo);
     return (f ? '<div class="ult-foto"><img alt="Fotografía de la persona" src="' + esc(f.src) + '" onerror="this.parentNode.remove()"><span>Su fotografía: verifica que sea la persona</span></div>'
               : faltaFoto(codigo) ? '<button type="button" class="btn sec ult-tomar" data-foto-per="' + esc(codigo) + '">📷 Falta su fotografía: tómala (sólo la primera vez)</button>' : '') +
-      (v ? htmlVeto(v) : '') + htmlIncidencias(codigo);
+      (v ? htmlVeto(v) : '') + (descansoDe(codigo) ? htmlDescanso(descansoDe(codigo)) : '') + htmlIncidencias(codigo);
   }
   $('tarjeta-ultima').addEventListener('click', function (ev) {
     var per = ev.target.closest('[data-persona]');
@@ -5483,11 +5571,12 @@
     var viejo = !MOVS.sinc || Date.now() - MOVS.sinc > 6 * 3600000;     // cada 6 h, la foto completa
     var n0 = OBS.n;                                  // lo subido hasta aquí ya va en la respuesta
     var pedidaEn = Date.now();                       // (las fotos que subió este equipo antes de esta hora ya las tiene la respuesta)
-    api('ACCESOS_ALERTAS_16H', Object.assign({ movs_desde: viejo ? 0 : MOVS.ultimo || 0, obs_v: OBS.v || '', obs_desde: ultimoIdObs() }, paramsFichas()), 'GET').then(function (r) {
+    api('ACCESOS_ALERTAS_16H', Object.assign({ movs_desde: viejo ? 0 : MOVS.ultimo || 0, obs_v: OBS.v || '', obs_desde: ultimoIdObs() }, paramsFichas(), paramsDescansos()), 'GET').then(function (r) {
       if (!r || r.status !== 'success') return;
       if (r.movs) aplicarMovs(r.movs);
       aplicarObs(r, n0);
       aplicarFichas(r, pedidaEn);
+      aplicarDescansos(r);                          // (ATC) los descansos programados
       copiaAlDia('avisos', pedidaEn);               // (consulta en línea: lo que dijo antes el servidor ya está en la copia)
       BASE_AL_DIA = ahoraLocal().slice(11, 16); pintarBaseLocal();
       if (r.padron_version && r.padron_version !== PADRON.version) actualizarPadron();
@@ -5744,6 +5833,7 @@
     $('per-obs').innerHTML = htmlObsPersona(ob); $('per-obs').hidden = !ob.length;
     pintarFichaPersona(id, null);
     pintarRequisitosPersona(id, null);
+    pintarDescansosPersona(id, null);
     pintarPermisosPersona(id);
     $('per-personal').hidden = !ES_GESTOR;
     $('per-personal').href = 'personal.html?id=' + encodeURIComponent(pb ? pb.codigo : id);
@@ -5778,6 +5868,7 @@
       $('per-movs').innerHTML = htmlMovs(movs, r.en_planta, true);
       $('per-salida').hidden = !(r.en_planta && ES_GESTOR);
       if (r.requisitos) pintarRequisitosPersona(r.id, r.requisitos);      // los del servidor (con la fecha del servidor)
+      if (Array.isArray(r.descansos)) pintarDescansosPersona(r.id, r.descansos);   // (ATC) sus descansos programados (los del servidor)
       pintarPermisosPersona(r.id);
       $('per-personal').href = 'personal.html?id=' + encodeURIComponent(r.id);
       var inc = r.incidencias || [], qt = r.incidencias_quitadas || [];
@@ -6465,7 +6556,7 @@
       la cara se guarda en cuanto llega, fotoDeLaLectura) */
   function necesitaCara(tipo, codigo) {
     if (!faltaFoto(codigo)) return false;
-    return !(tipo === 'entrada' && (vetoDe(codigo) || sustitutoDe(codigo) || rutaCriticaDe(codigo).length));
+    return !(tipo === 'entrada' && (vetoDe(codigo) || descansoDe(codigo) || sustitutoDe(codigo) || rutaCriticaDe(codigo).length));
   }
   function procesarContinuo(r, tipo, codigo) {
     var T = tipo === 'entrada' ? 'ENTRADA' : 'SALIDA';
@@ -6481,6 +6572,16 @@
       anotarIntentoVetado(codigo, veto, r);
       mostrarVetado(codigo, veto);
       mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: ['PERSONA VETADA: NO PUEDE ENTRAR', '«' + veto.motivo + '»', textoVeto(veto), 'No se registró su entrada'],
+                     color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
+      return;
+    }
+    var descC = tipo === 'entrada' ? descansoDe(codigo) : null;
+    if (descC) {                                    // (ATC) descanso programado hoy: no se registra su entrada (se anota el intento); en rojo
+      ponerUltima(codigo, leidoC, v);
+      anotarIntentoDescanso(codigo, descC, r);
+      mostrarDescanso(codigo, descC);
+      mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '',
+                     lineas: [TEXTO_DESCANSO].concat(descC.motivo ? ['«' + descC.motivo + '»'] : [], [textoDescanso(descC), 'No se registró su entrada']),
                      color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
       return;
     }
@@ -6651,7 +6752,7 @@
   // Si la primera consulta de los avisos salió antes de que llegaran las reglas de la planta (un equipo que nunca las había
   // bajado, o con las de antes de la regla fichaPersona), no pidió las fotos, los vetos ni las incidencias: se piden ya, sin
   // esperar al siguiente minuto
-  REGLAS_LISTAS.then(function () { iniciarBaseLocal(); pintarBaseLocal(); pintarVetados(); pintarUltima(); if (conFicha() && !fichasPedidas) revisar16(); if (conModoEquipo()) fijarModo(); });
+  REGLAS_LISTAS.then(function () { iniciarBaseLocal(); pintarBaseLocal(); pintarVetados(); pintarUltima(); if ((conFicha() && !fichasPedidas) || (conDescansos() && !descPedidos)) revisar16(); if (conModoEquipo()) fijarModo(); });
   paso('base local', pintarBaseLocal);
   // Lo que quedó en cola y el servidor ya tiene (se cortó la señal a medio envío) sale sin volver a subir la foto
   paso('fotos de las credenciales', function () { cargarFotosLocales().then(function () { try { pintarLista(); } catch (e) {} }); });

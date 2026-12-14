@@ -30,6 +30,8 @@
   .plantas-c{display:flex;flex-wrap:wrap;gap:8px 18px;margin:2px 0 6px}
   .plantas-c label{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--texto);margin:0}
   .plantas-c input{width:20px;height:20px}
+  .check-desc{display:flex !important;align-items:center;gap:10px;font-size:15px;color:var(--texto);margin:0 0 4px;cursor:pointer}
+  .check-desc input{width:22px;height:22px;flex:none}
 </style>
 </head>
 <body>
@@ -102,6 +104,11 @@
         <div class="plantas-c" id="c-plantas"></div>
         <small id="s-plantas">Con su mismo usuario y su misma contraseña entra a todas las que marques y cambia de una a otra desde su menú o su tablero (el administrador de la planta hace en cada una lo mismo que en ésta). Su cuenta queda en esta planta: aquí se le cambia la contraseña, se desactiva o se le quitan plantas.</small>
       </div>
+      <!-- (ATC) El cliente que programa descansos (api/Descansos.php, descansos.html): ese día la caseta no le deja entrar a esa persona -->
+      <div class="campo" id="campo-descansos" hidden>
+        <label class="check-desc"><input type="checkbox" id="c-descansos"> <b>Puede programar descansos</b></label>
+        <small>Programa el día de descanso de uno o varios IDs (desde su menú o su tablero: «📅 Descansos programados»). Ese día, de las 00:00 a las 23:59, la caseta no le deja entrar a esa persona: la pantalla en rojo «PERSONA NO PUEDE INGRESAR PORQUE TIENE DESCANSO PROGRAMADO».</small>
+      </div>
       <p class="aviso info" id="nota-modo-equipo" hidden>En esta planta, <b>cómo registra cada tableta</b> (Normal, Siempre ENTRADA o Siempre SALIDA) <b>lo decide el guardia en la caseta</b>, ya con su sesión: «Cómo registra este equipo» → «Cambiar». Aquí sólo se elige su turno (lo que registre una tableta «Siempre…» va con el turno del reloj).</p>
       <p class="aviso info" id="nota-asis" hidden>Las plantas donde pasa lista se eligen en <a href="asistencia.html">Control de asistencia</a>, pestaña «Cuentas». Ahí también la administración de asistencia crea las cuentas de pase de lista.</p>
       <p class="aviso info" id="nota-avba" hidden>Ve el tablero (entradas y salidas, quién está dentro, horas, Excel y PDF) <b>sólo de la gente de AVBA</b>: quien tiene una empresa de AVBA en la base del personal o su credencial ligada en Control de asistencia. No ve a las demás empresas ni el servicio médico.</p>
@@ -137,6 +144,10 @@
      registra, que sea decisión del guardia desde su perfil»): la cuenta del guardia no lo tiene y aquí sólo se elige su turno
      (el servidor tampoco lo guarda). En ATC, como siempre: lo decide la cuenta. */
   var MODO_EQUIPO = false;
+  /* (ATC, regla descansos) La casilla «Puede programar descansos» del cliente (api/Descansos.php). Pedido del usuario: «Para ATC, en
+     el perfil de cliente, necesito poder activar un check desde administrador… que ese check permita que ese cliente registre IDs
+     para descanso». En CDU no sale (el servidor responde descansos_disponible false). */
+  var DESCANSOS = false;
 
   var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris', AVBA: 'azul', SUPERVISOR: 'verde', AUXILIAR: 'gris' };
   /* Los perfiles que sólo existen en esta planta (api/plantas/<clave>.json → perfiles; CDU: el supervisor que ve los cursos DC-3).
@@ -176,6 +187,7 @@
       if (!!r.modo_equipo !== MODO_EQUIPO) { MODO_EQUIPO = !!r.modo_equipo; camposGuardia(); }
       PLANTAS_OTRAS = r.plantas_otras || []; if (r.roles_plantas) ROLES_PLANTAS = r.roles_plantas;
       PLANTA_AQUI = { clave: r.planta_clave || 'atc', nombre: r.planta || '' };
+      if (!!r.descansos_disponible !== DESCANSOS) { DESCANSOS = !!r.descansos_disponible; camposGuardia(); }
       cuentas = r.cuentas || []; perfilesDePlanta(r.perfiles_planta); pintar();
       if ((r.perfiles_planta || []).indexOf('SUPERVISOR') >= 0 && !ENLACE) cargarEnlace();
     }).catch(function (e) { $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
@@ -270,6 +282,7 @@
         (c.rol === 'ACCESOS' ? (c.modo && !MODO_EQUIPO ? '<span class="etq azul">' + MODO[c.modo] + '</span> '
           : c.turno ? '<span class="etq ' + (c.turno === 'N' ? 'noche' : 'dia') + '">' + TURNO[c.turno] + '</span> ' : '<span class="etq">Sin turno</span> ') : '') +
         (c.activo ? '' : '<span class="etq gris">Desactivada</span> ') +
+        (c.descansos ? '<span class="etq azul" data-descansos>📅 Programa descansos</span> ' : '') +
         (verPlantas.length ? '<span class="etq azul" data-ve-plantas>Ve las plantas ' + esc(enLista(verPlantas)) + '</span> ' : '') +
         // El mismo usuario en otra planta: al entrar, la que la acepte primero gana (la de la tableta o la dirección). Mejor cambiar uno
         (c.otra_planta && c.rol !== 'ADMIN' ? '<span class="etq" title="Al entrar, cada quien va a su planta por su usuario: mejor que no se repita entre plantas">⚠ También existe en la planta ' + esc(c.otra_planta) + '</span> ' : '') +
@@ -291,6 +304,7 @@
     if (c) { $('c-nombre').value = c.nombre; $('c-usuario').value = c.usuario; $('c-rol').value = c.rol; }
     $('c-turno').value = c ? (c.turno || '') : '';
     pintarPlantasForm(c);
+    $('c-descansos').checked = !!(c && c.descansos);
     $('c-modo').value = c && !MODO_EQUIPO ? (c.modo || '') : '';
     camposGuardia();
     $('c-rol').disabled = !!(c && c.usuario === ses.usuario);      // no te quitas tu propio perfil
@@ -323,6 +337,7 @@
     $('nota-sup').hidden = $('c-rol').value !== 'SUPERVISOR';
     $('nota-aux').hidden = $('c-rol').value !== 'AUXILIAR';
     $('campo-plantas').hidden = !PLANTAS_OTRAS.length || ROLES_PLANTAS.indexOf($('c-rol').value) < 0;
+    $('campo-descansos').hidden = !DESCANSOS || $('c-rol').value !== 'CLIENTE';      // (ATC) sólo el cliente
     var fijo = !MODO_EQUIPO && $('c-modo').value !== '';
     $('campo-turno').hidden = fijo;                  // el equipo fijo trabaja día y noche: va por el reloj
     var tabletaSola = window.CA_PLANTA && CA_PLANTA.lector === 'qr';    // (CDU: la tableta sola; ATC, como siempre)
@@ -349,6 +364,7 @@
     if ($('c-pass').value) datos.password = $('c-pass').value;
     // Las otras plantas que ve (sólo si se ven las casillas: el cliente y el personal de AVBA)
     if (!$('campo-plantas').hidden) datos.plantas = Array.prototype.map.call($('c-plantas').querySelectorAll('input[data-planta]:checked'), function (i) { return i.dataset.planta; });
+    if (!$('campo-descansos').hidden) datos.descansos = $('c-descansos').checked ? 1 : 0;      // (ATC) el cliente que programa descansos
     var accion = 'CUENTA_CREAR';
     if (editando) { accion = 'CUENTA_EDITAR'; datos.id = editando.id; }
     else datos.usuario = $('c-usuario').value.trim().toLowerCase();

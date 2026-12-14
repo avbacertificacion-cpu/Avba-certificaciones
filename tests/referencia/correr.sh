@@ -208,6 +208,9 @@ correr sigue pantalla/multiplanta "( bash $T/plantas.sh >/dev/null && node $T/pa
 # ATC: el guardia quita cualquier permiso y cambia su vigencia (regla permisosEditables); CDU como siempre
 correr sigue api/permisos_editar    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_permisos_editar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/permisos_editar "( bash $T/plantas.sh >/dev/null && node $T/pantalla/permisos_editar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# ATC: los descansos programados por el cliente (api/Descansos.php): la casilla de Cuentas, descansos.html y la caseta en rojo
+correr sigue api/descansos         "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_descansos_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/descansos    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/descansos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La app propia de CDU («AVBA CDU»): sólo CDU, lee el QR con la página y sus actualizaciones van aparte de las de ATC
 correr sigue pantalla/app_cdu     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/app_cdu_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La ficha de cada persona en la caseta (CDU, QR): la fotografía de la primera vez, incidencias en amarillo y vetos en rojo

@@ -240,6 +240,7 @@ try {
     // El cliente sólo consulta el tablero y descarga sus reportes (también los del servicio médico)
     if (ControlAccesos::esCliente($usr) && !in_array($accion, [
             'SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'TABLERO_INC_PDF', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF', 'APP_DIAGNOSTICO',
+            'DESCANSOS_LISTAR', 'DESCANSO_AGREGAR', 'DESCANSO_QUITAR',   // (ATC) sólo con la casilla «Puede programar descansos» (Descansos::puede)
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta el tablero y sus reportes.'], 403);
     }
@@ -273,7 +274,8 @@ try {
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
                  'REG_ENLACE_NUEVO', 'REG_ENLACE_QUITAR', 'REG_APROBAR', 'REG_RECHAZAR',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
-                 'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'APP_DIAGNOSTICO'];
+                 'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'APP_DIAGNOSTICO',
+                 'DESCANSO_AGREGAR', 'DESCANSO_QUITAR'];
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
     $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
@@ -288,6 +290,8 @@ try {
                        'nombre_rol' => Auth::NOMBRES_ROL[$usr['rol']] ?? $usr['rol']]
                       + (Personal::puedeAdministrar($usr) ? ['base_personal' => Personal::cuantos($pdo)] : [])
                       + (VistaPrevia::puede($usr) ? ['vista_perfiles' => true] : [])
+                      // (ATC) quien programa descansos (Administración y el cliente con la casilla): su menú y su tablero lo ofrecen
+                      + (Descansos::puede($pdo, $usr) ? ['descansos' => true] : [])
                       // (CDU) el auxiliar: lo que su página (cargar-base.html) necesita saber antes de la primera revisión
                       + (ControlAccesos::esAuxiliar($usr) ? ['carga' => ['ids_automaticos' => Planta::ids()['automaticos'], 'sharepoint' => Planta::sharepoint()]] : [])
                       + (!empty($usr['vista_previa']) ? ['vista_previa' => true, 'ejemplo' => !empty($usr['ejemplo'])] : [])
@@ -307,6 +311,16 @@ try {
             if ($metodo !== 'POST' || !empty($usr['por_llave'])) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
             if (ControlAccesos::esCliente($usr) || ControlAccesos::esPersonalAvba($usr) || ControlAccesos::esAuxiliar($usr)) respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta.'], 403);
             respuesta(['status' => 'success', 'llave_envio' => Auth::llaveNueva($pdo, (int)$usr['id'])]);
+        // (ATC) Los descansos programados (api/Descansos.php, descansos.html): Administración AVBA y el cliente con la casilla
+        // «Puede programar descansos». Ese día la caseta no deja entrar a esa persona
+        case 'DESCANSOS_LISTAR':
+        case 'DESCANSO_AGREGAR':
+        case 'DESCANSO_QUITAR':
+            if (!Descansos::disponible()) respuesta(['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' no se programan descansos.']);
+            if (!Descansos::puede($pdo, $usr)) respuesta(['status' => 'error', 'message' => 'Tu cuenta no programa descansos: pídeselo a Administración AVBA.'], 403);
+            if ($accion === 'DESCANSOS_LISTAR') respuesta(Descansos::listar($pdo, $datos, $usr));
+            if ($accion === 'DESCANSO_AGREGAR') respuesta(Descansos::agregar($pdo, $datos, $usr));
+            respuesta(Descansos::quitar($pdo, $datos, $usr));
         case 'CUENTAS_LISTAR':
         case 'CUENTA_CREAR':
         case 'CUENTA_EDITAR':

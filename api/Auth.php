@@ -35,6 +35,7 @@
    («Plantas que puede ver» en Cuentas): api/CuentasPlantas.php.
    ══════════════════════════════════════════════════════════════ */
 require_once __DIR__ . '/CuentasPlantas.php';
+require_once __DIR__ . '/Descansos.php';     // (ATC) la casilla «Puede programar descansos» del cliente
 
 class Auth {
     private PDO $pdo;
@@ -231,7 +232,9 @@ class Auth {
                 'base_local' => class_exists('Planta') && Planta::baseLocal(),
                 // El cliente o el personal de AVBA que también ve otras plantas («Plantas que puede ver»): login.html abre su sesión
                 // en ellas con el mismo usuario y contraseña, y el tablero y el menú ofrecen cada una (api/CuentasPlantas.php)
-                'plantas' => CuentasPlantas::deSesion($this->pdo, $row)];
+                'plantas' => CuentasPlantas::deSesion($this->pdo, $row),
+                // (ATC) El cliente con la casilla «Puede programar descansos» (y Administración): su menú y su tablero ofrecen descansos.html
+                'descansos' => class_exists('Descansos') && Descansos::puede($this->pdo, $row)];
     }
 
     /* ── Llave de subida ─────────────────────────────────────────────────
@@ -420,6 +423,7 @@ class Auth {
         $vePlantas = CuentasPlantas::todasDeAqui($this->pdo);
         $espejos = CuentasPlantas::espejos($this->pdo);
         $vienen = CuentasPlantas::queVenEsta();
+        $desc = Descansos::cuentas($this->pdo);              // (ATC) las del cliente con «Puede programar descansos»
         $cuentas = array_map(fn($f) => [
             'otra_planta' => isset($vePlantas[(int)$f['id']]) || isset($espejos[(int)$f['id']]) ? '' : ($repetidos[(string)$f['usuario']] ?? ''),
             'id' => (int)$f['id'], 'usuario' => $f['usuario'], 'rol' => $f['rol'], 'nombre' => $f['nombre'],
@@ -428,6 +432,7 @@ class Auth {
             'modo' => $f['rol'] === 'ACCESOS' && in_array((string)$f['modo'], ['E', 'S'], true) ? (string)$f['modo'] : '',
             'sesiones' => $sesiones[(int)$f['id']] ?? 0,
             'plantas' => $vePlantas[(int)$f['id']] ?? [],
+            'descansos' => $f['rol'] === 'CLIENTE' && isset($desc[(int)$f['id']]),
             'espejo' => isset($espejos[(int)$f['id']]) ? ['clave' => $espejos[(int)$f['id']], 'nombre' => CuentasPlantas::nombreDe($espejos[(int)$f['id']]),
                                                           // ¿la cuenta de allá todavía puede ver ésta? (si esa planta no respondió, no se sabe: null)
                                                           've' => $vienen === null ? null : isset($vienen[(string)$f['usuario']])] : null,
@@ -447,6 +452,8 @@ class Auth {
                 'perfiles_planta' => array_values(array_filter(self::ROLES_DE_PLANTA, fn($r) => self::perfilDisponible($r))),
                 // ¿Cómo registra cada tableta lo decide el guardia? (CDU: regla modoEquipo): lo de Cuentas es con lo que empieza
                 'modo_equipo' => class_exists('Planta') && Planta::modoEquipo(),
+                // (ATC) ¿Esta planta tiene los descansos programados? Cuentas ofrece al cliente la casilla «Puede programar descansos»
+                'descansos_disponible' => Descansos::disponible(),
                 'cuentas' => $cuentas];
     }
 
@@ -489,6 +496,11 @@ class Auth {
         if ($plantas) {
             CuentasPlantas::guardar($this->pdo, $id, $plantas, (string)($yo['usuario'] ?? ''));
             $msg .= ' También ve ' . CuentasPlantas::textoPlantas($plantas) . ': con el mismo usuario y contraseña entra a todas.';
+        }
+        // (ATC) El cliente que programa descansos (la casilla de Cuentas; api/Descansos.php)
+        if ($rol === 'CLIENTE' && !empty($p['descansos']) && Descansos::disponible()) {
+            Descansos::ponerCuenta($this->pdo, $id, true, (string)($yo['usuario'] ?? ''));
+            $msg .= ' Puede programar descansos.';
         }
         if ($turno !== '') {
             if (!ControlAccesos::asegurarTurnoCuentas($this->pdo)) return ['status' => 'success', 'id' => $id, 'message' => $msg . ' El servidor no pudo guardar su turno: avisa a AVBA.'];
@@ -573,7 +585,11 @@ class Auth {
             if ($errPlantas) return ['status' => 'error', 'message' => $errPlantas];
         }
         $cambianPlantas = $plantas !== $plantasAntes;
-        if (!$sets && !$cambianPlantas) return ['status' => 'success', 'message' => 'Sin cambios.'];
+        // (ATC) «Puede programar descansos»: sólo el cliente; si deja de serlo, se le quita
+        $descAntes = Descansos::cuentaPuede($this->pdo, $id);
+        $desc = $rol === 'CLIENTE' && Descansos::disponible() ? (array_key_exists('descansos', $p) ? !empty($p['descansos']) : $descAntes) : false;
+        $cambiaDesc = $desc !== $descAntes;
+        if (!$sets && !$cambianPlantas && !$cambiaDesc) return ['status' => 'success', 'message' => 'Sin cambios.'];
 
         $esYo = (int)$c['id'] === (int)($yo['id'] ?? 0);
         if ($esYo && ($rol !== 'ADMIN' || !$activo)) return ['status' => 'error', 'message' => 'No puedes quitarte el perfil de Administración ni desactivar tu propia cuenta.'];
@@ -585,6 +601,7 @@ class Auth {
         $args[] = $id;
         if ($sets) $this->pdo->prepare("UPDATE usuarios SET " . implode(', ', $sets) . " WHERE id = ?")->execute($args);
         if ($cambianPlantas) CuentasPlantas::guardar($this->pdo, $id, $plantas, (string)($yo['usuario'] ?? ''));
+        if ($cambiaDesc) Descansos::ponerCuenta($this->pdo, $id, $desc, (string)($yo['usuario'] ?? ''));
         // Con contraseña nueva, perfil nuevo o desactivada: se cierran sus sesiones abiertas
         // (las mías, menos la de este equipo).
         if ($cerrar) self::cerrarSesionesDe($this->pdo, $id, $esYo ? ($yo['token'] ?? null) : null);
@@ -594,7 +611,8 @@ class Auth {
                                          : ($porTableta ? ' Cómo registra cada tableta lo decide el guardia en la caseta.' : ' Ahora registra con botones.')) : '')
                 . ($turno !== $turnoAntes && $turno !== '' ? ' Ahora es del ' . ControlAccesos::TURNOS[$turno] . '.' : '')
                 . ($cambianPlantas ? ($plantas ? ' Ve también ' . CuentasPlantas::textoPlantas($plantas) . ': con el mismo usuario y contraseña entra a todas.'
-                                               : ' Ya sólo ve esta planta.') : '')];
+                                               : ' Ya sólo ve esta planta.') : '')
+                . ($cambiaDesc ? ($desc ? ' Ya puede programar descansos.' : ' Ya no programa descansos.') : '')];
     }
 
     /** Cualquier cuenta cambia su propia contraseña (con la actual). */

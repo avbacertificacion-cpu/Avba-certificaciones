@@ -39,6 +39,7 @@ require_once __DIR__ . '/Planta.php';        // de qué planta es esta copia (AT
 require_once __DIR__ . '/Personas.php';      // la fotografía de cada persona, los vetos y las incidencias para los teléfonos
 require_once __DIR__ . '/Requisitos.php';    // requisitos de ingreso: inducción, examen médico, antidoping y cursos DC-3
 require_once __DIR__ . '/IncidenciasSupervisor.php';   // las incidencias que levanta el supervisor (CDU): misma tabla, tipos «S_…»
+require_once __DIR__ . '/Descansos.php';     // (ATC) los descansos programados por el cliente: ese día la caseta no deja entrar
 
 class ControlAccesos {
     private PDO $pdo;
@@ -493,7 +494,10 @@ class ControlAccesos {
         // Lo mismo con la RUTA CRÍTICA (CDU: sin IMSS o sin SUA no entra; api/Requisitos.php): si la entrada llegó de un teléfono que
         // no lo sabía (sin señal y con la base de antes), se registra (ya entró) y se avisa
         $ruta = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Requisitos::criticosDe($this->pdo, self::claveId($codigo), $fecha) : [];
-        return ($vetado ? ['vetado' => $vetado['motivo']] : []) + ($ruta ? ['ruta_critica' => implode(' · ', $ruta)] : []) + ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
+        // Y con un DESCANSO PROGRAMADO (ATC: api/Descansos.php): el día de la lectura, de las 00:00 a las 23:59
+        $desc = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Descansos::deHoy($this->pdo, self::claveId($codigo), $fecha) : null;
+        return ($vetado ? ['vetado' => $vetado['motivo']] : []) + ($ruta ? ['ruta_critica' => implode(' · ', $ruta)] : [])
+             + ($desc ? ['descanso' => Descansos::textoFecha($desc['fecha'])] : []) + ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
                 'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '', 'sugerido' => $val['sugerido'] ?? '',
                 'message' => ($tipo === 'entrada' ? 'Entrada' : 'Salida') . ' registrada a las ' . substr($cap, 11, 5) . '.'
                              . ($persona !== '' ? ' ' . $persona . '.' : '')];
@@ -1088,6 +1092,7 @@ class ControlAccesos {
     /** El nombre de un tipo de incidencia: los de la caseta y los del supervisor («S_EPP» → «Mal uso del EPP»: su regla) */
     public static function nombreIncidencia(string $tipo): string {
         if ($tipo === self::INC_RUTA) return self::NOMBRE_INC_RUTA;
+        if ($tipo === Descansos::INC) return Descansos::NOMBRE_INC;          // (ATC) el intento de entrar en su día de descanso
         return self::INCIDENCIAS[$tipo] ?? (IncidenciasSupervisor::nombre($tipo) ?: $tipo);
     }
 
@@ -1141,7 +1146,9 @@ class ControlAccesos {
         if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
 
         $tipo = strtoupper(trim((string)($p['incidencia'] ?? '')));
-        if (!isset(self::INCIDENCIAS[$tipo]) && !($tipo === self::INC_RUTA && Requisitos::rutaCritica())) return ['status' => 'error', 'message' => 'Elige qué tipo de incidencia es.'];
+        if (!isset(self::INCIDENCIAS[$tipo]) && !($tipo === self::INC_RUTA && Requisitos::rutaCritica()) && !($tipo === Descansos::INC && Descansos::disponible())) {
+            return ['status' => 'error', 'message' => 'Elige qué tipo de incidencia es.'];
+        }
         $detalle = mb_substr(trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', (string)($p['detalle'] ?? ''))), 0, 500);
         if ($tipo === 'OTRO' && $detalle === '') return ['status' => 'error', 'message' => 'Describe qué pasó.'];
         $codigo = strtoupper(substr((string)preg_replace('/[^0-9A-Za-z-]/', '', (string)($p['codigo'] ?? '')), 0, 32));
@@ -1574,6 +1581,9 @@ class ControlAccesos {
         // en la planta con la ficha de la persona (CDU): ATC no la tiene
         if (Planta::fichaPersona()) try { $extra += (new Personas($this->pdo))->paraTelefono($p); }
         catch (\Throwable $e) { error_log('[ControlAccesos] personas: ' . $e->getMessage()); }
+        // (ATC) Los descansos programados por el cliente: ese día la caseta no le deja entrar, también sin señal (api/Descansos.php)
+        if (isset($p['desc_v']) && Descansos::disponible()) try { $extra += Descansos::paraTelefono($this->pdo, (string)$p['desc_v']); }
+        catch (\Throwable $e) { error_log('[ControlAccesos] descansos: ' . $e->getMessage()); }
         return $extra + ['status' => 'success', 'ahora' => date('Y-m-d H:i:s', self::ahora()), 'horas_limite' => self::HORAS_LIMITE, 'horas_aviso' => self::HORAS_AVISO,
                 'padron_version' => Personal::versionActual($this->pdo),
                 'personas' => array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'nombre', 'en_base', 'entrada', 'limite', 'alerta', 'minutos_limite', 'minutos'])), $l)];
@@ -1696,6 +1706,7 @@ class ControlAccesos {
                  'observaciones' => (new Observaciones($this->pdo))->dePersona($clave, $usr),
                  'ficha' => Planta::fichaPersona() ? (new Personas($this->pdo))->dePersona($clave, $usr) : null,   // su fotografía y sus vetos (CDU)
                  'requisitos' => Requisitos::dePersona($this->pdo, $clave),              // inducción, examen médico, antidoping y cursos
+                 'descansos' => Descansos::disponible() ? Descansos::dePersona($this->pdo, $clave) : null,   // (ATC) sus descansos programados de hoy en adelante
                  'ahora' => date('Y-m-d H:i:s', $ahora), 'estado' => ['tipo' => 'sin_registros', 'desde' => '', 'lugar' => '', 'minutos' => null],
                  'resumen' => ['entradas' => 0, 'salidas' => 0, 'visitas' => 0, 'minutos_dentro' => 0, 'dias_con_entrada' => 0]];
         if (!self::conTarjeta($this->pdo)) return $base;
