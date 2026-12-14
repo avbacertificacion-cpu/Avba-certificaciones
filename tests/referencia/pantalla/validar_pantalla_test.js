@@ -162,6 +162,31 @@ EOF`);
     ok(rv.status === 'success', 'Administración veta a MARTA');
     v = await buscar(p, 'AVBA-0005');
     ok(v.color === 'rojo' && /NO PUEDE ENTRAR/.test(v.texto) && /Está VETADA: «Agresión a un guardia»/.test(v.texto), 'MARTA (escrita en «Buscar persona»): rojo, «Está VETADA: «Agresión a un guardia»»');
+    ok(!(await p.isVisible('#per-ficha [data-per-quitar-veto]')) && !(await p.isVisible('#per-ficha [data-per-vetar]')), '…el guardia no quita el veto que puso Administración');
+    await cerrar(p);
+
+    // 5b) El guardia veta desde la misma pantalla (pedido del usuario: «El guardia también debe poder vetar a una persona en esa misma
+    //     pantalla de búsqueda») y quita el veto que él puso
+    v = await buscar(p, 'AVBA-0001');
+    ok(v.color === 'verde' && await p.isVisible('#per-ficha [data-per-vetar]'), 'el guardia, en la ventana de RAMIRO (verde): «⛔ Vetar: negarle el acceso»');
+    await p.click('#per-ficha [data-per-vetar]');
+    await p.waitForSelector('#v-veto:not([hidden])');
+    ok(/Queda a tu nombre/.test(await txt(p, '#veto-quien')), '…la ventana dice que el veto queda a su nombre');
+    await p.fill('#veto-motivo', 'Llegó en estado inconveniente');
+    await p.click('#veto-guardar');
+    await p.waitForSelector('#v-veto', { state: 'hidden' });
+    ok(/quedó vetado/.test(await txt(p, '#toast')), '…«RAMIRO… quedó vetado: la caseta le negará la entrada»');
+    await p.waitForFunction(() => document.getElementById('per-vered').dataset.vered === 'rojo', null, { timeout: 10000 }).catch(() => {});
+    v = await veredicto(p);
+    ok(v.color === 'rojo' && /Está VETADA: «Llegó en estado inconveniente»/.test(v.texto), '…y la misma ventana ya dice «⛔ NO PUEDE ENTRAR · Está VETADA»');
+    ok(sql('ca_prueba_cdu', "SELECT usuario FROM personal_vetos WHERE clave='1' AND vigente=1") === 'punto1', '…en el servidor, a nombre del guardia');
+    await p.waitForSelector('#per-ficha [data-per-quitar-veto]', { timeout: 10000 }).catch(() => {});
+    ok(await p.isVisible('#per-ficha [data-per-quitar-veto]'), '…y puede quitar el veto que él puso');
+    await p.screenshot({ path: D + 'vetado_por_guardia.png' });
+    await p.click('#per-ficha [data-per-quitar-veto]');
+    await p.waitForFunction(() => document.getElementById('per-vered').dataset.vered === 'verde', null, { timeout: 10000 }).catch(() => {});
+    v = await veredicto(p);
+    ok(v.color === 'verde' && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_vetos WHERE clave='1' AND vigente=1") === '0', 'al quitarlo, RAMIRO vuelve a verde «TIENE TODO» (el veto queda en el historial)');
     await cerrar(p);
 
     // 6) Un carnet que no está en la base

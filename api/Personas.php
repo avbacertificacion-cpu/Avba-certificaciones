@@ -200,11 +200,23 @@ class Personas {
 
     /* ══ Vetos ════════════════════════════════════════════════════════════ */
 
-    /** VETO_AGREGAR (Administración y la planta): negarle el acceso a una persona. Motivo obligatorio; «hasta» opcional (incluido). */
+    /** ¿Puede vetar? Administración, el administrador de la planta y el guardia de la caseta (pedido del usuario: «El guardia también
+     *  debe poder vetar a una persona en esa misma pantalla de búsqueda»). */
+    public static function puedeVetar(?array $usr): bool {
+        return Personal::puedeAdministrar($usr) || ControlAccesos::esCaseta($usr);
+    }
+    /** ¿Puede quitar este veto ($v: su renglón de personal_vetos)? Administración y la planta, cualquiera; el guardia, sólo los que
+     *  puso con su cuenta (para corregir un error): los que puso Administración o la planta no los quita la caseta. */
+    public static function puedeQuitarVeto(?array $usr, array $v): bool {
+        if (Personal::puedeAdministrar($usr)) return true;
+        return ControlAccesos::esCaseta($usr) && (string)($v['usuario'] ?? '') !== '' && (string)$v['usuario'] === (string)($usr['usuario'] ?? '');
+    }
+
+    /** VETO_AGREGAR (Administración, la planta y el guardia): negarle el acceso a una persona. Motivo obligatorio; «hasta» opcional (incluido). */
     public function vetar(array $p, array $usr): array {
         // Sólo en la planta con la ficha de la persona (CDU): en ATC la caseta no niega la entrada a nadie
         if (!Planta::fichaPersona()) return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' no se usan los vetos.'];
-        if (!Personal::puedeAdministrar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración y el administrador de la planta pueden vetar a una persona.'];
+        if (!self::puedeVetar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración, el administrador de la planta y la caseta pueden vetar a una persona.'];
         $codigo = Personal::limpiarId($p['codigo'] ?? '');
         $clave = ControlAccesos::claveId($codigo);
         if ($clave === '') return ['status' => 'error', 'message' => 'Escribe el ID de la persona.'];
@@ -233,13 +245,15 @@ class Personas {
                 'message' => $quien . ' quedó vetado' . ($hasta ? ' hasta el ' . date('d/m/Y', strtotime($hasta)) : '') . ': la caseta le negará la entrada.'];
     }
 
-    /** VETO_QUITAR (Administración y la planta). Queda en el historial con quién lo quitó y por qué. */
+    /** VETO_QUITAR (Administración y la planta, cualquiera; el guardia, los que él puso). Queda en el historial con quién lo quitó y por qué. */
     public function quitarVeto(array $p, array $usr): array {
-        if (!Personal::puedeAdministrar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración y el administrador de la planta pueden quitar un veto.'];
+        if (!self::puedeVetar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración, el administrador de la planta y la caseta pueden quitar un veto.'];
         $st = $this->pdo->prepare("SELECT * FROM personal_vetos WHERE id = ?");
         $st->execute([(int)($p['id'] ?? 0)]);
         $v = $st->fetch(PDO::FETCH_ASSOC);
         if (!$v || (int)$v['vigente'] !== 1) return ['status' => 'success', 'message' => 'Ese veto ya no estaba vigente.'];
+        if (!self::puedeQuitarVeto($usr, $v)) return ['status' => 'error', 'message' => 'Ese veto lo puso ' . ((string)$v['usuario_nombre'] !== '' ? (string)$v['usuario_nombre'] : 'otra cuenta') .
+            ': sólo esa cuenta, Administración o el administrador de la planta lo quitan.'];
         $this->pdo->prepare("UPDATE personal_vetos SET vigente = NULL, quitado = ?, quitado_por = ?, quitado_motivo = ? WHERE id = ?")
             ->execute([self::ahoraTxt(), self::quien($usr), mb_substr(trim((string)($p['motivo'] ?? '')), 0, 300), (int)$v['id']]);
         return ['status' => 'success', 'message' => 'Se quitó el veto' . ($v['nombre'] !== '' ? ' de ' . $v['nombre'] : '') . ': ya puede entrar.'];
@@ -286,12 +300,13 @@ class Personas {
         $f = $this->fotoVigente($clave);
         $st = $this->pdo->prepare("SELECT * FROM personal_vetos WHERE clave = ? ORDER BY creado DESC, id DESC LIMIT 50");
         $st->execute([$clave]);
-        $vetos = array_map([self::class, 'filaVeto'], $st->fetchAll(PDO::FETCH_ASSOC));
+        $filas = $st->fetchAll(PDO::FETCH_ASSOC);
+        $vetos = array_map([self::class, 'filaVeto'], $filas);
         $veto = null;
-        foreach ($vetos as $v) if ($v['vigente']) { $veto = $v; break; }
+        foreach ($vetos as $i => $v) if ($v['vigente']) { $veto = $v + ['puede_quitar' => self::puedeQuitarVeto($usr, $filas[$i])]; break; }
         $admin = Personal::puedeAdministrar($usr);
         return ['foto' => $f ? ['id' => (int)$f['id'], 'tomada' => (string)$f['tomada'], 'por' => (string)$f['usuario_nombre']] : null,
-                'veto' => $veto, 'vetos' => $vetos, 'puede_vetar' => $admin, 'puede_quitar_foto' => $admin];
+                'veto' => $veto, 'vetos' => $vetos, 'puede_vetar' => self::puedeVetar($usr), 'puede_quitar_foto' => $admin];
     }
 
     /* ══ Para los teléfonos (la consulta de cada minuto) ═══════════════════ */

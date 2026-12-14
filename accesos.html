@@ -3609,8 +3609,11 @@
   $('lista-vetos').addEventListener('click', function (ev) { var t = ev.target.closest('[data-persona]'); if (t) abrirPersona(t.dataset.persona); });
   /* ── En «Buscar persona»: su fotografía (tomarla si no tiene; cambiarla o quitarla: Administración, la planta y el guardia —pedido
      del usuario: «El perfil de guardia deberá también poder… realizar la eliminación de la fotografía para cambiarla por una nueva»—)
-     y su veto (Administración y la planta) ── */
+     y su veto: Administración, la planta y el guardia —pedido del usuario: «El guardia también debe poder vetar a una persona en esa
+     misma pantalla de búsqueda»; el equipo fijo no: ahí pasa la gente sola—; quitarlo, Administración y la planta cualquiera y el
+     guardia sólo los que él puso (el servidor lo dice: veto.puede_quitar) ── */
   var QUITA_FOTO = GESTOR_INC || CASETA;
+  function vetaAqui() { return GESTOR_INC || (CASETA && !MODO_FIJO); }
   function pintarFichaPersona(codigo, srv) {
     var el = $('per-ficha'), pb = enPadron(codigo), f = fotoPersona(codigo);
     if (!conFicha()) { el.hidden = true; el.innerHTML = ''; return; }       // (ATC: sin la ficha de la persona)
@@ -3622,9 +3625,9 @@
       (!src && pb ? '<button class="btn sec" type="button" data-per-tomar="' + esc(pb.codigo) + '">📷 Tomar su fotografía</button>' : '') +
       (src && fotoId && QUITA_FOTO && pb ? '<button class="btn sec" type="button" data-per-cambiar-foto="' + fotoId + '" data-codigo="' + esc(pb.codigo) + '">📷 Cambiar la fotografía</button>' : '') +
       (src && fotoId && QUITA_FOTO ? '<button class="btn sec" type="button" data-per-quitar-foto="' + fotoId + '" data-codigo="' + esc(pb ? pb.codigo : codigo) + '">Quitar la fotografía</button>' : '') +
-      (GESTOR_INC && !v ? '<button class="btn rojo" type="button" data-per-vetar="' + esc(pb ? pb.codigo : codigo) + '">⛔ Vetar: negarle el acceso</button>' : '') +
+      (vetaAqui() && !v ? '<button class="btn rojo" type="button" data-per-vetar="' + esc(pb ? pb.codigo : codigo) + '">⛔ Vetar: negarle el acceso</button>' : '') +
       '</div></div>' +
-      (v ? htmlVeto(v) + (GESTOR_INC && v.id ? '<button class="btn sec" type="button" data-per-quitar-veto="' + v.id + '" style="margin-top:8px;width:100%">Quitar el veto</button>' : '') : '');
+      (v ? htmlVeto(v) + (v.id && (GESTOR_INC || (vetaAqui() && v.puede_quitar)) ? '<button class="btn sec" type="button" data-per-quitar-veto="' + v.id + '" style="margin-top:8px;width:100%">Quitar el veto</button>' : '') : '');
     el.innerHTML = h; el.hidden = false;
   }
   $('per-ficha').addEventListener('click', function (ev) {
@@ -3654,13 +3657,14 @@
         .then(hecho).catch(falla);
     }
   });
-  /* ── Ventana «Negarle el acceso» (Administración y la planta, con señal) ── */
+  /* ── Ventana «Negarle el acceso» (Administración, la planta y el guardia, con señal) ── */
   var vetoCodigo = '';
   function abrirVeto(codigo) {
     if (!enLinea()) { toast('Para vetar a una persona se necesita señal.', true); return; }
     var pb = enPadron(codigo);
     vetoCodigo = pb ? pb.codigo : codigo;
-    $('veto-quien').textContent = (pb ? pb.nombre + ' · ' : '') + 'ID ' + vetoCodigo + '. Todas las tabletas de la caseta le negarán la entrada (pantalla en rojo); su salida sí se registra.';
+    $('veto-quien').textContent = (pb ? pb.nombre + ' · ' : '') + 'ID ' + vetoCodigo + '. Todas las tabletas de la caseta le negarán la entrada (pantalla en rojo); su salida sí se registra.' +
+      (CASETA ? ' Queda a tu nombre: Administración y el administrador de la planta lo ven y lo pueden quitar.' : '');
     $('veto-motivo').value = ''; $('veto-hasta').value = ''; $('veto-hasta').min = hoyLocal();
     $('veto-err').hidden = true; $('veto-guardar').disabled = false;
     $('v-veto').hidden = false;

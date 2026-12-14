@@ -96,9 +96,23 @@ ok(d.status === 404, 'la quitada ya no se descarga');
 r = await subirFoto({ uid: uid('fp'), codigo: '00287' }, 'tok-punto2');
 ok(r.status === 'success' && !r.ya_tenia && r.id !== foto1, 'la siguiente vez se le toma otra');
 
-// ── 3) Vetos: Administración y la planta le niegan el acceso ──
-r = await post('VETO_AGREGAR', 'tok-punto1', { codigo: '00287', motivo: 'Agresión a un guardia' });
-ok(r.http === 403, 'el guardia no veta');
+// ── 3) Vetos: Administración, la planta y el guardia le niegan el acceso ──
+// El guardia también veta (pedido del usuario: «El guardia también debe poder vetar a una persona en esa misma pantalla de búsqueda»)
+// y quita el veto que él puso (para corregir un error)
+r = await post('VETO_AGREGAR', 'tok-punto1', { codigo: '00287', motivo: 'Prueba del guardia' });
+ok(r.status === 'success' && /quedó vetado/.test(r.message), 'el guardia veta a una persona: ' + r.message);
+const vetoG = r.id;
+ok(sql(`SELECT usuario FROM personal_vetos WHERE id=${vetoG}`) === 'punto1', '…queda a nombre de su cuenta');
+r = await get('ACCESOS_PERSONA', 'tok-punto1', { id: '287' });
+ok(r.ficha && r.ficha.puede_vetar && r.ficha.veto && r.ficha.veto.id === vetoG && r.ficha.veto.puede_quitar === true, '«Buscar persona»: el guardia puede quitar el veto que él puso');
+r = await get('ACCESOS_PERSONA', 'tok-punto2', { id: '287' });
+ok(r.ficha && r.ficha.puede_vetar && r.ficha.veto && r.ficha.veto.puede_quitar === false, '…otro guardia, no');
+r = await post('VETO_QUITAR', 'tok-punto2', { id: vetoG });
+ok(r.status === 'error' && /lo puso/.test(r.message), 'otro guardia no lo quita: ' + r.message);
+r = await post('VETO_QUITAR', 'tok-punto1', { id: vetoG, motivo: 'Me equivoqué' });
+ok(r.status === 'success' && sql(`SELECT CONCAT_WS('|', vigente IS NULL, quitado_motivo) FROM personal_vetos WHERE id=${vetoG}`) === '1|Me equivoqué', 'el guardia quita el veto que él puso (queda en el historial)');
+r = await post('VETO_AGREGAR', 'tok-cliente', { codigo: '00287', motivo: 'Agresión a un guardia' });
+ok(r.http === 403 || r.status === 'error', 'el cliente no veta');
 r = await post('VETO_AGREGAR', 'tok-planta', { codigo: '00287', motivo: '' });
 ok(r.status === 'error' && /motivo/i.test(r.message), 'sin motivo no se veta (lo verá la caseta)');
 r = await post('VETO_AGREGAR', 'tok-planta', { codigo: '00287', motivo: 'Agresión', hasta: dia(-1) });
@@ -124,17 +138,17 @@ r = await post('ACCESO_INCIDENCIA', 'tok-punto1', { uid: uid('i'), incidencia: '
 ok(r.status === 'success' && /Intentó entrar estando vetado/.test(r.message), 'el intento de entrar estando vetado se anota como incidencia');
 // Buscar persona: su foto y su veto
 r = await get('ACCESOS_PERSONA', 'tok-punto1', { id: '287' });
-ok(r.ficha && r.ficha.foto && r.ficha.foto.id > 0 && r.ficha.veto && r.ficha.veto.id === veto1 && r.ficha.veto.vigente && !r.ficha.puede_vetar,
-   '«Buscar persona» dice su fotografía y su veto (el guardia no puede vetar)');
+ok(r.ficha && r.ficha.foto && r.ficha.foto.id > 0 && r.ficha.veto && r.ficha.veto.id === veto1 && r.ficha.veto.vigente && r.ficha.puede_vetar && r.ficha.veto.puede_quitar === false,
+   '«Buscar persona» dice su fotografía y su veto (el guardia puede vetar, pero no quitar el que puso la planta)');
 r = await get('ACCESOS_PERSONA', 'tok-planta', { id: '00287' });
-ok(r.ficha && r.ficha.puede_vetar && r.ficha.puede_quitar_foto && r.ficha.vetos.length === 1, '…la planta sí (y ve el historial de vetos)');
+ok(r.ficha && r.ficha.puede_vetar && r.ficha.puede_quitar_foto && r.ficha.vetos.length === 2 && r.ficha.vetos.filter(x => x.vigente).length === 1, '…la planta también (y ve el historial de vetos: el que quitó el guardia y el vigente)');
 r = await get('VETOS_LISTAR', 'tok-planta');
-ok(r.status === 'success' && r.vetos.length === 1 && /RAMIRO/i.test(r.vetos[0].nombre), 'la lista de vetos, con el nombre de la base');
+ok(r.status === 'success' && r.vetos.length === 2 && r.vetos.every(x => /RAMIRO/i.test(x.nombre)) && r.vetos.filter(x => x.vigente).length === 1, 'la lista de vetos (el vigente y el que quitó el guardia), con el nombre de la base');
 r = await get('VETOS_LISTAR', 'tok-punto1');
 ok(r.http === 403, '…sólo para Administración y la planta');
 // Quitar el veto
 r = await post('VETO_QUITAR', 'tok-punto1', { id: veto1 });
-ok(r.http === 403, 'el guardia no quita vetos');
+ok(r.status === 'error' && /lo puso/.test(r.message) && sql(`SELECT vigente FROM personal_vetos WHERE id=${veto1}`) === '1', 'el guardia no quita el veto que puso la planta: ' + r.message);
 r = await post('VETO_QUITAR', 'tok-admin', { id: veto1, motivo: 'Se aclaró' });
 ok(r.status === 'success' && sql(`SELECT CONCAT_WS('|', vigente IS NULL, quitado_motivo) FROM personal_vetos WHERE id=${veto1}`) === '1|Se aclaró', 'Administración quita el veto (queda en el historial con el motivo)');
 r = await minuto('tok-punto1', { vetos_v: vv });

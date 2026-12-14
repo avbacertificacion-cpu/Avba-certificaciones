@@ -114,8 +114,8 @@ async function leerEntrada(p, id) {
     await g.waitForFunction(() => !!window.CA_LECTOR_QR, null, { timeout: 10000 });
     await g.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || 'null').total === 4; } catch (e) { return false; } }, null, { timeout: 10000 });
     await buscar(g, '00287');
-    ok(await g.isVisible('#per-ficha [data-per-cambiar-foto]') && await g.isVisible('#per-ficha [data-per-quitar-foto]') && await g.isHidden('#per-ficha [data-per-vetar]'),
-       'el guardia ve su fotografía con «📷 Cambiar la fotografía» y «Quitar la fotografía» (vetar, no: es de Administración y la planta)');
+    ok(await g.isVisible('#per-ficha [data-per-cambiar-foto]') && await g.isVisible('#per-ficha [data-per-quitar-foto]') && await g.isVisible('#per-ficha [data-per-vetar]'),
+       'el guardia ve su fotografía con «📷 Cambiar la fotografía» y «Quitar la fotografía» (y «⛔ Vetar»)');
     await g.screenshot({ path: 'tests/referencia/pantalla/guardia_foto_buscar.png' });
     const antes287 = vigente('287');
     await g.click('#per-ficha [data-per-cambiar-foto]');
