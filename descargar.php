@@ -16,6 +16,7 @@
      descargar.php?tipo=drive&id=<copia>&token=<sesión>         (copia de la base que llegó de Drive: api/Drive.php)
      descargar.php?tipo=registro_id&id=<registro>&lado=f|r&token=<sesión> (la identificación de un registro por enlace: api/RegistroAvba.php)
      descargar.php?tipo=pago_comprobante&id=<pago>&token=<sesión>  (el comprobante de un pago de nómina: api/Pagos.php)
+     descargar.php?tipo=carnets&f=<archivo>&token=<sesión>      (CDU: el PDF de los carnets de ingreso, CARNETS_PDF: api/CarnetsPdf.php)
 
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
@@ -45,6 +46,8 @@ require_once __DIR__ . '/api/Asistencia.php';
 require_once __DIR__ . '/api/Drive.php';
 require_once __DIR__ . '/api/RegistroAvba.php';
 require_once __DIR__ . '/api/Pagos.php';
+require_once __DIR__ . '/api/Correo.php';
+require_once __DIR__ . '/api/CarnetsPdf.php';
 
 $tipo = (string)($_GET['tipo'] ?? '');
 $pdo = Database::conexion();
@@ -65,7 +68,8 @@ if (ControlAccesos::esSupervisor($usr)) fallo(403, 'Esta cuenta sólo consulta l
 if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && !in_array($tipo, ['asistencia', 'registro_id', 'pago_comprobante'], true))) fallo(403, 'Esta cuenta sólo maneja el control de asistencia.');
 // Lista blanca por perfil: lo que cada uno puede pedir aquí (después, cada tipo revisa lo suyo). Un perfil que no está en la lista
 // no baja NADA: así un perfil nuevo empieza sin permiso. El auxiliar (CDU: sólo sube el Excel de la base del personal) no baja nada.
-$tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['reporte'], 'AVBA' => ['reporte'], 'NOMINA' => ['asistencia', 'registro_id', 'pago_comprobante']];
+$tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['reporte'], 'AVBA' => ['reporte'], 'NOMINA' => ['asistencia', 'registro_id', 'pago_comprobante'],
+            'AUXILIAR' => ['carnets']];   // el auxiliar (CDU): sólo el PDF de los carnets de ingreso que él armó (cuidado 43)
 $puedeTipos = $tiposDe[(string)($usr['rol'] ?? '')] ?? [];
 if ($puedeTipos !== '*' && !in_array($tipo, $puedeTipos, true))
     fallo(403, ControlAccesos::esAuxiliar($usr) ? 'Esta cuenta sólo carga el Excel de la base del personal.' : 'Tu cuenta no descarga archivos.');
@@ -141,6 +145,15 @@ if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
     header('Content-Disposition: inline; filename="' . $nombre . '"');
     header('Cache-Control: private, no-store');
+} elseif ($tipo === 'carnets') {
+    // (CDU) El PDF de los carnets de ingreso (CARNETS_PDF: api/CarnetsPdf.php, cuidado 43): Administración, la planta y el auxiliar
+    if (!Correo::mandaCarnets($usr)) fallo(403, 'Tu cuenta no imprime los carnets de ingreso.');
+    $archivo = basename((string)($_GET['f'] ?? ''));
+    $abs = CarnetsPdf::ruta($archivo);
+    if (!$abs) fallo(404, 'El PDF ya no está disponible. Vuelve a prepararlo.');
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="Carnets_de_ingreso_' . strtoupper(Planta::clave()) . '_' . substr($archivo, 8, 10) . '.pdf"');
+    header('Cache-Control: no-store');
 } elseif ($tipo === 'reporte') {
     if (!Tablero::puede($usr)) fallo(403, 'Tu cuenta no tiene acceso al tablero.');
     $archivo = basename((string)($_GET['f'] ?? ''));

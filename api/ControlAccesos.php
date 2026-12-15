@@ -1281,6 +1281,23 @@ class ControlAccesos {
         return array_map(fn($f) => $this->filaIncidencia($f, $usr), Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC)));
     }
 
+    /**
+     * Unas incidencias por su id, como las ve la pantalla y con la empresa de la base (para mandarlas por correo: api/Correo.php):
+     * de la más reciente a la más antigua, sin las de un periodo omitido y, con $desde, sólo las capturadas desde esa hora.
+     */
+    public function incidenciasPorIds(array $ids, array $usr, ?string $desde = null): array {
+        self::asegurarIncidencias($this->pdo);
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (!$ids) return [];
+        $sql = "SELECT * FROM accesos_incidencias WHERE id IN (" . implode(',', array_fill(0, count($ids), '?')) . ") AND " . Omitidos::fuera($this->pdo);
+        $args = $ids;
+        if ($desde !== null) { $sql .= " AND capturado >= ?"; $args[] = $desde; }
+        $st = $this->pdo->prepare($sql . " ORDER BY capturado DESC, id DESC");
+        $st->execute($args);
+        return array_map(fn($f) => $this->filaIncidencia($f, $usr) + ['empresa' => (string)($f['empresa'] ?? '')],
+                         Personal::conNombresDeBase($this->pdo, $st->fetchAll(PDO::FETCH_ASSOC), 'codigo', 'nombre', ['empresa' => 'empresa']));
+    }
+
     public function eliminarIncidencia(int $id, array $usr): array {
         self::asegurarIncidencias($this->pdo);
         $st = $this->pdo->prepare("SELECT * FROM accesos_incidencias WHERE id = ?");

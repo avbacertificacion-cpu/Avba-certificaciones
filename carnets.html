@@ -155,6 +155,8 @@
       <div class="listo">
         <button class="btn" type="submit" id="b-preparar">Preparar los carnets</button>
         <button class="btn sec" type="button" id="b-imprimir" hidden>🖨 Imprimir</button>
+        <button class="btn sec" type="button" id="b-pdf" hidden>📄 PDF</button>
+        <button class="btn sec" type="button" id="b-correo" hidden>✉ Enviar por correo</button>
         <span class="cifras" id="estado" aria-live="polite"></span>
       </div>
       <div class="aviso info" id="avisos" hidden style="margin-top:12px"></div>
@@ -169,6 +171,16 @@
         <p class="cifras" style="margin-top:6px">Antes de imprimir todas, imprime la primera hoja y mide con una regla la raya de arriba: debe medir 5 cm. Contra la luz, las crucecitas del frente y del reverso coinciden.</p>
       </div>
     </form>
+
+    <!-- ✉ Mandar los carnets por correo (api/Correo.php, cuidado 43): el mismo PDF (api/CarnetsPdf.php), a los correos del cliente -->
+    <div class="card" id="c-correo" hidden>
+      <h2>✉ Enviar los carnets por correo</h2>
+      <p class="cifras" id="co-que"></p>
+      <div id="co-para" style="margin-top:8px"><p>Cargando…</p></div>
+      <div class="campo"><label for="co-nota">Nota (opcional)</label><input id="co-nota" maxlength="1000" placeholder="Ej. Carnets de la gente que entró hoy."></div>
+      <p class="aviso mal" id="co-err" hidden></p>
+      <div class="listo"><button class="btn" type="button" id="b-co-enviar">Enviar</button><button class="btn sec" type="button" id="b-co-cancelar">Cancelar</button></div>
+    </div>
   </div>
   <div id="vista" class="hojas" aria-label="Carnets"></div>
 </main>
@@ -176,6 +188,7 @@
 
 <script src="js/destinos.js"></script>
 <script src="js/buscar-carnet.js"></script>  <!-- «Buscar por nombre» en «Uno o unos carnets» -->
+<script src="js/correo.js"></script>  <!-- ✉ a quién se manda un correo (los carnets) -->
 <script>
 (function () {
   'use strict';
@@ -465,6 +478,7 @@
     if (porEmpresa) p.orden = 'empresa';
     var b = $('b-preparar'), gente = [], info = null;
     b.disabled = true; $('b-imprimir').hidden = true; $('avisos').hidden = true; $('como-imprimir').hidden = true; $('vista').innerHTML = '';
+    $('b-pdf').hidden = true; $('b-correo').hidden = true; $('c-correo').hidden = true; ULTIMO = null;
     $('estado').textContent = 'Preparando…';
     (function lote(desde) {
       p.desde_n = desde;
@@ -487,6 +501,10 @@
         $('estado').textContent = total ? total + (total === 1 ? ' carnet listo' : ' carnets listos') + ' en ' + hojas.length + (hojas.length === 1 ? ' hoja' : ' hojas') + ' (frente y reverso).'
                                         : (q === 'fechas' ? 'Nadie entró a la base esos días.' : 'No hay a quién imprimirle carnet con eso.');
         $('b-imprimir').hidden = !total; $('como-imprimir').hidden = !total;
+        // Lo mismo, en PDF (para guardarlo) o por correo: el servidor arma el PDF con el mismo diseño (api/CarnetsPdf.php)
+        ULTIMO = total ? { p: Object.assign({}, p, { desde_n: undefined }), total: total, hojas: hojas.length } : null;
+        if (ULTIMO) delete ULTIMO.p.desde_n;
+        $('b-pdf').hidden = !total; $('b-correo').hidden = !total;
         var av = [];
         if (info.no_estan_total) av.push('No están en la base (no se imprimen): ' + lista(info.no_estan, info.no_estan_total) + '.');
         if ((info.no_son || []).length) av.push('Son del personal de AVBA con su QR propio (no se imprimen aquí: su carnet es el verde, en Control de asistencia → Colaboradores): ' + info.no_son.join(', ') + '.');
@@ -500,6 +518,52 @@
     });
   });
   $('b-imprimir').addEventListener('click', function () { window.print(); });
+
+  /* ── 📄 El PDF y ✉ el correo (api/Correo.php, cuidado 43). Pedido del usuario: «Vamos a implementar el envío de carnets por correo
+        electrónico. Que el cliente nos proporcione un correo y nosotros enviemos lo que se generó». El servidor arma el PDF con el
+        mismo diseño de esta página (api/CarnetsPdf.php) y lo manda desde el correo del Sistema de Gestión a los correos del cliente
+        que registró Administración AVBA en Cuentas (js/correo.js) ── */
+  var ULTIMO = null, SEL = null;
+  function urlPdf(r) { return r.url + '&token=' + encodeURIComponent(ses.token); }
+  $('b-pdf').addEventListener('click', function () {
+    if (!ULTIMO) return;
+    var b = this, w = null;
+    try { w = window.open('', '_blank'); } catch (e) {}          // se abre ya (un iPhone no abre una ventana después de esperar)
+    b.disabled = true; b.textContent = 'Armando el PDF…';
+    post('CARNETS_PDF', ULTIMO.p).then(function (r) {
+      b.disabled = false; b.textContent = '📄 PDF';
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo armar el PDF.');
+      var url = urlPdf(r);
+      if (w && !w.closed) w.location.href = url;
+      $('estado').innerHTML = esc(r.carnets + (r.carnets === 1 ? ' carnet' : ' carnets') + ' en PDF (' + r.hojas + (r.hojas === 1 ? ' hoja' : ' hojas') + '): ') +
+        '<a href="' + esc(url) + '" target="_blank" rel="noopener" id="a-pdf">Abrir el PDF</a>';
+    }).catch(function (e) { b.disabled = false; b.textContent = '📄 PDF'; if (w && !w.closed) w.close(); toast(e.message, true); });
+  });
+  $('b-correo').addEventListener('click', function () {
+    if (!ULTIMO) return;
+    $('c-correo').hidden = false; $('co-err').hidden = true; $('b-co-enviar').disabled = true;
+    $('co-que').textContent = 'Se manda un PDF con ' + (ULTIMO.total === 1 ? 'el carnet' : 'los ' + ULTIMO.total + ' carnets') + ' que preparaste (' +
+      ULTIMO.hojas + (ULTIMO.hojas === 1 ? ' hoja' : ' hojas') + ', frente y reverso), con el mismo diseño, y cómo imprimirlos.';
+    $('co-para').innerHTML = '<p class="cifras">Cargando…</p>';
+    $('c-correo').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    fetch(API + '?action=CORREO_DESTINOS', { headers: { Authorization: 'Bearer ' + ses.token } }).then(json).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer los correos del cliente.');
+      SEL = CA_CORREO.poner($('co-para'), r);
+      $('b-co-enviar').disabled = !SEL.hay;
+    }).catch(function (e) { $('co-para').innerHTML = ''; $('co-err').textContent = e.message; $('co-err').hidden = false; });
+  });
+  $('b-co-cancelar').addEventListener('click', function () { $('c-correo').hidden = true; });
+  $('b-co-enviar').addEventListener('click', function () {
+    if (!ULTIMO || !SEL) return;
+    var d = SEL.datos(), b = this;
+    if (d.error) { $('co-err').textContent = d.error; $('co-err').hidden = false; return; }
+    $('co-err').hidden = true; b.disabled = true; b.textContent = 'Enviando…';
+    post('CARNETS_CORREO', Object.assign({}, ULTIMO.p, { para: d.para, otros: d.otros, nota: $('co-nota').value.trim() })).then(function (r) {
+      b.disabled = false; b.textContent = 'Enviar';
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo enviar el correo.');
+      SEL.recordar(d.para); $('c-correo').hidden = true; $('co-nota').value = ''; toast(r.message);
+    }).catch(function (e) { b.disabled = false; b.textContent = 'Enviar'; $('co-err').textContent = e.message; $('co-err').hidden = false; });
+  });
   window.addEventListener('beforeprint', function () { $('vista').style.zoom = ''; });
   window.addEventListener('afterprint', escalar);
 

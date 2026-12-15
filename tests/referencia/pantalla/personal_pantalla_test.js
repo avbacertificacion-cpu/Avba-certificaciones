@@ -160,6 +160,9 @@ EOF`);
   await g.evaluate(() => window.dispatchEvent(new Event('online'))); await g.waitForTimeout(5000);
   ok(sql("SELECT CONCAT(tipos,'|',detalle,'|',origen,'|',foto<>'') FROM personal_permisos WHERE clave='316'") === 'HERRAMIENTA|Pulidora y extensión|caseta|1'
      && sql("SELECT COUNT(*) FROM personal_permisos_fotos f JOIN personal_permisos p ON p.id = f.permiso_id WHERE p.clave='316' AND f.clase='E'") === '1', 'al volver la señal se envía con sus dos fotos');
+  // La tarjeta se pone al día cuando el teléfono baja otra vez los permisos (después de enviar): se espera a que cambie, hasta 15 s
+  await g.waitForFunction(() => { const t = document.getElementById('tarjeta-ultima').textContent; return /Herramienta o material/.test(t) && !/Por enviar/.test(t) && /CASETA PUNTO 1/.test(t); },
+                          null, { timeout: 15000 }).catch(() => {});
   ult = (await g.textContent('#tarjeta-ultima')).replace(/\s+/g, ' ');
   ok(/Herramienta o material/.test(ult) && !/Por enviar/.test(ult) && /CASETA PUNTO 1/.test(ult), 'y la tarjeta ya lo muestra guardado');
   ok((await g.$$eval('#lista li.reg', l => l.filter(x => /permiso/i.test(x.textContent)).length)) === 0, 'el permiso no aparece como entrada o salida en la lista');

@@ -36,6 +36,8 @@ require_once __DIR__ . '/EnlaceSupervisor.php';
 require_once __DIR__ . '/VistaPrevia.php';
 require_once __DIR__ . '/RegistroAvba.php';
 require_once __DIR__ . '/Pagos.php';
+require_once __DIR__ . '/Correo.php';
+require_once __DIR__ . '/CarnetsPdf.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -208,6 +210,7 @@ try {
             'ACCESOS_PERSONA',                                     // «Buscar persona»: sus entradas y salidas, cuánto lleva dentro o fuera
             'PERSONA_EN_LINEA',                                    // CDU, con internet: lo de la persona que se leyó, de la base de datos
             'APP_DIAGNOSTICO',                                     // lo que la app anotó cuando la pantalla se trabó
+            'CORREO_DESTINOS', 'INC_CORREO', 'INC_CORREO_ESTADO',  // mandar por correo las incidencias del turno (api/Correo.php)
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo puede registrar entradas y salidas.'], 403);
     }
@@ -263,7 +266,7 @@ try {
     // Algunas acciones (PADRON_CAJA…) no revisan el perfil: esta lista es lo que lo protege.
     // También imprime los carnets de ingreso (carnets.html, CARNETS_INGRESO; pedido del usuario, 14/12/2026: «También desde el perfil auxiliar»)
     if (ControlAccesos::esAuxiliar($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'SP_ENLACE', 'SP_ENLACE_GUARDAR', 'PADRON_IMPORTAR', 'APP_DIAGNOSTICO',
-                                                                 'CARNETS_INGRESO'], true)) {
+                                                                 'CARNETS_INGRESO', 'CARNETS_PDF', 'CARNETS_CORREO', 'CORREO_DESTINOS'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo carga el Excel de la base del personal.'], 403);
     }
 
@@ -278,7 +281,8 @@ try {
                  'REG_ENLACE_NUEVO', 'REG_ENLACE_QUITAR', 'REG_APROBAR', 'REG_RECHAZAR',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'APP_DIAGNOSTICO',
-                 'DESCANSO_AGREGAR', 'DESCANSO_QUITAR'];
+                 'DESCANSO_AGREGAR', 'DESCANSO_QUITAR',
+                 'CORREO_DESTINO_GUARDAR', 'CORREO_DESTINO_QUITAR', 'CORREO_PRUEBA', 'INC_CORREO', 'CARNETS_CORREO', 'CARNETS_PDF'];
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
     $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
@@ -430,6 +434,18 @@ try {
         case 'PADRON_EXCEL':      respuesta((new Personal($pdo))->excel($usr));
         // Etiquetas con el código QR para imprimir (la planta que lee QR: qr.html)
         case 'QR_ETIQUETAS':      respuesta((new Personal($pdo))->etiquetasQr($datos, $usr));
+        // El envío por correo (api/Correo.php, cuidado 43): los correos del cliente (Administración AVBA en Cuentas), las incidencias
+        // que elige el guardia y los carnets de ingreso en PDF (api/CarnetsPdf.php), con el correo del Sistema de Gestión
+        case 'CORREO_ESTADO':          respuesta((new Correo($pdo))->estado($usr));
+        case 'CORREO_DESTINOS':        respuesta((new Correo($pdo))->destinos($usr));
+        case 'CORREO_DESTINO_GUARDAR': respuesta((new Correo($pdo))->destinoGuardar($datos, $usr));
+        case 'CORREO_DESTINO_QUITAR':  respuesta((new Correo($pdo))->destinoQuitar($datos, $usr));
+        case 'CORREO_PRUEBA':          respuesta((new Correo($pdo))->prueba($datos, $usr));
+        case 'CORREOS_ENVIADOS':       respuesta((new Correo($pdo))->enviados($usr));
+        case 'INC_CORREO':             respuesta((new Correo($pdo))->enviarIncidencias($datos, $usr));
+        case 'INC_CORREO_ESTADO':      respuesta((new Correo($pdo))->incidenciasEnviadas($datos, $usr));
+        case 'CARNETS_PDF':            respuesta((new Correo($pdo))->pdfCarnets($datos, $usr));
+        case 'CARNETS_CORREO':         respuesta((new Correo($pdo))->enviarCarnets($datos, $usr));
         case 'CARNETS_INGRESO':   respuesta((new Personal($pdo))->carnetsIngreso($datos, $usr));      // (CDU) los carnets de ingreso para enmicar (carnets.html)
 
         // ── Días omitidos (Omitidos.php): lo de las pruebas no cuenta. Sólo Administración AVBA ──

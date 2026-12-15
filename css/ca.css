@@ -66,3 +66,17 @@ main.ancho{max-width:900px;margin-top:16px}
   font-size:14px;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.2);z-index:20}
 .toast.err{background:var(--rojo)}
 [hidden]{display:none!important}
+/* ✉ El envío por correo (js/correo.js, cuidado 43): a quién se manda (los correos del cliente) */
+.co-lista{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+.co-op{display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1.5px solid #dfe5ef;border-radius:10px;cursor:pointer;font-size:14px;color:#1a1a2e;background:#fff;font-weight:400}
+.co-op input{width:20px;height:20px;flex:none;margin-top:1px}
+.co-op span{min-width:0}
+.co-op small{display:block;font-size:12px;color:#5a6072;word-break:break-all}
+.co-op:has(input:checked){border-color:#185FA5;background:#F3F8FD}
+.co-aviso{border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.45;margin:4px 0 10px}
+.co-aviso.mal{background:#FCEBEB;color:#A32D2D}
+.co-aviso.info{background:#FFF3D6;color:#8A5A00}
+.co-otros{margin:6px 0 10px}
+.co-otros label{display:block;font-size:12.5px;font-weight:700;color:#5a6072;margin-bottom:6px}
+.co-otros input{width:100%;padding:11px 12px;border:1.5px solid #dfe5ef;border-radius:10px;font-size:15px;color:#1a1a2e;font-family:inherit;background:#fff}
+.co-otros small{display:block;font-size:12px;color:#5a6072;margin-top:5px}

@@ -19,6 +19,9 @@
   «Para los supervisores no será necesario iniciar sesión, solo debe ser una URL especial». Crear el enlace, copiarlo, abrirlo,
   su QR (para abrirlo con la cámara del teléfono), cambiarlo (el anterior deja de servir) y desactivarlo; y el QR del código de
   prueba de la pantalla del supervisor.
+  «✉ Correos del cliente» (api/Correo.php, cuidado 43): a ellos se mandan los carnets de ingreso (carnets.html) y el reporte de
+  incidencias que eligen los guardias al terminar su turno (accesos.html). Agregar (con un nombre), quitar, mandar un correo de
+  prueba, de qué correo sale (el del Sistema de Gestión) y los últimos envíos.
 -->
 <style>
   .qrs{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px}
@@ -56,6 +59,21 @@
       <h2>🔗 Enlace para supervisores (sin contraseña)</h2>
       <p>Con este enlace, los supervisores abren directo su pantalla —un botón muy grande para escanear el QR del carnet y ver los <b>cursos DC-3 vigentes</b> de la persona—, <b>sin usuario ni contraseña</b>. También funciona sin internet, con la copia que baja al abrirlo.</p>
       <div id="enlace-cuerpo"><p>Cargando…</p></div>
+    </div>
+
+    <!-- El envío por correo (api/Correo.php, cuidado 43): los correos del cliente a los que se mandan los carnets y las incidencias -->
+    <div class="card" id="c-correos">
+      <h2>✉ Correos del cliente</h2>
+      <p>A estos correos se mandan los <b>carnets de ingreso</b> (desde «Carnets de ingreso») y el <b>reporte de incidencias</b> que eligen los guardias al terminar su turno.
+        Los guardias y el auxiliar sólo eligen de esta lista; Administración y el administrador de la planta también pueden escribir otro.</p>
+      <div id="co-estado" style="margin-top:10px"><p>Cargando…</p></div>
+      <div id="co-lista"></div>
+      <form class="fila" id="f-co" autocomplete="off" style="align-items:flex-end;margin-top:10px">
+        <div class="campo"><label for="co-correo">Correo</label><input id="co-correo" type="email" maxlength="190" required placeholder="Ej. seguridad@cliente.com" autocapitalize="none" spellcheck="false"></div>
+        <div class="campo"><label for="co-nombre">Nombre (opcional)</label><input id="co-nombre" maxlength="120" placeholder="Ej. Seguridad del cliente"></div>
+        <div class="campo" style="flex:0 0 auto"><button class="btn" type="submit" id="b-co-agregar">Agregar</button></div>
+      </form>
+      <details id="co-envios"><summary style="cursor:pointer;font-weight:700;color:var(--azul-dark);font-size:14px">Últimos envíos</summary><div id="co-envios-l" style="margin-top:6px"><p>Cargando…</p></div></details>
     </div>
 
     <!-- Alta / edición -->
@@ -258,6 +276,70 @@
       toast(r.message); pintarEnlace(r);
     }).catch(function (e) { b.disabled = false; toast(e.message, true); });
   });
+  /* ── ✉ Los correos del cliente (api/Correo.php, cuidado 43): a ellos se mandan los carnets de ingreso y las incidencias. Sale del
+        correo del Sistema de Gestión (certificaciones@avba.com.mx): aquí sólo se dice cuál y si responde, con un correo de prueba ── */
+  var TIPO_ENVIO = { prueba: 'Correo de prueba', incidencias: 'Incidencias', carnets: 'Carnets de ingreso' };
+  function cargarCorreos() {
+    api('CORREO_ESTADO', null, 'GET').then(function (r) {
+      $('co-estado').innerHTML = !r || r.status !== 'success' ? '<p class="aviso mal">' + esc((r && r.message) || 'No se pudo leer el correo de salida.') + '</p>'
+        : r.configurado ? '<p class="aviso bien" data-co-ok>Los correos salen de <b>' + esc(r.de) + '</b> (' + esc(r.origen_texto) + ').</p>'
+        : '<p class="aviso mal" data-co-mal>' + esc(r.message) + '</p>';
+    }).catch(function () {});
+    api('CORREO_DESTINOS', null, 'GET').then(pintarCorreos).catch(function (e) { $('co-lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+    cargarEnvios();
+  }
+  function pintarCorreos(r) {
+    if (!r || r.status !== 'success') { $('co-lista').innerHTML = '<p class="aviso mal">' + esc((r && r.message) || 'No se pudieron leer los correos.') + '</p>'; return; }
+    var l = r.destinos || [];
+    $('co-lista').innerHTML = !l.length ? '<p class="aviso info" data-co-vacio>Todavía no hay correos del cliente: agrega el primero abajo.</p>'
+      : l.map(function (d) {
+          return '<div class="cuenta" data-co="' + d.id + '"><div class="datos"><b>' + esc(d.nombre || d.correo) + '</b><div class="u">' + esc(d.correo) + '</div>' +
+            '<div class="m">Agregado el ' + esc(fecha(d.creado)) + (d.por ? ' por ' + esc(d.por) : '') + '</div></div>' +
+            '<div class="acc"><button class="btn sec chico" type="button" data-co-probar="' + d.id + '">Mandar prueba</button>' +
+            '<button class="btn peligro chico" type="button" data-co-quitar="' + d.id + '" data-co-correo="' + esc(d.correo) + '">Quitar</button></div></div>';
+        }).join('');
+  }
+  function cargarEnvios() {
+    return api('CORREOS_ENVIADOS', null, 'GET').then(function (r) {
+      var l = (r && r.envios) || [];
+      $('co-envios-l').innerHTML = !l.length ? '<p>Todavía no se ha mandado nada.</p>' : l.map(function (e) {
+        return '<div class="cuenta" data-envio="' + esc(e.resultado) + '"><div class="datos"><b>' + esc(TIPO_ENVIO[e.tipo] || e.tipo) + (e.n ? ' (' + e.n + ')' : '') + '</b> ' +
+          (e.resultado === 'enviado' ? '<span class="etq verde">✔ Enviado</span>' : '<span class="etq" style="background:var(--rojo-claro);color:var(--rojo)">✖ No salió</span>') +
+          '<div class="m">' + esc(fecha(e.cuando)) + ' · ' + esc(e.quien) + ' · a ' + esc(e.para) + '</div>' +
+          (e.error ? '<div class="m" style="color:var(--rojo)">' + esc(e.error) + '</div>' : '') + '</div></div>';
+      }).join('');
+    }).catch(function () {});
+  }
+  $('f-co').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var b = $('b-co-agregar'); b.disabled = true;
+    api('CORREO_DESTINO_GUARDAR', { correo: $('co-correo').value.trim(), nombre: $('co-nombre').value.trim() }).then(function (r) {
+      b.disabled = false;
+      if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo agregar.', true); return; }
+      toast(r.message); pintarCorreos(r); $('f-co').reset();
+    }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+  });
+  $('co-lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.coProbar) {
+      b.disabled = true; b.textContent = 'Mandando…';
+      api('CORREO_PRUEBA', { para: [+b.dataset.coProbar] }).then(function (r) {
+        b.disabled = false; b.textContent = 'Mandar prueba';
+        toast((r && r.message) || 'No se pudo mandar.', !r || r.status !== 'success'); cargarEnvios();
+      }).catch(function (e) { b.disabled = false; b.textContent = 'Mandar prueba'; toast(e.message, true); });
+      return;
+    }
+    if (b.dataset.coQuitar) {
+      if (!confirm('¿Quitar ' + b.dataset.coCorreo + ' de los correos del cliente? Ya no se podrá elegir al mandar carnets o incidencias.')) return;
+      b.disabled = true;
+      api('CORREO_DESTINO_QUITAR', { id: +b.dataset.coQuitar }).then(function (r) {
+        if (!r || r.status !== 'success') { b.disabled = false; toast((r && r.message) || 'No se pudo quitar.', true); return; }
+        toast(r.message); pintarCorreos(r);
+      }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+    }
+  });
+  $('co-envios').addEventListener('toggle', function () { if (this.open) cargarEnvios(); });
+
   function pintar() {
     if (!cuentas.length) { $('lista').innerHTML = '<p>Sin cuentas.</p>'; return; }
     $('lista').innerHTML = cuentas.map(function (c) {
@@ -387,6 +469,7 @@
     }).catch(function (e) { b.disabled = false; toast(e.message, true); });
   });
   cargar();
+  cargarCorreos();
 })();
 </script>
 </body>

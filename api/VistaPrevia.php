@@ -33,6 +33,8 @@ class VistaPrevia {
         'ASIS_PAGOS',                                        // los pagos de nómina: sólo verlos (registrar o quitar un pago, no)
         'CARNETS_AVBA',                                      // (CDU) los carnets del personal de AVBA: sólo se arman para imprimir
         'CARNETS_INGRESO',                                   // (CDU) los carnets de ingreso: también, sólo se arman para imprimir
+        'CARNETS_PDF',                                       // …y su PDF (mandarlo por correo, no)
+        'CORREO_DESTINOS', 'INC_CORREO_ESTADO',              // los correos del cliente y qué incidencias ya se mandaron: sólo verlos
         'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'TABLERO_INC_PDF',
     ];
 

@@ -287,6 +287,32 @@
   #tarjeta-inc{border:2px solid #F5C58A}
   #tarjeta-inc h2{color:#9A4A00;display:flex;align-items:center;gap:8px}
   #tarjeta-inc h2 em{font-style:normal;background:#b45309;color:#fff;border-radius:999px;font-size:12px;padding:2px 9px}
+  /* ✉ Enviar las incidencias por correo (api/Correo.php, cuidado 43): el botón de la tarjeta y su ventana */
+  .inc-correo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+  .inc-correo .btn{min-height:40px;padding:8px 14px}
+  .ic-sel{display:flex;gap:14px;align-items:center;font-size:13px;margin:8px 0 6px;color:var(--texto-sub)}
+  .ic-sel button{background:none;border:0;color:var(--azul);cursor:pointer;padding:4px 0;font:inherit;font-weight:700}
+  .ic-lista{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:6px;max-height:min(40vh,360px);overflow:auto}
+  .ic-op{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border:1.5px solid #dfe5ef;border-radius:10px;cursor:pointer;font-size:13.5px;line-height:1.4;font-weight:400;color:var(--texto)}
+  .ic-op input{width:20px;height:20px;flex:none;margin-top:1px}
+  .ic-op span{min-width:0}
+  .ic-op small{display:block;color:var(--texto-sub);font-size:12.5px}
+  .ic-op em{display:block;font-style:normal;color:var(--verde);font-weight:700;font-size:12px;margin-top:3px}
+  .ic-op:has(input:checked){border-color:var(--azul);background:#F3F8FD}
+  /* ✉ El envío por correo (js/correo.js, cuidado 43): a quién se manda (los correos del cliente) */
+  .co-lista{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+  .co-op{display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1.5px solid #dfe5ef;border-radius:10px;cursor:pointer;font-size:14px;color:#1a1a2e;background:#fff;font-weight:400}
+  .co-op input{width:20px;height:20px;flex:none;margin-top:1px}
+  .co-op span{min-width:0}
+  .co-op small{display:block;font-size:12px;color:#5a6072;word-break:break-all}
+  .co-op:has(input:checked){border-color:#185FA5;background:#F3F8FD}
+  .co-aviso{border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.45;margin:4px 0 10px}
+  .co-aviso.mal{background:#FCEBEB;color:#A32D2D}
+  .co-aviso.info{background:#FFF3D6;color:#8A5A00}
+  .co-otros{margin:6px 0 10px}
+  .co-otros label{display:block;font-size:12.5px;font-weight:700;color:#5a6072;margin-bottom:6px}
+  .co-otros input{width:100%;padding:11px 12px;border:1.5px solid #dfe5ef;border-radius:10px;font-size:15px;color:#1a1a2e;font-family:inherit;background:#fff}
+  .co-otros small{display:block;font-size:12px;color:#5a6072;margin-top:5px}
   .reg .det{font-size:13px;color:var(--texto);margin-top:3px;overflow-wrap:anywhere}
   .per-inc{margin-top:12px}
   .per-inc h3{font-size:13.5px;font-weight:800;color:#9A4A00;margin-bottom:6px}
@@ -810,6 +836,8 @@
 
   <div class="tarjeta" id="tarjeta-inc" hidden>
     <h2 id="tit-inc">Incidencias</h2>
+    <!-- ✉ Mandar las incidencias por correo (api/Correo.php): el guardia, al terminar su turno, elige cuáles y a quién -->
+    <div class="inc-correo" id="inc-correo-fila" hidden><button class="btn sec" type="button" id="b-inc-correo">✉ Enviar por correo</button></div>
     <ul class="lista" id="lista-inc"></ul>
   </div>
 
@@ -1038,6 +1066,25 @@
   </div>
 </div>
 
+<!-- ✉ Enviar las incidencias por correo (api/Correo.php, cuidado 43): el guardia elige cuáles y a quién, al terminar su turno -->
+<div class="fondo" id="v-inc-correo" hidden style="z-index:105">
+  <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="ic-tit">
+    <b id="ic-tit" style="font-size:16px;display:block">✉ Enviar incidencias por correo</b>
+    <p class="ayuda" style="margin-top:4px">Elige qué incidencias se mandan y a quién. Van en el cuerpo del correo y en un PDF adjunto.</p>
+    <div class="ic-sel"><button type="button" id="ic-todas">Todas</button><button type="button" id="ic-ninguna">Ninguna</button><span id="ic-n"></span></div>
+    <ul class="ic-lista" id="ic-lista"></ul>
+    <p class="nota" id="ic-pend" hidden></p>
+    <div class="lbl" style="margin-top:8px">¿A quién?</div>
+    <div id="ic-para"></div>
+    <div class="campo"><label for="ic-nota">Nota (opcional)</label><textarea id="ic-nota" maxlength="1000" placeholder="Ej. Turno sin otras novedades."></textarea></div>
+    <p class="nota mal" id="ic-err" hidden></p>
+    <div class="botones">
+      <button class="btn sec" type="button" id="ic-cancelar">Cancelar</button>
+      <button class="btn prim" type="button" id="ic-enviar">Enviar</button>
+    </div>
+  </div>
+</div>
+
 <!-- «Este registro» (CDU: la ficha de la persona): al tocar un registro de la lista, su fotografía registrada junto a la foto de
      esa lectura y «Quitar su fotografía» (la caseta le toma otra la próxima vez que pase su QR) -->
 <div class="fondo" id="v-ingreso" hidden style="z-index:105">   <!-- debajo de la foto en grande (#v-foto, 110) -->
@@ -1140,6 +1187,7 @@
 <script src="js/app-actualizar.js"></script>
 <script src="js/lector-qr.js"></script>
 <script src="js/base-local.js"></script>
+<script src="js/correo.js"></script>  <!-- ✉ a quién se manda un correo (las incidencias del turno) -->
 <script>
 (function () {
   'use strict';
@@ -4672,7 +4720,71 @@
     $('tit-inc').innerHTML = (CASETA && !incEliminables() ? 'Tus incidencias' : 'Incidencias') + (ks.length > 1 ? ' de los dos turnos' : ' del turno') + ' <em>' + n + '</em>';
     $('lista-inc').innerHTML = pend.slice().reverse().map(function (x) { return filaInc(x, true); }).join('') +
                                srv.map(function (x) { return filaInc(x, false); }).join('');
+    INC_SRV = srv.filter(function (x) { return x.id; }); INC_PEND = pend.filter(function (x) { return !x.error; }).length;
+    $('inc-correo-fila').hidden = !(mandaIncCorreo() && INC_SRV.length);
   }
+
+  /* ── ✉ Enviar las incidencias por correo (api/Correo.php, cuidado 43). Pedido del usuario: «Ellos también deben poder enviar el
+        reporte de incidencias al terminar su turno… Ellos puedan seleccionar las incidencias que desean reportar y enviarla a un
+        correo que nos proporcionen». El guardia (no la tableta sola), Administración y la planta: las de la tarjeta que ya llegaron
+        al sistema, a los correos del cliente que registró Administración AVBA en Cuentas (js/correo.js). El servidor arma el
+        correo y el PDF; las que ya se mandaron salen marcadas (y sin elegir) ── */
+  var INC_SRV = [], INC_PEND = 0, IC = null;
+  function mandaIncCorreo() { return CASETA ? !MODO_FIJO : GESTOR_INC; }
+  function idsIc() { return Array.prototype.map.call(document.querySelectorAll('#ic-lista input[data-ic]:checked'), function (i) { return +i.dataset.ic; }); }
+  function contarIc() {
+    var n = idsIc().length;
+    $('ic-n').textContent = n === 1 ? '1 elegida' : n + ' elegidas';
+    $('ic-enviar').textContent = n ? 'Enviar ' + (n === 1 ? '1 incidencia' : n + ' incidencias') : 'Enviar';
+  }
+  function errIc(t) { $('ic-err').textContent = t; $('ic-err').hidden = !t; }
+  function abrirIncCorreo() {
+    if (!enLinea()) { toast('Para enviar por correo se necesita internet.', true); return; }
+    var lista = INC_SRV.slice();
+    if (!lista.length) return;
+    IC = { sel: null };
+    $('ic-lista').innerHTML = '<li class="ayuda">Cargando…</li>'; $('ic-para').innerHTML = ''; $('ic-nota').value = ''; errIc('');
+    $('ic-pend').hidden = !INC_PEND;
+    $('ic-pend').textContent = INC_PEND === 1 ? 'Una incidencia de este equipo todavía no llega al sistema: se podrá mandar en cuanto llegue.'
+                                               : INC_PEND + ' incidencias de este equipo todavía no llegan al sistema: se podrán mandar en cuanto lleguen.';
+    $('ic-enviar').disabled = true; $('ic-enviar').textContent = 'Enviar'; $('ic-n').textContent = '';
+    $('v-inc-correo').hidden = false;
+    Promise.all([api('CORREO_DESTINOS', {}, 'GET'), api('INC_CORREO_ESTADO', { ids: lista.map(function (x) { return x.id; }) })]).then(function (rs) {
+      var d = rs[0], e = rs[1] || {};
+      if (!d || d.status !== 'success') throw new Error((d && d.message) || 'No se pudieron leer los correos del cliente.');
+      if (!IC) return;
+      var ya = e.enviadas || {};
+      IC.sel = CA_CORREO.poner($('ic-para'), d);
+      $('ic-lista').innerHTML = lista.map(function (x) {
+        var env = ya[x.id];
+        return '<li><label class="ic-op" data-inc-correo="' + x.id + '"><input type="checkbox" data-ic="' + x.id + '"' + (env ? '' : ' checked') + '><span>' +
+          '<b>' + esc(nombreTipoInc(x).toUpperCase()) + '</b> · ' + esc(cuando(x.capturado || '')) + '<br>' +
+          esc(x.persona || (x.codigo ? 'ID ' + x.codigo : 'Sin credencial')) + (x.codigo && x.persona ? ' · ' + esc(x.codigo) : '') +
+          (x.detalle ? '<small>' + esc(x.detalle) + '</small>' : '') +
+          (env ? '<em data-ya>✔ Ya se envió ' + esc(cuando(env.cuando)) + ' a ' + esc(env.para) + '</em>' : '') + '</span></label></li>';
+      }).join('');
+      contarIc();
+      $('ic-enviar').disabled = !IC.sel.hay;
+    }).catch(function (err) { $('ic-lista').innerHTML = ''; errIc(err.message || 'No se pudo.'); });
+  }
+  $('b-inc-correo').onclick = abrirIncCorreo;
+  $('ic-lista').addEventListener('change', contarIc);
+  $('ic-todas').onclick = function () { document.querySelectorAll('#ic-lista input[data-ic]').forEach(function (i) { i.checked = true; }); contarIc(); };
+  $('ic-ninguna').onclick = function () { document.querySelectorAll('#ic-lista input[data-ic]').forEach(function (i) { i.checked = false; }); contarIc(); };
+  $('ic-cancelar').onclick = function () { $('v-inc-correo').hidden = true; IC = null; };
+  $('ic-enviar').onclick = function () {
+    if (!IC || !IC.sel) return;
+    var ids = idsIc(), d = IC.sel.datos(), b = this;
+    if (!ids.length) { errIc('Elige al menos una incidencia.'); return; }
+    if (d.error) { errIc(d.error); return; }
+    if (!enLinea()) { errIc('Para enviar por correo se necesita internet.'); return; }
+    errIc(''); b.disabled = true; b.textContent = 'Enviando…';
+    api('INC_CORREO', { ids: ids, para: d.para, otros: d.otros, nota: $('ic-nota').value.trim() }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo enviar el correo.');
+      if (IC && IC.sel) IC.sel.recordar(d.para);
+      $('v-inc-correo').hidden = true; IC = null; toast(r.message);
+    }).catch(function (e) { b.disabled = false; contarIc(); errIc(e.message || 'No se pudo enviar el correo.'); });
+  };
   /* Administración: aviso cuando llega una incidencia nueva (la lista se actualiza cada 30 s) */
   var incVistas = null;
   function avisarIncidenciasNuevas(lista) {

@@ -267,20 +267,24 @@ final class Planta {
         }
     }
 
-    /** Las define('X', 'texto') de un config.php, sin ejecutarlo (con el analizador de PHP: sólo textos fijos). */
+    /** Las define('X', 'texto') de un config.php, sin ejecutarlo (con el analizador de PHP: sólo textos fijos y, como texto,
+     *  números enteros: el puerto del correo, MAIL_PORT, del config.php del Sistema de Gestión; api/Correo.php). */
     private static function datosDeConfig(string $archivo): array {
-        $src = $archivo !== '' ? @file_get_contents($archivo) : false;
+        $src = $archivo !== '' && is_file($archivo) ? @file_get_contents($archivo) : false;
         if (!is_string($src) || $src === '') return [];
         $t = array_values(array_filter(token_get_all($src), fn($x) => !is_array($x) || !in_array($x[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
         $txt = fn($x) => is_array($x) && $x[0] === T_CONSTANT_ENCAPSED_STRING;
         $r = [];
         for ($i = 0, $n = count($t); $i + 5 < $n; $i++) {
             if (!is_array($t[$i]) || $t[$i][0] !== T_STRING || strcasecmp($t[$i][1], 'define') !== 0) continue;
-            if ($t[$i + 1] !== '(' || !$txt($t[$i + 2]) || $t[$i + 3] !== ',' || !$txt($t[$i + 4]) || $t[$i + 5] !== ')') continue;
-            $r[self::literal($t[$i + 2][1])] = self::literal($t[$i + 4][1]);
+            if ($t[$i + 1] !== '(' || !$txt($t[$i + 2]) || $t[$i + 3] !== ',' || $t[$i + 5] !== ')') continue;
+            if ($txt($t[$i + 4])) $r[self::literal($t[$i + 2][1])] = self::literal($t[$i + 4][1]);
+            elseif (is_array($t[$i + 4]) && $t[$i + 4][0] === T_LNUMBER) $r[self::literal($t[$i + 2][1])] = (string)(int)$t[$i + 4][1];
         }
         return $r;
     }
+    /** Las define de un config.php ajeno (el del Sistema de Gestión: el correo que ya funciona), leídas sin ejecutarlo. */
+    public static function definesDe(string $archivo): array { return self::datosDeConfig($archivo); }
     private static function literal(string $s): string {
         $c = substr($s, 1, -1);
         return $s[0] === "'" ? strtr($c, ['\\\\' => '\\', "\\'" => "'"]) : stripcslashes($c);

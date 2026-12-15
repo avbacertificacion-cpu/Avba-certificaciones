@@ -41,5 +41,16 @@ define('SITE_URL', 'https://gestion.avba.com.mx/controlaccesos');
 // fotos se sirven sólo por descargar.php con sesión.
 define('UPLOAD_DIR', __DIR__ . '/../uploads/');
 
+// ── Correo de salida (carnets e incidencias por correo) ───
+// No hace falta ponerlo: por omisión se usa el correo del Sistema de Gestión
+// (certificaciones@avba.com.mx), el que se configura allá en «Configuración de
+// correo»; aquí sólo se lee. Sólo si un día esta plataforma usa otro correo:
+// define('CORREO_HOST', 'smtp.hostinger.com');
+// define('CORREO_PORT', 465);
+// define('CORREO_CIFRADO', 'ssl');      // 'ssl' (puerto 465) o 'tls' (587)
+// define('CORREO_USUARIO', 'otro@avba.com.mx');
+// define('CORREO_CLAVE', 'su contraseña');
+// define('CORREO_DE', 'otro@avba.com.mx');
+
 // ── Zona horaria de la planta ─────────────────────────────
 date_default_timezone_set('America/Mexico_City');
