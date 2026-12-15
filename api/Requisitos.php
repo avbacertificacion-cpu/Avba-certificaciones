@@ -350,10 +350,13 @@ final class Requisitos {
     }
     /** Una celda como se guarda y se compara: sin espacios de más (también los saltos de línea). */
     private static function crudo($v): string { return trim((string)preg_replace('/\s+/u', ' ', (string)$v)); }
-    /** La fecha de una celda y la otra forma de leerla: [como viene, al revés] si se puede leer de las dos formas; [la fecha] si no; [] si no es fecha. */
+    /** La fecha de una celda y la otra forma de leerla: [como viene, al revés] si se puede leer de las dos formas; [la fecha] si no; [] si no es fecha.
+     *  «AAAA-MM-DD» sólo se lee de una forma: así entrega el lector de Excel la fecha que el libro enseña con el MES EN LETRA («05/nov/2026»:
+     *  LectorTabla::estilosMesEnLetra), y nadie escribe año-día-mes. */
     private static function lecturas(string $v): array {
         $f = self::fecha($v);
         if (!$f) return [];
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($v))) return [$f];
         [$a, $mes, $dia] = array_map('intval', explode('-', $f));
         return $dia > 12 || $dia === $mes ? [$f] : [$f, sprintf('%04d-%02d-%02d', $a, $dia, $mes)];
     }

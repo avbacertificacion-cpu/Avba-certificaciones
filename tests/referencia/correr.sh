@@ -86,6 +86,7 @@ correr sigue php/limitada        "php $T/php/limitada.php"
 correr sigue php/jornadas        "php $T/php/asistencia_jornadas.php"
 # Fechas de salud escritas mes/día (sólo CDU; ATC como siempre): api/Requisitos.php fechasMesDia
 correr sigue php/fechas_mes_dia  "php $T/php/fechas_mes_dia.php cdu && php $T/php/fechas_mes_dia.php atc"
+correr sigue php/fechas_mes_en_letra "php $T/php/fechas_mes_en_letra.php cdu && php $T/php/fechas_mes_en_letra.php atc"
 correr sigue php/ruta_critica   "php $T/php/ruta_critica.php cdu && php $T/php/ruta_critica.php atc"
 correr sigue php/permisos_administracion "php $T/php/permisos_administracion.php cdu && php $T/php/permisos_administracion.php atc"
 # Los acentos descompuestos (NFD) de una celda se juntan al leerla, con intl y sin ella (api/lib/xlsx_lector.php)

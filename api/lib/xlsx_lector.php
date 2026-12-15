@@ -104,15 +104,17 @@ class LectorTabla {
         if ($ss = self::xml($zip, 'xl/sharedStrings.xml')) {
             foreach ($ss->si as $si) $textos[] = self::textoDe($si);
         }
+        // Las fechas que el libro enseña con el MES EN LETRA («05/nov/2026»): salen como «AAAA-MM-DD» (ver estilosMesEnLetra)
+        $letra = ['estilos' => self::estilosMesEnLetra($zip), 'd1904' => $wb && preg_match('/^(1|true)$/i', (string)($wb->workbookPr['date1904'] ?? ''))];
         if (!$todas) {                                                    // sólo la primera hoja
             if (!isset($zip[$hojas[0]['archivo']])) return ['ok' => false, 'message' => 'El Excel no tiene hojas con datos.'];
-            $out = self::renglonesDe($zip, $hojas[0]['archivo'], $textos, self::MAX_RENGLONES + 20);
+            $out = self::renglonesDe($zip, $hojas[0]['archivo'], $textos, self::MAX_RENGLONES + 20, false, $letra);
             return $out === null ? ['ok' => false, 'message' => 'No se pudo leer la hoja del Excel.'] : ['ok' => true, 'renglones' => $out, 'guardado' => self::guardadoDe($zip)];
         }
         $r = []; $quedan = self::MAX_RENGLONES + 20;
         foreach ($hojas as $h) {
             if (!isset($zip[$h['archivo']])) continue;                    // hojas de gráfica, etc.
-            $out = self::renglonesDe($zip, $h['archivo'], $textos, $quedan, true);
+            $out = self::renglonesDe($zip, $h['archivo'], $textos, $quedan, true, $letra);
             if ($out === null) return ['ok' => false, 'message' => 'No se pudo leer la hoja «' . $h['nombre'] . '» del Excel.'];
             if (!$out) continue;
             $quedan -= count($out);
@@ -125,9 +127,10 @@ class LectorTabla {
 
     /** Los renglones de una hoja (llave = renglón de Excel), o null si no se pudo leer. $sinVacios: sin los renglones que
      *  sólo traen formato (una hoja con el formato corrido hasta abajo no debe llenar el tope de renglones). */
-    private static function renglonesDe(array $zip, string $hoja, array $textos, int $tope, bool $sinVacios = false): ?array {
+    private static function renglonesDe(array $zip, string $hoja, array $textos, int $tope, bool $sinVacios = false, array $letra = []): ?array {
         $sh = self::xml($zip, $hoja);
         if (!$sh) return null;
+        $mesLetra = $letra['estilos'] ?? []; $d1904 = !empty($letra['d1904']);
         $out = []; $n = 0;
         foreach ($sh->sheetData->row as $row) {
             $n = (int)$row['r'] > $n ? (int)$row['r'] : $n + 1;          // el número de renglón de Excel
@@ -138,6 +141,8 @@ class LectorTabla {
                 if ($t === 's') $v = $textos[(int)$c->v] ?? '';
                 elseif ($t === 'inlineStr') $v = self::textoDe($c->is);
                 elseif ($t === 'b') $v = ((string)$c->v) === '1' ? 'SI' : 'NO';
+                elseif ($mesLetra && isset($c['s'], $mesLetra[(int)$c['s']]) && ($t === '' || $t === 'n')
+                        && ($f = self::fechaDeSerie((string)$c->v, $d1904)) !== null) $v = $f;   // «05/nov/2026» → «2026-11-05»
                 else $v = self::numero((string)$c->v);
                 if ($col < 0) $col = count($ren);
                 $ren[$col] = self::limpio($v);
@@ -188,6 +193,38 @@ class LectorTabla {
             foreach ($tabla as $acento => $l) foreach ($l as $par) $t[$par[0] . $acento] = mb_substr($par, 1, 1, 'UTF-8');
         }
         return strtr($s, $t);
+    }
+
+    /**
+     * Los estilos de celda (cellXfs, por su número) cuyo formato enseña una fecha con el MES EN LETRA («05/nov/2026», «5-nov-26»): los
+     * integrados 15, 16 y 17 y los propios con «mmm». Una fecha así se lee TAL CUAL («2026-11-05» en lugar de su número de serie):
+     * quien la escribió o la revisó vio el mes con su nombre, así que no hay confusión de día y mes (la base de ingreso de CDU mezcla
+     * «dd/mm» y «mm/dd» y, con números, el sistema tiene que decidir cuál es: Requisitos::salud). Con un formato de números («05/11/2026»)
+     * todo sigue como siempre: el número de serie.
+     */
+    private static function estilosMesEnLetra(array $zip): array {
+        $st = self::xml($zip, 'xl/styles.xml');
+        if (!$st) return [];
+        $codigos = [15 => 'd-mmm-yy', 16 => 'd-mmm', 17 => 'mmm-yy'];
+        if (isset($st->numFmts->numFmt)) foreach ($st->numFmts->numFmt as $nf) $codigos[(int)$nf['numFmtId']] = (string)$nf['formatCode'];
+        $out = []; $i = 0;
+        if (isset($st->cellXfs->xf)) foreach ($st->cellXfs->xf as $xf) {
+            if (self::mesEnLetra($codigos[(int)$xf['numFmtId']] ?? '')) $out[$i] = true;
+            $i++;
+        }
+        return $out;
+    }
+    /** ¿El formato de número es una fecha con el mes en letra? (sin lo que va entre comillas o corchetes ni lo escapado; su primera sección) */
+    public static function mesEnLetra(string $codigo): bool {
+        $c = explode(';', (string)preg_replace(['/"[^"]*"/', '/\[[^\]]*\]/', '/\\\\./'], '', $codigo))[0];
+        return (bool)preg_match('/m{3,}/i', $c) && (bool)preg_match('/[dy]/i', $c);
+    }
+    /** «AAAA-MM-DD» del número de serie de una fecha de Excel (sólo el día; el sistema de 1904 si el libro lo usa); null si no es un día posible. */
+    private static function fechaDeSerie(string $v, bool $d1904): ?string {
+        if ($v === '' || !is_numeric($v)) return null;
+        $n = (int)floor((float)$v);
+        if ($n < 1 || $n > 2958465) return null;                             // (el 31/12/9999 es el último día de Excel: un NSS no es fecha)
+        return (new DateTime($d1904 ? '1904-01-01' : '1899-12-30'))->modify('+' . $n . ' days')->format('Y-m-d');
     }
 
     /** «287», no «287.0»; números grandes sin notación científica. */
