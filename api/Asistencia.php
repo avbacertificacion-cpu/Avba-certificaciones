@@ -1357,6 +1357,13 @@ final class Asistencia {
             $lista[] = ['cid' => $cid, 'clave' => $clave, 'qr' => Personal::idMostrado($clave), 'nombre' => (string)$c['nombre'],
                         'puesto' => (string)$c['puesto'], 'planta' => (string)($c['planta'] ?? '')];
         }
+        if (isset($p['buscar'])) {                              // «Unos QR»: buscar por nombre mientras se escribe (Personal::coincidencias)
+            return ['status' => 'success'] + Personal::coincidencias(array_map(function ($e) {
+                $det = $e['puesto'];
+                if ($e['planta'] !== '') $det = $det !== '' ? $det . ' · ' . $e['planta'] : $e['planta'];
+                return ['codigo' => $e['qr'], 'nombre' => $e['nombre'], 'empresa' => $det];
+            }, $lista), $p['buscar']);
+        }
         if (!empty($p['cuantos'])) {                            // para elegir: cuántos hay en cada planta, sin armar nada
             $porPlanta = [];
             foreach ($lista as $e) { $k = (string)$activos[$e['cid']]['planta_id']; $porPlanta[$k] = ['id' => (int)$k, 'nombre' => $e['planta'], 'n' => ($porPlanta[$k]['n'] ?? 0) + 1]; }

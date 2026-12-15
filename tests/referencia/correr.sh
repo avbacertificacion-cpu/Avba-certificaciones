@@ -196,6 +196,8 @@ correr sigue pantalla/asis_turno_dn "( bash $T/plantas.sh >/dev/null && node $T/
 # El carnet del personal de AVBA para enmicar (CDU, cuidado 38): servidor, página, QR legibles en el PDF impreso
 correr sigue pantalla/carnet_avba  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/carnet_avba_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/carnets_ingreso "( bash $T/plantas.sh >/dev/null && node $T/pantalla/carnets_ingreso_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# «Buscar por nombre» en la impresión individual (carnets de ingreso, QR y carnet de AVBA): servidor y pantallas, CDU y ATC
+correr sigue pantalla/buscar_carnet "( bash $T/plantas.sh >/dev/null && node $T/pantalla/buscar_carnet_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La copia automática de la base desde Drive: lo que manda el script de Google, la carga sola de lo seguro (ATC y CDU) y la tarjeta
 # de Personal y permisos con el script generado corriendo en un Google simulado
 correr sigue api/drive           "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_drive_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"

@@ -1140,6 +1140,47 @@ class Personal {
         return array_map(fn($r) => [(string)$r[0], (string)$r[1], (string)$r[2]], $st->fetchAll(PDO::FETCH_NUM));
     }
 
+    /**
+     * Buscar por su NOMBRE a quién imprimirle su carnet o su QR (la impresión individual: «Uno o unos carnets» de carnets.html,
+     * «Unos IDs» de qr.html y «Unos QR» de carnet-avba.html; js/buscar-carnet.js), mientras se escribe. Pedido del usuario
+     * (15/12/2026): «En la impresión de los QRs necesito que la impresión individual también haga una búsqueda por nombre, que
+     * cuando se esté escribiendo un nombre aparezcan las coincidencias». Cada palabra escrita tiene que estar en su nombre (sin
+     * importar acentos, mayúsculas ni la Ñ; en cualquier orden y a medias: «villa duar»); una palabra que es un número, en el
+     * número de su carnet («0347», «347», «AVBA-0347»). Primero quien tiene más palabras al principio de las suyas y después por
+     * nombre; hasta $max, con cuántas son en total. Cada acción le pasa SÓLO a quien ese perfil puede imprimir.
+     * $gente: [['codigo' => lo que se escribe en la lista («AVBA-0001», «10001», «90001»), 'nombre', 'empresa' (lo que va abajo)]]
+     */
+    public const BUSCAR_MAX = 20;
+    public static function coincidencias(array $gente, $q, int $max = self::BUSCAR_MAX): array {
+        $q = mb_substr((string)$q, 0, 120);
+        $c = Planta::carnet();
+        if ($c) $q = (string)preg_replace('/\b' . preg_quote((string)$c['prefijo'], '/') . '\s*-?\s*(?=\d)/iu', ' ', $q);   // «AVBA-0347» → 0347
+        $norm = fn($s) => strtr(trim((string)preg_replace('/\s+/', ' ', (string)preg_replace('/[^A-Z0-9Ñ]+/u', ' ', textoEstandar($s)))), ['Ñ' => 'N']);
+        $pal = array_slice(array_values(array_filter(explode(' ', $norm($q)), fn($w) => $w !== '')), 0, 8);
+        if (!$pal) return ['personas' => [], 'total' => 0];
+        $hay = [];
+        foreach ($gente as $g) {
+            $n = ' ' . $norm($g['nombre']) . ' ';
+            $dig = (string)preg_replace('/\D+/', '', (string)$g['codigo']); $dig0 = ltrim($dig, '0');
+            $alInicio = 0;
+            foreach ($pal as $w) {
+                if (ctype_digit($w)) {                      // el número de su carnet, con o sin los ceros de adelante
+                    $w0 = ltrim($w, '0');
+                    if (strpos($dig, $w) === false && ($w0 === '' || strpos($dig0, $w0) === false)) continue 2;
+                    if ($w0 !== '' && strpos($dig0, $w0) === 0) $alInicio++;
+                    continue;
+                }
+                if (strpos($n, $w) === false) continue 2;
+                if (strpos($n, ' ' . $w) !== false) $alInicio++;
+            }
+            $hay[] = [$alInicio, $n, $g];
+        }
+        usort($hay, fn($a, $b) => $b[0] <=> $a[0] ?: strcmp($a[1], $b[1]) ?: strcmp((string)$a[2]['codigo'], (string)$b[2]['codigo']));
+        return ['personas' => array_map(fn($x) => ['codigo' => (string)$x[2]['codigo'], 'nombre' => (string)$x[2]['nombre'],
+                                                   'empresa' => (string)($x[2]['empresa'] ?? '')], array_slice($hay, 0, max(1, $max))),
+                'total' => count($hay)];
+    }
+
     /** IDs que se leyeron en la caseta y no están en la base (últimos días): para agregarlos o detectar lecturas malas. */
     public function faltantes(array $p, array $usr): array {
         if (!self::puedeAdministrar($usr)) return self::sinPermiso();
@@ -3001,6 +3042,16 @@ class Personal {
     public function etiquetasQr(array $p, array $usr): array {
         $soloAsistencia = !self::puedeAdministrar($usr);
         if ($soloAsistencia && !Asistencia::puedeAdministrar($usr)) return self::sinPermiso();
+        if (isset($p['buscar'])) {                      // «Unos IDs»: buscar por nombre mientras se escribe (Nómina, sólo su personal)
+            self::asegurarTablas($this->pdo);
+            $suyos = $soloAsistencia ? Asistencia::clavesDeColaboradores($this->pdo) : null;
+            $gente = [];
+            foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa FROM personal WHERE nombre <> ''")->fetchAll(PDO::FETCH_ASSOC) as $f) {
+                if ($suyos !== null && !isset($suyos[(string)$f['clave']])) continue;
+                $gente[] = ['codigo' => Planta::textoCarnet((string)$f['codigo']), 'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']];
+            }
+            return ['status' => 'success'] + self::coincidencias($gente, $p['buscar']);
+        }
         $quien = (string)($p['quien'] ?? ($soloAsistencia ? 'asistencia' : 'todos'));
         if ($quien === 'empresas') {                    // para elegir: las empresas de la base, con cuántas personas
             [, $lista] = $soloAsistencia ? [null, []] : self::empresas($this->pdo);
@@ -3098,6 +3149,10 @@ class Personal {
         $filas = $this->pdo->query("SELECT clave, codigo, nombre, empresa, DATE(creado) AS alta FROM personal WHERE nombre <> '' ORDER BY CAST(clave AS UNSIGNED), clave")->fetchAll(PDO::FETCH_ASSOC);
         $propios = 0; $base = [];
         foreach ($filas as $f) { if (Planta::idPropio((string)$f['clave'])) $propios++; else $base[] = $f; }
+        if (isset($p['buscar'])) {                      // «Uno o unos carnets»: buscar por nombre mientras se escribe (sin el QR propio)
+            return ['status' => 'success'] + self::coincidencias(array_map(fn($f) => ['codigo' => Planta::textoCarnet((string)$f['codigo']),
+                     'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']], $base), $p['buscar']);
+        }
         if (!empty($p['cuantos'])) {
             [, $empresas] = self::empresas($this->pdo);
             $deHoy = 0;

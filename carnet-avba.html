@@ -9,6 +9,7 @@
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
+<link rel="stylesheet" href="css/buscar-carnet.css">
 <!--
   El carnet del personal de AVBA para enmicar (sólo la planta con el QR propio de AVBA: CDU; cuidado 38). Pedido del usuario, con
   el PDF de los carnets de ingreso de los contratistas: «Este es el diseño que manejamos para los QRs. Necesito que me lo mejores
@@ -135,7 +136,7 @@
         <label class="opcion sel"><input type="radio" name="quien" value="todos" checked><div><b>Todo el personal de AVBA con su QR</b><span class="cifras" id="c-todos"></span></div></label>
         <label class="opcion" id="op-planta"><input type="radio" name="quien" value="planta"><div style="flex:1"><b>Una planta</b>
           <div class="mas"><select id="planta" aria-label="Planta"></select></div></div></label>
-        <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1"><b>Unos QR</b>
+        <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1;min-width:0"><b>Unos QR</b><span class="cifras"> · búscalos por su nombre o escribe su número</span>
           <div class="mas"><textarea id="ids" placeholder="Ej. 90001, 90005 90012 · o de corrido: 90001-90010" aria-label="Números de su QR de AVBA"></textarea></div></div></label>
       </div>
       <h2 style="margin-top:14px">¿Qué más lleva?</h2>
@@ -166,6 +167,7 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="js/destinos.js"></script>
+<script src="js/buscar-carnet.js"></script>  <!-- «Buscar por nombre» en «Unos QR» -->
 <script>
 (function () {
   'use strict';
@@ -212,6 +214,9 @@
     }).join('');
     $('op-planta').hidden = (r.plantas || []).length < 2;
     $('op-turno').hidden = !r.turnos;
+    // «Unos QR»: buscar por nombre (pedido del usuario, 15/12/2026)
+    CA_BUSCAR_CARNET.poner({ caja: $('ids'), buscar: function (t) { return post('CARNETS_AVBA', { buscar: t }); },
+                             nada: 'Nadie del personal de AVBA con su QR se llama así.' });
     return true;
   }).catch(function (e) { toast(e.message || 'No se pudo conectar con el servidor.', true); return false; });
 

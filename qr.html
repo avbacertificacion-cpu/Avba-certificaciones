@@ -9,6 +9,7 @@
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
+<link rel="stylesheet" href="css/buscar-carnet.css">
 <!--
   Imprimir los códigos QR de las credenciales (la planta que lee QR: CDU). Administración AVBA y el administrador
   de la planta eligen de quién (todo el personal de la base, una empresa, unos IDs o credenciales temporales) y el
@@ -76,7 +77,7 @@
         <label class="opcion" id="op-asis" hidden><input type="radio" name="quien" value="asistencia"><div><b>El personal de AVBA (control de asistencia)</b><span class="cifras" id="c-asis"></span></div></label>
         <label class="opcion" id="op-empresa"><input type="radio" name="quien" value="empresa"><div style="flex:1"><b>Una empresa</b>
           <div class="mas"><select id="empresa" aria-label="Empresa"></select></div></div></label>
-        <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1"><b>Unos IDs</b>
+        <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1;min-width:0"><b>Unos IDs</b><span class="cifras"> · búscalos por su nombre o escribe su ID</span>
           <div class="mas"><textarea id="ids" placeholder="Ej. 10001, 10002 10015 · o de corrido: 10001-10050" aria-label="IDs"></textarea></div></div></label>
         <label class="opcion" id="op-tmp"><input type="radio" name="quien" value="temporales"><div style="flex:1"><b>Credenciales temporales</b><span class="cifras" id="c-tmp"></span>
           <div class="mas fila">
@@ -105,6 +106,7 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="js/destinos.js"></script>
+<script src="js/buscar-carnet.js"></script>  <!-- «Buscar por nombre» en «Unos IDs» -->
 <script>
 (function () {
   'use strict';
@@ -144,6 +146,9 @@
       document.querySelectorAll('#opciones .opcion').forEach(function (o) { o.classList.toggle('sel', o.querySelector('input').checked); });
     });
   });
+  // «Unos IDs»: buscar por nombre (pedido del usuario, 15/12/2026); Nómina, sólo entre su personal (lo decide el servidor)
+  CA_BUSCAR_CARNET.poner({ caja: $('ids'), buscar: function (t) { return post('QR_ETIQUETAS', { buscar: t }); },
+                           nada: NOMINA ? 'Nadie de tu personal con ese nombre.' : 'Nadie con ese nombre en la base del personal.' });
   post('QR_ETIQUETAS', { quien: 'empresas' }).then(function (r) {
     if (r.status !== 'success') throw new Error(r.message);
     if (!NOMINA && ses.rol === 'ADMIN' && r.asistencia) $('op-asis').hidden = false;

@@ -1,0 +1,26 @@
+/* «Buscar por nombre» en la impresión individual de carnets y QR (js/buscar-carnet.js): carnets.html, qr.html y carnet-avba.html */
+.bc{margin:0 0 8px}
+.bc-et{display:block;font-size:13px;font-weight:700;color:var(--sub);margin:0 0 4px}
+.bc-o{margin-top:10px}
+/* 16 px: con menos, el iPhone agranda la página al escribir */
+.bc-q{font:inherit;font-size:16px;width:100%;box-sizing:border-box;border:1.5px solid var(--borde);border-radius:10px;padding:10px 12px;background:#fff;color:var(--texto)}
+.bc-q:focus{outline:none;border-color:var(--azul);box-shadow:0 0 0 3px rgba(37,125,224,.18)}
+.bc-lista{margin-top:6px;border:1.5px solid var(--borde);border-radius:12px;background:#fff;max-height:310px;overflow-y:auto;overscroll-behavior:contain}
+.bc-op{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;row-gap:1px;align-items:center;width:100%;min-height:50px;box-sizing:border-box;
+  text-align:left;font:inherit;color:var(--texto);background:#fff;border:0;border-bottom:1px solid #EEF1F5;padding:9px 12px;cursor:pointer}
+.bc-op:last-child{border-bottom:0}
+.bc-op:hover,.bc-op[aria-selected=true]{background:#F2F7FF}
+.bc-num{grid-row:1 / span 2;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:800;font-size:13px;color:var(--azul-dark,#0B2545);white-space:nowrap}
+.bc-nom{font-weight:700;font-size:14.5px;line-height:1.25;overflow-wrap:anywhere}
+.bc-emp{font-size:12.5px;line-height:1.25;color:var(--sub);overflow-wrap:anywhere}
+.bc-op.ya .bc-nom{color:var(--sub)}
+.bc-ya{color:#0F7B4F;font-weight:700}
+.bc-msg{padding:10px 12px;font-size:13.5px;color:var(--sub)}
+.bc .bc-aviso{margin:6px 0 0;font-size:13px;font-weight:600;color:#0F7B4F}
+.bc-elegidos{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.bc-elegidos .bc-et{flex-basis:100%;margin:0}
+/* el nombre se parte en renglones (sin «nowrap»: un nombre largo no ensancha la página en el teléfono) */
+.bc-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;background:#EEF5FF;border:1px solid #CFE0F7;border-radius:16px;padding:3px 3px 3px 10px;font-size:13px;line-height:1.3;color:var(--texto)}
+.bc-chip>span{min-width:0;overflow-wrap:anywhere}
+.bc-chip button{flex-shrink:0;width:28px;height:28px;border:0;border-radius:50%;background:#fff;color:var(--sub);font-size:17px;line-height:1;cursor:pointer}
+.bc-chip button:hover{color:#B42318}
