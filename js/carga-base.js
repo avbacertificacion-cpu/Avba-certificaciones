@@ -474,6 +474,12 @@
       if (r.hojas_faltan && r.hojas_faltan.length) h += '<div class="aviso mal" id="imp-hojas-faltan" style="margin-top:10px"><b>Este archivo no trae ' +
         (r.hojas_faltan.length === 1 ? 'la hoja ' : 'las hojas ') + r.hojas_faltan.map(function (x) { return '«' + esc(x) + '»'; }).join(', ') + '</b>, que traía la última base que se cargó. ' +
         'Su gente no se toca (se queda con lo de la última vez) y no se le pone «No viene en la última base de ingreso». Revisa que hayas descargado el Excel completo.</div>';
+      // (CDU, varias hojas) una hoja trae a las mismas personas que otra: se copió encima (15/12/2026: EMERSON llegó con la gente de PARO).
+      // Al auxiliar ya se lo dice el bloqueo; a Administración y a la planta, aquí, arriba
+      (r.hojas_iguales || []).forEach(function (hi, i) {
+        if (r.bloqueo_auxiliar === hi.mensaje) return;
+        h += '<div class="aviso mal" id="imp-hojas-iguales' + (i ? '-' + i : '') + '" data-hojas-iguales style="margin-top:10px"><b>⚠ Una hoja parece copiada encima de otra.</b> ' + esc(hi.mensaje) + '</div>';
+      });
       // CDU (regla ids.fijos): la hoja ordenada o con renglones movidos (el número del carnet es una fórmula en el Excel del cliente:
       // al ordenar, cambia de persona). Al auxiliar ya se lo dice el bloqueo; a Administración y a la planta, aquí, arriba
       if (r.hoja_reordenada && r.bloqueo_auxiliar !== r.hoja_reordenada.mensaje)

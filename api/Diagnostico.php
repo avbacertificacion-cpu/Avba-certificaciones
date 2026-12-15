@@ -80,6 +80,37 @@ final class Diagnostico {
         return ['status' => 'success', 'guardados' => $guardados, 'uids' => $uids];
     }
 
+    /**
+     * Un error del servidor (lo que el enrutador no esperaba: api/index.php) queda en el «Diagnóstico de la app» como tipo «otro», con
+     * la acción, la cuenta, el motivo y dónde pasó. Responde una referencia corta («S-3F9A1C») que la pantalla enseña: así quien vio el
+     * error puede decir cuál fue. Nunca falla (si no se puede anotar, responde '').
+     */
+    public static function anotarError(PDO $pdo, ?array $usr, string $accion, \Throwable $e): string {
+        try {
+            self::asegurar($pdo);
+            $ref = 'S-' . strtoupper(bin2hex(random_bytes(3)));
+            $donde = basename($e->getFile()) . ':' . $e->getLine();
+            $pila = [];
+            foreach (array_slice($e->getTrace(), 0, 12) as $t) $pila[] = (isset($t['class']) ? $t['class'] . ($t['type'] ?? '::') : '') . ($t['function'] ?? '') . (isset($t['file']) ? ' (' . basename($t['file']) . ':' . ($t['line'] ?? '') . ')' : '');
+            $texto = 'Error del servidor · referencia ' . $ref . "\nAcción: " . $accion . "\nMotivo: " . self::motivo($e) . "\nDónde: " . $donde
+                   . "\nCuenta: " . (string)($usr['usuario'] ?? '(sin sesión)') . ' (' . (string)($usr['rol'] ?? '') . ')' . "\n\nPila:\n" . implode("\n", $pila);
+            $ahora = date('Y-m-d H:i:s', ControlAccesos::ahora());
+            $pdo->prepare("INSERT INTO app_diagnosticos (uid, cuenta, rol, equipo, version, tipo, pantalla, cuando, recibido, texto) VALUES (?, ?, ?, ?, 0, 'otro', ?, ?, ?, ?)")
+                ->execute(['srv-' . bin2hex(random_bytes(8)), mb_substr((string)($usr['usuario'] ?? ''), 0, 50), mb_substr((string)($usr['rol'] ?? ''), 0, 20),
+                           mb_substr('Servidor · ' . (string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 160), mb_substr('servidor: ' . $accion, 0, 60), $ahora, $ahora,
+                           mb_substr($texto, 0, self::MAX_TEXTO)]);
+            return $ref;
+        } catch (\Throwable $x) {
+            error_log('[diagnostico] anotarError: ' . $x->getMessage());
+            return '';
+        }
+    }
+    /** El motivo de un error en una línea: su clase y su mensaje, sin el texto de la consulta (hasta 400 letras). */
+    public static function motivo(\Throwable $e): string {
+        $m = trim((string)preg_replace('/\s+/', ' ', $e->getMessage()));
+        return mb_substr((new \ReflectionClass($e))->getShortName() . ': ' . ($m !== '' ? $m : '(sin mensaje)'), 0, 400);
+    }
+
     /** Se conservan los últimos CONSERVAR reportes de fallas y, aparte, las últimas CONSERVAR_MEDICIONES mediciones (así las
         mediciones, que llegan solas cada 2 horas de cada equipo, no empujan a las fallas fuera de su límite). */
     private function podar(): void {

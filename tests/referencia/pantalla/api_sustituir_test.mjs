@@ -165,5 +165,41 @@ ok(r.status === 'success' && !r.hojas_faltan, 'CDU: si ya estaba anotada (una ca
 r = await cargar(CDU, 'tok-admin', D + 'sin_temporal.xlsx', 'revisar');
 ok(r.status === 'success' && (r.hojas_faltan || []).join() === 'TEMPORAL', 'CDU: …y si ya estaba anotada y no viene, se avisa como siempre');
 
+// ══ Una hoja copiada encima de otra (15/12/2026: la hoja EMERSON del cliente llegó con la gente de PARO) ═════════════════════
+// Se dice en rojo (la revisión normal, el resumen de «Sustituir» y el auxiliar, que no lo carga); con «Sustituir», la gente que sólo
+// venía en esa hoja sale de la base
+const PARO = Array.from({ length: 12 }, (_, i) => p(4001 + i, 'PERSONA DE PRUEBA PARO NUMERO ' + (i + 1), 'PARO PRUEBA'));
+const EMERSON = Array.from({ length: 12 }, (_, i) => p(1001 + i, 'PERSONA DE PRUEBA EMERSON NUMERO ' + (i + 1), 'EMERSON PRUEBA'));
+const GE = [RAMIRO, LUCIA_Z, BEATRIZ, JOEL, OSCAR, ALAN, TOMAS9];
+libro(D + 'tres.xlsx', '2026-12-14T16:00:00Z', [['GE Y SUS CONTRATISTAS', GE], ['EMERSON', EMERSON], ['PARO', PARO]]);
+r = await cargar(CDU, 'tok-admin', D + 'tres.xlsx', 'aplicar');
+ok(r.status === 'success' && !r.hojas_iguales && sql(B, "SELECT COUNT(*) FROM personal WHERE empresa='EMERSON PRUEBA'") === '12', 'CDU: la base con sus tres hojas (sin aviso de hojas iguales)');
+libro(D + 'copiada.xlsx', '2026-12-15T16:00:00Z', [['GE Y SUS CONTRATISTAS', GE], ['EMERSON', PARO], ['PARO', PARO]]);
+r = await cargar(CDU, 'tok-admin', D + 'copiada.xlsx', 'revisar');
+const HI = (r.hojas_iguales || [])[0] || {};
+ok(r.status === 'success' && HI.iguales === 12 && HI.hojas.join() === 'EMERSON,PARO' && /mismas 12 personas/.test(HI.mensaje || ''), 'CDU: la revisión dice que EMERSON y PARO traen a las mismas personas: ' + HI.mensaje);
+r = await cargar(CDU, 'tok-admin', D + 'copiada.xlsx', 'revisar', { sustituir: '1' });
+const SC = r.sustituir || {};
+ok(r.status === 'success' && (SC.avisos || [])[0] && SC.avisos[0].t === 'copia' && SC.salen === 12 && !('EMERSON' in (SC.por_hoja || {})),
+   'CDU: el resumen de «Sustituir» lo dice primero y salen las 12 de EMERSON: ' + JSON.stringify({ salen: SC.salen, por_hoja: SC.por_hoja }));
+r = await cargar(CDU, AUX, D + 'copiada.xlsx', 'aplicar');
+ok(r.status === 'error' && r.codigo === 'AUXILIAR' && /copió encima/.test(r.message || '') && sql(B, "SELECT COUNT(*) FROM personal WHERE empresa='EMERSON PRUEBA'") === '12',
+   'CDU: el auxiliar no lo carga: ' + r.message);
+
+// ══ Un error del servidor: Administración ve el motivo y queda en el «Diagnóstico de la app» con su referencia ════════════════
+const conFalla = async (tok, accion) => {
+  const r2 = await fetch(CDU + '?' + new URLSearchParams({ action: accion }), { headers: { Authorization: 'Bearer ' + tok, 'X-Prueba-Excepcion': accion } });
+  return Object.assign(await r2.json().catch(() => ({})), { http: r2.status });
+};
+r = await conFalla('tok-admin', 'PADRON_CARGAS');
+ok(r.http === 500 && r.codigo === 'SERVIDOR' && /^S-[0-9A-F]{6}$/.test(r.referencia || '') && /Motivo: RuntimeException: Error de prueba en PADRON_CARGAS/.test(r.message || ''),
+   'Administración ve la referencia y el motivo: ' + r.message);
+const diag = sql(B, `SELECT CONCAT_WS('|', tipo, pantalla, cuenta) FROM app_diagnosticos WHERE texto LIKE '%${r.referencia}%'`);
+ok(diag === 'otro|servidor: PADRON_CARGAS|admin', 'CDU: quedó en el diagnóstico de la app: ' + diag);
+r = await get(CDU, 'APP_DIAGNOSTICOS', 'tok-admin', { tipo: 'fallas' });
+ok(r.status === 'success' && (r.reportes || []).some(x => /Error del servidor · referencia S-/.test(x.texto || '')), 'CDU: «Diagnóstico de la app» lo enseña');
+r = await conFalla('tok-punto1', 'ACCESOS_COPIA');
+ok(r.http === 500 && /^S-[0-9A-F]{6}$/.test(r.referencia || '') && !/Motivo/.test(r.message || ''), 'El guardia sólo ve la referencia (sin el detalle): ' + r.message);
+
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

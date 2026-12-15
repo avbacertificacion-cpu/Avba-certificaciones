@@ -282,6 +282,9 @@ try {
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
     $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
+    // Sólo en las pruebas (MODO_PRUEBAS): un error a propósito en una acción, para probar qué ve cada cuenta y qué queda en el diagnóstico
+    if (defined('MODO_PRUEBAS') && MODO_PRUEBAS && ($_SERVER['HTTP_X_PRUEBA_EXCEPCION'] ?? '') === $accion)
+        throw new RuntimeException('Error de prueba en ' . $accion . ' (SQLSTATE[23000]: Duplicate entry \'00001\' for key \'uk_clave\')');
     $ca = new ControlAccesos($pdo);
     switch ($accion) {
         // ── Sesión y cuentas ──
@@ -514,5 +517,17 @@ try {
     respuesta(['status' => 'error', 'message' => 'Acción no reconocida.'], 400);
 } catch (\Throwable $e) {
     error_log('[api] ' . $accion . ': ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
-    respuesta(['status' => 'error', 'message' => 'Ocurrió un error en el servidor. Inténtalo de nuevo.'], 500);
+    // Lo que falló se anota en el «Diagnóstico de la app» (sólo lo ve Administración AVBA) con una referencia corta, y a Administración
+    // se le dice el motivo aquí mismo: antes sólo decía «Ocurrió un error» y no había forma de saber qué pasó (15/12/2026: «Sustituir toda
+    // la base» falló en producción y no se pudo saber por qué). A las demás cuentas, sólo la referencia.
+    $ref = '';
+    if (isset($pdo) && $pdo instanceof PDO) {
+        try { if ($pdo->inTransaction()) $pdo->rollBack(); } catch (\Throwable $e2) {}
+        $ref = Diagnostico::anotarError($pdo, isset($usr) && is_array($usr) ? $usr : null, $accion, $e);
+    }
+    $admin = isset($usr) && is_array($usr) && ($usr['rol'] ?? '') === 'ADMIN';
+    respuesta(['status' => 'error', 'codigo' => 'SERVIDOR', 'referencia' => $ref,
+               'message' => 'Ocurrió un error en el servidor. Inténtalo de nuevo.'
+                          . ($ref !== '' ? ' Referencia: ' . $ref . ($admin ? ' (en «Diagnóstico de la app»).' : '.') : '')
+                          . ($admin ? ' Motivo: ' . Diagnostico::motivo($e) : '')], 500);
 }

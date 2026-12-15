@@ -58,6 +58,9 @@ class Personal {
     private const HOJA_RENGLONES = 10000000;
     /** (CDU, IDs fijos) Con tantos renglones con una persona en un carnet que no es el suyo, la hoja parece ordenada (importar). */
     public const REORDEN_MIN = 5;
+    /** (CDU, varias hojas) Dos hojas con al menos tantas personas iguales (mismo carnet y nombre), y el 80 % de la más chica: una se copió
+        encima de la otra (hojasIguales). */
+    public const HOJA_COPIA_MIN = 10;
     /** (CDU) «Reemplazar la base con este Excel»: cuántas personas pueden salir de la base de una vez (o el 25 % de la base, si es más). */
     public const REEMPLAZO_MAX = 60;
     /** Quien agregó un permiso lo puede quitar en este tiempo (como los registros). */
@@ -2170,6 +2173,11 @@ class Personal {
             $reorden = ['renglones' => array_sum($reordenHoja), 'otro_numero' => $otroNumero, 'hojas' => $hojasR];
             $reorden['mensaje'] = self::textoReorden($reorden);
         }
+        // (CDU, un Excel de varias hojas) Una hoja que trae las MISMAS personas que otra (el mismo carnet con el mismo nombre): se copió una
+        // encima de la otra y la gente que debía venir en una de ellas no viene (15/12/2026: la hoja EMERSON del archivo del cliente llegó con
+        // las 280 personas de PARO; con «Sustituir», toda la gente de EMERSON salía de la base). La revisión lo dice arriba en rojo (también el
+        // resumen de «Sustituir»), el auxiliar no lo carga y la copia de Drive queda retenida (bloqueoAuxiliar, CopiaDrive::procesar)
+        $hojasIguales = $auto ? self::hojasIguales($filasArchivo, $nombresHojas) : null;
         if ($sinId) {
             if ($aplicar && ($candado = $this->candadoIds()) === '')
                 return ['status' => 'error', 'message' => 'En este momento se están poniendo otros IDs: inténtalo de nuevo.'] + $base;
@@ -2558,6 +2566,7 @@ class Personal {
         if ($otraPersona) $info['ids_otra_persona'] = $otraPersona;       // (CDU, IDs fijos) renglones con un ID que ya es de otra persona
         if ($otroNumero) $info['otro_numero'] = $otroNumero;              // (CDU, IDs fijos) …y quien ya está con su carnet y llega con otro número
         if ($reorden) $info['hoja_reordenada'] = $reorden;                // (CDU, IDs fijos) la hoja parece ordenada o con renglones movidos
+        if ($hojasIguales) $info['hojas_iguales'] = $hojasIguales;        // (CDU) una hoja trae las mismas personas que otra: se copió encima
         if ($mismaPersona) $info['misma_persona'] = $conHoja($mismaPersona);   // (CDU) …que quien revisa aprobó: la misma persona, nombre corregido
         if ($cambiosId) $info += ['ids_cambian' => count($cambiosId), 'cambios_id' => $conHoja(array_slice($cambiosId, 0, 60))];   // (CDU) del ID del sistema a su carnet
         if ($hojasFaltan) $info['hojas_faltan'] = $hojasFaltan;          // (CDU) las hojas que traía la última base de ingreso y éste no
@@ -2641,6 +2650,8 @@ class Personal {
             $avisos = [];
             if (!empty($fechaExcel['excel_mas_viejo'])) $avisos[] = ['t' => 'viejo', 'x' => 'Este archivo se guardó el ' . self::fechaCorta((string)$guardado) . ', antes que el último que se cargó (' .
                 self::fechaCorta((string)$fechaExcel['excel_mas_viejo']) . '): la base queda como dice este archivo, también los requisitos, el IMSS y el SUA.'];
+            // (una hoja copiada encima de otra: lo primero, es lo más grave)
+            foreach ($hojasIguales ?: [] as $hi) $avisos[] = ['t' => 'copia', 'x' => $hi['mensaje'] . ' Si sustituyes, quien venía sólo en esa hoja sale de la base.'];
             if ($reorden) $avisos[] = ['t' => 'reorden', 'x' => $reorden['mensaje'] . ' Si sustituyes, cada carnet queda con la persona que dice el Excel, con la fotografía, los permisos y el veto que ya tenía ese carnet.'];
             if ($hojasFaltan) $avisos[] = ['t' => 'hojas', 'x' => 'No trae ' . (count($hojasFaltan) === 1 ? 'la hoja ' : 'las hojas ') . implode(', ', array_map(fn($h) => '«' . $h . '»', $hojasFaltan)) .
                 ', que traía la última base que se cargó: su gente sale de la base.'];
@@ -2677,7 +2688,8 @@ class Personal {
         // personas nuevas de golpe (la misma regla de la copia de Drive). La revisión lo dice (bloqueo_auxiliar) y la página esconde
         // «Cargar a la base»; ésos los carga Administración AVBA o el administrador de la planta, como siempre.
         if ($auxiliar) {
-            $bloqueo = $this->bloqueoAuxiliar((bool)$colsReqTodas, $guardado, count($existen), (int)$cuenta['nuevos'], $guardadoFuturo, $reorden ? $reorden['mensaje'] : '');
+            $bloqueo = $this->bloqueoAuxiliar((bool)$colsReqTodas, $guardado, count($existen), (int)$cuenta['nuevos'], $guardadoFuturo,
+                                              $hojasIguales ? $hojasIguales[0]['mensaje'] : ($reorden ? $reorden['mensaje'] : ''));
             if ($bloqueo !== '') {
                 $info['bloqueo_auxiliar'] = $bloqueo;
                 if ($aplicar) { $this->soltarCandado($candado); return ['status' => 'error', 'codigo' => 'AUXILIAR', 'message' => $bloqueo . ' Pídele a Administración AVBA que lo revise.'] + $info; }
@@ -2882,6 +2894,32 @@ class Personal {
         $limite = max(CopiaDrive::NUEVOS_MIN, (int)ceil($enBase * CopiaDrive::NUEVOS_PARTE));
         if ($nuevos > $limite) return 'Trae ' . $nuevos . ' personas nuevas de golpe (más de ' . $limite . '): puede que el archivo haya cambiado de columnas.';
         return '';
+    }
+    /**
+     * (CDU, varias hojas) Las hojas que traen las MISMAS personas que otra: el mismo carnet con el mismo nombre en al menos
+     * HOJA_COPIA_MIN renglones y en el 80 % de la hoja más chica (se copió una hoja encima de otra). $filas: los renglones con persona
+     * del archivo ($filasArchivo de importar: renglon —con su hoja—, codigo, nombre). [{hojas: [a, b], iguales, personas: [na, nb],
+     * mensaje}] o [] si no hay.
+     */
+    private static function hojasIguales(array $filas, array $nombresHojas): array {
+        $pares = [];
+        foreach ($filas as $f) {
+            if ((string)$f['codigo'] === '') continue;
+            $pares[intdiv((int)$f['renglon'], self::HOJA_RENGLONES)][ControlAccesos::claveId((string)$f['codigo']) . '|' . self::letras((string)$f['nombre'])] = true;
+        }
+        $ks = array_keys($pares); sort($ks);
+        $out = [];
+        foreach ($ks as $i => $a) foreach (array_slice($ks, $i + 1) as $b) {
+            $na = count($pares[$a]); $nb = count($pares[$b]);
+            $iguales = count(array_intersect_key($pares[$a], $pares[$b]));
+            if ($iguales < self::HOJA_COPIA_MIN || $iguales < 0.8 * min($na, $nb)) continue;
+            $ha = (string)($nombresHojas[$a] ?? ''); $hb = (string)($nombresHojas[$b] ?? '');
+            $out[] = ['hojas' => [$ha, $hb], 'iguales' => $iguales, 'personas' => [$na, $nb],
+                      'mensaje' => 'Las hojas «' . $ha . '» y «' . $hb . '» traen a las mismas ' . number_format($iguales) . ' personas (el mismo carnet con el mismo nombre): '
+                                 . 'parece que una hoja se copió encima de la otra, y la gente que debía venir en una de ellas no viene. No lo cargues así: '
+                                 . 'pide la versión correcta del archivo (en SharePoint, «Historial de versiones»).'];
+        }
+        return $out;
     }
     /**
      * (CDU) El aviso de la hoja ordenada o con renglones movidos (ver importar): «La hoja «PARO» parece ordenada o con renglones

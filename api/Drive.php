@@ -161,6 +161,10 @@ final class CopiaDrive {
                     . ') que el último que se cargó (del ' . self::fecha((string)$rev['excel_mas_viejo']) . '): revísalo antes de cargarlo («Revisar y cargar»).']);
             }
             // (CDU, IDs fijos) la hoja ordenada o con renglones movidos: los números del carnet cambiaron de persona (Personal::importar)
+            // (CDU, varias hojas) una hoja que trae a las mismas personas que otra: se copió una encima de la otra (Personal::hojasIguales)
+            if (!empty($rev['hojas_iguales'])) {
+                return $this->resultado($id, 'retenida', $cifras + ['mensaje' => (string)$rev['hojas_iguales'][0]['mensaje'] . ' (No se cargó nada.)']);
+            }
             if (!empty($rev['hoja_reordenada'])) {
                 return $this->resultado($id, 'retenida', $cifras + ['mensaje' => (string)$rev['hoja_reordenada']['mensaje'] . ' (No se cargó nada.)']);
             }
