@@ -91,6 +91,9 @@ correr sigue php/ruta_critica   "php $T/php/ruta_critica.php cdu && php $T/php/r
 correr sigue php/permisos_administracion "php $T/php/permisos_administracion.php cdu && php $T/php/permisos_administracion.php atc"
 # Los acentos descompuestos (NFD) de una celda se juntan al leerla, con intl y sin ella (api/lib/xlsx_lector.php)
 correr sigue php/nfc             "php $T/php/nfc.php"
+# Ninguna consulta compara un valor enviado («?») con un texto fijo: en el servidor de producción falla («Illegal mix of
+# collations», 15/12/2026 al sustituir la base) y en la base de las pruebas no, así que sólo esta revisión lo detecta
+correr sigue php/sql_colaciones  "php $T/php/sql_colaciones.php"
 # La lectura de la base de ingreso (CDU, base 3_32): cada fecha dudosa se decide una vez (contra el día en que se guardó el Excel) y
 # la celda que no cambió la conserva; la inducción, los cursos, la calificación (CDU) y «CANCELADO». Después, las decisiones de unos
 # renglones con tres días de la carga distintos (cada uno en su proceso: la hora de las pruebas se fija una vez): deben salir iguales

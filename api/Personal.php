@@ -2730,8 +2730,11 @@ class Personal {
         $maxBase = 0;
         foreach ($existen as $c => $_) if (ctype_digit((string)$c)) $maxBase = max($maxBase, (int)$c);
         $hechos = ['nuevos' => 0, 'actualizados' => 0];
-        // (CDU) A quien se le cambia el ID del sistema por el de su carnet: su renglón pasa al ID nuevo con sus datos
-        $mover = $this->pdo->prepare("UPDATE personal SET clave = ?, codigo = ?, nombre = ?, empresa = IF(? = 1 OR ? <> '', ?, empresa), cargo = IF(? = 1 OR ? <> '', ?, cargo),
+        // (CDU) A quien se le cambia el ID del sistema por el de su carnet: su renglón pasa al ID nuevo con sus datos. Si la empresa (o
+        // el cargo) se pone se decide AQUÍ y va como 1 o 0: comparar en SQL un valor enviado con un texto fijo («? <> ''») falla en el
+        // servidor de producción («Illegal mix of collations … for operation '<>'», 15/12/2026, al sustituir la base: ahí el valor
+        // enviado y el texto fijo se comparan con reglas distintas; ver Database::conexion)
+        $mover = $this->pdo->prepare("UPDATE personal SET clave = ?, codigo = ?, nombre = ?, empresa = IF(? = 1, ?, empresa), cargo = IF(? = 1, ?, cargo),
                                         actualizado = NOW(), actualizado_por = ? WHERE clave = ?");
         $movidos = [];
         if ($cambiosId || $cambiosCarnet) self::antesDeMover($this->pdo);   // antes de la transacción (crear una tabla la cerraría)
@@ -2741,7 +2744,8 @@ class Personal {
             foreach ($nuevos + $porAlias as $c => $x) {
                 $ve = $define($x, 'empresa') ? 1 : 0; $vc = $define($x, 'cargo') ? 1 : 0;
                 if (!empty($x['de'])) {
-                    $mover->execute([(string)$c, $x['codigo'], $x['nombre'], $ve, $x['empresa'], $x['empresa'], $vc, $x['cargo'], $x['cargo'], $quien, (string)$x['de']]);
+                    $mover->execute([(string)$c, $x['codigo'], $x['nombre'], ($ve || (string)$x['empresa'] !== '') ? 1 : 0, $x['empresa'],
+                                     ($vc || (string)$x['cargo'] !== '') ? 1 : 0, $x['cargo'], $quien, (string)$x['de']]);
                     $this->moverDatosDeId((string)$x['de'], (string)$c, $x['codigo']);
                     $movidos[] = [(string)$x['de'], (string)$c];
                     $hechos['actualizados']++;

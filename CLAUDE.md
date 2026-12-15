@@ -1773,6 +1773,13 @@ enrutador le rechaza todo lo demás (`ControlAccesos::esSupervisor`) y `descarga
    «… Si sustituyes, quien venía sólo en esa hoja sale de la base»), el auxiliar no lo carga (`bloqueoAuxiliar`) y la copia de Drive queda
    retenida. Con el archivo real del 15/12 y con la base corregida no avisa; con EMERSON copiado de PARO, sí. Y desde entonces un error
    del servidor dice su referencia y, a Administración, el motivo (queda en el «Diagnóstico de la app»: `api/Diagnostico.php`).
+   **El error de ese día** (gracias a ese motivo: «Illegal mix of collations (utf8mb4_general_ci,COERCIBLE) and (utf8mb4_unicode_ci,
+   COERCIBLE) for operation '<>'»): el UPDATE que pasa a una persona a su carnet (`$mover` de `importar`: cambiosId y, al sustituir o
+   reemplazar, cambiosCarnet) comparaba en SQL un valor enviado con un texto fijo (`? <> ''`). En el servidor de producción el valor
+   enviado y el texto fijo se comparan con reglas distintas y falla; en la base de las pruebas no. Ahora eso se decide en PHP (va 1 o
+   0) y `php/sql_colaciones.php` revisa que ninguna consulta vuelva a juntar un valor enviado con un texto fijo. Se reproduce con un
+   MariaDB arrancado con `--skip-character-set-client-handshake --collation-server=utf8mb4_unicode_ci`: con él falló el código de
+   antes con el archivo del usuario y con el arreglo cargan ese archivo y la base FINAL.
    **Lo que no se pudo probar aquí:** la base real del hosting. **Pendiente** (decidir con el usuario): si al pasar un carnet a OTRA
    persona se le debe quitar la fotografía para que la caseta la vuelva a tomar.
 
