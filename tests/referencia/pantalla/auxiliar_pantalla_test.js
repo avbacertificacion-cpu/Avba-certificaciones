@@ -156,8 +156,9 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
     await p.click('#imp-aplicar');
     await p.waitForFunction(() => /Base actualizada/.test(document.getElementById('imp-msg').textContent), null, { timeout: 10000 });
     ok(p.__dialogos.some(t => /Cargar a la base/.test(t)), 'Pregunta antes de cargar');
-    ok(await p.$('#imp-msg a[href^="qr.html"]') === null && /Administración AVBA imprime los QR de la persona nueva \(10001\)/.test(await texto(p, '#imp-msg')),
-       'Sin «Imprimir los QR»: dice que Administración los imprime (' + await texto(p, '#imp-msg') + ')');
+    ok(await p.$('#imp-msg a[href^="qr.html"]') === null && /Administración AVBA imprime las etiquetas QR de la persona nueva \(10001\)/.test(await texto(p, '#imp-msg')),
+       'Sin «Imprimir los QR»: dice que Administración imprime las etiquetas (' + await texto(p, '#imp-msg') + ')');
+    ok(await p.getAttribute('#imp-carnets', 'href') === 'carnets.html?fecha=hoy', '…y él sí imprime sus carnets de ingreso: «🪪 Imprimir los carnets de hoy» (cuidado 41)');
     ok(sql("SELECT actualizado_por FROM personal WHERE clave='10001'") === 'MARIELA AUXILIAR DE PRUEBA', 'La persona nueva quedó con su nombre');
 
     // ══ 4) «Es la misma persona»: desde el 14/12/2026 el auxiliar también la aprueba antes de cargar (pedido del usuario) ══

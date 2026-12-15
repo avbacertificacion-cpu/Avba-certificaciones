@@ -109,6 +109,7 @@
         <button class="btn sec chico" type="button" id="b-imp-perm">Cargar permisos</button>
         <button class="btn sec chico" type="button" id="b-excel">Descargar Excel</button>
         <a class="btn sec chico" id="b-qr" href="qr.html" hidden>Imprimir QR</a>
+        <a class="btn sec chico" id="b-carnets" href="carnets.html" hidden>🪪 Imprimir carnets</a>
       </div>
     </div>
 
@@ -178,6 +179,7 @@
       <div class="fila"><button class="btn" type="submit" id="p-guardar">Guardar</button>
         <button class="btn peligro" type="button" id="p-eliminar" hidden>Quitar de la base</button></div>
       <p class="cifras" id="p-meta"></p>
+      <p id="p-carnet-fila" hidden><a class="btn sec chico" id="p-carnet" href="carnets.html">🪪 Imprimir su carnet</a></p>
     </form>
 
     <!-- CDU (la ficha de la persona): su fotografía, la que la caseta enseña para comparar. Si salió mal, se quita y la caseta
@@ -300,6 +302,8 @@
   $('todo').hidden = false;
   // La planta que lee QR (CDU): las etiquetas QR de las credenciales se imprimen desde aquí (qr.html)
   if (window.CA_PLANTA && CA_PLANTA.lector === 'qr') $('b-qr').hidden = false;
+  // …y los carnets de ingreso para enmicar, con el diseño de siempre (carnets.html; cuidado 41)
+  if (window.CA_PLANTA && CA_PLANTA.lector === 'qr') $('b-carnets').hidden = false;
 
   var TIPOS = { HERRAMIENTA: 'Herramienta o material', CELULAR: 'Permiso de celular', COMPUTADORA: 'Permiso de computadora o tablet', RADIO: 'Permiso de radio', MOCHILA: 'Permiso de mochila', OTRO: 'Otro permiso' };
   var ICONO = { HERRAMIENTA: '🔧', CELULAR: '📱', COMPUTADORA: '💻', RADIO: '📻', MOCHILA: '🎒', OTRO: '📄' };
@@ -492,6 +496,9 @@
     $('p-guardar').hidden = !!(p && p.propio);
     $('p-meta').textContent = p && p.actualizado ? 'Último cambio: ' + fechaHora(p.actualizado) + (p.actualizado_por ? ' por ' + p.actualizado_por : '') : '';
     $('sec-permisos').hidden = !p;
+    // (CDU) su carnet de ingreso para enmicar; el personal de AVBA con su QR propio tiene el suyo (el verde, en la asistencia)
+    $('p-carnet-fila').hidden = !(p && !p.propio && window.CA_PLANTA && CA_PLANTA.lector === 'qr');
+    if (p) $('p-carnet').href = 'carnets.html?ids=' + encodeURIComponent(p.codigo);
     $('sec-foto').hidden = true; $('per-foto').innerHTML = '';
     if (p) cargarFicha(p.codigo);
     abrirV('v-per');
@@ -802,6 +809,9 @@
         if (x.ids_asignados) mas += '<div class="m">IDs nuevos: ' + (x.ids_asignados === 1 ? 'el ' + esc(x.ids_desde) : 'del ' + esc(x.ids_desde) + ' al ' + esc(x.ids_hasta)) +
           (window.CA_PLANTA && CA_PLANTA.lector === 'qr' ? ' · <a href="qr.html?ids=' + encodeURIComponent(x.ids_asignados > 1 ? x.ids_desde + '-' + x.ids_hasta : x.ids_desde) + '">Imprimir sus QR</a>' : '') + '</div>';
         if (x.ids_cambiados) mas += '<div class="m">' + x.ids_cambiados + (x.ids_cambiados === 1 ? ' persona pasó' : ' personas pasaron') + ' del ID del sistema al de su carnet</div>';
+        // (CDU) los carnets de quien entró (o cambió de carnet) ese día
+        if (((x.nuevos || 0) + (x.ids_cambiados || 0)) && window.CA_PLANTA && CA_PLANTA.lector === 'qr' && /^\d{4}-\d{2}-\d{2}/.test(c.cuando || ''))
+          mas += '<div class="m"><a data-carnets-dia href="carnets.html?desde=' + c.cuando.slice(0, 10) + '&amp;hasta=' + c.cuando.slice(0, 10) + '">🪪 Imprimir los carnets de los que entraron ese día</a></div>';
         if (x.misma_persona && x.misma_persona.length) mas += '<div class="m"><b>«Es la misma persona»</b> (nombre corregido): ' +
           x.misma_persona.map(function (m) { return esc(m.carnet) + ' «' + esc(m.antes) + '» → «' + esc(m.ahora) + '»'; }).join(' · ') + '</div>';
         if (x.ligas && x.ligas.length) mas += '<div class="m"><b>Carnets ligados</b> a su renglón: ' +

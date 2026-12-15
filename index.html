@@ -69,6 +69,10 @@
       <a class="mosaico" href="personal.html" id="m-personal" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2.5"/><path d="M5.5 16.5c.6-1.8 1.9-2.8 3.5-2.8s2.9 1 3.5 2.8M14 9h4M14 13h4"/></svg>
         <b>Personal y permisos</b><span>Base de IDs y nombres (desde Excel), y permisos de herramienta, celular o computadora.</span></a>
+      <!-- (CDU, con carnet de ingreso) los carnets para enmicar con el diseño de siempre: carnets.html (cuidado 41) -->
+      <a class="mosaico" href="carnets.html" id="m-carnets" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M9 6.5h6M9 9.5h6"/><rect x="9.5" y="12.5" width="5" height="5" rx=".6"/></svg>
+        <b>Carnets de ingreso</b><span>Imprimir los carnets para enmicar: uno, los que entraron unos días, una empresa o todos.</span></a>
       <a class="mosaico" href="cuentas.html" id="m-cuentas" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M17 8h5M19.5 5.5v5"/></svg>
         <b>Cuentas</b><span>Guardias de caseta, administrador de la planta, cliente y Administración AVBA.</span></a>
@@ -147,6 +151,7 @@
     $('m-medico').hidden = s.rol !== 'ADMIN';         // tomar la tensión (el servicio médico entra directo)
     $('m-asistencia').hidden = s.rol !== 'ADMIN';     // control de asistencia (sus cuentas entran directo)
     $('m-personal').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';
+    $('m-carnets').hidden = (s.rol !== 'ADMIN' && s.rol !== 'PLANTA') || !(window.CA_PLANTA && CA_PLANTA.lector === 'qr');   // la planta con carnet de ingreso (CDU)
     $('m-accesos').hidden = s.rol === 'CLIENTE' || s.rol === 'AVBA';   // el cliente y el personal de AVBA: tablero y su contraseña
     var tab = $('m-tablero').querySelector('span');
     if (!tab.dataset.txt) tab.dataset.txt = tab.textContent;

@@ -32,20 +32,21 @@ class VistaPrevia {
         'REG_ENLACE', 'REG_LISTAR', 'REG_VER',              // (CDU) los registros del personal de AVBA por enlace: sólo verlos
         'ASIS_PAGOS',                                        // los pagos de nómina: sólo verlos (registrar o quitar un pago, no)
         'CARNETS_AVBA',                                      // (CDU) los carnets del personal de AVBA: sólo se arman para imprimir
+        'CARNETS_INGRESO',                                   // (CDU) los carnets de ingreso: también, sólo se arman para imprimir
         'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'TABLERO_INC_PDF',
     ];
 
     /** Los perfiles que se pueden ver, en este orden, y qué ve cada uno (perfiles.html). Administración AVBA no: es quien mira. */
     public const PERFILES = [
         'ACCESOS'    => 'Registra entradas y salidas con el QR de la credencial, incidencias, observaciones y credenciales temporales; da permisos (también de celular); ve la lista del turno y busca personas (y les cambia la fotografía).',
-        'PLANTA'     => 'Su menú: el tablero, el control de accesos (registros, En planta, dar salida, vetos y los permisos de celular) y Personal y permisos.',
+        'PLANTA'     => 'Su menú: el tablero, el control de accesos (registros, En planta, dar salida, vetos y los permisos de celular), Personal y permisos y los carnets de ingreso.',
         'CLIENTE'    => 'Sólo el tablero (accesos y servicio médico), con sus gráficas, Excel y PDF.',
         'AVBA'       => 'El tablero de entradas y salidas sólo con la gente de AVBA: días y horas de cada quien.',
         'MEDICO'     => 'La toma de tensión arterial: escanear o escribir el ID, apto o no apto.',
         'ASISTENCIA' => 'El pase de lista de sus plantas: asistió o no asistió, hoy o ayer.',
         'NOMINA'     => 'La administración de la asistencia: llegadas por turno, la semana con su Excel, colaboradores (y los registros del personal de AVBA por enlace), plantas y cuentas.',
         'SUPERVISOR' => 'Escanear el QR del carnet y ver los cursos DC-3 vigentes de la persona, y levantarle incidencias (mal uso del EPP, trabajo mal ejecutado…).',
-        'AUXILIAR'   => 'Sólo sube el Excel de la base del personal (SharePoint y «Cargar Excel» con su revisión); no ve la lista del personal, la caseta ni el tablero. En la revisión sí ve nombres, empresas y el color en la caseta de quien cambia, no se carga o ya no viene.',
+        'AUXILIAR'   => 'Sólo sube el Excel de la base del personal (SharePoint y «Cargar Excel» con su revisión) e imprime los carnets de ingreso; no ve la lista del personal, la caseta ni el tablero. En la revisión sí ve nombres, empresas y el color en la caseta de quien cambia, no se carga o ya no viene.',
     ];
 
     /** ¿Esta planta tiene la vista previa de los perfiles? (regla vistaPerfiles de su archivo: CDU) */

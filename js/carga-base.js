@@ -178,8 +178,12 @@
         if (r.aplicado) {
           var n = r.ids_asignados ? r.ids_asignados.length : 0, quien = n === 1 ? 'la persona nueva' : 'las ' + n + ' personas nuevas';
           // Con IDs nuevos (CDU): imprimir sus QR de una vez (el auxiliar no imprime: se lo dice a Administración)
+          // (CDU, con carnet de ingreso) quien entró o cambió de carnet hoy: sus carnets para enmicar (carnets.html; también el auxiliar)
+          var ap = r.aplicados || {}, nc = (ap.nuevos || 0) + (ap.ids_cambiados || 0);
+          var carnets = nc && window.CA_PLANTA && CA_PLANTA.lector === 'qr'
+            ? ' <a class="btn chico" style="margin-left:6px" id="imp-carnets" href="carnets.html?fecha=hoy">🪪 Imprimir los carnets de hoy</a>' : '';
           msgImp(esc(r.message) + (n ? (O.imprimirQr ? ' <a class="btn chico" style="margin-left:6px" href="qr.html?ids=' + encodeURIComponent(rangoIds(r.ids_asignados)) + '">Imprimir los QR de ' + quien + '</a>'
-                                                     : ' <span id="imp-qr-adm">Administración AVBA imprime los QR de ' + quien + ' (' + esc(rangoIds(r.ids_asignados).replace('-', ' al ')) + ').</span>') : ''), 'bien');
+                                                     : ' <span id="imp-qr-adm">Administración AVBA imprime las etiquetas QR de ' + quien + ' (' + esc(rangoIds(r.ids_asignados).replace('-', ' al ')) + ').</span>') : '') + carnets, 'bien');
           $('imp-aplicar').hidden = true;
           if (O.alCargar) O.alCargar(r, impDrive);    // (personal.html: la lista, los IDs leídos que no están y la copia de Drive, que queda «cargada»)
           if (sp) cargarSp();                         // (CDU) la tarjeta de SharePoint: cuándo se guardó la última base que se cargó

@@ -47,7 +47,7 @@ async function pagina(b, raiz) {
     await p.click('#imp-aplicar');
     await p.waitForFunction(() => /IDs nuevos: del 10001 al 10003/.test(document.getElementById('imp-msg').textContent));
     ok(sql('ca_prueba_cdu', 'SELECT GROUP_CONCAT(codigo ORDER BY codigo) FROM personal') === '10001,10002,10003', 'cargado: la base de CDU con los IDs 10001 a 10003');
-    const enlace = p.locator('#imp-msg a');
+    const enlace = p.locator('#imp-msg a[href^="qr.html"]');   // (junto a «🪪 Imprimir los carnets de hoy»: cuidado 41)
     ok(/Imprimir los QR de las 3 personas nuevas/.test(await enlace.textContent()) && /qr\.html\?ids=10001-10003/.test(await enlace.getAttribute('href')),
        'al cargar ofrece «Imprimir los QR de las 3 personas nuevas» (10001-10003)');
     await enlace.click();

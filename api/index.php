@@ -261,7 +261,9 @@ try {
     // SharePoint y «Cargar Excel» con su revisión. No ve la lista del personal, la caseta, el tablero ni la copia de Drive (en la revisión sí: nombres, empresas y su color) (pedido del usuario:
     // «necesito poder crear un usuario que sea auxiliar, es decir, ese usuario solo podrá entrar a la pestaña para subir el Excel»).
     // Algunas acciones (PADRON_CAJA…) no revisan el perfil: esta lista es lo que lo protege.
-    if (ControlAccesos::esAuxiliar($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'SP_ENLACE', 'SP_ENLACE_GUARDAR', 'PADRON_IMPORTAR', 'APP_DIAGNOSTICO'], true)) {
+    // También imprime los carnets de ingreso (carnets.html, CARNETS_INGRESO; pedido del usuario, 14/12/2026: «También desde el perfil auxiliar»)
+    if (ControlAccesos::esAuxiliar($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'SP_ENLACE', 'SP_ENLACE_GUARDAR', 'PADRON_IMPORTAR', 'APP_DIAGNOSTICO',
+                                                                 'CARNETS_INGRESO'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo carga el Excel de la base del personal.'], 403);
     }
 
@@ -425,6 +427,7 @@ try {
         case 'PADRON_EXCEL':      respuesta((new Personal($pdo))->excel($usr));
         // Etiquetas con el código QR para imprimir (la planta que lee QR: qr.html)
         case 'QR_ETIQUETAS':      respuesta((new Personal($pdo))->etiquetasQr($datos, $usr));
+        case 'CARNETS_INGRESO':   respuesta((new Personal($pdo))->carnetsIngreso($datos, $usr));      // (CDU) los carnets de ingreso para enmicar (carnets.html)
 
         // ── Días omitidos (Omitidos.php): lo de las pruebas no cuenta. Sólo Administración AVBA ──
         case 'OMITIDOS_LISTAR':   respuesta((new Omitidos($pdo))->listar($usr));

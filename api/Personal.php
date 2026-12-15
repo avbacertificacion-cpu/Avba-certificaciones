@@ -1318,6 +1318,9 @@ class Personal {
      * su fotografía y no sabrían de su veto hasta que cambiara otro). El uid de la foto se queda (la cola del teléfono la confirma por él).
      */
     private function moverDatosDeId(string $antes, string $nueva, string $codigo): void {
+        // Desde ahora tiene este carnet (su renglón ya pasó al ID nuevo): «Carnets de ingreso» por fecha lo cuenta como nuevo, para
+        // imprimirle el suyo (carnetsIngreso; `creado` no se usa para otra cosa)
+        $this->pdo->prepare("UPDATE personal SET creado = NOW() WHERE clave = ?")->execute([$nueva]);
         $this->pdo->prepare("UPDATE personal_permisos SET clave = ?, actualizado = NOW() WHERE clave = ?")->execute([$nueva, $antes]);
         // Sus requisitos de ingreso (antes se quedaban en el ID de antes y la caseta ya no le revisaba nada, ni la ruta crítica, hasta la
         // siguiente carga). Lo que hubiera guardado en el ID nuevo es de nadie (de un cambio de ID de antes): se queda el suyo
@@ -2988,6 +2991,102 @@ class Personal {
         return ['status' => 'success', 'etiquetas' => $lote, 'total' => $total, 'desde_n' => $desdeN,
                 'siguiente' => $desdeN + count($lote) < $total ? $desdeN + count($lote) : null, 'no_estan' => array_slice($noEstan, 0, 200),
                 'no_son' => array_slice($noSon, 0, 200), 'planta' => Planta::nombre()];
+    }
+
+    /**
+     * Los CARNETS DE INGRESO para enmicar (carnets.html; sólo la planta con carnet de ingreso, tarjeta.qr.carnet: CDU; cuidado 41).
+     * Pedido del usuario: «Necesito que desde la plataforma se puedan generar los carnets con el diseño que ya manejamos de manera
+     * individual, por rango de fechas, por empresa o todos. Esto desde el perfil de administrador o el administrador de […] plantas.
+     * También desde el perfil auxiliar». Hasta ahora se armaban fuera de la plataforma; la página dibuja el MISMO carnet y aquí
+     * van los datos de cada uno con su QR ya dibujado (corrección H, como siempre: el QR trae «AVBA-0001»; uno del sistema, «10001»).
+     *   {cuantos: 1}: para la pantalla, cuántos hay, las empresas, el día de hoy (del servidor) y cuántos entraron hoy.
+     *   quien: todos | empresa (empresa: su clave, la de claveEmpresa) | ids (ids: «AVBA-0001, 0005» o de corrido «0001-0010»)
+     *          | fechas (desde, hasta «AAAA-MM-DD»: los que entraron a la base —o cambiaron de carnet: moverDatosDeId— esos días)
+     *   orden: numero (por omisión) | empresa (por empresa y, dentro, por número); desde_n: de CARNET_LOTE en CARNET_LOTE.
+     * El personal de AVBA con su QR propio (90001…, cuidado 31) no va: su carnet es el verde de Control de asistencia.
+     * Administración AVBA, el administrador de la planta y el auxiliar (también en la vista previa: sólo se arma para imprimir).
+     */
+    public const CARNET_LOTE = 200;
+    public function carnetsIngreso(array $p, array $usr): array {
+        if (!self::puedeCargar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración AVBA, el administrador de la planta y el auxiliar imprimen los carnets de ingreso.'];
+        $c = Planta::carnet();
+        if (!$c) return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' no hay carnet de ingreso: cada quien entra con la credencial de acceso del cliente.'];
+        self::asegurarTablas($this->pdo);
+        $hoy = date('Y-m-d', ControlAccesos::ahora());
+        $filas = $this->pdo->query("SELECT clave, codigo, nombre, empresa, DATE(creado) AS alta FROM personal WHERE nombre <> '' ORDER BY CAST(clave AS UNSIGNED), clave")->fetchAll(PDO::FETCH_ASSOC);
+        $propios = 0; $base = [];
+        foreach ($filas as $f) { if (Planta::idPropio((string)$f['clave'])) $propios++; else $base[] = $f; }
+        if (!empty($p['cuantos'])) {
+            [, $empresas] = self::empresas($this->pdo);
+            $deHoy = 0;
+            foreach ($base as $f) if ((string)$f['alta'] === $hoy) $deHoy++;
+            return ['status' => 'success', 'total' => count($base), 'empresas' => $empresas, 'hoy' => $hoy, 'hoy_n' => $deHoy,
+                    'propios' => $propios, 'prefijo' => $c['prefijo'], 'planta' => Planta::nombre()];
+        }
+        $quien = (string)($p['quien'] ?? 'todos');
+        $pedidos = []; $emp = ''; $desde = ''; $hasta = '';
+        if ($quien === 'empresa') {
+            $emp = self::claveEmpresa(mb_substr((string)($p['empresa'] ?? ''), 0, 150));
+            if ($emp === '') return ['status' => 'error', 'message' => 'Elige la empresa.'];
+        } elseif ($quien === 'fechas') {
+            $fecha = function ($v) { $v = (string)$v; return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && checkdate((int)substr($v, 5, 2), (int)substr($v, 8, 2), (int)substr($v, 0, 4)) ? $v : ''; };
+            $desde = $fecha($p['desde'] ?? ''); $hasta = $fecha($p['hasta'] ?? '') ?: $desde;
+            if ($desde === '') return ['status' => 'error', 'message' => 'Elige desde qué día.'];
+            if ($hasta < $desde) [$desde, $hasta] = [$hasta, $desde];
+        } elseif ($quien === 'ids') {
+            // «AVBA-0001» o «0001»; de corrido «0001-0010», «AVBA-0001 a AVBA-0010» o «0001 al 0010»
+            $t = preg_replace('/\b' . $c['prefijo'] . '\s*-?\s*/i', '', mb_substr((string)($p['ids'] ?? ''), 0, 20000));
+            $t = preg_replace('/(\d+)\s*(?:-|–|a|al|hasta)\s*(\d+)/iu', '$1-$2', $t);
+            foreach (preg_split('/[\s,;]+/', (string)$t, -1, PREG_SPLIT_NO_EMPTY) as $x) {
+                if (preg_match('/^(\d{1,9})-(\d{1,9})$/', $x, $m)) {
+                    [$a, $b] = [(int)$m[1], (int)$m[2]];
+                    if ($b < $a) [$a, $b] = [$b, $a];
+                    if ($b - $a >= 3000) return ['status' => 'error', 'message' => 'Hasta 3,000 carnets a la vez.'];
+                    for ($n = $a; $n <= $b; $n++) { $k = (string)$n; if ($n > 0 && !isset($pedidos[$k])) $pedidos[$k] = Planta::textoCarnet(self::idMostrado($k)); }
+                    continue;
+                }
+                $k = ControlAccesos::claveId(self::limpiarId($x));
+                if ($k !== '' && !isset($pedidos[$k])) $pedidos[$k] = ctype_digit($k) ? Planta::textoCarnet(self::idMostrado($k)) : mb_substr($x, 0, 20);
+                if (count($pedidos) > 3000) return ['status' => 'error', 'message' => 'Hasta 3,000 carnets a la vez.'];
+            }
+            if (!$pedidos) return ['status' => 'error', 'message' => 'Escribe el número de su carnet (separados por coma o espacio; de corrido: 0001-0010).'];
+        } elseif ($quien !== 'todos') {
+            return ['status' => 'error', 'message' => 'Elige de quién son los carnets.'];
+        }
+        $lista = []; $vistos = []; $noSon = []; $sinIngreso = 0;
+        foreach ($filas as $f) {
+            $k = (string)$f['clave'];
+            if ($pedidos && !isset($pedidos[$k])) continue;
+            if ($pedidos) $vistos[$k] = 1;
+            if ($emp !== '' && self::claveEmpresa((string)$f['empresa']) !== $emp) continue;
+            if ($desde !== '' && ((string)$f['alta'] < $desde || (string)$f['alta'] > $hasta)) continue;
+            if (Planta::idPropio($k)) { $sinIngreso++; if ($pedidos) $noSon[] = $pedidos[$k]; continue; }
+            $lista[] = ['codigo' => (string)$f['codigo'], 'texto' => Planta::textoCarnet((string)$f['codigo']), 'nombre' => (string)$f['nombre'],
+                        'empresa' => (string)$f['empresa'], 'alta' => (string)$f['alta']];
+        }
+        $noEstan = [];
+        foreach ($pedidos as $k => $x) if (!isset($vistos[$k])) $noEstan[] = $x;
+        if (($p['orden'] ?? '') === 'empresa') {
+            // Por empresa (comparada con claveEmpresa: sin acentos, puntos ni comas) y, dentro, por número; sin empresa al final
+            usort($lista, function ($a, $b) {
+                $ea = self::claveEmpresa($a['empresa']); $eb = self::claveEmpresa($b['empresa']);
+                if (($ea === '') !== ($eb === '')) return $ea === '' ? 1 : -1;
+                return strcmp($ea, $eb) ?: (ctype_digit($a['codigo']) && ctype_digit($b['codigo']) ? (int)$a['codigo'] <=> (int)$b['codigo'] : strcmp($a['codigo'], $b['codigo']));
+            });
+        }
+        $total = count($lista);
+        $desdeN = max(0, (int)($p['desde_n'] ?? 0));
+        $lote = array_slice($lista, $desdeN, self::CARNET_LOTE);
+        if ($lote) {
+            if (function_exists('set_time_limit')) @set_time_limit(120);
+            foreach ($lote as &$e) $e += self::caminoQr($e['texto']);
+            unset($e);
+        }
+        return ['status' => 'success', 'carnets' => $lote, 'total' => $total, 'desde_n' => $desdeN,
+                'siguiente' => $desdeN + count($lote) < $total ? $desdeN + count($lote) : null,
+                'no_estan' => array_slice($noEstan, 0, 200), 'no_estan_total' => count($noEstan),
+                'no_son' => array_slice($noSon, 0, 200), 'propios' => $sinIngreso,
+                'desde' => $desde, 'hasta' => $hasta, 'planta' => Planta::nombre()];
     }
 
     /**

@@ -49,6 +49,13 @@
 
     <div data-carga="sp"></div>   <!-- «Actualizar la base desde SharePoint» (CDU): js/carga-base.js -->
 
+    <!-- Los carnets de ingreso para enmicar (carnets.html; pedido del usuario: «También desde el perfil auxiliar») -->
+    <div class="card" id="c-carnets">
+      <h2>🪪 Carnets de ingreso</h2>
+      <p class="hola">Imprime los carnets con el diseño de siempre: uno o unos, los que entraron a la base unos días, una empresa o todos.</p>
+      <a class="btn sec" id="b-carnets" href="carnets.html">Imprimir carnets</a>
+    </div>
+
     <div class="card">
       <div class="pie">
         <button class="btn sec chico" type="button" id="b-pass">Cambiar mi contraseña</button>
@@ -138,6 +145,7 @@
     fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token }, body: JSON.stringify({ action: 'LOGOUT', payload: {} }) })
       .then(fuera, fuera);
   });
+  $('c-carnets').hidden = !(window.CA_PLANTA && CA_PLANTA.lector === 'qr');   // los carnets de ingreso: la planta que los tiene (CDU)
   if (previa) $('b-pass').hidden = true;             // (en la vista previa, la contraseña sería la de Administración)
   $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
   $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
