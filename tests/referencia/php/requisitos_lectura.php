@@ -155,6 +155,9 @@ if ($cdu) {
   ok(($q['me'] ?? null) === ['f' => '2026-02-12'] && ($q['ad'] ?? null) === ['f' => '2026-02-12'], 'ATC: las fechas se leen como vienen, sin «r» (como siempre)');
   $q = lee(['', '5/28/2027']);
   ok(($q['ad'] ?? null) === ['t' => '5/28/2027'], 'ATC: «5/28/2027» sigue como texto (como siempre)');
+  // (los errores de dedo de la salud, sólo CDU: sinErrorDeDedo)
+  ok((lee(['', '31/1072026'])['ad'] ?? null) === ['t' => '31/1072026'] && (lee(['338479', ''])['me'] ?? null) === ['t' => '338479'],
+     'ATC: «31/1072026» y «338479» siguen como texto (como siempre)');
   $q = lee(['', '', '', '', '', '11/15/2026', '11/15/2027']);
   ok(empty($q['cu']), 'ATC: un curso «11/15/2026» no se entiende (como siempre)');
   $q = lee(['', '', serie('2026-10-13'), 'APROBADO', serie('2026-04-12')]);
@@ -273,6 +276,45 @@ if ($cdu) {
   ok(($q['me']['f'] ?? '') === '2026-06-07' && ($q['me']['rv'] ?? 0) === Requisitos::VERSION_FECHAS && !empty($q['ad']['ve']) && empty($q['ad']['fu']),
      'CDU: lo decidido con la versión anterior se conserva y la fecha posterior pasa a su vencimiento → ' . json_encode([$q['me'], $q['ad']]));
   ok(Requisitos::formatoAnterior($antes) && !Requisitos::formatoAnterior($q), 'CDU: «formato anterior» lo de la versión 1, no lo de la 2');
+  // Las celdas de SALUD con un error de dedo (15/12/2026; pedido del usuario: «las columnas que llena el médico no están estandarizadas,
+  // pone cualquier cosa»): «/» escrito como «7», le falta un separador, el año con un dígito de más o un año imposible a un dígito
+  foreach ([['31/1072026', '2026-10-31', 'ed', 'bien Antidoping vigente hasta 01/05/2027 (el Excel dice «31/1072026»: tenía un error de dedo)'],
+            ['17/1172026', '2026-11-17', 'ed', ''], ['11/2072026', '2026-11-20', 'ed', ''], ['31102026', '2026-10-31', 'ed', ''],
+            ['06-1226', '2026-12-06', 'ed', ''], ['06-11-226', '2026-11-06', 'ed', ''],
+            ['338479', '2026-09-20', 'fx', 'bien Antidoping vigente hasta 20/03/2027 (el Excel dice 20/09/2826: el año venía mal escrito)'],
+            ['20/09/2826', '2026-09-20', 'fx', ''], ['2826-09-20', '2026-09-20', 'fx', ''], [serie('2062-09-20'), '2026-09-20', 'fx', '']] as [$cel, $f, $nota, $txt]) {
+    $q = lee([serie('2026-12-05'), $cel]);
+    $ok = ($q['ad']['f'] ?? '') === $f && isset($q['ad'][$nota]) && ($q['ad']['r'] ?? '') === $cel && ($nota !== 'ed' || $q['ad']['ed'] === $cel);
+    ok($ok && ($txt === '' || niv($q, 'ad') === $txt), "CDU: el antidoping «{$cel}» es del " . $f . ' → ' . json_encode($q['ad'], JSON_UNESCAPED_UNICODE) . ' · ' . niv($q, 'ad'));
+  }
+  ok((lee(['20/09/2826', ''])['me']['fx'] ?? '') === '2826-09-20', 'CDU: también el certificado médico');
+  // …corregida, el día y el mes se deciden como siempre: «05/1272026» es el 05/12/2026 o el 12/05/2026 (la más reciente)
+  $q = lee(['', '05/1272026']);
+  ok(($q['ad']['f'] ?? '') === '2026-12-05' && empty($q['ad']['md']) && ($q['ad']['ed'] ?? '') === '05/1272026', 'CDU: «05/1272026» → ' . json_encode($q['ad']));
+  // lo que no se entiende de una sola forma, o un año que no está a un dígito, sigue como antes
+  foreach (['31/1372026' => 'aviso Antidoping: «31/1372026»', 'PENDIENTE' => 'aviso Antidoping: «PENDIENTE»', '12345678' => 'aviso Antidoping: «12345678»',
+            '20/09/2896' => 'aviso Antidoping: la fecha 20/09/2896 es posterior a cuando se guardó el Excel (09/12/2026): revisa',
+            '20/12/2826' => 'aviso Antidoping: la fecha 20/12/2826 es posterior a cuando se guardó el Excel (09/12/2026): revisa',
+            '17/1772026' => 'aviso Antidoping: «17/1772026»'] as $cel => $txt) {
+    $q = lee(['', $cel]);
+    ok(niv($q, 'ad') === $txt && empty($q['ad']['ed']) && empty($q['ad']['fx']), "CDU: «{$cel}» no se corrige → " . niv($q, 'ad'));
+  }
+  // guardada antes como texto (o con un año imposible: «revisa») y con la misma versión: se decide una vez más, ya corregida…
+  foreach ([['t' => '31/1072026', 'r' => '31/1072026', 'rv' => Requisitos::VERSION_FECHAS], ['t' => '338479', 'r' => '338479', 'rv' => Requisitos::VERSION_FECHAS],
+            ['f' => '2826-09-20', 'fu' => '2026-12-09', 'r' => '20/09/2826', 'rv' => Requisitos::VERSION_FECHAS]] as $prev) {
+    $antes = ['k' => ['me', 'ad'], 'ad' => $prev];
+    $q = Requisitos::conAntes(lee([serie('2026-12-05'), $prev['r']]), $antes, '2026-12-15');
+    ok(isset($q['ad']['f']) && empty($q['ad']['fu']) && (!empty($q['ad']['ed']) || !empty($q['ad']['fx'])), 'CDU: «' . $prev['r'] . '» guardada antes sin corregir → ' . json_encode($q['ad']));
+  }
+  // …y la que ya se corrigió conserva su decisión (como cualquier celda que no cambió)
+  $antes = ['k' => ['me', 'ad'], 'ad' => ['f' => '2026-12-05', 'md' => 1, 'ed' => '12/0572026', 'r' => '12/0572026', 'rv' => Requisitos::VERSION_FECHAS]];
+  $q = Requisitos::conAntes(lee([serie('2026-12-05'), '12/0572026'], '2027-01-20'), $antes, '2027-01-20');
+  ok(($q['ad'] ?? null) === $antes['ad'], 'CDU: la corregida conserva su decisión → ' . json_encode($q['ad'] ?? null));
+  // la revisión de la carga las cuenta
+  $r = Requisitos::resumen([lee([serie('2026-12-05'), '31/1072026']), lee([serie('2026-12-05'), '338479']), lee([serie('2026-12-05'), serie('2026-12-01')])], $hoy);
+  ok($r['fechas_dedo'] === 1 && $r['fechas_anio'] === 1, 'CDU: la revisión cuenta ' . $r['fechas_dedo'] . ' con error de dedo y ' . $r['fechas_anio'] . ' con el año mal escrito');
+  ok(in_array('Antidoping: «31/1072026» → del 31/10/2026 (el Excel dice «31/1072026»)', Requisitos::cambios(['k' => ['ad'], 'ad' => ['t' => '31/1072026']], lee(['', '31/1072026']), $hoy), true),
+     'CDU: «Qué cambia» lo dice');
   ok(!isset(Requisitos::paraTelefono($q)['me']['rv']), 'CDU: la versión de la decisión no viaja al teléfono');
 }
 echo $fallas ? "\n$fallas FALLAS\n" : "\nTodo bien\n";

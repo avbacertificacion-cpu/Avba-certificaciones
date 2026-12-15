@@ -4066,9 +4066,11 @@
       if (x.t) { out.push(x.t === 'VENCIDO' ? [z[0], 'mal', z[2] + ' VENCIDO'] : x.t === 'NO APLICA' ? [z[0], 'bien', z[3] + ': no aplica'] : negativoSalud(x.t) ? [z[0], 'mal', z[2] + ': ' + x.t] : [z[0], 'aviso', z[3] + ': «' + x.t + '»']); return; }
       // (CDU) una fecha posterior al día en que se guardó el Excel: aviso, nunca ✔ (Requisitos::estado)
       if (x.fu) { out.push([z[0], 'aviso', z[3] + ': la fecha ' + fechaCorta(x.f) + ' es posterior a cuando se guardó el Excel (' + fechaCorta(x.fu) + '): revisa']); return; }
-      // (CDU) ve: el Excel trae la fecha de su VENCIMIENTO; fx: el año venía mal escrito (Requisitos::estado)
+      // (CDU) ve: el Excel trae la fecha de su VENCIMIENTO; fx: el año venía mal escrito; ed: la celda traía un error de dedo
+      // («31/1072026»; Requisitos::estado)
       var v = x.ve ? x.f : masMeses(x.f, R[z[1]].meses);
-      var nota = x.ve ? ' (la fecha del Excel es su vencimiento)' : x.fx ? ' (el Excel dice ' + fechaCorta(x.fx) + ': el año venía mal escrito)' : '';
+      var nota = x.ve ? ' (la fecha del Excel es su vencimiento)' : x.fx ? ' (el Excel dice ' + fechaCorta(x.fx) + ': el año venía mal escrito)'
+        : x.ed ? ' (el Excel dice «' + x.ed + '»: tenía un error de dedo)' : '';
       if (v < hoy) out.push([z[0], 'mal', z[2] + ' VENCIDO (' + (x.ve ? 'venció el ' + fechaCorta(v) : 'es del ' + fechaCorta(x.f)) + ')' + nota]);
       else if (diasEntre(hoy, v) <= R[z[1]].avisoDias) out.push([z[0], 'aviso', z[3] + ': vence el ' + fechaCorta(v) + nota]);
       else out.push([z[0], 'bien', z[3] + ' vigente hasta ' + fechaCorta(v) + nota]);

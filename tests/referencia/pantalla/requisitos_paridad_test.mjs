@@ -74,7 +74,11 @@ for (const t of ['mal INDUCCIÓN NO APROBADA (DESAPROBADO)', 'aviso Antidoping: 
                  // (versión 2 de las fechas, base 3_37)
                  'mal SIN INDUCCIÓN (PENDIENTE LLEGADA)', 'bien Antidoping vigente hasta 28/05/2027 (la fecha del Excel es su vencimiento)',
                  'bien Antidoping vigente hasta 25/05/2027 (el Excel dice 25/11/2028: el año venía mal escrito)', 'aviso IMSS: la base no trae su número (su SUA sí viene)',
-                 'bien Inducción vigente hasta 09/06/2027'])
+                 'bien Inducción vigente hasta 09/06/2027',
+                 // (15/12/2026) las celdas de salud con un error de dedo
+                 'bien Antidoping vigente hasta 01/05/2027 (el Excel dice «31/1072026»: tenía un error de dedo)',
+                 'bien Antidoping vigente hasta 20/03/2027 (el Excel dice 20/09/2826: el año venía mal escrito)',
+                 'mal ANTIDOPING VENCIDO (es del 31/01/2026) (el Excel dice «31/0172026»: tenía un error de dedo)'])
   ok(textos.some(x => x.startsWith(t)), 'el banco de CDU trae «' + t + '»');
 ok(b.casos.every(c => !c.q.me || !('r' in c.q.me)), 'lo que se compara es lo que llega al teléfono (sin «r»)');
 

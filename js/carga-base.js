@@ -538,7 +538,10 @@
           (q.fechas_vencimiento ? '<span id="imp-vence"><b>' + q.fechas_vencimiento + '</b> ' + (q.fechas_vencimiento === 1 ? 'fecha de salud trae' : 'fechas de salud traen') +
             ' el día en que VENCE el examen (es posterior a cuando se guardó el Excel): vale hasta esa fecha. </span>' : '') +
           (q.fechas_anio ? '<span id="imp-anio"><b>' + q.fechas_anio + '</b> ' + (q.fechas_anio === 1 ? 'fecha de salud traía' : 'fechas de salud traían') +
-            ' el año mal escrito (con uno o dos años menos es la otra fecha de salud de la persona o la de su inducción): se tomó así. </span>' : '') +
+            ' el año mal escrito (con uno o dos años menos es la otra fecha de salud de la persona o la de su inducción, o un año imposible con un número equivocado: 2826 por 2026): se tomó así. </span>' : '') +
+          // (CDU) una fecha de salud con un error de dedo («31/1072026»: «/» escrito como «7», o le faltaba un separador): se leyó corregida
+          (q.fechas_dedo ? '<span id="imp-dedo"><b>' + q.fechas_dedo + '</b> ' + (q.fechas_dedo === 1 ? 'fecha de salud traía' : 'fechas de salud traían') +
+            ' un error de dedo (p. ej. «31/1072026»: «/» escrito como «7», o le faltaba un separador): se leyó corregida y la caseta dice lo que traía el Excel. </span>' : '') +
           // (CDU, regla induccion.maxMeses) una inducción con una vigencia de más de 6 meses en el Excel: vale la fecha + 6 meses − 1 día
           (q.induccion_recortada ? '<span id="imp-ind-max"><b>' + q.induccion_recortada + '</b> ' + (q.induccion_recortada === 1 ? 'inducción trae' : 'inducciones traen') +
             ' una vigencia de más de ' + q.induccion_max + ' meses: se tomó hasta la fecha de la inducción más ' + q.induccion_max + ' meses menos un día (la inducción vale ' +
