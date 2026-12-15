@@ -280,6 +280,9 @@ correr sigue api/auxiliar          "( bash $T/plantas.sh >/dev/null && node $T/p
 correr sigue pantalla/auxiliar     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/auxiliar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/reemplazar        "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_reemplazar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/reemplazar   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/reemplazar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# «Sustituir toda la base con este Excel» (CDU, sólo Administración AVBA): empezar de cero, sin revisión; el Excel manda
+correr sigue api/sustituir         "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_sustituir_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/sustituir    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/sustituir_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La vista previa de los perfiles (sólo CDU): Administración AVBA ve el sistema como cada perfil, sólo para ver; en ATC no existe
 correr sigue api/vista_previa      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_vista_previa_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/vista_previa "( bash $T/plantas.sh >/dev/null && node $T/pantalla/vista_previa_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"

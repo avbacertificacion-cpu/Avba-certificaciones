@@ -17,7 +17,8 @@
        ayudaDrive: function (copia) { return html },          // «Revisar y cargar» una copia de Drive (personal.html)
        alCargar: function (r, copiaDrive) {}                  // después de «Cargar a la base»
      });
-     carga.abrirImp(copiaDrive|null, 'sharepoint'|undefined); carga.cargarSp(); carga.renDe(x)
+     carga.abrirImp(copiaDrive|null, 'sharepoint'|undefined, {sustituir: true}?); carga.cargarSp(); carga.renDe(x)
+     ({sustituir: true}: «Sustituir toda la base con un Excel», CDU, sólo Administración AVBA: un solo resumen y el Excel manda)
 */
 (function () {
   'use strict';
@@ -57,10 +58,11 @@
       "    <p style=\"font-size:13.5px;color:var(--sub);line-height:1.5\" id=\"imp-ayuda\">El Excel (.xlsx o .csv) debe tener una columna con el <b>ID</b> de la credencial y otra con el <b>nombre</b> (o nombres y apellidos en columnas separadas). Empresa y cargo son opcionales. Primero se revisa y te dice qué va a pasar; nada cambia hasta que tocas «Cargar a la base». No se quita a nadie que ya esté.</p>",
       "    <p style=\"font-size:13.5px;line-height:1.5\" class=\"aviso info\" id=\"imp-ayuda-auto\" hidden><b>En esta planta el ID lo pone el sistema.</b> Basta con el <b>nombre</b> (o nombres y apellidos en columnas separadas); puesto y empresa son opcionales y lo demás (NSS, CURP…) no se guarda. Quien ya está en la base (por su nombre) conserva su ID; a los nuevos se les pone el siguiente, en el orden del archivo (10001, 10002…). Si alguien ya trae ID en el Excel, se respeta.</p>",
       "    <p style=\"font-size:13.5px;color:var(--sub);line-height:1.5\" id=\"imp-ayuda-drive\" hidden></p>",
+      "    <p style=\"font-size:13.5px;line-height:1.5\" class=\"aviso info\" id=\"imp-ayuda-sust\" hidden><b>♻ Sustituir toda la base (empezar de cero, sin revisión).</b> Elige el Excel de la base de ingreso: la base queda con <b>exactamente las personas de ese archivo</b>. No se revisa renglón por renglón: un carnet con otro nombre toma el del Excel y quien no viene sale de la base. Sus entradas y salidas, fotografías, permisos y vetos se quedan con su carnet, y el personal de AVBA con su QR propio no se toca. Antes de guardar verás un resumen.</p>",
       "    <div class=\"campo\" style=\"margin-top:12px\" id=\"imp-campo-archivo\"><label for=\"imp-archivo\">Archivo</label><input type=\"file\" id=\"imp-archivo\" accept=\".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv\"></div>",
       "    <div class=\"aviso\" id=\"imp-msg\" hidden role=\"status\"></div>",
       "    <div id=\"imp-res\" hidden>",
-      "      <h3>Columnas</h3>",
+      "      <h3 id=\"imp-cols-t\">Columnas</h3>",
       "      <p style=\"font-size:12.5px;color:var(--sub)\" id=\"imp-fila\"></p>",
       "      <div class=\"fila\" id=\"imp-cols\"></div>",
       "      <div class=\"resumen-imp\" id=\"imp-cuenta\"></div>",
@@ -104,20 +106,35 @@
     // (sus entradas y salidas, su fotografía y sus permisos se quedan). QUITAR_R: lo que quien revisa cambió de lo propuesto (clave →
     // true se quita | false se queda); viaja como `quitar`
     var REEMPLAZAR = false, QUITAR_R = {};
+    // (CDU, sólo Administración AVBA) «Sustituir toda la base con este Excel» (empezar de cero, sin revisión; pedido del usuario: «Dame la
+    // opción de subir esta base sin que me haga una validación, solo para sustituir todo y empezar de cero con la información»): el Excel
+    // manda. La revisión se vuelve un solo resumen (pintarSustituir) y viaja como `sustituir`; no se borra al cambiar de archivo
+    var SUSTITUIR = false;
     function limpiarAprobaciones() { MISMA = {}; MISMA_QUE = {}; QUITAR_LIGA = {}; MARCAR_NV = false; REEMPLAZAR = false; QUITAR_R = {}; }
     var origen = 'excel';                             // de dónde viene (para el historial): «Cargar Excel» o el archivo de SharePoint
-    function abrirImp(copia, de) {
-      impDrive = copia || null; limpiarAprobaciones(); origen = de === 'sharepoint' ? 'sharepoint' : 'excel';
-      $('imp-archivo').value = ''; $('imp-msg').hidden = true; $('imp-res').hidden = true; $('imp-aplicar').hidden = true; imp = null;
-      $('imp-tit').textContent = copia ? 'Revisar y cargar la copia de Drive' : 'Cargar Excel del personal';
-      var auto = !!O.idsAutomaticos();
-      $('imp-ayuda').hidden = !!copia || auto; $('imp-ayuda-auto').hidden = !!copia || !auto;
+    /** El título y la ayuda de la ventana: Cargar Excel, la copia de Drive o «Sustituir toda la base» */
+    function ponerAyuda() {
+      var copia = impDrive, auto = !!O.idsAutomaticos();
+      $('imp-tit').textContent = copia ? 'Revisar y cargar la copia de Drive' : SUSTITUIR ? 'Sustituir toda la base con un Excel' : 'Cargar Excel del personal';
+      $('imp-ayuda').hidden = !!copia || auto || SUSTITUIR; $('imp-ayuda-auto').hidden = !!copia || !auto || SUSTITUIR;
+      $('imp-ayuda-sust').hidden = !SUSTITUIR;
       $('imp-ayuda-drive').hidden = !copia;
+    }
+    function abrirImp(copia, de, op) {
+      impDrive = copia || null; limpiarAprobaciones(); origen = de === 'sharepoint' ? 'sharepoint' : 'excel';
+      SUSTITUIR = !!(op && op.sustituir) && !copia && !O.auxiliar;
+      $('imp-archivo').value = ''; $('imp-msg').hidden = true; $('imp-res').hidden = true; $('imp-aplicar').hidden = true; imp = null;
+      ponerAyuda();
       if (copia) $('imp-ayuda-drive').innerHTML = O.ayudaDrive ? O.ayudaDrive(copia) : '';
       $('imp-campo-archivo').hidden = !!copia;
       O.abrirV('v-imp');
       if (copia) enviarImp('revisar');
     }
+    // «Volver a la revisión normal» desde el resumen de «Sustituir toda la base»
+    $('imp-detalle').addEventListener('click', function (ev) {
+      if (!ev.target || ev.target.id !== 'imp-sust-volver') return;
+      SUSTITUIR = false; ponerAyuda(); enviarImp('revisar');
+    });
     $('imp-archivo').addEventListener('change', function () { imp = null; limpiarAprobaciones(); $('imp-res').hidden = true; $('imp-aplicar').hidden = true; if ($('imp-archivo').files[0]) enviarImp('revisar'); });
     // «Es la misma persona»: marcarla (o quitarla) vuelve a revisar, así se ve cómo queda antes de «Cargar a la base»
     $('imp-detalle').addEventListener('change', function (ev) {
@@ -139,6 +156,7 @@
       }
       if (t.id === 'imp-marcar-nv') { MARCAR_NV = t.checked; enviarImp('revisar'); return; }
       if (t.id === 'imp-reemplazar') { REEMPLAZAR = t.checked; QUITAR_R = {}; enviarImp('revisar'); return; }
+      if (t.id === 'imp-sustituir') { SUSTITUIR = t.checked; REEMPLAZAR = false; QUITAR_R = {}; ponerAyuda(); enviarImp('revisar'); return; }
       if (t.matches('input[data-quitar-r]')) { QUITAR_R[t.getAttribute('data-quitar-r')] = t.checked; cuentaReemplazo(); return; }
       if (!t.matches('input[data-misma]')) return;
       var m = null;
@@ -160,17 +178,21 @@
       var fd = new FormData();
       fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', modo);
       if (impDrive) fd.append('copia_drive', String(impDrive.id)); else { fd.append('archivo', f, f.name); fd.append('origen', origen); }
-      var m = mapaElegido(); if (m) fd.append('mapa', JSON.stringify(m));
-      var lm = Object.keys(MISMA).map(function (k) { return MISMA[k]; });
-      if (lm.length) fd.append('misma_persona', JSON.stringify(lm));
-      var lq = Object.keys(MISMA_QUE).map(function (k) { return MISMA_QUE[k]; });
-      if (lq.length) fd.append('misma_que', JSON.stringify(lq));
-      var ql = Object.keys(QUITAR_LIGA);
-      if (ql.length) fd.append('quitar_liga', JSON.stringify(ql));
-      if (MARCAR_NV && !O.auxiliar) fd.append('marcar_no_vienen', '1');
-      if (REEMPLAZAR && !O.auxiliar) { fd.append('reemplazar', '1'); if (Object.keys(QUITAR_R).length) fd.append('quitar', JSON.stringify(QUITAR_R)); }
+      var m = mapaElegido(); if (m && !SUSTITUIR) fd.append('mapa', JSON.stringify(m));
+      // (CDU, Administración AVBA) «Sustituir toda la base»: el servidor decide todo solo (no lleva aprobaciones)
+      if (SUSTITUIR && !O.auxiliar) fd.append('sustituir', '1');
+      else {
+        var lm = Object.keys(MISMA).map(function (k) { return MISMA[k]; });
+        if (lm.length) fd.append('misma_persona', JSON.stringify(lm));
+        var lq = Object.keys(MISMA_QUE).map(function (k) { return MISMA_QUE[k]; });
+        if (lq.length) fd.append('misma_que', JSON.stringify(lq));
+        var ql = Object.keys(QUITAR_LIGA);
+        if (ql.length) fd.append('quitar_liga', JSON.stringify(ql));
+        if (MARCAR_NV && !O.auxiliar) fd.append('marcar_no_vienen', '1');
+        if (REEMPLAZAR && !O.auxiliar) { fd.append('reemplazar', '1'); if (Object.keys(QUITAR_R).length) fd.append('quitar', JSON.stringify(QUITAR_R)); }
+      }
       $('imp-revisar').disabled = $('imp-aplicar').disabled = true;
-      msgImp(modo === 'aplicar' ? 'Cargando a la base…' : 'Revisando el archivo…');
+      msgImp(modo === 'aplicar' ? (SUSTITUIR ? 'Sustituyendo la base…' : 'Cargando a la base…') : 'Revisando el archivo…');
       O.postForm(fd).then(function (r) {
         $('imp-revisar').disabled = $('imp-aplicar').disabled = false;
         if (r && r.titulos) { imp = r; pintarImp(r); }
@@ -189,6 +211,12 @@
           if (sp) cargarSp();                         // (CDU) la tarjeta de SharePoint: cuándo se guardó la última base que se cargó
         } else {
           // (CDU) el auxiliar no carga un Excel viejo, sin fecha, que no es la base de ingreso o con demasiadas personas nuevas
+          if (SUSTITUIR) {
+            msgImp(r.sustituir ? 'Revisa el resumen y toca «Sustituir toda la base».' : '');
+            $('imp-aplicar').hidden = !r.renglones || !r.sustituir;
+            $('imp-aplicar').textContent = 'Sustituir toda la base';
+            return;
+          }
           msgImp(r.bloqueo_auxiliar ? '' : 'Revisa lo que va a pasar. Si las columnas no son las correctas, cámbialas y toca «Revisar».');
           $('imp-aplicar').hidden = !r.renglones || !!r.bloqueo_auxiliar || !!(REEMPLAZAR && r.reemplazo && r.reemplazo.bloqueo);
           $('imp-aplicar').textContent = REEMPLAZAR && r.reemplazo ? 'Cargar y reemplazar la base' : 'Cargar a la base';
@@ -197,6 +225,19 @@
     }
     $('imp-revisar').onclick = function () { enviarImp('revisar'); };
     $('imp-aplicar').onclick = function () {
+      // (CDU, Administración AVBA) «Sustituir toda la base»: una sola pregunta con el resumen y los avisos (no detienen nada)
+      if (SUSTITUIR) {
+        var s = imp && imp.sustituir;
+        if (!s || !confirm('♻ SUSTITUIR TODA LA BASE\n\nLa base queda con exactamente las ' + s.quedan + ' personas de este Excel:\n' +
+                           '• Entran ' + s.entran + (s.entran === 1 ? ' persona nueva.' : ' personas nuevas.') + '\n' +
+                           '• ' + (s.salen ? (s.salen === 1 ? 'Sale de la base 1 persona que no viene' : 'Salen de la base ' + s.salen + ' personas que no vienen') +
+                             ' en el Excel (sus entradas, salidas, fotografías y permisos se quedan).' : 'No sale nadie de la base.') + '\n' +
+                           (s.renombres_total ? '• ' + (s.renombres_total === 1 ? '1 carnet toma' : s.renombres_total + ' carnets toman') + ' el nombre que trae el Excel' +
+                             (s.renombres_otra ? ' (' + s.renombres_otra + (s.renombres_otra === 1 ? ' es OTRA persona' : ' son OTRA persona') + ')' : '') + '.\n' : '') +
+                           (s.avisos.length ? '\n⚠ ' + s.avisos.map(function (a) { return a.x; }).join('\n⚠ ') + '\n' : '') +
+                           '\n¿Sustituir toda la base?')) return;
+        enviarImp('aplicar'); return;
+      }
       var nq = REEMPLAZAR && imp && imp.reemplazo ? cuentaReemplazo() : -1;
       if (!imp || !confirm((imp.excel_mas_viejo ? '⚠ Este archivo es MÁS VIEJO que el último que se cargó (se guardó el ' + fechaALas(imp.excel_guardado) + '; el último, el ' + fechaALas(imp.excel_mas_viejo) + ').\n\n' : '') +
                            '¿Cargar a la base? Se agregan ' + imp.cuenta.nuevos + ' personas y se actualizan ' + imp.cuenta.cambian + '.' +
@@ -342,8 +383,57 @@
       }
       return h;
     }
+    /** (CDU, sólo Administración AVBA) La casilla «Sustituir toda la base» dentro de la revisión normal */
+    function htmlOfrecerSustituir(r) {
+      if (O.auxiliar || !r.reemplazo_disponible) return '';
+      return '<label class="misma-ok" id="imp-sustituir-l" style="margin-top:12px"><input type="checkbox" id="imp-sustituir"' + (SUSTITUIR ? ' checked' : '') + '> <span><b>♻ Sustituir toda la base con este Excel</b> ' +
+        '(empezar de cero, sin revisión): la base queda con exactamente las personas de este archivo, sin aprobar nada renglón por renglón. Sus entradas y salidas, ' +
+        'fotografías y permisos se quedan con su carnet.</span></label>';
+    }
+    /** (CDU, sólo Administración AVBA) «Sustituir toda la base con este Excel»: la revisión en un solo resumen. Los avisos informan, no detienen */
+    function pintarSustituir(r) {
+      var s = r.sustituir, col = s.colores || {}, hojas = Object.keys(s.por_hoja || {}).filter(function (k) { return k; });
+      var lista = function (l, f) { return '<ul class="imp-l">' + l.map(f).join('') + '</ul>'; };
+      $('imp-cuenta').innerHTML = '<div><b>' + s.quedan + '</b>personas quedan en la base</div>' +
+        '<div><b>' + s.entran + '</b>' + (s.entran === 1 ? 'nueva' : 'nuevas') + '</div>' +
+        '<div><b id="imp-sust-salen-n">' + s.salen + '</b>' + (s.salen === 1 ? 'sale de la base' : 'salen de la base') + '</div>' +
+        (s.renombres_total ? '<div><b>' + s.renombres_total + '</b>' + (s.renombres_total === 1 ? 'carnet toma otro nombre' : 'carnets toman otro nombre') + '</div>' : '') +
+        (s.pasan_carnet ? '<div><b>' + s.pasan_carnet + '</b>' + (s.pasan_carnet === 1 ? 'pasa a su carnet' : 'pasan a su carnet') + '</div>' : '');
+      var h = '<div class="aviso info" id="imp-sust" style="margin-top:10px"><b>♻ Sustituir toda la base con este Excel.</b> La base queda con exactamente las <b>' + s.quedan + '</b> personas de este archivo' +
+        (hojas.length > 1 ? ' (' + hojas.map(function (k) { return esc(k) + ': ' + s.por_hoja[k]; }).join(' · ') + ')' : '') +
+        ', sin revisar renglón por renglón: un carnet con otro nombre toma el del Excel y quien no viene sale de la base. ' +
+        '<b>Sus entradas y salidas, fotografías, permisos y vetos se quedan con su carnet</b>' +
+        (s.propios ? '; el personal de AVBA con su QR propio (' + s.propios + ') no se toca' : '') + '.</div>';
+      if (s.avisos && s.avisos.length) h += '<div class="aviso mal" id="imp-sust-avisos" style="margin-top:10px"><b>⚠ Antes de sustituir, revisa:</b>' +
+        lista(s.avisos, function (a) { return '<li data-aviso="' + esc(a.t) + '"><div class="m">' + esc(a.x) + '</div></li>'; }) + 'Esto no detiene la carga: el Excel manda.</div>';
+      if (r.excel_guardado) h += '<p class="cifras" id="imp-guardado">El archivo se guardó en Excel el ' + esc(fechaALas(r.excel_guardado)) + '.</p>';
+      var par = function (k, n) { return '<span style="white-space:nowrap">' + colTxt(k) + ' ' + n + '</span>'; };   // el color junto a su número
+      h += '<p class="cifras" id="imp-sust-colores">En la caseta, con sus requisitos de ingreso: ' + par('verde', col.verde || 0) + ' · ' + par('amarillo', col.amarillo || 0) +
+        ' · ' + par('rojo', col.rojo || 0) + (col.sin ? ' · <span style="white-space:nowrap">sin requisitos ' + col.sin + '</span>' : '') + '.</p>';
+      if (s.renombres && s.renombres.length) h += '<details id="imp-sust-nombres"' + (s.renombres_otra ? ' open' : '') + '><summary>Carnets que toman el nombre del Excel (' + s.renombres_total + ')</summary>' +
+        lista(s.renombres, function (x) {
+          return '<li data-otra="' + (x.otra ? 1 : 0) + '"><div class="t">' + esc(x.carnet) + (x.otra ? ' · <b style="color:var(--rojo)">pasa a OTRA persona</b>' : ' · corrección del nombre') + '</div>' +
+            '<div class="m">' + esc(x.antes) + ' → <b>' + esc(x.ahora) + '</b></div></li>';
+        }) + (s.renombres_total > s.renombres.length ? '<p class="cifras">Y ' + (s.renombres_total - s.renombres.length) + ' más.</p>' : '') + '</details>';
+      if (s.salen) h += '<details id="imp-sust-salen"><summary>Salen de la base (' + s.salen + '): no vienen en este Excel</summary>' +
+        lista(s.salen_lista || [], function (x) {
+          return '<li><div class="t">' + esc(x.carnet) + ' · ' + esc(x.nombre) + (x.empresa ? ' · ' + esc(x.empresa) : '') + '</div>' +
+            (x.avisos || []).map(function (a) { return '<div class="m">' + esc(a) + '</div>'; }).join('') + '</li>';
+        }) + (s.salen > (s.salen_lista || []).length ? '<p class="cifras">Y ' + (s.salen - s.salen_lista.length) + ' más.</p>' : '') + '</details>';
+      if (s.pasan_carnet) h += '<details id="imp-sust-pasan"><summary>Pasan al carnet que trae el Excel (' + s.pasan_carnet + '), con su fotografía, sus permisos y su veto</summary>' +
+        lista(s.pasan_lista || [], function (x) { return '<li><div class="t">' + esc(x.nombre) + '</div><div class="m">' + enRenglon(x) + ': ' + esc(x.antes) + ' → <b>' + esc(x.ahora) + '</b></div></li>'; }) + '</details>';
+      if (r.total_problemas) h += '<details id="imp-sust-problemas" open><summary>No se pueden cargar (' + r.total_problemas + ')</summary>' +
+        lista(r.problemas || [], function (p) { return '<li><div class="t">' + renDe(p) + ' · ' + esc(p.texto || '') + '</div><div class="m">' + esc(p.motivo) + '</div></li>'; }) + '</details>';
+      if (s.dos_carnets) h += '<p class="cifras" id="imp-sust-dos">' + s.dos_carnets + (s.dos_carnets === 1 ? ' persona viene' : ' personas vienen') + ' con dos carnets en el Excel: se cargan los dos.</p>';
+      if (s.ligas) h += '<p class="cifras">Se ' + (s.ligas === 1 ? 'suelta 1 carnet ligado' : 'sueltan ' + s.ligas + ' carnets ligados') + ' a otro renglón.</p>';
+      h += '<p class="cifras"><button class="btn sec chico" type="button" id="imp-sust-volver">Volver a la revisión normal</button></p>';
+      $('imp-detalle').innerHTML = h;
+    }
     function pintarImp(r) {
       $('imp-res').hidden = false;
+      // (CDU, Administración AVBA) «Sustituir toda la base»: sin columnas para elegir ni las listas de siempre, un solo resumen
+      var sust = SUSTITUIR && r.sustituir;
+      $('imp-cols').hidden = $('imp-cols-t').hidden = !!sust;
       // CDU: el Excel de ingreso puede traer varias hojas (GE y sus contratistas, EMERSON, PARO…): se leen todas las del personal
       var leidas = (r.hojas || []).filter(function (x) { return x.leida; }), noLeidas = (r.hojas || []).filter(function (x) { return !x.leida; });
       $('imp-fila').textContent = leidas.length > 1
@@ -357,6 +447,7 @@
           r.titulos.map(function (t, i) { return '<option value="' + i + '"' + (r.mapa[k] === i ? ' selected' : '') + '>' + esc(t || 'Columna ' + (i + 1)) + '</option>'; }).join('') + '</select></div>';
       }).join('');
       if (!r.cuenta) { $('imp-cuenta').innerHTML = ''; $('imp-detalle').innerHTML = ''; return; }
+      if (sust) { pintarSustituir(r); return; }
       var c = r.cuenta;
       $('imp-cuenta').innerHTML = '<div><b>' + r.renglones + '</b>personas en el archivo</div><div><b>' + c.nuevos + '</b>nuevas</div><div><b>' + c.cambian + '</b>con cambios</div>' +
         '<div><b>' + c.iguales + '</b>sin cambios</div>' + (r.total_problemas ? '<div><b>' + r.total_problemas + '</b>' + (r.total_problemas === 1 ? 'renglón con problema' : 'renglones con problema') + '</div>' : '') +
@@ -422,7 +513,7 @@
           r.cambios_id.map(function (x) { return '<tr><td>' + renDe(x) + '</td><td>' + esc(x.nombre) + '</td><td>' + esc(x.antes) + '</td><td><b>' + esc(x.ahora) + '</b></td></tr>'; }).join('') + '</tbody></table></div>' +
           (r.ids_cambian > r.cambios_id.length ? '<p class="cifras">Y ' + (r.ids_cambian - r.cambios_id.length) + ' más.</p>' : '');
       }
-      h += htmlReemplazo(r) + htmlNoVienen(r);
+      h += htmlOfrecerSustituir(r) + htmlReemplazo(r) + htmlNoVienen(r);
       // Requisitos de ingreso que trae el archivo (inducción, certificado médico, antidoping, cursos): la caseta los avisa al leer
       if (r.requisitos) {
         var q = r.requisitos, que = [q.imss || q.sua ? 'IMSS y SUA' : '', q.induccion ? 'inducción' : '', q.medico ? 'certificado médico' : '', q.antidoping ? 'antidoping' : '',

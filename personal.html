@@ -106,6 +106,7 @@
       <div class="acciones">
         <button class="btn chico" type="button" id="b-nueva">+ Agregar persona</button>
         <button class="btn sec chico" type="button" id="b-importar">Cargar Excel</button>
+        <button class="btn sec chico" type="button" id="b-sustituir" hidden>♻ Sustituir toda la base</button>
         <button class="btn sec chico" type="button" id="b-imp-perm">Cargar permisos</button>
         <button class="btn sec chico" type="button" id="b-excel">Descargar Excel</button>
         <a class="btn sec chico" id="b-qr" href="qr.html" hidden>Imprimir QR</a>
@@ -790,6 +791,11 @@
   });
   var abrirImp = carga.abrirImp, cargarSp = carga.cargarSp, renDe = carga.renDe;
   $('b-importar').onclick = function () { abrirImp(null); };
+  // (CDU, sólo Administración AVBA) «Sustituir toda la base con un Excel» (empezar de cero, sin revisión; pedido del usuario: «Dame la opción
+  // de subir esta base sin que me haga una validación, solo para sustituir todo y empezar de cero con la información»): la misma ventana con
+  // un solo resumen. El servidor decide quién puede (Administración, la base de ingreso de CDU)
+  $('b-sustituir').hidden = !(ses.rol === 'ADMIN' && window.CA_PLANTA && CA_PLANTA.lector === 'qr');
+  $('b-sustituir').onclick = function () { abrirImp(null, undefined, { sustituir: true }); };
 
   /* ══ Últimas cargas de la base (PADRON_CARGAS): quién cargó qué y cuándo, también el auxiliar (CDU) y la copia de Drive ══ */
   var ORIGEN = { excel: 'Cargar Excel', sharepoint: 'Archivo de SharePoint', drive: 'Copia de Drive (revisada)', drive_auto: 'Copia de Drive (sola)' };
@@ -824,8 +830,14 @@
             (x.colores_total > x.colores.length ? '<div>Y ' + (x.colores_total - x.colores.length) + ' más.</div>' : '') + '</details>';
         }
         if (x.ligas_quitadas) mas += '<div class="m">Se ' + (x.ligas_quitadas === 1 ? 'quitó 1 liga' : 'quitaron ' + x.ligas_quitadas + ' ligas') + '</div>';
+        // (CDU) «Sustituir toda la base» (empezar de cero, sin revisión) y qué carnets tomaron el nombre del Excel
+        if (x.sustituida) mas += '<div class="m" data-sustituida><b>♻ Base sustituida con el Excel</b> (empezar de cero, sin revisión)' +
+          (x.renombres_total ? ': ' + x.renombres_total + (x.renombres_total === 1 ? ' carnet tomó' : ' carnets tomaron') + ' el nombre del Excel' : '') + '</div>' +
+          (x.renombres && x.renombres.length ? '<details class="m" data-renombres><summary>Carnets que tomaron el nombre del Excel</summary>' +
+            x.renombres.map(function (m) { return '<div>' + esc(m.carnet) + ' «' + esc(m.antes) + '» → «' + esc(m.ahora) + '»</div>'; }).join('') +
+            (x.renombres_total > x.renombres.length ? '<div>Y ' + (x.renombres_total - x.renombres.length) + ' más.</div>' : '') + '</details>' : '');
         // (CDU) «Reemplazar la base con este Excel»: quién salió de la base (sus registros, fotografía y permisos se quedan)
-        if (x.quitados) mas += '<details class="m" data-quitados><summary><b>Base reemplazada:</b> ' + x.quitados + (x.quitados === 1 ? ' persona salió' : ' personas salieron') +
+        if (x.quitados) mas += '<details class="m" data-quitados><summary><b>' + (x.sustituida ? 'Base sustituida:' : 'Base reemplazada:') + '</b> ' + x.quitados + (x.quitados === 1 ? ' persona salió' : ' personas salieron') +
           ' de la base (no venían en el Excel)</summary>' + (x.quitados_lista || []).map(function (m) { return '<div>' + esc(m.carnet) + ' · ' + esc(m.nombre) + '</div>'; }).join('') +
           (x.quitados > (x.quitados_lista || []).length ? '<div>Y ' + (x.quitados - (x.quitados_lista || []).length) + ' más.</div>' : '') + '</details>';
         if (x.excel_mas_viejo) mas += '<div class="m" style="color:var(--rojo);font-weight:700">Era más viejo que el último que se había cargado (del ' + esc(fechaALas(x.excel_mas_viejo)) + ')</div>';
