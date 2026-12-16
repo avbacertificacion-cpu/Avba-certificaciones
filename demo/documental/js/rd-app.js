@@ -22,6 +22,8 @@
   const corta = r => D.razonCorta(r);
   function perfiles(E) {
     const l = [
+      S.practica() ? { r: '#', vg: 1, ic: '🧭', t: 'Visita guiada', d: RD.TOUR && RD.TOUR.activo ? 'En curso: ver el paso de ahora' : 'Retomarla donde te quedaste' }
+        : { r: RD.urlVisita(E), ic: '🧭', t: 'Visita guiada', d: 'El camino del proveedor, paso a paso (una práctica)' },
       { r: '#/admin', ic: '🛡️', t: 'Administración AVBA', d: 'Proveedores, matriz documental, indicadores' },
       { r: '#/revisor', ic: '🔎', t: 'Revisor documental', d: 'La cola de revisión' },
       { sep: 'Proveedores (su portal)' }
@@ -54,6 +56,7 @@
   function indicador() {
     const el = $('#sala'); if (!el) return;
     const c = S.conexion;
+    if (S.practica()) { el.className = 'sala-ind practica'; el.title = 'Práctica de la visita guiada: sólo en este equipo'; $('#sala-txt').textContent = 'Práctica'; return; }
     el.className = 'sala-ind ' + (c === 'en_vivo' ? 'vivo' : c === 'local' ? 'local' : 'mal');
     $('#sala-txt').textContent = 'Sala ' + (S.codigo || '····') + ' · ' + ({ en_vivo: 'en vivo', local: 'sólo este equipo', sin_red: 'sin conexión', no_existe: 'ya no existe', conectando: 'conectando…' }[c] || c);
   }
@@ -63,13 +66,21 @@
     const r = ruta();
     m = document.createElement('nav');
     m.className = 'menu-perfiles';
-    m.innerHTML = perfiles(S.E).map(p => p.sep ? '<div class="sep">' + esc(p.sep) + '</div>' : '<a href="' + p.r + '" class="' + ((location.hash || '#/').startsWith(p.r) && p.r.length > 2 ? 'act' : '') + '"><span class="ic">' + p.ic + '</span><span><b>' + esc(p.t) + '</b><small>' + esc(p.d) + '</small></span></a>').join('');
+    m.innerHTML = perfiles(S.E).map(p => p.sep ? '<div class="sep">' + esc(p.sep) + '</div>' : '<a href="' + esc(p.r) + '"' + (p.vg ? ' data-vg-retomar' : '') + ' class="' + ((location.hash || '#/').startsWith(p.r) && p.r.length > 2 ? 'act' : '') + (p.vg || /tour=/.test(p.r) ? ' vg-menu' : '') + '"><span class="ic">' + p.ic + '</span><span><b>' + esc(p.t) + '</b><small>' + esc(p.d) + '</small></span></a>').join('');
     document.body.appendChild(m);
     m.addEventListener('click', ev => { if (ev.target.closest('a')) m.remove(); });
     setTimeout(() => document.addEventListener('click', function fuera(ev) { if (!ev.target.closest('.menu-perfiles') && !ev.target.closest('#perfil-btn')) { m.remove(); document.removeEventListener('click', fuera); } }), 0);
     void r;
   }
   function abrirSala() {
+    if (S.practica()) {
+      const m = A.modal({ titulo: 'Práctica de la visita guiada', sub: 'Sólo existe en este equipo', ancho: 520 });
+      m.poner('<p>Lo que hagas aquí no cambia ninguna demostración: es tu copia para practicar. Al empezar otra visita, ésta se borra.</p>');
+      const sala = S.ls.get('sala');
+      const p = m.pie('<a class="btn fant" href="' + (sala ? 'app.html?sala=' + esc(sala) + '#/' : 'index.html') + '">Volver a la demostración</a><button class="btn prim" data-vg-retomar>Seguir con la visita</button>');
+      $('[data-vg-retomar]', p).addEventListener('click', () => m.cerrar());
+      return;
+    }
     const url = location.href.split('#')[0].replace(/([?&])sala=[^&]*/, '$1sala=' + S.codigo) + (location.hash || '');
     const m = A.modal({ titulo: 'Sala ' + S.codigo, sub: 'Abre esta misma pantalla en otro equipo', ancho: 560 });
     m.poner('<div class="qrbox"><div class="qr">' + A.qrSvg(url) + '</div><div style="min-width:0"><p>Escanéalo con la cámara de otro teléfono o tableta: abre <b>esta misma pantalla</b> en la misma demostración.</p><p class="hint" style="margin-top:8px;overflow-wrap:anywhere">' + esc(url) + '</p>' +
@@ -158,6 +169,8 @@
   /* ── Arranque ── */
   async function arrancar() {
     const params = new URLSearchParams(location.search);
+    // ?tour=nueva: una práctica nueva para la visita guiada (js/rd-tour.js), sólo en este equipo.
+    if (params.get('tour') === 'nueva') { location.replace(location.pathname + '?sala=' + S.nuevaPractica(params.get('planta')) + '&tour=1#/proveedor/E4'); return; }
     const g = (location.hash || '').match(/^#\/g\/([A-Z0-9]{4,10})\//i);
     const sala = ((g && g[1]) || params.get('sala') || S.ls.get('sala') || '').toUpperCase();
     if (!sala) { location.replace('index.html'); return; }
@@ -184,6 +197,7 @@
     G.addEventListener('hashchange', () => { const m = $('.menu-perfiles'); if (m) m.remove(); RD.pintar(true); });
     RD.pintar(true);
     setInterval(() => { if (!document.hidden && !A.abiertas().length && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) RD.pintar(); }, 60000);
+    if (RD.TOUR && RD.TOUR.arrancar) RD.TOUR.arrancar();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar); else arrancar();
 })(window);

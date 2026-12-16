@@ -1,0 +1,277 @@
+/* AVBA · Demo de revisión documental — VISITA GUIADA (js/rd-tour.js)
+   Estilo de iPhone con los colores de AVBA: una tarjeta que sube desde abajo (o baja desde arriba si estorba), el resaltado de lo
+   que hay que tocar, notificaciones como las del teléfono y la invitación en la portada, el inicio y el portal del proveedor. */
+:root {
+  --vg-marino: #0B2545; --vg-azul: #185FA5; --vg-azul-osc: #0C447C; --vg-azul-cl: #E6F1FB; --vg-cielo: #4DA3FF;
+  --vg-texto: #1c2230; --vg-sub: #5b6274; --vg-gris: #8e8e93; --vg-sep: rgba(60, 60, 67, .14);
+  --vg-curva: cubic-bezier(.32, .72, 0, 1);
+  --vg-letra: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* ── El velo: atenúa todo menos lo que se resalta; los 4 bloques sólo dejan tocar lo resaltado ── */
+.vg-b { position: fixed; z-index: 96; background: transparent; touch-action: pan-y }
+.vg-b.lleno { background: rgba(11, 37, 69, .5); inset: 0 }
+.vg-aro { position: fixed; z-index: 96; pointer-events: none; border-radius: 16px; box-shadow: 0 0 0 3px rgba(255, 255, 255, .95), 0 0 0 200vmax rgba(11, 37, 69, .48); opacity: 0; transition: opacity .25s }
+.vg-aro.ver { opacity: 1 }
+.vg-aro.suave { box-shadow: 0 0 0 3px rgba(255, 255, 255, .95), 0 0 0 200vmax rgba(11, 37, 69, .28) }
+.vg-aro.mueve { transition: opacity .25s, left .38s var(--vg-curva), top .38s var(--vg-curva), width .38s var(--vg-curva), height .38s var(--vg-curva) }
+.vg-aro::after { content: ''; position: absolute; inset: -3px; border-radius: inherit; animation: vg-pulso 1.9s ease-out infinite }
+.vg-aro.empuja::after { animation: vg-empuja .5s ease-out 2 }
+@keyframes vg-pulso { 0% { box-shadow: 0 0 0 0 rgba(77, 163, 255, .65) } 70% { box-shadow: 0 0 0 16px rgba(77, 163, 255, 0) } 100% { box-shadow: 0 0 0 0 rgba(77, 163, 255, 0) } }
+@keyframes vg-empuja { 0% { box-shadow: 0 0 0 0 rgba(255, 196, 0, .9) } 100% { box-shadow: 0 0 0 22px rgba(255, 196, 0, 0) } }
+/* «Toca aquí»: un punto que late en el centro de lo resaltado */
+.vg-toque { position: fixed; z-index: 97; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; pointer-events: none; background: rgba(255, 255, 255, .92); box-shadow: 0 0 0 3px var(--vg-azul), 0 4px 14px rgba(11, 37, 69, .35); opacity: 0; transition: opacity .2s }
+.vg-toque.ver { opacity: 1; animation: vg-late 1.4s var(--vg-curva) infinite }
+.vg-toque::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--vg-cielo); animation: vg-onda 1.4s ease-out infinite }
+@keyframes vg-late { 0%, 100% { transform: scale(1) } 50% { transform: scale(.82) } }
+@keyframes vg-onda { 0% { transform: scale(1); opacity: .9 } 100% { transform: scale(2.6); opacity: 0 } }
+/* El toque que hace «Hazlo por mí» (se ve dónde tocó) */
+.vg-tap { position: fixed; z-index: 99; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; pointer-events: none; background: rgba(77, 163, 255, .35); border: 2px solid rgba(255, 255, 255, .9); animation: vg-tap .55s ease-out forwards }
+@keyframes vg-tap { 0% { transform: scale(.4); opacity: 1 } 100% { transform: scale(1.6); opacity: 0 } }
+
+/* ── La tarjeta ── */
+.vg-hoja { position: fixed; z-index: 98; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translate(-50%, 0); width: min(460px, calc(100vw - 20px));
+  font-family: var(--vg-letra); color: var(--vg-texto); background: rgba(255, 255, 255, .9); -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px);
+  border-radius: 26px; box-shadow: 0 22px 60px rgba(11, 37, 69, .3), 0 0 0 .5px rgba(11, 37, 69, .08); padding: 8px 18px 14px; display: flex; flex-direction: column;
+  max-height: min(58dvh, 520px); transition: transform .5s var(--vg-curva), opacity .3s, top .45s var(--vg-curva), bottom .45s var(--vg-curva); -webkit-font-smoothing: antialiased }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .vg-hoja { background: #fff } }
+.vg-hoja[data-pos="arriba"] { bottom: auto; top: calc(10px + env(safe-area-inset-top)) }
+.vg-hoja.entra { animation: vg-sube .55s var(--vg-curva) }
+.vg-hoja[data-pos="arriba"].entra { animation-name: vg-bajah }
+@keyframes vg-sube { from { transform: translate(-50%, 120%); opacity: 0 } }
+@keyframes vg-bajah { from { transform: translate(-50%, -120%); opacity: 0 } }
+.vg-hoja.sacude { animation: vg-sacude .45s ease }
+@keyframes vg-sacude { 20%, 60% { transform: translate(calc(-50% - 6px), 0) } 40%, 80% { transform: translate(calc(-50% + 6px), 0) } }
+.vg-asa { display: block; width: 38px; height: 5px; border-radius: 3px; background: rgba(60, 60, 67, .28); border: 0; margin: 2px auto 8px; padding: 0; cursor: pointer; flex-shrink: 0 }
+.vg-asa::before { content: ''; display: block; height: 22px; margin-top: -9px }
+
+.vg-cab { display: flex; align-items: center; gap: 10px; flex-shrink: 0 }
+.vg-prog { flex: 1; display: flex; gap: 4px; align-items: center; border: 0; background: none; padding: 8px 0; cursor: pointer; min-width: 0 }
+.vg-prog i { flex: 1; height: 4px; border-radius: 2px; background: rgba(11, 37, 69, .12); position: relative; overflow: hidden }
+.vg-prog i b { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--vg-azul); border-radius: 2px; transition: width .45s var(--vg-curva) }
+.vg-prog i.hecho b { width: 100% }
+.vg-ic-btn { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(118, 118, 128, .14); color: #3a3a3c; font-size: 13px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: transform .15s, background .2s }
+.vg-ic-btn:active { transform: scale(.9) }
+.vg-ic-btn.on { background: var(--vg-azul); color: #fff }
+
+.vg-cont { overflow: auto; overscroll-behavior: contain; min-height: 0; padding: 2px 2px 4px; margin: 0 -2px }
+.vg-cont.anim { animation: vg-cambia .38s var(--vg-curva) }
+.vg-cont.anim.atras { animation-name: vg-cambia-atras }
+@keyframes vg-cambia { from { opacity: 0; transform: translateX(18px) } }
+@keyframes vg-cambia-atras { from { opacity: 0; transform: translateX(-18px) } }
+.vg-cap { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--vg-azul); margin: 6px 0 4px }
+.vg-cap .vg-cap-ic { width: 22px; height: 22px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; background: var(--c, var(--vg-azul)); box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .08) }
+.vg-tit { font-size: 21px; line-height: 1.18; font-weight: 800; letter-spacing: -.4px; color: var(--vg-marino); margin: 2px 0 6px }
+.vg-txt { font-size: 15.5px; line-height: 1.45; color: #3a4150 }
+.vg-txt b { color: var(--vg-marino) }
+.vg-vis { margin-top: 12px }
+.vg-vis:empty { display: none }
+
+.vg-pie { display: flex; align-items: center; gap: 8px; padding-top: 12px; flex-shrink: 0; flex-wrap: wrap }
+.vg-pie .vg-esp { flex: 1 }
+.vg-btn { font-family: var(--vg-letra); border: 0; border-radius: 999px; font-weight: 700; font-size: 15.5px; padding: 11px 20px; min-height: 44px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: transform .15s, background .2s, box-shadow .2s, opacity .2s; text-decoration: none; line-height: 1.15 }
+.vg-btn:active { transform: scale(.96) }
+.vg-btn:disabled { opacity: .45; cursor: default; transform: none }
+.vg-btn.prim { background: var(--vg-azul); color: #fff; box-shadow: 0 6px 18px rgba(24, 95, 165, .32) }
+.vg-btn.prim:hover { background: var(--vg-azul-osc) }
+.vg-btn.tinte { background: var(--vg-azul-cl); color: var(--vg-azul-osc) }
+.vg-btn.plano { background: transparent; color: var(--vg-azul); padding-left: 8px; padding-right: 8px }
+.vg-btn.verde { background: #2F6B1E; color: #fff }
+.vg-btn.peq { min-height: 36px; padding: 7px 14px; font-size: 14px }
+.vg-btn.bloque { width: 100% }
+.vg-btn.late { animation: vg-btn-late 1s ease 2 }
+@keyframes vg-btn-late { 50% { transform: scale(1.06); box-shadow: 0 8px 26px rgba(24, 95, 165, .5) } }
+.vg-btn .vg-palomita { display: inline-block; animation: vg-pop .45s var(--vg-curva) }
+@keyframes vg-pop { from { transform: scale(0) rotate(-30deg) } }
+/* El reloj del modo automático: una raya que se llena abajo de la tarjeta */
+.vg-reloj { height: 3px; border-radius: 2px; background: rgba(11, 37, 69, .08); margin-top: 10px; overflow: hidden; flex-shrink: 0 }
+.vg-reloj i { display: block; height: 100%; width: 0; background: var(--vg-cielo); border-radius: 2px }
+.vg-reloj[hidden] { display: none }
+
+/* «Laura está revisando…» */
+.vg-pensando { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 16px; background: rgba(118, 118, 128, .1); font-size: 14px; color: var(--vg-sub); font-weight: 600 }
+.vg-pensando .av { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(150deg, var(--vg-azul), var(--vg-marino)); color: #fff; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
+.vg-puntos { display: inline-flex; gap: 3px; margin-left: 2px }
+.vg-puntos i { width: 6px; height: 6px; border-radius: 50%; background: var(--vg-gris); animation: vg-punto 1.2s infinite }
+.vg-puntos i:nth-child(2) { animation-delay: .15s } .vg-puntos i:nth-child(3) { animation-delay: .3s }
+@keyframes vg-punto { 0%, 60%, 100% { transform: translateY(0); opacity: .45 } 30% { transform: translateY(-4px); opacity: 1 } }
+
+/* ── Modo «guía»: una píldora compacta mientras se hace algo en la pantalla ── */
+.vg-hoja[data-modo="guia"] { padding: 10px 12px 10px 14px; border-radius: 22px; width: min(520px, calc(100vw - 16px)) }
+.vg-g { display: flex; align-items: center; gap: 11px }
+.vg-g-ic { width: 38px; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 19px; flex-shrink: 0; background: var(--c, var(--vg-azul)); box-shadow: 0 3px 10px rgba(11, 37, 69, .18) }
+.vg-g-tx { flex: 1; min-width: 0 }
+.vg-g-tx .vg-tit { display: block; font-size: 15.5px; font-weight: 800; color: var(--vg-marino); letter-spacing: -.2px; line-height: 1.2; margin: 0 }
+.vg-g-tx .vg-txt { display: block; font-size: 13.5px; color: var(--vg-sub); line-height: 1.35; margin-top: 2px }
+.vg-g-pie { display: flex; align-items: center; gap: 8px; margin-top: 9px }
+.vg-g-pie .vg-prog { padding: 4px 0 }
+.vg-hecho { display: inline-flex; align-items: center; gap: 6px; background: #E8F3E1; color: #1f4d13; border-radius: 999px; padding: 7px 13px; font-weight: 800; font-size: 14px; animation: vg-pop .4s var(--vg-curva) }
+
+/* ── Modo «portada»: la bienvenida y el final, al centro ── */
+.vg-hoja[data-modo="portada"] { top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(500px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 10px 24px 20px; border-radius: 30px }
+.vg-hoja[data-modo="portada"].entra { animation: vg-aparece .6s var(--vg-curva) }
+@keyframes vg-aparece { from { transform: translate(-50%, -44%) scale(.94); opacity: 0 } }
+.vg-hoja[data-modo="portada"] .vg-tit { font-size: 27px; letter-spacing: -.6px; text-align: center; margin-top: 4px }
+.vg-hoja[data-modo="portada"] .vg-txt { text-align: center; font-size: 16px }
+.vg-hoja[data-modo="portada"] .vg-pie { flex-direction: column; align-items: stretch; gap: 8px }
+.vg-logo { display: flex; justify-content: center; margin: 10px 0 6px }
+.vg-logo span { width: 76px; height: 76px; border-radius: 22px; background: linear-gradient(150deg, var(--vg-azul) 0%, var(--vg-marino) 100%); display: flex; align-items: center; justify-content: center; box-shadow: 0 12px 30px rgba(24, 95, 165, .35) }
+.vg-logo img { width: 54px; background: #fff; border-radius: 9px; padding: 5px 6px }
+
+/* Lista con iconos de colores (como los ajustes del iPhone) */
+.vg-lista { list-style: none; display: flex; flex-direction: column; gap: 12px; margin: 14px 0 4px }
+.vg-lista li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center }
+.vg-ico { width: 40px; height: 40px; border-radius: 11px; background: var(--c, var(--vg-azul)); display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 3px 10px rgba(11, 37, 69, .15) }
+.vg-lista b { display: block; font-size: 15.5px; color: var(--vg-marino) }
+.vg-lista small { display: block; font-size: 13.5px; color: var(--vg-sub); line-height: 1.35 }
+.vg-nota { font-size: 12.5px; color: var(--vg-gris); text-align: center; margin-top: 12px }
+
+/* El correo de la invitación */
+.vg-mail { border-radius: 18px; background: #fff; box-shadow: 0 1px 0 rgba(0, 0, 0, .04), 0 8px 24px rgba(11, 37, 69, .1); overflow: hidden; border: .5px solid var(--vg-sep) }
+.vg-mail-de { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: .5px solid var(--vg-sep) }
+.vg-mail-de img { width: 34px; height: 34px; border-radius: 50%; background: #fff; object-fit: contain; padding: 4px; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .12) }
+.vg-mail-de b { display: block; font-size: 14.5px }
+.vg-mail-de small { display: block; font-size: 12.5px; color: var(--vg-gris) }
+.vg-mail-de .h { margin-left: auto; font-size: 12.5px; color: var(--vg-gris); align-self: flex-start }
+.vg-mail-cu { padding: 12px 14px 14px }
+.vg-mail-cu .as { font-weight: 800; font-size: 15px; color: var(--vg-marino); margin-bottom: 6px }
+.vg-mail-cu p { font-size: 14px; color: #3a4150 }
+.vg-mail-cu .boton { display: inline-block; margin-top: 10px; background: var(--vg-azul); color: #fff; border-radius: 10px; padding: 7px 13px; font-weight: 800; font-size: 13.5px }
+.vg-canales { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; justify-content: center }
+.vg-canales span { font-size: 12px; font-weight: 700; color: var(--vg-sub); background: rgba(118, 118, 128, .12); border-radius: 999px; padding: 4px 10px }
+
+/* Las 4 fases de un documento */
+.vg-fases { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.vg-fases li { border-radius: 14px; background: rgba(118, 118, 128, .08); padding: 10px 11px; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 2px 8px; align-items: start }
+.vg-fases li i { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; background: var(--vg-azul); color: #fff; font-style: normal; font-weight: 900; font-size: 13px; display: flex; align-items: center; justify-content: center }
+.vg-fases li.auto i { background: #6B21A8 }
+.vg-fases li b { font-size: 13.5px; color: var(--vg-marino); line-height: 1.2 }
+.vg-fases li small { font-size: 12px; color: var(--vg-sub); line-height: 1.3 }
+.vg-fases-barra { display: flex; gap: 4px; margin: 10px 2px 0 }
+.vg-fases-barra i { height: 6px; flex: 1; border-radius: 3px; background: #e3e8ef }
+.vg-fases-barra i:nth-child(1) { background: #4c9a2a } .vg-fases-barra i:nth-child(2) { background: #4c9a2a } .vg-fases-barra i:nth-child(3) { background: var(--vg-azul) }
+
+/* La palomita grande al quedar APTO */
+.vg-ok { display: flex; justify-content: center; margin: 6px 0 2px }
+.vg-ok svg { width: 74px; height: 74px }
+.vg-ok circle { fill: #E8F3E1; stroke: #2F6B1E; stroke-width: 2.5; stroke-dasharray: 160; stroke-dashoffset: 160; animation: vg-trazo .6s var(--vg-curva) forwards }
+.vg-ok path { fill: none; stroke: #2F6B1E; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: vg-trazo .45s .45s var(--vg-curva) forwards }
+@keyframes vg-trazo { to { stroke-dashoffset: 0 } }
+
+/* «¿Y si pasa el tiempo?»: el control segmentado y lo que pasaría */
+.vg-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: rgba(118, 118, 128, .14); border-radius: 10px; padding: 2px; gap: 2px }
+.vg-seg button { font-family: var(--vg-letra); border: 0; background: transparent; border-radius: 8px; padding: 7px 4px; font-size: 13.5px; font-weight: 700; color: #3a3a3c; cursor: pointer; transition: background .25s, box-shadow .25s }
+.vg-seg button.on { background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04) }
+.vg-futuro { margin-top: 10px; display: flex; flex-direction: column; gap: 8px }
+.vg-fila { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: center; border-radius: 14px; padding: 10px 12px; background: rgba(118, 118, 128, .08); transition: background .3s }
+.vg-fila .e { font-size: 22px; text-align: center }
+.vg-fila b { display: block; font-size: 14px; color: var(--vg-marino) }
+.vg-fila small { display: block; font-size: 12.5px; color: var(--vg-sub); line-height: 1.35; overflow-wrap: anywhere }
+.vg-fila.ok { background: #E8F3E1 } .vg-fila.aviso { background: #FFF3D6 } .vg-fila.mal { background: #FCEBEB }
+.vg-vence { list-style: none; margin-top: 10px; display: flex; flex-direction: column; gap: 0; border-radius: 14px; overflow: hidden; background: rgba(118, 118, 128, .08) }
+.vg-vence li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; font-size: 13.5px; border-bottom: .5px solid var(--vg-sep) }
+.vg-vence li:last-child { border-bottom: 0 }
+.vg-vence li span { color: var(--vg-sub); white-space: nowrap }
+
+/* Consejos */
+.vg-consejos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.vg-consejos div { border-radius: 16px; background: rgba(118, 118, 128, .08); padding: 11px; display: flex; flex-direction: column; gap: 4px }
+.vg-consejos .vg-ico { width: 32px; height: 32px; font-size: 16px; border-radius: 9px }
+.vg-consejos b { font-size: 14px; color: var(--vg-marino); line-height: 1.25 }
+.vg-consejos small { font-size: 12.5px; color: var(--vg-sub); line-height: 1.35 }
+@media (max-width: 400px) { .vg-consejos { grid-template-columns: minmax(0, 1fr) } }
+
+/* El resumen del final: los 9 capítulos, palomeados */
+.vg-fin { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px }
+.vg-fin span { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: 12px; font-weight: 700; color: var(--vg-marino); background: rgba(118, 118, 128, .08); border-radius: 14px; padding: 10px 6px 9px; line-height: 1.2; animation: vg-pop .5s var(--vg-curva) backwards }
+.vg-fin span:nth-child(2) { animation-delay: .05s } .vg-fin span:nth-child(3) { animation-delay: .1s } .vg-fin span:nth-child(4) { animation-delay: .15s } .vg-fin span:nth-child(5) { animation-delay: .2s }
+.vg-fin span:nth-child(6) { animation-delay: .25s } .vg-fin span:nth-child(7) { animation-delay: .3s } .vg-fin span:nth-child(8) { animation-delay: .35s } .vg-fin span:nth-child(9) { animation-delay: .4s }
+.vg-fin .vg-ico { width: 34px; height: 34px; font-size: 17px; border-radius: 10px; font-style: normal }
+.vg-fin b { position: absolute; top: 5px; right: 7px; color: #2F6B1E; font-size: 12px }
+
+/* El índice de capítulos: mosaicos, como los del final (caben los 9 sin desplazar, también en el teléfono) */
+.vg-indice { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px }
+.vg-indice li { display: flex }
+.vg-indice button { font-family: var(--vg-letra); position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 6px 9px; border: 0; border-radius: 14px; background: rgba(118, 118, 128, .08);
+  text-align: center; cursor: pointer; font-size: 12.5px; font-weight: 700; line-height: 1.2; color: var(--vg-marino); transition: transform .15s, background .2s }
+.vg-indice button:active { transform: scale(.95); background: rgba(118, 118, 128, .16) }
+.vg-indice .vg-ico { width: 34px; height: 34px; font-size: 17px; border-radius: 10px }
+.vg-indice small { display: block; font-size: 11px; font-weight: 600; color: var(--vg-gris); margin-top: 2px }
+.vg-indice .est { position: absolute; top: 5px; right: 7px; font-size: 11px; font-weight: 800; color: var(--vg-gris) }
+.vg-indice .est.ok { color: #2F6B1E } .vg-indice .est.act { color: var(--vg-azul) }
+.vg-indice .est.no { display: none }
+.vg-indice .act-fila { background: var(--vg-azul-cl); box-shadow: inset 0 0 0 2px var(--vg-azul) }
+.vg-hoja[data-vista] { max-height: min(86dvh, 660px) }                  /* el índice y «¿Salir?»: la página ya está atenuada, cabe más */
+
+/* La hoja de opciones al salir (como las del iPhone) */
+.vg-opciones { display: flex; flex-direction: column; gap: 8px; margin-top: 6px }
+
+/* ── Notificaciones como las del teléfono ── */
+.vg-notis { position: fixed; z-index: 99; left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(420px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; font-family: var(--vg-letra); transition: top .4s var(--vg-curva) }
+.vg-noti { pointer-events: auto; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: start; padding: 11px 13px; border-radius: 22px; background: rgba(248, 248, 250, .92); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .2), 0 0 0 .5px rgba(0, 0, 0, .06); animation: vg-noti .55s var(--vg-curva); cursor: pointer }
+.vg-noti.sale { animation: vg-noti-sale .35s ease forwards }
+@keyframes vg-noti { from { transform: translateY(-130%); opacity: 0 } }
+@keyframes vg-noti-sale { to { transform: translateY(-130%); opacity: 0 } }
+.vg-noti img { width: 38px; height: 38px; border-radius: 10px; background: #fff; object-fit: contain; padding: 4px; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .12) }
+.vg-noti .app { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #6e6e73; text-transform: uppercase; letter-spacing: .3px; font-weight: 600 }
+.vg-noti b { display: block; font-size: 14.5px; color: #111; margin-top: 1px; line-height: 1.25 }
+.vg-noti p { font-size: 14px; color: #333; line-height: 1.3; margin-top: 1px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere }
+.vg-noti .can { font-size: 11.5px; color: #8e8e93; margin-top: 3px }
+
+/* ── Minimizada: un botón flotante para retomarla ── */
+.vg-mini { position: fixed; z-index: 97; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 9px; border: 0; cursor: pointer; font-family: var(--vg-letra);
+  background: rgba(11, 37, 69, .92); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: #fff; border-radius: 999px; padding: 9px 16px 9px 10px; font-size: 14.5px; font-weight: 700;
+  box-shadow: 0 10px 28px rgba(11, 37, 69, .35); animation: vg-noti .5s var(--vg-curva) }
+.vg-mini .p { width: 28px; height: 28px; border-radius: 50%; background: var(--vg-cielo); display: flex; align-items: center; justify-content: center; font-size: 12px }
+.vg-mini small { display: block; font-size: 11.5px; font-weight: 600; opacity: .75 }
+
+/* ── Confeti (al quedar apto y al final) ── */
+.vg-confeti { position: fixed; inset: 0; z-index: 99; pointer-events: none; overflow: hidden }
+.vg-confeti i { position: absolute; top: -16px; width: 8px; height: 14px; border-radius: 2px; animation: vg-cae 1.9s cubic-bezier(.2, .6, .4, 1) forwards }
+@keyframes vg-cae { to { transform: translate(var(--x), 108vh) rotate(var(--r)); opacity: .85 } }
+
+/* ── La invitación (portada, inicio, portal del proveedor nuevo y menú) ── */
+.vg-invita { display: flex; align-items: center; gap: 14px; text-decoration: none; color: #fff; background: linear-gradient(135deg, var(--vg-marino) 0%, var(--vg-azul-osc) 55%, var(--vg-azul) 100%); border-radius: 20px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 12px 30px rgba(12, 68, 124, .28); position: relative; overflow: hidden; font-family: var(--vg-letra) }
+.vg-invita::after { content: ''; position: absolute; right: -40px; top: -60px; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle, rgba(77, 163, 255, .35), rgba(77, 163, 255, 0) 70%) }
+.vg-invita-ic { width: 46px; height: 46px; border-radius: 50%; background: #fff; color: var(--vg-azul); display: flex; align-items: center; justify-content: center; font-size: 18px; padding-left: 3px; flex-shrink: 0; box-shadow: 0 0 0 6px rgba(255, 255, 255, .15); animation: vg-invita 2.4s ease-in-out infinite }
+@keyframes vg-invita { 0%, 100% { box-shadow: 0 0 0 6px rgba(255, 255, 255, .15) } 50% { box-shadow: 0 0 0 11px rgba(255, 255, 255, .06) } }
+.vg-invita-tx { flex: 1; min-width: 0; position: relative; z-index: 1 }
+.vg-invita-tx b { display: block; font-size: 16.5px; font-weight: 800; letter-spacing: -.2px }
+.vg-invita-tx small { display: block; font-size: 13px; color: rgba(255, 255, 255, .82); margin-top: 2px; line-height: 1.35 }
+.vg-invita-ir { font-size: 26px; font-weight: 300; opacity: .8; position: relative; z-index: 1 }
+.menu-perfiles a.vg-menu { background: linear-gradient(135deg, #f3f8fe, #e6f1fb) }
+.sala-ind.practica .punto { background: #a78bfa }
+
+/* ── Mientras la visita está activa ── */
+body.vg-on #main { padding-bottom: 42vh }                                 /* espacio para subir lo de hasta abajo arriba de la tarjeta */
+body.vg-on #toasts { bottom: calc(14px + var(--vg-abajo, 0px) + env(safe-area-inset-bottom)) }
+body.vg-on .atajo:has([data-muestras-todo]) { display: none }            /* el atajo de quien presenta no es parte del camino del proveedor */
+/* Con la tarjeta arriba, las ventanas bajan para que se vea su encabezado (--vg-arriba lo pone js/rd-tour.js) */
+body.vg-on .fondo { padding-top: max(12px, env(safe-area-inset-top), var(--vg-arriba, 0px)); transition: padding-top .4s var(--vg-curva) }
+
+@media (max-width: 560px) {
+  .vg-hoja { left: 8px; right: 8px; width: auto; transform: none; padding: 8px 16px 12px; max-height: min(56dvh, 500px) }
+  .vg-hoja.entra { animation-name: vg-sube-m }
+  .vg-hoja[data-pos="arriba"].entra { animation-name: vg-baja-m }
+  .vg-hoja.sacude { animation-name: vg-sacude-m }
+  .vg-hoja[data-modo="guia"] { left: 8px; right: 8px; width: auto }
+  .vg-hoja[data-modo="portada"] { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; border-radius: 28px 28px 0 0; max-height: 92dvh; padding: 8px 20px calc(16px + env(safe-area-inset-bottom)) }
+  .vg-hoja[data-modo="portada"].entra { animation: vg-sube-m .6s var(--vg-curva) }
+  .vg-tit { font-size: 20px }
+  .vg-txt { font-size: 15px }
+  .vg-fases { gap: 6px }
+  .vg-fases li { padding: 8px 9px; grid-template-columns: 22px minmax(0, 1fr); gap: 1px 7px }
+  .vg-fases li i { width: 22px; height: 22px; font-size: 12px }
+  .vg-fases li b { font-size: 12.5px }
+  .vg-fases li small { font-size: 11.5px }
+  body.vg-on .fondo { padding-top: var(--vg-arriba, 0px) }
+}
+@media (prefers-reduced-motion: reduce) { .vg-fin span { animation: none } }
+@keyframes vg-sube-m { from { transform: translateY(120%); opacity: 0 } }
+@keyframes vg-baja-m { from { transform: translateY(-120%); opacity: 0 } }
+@keyframes vg-sacude-m { 20%, 60% { transform: translateX(-6px) } 40%, 80% { transform: translateX(6px) } }
+@media (prefers-reduced-motion: reduce) {
+  .vg-hoja, .vg-hoja.entra, .vg-cont.anim, .vg-noti, .vg-aro::after, .vg-toque.ver, .vg-toque::after, .vg-invita-ic, .vg-mini { animation: none !important; transition: none !important }
+  .vg-ok circle, .vg-ok path { animation: none; stroke-dashoffset: 0 }
+}

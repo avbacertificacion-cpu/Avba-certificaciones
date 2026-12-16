@@ -47,6 +47,19 @@
   const localGuardar = d => ls.set('local_' + S.codigo, JSON.stringify(d));
 
   /* ── Crear, abrir y reiniciar ── */
+  /* La sala de PRÁCTICA de la visita guiada (js/rd-tour.js): sólo en este equipo (modo local), con un código «VG» + 5
+     (7 caracteres: no choca con las del servidor, de 4, ni con las locales, «L» + 4). No se recuerda como «la sala» de la
+     portada: así quien presenta no pierde la suya. Al crear una, se borran las prácticas anteriores de este equipo. */
+  S.esPractica = c => /^VG[A-Z0-9]{5}$/.test(String(c || ''));
+  S.practica = () => S.esPractica(S.codigo);
+  S.nuevaPractica = function (planta) {
+    try { for (let k = localStorage.length - 1; k >= 0; k--) { const n = localStorage.key(k); if (n && /^rdemo_local_VG/.test(n)) localStorage.removeItem(n); } } catch (e) { /* nada */ }
+    let codigo = 'VG';
+    while (codigo.length < 7) codigo += 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)];
+    const p = String(planta || '').trim().slice(0, 80) || 'Planta Monterrey (demo)';
+    ls.set('local_' + codigo, JSON.stringify({ creada: Date.now(), planta: p, epoca: 1, ops: [], practica: true }));
+    return codigo;
+  };
   S.crear = async function (planta) {
     try {
       const j = await api({ accion: 'crear', planta });
@@ -66,7 +79,7 @@
     try { canal = new BroadcastChannel('rdemo-' + S.codigo); canal.onmessage = alMensaje; } catch (e) { canal = null; }
     G.addEventListener('storage', ev => { if (S.modo === 'local' && ev.key === 'rdemo_local_' + S.codigo) cargarTodo().catch(() => {}); });
     await cargarTodo();
-    ls.set('sala', S.codigo);
+    if (!S.practica()) ls.set('sala', S.codigo);
     if (S.modo === 'servidor') {
       programar();
       document.addEventListener('visibilitychange', () => { if (!document.hidden) consultar(); });

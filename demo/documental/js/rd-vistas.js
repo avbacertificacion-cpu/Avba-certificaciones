@@ -85,6 +85,7 @@
     p.puesto = pick(PUESTOS);
     return p;
   }
+  A.personaEjemplo = personaEjemplo;           // la visita guiada registra a alguien de ejemplo al saltar de capítulo
   A.altaPersona = function (empId, alTerminar) {
     const E = S.E, emp = E.empresas[empId];
     const m = A.modal({ titulo: 'Registrar persona', sub: emp.razon, ancho: 720 });
@@ -211,6 +212,7 @@
     render(E) {
       const emp = Object.values(E.empresas);
       return '<div class="wrap"><div class="cabeza"><div><h1>¿Con qué perfil entras?</h1><p class="sub">Demostración de ' + esc(E.planta.nombre) + ' · sala <b>' + esc(S.codigo) + '</b>. Cada perfil se puede abrir en otro equipo y todo se ve en tiempo real.</p></div></div>' +
+        tarjetaVisita(E) +
         '<div class="perfiles">' +
         tarjeta('#/admin', '🛡️', 'Administración AVBA', 'Da de alta a los proveedores, define qué documentos se piden y ve los indicadores.') +
         tarjeta('#/revisor', '🔎', 'Revisor documental (AVBA)', 'La cola de documentos que ya pasaron la validación automática: aprobar, observar o rechazar.') +
@@ -222,6 +224,17 @@
       function tarjeta(r, ic, t, d) { return '<a class="perfil-card" href="' + r + '"><span class="ic">' + ic + '</span><b>' + esc(t) + '</b><p>' + esc(d) + '</p></a>'; }
     }
   };
+
+  /* La invitación a la visita guiada (js/rd-tour.js): en una sala de la demostración abre una PRÁCTICA nueva (sólo en este
+     equipo, no cambia la sala); dentro de la práctica, la retoma. */
+  const urlVisita = E => 'app.html?tour=nueva&planta=' + encodeURIComponent(E.planta.nombre);
+  function tarjetaVisita(E) {
+    const practica = S.practica();
+    return '<a class="vg-invita" ' + (practica ? 'href="#" data-vg-retomar' : 'href="' + esc(urlVisita(E)) + '"') + '><span class="vg-invita-ic">▶</span><span class="vg-invita-tx"><b>' +
+      (practica ? 'Retomar la visita guiada' : 'Visita guiada: el camino del proveedor') + '</b><small>' +
+      (practica ? 'Sigue donde te quedaste.' : 'Interactiva, unos 6 minutos: de la invitación de AVBA a la caseta. Es una práctica: no cambia esta demostración.') + '</small></span><span class="vg-invita-ir">›</span></a>';
+  }
+  RD.urlVisita = urlVisita;
 
   /* ───────────────────────── Administración AVBA ───────────────────────── */
   VISTAS.admin = {
@@ -431,7 +444,9 @@
       if (partes[1] === 'p' && E.personas[partes[2]]) return cabeza() + personaDetalle(E, E.personas[partes[2]], base) + '</div>';
       const tab = partes[1] || 'resumen';
       const aptos = per.filter(p => D.estadoPersona(E, p).codigo === 'apto').length, nl = D.noLeidos(E, emp.id);
-      let h = cabeza() + '<div class="kpis"><div class="kpi ' + (s.codigo === 'ok' ? 'ok' : s.codigo === 'mal' ? 'mal' : '') + '"><div class="n">' + s.aprobados.length + '<small> de ' + s.reqs.length + '</small></div><div class="t">Documentos de la empresa aprobados</div></div>' +
+      // La invitación a la visita guiada: en la práctica, en cada pestaña (para retomarla); en una sala de la demostración, sólo en el resumen
+      const invita = emp.id === 'E4' && !(RD.TOUR && RD.TOUR.activo) && (S.practica() || tab === 'resumen');
+      let h = cabeza() + (invita ? tarjetaVisita(E) : '') + '<div class="kpis"><div class="kpi ' + (s.codigo === 'ok' ? 'ok' : s.codigo === 'mal' ? 'mal' : '') + '"><div class="n">' + s.aprobados.length + '<small> de ' + s.reqs.length + '</small></div><div class="t">Documentos de la empresa aprobados</div></div>' +
         '<div class="kpi ok"><div class="n">' + aptos + '<small> de ' + per.length + '</small></div><div class="t">Personas aptas para ingresar</div></div>' +
         '<div class="kpi"><div class="n">' + (s.revision.length + per.reduce((n, p) => n + D.estadoPersona(E, p).revision.length, 0)) + '</div><div class="t">Documentos en revisión</div></div>' +
         '<div class="kpi ' + (nl ? 'aviso' : '') + '"><div class="n">' + nl + '</div><div class="t">Avisos sin leer</div></div></div>' +
@@ -657,7 +672,8 @@
     document.body.appendChild(r);
     try { navigator.vibrate && navigator.vibrate(cls === 'ok' || cls === 'sal' ? 80 : [200, 80, 200]); } catch (e) { /* nada */ }
     pitido(cls === 'ok' || cls === 'sal');
-    setTimeout(() => r.remove(), cls === 'ok' || cls === 'sal' ? 3500 : 7000);
+    // La visita guiada lo deja a la vista mientras lo explica (y lo quita al pasar al siguiente paso).
+    setTimeout(() => { if (!(RD.TOUR && RD.TOUR.retener && RD.TOUR.retener())) r.remove(); }, cls === 'ok' || cls === 'sal' ? 3500 : 7000);
   }
   let audio = null;
   function pitido(bien) {

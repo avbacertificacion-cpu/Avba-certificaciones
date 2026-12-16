@@ -20,6 +20,14 @@
   .hero p { max-width: 780px; margin: 12px auto 0; color: rgba(255, 255, 255, .86); font-size: 16px }
   .hero .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px }
   .hero .chips span { background: rgba(255, 255, 255, .13); border: 1px solid rgba(255, 255, 255, .28); border-radius: 999px; padding: 5px 13px; font-size: 12.5px; font-weight: 700 }
+  .hero-vg { display: inline-flex; align-items: center; gap: 12px; margin-top: 20px; background: #fff; color: var(--marino); text-decoration: none; border-radius: 999px; padding: 9px 22px 9px 9px; box-shadow: 0 14px 34px rgba(0, 0, 0, .28); text-align: left; transition: transform .15s }
+  .hero-vg:active { transform: scale(.97) }
+  .hero-vg .pl { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(150deg, var(--azul), var(--marino)); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 16px; padding-left: 3px; box-shadow: 0 0 0 5px rgba(24, 95, 165, .15); animation: hero-late 2.4s ease-in-out infinite }
+  @keyframes hero-late { 50% { box-shadow: 0 0 0 10px rgba(24, 95, 165, .06) } }
+  .hero-vg b { display: block; font-size: 17px; font-weight: 900 }
+  .hero-vg small { display: block; font-size: 12.5px; color: var(--sub); font-weight: 600 }
+  @media (prefers-reduced-motion: reduce) { .hero-vg .pl { animation: none } }
+  .pq.vg { border-color: #b7d3f1; background: linear-gradient(160deg, #f3f8fe, #fff) }
   .sube { margin-top: -52px }
   .codigo { font-size: 34px; font-weight: 900; letter-spacing: 5px; color: var(--marino); font-variant-numeric: tabular-nums }
   .sala-caja { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; background: var(--azul-light); border-radius: 14px; padding: 12px 16px; margin: 6px 0 14px }
@@ -61,6 +69,7 @@
   <h1>Revisión documental de contratistas con control de accesos</h1>
   <p>Del alta del proveedor a la caseta: cada documento se lee y se valida solo (OCR, dígitos verificadores, vigencias y nombres), una persona lo revisa, el proveedor ve todo en tiempo real y la caseta sólo deja pasar a quien está en regla.</p>
   <div class="chips"><span>OCR en el propio equipo</span><span>Validación automática</span><span>Revisión en fases</span><span>Tiempo real</span><span>QR de acceso</span><span>Datos ficticios</span></div>
+  <a class="hero-vg" id="vg-ir" href="app.html?tour=nueva"><span class="pl">▶</span><span><b>Visita guiada</b><small>El camino del proveedor · interactiva · 6 min</small></span></a>
 </section>
 
 <main class="wrap sube">
@@ -186,11 +195,20 @@
     $('#codigo').textContent = codigo;
     $('#sala-planta').textContent = info.planta || '';
     $('#sala-estado').textContent = modo === 'local' ? 'Sólo en este equipo (sin conexión con el servidor)' : '● En vivo · se comparte con los equipos que la abran';
-    $('#perfiles').innerHTML = PERFILES.map(p => {
-      const url = BASE + 'app.html?sala=' + codigo + p[0];
-      return '<div class="pq"><div class="t"><span class="ic">' + p[1] + '</span>' + esc(p[2]) + '</div><p>' + esc(p[3]) + '</p><div class="q">' + qr(url) + '</div><a class="btn prim peq" href="' + esc(url) + '">Abrir aquí ›</a></div>';
-    }).join('');
+    // La visita guiada: cada quien la hace en su teléfono, en su propia práctica (no cambia esta sala)
+    const vg = BASE + 'app.html?tour=nueva&planta=' + encodeURIComponent(info.planta || '');
+    $('#perfiles').innerHTML = '<div class="pq vg"><div class="t"><span class="ic">🧭</span>Visita guiada</div><p>Cada quien la hace en su teléfono: el camino del proveedor, paso a paso. Es una práctica: no cambia esta sala.</p><div class="q">' + qr(vg) + '</div><a class="btn prim peq" href="' + esc(vg) + '">Abrir aquí ›</a></div>' +
+      PERFILES.map(p => {
+        const url = BASE + 'app.html?sala=' + codigo + p[0];
+        return '<div class="pq"><div class="t"><span class="ic">' + p[1] + '</span>' + esc(p[2]) + '</div><p>' + esc(p[3]) + '</p><div class="q">' + qr(url) + '</div><a class="btn prim peq" href="' + esc(url) + '">Abrir aquí ›</a></div>';
+      }).join('');
   }
+  // El botón de arriba: la visita con el nombre de la planta de la sala (o el que se escribió)
+  $('#vg-ir').addEventListener('click', ev => {
+    ev.preventDefault();
+    const planta = ($('#sala-planta').textContent || $('#planta').value || '').trim();
+    location.href = 'app.html?tour=nueva' + (planta ? '&planta=' + encodeURIComponent(planta) : '');
+  });
   async function revisar(codigo) {
     const local = ls.get('local_' + codigo);
     if (local) { const d = JSON.parse(local); pintarSala(codigo, d, 'local'); return true; }

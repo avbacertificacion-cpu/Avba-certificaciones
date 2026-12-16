@@ -260,7 +260,14 @@
       A.$('.prev-doc', m.cuerpo).onclick = () => A.zoom(vista);
       const paso = (n, t) => { const ul = A.$('[data-pasos]', m.cuerpo); if (ul) ul.insertAdjacentHTML('beforeend', '<li class="' + n + '"><span class="s">' + SIMBOLO[n] + '</span><span>' + esc(t) + '</span></li>'); };
       let texto = '', motor = 'tesseract', conf = null, ms = 0, falla = null;
-      try {
+      // La visita guiada (js/rd-tour.js) con «Hazlo por mí» o en automático: la muestra se lee al momento, sin esperar al OCR.
+      const rapido = !!p && !!(RD.TOUR && RD.TOUR.rapido && RD.TOUR.rapido());
+      if (rapido) {
+        const b = A.$('[data-pb]', m.cuerpo); if (b) b.style.width = '100%';
+        const s = A.$('[data-st2]', m.cuerpo); if (s) s.textContent = 'Documento de muestra';
+        await new Promise(r => setTimeout(r, 650));
+        texto = M.texto(p); motor = 'muestra';
+      } else try {
         const r = await RD.OCR.leer(canvas, {
           mrz: tipo === 'INE',
           progreso: (x, t) => { const b = A.$('[data-pb]', m.cuerpo); if (b) b.style.width = Math.round(x * 100) + '%'; const s = A.$('[data-st2]', m.cuerpo); if (s) s.textContent = t + ' ' + Math.round(x * 100) + '%'; }
@@ -268,7 +275,8 @@
         texto = r.texto; conf = r.conf; ms = r.ms;
       } catch (e) { falla = e.message || String(e); }
       if (cancelado) return;
-      if (falla) {
+      if (rapido) paso('ok', 'Documento de muestra: sus datos se leyeron al momento');
+      else if (falla) {
         if (!p) { m.poner('<div class="error-form">No se pudo leer el documento en este equipo: ' + esc(falla) + '</div><p>En la demostración usa un documento de muestra.</p>'); m.pie('<button class="btn prim" data-otra>Elegir otro</button>'); A.$('[data-otra]', m.pieEl).onclick = paso1; return; }
         texto = M.texto(p); motor = 'muestra';
         paso('aviso', 'El lector OCR no está disponible en este equipo (' + falla + '): se usaron los datos del documento de muestra');
@@ -349,6 +357,7 @@
     ['¿Quién puede quitar un candado de bloqueo (LOTO)?', ['Cualquiera del área', 'Sólo quien lo colocó', 'El guardia'], 1],
     ['¿Qué EPP es obligatorio en toda la planta?', ['Casco, lentes y calzado de seguridad', 'Sólo chaleco', 'Ninguno en pasillos'], 0]
   ];
+  A.RESPUESTAS_INDUCCION = PREGUNTAS.map(p => p[2]);       // la visita guiada contesta con «Hazlo por mí»
   A.induccion = function (pid) {
     const per = S.E.personas[pid];
     const m = A.modal({ titulo: 'Inducción de seguridad en línea', sub: D.nombre(per) + ' · ' + S.E.planta.nombre, ancho: 640 });

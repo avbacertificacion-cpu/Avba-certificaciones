@@ -308,6 +308,9 @@ correr sigue pantalla/en_linea     "( bash $T/plantas.sh >/dev/null && node $T/p
 # La demo de revisión documental (demo/documental/, cuidado 45; no usa la base de datos): tres equipos en la misma sala, el OCR de
 # verdad en el navegador, la revisora, la caseta con el QR, 390 px, la política de seguridad del hilo del OCR y reiniciar la sala
 correr sigue pantalla/demo_documental "node $T/pantalla/demo_documental_pantalla_test.js"
+# Su visita guiada (js/rd-tour.js): la práctica sólo en el equipo, los 43 pasos con toques de verdad en un teléfono (OCR de verdad,
+# notificaciones, caseta en rojo y en verde), recargar, explorar y retomar; en una computadora, en automático, el índice y el teclado
+correr sigue pantalla/demo_tour       "node $T/pantalla/demo_tour_pantalla_test.js"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"
