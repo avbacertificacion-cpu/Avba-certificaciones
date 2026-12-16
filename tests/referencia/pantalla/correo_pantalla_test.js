@@ -64,6 +64,12 @@ const sinLado = p => p.evaluate(() => document.documentElement.scrollWidth <= wi
     await p.waitForSelector('#co-estado [data-co-ok]');
     ok(/Los correos salen de certificaciones@avba\.com\.mx/.test(await texto(p, '#co-estado')) && /Sistema de Gestión/.test(await texto(p, '#co-estado')),
        'Cuentas: «Los correos salen de certificaciones@avba.com.mx (el correo del Sistema de Gestión…)»');
+    {
+      const t = await texto(p, '#co-planta'), h = await p.getAttribute('#co-ir-atc', 'href');
+      ok(/sólo de la planta CDU/.test(t) && /planta ATC se agregan en su propia pantalla de Cuentas/.test(t) && /\/controlaccesos\/cuentas\.html$/.test(h || '')
+         && /Planta CDU/.test(await texto(p, '#c-correos h2')),
+         'Cuentas CDU: la lista dice que es sólo de la planta CDU, con «Ir a Cuentas de la planta ATC»');
+    }
     await p.waitForSelector('#co-lista [data-co-vacio]');
     await p.fill('#co-correo', 'seguridad@cliente-demo.com'); await p.fill('#co-nombre', 'Seguridad del cliente');
     await p.click('#b-co-agregar');
@@ -164,7 +170,11 @@ const sinLado = p => p.evaluate(() => document.documentElement.scrollWidth <= wi
     await p.goto(ATC + 'cuentas.html');
     await p.waitForSelector('#co-estado [data-co-ok]');
     await p.waitForSelector('#co-lista [data-co-vacio]');
-    ok(true, 'ATC: «✉ Correos del cliente» en Cuentas, con su propia lista (vacía)');
+    {
+      const t = await texto(p, '#co-planta'), h = await p.getAttribute('#co-ir-cdu', 'href');
+      ok(/sólo de la planta ATC/.test(t) && /\/controlaccesos-cdu\/cuentas\.html$/.test(h || '') && /Planta ATC/.test(await texto(p, '#c-correos h2')),
+         'ATC: «✉ Correos del cliente · Planta ATC» en Cuentas, con su propia lista (vacía) y «Ir a Cuentas de la planta CDU»');
+    }
     await p.context().close();
   } catch (e) { fallas++; console.log('FALLA ' + (e.stack || e)); }
   await b.close();

@@ -63,9 +63,24 @@
 
     <!-- El envío por correo (api/Correo.php, cuidado 43): los correos del cliente a los que se mandan los carnets y las incidencias -->
     <div class="card" id="c-correos">
-      <h2>✉ Correos del cliente</h2>
+      <h2>✉ Correos del cliente <span class="planta-nombre" data-planta="siempre" hidden></span></h2>
       <p>A estos correos se mandan los <b>carnets de ingreso</b> (desde «Carnets de ingreso») y el <b>reporte de incidencias</b> que eligen los guardias al terminar su turno.
         Los guardias y el auxiliar sólo eligen de esta lista; Administración y el administrador de la planta también pueden escribir otro.</p>
+      <!-- Cada planta tiene su propia lista (su base de datos): pedido del usuario, «asignar cada correo a cada planta para que el guardia no se equivoque» -->
+      <div class="aviso" id="co-planta" style="margin-top:8px"></div>
+      <script>
+        (function () {
+          var P = window.CA_PLANTA || {}, aqui = (P.nombre || 'ATC'), otras = [];
+          [{ clave: '', nombre: 'ATC' }, { clave: 'cdu', nombre: 'CDU' }].forEach(function (x) { if (x.clave !== (P.clave || '')) otras.push(x); });
+          var h = '📍 Esta lista es <b>sólo de la planta ' + aqui + '</b>: sólo la ven los guardias, el administrador y el auxiliar de ' + aqui + '.';
+          otras.forEach(function (x) {
+            var base = P.baseDe ? P.baseDe(x.clave) : '';
+            h += ' Los correos de la planta ' + x.nombre + ' se agregan en su propia pantalla de Cuentas' +
+              (base && P.app !== 'cdu' ? ': <a href="' + base + 'cuentas.html" id="co-ir-' + (x.clave || 'atc') + '">Ir a Cuentas de la planta ' + x.nombre + ' ›</a>' : '.');
+          });
+          document.getElementById('co-planta').innerHTML = h;
+        })();
+      </script>
       <div id="co-estado" style="margin-top:10px"><p>Cargando…</p></div>
       <div id="co-lista"></div>
       <form class="fila" id="f-co" autocomplete="off" style="align-items:flex-end;margin-top:10px">
