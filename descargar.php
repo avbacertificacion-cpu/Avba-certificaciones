@@ -17,6 +17,7 @@
      descargar.php?tipo=registro_id&id=<registro>&lado=f|r&token=<sesión> (la identificación de un registro por enlace: api/RegistroAvba.php)
      descargar.php?tipo=pago_comprobante&id=<pago>&token=<sesión>  (el comprobante de un pago de nómina: api/Pagos.php)
      descargar.php?tipo=carnets&f=<archivo>&token=<sesión>      (CDU: el PDF de los carnets de ingreso, CARNETS_PDF: api/CarnetsPdf.php)
+     descargar.php?tipo=med_reporte&id=<hoja>[&m=1]&token=<sesión>  (una hoja del reporte del turno del servicio médico: api/ReportesMedico.php)
 
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
@@ -48,6 +49,7 @@ require_once __DIR__ . '/api/RegistroAvba.php';
 require_once __DIR__ . '/api/Pagos.php';
 require_once __DIR__ . '/api/Correo.php';
 require_once __DIR__ . '/api/CarnetsPdf.php';
+require_once __DIR__ . '/api/ReportesMedico.php';
 
 $tipo = (string)($_GET['tipo'] ?? '');
 $pdo = Database::conexion();
@@ -61,7 +63,8 @@ if (ControlAccesos::esCliente($usr) && $tipo !== 'reporte') fallo(403, 'Esta cue
 // El personal de AVBA sólo baja los reportes de su gente (TABLERO_AVBA_…), nunca los de toda la planta
 if (ControlAccesos::esPersonalAvba($usr) && ($tipo !== 'reporte' || !str_starts_with(basename((string)($_GET['f'] ?? '')), Tablero::PREFIJO_PERSONAL)))
     fallo(403, 'Esta cuenta sólo descarga los reportes del personal de AVBA.');
-if (Medico::esMedico($usr)) fallo(403, 'Esta cuenta sólo registra tomas del servicio médico.');
+// El servicio médico sólo ve las hojas de sus reportes del turno (api/ReportesMedico.php)
+if (Medico::esMedico($usr) && $tipo !== 'med_reporte') fallo(403, 'Esta cuenta sólo registra tomas del servicio médico.');
 if (ControlAccesos::esSupervisor($usr)) fallo(403, 'Esta cuenta sólo consulta los cursos de cada persona.');
 // Control de asistencia: quien pasa lista no descarga nada; quien administra, sólo el Excel de la semana, (CDU) la identificación de
 // un registro por enlace y los comprobantes de los pagos de nómina
@@ -69,7 +72,8 @@ if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && !in_array($tipo,
 // Lista blanca por perfil: lo que cada uno puede pedir aquí (después, cada tipo revisa lo suyo). Un perfil que no está en la lista
 // no baja NADA: así un perfil nuevo empieza sin permiso. El auxiliar (CDU: sólo sube el Excel de la base del personal) no baja nada.
 $tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['reporte'], 'AVBA' => ['reporte'], 'NOMINA' => ['asistencia', 'registro_id', 'pago_comprobante'],
-            'AUXILIAR' => ['carnets']];   // el auxiliar (CDU): sólo el PDF de los carnets de ingreso que él armó (cuidado 43)
+            'AUXILIAR' => ['carnets'],    // el auxiliar (CDU): sólo el PDF de los carnets de ingreso que él armó (cuidado 43)
+            'MEDICO' => ['med_reporte']]; // el servicio médico: las hojas de sus reportes del turno (cuidado 44)
 $puedeTipos = $tiposDe[(string)($usr['rol'] ?? '')] ?? [];
 if ($puedeTipos !== '*' && !in_array($tipo, $puedeTipos, true))
     fallo(403, ControlAccesos::esAuxiliar($usr) ? 'Esta cuenta sólo carga el Excel de la base del personal.' : 'Tu cuenta no descarga archivos.');
@@ -154,6 +158,16 @@ if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     header('Content-Type: application/pdf');
     header('Content-Disposition: inline; filename="Carnets_de_ingreso_' . strtoupper(Planta::clave()) . '_' . substr($archivo, 8, 10) . '.pdf"');
     header('Cache-Control: no-store');
+} elseif ($tipo === 'med_reporte') {
+    // Una hoja del reporte del turno del servicio médico (cuidado 44): el administrador de la planta y Administración AVBA, cualquiera;
+    // el servicio médico, las de sus reportes. Se abre en el navegador (foto o PDF)
+    $c = ReportesMedico::rutaArchivo($pdo, (int)($_GET['id'] ?? 0), !empty($_GET['m']), $usr);
+    if (!$c) fallo(404, 'Esa hoja ya no está disponible.');
+    [$abs, $ext, $nombre] = $c;
+    $mimes = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
+    header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
+    header('Content-Disposition: inline; filename="' . $nombre . '"');
+    header('Cache-Control: private, max-age=86400');      // una hoja no cambia: cada una tiene su id
 } elseif ($tipo === 'reporte') {
     if (!Tablero::puede($usr)) fallo(403, 'Tu cuenta no tiene acceso al tablero.');
     $archivo = basename((string)($_GET['f'] ?? ''));

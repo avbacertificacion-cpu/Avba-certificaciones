@@ -38,6 +38,7 @@ require_once __DIR__ . '/RegistroAvba.php';
 require_once __DIR__ . '/Pagos.php';
 require_once __DIR__ . '/Correo.php';
 require_once __DIR__ . '/CarnetsPdf.php';
+require_once __DIR__ . '/ReportesMedico.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -150,7 +151,8 @@ try {
     // (Auth::usuarioDeLlave): se sube a nombre de esa cuenta aunque su sesión se haya cerrado o
     // vencido, o aunque ahora haya entrado otra. La llave sólo sirve para estas acciones.
     $llave = (string)($datos['llave_envio'] ?? '');
-    if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'ACCESO_TEMPORAL', 'PERMISO_AGREGAR', 'PERSONA_FOTO', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'ASIS_MARCAR'], true)) {
+    if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'ACCESO_TEMPORAL', 'PERMISO_AGREGAR', 'PERSONA_FOTO', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'ASIS_MARCAR',
+                                        'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO'], true)) {
         $usr = Auth::usuarioDeLlave($pdo, $llave);
         // La copia de una cuenta de otra planta (el administrador de la planta que ve varias): su llave sólo sirve mientras su
         // planta la deje ver ésta
@@ -219,6 +221,7 @@ try {
             'SESION', 'CAMBIAR_MI_CONTRASENA', 'PADRON_CAJA', 'ACCESOS_TARJETA_REGLAS', 'LLAVE_ENVIO',
             'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'MEDICO_LISTAR', 'MEDICO_PERSONA', 'MEDICO_REGLAS', 'APP_DIAGNOSTICO',
             'PERSONA_EN_LINEA',                                    // CDU, con internet: el nombre y la compañía de la base de datos
+            'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO', 'MED_REPORTES', 'MED_REPORTE_QUITAR',   // el reporte del turno (api/ReportesMedico.php)
         ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo registra tomas del servicio médico.'], 403);
     }
@@ -278,6 +281,7 @@ try {
                  'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SP_ENLACE_GUARDAR', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR',
                  'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
+                 'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO', 'MED_REPORTE_QUITAR',
                  'REG_ENLACE_NUEVO', 'REG_ENLACE_QUITAR', 'REG_APROBAR', 'REG_RECHAZAR',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'APP_DIAGNOSTICO',
@@ -470,6 +474,12 @@ try {
             if ($accion === 'MEDICO_TABLERO') respuesta($md->tablero($datos, $usr));
             if ($accion === 'MEDICO_EXCEL') respuesta($md->excel($datos, $usr));
             respuesta($md->pdf($datos, $usr));
+        // El reporte del turno del servicio médico (api/ReportesMedico.php, cuidado 44): cuántas TA tomó y la foto de sus hojas. Lo manda
+        // el servicio médico (los datos y después cada hoja); lo ven el administrador de la planta y Administración AVBA
+        case 'MED_REPORTE_ENVIAR':  respuesta((new ReportesMedico($pdo))->enviar($datos, $usr));
+        case 'MED_REPORTE_ARCHIVO': respuesta((new ReportesMedico($pdo))->archivo($datos, $_FILES['archivo'] ?? [], $usr));
+        case 'MED_REPORTES':        respuesta((new ReportesMedico($pdo))->listar($datos, $usr));
+        case 'MED_REPORTE_QUITAR':  respuesta((new ReportesMedico($pdo))->quitar($datos, $usr));
 
         // ── Control de asistencia AVBA (Asistencia.php): plantas, colaboradores y pase de lista ──
         case 'ASIS_INICIO':              respuesta((new Asistencia($pdo))->inicio($datos, $usr));

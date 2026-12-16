@@ -27,6 +27,7 @@ class VistaPrevia {
         'DRIVE_ESTADO', 'SP_ENLACE', 'QR_ETIQUETAS', 'PADRON_CARGAS',
         'PADRON_IMPORTAR',                                   // sólo la revisión (como() rechaza aplicar y la copia de Drive): nada se guarda
         'MEDICO_REGLAS', 'MEDICO_EXISTEN', 'MEDICO_LISTAR', 'MEDICO_PERSONA', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF',
+        'MED_REPORTES',                                      // los reportes del turno del servicio médico: sólo verlos (mandarlos, no)
         'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_PLANTAS', 'ASIS_COLABORADORES',
         'ASIS_CREDENCIALES', 'ASIS_CUENTAS', 'ASIS_PLANTILLA',  // la plantilla de la semana sólo se genera (cargarla, no)
         'REG_ENLACE', 'REG_LISTAR', 'REG_VER',              // (CDU) los registros del personal de AVBA por enlace: sólo verlos
@@ -41,10 +42,10 @@ class VistaPrevia {
     /** Los perfiles que se pueden ver, en este orden, y qué ve cada uno (perfiles.html). Administración AVBA no: es quien mira. */
     public const PERFILES = [
         'ACCESOS'    => 'Registra entradas y salidas con el QR de la credencial, incidencias, observaciones y credenciales temporales; da permisos (también de celular); ve la lista del turno y busca personas (y les cambia la fotografía).',
-        'PLANTA'     => 'Su menú: el tablero, el control de accesos (registros, En planta, dar salida, vetos y los permisos de celular), Personal y permisos y los carnets de ingreso.',
+        'PLANTA'     => 'Su menú: el tablero, el control de accesos (registros, En planta, dar salida, vetos y los permisos de celular), Personal y permisos, los carnets de ingreso y los reportes del servicio médico.',
         'CLIENTE'    => 'Sólo el tablero (accesos y servicio médico), con sus gráficas, Excel y PDF.',
         'AVBA'       => 'El tablero de entradas y salidas sólo con la gente de AVBA: días y horas de cada quien.',
-        'MEDICO'     => 'La toma de tensión arterial: escanear o escribir el ID, apto o no apto.',
+        'MEDICO'     => 'La toma de tensión arterial (escanear o escribir el ID, apto o no apto) y, al terminar su turno, el reporte: cuántas TA tomó y la foto de sus hojas.',
         'ASISTENCIA' => 'El pase de lista de sus plantas: asistió o no asistió, hoy o ayer.',
         'NOMINA'     => 'La administración de la asistencia: llegadas por turno, la semana con su Excel, colaboradores (y los registros del personal de AVBA por enlace), plantas y cuentas.',
         'SUPERVISOR' => 'Escanear el QR del carnet y ver los cursos DC-3 vigentes de la persona, y levantarle incidencias (mal uso del EPP, trabajo mal ejecutado…).',

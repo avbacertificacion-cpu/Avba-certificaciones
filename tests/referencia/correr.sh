@@ -207,6 +207,10 @@ correr sigue pantalla/buscar_carnet "( bash $T/plantas.sh >/dev/null && node $T/
 correr sigue api/correo            "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_correo_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/correo       "( bash $T/plantas.sh >/dev/null && node $T/pantalla/correo_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/carnets_pdf  "( bash $T/plantas.sh >/dev/null && node $T/pantalla/carnets_pdf_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# El reporte del turno del servicio médico (cuidado 44): cuántas TA y la foto de las hojas; sin internet, cortado a la mitad o rechazado;
+# lo ve el administrador de la planta (reportes-medico.html); en las dos plantas
+correr sigue api/medico_reporte    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_medico_reporte_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/medico_reporte "( bash $T/plantas.sh >/dev/null && node $T/pantalla/medico_reporte_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La copia automática de la base desde Drive: lo que manda el script de Google, la carga sola de lo seguro (ATC y CDU) y la tarjeta
 # de Personal y permisos con el script generado corriendo en un Google simulado
 correr sigue api/drive           "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_drive_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"

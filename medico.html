@@ -17,6 +17,8 @@
      límites de api/medico.json (NOM-030: 100/60 a 139/89 mmHg); otro resultado pide la razón.
      La hora y quién tomó se guardan solos.
   3) Funciona sin señal: las tomas esperan en el teléfono (ca_medico_cola) y se mandan solas.
+  4) «📋 Reporte del turno» (cuidado 44; js/reporte-medico.js, api/ReportesMedico.php): al terminar el turno, cuántas TA se
+     tomaron y la foto de las hojas que se llenan a diario (o su PDF). Lo ve el administrador de la planta (reportes-medico.html).
   Servidor: api/Medico.php. Las gráficas y la bitácora están en el Tablero (Servicio médico).
 -->
 <style>
@@ -92,6 +94,61 @@
   .consultando i{width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:girar .7s linear infinite;flex:none}
   @keyframes girar{to{transform:rotate(360deg)}}
   .per .origen{font-size:12.5px;color:var(--sub);margin-top:6px;font-weight:700}
+  /* El reporte del turno (cuidado 44; js/reporte-medico.js) */
+  .rep-abrir{width:100%;display:flex;align-items:center;gap:12px;background:#fff;border:1.5px solid var(--borde);border-radius:14px;padding:12px 14px;
+    margin-bottom:12px;font:inherit;text-align:left;cursor:pointer;color:var(--texto)}
+  .rep-abrir .ico{font-size:26px;line-height:1;flex:none}
+  .rep-abrir .tx{flex:1;min-width:0}
+  .rep-abrir b{display:block;font-size:16px;color:var(--azul-dark)}
+  .rep-abrir small{display:block;font-size:13px;color:var(--sub);margin-top:2px;line-height:1.35;overflow-wrap:anywhere}
+  .rep-abrir small.esp{color:var(--ambar);font-weight:700} .rep-abrir small.mal{color:var(--rojo);font-weight:700} .rep-abrir small.ok{color:var(--verde)}
+  .rep-abrir .fl{font-size:26px;color:var(--azul);flex:none;transition:transform .15s}
+  .rep-abrir[aria-expanded=true] .fl{transform:rotate(90deg)}
+  .rep-cab{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+  .rep-cab h2{margin:0;flex:1}
+  #c-rep > p{margin-bottom:12px}
+  .rep-lbl{display:block;font-size:12.5px;font-weight:700;color:var(--sub);margin-bottom:6px}
+  .rep-turnos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .rep-turnos button{border:2px solid var(--borde);background:#fff;border-radius:12px;padding:10px 6px;font:inherit;font-size:16px;font-weight:800;cursor:pointer;
+    color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px}
+  .rep-turnos button small{font-size:12px;font-weight:600}
+  .rep-turnos button[aria-checked=true]{border-color:var(--azul);background:#E6F1FB;color:var(--azul-dark)}
+  .rep-fecha{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;margin-top:10px}
+  .rep-fecha label{font-size:12.5px;font-weight:700;color:var(--sub)}
+  .rep-fecha input{padding:9px 10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:15px;background:#fff;color:var(--texto)}
+  .rep-turno-tx{font-size:13.5px !important;margin-top:8px;color:var(--azul-dark) !important;font-weight:700}
+  #rep-ya{margin-top:8px}
+  input.rep-cant{font-size:34px;font-weight:900;text-align:center;max-width:170px;font-variant-numeric:tabular-nums;padding:8px}
+  .rep-hojas{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-bottom:10px}
+  .rep-h{position:relative;border:1.5px solid var(--borde);border-radius:10px;overflow:hidden;background:#f4f6fa;aspect-ratio:3/4;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  .rep-h img{width:100%;height:100%;object-fit:cover}
+  .rep-h b{position:absolute;left:0;right:0;bottom:0;background:rgba(11,37,69,.8);color:#fff;font-size:11.5px;text-align:center;padding:3px 2px}
+  .rep-h .x{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.62);color:#fff;font-size:19px;
+    line-height:30px;cursor:pointer;padding:0}
+  .rep-h .pdf{font-weight:900;color:var(--rojo);font-size:20px}
+  .rep-h small{font-size:11px;color:var(--sub);padding:0 6px 22px;text-align:center;overflow-wrap:anywhere;max-height:5em;overflow:hidden}
+  .rep-h .prep{font-size:12px;color:var(--sub)}
+  .rep-botones{gap:8px}
+  .rep-botones .btn{flex:1 1 150px}
+  #rep-hojas-tx{display:block;font-size:12.5px;color:var(--sub);margin-top:6px;line-height:1.4}
+  .rep-mios{margin-top:16px;border-top:1px solid var(--borde);padding-top:12px}
+  .rep-mios h3{font-size:14.5px;color:var(--azul-dark);margin-bottom:4px}
+  .rep-item{border-top:1px solid var(--borde);padding:10px 0}
+  .rep-item:first-child{border-top:0}
+  .rep-item .rep-t{font-weight:800;font-size:14.5px;overflow-wrap:anywhere}
+  .rep-item .rep-n{font-size:14px;margin-top:2px} .rep-item .rep-n b{font-size:17px}
+  .rep-item .rep-nota{font-size:13px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+  .rep-mini{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .rep-mini a,.rep-mini span{width:54px;height:70px;border-radius:8px;border:1px solid var(--borde);overflow:hidden;display:flex;align-items:center;
+    justify-content:center;background:#f4f6fa;font-size:11px;font-weight:800;color:var(--rojo);text-decoration:none;position:relative}
+  .rep-mini span.subida:after{content:"✔";position:absolute;right:2px;bottom:2px;background:var(--verde);color:#fff;border-radius:50%;width:16px;height:16px;
+    font-size:10px;line-height:16px;text-align:center}
+  .rep-mini img{width:100%;height:100%;object-fit:cover}
+  .rep-est{font-size:13px;margin-top:6px;font-weight:700;overflow-wrap:anywhere}
+  .rep-est.ok{color:var(--verde)} .rep-est.esp{color:var(--ambar)} .rep-est.mal{color:var(--rojo)}
+  .rep-acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .vacio{color:var(--sub);font-size:14px;padding:4px 0}
 </style>
 </head>
 <body>
@@ -106,6 +163,53 @@
   <div id="todo" hidden>
     <div class="senal" id="senal"><span class="punto"></span><span id="senal-tx">Con señal</span></div>
     <p class="aviso info" id="nota-app" hidden>Hay una <b>versión nueva de la app</b> que lee mejor el ID de las credenciales (también las que tienen rayas de la impresora). Instálala con el botón «Actualizar» de la línea amarilla de arriba.</p>
+
+    <!-- El reporte del turno (cuidado 44; js/reporte-medico.js): cuántas TA se tomaron y la foto de las hojas; lo ve el administrador de la planta -->
+    <button class="rep-abrir" type="button" id="b-rep" aria-expanded="false" aria-controls="c-rep">
+      <span class="ico" aria-hidden="true">📋</span>
+      <span class="tx"><b>Reporte del turno</b><small id="b-rep-sub">Al terminar tu turno: cuántas TA tomaste y la foto de tus hojas.</small></span>
+      <span class="fl" aria-hidden="true">›</span></button>
+    <section class="card" id="c-rep" hidden aria-labelledby="t-rep">
+      <div class="rep-cab"><h2 id="t-rep">📋 Reporte del turno</h2><button class="link" type="button" id="rep-cerrar">Cerrar</button></div>
+      <p>Cuántas tomas de tensión arterial (TA) hiciste en el turno y la foto de las hojas que llenaste. Lo ve el administrador de la planta.</p>
+      <p class="aviso mal" id="rep-sin-bd" hidden>Este equipo no puede guardar el reporte sin señal: mándalo con señal y no cierres esta pantalla hasta que diga «✔ Recibido».</p>
+      <form id="f-rep" autocomplete="off" novalidate>
+        <div class="campo">
+          <span class="rep-lbl" id="l-turno">¿Qué turno?</span>
+          <div class="rep-turnos" id="rep-turnos" role="radiogroup" aria-labelledby="l-turno">
+            <button type="button" role="radio" data-turno="D" aria-checked="false">☀ Día<small>05:30 a 17:30</small></button>
+            <button type="button" role="radio" data-turno="N" aria-checked="false">🌙 Noche<small>17:30 a 05:30</small></button>
+          </div>
+          <div class="rep-fecha"><label for="rep-fecha">Día en que empezó el turno</label><input type="date" id="rep-fecha"></div>
+          <p class="rep-turno-tx" id="rep-turno-tx"></p>
+          <p class="aviso info" id="rep-ya" hidden></p>
+        </div>
+        <div class="campo"><label for="rep-cant">¿Cuántas TA tomaste en el turno?</label>
+          <input id="rep-cant" class="rep-cant" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"></div>
+        <div class="campo">
+          <span class="rep-lbl">Evidencia: la foto de tus hojas</span>
+          <div class="rep-hojas" id="rep-hojas" hidden></div>
+          <div class="fila rep-botones">
+            <button class="btn sec" type="button" id="rep-foto">📷 Tomar foto</button>
+            <button class="btn sec" type="button" id="rep-elegir">🖼 Elegir fotos o PDF</button>
+          </div>
+          <small id="rep-hojas-tx"></small>
+          <input type="file" id="rep-archivo-foto" accept="image/*" capture="environment" hidden>
+          <input type="file" id="rep-archivo" accept="image/*,application/pdf" multiple hidden>
+        </div>
+        <div class="campo"><label for="rep-nota">Nota (opcional)</label>
+          <textarea id="rep-nota" maxlength="500" placeholder="Ej. la hoja de la tarde se llenó en otra bitácora…"></textarea></div>
+        <div class="aviso mal" id="rep-err" hidden role="alert"></div>
+        <div class="fila"><button class="btn" type="submit" id="rep-enviar">Enviar reporte</button>
+          <button class="btn sec" type="button" id="rep-cancelar">Cancelar</button></div>
+      </form>
+      <button class="btn sec ancho" type="button" id="rep-otro" hidden>+ Hacer otro reporte</button>
+      <div class="rep-mios">
+        <h3>Reportes que mandaste</h3>
+        <div id="rep-lista"><p class="vacio">Cargando…</p></div>
+        <button class="link" type="button" id="rep-mas" hidden>Ver todos</button>
+      </div>
+    </section>
 
     <!-- 1. ¿Quién es? -->
     <section class="card" id="c-ident">
@@ -540,7 +644,10 @@
   setInterval(function () { if (!document.hidden) actualizar(); }, 5 * 60 * 1000);
 
   $('b-salir').addEventListener('click', function () {
-    if (COLA.length && !confirm('Hay ' + COLA.length + ' toma(s) por enviar en este equipo. Si sales ahora se quedan aquí y se mandan cuando vuelvas a entrar. ¿Salir?')) return;
+    var nRep = window.CA_REP_MED ? CA_REP_MED.pendientes() : 0, pend = [];     // el reporte del turno (js/reporte-medico.js)
+    if (COLA.length) pend.push(COLA.length + (COLA.length === 1 ? ' toma' : ' tomas'));
+    if (nRep) pend.push(nRep + (nRep === 1 ? ' reporte del turno' : ' reportes del turno'));
+    if (pend.length && !confirm('Hay ' + pend.join(' y ') + ' por enviar en este equipo. Si sales ahora se quedan aquí y se mandan cuando vuelvas a entrar. ¿Salir?')) return;
     var fuera = function () { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=medico.html'); };
     api('LOGOUT', {}).then(fuera, fuera);
   });
@@ -562,5 +669,7 @@
   // Lo guardado en este equipo sin señal en la caseta (de cualquier cuenta) se sube en cuanto hay internet
   if (window.CA_PENDIENTES) CA_PENDIENTES.vigilar({ caseta: true, asistencia: true });
 </script>
+<!-- El reporte del turno (cuidado 44): después del programa de la página (usa su sesión, ya revisada arriba) -->
+<script src="js/reporte-medico.js"></script>
 </body>
 </html>

@@ -79,6 +79,10 @@
       <a class="mosaico" href="medico.html" id="m-medico" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/><path d="M4 12h4l2-3 3 6 2-3h5"/></svg>
         <b>Servicio médico</b><span>Toma de tensión arterial: escanear o escribir el ID, apto o no apto. Las gráficas están en el Tablero.</span></a>
+      <!-- El reporte del turno del servicio médico (cuidado 44): el administrador de la planta y Administración AVBA -->
+      <a class="mosaico" href="reportes-medico.html" id="m-rep-medico" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.5h6v3H9zM8.5 10.5h7M8.5 14h7M8.5 17.5h4"/></svg>
+        <b>Reportes del servicio médico</b><span>Lo que manda el servicio médico al terminar su turno: cuántas TA tomó y la foto de sus hojas.</span></a>
       <a class="mosaico" href="asistencia.html" id="m-asistencia" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 2.5h6v3H9zM8 11l1.5 1.5L12 10M8 16.5l1.5 1.5 2.5-2.5M14 11.5h3M14 17h3"/></svg>
         <b>Control de asistencia</b><span>Plantas, colaboradores, pase de lista diario (asistió / no asistió) y resumen de la semana.</span></a>
@@ -149,6 +153,7 @@
     $('m-perfiles').hidden = !(s.rol === 'ADMIN' && s.vista_perfiles);
     $('m-descansos').hidden = !s.descansos;           // (ATC) el cliente con «Puede programar descansos» y Administración AVBA   // la vista previa de los perfiles: sólo donde existe (CDU)
     $('m-medico').hidden = s.rol !== 'ADMIN';         // tomar la tensión (el servicio médico entra directo)
+    $('m-rep-medico').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';   // el reporte del turno del servicio médico (cuidado 44)
     $('m-asistencia').hidden = s.rol !== 'ADMIN';     // control de asistencia (sus cuentas entran directo)
     $('m-personal').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';
     $('m-carnets').hidden = (s.rol !== 'ADMIN' && s.rol !== 'PLANTA') || !(window.CA_PLANTA && CA_PLANTA.lector === 'qr');   // la planta con carnet de ingreso (CDU)
