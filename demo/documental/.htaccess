@@ -1,0 +1,25 @@
+# ──────────────────────────────────────────────────────────
+#  AVBA · Demo de revisión documental (pública, datos ficticios)
+#  gestion.avba.com.mx/controlaccesos/demo/documental/
+#  (hereda las cabeceras de seguridad de la raíz y de controlaccesos/)
+# ──────────────────────────────────────────────────────────
+DirectoryIndex index.html
+Options -Indexes
+AddType application/wasm .wasm
+
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow"
+  # El lector de documentos (Tesseract en WebAssembly) corre en un hilo aparte que se baja de aquí (lib/tesseract-7.0.0/worker.min.js):
+  # el hilo usa SU propia política de seguridad y la de la raíz no deja compilar WebAssembly. La MISMA política de la raíz más
+  # 'wasm-unsafe-eval' (permite WebAssembly; no permite eval de JavaScript). Las páginas .html ya la traen del .htaccess de controlaccesos/.
+  <FilesMatch "^worker\.min\.js$">
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'self'"
+  </FilesMatch>
+  # El motor y el idioma del OCR (~5 MB) llevan la versión en la carpeta: se quedan guardados en cada equipo
+  <FilesMatch "\.(wasm|gz)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+</IfModule>
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE application/wasm
+</IfModule>

@@ -305,6 +305,9 @@ correr sigue pantalla/vista_previa "( bash $T/plantas.sh >/dev/null && node $T/p
 # servicio médico); sin internet o si el servidor tarda, la copia del equipo; ATC no la tiene
 correr sigue api/en_linea          "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_en_linea_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/en_linea     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/en_linea_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# La demo de revisión documental (demo/documental/, cuidado 45; no usa la base de datos): tres equipos en la misma sala, el OCR de
+# verdad en el navegador, la revisora, la caseta con el QR, 390 px, la política de seguridad del hilo del OCR y reiniciar la sala
+correr sigue pantalla/demo_documental "node $T/pantalla/demo_documental_pantalla_test.js"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Revisión documental · Demo · AVBA</title>
+<meta name="theme-color" content="#0B2545">
+<link rel="icon" href="../../assets/logos/avba.png">
+<link rel="stylesheet" href="css/rd.css">
+<!--
+  AVBA — Portada de la DEMO de revisión documental de contratistas.
+  Crea la «sala» de la demostración (demo/documental/sala.php), da los enlaces y
+  los QR para abrir cada perfil en otro equipo y trae las fases recomendadas,
+  lo que incluye y el guion para presentarla. Datos ficticios.
+-->
+<style>
+  .hero { background: linear-gradient(160deg, var(--marino), var(--azul-dark)); color: #fff; padding: 30px 20px 74px; text-align: center }
+  .hero h1 { font-size: clamp(25px, 4.2vw, 38px); font-weight: 900; line-height: 1.15; max-width: 900px; margin: 0 auto }
+  .hero p { max-width: 780px; margin: 12px auto 0; color: rgba(255, 255, 255, .86); font-size: 16px }
+  .hero .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px }
+  .hero .chips span { background: rgba(255, 255, 255, .13); border: 1px solid rgba(255, 255, 255, .28); border-radius: 999px; padding: 5px 13px; font-size: 12.5px; font-weight: 700 }
+  .sube { margin-top: -52px }
+  .codigo { font-size: 34px; font-weight: 900; letter-spacing: 5px; color: var(--marino); font-variant-numeric: tabular-nums }
+  .sala-caja { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; background: var(--azul-light); border-radius: 14px; padding: 12px 16px; margin: 6px 0 14px }
+  .sala-caja .acc { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap }
+  .perfiles-qr { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px }
+  .pq { border: 1.5px solid var(--borde); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: #fff }
+  .pq .t { display: flex; gap: 8px; align-items: center; font-weight: 800; color: var(--marino) }
+  .pq .t .ic { font-size: 22px }
+  .pq p { font-size: 12.5px; color: var(--sub); flex: 1 }
+  .pq .q { width: 118px; height: 118px; align-self: center }
+  .pq .q svg { width: 100%; height: 100% }
+  .fases-lista { list-style: none; counter-reset: f; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+  .fases-lista li { counter-increment: f; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; background: #f7f9fc; border-radius: 12px; padding: 12px }
+  .fases-lista li::before { content: counter(f); width: 34px; height: 34px; border-radius: 50%; background: var(--azul); color: #fff; font-weight: 900; display: flex; align-items: center; justify-content: center }
+  .fases-lista li.auto::before { background: var(--morado) }
+  .fases-lista b { display: block; color: var(--marino) }
+  .fases-lista span { font-size: 13.5px; color: var(--sub) }
+  @media (max-width: 760px) { .fases-lista { grid-template-columns: minmax(0, 1fr) } }
+  ul.incluye { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px }
+  ul.incluye li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 6px; font-size: 14px }
+  ul.incluye li::before { content: '✔'; color: var(--verde); font-weight: 900 }
+  ul.incluye.prod li::before { content: '→'; color: var(--azul) }
+  @media (max-width: 760px) { ul.incluye { grid-template-columns: minmax(0, 1fr) } }
+  ol.guion { list-style: none; counter-reset: p }
+  ol.guion li { counter-increment: p; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--borde) }
+  ol.guion li:last-child { border-bottom: 0 }
+  ol.guion li::before { content: counter(p); width: 30px; height: 30px; border-radius: 50%; background: var(--marino); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 14px }
+  ol.guion b { display: block }
+  ol.guion .di { font-size: 13.5px; margin-top: 4px; background: #f7f9fc; border-left: 3px solid var(--azul); border-radius: 6px; padding: 6px 10px; color: #2c3a4f }
+  .pie-p { text-align: center; color: var(--hint); font-size: 12.5px; margin: 10px 0 30px }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="marca" href="index.html"><img src="../../assets/logos/avba.png" alt="AVBA"><span><b>Revisión documental</b><small>Demostración</small></span></a>
+</header>
+
+<section class="hero">
+  <h1>Revisión documental de contratistas con control de accesos</h1>
+  <p>Del alta del proveedor a la caseta: cada documento se lee y se valida solo (OCR, dígitos verificadores, vigencias y nombres), una persona lo revisa, el proveedor ve todo en tiempo real y la caseta sólo deja pasar a quien está en regla.</p>
+  <div class="chips"><span>OCR en el propio equipo</span><span>Validación automática</span><span>Revisión en fases</span><span>Tiempo real</span><span>QR de acceso</span><span>Datos ficticios</span></div>
+</section>
+
+<main class="wrap sube">
+  <section class="card" id="c-sala">
+    <h2>Presentar la demostración</h2>
+    <div id="sin-sala">
+      <p class="sub" style="margin-bottom:10px">Crea una sala: es la demostración compartida. Ábrela en varios equipos (laptop, teléfono, tableta) y lo que pase en uno se ve en los demás en 1 o 2 segundos.</p>
+      <div class="fila-campos" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:end">
+        <div class="campo"><label for="planta">¿Para quién es? (nombre de la planta del cliente)</label><input type="text" id="planta" maxlength="80" placeholder="Planta Monterrey (demo)"></div>
+        <div class="campo"><button class="btn prim grande" id="crear" type="button">Crear la demostración</button></div>
+      </div>
+      <details class="mas"><summary>Unirme a una sala que ya existe</summary>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input class="txt" id="unir-cod" maxlength="10" placeholder="Código (p. ej. K7MX)" style="max-width:220px;text-transform:uppercase"><button class="btn sec" id="unir" type="button">Entrar</button></div>
+      </details>
+    </div>
+    <div id="con-sala" hidden>
+      <div class="sala-caja">
+        <div><div class="hint" style="font-weight:800;text-transform:uppercase;letter-spacing:.5px">Código de la sala</div><div class="codigo" id="codigo">····</div></div>
+        <div><b id="sala-planta"></b><div class="hint" id="sala-estado">Comprobando…</div></div>
+        <div class="acc"><button class="btn fant peq" id="reiniciar" type="button">Reiniciar los datos</button><button class="btn fant peq" id="nueva" type="button">Nueva sala</button></div>
+      </div>
+      <p class="sub" style="margin-bottom:10px">Abre cada perfil aquí o escanea su QR con la cámara de otro equipo.</p>
+      <div class="perfiles-qr" id="perfiles"></div>
+    </div>
+    <div id="error" class="error-form" hidden style="margin-top:10px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Las fases de la revisión (recomendadas)</h2>
+    <ol class="fases-lista">
+      <li><div><b>Alta y registro</b><span>AVBA da de alta al proveedor y le manda su invitación. El proveedor registra su empresa, sus subcontratistas y su personal; cada persona recibe su QR desde el registro.</span></div></li>
+      <li><div><b>Carga de documentos</b><span>Por empresa y por persona, según la matriz documental: el servicio y las actividades de riesgo (altura, espacios confinados, eléctrico…) deciden qué se pide.</span></div></li>
+      <li class="auto"><div><b>Validación automática (OCR + reglas)</b><span>En segundos: tipo de documento y legibilidad, CURP, NSS, RFC y la zona de lectura de la INE con sus dígitos verificadores, vigencias, que el nombre coincida y el cruce con el SUA. Si no es válido, regresa solo al proveedor con el motivo: no le quita tiempo a nadie.</span></div></li>
+      <li><div><b>Revisión documental</b><span>Un analista de AVBA revisa lo que pasó la validación, con una lista de verificación por documento: aprueba, pide corrección o rechaza.</span></div></li>
+      <li class="auto"><div><b>Dictamen de acceso</b><span>Automático: APTO cuando todo lo obligatorio de la persona, de su empresa y de su contratista principal está aprobado y vigente.</span></div></li>
+      <li><div><b>Notificación</b><span>El proveedor y la planta lo ven al momento en su portal, y por correo y WhatsApp: qué falta, persona por persona.</span></div></li>
+      <li><div><b>Acceso en caseta</b><span>La persona pasa su QR: verde si está en regla; rojo con el motivo si no (y se avisa del intento).</span></div></li>
+      <li class="auto"><div><b>Monitoreo continuo</b><span>Avisos antes de que algo venza; SUA y opiniones de cumplimiento cada mes. Al vencer, el acceso se bloquea solo.</span></div></li>
+    </ol>
+    <p class="hint" style="margin-top:10px">En morado, las fases que hace el sistema solo.</p>
+  </section>
+
+  <section class="card">
+    <h2>Lo que incluye la demostración</h2>
+    <ul class="incluye">
+      <li>Lectura del documento (OCR) en el propio navegador: la imagen no se manda a terceros</li>
+      <li>CURP: estructura, dígito verificador y que sus letras correspondan al nombre (reglas de RENAPO)</li>
+      <li>NSS y RFC con su dígito verificador; INE con los 4 dígitos verificadores de su reverso</li>
+      <li>Vigencias: INE, licencia, examen médico, DC-3, inducción, póliza, REPSE, opiniones de 30 días</li>
+      <li>Cruce del pago del SUA contra el personal que va a ingresar</li>
+      <li>REPSE, opiniones de cumplimiento del SAT y del IMSS y constancia de situación fiscal</li>
+      <li>Matriz documental por servicio y actividad de riesgo (NOM-009, 033, 029, 027 y 006)</li>
+      <li>Subcontratistas en cadena: si el principal no está habilitado, nadie de la cadena entra</li>
+      <li>Portal del proveedor en tiempo real: qué falta por persona, estatus y avisos</li>
+      <li>QR firmado y reemplazable, pase digital en el teléfono y pases para imprimir</li>
+      <li>Inducción en línea con examen: al aprobar, su constancia queda sola en el expediente</li>
+      <li>Caseta con cámara: verde o rojo con el motivo, entradas, salidas y quién está dentro</li>
+      <li>Indicadores: tiempo de revisión, rechazos automáticos, vencimientos, accesos negados</li>
+      <li>Bitácora de auditoría y estatus en Excel; suspender el acceso de alguien desde la planta</li>
+    </ul>
+    <h2 style="margin-top:18px">Para la operación real (recomendado)</h2>
+    <ul class="incluye prod">
+      <li>Consultas en línea a RENAPO, INE (lista nominal), IMSS, SAT (lista 69-B y opinión 32-D) y STPS (REPSE), con un proveedor autorizado (en la demo se simulan y así lo dicen)</li>
+      <li>Prueba de vida y comparación facial: la selfie contra la foto de la INE</li>
+      <li>Usuarios con contraseña y verificación en dos pasos para cada proveedor</li>
+      <li>Firma electrónica de la responsiva y del reglamento de la planta</li>
+      <li>Integración con torniquetes y con la caseta actual (la app del guardia sin internet)</li>
+      <li>Correos y WhatsApp reales (en la demo se ve la vista previa)</li>
+    </ul>
+    <p class="hint" style="margin-top:12px">En México, quien contrata servicios especializados responde solidariamente si el contratista no cumple con sus trabajadores: por eso se revisan cada mes el SUA, el REPSE y las opiniones de cumplimiento.</p>
+  </section>
+
+  <section class="card">
+    <h2>Guion sugerido (15 minutos)</h2>
+    <ol class="guion">
+      <li><div><b>Abre la caseta en un teléfono y el portal del proveedor en otro</b><div class="di">«Todo lo que hagamos aquí se ve en estos equipos al momento.»</div></div></li>
+      <li><div><b>Administración AVBA → «+ Dar de alta proveedor» → «Datos de ejemplo»</b><div class="di">Sale la invitación con el enlace a su portal (y su QR).</div></div></li>
+      <li><div><b>En su portal, sube un documento de muestra «Vencido»</b><div class="di">«El sistema lo leyó y lo regresó solo en segundos, con el motivo. Ningún revisor perdió tiempo.» Después sube el correcto: pasa a revisión.</div></div></li>
+      <li><div><b>Personal → «+ Registrar persona»</b><div class="di">La CURP se valida al escribirla (dígito verificador y letras del nombre). Su QR queda listo de inmediato.</div></div></li>
+      <li><div><b>Caseta → escanea su QR</b><div class="di">ROJO: «Acceso negado» y exactamente lo que le falta. El proveedor recibe el aviso del intento.</div></div></li>
+      <li><div><b>Sube sus documentos (o «⚡ Subir lo que falta») y la inducción en línea</b><div class="di">Cada uno pasa por la validación automática; la inducción genera su constancia sola.</div></div></li>
+      <li><div><b>Revisor → la cola → revisar con la lista de verificación → Aprobar</b><div class="di">«Mira el portal del proveedor: cambió solo. Ya dice APTO PARA INGRESAR.»</div></div></li>
+      <li><div><b>Caseta → escanea otra vez</b><div class="di">VERDE: «Acceso permitido». La planta ya lo ve dentro.</div></div></li>
+      <li><div><b>Planta y Administración</b><div class="di">Cumplimiento por contratista y subcontratista, vencimientos, Excel. En «Matriz documental» agrega un requisito y mira cómo cambia el estatus de todos.</div></div></li>
+      <li><div><b>Prueba de OCR con un documento del cliente</b><div class="di">Se lee en ese equipo y no se guarda.</div></div></li>
+    </ol>
+  </section>
+  <p class="pie-p">Demostración con datos ficticios. No usa la base de datos ni las cuentas de la plataforma de AVBA.</p>
+</main>
+
+<script src="lib/qrcode.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const ls = { get(k) { try { return localStorage.getItem('rdemo_' + k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('rdemo_' + k, v); } catch (e) { /* nada */ } }, del(k) { try { localStorage.removeItem('rdemo_' + k); } catch (e) { /* nada */ } } };
+  const BASE = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
+  const API = BASE + 'sala.php';
+  function qr(texto) {
+    const q = qrcode(0, 'M'); q.addData(texto); q.make();
+    const n = q.getModuleCount(); let d = '';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + (c + 2) + ' ' + (r + 2) + 'h1v1h-1z';
+    return '<svg viewBox="0 0 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="' + d + '" fill="#0B2545"/></svg>';
+  }
+  function error(t) { const e = $('#error'); e.textContent = t; e.hidden = !t; }
+  async function api(cuerpo) {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), cache: 'no-store' });
+    const j = await r.json().catch(() => ({ ok: false, error: 'Respuesta no válida' }));
+    if (!r.ok || !j.ok) { const e = new Error(j.error || 'Error ' + r.status); e.status = r.status; throw e; }
+    return j;
+  }
+  const PERFILES = [
+    ['#/admin', '🛡️', 'Administración AVBA', 'Alta de proveedores, matriz documental e indicadores.'],
+    ['#/revisor', '🔎', 'Revisor documental', 'La cola de lo que ya pasó la validación automática.'],
+    ['#/proveedor/E4', '🏢', 'Proveedor nuevo', 'Limpieza Industrial Integral: recién dado de alta, sin documentos.'],
+    ['#/proveedor/E1', '🏢', 'Proveedor con personal', 'Montajes Industriales del Norte: aptos, en revisión y con faltantes.'],
+    ['#/planta', '🏭', 'Planta (cliente)', 'Cumplimiento de todos los contratistas y quién está dentro.'],
+    ['#/caseta', '🚧', 'Caseta', 'Escanear el QR: verde o rojo con el motivo.']
+  ];
+  function pintarSala(codigo, info, modo) {
+    $('#sin-sala').hidden = true; $('#con-sala').hidden = false;
+    $('#codigo').textContent = codigo;
+    $('#sala-planta').textContent = info.planta || '';
+    $('#sala-estado').textContent = modo === 'local' ? 'Sólo en este equipo (sin conexión con el servidor)' : '● En vivo · se comparte con los equipos que la abran';
+    $('#perfiles').innerHTML = PERFILES.map(p => {
+      const url = BASE + 'app.html?sala=' + codigo + p[0];
+      return '<div class="pq"><div class="t"><span class="ic">' + p[1] + '</span>' + esc(p[2]) + '</div><p>' + esc(p[3]) + '</p><div class="q">' + qr(url) + '</div><a class="btn prim peq" href="' + esc(url) + '">Abrir aquí ›</a></div>';
+    }).join('');
+  }
+  async function revisar(codigo) {
+    const local = ls.get('local_' + codigo);
+    if (local) { const d = JSON.parse(local); pintarSala(codigo, d, 'local'); return true; }
+    try {
+      const r = await fetch(API + '?sala=' + encodeURIComponent(codigo) + '&desde=999999', { cache: 'no-store' });
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.error || 'No existe');
+      pintarSala(codigo, j, 'servidor');
+      return true;
+    } catch (e) { return false; }
+  }
+  async function crear() {
+    error('');
+    const planta = $('#planta').value.trim() || 'Planta Monterrey (demo)';
+    $('#crear').disabled = true;
+    try {
+      const j = await api({ accion: 'crear', planta });
+      ls.set('sala', j.sala);
+      pintarSala(j.sala, j, 'servidor');
+    } catch (e) {
+      if (e.status) { error('No se pudo crear: ' + e.message); }
+      else {
+        const codigo = 'L' + Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
+        ls.set('local_' + codigo, JSON.stringify({ creada: Date.now(), planta, epoca: 1, ops: [] }));
+        ls.set('sala', codigo);
+        pintarSala(codigo, { planta }, 'local');
+      }
+    } finally { $('#crear').disabled = false; }
+  }
+  $('#crear').onclick = crear;
+  $('#planta').addEventListener('keydown', e => { if (e.key === 'Enter') crear(); });
+  $('#unir').onclick = async () => {
+    const c = $('#unir-cod').value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,10}$/.test(c)) { error('Escribe el código de la sala'); return; }
+    if (await revisar(c)) { ls.set('sala', c); error(''); } else error('No existe la sala ' + c + ' (o ya se borró: duran 10 días)');
+  };
+  $('#nueva').onclick = () => { ls.del('sala'); $('#con-sala').hidden = true; $('#sin-sala').hidden = false; };
+  $('#reiniciar').onclick = async () => {
+    const c = ls.get('sala');
+    if (!c || !confirm('Se borra todo lo que se hizo en la sala ' + c + ' y vuelve a los datos de arranque. ¿Seguir?')) return;
+    try {
+      if (ls.get('local_' + c)) { const d = JSON.parse(ls.get('local_' + c)); d.ops = []; d.creada = Date.now(); d.epoca = (d.epoca || 1) + 1; ls.set('local_' + c, JSON.stringify(d)); }
+      else await api({ accion: 'reiniciar', sala: c });
+      try { new BroadcastChannel('rdemo-' + c).postMessage({ tipo: 'reinicio' }); } catch (e) { /* nada */ }
+      alert('Listo: la sala ' + c + ' volvió a los datos de arranque.');
+    } catch (e) { error('No se pudo reiniciar: ' + e.message); }
+  };
+  const guardada = ls.get('sala');
+  if (guardada) revisar(guardada).then(ok => { if (!ok) ls.del('sala'); });
+})();
+</script>
+</body>
+</html>

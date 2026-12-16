@@ -11,6 +11,7 @@ uploads/accesos/*
 !uploads/accesos/.htaccess
 !uploads/accesos/index.html
 uploads/demo-salas/
+uploads/demo-documental/
 
 # ── Logs ─────────────────────────────────────────────────
 *.log
