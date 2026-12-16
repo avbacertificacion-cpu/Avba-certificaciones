@@ -263,19 +263,125 @@ r = await cargar(CDU, TOK, D + 'uno.xlsx', 'revisar');
 ok(r.status === 'success' && !r.hoja_reordenada && !r.bloqueo_auxiliar && r.otro_numero === 1 && r.ids_otra_persona === 1 && r.cuenta.nuevos === 0,
    'Un solo renglón con otro número: no se carga ese renglón (ni el de ANA en el AVBA-0001), sin bloquear el archivo');
 
+// ══ Permisos de dispositivos electrónicos (pedido del usuario, 16/12/2026: «el perfil de auxiliar deberá poder asignar permisos de
+// dispositivos electrónicos») ════════════════════════════════════════════════════════════════════════════════════════════
+const JPG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z', 'base64');
+const permiso = async (tok, campos, fotos = {}, h = {}) => {
+  const f = new FormData();
+  f.append('action', 'PERMISO_AGREGAR');
+  for (const [k, v] of Object.entries(campos)) f.append(k, v);
+  for (const k of Object.keys(fotos)) f.append(k, new Blob([JPG], { type: 'image/jpeg' }), k + '.jpg');
+  const x = await fetch(CDU, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, ...h }, body: f });
+  return Object.assign(await x.json().catch(() => ({})), { http: x.status });
+};
+const nom1 = sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='1'");
+r = await get(CDU, 'PERMISOS_PERSONA', TOK, { q: nom1.split(' ').slice(-2).join(' ').toLowerCase() });
+ok(r.status === 'success' && (r.personas || []).some(x => x.codigo === 'AVBA-0001' && x.nombre === nom1) && Object.keys(r.tipos || {}).join() === 'CELULAR,COMPUTADORA,RADIO,OTRO' && r.carnet === true,
+   'Permisos: el auxiliar busca por el nombre (AVBA-0001 ' + nom1 + ') y sólo le ofrecen los tipos electrónicos: ' + Object.keys(r.tipos || {}).join());
+r = await get(CDU, 'PERMISOS_PERSONA', TOK, { q: '0001' });
+ok(r.status === 'success' && r.personas[0] && r.personas[0].codigo === 'AVBA-0001', 'Permisos: por el número de su carnet («0001»), el AVBA-0001 sale primero');
+r = await get(CDU, 'PERMISOS_PERSONA', TOK, { codigo: 'AVBA-0001' });
+ok(r.status === 'success' && r.persona && r.persona.carnet === 'AVBA-0001' && r.persona.nombre === nom1 && Array.isArray(r.permisos) && r.horas_quitar === 18,
+   'Permisos: abre a la persona por su carnet, con sus permisos vigentes');
+r = await get(CDU, 'PERMISOS_PERSONA', TOK, { codigo: 'AVBA-0999' });
+ok(r.status === 'error' && r.codigo === 'NO_BASE' && /El carnet AVBA-0999 no está en la base del personal/.test(r.message || ''), 'Permisos: un carnet que no está en la base: ' + r.message);
+
+r = await permiso(TOK, { codigo: 'AVBA-0001', tipos: 'CELULAR', detalle: 'SAMSUNG A54 IMEI 351234567890123', vigencia: '2027-06-30', uid: 'aux-cel-0001' });
+ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', clave, tipos, origen, usuario, usuario_nombre, vigencia) FROM personal_permisos WHERE uid='aux-cel-0001'") ===
+   '1|CELULAR|auxiliar|aux.base|MARIELA AUXILIAR DE PRUEBA|2027-06-30', 'Permisos: el auxiliar da un permiso de celular (queda con su nombre, origen «auxiliar»): ' + r.message);
+const v0 = sql('ca_prueba_cdu', "SELECT valor FROM ca_ajustes WHERE clave='permisos_version'");
+r = await permiso(TOK, { codigo: 'AVBA-0001', tipos: 'CELULAR', detalle: 'SAMSUNG A54 IMEI 351234567890123', uid: 'aux-cel-0001' });
+ok(r.status === 'success' && r.duplicado && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_permisos WHERE uid='aux-cel-0001'") === '1', 'Permisos: el mismo envío otra vez no lo repite');
+r = await permiso(TOK, { codigo: '00001', tipos: 'COMPUTADORA', uid: 'aux-lap-0001' }, { foto_equipo: 1, foto: 1 });
+ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_permisos_fotos f JOIN personal_permisos p ON p.id = f.permiso_id WHERE p.uid='aux-lap-0001' AND f.clase='E'") === '1' &&
+   sql('ca_prueba_cdu', "SELECT foto <> '' FROM personal_permisos WHERE uid='aux-lap-0001'") === '1', 'Permisos: una computadora sólo con las fotos (la del pase y la del equipo), sin datos');
+r = await permiso(TOK, { codigo: 'AVBA-0001', tipos: 'OTRO', detalle: 'LLAVE USB KINGSTON 64 GB', uid: 'aux-usb-0001' });
+ok(r.status === 'success', 'Permisos: «Otro» con un dispositivo electrónico (una llave USB) sí');
+const NO = [[{ tipos: 'HERRAMIENTA', detalle: 'TALADRO DEWALT' }, 'herramienta'], [{ tipos: 'MOCHILA', detalle: 'MOCHILA NEGRA' }, 'mochila'],
+            [{ tipos: 'CELULAR,HERRAMIENTA', detalle: 'CELULAR Y PINZAS' }, 'celular junto con herramienta'], [{ tipos: 'OTRO', detalle: 'MANGUERA HIDRAULICA 3 M' }, '«Otro» que es material'],
+            [{ tipos: 'OTRO', detalle: 'MOCHILA ROJA' }, '«Otro» que es una mochila']];
+const malosPm = [];
+for (const [c, que] of NO) {
+  const x = await permiso(TOK, { codigo: 'AVBA-0001', uid: 'aux-no-' + Math.random().toString(36).slice(2, 10), ...c });
+  if (x.status !== 'error' || x.codigo !== 'SOLO_ELECTRONICOS') malosPm.push(que + ':' + (x.codigo || x.status));
+}
+ok(!malosPm.length && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_permisos WHERE uid LIKE 'aux-no-%'") === '0',
+   'Permisos: herramienta, mochila, celular junto con herramienta y un «Otro» que es material o mochila, no (SOLO_ELECTRONICOS)' + (malosPm.length ? ': ' + malosPm.join(', ') : ''));
+let nox = await permiso(TOK, { codigo: 'AVBA-0001', tipos: 'HERRAMIENTA', detalle: 'X', uid: 'aux-no-msg' });
+ok(/El auxiliar sólo da permisos de dispositivos electrónicos/.test(nox.message || '') && /mochila/.test(nox.message || ''), '…y dice por qué: ' + nox.message);
+r = await permiso(TOK, { codigo: '00999', tipos: 'CELULAR', detalle: 'IPHONE 13', uid: 'aux-fuera-1' });
+ok(r.status === 'error' && /no está en la base del personal/.test(r.message || '') && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_permisos WHERE uid='aux-fuera-1'") === '0',
+   'Permisos: a quien no está en la base, no: ' + r.message);
+r = await permiso(TOK, { codigo: 'AVBA-0001', tipos: 'RADIO', uid: 'aux-vacio-1' });
+ok(r.status === 'error' && /foto del pase o del equipo/.test(r.message || ''), 'Permisos: sin datos ni fotos, no (como a todos): ' + r.message);
+ok(+sql('ca_prueba_cdu', "SELECT valor FROM ca_ajustes WHERE clave='permisos_version'") > +v0, 'Permisos: sube la versión de los permisos (las tabletas lo saben en menos de un minuto)');
+// La caseta lo ve al leer el carnet (su copia de la base)
+r = await get(CDU, 'PADRON_CAJA', 'tok-punto1');
+const cajaPm = JSON.stringify(r);
+ok(r.status === 'success' && /SAMSUNG A54/.test(cajaPm) && /LLAVE USB/.test(cajaPm), 'Permisos: la caseta lo recibe en su copia de la base');
+// Quitar: los suyos, sí; los de otro, no
+let fa = new FormData();
+fa.append('action', 'PERMISO_AGREGAR'); fa.append('codigo', '00001'); fa.append('tipos', 'RADIO'); fa.append('detalle', 'RADIO MOTOROLA DEP450 SERIE 481TRK1234'); fa.append('uid', 'adm-radio-0001');
+r = await (await fetch(CDU, { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fa })).json();
+r = await get(CDU, 'PERMISOS_PERSONA', TOK, { codigo: '1' });
+const delAdm = (r.permisos || []).find(x => /MOTOROLA/.test(x.detalle)), mio = (r.permisos || []).find(x => /SAMSUNG/.test(x.detalle));
+ok(delAdm && !delAdm.puede_quitar && !delAdm.puede_vigencia && mio && mio.puede_quitar && !mio.puede_vigencia && mio.origen === 'auxiliar' && mio.por === 'MARIELA AUXILIAR DE PRUEBA',
+   'Permisos: el auxiliar ve todos los de la persona; puede quitar el suyo, no el de Administración, y no cambia vigencias');
+r = await post(CDU, 'PERMISO_QUITAR', TOK, { id: delAdm.id });
+ok(r.status === 'error' && sql('ca_prueba_cdu', `SELECT activo FROM personal_permisos WHERE id=${delAdm.id}`) === '1', 'Permisos: el de Administración no lo quita');
+r = await post(CDU, 'PERMISO_QUITAR', TOK, { id: mio.id });
+ok(r.status === 'success' && sql('ca_prueba_cdu', `SELECT CONCAT_WS('|', activo, quitado_por) FROM personal_permisos WHERE id=${mio.id}`) === '0|MARIELA AUXILIAR DE PRUEBA',
+   'Permisos: el suyo sí (queda en el historial con su nombre): ' + r.message);
+r = await post(CDU, 'PERMISO_VIGENCIA', TOK, { id: delAdm.id, vigencia: '2026-12-31' });
+ok(r.http === 403, 'Permisos: cambiar la vigencia, no (403)');
+// «Cargar permisos desde Excel»: sólo los renglones de dispositivos electrónicos
+function excelPermisos(ruta, filas) {
+  fs.writeFileSync(D + 'perm.json', JSON.stringify(filas));
+  execSync(`python3 - "${ruta}" "${D}perm.json" <<'EOF'
+import sys, json, openpyxl
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'EQUIPOS'
+ws.append(['CARNET', 'NOMBRE', 'TIPO DE EQUIPO', 'MARCA', 'MODELO', 'NUMERO DE SERIE', 'VIGENCIA'])
+for r in json.load(open(sys.argv[2])): ws.append(r)
+wb.save(sys.argv[1])
+EOF`);
+}
+const importar = async (tok, ruta, modo, h = {}) => {
+  const f = new FormData();
+  f.append('action', 'PERMISOS_IMPORTAR'); f.append('modo', modo); f.append('archivo', new Blob([fs.readFileSync(ruta)]), ruta.split('/').pop());
+  const x = await fetch(CDU, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, ...h }, body: f });
+  return Object.assign(await x.json().catch(() => ({})), { http: x.status });
+};
+const nom2 = sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='2'");
+excelPermisos(D + 'permisos.xlsx', [['AVBA-0002', nom2, 'CELULAR', 'APPLE', 'IPHONE 14', 'IMEI 356789012345678', '30/06/2027'],
+                                    ['AVBA-0002', nom2, 'LAPTOP', 'LENOVO', 'THINKPAD E14', 'PF3ABCDE', ''],
+                                    ['AVBA-0002', nom2, 'TALADRO', 'MAKITA', 'HP1630', 'TL-0099', ''],
+                                    ['AVBA-0002', nom2, 'MEMORIA USB', 'SANDISK', 'ULTRA', 'SD-777', ''],
+                                    ['AVBA-0999', 'PERSONA QUE NO ESTA', 'CELULAR', 'MOTOROLA', 'G84', 'IMEI 111', '']]);
+r = await importar(TOK, D + 'permisos.xlsx', 'revisar');
+const motivos = (r.problemas || []).map(x => x.motivo).join(' | ');
+ok(r.status === 'success' && r.permisos === 3 && r.total_problemas === 2 && /No es un dispositivo electrónico/.test(motivos) && /no está en la base/.test(motivos) &&
+   (r.muestra || []).map(x => x.tipo).join() === 'CELULAR,COMPUTADORA,OTRO' && r.muestra[0].carnet === 'AVBA-0002',
+   'Cargar permisos (auxiliar): la revisión carga el celular, la laptop y la memoria USB; el taladro y el carnet que no está, no: ' + motivos);
+r = await importar(TOK, D + 'permisos.xlsx', 'aplicar');
+ok(r.status === 'success' && r.aplicado && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal_permisos WHERE clave='2' AND activo=1 AND origen='excel' AND usuario='aux.base'") === '3',
+   'Cargar permisos (auxiliar): guarda los 3 a su nombre: ' + r.message);
+r = await importar('tok-admin', D + 'permisos.xlsx', 'revisar');
+ok(r.status === 'success' && r.permisos === 1 && r.ya_tienen === 3 && (r.muestra || [])[0].tipo === 'HERRAMIENTA', 'Cargar permisos (Administración): el taladro sí (como siempre) y los otros 3 ya los tiene');
+
 // ══ Todo lo demás: 403 ═════════════════════════════════════════════════════════════════════════════════════════════════
 const NO_GET = ['PADRON_LISTAR', 'PADRON_FICHA', 'PADRON_FALTANTES', 'PADRON_CAJA', 'PADRON_CARGAS', 'CURSOS_CAJA', 'CURSOS_PERSONA',
                 'DRIVE_ESTADO', 'QR_ETIQUETAS', 'ACCESOS_PERSONA', 'PERSONA_EN_LINEA', 'VETOS_LISTAR', 'LISTAR_ACCESOS', 'ACCESOS_COPIA',
                 'ACCESOS_EN_PLANTA', 'ACCESOS_ALERTAS_16H', 'ACCESOS_TARJETA_REGLAS', 'TABLERO', 'MEDICO_LISTAR', 'MEDICO_TABLERO', 'ASIS_INICIO',
                 'ASIS_TURNOS', 'CUENTAS_LISTAR', 'VISTA_PERFILES', 'SUP_ENLACE', 'OMITIDOS_LISTAR', 'APP_DIAGNOSTICOS', 'LISTAR_ACCESOS_LUGARES'];
-const NO_POST = ['PADRON_EXCEL', 'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PERMISOS_IMPORTAR', 'PERMISO_AGREGAR', 'PERMISO_QUITAR', 'DRIVE_CLAVE',
+const NO_POST = ['PADRON_EXCEL', 'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PERMISO_VIGENCIA', 'DRIVE_CLAVE',
                  'DRIVE_PAUSA', 'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR', 'ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA',
                  'ACCESO_OBSERVACION', 'ACCESO_TEMPORAL', 'ACCESOS_PDF', 'TABLERO_EXCEL', 'TABLERO_PDF', 'LLAVE_ENVIO', 'CUENTA_CREAR',
                  'CUENTA_EDITAR', 'SUP_ENLACE_NUEVO', 'OMITIR', 'MEDICO_REGISTRAR', 'ASIS_MARCAR', 'SUP_INCIDENCIA', 'VERIFICAR_MI_CONTRASENA'];
 let malos = [];
-for (const a of NO_GET) { const x = await get(CDU, a, TOK); if (x.http !== 403 || x.message !== 'Esta cuenta sólo carga el Excel de la base del personal.') malos.push(a + ':' + x.http); }
-for (const a of NO_POST) { const x = await post(CDU, a, TOK, {}); if (x.http !== 403 || x.message !== 'Esta cuenta sólo carga el Excel de la base del personal.') malos.push(a + ':' + x.http); }
-ok(!malos.length, 'Todo lo demás (' + (NO_GET.length + NO_POST.length) + ' acciones) responde 403 «Esta cuenta sólo carga el Excel de la base del personal.»' + (malos.length ? ': ' + malos.join(', ') : ''));
+const MSG403 = 'Esta cuenta sólo carga el Excel de la base del personal, imprime los carnets y da permisos de dispositivos electrónicos.';
+for (const a of NO_GET) { const x = await get(CDU, a, TOK); if (x.http !== 403 || x.message !== MSG403) malos.push(a + ':' + x.http); }
+for (const a of NO_POST) { const x = await post(CDU, a, TOK, {}); if (x.http !== 403 || x.message !== MSG403) malos.push(a + ':' + x.http); }
+ok(!malos.length, 'Todo lo demás (' + (NO_GET.length + NO_POST.length) + ' acciones; también cambiar la vigencia de un permiso) responde 403 «' + MSG403 + '»' + (malos.length ? ': ' + malos.join(', ') : ''));
 r = await post(CDU, 'APP_DIAGNOSTICO', TOK, { reportes: [] });
 ok(r.http === 200, 'APP_DIAGNOSTICO sí (la app de CDU puede abrir su página)');
 
@@ -306,7 +412,8 @@ ok(x.status === 403, 'descargar.php: el cliente no, como siempre');
 // ══ La vista previa (Administración, CDU) ═══════════════════════════════════════════════════════════════════════════════
 r = await get(CDU, 'VISTA_PERFILES', 'tok-admin');
 ok(r.status === 'success' && r.perfiles.map(q => q.rol).join() === 'ACCESOS,PLANTA,CLIENTE,AVBA,MEDICO,ASISTENCIA,NOMINA,SUPERVISOR,AUXILIAR' &&
-   r.perfiles.at(-1).cuentas.some(c => c.usuario === 'aux.base') && r.acciones.includes('PADRON_IMPORTAR'), 'Vista previa: el auxiliar es el 9.º perfil, con su cuenta');
+   r.perfiles.at(-1).cuentas.some(c => c.usuario === 'aux.base') && r.acciones.includes('PADRON_IMPORTAR') && r.acciones.includes('PERMISOS_PERSONA') &&
+   /permisos de dispositivos electrónicos/.test(r.perfiles.at(-1).ve || ''), 'Vista previa: el auxiliar es el 9.º perfil, con su cuenta (y dice que da permisos de dispositivos electrónicos)');
 const VP = { 'X-Vista-Previa': 'rol:AUXILIAR' };
 r = await get(CDU, 'SESION', 'tok-admin', {}, VP);
 ok(r.status === 'success' && r.rol === 'AUXILIAR' && r.vista_previa && r.carga, 'Vista previa: SESION como el auxiliar');
@@ -319,6 +426,16 @@ r = await cargar(CDU, 'tok-admin', D + 'b2.xlsx', 'revisar', {}, { 'X-Vista-Prev
 ok(r.status === 'success' && r.cuenta, 'Vista previa: la revisión también como la planta');
 r = await get(CDU, 'PADRON_LISTAR', 'tok-admin', {}, VP);
 ok(r.http === 403, 'Vista previa: como el auxiliar, la lista de la base no');
+r = await get(CDU, 'PERMISOS_PERSONA', 'tok-admin', { codigo: 'AVBA-0002' }, VP);
+ok(r.status === 'success' && r.persona && Object.keys(r.tipos).join() === 'CELULAR,COMPUTADORA,RADIO,OTRO', 'Vista previa: como el auxiliar busca a la persona y ve sus permisos (con sus tipos)');
+const nPm = sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM personal_permisos');
+r = await permiso('tok-admin', { codigo: 'AVBA-0002', tipos: 'CELULAR', detalle: 'NO DEBE QUEDAR', uid: 'vp-aux-cel-1' }, {}, VP);
+ok(r.http === 403 && r.codigo === 'VISTA_PREVIA' && sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM personal_permisos') === nPm, 'Vista previa: dar un permiso, no (403 VISTA_PREVIA)');
+excelPermisos(D + 'permisos2.xlsx', [['AVBA-0003', sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE clave='3'"), 'CELULAR', 'XIAOMI', 'NOTE 12', 'IMEI 999', '']]);
+r = await importar('tok-admin', D + 'permisos2.xlsx', 'revisar', VP);
+ok(r.status === 'success' && r.permisos === 1, 'Vista previa: «Cargar permisos» enseña la revisión');
+r = await importar('tok-admin', D + 'permisos2.xlsx', 'aplicar', VP);
+ok(r.http === 403 && r.codigo === 'VISTA_PREVIA' && sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM personal_permisos') === nPm, 'Vista previa: …y no los guarda (403 VISTA_PREVIA)');
 r = await get(ATC, 'SESION', 'tok-admin', {}, VP);
 ok(r.status === 'error', 'ATC: no hay vista previa del auxiliar');
 

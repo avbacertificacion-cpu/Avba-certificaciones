@@ -85,6 +85,28 @@ class Personal {
         return Auth::perfilDisponible('AUXILIAR');
     }
 
+    /* El auxiliar (CDU) también da permisos de DISPOSITIVOS ELECTRÓNICOS (pedido del usuario, 16/12/2026: «el perfil de auxiliar deberá
+       poder asignar permisos de dispositivos electrónicos»): celular, computadora o tablet, radio y otro dispositivo electrónico, uno por
+       uno (cargar-base.html: buscar a la persona por su carnet o su nombre) o con «Cargar permisos» (la lista de Excel). Las herramientas,
+       el material y la mochila siguen con la caseta y el administrador de la planta. Sólo a quien está en la base del personal; quita los
+       suyos en sus primeras horas (como cualquiera: filaPermiso) y no cambia vigencias. */
+    public const TIPOS_AUXILIAR = ['CELULAR', 'COMPUTADORA', 'RADIO', 'OTRO'];
+    public static function auxiliarPermisos(?array $usr): bool {
+        return ControlAccesos::esAuxiliar($usr) && self::puedeCargar($usr);
+    }
+    /** ¿Este permiso NO lo da el auxiliar? Responde por qué (o '' si sí lo da). Un «Otro» que dice herramienta, material o mochila
+     *  tampoco («llave USB», «cargador de celular»: sí, son electrónicos). */
+    public static function fueraDeAuxiliar(array $tipos, string $detalle): string {
+        if (array_diff($tipos, self::TIPOS_AUXILIAR)) {
+            return 'El auxiliar sólo da permisos de dispositivos electrónicos (celular, computadora o tablet, radio u otro dispositivo electrónico). '
+                 . 'Los de herramienta o material' . (isset(self::tipos()['MOCHILA']) ? ' y los de mochila' : '') . ' los da la caseta o el administrador de la planta.';
+        }
+        if (in_array('OTRO', $tipos, true) && in_array(self::tipoDeEquipo($detalle), ['HERRAMIENTA', 'MOCHILA'], true) && !self::esElectronico($detalle)) {
+            return '«' . mb_substr(trim($detalle), 0, 60) . '» parece herramienta, material o una mochila: el auxiliar sólo da permisos de dispositivos electrónicos.';
+        }
+        return '';
+    }
+
     /* ── Tablas ──────────────────────────────────────────────────────────── */
     public static function asegurarTablas(PDO $pdo): void {
         static $hecho = [];
@@ -1024,6 +1046,40 @@ class Personal {
     }
 
     /**
+     * PERMISOS_PERSONA (GET; el auxiliar de CDU —auxiliarPermisos—, Administración y la planta; también en la vista previa): para dar
+     * permisos de dispositivos electrónicos desde cargar-base.html sin la lista del personal. {q}: quién se llama así o trae ese carnet
+     * (coincidencias, hasta BUSCAR_MAX, con cuántas son en total); {codigo}: esa persona (sólo de la base: NO_BASE) con sus permisos
+     * vigentes (de todos los tipos: así no se repite uno que ya tiene). Siempre responde `tipos`: los que da esta cuenta (el auxiliar, sólo
+     * los electrónicos: TIPOS_AUXILIAR) y `horas_quitar`. Sin fotos: el auxiliar no baja nada de descargar.php (sólo `con_foto`).
+     */
+    public function permisosPersona(array $p, array $usr): array {
+        $aux = self::auxiliarPermisos($usr);
+        if (!$aux && !self::puedeAdministrar($usr)) return self::sinPermiso();
+        $r = ['status' => 'success', 'tipos' => $aux ? array_intersect_key(self::tipos(), array_flip(self::TIPOS_AUXILIAR)) : self::tipos(),
+              'horas_quitar' => self::HORAS_PARA_QUITAR, 'carnet' => (bool)Planta::carnet()];
+        $codigo = trim((string)($p['codigo'] ?? ''));
+        if ($codigo !== '') {
+            $clave = ControlAccesos::claveId(self::limpiarId($codigo));
+            if ($clave === '' || !preg_match('/\d/', $clave)) return ['status' => 'error', 'message' => 'Escribe el número del carnet o el nombre de la persona.'] + $r;
+            $st = $this->pdo->prepare("SELECT * FROM personal WHERE clave = ?");
+            $st->execute([$clave]);
+            $f = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$f) return ['status' => 'error', 'codigo' => 'NO_BASE', 'message' => (Planta::carnet() ? 'El carnet ' : 'El ID ')
+                             . Planta::textoCarnet(self::idMostrado(self::limpiarId($codigo))) . ' no está en la base del personal.'] + $r;
+            $r['persona'] = ['clave' => (string)$f['clave'], 'codigo' => (string)$f['codigo'], 'carnet' => Planta::textoCarnet((string)$f['codigo']),
+                             'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa'], 'cargo' => (string)$f['cargo']];
+            $r['permisos'] = $this->permisosDe([(string)$f['clave']], $usr)[(string)$f['clave']] ?? [];
+            return $r;
+        }
+        if (trim((string)($p['q'] ?? '')) !== '') {
+            $gente = array_map(fn($f) => ['codigo' => Planta::textoCarnet((string)$f['codigo']), 'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']],
+                               $this->pdo->query("SELECT codigo, nombre, empresa FROM personal")->fetchAll(PDO::FETCH_ASSOC));
+            $r += self::coincidencias($gente, $p['q']);
+        }
+        return $r;
+    }
+
+    /**
      * Copia de la base para el teléfono de la caseta (funciona sin señal). Con la versión que ya tiene,
      * sólo responde si cambió.
      */
@@ -1165,20 +1221,21 @@ class Personal {
         foreach ($gente as $g) {
             $n = ' ' . $norm($g['nombre']) . ' ';
             $dig = (string)preg_replace('/\D+/', '', (string)$g['codigo']); $dig0 = ltrim($dig, '0');
-            $alInicio = 0;
+            $alInicio = 0; $exacto = 0;
             foreach ($pal as $w) {
                 if (ctype_digit($w)) {                      // el número de su carnet, con o sin los ceros de adelante
                     $w0 = ltrim($w, '0');
                     if (strpos($dig, $w) === false && ($w0 === '' || strpos($dig0, $w0) === false)) continue 2;
                     if ($w0 !== '' && strpos($dig0, $w0) === 0) $alInicio++;
+                    if ($w0 !== '' && $dig0 === $w0) $exacto++;   // «0001» es el AVBA-0001: primero, antes que el AVBA-1000 o el 10001
                     continue;
                 }
                 if (strpos($n, $w) === false) continue 2;
                 if (strpos($n, ' ' . $w) !== false) $alInicio++;
             }
-            $hay[] = [$alInicio, $n, $g];
+            $hay[] = [$alInicio, $n, $g, $exacto];
         }
-        usort($hay, fn($a, $b) => $b[0] <=> $a[0] ?: strcmp($a[1], $b[1]) ?: strcmp((string)$a[2]['codigo'], (string)$b[2]['codigo']));
+        usort($hay, fn($a, $b) => $b[3] <=> $a[3] ?: $b[0] <=> $a[0] ?: strcmp($a[1], $b[1]) ?: strcmp((string)$a[2]['codigo'], (string)$b[2]['codigo']));
         return ['personas' => array_map(fn($x) => ['codigo' => (string)$x[2]['codigo'], 'nombre' => (string)$x[2]['nombre'],
                                                    'empresa' => (string)($x[2]['empresa'] ?? '')], array_slice($hay, 0, max(1, $max))),
                 'total' => count($hay)];
@@ -1431,7 +1488,8 @@ class Personal {
      */
     public function permisoAgregar(array $p, array $archivo, array $usr, array $equipo = []): array {
         $caseta = ControlAccesos::esCaseta($usr);
-        if (!$caseta && !self::puedeAdministrar($usr)) return self::sinPermiso();
+        $aux = self::auxiliarPermisos($usr);                         // (CDU) el auxiliar: sólo dispositivos electrónicos (fueraDeAuxiliar)
+        if (!$caseta && !$aux && !self::puedeAdministrar($usr)) return self::sinPermiso();
         $uid = (string)($p['uid'] ?? '');
         if (!preg_match('/^[A-Za-z0-9-]{8,64}$/', $uid)) $uid = 'pm-' . bin2hex(random_bytes(12));
         $st = $this->pdo->prepare("SELECT id FROM personal_permisos WHERE uid = ?");
@@ -1451,6 +1509,14 @@ class Personal {
                     'message' => 'En esta planta, ' . $cual . ' sólo lo autoriza el administrador de la planta.'];
         }
         if (in_array('OTRO', $tipos, true) && $detalle === '') return ['status' => 'error', 'message' => 'Para «Otro permiso» escribe de qué es.'];
+        if ($aux) {
+            if (($fuera = self::fueraDeAuxiliar($tipos, $detalle)) !== '') return ['status' => 'error', 'codigo' => 'SOLO_ELECTRONICOS', 'message' => $fuera];
+            // Sólo a quien está en la base del personal (lo busca por su carnet o su nombre): un número mal escrito no se queda con un permiso
+            $en = $this->pdo->prepare("SELECT 1 FROM personal WHERE clave = ?");
+            $en->execute([$clave]);
+            if (!$en->fetchColumn()) return ['status' => 'error', 'message' => (Planta::carnet() ? 'El carnet ' : 'El ID ') . Planta::textoCarnet(self::idMostrado($codigo))
+                                                                             . ' no está en la base del personal: búscalo por su carnet o su nombre.'];
+        }
         $vigencia = self::fechaValida($p['vigencia'] ?? '');
         if (trim((string)($p['vigencia'] ?? '')) !== '' && !$vigencia) return ['status' => 'error', 'message' => 'La fecha de vigencia no es válida.'];
         $conFoto = !empty($archivo['tmp_name']) && (int)($archivo['error'] ?? 1) === UPLOAD_ERR_OK;
@@ -1473,7 +1539,7 @@ class Personal {
             $this->pdo->prepare(
                 "INSERT INTO personal_permisos (uid, clave, tipos, detalle, vigencia, foto, foto_mini, origen, creado, usuario, usuario_nombre, activo, actualizado)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, 1, NOW())")
-                ->execute([$uid, $clave, implode(',', $tipos), $detalle, $vigencia, $foto, $mini, $caseta ? 'caseta' : 'admin',
+                ->execute([$uid, $clave, implode(',', $tipos), $detalle, $vigencia, $foto, $mini, $caseta ? 'caseta' : ($aux ? 'auxiliar' : 'admin'),
                            mb_substr((string)($usr['usuario'] ?? ''), 0, 50), mb_substr((string)($usr['nombre'] ?? ''), 0, 150)]);
         } catch (\PDOException $e) {
             if ($e->getCode() === '23000') {                             // el mismo envío llegó dos veces a la vez
@@ -1714,7 +1780,8 @@ class Personal {
     }
 
     public function importarPermisos(array $p, array $archivo, array $usr): array {
-        if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        $aux = self::auxiliarPermisos($usr);                         // (CDU) el auxiliar: sólo los renglones de dispositivos electrónicos
+        if (!$aux && !self::puedeAdministrar($usr)) return self::sinPermiso();
         if (empty($archivo['tmp_name']) || (int)($archivo['error'] ?? 1) !== UPLOAD_ERR_OK) return ['status' => 'error', 'message' => 'Elige el archivo de Excel.'];
         $l = LectorTabla::leer((string)$archivo['tmp_name'], (string)($archivo['name'] ?? ''));
         if (!$l['ok']) return ['status' => 'error', 'message' => $l['message']];
@@ -1750,6 +1817,15 @@ class Personal {
                 $problemas[] = ['renglon' => $num, 'motivo' => 'El nombre no coincide con el del ID ' . $p0['codigo'] . ' (' . $p0['nombre'] . ')', 'texto' => $nombre]; continue;
             }
             if ($tipoTxt === '') { $problemas[] = ['renglon' => $num, 'motivo' => 'Sin tipo de equipo', 'texto' => $nombre]; continue; }
+            $tipo = self::tipoDeEquipo($tipoTxt);
+            if ($aux) {
+                // (el auxiliar) «llave USB» o «cargador de taladro inalámbrico»: lo que también es electrónico cuenta como «Otro dispositivo»
+                if (in_array($tipo, ['HERRAMIENTA', 'MOCHILA'], true) && self::esElectronico($tipoTxt)) $tipo = 'OTRO';
+                if (self::fueraDeAuxiliar([$tipo], $tipoTxt) !== '') {
+                    $problemas[] = ['renglon' => $num, 'motivo' => 'No es un dispositivo electrónico (el auxiliar sólo carga celulares, computadoras o tablets, radios y otros dispositivos electrónicos)', 'texto' => $tipoTxt];
+                    continue;
+                }
+            }
             $vigTxt = $col($r, $mapa['vigencia']);
             $vigencia = self::fechaDeExcel($vigTxt);
             if ($vigTxt !== '' && !$vigencia) { $problemas[] = ['renglon' => $num, 'motivo' => 'La vigencia no es una fecha', 'texto' => $vigTxt]; continue; }
@@ -1764,7 +1840,7 @@ class Personal {
             if (isset($vistos[$clave . '|' . $huella])) { $repetidos++; continue; }
             $vistos[$clave . '|' . $huella] = 1;
             if (array_filter($tiene[$clave] ?? [], fn($d) => str_contains($d, $huella))) { $ya++; continue; }
-            $nuevos[] = ['renglon' => $num, 'clave' => $clave, 'codigo' => $p0['codigo'], 'nombre' => $p0['nombre'], 'tipo' => self::tipoDeEquipo($tipoTxt),
+            $nuevos[] = ['renglon' => $num, 'clave' => $clave, 'codigo' => $p0['codigo'], 'carnet' => Planta::textoCarnet((string)$p0['codigo']), 'nombre' => $p0['nombre'], 'tipo' => $tipo,
                          'detalle' => $detalle, 'vigencia' => $vigencia];
         }
         $info = ['status' => 'success', 'renglon_titulos' => $numeros[$fila] ?? $fila + 1, 'permisos' => count($nuevos),
@@ -1782,7 +1858,9 @@ class Personal {
             $this->pdo->commit();
         } catch (\Throwable $e) { $this->pdo->rollBack(); throw $e; }
         $this->tocarVersion('permisos_version');
-        return ['aplicado' => true, 'message' => 'Listo: ' . count($nuevos) . ' permisos guardados para ' . $info['personas'] . ' personas. Los teléfonos de la caseta los reciben en menos de un minuto.'] + $info;
+        $n = count($nuevos);
+        return ['aplicado' => true, 'message' => 'Listo: ' . $n . ($n === 1 ? ' permiso guardado' : ' permisos guardados') . ' para ' . $info['personas']
+                . ($info['personas'] === 1 ? ' persona' : ' personas') . '. Los teléfonos de la caseta los reciben en menos de un minuto.'] + $info;
     }
 
     /**
@@ -3053,7 +3131,7 @@ class Personal {
             array_map(function ($f) use ($nombres) {
                 $q = $this->filaPermiso($f, null);
                 return [self::idMostrado((string)$f['clave']), $nombres[$f['clave']] ?? 'No está en la base', implode(', ', $q['nombres']), $q['detalle'],
-                        $q['vigencia'], $q['creado'], $q['por'], $q['origen'] === 'caseta' ? 'Caseta' : ($q['origen'] === 'excel' ? 'Lista de Excel' : 'Administración')];
+                        $q['vigencia'], $q['creado'], $q['por'], $q['origen'] === 'caseta' ? 'Caseta' : ($q['origen'] === 'excel' ? 'Lista de Excel' : ($q['origen'] === 'auxiliar' ? 'Auxiliar' : 'Administración'))];
             }, $todos),
             [9, 34, 30, 40, 13, 17, 22, 14], ['texto', 'texto', 'texto', 'texto', 'fecha', 'fechahora', 'texto', 'texto'], $titulo);
         $archivo = 'PERSONAL_' . date('Y-m-d') . '_' . bin2hex(random_bytes(6)) . '.xlsx';

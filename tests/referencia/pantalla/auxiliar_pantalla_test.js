@@ -17,7 +17,20 @@ const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + '
 const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const espera = ms => new Promise(r => setTimeout(r, ms));
 // Lo que la página del auxiliar puede pedir (api/index.php): nada más
-const PERMITIDAS = ['INSTALAR_ESTADO', 'SESION', 'SP_ENLACE', 'SP_ENLACE_GUARDAR', 'PADRON_IMPORTAR', 'CAMBIAR_MI_CONTRASENA', 'LOGOUT', 'LOGIN', 'APP_ANUNCIADA', 'APP_DIAGNOSTICO'];
+const PERMITIDAS = ['INSTALAR_ESTADO', 'SESION', 'SP_ENLACE', 'SP_ENLACE_GUARDAR', 'PADRON_IMPORTAR', 'CAMBIAR_MI_CONTRASENA', 'LOGOUT', 'LOGIN', 'APP_ANUNCIADA', 'APP_DIAGNOSTICO',
+                    'PERMISOS_PERSONA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR', 'PERMISOS_IMPORTAR'];   // los permisos de dispositivos electrónicos (16/12/2026)
+const JPG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z', 'base64');
+function excelPermisos(ruta, filas) {
+  fs.mkdirSync(D, { recursive: true });
+  fs.writeFileSync(D + 'perm.json', JSON.stringify(filas));
+  execSync(`python3 - "${ruta}" "${D}perm.json" <<'EOF'
+import sys, json, openpyxl
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'EQUIPOS'
+ws.append(['CARNET', 'NOMBRE', 'TIPO DE EQUIPO', 'MARCA', 'MODELO', 'NUMERO DE SERIE', 'VIGENCIA'])
+for r in json.load(open(sys.argv[2])): ws.append(r)
+wb.save(sys.argv[1])
+EOF`);
+}
 
 function excel(ruta, guardado, filas) {
   fs.mkdirSync(D, { recursive: true });
@@ -145,7 +158,7 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
        'Su página: la tarjeta de SharePoint, «Cargar Excel», «Cambiar mi contraseña» y «Salir»');
     let nada = [];
     for (const s of ['#lista', '#c-drive', '#c-faltan', '#v-per', '#b-qr', '#c-cargas', '#b-excel', '#b-imp-perm', '#tarjeta-buscar']) if (await p.$(s)) nada.push(s);
-    ok(!nada.length, 'Nada más: ni la lista, ni Drive, ni los permisos, ni los QR, ni el historial' + (nada.length ? ' (está ' + nada.join(', ') + ')' : ''));
+    ok(!nada.length, 'Nada más: ni la lista, ni Drive, ni lo de los permisos de Personal y permisos (tiene su propia tarjeta), ni los QR, ni el historial' + (nada.length ? ' (está ' + nada.join(', ') + ')' : ''));
     ok(await sinScrollLateral(p), 'A 390 px, sin moverse de lado');
 
     // ══ 3) Carga una base más nueva: revisión, «Cargar a la base», sin «Imprimir los QR» ══
@@ -195,6 +208,75 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
     ok(/parece ordenada o con renglones movidos/.test(await texto(p, '#imp-bloqueo')) && !(await p.$('#imp-reordenada')) && !(await visible(p, '#imp-aplicar')),
        'La hoja ordenada: «no lo puedes cargar tú» con el motivo, una sola vez, y sin «Cargar a la base»');
     await p.click('#v-imp [data-cerrar]');
+
+    // ══ 5b) Permisos de dispositivos electrónicos (pedido del usuario, 16/12/2026: «el perfil de auxiliar deberá poder asignar permisos
+    //       de dispositivos electrónicos»): buscar, agregar con foto, no herramientas, quitar el suyo y cargar la lista de Excel ══
+    ok(await visible(p, '#c-perm') && /Permisos de dispositivos electrónicos/.test(await texto(p, '#c-perm h2')), 'Su página tiene la tarjeta «📱 Permisos de dispositivos electrónicos»');
+    await p.fill('#pa-q', 'villarreal');
+    await p.waitForSelector('#pa-lista .pa-op', { timeout: 8000 });
+    const ops = await p.$$eval('#pa-lista .pa-op', l => l.map(b => b.textContent.replace(/\s+/g, ' ').trim()));
+    ok(ops.length === 1 && /AVBA-0001/.test(ops[0]) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(ops[0]) && /MONTAJES DEL GOLFO/.test(ops[0]),
+       'Busca por el nombre mientras escribe: ' + ops.join(' / '));
+    await p.click('#pa-lista .pa-op');
+    await p.waitForSelector('#pa-persona:not([hidden]):not(.cargando)');
+    ok(await texto(p, '#pa-carnet') === 'AVBA-0001' && await texto(p, '#pa-nombre') === 'RAMIRO ESTEBAN VILLARREAL DUARTE' && /Todavía no tiene permisos/.test(await texto(p, '#pa-permisos')),
+       'La abre: su carnet, su nombre y «Todavía no tiene permisos de equipos»');
+    await p.click('#pa-nuevo');
+    const tiposPa = await p.$$eval('#pa-tipos input', l => l.map(i => i.value));
+    ok(tiposPa.join() === 'CELULAR,COMPUTADORA,RADIO,OTRO', '«¿Qué equipo es?»: celular, computadora o tablet, radio u otro dispositivo electrónico (ni herramienta ni mochila): ' + tiposPa.join());
+    await p.click('#pa-tipos label:has(input[value="OTRO"])');
+    ok(/obligatorio/.test(await texto(p, '#pa-detalle-l')), 'Con «Otro», los datos son obligatorios (lo dice la etiqueta)');
+    await p.click('#pa-guardar');
+    ok(await visible(p, '#pa-err') && /escribe qué es/.test(await texto(p, '#pa-err')), 'Sin datos con «Otro», no lo guarda: ' + await texto(p, '#pa-err'));
+    await p.click('#pa-tipos label:has(input[value="CELULAR"])');
+    await p.fill('#pa-detalle', 'SAMSUNG A54, IMEI 351234567890123');
+    await p.fill('#pa-vigencia', '2027-06-30');
+    await p.setInputFiles('#pa-foto-equipo', { name: 'equipo.jpg', mimeType: 'image/jpeg', buffer: JPG });
+    await p.waitForSelector('#pa-previa-equipo:not([hidden])', { timeout: 8000 });
+    ok(await sinScrollLateral(p), 'A 390 px, el formulario sin moverse de lado');
+    await p.click('#pa-guardar');
+    await p.waitForSelector('#pa-permisos .pa-pm', { timeout: 10000 });
+    const pm1 = await texto(p, '#pa-permisos .pa-pm');
+    ok(/Celular/.test(pm1) && /SAMSUNG A54/.test(pm1) && /Vigente hasta el 30\/06\/2027/.test(pm1) && /MARIELA AUXILIAR DE PRUEBA \(auxiliar\)/.test(pm1) && /con foto del equipo/.test(pm1) &&
+       await p.$('#pa-permisos [data-quitar-pa]') !== null && await p.isHidden('#pa-form'),
+       'Lo guarda y lo enseña: «' + pm1 + '» con «Quitar»');
+    ok(/Permiso de celular guardado para el ID 00001\. La caseta lo ve en menos de un minuto/.test(await texto(p, '#toast')), 'El aviso: ' + await texto(p, '#toast'));
+    ok(sql("SELECT CONCAT_WS('|', tipos, origen, usuario) FROM personal_permisos WHERE clave='1' AND activo=1") === 'CELULAR|auxiliar|aux.base' &&
+       sql("SELECT COUNT(*) FROM personal_permisos_fotos f JOIN personal_permisos x ON x.id = f.permiso_id WHERE x.clave='1' AND f.clase='E'") === '1',
+       'En la base: el permiso de celular a su nombre, con la foto del equipo');
+    // Quitar el suyo
+    p.__dialogos.length = 0;
+    await p.click('#pa-permisos [data-quitar-pa]');
+    await p.waitForFunction(() => /Todavía no tiene permisos/.test(document.getElementById('pa-permisos').textContent), null, { timeout: 8000 });
+    ok(p.__dialogos.some(t => /Quitar el permiso de «Celular» de RAMIRO ESTEBAN VILLARREAL DUARTE \(AVBA-0001\)/.test(t)) &&
+       sql("SELECT CONCAT_WS('|', activo, quitado_por) FROM personal_permisos WHERE clave='1' ORDER BY id DESC LIMIT 1") === '0|MARIELA AUXILIAR DE PRUEBA',
+       'Quita el suyo (pregunta antes con qué y de quién): queda en el historial con su nombre');
+    // Por el número del carnet, Enter con una sola coincidencia la abre
+    await p.click('#pa-otra');
+    await p.fill('#pa-q', '0002');
+    await p.press('#pa-q', 'Enter');
+    await p.waitForFunction(() => document.getElementById('pa-carnet').textContent === 'AVBA-0002' && !document.getElementById('pa-persona').hidden, null, { timeout: 8000 });
+    ok(/LUCIA FERNANDA OCHOA MIRELES/.test(await texto(p, '#pa-nombre')), 'Por el número del carnet («0002» y Enter) abre a la persona directo');
+    // «Cargar permisos desde Excel»: sólo dispositivos electrónicos
+    excelPermisos(D + 'permisos.xlsx', [['AVBA-0002', 'LUCIA FERNANDA OCHOA MIRELES', 'CELULAR', 'APPLE', 'IPHONE 14', 'IMEI 356789012345678', '30/06/2027'],
+                                        ['AVBA-0002', 'LUCIA FERNANDA OCHOA MIRELES', 'LAPTOP', 'LENOVO', 'THINKPAD E14', 'PF3ABCDE', ''],
+                                        ['AVBA-0002', 'LUCIA FERNANDA OCHOA MIRELES', 'TALADRO', 'MAKITA', 'HP1630', 'TL-0099', '']]);
+    await p.click('#b-pa-imp');
+    await p.waitForSelector('#v-pa-imp:not([hidden])');
+    await p.setInputFiles('#pi-archivo', D + 'permisos.xlsx');
+    await p.waitForSelector('#pi-res:not([hidden])', { timeout: 10000 });
+    ok(/^2permisosnuevos1persona(?!s)/.test((await texto(p, '#pi-cuenta')).replace(/\s/g, '')) && /No es un dispositivo electrónico/.test(await texto(p, '#pi-problemas')) &&
+       (await p.$$('#pi-muestra li')).length === 2 && /AVBA-0002/.test(await texto(p, '#pi-muestra')),
+       'La revisión: 2 permisos (el celular y la laptop) y el taladro en «Renglones que no se van a cargar»');
+    ok(await sinScrollLateral(p), 'A 390 px, la revisión de los permisos sin moverse de lado');
+    p.__dialogos.length = 0;
+    await p.click('#pi-aplicar');
+    await p.waitForFunction(() => /Listo: 2 permisos guardados para 1 persona\./.test(document.getElementById('pi-msg').textContent), null, { timeout: 10000 });
+    ok(p.__dialogos.some(t => /Guardar 2 permisos para 1 persona\?/.test(t)), 'Pregunta antes de guardar y los guarda: ' + await texto(p, '#pi-msg'));
+    await p.click('#v-pa-imp [data-cerrar]');
+    await p.waitForFunction(() => document.querySelectorAll('#pa-permisos .pa-pm').length === 2, null, { timeout: 8000 });
+    ok(/IPHONE 14/.test(await texto(p, '#pa-permisos')) && /lista de Excel/.test(await texto(p, '#pa-permisos')) && await p.$('#pa-permisos [data-quitar-pa]') !== null,
+       'La persona abierta se pone al día: sus 2 permisos de la lista de Excel');
 
     // ══ 6) Las otras páginas lo regresan a la suya ══
     for (const pag of ['index.html', 'personal.html', 'tablero.html', 'accesos.html', 'cuentas.html?x=1']) {
@@ -251,6 +333,19 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
     await p.click('#imp-aplicar');
     await p.waitForFunction(() => /Vista previa/.test(document.getElementById('imp-msg').textContent), null, { timeout: 8000 });
     ok(sql('SELECT COUNT(*) FROM personal_cargas') === cargasAntes, 'Vista previa: «Cargar a la base» dice «Vista previa…» y no carga nada');
+    await p.click('#v-imp [data-cerrar]');
+    const pmAntes = sql('SELECT COUNT(*) FROM personal_permisos');
+    await p.fill('#pa-q', 'palomares');
+    await p.waitForSelector('#pa-lista .pa-op', { timeout: 8000 });
+    await p.click('#pa-lista .pa-op');
+    await p.waitForSelector('#pa-persona:not([hidden]):not(.cargando)');
+    await p.click('#pa-nuevo');
+    await p.click('#pa-tipos label:has(input[value="RADIO"])');
+    await p.fill('#pa-detalle', 'RADIO MOTOROLA DEP450');
+    await p.click('#pa-guardar');
+    await p.waitForSelector('#pa-err:not([hidden])', { timeout: 8000 });
+    ok(/Vista previa/.test(await texto(p, '#pa-err')) && sql('SELECT COUNT(*) FROM personal_permisos') === pmAntes,
+       'Vista previa: busca a la persona y ve el formulario, pero «Guardar permiso» dice «Vista previa…» y no guarda nada');
     await ctx.close();
   } finally {
     await b.close();

@@ -161,9 +161,9 @@
           if (accion === 'LOGOUT') { terminar(); return Promise.resolve(respuesta({ status: 'success', vista_previa: true })); }
           var permitidas = (estado.acciones || []).concat(SIN_SESION);
           if (permitidas.indexOf(accion) < 0) return Promise.resolve(respuesta({ status: 'error', codigo: 'VISTA_PREVIA', message: soloVer() }, 403));
-          // «Cargar Excel» (PADRON_IMPORTAR): la revisión sí se ve; «Cargar a la base» no se manda (el servidor tampoco la acepta)
+          // «Cargar Excel» (PADRON_IMPORTAR) y «Cargar permisos» (PERMISOS_IMPORTAR): la revisión sí se ve; guardar no se manda (el servidor tampoco lo acepta)
           var cuerpo = init && init.body;
-          if (accion === 'PADRON_IMPORTAR' && cuerpo && typeof cuerpo.get === 'function' && String(cuerpo.get('modo') || 'revisar') !== 'revisar')
+          if ((accion === 'PADRON_IMPORTAR' || accion === 'PERMISOS_IMPORTAR') && cuerpo && typeof cuerpo.get === 'function' && String(cuerpo.get('modo') || 'revisar') !== 'revisar')
             return Promise.resolve(respuesta({ status: 'error', codigo: 'VISTA_PREVIA', message: soloVer() }, 403));
           init = Object.assign({}, init || {});
           var h = new Headers(init.headers || (esReq ? input.headers : undefined) || {});

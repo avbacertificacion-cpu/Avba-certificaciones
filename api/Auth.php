@@ -25,7 +25,8 @@
               del carnet y ve los cursos DC-3 vigentes de la persona (supervisor.html).
               No registra nada ni ve nada más.
      AUXILIAR Sólo en la planta que lo tiene en su archivo (perfiles; CDU): sólo sube el Excel de
-              la base del personal (cargar-base.html: SharePoint y «Cargar Excel» con su revisión).
+              la base del personal (cargar-base.html: SharePoint y «Cargar Excel» con su revisión), imprime los
+              carnets de ingreso y da permisos de dispositivos electrónicos (Personal::auxiliarPermisos).
               No ve la lista del personal, la caseta ni el tablero (en la revisión de la carga sí ve nombres, empresas y su color).
 
    Tomado del Sistema de Gestión (api/Auth.php de la rama principal):

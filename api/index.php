@@ -268,9 +268,13 @@ try {
     // «necesito poder crear un usuario que sea auxiliar, es decir, ese usuario solo podrá entrar a la pestaña para subir el Excel»).
     // Algunas acciones (PADRON_CAJA…) no revisan el perfil: esta lista es lo que lo protege.
     // También imprime los carnets de ingreso (carnets.html, CARNETS_INGRESO; pedido del usuario, 14/12/2026: «También desde el perfil auxiliar»)
+    // y da permisos de dispositivos electrónicos (PERMISOS_PERSONA, PERMISO_AGREGAR, PERMISO_QUITAR —los suyos, en sus primeras horas— y
+    // PERMISOS_IMPORTAR; pedido del usuario, 16/12/2026: «el perfil de auxiliar deberá poder asignar permisos de dispositivos electrónicos»;
+    // Personal::auxiliarPermisos y fueraDeAuxiliar: ni herramientas ni mochilas, sólo a quien está en la base). PERMISO_VIGENCIA, no.
     if (ControlAccesos::esAuxiliar($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'SP_ENLACE', 'SP_ENLACE_GUARDAR', 'PADRON_IMPORTAR', 'APP_DIAGNOSTICO',
-                                                                 'CARNETS_INGRESO', 'CARNETS_PDF', 'CARNETS_CORREO', 'CORREO_DESTINOS'], true)) {
-        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo carga el Excel de la base del personal.'], 403);
+                                                                 'CARNETS_INGRESO', 'CARNETS_PDF', 'CARNETS_CORREO', 'CORREO_DESTINOS',
+                                                                 'PERMISOS_PERSONA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR', 'PERMISOS_IMPORTAR'], true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo carga el Excel de la base del personal, imprime los carnets y da permisos de dispositivos electrónicos.'], 403);
     }
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
@@ -413,6 +417,7 @@ try {
         case 'PERMISO_AGREGAR':   respuesta((new Personal($pdo))->permisoAgregar($datos, $_FILES['foto'] ?? [], $usr, $_FILES['foto_equipo'] ?? []));
         case 'PERMISO_QUITAR':    respuesta((new Personal($pdo))->permisoQuitar($datos, $usr));
         case 'PERMISO_VIGENCIA':  respuesta((new Personal($pdo))->permisoVigencia($datos, $usr));
+        case 'PERMISOS_PERSONA':  respuesta((new Personal($pdo))->permisosPersona($datos, $usr));   // (el auxiliar de CDU) buscar a quién darle un permiso
         // La fotografía de cada persona (se toma la primera vez) y los vetos (acceso negado): api/Personas.php
         case 'PERSONA_FOTO':        respuesta((new Personas($pdo))->fotoSubir($datos, $_FILES['foto'] ?? [], $usr));
         case 'PERSONA_FOTO_QUITAR': respuesta((new Personas($pdo))->fotoQuitar($datos, $usr));
