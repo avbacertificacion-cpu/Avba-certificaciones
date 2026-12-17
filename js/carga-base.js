@@ -566,6 +566,15 @@
                             : q.ruta_exentos ? 'Nadie se queda fuera por el IMSS o el SUA. ' : 'Todas traen su IMSS y su SUA. ') +
             (ademas.length ? ademas.join(' · ') + '. ' : '') + 'Del IMSS sólo se guarda si lo tiene, nunca su número.</div>';
         }
+        // (CDU) «ACCESO DENEGADO: <motivo>» en la base (una celda que empieza así; en «GE Y SUS CONTRATISTAS», la columna CN): no entran
+        if (q.denegados) {
+          h += '<div class="aviso mal" id="imp-denegados" style="margin-top:10px"><b>⛔ Acceso denegado en la base.</b> <b>' + q.denegados + '</b> ' +
+            (q.denegados === 1 ? 'persona trae' : 'personas traen') + ' la leyenda «ACCESO DENEGADO»' +
+            ((q.denegados_ej || []).length ? ' (p. ej. «' + esc(q.denegados_ej.join('», «')) + '»)' : '') +
+            ': al leer su credencial en una ENTRADA la caseta se pone en rojo, «ACCESO NEGADO», con el motivo, y no registra su entrada (también al personal de AVBA). ' +
+            (q.denegados_sin_motivo ? '<span id="imp-denegados-sin"><b>' + q.denegados_sin_motivo + '</b> ' + (q.denegados_sin_motivo === 1 ? 'no trae' : 'no traen') +
+              ' el motivo después de los dos puntos: la caseta ' + (q.denegados_sin_motivo === 1 ? 'le' : 'les') + ' niega la entrada igual; corrige el Excel para que diga por qué.</span>' : '') + '</div>';
+        }
         // (CDU) Qué cambia de los requisitos de quien ya estaba, persona por persona (antes → ahora) y el color de la caseta
         if (r.req_cambios && r.req_cambios.length) {
           var tr = q.transiciones || {}, trs = Object.keys(tr).map(function (k) { var ab = k.split('>'); return '<b>' + tr[k] + '</b> de ' + colTxt(ab[0] === 'sin' ? '' : ab[0]) + ' a ' + colTxt(ab[1]); });

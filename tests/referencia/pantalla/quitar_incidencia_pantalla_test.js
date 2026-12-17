@@ -20,6 +20,10 @@ const hasta = async (f, ms = 8000) => { for (let t = 0; t < ms; t += 250) { if (
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 // hace un minuto (en el turno en curso: la lista de incidencias del turno la enseña)
 const haceUnMin = new Date(Date.now() - 60000).toLocaleString('sv-SE', { timeZone: 'America/Mexico_City' }).replace('T', ' ').slice(0, 19);
+// Quién las registra: un guardia del turno que está en curso por la hora (lo que registra un guardia va a SU turno —cuidado 4— y la
+// lista de las tabletas es la de los turnos en curso): de día punto1 y de noche noche1 (así la prueba no falla de noche)
+const horaMx = new Date().toLocaleTimeString('sv-SE', { timeZone: 'America/Mexico_City', hour12: false }).slice(0, 5);
+const REG = horaMx >= '05:30' && horaMx < '17:30' ? 'punto1' : 'noche1';
 
 async function equipo(b, raiz, s, dialogos) {
   const ctx = await b.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
@@ -48,12 +52,12 @@ const incsDe = (p, k) => p.evaluate(k => (JSON.parse(localStorage.getItem(k) || 
     for (const raiz of [CDU, ATC]) {
       const c = raiz === CDU ? 'c' : 'a';
       await post(raiz, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'CONSTRUCTORA DEL NORTE' });
-      // Las tres las registró OTRO guardia (punto1): una del turno en curso, otra de hoy temprano y otra de hace 200 días
-      await post(raiz, 'ACCESO_INCIDENCIA', 'tok-punto1', { uid: `qip-${c}-0000001`, incidencia: 'ALCOHOLIMETRO', detalle: 'Prueba del alcoholímetro',
+      // Las tres las registró OTRO guardia (REG): una del turno en curso, otra de hoy temprano y otra de hace 200 días
+      await post(raiz, 'ACCESO_INCIDENCIA', 'tok-' + REG, { uid: `qip-${c}-0000001`, incidencia: 'ALCOHOLIMETRO', detalle: 'Prueba del alcoholímetro',
                                                            capturado: haceUnMin, lugar: 'ACCESO', codigo: '00287', origen: 'tarjeta' });
-      await post(raiz, 'ACCESO_INCIDENCIA', 'tok-punto1', { uid: `qip-${c}-0000002`, incidencia: 'CONDUCTA', detalle: 'Prueba de conducta',
+      await post(raiz, 'ACCESO_INCIDENCIA', 'tok-' + REG, { uid: `qip-${c}-0000002`, incidencia: 'CONDUCTA', detalle: 'Prueba de conducta',
                                                            capturado: haceUnMin, lugar: 'ACCESO', codigo: '00287', origen: 'tarjeta' });
-      await post(raiz, 'ACCESO_INCIDENCIA', 'tok-punto1', { uid: `qip-${c}-0000003`, incidencia: 'ALCOHOLIMETRO', detalle: 'Prueba vieja',
+      await post(raiz, 'ACCESO_INCIDENCIA', 'tok-' + REG, { uid: `qip-${c}-0000003`, incidencia: 'ALCOHOLIMETRO', detalle: 'Prueba vieja',
                                                            capturado: `${hoy} 06:00:00`, lugar: 'ACCESO', codigo: '00287', origen: 'tarjeta' });
       if (raiz === CDU) sql(`UPDATE accesos_incidencias SET capturado = DATE_SUB(capturado, INTERVAL 200 DAY), fecha = DATE_SUB(fecha, INTERVAL 200 DAY),
                               recibido = DATE_SUB(recibido, INTERVAL 200 DAY), turno_fecha = DATE_SUB(turno_fecha, INTERVAL 200 DAY) WHERE uid = 'qip-c-0000003'`, 'ca_prueba_cdu');
@@ -112,7 +116,7 @@ const incsDe = (p, k) => p.evaluate(k => (JSON.parse(localStorage.getItem(k) || 
     ok(await hasta(() => t.evaluate(() => !document.getElementById('tarjeta-inc').hidden), 10000) && !(await t.$('#lista-inc [data-borrar-inc]')),
        'ATC: en la lista del turno, otro guardia no tiene el bote de basura en las que no son suyas (como siempre)');
     ok(/^Tus incidencias/.test(await texto(t, '#tit-inc')), 'ATC: el título de siempre («Tus incidencias…»)');
-    const t1 = await equipo(b, ATC, ses('punto1'));
+    const t1 = await equipo(b, ATC, ses(REG));
     ok(await hasta(() => t1.evaluate(() => document.querySelectorAll('#lista-inc [data-borrar-inc]').length >= 2), 10000),
        'ATC: quien las registró sí las quita (en sus primeras 18 horas), como siempre');
   } catch (e) { fallas++; console.log('FALLA ' + (e.stack || e)); }

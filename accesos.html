@@ -1314,10 +1314,12 @@
                          antidoping: { meses: 6, avisoDias: 15 }, cursos: { meses: 12, avisoDias: 30 }, seguro: { avisoDias: 15 },
                          rutaCritica: false,        // la RUTA CRÍTICA: el IMSS y el SUA (sólo CDU; Requisitos::rutaCritica)
                          exentas: [],               // las empresas cuyo personal entra en verde aunque le falte algo (CDU: AVBA)
+                         accesoDenegado: false,     // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso: no entra (Requisitos::accesoDenegado)
                          calificacionEstricta: false };   // (CDU) la calificación de la inducción que dice que no pasó es ✖ (Requisitos::estado)
   function mezclarIngreso(g) {
     if (!g || typeof g !== 'object') return;
     if (typeof g.rutaCritica === 'boolean') REGLAS_INGRESO.rutaCritica = g.rutaCritica;
+    if (typeof g.accesoDenegado === 'boolean') REGLAS_INGRESO.accesoDenegado = g.accesoDenegado;
     if (typeof g.calificacionEstricta === 'boolean') REGLAS_INGRESO.calificacionEstricta = g.calificacionEstricta;
     if (Array.isArray(g.exentas)) REGLAS_INGRESO.exentas = g.exentas.filter(function (w) { return typeof w === 'string' && !!w.trim(); }).slice(0, 10);
     Object.keys(REGLAS_INGRESO).forEach(function (k) {
@@ -1823,7 +1825,8 @@
   }
   function sesionVencida() { $('banda-sesion').hidden = false; }
   var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', TELEFONO: 'Ingreso de teléfono sin permiso', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado',
-                   RUTA_CRITICA: 'Intentó entrar sin IMSS o SUA (ruta crítica)', DESCANSO: 'Intentó entrar con descanso programado' };
+                   RUTA_CRITICA: 'Intentó entrar sin IMSS o SUA (ruta crítica)', DESCANSO: 'Intentó entrar con descanso programado',
+                   DENEGADO: 'Intentó entrar con acceso denegado en la base' };
   /** El nombre del tipo de una incidencia: el que dice el servidor, los de la caseta o los del supervisor (TIPOS_SUP) */
   function nombreTipoInc(x) {
     var t = x.tipo || x.incidencia || '';
@@ -2009,6 +2012,7 @@
             if (j.vetado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que está VETADO: ' + j.vetado, true);
             if (j.ruta_critica && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ' sin su ruta crítica: ' + j.ruta_critica, true);
             if (j.descanso && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que tiene DESCANSO PROGRAMADO el ' + j.descanso, true);
+            if (j.denegado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que en la base tiene ' + j.denegado, true);
             if (j.codigo && it.codigo && claveId(j.codigo) !== claveId(it.codigo)) {
               if (!it.codigo_leido) it.codigo_leido = it.codigo;
               it.codigo = j.codigo; it.persona = j.persona || ''; it.val = j.validacion || it.val;
@@ -2285,6 +2289,13 @@
       mostrarVetado(codigo, vetoR);
       return;
     }
+    var denR = tipo === 'entrada' ? denegadoDe(codigo) : null;
+    if (denR !== null) {                           // (CDU) «ACCESO DENEGADO» en la base: no se registra su entrada; en rojo con el motivo
+      ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
+      anotarIntentoDenegado(codigo, denR, r);
+      mostrarDenegado(codigo, denR);
+      return;
+    }
     var descR = tipo === 'entrada' ? descansoDe(codigo) : null;
     if (descR) {                                   // (ATC) descanso programado hoy: no se registra su entrada; en rojo y el intento queda anotado
       ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
@@ -2403,11 +2414,13 @@
     var leidoIt = it.codigo ? limpioLeido(it.nombre_leido) : '', avisoIt = avisoLectura(it);
     // La ficha de la persona: su fotografía; en rojo si está vetada, en amarillo si tiene incidencias (pon atención)
     var lectura = !inc && !obs && !!it.codigo, veto = lectura ? vetoDe(it.codigo) : null, incs = lectura ? incidenciasDe(it.codigo) : [];
+    // (CDU) «ACCESO DENEGADO» en la base: su SALIDA se registra, en rojo con el motivo a la vista (su entrada ni se registra: mostrarDenegado)
+    var den = lectura ? denegadoDe(it.codigo) : null, hDen = den !== null && !ent ? htmlDenegado(textoDenegado(den)) : '';
     var pideFoto = lectura && faltaFoto(it.codigo);
     // En la ENTRADA, sus requisitos de ingreso (inducción, certificado médico, antidoping): lo vencido o lo que falta, en amarillo
     var reqHtml = lectura && ent ? htmlRequisitos(it.codigo) : '', reqMal = lectura && ent ? requisitosMal(it.codigo) : [];
     var morado = lectura && esMorado(it.codigo, it.tipo);              // CDU: la ENTRADA de quien tiene una incidencia, en morado
-    el.className = 'hecho ' + it.tipo + (veto ? ' vetado' : morado ? ' morado' : incs.length || reqMal.length ? ' atencion' : '');
+    el.className = 'hecho ' + it.tipo + (veto || den !== null ? ' vetado' : morado ? ' morado' : incs.length || reqMal.length ? ' atencion' : '');
     el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
       '<b>' + (obs ? 'OBSERVACIÓN GUARDADA' : (inc ? 'INCIDENCIA' : ent ? 'ENTRADA' : 'SALIDA') + ' REGISTRADA') + '</b>' + (inc ? '<div class="t-inc">' + esc(TIPOS_INC[it.incidencia]) + '</div>' : '') +
       (obs ? '<div class="t-obs">' + esc(textoArticulos(it.articulos) || 'Observación') + '</div>' : '') +
@@ -2417,7 +2430,7 @@
       '<div class="c">' + (it.codigo ? 'ID ' + esc(it.codigo) + ' · ' : '') + (it.capturado.slice(0, 10) !== hoyLocal() ? esc(diaCorto(it.capturado.slice(0, 10))) + ' ' : '') + esc(it.capturado.slice(11, 16)) + '</div>' +
       (avisoIt ? '<div class="prev' + (avisoIt.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(avisoIt) + '</div>' : '') +
       (it.previo ? '<div class="prev' + (it.previo.charAt(0) === '⚠' ? ' alerta' : '') + '">' + esc(it.previo) + '</div>' : '') +
-      reqHtml +
+      reqHtml + hDen +
       (obs ? (it.comentario ? '<div class="prev">«' + esc(it.comentario) + '»</div>' : '') + '<div class="prev">Todos los guardias la verán cada vez que pase su credencial</div>' : avisosPersona(it.codigo)) +
       (pideFoto ? htmlPideFoto(it.codigo) : '') +
       (it.mini ? '<img class="foto" alt="Foto de la credencial" src="' + esc(it.mini) + '"><div class="ev">Foto de la credencial · guardada sólo en este equipo</div>' : '') +
@@ -2427,11 +2440,11 @@
     if (navigator.vibrate) try { navigator.vibrate(morado ? [300, 120, 300, 120, 300] : 60); } catch (e) {}
     // Con observaciones o permisos se queda más tiempo para verlo (se quita antes tocándola); con otro aviso, un poco más
     var mucho = !obs && !inc && it.codigo && (observacionesDe(it.codigo).length || permisosDe(it.codigo).length || incs.length || veto || reqMal.length || condicionesDe(it.codigo));
-    var dura = obs ? 2500 : veto ? 8000 : mucho ? 5500 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500;
+    var dura = obs ? 2500 : veto || den !== null ? 8000 : mucho ? 5500 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500;
     // La primera vez, un poco más para tocar «Tomar su fotografía» (no tapa la caseta: si no se toca, se quita sola y el botón
     // sigue en «Última credencial leída»)
     if (pideFoto) dura = Math.max(dura, 4500);
-    if (!veto) dura = segResultado(dura / 1000) * 1000;      // CDU: a lo más 3 s (SEG_RESULTADO_QR)
+    if (!veto && den === null) dura = segResultado(dura / 1000) * 1000;      // CDU: a lo más 3 s (SEG_RESULTADO_QR)
     clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, dura);
   }
   $('hecho').onclick = function (ev) {
@@ -3270,7 +3283,8 @@
       supervisor del último año; no las observaciones ni el intento de entrar sin IMSS o SUA) y que sí entra: el rojo (vetada, sin su
       ruta crítica) gana. Gana al amarillo (observaciones, requisitos, permisos vencidos: siguen en sus recuadros). */
   function esMorado(codigo, tipo) {
-    return tipo === 'entrada' && !!codigo && conMorado() && incidenciasDe(codigo).length > 0 && !vetoDe(codigo) && !descansoDe(codigo) && !sustitutoDe(codigo) && !rutaCriticaDe(codigo).length;
+    return tipo === 'entrada' && !!codigo && conMorado() && incidenciasDe(codigo).length > 0 && !vetoDe(codigo) && denegadoDe(codigo) === null && !descansoDe(codigo) &&
+           !sustitutoDe(codigo) && !rutaCriticaDe(codigo).length;
   }
   /** ¿Esta planta tiene la base local del equipo (js/base-local.js: las fotos guardadas en el equipo y «En este equipo…»)? Regla
       baseLocal: sólo CDU. En ATC las fotos de los permisos se piden al servidor, como siempre. */
@@ -3445,7 +3459,7 @@
     var k = claveId(codigo), vistas = {}, l = [];
     if (!k || !conFicha()) return l;
     var s = deServidor(codigo, 'avisos');                    // con internet (CDU): las del servidor
-    colaTodo.filter(function (x) { return esInc(x) && x.codigo && claveId(x.codigo) === k && x.incidencia !== 'RUTA_CRITICA'; })
+    colaTodo.filter(function (x) { return esInc(x) && x.codigo && claveId(x.codigo) === k && x.incidencia !== 'RUTA_CRITICA' && x.incidencia !== 'DENEGADO'; })
       .map(function (x) { return { uid: x.uid, codigo: x.codigo, tipo: x.incidencia, detalle: x.detalle || '', capturado: x.capturado, por: '', local: true }; })
       .concat((s && s.ficha ? s.inc : FICHAS.inc).filter(function (x) { return claveId(x.codigo) === k; }))
       .forEach(function (x) { if (x.uid && !vistas[x.uid]) { vistas[x.uid] = 1; l.push(x); } });
@@ -3515,6 +3529,39 @@
       el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ACCESO NEGADO</b>' + htmlFotoPersona(codigo, 'Su fotografía') +
         '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
         '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' + htmlRuta(l) +
+        '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div>' +
+        (org ? '<div class="origen">' + esc(org) + '</div>' : '') + '<div class="ev">Toca para cerrar</div>';
+      el.hidden = false;
+      clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
+    }
+    if (navigator.vibrate) try { navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) {}
+    pitido(true); setTimeout(function () { pitido(true); }, 520);
+  }
+  var INTENTOS_DEN = {};                           // clave → hora: el intento de entrar con «ACCESO DENEGADO» se anota una vez cada 2 min
+  /** (CDU) El intento de entrar de quien trae «ACCESO DENEGADO» en la base: su entrada no se registra; queda como incidencia (no lo pone
+      en amarillo ni en morado después: cuando el cliente lo quite, no debe seguir avisando) */
+  function anotarIntentoDenegado(codigo, motivo, r) {
+    var k = claveId(codigo), ahora = Date.now();
+    if (INTENTOS_DEN[k] && ahora - INTENTOS_DEN[k] < 120000) return;
+    INTENTOS_DEN[k] = ahora;
+    var pb = enPadron(codigo), cap = ahoraLocal();
+    var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: 'DENEGADO', detalle: textoDenegado(motivo).slice(0, 500),
+               capturado: cap, turno: turnoDeCuenta() ? turnoGuardia(cap) : turnoReloj(cap), lugar: normaLugar($('lugar').value), nota: '', mini: '',
+               codigo: pb ? pb.codigo : codigo, persona: pb ? pb.nombre : '', origen: r && r.manual ? 'manual' : 'tarjeta',
+               nombre_leido: r ? soloNombre(r.__leido !== undefined ? r.__leido : r.nombre) : '', creado: Date.now() };
+    guardarRegistro(it, { sinToast: true }).then(function () { pintarIncidencias(); });
+  }
+  /** (CDU) ENTRADA de quien trae «ACCESO DENEGADO» en la base: la pantalla en rojo, «ACCESO NEGADO», con el motivo. No se registra su
+      entrada (se anota el intento). */
+  function mostrarDenegado(codigo, motivo) {
+    var el = $('hecho'), pb = enPadron(codigo), org = textoOrigen(codigo);
+    if (!detrasDeLaCamara()) {                      // (la tableta sola: el rojo sale en el panel de la cámara; ésta no se ve)
+      el.dataset.uid = '';
+      el.className = 'hecho vetado';
+      el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ACCESO NEGADO</b>' + htmlFotoPersona(codigo, 'Su fotografía') +
+        '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
+        '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + (pb && pb.empresa ? ' · ' + esc(pb.empresa) : '') + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' +
+        htmlDenegado(textoDenegado(motivo)) +
         '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div>' +
         (org ? '<div class="origen">' + esc(org) + '</div>' : '') + '<div class="ev">Toca para cerrar</div>';
       el.hidden = false;
@@ -3816,7 +3863,7 @@
   }
   /** ¿Hay algo que ver de esta persona? (observación, permiso vencido o fuera de la base) */
   function hayQueVer(codigo) {
-    return !!codigo && (observacionesDe(codigo).length > 0 || incidenciasDe(codigo).length > 0 || !!vetoDe(codigo) || requisitosMal(codigo).length > 0 || condicionesDe(codigo) !== '' ||
+    return !!codigo && (observacionesDe(codigo).length > 0 || incidenciasDe(codigo).length > 0 || !!vetoDe(codigo) || denegadoDe(codigo) !== null || requisitosMal(codigo).length > 0 || condicionesDe(codigo) !== '' ||
                         clasesDePermiso(codigo).some(function (x) { return x.vencido; }) || (PADRON.total > 0 && !enPadron(codigo)));
   }
   /** Al leer una credencial (botones o la cámara del navegador): un pitido; dos si hay algo que ver; en una ENTRADA de quien tiene
@@ -4038,9 +4085,13 @@
     if (/^\d{4}-\d{1,2}-\d{1,2}/.test(c) || /^\d{1,2}\s*[\/.\-]\s*\d{1,2}\s*[\/.\-]\s*\d{2,4}$/.test(c)) return '';
     return c;
   }
-  /** [[clave, nivel critico | mal | aviso | bien, texto]]; critico: la ruta crítica (sin IMSS, sin SUA, la póliza vencida): NO ENTRA */
+  /** [[clave, nivel critico | mal | aviso | bien, texto]]; critico: «ACCESO DENEGADO» en la base o la ruta crítica (sin IMSS, sin SUA,
+      la póliza vencida): NO ENTRA */
   function estadoRequisitos(q, hoy) {
-    var R = REGLAS_INGRESO, k = (q && q.k) || [], out = R.rutaCritica ? estadoRuta(q || {}, hoy) : [];
+    var R = REGLAS_INGRESO, k = (q && q.k) || [];
+    // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso: primero de todo (Requisitos::estado)
+    var out = R.accesoDenegado && q && q.dn !== undefined && q.dn !== null ? [['dn', 'critico', textoDenegado(q.dn)]] : [];
+    if (R.rutaCritica) out = out.concat(estadoRuta(q || {}, hoy));
     // (CDU) ya no viene en la última base de ingreso que se cargó: lo demás es de una versión anterior del Excel (amarillo, nunca rojo
     // por sí sola; Requisitos::estado)
     if (q && q.nv) out.push(['nv', 'mal', 'NO VIENE EN LA ÚLTIMA BASE DE INGRESO (desde el ' + fechaCorta(q.nv) + '): sus datos pueden no estar al día']);
@@ -4165,7 +4216,30 @@
   function rutaCriticaDe(codigo) {
     if (!REGLAS_INGRESO.rutaCritica || exentoDe(codigo)) return [];      // (el personal de AVBA entra aunque le falte algo)
     var q = requisitosDe(codigo);
-    return q ? estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'critico'; }).map(function (x) { return x[2]; }) : [];
+    return q ? estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'critico' && x[0] !== 'dn'; }).map(function (x) { return x[2]; }) : [];
+  }
+  /* «ACCESO DENEGADO» EN LA BASE DE INGRESO (sólo CDU: regla ingreso.accesoDenegado; api/Requisitos.php). Pedido del usuario: «Si en la
+     columna CN aparece una leyenda "acceso denegado: después de los dos puntos debe existir una justificación" se debe negar el acceso a
+     esa persona y mostrar el por qué, la leyenda de acceso denegado siempre va al inicio y puede ser en mayúsculas o minúsculas». Viene
+     con la copia de la base (q.dn: el motivo; '' si la base no lo trae), así que sirve sin señal. Su ENTRADA no se registra: la pantalla
+     en rojo «ACCESO NEGADO» con el motivo y el intento queda en las incidencias; su salida sí. También al personal de AVBA (no es algo
+     que le falte: es una decisión del cliente). */
+  /** El motivo de su «ACCESO DENEGADO» ('' si la base no lo trae), o null si no lo tiene */
+  function denegadoDe(codigo) {
+    if (!REGLAS_INGRESO.accesoDenegado || !codigo) return null;
+    var q = requisitosDe(codigo);
+    return q && q.dn !== undefined && q.dn !== null ? String(q.dn) : null;
+  }
+  /** «ACCESO DENEGADO: <motivo>» o «ACCESO DENEGADO (la base no trae el motivo)» (la MISMA regla de Requisitos::textoDenegado) */
+  function textoDenegado(motivo) { motivo = String(motivo || ''); return motivo ? 'ACCESO DENEGADO: ' + motivo : 'ACCESO DENEGADO (la base no trae el motivo)'; }
+  /** El motivo, de ese texto ('' si no trae) */
+  function motivoDeTexto(t) { var m = /^ACCESO DENEGADO: ([\s\S]*)$/.exec(String(t || '')); return m ? m[1] : ''; }
+  /** El recuadro rojo con el motivo (la confirmación, «Última credencial leída», «Buscar persona»). texto: el de textoDenegado */
+  function htmlDenegado(texto) {
+    var mot = motivoDeTexto(texto);
+    return '<div class="veto-caja den-caja" role="alert" data-denegado><div class="cab">⛔ ACCESO DENEGADO EN LA BASE: NO PUEDE ENTRAR</div>' +
+      (mot ? '<div class="mot">«' + esc(mot) + '»</div>' : '<div class="mot">La base no trae el motivo (después de los dos puntos)</div>') +
+      '<small>Así viene en la base de ingreso del cliente (la leyenda «ACCESO DENEGADO»).</small></div>';
   }
   /** Un curso hoy: [nombre, grupo, fecha, vigencia (la suya o la calculada), vigente | por_vencer | vencido, calculada] */
   function estadoCurso(c, hoy) {
@@ -4182,16 +4256,23 @@
   /** La caja «REQUISITOS DE INGRESO» (confirmación de la ENTRADA y «Última credencial leída»); l: el estado (del servidor o de aquí).
       Al personal de una empresa exenta (AVBA) no le sale en el ingreso; en «Buscar persona» (exenta: «AVBA») sale sin rojo ni amarillo. */
   function htmlRequisitos(codigo, l, exenta) {
-    if (!l) { if (exentoDe(codigo)) return ''; var q = requisitosDe(codigo); l = q ? estadoRequisitos(q, hoyLocal()) : []; }
-    if (!l.length) return '';
-    if (exenta) return '<div class="req-caja exenta" role="status"><div class="cab">REQUISITOS DE INGRESO · PERSONAL DE ' + esc(exenta) + '</div>' +
+    if (!l) {
+      var q = requisitosDe(codigo);
+      l = q ? estadoRequisitos(q, hoyLocal()) : [];
+      if (exentoDe(codigo)) l = l.filter(function (x) { return x[0] === 'dn'; });     // (al personal de AVBA, sólo su «ACCESO DENEGADO»)
+    }
+    // (CDU) «ACCESO DENEGADO» en la base: su propio recuadro rojo, antes que los requisitos (también al personal de AVBA)
+    var dn = l.filter(function (x) { return x[0] === 'dn'; })[0], hDn = dn ? htmlDenegado(dn[2]) : '';
+    l = l.filter(function (x) { return x[0] !== 'dn'; });
+    if (!l.length) return hDn;
+    if (exenta) return hDn + '<div class="req-caja exenta" role="status"><div class="cab">REQUISITOS DE INGRESO · PERSONAL DE ' + esc(exenta) + '</div>' +
       '<div class="rq-nota">Entra en verde aunque le falte algo: en el ingreso no se le revisan.</div>' +
       l.map(function (x) {
         var n = x[1] === 'critico' ? 'mal' : x[1];
         return '<div class="rq ' + n + '" data-req="' + x[0] + '"><i>' + (n === 'mal' ? '✖' : n === 'aviso' ? '⚠' : '✔') + '</i><span>' + esc(x[2]) + '</span></div>';
       }).join('') + '</div>';
     var crit = l.some(function (x) { return x[1] === 'critico'; }), mal = crit || l.some(function (x) { return x[1] === 'mal'; });
-    return '<div class="req-caja' + (crit ? ' critico' : mal ? ' mal' : '') + '" role="' + (mal ? 'alert' : 'status') + '"><div class="cab">' +
+    return hDn + '<div class="req-caja' + (crit ? ' critico' : mal ? ' mal' : '') + '" role="' + (mal ? 'alert' : 'status') + '"><div class="cab">' +
       (crit ? '⛔ NO PUEDE ENTRAR · ' : mal ? '⚠ ' : '') + 'REQUISITOS DE INGRESO</div>' +
       l.map(function (x) {
         return '<div class="rq ' + x[1] + '" data-req="' + x[0] + '"><i>' + (x[1] === 'critico' ? '⛔' : x[1] === 'mal' ? '✖' : x[1] === 'aviso' ? '⚠' : '✔') + '</i><span>' + esc(x[2]) + '</span></div>';
@@ -4241,7 +4322,11 @@
     var desc = !conDescansos() ? null : srv && Array.isArray(srv.descansos)
       ? srv.descansos.filter(function (d) { return d.fecha === hoy; })[0] || null : descansoDe(codigo);
     var sust = sustitutoDe(codigo), l = estado || [], no = [];
+    // (CDU) «ACCESO DENEGADO» en la base: le niega la entrada también al personal de AVBA (no es algo que le falte)
+    var dnV = l.filter(function (x) { return x[0] === 'dn'; })[0];
+    l = l.filter(function (x) { return x[0] !== 'dn'; });
     if (veto) no.push(['critico', 'Está VETADA: «' + (veto.motivo || '') + '»' + (veto.hasta ? ' (hasta el ' + fechaCorta(veto.hasta) + ')' : '')]);
+    if (dnV) no.push(['critico', dnV[2]]);
     if (desc) no.push(['critico', 'Tiene DESCANSO PROGRAMADO hoy' + (desc.motivo ? ': «' + desc.motivo + '»' : '')]);
     if (sust) no.push(['critico', 'Su carnet del cliente ya no sirve: debe pasar su QR de AVBA (' + sust + ')']);
     if (!exenta) l.forEach(function (x) { if (x[1] === 'critico') no.push(['critico', x[2]]); });
@@ -6776,7 +6861,7 @@
       la cara se guarda en cuanto llega, fotoDeLaLectura) */
   function necesitaCara(tipo, codigo) {
     if (!faltaFoto(codigo)) return false;
-    return !(tipo === 'entrada' && (vetoDe(codigo) || descansoDe(codigo) || sustitutoDe(codigo) || rutaCriticaDe(codigo).length));
+    return !(tipo === 'entrada' && (vetoDe(codigo) || denegadoDe(codigo) !== null || descansoDe(codigo) || sustitutoDe(codigo) || rutaCriticaDe(codigo).length));
   }
   function procesarContinuo(r, tipo, codigo) {
     var T = tipo === 'entrada' ? 'ENTRADA' : 'SALIDA';
@@ -6792,6 +6877,16 @@
       anotarIntentoVetado(codigo, veto, r);
       mostrarVetado(codigo, veto);
       mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: ['PERSONA VETADA: NO PUEDE ENTRAR', '«' + veto.motivo + '»', textoVeto(veto), 'No se registró su entrada'],
+                     color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
+      return;
+    }
+    var denC = denegadoDe(codigo);
+    if (denC !== null && tipo === 'entrada') {      // (CDU) «ACCESO DENEGADO» en la base: no se registra su entrada (se anota el intento); en rojo
+      ponerUltima(codigo, leidoC, v);
+      anotarIntentoDenegado(codigo, denC, r);
+      mostrarDenegado(codigo, denC);
+      mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '',
+                     lineas: ['ACCESO DENEGADO EN LA BASE: NO PUEDE ENTRAR', denC ? '«' + denC + '»' : 'La base no trae el motivo', 'No se registró su entrada'],
                      color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
       return;
     }
@@ -6861,6 +6956,7 @@
     // (CDU) sus condiciones de trabajo («NO APTO PARA ALTURAS»), arriba de todo (sólo el veto va antes); en amarillo, como una observación
     var ctC = condicionesDe(codigo);
     if (ctC) { lineas.unshift('⚠ CONDICIONES DE TRABAJO: ' + ctC); aviso = true; }
+    if (denC !== null) { lineas.unshift('⛔ ' + textoDenegado(denC)); aviso = true; }          // (CDU) su salida sí se registra
     if (veto) { lineas.unshift('⛔ PERSONA VETADA: «' + veto.motivo + '»'); aviso = true; }      // su salida sí se registra
     if (!pb && soloLeido && PADRON.total) lineas.push('La cámara leyó: ' + soloLeido);
     if (txtPrevio) lineas.push(txtPrevio);
@@ -6901,7 +6997,7 @@
     mostrarEnApp(Object.assign({ titulo: T + ' REGISTRADA', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: lineas, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP),
                    grande: visual ? '' : iconos, grandeTexto: visual ? '' : letreros,
                    permisos: visual ? permisosParaPanel(codigo) : undefined, sinPermisos: visual && !!pb && !clases.length,
-                   color: veto ? 'rojo' : morado ? 'morado' : amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'),
+                   color: veto || denC !== null ? 'rojo' : morado ? 'morado' : amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'),
                    segundos: segs, sonido: morado ? 'incidencia' : aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp, incApp));
     // La primera vez (no tiene fotografía): con la cámara de la página se le toma ahí mismo, en cuanto se ve el panel
     if (falta && conFotoAqui) setTimeout(function () { if (CONTINUO.activo && faltaFoto(codigo)) tomarFotoPersona(codigo); }, 1800);

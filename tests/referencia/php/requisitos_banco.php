@@ -98,6 +98,16 @@ foreach (['2026-12-09', '2026-11-30'] as $nv) {
   $qs[] = ['k' => ['im', 'su'], 'im' => ['e' => 's'], 'su' => ['e' => 'ok'], 'nv' => $nv];
   $qs[] = ['k' => ['im', 'su', 'me'], 'nv' => $nv];
 }
+// (CDU) «ACCESO DENEGADO: <motivo>» en cualquier celda del renglón (en GE, la columna CN): con y sin motivo, en mayúsculas o minúsculas,
+// «ACCESO NEGADO», lo que no es la leyenda; leídas del Excel (la celda después de los cursos) y a mano, solas, con la ruta crítica y con lo demás
+foreach (['ACCESO DENEGADO: NO PRESENTÓ SU ALTA', 'acceso denegado: reincidencia', 'ACCESO DENEGADO', 'ACCESO DENEGADO:', 'Acceso negado - falta de pago',
+          'NO ACCESO DENEGADO', 'ACCESO PERMITIDO'] as $d)
+  $qs[] = $lee([serie('2026-11-01'), serie('2026-11-01'), serie('2026-11-01'), 'APROBADO', '', '', '', $d]);
+foreach (['NO PRESENTÓ SU ALTA', ''] as $d) {
+  $qs[] = ['k' => [], 'dn' => $d];
+  $qs[] = ['k' => ['in', 'me'], 'in' => ['f' => '2026-12-01', 'c' => 'APROBADO'], 'me' => ['t' => 'VENCIDO'], 'dn' => $d];
+  $qs[] = ['k' => ['im', 'su'], 'su' => ['e' => 'ok'], 'dn' => $d];
+}
 $out = [];
 foreach ($qs as $q) $out[] = ['q' => Requisitos::paraTelefono($q), 'php' => Requisitos::estado($q, $hoy), 'cursos' => array_map(fn($c) => Requisitos::curso($c, $hoy), $q['cu'] ?? [])];
 echo json_encode(['planta' => PLANTA, 'hoy' => $hoy, 'reglas' => ControlAccesos::reglasTarjeta()['reglas']['ingreso'] ?? null, 'casos' => $out], JSON_UNESCAPED_UNICODE);

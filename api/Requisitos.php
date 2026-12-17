@@ -85,8 +85,8 @@ final class Requisitos {
             foreach ($r as $k => $v) foreach ($v as $kk => $_)
                 if (isset($capa[$k][$kk]) && is_numeric($capa[$k][$kk])) $r[$k][$kk] = max(0, min(120, (int)$capa[$k][$kk]));
         }
-        $r['rutaCritica'] = false; $r['calificacionEstricta'] = false; $r['condiciones'] = false;
-        foreach ($capas as $capa) if (is_array($capa)) foreach (['rutaCritica', 'calificacionEstricta', 'condiciones'] as $b)
+        $r['rutaCritica'] = false; $r['calificacionEstricta'] = false; $r['condiciones'] = false; $r['accesoDenegado'] = false;
+        foreach ($capas as $capa) if (is_array($capa)) foreach (['rutaCritica', 'calificacionEstricta', 'condiciones', 'accesoDenegado'] as $b)
             if (array_key_exists($b, $capa)) $r[$b] = $capa[$b] === true;
         $r['exentas'] = [];
         foreach ($capas as $capa) if (is_array($capa) && array_key_exists('exentas', $capa)) {
@@ -112,6 +112,36 @@ final class Requisitos {
     public static function condiciones(): bool { return self::reglas()['condiciones'] === true; }
     /** La columna BS (A = 0): en la 3_41, en PARO la primera libre después de «TIEMPO DE SUSPENSIÓN» (en GE es el curso «DC3 SGA»: tiene título, no se toma). */
     public const COLUMNA_BS = 70;
+    /**
+     * ¿La planta lee la leyenda «ACCESO DENEGADO: <motivo>» de la base de ingreso? Sólo CDU (tarjeta.ingreso.accesoDenegado de
+     * api/plantas/cdu.json). Pedido del usuario: «Si en la columna CN aparece una leyenda "acceso denegado: después de los dos puntos debe
+     * existir una justificación" se debe negar el acceso a esa persona y mostrar el por qué, la leyenda de acceso denegado siempre va al
+     * inicio y puede ser en mayúsculas o minúsculas». Cuenta cualquier celda del renglón que EMPIECE con la leyenda (en la hoja «GE Y SUS
+     * CONTRATISTAS» es la columna CN, la primera libre después de «TIEMPO DE SUSPENSIÓN»; en EMERSON y PARO la hoja ni llega a la CN):
+     * así no importa si la columna se mueve. Se guarda con los requisitos (`dn`: el motivo, en mayúsculas; '' si no trae) y estado() lo
+     * pone primero como critico: la caseta NO deja entrar, también al personal de una empresa exenta (no es algo que le falte: es una
+     * decisión). La caseta usa la MISMA regla (estadoRequisitos de accesos.html).
+     */
+    public static function accesoDenegado(): bool { return self::reglas()['accesoDenegado'] === true; }
+    /**
+     * Si la celda es la leyenda «ACCESO DENEGADO…», su motivo (lo que va después; '' si no trae); si no, null. Al inicio de la celda, en
+     * mayúsculas o minúsculas, con o sin acentos («ACCESO DENEGADO: …», «Acceso denegado - …», «ACCESO DENEGADO POR …»); también «ACCESO
+     * NEGADO». Antes sólo puede haber espacios o símbolos (un «*», un «-», un «⛔»): «NO ACCESO DENEGADO» o «SIN ACCESO DENEGADO» no son.
+     */
+    public static function denegado($v): ?string {
+        if (stripos((string)$v, 'negad') === false) return null;          // (rápido: casi ninguna celda la trae)
+        $t = trim((string)preg_replace('/\s+/u', ' ', (string)$v));
+        if ($t === '' || !preg_match('/^[^\p{L}\p{N}]*ACCESO[\s_\-]+(?:DE)?NEGAD[OA](?![\p{L}\p{N}])\s*(.*)$/isu', self::sinAcentos($t), $m)) return null;
+        // el motivo, como viene (en mayúsculas): lo de después de la leyenda sin el separador («:», «-», «.», «;», «=», «>»)
+        $resto = mb_substr($t, mb_strlen($t, 'UTF-8') - mb_strlen($m[1], 'UTF-8'), null, 'UTF-8');
+        $resto = trim((string)preg_replace('/^[\s:;.,\-–—=>|]+/u', '', $resto));
+        // sin letras ni números no es un motivo («ACCESO DENEGADO: -»)
+        return preg_match('/[\p{L}\p{N}]/u', $resto) ? mb_substr(mb_strtoupper($resto, 'UTF-8'), 0, 300) : '';
+    }
+    /** El texto sin acentos (mismo largo: una letra por letra), para reconocer la leyenda «ACCESO DENEGADO» */
+    private static function sinAcentos(string $t): string {
+        return strtr($t, ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'Ü' => 'U', 'ü' => 'u']);
+    }
     /** ¿Ese título (ya normalizado) es el de la columna de las condiciones de trabajo u observaciones? */
     private static function esCondicion(string $t): bool {
         return (bool)preg_match('/^(CONDICION|RESTRICCION|LIMITACION|LEYENDA|APTITUD|NO APTO|OBSERVACION|COMENTARIO|NOTAS?( |$))/', $t)
@@ -168,6 +198,7 @@ final class Requisitos {
         if ($ruta) $c += ['im' => -1, 'su' => []];        // la ruta crítica (CDU): el N° IMSS y las columnas del SUA (una por mes)
         $cond = self::condiciones();
         if ($cond) $c['ct'] = [];                           // (CDU) las condiciones de trabajo u observaciones (ver condiciones)
+        $den = self::accesoDenegado();                      // (CDU) la leyenda «ACCESO DENEGADO: …» (ver accesoDenegado)
         $grupo = ''; $despues = false;
         foreach ($titulos as $i => $t0) {
             $g = trim((string)preg_replace('/\s+/u', ' ', (string)($grupos[$i] ?? '')));
@@ -181,6 +212,9 @@ final class Requisitos {
             $p = ' ' . $t . ' ';
             // (CDU) antes que todo lo demás: una columna de observaciones después de la salud no es un curso
             if ($cond && self::esCondicion($t)) { $c['ct'][] = $i; continue; }
+            // (CDU) la columna de la leyenda «ACCESO DENEGADO» (si le ponen título: «ACCESO», «ACCESO DENEGADO») no es un curso; la leyenda
+            // se busca en todas las celdas del renglón (deRenglon)
+            if ($den && preg_match('/^ACCESO( |$)/', $t)) continue;
             // (el registro patronal de la empresa no es el número del trabajador)
             if ($ruta && $c['im'] < 0 && strpos($t, 'PATRONAL') === false && preg_match('/ (IMSS|NSS|SEGURO SOCIAL|AFILIACION) /', $p)) { $c['im'] = $i; continue; }
             if ($ruta && preg_match('/^SUA( |$)/', $t)) { $c['su'][] = $i; continue; }
@@ -685,16 +719,19 @@ final class Requisitos {
             if ($f !== '' || $v !== '') $q['cu'][] = [$n, $g, $f, $v];
             if (count($q['cu'] ?? []) >= self::MAX_CURSOS) break;
         }
-        $sa = array_values(array_filter(array_map(fn($i) => $cel($i), $c['sa']), fn($x) => $x !== '' && !preg_match('/^(N ?\/ ?A|NA|NO|NINGUNA?|-+|0)$/i', $x)));
+        // (CDU) una celda con la leyenda «ACCESO DENEGADO: …» (ver accesoDenegado y abajo) no es una sanción, una condición ni el examen HSE
+        $den = self::accesoDenegado();
+        $esDen = fn(string $v) => $den && self::denegado($v) !== null;
+        $sa = array_values(array_filter(array_map(fn($i) => $cel($i), $c['sa']), fn($x) => $x !== '' && !preg_match('/^(N ?\/ ?A|NA|NO|NINGUNA?|-+|0)$/i', $x) && !$esDen($x)));
         if ($sa) $q['sa'] = mb_substr(mb_strtoupper(implode(' · ', $sa), 'UTF-8'), 0, 200);
-        if (($h = $cel($c['hs'])) !== '') $q['hs'] = mb_substr(mb_strtoupper($h, 'UTF-8'), 0, 40);
+        if (($h = $cel($c['hs'])) !== '' && !$esDen($h)) $q['hs'] = mb_substr(mb_strtoupper($h, 'UTF-8'), 0, 40);
         // (CDU) Las condiciones de trabajo u observaciones (ver condiciones): lo que diga, en mayúsculas; «NA», «NINGUNA», «-» o un número
         // (una fecha de Excel) no. No va en `k`: quien no trae nada se queda igual que antes (su huella no cambia)
         if (!empty($c['ct'])) {
             $ct = [];
             foreach ($c['ct'] as $i) {
                 $v = self::crudo($cel($i));
-                if ($v === '' || $na($v) || preg_match('/^(NO|NINGUNA?|NINGUNO|NADA|SIN (OBSERVACION(ES)?|RESTRICCION(ES)?|CONDICION(ES)?)|-+|\.+|0|\d+([.,]\d+)?)$/iu', textoEstandar($v))) continue;
+                if ($v === '' || $na($v) || $esDen($v) || preg_match('/^(NO|NINGUNA?|NINGUNO|NADA|SIN (OBSERVACION(ES)?|RESTRICCION(ES)?|CONDICION(ES)?)|-+|\.+|0|\d+([.,]\d+)?)$/iu', textoEstandar($v))) continue;
                 $v = mb_strtoupper($v, 'UTF-8');
                 if (!in_array($v, $ct, true)) $ct[] = $v;
             }
@@ -709,6 +746,18 @@ final class Requisitos {
             $q['k'][] = 'su';
             // el más reciente de esa persona: de las columnas del SUA (una por mes), la de más a la derecha que trae algo
             for ($j = count($c['su']) - 1; $j >= 0; $j--) if ($v = self::sua($cel($c['su'][$j]))) { $q['su'] = $v; break; }
+        }
+        // (CDU) «ACCESO DENEGADO: <motivo>» en CUALQUIER celda del renglón (la CN de «GE Y SUS CONTRATISTAS»; en otra hoja, la que sea): `dn`,
+        // el motivo ('' si no trae; varias celdas con motivos distintos, juntos). No va en `k`: quien no la trae se queda igual (su huella
+        // no cambia)
+        if ($den) {
+            $hay = false; $mot = [];
+            foreach ($r as $v) {
+                if (!is_string($v) || ($x = self::denegado($v)) === null) continue;
+                $hay = true;
+                if ($x !== '' && !in_array($x, $mot, true)) $mot[] = $x;
+            }
+            if ($hay) $q['dn'] = mb_substr(implode(' · ', $mot), 0, 300);
         }
         return $q;
     }
@@ -808,7 +857,10 @@ final class Requisitos {
     public static function estado(array $q, string $hoy, ?array $reglas = null): array {
         $R = $reglas ?? self::reglas();
         $k = $q['k'] ?? [];
-        $out = !empty($R['rutaCritica']) ? self::estadoRuta($q, $hoy, $R) : [];
+        // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso (ver accesoDenegado): primero de todo, critico (no entra; también el
+        // personal de una empresa exenta). La caseta usa la MISMA regla (estadoRequisitos de accesos.html)
+        $out = !empty($R['accesoDenegado']) && isset($q['dn']) ? [['dn', 'critico', self::textoDenegado((string)$q['dn'])]] : [];
+        if (!empty($R['rutaCritica'])) $out = array_merge($out, self::estadoRuta($q, $hoy, $R));
         // (CDU) ya no viene en la última base de ingreso que se cargó (Personal::importar la marca): lo demás es de una versión anterior
         // del Excel. Amarillo (✖), nunca rojo por sí sola. La caseta usa la MISMA regla (estadoRequisitos de accesos.html)
         if (!empty($q['nv'])) $out[] = ['nv', 'mal', 'NO VIENE EN LA ÚLTIMA BASE DE INGRESO (desde el ' . self::dmy((string)$q['nv']) . '): sus datos pueden no estar al día'];
@@ -940,9 +992,23 @@ final class Requisitos {
         }
         return $out;
     }
-    /** Lo que le impide entrar hoy por la ruta crítica (los textos), o [] (sin la regla o si no le falta nada). */
+    /** Lo que le impide entrar hoy por la ruta crítica (los textos), o [] (sin la regla o si no le falta nada). (El «ACCESO DENEGADO» de
+     *  la base va aparte: denegadoDe.) */
     public static function criticos(array $q, string $hoy, ?array $reglas = null): array {
-        return array_values(array_map(fn($e) => $e[2], array_filter(self::estado($q, $hoy, $reglas), fn($e) => $e[1] === 'critico')));
+        return array_values(array_map(fn($e) => $e[2], array_filter(self::estado($q, $hoy, $reglas), fn($e) => $e[1] === 'critico' && $e[0] !== 'dn')));
+    }
+    /** El texto de la caseta: «ACCESO DENEGADO: <motivo>» o, sin motivo, «ACCESO DENEGADO (la base no trae el motivo)». */
+    public static function textoDenegado(string $motivo): string {
+        return $motivo !== '' ? 'ACCESO DENEGADO: ' . $motivo : 'ACCESO DENEGADO (la base no trae el motivo)';
+    }
+    /**
+     * (CDU) El motivo del «ACCESO DENEGADO» de una persona por su clave ('' si la base no trae el motivo), o null si no lo tiene (o sin la
+     * regla). Para el servidor: una ENTRADA que llegó de un teléfono que no lo sabía. Vale también para el personal de AVBA.
+     */
+    public static function denegadoDe(PDO $pdo, string $clave): ?string {
+        if (!self::accesoDenegado() || $clave === '') return null;
+        $q = self::de($pdo, [$clave])[$clave] ?? null;
+        return is_array($q) && isset($q['dn']) ? (string)$q['dn'] : null;
     }
     /** Lo mismo de una persona por su clave (para el servidor: una ENTRADA que llegó de un teléfono que no lo sabía). */
     public static function criticosDe(PDO $pdo, string $clave, ?string $hoy = null): array {
@@ -971,13 +1037,19 @@ final class Requisitos {
      */
     public static function color(?array $q, string $hoy, string $empresa = ''): string {
         if (!$q) return '';
+        $e = self::estado($q, $hoy);
+        if (in_array('dn', array_column($e, 0), true)) return 'rojo';       // (CDU) «ACCESO DENEGADO» en la base: también al personal de AVBA
         if (self::exentaDe($empresa) !== '') return 'verde';
-        $n = array_column(self::estado($q, $hoy), 1);
+        $n = array_column($e, 1);
         return in_array('critico', $n, true) ? 'rojo' : (in_array('mal', $n, true) ? 'amarillo' : 'verde');
     }
     /** Por qué: los textos de lo que la pone en rojo o en amarillo («SIN IMSS · SIN SUA»), o ''. */
     public static function porQue(?array $q, string $hoy, string $empresa = ''): string {
-        if (!$q || self::exentaDe($empresa) !== '') return '';
+        if (!$q) return '';
+        if (self::exentaDe($empresa) !== '') {
+            $dn = array_values(array_filter(self::estado($q, $hoy), fn($e) => $e[0] === 'dn'));
+            return $dn ? $dn[0][2] : '';
+        }
         $l = array_filter(self::estado($q, $hoy), fn($e) => $e[1] === 'critico' || $e[1] === 'mal');
         return implode(' · ', array_map(fn($e) => $e[2], array_slice(array_values($l), 0, 4)));
     }
@@ -1033,6 +1105,7 @@ final class Requisitos {
                      . (!empty($x['fu']) ? ' (posterior a cuando se guardó el Excel: revisa)' : '')));
         }
         if (($q['sa'] ?? '') !== '') $o['Sanción'] = (string)$q['sa'];
+        if (isset($q['dn']) && !empty($R['accesoDenegado'])) $o['Acceso denegado'] = $q['dn'] !== '' ? '«' . $q['dn'] . '»' : 'sí, sin el motivo';
         if (($q['ct'] ?? '') !== '') $o['Condiciones de trabajo'] = (string)$q['ct'];
         if (($q['hs'] ?? '') !== '') $o['Examen HSE'] = (string)$q['hs'];
         foreach ($q['cu'] ?? [] as $c) {
@@ -1066,7 +1139,8 @@ final class Requisitos {
             $va = $a[$k] ?? null; $vb = $b[$k] ?? null;
             if ($va === $vb) continue;
             if ($k === 'En la base de ingreso') { $out[] = $vb === null ? 'Vuelve a venir en la base de ingreso' : 'Ya no viene en la base de ingreso'; continue; }
-            $sin = fn(bool $antes) => strpos($k, 'Curso ') === 0 ? ($antes ? '(no lo tenía)' : '(ya no viene)') : (in_array($k, ['Sanción', 'Condiciones de trabajo'], true) ? '(ninguna)' : '(sin dato)');
+            $sin = fn(bool $antes) => strpos($k, 'Curso ') === 0 ? ($antes ? '(no lo tenía)' : '(ya no viene)')
+                 : (in_array($k, ['Sanción', 'Condiciones de trabajo'], true) ? '(ninguna)' : ($k === 'Acceso denegado' ? '(no)' : '(sin dato)'));
             $txt = $k . ': ' . ($va ?? $sin(true)) . ' → ' . ($vb ?? $sin(false));
             if (strpos($k, 'Curso ') === 0) $cursos[] = $txt; else $out[] = $txt;
         }
@@ -1153,7 +1227,10 @@ final class Requisitos {
               // (CDU) marcados «no viene en la última base de ingreso» (nv)
               'no_viene' => 0,
               // (CDU) con condiciones de trabajo u observaciones (ct) y hasta 3 de ellas, para el texto de la revisión
-              'condiciones' => 0, 'condiciones_ej' => []];
+              'condiciones' => 0, 'condiciones_ej' => [],
+              // (CDU) con «ACCESO DENEGADO» en la base (dn; también el personal de AVBA): cuántos, cuántos sin el motivo y hasta 3 motivos
+              'denegados' => 0, 'denegados_sin_motivo' => 0, 'denegados_ej' => []];
+        $conDn = self::accesoDenegado();
         $emps = array_values($empresas);
         foreach (array_values($qs) as $i => $q) {
             $ex = self::exentaDe((string)($emps[$i] ?? '')) !== '';
@@ -1163,6 +1240,11 @@ final class Requisitos {
             if (($q['ct'] ?? '') !== '') {
                 $r['condiciones']++;
                 if (count($r['condiciones_ej']) < 3 && !in_array($q['ct'], $r['condiciones_ej'], true)) $r['condiciones_ej'][] = mb_substr((string)$q['ct'], 0, 80);
+            }
+            if ($conDn && isset($q['dn'])) {
+                $r['denegados']++;
+                if ((string)$q['dn'] === '') $r['denegados_sin_motivo']++;
+                elseif (count($r['denegados_ej']) < 3 && !in_array($q['dn'], $r['denegados_ej'], true)) $r['denegados_ej'][] = mb_substr((string)$q['dn'], 0, 80);
             }
             foreach (['me', 'ad'] as $kk) {
                 if (!empty($q[$kk]['md'])) $r['fechas_mes_dia']++;

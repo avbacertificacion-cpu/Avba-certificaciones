@@ -88,6 +88,8 @@ correr sigue php/jornadas        "php $T/php/asistencia_jornadas.php"
 correr sigue php/fechas_mes_dia  "php $T/php/fechas_mes_dia.php cdu && php $T/php/fechas_mes_dia.php atc"
 correr sigue php/fechas_mes_en_letra "php $T/php/fechas_mes_en_letra.php cdu && php $T/php/fechas_mes_en_letra.php atc"
 correr sigue php/ruta_critica   "php $T/php/ruta_critica.php cdu && php $T/php/ruta_critica.php atc"
+# (CDU) «ACCESO DENEGADO: <motivo>» de la base de ingreso (cuidado 46): cómo se lee la leyenda, el estado, el color y el resumen; ATC sin cambios
+correr sigue php/acceso_denegado "php $T/php/acceso_denegado.php cdu && php $T/php/acceso_denegado.php atc"
 correr sigue php/permisos_administracion "php $T/php/permisos_administracion.php cdu && php $T/php/permisos_administracion.php atc"
 # Los acentos descompuestos (NFD) de una celda se juntan al leerla, con intl y sin ella (api/lib/xlsx_lector.php)
 correr sigue php/nfc             "php $T/php/nfc.php"
@@ -244,6 +246,10 @@ correr sigue pantalla/ruta_critica "( bash $T/plantas.sh >/dev/null && node $T/p
 # en la caseta y el supervisor; ATC sin cambios
 correr sigue api/condiciones      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_condiciones_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/condiciones "( bash $T/plantas.sh >/dev/null && node $T/pantalla/condiciones_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# (CDU) «ACCESO DENEGADO: <motivo>» en la base (cualquier celda que empiece así; en GE, la columna CN; regla ingreso.accesoDenegado): la caseta
+# no deja entrar y dice por qué (también al personal de AVBA), el intento queda en las incidencias, la revisión de la carga lo cuenta; ATC sin cambios
+correr sigue api/acceso_denegado      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_acceso_denegado_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/acceso_denegado "( bash $T/plantas.sh >/dev/null && node $T/pantalla/acceso_denegado_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # «VALIDAR PERSONA»: el guardia ve si tiene todo para entrar o qué le falta, sin registrar nada (CDU con QR y ATC con la app)
 correr sigue pantalla/validar    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/validar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # (CDU) El personal de AVBA entra en verde aunque le falte algo (regla ingreso.exentas); el veto y las incidencias siguen igual

@@ -496,7 +496,10 @@ class ControlAccesos {
         $ruta = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Requisitos::criticosDe($this->pdo, self::claveId($codigo), $fecha) : [];
         // Y con un DESCANSO PROGRAMADO (ATC: api/Descansos.php): el día de la lectura, de las 00:00 a las 23:59
         $desc = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Descansos::deHoy($this->pdo, self::claveId($codigo), $fecha) : null;
+        // Y con «ACCESO DENEGADO: <motivo>» en la base de ingreso (CDU: Requisitos::accesoDenegado; también el personal de AVBA)
+        $den = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Requisitos::denegadoDe($this->pdo, self::claveId($codigo)) : null;
         return ($vetado ? ['vetado' => $vetado['motivo']] : []) + ($ruta ? ['ruta_critica' => implode(' · ', $ruta)] : [])
+             + ($den !== null ? ['denegado' => Requisitos::textoDenegado($den)] : [])
              + ($desc ? ['descanso' => Descansos::textoFecha($desc['fecha'])] : []) + ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
                 'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '', 'sugerido' => $val['sugerido'] ?? '',
                 'message' => ($tipo === 'entrada' ? 'Entrada' : 'Salida') . ' registrada a las ' . substr($cap, 11, 5) . '.'
@@ -1089,9 +1092,14 @@ class ControlAccesos {
      */
     public const INC_RUTA = 'RUTA_CRITICA';
     public const NOMBRE_INC_RUTA = 'Intentó entrar sin IMSS o SUA (ruta crítica)';
+    /** (CDU) El intento de entrar de quien trae «ACCESO DENEGADO: <motivo>» en la base de ingreso (Requisitos::accesoDenegado). Como el de
+     *  la ruta crítica: lo anota la caseta sola, va aparte de INCIDENCIAS (ATC no cambia) y no pinta a la persona en amarillo ni en morado. */
+    public const INC_DENEGADO = 'DENEGADO';
+    public const NOMBRE_INC_DENEGADO = 'Intentó entrar con acceso denegado en la base';
     /** El nombre de un tipo de incidencia: los de la caseta y los del supervisor («S_EPP» → «Mal uso del EPP»: su regla) */
     public static function nombreIncidencia(string $tipo): string {
         if ($tipo === self::INC_RUTA) return self::NOMBRE_INC_RUTA;
+        if ($tipo === self::INC_DENEGADO) return self::NOMBRE_INC_DENEGADO;
         if ($tipo === Descansos::INC) return Descansos::NOMBRE_INC;          // (ATC) el intento de entrar en su día de descanso
         return self::INCIDENCIAS[$tipo] ?? (IncidenciasSupervisor::nombre($tipo) ?: $tipo);
     }
@@ -1146,7 +1154,8 @@ class ControlAccesos {
         if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
 
         $tipo = strtoupper(trim((string)($p['incidencia'] ?? '')));
-        if (!isset(self::INCIDENCIAS[$tipo]) && !($tipo === self::INC_RUTA && Requisitos::rutaCritica()) && !($tipo === Descansos::INC && Descansos::disponible())) {
+        if (!isset(self::INCIDENCIAS[$tipo]) && !($tipo === self::INC_RUTA && Requisitos::rutaCritica()) && !($tipo === Descansos::INC && Descansos::disponible())
+            && !($tipo === self::INC_DENEGADO && Requisitos::accesoDenegado())) {
             return ['status' => 'error', 'message' => 'Elige qué tipo de incidencia es.'];
         }
         $detalle = mb_substr(trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', (string)($p['detalle'] ?? ''))), 0, 500);

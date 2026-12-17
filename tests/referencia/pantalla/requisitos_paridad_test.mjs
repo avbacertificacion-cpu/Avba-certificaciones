@@ -35,7 +35,7 @@ const acc = readFileSync(path.join(RAIZ, 'accesos.html'), 'utf8');
 const sup = readFileSync(path.join(RAIZ, 'supervisor.html'), 'utf8');
 const caseta = () => modulo([variable(acc, 'REGLAS_INGRESO'), variable(acc, 'POLIZA_RE'),
   ...['dos', 'fechaDe', 'mezclarIngreso', 'masMeses', 'diasEntre', 'negativoSalud', 'estadoInduccion', 'vigenciaInduccion', 'menosUnDia', 'notaInduccion', 'calificacionDe', 'estadoRequisitos', 'nombrePoliza',
-      'polizaEnSua', 'conVencimiento', 'estadoRuta', 'estadoCurso', 'fechaCorta'].map(n => extraer(acc, n))].join('\n'),
+      'polizaEnSua', 'conVencimiento', 'estadoRuta', 'estadoCurso', 'fechaCorta', 'textoDenegado'].map(n => extraer(acc, n))].join('\n'),
   'mezclarIngreso, estadoRequisitos, estadoCurso, REGLAS_INGRESO');
 const supervisor = () => modulo([variable(sup, 'R_CURSOS'), ...['dos', 'fechaDe', 'mezclarIngreso', 'masMeses', 'diasEntre', 'estadoCurso'].map(n => extraer(sup, n))].join('\n'),
   'mezclarIngreso, estadoCurso');
@@ -63,6 +63,8 @@ for (const tz of ['America/Mexico_City', 'UTC']) {
     if (hoy === '2026-12-09' && tz === 'UTC') ok(A.REGLAS_INGRESO.calificacionEstricta === (planta === 'cdu'), `${planta.toUpperCase()}: la caseta recibe calificacionEstricta = ${A.REGLAS_INGRESO.calificacionEstricta}`);
     // …y el tope de la inducción (6 meses) también
     if (hoy === '2026-12-09' && tz === 'UTC') ok(A.REGLAS_INGRESO.induccion.maxMeses === (planta === 'cdu' ? 6 : 0), `${planta.toUpperCase()}: la caseta recibe induccion.maxMeses = ${A.REGLAS_INGRESO.induccion.maxMeses}`);
+    // …y la leyenda «ACCESO DENEGADO» de la base (sólo CDU)
+    if (hoy === '2026-12-09' && tz === 'UTC') ok(A.REGLAS_INGRESO.accesoDenegado === (planta === 'cdu'), `${planta.toUpperCase()}: la caseta recibe accesoDenegado = ${A.REGLAS_INGRESO.accesoDenegado}`);
   }
 }
 // Algunos que deben estar en el banco (que no se quede vacío por un error al armarlo)
@@ -78,7 +80,10 @@ for (const t of ['mal INDUCCIÓN NO APROBADA (DESAPROBADO)', 'aviso Antidoping: 
                  // (15/12/2026) las celdas de salud con un error de dedo
                  'bien Antidoping vigente hasta 01/05/2027 (el Excel dice «31/1072026»: tenía un error de dedo)',
                  'bien Antidoping vigente hasta 20/03/2027 (el Excel dice 20/09/2826: el año venía mal escrito)',
-                 'mal ANTIDOPING VENCIDO (es del 31/01/2026) (el Excel dice «31/0172026»: tenía un error de dedo)'])
+                 'mal ANTIDOPING VENCIDO (es del 31/01/2026) (el Excel dice «31/0172026»: tenía un error de dedo)',
+                 // (17/12/2026) «ACCESO DENEGADO: <motivo>» de la base
+                 'critico ACCESO DENEGADO: NO PRESENTÓ SU ALTA', 'critico ACCESO DENEGADO: REINCIDENCIA', 'critico ACCESO DENEGADO: FALTA DE PAGO',
+                 'critico ACCESO DENEGADO (la base no trae el motivo)'])
   ok(textos.some(x => x.startsWith(t)), 'el banco de CDU trae «' + t + '»');
 ok(b.casos.every(c => !c.q.me || !('r' in c.q.me)), 'lo que se compara es lo que llega al teléfono (sin «r»)');
 
