@@ -14,6 +14,12 @@
 //    visita» con otra práctica, el índice salta al capítulo 8 (la práctica se prepara sola: verde en la caseta), las flechas
 //    del teclado y Esc.
 //  · En una sala de la demostración la visita no arranca sola: la invitan el menú y la pantalla de perfiles.
+//  · El motor (js/rd-tour.js): la práctica se crea en la misma carga (una sola vez app.html), el guion se elige con &guion=
+//    (aquí siempre el del contratista: así no depende de cuál sea el principal) y &cap= arranca en un capítulo; ninguna
+//    notificación encima de lo resaltado, de la tarjeta ni del resultado (en el teléfono, una a la vez); «Desliza para ver
+//    más»; el teclado no se escapa detrás del velo; si la pantalla cambia por fuera, regresa a la del paso; en la computadora
+//    y en el teléfono horizontal la tarjeta va como panel a la derecha; el cierre con «Hablemos de su planta» (mailto) y
+//    «Compartir con mi equipo»; dos pestañas («Seguir aquí»); el esqueleto del guion de la planta.
 const { chromium } = require('playwright');
 const B = process.env.DEMO_URL || 'http://localhost:8794/demo/documental/';
 let fallas = 0;
@@ -23,14 +29,39 @@ const api = async cuerpo => (await fetch(B + 'sala.php', { method: 'POST', heade
 
 const peticiones = [];          // todo lo que va a sala.php (la práctica no debe ir)
 const notis = [];               // cada notificación que salió (como en el iPhone)
+const choques = [];             // una notificación encima de lo resaltado, de la tarjeta o del resultado; o más de una en el teléfono
 async function equipo(b, nombre, ancho, alto, movil, sala) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: alto }, timezoneId: 'America/Mexico_City', deviceScaleFactor: 1, isMobile: !!movil, hasTouch: !!movil });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await ctx.exposeBinding('__choque', (src, t) => { choques.push(nombre + ': ' + t); });
   // La sala de la demostración que este equipo ya tenía (la visita no debe cambiarla)
   if (sala) await ctx.addInitScript(s => { try { if (!localStorage.getItem('rdemo_sala')) localStorage.setItem('rdemo_sala', s); } catch (e) { /* nada */ } }, sala);
   await ctx.exposeBinding('__noti', (src, t) => { notis.push(t); });
   await ctx.addInitScript(() => {
-    new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.classList && n.classList.contains('vg-noti')) window.__noti(n.innerText.replace(/\s+/g, ' ')); })
+    new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.classList && n.classList.contains('vg-noti')) window.__noti(n.textContent.replace(/\s+/g, ' ')); })
       .observe(document, { childList: true, subtree: true });
+    // Cada 200 ms: ninguna notificación (ya acomodada) encima de la tarjeta, de la parte de arriba de lo resaltado ni de lo principal
+    // del resultado de la caseta; en el teléfono, a lo más una a la vez.
+    const cruza = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+    let ultimo = '';
+    setInterval(() => {
+      try {
+        const T = window.RD && RD.TOUR; if (!T || !T.activo) return;
+        const ns = [...document.querySelectorAll('.vg-notis:not(.espera) .vg-noti:not(.sale)')].filter(n => Date.now() - (n.__t || (n.__t = Date.now())) > 650);
+        if (!ns.length) return;
+        const id = T.paso() ? T.paso().id : '';
+        const quejas = [];
+        if (innerWidth <= 560 && document.querySelectorAll('.vg-noti:not(.sale)').length > 1) quejas.push('más de una a la vez');
+        const prot = [];
+        const h = document.querySelector('.vg-hoja'); if (h && !h.hidden) prot.push(['la tarjeta', h.getBoundingClientRect()]);
+        const o = T.objetivo(); if (o) { const q = o.getBoundingClientRect(); prot.push(['lo resaltado', { left: q.left, right: q.right, top: q.top, bottom: Math.min(q.bottom, q.top + 48) }]); }
+        for (const e of document.querySelectorAll('.resultado .grande, .resultado .ico')) prot.push(['el resultado', e.getBoundingClientRect()]);
+        for (const n of ns) { const r = n.getBoundingClientRect(); for (const [que, x] of prot) if (cruza(r, x)) quejas.push('encima de ' + que); }
+        const t = quejas.length ? id + ' (' + [...new Set(quejas)].join(', ') + ')' : '';
+        if (t && t !== ultimo) window.__choque(t);
+        ultimo = t;
+      } catch (e) { /* nada */ }
+    }, 200);
   });
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página · ' + nombre + '] ' + e.message); });
@@ -43,33 +74,41 @@ const esperaQue = async (p, fn, arg, ms) => { try { await p.waitForFunction(fn, 
 const sinLado = p => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 const texto = (p, s) => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }, s);
 
-// Toca como una persona: en el centro del elemento, y sólo si ahí está él (no la tarjeta, un aviso ni el velo). Con «paso», sólo si
-// la visita sigue en ese paso (si ya cambió, no toca: el botón sería del paso siguiente).
-async function tocar(p, el, movil, conScroll, paso) {
-  if (!el) return { no: 1 };
-  if (conScroll) await el.evaluate(e => e.scrollIntoView({ block: 'center' })).catch(() => {});   // dentro de una ventana, como lo haría la persona
-  let pt = null;
+// Toca como una persona: en el centro del elemento, y sólo si ahí está él (no la tarjeta, un aviso ni el velo). «sel» es un selector
+// (o una función que regresa el elemento): se vuelve a buscar en cada intento, así un nodo que se volvió a pintar no se pierde. Con
+// «paso», sólo si la visita sigue en ese paso y está lista (RD.TOUR.listo()); si ya cambió, no toca: el botón sería del siguiente.
+async function tocar(p, sel, movil, conScroll, paso) {
+  const buscar = async () => (typeof sel === 'string' ? p.$(sel) : typeof sel === 'function' ? (await sel()) : sel);
+  let pt = null, el = null, primero = true;
   const t0 = Date.now();
   while (Date.now() - t0 < 8000) {
+    el = await buscar().catch(() => null);
+    if (el && el.asElement) el = el.asElement();
+    if (!el) { pt = { no: 1 }; await espera(200); continue; }
+    if (conScroll && primero) { primero = false; await el.evaluate(e => e.scrollIntoView({ block: 'center' })).catch(() => {}); }   // dentro de una ventana, como lo haría la persona
     pt = await el.evaluate(async (e, paso) => {
-      if (paso && RD.TOUR.paso().id !== paso) return { cambio: 1 };
+      const T = RD.TOUR;
+      if (paso && (T.paso().id !== paso)) return { cambio: 1 };
+      if (paso && !T.listo()) return { espera: 1 };
       if (!e.isConnected) return { no: 1 };
       const r0 = e.getBoundingClientRect();                // una persona no toca algo que todavía se está moviendo (la tarjeta al entrar)
       await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
-      if (paso && RD.TOUR.paso().id !== paso) return { cambio: 1 };
+      if (paso && T.paso().id !== paso) return { cambio: 1 };
+      if (!e.isConnected) return { no: 1 };
       const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + Math.min(r.height / 2, 30);
       if (Math.abs(r.top - r0.top) > 1 || Math.abs(r.left - r0.left) > 1) return { mueve: 1 };
       if (r.width < 2 || r.height < 2 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return { fuera: 1 };
       const a = document.elementFromPoint(x, y);
       return { x, y, libre: !!a && (a === e || e.contains(a)), encima: a ? String(a.className || a.tagName).slice(0, 40) : '' };
     }, paso || '').catch(() => ({ no: 1 }));
-    if (pt.libre || pt.no || pt.cambio) break;
+    if (pt.libre || pt.cambio) break;
     await espera(200);
   }
   if (!pt || !pt.libre) return pt || {};
   if (movil) await p.touchscreen.tap(pt.x, pt.y); else await p.mouse.click(pt.x, pt.y);
   return pt;
 }
+const objetivoH = p => () => p.evaluateHandle(() => RD.TOUR.objetivo());
 // Lo resaltado del paso: se ve (al menos su parte de arriba) y nada lo tapa (se espera a que pase un aviso)
 async function objetivoLibre(p) {
   const t0 = Date.now();
@@ -108,16 +147,21 @@ const hojaBien = p => p.evaluate(() => {
     await tel.goto(B + 'index.html');
     ok(await esperaQue(tel, s => (document.querySelector('#codigo') || {}).textContent === s, SALA), 'La portada abre la sala que el equipo ya tenía (' + SALA + ')');
     const hrefVg = await tel.$eval('.pq.vg a', a => a.getAttribute('href')).catch(() => '');
-    ok(/app\.html\?tour=nueva&planta=Planta%20de%20prueba/.test(hrefVg), 'La portada trae la tarjeta «Visita guiada» con su QR (cada quien en su teléfono): ' + hrefVg.replace(/^.*\//, ''));
-    ok(/Visita guiada/.test(await texto(tel, '#vg-ir')), 'Arriba, el botón «▶ Visita guiada»');
-    await tocar(tel, await tel.$('#vg-ir'), true);
+    ok(/app\.html\?tour=nueva/.test(hrefVg) && /planta=Planta%20de%20prueba/.test(hrefVg), 'La portada trae la tarjeta «Visita guiada» con su QR (cada quien en su teléfono): ' + hrefVg.replace(/^.*\//, ''));
+    ok(/visita guiada/i.test(await texto(tel, '#vg-ir')), 'Arriba, el botón de la visita guiada');
+    // El camino del contratista (el guion que esta prueba recorre), con la planta de la sala
+    const docs = [];
+    tel.on('request', r => { if (r.resourceType() === 'document') docs.push(r.url()); });
+    await tel.goto(B + 'app.html?tour=nueva&guion=contratista&planta=' + encodeURIComponent('Planta de prueba (demo)'));
     ok(await esperaQue(tel, () => window.RD && RD.TOUR && RD.TOUR.paso && RD.TOUR.paso() && RD.TOUR.paso().id === 'bienvenida', null, 15000), 'La visita empieza con su portada');
     const PRACT = await tel.evaluate(() => RD.S.codigo);
     const url0 = tel.url();
-    ok(/^VG[A-Z0-9]{5}$/.test(PRACT) && /[?&]sala=VG[A-Z0-9]{5}&tour=1#\/proveedor\/E4$/.test(url0), 'Abre una práctica nueva (' + PRACT + ') en el portal del proveedor: ' + url0.replace(/^.*\//, ''));
+    ok(/^VG[A-Z0-9]{5}$/.test(PRACT) && /[?&]sala=VG[A-Z0-9]{5}&tour=1&guion=contratista#\/proveedor\/E4$/.test(url0), 'Abre una práctica nueva (' + PRACT + ') en el portal del proveedor: ' + url0.replace(/^.*\//, ''));
+    ok(docs.filter(u => /app\.html/.test(u)).length === 1, 'La práctica se crea en la misma carga: app.html se pidió una sola vez (' + docs.filter(u => /app\.html/.test(u)).length + ')');
+    ok(await tel.evaluate(() => RD.TOUR.guion()) === 'contratista', 'El guion: «contratista» (&guion=contratista)');
     ok(await tel.evaluate(() => RD.S.E.planta.nombre) === 'Planta de prueba (demo)', 'La práctica lleva el nombre de la planta de la sala');
     ok(await tel.evaluate(() => localStorage.getItem('rdemo_sala')) === SALA, 'La sala de la demostración del equipo no cambia');
-    ok(/Práctica/.test(await texto(tel, '#sala')), 'Arriba dice «Práctica» (no el código de una sala)');
+    ok(/Visita guiada/.test(await texto(tel, '#sala')), 'Arriba dice «Visita guiada» (no el código de una sala)');
     await espera(900);                                     // que termine de subir (su animación)
     const port = await tel.evaluate(() => {
       const h = document.querySelector('.vg-hoja'), img = h.querySelector('.vg-logo img');
@@ -126,7 +170,7 @@ const hojaBien = p => p.evaluate(() => {
     ok(port.modo === 'portada' && port.tit === 'El camino del proveedor' && port.filas === 5 && port.logo, 'Portada: «El camino del proveedor», el logo de AVBA y 5 cosas que va a ver');
     ok(['comenzar', 'auto-comenzar', 'explorar'].every(x => port.botones.includes(x)), 'Con «Comenzar», «Verla en automático» y «Ahora no: explorar por mi cuenta»');
     ok((await hojaBien(tel)).ok && await sinLado(tel), 'La portada cabe en el teléfono (390 px) y nada se sale de lado');
-    await tocar(tel, await tel.$('.vg-hoja [data-vg="comenzar"]'), true);
+    await tocar(tel, '.vg-hoja [data-vg="comenzar"]', true);
 
     const vistos = [], tapados = [], hojasMal = [], ladoMal = [];
     let ultimo = null, tPaso = Date.now(), recargado = false, explorado = false, bloqueoProbado = false;
@@ -141,6 +185,19 @@ const hojaBien = p => p.evaluate(() => {
         const hb = await hojaBien(tel);
         if (!hb.ok && ((await paso(tel)) || {}).id === st.id) hojasMal.push(st.id + ' ' + JSON.stringify(hb));   // (si ya cambió de paso, la tarjeta del siguiente apenas va entrando)
         const lib = await objetivoLibre(tel); if (lib && !lib.libre) tapados.push(st.id + ' (encima: ' + lib.encima + ')');
+        if (st.id === 'semaforo') {                         // el teclado no se escapa detrás del velo: la pantalla y la barra quedan «inert», salvo lo resaltado
+          const ine = await tel.evaluate(() => { const o = RD.TOUR.objetivo(), m = document.querySelector('#main'); let x = o; while (x && x !== m && !x.inert) x = x.parentElement; return { barra: document.querySelector('header.top').inert, objLibre: !!o && x === m && !m.inert, hermano: [...m.querySelectorAll('.tabs, .kpis')].every(e => !!e.closest('[inert]')), dialog: document.querySelector('.vg-hoja').getAttribute('role') + '/' + document.querySelector('.vg-hoja').getAttribute('aria-modal') }; });
+          ok(ine.barra && ine.objLibre && ine.hermano && ine.dialog === 'dialog/true', 'Con el velo, la barra y lo demás de la pantalla quedan «inert» (el teclado no se escapa); lo resaltado no; la tarjeta es un diálogo modal');
+        }
+        if (st.id === 'consejos') {                         // «Hay más»: el degradado y «Desliza para ver más»
+          const m0 = await tel.evaluate(() => { const c = document.querySelector('.vg-hoja .vg-cont'); return { mas: document.querySelector('.vg-hoja').classList.contains('mas'), pild: !!document.querySelector('.vg-hoja .vg-mas button'), sobra: c.scrollHeight - c.clientHeight, top: c.scrollTop }; });
+          if (m0.sobra > 4) {
+            await tocar(tel, '.vg-hoja .vg-mas button', true);
+            await espera(700);
+            const m1 = await tel.evaluate(() => document.querySelector('.vg-hoja .vg-cont').scrollTop);
+            ok(m0.mas && m0.pild && m1 > m0.top, '«Consejos» no cabe: la tarjeta lo dice («Desliza para ver más») y al tocarlo se desliza (' + m0.sobra + ' px de más)');
+          } else ok(true, '«Consejos» cabe completo en la tarjeta');
+        }
 
         // Lo demás de la página no se puede tocar: el «Subir» de otro documento no abre nada
         if (st.id === 'sat-subir' && !bloqueoProbado) {
@@ -160,12 +217,12 @@ const hojaBien = p => p.evaluate(() => {
           } else ok(false, 'No se encontró el «Subir» de la constancia fiscal en la pantalla');
         }
         if (st.id === 'numeros') {                          // el índice (tocar la barra de avance): los 9 capítulos caben sin desplazar
-          await tocar(tel, await tel.$('.vg-hoja [data-vg="indice"]'), true);
+          await tocar(tel, '.vg-hoja [data-vg="indice"]', true);
           await esperaQue(tel, () => document.querySelectorAll('.vg-indice [data-vg="cap"]').length === 9);
           await espera(500);
           const ix = await tel.evaluate(() => { const c = document.querySelector('.vg-hoja .vg-cont'); return { cabe: c.scrollHeight <= c.clientHeight + 1, aqui: (document.querySelector('.vg-indice .act-fila') || {}).innerText || '' }; });
           ok(ix.cabe && (await hojaBien(tel)).ok && /2\. Tu portal/.test(ix.aqui) && /Aquí/.test(ix.aqui), 'Teléfono: el índice muestra los 9 capítulos sin desplazar, con «Aquí» en «2. Tu portal»');
-          await tocar(tel, await tel.$('.vg-hoja [data-vg="volver-paso"]'), true);
+          await tocar(tel, '.vg-hoja [data-vg="volver-paso"]', true);
           ok(await esperaQue(tel, () => RD.TOUR.paso().id === 'numeros' && !RD.TOUR.paso().especial), '«‹ Volver al paso» regresa a donde iba');
         }
         if (st.id === 'per-qr' && !recargado) {           // recargar la página: sigue en el mismo paso, con lo que ya hizo
@@ -180,29 +237,34 @@ const hojaBien = p => p.evaluate(() => {
         }
         if (st.id === 'alerta-intento' && !explorado) {   // «✕» → «Explorar la práctica»: se usa libre y se retoma donde iba
           explorado = true;
-          await tocar(tel, await tel.$('.vg-hoja [data-vg="salir"]'), true);
+          await tocar(tel, '.vg-hoja [data-vg="salir"]', true);
           ok(await esperaQue(tel, () => /Salir de la visita guiada/.test((document.querySelector('.vg-hoja .vg-tit') || {}).textContent || '')), '«✕» pregunta: seguir, explorar o volver a la demostración');
-          await tocar(tel, await tel.$('.vg-hoja [data-vg="explorar"]'), true);
+          await tocar(tel, '.vg-hoja [data-vg="explorar"]', true);
           const lib2 = await esperaQue(tel, () => !RD.TOUR.activo && !document.body.classList.contains('vg-on') && [...document.querySelectorAll('.vg-b')].every(x => x.hidden));
           const mini = await texto(tel, '.vg-mini');
           ok(lib2 && /Retomar la visita guiada/.test(mini) && /Capítulo 6 de 9/.test(mini), 'Explorar: la página se usa libre y abajo queda «Retomar la visita guiada · Capítulo 6 de 9»');
           await tel.evaluate(() => { location.hash = '#/proveedor/E4/empresa'; });
           await esperaQue(tel, () => !!document.querySelector('[data-k="req-E4-SUA"]'));
           ok(/Retomar la visita guiada/.test(await texto(tel, '.vg-invita')), 'En el portal del proveedor, la tarjeta «Retomar la visita guiada»');
-          await tocar(tel, await tel.$('.vg-invita'), true, true);
+          await tocar(tel, '.vg-invita', true, true);
           ok(await esperaQue(tel, () => RD.TOUR.activo && RD.TOUR.paso().id === 'alerta-intento' && !document.querySelector('.vg-mini') && location.hash === '#/proveedor/E4/avisos'), 'Retomar: vuelve al mismo paso («Tus alertas»), en su pantalla');
           ultimo = 'alerta-intento'; tPaso = Date.now();
           continue;
         }
         if (st.id === 'sat-rechazo' || st.id === 'sat-valida' || st.id === 'exp-ine-ok') {
-          // Cómo se leyó el documento que se acaba de subir (lo guarda la práctica) y lo que dice la ventana
+          // Cómo se leyó el documento que se acaba de subir (lo guarda la práctica) y lo que dice la ventana: se lee en ESE paso
+          await esperaQue(tel, id => RD.TOUR.paso().id === id && RD.TOUR.listo() && !!document.querySelector('.dlg .veredicto'), st.id, 8000);
           const v = await tel.evaluate(ine => {
             const E = RD.S.E, d = RD.D.ultimo(E, ine ? RD.TOUR.persona() : 'E4', ine ? 'INE' : 'OPINION_SAT'), r = document.querySelector('.dlg .veredicto');
             return { v: r ? (r.classList.contains('valido') ? 'valido' : r.classList.contains('observado') ? 'observado' : 'rechazado') : '', motor: d && d.ocr ? d.ocr.motor : '', ver: d && d.auto ? d.auto.veredicto : '',
               err: d && d.auto ? ((d.auto.checks.find(x => x.n === 'error') || {}).t || '') : '', hint: (document.querySelector('.dlg .proceso .hint') || {}).textContent || '', tit: document.querySelector('.vg-hoja .vg-tit').textContent };
           }, st.id === 'exp-ine-ok');
           const leido = v.motor === 'tesseract' && /Leído con OCR/.test(v.hint);
-          if (st.id === 'sat-rechazo') ok(leido && v.v === 'rechazado' && v.ver === 'rechazado' && /negativ/i.test(v.err) && /no válido/.test(v.tit), 'La opinión del SAT «negativa», leída con OCR de verdad (' + v.hint + '): la validación automática la rechaza en segundos («' + v.err + '»)');
+          if (st.id === 'sat-rechazo') {
+            ok(leido && v.v === 'rechazado' && v.ver === 'rechazado' && /negativ/i.test(v.err) && /no válido/.test(v.tit), 'La opinión del SAT «negativa», leída con OCR de verdad (' + v.hint + '): la validación automática la rechaza en segundos («' + v.err + '»)');
+            const m = await tel.evaluate(() => ({ m: RD.TOUR.medicion('OPINION_SAT'), s: RD.TOUR.segundos(RD.TOUR.medicion('OPINION_SAT')) }));
+            ok(!!m.m && m.m.ocr && m.m.ms > 0 && m.m.veredicto === 'rechazado' && /^\d+\.\d s$/.test(m.s), 'El tiempo medido de verdad, del toque al veredicto con el OCR: ' + m.s + ' (RD.TOUR.medicion)');
+          }
           if (st.id === 'sat-valida') ok(leido && (v.v === 'valido' || v.v === 'observado') && v.ver === v.v, 'La opinión correcta, leída con OCR (' + v.hint + '): pasa a revisión de AVBA (' + v.v + ')');
           if (st.id === 'exp-ine-ok') ok(leido && (v.v === 'valido' || v.v === 'observado') && /INE/.test(v.tit), 'La INE de muestra, leída con OCR (también el reverso; ' + v.hint + '): «' + v.tit + '»');
         }
@@ -224,11 +286,11 @@ const hojaBien = p => p.evaluate(() => {
         }
         if (st.id === 'vence') {                            // «¿Qué pasaría si…?»: el estatus en unos días, sin cambiar la práctica
           const segs = await tel.$$eval('.vg-hoja [data-vg="seg"]', l => l.map(x => x.textContent));
-          await tocar(tel, await tel.$('.vg-hoja [data-vg="seg"][data-k="1"]'), true); await espera(300);
+          await tocar(tel, '.vg-hoja [data-vg="seg"][data-k="1"]', true); await espera(300);
           const f1 = await tel.$$eval('.vg-futuro .vg-fila', l => l.map(x => x.className + ' ' + x.innerText.replace(/\s+/g, ' ')));
-          await tocar(tel, await tel.$('.vg-hoja [data-vg="seg"][data-k="2"]'), true); await espera(300);
+          await tocar(tel, '.vg-hoja [data-vg="seg"][data-k="2"]', true); await espera(300);
           const f2 = await tel.$$eval('.vg-futuro .vg-fila', l => l.map(x => x.className + ' ' + x.innerText.replace(/\s+/g, ' ')));
-          await tocar(tel, await tel.$('.vg-hoja [data-vg="seg"][data-k="0"]'), true); await espera(300);
+          await tocar(tel, '.vg-hoja [data-vg="seg"][data-k="0"]', true); await espera(300);
           const f0 = await tel.$$eval('.vg-futuro .vg-fila', l => l.map(x => x.className));
           const real = await tel.evaluate(() => ({ hoy: RD.HOY || null, est: RD.D.estadoPersona(RD.S.E, RD.S.E.personas[RD.TOUR.persona()]).codigo }));
           ok(segs.length === 3 && segs[0] === 'Hoy' && /^En \d+ días?$/.test(segs[1]) && /^En \d+ días?$/.test(segs[2]), '«¿Qué pasaría si…?»: ' + segs.join(' · '));
@@ -240,29 +302,28 @@ const hojaBien = p => p.evaluate(() => {
       }
       if (Date.now() - tPaso > 100000) { ok(false, 'El paso «' + st.id + '» se quedó atorado'); break; }
       if (st.id === 'fin') break;
-      if (st.bloqueado || st.trabajando || st.especial) { await espera(200); continue; }
+      if (st.bloqueado || st.trabajando || st.especial || !st.listo) { await espera(200); continue; }
       if (st.accion && !st.hecho) {
         let r;
-        if (st.id === 'empresa-resto' || st.id === 'exp-resto') r = await tocar(tel, await tel.$('.vg-hoja [data-vg="hazlo"]'), true, false, st.id);   // «Subirlos por mí»
+        if (st.id === 'empresa-resto' || st.id === 'exp-resto') r = await tocar(tel, '.vg-hoja [data-vg="hazlo"]', true, false, st.id);   // «Subirlos por mí»
         else if (st.id === 'exp-induccion-hacer') {        // el examen, contestado como lo haría la persona
           for (let k = 0; k < 6; k++) { const x = await tel.$('.dlg [data-sig]'); if (!x || !await x.isVisible()) break; await tocar(tel, x, true, true); await espera(350); }
           const R = await tel.evaluate(() => RD.A.RESPUESTAS_INDUCCION);
           for (let k = 0; k < R.length; k++) { const x = await tel.$('.dlg input[name="q' + k + '"][value="' + R[k] + '"]'); if (x) await tocar(tel, await x.evaluateHandle(e => e.closest('label') || e), true, true); await espera(150); }
-          r = await tocar(tel, await tel.$('.dlg [data-calificar]'), true, true);
+          r = await tocar(tel, '.dlg [data-calificar]', true, true);
         } else {
           const h = await tel.evaluateHandle(() => RD.TOUR.objetivo());
-          const el = h.asElement();
-          if (!el) { await espera(250); continue; }       // todavía no aparece (p. ej. «Listo» mientras se revisa)
-          r = await tocar(tel, el, true, false, st.id);
+          if (!h.asElement()) { await espera(250); continue; }   // todavía no aparece (p. ej. «Listo» mientras se revisa)
+          r = await tocar(tel, objetivoH(tel), true, false, st.id);
         }
-        if (r && r.cambio) continue;                       // ya cambió de paso: primero se revisa el nuevo
+        if (r && (r.cambio || r.espera)) continue;         // ya cambió de paso (o todavía no está lista): primero se revisa
         if (!r || !r.libre) tapados.push(st.id + ' al tocar (' + JSON.stringify(r) + ')');
         await esperaQue(tel, (id) => { const x = RD.TOUR.paso(); return x.id !== id || x.hecho; }, st.id, 2500);
         await espera(300);
         continue;
       }
       const sig = await tel.$('.vg-hoja [data-vg="sig"]:not([disabled])');
-      if (sig && await sig.isVisible()) { await tocar(tel, sig, true, false, st.id); await espera(450); }   // sólo el «Continuar» de este paso
+      if (sig && await sig.isVisible()) { await tocar(tel, '.vg-hoja [data-vg="sig"]:not([disabled])', true, false, st.id); await espera(450); }   // sólo el «Continuar» de este paso
       else await espera(250);
     }
 
@@ -270,18 +331,31 @@ const hojaBien = p => p.evaluate(() => {
     ok(!tapados.length, 'En ningún paso la tarjeta (ni otra cosa) tapa lo que hay que ver o tocar' + (tapados.length ? ': ' + tapados.join(' · ') : ''));
     ok(!hojasMal.length, 'La tarjeta cabe completa en la pantalla en todos los pasos y sin textos rotos' + (hojasMal.length ? ': ' + hojasMal.join(' · ') : ''));
     ok(!ladoMal.length, 'Ningún paso se sale de lado en el teléfono' + (ladoMal.length ? ': ' + ladoMal.join(', ') : ''));
+    await esperaQue(tel, () => RD.TOUR.listo(), null, 5000);
+    await espera(1200);                                    // el confeti
     const fin = await tel.evaluate(() => {
-      const h = document.querySelector('.vg-hoja');
-      return { modo: h.dataset.modo, caps: h.querySelectorAll('.vg-fin > span').length, botones: [...h.querySelectorAll('[data-vg]')].map(x => x.dataset.vg), tit: h.querySelector('.vg-tit').textContent };
+      const h = document.querySelector('.vg-hoja'), c = h.querySelector('[data-vg="contacto"]');
+      const libre = sel => { const e = h.querySelector(sel); if (!e) return false; const r = e.getBoundingClientRect(), a = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!a && e.contains(a); };
+      return { modo: h.dataset.modo, cifras: [...h.querySelectorAll('.vg-cifra')].map(x => x.innerText.replace(/\s+/g, ' ')), pilares: [...h.querySelectorAll('.vg-pilares > div')].map(x => x.innerText.trim()),
+        botones: [...h.querySelectorAll('[data-vg]')].map(x => x.dataset.vg), tit: h.querySelector('.vg-tit').textContent, mail: c ? c.getAttribute('href') : '', libres: ['[data-vg="contacto"]', '[data-vg="compartir"]', '[data-vg="repetir"]'].every(libre) };
     });
-    ok(fin.modo === 'portada' && fin.caps === 9 && ['explorar', 'repetir', 'demo'].every(x => fin.botones.includes(x)), 'El final: «' + fin.tit + '», los 9 capítulos y «Explorar», «Repetir» y «Volver a la demostración»');
+    ok(fin.modo === 'portada' && fin.cifras.length >= 4 && ['explorar', 'repetir', 'demo', 'contacto', 'compartir'].every(x => fin.botones.includes(x)), 'El cierre: «' + fin.tit + '», lo que pasó en la práctica (' + fin.cifras.join(' · ') + ') y «Hablemos de su planta», «Compartir», «Explorar», «Repetir» y «Volver»');
+    ok(fin.pilares.length === 4 && /Infraestructura de AVBA/.test(fin.pilares[0]) && /programadores/.test(fin.pilares[1]) && /Mejora continua/.test(fin.pilares[2]) && /tiempo récord/.test(fin.pilares[3]), 'Los 4 pilares de AVBA: ' + fin.pilares.join(' · '));
+    ok(/^mailto:certificaciones@avba\.com\.mx\?subject=/.test(fin.mail) && /sala%20VG/.test(fin.mail), '«Hablemos de su planta» abre el correo a certificaciones@avba.com.mx con el asunto y la sala');
+    ok(fin.libres, 'El confeti y los avisos no tapan los botones del cierre');
     ok((await hojaBien(tel)).ok, 'El final cabe completo en el teléfono');
+    await tocar(tel, '.vg-hoja [data-vg="compartir"]', true);
+    ok(await esperaQue(tel, () => /Enlace copiado|Compartido/.test((document.querySelector('.vg-hoja [data-vg="compartir"]') || {}).textContent || ''), null, 4000), '«Compartir con mi equipo» copia el enlace de la portada («Enlace copiado»)');
     const tn = notis.join(' | ');
-    ok(/AVBA · Proveedores/i.test(tn) && /Documento no válido/.test(tn) && /Intento de ingreso negado/.test(tn) && /ya puede ingresar a planta/.test(tn), 'Las alertas salen como notificaciones del teléfono (' + notis.length + '): documento no válido, intento negado en caseta y «ya puede ingresar»');
+    ok(/AVBA · Proveedores/i.test(tn) && /Documento no válido/.test(tn) && /Intento de ingreso negado/.test(tn) && /ya puede ingresar a planta/.test(tn) && !/WhatsApp/.test(tn), 'Las alertas salen como notificaciones del teléfono (' + notis.length + '): documento no válido, intento negado en caseta y «ya puede ingresar» (por correo, sin WhatsApp)');
+    const nDoc = notis.filter(n => /Documento no válido/.test(n)), nOtras = notis.filter(n => /ya puede ingresar|Inducción/.test(n));
+    ok(nDoc.length && nDoc.every(n => /También por correo/.test(n)) && nOtras.every(n => !/por correo/.test(n)), '«También por correo» sólo en lo que le llega por correo al proveedor (el documento no válido sí; «ya puede ingresar», no)');
+    const chT = choques.filter(x => /^teléfono/.test(x));
+    ok(!chT.length, 'En el teléfono ninguna notificación tapó lo resaltado, la tarjeta o el resultado, y salieron una a la vez' + (chT.length ? ': ' + chT.join(' · ') : ''));
     ok(!peticiones.some(x => x.includes(PRACT)), 'Nada de la práctica se mandó al servidor (' + peticiones.length + ' consultas a sala.php, ninguna con ' + PRACT + ')');
 
     // «Volver a la demostración»: la sala que el equipo tenía, sin nada de la práctica
-    await tocar(tel, await tel.$('.vg-hoja [data-vg="demo"]'), true);
+    await tocar(tel, '.vg-hoja [data-vg="demo"]', true);
     ok(await esperaQue(tel, s => window.RD && RD.S && RD.S.codigo === s && !!RD.S.E && !!document.querySelector('.perfiles'), SALA, 15000), '«Volver a la demostración» abre la sala que el equipo tenía (' + SALA + ')');
     const real = await tel.evaluate(() => ({ practica: RD.S.practica(), activo: !!(RD.TOUR && RD.TOUR.activo), docsE4: Object.values(RD.S.E.docs).filter(d => d.owner === 'E4').length, invita: (document.querySelector('.vg-invita') || {}).getAttribute && document.querySelector('.vg-invita').getAttribute('href'), ind: document.querySelector('#sala-txt').textContent }));
     ok(!real.practica && !real.activo && real.docsE4 === 0 && /Sala [A-Z2-9]{4}/.test(real.ind), 'En la sala de la demostración no quedó nada de la práctica (el proveedor nuevo sigue sin documentos) y la visita no arranca sola');
@@ -292,20 +366,20 @@ const hojaBien = p => p.evaluate(() => {
     await tel.evaluate(() => { location.hash = '#/proveedor/E4/empresa'; });
     await esperaQue(tel, () => !!document.querySelector('[data-k="req-E4-CSF"]'));
     ok(enResumen && !(await tel.$('.vg-invita')), 'En la sala de la demostración, el portal del proveedor nuevo invita a la visita sólo en su resumen');
-    await tocar(tel, await tel.$('#perfil-btn'), true);
+    await tocar(tel, '#perfil-btn', true);
     await esperaQue(tel, () => !!document.querySelector('.menu-perfiles'));
     const menu = await tel.evaluate(() => { const a = document.querySelector('.menu-perfiles a'); return a ? { t: a.innerText.replace(/\s+/g, ' '), href: a.getAttribute('href'), vg: a.classList.contains('vg-menu') } : null; });
-    ok(!!menu && menu.vg && /Visita guiada/.test(menu.t) && /tour=nueva/.test(menu.href), 'El menú de perfiles empieza con «🧭 Visita guiada»');
+    ok(!!menu && menu.vg && /Visita guiada/.test(menu.t) && /tour=nueva/.test(menu.href), 'El menú de perfiles empieza con «Visita guiada»');
     await tel.context().close();
 
     // ══════════════ 2. En una computadora: en automático, el índice y el teclado ══════════════
     const pc = await equipo(b, 'computadora', 1280, 800, false, SALA);
-    await pc.goto(B + 'app.html?tour=nueva');
+    await pc.goto(B + 'app.html?tour=nueva&guion=contratista');
     ok(await esperaQue(pc, () => window.RD && RD.TOUR && RD.TOUR.paso && RD.TOUR.paso() && RD.TOUR.paso().id === 'bienvenida', null, 15000), 'Computadora: la visita abre con su portada');
     const P1 = await pc.evaluate(() => RD.S.codigo);
     ok(await pc.evaluate(() => RD.S.E.planta.nombre) === 'Planta Monterrey (demo)', 'Sin planta, la práctica usa una de ejemplo');
     await pc.evaluate(() => { RD.TOUR.ritmo = 10; });   // la misma reproducción, más rápida para la prueba
-    await tocar(pc, await pc.$('.vg-hoja [data-vg="auto-comenzar"]'), false);
+    await tocar(pc, '.vg-hoja [data-vg="auto-comenzar"]', false);
     const auto = [];
     const t0 = Date.now();
     let ultimoAuto = null;
@@ -320,37 +394,99 @@ const hojaBien = p => p.evaluate(() => {
     ok(finAuto.est === 'apto' && finAuto.emp === 'ok' && /vigente/.test(finAuto.induccion), 'En automático también se hace todo: la persona apta, la empresa habilitada y la inducción contestada');
     ok(['sat-rechazo', 'caseta-rojo', 'caseta-verde', 'vence'].every(x => auto.includes(x)), 'Pasa por el rechazo automático, la caseta en rojo, la caseta en verde y «¿Qué pasaría si…?»');
 
-    // «Repetir la visita»: otra práctica, desde cero (la anterior se borra del equipo)
-    await tocar(pc, await pc.$('.vg-hoja [data-vg="repetir"]'), false);
+    // «Repetir la visita»: otra práctica, desde cero (la anterior se borra del equipo). La tarjeta del final ya no se vuelve a pintar
+    // (antes, un toque en sus primeros ~100 ms se perdía): se toca en cuanto está lista.
+    await esperaQue(pc, () => RD.TOUR.listo(), null, 5000);
+    await tocar(pc, '.vg-hoja [data-vg="repetir"]', false);
     ok(await esperaQue(pc, p1 => window.RD && RD.TOUR && RD.TOUR.paso && RD.TOUR.paso() && RD.TOUR.paso().id === 'bienvenida' && RD.S.codigo !== p1, P1, 15000), '«Repetir la visita» abre otra práctica desde cero');
     const rep = await pc.evaluate(p1 => ({ vieja: localStorage.getItem('rdemo_local_' + p1), docs: Object.values(RD.S.E.docs).filter(d => d.owner === 'E4').length, sala: localStorage.getItem('rdemo_sala') }), P1);
     ok(rep.vieja === null && rep.docs === 0 && rep.sala === SALA, 'La práctica anterior se borra del equipo, la nueva empieza sin documentos y la sala de la demostración sigue igual');
-    await tocar(pc, await pc.$('.vg-hoja [data-vg="comenzar"]'), false);
+    await tocar(pc, '.vg-hoja [data-vg="comenzar"]', false);
     await esperaQue(pc, () => RD.TOUR.paso().id === 'correo');
     await espera(900);                                     // que la tarjeta termine de entrar
     // El índice: los 9 capítulos; el 8 se prepara solo
-    await tocar(pc, await pc.$('.vg-hoja [data-vg="indice"]'), false);
+    await tocar(pc, '.vg-hoja [data-vg="indice"]', false);
     await esperaQue(pc, () => document.querySelectorAll('.vg-indice [data-vg="cap"]').length === 9);
     await espera(500);
     const ind = await pc.evaluate(() => [...document.querySelectorAll('.vg-indice [data-vg="cap"]')].map(x => x.innerText.replace(/\s+/g, ' ')));
     const cabeInd = await pc.evaluate(() => { const c = document.querySelector('.vg-hoja .vg-cont'); return c.scrollHeight <= c.clientHeight + 1; });
     ok(ind.length === 9 && /1\. La invitación/.test(ind[0]) && /Aquí/.test(ind[0]) && /9\. Mantente al día/.test(ind[8]) && cabeInd, 'El índice: los 9 capítulos sin desplazar, con «Aquí» en el de ahora');
-    await tocar(pc, await pc.$('.vg-indice [data-vg="cap"][data-c="7"]'), false);
+    await tocar(pc, '.vg-indice [data-vg="cap"][data-c="7"]', false);
     ok(await esperaQue(pc, () => RD.TOUR.paso().id === 'caseta-verde' && !RD.TOUR.paso().bloqueado && !!document.querySelector('.resultado.ok'), null, 15000), 'Saltar al capítulo 8 prepara la práctica (documentos y expediente aprobados) y la caseta da verde');
     ok(/ACCESO PERMITIDO/.test(await texto(pc, '.resultado.ok')), 'En la caseta: ACCESO PERMITIDO');
     // El teclado: → sigue, ← regresa, Esc minimiza
     await pc.keyboard.press('ArrowRight');
     ok(await esperaQue(pc, () => RD.TOUR.paso().id === 'planta-ve' && location.hash === '#/planta/accesos'), '→ pasa al siguiente paso («La planta lo ve todo»)');
+    await espera(900);
     ok((await objetivoLibre(pc) || {}).libre, 'En la computadora la tarjeta tampoco tapa lo resaltado');
+    // En la laptop, la tarjeta es un panel a la derecha y la pantalla viva queda a su lado (lo resaltado, en el lado libre)
+    const lado = await pc.evaluate(() => { const h = document.querySelector('.vg-hoja').getBoundingClientRect(), o = RD.TOUR.objetivo(), r = o ? o.getBoundingClientRect() : null; return { lado: RD.TOUR.paso().lado, der: Math.round(innerWidth - h.right), ancho: Math.round(h.width), alto: Math.round(h.height), libre: !!r && r.right <= h.left + 1 }; });
+    ok(lado.lado && lado.der >= 8 && lado.der <= 24 && lado.ancho >= 430 && lado.ancho <= 520 && lado.libre, 'Laptop (1280 px): la tarjeta va como panel a la derecha (' + lado.ancho + ' px) y lo resaltado queda a su lado, sin tapar');
+    // El teclado no se escapa detrás del velo: Tab se queda en la tarjeta (o en lo resaltado)
+    const fuera = [];
+    for (let k = 0; k < 8; k++) {
+      await pc.keyboard.press('Tab');
+      const f = await pc.evaluate(() => { const a = document.activeElement, o = RD.TOUR.objetivo(), m = document.querySelector('#main'); return !a || a === document.body || a.closest('.vg-hoja') || (o && (o.contains(a) || (a !== m && a.contains(o)))) ? '' : (a.tagName + '.' + String(a.className || '').slice(0, 30)); });
+      if (f) fuera.push(f);
+    }
+    ok(!fuera.length, 'Con Tab el foco no sale de la tarjeta ni de lo resaltado (ni de lo que lo contiene)' + (fuera.length ? ': ' + fuera.join(', ') : ''));
+    // Si la pantalla cambia por fuera de la visita (un Enter o un enlace atrás del velo), regresa a la del paso
+    await pc.evaluate(() => { location.hash = '#/proveedor/E4/avisos'; });
+    ok(await esperaQue(pc, () => RD.TOUR.paso().id === 'planta-ve' && location.hash === '#/planta/accesos', null, 3000), 'Si la pantalla cambia por fuera de la visita, regresa sola a la del paso');
     await pc.keyboard.press('ArrowLeft');
     ok(await esperaQue(pc, () => RD.TOUR.paso().id === 'caseta-verde'), '← regresa al paso anterior');
     await espera(600);
     await pc.keyboard.press('Escape');
     ok(await esperaQue(pc, () => RD.TOUR.paso().minimizado && document.querySelector('.vg-hoja').hidden && /Visita guiada/.test((document.querySelector('.vg-mini') || {}).innerText || '')), 'Esc la minimiza: queda el botón «Visita guiada» abajo');
-    await tocar(pc, await pc.$('.vg-mini'), false);
+    await tocar(pc, '.vg-mini', false);
     ok(await esperaQue(pc, () => !RD.TOUR.paso().minimizado && !document.querySelector('.vg-hoja').hidden && RD.TOUR.paso().id === 'caseta-verde'), 'Tocarlo la regresa al mismo paso');
     ok(await sinLado(pc), 'Nada se sale de lado en la computadora');
+
+    // Dos pestañas: otra pestaña empieza una práctica nueva (borra la de ésta); aquí se puede seguir
+    const P2 = await pc.evaluate(() => RD.S.codigo);
+    const otra = await pc.context().newPage();
+    await otra.goto(B + 'app.html?tour=nueva&guion=contratista');
+    await esperaQue(otra, () => window.RD && RD.TOUR && RD.TOUR.paso && RD.TOUR.paso() && RD.TOUR.paso().id === 'bienvenida', null, 15000);
+    ok(await esperaQue(pc, () => RD.TOUR.paso().especial === 'otra' && /otra pestaña/.test(document.querySelector('.vg-hoja .vg-tit').textContent), null, 5000), 'Si otra pestaña empieza una visita nueva, ésta lo dice: «Abrió la visita en otra pestaña»');
+    await tocar(pc, '.vg-hoja [data-vg="seguir-aqui"]', false);
+    ok(await esperaQue(pc, p2 => !!localStorage.getItem('rdemo_local_' + p2) && RD.TOUR.paso().id === 'caseta-verde' && !RD.TOUR.paso().especial, P2, 4000), '«Seguir aquí»: la práctica de esta pestaña se queda y la visita sigue donde iba');
+    await otra.close();
+
+    // &cap=: arranca en ese capítulo con la práctica preparada (y lo quita de la dirección)
+    await pc.goto(B + 'app.html?tour=nueva&guion=contratista&cap=permitido');
+    ok(await esperaQue(pc, () => window.RD && RD.TOUR && RD.TOUR.paso && RD.TOUR.paso() && RD.TOUR.paso().id === 'caseta-verde' && !RD.TOUR.paso().bloqueado && !!document.querySelector('.resultado.ok'), null, 15000), '&cap=permitido arranca en «Acceso permitido»: la práctica preparada y la caseta en verde');
+    ok(!/cap=/.test(pc.url()), 'El capítulo pedido se quita de la dirección (al recargar sigue donde iba)');
+    const chP = choques.filter(x => /^computadora/.test(x));
+    ok(!chP.length, 'En la computadora ninguna notificación tapó lo resaltado, la tarjeta ni el resultado' + (chP.length ? ': ' + chP.join(' · ') : ''));
+
+    // El guion de la planta: mientras sea esqueleto (portada y cierre), su cierre ofrece «Ver el camino de su contratista»
+    await pc.goto(B + 'app.html?tour=nueva&guion=planta');
+    await esperaQue(pc, () => window.RD && RD.TOUR && RD.TOUR.paso && RD.TOUR.paso() && RD.TOUR.paso().activo, null, 15000);
+    const gp = await pc.evaluate(() => ({ g: RD.TOUR.guion(), listo: RD.TOUR.guiones().find(x => x.clave === 'planta').listo, caps: RD.TOUR.capitulos().map(c => c.k).join(','), url: location.hash }));
+    ok(gp.g === 'planta' && gp.caps === 'tablero,caseta,documentos,medico,incidencias,control,porque' && gp.url === '#/planta', 'El guion de la planta abre sobre el tablero, con sus 7 capítulos (' + gp.caps + ')');
+    if (!gp.listo) {
+      await tocar(pc, '.vg-hoja [data-vg="comenzar"]', false);
+      ok(await esperaQue(pc, () => RD.TOUR.paso().id === 'p-fin' && RD.TOUR.listo() && !!document.querySelector('.vg-hoja [data-vg="otro-guion"]'), null, 8000), 'Su cierre ofrece «Ver el camino de su contratista»');
+      await tocar(pc, '.vg-hoja [data-vg="otro-guion"]', false);
+      ok(await esperaQue(pc, () => window.RD && RD.TOUR && RD.TOUR.paso && RD.TOUR.paso() && RD.TOUR.paso().id === 'bienvenida' && RD.TOUR.guion() === 'contratista', null, 15000), '«Ver el camino de su contratista» abre el otro guion');
+    }
     await pc.context().close();
+
+    // ══════════════ 3. Teléfono horizontal (844 × 390): la tarjeta como panel a la derecha ══════════════
+    const hz = await equipo(b, 'horizontal', 844, 390, true, SALA);
+    await hz.goto(B + 'app.html?tour=nueva&guion=contratista');
+    await esperaQue(hz, () => window.RD && RD.TOUR && RD.TOUR.paso && RD.TOUR.paso() && RD.TOUR.paso().id === 'bienvenida', null, 15000);
+    await espera(900);
+    const hb0 = await hojaBien(hz), pie0 = await hz.evaluate(() => { const r = document.querySelector('.vg-hoja .vg-pie').getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.top >= 0; });
+    ok(hb0.ok && pie0 && await sinLado(hz), 'Horizontal: la portada de la visita cabe y sus botones se ven');
+    await tocar(hz, '.vg-hoja [data-vg="comenzar"]', true);
+    await esperaQue(hz, () => RD.TOUR.paso().id === 'correo' && RD.TOUR.listo());
+    await tocar(hz, '.vg-hoja [data-vg="sig"]', true, false, 'correo');
+    await esperaQue(hz, () => RD.TOUR.paso().id === 'semaforo' && RD.TOUR.listo());
+    await espera(900);
+    const hl = await hz.evaluate(() => { const h = document.querySelector('.vg-hoja').getBoundingClientRect(), o = RD.TOUR.objetivo(), r = o ? o.getBoundingClientRect() : null; return { lado: RD.TOUR.paso().lado, libre: !!r && r.right <= h.left + 1 && r.top >= 0 && r.top < innerHeight, ancho: Math.round(h.width) }; });
+    ok(hl.lado && hl.libre && (await hojaBien(hz)).ok && await sinLado(hz), 'Horizontal: la tarjeta va como panel a la derecha (' + hl.ancho + ' px) y lo resaltado se ve a su lado');
+    await hz.context().close();
   } catch (e) {
     fallas++;
     console.log('FALLA ' + (e && e.stack || e));

@@ -6,7 +6,11 @@
    WebAssembly y el idioma español): no se manda la imagen a ningún servicio.
    La primera lectura baja ~5 MB (después quedan en el equipo).
 
-   RD.OCR.leer(imagen, { progreso(p, texto), mrz }) → { texto, conf, ms }
+   RD.OCR.leer(imagen, { progreso(p, texto), mrz }) → { texto, conf, ms, prep }
+   · ms: lo que tardó la lectura; prep: lo que se esperó a que el lector estuviera listo
+     (la primera vez baja ~5 MB; después, 0). Quien mide «del toque al veredicto» suma los dos.
+   RD.OCR.preparar() → precalienta el lector (la visita guiada y «Subir» lo llaman antes de leer).
+   RD.OCR.listo()    → true si ya está preparado en este equipo.
    · imagen: canvas, <img>, archivo (Blob) o dataURL.
    · Antes de leer: gris, contraste y un ancho de 1,100 a 1,800 px.
    · mrz: si no se leyó bien la zona de lectura del reverso de la INE, se
@@ -43,6 +47,7 @@
     const w = worker; worker = null; cargando = null; cola = Promise.resolve();
     if (w) try { w.terminate(); } catch (e) { /* ya estaba cerrado */ }
   }
+  O.listo = () => !!worker;
   O.preparar = function () {
     if (worker) return Promise.resolve(worker);
     if (!cargando) {
@@ -112,12 +117,21 @@
   /* ── Leer ── */
   O.leer = async function (src, opc) {
     const o = opc || {}, prog = o.progreso || function () {};
-    prog(0.02, 'Preparando el lector…');
+    /* El avance sólo sube (cada etapa del lector reporta el suyo de 0 a 1) y dice qué está pasando, sin prometer un tiempo:
+       la primera vez el lector se descarga (con poca señal tarda más); después ya está en el equipo. */
+    let ya = 0;
+    const sube = (v, t) => { ya = Math.max(ya, v); prog(ya, t); };
+    sube(0.02, 'Preparando el lector…');
     avisar = m => {
-      if (m.status === 'recognizing text') prog(0.3 + 0.62 * (m.progress || 0), 'Leyendo el texto del documento…');
-      else if (/loading|initializ/.test(m.status || '')) prog(0.04 + 0.24 * (m.progress || 0), 'Preparando el lector (la primera vez tarda unos segundos)…');
+      const st = m.status || '', p = m.progress || 0;
+      if (st === 'recognizing text') sube(0.3 + 0.62 * p, 'Leyendo el texto del documento…');
+      else if (/tesseract core/.test(st)) sube(0.04 + 0.14 * p, 'Bajando el lector de documentos (sólo la primera vez; con poca señal tarda más)…');
+      else if (/traineddata/.test(st)) sube(0.18 + 0.08 * p, 'Bajando el español del lector (sólo la primera vez)…');
+      else if (/loading|initializ/.test(st)) sube(0.04 + 0.24 * p, 'Preparando el lector…');
     };
+    const tp = performance.now();
     const w = await O.preparar();
+    const prep = Math.round(performance.now() - tp);
     const t0 = performance.now();
     const img = O.preparaImagen(await O.aCanvas(src));
     const trabajo = cola.then(async () => {
@@ -141,6 +155,6 @@
     try { r = await conTiempo(trabajo, LECTURA_MS, 'El lector de documentos no contestó'); }
     catch (e) { reiniciar(); throw e; }
     prog(1, 'Listo');
-    return { texto: r.texto, conf: r.conf, ms: Math.round(performance.now() - t0) };
+    return { texto: r.texto, conf: r.conf, ms: Math.round(performance.now() - t0), prep };
   };
 })(window);

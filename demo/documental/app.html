@@ -4,9 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Revisión documental · Demo · AVBA</title>
+<title>Seguridad y cumplimiento en planta · Demostración · AVBA</title>
 <meta name="theme-color" content="#0B2545">
-<link rel="icon" href="../../assets/logos/avba.png">
+<link rel="icon" href="img/avba-icono.png">
+<meta name="color-scheme" content="only light">
+<link rel="preload" href="../../css/fuentes/inter-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/rd.css">
 <link rel="stylesheet" href="css/rd-tour.css">
 <!--
@@ -16,19 +19,24 @@
   #/supervisor las incidencias en área operativa, #/g/… el pase digital,
   #/ocr). Datos ficticios; no usa la
   base de datos ni las cuentas de la plataforma (todo lo suyo lleva «rdemo_»).
-  ?tour=nueva: la visita guiada del proveedor en una práctica (js/rd-tour.js).
+  ?tour=nueva: la visita guiada en una práctica (js/rd-tour.js): la de la planta o,
+  con &guion=contratista, el camino del proveedor.
+  Modo presentador (js/rd-comun.js, RD.presentador): sin él no se ven los atajos de
+  la demostración (.solo-presentador); se enciende al crear la sala o en el menú.
 -->
 <style>.sin-barra .top { display: none }</style>
 </head>
 <body>
 <header class="top">
-  <a class="marca" href="#/"><img src="../../assets/logos/avba.png" alt="AVBA"><span><b>Revisión documental</b><small>Demostración · <span id="planta-nombre"></span></small></span></a>
+  <a class="marca" href="#/"><img src="img/avba-logo.png" alt="AVBA"><span><b>Seguridad y cumplimiento en planta</b><small>Demostración · <span id="planta-nombre"></span></small></span></a>
   <span class="esp"></span>
+  <span class="pres-pill" id="pres-pill" hidden title="Modo presentador: en este equipo se ven los atajos de la demostración"></span>
   <button class="sala-ind" id="sala" type="button" title="Abrir en otro equipo"><span class="punto"></span><span id="sala-txt">Sala ····</span></button>
   <button class="perfil-btn" id="perfil-btn" type="button"><span id="perfil-ic"></span><span class="t" id="perfil-txt">Elegir perfil</span><span class="flecha">▾</span></button>
 </header>
 <main id="main"><div class="cargando"><span class="anillo-c"></span>Preparando la demostración…</div></main>
 <div id="toasts" aria-live="polite"></div>
+<script src="js/rd-comun.js"></script>
 <script src="lib/qrcode.js"></script>
 <script src="js/rd-valida.js"></script>
 <script src="js/rd-muestras.js"></script>

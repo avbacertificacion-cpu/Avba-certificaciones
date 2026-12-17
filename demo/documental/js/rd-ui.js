@@ -31,13 +31,15 @@
     return h < 48 ? h + ' h' + (m ? ' ' + m + ' min' : '') : Math.round(h / 24) + ' días';
   };
 
-  /* ── Chips ── */
-  const CHIP_PER = { apto: ['ok', '✔'], revision: ['rev', '⏳'], no_apto: ['mal', '⛔'] };
-  A.chipPersona = (st, grande) => '<span class="chip ' + CHIP_PER[st.codigo][0] + (grande ? ' grande' : '') + '" data-est="' + st.codigo + '">' + CHIP_PER[st.codigo][1] + ' ' + D.TXT_PERSONA[st.codigo] + '</span>';
-  const CHIP_EMP = { ok: ['ok', '✔ Habilitada'], revision: ['rev', '⏳ En revisión'], mal: ['mal', '⛔ No habilitada'] };
-  A.chipEmpresa = ee => '<span class="chip ' + CHIP_EMP[ee.codigo][0] + '" data-est="' + ee.codigo + '">' + CHIP_EMP[ee.codigo][1] + '</span>';
-  const CHIP_DOC = { falta: '○ Falta', auto_rechazado: '✖ No válido', en_revision: '⏳ En revisión', observado: '⚠ Corregir', rechazado: '✖ Rechazado', vencido: '✖ Vencido', por_vencer: '⚠ Por vencer', vigente: '✔ Vigente' };
-  A.chipDoc = e => '<span class="chip ' + e.cls + '" data-est="' + e.c + '">' + CHIP_DOC[e.c] + '</span>';
+  /* ── Chips (con su icono SVG de RD.I: nada de emojis) ── */
+  const ic = (n, t) => (RD.I ? RD.I(n, t || 13) : '');
+  A.ic = ic;
+  const CHIP_PER = { apto: ['ok', 'ok'], revision: ['rev', 'reloj'], no_apto: ['mal', 'prohibido'] };
+  A.chipPersona = (st, grande) => '<span class="chip ' + CHIP_PER[st.codigo][0] + (grande ? ' grande' : '') + '" data-est="' + st.codigo + '">' + ic(CHIP_PER[st.codigo][1], grande ? 15 : 13) + D.TXT_PERSONA[st.codigo] + '</span>';
+  const CHIP_EMP = { ok: ['ok', 'ok', 'Habilitada'], revision: ['rev', 'reloj', 'En revisión'], mal: ['mal', 'prohibido', 'No habilitada'] };
+  A.chipEmpresa = ee => '<span class="chip ' + CHIP_EMP[ee.codigo][0] + '" data-est="' + ee.codigo + '">' + ic(CHIP_EMP[ee.codigo][1]) + CHIP_EMP[ee.codigo][2] + '</span>';
+  const CHIP_DOC = { falta: ['documento', 'Falta'], auto_rechazado: ['mal', 'No válido'], en_revision: ['reloj', 'En revisión'], observado: ['alerta', 'Corregir'], rechazado: ['mal', 'Rechazado'], vencido: ['calendario', 'Vencido'], por_vencer: ['alerta', 'Por vencer'], vigente: ['ok', 'Vigente'] };
+  A.chipDoc = e => '<span class="chip ' + e.cls + '" data-est="' + e.c + '">' + ic(CHIP_DOC[e.c][0]) + CHIP_DOC[e.c][1] + '</span>';
   /* Las 4 fases de un documento: carga · validación automática · revisión documental · vigencia. */
   A.miniFases = function (e) {
     const f = { falta: ['', '', '', ''], auto_rechazado: ['ok', 'mal', '', ''], en_revision: ['ok', 'ok', 'act', ''], observado: ['ok', 'ok', 'mal', ''], rechazado: ['ok', 'ok', 'mal', ''], vencido: ['ok', 'ok', 'ok', 'mal'], por_vencer: ['ok', 'ok', 'ok', 'act'], vigente: ['ok', 'ok', 'ok', 'ok'] }[e.c];
@@ -57,7 +59,7 @@
       el: f, cuerpo: f.querySelector('.dlg-cuerpo'), pieEl: f.querySelector('.dlg-pie'), alCambiar: null, fijo: !!o.fijo,
       poner(html) { this.cuerpo.innerHTML = html; return this.cuerpo; },
       pie(html) { this.pieEl.innerHTML = html || ''; this.pieEl.hidden = !html; return this.pieEl; },
-      cerrar() { if (!f.isConnected) return; f.remove(); abiertas = abiertas.filter(x => x !== m); document.body.style.overflow = abiertas.length ? 'hidden' : ''; if (o.alCerrar) o.alCerrar(); }
+      cerrar() { if (!f.isConnected) return; f.remove(); abiertas = abiertas.filter(x => x !== m); document.body.style.overflow = abiertas.length ? 'hidden' : ''; lugarToasts(); if (o.alCerrar) o.alCerrar(); }
     };
     f.querySelector('.x').onclick = () => m.cerrar();
     f.addEventListener('mousedown', ev => { if (ev.target === f && !m.fijo) m.cerrar(); });
@@ -65,6 +67,7 @@
     if (o.pie) m.pie(o.pie);
     abiertas.push(m);
     document.body.style.overflow = 'hidden';
+    lugarToasts();
     return m;
   };
   A.abiertas = () => abiertas;
@@ -79,19 +82,46 @@
       m.poner('<p>' + texto + '</p>');
       const p = m.pie('<button class="btn fant" data-no>Cancelar</button><button class="btn ' + (peligro ? 'rojo' : 'prim') + '" data-si>' + esc(si || 'Aceptar') + '</button>');
       p.querySelector('[data-no]').onclick = () => m.cerrar();
-      p.querySelector('[data-si]').onclick = () => { ok(true); m.el.remove(); abiertas = abiertas.filter(x => x !== m); document.body.style.overflow = abiertas.length ? 'hidden' : ''; };
+      p.querySelector('[data-si]').onclick = () => { ok(true); m.el.remove(); abiertas = abiertas.filter(x => x !== m); document.body.style.overflow = abiertas.length ? 'hidden' : ''; lugarToasts(); };
     });
   };
 
-  /* ── Avisos flotantes ── */
-  A.toast = function (msg, tipo, sub, ms) {
+  /* ── Avisos flotantes ──
+     A.toast(texto, tipo ok|mal|aviso|info, abajo, ms, icono): con su icono de RD.I (el del tipo, o «icono»); el símbolo que
+     traiga el texto al principio (✔, ⚠, un emoji…) se quita. Nunca encima del momento importante:
+     · mientras está a la vista el resultado de la caseta (.resultado) no sale ninguno: esperan y salen al quitarlo (los de
+       más de 12 s ya no);
+     · con una ventana abierta van arriba al centro (no sobre su pie ni sus botones);
+     · en el teléfono (≤ 560 px), uno a la vez: el nuevo reemplaza al anterior. */
+  const ICONO_TOAST = { ok: 'ok', mal: 'mal', aviso: 'alerta', info: 'info' };
+  const SIMBOLOS = /^[\s\u2190-\u2BFF\u2600-\u27BF\u{1F000}-\u{1FFFF}\uFE0F\u200D]+/u;
+  A.sinSimbolo = t => String(t == null ? '' : t).replace(SIMBOLOS, '');
+  const hayResultado = () => !!document.querySelector('.resultado:not(.consultando)');
+  const angosto = () => !!(G.matchMedia && G.matchMedia('(max-width: 560px)').matches);
+  let enEspera = [], vigia = null;
+  function lugarToasts() { const c = A.$('#toasts'); if (c) c.classList.toggle('arriba', abiertas.length > 0); }
+  function vigilarResultado() {
+    if (vigia || typeof MutationObserver === 'undefined') return;
+    vigia = new MutationObserver(() => {
+      if (hayResultado()) return;
+      vigia.disconnect(); vigia = null;
+      const l = enEspera.filter(x => Date.now() - x.t < 12000).slice(-2); enEspera = [];
+      l.forEach((x, k) => setTimeout(() => A.toast.apply(null, x.a), 450 + k * 700));
+    });
+    vigia.observe(document.body, { childList: true });
+  }
+  A.toast = function (msg, tipo, sub, ms, icono) {
     const c = A.$('#toasts'); if (!c) return;
+    if (hayResultado()) { enEspera.push({ a: [msg, tipo, sub, ms, icono], t: Date.now() }); vigilarResultado(); return; }
+    lugarToasts();
     const t = document.createElement('div');
     t.className = 'toast ' + (tipo || '');
-    t.innerHTML = '<div>' + esc(msg) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>';
+    t.setAttribute('role', tipo === 'mal' ? 'alert' : 'status');
+    t.innerHTML = '<span class="t-ic">' + ic(icono || ICONO_TOAST[tipo] || 'info', 18) + '</span><div>' + esc(A.sinSimbolo(msg)) + (sub ? '<small>' + esc(A.sinSimbolo(sub)) + '</small>' : '') + '</div>';
     t.onclick = () => t.remove();
+    if (angosto()) while (c.firstChild) c.firstChild.remove();
     c.appendChild(t);
-    while (c.children.length > 4) c.firstChild.remove();
+    while (c.children.length > 3) c.firstChild.remove();
     setTimeout(() => t.remove(), ms || 5200);
   };
 
@@ -126,15 +156,17 @@
   };
 
   /* ── Validación automática ── */
-  const SIMBOLO = { ok: '✔', aviso: '⚠', error: '✖', info: 'ℹ' };
-  A.checksHtml = checks => '<ul class="checks">' + checks.map(c => '<li class="' + c.n + '"><span class="s">' + SIMBOLO[c.n] + '</span><span>' + esc(c.t.replace(' (consulta simulada)', '')) +
+  const SIMBOLO = { ok: 'ok', aviso: 'alerta', error: 'mal', info: 'info' };
+  const simbolo = n => ic(SIMBOLO[n] || 'info', 17);
+  A.simbolo = simbolo;
+  A.checksHtml = checks => '<ul class="checks">' + checks.map(c => '<li class="' + c.n + '"><span class="s">' + simbolo(c.n) + '</span><span>' + esc(c.t.replace(' (consulta simulada)', '')) +
     (c.f === 'oficial' ? '<span class="of" title="En la demostración la consulta a la fuente oficial es simulada">fuente oficial · simulada</span>' : '') + '</span></li>').join('') + '</ul>';
   const VER = {
-    valido: ['✔', 'Documento válido', 'Pasa a la revisión documental'],
-    observado: ['⚠', 'Válido con observaciones', 'Pasa a la revisión documental con avisos para el revisor'],
-    rechazado: ['✖', 'Documento no válido', 'Regresó al proveedor sin llegar a un revisor']
+    valido: ['ok', 'Documento válido', 'Pasa a la revisión documental'],
+    observado: ['alerta', 'Válido con observaciones', 'Pasa a la revisión documental con avisos para el revisor'],
+    rechazado: ['mal', 'Documento no válido', 'Regresó al proveedor sin llegar a un revisor']
   };
-  A.veredictoHtml = (auto, sub) => '<div class="veredicto ' + auto.veredicto + '"><span class="ico">' + VER[auto.veredicto][0] + '</span><div>' + VER[auto.veredicto][1] +
+  A.veredictoHtml = (auto, sub) => '<div class="veredicto ' + auto.veredicto + '"><span class="ico">' + ic(VER[auto.veredicto][0], 24) + '</span><div>' + VER[auto.veredicto][1] +
     '<small>' + esc(sub || VER[auto.veredicto][2]) + '</small></div></div>';
   /* Lo que leyó el OCR contra lo registrado. */
   A.datosLeidos = function (d) {
@@ -144,13 +176,13 @@
     const fila = (campo, leido, reg) => {
       if (!leido && !reg) return;
       const ok = reg == null ? null : (leido && String(leido) === String(reg));
-      filas.push('<tr><td><b>' + campo + '</b></td><td class="mono">' + (leido ? esc(leido) : '<span class="hint">no se leyó</span>') + '</td><td class="mono">' + (reg != null ? esc(reg) : '—') + '</td><td>' + (ok == null ? '' : ok ? '<span style="color:var(--verde);font-weight:900">✔</span>' : '<span style="color:var(--rojo);font-weight:900">✖</span>') + '</td></tr>');
+      filas.push('<tr><td><b>' + campo + '</b></td><td class="mono">' + (leido ? esc(leido) : '<span class="hint">no se leyó</span>') + '</td><td class="mono">' + (reg != null ? esc(reg) : '—') + '</td><td>' + (ok == null ? '' : ok ? '<span class="dl-ok" title="Coincide">' + ic('ok', 17) + '</span>' : '<span class="dl-mal" title="No coincide">' + ic('mal', 17) + '</span>') + '</td></tr>');
     };
     if (per) {
       if (c.curp || ['INE', 'CURP', 'DC3', 'LICENCIA', 'MEDICO'].includes(V.BASE(d.tipo))) fila('CURP', c.curps && c.curps.includes(per.curp) ? per.curp : c.curp, per.curp);
       if (c.nss || d.tipo === 'IMSS') fila('NSS', c.nssLista && c.nssLista.includes(per.nss) ? per.nss : c.nss, per.nss);
       if (c.claveElector) fila('Clave de elector', c.claveElector, null);
-      if (c.mrz) fila('Zona de lectura (MRZ)', c.mrz.ok ? 'dígitos verificadores ✔' : 'no se confirmó', null);
+      if (c.mrz) fila('Zona de lectura (MRZ)', c.mrz.ok ? 'sus 4 dígitos verificadores cuadran' : 'no se confirmó', null);
     }
     if (emp && (c.rfc || ['CSF', 'OPINION_SAT', 'OPINION_IMSS', 'REPSE'].includes(d.tipo))) fila('RFC', c.rfcs && c.rfcs.includes(emp.rfc) ? emp.rfc : c.rfc, emp.rfc);
     if (emp && (c.registroPatronal || ['SUA'].includes(d.tipo))) fila('Registro patronal', c.registroPatronal, emp.registroPatronal || null);
@@ -163,11 +195,14 @@
     if (c.nssLista && d.tipo === 'SUA') fila('Trabajadores (NSS)', c.nssLista.length + ' leídos', null);
     if (d.vigencia) fila('Vigente hasta', V.fmt(d.vigencia), null);
     if (!filas.length) return '';
-    return '<div class="tabla-scroll"><table class="tabla"><thead><tr><th>Dato</th><th>Leído en el documento</th><th>Registrado</th><th></th></tr></thead><tbody>' + filas.join('') + '</tbody></table></div>';
+    return '<div class="tabla-scroll"><table class="tabla t-leidos"><thead><tr><th>Dato</th><th>Leído en el documento</th><th>Registrado</th><th></th></tr></thead><tbody>' + filas.join('') + '</tbody></table></div>';
   };
+  /* Cómo se leyó: con el OCR, el tiempo desde que se tocó el documento hasta el veredicto (total); si esa vez hubo que
+     preparar el lector (la primera, ~5 MB), se dice aparte. Lo de antes (sin total) dice el tiempo de la lectura. */
+  const seg = ms => (ms / 1000).toFixed(1) + ' s';
   A.motorOcr = d => {
     const o = d.ocr || {};
-    if (o.motor === 'tesseract') return 'Leído con OCR en ' + (o.ms / 1000).toFixed(1) + ' s' + (o.conf ? ' · confianza ' + o.conf + '%' : '');
+    if (o.motor === 'tesseract') return 'Leído con OCR en ' + seg(o.total || o.ms || 0) + (o.total ? ' desde el toque' : '') + (o.prep >= 1000 ? ' (la primera vez se preparó el lector: ' + seg(o.prep) + ')' : '') + (o.conf ? ' · confianza ' + o.conf + '%' : '');
     if (o.motor === 'sistema') return 'Generado por el sistema (inducción en línea)';
     if (o.motor === 'muestra') return 'Documento de muestra (datos de la demostración)';
     return '';
@@ -188,10 +223,10 @@
         '<h4 style="margin:6px 0">1 · Validación automática</h4>' + A.veredictoHtml(d2.auto) + A.checksHtml(d2.auto.checks) +
         (A.datosLeidos(d2) ? '<h4 style="margin:14px 0 6px">Datos leídos</h4>' + A.datosLeidos(d2) : '') +
         '<h4 style="margin:14px 0 6px">2 · Revisión documental</h4>' +
-        (d2.rev ? '<p><b>' + esc({ aprobado: '✔ Aprobado', observado: '⚠ Con observaciones', rechazado: '✖ Rechazado' }[d2.rev.decision]) + '</b> por ' + esc(d2.rev.por) + ' · ' + A.tiempo(d2.rev.t) + '</p>' +
+        (d2.rev ? '<p class="decidido ' + d2.rev.decision + '">' + ic({ aprobado: 'ok', observado: 'alerta', rechazado: 'mal' }[d2.rev.decision], 17) + '<b>' + esc({ aprobado: 'Aprobado', observado: 'Con observaciones', rechazado: 'Rechazado' }[d2.rev.decision]) + '</b>&nbsp;por ' + esc(d2.rev.por) + ' · ' + A.tiempo(d2.rev.t) + '</p>' +
           (d2.rev.motivo ? '<p class="sub">Motivo: ' + esc(d2.rev.motivo) + '</p>' : '') + (d2.rev.comentario ? '<p class="sub">“' + esc(d2.rev.comentario) + '”</p>' : '') +
           (d2.rev.vigencia ? '<p class="sub">Vigente hasta ' + V.fmt(d2.rev.vigencia) + '</p>' : '')
-          : d2.auto.veredicto === 'rechazado' ? '<p class="sub">No llegó a revisión: la validación automática lo regresó.</p>' : '<p class="sub">⏳ En la cola de revisión documental.</p>') +
+          : d2.auto.veredicto === 'rechazado' ? '<p class="sub">No llegó a revisión: la validación automática lo regresó.</p>' : '<p class="sub con-ic">' + ic('reloj', 15) + 'En la cola de revisión documental.</p>') +
         (versiones.length > 1 ? '<h4 style="margin:14px 0 6px">Historial de este requisito</h4><div class="lista">' + versiones.map(v => {
           const ev = D.estadoDoc(E2, v);
           return '<div class="fila' + (v.id === id ? '' : ' clic') + '" data-ver-doc="' + v.id + '"><div class="cuerpo"><b>' + (v.id === id ? 'Esta versión' : 'Versión anterior') + '</b><small>' + A.tiempo(v.subido) + ' · ' + esc(v.por || '') + '</small></div>' + A.chipDoc(ev) + '</div>';
@@ -225,9 +260,9 @@
       m.pie('');
       m.poner('<p class="sub">' + esc(def.ayuda) + '</p>' +
         '<div class="fuentes">' +
-        '<label class="fuente"><span class="ic">📷</span><span>Tomar foto<small>Con la cámara del teléfono</small></span><input type="file" accept="image/*" capture="environment" hidden data-arch></label>' +
-        '<label class="fuente"><span class="ic">🖼️</span><span>Elegir archivo<small>Foto o captura (JPG, PNG)</small></span><input type="file" accept="image/*" hidden data-arch></label>' +
-        '<button class="fuente" type="button" data-muestras><span class="ic">🧪</span><span>Documento de muestra<small>Para la demostración</small></span></button>' +
+        '<label class="fuente"><span class="ic">' + ic('camara', 26) + '</span><span>Tomar foto<small>Con la cámara del teléfono</small></span><input type="file" accept="image/*" capture="environment" hidden data-arch></label>' +
+        '<label class="fuente"><span class="ic">' + ic('documento', 26) + '</span><span>Elegir archivo<small>Foto o captura (JPG, PNG)</small></span><input type="file" accept="image/*" hidden data-arch></label>' +
+        '<button class="fuente" type="button" data-muestras><span class="ic">' + ic('documentos', 26) + '</span><span>Documento de muestra<small>Para la demostración</small></span></button>' +
         '</div>' +
         '<label class="op-check" style="margin:4px 0 8px"><input type="checkbox" data-compartir> Compartir la foto con los demás equipos de esta demostración</label>' +
         '<p class="hint">La lectura del documento (OCR) se hace en este equipo. Una foto real se queda en este equipo salvo que marques «Compartir» (se borra sola a los 10 días). Mejor usa documentos de muestra.</p>' +
@@ -239,6 +274,7 @@
       A.$$('[data-v]', m.cuerpo).forEach(b => b.onclick = () => procesar({ variante: b.dataset.v }));
     }
     async function procesar(fuente) {
+      const t0 = performance.now();                // el toque: de aquí al veredicto es el tiempo que se dice
       let canvas, p = null;
       try {
         if (fuente.variante) {
@@ -254,12 +290,12 @@
       const vista = comprimir(canvas, 1600, 0.82);
       m.poner('<div class="proceso"><div><div class="escaneo" data-esc><img class="prev-doc" alt="Documento" src="' + vista + '"></div></div><div>' +
         '<b data-st>Leyendo el documento (OCR)…</b><div class="barra"><i data-pb></i></div><p class="hint" data-st2>Preparando…</p>' +
-        '<ul class="checks" data-pasos style="margin-top:10px"><li class="ok"><span class="s">✔</span><span>Imagen recibida (' + canvas.width + ' × ' + canvas.height + ' px)</span></li></ul></div></div>');
+        '<ul class="checks" data-pasos style="margin-top:10px"><li class="ok"><span class="s">' + simbolo('ok') + '</span><span>Imagen recibida (' + canvas.width + ' × ' + canvas.height + ' px)</span></li></ul></div></div>');
       m.pie('<button class="btn fant" data-cancelar>Cancelar</button>');
       A.$('[data-cancelar]', m.pieEl).onclick = () => m.cerrar();
       A.$('.prev-doc', m.cuerpo).onclick = () => A.zoom(vista);
-      const paso = (n, t) => { const ul = A.$('[data-pasos]', m.cuerpo); if (ul) ul.insertAdjacentHTML('beforeend', '<li class="' + n + '"><span class="s">' + SIMBOLO[n] + '</span><span>' + esc(t) + '</span></li>'); };
-      let texto = '', motor = 'tesseract', conf = null, ms = 0, falla = null;
+      const paso = (n, t) => { const ul = A.$('[data-pasos]', m.cuerpo); if (ul) ul.insertAdjacentHTML('beforeend', '<li class="' + n + '"><span class="s">' + simbolo(n) + '</span><span>' + esc(t) + '</span></li>'); };
+      let texto = '', motor = 'tesseract', conf = null, ms = 0, falla = null, prep = 0;
       // La visita guiada (js/rd-tour.js) con «Hazlo por mí» o en automático: la muestra se lee al momento, sin esperar al OCR.
       const rapido = !!p && !!(RD.TOUR && RD.TOUR.rapido && RD.TOUR.rapido());
       if (rapido) {
@@ -272,7 +308,7 @@
           mrz: tipo === 'INE',
           progreso: (x, t) => { const b = A.$('[data-pb]', m.cuerpo); if (b) b.style.width = Math.round(x * 100) + '%'; const s = A.$('[data-st2]', m.cuerpo); if (s) s.textContent = t + ' ' + Math.round(x * 100) + '%'; }
         });
-        texto = r.texto; conf = r.conf; ms = r.ms;
+        texto = r.texto; conf = r.conf; ms = r.ms; prep = r.prep || 0;
       } catch (e) { falla = e.message || String(e); }
       if (cancelado) return;
       if (rapido) paso('ok', 'Documento de muestra: sus datos se leyeron al momento');
@@ -280,7 +316,7 @@
         if (!p) { m.poner('<div class="error-form">No se pudo leer el documento en este equipo: ' + esc(falla) + '</div><p>En la demostración usa un documento de muestra.</p>'); m.pie('<button class="btn prim" data-otra>Elegir otro</button>'); A.$('[data-otra]', m.pieEl).onclick = paso1; return; }
         texto = M.texto(p); motor = 'muestra';
         paso('aviso', 'El lector OCR no está disponible en este equipo (' + falla + '): se usaron los datos del documento de muestra');
-      } else paso('ok', 'Lectura del texto (OCR): ' + (texto.replace(/\s/g, '').length) + ' caracteres en ' + (ms / 1000).toFixed(1) + ' s · confianza ' + conf + '%');
+      } else paso('ok', 'Lectura del texto (OCR): ' + (texto.replace(/\s/g, '').length) + ' caracteres en ' + seg(ms) + ' · confianza ' + conf + '%' + (prep >= 1000 ? ' · antes se preparó el lector (' + seg(prep) + ', sólo la primera vez)' : ''));
       const esc1 = A.$('[data-esc]', m.cuerpo); if (esc1) esc1.classList.remove('escaneo');
       const campos = V.extraer(texto);
       const hallado = ['curp', 'nss', 'rfc', 'claveElector', 'registroPatronal', 'periodo', 'folioRepse', 'sentido', 'resultado', 'curso'].filter(k => campos[k]).map(k => ({ curp: 'CURP', nss: 'NSS', rfc: 'RFC', claveElector: 'clave de elector', registroPatronal: 'registro patronal', periodo: 'periodo', folioRepse: 'folio REPSE', sentido: 'sentido', resultado: 'resultado', curso: 'curso' })[k]);
@@ -292,7 +328,9 @@
         try { await S.imgGuardar(imgId, vista, compartir); } catch (e) { A.toast('La foto no se pudo compartir: ' + e.message, 'aviso'); compartir = false; }
         archivo = { img: imgId, compartida: compartir, nombre: (fuente.archivo.name || 'foto').slice(0, 80) };
       }
-      const d = D.armarDoc(S.E, { tipo, ambito: o.ambito, owner: o.owner, archivo, campos, ocr: { motor, ms, conf, texto: texto.slice(0, 2500) } });
+      const ocr = { motor, ms, conf, texto: texto.slice(0, 2500) };
+      if (motor === 'tesseract') { ocr.total = Math.round(performance.now() - t0); if (prep >= 1000) ocr.prep = prep; }
+      const d = D.armarDoc(S.E, { tipo, ambito: o.ambito, owner: o.owner, archivo, campos, ocr });
       S.emitir({ k: 'doc_sub', d });
       if (cancelado) return;
       resultado(d, vista);
@@ -342,7 +380,7 @@
     if (!el) { el = document.createElement('div'); el.id = 'impresion'; document.body.appendChild(el); }
     el.innerHTML = personas.map(p => {
       const emp = E.empresas[p.empresaId];
-      return '<div class="pase"><div class="p-cab"><img src="' + S.BASE + '../../assets/logos/avba.png" alt=""><b>PASE DE ACCESO<br>CONTRATISTA</b></div><div class="p-cuerpo">' +
+      return '<div class="pase"><div class="p-cab"><img src="' + S.BASE + 'img/avba-logo.png" alt=""><b>PASE DE ACCESO<br>CONTRATISTA</b></div><div class="p-cuerpo">' +
         M.avatar(p, 64) + '<div class="p-nombre">' + esc(D.nombre(p)) + '</div><div class="p-emp">' + esc(p.puesto || '') + '<br>' + esc(emp.razon) + '</div>' +
         '<div class="p-qr">' + A.qrSvg(A.urlGafete(p)) + '</div><div class="p-muestra">MUESTRA · DEMOSTRACIÓN</div></div>' +
         '<div class="p-pie">' + esc(E.planta.nombre) + ' · La caseta valida en línea que su documentación esté completa y vigente.</div></div>';
@@ -388,9 +426,9 @@
         if (falta) { A.toast('Contesta las 4 preguntas', 'aviso'); A.$$('input', m.cuerpo).forEach(x => { x.disabled = false; x.parentNode.classList.remove('bien', 'malr'); }); return; }
         if (bien >= 3) {
           S.emitir({ k: 'induccion', pid, aciertos: bien, total: PREGUNTAS.length, docId: D.id('D') });
-          m.pie('<span class="chip ok grande">✔ Aprobada: ' + bien + ' de ' + PREGUNTAS.length + '</span><button class="btn prim" data-cerrar>Listo</button>');
+          m.pie('<span class="chip ok grande">' + ic('ok', 15) + 'Aprobada: ' + bien + ' de ' + PREGUNTAS.length + '</span><button class="btn prim" data-cerrar>Listo</button>');
           A.toast('Inducción aprobada: la constancia quedó en su expediente', 'ok');
-        } else m.pie('<span class="chip mal grande">✖ ' + bien + ' de ' + PREGUNTAS.length + ': vuelve a intentarlo</span><button class="btn prim" data-otra>Repetir</button>');
+        } else m.pie('<span class="chip mal grande">' + ic('mal', 15) + bien + ' de ' + PREGUNTAS.length + ': vuelve a intentarlo</span><button class="btn prim" data-otra>Repetir</button>');
         const c = A.$('[data-cerrar]', m.pieEl); if (c) c.onclick = () => m.cerrar();
         const r = A.$('[data-otra]', m.pieEl); if (r) r.onclick = () => { i = 0; diapo(); };
       };
@@ -402,10 +440,10 @@
   A.vistaCorreo = function (av) {
     const E = S.E, emp = E.empresas[av.para];
     const para = emp ? emp.contacto + ' <' + emp.correo + '>' : av.para === 'planta' ? 'Seguridad Industrial · ' + E.planta.nombre : 'Revisión documental AVBA';
-    const m = A.modal({ titulo: 'Vista previa del aviso', sub: 'En la demostración los correos y los WhatsApp no se mandan', ancho: 620 });
+    const m = A.modal({ titulo: 'Vista previa del aviso', sub: 'En la demostración los correos no se mandan', ancho: 620 });
     m.poner('<div class="correo-prev"><div class="cab"><b>De:</b> AVBA · Revisión documental &lt;certificaciones@avba.com.mx&gt;<br><b>Para:</b> ' + esc(para) + '<br><b>Asunto:</b> ' + esc(av.titulo) + '</div><div class="cuerpo-c">' +
       '<p>Hola' + (emp ? ' ' + esc(emp.contacto.split(' ').slice(0, 2).join(' ')) : '') + ',</p><p style="margin:10px 0;white-space:pre-line">' + esc(av.texto) + '</p>' +
       (emp ? '<p><a href="' + S.BASE + 'app.html?sala=' + S.codigo + '#/proveedor/' + emp.id + '">Abrir el portal de proveedores ›</a></p>' : '') +
-      '<p class="hint" style="margin-top:14px">Este aviso también se vio al momento en el portal' + (av.canal && av.canal.includes('whatsapp') ? ' y se mandaría por WhatsApp' : '') + '.</p></div></div>');
+      '<p class="hint" style="margin-top:14px">Este aviso también se vio al momento en el portal y sale por correo.</p></div></div>');
   };
 })(window);

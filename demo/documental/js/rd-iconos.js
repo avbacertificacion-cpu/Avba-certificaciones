@@ -5,6 +5,7 @@
    RD.I('escudo', 28, 'x')  → de 28 px y con la clase «x»
    Dibujados para esta demostración (no son de una librería): trazos de
    2 px redondeados, así se ven iguales en el teléfono y en la computadora.
+   En un «squircle» de su color: RD.I('pulso', 20) dentro de <span class="sq mod-med">.
    ══════════════════════════════════════════════════════════════ */
 (function (G) {
   'use strict';
@@ -62,6 +63,7 @@
     camara: '<path d="M4 7.5h3.2L9 5h6l1.8 2.5H20a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5V9A1.5 1.5 0 0 1 4 7.5z"/><circle cx="12" cy="13.3" r="3.6"/>',
     ubicacion: '<path d="M12 21.5s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9.5" r="2.5"/>',
     play: '<path d="M7 4.5v15l12.5-7.5z"/>',
+    pausa: '<path d="M8.5 5v14M15.5 5v14"/>',
     flecha: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     inicio: '<path d="M3.5 11L12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>',
     nube: '<path d="M7 18.5a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5 3.8 3.8 0 0 1-.5 7.5z"/>',
@@ -73,7 +75,21 @@
     termometro: '<path d="M10 14.8V5a2 2 0 0 1 4 0v9.8a4 4 0 1 1-4 0z"/><path d="M12 9v7.5"/>',
     cerrar: '<path d="M6 6l12 12M18 6L6 18"/>',
     lista: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>',
-    enlace: '<path d="M10 14a4.5 4.5 0 0 0 6.4.4l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.7 1.7"/><path d="M14 10a4.5 4.5 0 0 0-6.4-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.7-1.7"/>'
+    enlace: '<path d="M10 14a4.5 4.5 0 0 0 6.4.4l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.7 1.7"/><path d="M14 10a4.5 4.5 0 0 0-6.4-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.7-1.7"/>',
+    // Identificación oficial (INE, licencia): la tarjeta con la foto y sus renglones
+    credencial: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8" cy="11" r="2.2"/><path d="M4.8 16.2a3.4 3.4 0 0 1 6.4 0"/><path d="M13.5 9.5h5M13.5 12.5h5M13.5 15.5h3"/>',
+    // Trabajos en altura
+    escalera: '<path d="M7 2.5v19M17 2.5v19"/><path d="M7 6.5h10M7 11h10M7 15.5h10M7 20h10"/>',
+    // Espacio confinado: el tanque con su boca y la flecha que entra
+    confinado: '<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6"/><path d="M12 10v6.5M9.3 13.8L12 16.5l2.7-2.7"/>',
+    // Trabajo en caliente (soldadura, corte)
+    fuego: '<path d="M12 21.5c-3.9 0-6.5-2.6-6.5-6.1 0-3.4 2.4-5.4 3.6-8.4.4 1.8 1.4 3 2.6 3.4-.3-3 .9-5.8 3.3-7.9.2 3.6 3.5 6.1 3.5 10.9 0 4.6-2.7 8.1-6.5 8.1z"/><path d="M12 21.5c-1.7 0-2.8-1.2-2.8-2.8 0-1.8 1.4-2.6 2-4.2.9 1 2.4 1.9 2.4 3.9 0 1.7-.6 3.1-1.6 3.1z"/>',
+    // Antidoping (la muestra)
+    gota: '<path d="M12 2.8s6.5 7.2 6.5 11.7a6.5 6.5 0 0 1-13 0C5.5 10 12 2.8 12 2.8z"/><path d="M9 15.2a3 3 0 0 0 3 3"/>',
+    // Izaje (grúa con su gancho)
+    grua: '<path d="M8 21V2.5M5 21h6"/><path d="M3.5 5.5h17"/><path d="M8 2.5l12.5 3M8 2.5L3.5 5.5"/><path d="M17 5.5V11"/><path d="M17 11a2 2 0 1 1-2 2"/>',
+    // Compartir (la caja con la flecha hacia arriba, como en el teléfono)
+    compartir: '<path d="M12 3.5v11"/><path d="M8 7.5l4-4 4 4"/><path d="M8.5 10.5H7A2 2 0 0 0 5 12.5v6.5A2 2 0 0 0 7 21h10a2 2 0 0 0 2-2v-6.5a2 2 0 0 0-2-2h-1.5"/>'
   };
   RD.ICONOS = P;
   RD.I = function (n, t, cls) {

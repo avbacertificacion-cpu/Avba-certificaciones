@@ -22,8 +22,10 @@ const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + '
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const api = async cuerpo => (await fetch(B + 'sala.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })).json();
 
-async function equipo(b, nombre, ancho, alto, movil) {
+async function equipo(b, nombre, ancho, alto, movil, presentador) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: alto }, timezoneId: 'America/Mexico_City', deviceScaleFactor: 1, isMobile: !!movil, hasTouch: !!movil });
+  // Los atajos de quien presenta («Subir lo que falta», «Aprobar los válidos») sólo salen en modo presentador (RD.presentador)
+  if (presentador) await ctx.addInitScript(() => { try { localStorage.setItem('rdemo_presentador', '1'); } catch (e) {} });
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página · ' + nombre + '] ' + e.message); });
   p.on('console', m => { if (m.type() === 'error') { fallas++; console.log('  [consola · ' + nombre + '] ' + m.text()); } });
@@ -58,8 +60,8 @@ async function casetaLee(p, texto) {
     const s = await api({ accion: 'crear', planta: 'Planta de prueba (demo)' });
     ok(s.ok && /^[A-Z2-9]{4}$/.test(s.sala || ''), 'sala.php crea la sala ' + s.sala);
     const SALA = s.sala;
-    const prov = await equipo(b, 'proveedor', 1280, 900);
-    const rev = await equipo(b, 'revisora', 1280, 900);
+    const prov = await equipo(b, 'proveedor', 1280, 900, false, true);
+    const rev = await equipo(b, 'revisora', 1280, 900, false, true);
     const cas = await equipo(b, 'caseta', 390, 844, true);
     for (const [p, h] of [[prov, '#/proveedor/E4/empresa'], [rev, '#/revisor'], [cas, '#/caseta']]) await p.goto(B + 'app.html?sala=' + SALA + h);
     await prov.waitForSelector('[data-k="req-E4-OPINION_SAT"]', { timeout: 10000 });
@@ -141,6 +143,7 @@ async function casetaLee(p, texto) {
     ok(/\bmal\b/.test(r.cls) && /ACCESO NEGADO/.test(r.txt), 'La caseta: «' + r.txt.slice(0, 90) + '…»');
     ok(/Falta|revisión/i.test(r.txt), 'Dice qué le falta');
     ok(await sinLado(cas), 'Caseta en el teléfono: nada se sale de lado');
+    ok(await cas.evaluate(() => !document.documentElement.classList.contains('rd-presentador') && [...document.querySelectorAll('.atajo, [data-keep="det-sim"], [data-muestras-todo], [data-aprobar-validos]')].every(x => !x.offsetParent)), 'Sin modo presentador, la caseta no enseña los atajos de quien presenta');
 
     // ── 6) Sube lo que falta (atajo) y la revisora aprueba ──
     await ir(prov, '#/proveedor/E4');
@@ -209,6 +212,62 @@ async function casetaLee(p, texto) {
       await espera(300);
       ok(await sinLado(tel), 'Teléfono de 390 px sin moverse de lado: ' + h.split('/').slice(0, 3).join('/'));
     }
+    // Ninguna fila aplasta su cuerpo (antes, con avatar o icono, el chip de la derecha dejaba el nombre en ~14 px, letra por letra)
+    for (const h of ['#/planta/personal', '#/revisor', '#/planta/accesos']) {
+      await tel.goto(B + 'app.html?sala=' + SALA + h);
+      await tel.waitForSelector('#main .wrap', { timeout: 8000 });
+      await espera(300);
+      const f = await tel.evaluate(() => {
+        const vis = [...document.querySelectorAll('#main .fila .cuerpo')].filter(x => x.offsetParent && x.getBoundingClientRect().width > 0);
+        return { n: vis.length, chicas: vis.filter(x => x.getBoundingClientRect().width < 120).map(x => Math.round(x.getBoundingClientRect().width) + ' px «' + x.innerText.slice(0, 30).replace(/\s+/g, ' ') + '»') };
+      });
+      ok(!f.chicas.length, 'Teléfono: ninguna fila con el cuerpo de menos de 120 px en ' + h + ' (' + f.n + ' filas)' + (f.chicas.length ? ': ' + f.chicas.slice(0, 4).join(' · ') : ''));
+    }
+    // «Datos leídos» en el teléfono: ninguna palabra partida a la mitad (antes «Sentid / o», «SER150223K / 88»)
+    await tel.goto(B + 'app.html?sala=' + SALA + '#/revisor/' + opinion[1].id);
+    await tel.waitForSelector('.t-leidos', { timeout: 8000 });
+    const partidas = await tel.evaluate(() => {
+      const malas = [];
+      for (const td of document.querySelectorAll('.t-leidos td')) {
+        const w = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          const re = /\S+/g; let m;
+          while ((m = re.exec(n.nodeValue))) {
+            const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+            const tops = new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top)));
+            if (tops.size > 1) malas.push(m[0]);
+          }
+        }
+      }
+      return malas;
+    });
+    ok(!partidas.length, '«Datos leídos» a 390 px sin palabras partidas a la mitad' + (partidas.length ? ': ' + partidas.join(', ') : ''));
+
+    // ── 9b) El tablero de la planta: las cifras cuadran (Todas = en el ingreso + en área operativa = total de la gráfica, los mismos 14 días)
+    //        y la tarjeta «Lo que la plataforma hizo por su planta» sale con sus cifras ──
+    await tel.goto(B + 'app.html?sala=' + SALA + '#/planta/incidencias');
+    await tel.waitForSelector('[data-finc]', { timeout: 8000 });
+    const cifras = await tel.evaluate(() => {
+      const n = f => +document.querySelector('[data-finc="' + f + '"]').dataset.n;
+      const txt = f => document.querySelector('[data-finc="' + f + '"]').innerText;
+      // La tabla de «Ver datos» de la gráfica: la suma de cada día, de las dos series
+      const tabla = [...document.querySelectorAll('#g-inc-i .g-datos tbody tr')].map(tr => [...tr.cells].slice(1).map(c => +c.textContent));
+      const ini = RD.D.ultimosDias(14)[0].ini, l = RD.S.E.incidencias.filter(x => x.t >= ini);
+      return { todas: n('todas'), ing: n('ingreso'), ope: n('operativa'), rotulo: txt('todas'), grafica: tabla.reduce((a, f) => a + f.reduce((x, y) => x + y, 0), 0),
+        gIng: tabla.reduce((a, f) => a + f[0], 0), gOpe: tabla.reduce((a, f) => a + f[1], 0), datos: l.length, antes: RD.S.E.incidencias.filter(x => x.t < ini).length,
+        cuadra: (document.querySelector('#g-inc-i [data-cuadra]') || {}).dataset ? document.querySelector('#g-inc-i [data-cuadra]').dataset.cuadra : '' };
+    });
+    ok(cifras.todas > 0 && cifras.todas === cifras.ing + cifras.ope && cifras.todas === cifras.grafica && cifras.ing === cifras.gIng && cifras.ope === cifras.gOpe && cifras.todas === cifras.datos,
+      'Incidencias: Todas (' + cifras.todas + ') = en el ingreso (' + cifras.ing + ') + en área operativa (' + cifras.ope + ') = total de la gráfica (' + cifras.grafica + ')');
+    ok(/14 días/.test(cifras.rotulo) && cifras.cuadra === cifras.todas + '|' + cifras.ing + '|' + cifras.ope, 'Rotuladas «· 14 días» y con su «Cuadra» a la vista (' + cifras.cuadra + ')');
+    ok(cifras.antes === 0, 'Ninguna incidencia de la operación de ejemplo queda fuera de los 14 días del tablero');
+    await tel.goto(B + 'app.html?sala=' + SALA + '#/planta');
+    await tel.waitForSelector('[data-hizo]', { timeout: 8000 });
+    const hizo = await tel.evaluate(() => [...document.querySelectorAll('[data-hizo-k]')].map(x => x.dataset.hizoK + '=' + x.dataset.v));
+    ok(hizo.length >= 5 && hizo.every(x => !/=$/.test(x)), 'La tarjeta «Lo que la plataforma hizo por su planta» con sus cifras: ' + hizo.join(' · '));
+    ok(!hizo.some(x => /^revision=/.test(x)) && hizo.includes('revisor=pactado'), 'Sin «Tiempo promedio de revisión» inventado: la revisión de AVBA, en el tiempo que se pacte con su planta');
+    ok(await tel.evaluate(() => [...document.querySelectorAll('.cumpl-l .nom')].every(x => !/S\.A\.|…/.test(x.innerText) && x.scrollHeight <= x.clientHeight + 2)), 'Cumplimiento de contratistas: el nombre comercial completo, sin «S.A. de C.V.» ni «…»');
+    ok(await sinLado(tel), 'El tablero en el teléfono no se sale de lado');
 
     // ── 10) La política de seguridad (CSP) del sitio: la de la raíz no deja compilar WebAssembly; el .htaccess de la demo le pone al
     //        hilo del lector (worker.min.js) la MISMA más 'wasm-unsafe-eval' (las páginas ya la traen del .htaccess de la carpeta) ──

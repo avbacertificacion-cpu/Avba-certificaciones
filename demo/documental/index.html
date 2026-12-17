@@ -4,169 +4,362 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Revisión documental · Demo · AVBA</title>
+<title>Seguridad y cumplimiento en planta · Demostración · AVBA</title>
+<meta name="description" content="Control de accesos, servicio médico, incidencias y revisión documental de contratistas, en una sola plataforma de AVBA.">
 <meta name="theme-color" content="#0B2545">
-<link rel="icon" href="../../assets/logos/avba.png">
+<link rel="icon" href="img/avba-icono.png">
+<meta name="color-scheme" content="only light">
+<link rel="preload" href="../../css/fuentes/inter-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/rd.css">
 <!--
-  AVBA — Portada de la DEMO de revisión documental de contratistas.
-  Crea la «sala» de la demostración (demo/documental/sala.php), da los enlaces y
-  los QR para abrir cada perfil en otro equipo y trae las fases recomendadas,
-  lo que incluye y el guion para presentarla. Datos ficticios.
+  AVBA — Portada de la DEMOSTRACIÓN «Seguridad y cumplimiento en planta».
+  Para el comité de una planta (gerencia, Seguridad e Higiene, Compras, RH y TI):
+  la visita guiada (app.html?tour=nueva), lo que está en juego, los módulos (cada uno
+  con «Verlo en la visita ›» a su capítulo: app.html?tour=nueva&cap=<clave>), lo que ya
+  opera y lo nuevo, cómo encaja con lo que ya tienen, ¿por qué AVBA?, las preguntas de
+  Compras, RH y TI, el siguiente paso (RD.CONTACTO, js/rd-comun.js) y, al final, lo de
+  quien presenta: la sala (demo/documental/sala.php), los perfiles con su QR y el guion.
+  Crear la sala enciende el modo presentador en este equipo (RD.presentador).
+  Datos ficticios. Nada externo: la letra es la de ../../css/fuentes (SIL OFL).
 -->
 <style>
-  html { scroll-behavior: smooth }
+  /* La letra (la misma de css/rd.css: si ya la declaró, el navegador baja el mismo archivo una vez) */
+  @font-face { font-family: 'AVBA Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('../../css/fuentes/inter-latin-400.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD }
+  @font-face { font-family: 'AVBA Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('../../css/fuentes/inter-latin-600.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD }
+  @font-face { font-family: 'AVBA Inter'; font-style: normal; font-weight: 700; font-display: swap; src: url('../../css/fuentes/inter-latin-700.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD }
+  @font-face { font-family: 'AVBA Inter'; font-style: normal; font-weight: 800; font-display: swap; src: url('../../css/fuentes/inter-latin-800.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD }
+  @font-face { font-family: 'AVBA Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('../../css/fuentes/inter-latin-ext-400.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF }
+  @font-face { font-family: 'AVBA Inter'; font-style: normal; font-weight: 800; font-display: swap; src: url('../../css/fuentes/inter-latin-ext-800.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF }
+  :root { --letra: 'AVBA Inter', system-ui, 'Segoe UI', Roboto, sans-serif; color-scheme: light }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px }
+  body { font-family: var(--letra) }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }
-  .top .lp-cta { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; background: #fff; color: var(--marino); text-decoration: none; font-weight: 800; font-size: 13.5px; border-radius: 999px; padding: 8px 15px; box-shadow: 0 2px 10px rgba(0, 0, 0, .15); white-space: nowrap }
-  .top .lp-cta svg { color: var(--azul) }
-  @media (max-width: 560px) { .top .lp-cta span { display: none } .top .lp-cta { padding: 8px 10px } }
-  /* Hero */
+  h1, h2, h3 { text-wrap: balance } p, li, small { text-wrap: pretty }
+
+  /* ── Barra de arriba ── */
+  .top .lp-acc { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-shrink: 0 }
+  .top .lp-cta { display: inline-flex; align-items: center; gap: 8px; background: #fff; color: var(--marino); text-decoration: none; font-weight: 800; font-size: 13.5px; border-radius: 999px; padding: 8px 15px 8px 10px; box-shadow: 0 2px 10px rgba(0, 0, 0, .15); white-space: nowrap; min-height: 38px }
+  .top .lp-cta .ic { color: var(--azul) }
+  .top .lp-hab { display: inline-flex; align-items: center; gap: 7px; color: #fff; text-decoration: none; font-weight: 700; font-size: 13.5px; border-radius: 999px; padding: 8px 13px; border: 1px solid rgba(255, 255, 255, .32); white-space: nowrap; min-height: 38px }
+  .top .lp-hab:hover { background: rgba(255, 255, 255, .08) }
+  @media (max-width: 899px) { .top .lp-hab { display: none } }
+  @media (max-width: 560px) { .top .lp-cta { padding: 7px 13px 7px 9px; font-size: 13px } .top .lp-cta .largo { display: none } }
+  @media (min-width: 561px) { .top .lp-cta .corto { display: none } }
+
+  /* ── Héroe ── */
   .lp-hero { position: relative; overflow: hidden; color: #fff; background: radial-gradient(circle at 85% 0%, rgba(61, 143, 224, .55), transparent 42%), radial-gradient(circle at 0% 100%, rgba(24, 95, 165, .45), transparent 40%), linear-gradient(140deg, #071a33, #0B2545 45%, #124d8a) }
   .lp-hero::after { content: ''; position: absolute; inset: 0; background-image: linear-gradient(rgba(255, 255, 255, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .045) 1px, transparent 1px); background-size: 44px 44px; mask-image: linear-gradient(180deg, #000, transparent 85%); -webkit-mask-image: linear-gradient(180deg, #000, transparent 85%); pointer-events: none }
-  .lp-hero-in { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding: 44px 20px 60px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 34px; align-items: center }
-  .lp-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: #bcd8f6; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; padding: 6px 12px }
-  .lp-hero h1 { font-size: clamp(30px, 4.6vw, 52px); font-weight: 900; line-height: 1.06; letter-spacing: -.8px; margin: 16px 0 14px }
-  .lp-hero h1 em { font-style: normal; background: linear-gradient(90deg, #8cc4ff, #ffffff); -webkit-background-clip: text; background-clip: text; color: transparent }
-  .lp-hero p.lead { font-size: clamp(15.5px, 1.6vw, 18px); color: rgba(255, 255, 255, .84); max-width: 620px }
-  .lp-ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px }
-  .lp-btn { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; border-radius: 999px; font-weight: 850; transition: transform .15s var(--curva), box-shadow .15s }
+  .lp-hero-in { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding: 44px 20px 64px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 34px; align-items: center }
+  .lp-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #cfe3fa; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; padding: 6px 12px }
+  .lp-hero h1 { font-size: clamp(32px, 4.6vw, 54px); font-weight: 800; line-height: 1.05; letter-spacing: -.025em; margin: 16px 0 14px }
+  .lp-hero h1 em { font-style: normal; color: #9ccbff }
+  .lp-hero p.lead { font-size: clamp(15.5px, 1.6vw, 18px); color: rgba(255, 255, 255, .86); max-width: 600px }
+  .lp-ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; align-items: center }
+  .lp-btn { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; border-radius: 999px; font-weight: 800; min-height: 52px; transition: transform .12s var(--curva, ease), box-shadow .15s, background .15s; cursor: pointer; border: 0; font-family: inherit }
   .lp-btn:active { transform: scale(.97) }
-  .lp-btn.blanco { background: #fff; color: var(--marino); padding: 9px 22px 9px 9px; box-shadow: 0 14px 34px rgba(0, 0, 0, .3) }
-  .lp-btn.blanco .pl { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(150deg, var(--azul), var(--marino)); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 16px; padding-left: 3px; box-shadow: 0 0 0 5px rgba(24, 95, 165, .15); animation: hero-late 2.4s ease-in-out infinite; flex-shrink: 0 }
+  .lp-btn.blanco { background: #fff; color: var(--marino); padding: 7px 24px 7px 7px; box-shadow: 0 14px 34px rgba(0, 0, 0, .28) }
+  .lp-btn .pl { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(150deg, var(--azul), var(--marino)); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 5px rgba(24, 95, 165, .15); animation: hero-late 2.4s ease-in-out infinite }
+  .lp-btn .pl .ic { margin-left: 2px }
   @keyframes hero-late { 50% { box-shadow: 0 0 0 10px rgba(24, 95, 165, .06) } }
-  .lp-btn.blanco b { display: block; font-size: 17px; font-weight: 900 }
-  .lp-btn.blanco small { display: block; font-size: 12.5px; color: var(--sub); font-weight: 600 }
-  .lp-btn.borde { color: #fff; border: 1.5px solid rgba(255, 255, 255, .45); padding: 15px 22px; font-size: 15.5px }
+  .lp-btn b { display: block; font-size: 17px; font-weight: 800; line-height: 1.2 }
+  .lp-btn small { display: block; font-size: 12.5px; color: var(--sub); font-weight: 600 }
+  .lp-btn.borde { color: #fff; border: 1.5px solid rgba(255, 255, 255, .5); padding: 13px 22px; font-size: 15.5px; background: transparent }
   .lp-btn.borde:hover { background: rgba(255, 255, 255, .08) }
-  .lp-confianza { display: flex; gap: 8px 18px; flex-wrap: wrap; margin-top: 22px; font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, .82) }
+  .lp-hab-l { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; color: #fff; font-weight: 700; font-size: 14.5px; text-decoration: none; border-bottom: 1px solid rgba(255, 255, 255, .4); padding: 4px 0 }
+  .lp-hab-l:hover { border-bottom-color: #fff }
+  .lp-hab-l .ic { color: #9ccbff }
+  .lp-confianza { display: flex; gap: 8px 18px; flex-wrap: wrap; margin-top: 18px; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, .86) }
   .lp-confianza span { display: inline-flex; align-items: center; gap: 7px }
-  .lp-confianza svg { color: #8cc4ff }
-  @media (prefers-reduced-motion: reduce) { .lp-btn.blanco .pl { animation: none } }
-  /* La ilustración del producto */
+  .lp-confianza .ic { color: #9ccbff }
+  @media (prefers-reduced-motion: reduce) { .lp-btn .pl { animation: none } }
+  @media (max-width: 560px) { .lp-confianza { display: none } .lp-ctas { gap: 10px } .lp-ctas .lp-btn { flex: 1 1 100%; justify-content: center } .lp-btn.blanco { justify-content: flex-start } }
+
+  /* La maqueta del producto (a la escala de la demostración: 7 contratistas, 26 personas) */
   .lp-mock { position: relative; min-height: 380px }
   .lp-pantalla { position: relative; background: #fff; color: var(--texto); border-radius: 18px; box-shadow: 0 30px 70px rgba(0, 0, 0, .4); overflow: hidden; margin-right: 54px; transform: perspective(1400px) rotateY(-6deg) rotateX(2deg); transform-origin: left center }
-  .lp-pbar { display: flex; align-items: center; gap: 6px; padding: 9px 12px; background: linear-gradient(115deg, #0B2545, #124d8a); color: #fff; font-size: 11.5px; font-weight: 800 }
+  .lp-pbar { display: flex; align-items: center; gap: 6px; padding: 9px 12px; background: linear-gradient(115deg, #0B2545, #124d8a); color: #fff; font-size: 11.5px; font-weight: 700 }
   .lp-pbar i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .35) }
   .lp-pbar span { margin-left: 8px }
   .lp-pbar em { margin-left: auto; font-style: normal; font-size: 10.5px; color: #9ff0b6; display: inline-flex; align-items: center; gap: 5px }
   .lp-pbar em::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #4ade80 }
   .lp-pcuerpo { padding: 12px; background: var(--fondo); display: grid; gap: 9px }
   .lp-kp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
-  .lp-kp div { background: #fff; border-radius: 11px; padding: 8px 9px; box-shadow: 0 1px 3px rgba(16, 35, 70, .08); border-left: 3px solid var(--azul) }
-  .lp-kp div.ok { border-color: #008a17 } .lp-kp div.mal { border-color: #ec4647 }
-  .lp-kp b { display: block; font-size: 19px; font-weight: 900; color: var(--marino); line-height: 1.1 }
-  .lp-kp small { font-size: 10px; color: var(--sub); font-weight: 700 }
+  .lp-kp div { background: #fff; border-radius: 11px; padding: 8px 9px; box-shadow: 0 1px 3px rgba(16, 35, 70, .08); border-left: 3px solid var(--m-tab, #3730A3) }
+  .lp-kp div.ok { border-color: #1f7a2e } .lp-kp div.mal { border-color: #b42828 }
+  .lp-kp b { display: block; font-size: 19px; font-weight: 800; color: var(--marino); line-height: 1.1; font-variant-numeric: tabular-nums }
+  .lp-kp b small { font-size: 11px; font-weight: 700; color: var(--sub) }
+  .lp-kp > div > small { font-size: 10px; color: var(--sub); font-weight: 600 }
   .lp-graf { background: #fff; border-radius: 11px; padding: 8px 10px 4px; box-shadow: 0 1px 3px rgba(16, 35, 70, .08) }
   .lp-graf b { font-size: 10.5px; color: var(--marino) }
   .lp-graf svg { display: block; width: 100%; height: auto }
-  .lp-barras { background: #fff; border-radius: 11px; padding: 9px 10px; box-shadow: 0 1px 3px rgba(16, 35, 70, .08); display: grid; gap: 6px }
-  .lp-barras div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 10px; font-weight: 700; color: var(--sub) }
-  .lp-barras p { display: flex; gap: 2px; height: 8px }
-  .lp-barras p i { display: block; height: 100%; border-radius: 2px }
+  .lp-barras { background: #fff; border-radius: 11px; padding: 9px 10px; box-shadow: 0 1px 3px rgba(16, 35, 70, .08); display: grid; gap: 7px }
+  .lp-barras > b { font-size: 10.5px; color: var(--marino) }
+  .lp-barras div { display: grid; grid-template-columns: minmax(0, 1fr) 30px; gap: 2px 8px; align-items: center; font-size: 10px; font-weight: 600; color: var(--sub) }
+  .lp-barras div > span:nth-child(2) { text-align: right; font-weight: 800; color: var(--marino); font-variant-numeric: tabular-nums }
+  .lp-barras p { grid-column: 1 / -1; display: flex; gap: 2px; height: 6px; background: #edf1f7; border-radius: 3px; overflow: hidden }
+  .lp-barras p i { display: block; height: 100% }
   .lp-tel { position: absolute; right: 0; bottom: -10px; width: 150px; border-radius: 26px; background: #0b1324; padding: 7px; box-shadow: 0 26px 60px rgba(0, 0, 0, .5); transform: rotate(4deg) }
   .lp-tel-p { border-radius: 20px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #2a9246, #166a2c); color: #fff; text-align: center; padding: 22px 10px 18px; min-height: 236px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px }
-  .lp-tel-p svg { filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .25)) }
-  .lp-tel-p b { font-size: 14px; font-weight: 900; letter-spacing: .3px; line-height: 1.3 }
-  .lp-tel-p small { font-size: 10px; opacity: .9; font-weight: 700 }
-  .lp-tel-p .av { width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, .22); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 13px; margin-top: 4px }
-  .lp-chip { position: absolute; display: inline-flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, .96); color: var(--marino); border-radius: 999px; padding: 7px 12px 7px 8px; font-size: 12px; font-weight: 800; box-shadow: 0 12px 30px rgba(0, 0, 0, .28); animation: flota 5s ease-in-out infinite }
-  .lp-chip span { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--azul) }
-  .lp-chip.c1 { left: -14px; top: 38%; } .lp-chip.c1 span { background: #6b21a8 }
-  .lp-chip.c2 { left: 22%; bottom: -16px; animation-delay: -2.5s } .lp-chip.c2 span { background: #1f7a2e }
+  .lp-tel-p .ic { filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .25)) }
+  .lp-tel-p b { font-size: 14px; font-weight: 800; letter-spacing: .02em; line-height: 1.3 }
+  .lp-tel-p small { font-size: 10px; font-weight: 600 }
+  .lp-tel-p .av { width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, .22); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; margin-top: 4px }
+  .lp-chip { position: absolute; display: inline-flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, .97); color: var(--marino); border-radius: 999px; padding: 7px 12px 7px 8px; font-size: 12px; font-weight: 700; box-shadow: 0 12px 30px rgba(0, 0, 0, .28); animation: flota 5s ease-in-out infinite; white-space: nowrap }
+  .lp-chip > span { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--azul) }
+  .lp-chip.c1 { left: -14px; top: 40% } .lp-chip.c1 > span { background: #6b21a8 }
+  .lp-chip.c2 { left: 20%; bottom: -16px; animation-delay: -2.5s } .lp-chip.c2 > span { background: #0F766E }
   @keyframes flota { 50% { transform: translateY(-6px) } }
   @media (prefers-reduced-motion: reduce) { .lp-chip { animation: none } }
-  @media (max-width: 920px) { .lp-hero-in { grid-template-columns: minmax(0, 1fr); padding-top: 32px } .lp-mock { max-width: 560px; width: 100%; margin: 6px auto 10px } }
-  @media (max-width: 560px) { .lp-mock { min-height: 0 } .lp-pantalla { margin-right: 34px; transform: none } .lp-tel { width: 118px; right: -4px; bottom: -22px } .lp-tel-p { min-height: 190px; padding: 16px 8px } .lp-chip.c1, .lp-chip.c2 { display: none } .lp-barras div { grid-template-columns: 70px minmax(0, 1fr) } }
-  /* Cifras */
-  .lp-cifras { max-width: 1240px; margin: -30px auto 0; padding: 0 16px; position: relative; z-index: 2 }
-  .lp-cifras-in { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #fff; border-radius: 22px; box-shadow: var(--sombra-2); overflow: hidden }
-  .lp-cifras-in div { padding: 18px 18px 16px; border-right: 1px solid var(--borde); display: flex; gap: 12px; align-items: flex-start }
-  .lp-cifras-in div:last-child { border-right: 0 }
-  .lp-cifras-in .ic-c { width: 42px; height: 42px; border-radius: 13px; background: var(--azul-light); color: var(--azul); display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
-  .lp-cifras-in b { display: block; font-size: 16px; font-weight: 850; color: var(--marino); line-height: 1.2 }
-  .lp-cifras-in small { display: block; font-size: 12.5px; color: var(--sub); margin-top: 2px }
-  @media (max-width: 900px) { .lp-cifras-in { grid-template-columns: repeat(2, minmax(0, 1fr)) } .lp-cifras-in div:nth-child(2) { border-right: 0 } .lp-cifras-in div:nth-child(-n+2) { border-bottom: 1px solid var(--borde) } }
-  @media (max-width: 480px) { .lp-cifras-in { grid-template-columns: minmax(0, 1fr) } .lp-cifras-in div { border-right: 0; border-bottom: 1px solid var(--borde) } .lp-cifras-in div:last-child { border-bottom: 0 } }
-  /* Secciones */
-  .lp-sec { max-width: 1240px; margin: 0 auto; padding: 58px 16px 8px }
-  .lp-tit { text-align: center; max-width: 780px; margin: 0 auto 26px }
-  .lp-tit .k { display: inline-block; font-size: 12.5px; font-weight: 850; color: var(--azul); text-transform: uppercase; letter-spacing: 1px }
-  .lp-tit h2 { font-size: clamp(25px, 3.4vw, 36px); font-weight: 900; color: var(--marino); letter-spacing: -.5px; line-height: 1.12; margin-top: 6px }
+  @media (max-width: 920px) { .lp-hero-in { grid-template-columns: minmax(0, 1fr); padding-top: 30px } .lp-mock { max-width: 560px; width: 100%; margin: 6px auto 10px } }
+  @media (max-width: 560px) {
+    .lp-hero-in { padding: 24px 16px 52px; gap: 22px }
+    .lp-hero h1 { margin: 12px 0 10px }
+    .lp-mock { min-height: 0 } .lp-pantalla { margin-right: 0; transform: none }
+    .lp-barras { padding-right: 104px }
+    .lp-tel { width: 96px; right: -2px; bottom: -24px; padding: 5px; border-radius: 20px } .lp-tel-p { min-height: 150px; padding: 12px 5px; border-radius: 16px; gap: 4px } .lp-tel-p .ic { width: 30px; height: 30px } .lp-tel-p b { font-size: 11px } .lp-tel-p .av { width: 28px; height: 28px; font-size: 11px } .lp-tel-p small { font-size: 9px }
+    .lp-chip.c1, .lp-chip.c2 { display: none }
+    .lp-graf { display: none }
+  }
+
+  /* ── Cifras ── */
+  .lp-cifras { max-width: 1240px; margin: -32px auto 0; padding: 0 16px; position: relative; z-index: 2 }
+  .lp-cifras-in { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #fff; border-radius: 22px; box-shadow: var(--e2, var(--sombra-2)); overflow: hidden }
+  .lp-cifras-in > div { padding: 18px 18px 16px; border-right: 1px solid var(--borde); display: flex; gap: 12px; align-items: flex-start; min-width: 0 }
+  .lp-cifras-in > div:last-child { border-right: 0 }
+  .ic-c { width: 42px; height: 42px; border-radius: 13px; background: var(--azul-light); color: var(--azul); display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
+  .lp-cifras-in b { display: block; font-size: 16px; font-weight: 800; color: var(--marino); line-height: 1.25 }
+  .lp-cifras-in small { display: block; font-size: 13px; color: var(--sub); margin-top: 3px }
+  @media (max-width: 900px) { .lp-cifras-in { grid-template-columns: repeat(2, minmax(0, 1fr)) } .lp-cifras-in > div:nth-child(2) { border-right: 0 } .lp-cifras-in > div:nth-child(-n+2) { border-bottom: 1px solid var(--borde) } }
+  @media (max-width: 560px) { .lp-cifras-in > div { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px 8px; padding: 12px 11px; align-items: center } .lp-cifras-in > div > span:last-child { display: contents } .lp-cifras-in .ic-c { width: 30px; height: 30px; border-radius: 9px } .lp-cifras-in .ic-c .ic { width: 17px; height: 17px } .lp-cifras-in b { font-size: 14px } .lp-cifras-in small { grid-column: 1 / -1; font-size: 12.5px; margin-top: 0 } }
+
+  /* ── Secciones ── */
+  .lp-sec { max-width: 1240px; margin: 0 auto; padding: 64px 16px 8px }
+  .lp-tit { text-align: center; max-width: 780px; margin: 0 auto 28px }
+  .lp-tit .k { display: inline-block; font-size: 12.5px; font-weight: 800; color: var(--azul); text-transform: uppercase; letter-spacing: .08em }
+  .lp-tit h2 { font-size: clamp(25px, 3.4vw, 38px); font-weight: 800; color: var(--marino); letter-spacing: -.02em; line-height: 1.12; margin-top: 6px }
   .lp-tit p { color: var(--sub); font-size: 16px; margin-top: 10px }
-  /* Módulos */
+  @media (max-width: 560px) { .lp-sec { padding-top: 40px } .lp-tit { margin-bottom: 16px; text-align: left } .lp-tit h2 { font-size: 24px } .lp-tit p { font-size: 14.5px; margin-top: 6px } }
+  @media (max-width: 560px) { .lp-tit.sin-p-tel p { display: none } }
+  .etq { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; letter-spacing: .01em }
+  .etq.nuevo { color: #185FA5; background: #E6F1FB }
+  .etq.opera { color: #1f7a2e; background: #E8F5EA }
+
+  /* Carrusel con «scroll-snap» en el teléfono; rejilla en lo demás */
+  .lp-puntos { display: none }
+  @media (max-width: 620px) {
+    .car { display: flex !important; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; margin: 0 -16px; padding: 4px 16px 14px; scroll-padding: 0 16px; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch }
+    .car::-webkit-scrollbar { display: none }
+    .car > * { flex: 0 0 84%; scroll-snap-align: start; min-width: 0 }
+    .lp-puntos { display: flex; justify-content: center; gap: 6px; margin-top: 2px }
+    .lp-puntos i { width: 7px; height: 7px; border-radius: 50%; background: #c6d0de; transition: width .2s, background .2s }
+    .lp-puntos i.on { width: 20px; border-radius: 4px; background: var(--azul) }
+    .lp-oscuro .lp-puntos i { background: rgba(255, 255, 255, .3) } .lp-oscuro .lp-puntos i.on { background: #9ccbff }
+  }
+  @media (prefers-reduced-motion: reduce) { .lp-puntos i { transition: none } }
+
+  /* ── Lo que está en juego ── */
+  .lp-juego { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px }
+  .lp-juego article { background: #fff; border-radius: 20px; padding: 22px; box-shadow: var(--e1, var(--sombra)); border: 1px solid rgba(16, 35, 70, .055); display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+  .lp-juego article.fuerte { background: linear-gradient(160deg, #0B2545, #124d8a); color: #fff; border: 0 }
+  .lp-juego .sq48 { width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--azul-light); color: var(--azul) }
+  .lp-juego .fuerte .sq48 { background: rgba(255, 255, 255, .12); color: #9ccbff }
+  .lp-juego h3 { font-size: 19px; font-weight: 800; color: var(--marino); margin-top: 6px }
+  .lp-juego .fuerte h3 { color: #fff }
+  .lp-juego p { font-size: 14.5px; color: var(--sub) }
+  .lp-juego .fuerte p { color: rgba(255, 255, 255, .86) }
+  .lp-juego .docs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px }
+  .lp-juego .docs span { font-size: 12px; font-weight: 700; color: var(--marino); background: #f2f5fa; border: 1px solid var(--borde); border-radius: 8px; padding: 3px 8px }
+  .lp-nota { text-align: center; color: var(--sub); font-size: 13.5px; margin-top: 14px }
+  @media (max-width: 900px) { .lp-juego { grid-template-columns: minmax(0, 1fr) } .lp-juego article { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 4px 14px; align-items: start; padding: 18px } .lp-juego .sq48 { grid-row: span 3 } .lp-juego h3 { margin-top: 0; font-size: 17.5px } .lp-juego .docs { grid-column: 2 } }
+  @media (max-width: 620px) { .lp-juego article { display: flex; padding: 18px 16px; gap: 6px } .lp-juego .sq48 { width: 44px; height: 44px; border-radius: 13px } .lp-juego h3 { font-size: 17.5px; margin-top: 4px } .lp-juego p { font-size: 14px } .lp-nota { text-align: left; font-size: 13px; margin-top: 8px } }
+
+  /* ── Módulos ── */
   .lp-mods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px }
-  .lp-mod { background: #fff; border-radius: 22px; padding: 22px; box-shadow: var(--sombra); border: 1px solid rgba(16, 35, 70, .055); position: relative; overflow: hidden; transition: transform .2s var(--curva), box-shadow .2s }
-  .lp-mod:hover { transform: translateY(-3px); box-shadow: var(--sombra-2) }
-  .lp-mod::after { content: ''; position: absolute; right: -40px; top: -40px; width: 130px; height: 130px; border-radius: 50%; background: var(--t, var(--azul)); opacity: .07 }
-  .lp-mod .ic-g { width: 54px; height: 54px; border-radius: 17px; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(145deg, var(--t, var(--azul)), var(--t2, var(--marino))); box-shadow: 0 12px 24px rgba(16, 35, 70, .18) }
-  .lp-mod h3 { font-size: 19px; font-weight: 850; color: var(--marino); margin: 16px 0 6px }
+  .lp-mod { --m: #185FA5; --m2: #0C447C; --ml: #E6F1FB; background: #fff; border-radius: 22px; padding: 22px 22px 18px; box-shadow: var(--e1, var(--sombra)); border: 1px solid rgba(16, 35, 70, .055); border-top: 4px solid var(--m); position: relative; overflow: hidden; display: flex; flex-direction: column; transition: transform .2s var(--curva, ease), box-shadow .2s }
+  .lp-mod:hover { transform: translateY(-3px); box-shadow: var(--e2, var(--sombra-2)) }
+  .lp-mod::after { content: ''; position: absolute; right: -44px; top: -44px; width: 140px; height: 140px; border-radius: 50%; background: var(--ml); pointer-events: none }
+  .lp-mod .cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; position: relative; z-index: 1 }
+  .lp-mod .ic-g { width: 56px; height: 56px; border-radius: 17px; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(145deg, var(--m2), var(--m)); box-shadow: 0 12px 24px rgba(16, 35, 70, .18); flex-shrink: 0 }
+  .lp-mod h3 { font-size: 19px; font-weight: 800; color: var(--marino); margin: 14px 0 4px; position: relative; z-index: 1 }
   .lp-mod > p { color: var(--sub); font-size: 14.5px }
-  .lp-mod ul { list-style: none; margin-top: 12px; display: grid; gap: 7px }
-  .lp-mod li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 7px; font-size: 14px; align-items: start }
-  .lp-mod li svg { color: var(--verde); margin-top: 2px }
+  .lp-mod ul { list-style: none; margin: 12px 0 14px; display: grid; gap: 7px }
+  .lp-mod li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; font-size: 14px; align-items: start }
+  .lp-mod li .ic { color: var(--m); margin-top: 2px }
+  .lp-ver { margin-top: auto; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; color: var(--m); font-weight: 800; font-size: 14.5px; text-decoration: none; border-radius: 10px; padding: 8px 12px 8px 10px; background: var(--ml); min-height: 40px }
+  .lp-ver:hover { filter: brightness(.97) }
+  .m-doc { --m: #185FA5; --m2: #2a78c4; --ml: #E6F1FB }
+  .m-acc { --m: #0B2545; --m2: #3d8fe0; --ml: #E7EEF8 }
+  .m-med { --m: #0F766E; --m2: #149488; --ml: #E3F4F2 }
+  .m-ing { --m: #1b63bb; --m2: #4a95ea; --ml: #E8F1FC }
+  .m-ope { --m: #C2410C; --m2: #e3622a; --ml: #FDEEE5 }
+  .m-tab { --m: #3730A3; --m2: #5650c9; --ml: #ECEBFB }
   @media (max-width: 980px) { .lp-mods { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
-  @media (max-width: 620px) { .lp-mods { grid-template-columns: minmax(0, 1fr) } }
-  /* El camino */
-  .lp-flujo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; counter-reset: f; list-style: none }
-  .lp-flujo li { counter-increment: f; position: relative; background: #fff; border-radius: 20px; padding: 18px; box-shadow: var(--sombra); border: 1px solid rgba(16, 35, 70, .055) }
-  .lp-flujo li .n { display: flex; align-items: center; gap: 10px; margin-bottom: 10px }
-  .lp-flujo li .n::before { content: counter(f); width: 30px; height: 30px; border-radius: 50%; background: var(--marino); color: #fff; font-weight: 900; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
-  .lp-flujo li .n svg { color: var(--azul) }
+  @media (max-width: 620px) { .lp-mod { padding: 18px 18px 16px } .lp-mod .ic-g { width: 48px; height: 48px; border-radius: 14px } .lp-mod h3 { font-size: 17.5px; margin-top: 12px } .lp-mod ul { margin: 10px 0 12px; gap: 6px } .lp-mod li { font-size: 13.5px } }
+
+  /* ── Ya en operación / Nuevo ── */
+  .lp-opera { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px }
+  .lp-opera > div { border-radius: 22px; padding: 22px; min-width: 0 }
+  .lp-opera .ya { background: #fff; box-shadow: var(--e1, var(--sombra)); border: 1px solid rgba(16, 35, 70, .055); border-left: 5px solid #1f7a2e }
+  .lp-opera .nu { background: linear-gradient(160deg, #f3f8fe, #fff); border: 1.5px dashed #b7d3f1 }
+  .lp-opera h3 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 18px; font-weight: 800; color: var(--marino) }
+  .lp-opera .sub { font-size: 14px; margin-top: 4px }
+  .lp-opera ul { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; margin-top: 14px }
+  .lp-opera li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; font-size: 14px; align-items: start; font-weight: 600; color: var(--texto) }
+  .lp-opera .ya li .ic { color: #1f7a2e; margin-top: 1px }
+  .lp-opera .nu li .ic { color: #185FA5; margin-top: 1px }
+  .lp-opera .nu li small { display: block; font-weight: 400; color: var(--sub); font-size: 12.5px }
+  @media (max-width: 1060px) { .lp-opera ul { grid-template-columns: minmax(0, 1fr) } }
+  @media (max-width: 760px) { .lp-opera { grid-template-columns: minmax(0, 1fr); gap: 12px } .lp-opera > div { padding: 18px 16px } .lp-opera ul { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px } }
+  @media (max-width: 620px) { .lp-opera.car > * { flex-basis: 88% } .lp-opera ul { grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 12px } .lp-opera h3 { font-size: 16.5px } .lp-opera li { font-size: 13.5px } .lp-opera .nu li small { display: inline; } .lp-opera .nu li small::before { content: ' · ' } }
+
+  /* ── El camino del contratista (línea de tiempo con conectores) ── */
+  .lp-flujo { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px 14px; counter-reset: f }
+  .lp-flujo li { counter-increment: f; position: relative; min-width: 0 }
+  .lp-flujo .n { position: relative; display: flex; align-items: center; height: 40px; margin-bottom: 12px }
+  .lp-flujo .n::before { content: counter(f); position: relative; z-index: 1; width: 40px; height: 40px; border-radius: 50%; background: var(--marino); color: #fff; font-weight: 800; font-size: 15px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 5px var(--fondo) }
+  .lp-flujo .n::after { content: ''; position: absolute; left: 40px; right: -14px; top: 19px; height: 2px; background: linear-gradient(90deg, #8aa4c4, #c8d4e4) }
+  .lp-flujo li:nth-child(4n) .n::after, .lp-flujo li:last-child .n::after { display: none }
   .lp-flujo li.auto .n::before { background: #6b21a8 }
-  .lp-flujo li.auto .n svg { color: #6b21a8 }
-  .lp-flujo li.auto::after { content: 'Automático'; position: absolute; top: 18px; right: 14px; font-size: 10.5px; font-weight: 850; color: #6b21a8; background: var(--morado-light); border-radius: 999px; padding: 2px 8px }
-  .lp-flujo b { display: block; color: var(--marino); font-size: 15.5px }
-  .lp-flujo span { font-size: 13.5px; color: var(--sub); display: block; margin-top: 4px }
-  @media (max-width: 980px) { .lp-flujo { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
-  @media (max-width: 560px) { .lp-flujo { grid-template-columns: minmax(0, 1fr) } }
-  /* ¿Por qué AVBA? */
-  .lp-oscuro { background: radial-gradient(circle at 10% 0%, rgba(61, 143, 224, .35), transparent 40%), linear-gradient(160deg, #071a33, #0B2545 60%, #0f3d70); color: #fff; margin-top: 58px }
-  .lp-oscuro .lp-sec { padding-bottom: 58px }
+  .lp-flujo b .ic { color: var(--azul) }
+  .lp-flujo li.auto b .ic { color: #6b21a8 }
+  .lp-flujo .caja { background: #fff; border-radius: 18px; padding: 15px 16px; box-shadow: var(--e1, var(--sombra)); border: 1px solid rgba(16, 35, 70, .055); height: calc(100% - 52px) }
+  .lp-flujo li.auto .caja { border-color: #e3d1f7; background: linear-gradient(160deg, #faf5ff, #fff) }
+  .lp-flujo b { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--marino); font-size: 15.5px; font-weight: 700 }
+  .lp-flujo .caja > span { font-size: 13.5px; color: var(--sub); display: block; margin-top: 5px }
+  .etq.auto { color: #6b21a8; background: #F3E8FF }
+  .lp-flujo-pie { display: flex; justify-content: center; margin-top: 22px }
+  .lp-flujo-pie a { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: var(--azul); text-decoration: none; background: #fff; border: 1.5px solid #b9d2ee; border-radius: 999px; padding: 10px 18px; min-height: 44px }
+  @media (max-width: 980px) and (min-width: 621px) { .lp-flujo { grid-template-columns: repeat(2, minmax(0, 1fr)) } .lp-flujo li:nth-child(4n) .n::after { display: block } .lp-flujo li:nth-child(2n) .n::after { display: none } }
+  @media (max-width: 620px) { .lp-flujo.car { align-items: flex-start } .lp-flujo.car > * { flex-basis: 72% } .lp-flujo li:nth-child(4n) .n::after { display: block } .lp-flujo li:last-child .n::after { display: none } .lp-flujo .n::after { right: -12px } .lp-flujo .caja { height: auto; min-height: calc(100% - 52px) } }
+
+  /* ── Funciona con lo que ya tienen ── */
+  .lp-integra { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+  .lp-integra > div { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 12px; align-items: start; background: #fff; border-radius: 18px; padding: 16px; box-shadow: var(--e1, var(--sombra)); border: 1px solid rgba(16, 35, 70, .055); min-width: 0 }
+  .lp-integra > div.evalua { background: #f7f9fc; box-shadow: none; border: 1.5px dashed #c8d3e3 }
+  .lp-integra > div.evalua .ic-c { background: #eef1f6; color: #56607a }
+  .lp-integra b { display: block; color: var(--marino); font-size: 15px; font-weight: 700 }
+  .lp-integra small { display: block; color: var(--sub); font-size: 13.5px; margin-top: 3px }
+  @media (max-width: 980px) { .lp-integra { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+  @media (max-width: 620px) { .lp-integra { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px } .lp-integra > div { grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 12px; border-radius: 16px } .lp-integra .ic-c { width: 34px; height: 34px; border-radius: 10px } .lp-integra b { font-size: 14px; line-height: 1.3 } .lp-integra small { font-size: 12.5px; margin-top: 2px } .lp-integra > div:not(.evalua) small { display: none } }
+
+  /* ── ¿Por qué AVBA? ── */
+  .lp-oscuro { background: radial-gradient(circle at 10% 0%, rgba(61, 143, 224, .35), transparent 40%), linear-gradient(160deg, #071a33, #0B2545 60%, #0f3d70); color: #fff; margin-top: 64px }
+  .lp-oscuro .lp-sec { padding-bottom: 64px }
   .lp-oscuro .lp-tit h2 { color: #fff }
-  .lp-oscuro .lp-tit p { color: rgba(255, 255, 255, .78) }
-  .lp-oscuro .lp-tit .k { color: #8cc4ff }
-  .lp-dest { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px }
-  .lp-dest div { background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .14); border-radius: 22px; padding: 22px; backdrop-filter: blur(4px) }
-  .lp-dest .ic-g { width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(145deg, #3d8fe0, #185FA5); display: flex; align-items: center; justify-content: center; box-shadow: 0 12px 26px rgba(0, 0, 0, .25) }
-  .lp-dest h3 { font-size: 18px; font-weight: 850; margin: 14px 0 6px }
-  .lp-dest p { font-size: 14px; color: rgba(255, 255, 255, .8) }
-  .lp-mas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; margin-top: 18px }
-  .lp-mas div { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: start; padding: 14px; border-radius: 16px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08) }
-  .lp-mas .ic-c { width: 38px; height: 38px; border-radius: 12px; background: rgba(140, 196, 255, .14); color: #8cc4ff; display: flex; align-items: center; justify-content: center }
-  .lp-mas b { display: block; font-size: 14.5px }
-  .lp-mas small { display: block; font-size: 13px; color: rgba(255, 255, 255, .72); margin-top: 2px }
-  @media (max-width: 1060px) { .lp-dest, .lp-mas { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
-  @media (max-width: 560px) { .lp-dest, .lp-mas { grid-template-columns: minmax(0, 1fr) } }
-  /* Seguridad */
-  .lp-seg { display: grid; grid-template-columns: minmax(0, .9fr) auto minmax(0, 1.1fr); gap: 18px; align-items: center; background: #fff; border-radius: 26px; padding: 26px; box-shadow: var(--sombra) }
+  .lp-oscuro .lp-tit p { color: rgba(255, 255, 255, .82) }
+  .lp-oscuro .lp-tit .k { color: #9ccbff }
+  .lp-pilares { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px }
+  .lp-pilares > div { background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .15); border-radius: 22px; padding: 24px 22px; min-width: 0 }
+  .lp-pilares .ic-g { width: 56px; height: 56px; border-radius: 17px; background: linear-gradient(145deg, #3d8fe0, #185FA5); display: flex; align-items: center; justify-content: center; box-shadow: 0 12px 26px rgba(0, 0, 0, .25) }
+  .lp-pilares h3 { font-size: 21px; font-weight: 800; margin: 16px 0 6px; letter-spacing: -.01em }
+  .lp-pilares p { font-size: 14.5px; color: rgba(255, 255, 255, .84) }
+  .lp-mas { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; margin-top: 26px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); border-radius: 22px; padding: 10px 22px }
+  .lp-mas li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 11px 0; border-bottom: 1px solid rgba(255, 255, 255, .08); font-size: 14.5px; color: rgba(255, 255, 255, .84) }
+  .lp-mas li:nth-last-child(-n+2) { border-bottom: 0 }
+  .lp-mas li .ic { color: #9ff0b6; margin-top: 1px }
+  .lp-mas li b { color: #fff; font-weight: 700 }
+  .lp-mas li small { font-size: inherit }
+  .lp-record { margin-top: 26px; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr); gap: 22px; align-items: start; background: linear-gradient(150deg, rgba(61, 143, 224, .18), rgba(255, 255, 255, .04)); border: 1px solid rgba(156, 203, 255, .3); border-radius: 22px; padding: 22px }
+  .lp-record h3 { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800 }
+  .lp-record h3 .ic { color: #9ccbff }
+  .lp-record > div > p { font-size: 14.5px; color: rgba(255, 255, 255, .84); margin-top: 8px }
+  .lp-record ol { list-style: none; display: grid; gap: 8px }
+  .lp-record li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: center; background: rgba(255, 255, 255, .06); border-radius: 14px; padding: 10px 12px; font-size: 14.5px; font-weight: 600 }
+  .lp-record time { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; color: var(--marino); border-radius: 11px; padding: 5px 4px; line-height: 1.1; font-variant-numeric: tabular-nums }
+  .lp-record time b { font-size: 19px; font-weight: 800 }
+  .lp-record time small { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--sub) }
+  .lp-record li span small { display: block; font-weight: 400; font-size: 12.5px; color: rgba(255, 255, 255, .72); margin-top: 2px }
+  @media (max-width: 1060px) { .lp-pilares { grid-template-columns: repeat(2, minmax(0, 1fr)) } .lp-record { grid-template-columns: minmax(0, 1fr) } }
+  @media (max-width: 620px) { .lp-pilares > div { padding: 20px 18px } .lp-pilares h3 { font-size: 19px } .lp-mas { gap: 0 12px; padding: 4px 14px; margin-top: 14px } .lp-mas li { grid-template-columns: 16px minmax(0, 1fr); gap: 7px; font-size: 13px; padding: 9px 0; align-items: start } .lp-mas li .ic { width: 16px; height: 16px } .lp-mas li small { display: none } .lp-record { padding: 16px 14px; gap: 12px; margin-top: 16px } .lp-record ol.car { margin: 0 -14px; padding: 2px 14px 12px; scroll-padding: 0 14px } .lp-record ol.car > * { flex-basis: 72% } .lp-record li { grid-template-columns: minmax(0, 1fr) !important; align-content: start } .lp-record li time { justify-self: start; flex-direction: row; gap: 6px; padding: 4px 10px } .lp-record li span small { display: block } .lp-record h3 { font-size: 19px } .lp-record li { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; font-size: 14px; padding: 8px 10px } .lp-record time b { font-size: 17px } }
+
+  /* ── Su información no sale de nuestros servidores ── */
+  .lp-seg { display: grid; grid-template-columns: minmax(0, .9fr) auto minmax(0, 1.1fr); gap: 18px; align-items: center; background: #fff; border-radius: 26px; padding: 26px; box-shadow: var(--e1, var(--sombra)) }
   .lp-equipos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
-  .lp-equipos div { display: flex; gap: 10px; align-items: center; background: #f5f8fc; border-radius: 14px; padding: 11px; font-weight: 800; font-size: 13.5px; color: var(--marino) }
-  .lp-equipos .ic-c { width: 34px; height: 34px; border-radius: 11px; background: #fff; color: var(--azul); display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 1px 3px rgba(16, 35, 70, .1) }
-  .lp-tubo { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--verde); font-weight: 850; font-size: 12.5px; text-align: center; min-width: 120px }
-  .lp-tubo .linea { width: 120px; height: 4px; border-radius: 4px; background: repeating-linear-gradient(90deg, #1f7a2e 0 10px, transparent 10px 16px); animation: tubo 1.2s linear infinite; background-size: 32px 4px }
+  .lp-equipos div { display: flex; gap: 10px; align-items: center; background: #f5f8fc; border-radius: 14px; padding: 11px; font-weight: 700; font-size: 13.5px; color: var(--marino); min-width: 0 }
+  .lp-equipos .ic-c { width: 34px; height: 34px; border-radius: 11px; background: #fff; box-shadow: 0 1px 3px rgba(16, 35, 70, .1) }
+  .lp-tubo { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--verde); font-weight: 700; font-size: 12.5px; text-align: center; min-width: 120px }
+  .lp-tubo .tx { display: flex; flex-direction: column; align-items: center; gap: 2px }
+  @media (max-width: 900px) { .lp-tubo .tx { flex-direction: row; gap: 5px } }
+  .lp-tubo .linea { width: 120px; height: 4px; border-radius: 4px; background: repeating-linear-gradient(90deg, #1f7a2e 0 10px, transparent 10px 16px); background-size: 32px 4px; animation: tubo 1.2s linear infinite }
   @keyframes tubo { to { background-position: 32px 0 } }
-  @media (prefers-reduced-motion: reduce) { .lp-tubo .linea { animation: none } }
-  .lp-server { background: linear-gradient(160deg, #0B2545, #124d8a); color: #fff; border-radius: 20px; padding: 20px; box-shadow: 0 18px 40px rgba(11, 37, 69, .3) }
-  .lp-server h3 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 900 }
-  .lp-server ul { list-style: none; display: grid; gap: 8px; margin-top: 12px }
-  .lp-server li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; font-size: 14px; color: rgba(255, 255, 255, .9) }
-  .lp-server li svg { color: #9ff0b6; margin-top: 1px }
-  .lp-notas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px }
-  .lp-notas div { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; background: #fff; border-radius: 18px; padding: 16px; box-shadow: var(--sombra) }
-  .lp-notas .ic-c { width: 40px; height: 40px; border-radius: 12px; background: var(--verde-light); color: var(--verde); display: flex; align-items: center; justify-content: center }
-  .lp-notas b { display: block; color: var(--marino); font-size: 14.5px }
-  .lp-notas small { display: block; color: var(--sub); font-size: 13px; margin-top: 2px }
-  @media (max-width: 900px) { .lp-seg { grid-template-columns: minmax(0, 1fr) } .lp-tubo { flex-direction: row; justify-content: center } .lp-tubo .linea { width: 4px; height: 46px; background: repeating-linear-gradient(180deg, #1f7a2e 0 10px, transparent 10px 16px); background-size: 4px 32px; animation-name: tubo-v } .lp-notas { grid-template-columns: minmax(0, 1fr) } }
   @keyframes tubo-v { to { background-position: 0 32px } }
-  /* La sala de la demostración */
-  .codigo { font-size: 34px; font-weight: 900; letter-spacing: 5px; color: var(--marino); font-variant-numeric: tabular-nums }
+  @media (prefers-reduced-motion: reduce) { .lp-tubo .linea { animation: none !important } }
+  .lp-server { background: linear-gradient(160deg, #0B2545, #124d8a); color: #fff; border-radius: 20px; padding: 20px; box-shadow: 0 18px 40px rgba(11, 37, 69, .3) }
+  .lp-server h3 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 800 }
+  .lp-server > p { font-size: 13.5px; color: rgba(255, 255, 255, .84); margin-top: 6px }
+  .lp-server ul { list-style: none; display: grid; gap: 8px; margin-top: 12px }
+  .lp-server li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; font-size: 14px; color: rgba(255, 255, 255, .92) }
+  .lp-server li .ic { color: #9ff0b6; margin-top: 1px }
+  .lp-notas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px }
+  .lp-notas > div { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; background: #fff; border-radius: 18px; padding: 16px; box-shadow: var(--e1, var(--sombra)); min-width: 0 }
+  .lp-notas .ic-c { width: 40px; height: 40px; border-radius: 12px; background: var(--verde-light); color: var(--verde) }
+  .lp-notas b { display: block; color: var(--marino); font-size: 14.5px; font-weight: 700 }
+  .lp-notas small { display: block; color: var(--sub); font-size: 13px; margin-top: 2px }
+  @media (max-width: 900px) { .lp-seg { grid-template-columns: minmax(0, 1fr); padding: 18px } .lp-equipos { grid-template-columns: repeat(3, minmax(0, 1fr)) } .lp-tubo { flex-direction: row; justify-content: center } .lp-tubo .linea { width: 4px; height: 40px; background: repeating-linear-gradient(180deg, #1f7a2e 0 10px, transparent 10px 16px); background-size: 4px 32px; animation-name: tubo-v } }
+  @media (max-width: 560px) { .lp-seg { gap: 12px; padding: 14px } .lp-equipos { gap: 6px } .lp-equipos div { flex-direction: column; gap: 4px; padding: 8px 4px; font-size: 12px; text-align: center } .lp-equipos .ic-c { width: 28px; height: 28px; border-radius: 9px } .lp-equipos .ic-c .ic { width: 16px; height: 16px } .lp-tubo .linea { height: 26px } .lp-server { padding: 16px } .lp-server > p { display: none } .lp-server ul { margin-top: 10px; gap: 6px } .lp-server li { font-size: 13.5px } .lp-notas > div { grid-template-columns: 36px minmax(0, 1fr); padding: 14px } .lp-notas .ic-c { width: 36px; height: 36px } }
+  @media (max-width: 620px) { .lp-notas.car > * { flex-basis: 86% } }
+
+  /* ── Preguntas de Compras, RH y TI ── */
+  .lp-faq { max-width: 880px; margin: 0 auto; display: grid; gap: 10px }
+  .lp-faq details { background: #fff; border-radius: 16px; box-shadow: var(--e1, var(--sombra)); border: 1px solid rgba(16, 35, 70, .055) }
+  .lp-faq summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: 36px minmax(0, 1fr) 20px; gap: 12px; align-items: center; padding: 14px 16px; font-weight: 700; color: var(--marino); font-size: 15.5px; min-height: 56px }
+  .lp-faq summary::-webkit-details-marker { display: none }
+  .lp-faq summary .ic-c { width: 36px; height: 36px; border-radius: 11px }
+  .lp-faq summary::after { content: ''; width: 9px; height: 9px; border-right: 2px solid var(--hint); border-bottom: 2px solid var(--hint); transform: rotate(-45deg); transition: transform .2s; justify-self: center }
+  .lp-faq details[open] summary::after { transform: rotate(45deg) }
+  .lp-faq details > div { padding: 0 18px 16px 64px; color: var(--texto); font-size: 14.5px; display: grid; gap: 8px }
+  .lp-faq .quien { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-left: 2px }
+  .lp-faq .quien span { font-size: 11px; font-weight: 700; color: var(--sub); background: #f2f5fa; border-radius: 6px; padding: 1px 6px }
+  @media (prefers-reduced-motion: reduce) { .lp-faq summary::after { transition: none } }
+  @media (max-width: 560px) { .lp-faq summary { grid-template-columns: 32px minmax(0, 1fr) 16px; gap: 10px; padding: 12px 13px; font-size: 14.5px; min-height: 52px } .lp-faq summary .ic-c { width: 32px; height: 32px; border-radius: 10px } .lp-faq details > div { padding: 0 14px 14px 14px; font-size: 14px } .lp-faq { gap: 7px } .lp-faq summary { min-height: 48px; padding: 9px 12px } }
+
+  /* ── El siguiente paso ── */
+  .lp-cierre { max-width: 1240px; margin: 64px auto 0; padding: 0 16px }
+  .lp-cierre-in { position: relative; overflow: hidden; border-radius: 28px; padding: 44px 28px; text-align: center; color: #fff; background: radial-gradient(circle at 90% 10%, rgba(61, 143, 224, .55), transparent 45%), linear-gradient(150deg, #071a33, #0B2545 55%, #124d8a); box-shadow: var(--e3, 0 24px 70px rgba(11, 37, 69, .28)) }
+  .lp-cierre h2 { font-size: clamp(26px, 3.6vw, 40px); font-weight: 800; letter-spacing: -.02em; line-height: 1.1 }
+  .lp-cierre p { color: rgba(255, 255, 255, .86); font-size: 16.5px; margin: 10px auto 0; max-width: 620px }
+  .lp-cierre .lp-ctas { justify-content: center; margin-top: 26px }
+  .lp-btn.hab { background: #fff; color: var(--marino); padding: 13px 24px 13px 18px; font-size: 16px; box-shadow: 0 14px 34px rgba(0, 0, 0, .28) }
+  .lp-btn.hab .ic { color: var(--azul) }
+  .lp-btn.claro { color: #fff; background: rgba(255, 255, 255, .1); border: 1.5px solid rgba(255, 255, 255, .4); padding: 13px 20px; font-size: 15px }
+  .lp-btn.claro:hover { background: rgba(255, 255, 255, .16) }
+  .lp-cierre .correo { margin-top: 18px; font-size: 13.5px; color: rgba(255, 255, 255, .78) }
+  .lp-cierre .correo a { color: #fff; font-weight: 700 }
+  @media (max-width: 560px) { .lp-cierre { margin-top: 46px } .lp-cierre-in { padding: 30px 16px; border-radius: 22px; text-align: left } .lp-cierre .lp-ctas .lp-btn { justify-content: center } }
+
+  /* ── Para quien presenta ── */
+  .lp-presenta { max-width: 1240px; margin: 0 auto; padding: 40px 16px 0 }
+  details.lp-pres { background: #fff; border-radius: 22px; box-shadow: var(--e1, var(--sombra)); border: 1px solid rgba(16, 35, 70, .055) }
+  details.lp-pres > summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: 48px minmax(0, 1fr) 20px; gap: 14px; align-items: center; padding: 18px 20px; min-height: 64px }
+  details.lp-pres > summary::-webkit-details-marker { display: none }
+  details.lp-pres > summary::after { content: ''; width: 10px; height: 10px; border-right: 2px solid var(--hint); border-bottom: 2px solid var(--hint); transform: rotate(-45deg); transition: transform .2s; justify-self: center }
+  details.lp-pres[open] > summary::after { transform: rotate(45deg) }
+  details.lp-pres > summary .ic-c { width: 48px; height: 48px; border-radius: 14px; background: #eef1f6; color: #56607a }
+  details.lp-pres > summary .k { display: block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #56607a }
+  details.lp-pres > summary b { display: block; font-size: 20px; font-weight: 800; color: var(--marino); line-height: 1.2 }
+  details.lp-pres > summary small { display: block; font-size: 13.5px; color: var(--sub); margin-top: 2px }
+  .lp-pres-in { padding: 0 16px 16px }
+  .lp-pres-in > .card { box-shadow: none; border-color: var(--borde) }
+  @media (prefers-reduced-motion: reduce) { details.lp-pres > summary::after { transition: none } }
+  @media (max-width: 560px) { details.lp-pres > summary { grid-template-columns: 40px minmax(0, 1fr) 16px; gap: 11px; padding: 14px } details.lp-pres > summary .ic-c { width: 40px; height: 40px; border-radius: 12px } details.lp-pres > summary b { font-size: 17.5px } .lp-pres-in { padding: 0 10px 10px } }
+  .codigo { font-size: 34px; font-weight: 800; letter-spacing: 5px; color: var(--marino); font-variant-numeric: tabular-nums }
   .sala-caja { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; background: var(--azul-light); border-radius: 16px; padding: 12px 16px; margin: 6px 0 14px }
   .sala-caja > div { min-width: 0 }
   .sala-caja .acc { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap }
+  .pres-sw { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--borde); border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; background: #fafbfd }
+  .pres-sw label { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; color: var(--marino); cursor: pointer; min-height: 36px }
+  .pres-sw input { width: 40px; height: 24px; appearance: none; -webkit-appearance: none; border-radius: 999px; background: #c6d0de; position: relative; cursor: pointer; transition: background .2s; flex-shrink: 0; margin: 0 }
+  .pres-sw input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .2s }
+  .pres-sw input:checked { background: #1f7a2e }
+  .pres-sw input:checked::after { transform: translateX(16px) }
+  .pres-sw input:focus-visible { outline: 3px solid rgba(24, 95, 165, .35); outline-offset: 2px }
+  .pres-sw small { color: var(--sub); font-size: 12.5px; flex: 1 1 260px }
+  @media (prefers-reduced-motion: reduce) { .pres-sw input, .pres-sw input::after { transition: none } }
   .perfiles-qr { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px }
-  .pq { border: 1px solid var(--borde); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: #fff; box-shadow: 0 1px 3px rgba(16, 35, 70, .05) }
-  .pq .t { display: flex; gap: 10px; align-items: center; font-weight: 850; color: var(--marino) }
-  .pq .t .ic-c { width: 36px; height: 36px; border-radius: 11px; background: var(--azul-light); color: var(--azul); display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
+  .pq { border: 1px solid var(--borde); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: #fff; box-shadow: 0 1px 3px rgba(16, 35, 70, .05); min-width: 0 }
+  .pq .t { display: flex; gap: 10px; align-items: center; font-weight: 700; color: var(--marino) }
+  .pq .t .ic-c { width: 36px; height: 36px; border-radius: 11px }
   .pq p { font-size: 12.5px; color: var(--sub); flex: 1 }
   .pq .q { width: 118px; height: 118px; align-self: center }
   .pq .q svg { width: 100%; height: 100% }
@@ -174,153 +367,250 @@
   .pq.vg .t .ic-c { background: var(--azul); color: #fff }
   @media (max-width: 560px) { .perfiles-qr { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px } .pq { padding: 11px } .pq .q { width: 96px; height: 96px } .pq p { display: none } .pq .t { font-size: 13.5px } .pq .t .ic-c { width: 30px; height: 30px } }
   ul.incluye { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; margin-top: 10px }
-  ul.incluye li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 6px; font-size: 14px }
-  ul.incluye li::before { content: '✔'; color: var(--verde); font-weight: 900 }
-  ul.incluye.prod li::before { content: '→'; color: var(--azul) }
+  ul.incluye li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; font-size: 14px; align-items: start }
+  ul.incluye li .ic { color: var(--verde); margin-top: 1px }
+  ul.incluye.prod li .ic { color: var(--azul) }
   @media (max-width: 760px) { ul.incluye { grid-template-columns: minmax(0, 1fr) } }
   ol.guion { list-style: none; counter-reset: p; margin-top: 8px }
   ol.guion li { counter-increment: p; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--borde) }
   ol.guion li:last-child { border-bottom: 0 }
   ol.guion li::before { content: counter(p); width: 30px; height: 30px; border-radius: 50%; background: var(--marino); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 14px }
-  ol.guion b { display: block }
+  ol.guion b { display: block; font-weight: 700 }
   ol.guion .di { font-size: 13.5px; margin-top: 4px; background: #f7f9fc; border-left: 3px solid var(--azul); border-radius: 6px; padding: 6px 10px; color: #2c3a4f }
-  details.lp-det { background: #fff; border-radius: 20px; box-shadow: var(--sombra); padding: 16px 18px; margin-top: 14px }
-  details.lp-det > summary { cursor: pointer; font-weight: 850; color: var(--marino); font-size: 16px; list-style: none; display: flex; align-items: center; gap: 10px }
+  details.lp-det { background: #fff; border-radius: 20px; box-shadow: var(--e1, var(--sombra)); padding: 16px 18px; margin-top: 14px }
+  details.lp-det > summary { cursor: pointer; font-weight: 800; color: var(--marino); font-size: 16px; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 36px }
   details.lp-det > summary::-webkit-details-marker { display: none }
-  details.lp-det > summary::after { content: '›'; margin-left: auto; font-size: 22px; color: var(--hint); transition: transform .2s }
-  details.lp-det[open] > summary::after { transform: rotate(90deg) }
-  details.lp-det > summary svg { color: var(--azul) }
-  .lp-final { text-align: center; max-width: 820px; margin: 0 auto; padding: 50px 16px 20px }
-  .lp-final h2 { font-size: clamp(24px, 3.2vw, 34px); font-weight: 900; color: var(--marino); letter-spacing: -.4px }
-  .lp-final p { color: var(--sub); margin-top: 8px; font-size: 16px }
-  .pie-p { text-align: center; color: var(--hint); font-size: 12.5px; margin: 10px 0 40px; padding: 0 16px }
+  details.lp-det > summary::after { content: ''; margin-left: auto; width: 9px; height: 9px; border-right: 2px solid var(--hint); border-bottom: 2px solid var(--hint); transform: rotate(-45deg); transition: transform .2s; flex-shrink: 0 }
+  details.lp-det[open] > summary::after { transform: rotate(45deg) }
+  details.lp-det > summary .ic { color: var(--azul) }
+  .lp-det h3 { margin: 16px 0 4px; color: var(--marino); font-size: 16px; font-weight: 800 }
+  .pie-p { text-align: center; color: var(--hint); font-size: 12.5px; margin: 26px 0 40px; padding: 0 16px }
+  /* El aviso de «Compartir» (usa #toasts y .toast de css/rd.css) */
+  #toasts { left: 14px; right: 14px; align-items: center; margin: 0 auto }
 </style>
 </head>
 <body>
 <header class="top">
-  <a class="marca" href="index.html"><img src="../../assets/logos/avba.png" alt="AVBA"><span><b>Seguridad y cumplimiento en planta</b><small>Demostración</small></span></a>
-  <a class="lp-cta" href="#c-sala"><i data-i="play" data-t="16"></i><span>Probar la demostración</span></a>
+  <a class="marca" href="index.html"><img src="img/avba-logo.png" alt="AVBA"><span><b>Seguridad y cumplimiento en planta</b><small>Demostración</small></span></a>
+  <div class="lp-acc">
+    <a class="lp-hab" href="#cierre" data-contacto><i data-i="correo" data-t="16"></i>Hablemos de su planta</a>
+    <a class="lp-cta" id="top-vg" href="app.html?tour=nueva" data-visita><i data-i="play" data-t="16"></i><span class="largo">Ver la visita guiada</span><span class="corto">Visita guiada</span></a>
+  </div>
 </header>
 
 <section class="lp-hero">
   <div class="lp-hero-in">
     <div>
       <span class="lp-eyebrow"><i data-i="escudo" data-t="15"></i>AVBA · Plataforma propia</span>
-      <h1>Todo lo que pasa en su planta, <em>bajo control y en tiempo real</em></h1>
-      <p class="lead">Revisión documental de contratistas, control de accesos con QR, servicio médico e incidencias en el ingreso y en el área operativa. Una sola plataforma, en servidores privados de AVBA y hecha por nosotros: se adapta a su operación en tiempo récord.</p>
+      <h1>Todo lo que pasa en su planta, <em>bajo control y siempre al día</em></h1>
+      <p class="lead">Control de accesos, servicio médico, incidencias en el ingreso y en área operativa, y revisión documental de contratistas. Una sola plataforma, hecha por AVBA y en servidores que AVBA administra.</p>
       <div class="lp-ctas">
-        <a class="lp-btn blanco" id="vg-ir" href="app.html?tour=nueva"><span class="pl">▶</span><span><b>Visita guiada</b><small>Interactiva · 6 minutos</small></span></a>
-        <a class="lp-btn borde" href="#c-sala">Ver la demostración en vivo</a>
+        <a class="lp-btn blanco" id="vg-ir" href="app.html?tour=nueva" data-visita><span class="pl"><i data-i="play" data-t="20"></i></span><span><b>Visita guiada</b><small>Véala en unos 5 minutos · interactiva</small></span></a>
+        <a class="lp-btn borde" href="#c-sala">Abrir la demostración en vivo</a>
       </div>
-      <div class="lp-confianza"><span><i data-i="servidor" data-t="16"></i>Servidores privados</span><span><i data-i="candado" data-t="16"></i>Información sensible protegida</span><span><i data-i="sinred" data-t="16"></i>La caseta funciona sin internet</span></div>
+      <a class="lp-hab-l" href="#cierre" data-contacto><i data-i="correo" data-t="17"></i>¿Prefiere platicarlo? Hablemos de su planta</a>
+      <div class="lp-confianza"><span><i data-i="servidor" data-t="16"></i>Base de datos propia de su planta</span><span><i data-i="candado" data-t="16"></i>Información sensible protegida</span><span><i data-i="sinred" data-t="16"></i>La caseta sigue sin internet</span></div>
     </div>
     <div class="lp-mock" aria-hidden="true">
       <div class="lp-pantalla">
         <div class="lp-pbar"><i></i><i></i><i></i><span>Tablero de la planta</span><em>En vivo</em></div>
         <div class="lp-pcuerpo">
-          <div class="lp-kp"><div><b>128</b><small>Dentro de planta</small></div><div class="ok"><b>96%</b><small>Personal apto</small></div><div class="mal"><b>3</b><small>Accesos negados</small></div></div>
+          <div class="lp-kp"><div><b>11</b><small>Dentro de planta</small></div><div class="ok"><b>16 <small>de 26</small></b><small>Personas aptas</small></div><div class="mal"><b>3</b><small>Negados hoy</small></div></div>
           <div class="lp-graf"><b>Personas dentro · hoy</b>
-            <svg viewBox="0 0 300 92"><path d="M0 80 H300" stroke="#e7e7e7"/><path d="M0 40 H300" stroke="#e7e7e7"/><path d="M0 76 L40 74 L58 70 L72 40 L88 22 L110 18 L150 17 L190 19 L210 24 L228 52 L246 66 L270 62 L300 60 L300 80 L0 80Z" fill="#257de0" fill-opacity=".1"/><path d="M0 76 L40 74 L58 70 L72 40 L88 22 L110 18 L150 17 L190 19 L210 24 L228 52 L246 66 L270 62 L300 60" fill="none" stroke="#257de0" stroke-width="2.4" stroke-linejoin="round"/><circle cx="296" cy="60" r="4.5" fill="#257de0" stroke="#fff" stroke-width="2"/></svg>
+            <svg viewBox="0 0 300 92"><path d="M0 80 H300" stroke="#e7e7e7"/><path d="M0 44 H300" stroke="#e7e7e7"/><path d="M0 78 L40 78 L60 76 L74 50 L92 30 L120 26 L150 28 L176 24 L200 30 L222 52 L244 62 L268 58 L300 56 L300 80 L0 80Z" fill="#3730A3" fill-opacity=".09"/><path d="M0 78 L40 78 L60 76 L74 50 L92 30 L120 26 L150 28 L176 24 L200 30 L222 52 L244 62 L268 58 L300 56" fill="none" stroke="#3730A3" stroke-width="2.4" stroke-linejoin="round"/><circle cx="296" cy="56" r="4.5" fill="#3730A3" stroke="#fff" stroke-width="2"/></svg>
           </div>
-          <div class="lp-barras">
-            <div>Montajes del Norte<p><i style="width:62%;background:#008a17"></i><i style="width:14%;background:#257de0"></i><i style="width:8%;background:#ec4647"></i></p></div>
-            <div>Maniobras y Grúas<p><i style="width:80%;background:#008a17"></i><i style="width:6%;background:#257de0"></i></p></div>
-            <div>Recubrimientos<p><i style="width:48%;background:#008a17"></i><i style="width:22%;background:#257de0"></i><i style="width:12%;background:#ec4647"></i></p></div>
+          <div class="lp-barras"><b>Cumplimiento de contratistas · 7</b>
+            <div><span>Maniobras y Grúas del Noreste</span><span>5/5</span><p><i style="width:100%;background:#1f7a2e"></i></p></div>
+            <div><span>Montajes Industriales del Norte</span><span>5/8</span><p><i style="width:62.5%;background:#1f7a2e"></i><i style="width:12.5%;background:#185FA5"></i><i style="width:25%;background:#b42828"></i></p></div>
+            <div><span>Servicios Eléctricos Regiomontanos</span><span>0/3</span><p><i style="width:33%;background:#185FA5"></i><i style="width:67%;background:#b42828"></i></p></div>
           </div>
         </div>
       </div>
       <div class="lp-tel"><div class="lp-tel-p"><i data-i="ok" data-t="44"></i><b>ACCESO<br>PERMITIDO</b><span class="av">RV</span><small>Entrada registrada 06:12</small></div></div>
-      <span class="lp-chip c1"><span><i data-i="rayo" data-t="13"></i></span>Documento validado en segundos</span>
+      <span class="lp-chip c1"><span><i data-i="rayo" data-t="13"></i></span>Opinión negativa: rechazada sola</span>
       <span class="lp-chip c2"><span><i data-i="pulso" data-t="13"></i></span>TA 118/76 · APTO</span>
     </div>
   </div>
 </section>
 
 <div class="lp-cifras"><div class="lp-cifras-in">
-  <div><span class="ic-c"><i data-i="rayo" data-t="21"></i></span><span><b>Validación en segundos</b><small>El OCR lee y revisa cada documento; lo que no sirve regresa solo</small></span></div>
-  <div><span class="ic-c"><i data-i="tendencia" data-t="21"></i></span><span><b>Tiempo real</b><small>Lo que pasa en un equipo se ve en los demás en 1 o 2 segundos</small></span></div>
-  <div><span class="ic-c"><i data-i="barrera" data-t="21"></i></span><span><b>Verde o rojo en la caseta</b><small>Con el motivo exacto: nadie entra sin su documentación</small></span></div>
-  <div><span class="ic-c"><i data-i="grafica" data-t="21"></i></span><span><b>Todo en gráficas</b><small>Accesos, cumplimiento, servicio médico e incidencias</small></span></div>
+  <div><span class="ic-c"><i data-i="rayo" data-t="21"></i></span><span><b>Validación al momento</b><small>El sistema lee cada documento y lo que no sirve regresa solo, sin esperar a un revisor</small></span></div>
+  <div><span class="ic-c"><i data-i="refrescar" data-t="21"></i></span><span><b>Siempre al día</b><small>La caseta decide con lo más reciente al leer el QR; el tablero se actualiza solo</small></span></div>
+  <div><span class="ic-c"><i data-i="barrera" data-t="21"></i></span><span><b>Verde o rojo en la caseta</b><small>Con el motivo exacto: el guardia no decide, decide la evidencia</small></span></div>
+  <div><span class="ic-c"><i data-i="grafica" data-t="21"></i></span><span><b>Todo en gráficas</b><small>Accesos, cumplimiento, servicio médico e incidencias, con Excel y PDF</small></span></div>
 </div></div>
 
+<section class="lp-sec" id="en-juego">
+  <div class="lp-tit"><span class="k">Lo que está en juego</span><h2>Un contratista que no cumple también es asunto de su planta</h2><p>La plataforma le ayuda a tener la evidencia de cada mes y a que nadie entre sin sus papeles.</p></div>
+  <div class="lp-juego car">
+    <article class="fuerte"><span class="sq48"><i data-i="alerta" data-t="26"></i></span><h3>Responsabilidad solidaria</h3><p>Si un contratista de servicios especializados no cumple con sus trabajadores, su planta puede responder solidariamente.</p></article>
+    <article><span class="sq48"><i data-i="calendario" data-t="26"></i></span><h3>La evidencia de cada mes</h3><p>Se revisan y se guardan, por contratista, los documentos que lo respaldan:</p><div class="docs"><span>REPSE</span><span>Pago del SUA</span><span>Opinión del SAT</span><span>Opinión del IMSS</span></div></article>
+    <article><span class="sq48"><i data-i="barrera" data-t="26"></i></span><h3>Nadie entra sin sus papeles</h3><p>La caseta niega la entrada a quien no trae su IMSS o su SUA al corriente, y dice por qué.</p></article>
+  </div>
+  <p class="lp-nota">La plataforma no sustituye su responsabilidad legal: le ayuda a tener la evidencia a la mano.</p>
+</section>
+
 <section class="lp-sec" id="modulos">
-  <div class="lp-tit"><span class="k">Una plataforma, todo el control</span><h2>Lo que controla en su planta</h2><p>Cada módulo funciona solo y todos se hablan entre sí: lo que pasa en la caseta, el servicio médico o el área operativa llega al tablero del cliente al momento.</p></div>
-  <div class="lp-mods">
-    <article class="lp-mod"><span class="ic-g"><i data-i="documentos" data-t="26"></i></span><h3>Revisión documental de contratistas</h3><p>Del alta del proveedor a su personal en verde.</p><ul><li><i data-i="ok" data-t="16"></i>OCR y validación automática: CURP, NSS, RFC, INE, vigencias</li><li><i data-i="ok" data-t="16"></i>REPSE, SUA y opiniones del SAT y del IMSS cada mes</li><li><i data-i="ok" data-t="16"></i>Revisión en fases con lista de verificación y bitácora</li></ul></article>
-    <article class="lp-mod" style="--t:#1f7a2e;--t2:#14532d"><span class="ic-g"><i data-i="barrera" data-t="26"></i></span><h3>Control de accesos</h3><p>El guardia sólo escanea el QR: el sistema decide.</p><ul><li><i data-i="ok" data-t="16"></i>Verde si está en regla; rojo con el motivo si no</li><li><i data-i="ok" data-t="16"></i>Quién está dentro, entradas, salidas y estancia</li><li><i data-i="ok" data-t="16"></i>Sigue registrando sin internet y sube todo al volver la señal</li></ul></article>
-    <article class="lp-mod" style="--t:#d03a32;--t2:#8f1d1d"><span class="ic-g"><i data-i="pulso" data-t="26"></i></span><h3>Servicio médico</h3><p>La toma de tensión arterial de cada trabajador.</p><ul><li><i data-i="ok" data-t="16"></i>Apto o no apto al momento, con la NOM-030</li><li><i data-i="ok" data-t="16"></i>Seguimiento de no aptos y reporte de cada turno</li><li><i data-i="ok" data-t="16"></i>Los datos médicos no se comparten con los contratistas</li></ul></article>
-    <article class="lp-mod" style="--t:#257de0;--t2:#0c447c"><span class="ic-g"><i data-i="alerta" data-t="26"></i></span><h3>Incidencias en el ingreso</h3><p>Lo que pasa en la caseta queda registrado.</p><ul><li><i data-i="ok" data-t="16"></i>Alcoholímetro positivo, teléfono sin permiso, mala conducta</li><li><i data-i="ok" data-t="16"></i>Con foto y aviso inmediato a la planta y al contratista</li><li><i data-i="ok" data-t="16"></i>Reporte por correo al terminar el turno</li></ul></article>
-    <article class="lp-mod" style="--t:#f47230;--t2:#9a3412"><span class="ic-g"><i data-i="casco" data-t="26"></i></span><h3>Incidencias en área operativa</h3><p>El supervisor de seguridad, con el QR del trabajador.</p><ul><li><i data-i="ok" data-t="16"></i>Mal uso del EPP, actos inseguros, trabajos sin permiso</li><li><i data-i="ok" data-t="16"></i>Lugar, comentario y foto de evidencia en segundos</li><li><i data-i="ok" data-t="16"></i>Cierre con la acción tomada y su historial por contratista</li></ul></article>
-    <article class="lp-mod" style="--t:#6b21a8;--t2:#4c1d95"><span class="ic-g"><i data-i="grafica" data-t="26"></i></span><h3>Tablero del cliente</h3><p>Todo lo anterior, en gráficas y en tiempo real.</p><ul><li><i data-i="ok" data-t="16"></i>Accesos de 14 días, cumplimiento por contratista y alertas</li><li><i data-i="ok" data-t="16"></i>Excel y PDF en un toque, y por correo</li><li><i data-i="ok" data-t="16"></i>Varias plantas con una sola cuenta</li></ul></article>
+  <div class="lp-tit"><span class="k">Una plataforma, todo el control</span><h2>Lo que controla en su planta</h2><p>Cada módulo funciona solo y todos se hablan entre sí: lo que pasa en la caseta, el servicio médico o el área operativa llega al tablero de su planta.</p></div>
+  <div class="lp-mods car">
+    <article class="lp-mod m-acc"><div class="cab"><span class="ic-g"><i data-i="barrera" data-t="26"></i></span></div><h3>Control de accesos</h3><p>El guardia sólo escanea el QR: decide la evidencia.</p><ul><li><i data-i="ok" data-t="16"></i>Verde si está en regla; rojo con el motivo si no</li><li><i data-i="ok" data-t="16"></i>Quién está dentro, entradas y salidas</li><li><i data-i="ok" data-t="16"></i>Sigue registrando sin internet y sube todo al volver la señal</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=caseta" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
+    <article class="lp-mod m-med"><div class="cab"><span class="ic-g"><i data-i="pulso" data-t="26"></i></span></div><h3>Servicio médico</h3><p>La toma de tensión arterial con el mismo QR.</p><ul><li><i data-i="ok" data-t="16"></i>Apto o no apto al momento, con la clasificación de la NOM-030-SSA2-2009</li><li><i data-i="ok" data-t="16"></i>Los límites de aptitud los define el médico de su planta (configurables)</li><li><i data-i="ok" data-t="16"></i>El contratista sólo sabe si su trabajador fue apto o no apto</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=medico" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
+    <article class="lp-mod m-ing"><div class="cab"><span class="ic-g"><i data-i="alerta" data-t="26"></i></span></div><h3>Incidencias en el ingreso</h3><p>Lo que pasa en la caseta queda con la persona.</p><ul><li><i data-i="ok" data-t="16"></i>Alcoholímetro positivo, teléfono sin permiso, mala conducta</li><li><i data-i="ok" data-t="16"></i>La caseta la ve otra vez en su siguiente ingreso</li><li><i data-i="ok" data-t="16"></i>Reporte por correo al terminar el turno</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=incidencias" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
+    <article class="lp-mod m-ope"><div class="cab"><span class="ic-g"><i data-i="casco" data-t="26"></i></span></div><h3>Incidencias en área operativa</h3><p>El supervisor de seguridad, con el QR del trabajador.</p><ul><li><i data-i="ok" data-t="16"></i>Mal uso del EPP, actos inseguros, trabajos sin permiso</li><li><i data-i="ok" data-t="16"></i>Lugar, comentario y foto de evidencia</li><li><i data-i="ok" data-t="16"></i>Cierre con la acción tomada, por contratista</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=incidencias" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
+    <article class="lp-mod m-tab"><div class="cab"><span class="ic-g"><i data-i="grafica" data-t="26"></i></span></div><h3>Tablero de su planta</h3><p>Todo lo anterior, en gráficas y al día.</p><ul><li><i data-i="ok" data-t="16"></i>Accesos de 14 días, cumplimiento por contratista y alertas</li><li><i data-i="ok" data-t="16"></i>Excel y PDF en un toque; las incidencias del turno y los carnets, por correo</li><li><i data-i="ok" data-t="16"></i>Varias plantas con una sola cuenta</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=tablero" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
+    <article class="lp-mod m-doc"><div class="cab"><span class="ic-g"><i data-i="documentos" data-t="26"></i></span><span class="etq nuevo">Nuevo</span></div><h3>Revisión documental de contratistas</h3><p>Del alta del proveedor a su personal en verde.</p><ul><li><i data-i="ok" data-t="16"></i>Lectura y validación automática: CURP, NSS, RFC, INE y vigencias</li><li><i data-i="ok" data-t="16"></i>REPSE, SUA y opiniones del SAT y del IMSS cada mes</li><li><i data-i="ok" data-t="16"></i>Revisión con lista de verificación y bitácora de lo importante</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=documentos" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
   </div>
 </section>
+
+<!-- ════ BLOQUE «Ya en operación / Nuevo para su planta» (DECISIONES, punto 6) ════
+     Lo confirma el usuario antes de presentarlo. Para quitarlo, se borra completo de
+     <section id="ya-opera"> hasta su </section>: nada más de la portada depende de él. -->
+<section class="lp-sec" id="ya-opera">
+  <div class="lp-tit"><span class="k">Lo que ya opera y lo que es nuevo</span><h2>Probado en el día a día de la industria</h2><p>Sin nombres de clientes. Lo nuevo se lo decimos de frente.</p></div>
+  <div class="lp-opera car">
+    <div class="ya">
+      <h3><span class="etq opera"><i data-i="ok" data-t="13"></i>Ya en operación</span>En plantas industriales, todos los días</h3>
+      <ul>
+        <li><i data-i="ok" data-t="16"></i>Control de accesos con QR o con la credencial impresa de la planta</li>
+        <li><i data-i="ok" data-t="16"></i>La caseta que sigue sin internet</li>
+        <li><i data-i="ok" data-t="16"></i>Servicio médico con su reporte del turno</li>
+        <li><i data-i="ok" data-t="16"></i>Incidencias de la caseta y del supervisor</li>
+        <li><i data-i="ok" data-t="16"></i>Tablero con Excel y PDF</li>
+        <li><i data-i="ok" data-t="16"></i>Una cuenta para varias plantas</li>
+      </ul>
+    </div>
+    <div class="nu">
+      <h3><span class="etq nuevo"><i data-i="chispa" data-t="13"></i>Nuevo</span>Para su planta</h3>
+      <ul>
+        <li><i data-i="documentos" data-t="16"></i><span>Revisión documental de contratistas<small>Con lectura y validación automática</small></span></li>
+        <li><i data-i="edificio" data-t="16"></i><span>Portal del proveedor<small>Qué le falta a cada persona</small></span></li>
+        <li><i data-i="medalla" data-t="16"></i><span>Inducción en línea<small>Con examen y su constancia</small></span></li>
+        <li><i data-i="lupa" data-t="16"></i><span>Consultas a fuentes oficiales<small>RENAPO, INE, IMSS, SAT y STPS: simuladas en la demostración</small></span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+<!-- ════ fin del bloque «Ya en operación / Nuevo para su planta» ════ -->
 
 <section class="lp-sec" id="flujo">
   <div class="lp-tit"><span class="k">Del alta a la caseta</span><h2>El camino de cada contratista</h2><p>En morado, lo que el sistema hace solo. Nadie pierde tiempo revisando lo que no sirve.</p></div>
-  <ol class="lp-flujo">
-    <li><div class="n"><i data-i="correo" data-t="20"></i></div><b>Alta e invitación</b><span>AVBA da de alta al proveedor y le manda su invitación. Registra a su empresa, sus subcontratistas y su personal.</span></li>
-    <li><div class="n"><i data-i="documento" data-t="20"></i></div><b>Carga de documentos</b><span>Desde el teléfono: una foto o el PDF. La planta decide qué se pide según el servicio y el riesgo.</span></li>
-    <li class="auto"><div class="n"><i data-i="escaner" data-t="20"></i></div><b>Validación automática</b><span>OCR y reglas en segundos: dígitos verificadores, vigencias, nombres y el cruce con el SUA.</span></li>
-    <li><div class="n"><i data-i="revisar" data-t="20"></i></div><b>Revisión de AVBA</b><span>Un analista revisa lo que pasó la validación, con su lista de verificación.</span></li>
-    <li class="auto"><div class="n"><i data-i="escudo" data-t="20"></i></div><b>Dictamen de acceso</b><span>Apto cuando todo lo de la persona, su empresa y su contratista está vigente.</span></li>
-    <li><div class="n"><i data-i="campana" data-t="20"></i></div><b>Avisos al momento</b><span>Portal, correo y WhatsApp: qué falta, persona por persona.</span></li>
-    <li><div class="n"><i data-i="qr" data-t="20"></i></div><b>Acceso en caseta</b><span>Su QR: verde o rojo con el motivo. El servicio médico y el supervisor usan el mismo QR.</span></li>
-    <li class="auto"><div class="n"><i data-i="calendario" data-t="20"></i></div><b>Monitoreo continuo</b><span>Avisa antes de que algo venza y, si vence, bloquea el acceso solo.</span></li>
+  <ol class="lp-flujo car">
+    <li><div class="n"></div><div class="caja"><b><i data-i="correo" data-t="18"></i>Alta e invitación</b><span>AVBA da de alta al proveedor y le manda su invitación por correo.</span></div></li>
+    <li><div class="n"></div><div class="caja"><b><i data-i="documento" data-t="18"></i>Carga de documentos</b><span>Desde el teléfono: una foto o el PDF. Su planta decide qué se pide según el servicio y el riesgo.</span></div></li>
+    <li class="auto"><div class="n"></div><div class="caja"><b><i data-i="escaner" data-t="18"></i>Validación automática <span class="etq auto">Automático</span></b><span>Al momento: dígitos verificadores, vigencias, nombres y el cruce con el SUA.</span></div></li>
+    <li><div class="n"></div><div class="caja"><b><i data-i="revisar" data-t="18"></i>Revisión de AVBA</b><span>Una persona revisa lo que pasó la validación, con su lista de verificación, en el tiempo que se pacte con su planta.</span></div></li>
+    <li class="auto"><div class="n"></div><div class="caja"><b><i data-i="escudo" data-t="18"></i>Dictamen de acceso <span class="etq auto">Automático</span></b><span>Apto cuando todo lo de la persona, su empresa y su contratista está vigente.</span></div></li>
+    <li><div class="n"></div><div class="caja"><b><i data-i="campana" data-t="18"></i>Avisos</b><span>En su portal y por correo: qué falta, persona por persona. WhatsApp: se integra si su planta lo pide.</span></div></li>
+    <li><div class="n"></div><div class="caja"><b><i data-i="qr" data-t="18"></i>Acceso en caseta</b><span>Su QR: verde, o rojo con el motivo. El servicio médico y el supervisor usan el mismo QR.</span></div></li>
+    <li class="auto"><div class="n"></div><div class="caja"><b><i data-i="calendario" data-t="18"></i>Monitoreo continuo <span class="etq auto">Automático</span></b><span>Avisa antes de que algo venza y, si vence, bloquea el acceso solo.</span></div></li>
   </ol>
+  <div class="lp-flujo-pie"><a href="app.html?tour=nueva&amp;guion=contratista" data-visita><i data-i="edificio" data-t="18"></i>Ver el camino de su contratista</a></div>
+</section>
+
+<section class="lp-sec" id="integra">
+  <div class="lp-tit"><span class="k">Sin cambiar su forma de trabajar</span><h2>Funciona con lo que ya tienen</h2><p>No se instala nada en su planta: teléfonos o tabletas comunes, con la app o el navegador.</p></div>
+  <div class="lp-integra">
+    <div><span class="ic-c"><i data-i="excel" data-t="20"></i></span><span><b>Su Excel, tal cual</b><small>La lista de su personal se carga como se la entregan, sin reformatearla.</small></span></div>
+    <div><span class="ic-c"><i data-i="nube" data-t="20"></i></span><span><b>Copia de Drive cada hora</b><small>Si su lista vive en Google Drive, se copia sola.</small></span></div>
+    <div><span class="ic-c"><i data-i="telefono" data-t="20"></i></span><span><b>SharePoint desde el teléfono</b><small>La base se actualiza con el archivo de su SharePoint.</small></span></div>
+    <div class="evalua"><span class="ic-c"><i data-i="credencial" data-t="20"></i></span><span><b>Su credencial actual: se evalúa</b><small>Con una muestra de su credencial; si su formato no lo permite, un QR impreso desde la plataforma.</small></span></div>
+    <div><span class="ic-c"><i data-i="correo" data-t="20"></i></span><span><b>Excel, PDF y correo</b><small>Reportes por periodo en Excel y PDF; las incidencias del turno y los carnets, por correo. Enviar los reportes por correo se integra si su planta lo pide.</small></span></div>
+    <div class="evalua"><span class="ic-c"><i data-i="barrera" data-t="20"></i></span><span><b>Torniquetes: se evalúan</b><small>Con su equipo actual.</small></span></div>
+  </div>
 </section>
 
 <section class="lp-oscuro" id="porque"><div class="lp-sec">
-  <div class="lp-tit"><span class="k">¿Por qué AVBA?</span><h2>Su información en casa, y un equipo que la entiende</h2><p>No es un sistema genérico rentado: es nuestra plataforma, corre en nuestros servidores y la programamos nosotros.</p></div>
-  <div class="lp-dest">
-    <div><span class="ic-g"><i data-i="servidor" data-t="26"></i></span><h3>Servidores privados</h3><p>Su información vive en servidores privados de AVBA, no en una plataforma compartida con miles de empresas. Cada planta tiene su propia base de datos.</p></div>
-    <div><span class="ic-g"><i data-i="codigo" data-t="26"></i></span><h3>Somos los programadores</h3><p>Usted habla directo con quien construye el sistema. Sin intermediarios ni licencias de terceros que decidan qué se puede cambiar.</p></div>
-    <div><span class="ic-g"><i data-i="refrescar" data-t="26"></i></span><h3>Mejora continua</h3><p>El sistema crece con lo que pide su operación. Las mejoras se publican sin detener la planta y llegan solas a todos los equipos.</p></div>
-    <div><span class="ic-g"><i data-i="rayo" data-t="26"></i></span><h3>Adaptaciones en tiempo récord</h3><p>Sus reglas, sus documentos, sus reportes y sus formatos: adaptamos la plataforma a las necesidades de su planta en tiempo récord.</p></div>
+  <div class="lp-tit"><span class="k">¿Por qué AVBA?</span><h2>Su información en casa, y un equipo que la entiende</h2><p>No es un sistema genérico rentado: lo programamos nosotros y corre en el hospedaje que contratamos y administramos, con una base de datos propia para su planta.</p></div>
+  <div class="lp-pilares car">
+    <div><span class="ic-g"><i data-i="servidor" data-t="28"></i></span><h3>Infraestructura de AVBA</h3><p>Su información vive en el hospedaje que contrata y administra AVBA, con una base de datos propia para su planta; no se mezcla con otras empresas.</p></div>
+    <div><span class="ic-g"><i data-i="codigo" data-t="28"></i></span><h3>Somos los programadores</h3><p>Usted habla directo con quien construye el sistema. Nadie de fuera decide qué se puede cambiar.</p></div>
+    <div><span class="ic-g"><i data-i="refrescar" data-t="28"></i></span><h3>Mejora continua</h3><p>Las mejoras se publican sin detener su planta y llegan solas a todos los equipos.</p></div>
+    <div><span class="ic-g"><i data-i="rayo" data-t="28"></i></span><h3>Adaptaciones en tiempo récord</h3><p>Sus reglas, sus documentos y sus reportes: lo que pide su operación se programa y se publica rápido. Vea las fechas abajo.</p></div>
   </div>
-  <div class="lp-mas">
-    <div><span class="ic-c"><i data-i="candado" data-t="19"></i></span><span><b>Información sensible protegida</b><small>Datos personales, médicos y fiscales se procesan dentro de nuestros servidores, sin compartirlos con terceros.</small></span></div>
-    <div><span class="ic-c"><i data-i="usuarios" data-t="19"></i></span><span><b>Cada perfil ve sólo lo suyo</b><small>El contratista ve a su gente; el guardia, la caseta; el cliente, su tablero.</small></span></div>
-    <div><span class="ic-c"><i data-i="huella" data-t="19"></i></span><span><b>Bitácora de auditoría</b><small>Quién hizo qué y cuándo: documentos, revisiones, accesos e incidencias.</small></span></div>
-    <div><span class="ic-c"><i data-i="sinred" data-t="19"></i></span><span><b>Sin internet, sigue funcionando</b><small>La caseta registra sin señal y sube todo en cuanto regresa.</small></span></div>
-    <div><span class="ic-c"><i data-i="telefono" data-t="19"></i></span><span><b>En cualquier equipo</b><small>App propia para Android y navegador en iPhone, tableta o computadora.</small></span></div>
-    <div><span class="ic-c"><i data-i="excel" data-t="19"></i></span><span><b>Reportes listos</b><small>Excel y PDF en un toque, y por correo a quien usted indique.</small></span></div>
-    <div><span class="ic-c"><i data-i="fabrica" data-t="19"></i></span><span><b>Varias plantas, una cuenta</b><small>El cliente ve todas sus plantas; los datos de cada una, separados.</small></span></div>
-    <div><span class="ic-c"><i data-i="soporte" data-t="19"></i></span><span><b>Trato directo</b><small>Soporte de quien conoce el sistema por dentro, sin centros de atención genéricos.</small></span></div>
+  <ul class="lp-mas">
+    <li><i data-i="ok" data-t="18"></i><span><b>Información sensible protegida</b><small>: datos personales, médicos y fiscales, en nuestros servidores.</small></span></li>
+    <li><i data-i="ok" data-t="18"></i><span><b>Cada perfil ve sólo lo suyo</b><small>: el contratista, a su gente; la caseta, la caseta; su planta, su tablero.</small></span></li>
+    <li><i data-i="ok" data-t="18"></i><span><b>Bitácora de lo importante</b><small>: quién registró, aprobó o quitó, y cuándo.</small></span></li>
+    <li><i data-i="ok" data-t="18"></i><span><b>Sin internet, sigue</b><small>: la caseta registra sin señal y sube todo al volver.</small></span></li>
+    <li><i data-i="ok" data-t="18"></i><span><b>En cualquier equipo</b><small>: app para Android y navegador en iPhone, tableta o computadora.</small></span></li>
+    <li><i data-i="ok" data-t="18"></i><span><b>Reportes listos</b><small>: Excel y PDF en un toque; las incidencias del turno y los carnets, por correo.</small></span></li>
+    <li><i data-i="ok" data-t="18"></i><span><b>Varias plantas, una cuenta</b><small>: los datos de cada una, separados.</small></span></li>
+    <li><i data-i="ok" data-t="18"></i><span><b>Trato directo</b><small>: soporte de quien conoce el sistema por dentro.</small></span></li>
+  </ul>
+  <div class="lp-record" id="tiempo-record">
+    <div><h3><i data-i="reloj" data-t="24"></i>Tiempo récord, con fechas</h3><p>Adaptaciones recientes, pedidas por quien opera la plataforma y publicadas el mismo día (diciembre de 2026).</p></div>
+    <ol class="car">
+      <li><time datetime="2026-12-17"><b>17</b><small>dic</small></time><span>Un perfil nuevo: permisos de dispositivos electrónicos<small>Una cuenta que sólo da o quita esos permisos</small></span></li>
+      <li><time datetime="2026-12-17"><b>17</b><small>dic</small></time><span>«ACCESO DENEGADO» con su motivo, en la caseta<small>Leído de la base del cliente, también sin internet</small></span></li>
+      <li><time datetime="2026-12-16"><b>16</b><small>dic</small></time><span>El reporte del turno del servicio médico<small>Cuántas tomas y la foto de las hojas del día</small></span></li>
+      <li><time datetime="2026-12-15"><b>15</b><small>dic</small></time><span>Carnets e incidencias por correo<small>Desde la plataforma, a los correos del cliente</small></span></li>
+      <li><time datetime="2026-12-15"><b>15</b><small>dic</small></time><span>«Sustituir toda la base con un Excel»<small>Empezar de cero con la lista del cliente</small></span></li>
+    </ol>
   </div>
 </div></section>
 
 <section class="lp-sec" id="seguridad">
-  <div class="lp-tit"><span class="k">Manejo de información sensible</span><h2>Todo se procesa dentro de nuestros servidores</h2><p>Credenciales, datos médicos, NSS y documentos fiscales no viajan a servicios de terceros: así no se comprometen.</p></div>
+  <div class="lp-tit sin-p-tel"><span class="k">Manejo de información sensible</span><h2>Su información no sale de nuestros servidores</h2><p>Credenciales, datos médicos, NSS y documentos fiscales se guardan en el hospedaje que contrata y administra AVBA, en una base de datos propia para su planta; no se mezclan con otras empresas.</p></div>
   <div class="lp-seg">
     <div class="lp-equipos">
       <div><span class="ic-c"><i data-i="barrera" data-t="18"></i></span>Caseta</div>
       <div><span class="ic-c"><i data-i="pulso" data-t="18"></i></span>Servicio médico</div>
       <div><span class="ic-c"><i data-i="casco" data-t="18"></i></span>Supervisor</div>
       <div><span class="ic-c"><i data-i="edificio" data-t="18"></i></span>Proveedores</div>
-      <div><span class="ic-c"><i data-i="grafica" data-t="18"></i></span>Cliente</div>
+      <div><span class="ic-c"><i data-i="grafica" data-t="18"></i></span>Su planta</div>
       <div><span class="ic-c"><i data-i="escudo" data-t="18"></i></span>AVBA</div>
     </div>
-    <div class="lp-tubo"><span class="linea"></span><span><i data-i="candado" data-t="16"></i><br>Conexión cifrada<br>(HTTPS)</span></div>
-    <div class="lp-server"><h3><i data-i="servidor" data-t="24"></i>Servidores privados de AVBA</h3><ul>
+    <div class="lp-tubo"><span class="linea"></span><span class="tx"><i data-i="candado" data-t="16"></i> <span>Conexión cifrada</span> <span>(HTTPS)</span></span></div>
+    <div class="lp-server"><h3><i data-i="servidor" data-t="24"></i>Servidores de AVBA</h3><p>Contratados y administrados por AVBA.</p><ul>
       <li><i data-i="ok" data-t="16"></i>Una base de datos propia para cada planta</li>
       <li><i data-i="ok" data-t="16"></i>Contraseñas cifradas y límite de intentos para entrar</li>
       <li><i data-i="ok" data-t="16"></i>Cada perfil ve sólo lo que le corresponde</li>
-      <li><i data-i="ok" data-t="16"></i>Bitácora de cada cambio, acceso y revisión</li>
+      <li><i data-i="ok" data-t="16"></i>Bitácora de lo importante: quién registró, aprobó o quitó</li>
     </ul></div>
   </div>
-  <div class="lp-notas">
-    <div><span class="ic-c"><i data-i="escaner" data-t="19"></i></span><span><b>El OCR lee en el equipo</b><small>La foto de cada documento se lee ahí mismo, sin mandarla a servicios de terceros.</small></span></div>
+  <div class="lp-notas car">
+    <div><span class="ic-c"><i data-i="escaner" data-t="19"></i></span><span><b>El documento se lee en el equipo</b><small>La foto de cada documento se lee ahí mismo, sin mandarla a servicios de terceros.</small></span></div>
     <div><span class="ic-c"><i data-i="camara" data-t="19"></i></span><span><b>Las fotos de credenciales no salen de la caseta</b><small>Se quedan en el teléfono del guardia y se borran solas.</small></span></div>
     <div><span class="ic-c"><i data-i="estetoscopio" data-t="19"></i></span><span><b>Lo médico, sólo para quien debe</b><small>El contratista sabe si su trabajador fue apto, sin ver sus valores.</small></span></div>
   </div>
 </section>
 
-<main class="wrap" style="padding-top:58px">
-  <div class="lp-tit"><span class="k">Pruébela ahora</span><h2>Demostración en vivo</h2><p>Ábrala en varios equipos a la vez (teléfono, tableta y computadora): lo que pase en uno se ve en los demás en 1 o 2 segundos.</p></div>
+<section class="lp-sec" id="preguntas">
+  <div class="lp-tit"><span class="k">Compras, RH y TI</span><h2>Preguntas que nos hacen</h2><p>Respuestas cortas y honestas. Lo que todavía no está definido se acuerda en el contrato.</p></div>
+  <div class="lp-faq">
+    <details><summary><span class="ic-c"><i data-i="lista" data-t="18"></i></span><span>¿Cómo se cotiza?</span></summary><div><p>Según sus casetas, sus contratistas y los módulos que use. En esta demostración no hay precios: lo armamos con usted.</p></div></details>
+    <details><summary><span class="ic-c"><i data-i="cohete" data-t="18"></i></span><span>¿Qué se necesita para empezar?</span></summary><div><p>La lista de su personal en Excel (tal cual), las cuentas de quienes la usarán y teléfonos Android o tabletas comunes, con la app o el navegador. Los QR y los carnets se imprimen desde la plataforma. No se instala nada en su planta y se puede empezar por una caseta.</p></div></details>
+    <details><summary><span class="ic-c"><i data-i="soporte" data-t="18"></i></span><span>¿Qué soporte tienen?</span></summary><div><p>Trato directo con quien programa el sistema. El canal y el horario se acuerdan por escrito en el contrato.</p></div></details>
+    <details><summary><span class="ic-c"><i data-i="descargar" data-t="18"></i></span><span>¿De quién son los datos? ¿Los podemos sacar?</span></summary><div><p>Son de su planta. Su base, sus registros y sus reportes se descargan en Excel y PDF cuando los necesite, y su planta tiene su propia base de datos. La entrega de los datos al terminar el servicio se acuerda en el contrato.</p></div></details>
+    <details><summary><span class="ic-c"><i data-i="sinred" data-t="18"></i></span><span>¿Y si se cae el internet?</span></summary><div><p>La caseta sigue registrando con la copia del equipo y sube todo al volver la señal. Sin internet no se ve el tablero en vivo ni se revisan documentos.</p></div></details>
+    <details><summary><span class="ic-c"><i data-i="estetoscopio" data-t="18"></i></span><span>¿Y los datos médicos y personales?</span></summary><div><p>Cada perfil ve sólo lo suyo: el contratista sabe si su trabajador fue apto o no apto, sin ver sus valores. El documento se lee en el equipo y las fotos de las credenciales se quedan en el teléfono de la caseta. El aviso de privacidad y los consentimientos se acuerdan con su planta.</p></div></details>
+    <details><summary><span class="ic-c"><i data-i="servidor" data-t="18"></i></span><span>¿Qué quiere decir «servidores privados»?</span></summary><div><p>Que su información vive en el hospedaje que contrata y administra AVBA, con una base de datos propia para su planta: no se mezcla con la de otras empresas. El proveedor de hospedaje y su ubicación se informan a su área de TI y, con los demás detalles técnicos, se acuerdan en el contrato.</p></div></details>
+    <details><summary><span class="ic-c"><i data-i="reloj" data-t="18"></i></span><span>¿Cuánto tarda la revisión de un documento?</span></summary><div><p>La validación automática es al momento: lo que no sirve regresa solo. La revisión de una persona de AVBA va en el tiempo de revisión que se pacte con su planta; en la demostración se ve al momento.</p></div></details>
+  </div>
+</section>
+
+<section class="lp-cierre" id="cierre">
+  <div class="lp-cierre-in">
+    <h2>¿Lo vemos con los datos de su planta?</h2>
+    <p>Adaptamos la plataforma a sus contratistas, sus documentos y sus reglas. Escríbanos y lo platicamos.</p>
+    <div class="lp-ctas">
+      <a class="lp-btn hab" id="hablemos" href="mailto:certificaciones@avba.com.mx" data-contacto><i data-i="correo" data-t="20"></i>Hablemos de su planta</a>
+      <a class="lp-btn hab" id="whatsapp" href="#" target="_blank" rel="noopener" hidden><i data-i="mensaje" data-t="20"></i>Escríbanos por WhatsApp</a>
+      <button class="lp-btn claro" id="compartir" type="button"><i data-i="compartir" data-t="18"></i>Compartir con mi equipo</button>
+      <a class="lp-btn claro" id="vg-fin" href="app.html?tour=nueva" data-visita><i data-i="play" data-t="18"></i>Ver la visita guiada</a>
+    </div>
+    <p class="correo">O escríbanos a <a id="correo-txt" href="mailto:certificaciones@avba.com.mx" data-contacto>certificaciones@avba.com.mx</a></p>
+  </div>
+</section>
+
+<section class="lp-presenta" id="presenta">
+  <details class="lp-pres" id="presenta-d">
+  <summary><span class="ic-c"><i data-i="play" data-t="20"></i></span><span><span class="k">Para quien presenta</span><b>La demostración en vivo</b><small>La sala con su código, un QR por perfil para abrirlo en otro equipo y el guion. Lo que pasa en un equipo se ve en los demás.</small></span></summary>
+  <div class="lp-pres-in">
   <section class="card" id="c-sala">
     <h2><i data-i="play" data-t="20"></i> Presentar la demostración</h2>
     <div id="sin-sala">
-      <p class="sub" style="margin-bottom:10px">Crea una sala: es la demostración compartida con datos ficticios.</p>
+      <p class="sub" style="margin-bottom:10px">Cree una sala: es la demostración compartida, con datos ficticios. En este equipo se enciende el modo presentador (los atajos de la demostración).</p>
       <div class="fila-campos" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:end">
         <div class="campo"><label for="planta">¿Para quién es? (nombre de la planta del cliente)</label><input type="text" id="planta" maxlength="80" placeholder="Planta Monterrey (demo)"></div>
         <div class="campo"><button class="btn prim grande" id="crear" type="button">Crear la demostración</button></div>
@@ -335,7 +625,8 @@
         <div><b id="sala-planta"></b><div class="hint" id="sala-estado">Comprobando…</div></div>
         <div class="acc"><a class="btn prim peq" id="abrir-sala" href="app.html">Abrir todos los perfiles ›</a><button class="btn fant peq" id="reiniciar" type="button">Reiniciar los datos</button><button class="btn fant peq" id="nueva" type="button">Nueva sala</button></div>
       </div>
-      <p class="sub" style="margin-bottom:10px">Abre cada perfil aquí o escanea su QR con la cámara de otro equipo.</p>
+      <div class="pres-sw"><label for="presentador"><input type="checkbox" id="presentador">Modo presentador en este equipo</label><small>Con él se ven los atajos de la demostración. Quien entra con un QR de la sala ve el producto, sin atajos.</small></div>
+      <p class="sub" style="margin-bottom:10px">Abra cada perfil aquí o escanee su QR con la cámara de otro equipo.</p>
       <div class="perfiles-qr" id="perfiles"></div>
     </div>
     <div id="error" class="error-form" hidden style="margin-top:10px"></div>
@@ -343,81 +634,176 @@
 
   <details class="lp-det"><summary><i data-i="lista" data-t="20"></i>Todo lo que incluye la demostración</summary>
     <ul class="incluye">
-      <li>Tablero del cliente con gráficas: personas dentro, accesos de 14 días, cumplimiento por contratista, servicio médico e incidencias</li>
-      <li>Servicio médico: tensión arterial con los límites de la NOM-030, apto o no apto al momento y seguimiento de no aptos</li>
-      <li>Incidencias en el ingreso (caseta) y en el área operativa (supervisor con el QR), con foto y cierre con la acción tomada</li>
-      <li>Lectura del documento (OCR) en el propio navegador: la imagen no se manda a terceros</li>
-      <li>CURP: estructura, dígito verificador y que sus letras correspondan al nombre (reglas de RENAPO)</li>
-      <li>NSS y RFC con su dígito verificador; INE con los 4 dígitos verificadores de su reverso</li>
-      <li>Vigencias: INE, licencia, examen médico, DC-3, inducción, póliza, REPSE, opiniones de 30 días</li>
-      <li>Cruce del pago del SUA contra el personal que va a ingresar</li>
-      <li>Matriz documental por servicio y actividad de riesgo (NOM-009, 033, 029, 027 y 006)</li>
-      <li>Subcontratistas en cadena: si el principal no está habilitado, nadie de la cadena entra</li>
-      <li>Portal del proveedor en tiempo real: qué falta por persona, estatus y avisos</li>
-      <li>QR firmado y reemplazable, pase digital en el teléfono y pases para imprimir</li>
-      <li>Inducción en línea con examen: al aprobar, su constancia queda sola en el expediente</li>
-      <li>Bitácora de auditoría, descargas para Excel y suspender el acceso de alguien desde la planta</li>
+      <li><i data-i="ok" data-t="16"></i>Tablero de la planta con gráficas: personas dentro, accesos de 14 días, cumplimiento por contratista, servicio médico e incidencias</li>
+      <li><i data-i="ok" data-t="16"></i>Servicio médico: tensión arterial con la clasificación de la NOM-030-SSA2-2009 (los límites los define el médico de su planta), apto o no apto al momento y seguimiento de no aptos</li>
+      <li><i data-i="ok" data-t="16"></i>Incidencias en el ingreso (caseta) y en el área operativa (supervisor con el QR), con foto y cierre con la acción tomada</li>
+      <li><i data-i="ok" data-t="16"></i>Lectura del documento (OCR) en el propio navegador: la imagen no se manda a terceros</li>
+      <li><i data-i="ok" data-t="16"></i>CURP: estructura, dígito verificador y que sus letras correspondan al nombre (reglas de RENAPO)</li>
+      <li><i data-i="ok" data-t="16"></i>NSS y RFC con su dígito verificador; INE: sus 4 dígitos verificadores cuadran y coincide con la CURP registrada</li>
+      <li><i data-i="ok" data-t="16"></i>Vigencias: INE, licencia, examen médico, DC-3, inducción, póliza, REPSE, opiniones de 30 días</li>
+      <li><i data-i="ok" data-t="16"></i>Cruce del pago del SUA contra el personal que va a ingresar</li>
+      <li><i data-i="ok" data-t="16"></i>Matriz documental por servicio y actividad de riesgo (NOM-009, 033, 029, 027 y 006)</li>
+      <li><i data-i="ok" data-t="16"></i>Subcontratistas en cadena: si el principal no está habilitado, nadie de la cadena entra</li>
+      <li><i data-i="ok" data-t="16"></i>Portal del proveedor: qué falta por persona, estatus y avisos</li>
+      <li><i data-i="ok" data-t="16"></i>QR firmado y reemplazable, pase digital en el teléfono y pases para imprimir</li>
+      <li><i data-i="ok" data-t="16"></i>Inducción en línea con examen: al aprobar, su constancia queda sola en el expediente</li>
+      <li><i data-i="ok" data-t="16"></i>Bitácora de lo importante, descargas para Excel y suspender el acceso de alguien desde la planta</li>
     </ul>
-    <h3 style="margin:16px 0 4px;color:var(--marino);font-size:16px">Para la operación real (recomendado)</h3>
+    <h3>Para la operación real (recomendado)</h3>
     <ul class="incluye prod">
-      <li>Consultas en línea a RENAPO, INE (lista nominal), IMSS, SAT (lista 69-B y opinión 32-D) y STPS (REPSE), con un proveedor autorizado (en la demo se simulan y así lo dicen)</li>
-      <li>Prueba de vida y comparación facial: la selfie contra la foto de la INE</li>
-      <li>Usuarios con contraseña y verificación en dos pasos para cada proveedor</li>
-      <li>Firma electrónica de la responsiva y del reglamento de la planta</li>
-      <li>Integración con torniquetes y con la caseta actual</li>
-      <li>Correos y WhatsApp reales (en la demo se ve la vista previa)</li>
+      <li><i data-i="flecha" data-t="16"></i>Consultas en línea a RENAPO, INE (lista nominal), IMSS, SAT (lista 69-B y opinión 32-D) y STPS (REPSE), con un proveedor autorizado (en la demostración se simulan y así lo dicen)</li>
+      <li><i data-i="flecha" data-t="16"></i>Prueba de vida y comparación facial: la selfie contra la foto de la INE</li>
+      <li><i data-i="flecha" data-t="16"></i>Usuarios con contraseña y verificación en dos pasos para cada proveedor</li>
+      <li><i data-i="flecha" data-t="16"></i>Firma electrónica de la responsiva y del reglamento de la planta</li>
+      <li><i data-i="flecha" data-t="16"></i>Torniquetes: se evalúa con el equipo actual de la planta</li>
+      <li><i data-i="flecha" data-t="16"></i>Avisos reales por correo (en la demostración se ve la vista previa); WhatsApp: se integra si su planta lo pide</li>
     </ul>
-    <p class="hint" style="margin-top:12px">En México, quien contrata servicios especializados responde solidariamente si el contratista no cumple con sus trabajadores: por eso se revisan cada mes el SUA, el REPSE y las opiniones de cumplimiento.</p>
   </details>
 
   <details class="lp-det"><summary><i data-i="mensaje" data-t="20"></i>Guion sugerido para presentarla (15 minutos)</summary>
     <ol class="guion">
-      <li><div><b>Abre el tablero de la planta en la computadora y la caseta en un teléfono</b><div class="di">«Todo lo que hagamos aquí se ve en el tablero al momento.»</div></div></li>
-      <li><div><b>Administración AVBA → «Dar de alta proveedor» → «Datos de ejemplo»</b><div class="di">Sale la invitación con el enlace a su portal (y su QR).</div></div></li>
-      <li><div><b>En su portal, sube un documento de muestra «Vencido»</b><div class="di">«El sistema lo leyó y lo regresó solo en segundos, con el motivo. Ningún revisor perdió tiempo.» Después sube el correcto: pasa a revisión.</div></div></li>
+      <li><div><b>Abra el tablero de la planta en la computadora y la caseta en un teléfono</b><div class="di">«Lo que hagamos aquí, el tablero lo enseña solo.»</div></div></li>
+      <li><div><b>Administración AVBA → «Dar de alta proveedor» → «Datos de ejemplo»</b><div class="di">Sale la invitación por correo con el enlace a su portal (y su QR).</div></div></li>
+      <li><div><b>En su portal, suba un documento de muestra «Vencido»</b><div class="di">«El sistema lo leyó y lo regresó solo, con el motivo. Ningún revisor perdió tiempo.» Después suba el correcto: pasa a revisión.</div></div></li>
       <li><div><b>Personal → «+ Registrar persona»</b><div class="di">La CURP se valida al escribirla. Su QR queda listo de inmediato.</div></div></li>
-      <li><div><b>Caseta → escanea su QR</b><div class="di">ROJO: «Acceso negado» y exactamente lo que le falta. El proveedor recibe el aviso del intento.</div></div></li>
-      <li><div><b>Sube sus documentos («⚡ Subir lo que falta») y aprueba en el revisor</b><div class="di">«Mira el portal del proveedor: cambió solo. Ya dice APTO PARA INGRESAR.» Escanea otra vez: VERDE.</div></div></li>
-      <li><div><b>Servicio médico → escanea su QR y registra 145/94</b><div class="di">NO APTO al momento: la planta lo ve en su tablero y en sus alertas.</div></div></li>
+      <li><div><b>Caseta → escanee su QR</b><div class="di">ROJO: «Acceso negado» y exactamente lo que le falta. El proveedor recibe el aviso del intento.</div></div></li>
+      <li><div><b>Suba sus documentos («Subir lo que falta») y apruébelos en el revisor</b><div class="di">«Mire el portal del proveedor: cambió solo. Ya dice APTO PARA INGRESAR.» Escanee otra vez: VERDE, con el mismo QR.</div></div></li>
+      <li><div><b>Servicio médico → escanee su QR y registre 145/94</b><div class="di">NO APTO al momento: la planta lo ve en su tablero y en sus alertas.</div></div></li>
       <li><div><b>Supervisor de seguridad → «Levantar incidencia» → «Mal uso del EPP» con foto</b><div class="di">Llega a la planta y a su contratista; se cierra con la acción tomada.</div></div></li>
       <li><div><b>Tablero de la planta</b><div class="di">Gráficas de accesos, servicio médico e incidencias; cumplimiento por contratista; descargas para Excel.</div></div></li>
-      <li><div><b>Cierra con «¿Por qué AVBA?»</b><div class="di">Servidores privados, somos los programadores, mejoras continuas y adaptaciones en tiempo récord.</div></div></li>
+      <li><div><b>Cierre con «¿Por qué AVBA?» y el siguiente paso</b><div class="di">Infraestructura de AVBA (una base de datos propia para su planta), somos los programadores, mejora continua y adaptaciones en tiempo récord. Después: «Hablemos de su planta».</div></div></li>
     </ol>
   </details>
 
-  <div class="lp-final"><h2>¿Lo vemos con los datos de su planta?</h2><p>Adaptamos la plataforma a sus contratistas, sus documentos y sus reglas.</p><div class="lp-ctas" style="justify-content:center"><a class="btn prim grande" href="#c-sala">Probar la demostración</a></div></div>
+  </div>
+  </details>
   <p class="pie-p">Demostración con datos ficticios. No usa la base de datos ni las cuentas de la plataforma de AVBA.</p>
-</main>
+</section>
 
+<div id="toasts" aria-live="polite"></div>
+
+<script src="js/rd-comun.js"></script>
 <script src="js/rd-iconos.js"></script>
 <script src="lib/qrcode.js"></script>
 <script>
 (function () {
   'use strict';
   const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const ls = { get(k) { try { return localStorage.getItem('rdemo_' + k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('rdemo_' + k, v); } catch (e) { /* nada */ } }, del(k) { try { localStorage.removeItem('rdemo_' + k); } catch (e) { /* nada */ } } };
   const BASE = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
   const API = BASE + 'sala.php';
+  const RD = window.RD || {};
   function qr(texto) {
     const q = qrcode(0, 'M'); q.addData(texto); q.make();
     const n = q.getModuleCount(); let d = '';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + (c + 2) + ' ' + (r + 2) + 'h1v1h-1z';
-    return '<svg viewBox="0 0 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="' + d + '" fill="#0B2545"/></svg>';
+    return '<svg viewBox="0 0 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges" role="img" aria-label="Código QR"><rect width="100%" height="100%" fill="#fff"/><path d="' + d + '" fill="#0B2545"/></svg>';
   }
   function error(t) { const e = $('#error'); e.textContent = t; e.hidden = !t; }
+  function toast(t) {
+    const c = $('#toasts'); if (!c) return;
+    const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t;
+    c.appendChild(d); setTimeout(() => d.remove(), 3200);
+  }
   async function api(cuerpo) {
     const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), cache: 'no-store' });
     const j = await r.json().catch(() => ({ ok: false, error: 'Respuesta no válida' }));
     if (!r.ok || !j.ok) { const e = new Error(j.error || 'Error ' + r.status); e.status = r.status; throw e; }
     return j;
   }
-  const I = (n, t) => window.RD && RD.I ? RD.I(n, t) : '';
+  const I = (n, t) => RD.I ? RD.I(n, t) : '';
   // Los iconos de la página: <i data-i="nombre" data-t="tamaño">
-  document.querySelectorAll('[data-i]').forEach(e => { e.outerHTML = I(e.dataset.i, +e.dataset.t || 20); });
+  $$('[data-i]').forEach(e => { e.outerHTML = I(e.dataset.i, +e.dataset.t || 20); });
+
+  /* ── El nombre de la planta de la sala de este equipo (para la visita y el correo) ── */
+  const plantaActual = () => (($('#sala-planta') && $('#sala-planta').textContent) || ($('#planta') && $('#planta').value) || '').trim();
+
+  /* ── El siguiente paso: «Hablemos de su planta» (RD.CONTACTO, js/rd-comun.js) ── */
+  function ctxContacto() { const c = { origen: 'portada' }; const p = plantaActual(); if (p) c.planta = p; const s = ls.get('sala'); if (s && p) c.sala = s; return c; }
+  function pintarContacto() {
+    const ct = RD.contacto, CO = RD.CONTACTO || {};
+    const mail = ct && ct.mailto ? ct.mailto(ctxContacto()) : '';
+    $$('[data-contacto]').forEach(a => {
+      if (mail) a.setAttribute('href', mail);
+      else if (a.id !== 'correo-txt') a.setAttribute('href', '#cierre');
+    });
+    const txt = $('#correo-txt');
+    if (txt) { txt.textContent = CO.correo || ''; txt.parentElement.hidden = !CO.correo; }
+    const wa = ct && ct.whatsapp ? ct.whatsapp(ctxContacto()) : '';
+    const bwa = $('#whatsapp'); if (bwa) { bwa.hidden = !wa; if (wa) bwa.href = wa; }
+  }
+  pintarContacto();
+  $('#compartir').addEventListener('click', async () => {
+    if (!RD.contacto || !RD.contacto.compartir) return;
+    const r = await RD.contacto.compartir({ url: RD.contacto.portada() });
+    if (r === 'copiado') toast('Enlace copiado: péguelo en un correo o un chat para su equipo.');
+    else if (r === 'compartido') toast('Listo, se compartió.');
+    else if (r === 'no') toast('No se pudo copiar. El enlace es: ' + RD.contacto.portada());
+  });
+
+  /* ── La visita guiada: precarga el lector de documentos (OCR) al tocarla y lleva la planta de la sala ── */
+  const OCR = ['tesseract.min.js', 'worker.min.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'spa.traineddata.gz'];
+  let precargado = false;
+  function precargarOcr() {
+    if (precargado) return; precargado = true;
+    OCR.forEach(a => { const l = document.createElement('link'); l.rel = 'prefetch'; l.href = 'lib/tesseract-7.0.0/' + a; l.setAttribute('data-ocr', ''); document.head.appendChild(l); });
+  }
+  function urlVisita(a) {
+    const u = new URL(a.getAttribute('href'), location.href);
+    const p = plantaActual();
+    if (p && !u.searchParams.has('planta')) u.searchParams.set('planta', p);
+    return u.href;
+  }
+  $$('[data-visita]').forEach(a => {
+    a.addEventListener('pointerdown', precargarOcr, { passive: true });
+    a.addEventListener('focus', precargarOcr);
+    a.addEventListener('click', ev => {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button > 0) { precargarOcr(); return; }
+      ev.preventDefault();
+      precargarOcr();
+      location.href = urlVisita(a);
+    });
+  });
+
+  /* ── Carruseles del teléfono: los puntos dicen en cuál va ── */
+  $$('.car').forEach(car => {
+    const n = car.children.length; if (n < 2) return;
+    const pts = document.createElement('div'); pts.className = 'lp-puntos'; pts.setAttribute('aria-hidden', 'true');
+    pts.innerHTML = '<i></i>'.repeat(n);
+    car.after(pts);
+    const marca = () => {
+      const w = car.children[0].getBoundingClientRect().width + 12;
+      const i = Math.max(0, Math.min(n - 1, car.scrollLeft + car.clientWidth >= car.scrollWidth - 4 ? n - 1 : Math.round(car.scrollLeft / (w || 1))));
+      Array.from(pts.children).forEach((p, k) => p.classList.toggle('on', k === i));
+    };
+    car.addEventListener('scroll', () => requestAnimationFrame(marca), { passive: true });
+    window.addEventListener('resize', marca);
+    marca();
+  });
+
+  /* ── Modo presentador (RD.presentador): lo enciende quien crea la sala ── */
+  const sw = $('#presentador');
+  const pintarPres = () => { if (sw && RD.presentador) sw.checked = RD.presentador.activo(); };
+  if (sw && RD.presentador) {
+    sw.addEventListener('change', () => { RD.presentador.poner(sw.checked); toast(sw.checked ? 'Modo presentador encendido en este equipo.' : 'Modo presentador apagado: este equipo ve la demostración como el cliente.'); });
+    RD.presentador.alCambiar(pintarPres);
+  }
+  pintarPres();
+
+  /* ── Para quien presenta: plegado para el cliente; abierto en la computadora, si este equipo ya
+       presenta (tiene su sala o el modo presentador) o si se llegó a la sala por un enlace ── */
+  const pres = $('#presenta-d');
+  const abrirPres = () => { if (pres && !pres.open) pres.open = true; };
+  if (pres && (innerWidth >= 900 || ls.get('sala') || (RD.presentador && RD.presentador.activo()) || /^#(c-sala|presenta)$/.test(location.hash))) abrirPres();
+  $$('a[href="#c-sala"], a[href="#presenta"]').forEach(a => a.addEventListener('click', abrirPres));
+  window.addEventListener('hashchange', () => { if (/^#(c-sala|presenta)$/.test(location.hash)) { abrirPres(); const c = $(location.hash); if (c) c.scrollIntoView(); } });
+
+  /* ── La sala de la demostración ── */
   const PERFILES = [
     ['#/planta', 'grafica', 'Tablero de la planta', 'Lo que ve el cliente: accesos, contratistas, servicio médico e incidencias.'],
-    ['#/caseta', 'barrera', 'Caseta', 'Escanear el QR: verde o rojo con el motivo.'],
+    ['#/caseta', 'barrera', 'Caseta', 'Escanear el QR: verde, o rojo con el motivo.'],
     ['#/medico', 'pulso', 'Servicio médico', 'Tensión arterial: apto o no apto al momento.'],
     ['#/supervisor', 'casco', 'Supervisor de seguridad', 'Incidencias en área operativa, con foto.'],
     ['#/admin', 'escudo', 'Administración AVBA', 'Alta de proveedores, matriz documental e indicadores.'],
@@ -433,21 +819,17 @@
     $('#abrir-sala').href = 'app.html?sala=' + encodeURIComponent(codigo) + '#/';
     // La visita guiada: cada quien la hace en su teléfono, en su propia práctica (no cambia esta sala)
     const vg = BASE + 'app.html?tour=nueva&planta=' + encodeURIComponent(info.planta || '');
-    $('#perfiles').innerHTML = '<div class="pq vg"><div class="t"><span class="ic-c">' + I('play', 18) + '</span>Visita guiada</div><p>Cada quien la hace en su teléfono: el camino del proveedor, paso a paso. Es una práctica: no cambia esta sala.</p><div class="q">' + qr(vg) + '</div><a class="btn prim peq" href="' + esc(vg) + '">Abrir aquí ›</a></div>' +
+    $('#perfiles').innerHTML = '<div class="pq vg"><div class="t"><span class="ic-c">' + I('play', 18) + '</span>Visita guiada</div><p>Cada quien la hace en su teléfono: la visita de su planta, paso a paso. Es una práctica: no cambia esta sala.</p><div class="q">' + qr(vg) + '</div><a class="btn prim peq" href="' + esc(vg) + '">Abrir aquí ›</a></div>' +
       PERFILES.map(p => {
         const url = BASE + 'app.html?sala=' + codigo + p[0];
         return '<div class="pq"><div class="t"><span class="ic-c">' + I(p[1], 18) + '</span>' + esc(p[2]) + '</div><p>' + esc(p[3]) + '</p><div class="q">' + qr(url) + '</div><a class="btn prim peq" href="' + esc(url) + '">Abrir aquí ›</a></div>';
       }).join('');
+    pintarPres();
+    pintarContacto();
   }
-  // El botón de arriba: la visita con el nombre de la planta de la sala (o el que se escribió)
-  $('#vg-ir').addEventListener('click', ev => {
-    ev.preventDefault();
-    const planta = ($('#sala-planta').textContent || $('#planta').value || '').trim();
-    location.href = 'app.html?tour=nueva' + (planta ? '&planta=' + encodeURIComponent(planta) : '');
-  });
   async function revisar(codigo) {
     const local = ls.get('local_' + codigo);
-    if (local) { const d = JSON.parse(local); pintarSala(codigo, d, 'local'); return true; }
+    if (local) { try { pintarSala(codigo, JSON.parse(local), 'local'); return true; } catch (e) { return false; } }
     try {
       const r = await fetch(API + '?sala=' + encodeURIComponent(codigo) + '&desde=999999', { cache: 'no-store' });
       const j = await r.json();
@@ -463,6 +845,7 @@
     try {
       const j = await api({ accion: 'crear', planta });
       ls.set('sala', j.sala);
+      if (RD.presentador) RD.presentador.poner(true);
       pintarSala(j.sala, j, 'servidor');
     } catch (e) {
       if (e.status) { error('No se pudo crear: ' + e.message); }
@@ -470,6 +853,7 @@
         const codigo = 'L' + Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
         ls.set('local_' + codigo, JSON.stringify({ creada: Date.now(), planta, epoca: 1, ops: [] }));
         ls.set('sala', codigo);
+        if (RD.presentador) RD.presentador.poner(true);
         pintarSala(codigo, { planta }, 'local');
       }
     } finally { $('#crear').disabled = false; }
@@ -478,10 +862,10 @@
   $('#planta').addEventListener('keydown', e => { if (e.key === 'Enter') crear(); });
   $('#unir').onclick = async () => {
     const c = $('#unir-cod').value.trim().toUpperCase();
-    if (!/^[A-Z0-9]{4,10}$/.test(c)) { error('Escribe el código de la sala'); return; }
+    if (!/^[A-Z0-9]{4,10}$/.test(c)) { error('Escriba el código de la sala'); return; }
     if (await revisar(c)) { ls.set('sala', c); error(''); } else error('No existe la sala ' + c + ' (o ya se borró: duran 10 días)');
   };
-  $('#nueva').onclick = () => { ls.del('sala'); $('#con-sala').hidden = true; $('#sin-sala').hidden = false; };
+  $('#nueva').onclick = () => { ls.del('sala'); $('#con-sala').hidden = true; $('#sin-sala').hidden = false; $('#sala-planta').textContent = ''; pintarContacto(); };
   $('#reiniciar').onclick = async () => {
     const c = ls.get('sala');
     if (!c || !confirm('Se borra todo lo que se hizo en la sala ' + c + ' y vuelve a los datos de arranque. ¿Seguir?')) return;
@@ -489,7 +873,7 @@
       if (ls.get('local_' + c)) { const d = JSON.parse(ls.get('local_' + c)); d.ops = []; d.creada = Date.now(); d.epoca = (d.epoca || 1) + 1; ls.set('local_' + c, JSON.stringify(d)); }
       else await api({ accion: 'reiniciar', sala: c });
       try { new BroadcastChannel('rdemo-' + c).postMessage({ tipo: 'reinicio' }); } catch (e) { /* nada */ }
-      alert('Listo: la sala ' + c + ' volvió a los datos de arranque.');
+      toast('Listo: la sala ' + c + ' volvió a los datos de arranque.');
     } catch (e) { error('No se pudo reiniciar: ' + e.message); }
   };
   const guardada = ls.get('sala');

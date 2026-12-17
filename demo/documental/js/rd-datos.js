@@ -21,32 +21,32 @@
 
   /* ── Catálogo ── */
   D.TIPOS = {
-    CSF: { nombre: 'Constancia de situación fiscal', ambito: 'empresa', icono: '🧾', ayuda: 'Se descarga del portal del SAT. Que tenga 90 días o menos.', checklist: ['El RFC y la razón social son los de la empresa', 'Estatus en el padrón: ACTIVO', 'Domicilio fiscal y régimen completos'] },
-    OPINION_SAT: { nombre: 'Opinión de cumplimiento del SAT (32-D)', ambito: 'empresa', icono: '🏛️', ayuda: 'Portal del SAT → Opinión del cumplimiento. POSITIVA y de 30 días o menos.', checklist: ['Sentido POSITIVO', 'Emitida hace 30 días o menos', 'El folio y el código QR del documento no están alterados'] },
-    OPINION_IMSS: { nombre: 'Opinión de cumplimiento del IMSS', ambito: 'empresa', icono: '🏥', ayuda: 'IMSS Digital → Opinión de cumplimiento. POSITIVA y de 30 días o menos.', checklist: ['Sentido POSITIVO', 'El registro patronal es el de la empresa', 'Emitida hace 30 días o menos'] },
-    REPSE: { nombre: 'Registro REPSE (STPS)', ambito: 'empresa', icono: '📋', ayuda: 'Aviso de registro en el padrón de servicios especializados (STPS). Vigente (3 años).', checklist: ['Registro vigente', 'Las actividades registradas incluyen el servicio contratado', 'El RFC es el de la empresa'] },
-    SUA: { nombre: 'Pago del SUA del mes', ambito: 'empresa', icono: '💳', ayuda: 'Resumen de liquidación del SUA y su comprobante de pago bancario del último mes.', checklist: ['Es el último periodo que debía pagarse', 'Trae el comprobante de pago bancario', 'Aparece el personal que va a ingresar'] },
-    POLIZA_RC: { nombre: 'Póliza de responsabilidad civil', ambito: 'empresa', icono: '🛡️', ayuda: 'Póliza vigente con la suma asegurada mínima que pide la planta.', checklist: ['Suma asegurada suficiente', 'Vigente durante el contrato', 'El asegurado es la empresa'] },
-    CONTRATO: { nombre: 'Contrato u orden de compra', ambito: 'empresa', icono: '📝', ayuda: 'El contrato o la orden de compra vigente con la planta.', checklist: ['Firmado por ambas partes', 'Vigente', 'El objeto corresponde al servicio'] },
-    INE: { nombre: 'Identificación oficial (INE)', ambito: 'persona', icono: '🪪', ayuda: 'Foto del frente y del reverso, completa, sin reflejos.', checklist: ['La fotografía corresponde a la persona', 'Sin alteraciones, tachaduras ni recortes', 'Frente y reverso legibles'] },
-    CURP: { nombre: 'CURP', ambito: 'persona', icono: '🔤', ayuda: 'Constancia de la CURP (gob.mx/curp).', checklist: ['Es la constancia oficial', 'El nombre y la CURP coinciden con el registro'] },
-    IMSS: { nombre: 'Alta en el IMSS (vigencia de derechos)', ambito: 'persona', icono: '🏥', ayuda: 'Constancia de vigencia de derechos o aviso de afiliación de 30 días o menos.', checklist: ['Documento del IMSS', 'El patrón es la empresa', 'El NSS coincide con el registro'] },
-    MEDICO: { nombre: 'Certificado médico de aptitud', ambito: 'persona', icono: '🩺', ayuda: 'Examen médico con resultado APTO (vale 12 meses).', checklist: ['Firma y cédula profesional del médico', 'Resultado APTO para el puesto', 'Del último año'] },
-    INDUCCION: { nombre: 'Inducción de seguridad de la planta', ambito: 'persona', icono: '🦺', ayuda: 'Constancia de la inducción (vale 6 meses). También se puede tomar en línea.', checklist: ['Constancia con la calificación aprobatoria', 'Del último semestre'] },
-    DC3_ALTURA: { nombre: 'DC-3 Trabajos en altura', ambito: 'persona', icono: '🪜', ayuda: 'Constancia DC-3 del curso de trabajos en altura (NOM-009-STPS).', checklist: ['Formato DC-3 completo y firmado', 'Agente capacitador con registro STPS', 'El curso corresponde a la actividad'] },
-    DC3_CONFINADOS: { nombre: 'DC-3 Espacios confinados', ambito: 'persona', icono: '🕳️', ayuda: 'Constancia DC-3 del curso de espacios confinados (NOM-033-STPS).', checklist: ['Formato DC-3 completo y firmado', 'Agente capacitador con registro STPS', 'El curso corresponde a la actividad'] },
-    DC3_ELECTRICO: { nombre: 'DC-3 Trabajos eléctricos', ambito: 'persona', icono: '⚡', ayuda: 'Constancia DC-3 del curso de seguridad eléctrica (NOM-029-STPS).', checklist: ['Formato DC-3 completo y firmado', 'Agente capacitador con registro STPS', 'El curso corresponde a la actividad'] },
-    DC3_SOLDADURA: { nombre: 'DC-3 Soldadura y corte', ambito: 'persona', icono: '🔥', ayuda: 'Constancia DC-3 del curso de soldadura y corte (NOM-027-STPS).', checklist: ['Formato DC-3 completo y firmado', 'Agente capacitador con registro STPS', 'El curso corresponde a la actividad'] },
-    DC3_MONTACARGAS: { nombre: 'DC-3 Operación de montacargas', ambito: 'persona', icono: '🏗️', ayuda: 'Constancia DC-3 del curso de montacargas (NOM-006-STPS).', checklist: ['Formato DC-3 completo y firmado', 'Agente capacitador con registro STPS', 'El curso corresponde a la actividad'] },
-    LICENCIA: { nombre: 'Licencia de conducir', ambito: 'persona', icono: '🚚', ayuda: 'Licencia vigente del tipo que pide el vehículo.', checklist: ['Tipo de licencia adecuado al vehículo', 'Vigente', 'La fotografía corresponde a la persona'] }
+    CSF: { nombre: 'Constancia de situación fiscal', ambito: 'empresa', icono: 'documento', ayuda: 'Se descarga del portal del SAT. Que tenga 90 días o menos.', checklist: ['El RFC y la razón social son los de la empresa', 'Estatus en el padrón: ACTIVO', 'Domicilio fiscal y régimen completos'] },
+    OPINION_SAT: { nombre: 'Opinión de cumplimiento del SAT (32-D)', ambito: 'empresa', icono: 'medalla', ayuda: 'Portal del SAT → Opinión del cumplimiento. POSITIVA y de 30 días o menos.', checklist: ['Sentido POSITIVO', 'Emitida hace 30 días o menos', 'El folio y el código QR del documento no están alterados'] },
+    OPINION_IMSS: { nombre: 'Opinión de cumplimiento del IMSS', ambito: 'empresa', icono: 'estetoscopio', ayuda: 'IMSS Digital → Opinión de cumplimiento. POSITIVA y de 30 días o menos.', checklist: ['Sentido POSITIVO', 'El registro patronal es el de la empresa', 'Emitida hace 30 días o menos'] },
+    REPSE: { nombre: 'Registro REPSE (STPS)', ambito: 'empresa', icono: 'lista', ayuda: 'Aviso de registro en el padrón de servicios especializados (STPS). Vigente (3 años).', checklist: ['Registro vigente', 'Las actividades registradas incluyen el servicio contratado', 'El RFC es el de la empresa'] },
+    SUA: { nombre: 'Pago del SUA del mes', ambito: 'empresa', icono: 'calendario', ayuda: 'Resumen de liquidación del SUA y su comprobante de pago bancario del último mes.', checklist: ['Es el último periodo que debía pagarse', 'Trae el comprobante de pago bancario', 'Aparece el personal que va a ingresar'] },
+    POLIZA_RC: { nombre: 'Póliza de responsabilidad civil', ambito: 'empresa', icono: 'escudo', ayuda: 'Póliza vigente con la suma asegurada mínima que pide la planta.', checklist: ['Suma asegurada suficiente', 'Vigente durante el contrato', 'El asegurado es la empresa'] },
+    CONTRATO: { nombre: 'Contrato u orden de compra', ambito: 'empresa', icono: 'permiso', ayuda: 'El contrato o la orden de compra vigente con la planta.', checklist: ['Firmado por ambas partes', 'Vigente', 'El objeto corresponde al servicio'] },
+    INE: { nombre: 'Identificación oficial (INE)', ambito: 'persona', icono: 'credencial', ayuda: 'Foto del frente y del reverso, completa, sin reflejos.', checklist: ['La fotografía corresponde a la persona', 'Sin alteraciones, tachaduras ni recortes', 'Frente y reverso legibles'] },
+    CURP: { nombre: 'CURP', ambito: 'persona', icono: 'codigo', ayuda: 'Constancia de la CURP (gob.mx/curp).', checklist: ['Es la constancia oficial', 'El nombre y la CURP coinciden con el registro'] },
+    IMSS: { nombre: 'Alta en el IMSS (vigencia de derechos)', ambito: 'persona', icono: 'estetoscopio', ayuda: 'Constancia de vigencia de derechos o aviso de afiliación de 30 días o menos.', checklist: ['Documento del IMSS', 'El patrón es la empresa', 'El NSS coincide con el registro'] },
+    MEDICO: { nombre: 'Certificado médico de aptitud', ambito: 'persona', icono: 'pulso', ayuda: 'Examen médico con resultado APTO (vale 12 meses).', checklist: ['Firma y cédula profesional del médico', 'Resultado APTO para el puesto', 'Del último año'] },
+    INDUCCION: { nombre: 'Inducción de seguridad de la planta', ambito: 'persona', icono: 'casco', ayuda: 'Constancia de la inducción (vale 6 meses). También se puede tomar en línea.', checklist: ['Constancia con la calificación aprobatoria', 'Del último semestre'] },
+    DC3_ALTURA: { nombre: 'DC-3 Trabajos en altura', ambito: 'persona', icono: 'escalera', ayuda: 'Constancia DC-3 del curso de trabajos en altura (NOM-009-STPS).', checklist: ['Formato DC-3 completo y firmado', 'Agente capacitador con registro STPS', 'El curso corresponde a la actividad'] },
+    DC3_CONFINADOS: { nombre: 'DC-3 Espacios confinados', ambito: 'persona', icono: 'confinado', ayuda: 'Constancia DC-3 del curso de espacios confinados (NOM-033-STPS).', checklist: ['Formato DC-3 completo y firmado', 'Agente capacitador con registro STPS', 'El curso corresponde a la actividad'] },
+    DC3_ELECTRICO: { nombre: 'DC-3 Trabajos eléctricos', ambito: 'persona', icono: 'rayo', ayuda: 'Constancia DC-3 del curso de seguridad eléctrica (NOM-029-STPS).', checklist: ['Formato DC-3 completo y firmado', 'Agente capacitador con registro STPS', 'El curso corresponde a la actividad'] },
+    DC3_SOLDADURA: { nombre: 'DC-3 Soldadura y corte', ambito: 'persona', icono: 'fuego', ayuda: 'Constancia DC-3 del curso de soldadura y corte (NOM-027-STPS).', checklist: ['Formato DC-3 completo y firmado', 'Agente capacitador con registro STPS', 'El curso corresponde a la actividad'] },
+    DC3_MONTACARGAS: { nombre: 'DC-3 Operación de montacargas', ambito: 'persona', icono: 'grua', ayuda: 'Constancia DC-3 del curso de montacargas (NOM-006-STPS).', checklist: ['Formato DC-3 completo y firmado', 'Agente capacitador con registro STPS', 'El curso corresponde a la actividad'] },
+    LICENCIA: { nombre: 'Licencia de conducir', ambito: 'persona', icono: 'llave', ayuda: 'Licencia vigente del tipo que pide el vehículo.', checklist: ['Tipo de licencia adecuado al vehículo', 'Vigente', 'La fotografía corresponde a la persona'] }
   };
   D.ACTIVIDADES = {
-    altura: { nombre: 'Trabajos en altura', nom: 'NOM-009-STPS', icono: '🪜', docs: ['DC3_ALTURA'] },
-    confinados: { nombre: 'Espacios confinados', nom: 'NOM-033-STPS', icono: '🕳️', docs: ['DC3_CONFINADOS'] },
-    electrico: { nombre: 'Trabajos eléctricos', nom: 'NOM-029-STPS', icono: '⚡', docs: ['DC3_ELECTRICO'] },
-    soldadura: { nombre: 'Soldadura y corte', nom: 'NOM-027-STPS', icono: '🔥', docs: ['DC3_SOLDADURA'] },
-    montacargas: { nombre: 'Montacargas', nom: 'NOM-006-STPS', icono: '🏗️', docs: ['DC3_MONTACARGAS'] },
-    conducir: { nombre: 'Conduce vehículos', nom: '', icono: '🚚', docs: ['LICENCIA'] }
+    altura: { nombre: 'Trabajos en altura', nom: 'NOM-009-STPS', icono: 'escalera', docs: ['DC3_ALTURA'] },
+    confinados: { nombre: 'Espacios confinados', nom: 'NOM-033-STPS', icono: 'confinado', docs: ['DC3_CONFINADOS'] },
+    electrico: { nombre: 'Trabajos eléctricos', nom: 'NOM-029-STPS', icono: 'rayo', docs: ['DC3_ELECTRICO'] },
+    soldadura: { nombre: 'Soldadura y corte', nom: 'NOM-027-STPS', icono: 'fuego', docs: ['DC3_SOLDADURA'] },
+    montacargas: { nombre: 'Montacargas', nom: 'NOM-006-STPS', icono: 'grua', docs: ['DC3_MONTACARGAS'] },
+    conducir: { nombre: 'Conduce vehículos', nom: '', icono: 'llave', docs: ['LICENCIA'] }
   };
   D.MOTIVOS_OBS = ['Ilegible o incompleto', 'No corresponde a la persona o empresa', 'Vencido', 'Falta firma o sello', 'Documento equivocado', 'Posible alteración', 'Otro'];
   D.matrizBase = function () {
@@ -108,9 +108,9 @@
   };
   function motivoReq(r) {
     if (r.c === 'falta') return 'Falta: ' + r.nombre;
-    if (r.c === 'auto_rechazado') return r.nombre + ': no válido (' + ((r.doc.auto.checks.find(x => x.n === 'error') || {}).t || 'validación automática') + ')';
+    if (r.c === 'auto_rechazado') return r.nombre + ': no pasó la validación automática (' + ((r.doc.auto.checks.find(x => x.n === 'error') || {}).t || 'revísalo') + ')';
     if (r.c === 'observado' || r.c === 'rechazado') return r.nombre + ': ' + (r.doc.rev.motivo || 'corregir') + (r.doc.rev.comentario ? ' — ' + r.doc.rev.comentario : '');
-    if (r.c === 'vencido') return r.nombre + ': vencido el ' + V.fmt(r.vig);
+    if (r.c === 'vencido') return r.nombre + ': venció el ' + V.fmt(r.vig);
     if (r.c === 'en_revision') return r.nombre + ': en revisión';
     return r.nombre;
   }
@@ -309,21 +309,24 @@
      la toma de tensión arterial al llegar (6 de cada 10) y las incidencias del ingreso y del área operativa.
      Siempre llega hasta AHORA (no hasta que se creó la sala): una sala creada ayer, o abierta de madrugada, se ve viva igual.
      Cada persona y cada día tienen su propio azar (la sala, la fecha y la persona) y su propio id: todos los equipos ven lo
-     mismo de cada día —sólo cambia hasta qué hora, la de cada equipo— y un «inc_cerrar» apunta a la misma incidencia en todos. */
+     mismo de cada día —sólo cambia hasta qué hora, la de cada equipo— y un «inc_cerrar» apunta a la misma incidencia en todos.
+     Sólo dentro de los 14 días del tablero (D.ultimosDias(14): de las 05:30 de hace 13 días hasta ahora): así las fichas, las
+     gráficas y las listas cuentan lo mismo («Todas = en el ingreso + en área operativa = total de la gráfica»). */
   const EN_REGLA = ['P01', 'P02', 'P06', 'P13', 'P14', 'P15', 'P16', 'P17', 'P18', 'P19', 'P20', 'P21', 'P23', 'P24', 'P25', 'P26'];
   const NOCHE = { P16: 1, P20: 1, P26: 1 };
   const TA_BASE = { P15: [137, 88], P23: [144, 93], P19: [128, 83], P21: [101, 62], P05: [126, 80] };
-  const MOTIVO_E2 = 'Empresa SERVICIOS ELÉCTRICOS REGIOMONTANOS — Opinión de cumplimiento del SAT (32-D): vencido';
+  const MOTIVO_E2 = 'Empresa SERVICIOS ELÉCTRICOS REGIOMONTANOS — Opinión de cumplimiento del SAT (32-D): venció';
   const INTENTOS = [   // [persona, días atrás, hora, minuto, motivo]
     ['P11', 11, 6, 30, 'Falta: Inducción de seguridad de la planta'], ['P05', 9, 6, 12, 'Falta: Licencia de conducir'], ['P03', 8, 6, 15, 'Falta: DC-3 Soldadura y corte'],
     ['P08', 6, 6, 5, MOTIVO_E2], ['P12', 6, 7, 2, 'Empresa ANDAMIOS Y ALTURAS DEL BAJÍO — Falta: Pago del SUA del mes'], ['P09', 5, 6, 22, MOTIVO_E2],
-    ['P05', 4, 6, 41, 'Falta: Licencia de conducir'], ['P07', 3, 5, 58, MOTIVO_E2], ['P04', 2, 6, 33, 'Identificación oficial (INE): vencida'], ['P22', 1, 6, 48, 'DC-3 Espacios confinados: en revisión']
+    ['P05', 4, 6, 41, 'Falta: Licencia de conducir'], ['P07', 3, 5, 58, MOTIVO_E2], ['P04', 2, 6, 33, 'Identificación oficial (INE): venció'], ['P22', 1, 6, 48, 'DC-3 Espacios confinados: en revisión']
   ];
   /* La última vez que el reloj marcó hh:mm (hoy, o ayer si todavía no llega): los hechos fijos de la demostración pasan a una hora
      creíble del turno de día, a cualquier hora en que se abra (de madrugada, «ayer a las 06:12»). */
   const momento = (ahora, h, m) => { const d = new Date(ahora); d.setHours(h, m, 0, 0); if (+d > ahora - 60000) d.setDate(d.getDate() - 1); return +d; };
   function historia(E, ahora) {
     const d0 = new Date(ahora); d0.setHours(0, 0, 0, 0);
+    const desde = D.ultimosDias(14, ahora)[0].ini;                // nada antes de la ventana del tablero
     const medianoche = d => { const x = new Date(d0); x.setDate(x.getDate() - d); return +x; };
     const ac = E.accesos, med = E.medico, inc = E.incidencias;
     const acceso = (u, pid, tipo, t, motivos) => ac.push({ u, pid, tipo, t: Math.round(t), caseta: 'Acceso principal', motivos: motivos || [] });
@@ -358,7 +361,7 @@
         if (v[0] > f) continue;
         const noche = !!NOCHE[pid];
         const te = b + (noche ? 17 * 60 + 35 + v[1] * 95 : 5 * 60 + 35 + v[1] * 110) * 60000;
-        if (te >= ahora) continue;
+        if (te >= ahora || te < desde) continue;
         if (v[2] < 0.012) { acceso('hn' + k, pid, 'N', te, ['Alcoholímetro positivo: no se le permitió el ingreso']); incidencia(M.azar(base + '|al'), 'hi' + k + 'a', p, 'ingreso', 'ALCOHOL', te + 60000); continue; }
         const ts = noche ? b + 86400000 + (5 * 60 + 40 + v[3] * 95) * 60000 : b + (15 * 60 + 20 + v[3] * 195) * 60000;
         acceso('he' + k, pid, 'E', te);
@@ -374,7 +377,7 @@
         }
       }
     }
-    INTENTOS.forEach((x, i) => { const t = medianoche(x[1]) + (x[2] * 60 + x[3]) * 60000; if (t < ahora) acceso('hq' + i + '-' + V.iso(new Date(t)).replace(/-/g, ''), x[0], 'N', t, [x[4]]); });
+    INTENTOS.forEach((x, i) => { const t = medianoche(x[1]) + (x[2] * 60 + x[3]) * 60000; if (t < ahora && t >= desde) acceso('hq' + i + '-' + V.iso(new Date(t)).replace(/-/g, ''), x[0], 'N', t, [x[4]]); });
     // En el último turno de día (a cualquier hora en que se abra la demostración): los intentos negados que cuentan los avisos de arranque
     acceso('hx1', 'P05', 'N', momento(ahora, 6, 12), ['Falta: Licencia de conducir']);
     acceso('hx2', 'P07', 'N', momento(ahora, 6, 21), [MOTIVO_E2]);
@@ -715,10 +718,12 @@
   D.kpis = function (E) {
     const per = Object.values(E.personas).filter(p => !p.baja), emp = Object.values(E.empresas);
     const st = per.map(p => D.estadoPersona(E, p));
-    const docs = Object.values(E.docs), revisados = docs.filter(d => d.rev && d.rol !== 'sistema' && d.rev.por !== 'Sistema');
+    const docs = Object.values(E.docs), revisados = docs.filter(d => d.rev && d.rol !== 'sistema' && !/^Sistema/.test(d.rev.por || ''));
+    // El tiempo de revisión: lo que revisó una persona de AVBA en los 14 días del tablero (de que se subió a que se revisó)
+    const ini14 = D.ultimosDias(14)[0].ini, rev14 = revisados.filter(d => d.rev.t >= ini14 && d.rev.t >= d.subido);
     const hoyIni = D.inicioHoy();
     const cola = D.cola(E);
-    const prom = revisados.length ? revisados.reduce((s, d) => s + (d.rev.t - d.subido), 0) / revisados.length : 0;
+    const prom = rev14.length ? rev14.reduce((s, d) => s + (d.rev.t - d.subido), 0) / rev14.length : 0;
     const acHoy = E.accesos.filter(a => a.t >= +hoyIni);
     const porVencer = [];
     for (const p of per) for (const r of D.estadoPersona(E, p).reqs) if (r.c === 'por_vencer' || (r.c === 'vigente' && r.n != null && r.n <= 30)) porVencer.push({ quien: D.nombre(p), empresa: E.empresas[p.empresaId].razon, nombre: r.nombre, vig: r.vig, n: r.n, pid: p.id });
@@ -729,7 +734,7 @@
       personas: per.length, aptos: st.filter(s => s.codigo === 'apto').length, revision: st.filter(s => s.codigo === 'revision').length, noAptos: st.filter(s => s.codigo === 'no_apto').length,
       cola: cola.length, colaAlertas: cola.filter(d => d.auto.veredicto === 'observado').length, masVieja: cola.length ? cola[0].subido : null,
       autoRechazados: docs.filter(d => d.auto.veredicto === 'rechazado').length, docs: docs.length,
-      revisadosHoy: revisados.filter(d => d.rev.t >= +hoyIni).length, promRevisionMin: Math.round(prom / 60000),
+      revisadosHoy: revisados.filter(d => d.rev.t >= +hoyIni).length, promRevisionMin: Math.round(prom / 60000), revisados14: rev14.length,
       entradasHoy: acHoy.filter(a => a.tipo === 'E').length, negadosHoy: acHoy.filter(a => a.tipo === 'N').length, dentro: D.dentro(E).length,
       tomasHoy: (E.medico || []).filter(m => m.t >= +hoyIni).length, noAptosHoy: (E.medico || []).filter(m => m.t >= +hoyIni && !m.apto).length,
       incAbiertas: (E.incidencias || []).filter(i => i.estado !== 'cerrada').length, incHoy: (E.incidencias || []).filter(i => i.t >= +hoyIni).length,
@@ -749,9 +754,10 @@
     if (+d > ahora) d.setDate(d.getDate() - 1);
     return +d;
   };
-  /* Los últimos n días de la planta hasta hoy (cada uno de las 05:30 a las 05:30): [{ini, fin, et: 'lun 7', hoy}] */
-  D.ultimosDias = function (n) {
-    const l = [], h = new Date(D.inicioHoy());
+  /* Los últimos n días de la planta hasta hoy (cada uno de las 05:30 a las 05:30): [{ini, fin, et: 'lun 7', hoy}]; «t»: hasta esa
+     hora (por omisión, ahora). */
+  D.ultimosDias = function (n, t) {
+    const l = [], h = new Date(D.inicioHoy(t));
     for (let i = n - 1; i >= 0; i--) {
       const x = new Date(h); x.setDate(x.getDate() - i);
       const y = new Date(x); y.setDate(y.getDate() + 1);
@@ -782,10 +788,10 @@
     if (/^Acceso suspendido/i.test(m)) return 'Acceso suspendido por la planta';
     if (/alcohol/i.test(m)) return 'Alcoholímetro positivo';
     if (/^Empresa/i.test(m)) return 'Su empresa no está habilitada';
-    if (/vencid/i.test(m)) return 'Documento vencido';
+    if (/venci[oó]|vencid/i.test(m)) return 'Documento vencido';
     if (/revisi[oó]n/i.test(m)) return 'Documento en revisión';
     if (/^Falta/i.test(m)) return 'Le falta un documento';
-    if (/no v[aá]lido|no corresponde|alterad|reemplaz/i.test(m)) return 'Documento o QR no válido';
+    if (/no v[aá]lido|no pas[oó] la validaci|no corresponde|alterad|reemplaz/i.test(m)) return 'Documento o QR no válido';
     return 'Otro motivo';
   };
   D.subsDe = (E, id) => Object.values(E.empresas).filter(e => e.padre === id);

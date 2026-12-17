@@ -324,6 +324,12 @@ correr sigue pantalla/demo_documental "node $T/pantalla/demo_documental_pantalla
 # Su visita guiada (js/rd-tour.js): la práctica sólo en el equipo, los 43 pasos con toques de verdad en un teléfono (OCR de verdad,
 # notificaciones, caseta en rojo y en verde), recargar, explorar y retomar; en una computadora, en automático, el índice y el teclado
 correr sigue pantalla/demo_tour       "node $T/pantalla/demo_tour_pantalla_test.js"
+# La visita de la planta (el guion por omisión, «usted»): la entrada en vivo, la caseta en rojo y el MISMO QR en verde, el OCR medido,
+# el NO APTO, la incidencia del supervisor, suspender un acceso, «¿Por qué AVBA?» y el cierre con «Hablemos de su planta»
+correr sigue pantalla/demo_planta    "node $T/pantalla/demo_planta_pantalla_test.js"
+# La portada de venta: la visita y el contacto, los módulos con su capítulo, la honestidad (sin promesas que no existen), nada
+# encimado ni de lado a 390, 768, 1280 y 1440 px, la letra Inter, el modo presentador y nada pedido fuera del servidor
+correr sigue pantalla/demo_portada   "node $T/pantalla/demo_portada_pantalla_test.js"
 
 echo
 [ $FALLAS -eq 0 ] && echo "══ TODAS LAS PRUEBAS PASARON ══" || echo "══ $FALLAS PRUEBA(S) FALLARON ══"

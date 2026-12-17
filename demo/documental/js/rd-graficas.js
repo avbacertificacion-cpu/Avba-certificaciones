@@ -22,18 +22,32 @@
   const RD = G.RD = G.RD || {};
   const Gr = RD.G = {};
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const C = Gr.C = { azul: '#257de0', naranja: '#f47230', verde: '#008a17', rojo: '#ec4647', gris: '#a9b1bd', rejilla: '#e7e7e7', eje: '#c2c2c2', tinta: '#1a1a2e', tinta2: '#5a6072' };
+  const C = Gr.C = { azul: '#257de0', naranja: '#f47230', verde: '#008a17', rojo: '#ec4647', gris: '#a9b1bd', rejilla: '#e7e7e7', eje: '#c2c2c2', tinta: '#1a1a2e', tinta2: '#5a6072',
+    teal: '#0F766E', indigo: '#3730A3', tintaNaranja: '#3a1600' };   // teal e índigo: sólo el acento de su módulo (servicio médico, tablero) en las líneas pequeñas
   Gr.ORD5 = ['#84b9f3', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'];
   Gr.SEC = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'];
   Gr.num = n => (Math.round(n * 10) / 10).toLocaleString('es-MX');
   Gr.pct = (a, b) => b ? Math.round(100 * a / b) : 0;
 
-  /* ── Medir texto (para que ninguna etiqueta se encime) ── */
-  let lienzo = null;
+  /* ── Medir texto (para que ninguna etiqueta se encime) ──
+     Con la MISMA letra de la página (--letra de css/rd.css: Inter de la propia carpeta). Mientras la letra no ha llegado se mide
+     con la de respaldo; cuando llega (document.fonts) las gráficas se vuelven a dibujar con su ancho de verdad. */
+  let lienzo = null, familia = null;
+  function letra() {
+    if (familia) return familia;
+    let f = '';
+    try { f = getComputedStyle(document.documentElement).getPropertyValue('--letra').trim(); } catch (e) { /* sin estilos */ }
+    return (familia = f || "'AVBA Inter', system-ui, 'Segoe UI', Roboto, sans-serif");
+  }
   function ancho(t, px, peso) {
     lienzo = lienzo || document.createElement('canvas').getContext('2d');
-    lienzo.font = (peso || 600) + ' ' + (px || 11) + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    lienzo.font = (peso || 600) + ' ' + (px || 11) + 'px ' + letra();
     return lienzo.measureText(String(t)).width;
+  }
+  function redibujarTodo() { for (const el of document.querySelectorAll('[data-g]')) if (el._spec) pintar(el); }
+  if (G.document && document.fonts) {
+    document.fonts.ready.then(redibujarTodo).catch(() => {});
+    if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { clearTimeout(Gr._tLetra); Gr._tLetra = setTimeout(redibujarTodo, 60); });
   }
   /* Marcas «redondas» del eje (enteros para conteos). */
   function marcas(max, n, enteros) {
@@ -66,7 +80,58 @@
       el._spec = s; delete specs[el.dataset.g];
       pintar(el);
     }
+    try { vida(raiz || document); } catch (e) { console.error(e); }
   };
+
+  /* ── Lo vivo de cada pantalla (después de pintarla) ──
+     · La PRIMERA vez de cada ruta: los indicadores cuentan hasta su cifra (600 ms) y el anillo y las barras de cumplimiento se dibujan.
+       Las demás veces (lo que llega en vivo vuelve a pintar la pantalla) ya no: sólo el brillo de lo que cambió.
+     · Las pestañas: la activa queda a la vista y, si hay más a un lado, se desvanecen hacia ese lado (.mas-der / .mas-izq).
+     · Las listas largas (.desliza): un degradado abajo mientras haya más (.mas).
+     Todo se apaga con prefers-reduced-motion. */
+  const rutasVistas = new Set();
+  const sinMovimiento = () => !!(G.matchMedia && G.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function vida(raiz) {
+    const ruta = (G.location && G.location.hash || '#/').split('?')[0];
+    const primera = raiz.id === 'main' && !rutasVistas.has(ruta);
+    if (raiz.id === 'main') rutasVistas.add(ruta);
+    if (primera && !sinMovimiento()) {
+      raiz.querySelectorAll('.g-anillo, .cumpl-l').forEach(x => x.classList.add('g-anim'));
+      raiz.querySelectorAll('.kpi .n, .hizo-i .n').forEach(contar);
+    }
+    raiz.querySelectorAll('.tabs').forEach(t => {
+      const a = t.querySelector('a.act');
+      if (a && t.scrollWidth > t.clientWidth + 2) t.scrollLeft = Math.max(0, a.offsetLeft - (t.clientWidth - a.offsetWidth) / 2);
+      orillas(t);
+      if (!t._vida) { t._vida = 1; t.addEventListener('scroll', () => orillas(t), { passive: true }); }
+    });
+    raiz.querySelectorAll('.desliza').forEach(d => {
+      masAbajo(d);
+      if (!d._vida) { d._vida = 1; d.addEventListener('scroll', () => masAbajo(d), { passive: true }); }
+    });
+  }
+  function orillas(t) {
+    const hay = t.scrollWidth > t.clientWidth + 2;
+    t.classList.toggle('mas-der', hay && t.scrollLeft + t.clientWidth < t.scrollWidth - 4);
+    t.classList.toggle('mas-izq', hay && t.scrollLeft > 4);
+  }
+  function masAbajo(d) { d.classList.toggle('mas', d.scrollHeight > d.clientHeight + 2 && d.scrollTop + d.clientHeight < d.scrollHeight - 6); }
+  /* Cuenta del 0 a la cifra (sólo el número del principio: «13», «62%», «4 h 30 min» se queda igual). */
+  function contar(el) {
+    const n = el.firstChild;
+    if (!n || n.nodeType !== 3) return;
+    const m = /^(\d{1,5})(%?)$/.exec(n.nodeValue.trim());
+    if (!m) return;
+    const fin = +m[1], suf = m[2], t0 = performance.now(), dur = 600;
+    if (fin < 2) return;
+    n.nodeValue = '0' + suf;
+    const paso = t => {
+      const x = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - x, 3);
+      n.nodeValue = Math.round(fin * e) + suf;
+      if (x < 1 && n.isConnected) requestAnimationFrame(paso);
+    };
+    requestAnimationFrame(paso);
+  }
   function pintar(el) {
     const s = el._spec, w = Math.round(el.clientWidth);
     if (!w) return;
@@ -222,18 +287,21 @@
   Gr.anillo = function (frac, o) {
     o = o || {};
     const t = o.tam || 132, r = (t - 14) / 2, cir = 2 * Math.PI * r, f = Math.max(0, Math.min(1, frac));
+    // El arco es todo el círculo recorrido (dasharray) y se esconde lo que falta (dashoffset): así se «dibuja» al animar el offset
     return '<div class="g-anillo" style="width:' + t + 'px;height:' + t + 'px"><svg width="' + t + '" height="' + t + '" viewBox="0 0 ' + t + ' ' + t + '" aria-hidden="true"><circle cx="' + t / 2 + '" cy="' + t / 2 + '" r="' + r + '" fill="none" stroke="' + (o.pista || '#e6f1fb') + '" stroke-width="12"/>' +
-      '<circle class="g-arco" cx="' + t / 2 + '" cy="' + t / 2 + '" r="' + r + '" fill="none" stroke="' + (o.color || C.azul) + '" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + (cir * f).toFixed(1) + ' ' + cir.toFixed(1) + '" transform="rotate(-90 ' + t / 2 + ' ' + t / 2 + ')" style="--cir:' + cir.toFixed(1) + '"/></svg>' +
+      (f > 0 ? '<circle class="g-arco" cx="' + t / 2 + '" cy="' + t / 2 + '" r="' + r + '" fill="none" stroke="' + (o.color || C.azul) + '" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + cir.toFixed(1) + '" style="--cir:' + cir.toFixed(1) + ';stroke-dashoffset:' + (cir * (1 - f)).toFixed(1) + '" transform="rotate(-90 ' + t / 2 + ' ' + t / 2 + ')"/>' : '') + '</svg>' +
       '<div class="g-anillo-c"><b>' + Math.round(f * 100) + '<small>%</small></b>' + (o.et ? '<span>' + esc(o.et) + '</span>' : '') + '</div></div>';
   };
-  /* Línea pequeña (los últimos días) para un indicador: tenue y el último punto en el color. */
+  /* Línea pequeña (los últimos días) para un indicador: del color de su indicador, con su área al 12 % y el último punto marcado. */
   Gr.chispa = function (vals, color) {
     if (!vals || vals.length < 2) return '';
-    const w = 100, h = 28, max = Math.max(1, ...vals), min = Math.min(0, ...vals);
+    const w = 100, h = 28, max = Math.max(1, ...vals), min = Math.min(0, ...vals), c = color || C.azul;
     const X = i => 2 + i * (w - 4) / (vals.length - 1), Y = v => h - 3 - (v - min) / (max - min || 1) * (h - 6);
     const d = vals.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
-    return '<svg class="g-chispa" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true"><path d="' + d + '" fill="none" stroke="#b8c2d0" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>' +
-      '<circle cx="' + X(vals.length - 1) + '" cy="' + Y(vals[vals.length - 1]) + '" r="3" fill="' + (color || C.azul) + '"/></svg>';
+    return '<svg class="g-chispa" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">' +
+      '<path d="' + d + 'L' + X(vals.length - 1).toFixed(1) + ' ' + h + 'L' + X(0).toFixed(1) + ' ' + h + 'Z" fill="' + c + '" fill-opacity="0.12"/>' +
+      '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-opacity="0.85" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '<circle cx="' + X(vals.length - 1) + '" cy="' + Y(vals[vals.length - 1]) + '" r="3" fill="' + c + '"/></svg>';
   };
 
   /* ── Indicador (KPI): icono, valor, etiqueta, cambio y su línea ── */
