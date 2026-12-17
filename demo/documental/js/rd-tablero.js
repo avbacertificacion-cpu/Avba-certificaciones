@@ -21,15 +21,21 @@
   /* ── Datos para las gráficas ── */
   function dias14() { return D.ultimosDias(14); }
   const catDias = dias => dias.map(d => ({ et: d.et, corto: d.corto, hoy: d.hoy, tt: d.hoy ? 'Hoy · ' + d.et : d.et }));
-  function curvaHoy(E) {
-    const ini = D.inicioDia(Date.now());
-    return { ini, fin: ini + 24 * H, puntos: D.dentroCurva(E, 15).map(x => ({ x: x.t, y: x.n, et: x.t >= Date.now() - 60000 ? 'Ahora · ' + hhmm(x.t) : hhmm(x.t) })) };
+  /* Las últimas 24 horas (siempre una curva completa, a cualquier hora en que se abra la demostración) */
+  function curva24(E) {
+    const fin = Date.now(), ini = fin - 24 * H, hoy0 = D.inicioDia(fin);
+    const et = t => (t < hoy0 ? 'Ayer ' : '') + hhmm(t);
+    return { ini, fin, hoy0, puntos: D.dentroCurva(E, 15, ini).map(x => ({ x: x.t, y: x.n, et: x.t >= fin - 60000 ? 'Ahora · ' + hhmm(x.t) : et(x.t) })) };
   }
   function figuraDentro(E, clave, alto) {
-    const c = curvaHoy(E), max = Math.max(...c.puntos.map(p => p.y)), pico = c.puntos.find(p => p.y === max);
-    const marcas = [0, 4, 8, 12, 16, 20, 24].map(h => ({ v: c.ini + h * H, et: String(h).padStart(2, '0') + ':00' }));
-    return Gr.figura({ titulo: 'Personas dentro de planta · hoy', sub: max ? 'El máximo de hoy: ' + max + ' personas a las ' + hhmm(pico.x) : 'Hoy todavía no entra nadie', icono: 'tendencia', id: 'g-dentro-' + clave,
-      cuerpo: Gr.lugar({ tipo: 'area', clave: 'dentro-' + clave, alto: alto || 240, puntos: c.puntos, x0: c.ini, x1: c.fin, color: C.azul, marcasX: marcas, unidad: 'personas', unidadFin: 'ahora', nombre: 'Dentro', resumen: 'Personas dentro de planta hoy' }),
+    const c = curva24(E), max = Math.max(...c.puntos.map(p => p.y)), pico = c.puntos.find(p => p.y === max);
+    const marcas = [], m = new Date(c.ini);
+    m.setMinutes(0, 0, 0); m.setHours(m.getHours() + 1);
+    while (m.getHours() % 4) m.setHours(m.getHours() + 1);
+    for (; +m < c.fin - 40 * 60000; m.setHours(m.getHours() + 4)) marcas.push({ v: +m, et: String(m.getHours()).padStart(2, '0') + ':00' });
+    const cuando = t => (t < c.hoy0 ? 'ayer' : 'hoy') + ' a las ' + hhmm(t);
+    return Gr.figura({ titulo: 'Personas dentro de planta · últimas 24 horas', sub: max ? 'El máximo: ' + max + ' personas, ' + cuando(pico.x) : 'Nadie dentro en las últimas 24 horas', icono: 'tendencia', id: 'g-dentro-' + clave,
+      cuerpo: Gr.lugar({ tipo: 'area', clave: 'dentro-' + clave, alto: alto || 240, puntos: c.puntos, x0: c.ini, x1: c.fin, color: C.azul, marcasX: marcas, unidad: 'personas', unidadFin: 'ahora', nombre: 'Dentro', resumen: 'Personas dentro de planta en las últimas 24 horas' }),
       tabla: Gr.tabla(['Hora', 'Personas dentro'], c.puntos.filter((p, i) => i % 4 === 0 || i === c.puntos.length - 1).map(p => [p.et, p.y])) });
   }
   function figuraAccesos14(E, clave) {
@@ -86,7 +92,7 @@
 
   /* ── Pestañas ── */
   function resumen(E) {
-    const k = D.kpis(E), dias = dias14(), c = curvaHoy(E);
+    const k = D.kpis(E), dias = dias14(), c = curva24(E);
     const ent = D.porDia(E.accesos, dias, a => a.tipo === 'E'), neg = D.porDia(E.accesos, dias, a => a.tipo === 'N');
     const tomas = D.porDia(E.medico, dias), inc = D.porDia(E.incidencias, dias);
     const porHora = c.puntos.filter((p, i) => i % 4 === 0).map(p => p.y).concat(k.dentro);
@@ -106,7 +112,7 @@
   }
 
   function accesos(E) {
-    const k = D.kpis(E), hoy = D.inicioDia(Date.now()), dentro = D.dentro(E);
+    const k = D.kpis(E), hoy = D.inicioHoy(), dentro = D.dentro(E);
     const salHoy = E.accesos.filter(a => a.t >= hoy && a.tipo === 'S').length, est = estancias(E);
     const prom = est.length ? suma(est) / est.length : 0;
     let h = '<div class="kpis">' +
@@ -138,7 +144,7 @@
   /* Las 5 clases de tensión arterial para la gráfica (rampa ordinal). */
   const CLASES_TA = [['Presión baja', ['BAJA']], ['Óptima o normal', ['OPTIMA', 'NORMAL']], ['Normal alta', ['ALTA']], ['Hipertensión grado 1', ['HTA1']], ['Hipertensión grado 2 o 3', ['HTA2', 'HTA3']]];
   function medico(E) {
-    const l = E.medico || [], dias = dias14(), ini = dias[0].ini, hoy = D.inicioDia(Date.now());
+    const l = E.medico || [], dias = dias14(), ini = dias[0].ini, hoy = D.inicioHoy();
     const l14 = l.filter(m => m.t >= ini), tomasHoy = l.filter(m => m.t >= hoy), noHoy = tomasHoy.filter(m => !m.apto);
     const aptos14 = l14.filter(m => m.apto).length, personas = new Set(l14.map(m => m.pid)).size;
     let h = '<div class="nota-demo" style="display:flex;gap:8px;align-items:flex-start">' + I('candado', 18) + '<span>Información sensible: los datos médicos sólo los ven el servicio médico y la planta. El contratista sólo sabe si su trabajador fue apto o no.</span></div>';
@@ -172,7 +178,7 @@
 
   function incidencias(E) {
     const f = RD.estado.filtroInc || 'todas', todas = E.incidencias || [], l = todas.filter(x => f === 'todas' || x.ambito === f);
-    const dias = dias14(), l14 = l.filter(x => x.t >= dias[0].ini), hoy = D.inicioDia(Date.now());
+    const dias = dias14(), l14 = l.filter(x => x.t >= dias[0].ini), hoy = D.inicioHoy();
     const abiertas = l.filter(x => x.estado !== 'cerrada'), cerradas14 = l14.filter(x => x.estado === 'cerrada').length;
     let h = '<div class="filtros">' + [['todas', 'Todas (' + todas.length + ')'], ['ingreso', 'En el ingreso (' + todas.filter(x => x.ambito === 'ingreso').length + ')'], ['operativa', 'En área operativa (' + todas.filter(x => x.ambito === 'operativa').length + ')']].map(x => '<button data-finc="' + x[0] + '" class="' + (x[0] === f ? 'act' : '') + '">' + x[1] + '</button>').join('') + '</div>';
     h += '<div class="kpis">' +

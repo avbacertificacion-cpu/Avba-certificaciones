@@ -516,7 +516,7 @@ details.mas pre { white-space: pre-wrap; font-size: 12px; margin-top: 8px; max-h
 .lista-mini { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-top: 4px }
 .lista-mini li { display: flex; gap: 8px; align-items: center; font-size: 13.5px; min-width: 0 }
 .lista-mini li > span:not(.chip) { min-width: 0; overflow-wrap: anywhere }
-.lista-mini .num { margin-left: auto; font-weight: 800; color: var(--marino); padding-left: 8px; white-space: nowrap }
+.lista-mini .num { margin-left: auto; font-weight: 800; color: var(--marino); padding-left: 8px; white-space: nowrap; flex-shrink: 0; min-width: max-content !important }
 .feed { display: flex; flex-direction: column }
 .feed .fila { padding: 9px 4px }
 

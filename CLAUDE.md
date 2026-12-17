@@ -1896,8 +1896,8 @@ enrutador le rechaza todo lo demás (`ControlAccesos::esSupervisor`) y `descarga
    verificador del SAT), la zona de lectura del reverso de la INE (MRZ: sus 4 dígitos verificadores y la fecha de nacimiento contra la CURP),
    las vigencias (INE, licencia, médico, inducción, DC-3, opiniones del SAT y del IMSS de 30 días, constancia fiscal de 90, REPSE de 3 años,
    póliza), el sentido de las opiniones, el periodo del SUA y que traiga el NSS de todo su personal, el registro patronal y el curso del DC-3
-   contra la actividad. **Lo leído se compara con lo registrado tolerando las confusiones del OCR** («O» por «0», «G» por «6», un carácter de
-   más: `V.codigoEnTexto`, `buscarCurp` —la homoclave y el siglo, `curpValida` no acepta un nacimiento futuro—; la pantalla dice «el OCR
+   contra la actividad. **Lo leído se compara con lo registrado tolerando las confusiones del OCR** («O» por «0», «G» por «6», «J» por «I», un carácter de
+   más o repetido —«O0» por «0»—: `V.codigoEnTexto`; con un apellido con «J», como GUAJARDO, 8 de 40 INE de muestra no reconocían su CURP y ahora 0 de 80, y la CURP de otra persona nunca: 0 de 20,000 pares al azar; `buscarCurp` —la homoclave y el siglo, `curpValida` no acepta un nacimiento futuro—; la pantalla dice «el OCR
    leyó «…» y se corrigió»): con los 28 documentos de muestra el OCR de verdad da el mismo veredicto que su texto exacto. Las consultas a
    fuentes oficiales (RENAPO, lista nominal del INE, IMSS, SAT 69-B, STPS) son **simuladas** y así lo dicen («consulta simulada»). **Los
    documentos de muestra** (`js/rd-muestras.js`): dibujados en el equipo con «MUESTRA · DEMO · SIN VALIDEZ», sin imitar el diseño oficial,
@@ -1976,7 +1976,14 @@ enrutador le rechaza todo lo demás (`ControlAccesos::esSupervisor`) y `descarga
    dentro, por qué se negó, el mapa de calor por día y hora), Servicio médico (la clasificación de la tensión arterial, la dispersión con la zona
    de la NOM-030 y el seguimiento de los no aptos), Incidencias (ingreso contra área operativa, por tipo, por contratista y por día y hora, con
    «Cerrar»), Contratistas y Personal; cada gráfica con «Ver datos» y descargas en CSV. Administración, la revisora y el proveedor también
-   traen indicadores y gráficas. **Nada se encima** (revisado con `elementFromPoint` en cada pantalla a 390 y a 1280 px; con la visita guiada,
+   traen indicadores y gráficas. **La operación siempre llega hasta ahora** (lo vio el usuario de madrugada: con la sala recién creada,
+   «hoy» salía vacío): las entradas y salidas, las tomas y las incidencias de los 14 días se generan hasta el momento en que el equipo abre
+   la demostración, no hasta que se creó la sala (`historia(E, ahora)`; cada persona y cada día con su propio azar y su propio id —«he…»,
+   «hs…», «hm…», «hi…»—: todos los equipos ven lo mismo de cada día y un «inc_cerrar» apunta a la misma incidencia); los documentos siguen
+   contados desde la creación de la sala. **«Hoy» es el día de la planta, desde las 05:30** (como «Turno de hoy» de la plataforma:
+   `D.inicioHoy`; antes de las 05:30 sigue el día que empezó ayer, también en las gráficas de 14 días: `D.ultimosDias`) y la gráfica de
+   personas dentro es de las últimas 24 horas (`D.dentroCurva`, `curva24`); los hechos fijos de la demostración (3 intentos negados y 2
+   incidencias abiertas) quedan a una hora creíble del último turno de día (`momento`: 06:12, 09:20, 10:55…). **Nada se encima** (revisado con `elementFromPoint` en cada pantalla a 390 y a 1280 px; con la visita guiada,
    la pantalla roja de la caseta deja su contenido arriba de la tarjeta: `--vg-abajo`). Pruebas: las dos de la demo (`demo_documental_pantalla_test.js`
    con las 26 personas y `demo_tour_pantalla_test.js`). **Lo que no se pudo probar aquí:** en los teléfonos y tabletas reales y frente al cliente.
 

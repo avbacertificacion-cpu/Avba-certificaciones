@@ -685,7 +685,7 @@
     yo: () => ({ quien: D.USUARIOS.caseta, rol: 'caseta' }),
     render(E) {
       const modo = RD.estado.modoCaseta || 'E', dentro = D.dentro(E), k = D.kpis(E);
-      const hoy = D.inicioDia(Date.now());
+      const hoy = D.inicioHoy();
       const ult = E.accesos.filter(a => a.t >= hoy).slice(-8).reverse();
       const per = Object.values(E.personas).filter(p => !p.baja).sort((a, b) => D.nombre(a).localeCompare(D.nombre(b)));
       const incHoy = (E.incidencias || []).filter(i => i.ambito === 'ingreso' && i.t >= hoy).slice().reverse();

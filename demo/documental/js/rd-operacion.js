@@ -33,7 +33,7 @@
   RD.VISTAS.medico = {
     yo: () => ({ quien: D.MEDICOS[0], rol: 'medico' }),
     render(E) {
-      const pid = RD.estado.medPid, p = pid ? E.personas[pid] : null, hoy = D.inicioDia(Date.now()), dias = D.ultimosDias(14);
+      const pid = RD.estado.medPid, p = pid ? E.personas[pid] : null, hoy = D.inicioHoy(), dias = D.ultimosDias(14);
       const l = E.medico || [], tomasHoy = l.filter(m => m.t >= hoy), noHoy = tomasHoy.filter(m => !m.apto), l14 = l.filter(m => m.t >= dias[0].ini);
       let h = '<div class="wrap">' + P.cabeza('pulso', 'Servicio médico', 'Tensión arterial al llegar · NOM-030: apto de ' + D.TA.minSis + '/' + D.TA.minDia + ' a ' + D.TA.maxSis + '/' + D.TA.maxDia + ' mmHg · ' + esc(D.MEDICOS[0]), '', 'rojo');
       h += '<div class="kpis">' + Gr.indicador({ icono: 'pulso', valor: tomasHoy.length, etiqueta: 'Tomas hoy', chispa: D.porDia(l, dias), color: C.azul, k: 'md-hoy', e: tomasHoy.length }) +
@@ -83,7 +83,7 @@
   RD.VISTAS.supervisor = {
     yo: () => ({ quien: D.SUPERVISORES[0], rol: 'supervisor' }),
     render(E) {
-      const l = (E.incidencias || []).filter(x => x.ambito === 'operativa'), dias = D.ultimosDias(14), hoy = D.inicioDia(Date.now());
+      const l = (E.incidencias || []).filter(x => x.ambito === 'operativa'), dias = D.ultimosDias(14), hoy = D.inicioHoy();
       const ab = l.filter(x => x.estado !== 'cerrada').slice().reverse(), l14 = l.filter(x => x.t >= dias[0].ini), cerr = l14.filter(x => x.estado === 'cerrada').length;
       const recientes = l.filter(x => x.estado === 'cerrada').slice().reverse().slice(0, 6);
       let h = '<div class="wrap">' + P.cabeza('casco', 'Supervisor de seguridad', 'Incidencias en área operativa · ' + esc(D.SUPERVISORES[0]), '', 'naranja');

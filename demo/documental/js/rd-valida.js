@@ -236,7 +236,8 @@
   }
   /* ¿El texto del OCR trae este código (CURP, RFC, NSS) aunque haya confundido letras con números («O» por «0», «G» por «6»)
      o metido o perdido un carácter? Se usa para comparar con lo REGISTRADO (sabemos qué buscar), nunca para inventar uno. */
-  const FORMA_OCR = { O: '0', Q: '0', D: '0', U: '0', I: '1', L: '1', T: '1', Z: '2', S: '5', B: '8', G: '6' };
+  // La «J» también: el OCR la lee «I» (GUAJARDO → «…MCLIRB…» en la CURP), y con otro error en el mismo código ya no se reconocía.
+  const FORMA_OCR = { O: '0', Q: '0', D: '0', U: '0', I: '1', J: '1', L: '1', T: '1', Z: '2', S: '5', B: '8', G: '6' };
   const forma = s => s.split('').map(ch => FORMA_OCR[ch] || ch).join('');
   V.codigoEnTexto = function (texto, codigo) {
     const cod = V.limpiaOcr(codigo).replace(/[^A-ZÑ0-9]/g, ''), fc = forma(cod), n = fc.length;
@@ -250,6 +251,16 @@
       for (const largo of [n, n + 1, n - 1])
         for (let i = 0; i + largo <= fl.length; i++)
           if (V.lev(fl.substr(i, largo), fc) <= 1) return { exacto: false, leido: l.substr(i, largo) };
+    }
+    // El OCR también repite un carácter («O0» por «0», «IJ» por «J»): sin los repetidos seguidos, a lo más una diferencia más.
+    const sinRep = x => x.replace(/(.)\1+/g, '$1'), fcr = sinRep(fc), m = fcr.length;
+    for (const l of lineas) {
+      const fl = forma(l);
+      for (const largo of [n + 1, n + 2, n, n - 1])
+        for (let i = 0; i + largo <= fl.length; i++) {
+          const w = sinRep(fl.substr(i, largo));
+          if (Math.abs(w.length - m) <= 1 && V.lev(w, fcr) <= 1) return { exacto: false, leido: l.substr(i, largo) };
+        }
     }
     return null;
   };

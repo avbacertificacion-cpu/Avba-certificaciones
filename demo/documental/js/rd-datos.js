@@ -304,9 +304,12 @@
   const pesado = (r, l) => { let t = 0; for (const x of l) t += x[1]; let v = r() * t; for (const x of l) { v -= x[1]; if (v < 0) return x[0]; } return l[l.length - 1][0]; };
   const elegir = (r, l) => l[Math.floor(r() * l.length) % l.length];
 
-  /* ── 14 días de operación de la planta (misma historia en todos los equipos: depende sólo de la sala) ──
+  /* ── 14 días de operación de la planta, hasta el momento en que se abre la demostración ──
      Entradas y salidas de quien estaba en regla (turno de día 05:30–18:30 o de noche), los intentos negados de quien no,
-     la toma de tensión arterial al llegar (6 de cada 10) y las incidencias del ingreso y del área operativa. */
+     la toma de tensión arterial al llegar (6 de cada 10) y las incidencias del ingreso y del área operativa.
+     Siempre llega hasta AHORA (no hasta que se creó la sala): una sala creada ayer, o abierta de madrugada, se ve viva igual.
+     Cada persona y cada día tienen su propio azar (la sala, la fecha y la persona) y su propio id: todos los equipos ven lo
+     mismo de cada día —sólo cambia hasta qué hora, la de cada equipo— y un «inc_cerrar» apunta a la misma incidencia en todos. */
   const EN_REGLA = ['P01', 'P02', 'P06', 'P13', 'P14', 'P15', 'P16', 'P17', 'P18', 'P19', 'P20', 'P21', 'P23', 'P24', 'P25', 'P26'];
   const NOCHE = { P16: 1, P20: 1, P26: 1 };
   const TA_BASE = { P15: [137, 88], P23: [144, 93], P19: [128, 83], P21: [101, 62], P05: [126, 80] };
@@ -316,55 +319,69 @@
     ['P08', 6, 6, 5, MOTIVO_E2], ['P12', 6, 7, 2, 'Empresa ANDAMIOS Y ALTURAS DEL BAJÍO — Falta: Pago del SUA del mes'], ['P09', 5, 6, 22, MOTIVO_E2],
     ['P05', 4, 6, 41, 'Falta: Licencia de conducir'], ['P07', 3, 5, 58, MOTIVO_E2], ['P04', 2, 6, 33, 'Identificación oficial (INE): vencida'], ['P22', 1, 6, 48, 'DC-3 Espacios confinados: en revisión']
   ];
-  function historia(E, creada, atras) {
-    const r = M.azar('historia|' + E.sala + '|' + creada);
-    const d0 = new Date(creada); d0.setHours(0, 0, 0, 0);
+  /* La última vez que el reloj marcó hh:mm (hoy, o ayer si todavía no llega): los hechos fijos de la demostración pasan a una hora
+     creíble del turno de día, a cualquier hora en que se abra (de madrugada, «ayer a las 06:12»). */
+  const momento = (ahora, h, m) => { const d = new Date(ahora); d.setHours(h, m, 0, 0); if (+d > ahora - 60000) d.setDate(d.getDate() - 1); return +d; };
+  function historia(E, ahora) {
+    const d0 = new Date(ahora); d0.setHours(0, 0, 0, 0);
     const medianoche = d => { const x = new Date(d0); x.setDate(x.getDate() - d); return +x; };
     const ac = E.accesos, med = E.medico, inc = E.incidencias;
-    const acceso = (pid, tipo, t, motivos) => ac.push({ u: 'h' + ac.length, pid, tipo, t: Math.round(t), caseta: 'Acceso principal', motivos: motivos || [] });
-    const toma = (p, t) => {
+    const acceso = (u, pid, tipo, t, motivos) => ac.push({ u, pid, tipo, t: Math.round(t), caseta: 'Acceso principal', motivos: motivos || [] });
+    const toma = (r, u, p, t) => {
       const b = TA_BASE[p.id] || [107 + M.hash(p.id) % 17, 67 + M.hash(p.id + 'd') % 12];
       const sis = Math.round(b[0] + (r() - 0.5) * 16), dia = Math.round(b[1] + (r() - 0.5) * 12), fc = Math.round(62 + r() * 32);
       const apto = D.aptoTA(sis, dia), cat = D.categoriaTA(sis, dia), h = new Date(t).getHours();
-      med.push({ u: 'hm' + med.length, t: Math.round(t), pid: p.id, sis, dia, fc, apto, cat, por: D.MEDICOS[h >= 6 && h < 18 ? 0 : 1],
+      med.push({ u, t: Math.round(t), pid: p.id, sis, dia, fc, apto, cat, por: D.MEDICOS[h >= 6 && h < 18 ? 0 : 1],
         obs: apto ? '' : cat === 'BAJA' ? 'Presión baja: reposo, hidratación y nueva toma en 20 min.' : 'Nueva toma en 15 min; se avisó a su supervisor.' });
     };
-    const incidencia = (p, ambito, tipo, t) => {
+    // Siempre los mismos números para la misma incidencia (aunque no se cierre): su lugar, qué pasó, la foto y su cierre
+    const incidencia = (r, u, p, ambito, tipo, t) => {
       const lugares = LUGAR_DE[p.empresaId] || [6];
-      const x = { u: 'hi' + inc.length, t: Math.round(t), ambito, tipo, pid: p.id, lugar: ambito === 'operativa' ? D.LUGARES[elegir(r, lugares)] : 'Acceso principal', detalle: elegir(r, TXT_INC[tipo]),
-        por: ambito === 'operativa' ? elegir(r, D.SUPERVISORES) : D.USUARIOS.caseta, foto: ambito === 'operativa' && r() < 0.45, estado: 'abierta', cierre: null };
-      if (t < creada - 30 * 3600000 || r() < 0.35) { const tc = Math.min(creada - 600000, t + (1 + r() * 18) * 3600000); if (tc > t) { x.estado = 'cerrada'; x.cierre = { t: Math.round(tc), por: ambito === 'operativa' ? x.por : D.USUARIOS.planta, accion: elegir(r, ACCIONES) }; } }
+      const v = Array.from({ length: 6 }, r);
+      const x = { u, t: Math.round(t), ambito, tipo, pid: p.id, lugar: ambito === 'operativa' ? D.LUGARES[lugares[Math.floor(v[0] * lugares.length) % lugares.length]] : 'Acceso principal',
+        detalle: TXT_INC[tipo][Math.floor(v[1] * TXT_INC[tipo].length) % TXT_INC[tipo].length],
+        por: ambito === 'operativa' ? D.SUPERVISORES[Math.floor(v[2] * D.SUPERVISORES.length) % D.SUPERVISORES.length] : D.USUARIOS.caseta,
+        foto: ambito === 'operativa' && v[3] < 0.45, estado: 'abierta', cierre: null };
+      if (t < ahora - 30 * 3600000 || v[4] < 0.35) {
+        const tc = Math.min(ahora - 600000, t + (1 + v[5] * 18) * 3600000);
+        if (tc > t) { x.estado = 'cerrada'; x.cierre = { t: Math.round(tc), por: ambito === 'operativa' ? x.por : D.USUARIOS.planta, accion: ACCIONES[Math.floor((v[4] + v[5]) * 997) % ACCIONES.length] }; }
+      }
       inc.push(x);
     };
-    for (let d = 13; d >= 0; d--) {
-      const b = medianoche(d), dow = new Date(b).getDay();
+    for (let d = 14; d >= 0; d--) {
+      const b = medianoche(d), dow = new Date(b).getDay(), dia = V.iso(new Date(b)).replace(/-/g, '');
       const f = dow === 0 ? 0.12 : dow === 6 ? 0.55 : 0.93;
-      const gente = EN_REGLA.concat(d >= 8 ? ['P07', 'P08', 'P09'] : []).map(id => E.personas[id]);
-      for (const p of gente) {
-        if (r() > f) continue;
-        const noche = !!NOCHE[p.id];
-        const te = b + (noche ? 17 * 60 + 35 + r() * 95 : 5 * 60 + 35 + r() * 110) * 60000;
-        if (te >= creada) continue;
-        if (r() < 0.012) { acceso(p.id, 'N', te, ['Alcoholímetro positivo: no se le permitió el ingreso']); incidencia(p, 'ingreso', 'ALCOHOL', te + 60000); continue; }
-        const ts = noche ? b + 86400000 + (5 * 60 + 40 + r() * 95) * 60000 : b + (15 * 60 + 20 + r() * 195) * 60000;
-        acceso(p.id, 'E', te);
-        if (ts < creada) acceso(p.id, 'S', ts);
-        if (r() < 0.62) { const tt = te + (8 + r() * 32) * 60000; if (tt < creada) toma(p, tt); }
-        if (r() < 0.06) incidencia(p, 'ingreso', pesado(r, [['TELEFONO', 46], ['PROBLEMA', 20], ['CONDUCTA', 14], ['OTRO', 20]]), te + (1 + r() * 3) * 60000);
-        if (r() < 0.13) {
-          const fin = Math.min(ts, creada) - 30 * 60000, ini = te + 50 * 60000;
-          if (fin > ini) incidencia(p, 'operativa', pesado(r, [['S_EPP', 30], ['S_ACTO', 18], ['S_SENAL', 14], ['S_EQUIPO', 12], ['S_TRABAJO', 12], ['S_PERMISO', 9], ['S_OTRO', 5]]), ini + r() * (fin - ini));
+      const gente = EN_REGLA.concat(d >= 8 ? ['P07', 'P08', 'P09'] : []);
+      for (const pid of gente) {
+        const p = E.personas[pid], k = dia + pid, base = 'historia|' + E.sala + '|' + k;
+        const v = Array.from({ length: 12 }, M.azar(base));
+        if (v[0] > f) continue;
+        const noche = !!NOCHE[pid];
+        const te = b + (noche ? 17 * 60 + 35 + v[1] * 95 : 5 * 60 + 35 + v[1] * 110) * 60000;
+        if (te >= ahora) continue;
+        if (v[2] < 0.012) { acceso('hn' + k, pid, 'N', te, ['Alcoholímetro positivo: no se le permitió el ingreso']); incidencia(M.azar(base + '|al'), 'hi' + k + 'a', p, 'ingreso', 'ALCOHOL', te + 60000); continue; }
+        const ts = noche ? b + 86400000 + (5 * 60 + 40 + v[3] * 95) * 60000 : b + (15 * 60 + 20 + v[3] * 195) * 60000;
+        acceso('he' + k, pid, 'E', te);
+        if (ts < ahora) acceso('hs' + k, pid, 'S', ts);
+        if (v[4] < 0.62) { const tt = te + (8 + v[5] * 32) * 60000; if (tt < ahora) toma(M.azar(base + '|ta'), 'hm' + k, p, tt); }
+        if (v[6] < 0.06) {
+          const ti = te + (1 + v[8] * 3) * 60000;
+          if (ti < ahora) incidencia(M.azar(base + '|ii'), 'hi' + k + 'i', p, 'ingreso', pesado(() => v[7], [['TELEFONO', 46], ['PROBLEMA', 20], ['CONDUCTA', 14], ['OTRO', 20]]), ti);
+        }
+        if (v[9] < 0.13) {                                  // a media jornada (la hora no depende de cuándo se abrió la demostración)
+          const i0 = te + 50 * 60000, i1 = ts - 30 * 60000, to = i0 + v[11] * (i1 - i0);
+          if (i1 > i0 && to < ahora - 5 * 60000) incidencia(M.azar(base + '|io'), 'hi' + k + 'o', p, 'operativa', pesado(() => v[10], [['S_EPP', 30], ['S_ACTO', 18], ['S_SENAL', 14], ['S_EQUIPO', 12], ['S_TRABAJO', 12], ['S_PERMISO', 9], ['S_OTRO', 5]]), to);
         }
       }
     }
-    for (const x of INTENTOS) { const t = medianoche(x[1]) + (x[2] * 60 + x[3]) * 60000; if (t < creada) acceso(x[0], 'N', t, [x[4]]); }
-    // Hoy, a su hora de siempre (los avisos de arranque los cuentan)
-    acceso('P05', 'N', atras(0, 2, 30), ['Falta: Licencia de conducir']);
-    acceso('P07', 'N', atras(0, 2, 20), [MOTIVO_E2]);
-    acceso('P12', 'N', atras(0, 1, 50), ['Empresa ANDAMIOS Y ALTURAS DEL BAJÍO — Falta: Pago del SUA del mes']);
+    INTENTOS.forEach((x, i) => { const t = medianoche(x[1]) + (x[2] * 60 + x[3]) * 60000; if (t < ahora) acceso('hq' + i + '-' + V.iso(new Date(t)).replace(/-/g, ''), x[0], 'N', t, [x[4]]); });
+    // En el último turno de día (a cualquier hora en que se abra la demostración): los intentos negados que cuentan los avisos de arranque
+    acceso('hx1', 'P05', 'N', momento(ahora, 6, 12), ['Falta: Licencia de conducir']);
+    acceso('hx2', 'P07', 'N', momento(ahora, 6, 21), [MOTIVO_E2]);
+    acceso('hx3', 'P12', 'N', momento(ahora, 6, 48), ['Empresa ANDAMIOS Y ALTURAS DEL BAJÍO — Falta: Pago del SUA del mes']);
     // Dos incidencias del área operativa todavía abiertas (el supervisor o la planta las cierran en la demostración)
-    inc.push({ u: 'hi' + inc.length, t: atras(0, 2, 5), ambito: 'operativa', tipo: 'S_EPP', pid: 'P17', lugar: D.LUGARES[3], detalle: 'Arnés sin línea de vida a más de 1.80 m.', por: D.SUPERVISORES[0], foto: false, estado: 'abierta', cierre: null });
-    inc.push({ u: 'hi' + inc.length, t: atras(0, 3, 40), ambito: 'operativa', tipo: 'S_SENAL', pid: 'P13', lugar: D.LUGARES[4], detalle: 'Cruzó la barricada del área de calderas.', por: D.SUPERVISORES[1], foto: false, estado: 'abierta', cierre: null });
+    inc.push({ u: 'hia1', t: momento(ahora, 10, 55), ambito: 'operativa', tipo: 'S_EPP', pid: 'P17', lugar: D.LUGARES[3], detalle: 'Arnés sin línea de vida a más de 1.80 m.', por: D.SUPERVISORES[0], foto: false, estado: 'abierta', cierre: null });
+    inc.push({ u: 'hia2', t: momento(ahora, 9, 20), ambito: 'operativa', tipo: 'S_SENAL', pid: 'P13', lugar: D.LUGARES[4], detalle: 'Cruzó la barricada del área de calderas.', por: D.SUPERVISORES[1], foto: false, estado: 'abierta', cierre: null });
     ac.sort((a, b) => a.t - b.t);
     med.sort((a, b) => a.t - b.t);
     inc.sort((a, b) => a.t - b.t);
@@ -461,24 +478,25 @@
     }
     // P09: su alta en el IMSS acaba de llegar y no aparece en el SUA → la validación automática lo marca para revisarlo
     subir('persona', 'P09', 'IMSS', 'ok', atras(0, 5), null);
-    // 14 días de operación: entradas y salidas, tomas de tensión arterial e incidencias (los intentos negados de hoy, a su hora de siempre)
-    historia(E, creada, atras);
+    // 14 días de operación: entradas y salidas, tomas de tensión arterial e incidencias, hasta AHORA (no hasta que se creó la sala)
+    const ahora = Math.max(Date.now(), creada), hace = (h, m) => ahora - h * 3600000 - (m || 0) * 60000;
+    historia(E, ahora);
     // Avisos de arranque
     const aviso = (para, tipo, titulo, texto, t) => E.avisos.push({ u: 'seedav' + E.avisos.length, para, tipo, titulo, texto, t, canal: ['portal', 'correo'] });
     // Las incidencias y las tomas «no apto» de las últimas 36 h ya se avisaron a la planta y a su contratista
-    for (const x of E.incidencias.filter(i => i.t > atras(1, 12))) {
+    for (const x of E.incidencias.filter(i => i.t > hace(36))) {
       const p = E.personas[x.pid], tn = D.nombreInc(x.tipo);
       aviso('planta', 'mal', 'Incidencia ' + (x.ambito === 'operativa' ? 'en área operativa' : 'en el ingreso') + ': ' + tn, D.nombre(p) + ' (' + D.razonCorta(E.empresas[p.empresaId].razon) + ')' + (x.lugar ? ' · ' + x.lugar : ''), x.t);
       aviso(p.empresaId, 'mal', 'Incidencia de su personal: ' + tn, D.nombre(p) + (x.lugar ? ' · ' + x.lugar : '') + ' — ' + x.detalle, x.t);
     }
-    for (const x of E.medico.filter(m => !m.apto && m.t > atras(1, 12))) aviso('planta', 'aviso', 'Servicio médico: NO APTO', D.nombre(E.personas[x.pid]) + ' · TA ' + x.sis + '/' + x.dia + ' (' + D.nombreTA(x.cat) + ')', x.t);
+    for (const x of E.medico.filter(m => !m.apto && m.t > hace(36))) aviso('planta', 'aviso', 'Servicio médico: NO APTO', D.nombre(E.personas[x.pid]) + ' · TA ' + x.sis + '/' + x.dia + ' (' + D.nombreTA(x.cat) + ')', x.t);
     aviso('E1', 'mal', 'Documento no válido (validación automática)', 'La INE de JORGE ALBERTO CANTÚ LEAL venció. Sube una identificación vigente.', atras(1, 1));
-    aviso('E1', 'mal', 'Intento de ingreso negado', 'MIGUEL ÁNGEL ROCHA PEÑA intentó ingresar: falta su licencia de conducir.', atras(0, 2, 30));
+    aviso('E1', 'mal', 'Intento de ingreso negado', 'MIGUEL ÁNGEL ROCHA PEÑA intentó ingresar: falta su licencia de conducir.', momento(ahora, 6, 12));
     aviso('E2', 'mal', 'Acceso suspendido: se venció la opinión del SAT', 'La opinión de cumplimiento del SAT venció. Mientras no se suba una nueva, su personal no puede ingresar a la planta.', atras(7, 0));
-    aviso('E2', 'mal', 'Intento de ingreso negado', 'ÓSCAR IVÁN MEDINA CASTILLO intentó ingresar: la empresa no está habilitada.', atras(0, 2, 20));
+    aviso('E2', 'mal', 'Intento de ingreso negado', 'ÓSCAR IVÁN MEDINA CASTILLO intentó ingresar: la empresa no está habilitada.', momento(ahora, 6, 21));
     aviso('E3', 'aviso', 'Documento con observaciones', 'DC-3 Trabajos en altura de JUAN CARLOS MENDOZA FLORES: la constancia no trae la firma del instructor ni la del trabajador.', atras(2, 1));
     aviso('E4', 'info', 'Bienvenido al portal de proveedores', 'AVBA le dio de alta como proveedor de ' + E.planta.nombre + '. Suba los documentos de su empresa y registre a su personal.', atras(1, 0));
-    aviso('planta', 'mal', 'Intentos de ingreso negados hoy', '3 personas intentaron ingresar sin la documentación completa.', atras(0, 1, 50));
+    aviso('planta', 'mal', 'Intentos de ingreso negados', '3 personas intentaron ingresar sin la documentación completa.', momento(ahora, 6, 50));
     // Bitácora de arranque
     E.bitacora.push({ t: atras(1, 0), quien: D.USUARIOS.admin, rol: 'admin', accion: 'Alta de proveedor', detalle: E.empresas.E4.razon + ' (invitación enviada a ' + E.empresas.E4.correo + ')' });
     E.bitacora.sort((a, b) => a.t - b.t);
@@ -698,7 +716,7 @@
     const per = Object.values(E.personas).filter(p => !p.baja), emp = Object.values(E.empresas);
     const st = per.map(p => D.estadoPersona(E, p));
     const docs = Object.values(E.docs), revisados = docs.filter(d => d.rev && d.rol !== 'sistema' && d.rev.por !== 'Sistema');
-    const hoyIni = new Date(); hoyIni.setHours(0, 0, 0, 0);
+    const hoyIni = D.inicioHoy();
     const cola = D.cola(E);
     const prom = revisados.length ? revisados.reduce((s, d) => s + (d.rev.t - d.subido), 0) / revisados.length : 0;
     const acHoy = E.accesos.filter(a => a.t >= +hoyIni);
@@ -722,9 +740,18 @@
   /* ── Para las gráficas de los tableros (con la hora de ahora) ── */
   D.DIAS_SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   D.inicioDia = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return +d; };
-  /* Los últimos n días hasta hoy: [{ini, fin, et: 'lun 7', hoy}] */
+  /* El día de la planta empieza a las 05:30, como en la plataforma («Turno de hoy, desde las 05:30»): antes de las 05:30, «hoy»
+     sigue siendo el día que empezó ayer (el turno de noche). Así «hoy» nunca sale vacío de madrugada. */
+  D.INICIO_DIA_MIN = 5 * 60 + 30;
+  D.inicioHoy = function (t) {
+    const ahora = t == null ? Date.now() : t, d = new Date(ahora);
+    d.setHours(0, D.INICIO_DIA_MIN, 0, 0);
+    if (+d > ahora) d.setDate(d.getDate() - 1);
+    return +d;
+  };
+  /* Los últimos n días de la planta hasta hoy (cada uno de las 05:30 a las 05:30): [{ini, fin, et: 'lun 7', hoy}] */
   D.ultimosDias = function (n) {
-    const l = [], h = new Date(D.inicioDia(Date.now()));
+    const l = [], h = new Date(D.inicioHoy());
     for (let i = n - 1; i >= 0; i--) {
       const x = new Date(h); x.setDate(x.getDate() - i);
       const y = new Date(x); y.setDate(y.getDate() + 1);
@@ -733,10 +760,10 @@
     return l;
   };
   D.porDia = (lista, dias, f) => dias.map(d => (lista || []).filter(x => x.t >= d.ini && x.t < d.fin && (!f || f(x))).length);
-  /* Personas dentro de planta cada «paso» minutos, de las 00:00 de hoy a ahora (la regla de «dentro»: su última lectura es
-     una entrada de las últimas 16 h). */
-  D.dentroCurva = function (E, paso) {
-    const ini = D.inicioDia(Date.now()), ahora = Date.now(), out = [];
+  /* Personas dentro de planta cada «paso» minutos, de «desde» (por omisión, 24 horas antes) a ahora, en los cuartos de hora del
+     reloj (la regla de «dentro»: su última lectura es una entrada de las últimas 16 h). */
+  D.dentroCurva = function (E, paso, desde) {
+    const ahora = Date.now(), ini = desde != null ? desde : ahora - 24 * 3600000, p = paso * 60000, out = [];
     const acc = E.accesos.filter(a => a.tipo !== 'N' && a.t >= ini - 16 * 3600000).sort((a, b) => a.t - b.t);
     let k = 0; const ult = {};
     const punto = t => {
@@ -744,7 +771,8 @@
       let n = 0; for (const a of Object.values(ult)) if (a.tipo === 'E' && a.t >= t - 16 * 3600000) n++;
       return n;
     };
-    for (let t = ini; t < ahora; t += paso * 60000) out.push({ t, n: punto(t) });
+    out.push({ t: ini, n: punto(ini) });
+    for (let t = Math.floor(ini / p) * p + p; t < ahora; t += p) out.push({ t, n: punto(t) });
     out.push({ t: ahora, n: punto(ahora) });
     return out;
   };
