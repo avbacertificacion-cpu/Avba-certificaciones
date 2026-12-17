@@ -118,6 +118,9 @@ correr nueva api/corte           "node $T/pantalla/api_corte_test.mjs"
 correr nueva api/cuadre          "node $T/pantalla/api_cuadre_test.mjs"
 correr nueva api/horas           "node $T/pantalla/api_horas_test.mjs"
 correr nueva api/horario         "node $T/pantalla/api_horario_test.mjs"
+# El turno de noche cuadra a la perfección: entraron = salieron (registradas + cerradas por el reinicio de las 05:30) + siguen
+# dentro, y las personas distintas son sólo las que entraron (pantalla, Excel y PDF; a las 03:00, 05:35 y 10:00)
+correr nueva api/noche_cuadre    "node $T/pantalla/api_noche_cuadre_test.mjs"
 correr nueva api/empresas        "node $T/pantalla/api_empresas_test.mjs"
 correr nueva api/lista_general   "node $T/pantalla/api_lista_general_test.mjs"
 correr nueva api/copia           "node $T/pantalla/api_copia_test.mjs"

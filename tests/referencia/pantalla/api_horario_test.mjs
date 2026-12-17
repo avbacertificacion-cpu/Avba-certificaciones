@@ -184,10 +184,12 @@ hora = [str(r[0]) for r in wb['Por hora'].iter_rows(min_row=6, values_only=True)
 print(json.dumps({'cols': cols, 'filas': filas, 'res': res, 'hora': hora, 'hojas': wb.sheetnames}))
 EOF`).toString());
   const ci = k => x.cols.indexOf(k);
-  ok(['Desde', 'Hasta', 'Entraron', 'Salieron', 'Salieron después del fin', 'Siguen dentro', 'Sin salida registrada'].every(k => ci(k) >= 0) && x.filas.length === 2,
-     'hoja «Por día»: un renglón por noche, con su cuadre por entrada → ' + x.cols.slice(0, 9).join(' | '));
-  ok(x.filas.every(f => +f[ci('Entraron')] === +f[ci('Salieron')] + +f[ci('Siguen dentro')] + +f[ci('Sin salida registrada')]),
-     'cada renglón cuadra: ' + x.filas.map(f => `${f[ci('Entraron')]} = ${f[ci('Salieron')]} + ${f[ci('Siguen dentro')]} + ${f[ci('Sin salida registrada')]}`).join(' · '));
+  const SIN = 'Sin salida registrada (las cerró el reinicio)', CON = 'Salieron con su salida registrada';
+  ok(['Desde', 'Hasta', 'Entraron', 'Salieron', 'Siguen dentro', CON, 'Salieron después del fin', SIN, 'Personas distintas'].every(k => ci(k) >= 0) && x.filas.length === 2,
+     'hoja «Por día»: un renglón por noche, con su cuadre por entrada → ' + x.cols.slice(0, 11).join(' | '));
+  // entraron = salieron + siguen dentro; salieron = con su salida registrada + sin salida (las cerró el reinicio de las 05:30)
+  ok(x.filas.every(f => +f[ci('Entraron')] === +f[ci('Salieron')] + +f[ci('Siguen dentro')] && +f[ci('Salieron')] === +f[ci(CON)] + +f[ci(SIN)]),
+     'cada renglón cuadra: ' + x.filas.map(f => `${f[ci('Entraron')]} = ${f[ci('Salieron')]} (${f[ci(CON)]} + ${f[ci(SIN)]}) + ${f[ci('Siguen dentro')]}`).join(' · '));
   ok(x.res.some(l => /Turno de noche del .* cada día de las 17:30 a las 05:30 del día siguiente/.test(l)) && x.res.some(l => /^Horario: Turno de noche/.test(l))
      && x.res.some(l => /por entrada/i.test(l)) && x.hojas.includes('Siguen dentro'), 'el resumen dice el horario y que cuenta por entrada; hoja «Siguen dentro»');
   ok(x.hora[0] === '17:00 a 17:59' && x.hora.length === 13, 'hoja «Por hora»: desde las 17:00 → ' + x.hora[0]);

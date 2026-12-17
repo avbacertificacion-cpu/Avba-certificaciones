@@ -342,6 +342,10 @@ class Tablero {
                 $dias[$d][$t]++;
             }
             if ((string)$f['codigo'] === '') { $k['sin_id']++; continue; }
+            // Por entrada, las personas son las que ENTRARON en el turno (pedido del usuario: «las personas distintas a veces
+            // aparecen más de 10 [de las que entraron], cuando eso es imposible»): no cuentan quien sólo tiene una salida de otro
+            // turno, una salida sin entrada (la doble lectura, el regreso de la comida sin registrar) ni una entrada repetida
+            if ($porEntrada && $q !== 'E') continue;
             $id = ControlAccesos::claveId((string)$f['codigo']);
             $ids[$id] = true;
             $idsDia[$d][$id] = true;
@@ -372,6 +376,9 @@ class Tablero {
             if ($obs === 'Sin salida registrada') $sinSalida++;            // quien sigue dentro no cuenta
             $movs[] = ['id' => $m['codigo'], 'nombre' => $m['nombre'], 'entrada' => $m['entrada'], 'salida' => $m['salida'],
                        'minutos' => $completa ? (int)$m['minutos'] : null, 'observacion' => $obs];
+            // Por entrada, «Por persona» es la gente que entró (como «Personas distintas»): una salida sin entrada se queda sólo
+            // en los movimientos, para revisarla
+            if ($porEntrada && $m['entrada'] === '') continue;
             if (!isset($personas[$clave])) {
                 $personas[$clave] = ['id' => $m['codigo'], 'nombre' => $m['nombre'], 'visitas' => 0, 'dias' => [],
                                      'minutos' => 0, 'completas' => 0, 'ultima' => ''];
@@ -629,7 +636,8 @@ class Tablero {
                 'horas_hombre_min' => (int)round(array_sum($hh) / 60),
                 'hh_dentro_min' => (int)round($hh['D'] / 60), 'hh_dentro_n' => $hhN['D'],
                 'hh_sin_salida_min' => (int)round($hh['R'] / 60), 'hh_sin_salida_n' => $hhN['R'],
-                'sin_salida' => $sinSalida, 'largas' => $largas, 'sin_id' => $k['sin_id'],
+                // Por entrada, las del cuadre (las cerró el reinicio de las 05:30): así las tarjetas, el Excel y el PDF dicen lo mismo
+                'sin_salida' => $porEntrada ? (int)$cuadre['sin_salida'] : $sinSalida, 'largas' => $largas, 'sin_id' => $k['sin_id'],
                 'incidencias' => count($incidencias),
                 // Observaciones anotadas en la caseta (informativas) y de cuántas personas
                 'observaciones' => count($observaciones),
@@ -902,6 +910,10 @@ class Tablero {
                             'minutos' => $min, 'revisar' => $min > ControlAccesos::MINUTOS_REVISAR] + ControlAccesos::alerta16($e, $ahora);
             } else $c['sin_salida']++;
         }
+        // «Salieron» en las tarjetas, el Excel y el PDF: los que registraron su salida más los que no la registraron y los cerró
+        // el reinicio de las 05:30 (la regla de siempre: ya no cuentan como dentro). Así entraron = salieron + siguen dentro y, al
+        // cerrar el turno (nadie sigue dentro), entraron = salieron.
+        $c['salieron_total'] = $c['salieron'] + $c['sin_salida'];
         // Las claves del cuadre de siempre (para lo que las lea)
         $c['inicio'] = 0; $c['fin'] = $c['siguen']; $c['vencidas'] = $c['sin_salida'];
         $c['salidas_validas'] = $c['salieron']; $c['salidas_turno_anterior'] = $c['salidas_antes'];
@@ -920,7 +932,7 @@ class Tablero {
                  'salidas_sin_entrada', 'vencidas', 'sin_id'];
         if (($cuadres[0]['modo'] ?? '') === 'entrada') {                     // por entrada: todo se suma (cada turno es de su gente)
             $c = $cuadres[0];
-            foreach (array_merge($suma, ['salieron', 'salieron_despues', 'siguen', 'sin_salida', 'salidas_antes', 'inicio', 'fin']) as $k) $c[$k] = array_sum(array_column($cuadres, $k));
+            foreach (array_merge($suma, ['salieron', 'salieron_despues', 'salieron_total', 'siguen', 'sin_salida', 'salidas_antes', 'inicio', 'fin']) as $k) $c[$k] = array_sum(array_column($cuadres, $k));
             $c['hasta'] = $cuadres[count($cuadres) - 1]['hasta'];
             $c['por_turno'] = count($cuadres);
             return $c;
@@ -934,11 +946,33 @@ class Tablero {
         return $c;
     }
 
+    /* Por entrada (turno, horario o sesión), lo que dicen las tarjetas «Entraron», «Salieron» y «Personas distintas» debajo de su
+       número: entraron = salieron + siguen dentro, y salieron = con su salida registrada + las que cerró el reinicio de las 05:30
+       (pedido del usuario: «si me dice que hay 0 personas en planta, me dice que entraron 10, pero las salidas no son 10»). La
+       pantalla (tablero.html) dice lo mismo. */
+    public static function textoEntraron(array $c): string {
+        $q = $c['cuadre']; $hz = $c['horario'];
+        $t = $hz && $hz['tipo'] === 'sesion' ? 'En la sesión' : 'De las ' . $hz['de'] . ' a las ' . $hz['a'] . (!empty($q['por_turno']) ? ', en cada turno' : '');
+        $r = (int)$q['entradas_repetidas'];
+        return $t . ($r ? ' · ' . number_format($r) . ($r === 1 ? ' entrada repetida no cuenta' : ' entradas repetidas no cuentan') : '');
+    }
+    public static function textoSalieron(array $q): string {
+        if (!$q['salieron'] && !$q['sin_salida']) return 'Nadie ha salido';
+        $t = ($q['sin_salida'] ? number_format($q['salieron']) . ' con su salida registrada' : 'Todas con su salida registrada')
+           . ($q['salieron_despues'] ? ' (' . number_format($q['salieron_despues']) . ' después del fin)' : '');
+        return $t . ($q['sin_salida'] ? ' · ' . number_format($q['sin_salida']) . ' sin salida registrada: las cerró el reinicio de las ' . $q['reinicio'] : '');
+    }
+    public static function textoPersonas(array $k): string {
+        $r = $k['entradas'] - $k['personas'];                               // entradas de más de quien volvió a entrar
+        return 'Las que entraron' . ($r > 0 ? ' · ' . number_format($r) . ($r === 1 ? ' entrada es de alguien que volvió a entrar' : ' entradas son de quien volvió a entrar') : ', por su ID');
+    }
+
     /** Lo que dice la caja de «Horas en planta» debajo de las horas hombre (pantalla y PDF dicen lo mismo). */
     public static function textoHorasHombre(array $c): string {
         $k = $c['kpis'];
         $h = fn(int $min): string => number_format($min / 60, $min < 6000 ? 1 : 0);   // menos de 100 h, con un decimal
-        $partes = ['Horas hombre hasta el ' . self::fechaHora($c['corte'])];
+        // Por entrada, las de quienes entraron hasta su salida (aunque sea después del fin), como dice la pantalla
+        $partes = [($c['cuadre']['modo'] ?? '') === 'entrada' ? 'Horas hombre de quienes entraron, hasta su salida' : 'Horas hombre hasta el ' . self::fechaHora($c['corte'])];
         $esAhora = substr($c['corte'], 0, 16) >= substr($c['generado'], 0, 16);
         if ($k['hh_dentro_n']) $partes[] = $h($k['hh_dentro_min']) . ' h de ' . number_format($k['hh_dentro_n']) . ($esAhora ? ' que siguen dentro' : ' dentro al corte');
         if ($k['hh_sin_salida_n']) $partes[] = $h($k['hh_sin_salida_min']) . ' h de ' . number_format($k['hh_sin_salida_n'])
@@ -991,13 +1025,17 @@ class Tablero {
         $porEntrada = ($q['modo'] ?? '') === 'entrada';
         $quien = $hor && $hor['tipo'] === 'sesion' ? 'la sesión' : 'el turno';
         // Con varios turnos, cada uno cuadra solo (en «Por día»); aquí, lo que suman
+        // Por entrada: entraron = salieron + siguen dentro (salieron: con su salida registrada + las que cerró el reinicio de las
+        // 05:30); las personas, sólo las que entraron. Lo mismo que las tarjetas de la pantalla y del PDF.
         $filasCuadre = $porEntrada ? [
             ['CUADRE POR ENTRADA: entraron entre el inicio y el fin' . (empty($q['por_turno']) ? ' (' . self::fechaHora($q['desde']) . ' a ' . self::fechaHora($q['hasta']) . ')' : ' (los ' . $q['por_turno'] . ' turnos; cada uno, en «Por día»)'),
              $q['entradas_validas'], 'entero'],
-            ['   = salieron (con su salida, aunque sea después del fin)', $q['salieron'], 'entero'],
-            ['      de ellos, después del fin', $q['salieron_despues'], 'entero'],
+            ['   = salieron (ya no están dentro)', $q['salieron_total'], 'entero'],
+            ['      con su salida registrada (aunque sea después del fin)', $q['salieron'], 'entero'],
+            ['         de ellas, después del fin', $q['salieron_despues'], 'entero'],
+            ['      sin salida registrada: las cerró el reinicio de las ' . $q['reinicio'] . ' (ya no cuentan como dentro)', $q['sin_salida'], 'entero'],
             ['   + siguen dentro (al ' . self::fechaHora($q['corte']) . ')', $q['siguen'], 'entero'],
-            ['   + sin salida registrada (ya no cuentan como dentro)', $q['sin_salida'], 'entero'],
+            ['Personas distintas (las que entraron, por su ID)', $k['personas'], 'entero'],
         ] : (empty($q['por_turno']) ? [
             ['CUADRE: dentro al inicio (' . self::fechaHora($q['desde']) . ')', $q['inicio'], 'entero'],
             ['   + entradas (de quien no estaba dentro)', $q['entradas_validas'], 'entero'],
@@ -1028,11 +1066,13 @@ class Tablero {
                         : ['   salidas de quien entró antes del reinicio (cuentan en su turno, p. ej. de noche)', $q['salidas_turno_anterior'], 'entero'],
             ['   salidas sin entrada registrada (no se restan: no se contó su entrada)', $q['salidas_sin_entrada'], 'entero'],
             ['   lecturas sin ID (sólo foto)', $q['sin_id'], 'entero'],
+        ], $porEntrada ? [] : [                                              // por entrada ya van arriba, en el cuadre
             ['Entradas', $k['entradas'], 'entero'],
             ['   del turno de día', $k['entradas_dia'], 'entero'],
             ['   del turno de noche', $k['entradas_noche'], 'entero'],
             ['Salidas', $k['salidas'], 'entero'],
             ['Personas distintas (por ID)', $k['personas'], 'entero'],
+        ], [
             ['Visitas completas (entrada y salida)', $k['visitas'], 'entero'],
             ['Horas hombre en planta (hasta el ' . self::fechaHora($c['corte']) . ')', round($k['horas_hombre_min'] / 60, 1), 'decimal'],
             ['   de quienes estaban dentro al corte (' . $k['hh_dentro_n'] . ')', round($k['hh_dentro_min'] / 60, 1), 'decimal'],
@@ -1040,7 +1080,7 @@ class Tablero {
              round($k['hh_sin_salida_min'] / 60, 1), 'decimal'],
             ['Horas de las visitas completas', round($k['minutos'] / 60, 1), 'decimal'],
             ['Tiempo promedio por visita', self::hm($k['promedio_min']), 'texto'],
-            ['Entradas sin salida registrada', $k['sin_salida'], 'entero'],
+        ], $porEntrada ? [] : [['Entradas sin salida registrada', $k['sin_salida'], 'entero']], [
             ['Registros sin ID (sólo foto)', $k['sin_id'], 'entero'],
             ['Incidencias', $k['incidencias'], 'entero'],
             ['Observaciones (anotadas en la caseta: lo que se le pidió quitarse y guardar; informativas)', $k['observaciones'], 'entero'],
@@ -1048,14 +1088,18 @@ class Tablero {
         ]));
         $diaSem = fn(string $f): string => self::DIAS_CORTOS[(int)date('w', strtotime($f . ' 12:00:00'))];
         if ($porEntrada) {
-            // Un renglón por turno (o la sesión), con su cuadre por entrada: entraron = salieron + siguen dentro + sin salida registrada
-            $x->hoja('Por día', ['Fecha del turno', 'Día', 'Desde', 'Hasta', 'Entraron', 'Salieron', 'Salieron después del fin', 'Siguen dentro', 'Sin salida registrada',
-                                 'Salidas de quien entró antes', 'Salidas sin entrada', 'Personas', 'Máximo de personas dentro', 'Horas hombre', 'Incidencias'],
-                array_map(fn($d) => [$d['fecha'], $diaSem($d['fecha']), $d['desde'], $d['hasta'], $d['cuadre']['entradas_validas'], $d['cuadre']['salieron'],
-                                     $d['cuadre']['salieron_despues'], $d['cuadre']['siguen'], $d['cuadre']['sin_salida'], $d['cuadre']['salidas_antes'],
-                                     $d['cuadre']['salidas_sin_entrada'], $d['personas'], $d['max_dentro'], round($d['horas_hombre_min'] / 60, 1), $d['incidencias']], $c['por_dia']),
-                [12, 6, 17, 17, 10, 10, 12, 10, 12, 14, 12, 10, 14, 11, 11],
-                ['fecha', 'texto', 'fechahora', 'fechahora', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'decimal', 'entero'], $titulo);
+            // Un renglón por turno (o la sesión), con su cuadre por entrada: entraron = salieron + siguen dentro, y salieron = con su
+            // salida registrada + sin salida registrada (las cerró el reinicio de las 05:30); las personas, sólo las que entraron
+            $x->hoja('Por día', ['Fecha del turno', 'Día', 'Desde', 'Hasta', 'Entraron', 'Salieron', 'Siguen dentro', 'Salieron con su salida registrada',
+                                 'Salieron después del fin', 'Sin salida registrada (las cerró el reinicio)', 'Personas distintas',
+                                 'Entradas repetidas (no cuentan)', 'Salidas de quien entró antes (otro turno)', 'Salidas sin entrada',
+                                 'Máximo de personas dentro', 'Horas hombre', 'Incidencias'],
+                array_map(fn($d) => [$d['fecha'], $diaSem($d['fecha']), $d['desde'], $d['hasta'], $d['cuadre']['entradas_validas'], $d['cuadre']['salieron_total'],
+                                     $d['cuadre']['siguen'], $d['cuadre']['salieron'], $d['cuadre']['salieron_despues'], $d['cuadre']['sin_salida'], $d['personas'],
+                                     $d['cuadre']['entradas_repetidas'], $d['cuadre']['salidas_antes'], $d['cuadre']['salidas_sin_entrada'],
+                                     $d['max_dentro'], round($d['horas_hombre_min'] / 60, 1), $d['incidencias']], $c['por_dia']),
+                [12, 6, 17, 17, 10, 10, 10, 14, 12, 16, 11, 13, 15, 11, 14, 11, 11],
+                ['fecha', 'texto', 'fechahora', 'fechahora', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'entero', 'decimal', 'entero'], $titulo);
         } elseif ($hor) {
             // Un renglón por turno, con su cuadre: dentro al inicio + entradas − salidas − sin salida al reinicio = dentro al final
             $x->hoja('Por día', ['Fecha del turno', 'Día', 'Desde', 'Hasta', 'Dentro al inicio', 'Entradas', 'Salidas', 'Sin salida al reinicio', 'Dentro al final',
@@ -1375,16 +1419,22 @@ class Tablero {
             . '<div style="font-size:17pt;font-weight:bold;color:#0B2545">' . $h($valor) . '</div>'
             . '<div style="font-size:8pt;color:#5a6072">' . $h($sub) . '</div></td>';
         $porEntrada = ($c['cuadre']['modo'] ?? '') === 'entrada';
+        $q = $c['cuadre'];
+        // Por entrada (turno, horario o sesión), las tarjetas cuadran: entraron = salieron + siguen dentro (salieron: con su salida
+        // registrada + las que cerró el reinicio de las 05:30) y las personas son las que entraron. La pantalla dice lo mismo.
         $html .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:4mm"><tr>'
                . $caja($porEntrada ? 'Siguen dentro (al ' . self::fechaHora($c['generado']) . ')' : 'Dentro de la planta al ' . self::fechaHora($c['corte']), $n($k['dentro']),
                        $k['dentro_limite'] || $k['dentro_aviso'] ? trim(($k['dentro_limite'] ? $k['dentro_limite'] . ' con ' . ControlAccesos::HORAS_LIMITE . ' h o más · ' : '')
                            . ($k['dentro_aviso'] ? $k['dentro_aviso'] . ' cumplen ' . ControlAccesos::HORAS_LIMITE . ' h en menos de ' . ControlAccesos::HORAS_AVISO . ' h' : ''), ' ·')
                        : ($k['dentro_revisar'] ? $k['dentro_revisar'] . ' con más de 13 h dentro' : ($porEntrada ? 'De quienes entraron' : 'Al corte del reporte')))
-               . $caja('Entradas', $n($k['entradas']), 'Turno de día ' . $n($k['entradas_dia']) . ' · noche ' . $n($k['entradas_noche']))
-               . $caja('Salidas', $n($k['salidas']), ($q0 = $c['cuadre']['salidas_sin_entrada'] + $c['cuadre']['salidas_turno_anterior'])
-                       ? $n($q0) . ' sin entrada en el periodo: van aparte' : ($k['sin_salida'] ? $n($k['sin_salida']) . ($k['sin_salida'] === 1 ? ' entrada' : ' entradas') . ' sin salida registrada' : 'En el periodo'))
+               . ($porEntrada
+                  ? $caja('Entraron', $n($q['entradas_validas']), self::textoEntraron($c))
+                    . $caja('Salieron', $n($q['salieron_total']), self::textoSalieron($q))
+                  : $caja('Entradas', $n($k['entradas']), 'Turno de día ' . $n($k['entradas_dia']) . ' · noche ' . $n($k['entradas_noche']))
+                    . $caja('Salidas', $n($k['salidas']), ($q0 = $q['salidas_sin_entrada'] + $q['salidas_turno_anterior'])
+                       ? $n($q0) . ' sin entrada en el periodo: van aparte' : ($k['sin_salida'] ? $n($k['sin_salida']) . ($k['sin_salida'] === 1 ? ' entrada' : ' entradas') . ' sin salida registrada' : 'En el periodo')))
                . '</tr><tr>'
-               . $caja('Personas distintas', $n($k['personas']), 'Por su ID de credencial')
+               . $caja('Personas distintas', $n($k['personas']), $porEntrada ? self::textoPersonas($k) : 'Con entrada o salida en el periodo, por su ID')
                . $caja('Horas en planta', number_format($k['horas_hombre_min'] / 60, $k['horas_hombre_min'] < 6000 ? 1 : 0), self::textoHorasHombre($c))
                . $caja('Incidencias', $n($k['incidencias']), 'Reportadas en la caseta')
                . '</tr></table>';
@@ -1392,7 +1442,6 @@ class Tablero {
             . implode('<br>', array_map(fn($x, $i) => $i === 0 ? '<b>' . $h($x) . '</b>' : $h($x), $aviso, array_keys($aviso))) . '</p>';
 
         // El cuadre: dentro al inicio + entradas − salidas − sin salida al reinicio de las 05:30 = dentro al corte
-        $q = $c['cuadre'];
         $paso = fn($v, $t, $fin = false) => '<td style="padding:2mm 3mm;background:' . ($fin ? '#0B2545' : '#eef3f9') . ';text-align:center">'
             . '<div style="font-size:15pt;font-weight:bold;color:' . ($fin ? '#ffffff' : '#0B2545') . '">' . $n($v) . '</div>'
             . '<div style="font-size:7.5pt;color:' . ($fin ? '#ffffff' : '#5a6072') . '">' . $h($t) . '</div></td>';
@@ -1400,30 +1449,38 @@ class Tablero {
         $deQue = $c['horario'] && $c['horario']['tipo'] === 'sesion' ? 'de la sesión' : 'del turno';
         if ($porEntrada) {
             // Por entrada: la gente que entró entre el inicio y el fin, con su salida aunque sea después
+            // entraron = con su salida registrada + sin salida registrada (las cerró el reinicio de las 05:30) + siguen dentro; las dos
+            // primeras son «Salieron» en las tarjetas
+            $rei = 'Sin salida registrada (las cerró el reinicio de las ' . $q['reinicio'] . ')';
             if (empty($q['por_turno'])) {
                 $html .= '<h2>Cuadre ' . $deQue . ' (por entrada)</h2><table cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>'
                        . $paso($q['entradas_validas'], 'Entraron (' . self::fechaHora($q['desde']) . ' a ' . self::fechaHora($q['hasta']) . ')', true) . $op('=')
-                       . $paso($q['salieron'], 'Salieron' . ($q['salieron_despues'] ? ' (' . $n($q['salieron_despues']) . ' después del fin)' : ''))
-                       . $op('+') . $paso($q['siguen'], 'Siguen dentro') . $op('+') . $paso($q['sin_salida'], 'Sin salida registrada') . '</tr></table>';
+                       . $paso($q['salieron'], 'Salieron con su salida registrada' . ($q['salieron_despues'] ? ' (' . $n($q['salieron_despues']) . ' después del fin)' : ''))
+                       . $op('+') . $paso($q['sin_salida'], $rei) . $op('+') . $paso($q['siguen'], 'Siguen dentro') . '</tr></table>';
             } else {
                 $html .= '<h2>Cuadre de cada turno</h2><table class="t" repeat_header="1"><thead><tr><th>Turno</th><th>Desde</th><th>Hasta</th>'
-                       . '<th class="n">Entraron</th><th class="n">= Salieron</th><th class="n">(después del fin)</th><th class="n">+ Siguen dentro</th><th class="n">+ Sin salida</th></tr></thead><tbody>';
+                       . '<th class="n">Entraron</th><th class="n">= Salieron</th><th class="n">+ Siguen dentro</th><th class="n">Personas</th>'
+                       . '<th class="n">Salieron: con su salida</th><th class="n">(después del fin)</th><th class="n">sin salida (reinicio)</th></tr></thead><tbody>';
                 foreach ($c['por_dia'] as $d) {
                     $cq = $d['cuadre'];
                     $html .= '<tr><td>' . $h(self::DIAS_CORTOS[(int)date('w', strtotime($d['fecha'] . ' 12:00:00'))] . ' ' . self::fecha($d['fecha'])) . '</td>'
                            . '<td>' . $h(self::fechaHora($d['desde'])) . '</td><td>' . $h(self::fechaHora($d['hasta'])) . '</td>'
-                           . '<td class="n"><b>' . $n($cq['entradas_validas']) . '</b></td><td class="n">' . $n($cq['salieron']) . '</td><td class="n">' . $n($cq['salieron_despues']) . '</td>'
-                           . '<td class="n">' . $n($cq['siguen']) . '</td><td class="n">' . $n($cq['sin_salida']) . '</td></tr>';
+                           . '<td class="n"><b>' . $n($cq['entradas_validas']) . '</b></td><td class="n"><b>' . $n($cq['salieron_total']) . '</b></td><td class="n"><b>' . $n($cq['siguen']) . '</b></td>'
+                           . '<td class="n">' . $n($d['personas']) . '</td><td class="n">' . $n($cq['salieron']) . '</td><td class="n">' . $n($cq['salieron_despues']) . '</td>'
+                           . '<td class="n">' . $n($cq['sin_salida']) . '</td></tr>';
                 }
-                $html .= '<tr><td colspan="3"><b>Los ' . $n($q['por_turno']) . ' turnos</b></td><td class="n"><b>' . $n($q['entradas_validas']) . '</b></td><td class="n"><b>' . $n($q['salieron']) . '</b></td>'
-                       . '<td class="n"><b>' . $n($q['salieron_despues']) . '</b></td><td class="n"><b>' . $n($q['siguen']) . '</b></td><td class="n"><b>' . $n($q['sin_salida']) . '</b></td></tr></tbody></table>';
+                $html .= '<tr><td colspan="3"><b>Los ' . $n($q['por_turno']) . ' turnos</b></td><td class="n"><b>' . $n($q['entradas_validas']) . '</b></td><td class="n"><b>' . $n($q['salieron_total']) . '</b></td>'
+                       . '<td class="n"><b>' . $n($q['siguen']) . '</b></td><td class="n"><b>' . $n($k['personas']) . '</b></td><td class="n"><b>' . $n($q['salieron']) . '</b></td>'
+                       . '<td class="n"><b>' . $n($q['salieron_despues']) . '</b></td><td class="n"><b>' . $n($q['sin_salida']) . '</b></td></tr></tbody></table>';
             }
-            $html .= '<p class="nota">Por entrada: cuenta a quien entró entre el inicio y el fin, con su salida aunque sea después del fin (entraron = salieron + siguen dentro + sin salida registrada; siguen dentro, al '
+            $html .= '<p class="nota">Por entrada: cuenta a quien entró entre el inicio y el fin, con su salida aunque sea después del fin. Entraron = salieron + siguen dentro (al '
                    . $h(self::fechaHora($q['corte'])) . ').'
-                   . ($q['entradas_repetidas'] ? ' ' . $n($q['entradas_repetidas']) . ' entradas repetidas no cuentan (a quien se le leyó la entrada varias veces sin salida le cuenta sólo la última).' : '')
+                   . ($q['salieron_total'] ? ' Salieron ' . $n($q['salieron_total']) . ($q['sin_salida'] ? ': ' . $n($q['salieron']) . ' con su salida registrada y ' . $n($q['sin_salida'])
+                        . ' sin salida registrada (no pasaron su credencial al salir: el reinicio de las ' . $q['reinicio'] . ' las cerró y ya no cuentan como dentro)' : ', todas con su salida registrada') . '.' : '')
+                   . ' Personas distintas: ' . $n($k['personas']) . ', las que entraron.'
+                   . ($q['entradas_repetidas'] ? ' ' . $n($q['entradas_repetidas']) . ($q['entradas_repetidas'] === 1 ? ' entrada repetida no cuenta' : ' entradas repetidas no cuentan') . ' (a quien se le leyó la entrada varias veces sin salida le cuenta sólo la última).' : '')
                    . ($q['salidas_antes'] ? ' ' . $n($q['salidas_antes']) . ($q['salidas_antes'] === 1 ? ' salida es' : ' salidas son') . ' de quien entró antes del inicio: son del turno anterior (en su reporte sí cuentan).' : '')
-                   . ($q['salidas_sin_entrada'] ? ' ' . $n($q['salidas_sin_entrada']) . ' salidas sin entrada registrada no cuentan.' : '')
-                   . ($q['sin_salida'] ? ' Sin salida registrada: no pasaron su credencial al salir (dejan de contar como dentro en el reinicio de las ' . $q['reinicio'] . ' o con su siguiente entrada).' : '')
+                   . ($q['salidas_sin_entrada'] ? ' ' . $n($q['salidas_sin_entrada']) . ($q['salidas_sin_entrada'] === 1 ? ' salida' : ' salidas') . ' sin entrada registrada no cuentan (están en los movimientos para revisarlas).' : '')
                    . ($q['sin_id'] ? ' ' . $n($q['sin_id']) . ' lecturas sin ID (sólo foto) no entran en el cuadre.' : '') . '</p>';
         } elseif (empty($q['por_turno'])) {
             $html .= '<h2>Cuadre ' . ($c['horario'] ? 'del turno' : 'del periodo') . '</h2><table cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>'
@@ -1474,15 +1531,23 @@ class Tablero {
         $esSesion = $c['horario'] && $c['horario']['tipo'] === 'sesion';
         $html .= '<h2>' . ($esSesion ? 'La sesión' : ($c['horario'] ? 'Por turno' : 'Por día')) . '</h2>'
                . ($c['horario'] && !$esSesion ? '<p class="nota" style="margin-top:0">' . $h($c['horario']['nombre'] . ': cada renglón es el que empieza ese día, ' . $c['horario']['horas'] . '.') . '</p>' : '')
-               . '<table class="t" repeat_header="1"><thead><tr><th>' . ($c['horario'] ? 'Turno del' : 'Fecha') . '</th><th class="n">Entradas</th><th class="n">Salidas</th>'
-               . '<th class="n">Personas</th><th class="n">Turno de día</th><th class="n">Turno de noche</th><th class="n">Máx. dentro</th><th class="n">Horas hombre</th><th class="n">Incidencias</th></tr></thead><tbody>';
+               . '<table class="t" repeat_header="1"><thead><tr><th>' . ($c['horario'] ? 'Turno del' : 'Fecha') . '</th>'
+               // Por entrada, los mismos números de las tarjetas (entraron = salieron + siguen dentro); sin el turno de la cuenta del
+               // guardia, que en el reporte de un turno sólo confunde
+               . ($porEntrada ? '<th class="n">Entraron</th><th class="n">Salieron</th><th class="n">Siguen dentro</th><th class="n">Personas</th>'
+                              : '<th class="n">Entradas</th><th class="n">Salidas</th><th class="n">Personas</th><th class="n">Turno de día</th><th class="n">Turno de noche</th>')
+               . '<th class="n">Máx. dentro</th><th class="n">Horas hombre</th><th class="n">Incidencias</th></tr></thead><tbody>';
         foreach ($c['por_dia'] as $d) {
+            $cq = $d['cuadre'] ?? null;
             $html .= '<tr><td>' . $h(self::DIAS_CORTOS[(int)date('w', strtotime($d['fecha'] . ' 12:00:00'))] . ' ' . self::fecha($d['fecha'])) . '</td>'
-                   . '<td class="n">' . $n($d['entradas']) . '</td><td class="n">' . $n($d['salidas']) . '</td><td class="n">' . $n($d['personas']) . '</td>'
-                   . '<td class="n">' . $n($d['ent_dia']) . '</td><td class="n">' . $n($d['ent_noche']) . '</td>'
+                   . ($porEntrada && $cq
+                      ? '<td class="n">' . $n($cq['entradas_validas']) . '</td><td class="n">' . $n($cq['salieron_total']) . '</td><td class="n">' . $n($cq['siguen']) . '</td><td class="n">' . $n($d['personas']) . '</td>'
+                      : '<td class="n">' . $n($d['entradas']) . '</td><td class="n">' . $n($d['salidas']) . '</td><td class="n">' . $n($d['personas']) . '</td>'
+                        . '<td class="n">' . $n($d['ent_dia']) . '</td><td class="n">' . $n($d['ent_noche']) . '</td>')
                    . '<td class="n">' . $n($d['max_dentro']) . '</td><td class="n">' . number_format($d['horas_hombre_min'] / 60, 1) . '</td><td class="n">' . $n($d['incidencias']) . '</td></tr>';
         }
-        $html .= '</tbody></table><p class="nota">Turno de día y de noche: entradas de cada turno (el de la cuenta del guardia). Máx. dentro: el mayor número de personas dentro de la planta a la vez '
+        $html .= '</tbody></table><p class="nota">' . ($porEntrada ? 'Salieron: con su salida registrada o sin ella (el reinicio de las ' . ControlAccesos::hora(ControlAccesos::REINICIO) . ' las cerró). Personas: las que entraron. '
+                                                    : 'Turno de día y de noche: entradas de cada turno (el de la cuenta del guardia). ') . 'Máx. dentro: el mayor número de personas dentro de la planta a la vez '
                . ($porEntrada ? '(de quienes entraron) ' : '') . ($esSesion ? 'en la sesión' : 'ese ' . ($c['horario'] ? 'turno' : 'día')) . '. Horas hombre: el tiempo dentro de cada persona '
                . ($porEntrada ? 'que entró, hasta su salida (aunque sea después del fin)' : 'ese día')
                . ' (quien sigue dentro, hasta ' . ($porEntrada ? 'ahora' : 'el corte') . '; sin salida registrada, hasta el reinicio de las ' . ControlAccesos::hora(ControlAccesos::REINICIO) . ').</p>';

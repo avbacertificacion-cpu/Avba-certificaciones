@@ -137,7 +137,9 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   const filasC = await p.$$eval('#cuadre tbody tr:not(.total)', l => l.map(tr => [...tr.querySelectorAll('td.n')].map(td => +td.textContent.replace(/\D/g, ''))));
   ok(/Cuadre de cada turno/.test(await p.textContent('#cuadre')) && filasC.length >= 6 && /turnos, cada uno de las 05:30 a las 17:30/.test(await p.textContent('#periodo-txt')),
      `7 días del turno de día: ${filasC.length} turnos con su cuadre`);
-  ok(filasC.length && filasC.every(f => f[0] === f[1] + f[3] + f[4]), 'cada turno cuadra (entraron = salieron + siguen dentro + sin salida): ' + filasC.map(f => `${f[0]}=${f[1]}+${f[3]}+${f[4]}`).join(' · '));
+  // Columnas: Entraron | = Salieron | + Siguen dentro | Personas | Salieron: con su salida | (después del fin) | sin salida (reinicio)
+  ok(filasC.length && filasC.every(f => f[0] === f[1] + f[2] && f[1] === f[4] + f[6] && f[3] <= f[0]),
+     'cada turno cuadra (entraron = salieron + siguen dentro; salieron = con su salida + sin salida; personas ≤ entraron): ' + filasC.map(f => `${f[0]}=${f[1]}(${f[4]}+${f[6]})+${f[2]}·${f[3]}p`).join(' · '));
   const marcasX = await p.evaluate(() => {
     const ch = Chart.getChart(document.querySelector('[data-g="ocupacion"] canvas'));
     return { etq: ch.scales.x.ticks.map(t => t.label).filter(Boolean), huecos: ch.data.datasets[0].data.filter(v => v === null).length };
@@ -178,6 +180,12 @@ const madrugada = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Me
   ok(qs.length === 4 && qs[0] > 0 && qs[0] === qs[1] + qs[2] + qs[3], 'cuadra: entraron = salieron + siguen dentro + sin salida → ' + qs.join(' · '));
   const kSes = await p.$$eval('.kpi', l => l.map(x => x.innerText.replace(/\s+/g, ' ')));
   ok(/^Siguen dentro \d+/.test(kSes[0]) && /^Entraron \d+/.test(kSes[1]) && /^Salieron \d+/.test(kSes[2]), 'las cifras dicen «Siguen dentro», «Entraron» y «Salieron»: ' + kSes.slice(0, 3).join(' | '));
+  // Las tarjetas cuadran solas (pedido del usuario: «si me dice que hay 0 personas en planta, me dice que entraron 10, pero las salidas
+  // no son 10»): entraron = salieron + siguen dentro, y las personas distintas nunca son más que las que entraron
+  const nk = (t, re) => +((t.match(re) || [])[1] || '-1').replace(/\D/g, '');
+  const [kDen, kEnt, kSal, kPer] = [nk(kSes[0], /^Siguen dentro ([\d,]+)/), nk(kSes[1], /^Entraron ([\d,]+)/), nk(kSes[2], /^Salieron ([\d,]+)/), nk(kSes[3], /^Personas distintas ([\d,]+)/)];
+  ok(kEnt > 0 && kEnt === kSal + kDen && kPer >= 1 && kPer <= kEnt && /con su salida registrada/.test(kSes[2]) && /^Personas distintas \d+ Las que entraron/.test(kSes[3]),
+     `las tarjetas cuadran: entraron ${kEnt} = salieron ${kSal} + siguen dentro ${kDen}; personas ${kPer} → ${kSes[2]} | ${kSes[3]}`);
   await p.screenshot({ path: D + 'tab_sesion.png', fullPage: true });
   const respSes = p.waitForResponse(r => r.request().method() === 'POST' && /TABLERO_PDF/.test(r.request().postData() || ''));
   [dh] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#b-pdf')]);
