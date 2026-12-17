@@ -12,7 +12,9 @@
 <!--
   AVBA — DEMO de revisión documental de contratistas con control de accesos.
   Una sola página con todos los perfiles (#/admin, #/revisor, #/proveedor/…,
-  #/planta, #/caseta, #/g/… el pase digital, #/ocr). Datos ficticios; no usa la
+  #/planta el tablero del cliente, #/caseta, #/medico el servicio médico,
+  #/supervisor las incidencias en área operativa, #/g/… el pase digital,
+  #/ocr). Datos ficticios; no usa la
   base de datos ni las cuentas de la plataforma (todo lo suyo lleva «rdemo_»).
   ?tour=nueva: la visita guiada del proveedor en una práctica (js/rd-tour.js).
 -->
@@ -23,9 +25,9 @@
   <a class="marca" href="#/"><img src="../../assets/logos/avba.png" alt="AVBA"><span><b>Revisión documental</b><small>Demostración · <span id="planta-nombre"></span></small></span></a>
   <span class="esp"></span>
   <button class="sala-ind" id="sala" type="button" title="Abrir en otro equipo"><span class="punto"></span><span id="sala-txt">Sala ····</span></button>
-  <button class="perfil-btn" id="perfil-btn" type="button"><span id="perfil-ic">👤</span><span class="t" id="perfil-txt">Elegir perfil</span>▾</button>
+  <button class="perfil-btn" id="perfil-btn" type="button"><span id="perfil-ic"></span><span class="t" id="perfil-txt">Elegir perfil</span><span class="flecha">▾</span></button>
 </header>
-<main id="main"><div class="wrap"><div class="vacio">Cargando la demostración…</div></div></main>
+<main id="main"><div class="cargando"><span class="anillo-c"></span>Preparando la demostración…</div></main>
 <div id="toasts" aria-live="polite"></div>
 <script src="lib/qrcode.js"></script>
 <script src="js/rd-valida.js"></script>
@@ -34,7 +36,11 @@
 <script src="js/rd-ocr.js"></script>
 <script src="js/rd-sala.js"></script>
 <script src="js/rd-ui.js"></script>
+<script src="js/rd-iconos.js"></script>
+<script src="js/rd-graficas.js"></script>
 <script src="js/rd-vistas.js"></script>
+<script src="js/rd-tablero.js"></script>
+<script src="js/rd-operacion.js"></script>
 <script src="js/rd-tour.js"></script>
 <script src="js/rd-app.js"></script>
 </body>

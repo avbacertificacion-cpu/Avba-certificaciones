@@ -372,7 +372,7 @@
     { id: 'caseta-verde', c: 7, modo: 'guia', pos: 'abajo', ruta: '#/caseta', velo: false, retener: true, alEntrar: leerQrDe, alSalir: quitarResultado,
       titulo: () => (resultadoCls() === 'ok' ? 'El mismo QR, ahora en verde' : 'La caseta, en línea'),
       texto: () => (resultadoCls() === 'ok' ? 'ACCESO PERMITIDO. La caseta consulta en línea: lo que aprobó AVBA hace un momento ya cuenta. No hubo que imprimir nada nuevo.' : 'La caseta revisa al momento lo que dice su expediente.') },
-    { id: 'planta-ve', c: 7, ruta: '#/planta/accesos', foco: () => uno('.grid2 > .card'), titulo: 'La planta lo ve todo',
+    { id: 'planta-ve', c: 7, ruta: '#/planta/accesos', foco: () => uno('[data-dentro]') || uno('.grid2 > .card'), titulo: 'La planta lo ve todo',
       texto: 'Tu cliente ve el cumplimiento de cada contratista, quién puede entrar y quién está dentro, en tiempo real. Sin hojas de cálculo ni cadenas de correos.' },
     /* ── 9. Mantente al día ── */
     { id: 'vence', c: 8, ruta: rutaPer, titulo: 'Los documentos vencen: te avisamos', vis: visFuturo, msAuto: 9000,

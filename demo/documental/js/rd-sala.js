@@ -120,7 +120,8 @@
   /* ── El estado: datos de arranque + operaciones ── */
   function base() {
     const clave = S.codigo + '|' + S.info.creada + '|' + S.info.planta;
-    if (clave !== semillaClave) { semilla = JSON.stringify(D.semilla({ sala: S.codigo, creada: S.info.creada, planta: S.info.planta })); semillaClave = clave; }
+    // porOwner repite los documentos: se guarda sin él (reindexar lo vuelve a armar) y la copia de cada recálculo sale más rápida.
+    if (clave !== semillaClave) { semilla = JSON.stringify(Object.assign(D.semilla({ sala: S.codigo, creada: S.info.creada, planta: S.info.planta }), { porOwner: {}, _cacheEmp: {}, _cachePer: {} })); semillaClave = clave; }
     return D.reindexar(JSON.parse(semilla));
   }
   function recalcular(nuevas) {

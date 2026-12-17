@@ -245,7 +245,7 @@ async function casetaLee(p, texto) {
     const re = await api({ accion: 'reiniciar', sala: SALA, planta: '' });
     ok(re.ok, 'Reiniciar la sala');
     await prov.waitForFunction(() => !Object.values(RD.S.E.docs).some(d => d.owner === 'E4'), null, { timeout: 12000 }).catch(() => null);
-    ok(await prov.evaluate(() => !Object.values(RD.S.E.docs).some(d => d.owner === 'E4') && Object.keys(RD.S.E.personas).length === 12), 'El equipo del proveedor vuelve a los datos de ejemplo (sin lo de la prueba)');
+    ok(await prov.evaluate(() => !Object.values(RD.S.E.docs).some(d => d.owner === 'E4') && Object.keys(RD.S.E.personas).length === 26), 'El equipo del proveedor vuelve a los datos de ejemplo (sin lo de la prueba)');
   } catch (e) {
     fallas++; console.log('FALLA (excepción) ' + (e && e.stack || e));
   }

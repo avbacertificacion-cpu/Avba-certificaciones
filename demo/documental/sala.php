@@ -29,7 +29,8 @@ const MAX_CUERPO = 1300000;     // bytes de una petición (una foto compartida)
 const MAX_IMG = 900000;         // bytes de una foto
 const MAX_IMGS = 150;           // fotos por sala
 const DIAS = 10;                // las salas se borran solas
-const OPS = ['planta', 'emp_alta', 'portal', 'per_alta', 'per_edit', 'per_baja', 'doc_sub', 'doc_rev', 'induccion', 'qr_nuevo', 'acceso', 'veto', 'leido', 'matriz', 'aviso_manual'];
+const OPS = ['planta', 'emp_alta', 'portal', 'per_alta', 'per_edit', 'per_baja', 'doc_sub', 'doc_rev', 'induccion', 'qr_nuevo', 'acceso', 'veto', 'leido', 'matriz', 'aviso_manual',
+             'med_toma', 'incidencia', 'inc_cerrar'];   // servicio médico e incidencias (en el ingreso y en área operativa)
 $DIR = dirname(__DIR__, 2) . '/uploads/demo-documental/';
 
 function salir(array $d, int $code = 200): void {

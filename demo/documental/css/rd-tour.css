@@ -246,6 +246,8 @@
 /* ── Mientras la visita está activa ── */
 body.vg-on #main { padding-bottom: 42vh }                                 /* espacio para subir lo de hasta abajo arriba de la tarjeta */
 body.vg-on #toasts { bottom: calc(14px + var(--vg-abajo, 0px) + env(safe-area-inset-bottom)) }
+/* El resultado de la caseta que la visita deja a la vista: su contenido queda arriba de la tarjeta, nunca debajo */
+body.vg-on .resultado { padding-bottom: calc(14px + var(--vg-abajo, 0px)); transition: padding-bottom .4s var(--vg-curva) }
 body.vg-on .atajo:has([data-muestras-todo]) { display: none }            /* el atajo de quien presenta no es parte del camino del proveedor */
 /* Con la tarjeta arriba, las ventanas bajan para que se vea su encabezado (--vg-arriba lo pone js/rd-tour.js) */
 body.vg-on .fondo { padding-top: max(12px, env(safe-area-inset-top), var(--vg-arriba, 0px)); transition: padding-top .4s var(--vg-curva) }

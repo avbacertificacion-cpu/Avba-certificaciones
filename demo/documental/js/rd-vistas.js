@@ -13,9 +13,14 @@
   'use strict';
   const RD = G.RD;
   const { V, M, D, S, A } = RD;
+  const Gr = RD.G, I = RD.I;
   const esc = A.esc, $ = A.$, $$ = A.$$;
   const VISTAS = RD.VISTAS = {};
   const corta = r => D.razonCorta(r);
+  /* El encabezado de cada pantalla: su icono, el título, lo de abajo y sus botones. */
+  function cabeza(icono, titulo, sub, acc, tono, antes, despues) {
+    return '<div class="cabeza">' + (antes || '') + '<span class="cab-ic' + (tono ? ' ' + tono : '') + '">' + I(icono, 26) + '</span><div><h1>' + titulo + '</h1>' + (sub ? '<p class="sub">' + sub + '</p>' : '') + (despues || '') + '</div>' + (acc ? '<div class="acc">' + acc + '</div>' : '') + '</div>';
+  }
 
   /* ───────────────────────── Piezas comunes ───────────────────────── */
   function textoReq(r) {
@@ -37,7 +42,7 @@
   }
   function estatusPersona(st) {
     const cls = { apto: 'ok', revision: 'rev', no_apto: 'mal' }[st.codigo];
-    const ico = { apto: '✅', revision: '⏳', no_apto: '⛔' }[st.codigo];
+    const ico = I({ apto: 'ok', revision: 'reloj', no_apto: 'prohibido' }[st.codigo], 30);
     const sub = st.codigo === 'apto' ? (st.porVencer.length ? 'Ojo: ' + st.porVencer.map(r => r.nombre + ' vence el ' + V.fmt(r.vig)).join(' · ') : 'Su documentación está completa y vigente: el QR le da acceso en caseta.')
       : st.codigo === 'revision' ? 'No le falta nada: AVBA está revisando sus documentos.' : 'La caseta le negará el acceso hasta que se resuelva:';
     return '<div class="estatus ' + cls + '" data-k="estatus" data-e="' + st.codigo + '"><span class="ico">' + ico + '</span><div><b class="t">' + D.TXT_PERSONA[st.codigo] + '</b><div>' + esc(sub) + '</div>' +
@@ -207,21 +212,36 @@
   }
 
   /* ───────────────────────── Inicio: elegir perfil ───────────────────────── */
+  /* Una tarjeta de módulo: su icono, qué es y un dato en vivo (con su línea de los últimos días). */
+  function modulo(r, icono, tono, titulo, sub, texto, dato, chispa, extra) {
+    return '<a class="modulo" href="' + r + '"><span class="m-ir">' + I('flecha', 18) + '</span><div class="m-cab"><span class="m-ic ' + (tono || '') + '">' + I(icono, 24) + '</span><div><b class="m-t">' + esc(titulo) + '</b><small>' + esc(sub) + '</small></div></div>' +
+      (texto ? '<p>' + esc(texto) + '</p>' : '') + (extra || '') + (dato || chispa ? '<div class="m-dato"><b>' + (dato || '') + '</b>' + (chispa || '') + '</div>' : '') + '</a>';
+  }
   VISTAS.inicio = {
     yo: () => ({ quien: 'Invitado', rol: '' }),
     render(E) {
-      const emp = Object.values(E.empresas);
-      return '<div class="wrap"><div class="cabeza"><div><h1>¿Con qué perfil entras?</h1><p class="sub">Demostración de ' + esc(E.planta.nombre) + ' · sala <b>' + esc(S.codigo) + '</b>. Cada perfil se puede abrir en otro equipo y todo se ve en tiempo real.</p></div></div>' +
-        tarjetaVisita(E) +
-        '<div class="perfiles">' +
-        tarjeta('#/admin', '🛡️', 'Administración AVBA', 'Da de alta a los proveedores, define qué documentos se piden y ve los indicadores.') +
-        tarjeta('#/revisor', '🔎', 'Revisor documental (AVBA)', 'La cola de documentos que ya pasaron la validación automática: aprobar, observar o rechazar.') +
-        emp.map(e => tarjeta('#/proveedor/' + e.id, e.padre ? '🧩' : '🏢', corta(e.razon), (e.padre ? 'Subcontratista · ' : 'Portal del proveedor · ') + D.TXT_EMPRESA[D.estadoEmpresa(E, e).codigo])).join('') +
-        tarjeta('#/planta', '🏭', 'Planta (cliente)', 'El cumplimiento de todos sus contratistas, quién puede entrar y quién está dentro.') +
-        tarjeta('#/caseta', '🚧', 'Caseta', 'Escanea el QR: verde si puede entrar; rojo con el motivo si no.') +
-        tarjeta('#/ocr', '🧪', 'Prueba de OCR', 'Lee un documento propio en este equipo (no se sube) y mira qué detecta.') +
-        '</div></div>';
-      function tarjeta(r, ic, t, d) { return '<a class="perfil-card" href="' + r + '"><span class="ic">' + ic + '</span><b>' + esc(t) + '</b><p>' + esc(d) + '</p></a>'; }
+      const k = D.kpis(E), dias = D.ultimosDias(14), emp = Object.values(E.empresas);
+      const entradas = D.porDia(E.accesos, dias, a => a.tipo === 'E'), tomas = D.porDia(E.medico, dias), inc = D.porDia(E.incidencias, dias);
+      const docs = D.porDia(Object.values(E.docs).map(d => ({ t: d.subido })), dias);
+      let h = '<div class="wrap"><section class="inicio-hero"><h1>Demostración en vivo · ' + esc(E.planta.nombre) + '</h1><p>Elige un perfil. Lo que hagas aquí se ve al momento en los demás equipos de la sala <b>' + esc(S.codigo) + '</b>: ábrela en un teléfono, una tableta y una computadora a la vez.</p>' +
+        '<div class="chips-h"><span>' + I('documentos', 15) + 'Revisión documental</span><span>' + I('barrera', 15) + 'Control de accesos</span><span>' + I('pulso', 15) + 'Servicio médico</span><span>' + I('casco', 15) + 'Incidencias</span><span>' + I('grafica', 15) + 'Tablero del cliente</span></div></section>' +
+        tarjetaVisita(E);
+      h += '<div class="seccion-t">En la planta</div><div class="modulos perfiles">' +
+        modulo('#/planta', 'grafica', '', 'Tablero de la planta', 'El cliente, en tiempo real', 'Accesos, contratistas, servicio médico e incidencias, con gráficas, Excel y alertas.', k.dentro + '<small> dentro ahora</small>', Gr.chispa(entradas)) +
+        modulo('#/caseta', 'barrera', 'verde', 'Caseta', 'Control de accesos', 'Escanea el QR: verde si puede entrar; rojo con el motivo si no. También registra las incidencias del ingreso.', k.entradasHoy + '<small> entradas hoy</small>', Gr.chispa(entradas, Gr.C.verde)) +
+        modulo('#/medico', 'pulso', 'rojo', 'Servicio médico', 'Tensión arterial · NOM-030', 'La toma de cada trabajador al llegar: apto o no apto al momento, y la planta lo ve en su tablero.', k.tomasHoy + '<small> tomas hoy</small>', Gr.chispa(tomas, Gr.C.rojo)) +
+        modulo('#/supervisor', 'casco', 'naranja', 'Supervisor de seguridad', 'Incidencias en área operativa', 'Escanea el QR del trabajador, elige qué pasó y agrega una foto: llega a la planta y a su contratista.', k.incAbiertas + '<small> abiertas</small>', Gr.chispa(inc, Gr.C.naranja)) +
+        '</div><div class="seccion-t">Revisión documental</div><div class="modulos">' +
+        modulo('#/admin', 'escudo', '', 'Administración AVBA', 'Proveedores, reglas e indicadores', 'Da de alta a los proveedores, define qué documentos se piden y sigue cada fase.', k.habilitadas + '<small> de ' + k.empresas + ' habilitados</small>', Gr.chispa(docs)) +
+        modulo('#/revisor', 'revisar', 'morado', 'Revisor documental', 'La cola de revisión', 'Sólo llega lo que ya pasó la validación automática: aprobar, pedir corrección o rechazar.', k.cola + '<small> en la cola</small>') +
+        modulo('#/ocr', 'escaner', 'gris', 'Prueba de OCR', 'Sólo en este equipo', 'Lee la foto de un documento aquí mismo (no se sube) y mira qué detecta la validación automática.', '') +
+        '</div><section class="card portales"><h2>' + I('edificio', 20) + ' Portales de los proveedores <span class="der hint">Cada uno ve sólo lo suyo</span></h2><div class="lista">' +
+        emp.map(e => {
+          const s = D.estadoEmpresa(E, e), per = D.personasDe(E, e.id), ap = per.filter(p => D.estadoPersona(E, p).codigo === 'apto').length;
+          return '<a class="fila clic portal" href="#/proveedor/' + e.id + '" data-k="ini-' + e.id + '" data-e="' + s.codigo + '"><span class="fila-ic ' + ({ ok: 'ok', revision: '', mal: 'mal' })[s.codigo] + '">' + I(e.padre ? 'capas' : 'edificio', 19) + '</span><div class="cuerpo"><b>' + esc(corta(e.razon)) + '</b><small>' + (e.padre ? 'Subcontratista de ' + esc(corta(E.empresas[e.padre].razon)) : esc(e.servicio || 'Contratista')) + '</small>' +
+            '<div class="portal-av">' + Gr.medidor(s.avance, { ok: Gr.C.verde, revision: Gr.C.azul, mal: Gr.C.rojo }[s.codigo], '#edf1f6') + '<span>' + Math.round(s.avance * 100) + '% de sus documentos · ' + (per.length ? ap + ' de ' + per.length + ' personas aptas' : 'sin personal registrado') + '</span></div></div><div class="der">' + A.chipEmpresa(s) + '</div></a>';
+        }).join('') + '</div></section>';
+      return h;
     }
   };
 
@@ -241,7 +261,7 @@
     yo: () => ({ quien: D.USUARIOS.admin, rol: 'admin' }),
     render(E, partes) {
       const tab = partes[0] || 'resumen';
-      let h = '<div class="wrap"><div class="cabeza"><div><h1>Administración AVBA</h1><p class="sub">Revisión documental de contratistas · ' + esc(E.planta.nombre) + '</p></div><div class="acc"><button class="btn prim" data-alta-emp>+ Dar de alta proveedor</button></div></div>';
+      let h = '<div class="wrap">' + cabeza('escudo', 'Administración AVBA', 'Revisión documental de contratistas · ' + esc(E.planta.nombre) + ' <span class="en-vivo">En vivo</span>', '<button class="btn prim" data-alta-emp>' + I('mas', 18) + 'Dar de alta proveedor</button>');
       h += tabs('#/admin/', tab, [['resumen', 'Resumen'], ['proveedores', 'Proveedores'], ['matriz', 'Matriz documental'], ['avisos', 'Avisos enviados'], ['bitacora', 'Bitácora']]);
       h += ({ resumen: adminResumen, proveedores: adminProveedores, matriz: adminMatriz, avisos: adminAvisos, bitacora: adminBitacora }[tab] || adminResumen)(E);
       return h + '</div>';
@@ -259,31 +279,53 @@
     const t = V.norm(q);
     $$(sel, el).forEach(x => { x.hidden = !!t && !V.norm(x.textContent).includes(t); });
   }
-  function kpis(E) {
-    const k = D.kpis(E);
+  /* Los indicadores de la revisión documental (Administración y la planta). */
+  function kpisRevision(E) {
+    const k = D.kpis(E), dias = D.ultimosDias(14), docs = Object.values(E.docs);
+    const recibidos = D.porDia(docs.map(d => ({ t: d.subido })), dias);
+    const regresados = D.porDia(docs.filter(d => d.auto.veredicto === 'rechazado').map(d => ({ t: d.subido })), dias);
     return '<div class="kpis">' +
-      kpi(k.habilitadas + '<small> de ' + k.empresas + '</small>', 'Proveedores habilitados', k.habilitadas === k.empresas ? 'ok' : 'aviso') +
-      kpi(k.aptos + '<small> de ' + k.personas + '</small>', 'Personas aptas para ingresar', 'ok') +
-      kpi(k.cola, 'Documentos en revisión' + (k.colaAlertas ? ' · ' + k.colaAlertas + ' con avisos' : ''), '') +
-      kpi(k.autoRechazados, 'Rechazados por la validación automática', 'mor') +
-      kpi(k.promRevisionMin ? A.duracion(k.promRevisionMin) : '—', 'Tiempo promedio de revisión', '') +
-      kpi(k.porVencer.length, 'Documentos que vencen en 30 días', k.porVencer.length ? 'aviso' : 'ok') +
-      kpi(k.dentro, 'Personas dentro de planta', 'ok') +
-      kpi(k.negadosHoy, 'Accesos negados hoy', k.negadosHoy ? 'mal' : 'ok') + '</div>';
-    function kpi(n, t, c) { return '<div class="kpi ' + c + '"><div class="n">' + n + '</div><div class="t">' + esc(t) + '</div></div>'; }
+      Gr.indicador({ icono: 'edificio', valor: k.habilitadas, de: k.empresas, etiqueta: 'Proveedores habilitados', tono: k.habilitadas === k.empresas ? 'ok' : 'aviso', medidor: k.empresas ? k.habilitadas / k.empresas : 0, color: Gr.C.verde, k: 'k-hab', e: k.habilitadas }) +
+      Gr.indicador({ icono: 'usuarios', valor: k.aptos, de: k.personas, etiqueta: 'Personas aptas para ingresar', tono: 'ok', medidor: k.personas ? k.aptos / k.personas : 0, color: Gr.C.verde, k: 'k-aptos', e: k.aptos }) +
+      Gr.indicador({ icono: 'revisar', valor: k.cola, etiqueta: 'Documentos en revisión', nota: k.colaAlertas ? k.colaAlertas + ' con avisos de la validación automática' : 'Sin avisos de la validación automática', k: 'k-cola', e: k.cola }) +
+      Gr.indicador({ icono: 'rayo', valor: k.autoRechazados, etiqueta: 'Regresados solos por la validación automática', tono: 'mor', chispa: regresados, color: '#6b21a8', nota: 'Nunca llegaron a un revisor', k: 'k-auto', e: k.autoRechazados }) +
+      Gr.indicador({ icono: 'reloj', valor: k.promRevisionMin ? A.duracion(k.promRevisionMin) : '—', etiqueta: 'Tiempo promedio de revisión', nota: recibidos.reduce((a, b) => a + b, 0) + ' documentos en 14 días', chispa: recibidos }) +
+      Gr.indicador({ icono: 'calendario', valor: k.porVencer.length, etiqueta: 'Documentos que vencen en 30 días', tono: k.porVencer.length ? 'aviso' : 'ok', nota: 'Se avisa al proveedor ' + E.matriz.politica.avisoDias + ' días antes', k: 'k-vence', e: k.porVencer.length }) +
+      '</div>';
+  }
+  /* Personas aptas, en revisión y no aptas de cada proveedor (barras apiladas con los colores de estatus). */
+  function barrasCumplimiento(E, ruta) {
+    const filas = Object.values(E.empresas).map(e => {
+      const per = D.personasDe(E, e.id), c = { apto: 0, revision: 0, no_apto: 0 };
+      for (const p of per) c[D.estadoPersona(E, p).codigo]++;
+      const s = D.estadoEmpresa(E, e);
+      return { et: corta(e.razon), sub: (e.padre ? 'Subcontratista · ' : '') + D.TXT_EMPRESA[s.codigo] + ' · ' + Math.round(s.avance * 100) + '% de sus documentos', valores: [c.apto, c.revision, c.no_apto], k: 'cb-' + e.id, e: c.apto + '.' + c.revision + '.' + c.no_apto,
+        ic: '<span class="fila-ic ' + ({ ok: 'ok', revision: '', mal: 'mal' })[s.codigo] + '" style="width:30px;height:30px;border-radius:9px">' + I({ ok: 'ok', revision: 'reloj', mal: 'prohibido' }[s.codigo], 16) + '</span>', tot: per.length, id: e.id };
+    }).sort((a, b) => b.tot - a.tot);
+    const series = [{ nombre: 'Aptas para ingresar', color: Gr.C.verde }, { nombre: 'En revisión', color: Gr.C.azul }, { nombre: 'No pueden ingresar', color: Gr.C.rojo }];
+    return Gr.figura({ titulo: 'Cumplimiento por proveedor', sub: 'Su personal, según su documentación de hoy', icono: 'usuarios', id: 'g-cumpl',
+      leyenda: [{ nombre: 'Aptas', color: Gr.C.verde, icono: 'ok' }, { nombre: 'En revisión', color: Gr.C.azul, icono: 'reloj' }, { nombre: 'No pueden ingresar', color: Gr.C.rojo, icono: 'prohibido' }],
+      cuerpo: Gr.barras({ filas, series, unidad: 'personas' }),
+      tabla: Gr.tabla(['Proveedor', 'Aptas', 'En revisión', 'No pueden ingresar'], filas.map(f => [f.et, f.valores[0], f.valores[1], f.valores[2]])),
+      der: ruta ? '<a class="btn fant peq" href="' + ruta + '">Ver todos ›</a>' : '' });
   }
   function adminResumen(E) {
-    const docs = Object.values(E.docs), k = D.kpis(E);
+    const docs = Object.values(E.docs), k = D.kpis(E), dias = D.ultimosDias(14);
     const validos = docs.filter(d => d.auto.veredicto !== 'rechazado').length, aprobados = docs.filter(d => d.rev && d.rev.decision === 'aprobado').length;
     const vig = docs.filter(d => d.rev && d.rev.decision === 'aprobado' && D.OK(D.estadoDoc(E, d).c)).length;
-    const tope = Math.max(1, docs.length);
-    let h = kpis(E) + '<div class="grid2"><div class="card"><h2>Fases de la revisión documental</h2><div class="embudo">' +
-      [['Documentos subidos', docs.length], ['Válidos en la validación automática (OCR + reglas)', validos], ['Aprobados en la revisión documental', aprobados], ['Aprobados y vigentes hoy', vig]].map(x => '<div><div class="et"><span>' + esc(x[0]) + '</span><span>' + x[1] + '</span></div><div class="b"><i style="width:' + Math.round(100 * x[1] / tope) + '%"></i></div></div>').join('') +
-      '</div><p class="hint" style="margin-top:10px">' + (k.autoRechazados === 1 ? '1 documento no llegó a un revisor: la validación automática lo regresó' : k.autoRechazados + ' documentos no llegaron a un revisor: la validación automática los regresó') + ' al proveedor con el motivo.</p></div>' +
-      '<div class="card"><h2>Próximos vencimientos</h2>' + (k.porVencer.length ? '<div class="lista">' + k.porVencer.slice(0, 7).map(v => '<div class="fila"><div class="cuerpo"><b>' + esc(v.nombre) + '</b><small>' + esc(v.quien) + (v.pid ? ' · ' + esc(corta(v.empresa)) : '') + '</small></div><span class="chip ' + (v.n <= E.matriz.politica.avisoDias ? 'aviso' : 'info') + '">' + (v.n <= 0 ? 'hoy' : 'en ' + v.n + ' días') + '</span></div>').join('') + '</div>' : '<div class="vacio">Nada vence en los próximos 30 días.</div>') +
-      '<p class="hint" style="margin-top:8px">Al vencer, el acceso se bloquea solo y se avisa al proveedor.</p></div></div>';
-    h += '<div class="card"><h2>Cumplimiento por proveedor</h2>' + listaEmpresas(E, true) + '</div>';
-    return h;
+    const pasaron = D.porDia(docs.filter(d => d.auto.veredicto !== 'rechazado').map(d => ({ t: d.subido })), dias);
+    const regresados = D.porDia(docs.filter(d => d.auto.veredicto === 'rechazado').map(d => ({ t: d.subido })), dias);
+    const colDocs = Gr.figura({ titulo: 'Documentos recibidos · 14 días', sub: 'La validación automática regresa al momento lo que no sirve', icono: 'documentos', id: 'g-docs',
+      leyenda: [{ nombre: 'Pasaron la validación automática', color: Gr.C.verde, icono: 'ok' }, { nombre: 'Regresados solos al proveedor', color: Gr.C.rojo, icono: 'mal' }],
+      cuerpo: Gr.lugar({ tipo: 'columnas', clave: 'adm-docs', alto: 230, cats: dias.map(d => ({ et: d.et, corto: d.corto, hoy: d.hoy, tt: d.hoy ? 'Hoy' : d.et })), series: [{ nombre: 'Pasaron', color: Gr.C.verde, valores: pasaron }, { nombre: 'Regresados', color: Gr.C.rojo, valores: regresados }], resumen: 'Documentos recibidos por día' }),
+      tabla: Gr.tabla(['Día', 'Pasaron', 'Regresados'], dias.map((d, i) => [d.hoy ? 'Hoy' : d.et, pasaron[i], regresados[i]])) });
+    const embudo = Gr.figura({ titulo: 'Fases de la revisión documental', sub: 'De lo que suben los proveedores a lo que hoy da acceso', icono: 'capas', id: 'g-embudo',
+      cuerpo: Gr.embudo([{ et: 'Documentos subidos', valor: docs.length }, { et: 'Válidos en la validación automática (OCR y reglas)', valor: validos }, { et: 'Aprobados en la revisión documental', valor: aprobados }, { et: 'Aprobados y vigentes hoy', valor: vig }]),
+      pie: '<p class="hint" style="margin-top:12px">' + (k.autoRechazados === 1 ? '1 documento no llegó a un revisor' : k.autoRechazados + ' documentos no llegaron a un revisor') + ': la validación automática los regresó con el motivo.</p>',
+      tabla: Gr.tabla(['Fase', 'Documentos'], [['Subidos', docs.length], ['Válidos (validación automática)', validos], ['Aprobados', aprobados], ['Aprobados y vigentes hoy', vig]]) });
+    const vence = '<section class="card"><h2>' + I('calendario', 20) + ' Próximos vencimientos</h2>' + (k.porVencer.length ? '<div class="lista">' + k.porVencer.slice(0, 5).map(v => '<div class="fila"><span class="fila-ic ' + (v.n <= E.matriz.politica.avisoDias ? 'aviso' : '') + '">' + I('reloj', 18) + '</span><div class="cuerpo"><b>' + esc(v.nombre) + '</b><small>' + esc(v.quien) + (v.pid ? ' · ' + esc(corta(v.empresa)) : '') + '</small></div><span class="chip ' + (v.n <= E.matriz.politica.avisoDias ? 'aviso' : 'info') + '">' + (v.n <= 0 ? 'hoy' : 'en ' + v.n + ' días') + '</span></div>').join('') + '</div>' : '<div class="vacio">Nada vence en los próximos 30 días.</div>') +
+      (k.porVencer.length > 5 ? '<p class="hint" style="padding:8px 6px 0">y ' + (k.porVencer.length - 5) + ' más en los próximos 30 días</p>' : '') + '<p class="hint" style="margin-top:8px">Al vencer, el acceso se bloquea solo y se avisa al proveedor.</p></section>';
+    return kpisRevision(E) + '<div class="grid-21">' + colDocs + embudo + '</div><div class="grid-21">' + barrasCumplimiento(E, '#/admin/proveedores') + vence + '</div>';
   }
   function listaEmpresas(E, conAcciones) {
     const raiz = Object.values(E.empresas).filter(e => !e.padre);
@@ -291,9 +333,10 @@
       const s = D.estadoEmpresa(E, e), per = D.personasDe(E, e.id), aptos = per.filter(p => D.estadoPersona(E, p).codigo === 'apto').length;
       const inv = e.invitacion && !e.invitacion.entro ? ' · Invitación enviada ' + A.tiempo(e.invitacion.t) + ', aún no entra' : '';
       let h = '<div class="fila" data-k="emp-' + e.id + '" data-e="' + s.codigo + '" style="padding-left:' + (4 + nivel * 26) + 'px">' + (nivel ? '<span class="hint">↳</span>' : '') +
+        '<span class="fila-ic ' + ({ ok: 'ok', revision: '', mal: 'mal' })[s.codigo] + '">' + I(e.padre ? 'capas' : 'edificio', 19) + '</span>' +
         '<div class="cuerpo"><b>' + esc(e.razon) + '</b><small>' + (e.padre ? 'Subcontratista · ' : '') + esc(e.servicio || '') + ' · RFC ' + esc(e.rfc) + inv + '</small>' +
         '<small>' + (s.codigo === 'ok' ? 'Documentación de la empresa completa' : esc(s.motivos.slice(0, 2).join(' · ') || (s.revision.length ? s.revision.length + ' documento(s) en revisión' : ''))) + '</small>' +
-        '<div style="display:flex;gap:10px;align-items:center;margin-top:6px">' + A.avance(s.avance, s.codigo === 'mal' ? 'mal' : s.codigo === 'revision' ? 'rev' : '') + '<span class="hint nowrap">' + Math.round(s.avance * 100) + '% · ' + aptos + ' de ' + per.length + ' personas aptas</span></div></div>' +
+        '<div style="display:flex;gap:4px 10px;align-items:center;margin-top:6px;flex-wrap:wrap">' + A.avance(s.avance, s.codigo === 'mal' ? 'mal' : s.codigo === 'revision' ? 'rev' : '') + '<span class="hint">' + Math.round(s.avance * 100) + '% · ' + aptos + ' de ' + per.length + ' personas aptas</span></div></div>' +
         '<div class="der">' + A.chipEmpresa(s) + (conAcciones ? '<a class="btn fant peq" href="#/proveedor/' + e.id + '">Ver portal ›</a>' : '') + '</div></div>';
       for (const sub of D.subsDe(E, e.id)) h += fila(sub, nivel + 1);
       return h;
@@ -372,15 +415,17 @@
       if (partes[0] && E.docs[partes[0]]) return revisionDoc(E, E.docs[partes[0]]);
       const cola = D.cola(E), k = D.kpis(E), filtro = RD.estado.filtroCola || 'todos';
       const lista = cola.filter(d => filtro === 'todos' || (filtro === 'alertas' && d.auto.veredicto === 'observado') || (filtro === 'empresa' && d.ambito === 'empresa') || (filtro === 'personas' && d.ambito === 'persona'));
-      return '<div class="wrap"><div class="cabeza"><div><h1>Revisión documental</h1><p class="sub">Laura Méndez · Revisora AVBA. Aquí sólo llegan los documentos que pasaron la validación automática.</p></div></div>' +
-        '<div class="kpis"><div class="kpi"><div class="n">' + k.cola + '</div><div class="t">En la cola</div></div><div class="kpi aviso"><div class="n">' + k.colaAlertas + '</div><div class="t">Con avisos de la validación automática</div></div>' +
-        '<div class="kpi ok"><div class="n">' + k.revisadosHoy + '</div><div class="t">Revisados hoy</div></div><div class="kpi mor"><div class="n">' + k.autoRechazados + '</div><div class="t">Regresados solos (no llegaron aquí)</div></div>' +
-        '<div class="kpi"><div class="n">' + (k.masVieja ? A.tiempo(k.masVieja).replace('hace ', '') : '—') + '</div><div class="t">El más antiguo en la cola</div></div></div>' +
+      const dias = D.ultimosDias(14), revisados = Object.values(E.docs).filter(d => d.rev && d.rev.por !== 'Sistema').map(d => ({ t: d.rev.t }));
+      return '<div class="wrap">' + cabeza('revisar', 'Revisión documental', 'Laura Méndez · Revisora AVBA. Aquí sólo llegan los documentos que pasaron la validación automática.', '', 'morado') +
+        '<div class="kpis">' + Gr.indicador({ icono: 'lista', valor: k.cola, etiqueta: 'En la cola', k: 'r-cola', e: k.cola, nota: k.masVieja ? 'El más antiguo: ' + A.tiempo(k.masVieja) : 'Sin pendientes' }) +
+        Gr.indicador({ icono: 'alerta', valor: k.colaAlertas, etiqueta: 'Con avisos de la validación automática', tono: 'aviso', k: 'r-alertas', e: k.colaAlertas }) +
+        Gr.indicador({ icono: 'ok', valor: k.revisadosHoy, etiqueta: 'Revisados hoy', tono: 'ok', chispa: D.porDia(revisados, dias), color: Gr.C.verde, k: 'r-hoy', e: k.revisadosHoy }) +
+        Gr.indicador({ icono: 'rayo', valor: k.autoRechazados, etiqueta: 'Regresados solos (no llegaron aquí)', tono: 'mor', nota: 'Los regresó la validación automática' }) + '</div>' +
         (cola.filter(d => d.auto.veredicto === 'valido').length ? '<div class="atajo">🎬 <b>Atajo de la demostración:</b> <span>aprobar de una vez los ' + cola.filter(d => d.auto.veredicto === 'valido').length + ' documentos válidos sin avisos.</span> <button class="btn fant peq" data-aprobar-validos>Aprobar los válidos</button></div>' : '') +
-        '<div class="card"><h2>Cola de revisión</h2><div class="filtros">' + [['todos', 'Todos (' + cola.length + ')'], ['alertas', 'Con avisos'], ['personas', 'De personas'], ['empresa', 'De empresas']].map(f => '<button data-filtro="' + f[0] + '" class="' + (f[0] === filtro ? 'act' : '') + '">' + f[1] + '</button>').join('') + '</div>' +
+        '<div class="card"><h2>' + I('lista', 20) + ' Cola de revisión</h2><div class="filtros">' + [['todos', 'Todos (' + cola.length + ')'], ['alertas', 'Con avisos'], ['personas', 'De personas'], ['empresa', 'De empresas']].map(f => '<button data-filtro="' + f[0] + '" class="' + (f[0] === filtro ? 'act' : '') + '">' + f[1] + '</button>').join('') + '</div>' +
         (lista.length ? '<div class="lista">' + lista.map(d => {
           const emp = empresaDe(E, d);
-          return '<div class="fila clic" data-ir="#/revisor/' + d.id + '" data-k="cola-' + d.id + '" data-e="' + d.auto.veredicto + '"><span style="font-size:24px">' + D.TIPOS[d.tipo].icono + '</span><div class="cuerpo"><b>' + esc(D.TIPOS[d.tipo].nombre) + '</b><small>' + esc(quienEs(E, d)) + (d.ambito === 'persona' ? ' · ' + esc(corta(emp.razon)) : '') + '</small><small>Subido ' + A.tiempo(d.subido) + ' · ' + esc(A.motorOcr(d)) + '</small></div>' +
+          return '<div class="fila clic" data-ir="#/revisor/' + d.id + '" data-k="cola-' + d.id + '" data-e="' + d.auto.veredicto + '"><span class="fila-ic ' + (d.auto.veredicto === 'observado' ? 'aviso' : '') + '" style="font-size:20px">' + D.TIPOS[d.tipo].icono + '</span><div class="cuerpo"><b>' + esc(D.TIPOS[d.tipo].nombre) + '</b><small>' + esc(quienEs(E, d)) + (d.ambito === 'persona' ? ' · ' + esc(corta(emp.razon)) : '') + '</small><small>Subido ' + A.tiempo(d.subido) + ' · ' + esc(A.motorOcr(d)) + '</small></div>' +
             '<div class="der">' + (d.auto.veredicto === 'observado' ? '<span class="chip aviso">⚠ ' + d.auto.checks.filter(c => c.n === 'aviso').length + ' aviso(s)</span>' : '<span class="chip ok">✔ Válido</span>') + '<span class="btn prim peq">Revisar ›</span></div></div>';
         }).join('') + '</div>' : '<div class="vacio">🎉 No hay documentos pendientes. Lo que suban los proveedores aparece aquí en segundos.</div>') + '</div></div>';
     },
@@ -441,15 +486,18 @@
       const emp = E.empresas[partes[0]];
       if (!emp) return '<div class="wrap"><div class="vacio">Ese proveedor no existe en esta demostración. <a href="#/">Elegir perfil</a></div></div>';
       const s = D.estadoEmpresa(E, emp), per = D.personasDe(E, emp.id), subs = D.subsDe(E, emp.id), base = '#/proveedor/' + emp.id + '/';
-      if (partes[1] === 'p' && E.personas[partes[2]]) return cabeza() + personaDetalle(E, E.personas[partes[2]], base) + '</div>';
+      if (partes[1] === 'p' && E.personas[partes[2]]) return encabezado() + personaDetalle(E, E.personas[partes[2]], base) + '</div>';
       const tab = partes[1] || 'resumen';
       const aptos = per.filter(p => D.estadoPersona(E, p).codigo === 'apto').length, nl = D.noLeidos(E, emp.id);
+      const enRev = s.revision.length + per.reduce((n, p) => n + D.estadoPersona(E, p).revision.length, 0);
+      const incAb = (E.incidencias || []).filter(i => i.estado !== 'cerrada' && (E.personas[i.pid] || {}).empresaId === emp.id).length;
       // La invitación a la visita guiada: en la práctica, en cada pestaña (para retomarla); en una sala de la demostración, sólo en el resumen
       const invita = emp.id === 'E4' && !(RD.TOUR && RD.TOUR.activo) && (S.practica() || tab === 'resumen');
-      let h = cabeza() + (invita ? tarjetaVisita(E) : '') + '<div class="kpis"><div class="kpi ' + (s.codigo === 'ok' ? 'ok' : s.codigo === 'mal' ? 'mal' : '') + '"><div class="n">' + s.aprobados.length + '<small> de ' + s.reqs.length + '</small></div><div class="t">Documentos de la empresa aprobados</div></div>' +
-        '<div class="kpi ok"><div class="n">' + aptos + '<small> de ' + per.length + '</small></div><div class="t">Personas aptas para ingresar</div></div>' +
-        '<div class="kpi"><div class="n">' + (s.revision.length + per.reduce((n, p) => n + D.estadoPersona(E, p).revision.length, 0)) + '</div><div class="t">Documentos en revisión</div></div>' +
-        '<div class="kpi ' + (nl ? 'aviso' : '') + '"><div class="n">' + nl + '</div><div class="t">Avisos sin leer</div></div></div>' +
+      let h = encabezado() + (invita ? tarjetaVisita(E) : '') + '<div class="kpis">' +
+        Gr.indicador({ icono: 'documentos', valor: s.aprobados.length, de: s.reqs.length, etiqueta: 'Documentos de la empresa aprobados', tono: s.codigo === 'ok' ? 'ok' : s.codigo === 'mal' ? 'mal' : '', medidor: s.avance, color: { ok: Gr.C.verde, revision: Gr.C.azul, mal: Gr.C.rojo }[s.codigo], k: 'p-docs', e: s.aprobados.length }) +
+        Gr.indicador({ icono: 'usuarios', valor: aptos, de: per.length, etiqueta: 'Personas aptas para ingresar', tono: 'ok', medidor: per.length ? aptos / per.length : 0, color: Gr.C.verde, k: 'p-aptos', e: aptos }) +
+        Gr.indicador({ icono: 'reloj', valor: enRev, etiqueta: 'Documentos en revisión de AVBA', nota: enRev ? 'Te avisamos al terminar' : 'Nada pendiente', k: 'p-rev', e: enRev }) +
+        Gr.indicador({ icono: 'campana', valor: nl, etiqueta: 'Avisos sin leer', tono: nl ? 'aviso' : '', nota: incAb ? incAb + ' incidencia(s) abierta(s) de tu personal' : 'Portal, correo y WhatsApp', k: 'p-avisos', e: nl }) + '</div>' +
         '<div class="atajo">🎬 <b>Atajo de la demostración:</b> <span>subir documentos de muestra correctos de todo lo que falta (sin OCR, al momento).</span> <button class="btn fant peq" data-muestras-todo>⚡ Subir lo que falta</button></div>';
       h += tabs(base, tab, [['resumen', 'Resumen'], ['empresa', 'Documentos de la empresa', s.malos.length || ''], ['personal', 'Personal (' + per.length + ')'], ['subs', 'Subcontratistas (' + subs.length + ')'], ['qr', 'QR y pases'], ['avisos', 'Avisos', nl || '']]);
       if (tab === 'empresa') h += '<div class="card"><h2>Documentos de la empresa</h2>' + s.reqs.map(r => filaReq(r, emp.id, 'empresa', true)).join('') + '</div>';
@@ -459,8 +507,8 @@
       else if (tab === 'avisos') h += '<div class="card"><h2>Avisos</h2><p class="sub" style="margin-bottom:6px">Lo mismo que llega por correo y WhatsApp a ' + esc(emp.contacto) + ' (' + esc(emp.correo) + ').</p>' + avisosHtml(E, D.avisosPara(E, emp.id), RD.estado.leidoAntes != null ? RD.estado.leidoAntes : (E.leidos[emp.id] || 0)) + '</div>';
       else h += provResumen(E, emp, s, per, base);
       return h + '</div>';
-      function cabeza() {
-        return '<div class="wrap"><div class="cabeza"><div><h1>' + esc(emp.razon) + '</h1><p class="sub">RFC ' + esc(emp.rfc) + ' · ' + esc(emp.servicio || '') + (emp.padre ? ' · Subcontratista de ' + esc(corta(E.empresas[emp.padre].razon)) : '') + '</p><div style="margin-top:8px">' + cadena(E, emp) + '</div></div><div class="acc">' + A.chipEmpresa(s) + '</div></div>';
+      function encabezado() {
+        return '<div class="wrap">' + cabeza(emp.padre ? 'capas' : 'edificio', esc(emp.razon), 'RFC ' + esc(emp.rfc) + ' · ' + esc(emp.servicio || '') + (emp.padre ? ' · Subcontratista de ' + esc(corta(E.empresas[emp.padre].razon)) : ''), A.chipEmpresa(s), { ok: 'verde', revision: '', mal: 'rojo' }[s.codigo], '', '<div style="margin-top:8px">' + cadena(E, emp) + '</div>');
       }
     },
     montar(el, E, partes) {
@@ -481,17 +529,21 @@
   };
   function provResumen(E, emp, s, per, base) {
     const malos = per.filter(p => D.estadoPersona(E, p).codigo === 'no_apto'), rev = per.filter(p => D.estadoPersona(E, p).codigo === 'revision'), aptos = per.filter(p => D.estadoPersona(E, p).codigo === 'apto');
-    let h = '<div class="estatus ' + ({ ok: 'ok', revision: 'rev', mal: 'mal' })[s.codigo] + '" data-k="emp-estatus" data-e="' + s.codigo + '"><span class="ico">' + ({ ok: '✅', revision: '⏳', mal: '⛔' })[s.codigo] + '</span><div><b class="t">' +
+    let h = '<div class="estatus ' + ({ ok: 'ok', revision: 'rev', mal: 'mal' })[s.codigo] + '" data-k="emp-estatus" data-e="' + s.codigo + '"><span class="ico">' + I({ ok: 'ok', revision: 'reloj', mal: 'prohibido' }[s.codigo], 30) + '</span><div><b class="t">' +
       ({ ok: 'SU EMPRESA ESTÁ HABILITADA', revision: 'DOCUMENTACIÓN EN REVISIÓN', mal: 'SU EMPRESA NO ESTÁ HABILITADA' })[s.codigo] + '</b><div>' +
       ({ ok: 'Su personal con la documentación completa puede ingresar a ' + E.planta.nombre + '.', revision: 'No falta nada: AVBA está revisando sus documentos.', mal: 'Mientras no se resuelva, nadie de su personal puede ingresar:' })[s.codigo] + '</div>' +
       (s.codigo === 'mal' ? '<ul>' + s.motivos.map(m => '<li>' + esc(m) + '</li>').join('') + '</ul>' : '') + '</div></div>';
-    h += '<div class="card"><h2>Lo que falta, persona por persona</h2>' + (s.malos.length ? '<div class="req" style="background:#fffaf0;border-radius:10px"><span class="ic">🏢</span><div><b>Documentos de la empresa</b><span class="est mal">' + esc(s.malos.map(r => D.motivoReq(r)).join(' · ')) + '</span></div><div class="acc"><a class="btn sec peq" href="' + base + 'empresa">Resolver ›</a></div></div>' : '') +
+    const docsPer = { ok: 0, rev: 0, mal: 0 };
+    for (const p of per) for (const r of D.estadoPersona(E, p).reqs) docsPer[D.OK(r.c) ? 'ok' : r.c === 'en_revision' ? 'rev' : 'mal']++;
+    if (per.length) h += Gr.figura({ titulo: 'Expediente de tu personal', sub: per.length + ' personas · ' + (docsPer.ok + docsPer.rev + docsPer.mal) + ' documentos que pide la planta', icono: 'documentos', id: 'g-exp-' + emp.id,
+      cuerpo: Gr.segmentada([{ nombre: 'Aprobados y vigentes', valor: docsPer.ok, color: Gr.C.verde, icono: I('ok', 14) }, { nombre: 'En revisión', valor: docsPer.rev, color: Gr.C.azul, icono: I('reloj', 14) }, { nombre: 'Faltan o por corregir', valor: docsPer.mal, color: Gr.C.rojo, icono: I('alerta', 14) }]) });
+    h += '<div class="card"><h2>' + I('lista', 20) + ' Lo que falta, persona por persona</h2>' + (s.malos.length ? '<div class="req" style="background:#fffaf0;border-radius:10px"><span class="ic">🏢</span><div><b>Documentos de la empresa</b><span class="est mal">' + esc(s.malos.map(r => D.motivoReq(r)).join(' · ')) + '</span></div><div class="acc"><a class="btn sec peq" href="' + base + 'empresa">Resolver ›</a></div></div>' : '') +
       (malos.length ? malos.map(p => {
         const st = D.estadoPersona(E, p);
         return '<div class="req" data-k="falta-' + p.id + '" data-e="' + st.malos.length + '"><span class="ic">' + M.avatar(p, 32) + '</span><div><b>' + esc(D.nombre(p)) + '</b><span class="est mal">' + esc(st.malos.length ? st.malos.map(r => D.motivoReq(r)).join(' · ') : 'Bloqueado por la empresa') + '</span></div><div class="acc"><a class="btn prim peq" href="' + base + 'p/' + p.id + '">Resolver ›</a></div></div>';
       }).join('') : (s.malos.length ? '' : '<div class="vacio">✅ Ninguna persona tiene documentos pendientes.</div>')) + '</div>';
-    h += '<div class="grid2"><div class="card"><h2>⏳ En revisión (' + rev.length + ')</h2>' + (rev.length ? '<div class="lista">' + rev.map(p => filaPersona(E, p, base + 'p/' + p.id)).join('') + '</div>' : '<div class="vacio">Nadie en revisión.</div>') + '</div>' +
-      '<div class="card"><h2>✅ Pueden ingresar (' + aptos.length + ')</h2>' + (aptos.length ? '<div class="lista">' + aptos.map(p => filaPersona(E, p, base + 'p/' + p.id)).join('') + '</div>' : '<div class="vacio">Todavía nadie.</div>') + '</div></div>';
+    h += '<div class="grid2"><div class="card"><h2><span class="fila-ic" style="width:32px;height:32px">' + I('reloj', 17) + '</span> En revisión (' + rev.length + ')</h2>' + (rev.length ? '<div class="lista">' + rev.map(p => filaPersona(E, p, base + 'p/' + p.id)).join('') + '</div>' : '<div class="vacio">Nadie en revisión.</div>') + '</div>' +
+      '<div class="card"><h2><span class="fila-ic ok" style="width:32px;height:32px">' + I('ok', 17) + '</span> Pueden ingresar (' + aptos.length + ')</h2>' + (aptos.length ? '<div class="lista">' + aptos.map(p => filaPersona(E, p, base + 'p/' + p.id)).join('') + '</div>' : '<div class="vacio">Todavía nadie.</div>') + '</div></div>';
     return h;
   }
   function provPersonal(E, emp, per, base) {
@@ -514,16 +566,41 @@
     const st = D.estadoPersona(E, p), emp = E.empresas[p.empresaId], d = V.curpDatos(p.curp) || {};
     const acc = E.accesos.filter(a => a.pid === p.id).slice().reverse().slice(0, 8);
     const falta = st.reqs.find(r => r.tipo === 'INDUCCION' && D.MAL(r.c));
-    return '<a href="' + base + 'personal" class="hint">‹ Personal</a><div class="card" style="margin-top:8px"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">' + M.avatar(p, 64) + '<div style="flex:1;min-width:0"><h2 style="margin:0">' + esc(D.nombre(p)) + '</h2>' +
-      '<p class="sub">' + esc(p.puesto || '') + ' · CURP <span class="mono">' + esc(p.curp) + '</span> · NSS <span class="mono">' + esc(p.nss) + '</span></p><p class="hint">Nació el ' + V.fmt(d.nacimiento) + ' · ' + esc(d.entidadNombre || '') + '</p>' +
-      '<div class="opciones" style="margin-top:8px">' + (p.actividades && p.actividades.length ? p.actividades.map(a => '<span class="chip info">' + D.ACTIVIDADES[a].icono + ' ' + esc(D.ACTIVIDADES[a].nombre) + '</span>').join('') : '<span class="hint">Sin actividades de riesgo</span>') + ' <button class="btn fant peq" data-editar-act>Cambiar actividades</button></div></div>' + A.chipPersona(st, true) + '</div></div>' +
-      estatusPersona(st) + '<div class="card"><h2>Fases de su revisión</h2>' + fasesHtml(E, p) + '</div>' +
-      '<div class="grid2" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)"><div class="card"><h2>Documentos</h2>' + st.reqs.map(r => filaReq(r, p.id, 'persona', true)).join('') +
+    const inc = (E.incidencias || []).filter(i => i.pid === p.id).slice().reverse();
+    return '<a href="' + base + 'personal" class="hint">‹ Personal</a>' + perCab(E, p, st, '<p class="hint" style="margin-top:4px">Nació el ' + V.fmt(d.nacimiento) + ' · ' + esc(d.entidadNombre || '') + '</p>' +
+      '<div class="opciones" style="margin-top:8px">' + (p.actividades && p.actividades.length ? p.actividades.map(a => '<span class="chip info">' + D.ACTIVIDADES[a].icono + ' ' + esc(D.ACTIVIDADES[a].nombre) + '</span>').join('') : '<span class="hint">Sin actividades de riesgo</span>') + ' <button class="btn fant peq" data-editar-act>Cambiar actividades</button></div>') +
+      estatusPersona(st) + '<div class="card"><h2>' + I('capas', 20) + ' Fases de su revisión</h2>' + fasesHtml(E, p) + '</div>' +
+      '<div class="grid2" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)"><div class="card"><h2>' + I('documentos', 20) + ' Documentos</h2>' + st.reqs.map(r => filaReq(r, p.id, 'persona', true)).join('') +
       (falta ? '<div class="atajo" style="margin:12px 0 0">🦺 <span>¿No tiene la inducción? Puede tomarla <b>en línea</b> ahora (3 min) y la constancia queda sola en su expediente.</span><button class="btn prim peq" data-induccion="' + p.id + '">Tomar la inducción en línea</button></div>' : '') + '</div>' +
-      '<div><div class="card"><h2>Su QR de acceso</h2><div class="qrbox"><div class="qr">' + A.qrSvg(A.urlGafete(p)) + '</div><div style="display:flex;flex-direction:column;gap:6px;min-width:0"><button class="btn sec peq" data-qr-png="' + p.id + '">⬇ Descargar QR</button><button class="btn fant peq" data-imprimir-uno="' + p.id + '">🖨 Imprimir pase</button><a class="btn fant peq" target="_blank" rel="noopener" href="' + esc(A.urlGafete(p)) + '">📱 Pase digital</a><button class="btn fant peq" data-qr-nuevo="' + p.id + '">♻ Reemplazar QR</button></div></div>' +
+      '<div><div class="card"><h2>' + I('qr', 20) + ' Su QR de acceso</h2><div class="qrbox"><div class="qr">' + A.qrSvg(A.urlGafete(p)) + '</div><div style="display:flex;flex-direction:column;gap:6px;min-width:0"><button class="btn sec peq" data-qr-png="' + p.id + '">⬇ Descargar QR</button><button class="btn fant peq" data-imprimir-uno="' + p.id + '">🖨 Imprimir pase</button><a class="btn fant peq" target="_blank" rel="noopener" href="' + esc(A.urlGafete(p)) + '">📱 Pase digital</a><button class="btn fant peq" data-qr-nuevo="' + p.id + '">♻ Reemplazar QR</button></div></div>' +
       '<p class="hint" style="margin-top:8px">QR número ' + p.qr.n + ' · ' + (st.puede ? 'Hoy le da acceso.' : 'Hoy la caseta le negará el acceso.') + '</p></div>' +
-      '<div class="card"><h2>Accesos en caseta</h2>' + (acc.length ? '<div class="lista">' + acc.map(a => '<div class="fila"><div class="cuerpo"><b>' + ({ E: '🟢 Entrada', S: '🔵 Salida', N: '🔴 Acceso negado' })[a.tipo] + '</b><small>' + A.tiempo(a.t) + (a.motivos && a.motivos.length ? ' · ' + esc(a.motivos[0]) : '') + '</small></div></div>').join('') + '</div>' : '<div class="vacio">Todavía no pasa por la caseta.</div>') + '</div>' +
+      '<div class="card"><h2>' + I('barrera', 20) + ' Accesos en caseta</h2>' + listaAccesos(acc) + '</div>' +
+      (inc.length ? '<div class="card"><h2>' + I('alerta', 20) + ' Incidencias (' + inc.length + ')</h2>' + inc.slice(0, 5).map(x => incidenciaHtml(E, x, false, true)).join('') + '<p class="hint" style="margin-top:6px">Te llegan al momento en tus avisos. Los datos médicos no se comparten con el proveedor.</p></div>' : '') +
       '<button class="btn fant peq" data-baja="' + p.id + '">Dar de baja</button></div></div>';
+  }
+  /* El encabezado del expediente de una persona (foto, nombre, puesto, CURP y NSS, su estatus). */
+  function perCab(E, p, st, extra) {
+    const emp = E.empresas[p.empresaId];
+    return '<div class="card" style="margin-top:8px"><div class="per-cab">' + M.avatar(p, 64) + '<div style="min-width:0"><h2>' + esc(D.nombre(p)) + '</h2>' +
+      '<div class="per-datos"><span>' + esc(p.puesto || '') + '</span><span>' + esc(corta(emp.razon)) + '</span><span>CURP <span class="mono">' + esc(p.curp) + '</span></span><span>NSS <span class="mono">' + esc(p.nss) + '</span></span></div>' + (extra || '') + '</div>' + A.chipPersona(st, true) + '</div></div>';
+  }
+  /* Entradas, salidas y accesos negados de una persona (lo más reciente primero). */
+  function listaAccesos(acc) {
+    if (!acc.length) return '<div class="vacio">Todavía no pasa por la caseta.</div>';
+    const C = { E: ['ok', 'entrada', 'Entrada'], S: ['', 'salida', 'Salida'], N: ['mal', 'prohibido', 'Acceso negado'] };
+    return '<div class="lista">' + acc.map(a => '<div class="fila"><span class="fila-ic ' + C[a.tipo][0] + '">' + I(C[a.tipo][1], 18) + '</span><div class="cuerpo"><b>' + C[a.tipo][2] + '</b><small>' + A.tiempo(a.t) + (a.motivos && a.motivos.length ? ' · ' + esc(a.motivos[0]) : '') + '</small></div></div>').join('') + '</div>';
+  }
+  /* Una incidencia (del ingreso o del área operativa). */
+  function incidenciaHtml(E, x, cerrar, sinPersona) {
+    const p = E.personas[x.pid], emp = p ? E.empresas[p.empresaId] : null;
+    return '<div class="inc-it ' + x.ambito + '" data-k="inc-' + x.u + '" data-e="' + x.estado + '"><span class="fila-ic">' + I(D.iconoInc(x.tipo), 19) + '</span><div style="min-width:0"><b>' + esc(D.nombreInc(x.tipo)) + '</b>' +
+      (sinPersona || !p ? '' : '<div class="tx"><b style="display:inline">' + esc(D.nombre(p)) + '</b> · ' + esc(corta(emp.razon)) + '</div>') +
+      (x.detalle ? '<div class="tx">' + esc(x.detalle) + '</div>' : '') +
+      '<div class="meta"><span class="chip ' + (x.ambito === 'operativa' ? 'nar' : 'rev') + '">' + (x.ambito === 'operativa' ? 'Área operativa' : 'Ingreso a planta') + '</span>' + (x.lugar ? '<span>' + I('ubicacion', 13) + ' ' + esc(x.lugar) + '</span>' : '') +
+      '<span>' + A.tiempo(x.t) + '</span><span>' + esc(String(x.por || '').split(' · ')[0]) + '</span>' + (x.foto ? '<span>' + I('camara', 13) + ' con foto</span>' : '') +
+      (x.estado === 'cerrada' ? '<span class="chip ok">' + I('ok', 12) + ' Cerrada</span>' : '<span class="chip aviso">Abierta</span>') + '</div>' +
+      (x.estado === 'cerrada' && x.cierre && x.cierre.accion ? '<div class="cierre">✔ ' + esc(x.cierre.accion) + '</div>' : '') +
+      (cerrar && x.estado !== 'cerrada' ? '<div style="margin-top:8px"><button class="btn fant peq" data-cerrar-inc="' + esc(x.u) + '">Cerrar con la acción tomada</button></div>' : '') + '</div></div>';
   }
   function montarPersona(el, p) {
     if (!p) return;
@@ -542,81 +619,94 @@
     };
   }
 
-  /* ───────────────────────── Planta (cliente final) ───────────────────────── */
-  VISTAS.planta = {
-    yo: () => ({ quien: D.USUARIOS.planta, rol: 'planta' }),
-    render(E, partes) {
-      const tab = partes[0] || 'resumen', k = D.kpis(E);
-      let h = '<div class="wrap"><div class="cabeza"><div><h1>' + esc(E.planta.nombre) + '</h1><p class="sub">Cumplimiento de contratistas · al momento</p></div><div class="acc"><button class="btn fant" data-csv>⬇ Descargar estatus (Excel)</button></div></div>';
-      h += '<div class="kpis"><div class="kpi ' + (k.habilitadas === k.empresas ? 'ok' : 'aviso') + '"><div class="n">' + k.habilitadas + '<small> de ' + k.empresas + '</small></div><div class="t">Contratistas habilitados</div></div>' +
-        '<div class="kpi ok"><div class="n">' + k.aptos + '<small> de ' + k.personas + '</small></div><div class="t">Personas aptas para ingresar</div></div><div class="kpi"><div class="n">' + k.revision + '</div><div class="t">En revisión</div></div>' +
-        '<div class="kpi mal"><div class="n">' + k.noAptos + '</div><div class="t">No pueden ingresar</div></div><div class="kpi ok"><div class="n">' + k.dentro + '</div><div class="t">Dentro de planta ahora</div></div>' +
-        '<div class="kpi ' + (k.negadosHoy ? 'mal' : '') + '"><div class="n">' + k.negadosHoy + '</div><div class="t">Accesos negados hoy</div></div></div>';
-      h += tabs('#/planta/', tab, [['resumen', 'Contratistas'], ['personal', 'Personal'], ['accesos', 'Accesos de hoy']]);
-      if (tab === 'personal') {
-        const f = RD.estado.filtroPlanta || 'todos';
-        const per = Object.values(E.personas).filter(p => !p.baja).sort((a, b) => D.nombre(a).localeCompare(D.nombre(b)));
-        const cnt = c => per.filter(p => D.estadoPersona(E, p).codigo === c).length;
-        h += '<div class="card"><h2>Personal de contratistas</h2><div class="filtros">' + [['todos', 'Todos (' + per.length + ')'], ['apto', 'Aptos (' + cnt('apto') + ')'], ['revision', 'En revisión (' + cnt('revision') + ')'], ['no_apto', 'No aptos (' + cnt('no_apto') + ')']].map(x => '<button data-fp="' + x[0] + '" class="' + (x[0] === f ? 'act' : '') + '">' + x[1] + '</button>').join('') + '</div>' +
-          '<div class="buscar"><input class="txt" type="search" id="pl-q" placeholder="Buscar persona o empresa" data-keep="pl-q"></div><div class="lista">' + per.filter(p => f === 'todos' || D.estadoPersona(E, p).codigo === f).map(p => filaPersona(E, p, '#/planta/p/' + p.id).replace('class="fila clic"', 'class="fila clic" data-buscable')).join('') + '</div></div>';
-      } else if (tab === 'accesos') {
-        const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-        const ac = E.accesos.filter(a => a.t >= +hoy).slice().reverse();
-        const dentro = D.dentro(E);
-        h += '<div class="grid2"><div class="card"><h2>Dentro de planta ahora (' + dentro.length + ')</h2>' + (dentro.length ? '<div class="lista">' + dentro.map(x => '<div class="fila">' + M.avatar(x.p, 36) + '<div class="cuerpo"><b>' + esc(D.nombre(x.p)) + '</b><small>' + esc(corta(E.empresas[x.p.empresaId].razon)) + ' · entró ' + A.tiempo(x.a.t) + '</small></div></div>').join('') + '</div>' : '<div class="vacio">Nadie dentro.</div>') + '</div>' +
-          '<div class="card"><h2>Movimientos de hoy</h2>' + (ac.length ? '<div class="lista">' + ac.map(a => { const p = E.personas[a.pid]; return '<div class="fila" data-k="ac-' + a.u + '" data-e="1"><div class="cuerpo"><b>' + ({ E: '🟢 Entrada', S: '🔵 Salida', N: '🔴 Acceso negado' })[a.tipo] + ' · ' + esc(p ? D.nombre(p) : a.pid) + '</b><small>' + D.hora(a.t) + ' · ' + esc(p ? corta(E.empresas[p.empresaId].razon) : '') + (a.motivos && a.motivos.length ? ' · ' + esc(a.motivos[0]) : '') + '</small></div></div>'; }).join('') + '</div>' : '<div class="vacio">Sin movimientos hoy.</div>') + '</div></div>';
-      } else if (partes[0] === 'p' && E.personas[partes[1]]) {
-        const p = E.personas[partes[1]];
-        h = '<div class="wrap"><a href="#/planta/personal" class="hint">‹ Personal</a>' + '<div class="card" style="margin-top:8px"><div style="display:flex;gap:14px;align-items:center">' + M.avatar(p, 56) + '<div><h2 style="margin:0">' + esc(D.nombre(p)) + '</h2><p class="sub">' + esc(p.puesto) + ' · ' + esc(E.empresas[p.empresaId].razon) + '</p></div></div></div>' + estatusPersona(D.estadoPersona(E, p)) + '<div class="card"><h2>Fases</h2>' + fasesHtml(E, p) + '</div><div class="card"><h2>Documentos</h2>' + D.estadoPersona(E, p).reqs.map(r => filaReq(r, p.id, 'persona', false)).join('') + '</div>' +
-          '<div class="card"><h2>Suspender su acceso</h2><p class="sub" style="margin-bottom:8px">Aunque su documentación esté completa (p. ej. por una falta grave). Se aplica al momento en la caseta.</p>' + (E.vetos[p.id] ? '<p><b>Suspendido:</b> ' + esc(E.vetos[p.id].motivo) + '</p><button class="btn fant" data-veto-quitar="' + p.id + '">Quitar la suspensión</button>' : '<button class="btn rojo" data-veto="' + p.id + '">⛔ Suspender acceso</button>') + '</div>';
-      } else {
-        h += '<div class="card"><h2>Contratistas y subcontratistas</h2>' + listaEmpresas(E, false) + '</div>';
-        if (k.porVencer.length) h += '<div class="card"><h2>Vencen pronto</h2><div class="lista">' + k.porVencer.slice(0, 8).map(v => '<div class="fila"><div class="cuerpo"><b>' + esc(v.nombre) + '</b><small>' + esc(v.quien) + '</small></div><span class="chip ' + (v.n <= E.matriz.politica.avisoDias ? 'aviso' : 'info') + '">' + V.fmt(v.vig) + '</span></div>').join('') + '</div></div>';
-      }
-      return h + '</div>';
-    },
-    montar(el, E, partes) {
-      $$('[data-fp]', el).forEach(b => b.onclick = () => { RD.estado.filtroPlanta = b.dataset.fp; RD.pintar(); });
-      const q = $('#pl-q', el); if (q) { q.oninput = () => filtrar(el, q.value, '[data-buscable]'); filtrar(el, q.value, '[data-buscable]'); }
-      const c = $('[data-csv]', el); if (c) c.onclick = () => csv(S.E);
-      const v = $('[data-veto]', el);
-      if (v) v.onclick = () => {
-        const m = A.modal({ titulo: 'Suspender el acceso', sub: D.nombre(S.E.personas[v.dataset.veto]), ancho: 480 });
-        m.poner('<div class="campo"><label for="vt-m">Motivo</label><textarea id="vt-m" placeholder="Ej. Falta grave a las reglas de seguridad"></textarea></div>');
-        $('[data-s]', m.pie('<button class="btn rojo" data-s>Suspender</button>')).onclick = () => { const mo = $('#vt-m').value.trim(); if (!mo) return; S.emitir({ k: 'veto', pid: v.dataset.veto, motivo: mo }); m.cerrar(); };
-      };
-      const vq = $('[data-veto-quitar]', el); if (vq) vq.onclick = () => S.emitir({ k: 'veto', pid: vq.dataset.vetoQuitar, quitar: true });
-    }
-  };
-  function csv(E) {
-    const filas = [['Empresa', 'Tipo', 'Persona', 'Puesto', 'CURP', 'Estatus', 'Puede ingresar', 'Motivos', 'Documentos aprobados', 'Documentos requeridos']];
-    for (const p of Object.values(E.personas).filter(x => !x.baja)) {
-      const st = D.estadoPersona(E, p), emp = E.empresas[p.empresaId];
-      filas.push([emp.razon, emp.padre ? 'Subcontratista' : 'Contratista', D.nombre(p), p.puesto, p.curp, D.TXT_PERSONA[st.codigo], st.puede ? 'SÍ' : 'NO', st.motivos.join(' | '), st.aprobados.length, st.reqs.length]);
-    }
-    const txt = '\ufeff' + filas.map(f => f.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\r\n');
-    A.descargar('estatus_contratistas_' + V.hoy() + '.csv', URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })));
-  }
+  /* La planta (el tablero del cliente) está en js/rd-tablero.js. */
 
   /* ───────────────────────── Caseta ───────────────────────── */
+  /* Elegir a una persona: escanear su QR, buscarla por nombre o (en la demostración) simular la lectura. */
+  function elegirPersona(o) {
+    const E = S.E, per = Object.values(E.personas).filter(p => !p.baja).sort((a, b) => D.nombre(a).localeCompare(D.nombre(b)));
+    const m = A.modal({ titulo: o.titulo, sub: o.sub || '¿De quién se trata?', ancho: 560 });
+    m.poner('<button class="btn-escanear ' + (o.tono || '') + '" data-esc-p style="width:100%;padding:18px;font-size:18px">' + I('escaner', 34) + '<span>Escanear su QR</span></button>' +
+      '<div class="campo" style="margin-top:14px"><label for="ep-q">O búscala por su nombre</label><input type="search" id="ep-q" placeholder="Nombre o empresa" autocomplete="off"></div><div class="lista" data-ep-res></div>' +
+      '<details class="mas"><summary>🎬 Simular la lectura de un QR (para la demostración)</summary><div class="lista" style="margin-top:6px">' + per.map(p => '<div class="fila clic" data-ep="' + p.id + '">' + M.avatar(p, 32) + '<div class="cuerpo"><b>' + esc(D.nombre(p)) + '</b><small>' + esc(corta(E.empresas[p.empresaId].razon)) + '</small></div></div>').join('') + '</div></details>');
+    const listo = id => { m.cerrar(); const p = S.E.personas[id]; if (p) o.alElegir(p); };
+    $('[data-esc-p]', m.cuerpo).onclick = () => { m.cerrar(); escanear(texto => { const q = D.qrLeer(texto); const p = q && q.sala === S.codigo ? S.E.personas[q.pid] : null; if (!p) { A.toast('Ese QR no es un pase de esta demostración', 'aviso'); return; } o.alElegir(p); }, o.titulo); };
+    $$('[data-ep]', m.cuerpo).forEach(f => f.onclick = () => listo(f.dataset.ep));
+    const q = $('#ep-q', m.cuerpo), res = $('[data-ep-res]', m.cuerpo);
+    q.oninput = () => {
+      const t = V.norm(q.value);
+      if (t.length < 2) { res.innerHTML = ''; return; }
+      const l = per.filter(p => V.norm(D.nombre(p) + ' ' + E.empresas[p.empresaId].razon).includes(t)).slice(0, 6);
+      res.innerHTML = l.length ? l.map(p => '<div class="fila clic" data-ep="' + p.id + '">' + M.avatar(p, 32) + '<div class="cuerpo"><b>' + esc(D.nombre(p)) + '</b><small>' + esc(corta(E.empresas[p.empresaId].razon)) + '</small></div></div>').join('') : '<div class="vacio">Sin coincidencias.</div>';
+      $$('[data-ep]', res).forEach(f => f.onclick = () => listo(f.dataset.ep));
+    };
+  }
+  /* Levantar una incidencia: en el ingreso (la caseta) o en el área operativa (el supervisor de seguridad). */
+  function levantarIncidencia(ambito, p, alTerminar) {
+    const def = D.INC[ambito], emp = S.E.empresas[p.empresaId];
+    const m = A.modal({ titulo: ambito === 'operativa' ? 'Incidencia en área operativa' : 'Incidencia en el ingreso', sub: 'Le llega al momento a la planta y a su contratista', ancho: 640 });
+    let tipo = '', foto = null;
+    m.poner('<div class="persona-sel">' + M.avatar(p, 46) + '<div><b>' + esc(D.nombre(p)) + '</b><small>' + esc(p.puesto || '') + ' · ' + esc(corta(emp.razon)) + '</small></div>' + A.chipPersona(D.estadoPersona(S.E, p)) + '</div>' +
+      '<div class="campo"><span class="et">¿Qué pasó?</span><div class="tipos-inc">' + Object.entries(def.tipos).map(([k, t]) => '<button type="button" class="tipo-inc ' + ambito + '" data-tipo="' + k + '">' + I(t[1], 28) + '<span>' + esc(t[0]) + '</span></button>').join('') + '</div></div>' +
+      (ambito === 'operativa' ? '<div class="campo"><label for="in-lugar">¿Dónde?</label><select id="in-lugar">' + D.LUGARES.map(l => '<option>' + esc(l) + '</option>').join('') + '</select></div>' : '') +
+      '<div class="campo"><label for="in-det">Comentario <small class="hint" data-obl>(opcional)</small></label><textarea id="in-det" placeholder="Qué viste y qué se hizo"></textarea></div>' +
+      '<label class="fuente" style="flex-direction:row;justify-content:flex-start;text-align:left;padding:12px"><span class="ic">📷</span><span data-foto-tx>Agregar foto (opcional)<small>Se queda en esta demostración</small></span><input type="file" accept="image/*" capture="environment" hidden data-foto></label><img data-foto-prev alt="" hidden style="max-width:160px;border-radius:12px;margin-top:8px"><div data-err></div>');
+    const pie = m.pie('<button class="btn fant" data-cancelar>Cancelar</button><button class="btn ' + (ambito === 'operativa' ? 'ambar' : 'prim') + '" data-guardar-inc>Guardar incidencia</button>');
+    $$('[data-tipo]', m.cuerpo).forEach(b => b.onclick = () => {
+      tipo = b.dataset.tipo; $$('[data-tipo]', m.cuerpo).forEach(x => x.classList.toggle('act', x === b));
+      $('[data-obl]', m.cuerpo).textContent = /OTRO$/.test(tipo) ? '(obligatorio)' : '(opcional)';
+    });
+    $('[data-foto]', m.cuerpo).onchange = async ev => {
+      const f = ev.target.files[0]; if (!f) return;
+      try {
+        const c = await RD.OCR.aCanvas(f), k = Math.min(1, 1100 / Math.max(c.width, c.height)), cv = document.createElement('canvas');
+        cv.width = Math.round(c.width * k); cv.height = Math.round(c.height * k); cv.getContext('2d').drawImage(c, 0, 0, cv.width, cv.height);
+        foto = cv.toDataURL('image/jpeg', 0.8);
+        const im = $('[data-foto-prev]', m.cuerpo); im.src = foto; im.hidden = false;
+        $('[data-foto-tx]', m.cuerpo).firstChild.textContent = 'Foto lista ✓';
+      } catch (e) { A.toast('No se pudo abrir la foto', 'mal'); }
+    };
+    $('[data-cancelar]', pie).onclick = () => m.cerrar();
+    $('[data-guardar-inc]', pie).onclick = async () => {
+      const det = $('#in-det', m.cuerpo).value.trim(), err = $('[data-err]', m.cuerpo);
+      const fallo = !tipo ? 'Elige qué pasó' : /OTRO$/.test(tipo) && !det ? 'Escribe qué pasó' : '';
+      if (fallo) { err.innerHTML = '<div class="error-form" style="margin-top:10px">' + esc(fallo) + '</div>'; return; }
+      let fid = false;
+      if (foto) { fid = 'inc-' + S.uid(); await S.imgGuardar(fid, foto, false); }
+      S.emitir({ k: 'incidencia', pid: p.id, tipo, lugar: ambito === 'operativa' ? $('#in-lugar', m.cuerpo).value : 'Acceso principal', detalle: det, foto: fid });
+      m.cerrar();
+      A.toast('Incidencia guardada: ' + D.nombreInc(tipo), 'ok', 'Ya la ven la planta y ' + corta(emp.razon));
+      if (alTerminar) alTerminar();
+    };
+  }
+  A.levantarIncidencia = levantarIncidencia;
+  A.elegirPersona = elegirPersona;
   VISTAS.caseta = {
     yo: () => ({ quien: D.USUARIOS.caseta, rol: 'caseta' }),
     render(E) {
-      const modo = RD.estado.modoCaseta || 'E', dentro = D.dentro(E);
-      const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-      const ult = E.accesos.filter(a => a.t >= +hoy).slice(-6).reverse();
+      const modo = RD.estado.modoCaseta || 'E', dentro = D.dentro(E), k = D.kpis(E);
+      const hoy = D.inicioDia(Date.now());
+      const ult = E.accesos.filter(a => a.t >= hoy).slice(-8).reverse();
       const per = Object.values(E.personas).filter(p => !p.baja).sort((a, b) => D.nombre(a).localeCompare(D.nombre(b)));
-      return '<div class="wrap"><div class="cabeza"><div><h1>Caseta · Acceso principal</h1><p class="sub">' + esc(E.planta.nombre) + ' · La validación es en línea: lo que cambia en la revisión se aplica al momento.</p></div></div>' +
-        '<div class="caseta-acc"><div class="modo"><button class="e ' + (modo === 'E' ? 'act' : '') + '" data-modo="E">⬇ ENTRADA</button><button class="s ' + (modo === 'S' ? 'act' : '') + '" data-modo="S">⬆ SALIDA</button></div>' +
-        '<button class="btn-escanear" data-escanear><span class="ic">📷</span>ESCANEAR QR</button>' +
-        '<div class="card" style="margin:0"><h2>Buscar por nombre</h2><input class="txt" type="search" id="cs-q" placeholder="Nombre o empresa" data-keep="cs-q"><div class="lista" data-cs-res></div></div>' +
-        '<details class="card" style="margin:0" data-keep="det-sim"><summary style="cursor:pointer;font-weight:800">🎬 Simular la lectura de un QR (para la demostración)</summary><div class="lista" style="margin-top:8px">' + per.map(p => '<div class="fila clic" data-simular="' + p.id + '">' + M.avatar(p, 34) + '<div class="cuerpo"><b>' + esc(D.nombre(p)) + '</b><small>' + esc(corta(E.empresas[p.empresaId].razon)) + '</small></div>' + A.chipPersona(D.estadoPersona(E, p)) + '</div>').join('') + '</div></details>' +
-        '<div class="grid2"><div class="card" style="margin:0"><h2>Dentro ahora · ' + dentro.length + '</h2>' + (dentro.length ? dentro.slice(0, 8).map(x => '<div class="fila"><div class="cuerpo"><b>' + esc(D.nombre(x.p)) + '</b><small>desde ' + D.hora(x.a.t) + '</small></div></div>').join('') : '<div class="vacio">Nadie.</div>') + '</div>' +
-        '<div class="card" style="margin:0"><h2>Últimos movimientos</h2>' + (ult.length ? ult.map(a => '<div class="fila"><div class="cuerpo"><b>' + ({ E: '🟢', S: '🔵', N: '🔴' })[a.tipo] + ' ' + esc(E.personas[a.pid] ? D.nombre(E.personas[a.pid]) : '') + '</b><small>' + D.hora(a.t) + '</small></div></div>').join('') : '<div class="vacio">Sin movimientos.</div>') + '</div></div></div></div>';
+      const incHoy = (E.incidencias || []).filter(i => i.ambito === 'ingreso' && i.t >= hoy).slice().reverse();
+      return '<div class="wrap">' + cabeza('barrera', 'Caseta · Acceso principal', esc(E.planta.nombre) + ' · La validación es en línea: lo que se aprueba en la revisión cuenta al momento.', '', 'verde') +
+        '<div class="kpis">' + Gr.indicador({ icono: 'usuarios', valor: k.dentro, etiqueta: 'Dentro de planta', tono: 'ok', k: 'c-dentro', e: k.dentro }) +
+        Gr.indicador({ icono: 'entrada', valor: k.entradasHoy, etiqueta: 'Entradas hoy', k: 'c-ent', e: k.entradasHoy }) +
+        Gr.indicador({ icono: 'prohibido', valor: k.negadosHoy, etiqueta: 'Accesos negados hoy', tono: k.negadosHoy ? 'mal' : '', k: 'c-neg', e: k.negadosHoy }) +
+        Gr.indicador({ icono: 'alerta', valor: incHoy.length, etiqueta: 'Incidencias del ingreso hoy', tono: incHoy.length ? 'aviso' : '', k: 'c-inc', e: incHoy.length }) + '</div>' +
+        '<div class="caseta-acc"><div class="modo"><button class="e ' + (modo === 'E' ? 'act' : '') + '" data-modo="E">' + I('entrada', 20) + 'ENTRADA</button><button class="s ' + (modo === 'S' ? 'act' : '') + '" data-modo="S">' + I('salida', 20) + 'SALIDA</button></div>' +
+        '<button class="btn-escanear" data-escanear>' + I('escaner', 48) + '<span>ESCANEAR QR</span><small>Verde si puede entrar · rojo con el motivo si no</small></button>' +
+        '<button class="btn grande fant" data-inc-ingreso style="border:1.5px solid #b9d2ee;color:var(--azul)">' + I('alerta', 20) + 'Registrar incidencia en el ingreso</button>' +
+        '<div class="card" style="margin:0"><h2>' + I('lupa', 20) + ' Buscar por nombre</h2><input class="txt" type="search" id="cs-q" placeholder="Nombre o empresa" data-keep="cs-q"><div class="lista" data-cs-res></div></div>' +
+        '<details class="card" style="margin:0" data-keep="det-sim"><summary style="cursor:pointer;font-weight:800">🎬 Simular la lectura de un QR (para la demostración)</summary><div class="lista" style="margin-top:8px">' + per.map(p => '<div class="fila clic" data-simular="' + p.id + '">' + M.avatar(p, 34) + '<div class="cuerpo"><b>' + esc(D.nombre(p)) + '</b><small>' + esc(corta(E.empresas[p.empresaId].razon)) + '</small></div>' + A.chipPersona(D.estadoPersona(E, p)) + '</div>').join('') + '</div></details></div>' +
+        '<div class="grid2" style="margin-top:16px"><div class="card"><h2>' + I('usuarios', 20) + ' Dentro ahora · ' + dentro.length + '</h2>' + (dentro.length ? '<div class="lista">' + dentro.slice(0, 10).map(x => '<div class="fila">' + M.avatar(x.p, 32) + '<div class="cuerpo"><b>' + esc(D.nombre(x.p)) + '</b><small>' + esc(corta(E.empresas[x.p.empresaId].razon)) + ' · desde ' + D.hora(x.a.t) + '</small></div></div>').join('') + (dentro.length > 10 ? '<p class="hint" style="padding:8px 6px">y ' + (dentro.length - 10) + ' más</p>' : '') + '</div>' : '<div class="vacio">Nadie.</div>') + '</div>' +
+        '<div class="card"><h2>' + I('reloj', 20) + ' Últimos movimientos</h2>' + (ult.length ? '<div class="lista">' + ult.map(a => { const p = E.personas[a.pid], C = { E: ['ok', 'entrada', 'Entrada'], S: ['', 'salida', 'Salida'], N: ['mal', 'prohibido', 'Negado'] }[a.tipo]; return '<div class="fila" data-k="mv-' + a.u + '" data-e="1"><span class="fila-ic ' + C[0] + '">' + I(C[1], 18) + '</span><div class="cuerpo"><b>' + esc(p ? D.nombre(p) : '') + '</b><small>' + C[2] + ' · ' + D.hora(a.t) + (a.motivos && a.motivos.length ? ' · ' + esc(a.motivos[0]) : '') + '</small></div></div>'; }).join('') + '</div>' : '<div class="vacio">Sin movimientos.</div>') + '</div></div>' +
+        (incHoy.length ? '<div class="card"><h2>' + I('alerta', 20) + ' Incidencias del ingreso de hoy</h2>' + incHoy.map(x => incidenciaHtml(E, x)).join('') + '</div>' : '') + '</div>';
     },
     montar(el) {
       $$('[data-modo]', el).forEach(b => b.onclick = () => { RD.estado.modoCaseta = b.dataset.modo; RD.pintar(); });
       $('[data-escanear]', el).onclick = () => escanear();
+      $('[data-inc-ingreso]', el).onclick = () => elegirPersona({ titulo: 'Incidencia en el ingreso', alElegir: p => levantarIncidencia('ingreso', p) });
       $$('[data-simular]', el).forEach(f => f.onclick = () => { const p = S.E.personas[f.dataset.simular]; leerQr(A.urlGafete(p)); });
       const q = $('#cs-q', el), res = $('[data-cs-res]', el);
       const buscar = () => {
@@ -633,38 +723,40 @@
      en otro equipo cuenta); si tarda, «Consultando…» y, a lo más en 0.9 s, decide con lo que tiene. */
   async function enLinea() {
     let aviso = null;
-    const t = setTimeout(() => { aviso = document.createElement('div'); aviso.className = 'resultado gris consultando'; aviso.innerHTML = '<div class="ico">⏳</div><div class="grande">CONSULTANDO…</div>'; document.body.appendChild(aviso); }, 250);
+    const t = setTimeout(() => { aviso = document.createElement('div'); aviso.className = 'resultado gris consultando'; aviso.innerHTML = '<div class="ico">' + I('refrescar', 84) + '</div><div class="grande">CONSULTANDO…</div>'; document.body.appendChild(aviso); }, 250);
     try { await S.alDia(900); } finally { clearTimeout(t); if (aviso) aviso.remove(); }
   }
   /* Lee un QR (o su enlace) y decide: permitido, negado o no válido. */
   async function leerQr(texto) {
     const q = D.qrLeer(texto);
-    if (!q) return pantallaResultado('gris', '⚠️', 'QR NO RECONOCIDO', null, ['Ese QR no es un pase de acceso de esta planta.']);
-    if (q.sala !== S.codigo) return pantallaResultado('gris', '⚠️', 'QR DE OTRA DEMOSTRACIÓN', null, ['Ese pase es de otra sala de la demostración (' + q.sala + ').']);
+    if (!q) return pantallaResultado('gris', 'alerta', 'QR NO RECONOCIDO', null, ['Ese QR no es un pase de acceso de esta planta.']);
+    if (q.sala !== S.codigo) return pantallaResultado('gris', 'alerta', 'QR DE OTRA DEMOSTRACIÓN', null, ['Ese pase es de otra sala de la demostración (' + q.sala + ').']);
     await enLinea();
     const E = S.E, p = E.personas[q.pid];
-    if (!p || p.baja) return pantallaResultado('mal', '⛔', 'ACCESO NEGADO', p, ['La persona no está registrada o se dio de baja.']);
-    if (D.firma(q.sala, q.pid, q.n) !== q.firma) return pantallaResultado('mal', '⛔', 'QR NO VÁLIDO', p, ['El QR fue alterado: la firma no corresponde.']);
-    if (q.n !== p.qr.n) return pantallaResultado('mal', '⛔', 'QR REEMPLAZADO', p, ['Ese QR ya no sirve: se emitió uno nuevo ' + A.tiempo(p.qr.t) + '.']);
+    if (!p || p.baja) return pantallaResultado('mal', 'prohibido', 'ACCESO NEGADO', p, ['La persona no está registrada o se dio de baja.']);
+    if (D.firma(q.sala, q.pid, q.n) !== q.firma) return pantallaResultado('mal', 'prohibido', 'QR NO VÁLIDO', p, ['El QR fue alterado: la firma no corresponde.']);
+    if (q.n !== p.qr.n) return pantallaResultado('mal', 'prohibido', 'QR REEMPLAZADO', p, ['Ese QR ya no sirve: se emitió uno nuevo ' + A.tiempo(p.qr.t) + '.']);
     resultadoCaseta(p, 'qr');
   }
   function resultadoCaseta(p, via) {
     const E = S.E, st = D.estadoPersona(E, p), modo = RD.estado.modoCaseta || 'E';
     if (modo === 'S') {
       S.emitir({ k: 'acceso', pid: p.id, tipo: 'S', via });
-      return pantallaResultado('sal', '⬆', 'SALIDA REGISTRADA', p, [], D.hora(Date.now()));
+      return pantallaResultado('sal', 'salida', 'SALIDA REGISTRADA', p, [], D.hora(Date.now()));
     }
     if (st.puede) {
       S.emitir({ k: 'acceso', pid: p.id, tipo: 'E', via });
-      return pantallaResultado('ok', '✅', 'ACCESO PERMITIDO', p, st.porVencer.map(r => '⚠ ' + r.nombre + ' vence el ' + V.fmt(r.vig)), 'Entrada registrada ' + D.hora(Date.now()));
+      // Lo que el guardia debe saber de quien entra: lo que vence pronto y sus incidencias abiertas.
+      const inc = (E.incidencias || []).filter(i => i.pid === p.id && i.estado !== 'cerrada').map(i => '⚠ Incidencia abierta: ' + D.nombreInc(i.tipo) + ' (' + A.tiempo(i.t) + ')');
+      return pantallaResultado('ok', 'ok', 'ACCESO PERMITIDO', p, st.porVencer.map(r => '⚠ ' + r.nombre + ' vence el ' + V.fmt(r.vig)).concat(inc), 'Entrada registrada ' + D.hora(Date.now()));
     }
     S.emitir({ k: 'acceso', pid: p.id, tipo: 'N', via, motivos: st.motivos.slice(0, 6) });
-    pantallaResultado('mal', '⛔', st.codigo === 'revision' ? 'ACCESO NEGADO · EN REVISIÓN' : 'ACCESO NEGADO', p, st.motivos.slice(0, 5), 'Se avisó al proveedor y a la planta');
+    pantallaResultado('mal', 'prohibido', st.codigo === 'revision' ? 'ACCESO NEGADO · EN REVISIÓN' : 'ACCESO NEGADO', p, st.motivos.slice(0, 5), 'Se avisó al proveedor y a la planta');
   }
   function pantallaResultado(cls, ico, titulo, p, motivos, pie) {
     const E = S.E, r = document.createElement('div');
     r.className = 'resultado ' + cls;
-    r.innerHTML = '<div class="ico">' + ico + '</div><div class="grande">' + esc(titulo) + '</div>' +
+    r.innerHTML = '<div class="ico">' + I(ico, 96) + '</div><div class="grande">' + esc(titulo) + '</div>' +
       (p ? '<div class="quien">' + M.avatar(p, 64) + '<div><b>' + esc(D.nombre(p)) + '</b><span>' + esc(p.puesto || '') + ' · ' + esc(E.empresas[p.empresaId].razon) + '</span></div></div>' : '') +
       (motivos && motivos.length ? '<ul class="motivos">' + motivos.map(m => '<li>' + esc(m) + '</li>').join('') + '</ul>' : '') +
       '<div class="pie">' + esc(pie || '') + ' · Toca para continuar</div>';
@@ -684,13 +776,13 @@
     } catch (e) { /* sin audio */ }
   }
   RD.leerQr = leerQr;
-  /* Cámara con jsQR (Apache-2.0, en lib/): sirve en el teléfono, la tableta y la laptop. */
-  async function escanear() {
+  /* Cámara con jsQR (Apache-2.0, en lib/): sirve en el teléfono, la tableta y la laptop. Sin «alLeer», lo que lee va a la caseta. */
+  async function escanear(alLeer, titulo) {
     if (!G.jsQR) await new Promise((ok, mal) => { const s = document.createElement('script'); s.src = S.BASE + 'lib/jsQR.min.js'; s.onload = ok; s.onerror = mal; document.head.appendChild(s); }).catch(() => null);
     if (!G.jsQR || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { A.toast('Este equipo no puede abrir la cámara: usa «Simular la lectura»', 'aviso'); return; }
     const c = document.createElement('div');
     c.className = 'camara';
-    c.innerHTML = '<video playsinline muted></video><div class="marco"></div><div class="tit">Apunta al QR del pase</div><div class="barra-cam"><button class="btn fant" data-cerrar>Cancelar</button></div>';
+    c.innerHTML = '<video playsinline muted></video><div class="marco"></div><div class="tit">' + esc(titulo || 'Apunta al QR del pase') + '</div><div class="barra-cam"><button class="btn fant" data-cerrar>Cancelar</button></div>';
     document.body.appendChild(c);
     const video = c.querySelector('video');
     let stream = null, vivo = true;
@@ -707,12 +799,15 @@
         cv.width = Math.round(video.videoWidth * k); cv.height = Math.round(video.videoHeight * k);
         x.drawImage(video, 0, 0, cv.width, cv.height);
         const r = G.jsQR(x.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
-        if (r && r.data) { cerrar(); leerQr(r.data); return; }
+        if (r && r.data) { cerrar(); (alLeer || leerQr)(r.data); return; }
       }
       setTimeout(ciclo, 120);
     };
     ciclo();
   }
+
+  /* Las piezas que usan las demás pantallas (js/rd-tablero.js y js/rd-operacion.js). */
+  RD.P = { cabeza, tabs, filtrar, filaPersona, estatusPersona, fasesHtml, filaReq, listaEmpresas, avisosHtml, perCab, listaAccesos, incidenciaHtml, barrasCumplimiento, kpisRevision, escanear, enLinea, elegirPersona, levantarIncidencia, corta };
 
   /* ───────────────────────── Pase digital (el teléfono de la persona) ───────────────────────── */
   VISTAS.g = {
@@ -726,7 +821,7 @@
       const falta = st.reqs.find(r => r.tipo === 'INDUCCION' && D.MAL(r.c));
       return '<div class="wrap" style="max-width:480px"><div class="gafete"><div class="g-cab"><img src="' + S.BASE + '../../assets/logos/avba.png" alt="AVBA"><div><b>PASE DE ACCESO</b><div style="font-size:12px;opacity:.85">' + esc(E.planta.nombre) + '</div></div></div><div class="g-cuerpo">' +
         M.avatar(p, 76) + '<h2 style="margin-top:8px">' + esc(D.nombre(p)) + '</h2><p class="sub">' + esc(p.puesto || '') + '<br>' + esc(emp.razon) + '</p>' +
-        (viejo ? '<div class="estatus mal" style="margin-top:12px;text-align:left"><span class="ico">⛔</span><div><b class="t">ESTE QR YA NO SIRVE</b><div>Se reemplazó por uno nuevo. Pide tu pase nuevo a tu empresa.</div></div></div>' :
+        (viejo ? '<div class="estatus mal" style="margin-top:12px;text-align:left"><span class="ico">' + I('prohibido', 30) + '</span><div><b class="t">ESTE QR YA NO SIRVE</b><div>Se reemplazó por uno nuevo. Pide tu pase nuevo a tu empresa.</div></div></div>' :
           '<div class="g-qr">' + A.qrSvg(A.urlGafete(p)) + '</div><p class="hint">Muestra este QR en la caseta</p><div style="text-align:left;margin-top:12px">' + estatusPersona(st) + '</div>') +
         (falta && !viejo ? '<button class="btn prim bloque" data-induccion="' + p.id + '">🦺 Tomar la inducción en línea</button>' : '') +
         '<p class="hint" style="margin-top:12px">MUESTRA · DEMOSTRACIÓN · se actualiza solo</p></div></div></div>';
@@ -737,7 +832,7 @@
   VISTAS.ocr = {
     yo: () => ({ quien: 'Prueba de OCR', rol: '' }),
     render() {
-      return '<div class="wrap" style="max-width:980px"><div class="cabeza"><div><h1>🧪 Prueba de OCR</h1><p class="sub">Toma o elige la foto de un documento: se lee <b>en este equipo</b> (no se sube a ningún lado) y se muestra lo que detecta la validación automática.</p></div></div>' +
+      return '<div class="wrap" style="max-width:980px">' + cabeza('escaner', 'Prueba de OCR', 'Toma o elige la foto de un documento: se lee <b>en este equipo</b> (no se sube a ningún lado) y se muestra lo que detecta la validación automática.', '', 'morado') +
         '<div class="card"><div class="fuentes"><label class="fuente"><span class="ic">📷</span><span>Tomar foto<small>INE, CURP, licencia, constancia…</small></span><input type="file" accept="image/*" capture="environment" hidden data-ocr-arch></label>' +
         '<label class="fuente"><span class="ic">🖼️</span><span>Elegir foto<small>JPG o PNG</small></span><input type="file" accept="image/*" hidden data-ocr-arch></label>' +
         '<button class="fuente" data-ocr-muestra><span class="ic">🪪</span><span>INE de muestra<small>Con su zona de lectura</small></span></button></div>' +

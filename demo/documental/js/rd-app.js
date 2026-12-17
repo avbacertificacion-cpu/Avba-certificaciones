@@ -22,34 +22,38 @@
   const corta = r => D.razonCorta(r);
   function perfiles(E) {
     const l = [
-      S.practica() ? { r: '#', vg: 1, ic: '🧭', t: 'Visita guiada', d: RD.TOUR && RD.TOUR.activo ? 'En curso: ver el paso de ahora' : 'Retomarla donde te quedaste' }
-        : { r: RD.urlVisita(E), ic: '🧭', t: 'Visita guiada', d: 'El camino del proveedor, paso a paso (una práctica)' },
-      { r: '#/admin', ic: '🛡️', t: 'Administración AVBA', d: 'Proveedores, matriz documental, indicadores' },
-      { r: '#/revisor', ic: '🔎', t: 'Revisor documental', d: 'La cola de revisión' },
-      { sep: 'Proveedores (su portal)' }
+      S.practica() ? { r: '#', vg: 1, ic: 'play', t: 'Visita guiada', d: RD.TOUR && RD.TOUR.activo ? 'En curso: ver el paso de ahora' : 'Retomarla donde te quedaste' }
+        : { r: RD.urlVisita(E), ic: 'play', t: 'Visita guiada', d: 'El camino del proveedor, paso a paso (una práctica)' },
+      { sep: 'El cliente' }, { r: '#/planta', ic: 'grafica', t: 'Tablero de la planta', d: 'Accesos, contratistas, servicio médico e incidencias' },
+      { sep: 'Revisión documental' },
+      { r: '#/admin', ic: 'escudo', t: 'Administración AVBA', d: 'Proveedores, matriz documental, indicadores' },
+      { r: '#/revisor', ic: 'revisar', t: 'Revisor documental', d: 'La cola de revisión' }
     ];
-    for (const e of Object.values(E.empresas)) l.push({ r: '#/proveedor/' + e.id, ic: e.padre ? '🧩' : '🏢', t: corta(e.razon), d: (e.padre ? 'Subcontratista · ' : '') + D.TXT_EMPRESA[D.estadoEmpresa(E, e).codigo] });
-    l.push({ sep: 'Planta y caseta' }, { r: '#/planta', ic: '🏭', t: 'Planta (cliente)', d: 'Cumplimiento de sus contratistas' }, { r: '#/caseta', ic: '🚧', t: 'Caseta', d: 'Escanear el QR' },
-      { sep: 'Más' }, { r: '#/ocr', ic: '🧪', t: 'Prueba de OCR', d: 'Lee un documento en este equipo' }, { r: 'index.html', ic: '🏠', t: 'Portada de la demostración', d: 'Sala, QR para otros equipos y guion' });
+    for (const e of Object.values(E.empresas)) l.push({ r: '#/proveedor/' + e.id, ic: e.padre ? 'capas' : 'edificio', t: corta(e.razon), d: (e.padre ? 'Subcontratista · ' : 'Portal del proveedor · ') + D.TXT_EMPRESA[D.estadoEmpresa(E, e).codigo] });
+    l.push({ sep: 'Operación en planta' }, { r: '#/caseta', ic: 'barrera', t: 'Caseta', d: 'Escanear el QR · incidencias del ingreso' },
+      { r: '#/medico', ic: 'pulso', t: 'Servicio médico', d: 'Tensión arterial al llegar (NOM-030)' }, { r: '#/supervisor', ic: 'casco', t: 'Supervisor de seguridad', d: 'Incidencias en área operativa' },
+      { sep: 'Más' }, { r: '#/ocr', ic: 'escaner', t: 'Prueba de OCR', d: 'Lee un documento en este equipo' }, { r: '#/', ic: 'inicio', t: 'Todos los perfiles', d: 'La pantalla de inicio de la sala' }, { r: 'index.html', ic: 'info', t: 'Portada de la demostración', d: 'Sala, QR para otros equipos y beneficios' });
     return l;
   }
   function nombrePerfil(r, E) {
     const v = r.vista;
-    if (v === 'admin') return ['🛡️', 'Administración AVBA'];
-    if (v === 'revisor') return ['🔎', 'Revisor documental'];
-    if (v === 'proveedor') { const e = E.empresas[r.partes[0]]; return [e && e.padre ? '🧩' : '🏢', e ? corta(e.razon) : 'Proveedor']; }
-    if (v === 'planta') return ['🏭', 'Planta (cliente)'];
-    if (v === 'caseta') return ['🚧', 'Caseta'];
-    if (v === 'ocr') return ['🧪', 'Prueba de OCR'];
-    if (v === 'g') return ['📱', 'Pase digital'];
-    return ['👤', 'Elegir perfil'];
+    if (v === 'admin') return ['escudo', 'Administración AVBA'];
+    if (v === 'revisor') return ['revisar', 'Revisor documental'];
+    if (v === 'proveedor') { const e = E.empresas[r.partes[0]]; return [e && e.padre ? 'capas' : 'edificio', e ? corta(e.razon) : 'Proveedor']; }
+    if (v === 'planta') return ['grafica', 'Tablero de la planta'];
+    if (v === 'caseta') return ['barrera', 'Caseta'];
+    if (v === 'medico') return ['pulso', 'Servicio médico'];
+    if (v === 'supervisor') return ['casco', 'Supervisor de seguridad'];
+    if (v === 'ocr') return ['escaner', 'Prueba de OCR'];
+    if (v === 'g') return ['qr', 'Pase digital'];
+    return ['usuario', 'Elegir perfil'];
   }
 
   /* ── Barra de arriba ── */
   function pintarBarra(r) {
     const E = S.E, np = nombrePerfil(r, E);
     $('#planta-nombre').textContent = E.planta.nombre;
-    $('#perfil-ic').textContent = np[0];
+    $('#perfil-ic').innerHTML = RD.I(np[0], 18);
     $('#perfil-txt').textContent = np[1];
     indicador();
   }
@@ -58,7 +62,7 @@
     const c = S.conexion;
     if (S.practica()) { el.className = 'sala-ind practica'; el.title = 'Práctica de la visita guiada: sólo en este equipo'; $('#sala-txt').textContent = 'Práctica'; return; }
     el.className = 'sala-ind ' + (c === 'en_vivo' ? 'vivo' : c === 'local' ? 'local' : 'mal');
-    $('#sala-txt').textContent = 'Sala ' + (S.codigo || '····') + ' · ' + ({ en_vivo: 'en vivo', local: 'sólo este equipo', sin_red: 'sin conexión', no_existe: 'ya no existe', conectando: 'conectando…' }[c] || c);
+    $('#sala-txt').innerHTML = '<b>Sala ' + esc(S.codigo || '····') + '</b><span class="sala-est"> · ' + esc({ en_vivo: 'en vivo', local: 'sólo este equipo', sin_red: 'sin conexión', no_existe: 'ya no existe', conectando: 'conectando…' }[c] || c) + '</span>';
   }
   function abrirMenu() {
     let m = $('.menu-perfiles');
@@ -66,7 +70,7 @@
     const r = ruta();
     m = document.createElement('nav');
     m.className = 'menu-perfiles';
-    m.innerHTML = perfiles(S.E).map(p => p.sep ? '<div class="sep">' + esc(p.sep) + '</div>' : '<a href="' + esc(p.r) + '"' + (p.vg ? ' data-vg-retomar' : '') + ' class="' + ((location.hash || '#/').startsWith(p.r) && p.r.length > 2 ? 'act' : '') + (p.vg || /tour=/.test(p.r) ? ' vg-menu' : '') + '"><span class="ic">' + p.ic + '</span><span><b>' + esc(p.t) + '</b><small>' + esc(p.d) + '</small></span></a>').join('');
+    m.innerHTML = perfiles(S.E).map(p => p.sep ? '<div class="sep">' + esc(p.sep) + '</div>' : '<a href="' + esc(p.r) + '"' + (p.vg ? ' data-vg-retomar' : '') + ' class="' + ((location.hash || '#/').startsWith(p.r) && p.r.length > 2 ? 'act' : '') + (p.vg || /tour=/.test(p.r) ? ' vg-menu' : '') + '"><span class="ic-c">' + RD.I(p.ic, 19) + '</span><span><b>' + esc(p.t) + '</b><small>' + esc(p.d) + '</small></span></a>').join('');
     document.body.appendChild(m);
     m.addEventListener('click', ev => { if (ev.target.closest('a')) m.remove(); });
     setTimeout(() => document.addEventListener('click', function fuera(ev) { if (!ev.target.closest('.menu-perfiles') && !ev.target.closest('#perfil-btn')) { m.remove(); document.removeEventListener('click', fuera); } }), 0);
@@ -105,12 +109,14 @@
     $$('[data-k]', main).forEach(x => { antes[x.dataset.k] = x.dataset.e; });
     const habia = Object.keys(antes).length;
     let html;
+    RD.G.limpiar();
     try { html = v.render(S.E, r.partes); } catch (e) { console.error(e); html = '<div class="wrap"><div class="card"><div class="error-form">No se pudo mostrar esta pantalla: ' + esc(e.message) + '</div><a href="#/">Volver al inicio</a></div></div>'; }
     main.innerHTML = html;
     $$('[data-keep]', main).forEach(x => {
       const g = guardados[x.dataset.keep]; if (!g) return;
       if ('open' in g) x.open = g.open; else if ('checked' in g) x.checked = g.checked; else x.value = g.value;
     });
+    try { RD.G.dibujar(main); } catch (e) { console.error(e); }
     try { if (v.montar) v.montar(main, S.E, r.partes); } catch (e) { console.error(e); }
     if (foco) { const el = main.querySelector('[data-keep="' + foco.k + '"]'); if (el) { el.focus(); try { el.setSelectionRange(foco.s, foco.e); } catch (e) { /* no aplica */ } } }
     if (!nav && habia) $$('[data-k]', main).forEach(x => { const a = antes[x.dataset.k]; if (a === undefined || a !== x.dataset.e) x.classList.add('flash'); });
@@ -134,17 +140,23 @@
       case 'veto': return [op.quitar ? 'Se quitó la suspensión' : '⛔ Acceso suspendido', per(op.pid), op.quitar ? 'info' : 'mal'];
       case 'aviso_manual': return ['✉ ' + op.titulo, corta((E.empresas[op.para] || {}).razon || ''), 'info'];
       case 'qr_nuevo': return ['♻ QR reemplazado', per(op.pid), 'info'];
+      case 'med_toma': { const m = (E.medico || []).find(x => x.u === op.u); return m ? [(m.apto ? '🩺 Toma de tensión: APTO' : '🩺 Toma de tensión: NO APTO'), per(op.pid) + ' · ' + m.sis + '/' + m.dia + ' mmHg', m.apto ? 'ok' : 'mal'] : null; }
+      case 'incidencia': return ['⚠ Incidencia ' + (D.ambitoInc(op.tipo) === 'operativa' ? 'en área operativa' : 'en el ingreso'), D.nombreInc(op.tipo) + ' · ' + per(op.pid), 'aviso'];
+      case 'inc_cerrar': { const x = (E.incidencias || []).find(i => i.u === op.id); return x ? ['✔ Incidencia cerrada', D.nombreInc(x.tipo) + ' · ' + per(x.pid), 'ok'] : null; }
       default: return null;
     }
   }
   function leInteresa(E, op, r) {
     if (r.vista === 'admin' || r.vista === 'planta') return op.k !== 'leido' && op.k !== 'portal';
     if (r.vista === 'revisor') return ['doc_sub', 'doc_rev', 'matriz'].includes(op.k);
-    if (r.vista === 'caseta') return ['acceso', 'matriz', 'veto', 'qr_nuevo'].includes(op.k);
+    if (r.vista === 'caseta') return ['acceso', 'matriz', 'veto', 'qr_nuevo', 'incidencia'].includes(op.k);
+    if (r.vista === 'medico') return op.k === 'med_toma';
+    if (r.vista === 'supervisor') return op.k === 'incidencia' || op.k === 'inc_cerrar';
+    if (r.vista === 'inicio') return ['acceso', 'med_toma', 'incidencia', 'doc_sub', 'doc_rev', 'emp_alta', 'per_alta'].includes(op.k);
     const empDe = () => {
       if (op.k === 'doc_sub') return op.d.ambito === 'persona' ? (E.personas[op.d.owner] || {}).empresaId : op.d.owner;
       if (op.k === 'doc_rev') { const d = E.docs[op.id]; return d ? (d.ambito === 'persona' ? (E.personas[d.owner] || {}).empresaId : d.owner) : null; }
-      if (['acceso', 'induccion', 'veto', 'qr_nuevo'].includes(op.k)) return (E.personas[op.pid] || {}).empresaId;
+      if (['acceso', 'induccion', 'veto', 'qr_nuevo', 'incidencia'].includes(op.k)) return (E.personas[op.pid] || {}).empresaId;
       if (op.k === 'per_alta') return op.p.empresaId;
       if (op.k === 'aviso_manual') return op.para;
       return null;
@@ -195,6 +207,9 @@
       RD.pintar();
     });
     G.addEventListener('hashchange', () => { const m = $('.menu-perfiles'); if (m) m.remove(); RD.pintar(true); });
+    // Las gráficas se vuelven a dibujar con su ancho nuevo (girar el teléfono, cambiar la ventana).
+    let tAncho = null;
+    G.addEventListener('resize', () => { clearTimeout(tAncho); tAncho = setTimeout(() => RD.G.alCambiarAncho(), 150); });
     RD.pintar(true);
     setInterval(() => { if (!document.hidden && !A.abiertas().length && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) RD.pintar(); }, 60000);
     if (RD.TOUR && RD.TOUR.arrancar) RD.TOUR.arrancar();

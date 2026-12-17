@@ -218,7 +218,22 @@
     ['P09', 'E2', 'HÉCTOR MANUEL', 'ORTIZ', 'ZAMORA', 'H', '1983-08-02', 'NL', 'Supervisor eléctrico', ['electrico']],
     ['P10', 'E3', 'JUAN CARLOS', 'MENDOZA', 'FLORES', 'H', '1991-01-19', 'GT', 'Andamiero', ['altura']],
     ['P11', 'E3', 'KARLA PATRICIA', 'ESPINOZA', 'LUNA', 'M', '1998-06-11', 'QT', 'Ayudante de andamios', ['altura']],
-    ['P12', 'E3', 'RAÚL ALEJANDRO', 'VEGA', 'MONTES', 'H', '1986-10-27', 'GT', 'Supervisor de andamios', ['altura']]
+    ['P12', 'E3', 'RAÚL ALEJANDRO', 'VEGA', 'MONTES', 'H', '1986-10-27', 'GT', 'Supervisor de andamios', ['altura']],
+    // El resto del personal de la planta (todo inventado): llena los tableros de accesos, servicio médico e incidencias
+    ['P13', 'E1', 'CÉSAR ALONSO', 'TAMEZ', 'GALINDO', 'H', '1989-06-14', 'NL', 'Mecánico industrial', ['altura']],
+    ['P14', 'E1', 'ROSA ISELA', 'CAVAZOS', 'MONTEMAYOR', 'M', '1993-10-02', 'NL', 'Técnica en instrumentación', []],
+    ['P15', 'E5', 'ARTURO DANIEL', 'GUAJARDO', 'SEPÚLVEDA', 'H', '1984-02-19', 'NL', 'Operador de grúa', ['conducir', 'altura']],
+    ['P16', 'E5', 'JESÚS EDUARDO', 'BARRERA', 'ZAPATA', 'H', '1990-09-08', 'CL', 'Maniobrista', ['altura']],
+    ['P17', 'E5', 'MARIO ALBERTO', 'LOZANO', 'CEPEDA', 'H', '1987-12-25', 'NL', 'Rigger', ['altura']],
+    ['P18', 'E5', 'GABRIELA', 'ARREDONDO', 'OCHOA', 'M', '1995-03-30', 'NL', 'Señalera de maniobras', []],
+    ['P19', 'E5', 'FRANCISCO JAVIER', 'RENDÓN', 'TREVIÑO', 'H', '1981-07-11', 'TS', 'Supervisor de maniobras', ['altura']],
+    ['P20', 'E6', 'VÍCTOR HUGO', 'SALAZAR', 'DE LA FUENTE', 'H', '1988-05-05', 'NL', 'Pintor industrial', ['altura']],
+    ['P21', 'E6', 'ADRIANA', 'VILLASEÑOR', 'GARZA', 'M', '1997-01-23', 'NL', 'Pintora industrial', []],
+    ['P22', 'E6', 'ROBERTO CARLOS', 'MONTEMAYOR', 'LEAL', 'H', '1992-08-17', 'NL', 'Preparador de superficies', ['confinados']],
+    ['P23', 'E6', 'SERGIO', 'GALINDO', 'TAMEZ', 'H', '1979-11-04', 'SP', 'Supervisor de pintura', []],
+    ['P24', 'E7', 'MARÍA FERNANDA', 'CEPEDA', 'BARRERA', 'M', '1991-04-09', 'NL', 'Cocinera', []],
+    ['P25', 'E7', 'PATRICIA', 'ZAPATA', 'RENDÓN', 'M', '1986-09-28', 'NL', 'Auxiliar de cocina', []],
+    ['P26', 'E7', 'MANUEL', 'OCHOA', 'GUAJARDO', 'H', '1994-12-12', 'NL', 'Auxiliar de comedor', []]
   ];
   const EMPRESAS = [
     { id: 'E1', razon: 'MONTAJES INDUSTRIALES DEL NORTE, S.A. DE C.V.', rfc: V.rfcCompleta('MIN080512A3'), registroPatronal: 'Y5412345103', tipo: 'contratista', padre: null,
@@ -228,7 +243,13 @@
     { id: 'E3', razon: 'ANDAMIOS Y ALTURAS DEL BAJÍO, S.A. DE C.V.', rfc: V.rfcCompleta('AAB170309MN'), registroPatronal: 'C1234567890', tipo: 'subcontratista', padre: 'E1',
       servicio: 'Armado y renta de andamios industriales', riesgo: 'alto', contacto: 'Arq. Patricia Lozano Vera', correo: 'operaciones@andamiosbajio.ejemplo.mx', tel: '477 555 0303' },
     { id: 'E4', razon: 'LIMPIEZA INDUSTRIAL INTEGRAL, S. DE R.L. DE C.V.', rfc: V.rfcCompleta('LII190621H5'), registroPatronal: 'Y5476543109', tipo: 'contratista', padre: null,
-      servicio: 'Limpieza industrial y manejo de residuos', riesgo: 'medio', contacto: 'Lic. Mariana Saldaña Ochoa', correo: 'm.saldana@limpiezaintegral.ejemplo.mx', tel: '81 5555 0404' }
+      servicio: 'Limpieza industrial y manejo de residuos', riesgo: 'medio', contacto: 'Lic. Mariana Saldaña Ochoa', correo: 'm.saldana@limpiezaintegral.ejemplo.mx', tel: '81 5555 0404' },
+    { id: 'E5', razon: 'MANIOBRAS Y GRÚAS DEL NORESTE, S.A. DE C.V.', rfc: V.rfcCompleta('MGN140317QW'), registroPatronal: 'Y5423456107', tipo: 'contratista', padre: null, altaDias: 46,
+      servicio: 'Maniobras e izaje de cargas con grúa', riesgo: 'alto', contacto: 'Ing. Ramón Cantú Elizondo', correo: 'r.cantu@gruasnoreste.ejemplo.mx', tel: '81 5555 0505' },
+    { id: 'E6', razon: 'RECUBRIMIENTOS INDUSTRIALES DEL NORTE, S.A. DE C.V.', rfc: V.rfcCompleta('RIN160902LP'), registroPatronal: 'Y5487654104', tipo: 'contratista', padre: null, altaDias: 38,
+      servicio: 'Pintura y recubrimientos industriales', riesgo: 'medio', contacto: 'Arq. Lorena Vázquez Pérez', correo: 'l.vazquez@recubrimientosnorte.ejemplo.mx', tel: '81 5555 0606' },
+    { id: 'E7', razon: 'ALIMENTOS Y COMEDORES REGIOS, S.A. DE C.V.', rfc: V.rfcCompleta('ACR180514BT'), registroPatronal: 'Y5465432108', tipo: 'contratista', padre: null, altaDias: 31,
+      servicio: 'Comedor industrial', riesgo: 'bajo', contacto: 'Lic. Andrea Montes Rivera', correo: 'a.montes@comedoresregios.ejemplo.mx', tel: '81 5555 0707' }
   ];
   D.nssPara = function (per, semilla) {
     const r = M.azar('nss|' + per.curp + '|' + (semilla || ''));
@@ -238,19 +259,136 @@
     return n + V.nssDigito(n);
   };
 
+  /* ══════════════════ Servicio médico e incidencias ══════════════════ */
+  /* Tensión arterial: los límites de la plataforma (api/medico.json, NOM-030-SSA2-2009): apto de 100/60 a 139/89 mmHg. */
+  D.TA = { maxSis: 139, maxDia: 89, minSis: 100, minDia: 60, fcMin: 60, fcMax: 100 };
+  D.CAT_TA = [['BAJA', 'Presión baja'], ['OPTIMA', 'Óptima'], ['NORMAL', 'Normal'], ['ALTA', 'Normal alta'], ['HTA1', 'Hipertensión grado 1'], ['HTA2', 'Hipertensión grado 2'], ['HTA3', 'Hipertensión grado 3']];
+  D.categoriaTA = function (s, d) {
+    if (s < D.TA.minSis || d < D.TA.minDia) return 'BAJA';
+    if (s >= 180 || d >= 110) return 'HTA3';
+    if (s >= 160 || d >= 100) return 'HTA2';
+    if (s >= 140 || d >= 90) return 'HTA1';
+    if (s >= 130 || d >= 85) return 'ALTA';
+    if (s >= 120 || d >= 80) return 'NORMAL';
+    return 'OPTIMA';
+  };
+  D.aptoTA = (s, d) => s >= D.TA.minSis && s <= D.TA.maxSis && d >= D.TA.minDia && d <= D.TA.maxDia;
+  D.nombreTA = c => (D.CAT_TA.find(x => x[0] === c) || [, ''])[1];
+  D.MEDICOS = ['Enf. Laura Cantú Reyna', 'Dr. Ernesto Villalobos Peña'];
+  /* Incidencias: en el ingreso a planta (las registra la caseta) y en área operativa (las levanta el supervisor de seguridad). */
+  D.INC = {
+    ingreso: { nombre: 'En el ingreso a planta', quien: 'Caseta', tipos: { TELEFONO: ['Teléfono sin permiso', 'telefono'], ALCOHOL: ['Alcoholímetro positivo', 'alcohol'], CONDUCTA: ['Mala conducta', 'conducta'], PROBLEMA: ['Problema con la persona', 'alerta'], OTRO: ['Otra incidencia en el ingreso', 'mas'] } },
+    operativa: { nombre: 'En área operativa', quien: 'Supervisor de seguridad', tipos: { S_EPP: ['Mal uso del EPP', 'casco'], S_ACTO: ['Acto inseguro', 'rayo'], S_SENAL: ['No respeta señalamientos o barricadas', 'cono'], S_EQUIPO: ['Sin el equipo adecuado', 'llave'], S_TRABAJO: ['Trabajo mal ejecutado', 'herramienta'], S_PERMISO: ['Sin permiso de trabajo', 'permiso'], S_OTRO: ['Otra incidencia', 'mas'] } }
+  };
+  D.ambitoInc = tipo => D.INC.operativa.tipos[tipo] ? 'operativa' : 'ingreso';
+  D.nombreInc = tipo => (D.INC[D.ambitoInc(tipo)].tipos[tipo] || ['Incidencia'])[0];
+  D.iconoInc = tipo => (D.INC[D.ambitoInc(tipo)].tipos[tipo] || [, 'alerta'])[1];
+  D.SUPERVISORES = ['Ing. Héctor Treviño · Seguridad industrial', 'Lic. Daniela Garza · EHS', 'Ing. Omar Salinas · Supervisión de obra'];
+  D.LUGARES = ['Nave 1 · Ensamble', 'Nave 2 · Pintura', 'Subestación eléctrica', 'Patio de maniobras', 'Área de calderas', 'Torre de enfriamiento', 'Almacén general', 'Comedor'];
+  const LUGAR_DE = { E1: [0, 4, 5, 6], E2: [2], E3: [0, 5], E5: [3], E6: [1], E7: [7] };
+  const TXT_INC = {
+    TELEFONO: ['Traía su teléfono sin pase de ingreso. Se quedó resguardado en caseta.', 'Intentó ingresar con su teléfono personal sin permiso autorizado.', 'Llevaba un teléfono con cámara a un área restringida.'],
+    ALCOHOL: ['Prueba de alcoholímetro positiva. No se le permitió el ingreso y se avisó a su supervisor.'],
+    CONDUCTA: ['Se negó a la revisión de pertenencias en el filtro de ingreso.', 'Discutió con el guardia en el filtro de ingreso.'],
+    PROBLEMA: ['Llegó sin su equipo de protección completo.', 'Quiso ingresar a un compañero sin registro.'],
+    OTRO: ['Olvidó su pase; se validó con su identificación oficial.', 'Llegó en un vehículo sin permiso de estacionamiento.'],
+    S_EPP: ['Sin lentes de seguridad en el área de esmerilado.', 'Arnés sin línea de vida a más de 1.80 m.', 'Guantes inadecuados para la tarea.', 'Sin protección auditiva en área de ruido.'],
+    S_ACTO: ['Pasó por debajo de una carga suspendida.', 'Usó el celular mientras operaba equipo.', 'Retiró la guarda de una esmeriladora.'],
+    S_SENAL: ['Cruzó la barricada del área de maniobras.', 'Ignoró la señal de área restringida.'],
+    S_EQUIPO: ['Escalera en mal estado.', 'Extensión eléctrica sin tierra física.', 'Herramienta hechiza.'],
+    S_TRABAJO: ['Soldadura con porosidad: se pidió retrabajo.', 'Andamio armado sin rodapié.', 'Pintura aplicada sin la preparación de la superficie.'],
+    S_PERMISO: ['Trabajo en caliente sin permiso vigente.', 'Ingresó a espacio confinado sin permiso de trabajo.'],
+    S_OTRO: ['Área de trabajo desordenada.', 'Residuos fuera de su contenedor.']
+  };
+  const ACCIONES = ['Plática de seguridad de 5 minutos con la cuadrilla', 'Se corrigió en el momento', 'Retroalimentación al supervisor del contratista', 'Se detuvo la actividad hasta corregir', 'Se repuso el equipo de protección', 'Se reforzó la barricada y la señalización'];
+  const pesado = (r, l) => { let t = 0; for (const x of l) t += x[1]; let v = r() * t; for (const x of l) { v -= x[1]; if (v < 0) return x[0]; } return l[l.length - 1][0]; };
+  const elegir = (r, l) => l[Math.floor(r() * l.length) % l.length];
+
+  /* ── 14 días de operación de la planta (misma historia en todos los equipos: depende sólo de la sala) ──
+     Entradas y salidas de quien estaba en regla (turno de día 05:30–18:30 o de noche), los intentos negados de quien no,
+     la toma de tensión arterial al llegar (6 de cada 10) y las incidencias del ingreso y del área operativa. */
+  const EN_REGLA = ['P01', 'P02', 'P06', 'P13', 'P14', 'P15', 'P16', 'P17', 'P18', 'P19', 'P20', 'P21', 'P23', 'P24', 'P25', 'P26'];
+  const NOCHE = { P16: 1, P20: 1, P26: 1 };
+  const TA_BASE = { P15: [137, 88], P23: [144, 93], P19: [128, 83], P21: [101, 62], P05: [126, 80] };
+  const MOTIVO_E2 = 'Empresa SERVICIOS ELÉCTRICOS REGIOMONTANOS — Opinión de cumplimiento del SAT (32-D): vencido';
+  const INTENTOS = [   // [persona, días atrás, hora, minuto, motivo]
+    ['P11', 11, 6, 30, 'Falta: Inducción de seguridad de la planta'], ['P05', 9, 6, 12, 'Falta: Licencia de conducir'], ['P03', 8, 6, 15, 'Falta: DC-3 Soldadura y corte'],
+    ['P08', 6, 6, 5, MOTIVO_E2], ['P12', 6, 7, 2, 'Empresa ANDAMIOS Y ALTURAS DEL BAJÍO — Falta: Pago del SUA del mes'], ['P09', 5, 6, 22, MOTIVO_E2],
+    ['P05', 4, 6, 41, 'Falta: Licencia de conducir'], ['P07', 3, 5, 58, MOTIVO_E2], ['P04', 2, 6, 33, 'Identificación oficial (INE): vencida'], ['P22', 1, 6, 48, 'DC-3 Espacios confinados: en revisión']
+  ];
+  function historia(E, creada, atras) {
+    const r = M.azar('historia|' + E.sala + '|' + creada);
+    const d0 = new Date(creada); d0.setHours(0, 0, 0, 0);
+    const medianoche = d => { const x = new Date(d0); x.setDate(x.getDate() - d); return +x; };
+    const ac = E.accesos, med = E.medico, inc = E.incidencias;
+    const acceso = (pid, tipo, t, motivos) => ac.push({ u: 'h' + ac.length, pid, tipo, t: Math.round(t), caseta: 'Acceso principal', motivos: motivos || [] });
+    const toma = (p, t) => {
+      const b = TA_BASE[p.id] || [107 + M.hash(p.id) % 17, 67 + M.hash(p.id + 'd') % 12];
+      const sis = Math.round(b[0] + (r() - 0.5) * 16), dia = Math.round(b[1] + (r() - 0.5) * 12), fc = Math.round(62 + r() * 32);
+      const apto = D.aptoTA(sis, dia), cat = D.categoriaTA(sis, dia), h = new Date(t).getHours();
+      med.push({ u: 'hm' + med.length, t: Math.round(t), pid: p.id, sis, dia, fc, apto, cat, por: D.MEDICOS[h >= 6 && h < 18 ? 0 : 1],
+        obs: apto ? '' : cat === 'BAJA' ? 'Presión baja: reposo, hidratación y nueva toma en 20 min.' : 'Nueva toma en 15 min; se avisó a su supervisor.' });
+    };
+    const incidencia = (p, ambito, tipo, t) => {
+      const lugares = LUGAR_DE[p.empresaId] || [6];
+      const x = { u: 'hi' + inc.length, t: Math.round(t), ambito, tipo, pid: p.id, lugar: ambito === 'operativa' ? D.LUGARES[elegir(r, lugares)] : 'Acceso principal', detalle: elegir(r, TXT_INC[tipo]),
+        por: ambito === 'operativa' ? elegir(r, D.SUPERVISORES) : D.USUARIOS.caseta, foto: ambito === 'operativa' && r() < 0.45, estado: 'abierta', cierre: null };
+      if (t < creada - 30 * 3600000 || r() < 0.35) { const tc = Math.min(creada - 600000, t + (1 + r() * 18) * 3600000); if (tc > t) { x.estado = 'cerrada'; x.cierre = { t: Math.round(tc), por: ambito === 'operativa' ? x.por : D.USUARIOS.planta, accion: elegir(r, ACCIONES) }; } }
+      inc.push(x);
+    };
+    for (let d = 13; d >= 0; d--) {
+      const b = medianoche(d), dow = new Date(b).getDay();
+      const f = dow === 0 ? 0.12 : dow === 6 ? 0.55 : 0.93;
+      const gente = EN_REGLA.concat(d >= 8 ? ['P07', 'P08', 'P09'] : []).map(id => E.personas[id]);
+      for (const p of gente) {
+        if (r() > f) continue;
+        const noche = !!NOCHE[p.id];
+        const te = b + (noche ? 17 * 60 + 35 + r() * 95 : 5 * 60 + 35 + r() * 110) * 60000;
+        if (te >= creada) continue;
+        if (r() < 0.012) { acceso(p.id, 'N', te, ['Alcoholímetro positivo: no se le permitió el ingreso']); incidencia(p, 'ingreso', 'ALCOHOL', te + 60000); continue; }
+        const ts = noche ? b + 86400000 + (5 * 60 + 40 + r() * 95) * 60000 : b + (15 * 60 + 20 + r() * 195) * 60000;
+        acceso(p.id, 'E', te);
+        if (ts < creada) acceso(p.id, 'S', ts);
+        if (r() < 0.62) { const tt = te + (8 + r() * 32) * 60000; if (tt < creada) toma(p, tt); }
+        if (r() < 0.06) incidencia(p, 'ingreso', pesado(r, [['TELEFONO', 46], ['PROBLEMA', 20], ['CONDUCTA', 14], ['OTRO', 20]]), te + (1 + r() * 3) * 60000);
+        if (r() < 0.13) {
+          const fin = Math.min(ts, creada) - 30 * 60000, ini = te + 50 * 60000;
+          if (fin > ini) incidencia(p, 'operativa', pesado(r, [['S_EPP', 30], ['S_ACTO', 18], ['S_SENAL', 14], ['S_EQUIPO', 12], ['S_TRABAJO', 12], ['S_PERMISO', 9], ['S_OTRO', 5]]), ini + r() * (fin - ini));
+        }
+      }
+    }
+    for (const x of INTENTOS) { const t = medianoche(x[1]) + (x[2] * 60 + x[3]) * 60000; if (t < creada) acceso(x[0], 'N', t, [x[4]]); }
+    // Hoy, a su hora de siempre (los avisos de arranque los cuentan)
+    acceso('P05', 'N', atras(0, 2, 30), ['Falta: Licencia de conducir']);
+    acceso('P07', 'N', atras(0, 2, 20), [MOTIVO_E2]);
+    acceso('P12', 'N', atras(0, 1, 50), ['Empresa ANDAMIOS Y ALTURAS DEL BAJÍO — Falta: Pago del SUA del mes']);
+    // Dos incidencias del área operativa todavía abiertas (el supervisor o la planta las cierran en la demostración)
+    inc.push({ u: 'hi' + inc.length, t: atras(0, 2, 5), ambito: 'operativa', tipo: 'S_EPP', pid: 'P17', lugar: D.LUGARES[3], detalle: 'Arnés sin línea de vida a más de 1.80 m.', por: D.SUPERVISORES[0], foto: false, estado: 'abierta', cierre: null });
+    inc.push({ u: 'hi' + inc.length, t: atras(0, 3, 40), ambito: 'operativa', tipo: 'S_SENAL', pid: 'P13', lugar: D.LUGARES[4], detalle: 'Cruzó la barricada del área de calderas.', por: D.SUPERVISORES[1], foto: false, estado: 'abierta', cierre: null });
+    ac.sort((a, b) => a.t - b.t);
+    med.sort((a, b) => a.t - b.t);
+    inc.sort((a, b) => a.t - b.t);
+    for (const x of inc) E.bitacora.push({ t: x.t, quien: x.por, rol: x.ambito === 'operativa' ? 'supervisor' : 'caseta', accion: 'Incidencia ' + (x.ambito === 'operativa' ? 'en área operativa' : 'en el ingreso'), detalle: D.nombreInc(x.tipo) + ' · ' + D.nombre(E.personas[x.pid]) + (x.lugar ? ' · ' + x.lugar : '') });
+  }
+
   D.semilla = function (info) {
     const creada = info.creada || Date.now(), hoy0 = V.iso(new Date(creada));
     const E = {
       sala: info.sala || 'LOCAL', creada, planta: { nombre: info.planta || 'Planta Monterrey (demo)' },
       matriz: D.matrizBase(), empresas: {}, personas: {}, docs: {}, porOwner: {}, accesos: [], avisos: [], bitacora: [], vetos: {}, leidos: {}, portal: {},
+      medico: [], incidencias: [],
       _cacheEmp: {}, _cachePer: {}, n: 0
     };
     const atras = (dias, horas, min) => creada - ((dias || 0) * 86400000) - ((horas || 0) * 3600000) - ((min || 0) * 60000);
     for (const e of EMPRESAS) {
-      E.empresas[e.id] = Object.assign({}, e, { alta: atras(e.id === 'E4' ? 1 : 150 + +e.id.slice(1) * 7), invitacion: { t: atras(e.id === 'E4' ? 1 : 150), entro: e.id === 'E4' ? null : atras(149) } });
+      const dias = e.id === 'E4' ? 1 : e.altaDias || 150 + +e.id.slice(1) * 7;
+      E.empresas[e.id] = Object.assign({}, e, { alta: atras(dias), invitacion: { t: atras(dias), entro: e.id === 'E4' ? null : atras(dias - 1) } });
+      delete E.empresas[e.id].altaDias;
     }
     for (const x of PERSONAS) {
-      const per = { id: x[0], empresaId: x[1], nombres: x[2], paterno: x[3], materno: x[4], puesto: x[8], actividades: x[9], alta: atras(40 + +x[0].slice(1)), qr: { n: 1, t: atras(40) } };
+      const n = +x[0].slice(1), ea = (EMPRESAS.find(e => e.id === x[1]) || {}).altaDias;
+      const alta = ea ? atras(ea - 1 - (n % 3), 3) : atras(40 + n);
+      const per = { id: x[0], empresaId: x[1], nombres: x[2], paterno: x[3], materno: x[4], puesto: x[8], actividades: x[9], alta, qr: { n: 1, t: ea ? alta : atras(40) } };
       per.curp = V.curpEsperada({ nombres: x[2], paterno: x[3], materno: x[4], sexo: x[5], nacimiento: x[6], entidad: x[7] });
       per.nss = D.nssPara(per);
       E.personas[per.id] = per;
@@ -287,12 +425,31 @@
     subir('empresa', 'E3', 'REPSE', 'ok', atras(1, 3), null);
     // SUA del mes (E1 con todo su personal; a E2 le falta una persona)
     for (const id of ['E1', 'E2']) aprobar('empresa', id, 'SUA', 2, id === 'E2' ? { faltaEnSua: [E.personas.P09.nss] } : null);
+    // Las contratistas que llegaron después (E5, E6, E7): su alta y sus renovaciones del mes, con algún rechazo de la validación automática
+    for (const id of ['E5', 'E6', 'E7']) {
+      const k = +id.slice(1), a = Math.round((creada - E.empresas[id].alta) / 86400000);
+      if (id === 'E6') subir('empresa', id, 'OPINION_SAT', 'negativo', atras(10, 4), null);      // llegó NEGATIVA: regresó sola al proveedor
+      if (id === 'E7') subir('empresa', id, 'SUA', 'vencido', atras(4, 12), null);               // el periodo anterior: regresó solo
+      aprobar('empresa', id, 'CSF', a - 2);
+      aprobar('empresa', id, 'REPSE', a - 1);
+      aprobar('empresa', id, 'POLIZA_RC', a - 1);
+      aprobar('empresa', id, 'OPINION_SAT', 3 + k);
+      aprobar('empresa', id, 'OPINION_IMSS', 2 + k);
+      aprobar('empresa', id, 'SUA', k - 3);
+    }
     // Documentos de cada persona
     for (const pid of Object.keys(E.personas)) {
-      const per = E.personas[pid];
+      const per = E.personas[pid], n = +pid.slice(1);
       const reqs = BASE.concat(...per.actividades.map(a => D.ACTIVIDADES[a].docs));
+      const tope = Math.round((creada - per.alta) / 86400000) - 1;                                  // nada antes de su alta
+      const dias = tipo => n > 12 ? (tipo === 'IMSS' ? 1 + (n * 5) % 12 : Math.min(diasDe[tipo] || 30, tope)) : diasDe[tipo] || 30;
       for (const tipo of reqs) {
         if (pid === 'P02' && tipo === 'MEDICO') { subir('persona', pid, tipo, 'ok', atras(355, 4), ['aprobado', atras(354, 2)], { p: { fecha: V.sumaDias(V.sumaMeses(hoy0, -12), 9) } }); continue; }
+        if (pid === 'P18' && tipo === 'MEDICO') { subir('persona', pid, tipo, 'ok', atras(tope, 4), ['aprobado', atras(tope, 1)], { p: { fecha: V.sumaDias(V.sumaMeses(hoy0, -12), 12) } }); continue; }
+        if (pid === 'P22' && tipo === 'DC3_CONFINADOS') { subir('persona', pid, tipo, 'ok', atras(0, 3, 20), null); continue; }
+        if (pid === 'P16' && tipo === 'IMSS') { subir('persona', pid, tipo, 'nombre', atras(7, 6), null); subir('persona', pid, tipo, 'ok', atras(7, 4), ['aprobado', atras(7, 1)]); continue; }
+        if (pid === 'P21' && tipo === 'IMSS') { subir('persona', pid, tipo, 'borroso', atras(5, 5), null); subir('persona', pid, tipo, 'ok', atras(5, 3), ['aprobado', atras(5, 1)]); continue; }
+        if (n > 12) { aprobar('persona', pid, tipo, dias(tipo)); continue; }
         if (pid === 'P03' && tipo === 'DC3_SOLDADURA') { subir('persona', pid, tipo, 'ok', atras(0, 2, 10), null); continue; }
         if (pid === 'P04' && tipo === 'INE') { subir('persona', pid, tipo, 'vencido', atras(1, 1), null); continue; }
         if (pid === 'P05' && tipo === 'LICENCIA') continue;
@@ -304,16 +461,17 @@
     }
     // P09: su alta en el IMSS acaba de llegar y no aparece en el SUA → la validación automática lo marca para revisarlo
     subir('persona', 'P09', 'IMSS', 'ok', atras(0, 5), null);
-    // Accesos de hoy
-    const acc = (pid, tipo, h, m, motivos) => E.accesos.push({ u: 'seed' + E.accesos.length, pid, tipo, t: atras(0, h, m), caseta: 'Acceso principal', motivos: motivos || [] });
-    acc('P01', 'E', 26, 30); acc('P01', 'S', 14, 40); acc('P02', 'E', 26, 10); acc('P02', 'S', 14, 20);
-    acc('P01', 'E', 3, 5); acc('P06', 'E', 2, 50); acc('P02', 'E', 2, 40);
-    acc('P05', 'N', 2, 30, ['Falta: Licencia de conducir']);
-    acc('P07', 'N', 2, 20, ['Empresa SERVICIOS ELÉCTRICOS REGIOMONTANOS — Opinión de cumplimiento del SAT (32-D): vencido']);
-    acc('P12', 'N', 1, 50, ['Empresa ANDAMIOS Y ALTURAS DEL BAJÍO — Falta: Pago del SUA del mes']);
-    E.accesos.sort((a, b) => a.t - b.t);
+    // 14 días de operación: entradas y salidas, tomas de tensión arterial e incidencias (los intentos negados de hoy, a su hora de siempre)
+    historia(E, creada, atras);
     // Avisos de arranque
     const aviso = (para, tipo, titulo, texto, t) => E.avisos.push({ u: 'seedav' + E.avisos.length, para, tipo, titulo, texto, t, canal: ['portal', 'correo'] });
+    // Las incidencias y las tomas «no apto» de las últimas 36 h ya se avisaron a la planta y a su contratista
+    for (const x of E.incidencias.filter(i => i.t > atras(1, 12))) {
+      const p = E.personas[x.pid], tn = D.nombreInc(x.tipo);
+      aviso('planta', 'mal', 'Incidencia ' + (x.ambito === 'operativa' ? 'en área operativa' : 'en el ingreso') + ': ' + tn, D.nombre(p) + ' (' + D.razonCorta(E.empresas[p.empresaId].razon) + ')' + (x.lugar ? ' · ' + x.lugar : ''), x.t);
+      aviso(p.empresaId, 'mal', 'Incidencia de su personal: ' + tn, D.nombre(p) + (x.lugar ? ' · ' + x.lugar : '') + ' — ' + x.detalle, x.t);
+    }
+    for (const x of E.medico.filter(m => !m.apto && m.t > atras(1, 12))) aviso('planta', 'aviso', 'Servicio médico: NO APTO', D.nombre(E.personas[x.pid]) + ' · TA ' + x.sis + '/' + x.dia + ' (' + D.nombreTA(x.cat) + ')', x.t);
     aviso('E1', 'mal', 'Documento no válido (validación automática)', 'La INE de JORGE ALBERTO CANTÚ LEAL venció. Sube una identificación vigente.', atras(1, 1));
     aviso('E1', 'mal', 'Intento de ingreso negado', 'MIGUEL ÁNGEL ROCHA PEÑA intentó ingresar: falta su licencia de conducir.', atras(0, 2, 30));
     aviso('E2', 'mal', 'Acceso suspendido: se venció la opinión del SAT', 'La opinión de cumplimiento del SAT venció. Mientras no se suba una nueva, su personal no puede ingresar a la planta.', atras(7, 0));
@@ -470,6 +628,33 @@
         else { E.vetos[p.id] = { motivo: String(op.motivo || '').slice(0, 200), quien, t }; bit('Suspendió el acceso', D.nombre(p) + ' · ' + op.motivo); }
         break;
       }
+      case 'med_toma': {
+        const p = E.personas[op.pid], s = Math.round(+op.sis), d = Math.round(+op.dia), fc = op.fc ? Math.round(+op.fc) : null;
+        if (!p || !(s >= 50 && s <= 260 && d >= 30 && d <= 180)) return E;
+        const apto = D.aptoTA(s, d), cat = D.categoriaTA(s, d);
+        (E.medico = E.medico || []).push({ u: op.u, t, pid: p.id, sis: s, dia: d, fc, apto, cat, por: quien, obs: String(op.obs || '').slice(0, 300) });
+        bit('Toma de tensión arterial', D.nombre(p) + ' · ' + s + '/' + d + ' mmHg · ' + D.nombreTA(cat) + ' · ' + (apto ? 'APTO' : 'NO APTO'));
+        if (!apto) avisar(E, 'planta', 'aviso', 'Servicio médico: NO APTO', D.nombre(p) + ' · TA ' + s + '/' + d + ' (' + D.nombreTA(cat) + ')', t, p.id);
+        break;
+      }
+      case 'incidencia': {
+        const p = E.personas[op.pid], amb = D.ambitoInc(op.tipo);
+        if (!p || !D.INC[amb].tipos[op.tipo]) return E;
+        const x = { u: op.u, t, ambito: amb, tipo: op.tipo, pid: p.id, lugar: String(op.lugar || (amb === 'ingreso' ? 'Acceso principal' : '')).slice(0, 80), detalle: String(op.detalle || '').slice(0, 500), por: quien, foto: op.foto || false, estado: 'abierta', cierre: null };
+        (E.incidencias = E.incidencias || []).push(x);
+        const tn = D.nombreInc(op.tipo);
+        bit('Incidencia ' + (amb === 'operativa' ? 'en área operativa' : 'en el ingreso'), tn + ' · ' + D.nombre(p) + (x.lugar ? ' · ' + x.lugar : ''));
+        avisar(E, 'planta', 'mal', 'Incidencia ' + (amb === 'operativa' ? 'en área operativa' : 'en el ingreso') + ': ' + tn, D.nombre(p) + ' (' + D.razonCorta(E.empresas[p.empresaId].razon) + ')' + (x.lugar ? ' · ' + x.lugar : ''), t, p.id);
+        avisar(E, p.empresaId, 'mal', 'Incidencia de su personal: ' + tn, D.nombre(p) + (x.lugar ? ' · ' + x.lugar : '') + (x.detalle ? ' — ' + x.detalle : ''), t, p.id);
+        break;
+      }
+      case 'inc_cerrar': {
+        const x = (E.incidencias || []).find(i => i.u === op.id);
+        if (!x || x.estado === 'cerrada') return E;
+        x.estado = 'cerrada'; x.cierre = { t, por: quien, accion: String(op.accion || '').slice(0, 300) };
+        bit('Cerró una incidencia', D.nombreInc(x.tipo) + ' · ' + D.nombre(E.personas[x.pid]) + (op.accion ? ' · ' + op.accion : ''));
+        break;
+      }
       case 'leido': if (op.para) E.leidos[op.para] = t; break;
       case 'matriz': {
         if (!op.m) return E;
@@ -528,8 +713,52 @@
       autoRechazados: docs.filter(d => d.auto.veredicto === 'rechazado').length, docs: docs.length,
       revisadosHoy: revisados.filter(d => d.rev.t >= +hoyIni).length, promRevisionMin: Math.round(prom / 60000),
       entradasHoy: acHoy.filter(a => a.tipo === 'E').length, negadosHoy: acHoy.filter(a => a.tipo === 'N').length, dentro: D.dentro(E).length,
+      tomasHoy: (E.medico || []).filter(m => m.t >= +hoyIni).length, noAptosHoy: (E.medico || []).filter(m => m.t >= +hoyIni && !m.apto).length,
+      incAbiertas: (E.incidencias || []).filter(i => i.estado !== 'cerrada').length, incHoy: (E.incidencias || []).filter(i => i.t >= +hoyIni).length,
       porVencer
     };
+  };
+
+  /* ── Para las gráficas de los tableros (con la hora de ahora) ── */
+  D.DIAS_SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  D.inicioDia = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return +d; };
+  /* Los últimos n días hasta hoy: [{ini, fin, et: 'lun 7', hoy}] */
+  D.ultimosDias = function (n) {
+    const l = [], h = new Date(D.inicioDia(Date.now()));
+    for (let i = n - 1; i >= 0; i--) {
+      const x = new Date(h); x.setDate(x.getDate() - i);
+      const y = new Date(x); y.setDate(y.getDate() + 1);
+      l.push({ ini: +x, fin: +y, et: D.DIAS_SEM[x.getDay()] + ' ' + x.getDate(), corto: String(x.getDate()), dow: x.getDay(), hoy: i === 0 });
+    }
+    return l;
+  };
+  D.porDia = (lista, dias, f) => dias.map(d => (lista || []).filter(x => x.t >= d.ini && x.t < d.fin && (!f || f(x))).length);
+  /* Personas dentro de planta cada «paso» minutos, de las 00:00 de hoy a ahora (la regla de «dentro»: su última lectura es
+     una entrada de las últimas 16 h). */
+  D.dentroCurva = function (E, paso) {
+    const ini = D.inicioDia(Date.now()), ahora = Date.now(), out = [];
+    const acc = E.accesos.filter(a => a.tipo !== 'N' && a.t >= ini - 16 * 3600000).sort((a, b) => a.t - b.t);
+    let k = 0; const ult = {};
+    const punto = t => {
+      while (k < acc.length && acc[k].t <= t) { ult[acc[k].pid] = acc[k]; k++; }
+      let n = 0; for (const a of Object.values(ult)) if (a.tipo === 'E' && a.t >= t - 16 * 3600000) n++;
+      return n;
+    };
+    for (let t = ini; t < ahora; t += paso * 60000) out.push({ t, n: punto(t) });
+    out.push({ t: ahora, n: punto(ahora) });
+    return out;
+  };
+  /* Por qué se negó un acceso, en pocas palabras (para agrupar). */
+  D.motivoNegado = function (m) {
+    m = String(m || '');
+    if (/^Acceso suspendido/i.test(m)) return 'Acceso suspendido por la planta';
+    if (/alcohol/i.test(m)) return 'Alcoholímetro positivo';
+    if (/^Empresa/i.test(m)) return 'Su empresa no está habilitada';
+    if (/vencid/i.test(m)) return 'Documento vencido';
+    if (/revisi[oó]n/i.test(m)) return 'Documento en revisión';
+    if (/^Falta/i.test(m)) return 'Le falta un documento';
+    if (/no v[aá]lido|no corresponde|alterad|reemplaz/i.test(m)) return 'Documento o QR no válido';
+    return 'Otro motivo';
   };
   D.subsDe = (E, id) => Object.values(E.empresas).filter(e => e.padre === id);
   D.personasDe = (E, id) => Object.values(E.personas).filter(p => p.empresaId === id && !p.baja).sort((a, b) => D.nombre(a).localeCompare(D.nombre(b)));
