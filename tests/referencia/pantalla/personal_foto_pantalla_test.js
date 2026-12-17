@@ -126,6 +126,9 @@ async function abrirEnPersonal(p, texto) {
     if (await c.isVisible('#hecho [data-foto-per]')) {          // (con los botones: «Tomar su fotografía»)
       await c.click('#hecho [data-foto-per]');
       await c.waitForSelector('#lqr.modo-foto:not([hidden])');
+      // (como una persona: «Tomar foto» cuando la cámara ya tiene imagen; antes no hace nada —«La cámara todavía no está lista»—
+      //  y la prueba fallaba a veces si el equipo estaba ocupado)
+      await c.waitForFunction(() => { const v = document.querySelector('#lqr video'); return !!v && v.videoWidth > 0; }, null, { timeout: 10000 });
       await c.click('#lqr [data-a=foto-tomar]'); await c.waitForSelector('#lqr.congelada');
       await c.click('#lqr [data-a=foto-guardar]');
       await c.waitForSelector('#lqr', { state: 'hidden' });

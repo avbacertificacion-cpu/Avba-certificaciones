@@ -94,17 +94,44 @@ class Personal {
     public static function auxiliarPermisos(?array $usr): bool {
         return ControlAccesos::esAuxiliar($usr) && self::puedeCargar($usr);
     }
-    /** ¿Este permiso NO lo da el auxiliar? Responde por qué (o '' si sí lo da). Un «Otro» que dice herramienta, material o mochila
-     *  tampoco («llave USB», «cargador de celular»: sí, son electrónicos). */
-    public static function fueraDeAuxiliar(array $tipos, string $detalle): string {
+    /** ¿Este permiso NO lo da el auxiliar (o la cuenta de permisos de dispositivos: $quien «Esta cuenta»)? Responde por qué (o '' si sí
+     *  lo da). Un «Otro» que dice herramienta, material o mochila tampoco («llave USB», «cargador de celular»: sí, son electrónicos). */
+    public static function fueraDeAuxiliar(array $tipos, string $detalle, string $quien = 'El auxiliar'): string {
         if (array_diff($tipos, self::TIPOS_AUXILIAR)) {
-            return 'El auxiliar sólo da permisos de dispositivos electrónicos (celular, computadora o tablet, radio u otro dispositivo electrónico). '
+            return $quien . ' sólo da permisos de dispositivos electrónicos (celular, computadora o tablet, radio u otro dispositivo electrónico). '
                  . 'Los de herramienta o material' . (isset(self::tipos()['MOCHILA']) ? ' y los de mochila' : '') . ' los da la caseta o el administrador de la planta.';
         }
         if (in_array('OTRO', $tipos, true) && in_array(self::tipoDeEquipo($detalle), ['HERRAMIENTA', 'MOCHILA'], true) && !self::esElectronico($detalle)) {
-            return '«' . mb_substr(trim($detalle), 0, 60) . '» parece herramienta, material o una mochila: el auxiliar sólo da permisos de dispositivos electrónicos.';
+            return '«' . mb_substr(trim($detalle), 0, 60) . '» parece herramienta, material o una mochila: ' . mb_strtolower(mb_substr($quien, 0, 1)) . mb_substr($quien, 1)
+                 . ' sólo da permisos de dispositivos electrónicos.';
         }
         return '';
+    }
+
+    /* PERMISOS DE DISPOSITIVOS ELECTRÓNICOS (perfil DISPOSITIVOS, en las dos plantas; dispositivos.html). Pedido del usuario (17/12/2026):
+       «Necesito crear otro tipo de usuario para ATC. Esta persona solo podrá dar de alta o de baja dispositivos electrónicos. Realizar una
+       búsqueda. Y de ahí asignar los permisos o quitarlos». Como el auxiliar, sólo los electrónicos (TIPOS_AUXILIAR, fueraDeAuxiliar), pero
+       es quien los administra: quita CUALQUIER permiso de un dispositivo electrónico (no sólo los suyos; queda en el historial con quién lo
+       quitó), ve las fotos de los permisos (descargar.php) y, en la planta donde el ID es el de la credencial del cliente (ATC: sin IDs
+       automáticos), también le da un permiso a un ID que no está en la base (como la caseta y Personal y permisos: cuidado 8). No cambia
+       vigencias ni carga la lista de Excel (api/index.php no se lo deja). */
+    public static function dispositivosPermisos(?array $usr): bool {
+        return ControlAccesos::esDispositivos($usr);
+    }
+    /** ¿Un permiso (sus tipos, lo que dice y quién lo dio) es de un dispositivo electrónico? Lo que quita la cuenta de permisos de
+     *  dispositivos: celular, computadora o tablet y radio; un «Otro», sólo si lo dice (esElectronico, o su texto es de un celular, una
+     *  computadora o un radio) o lo dio quien sólo da dispositivos electrónicos (esa cuenta o el auxiliar). Un «Otro» que no se sabe qué
+     *  es («PINZAS DE PRESIÓN», «CASCO»), no: lo quita la caseta o el administrador de la planta. */
+    public static function esPermisoElectronico(array $tipos, string $detalle, string $origen = ''): bool {
+        if (!$tipos || self::fueraDeAuxiliar($tipos, $detalle) !== '') return false;
+        if (!in_array('OTRO', $tipos, true)) return true;
+        return in_array($origen, ['dispositivos', 'auxiliar'], true) || self::esElectronico($detalle)
+            || in_array(self::tipoDeEquipo($detalle), ['CELULAR', 'COMPUTADORA', 'RADIO'], true);
+    }
+    /** (ATC) ¿Es un ID de credencial que se puede escribir sin que esté en la base? Sólo números (hasta 12) y no todos ceros: lo
+     *  mismo que acepta Personal y permisos («Ver o agregar permisos del ID …»). */
+    private static function idDeCredencial(string $id): bool {
+        return (bool)preg_match('/^\d{1,12}$/', $id) && (bool)preg_match('/[1-9]/', $id);
     }
 
     /* ── Tablas ──────────────────────────────────────────────────────────── */
@@ -910,6 +937,9 @@ class Personal {
         // la vigencia»). Sin la regla (CDU), como siempre: el guardia sólo quita los suyos de sus primeras horas.
         $editables = ControlAccesos::permisosEditables();
         $guardia = $editables && ControlAccesos::esCaseta($usr);
+        // La cuenta de permisos de dispositivos electrónicos quita cualquier permiso de un dispositivo electrónico (los administra);
+        // los de herramienta, material o mochila, no
+        $disp = self::dispositivosPermisos($usr) && self::esPermisoElectronico($tipos, (string)$f['detalle'], (string)($f['origen'] ?? ''));
         $cambio = !empty($f['_cambio']) ? ['por' => (string)$f['_cambio']['usuario_nombre'], 'cuando' => (string)$f['_cambio']['cuando'],
                                            'antes' => $f['_cambio']['antes'] ? (string)$f['_cambio']['antes'] : ''] : null;
         return [
@@ -920,7 +950,7 @@ class Personal {
             'con_foto' => (string)$f['foto'] !== '', 'con_foto_equipo' => !empty($f['foto_equipo']), 'origen' => (string)$f['origen'],
             'creado' => (string)$f['creado'], 'por' => (string)$f['usuario_nombre'],
             'activo' => (bool)$f['activo'], 'quitado_por' => (string)($f['quitado_por'] ?? ''),
-            'puede_quitar' => (bool)$f['activo'] && (self::puedeAdministrar($usr) || $propio || $guardia),
+            'puede_quitar' => (bool)$f['activo'] && (self::puedeAdministrar($usr) || $propio || $guardia || $disp),
             'puede_vigencia' => (bool)$f['activo'] && $editables && (self::puedeAdministrar($usr) || $guardia),
         ] + ($cambio ? ['cambio' => $cambio] : []);
     }
@@ -1046,24 +1076,41 @@ class Personal {
     }
 
     /**
-     * PERMISOS_PERSONA (GET; el auxiliar de CDU —auxiliarPermisos—, Administración y la planta; también en la vista previa): para dar
-     * permisos de dispositivos electrónicos desde cargar-base.html sin la lista del personal. {q}: quién se llama así o trae ese carnet
-     * (coincidencias, hasta BUSCAR_MAX, con cuántas son en total); {codigo}: esa persona (sólo de la base: NO_BASE) con sus permisos
-     * vigentes (de todos los tipos: así no se repite uno que ya tiene). Siempre responde `tipos`: los que da esta cuenta (el auxiliar, sólo
-     * los electrónicos: TIPOS_AUXILIAR) y `horas_quitar`. Sin fotos: el auxiliar no baja nada de descargar.php (sólo `con_foto`).
+     * PERMISOS_PERSONA (GET; el auxiliar de CDU —auxiliarPermisos—, la cuenta de permisos de dispositivos —dispositivosPermisos—,
+     * Administración y la planta; también en la vista previa): para dar permisos de dispositivos electrónicos sin la lista del personal
+     * (cargar-base.html y dispositivos.html: js/permisos-dispositivos.js). {q}: quién se llama así o trae ese carnet (coincidencias, hasta
+     * BUSCAR_MAX, con cuántas son en total); {codigo}: esa persona (de la base: NO_BASE) con sus permisos vigentes (de todos los tipos:
+     * así no se repite uno que ya tiene). (ATC) A la cuenta de permisos de dispositivos, un ID de credencial que no está en la base responde
+     * `fuera_base` con sus permisos: también se le dan (como en la caseta). Sin nada, sólo lo de esta cuenta. Siempre responde `tipos`: los
+     * que da esta cuenta (el auxiliar y la de dispositivos, sólo los electrónicos: TIPOS_AUXILIAR), `horas_quitar`, `carnet`, `quita_todos`
+     * (quita cualquiera de esos permisos, no sólo los suyos de sus primeras horas), `ve_fotos` (puede bajar sus fotos: el auxiliar no) y
+     * `fuera_base_ok` (le da permisos a un ID que no está en la base).
      */
     public function permisosPersona(array $p, array $usr): array {
         $aux = self::auxiliarPermisos($usr);
-        if (!$aux && !self::puedeAdministrar($usr)) return self::sinPermiso();
-        $r = ['status' => 'success', 'tipos' => $aux ? array_intersect_key(self::tipos(), array_flip(self::TIPOS_AUXILIAR)) : self::tipos(),
-              'horas_quitar' => self::HORAS_PARA_QUITAR, 'carnet' => (bool)Planta::carnet()];
+        $disp = self::dispositivosPermisos($usr);
+        $admin = self::puedeAdministrar($usr);
+        if (!$aux && !$disp && !$admin) return self::sinPermiso();
+        $fueraOk = $disp && !Planta::ids()['automaticos'];          // (ATC) el ID es el de la credencial del cliente: cuidado 8
+        $r = ['status' => 'success', 'tipos' => ($aux || $disp) ? array_intersect_key(self::tipos(), array_flip(self::TIPOS_AUXILIAR)) : self::tipos(),
+              'horas_quitar' => self::HORAS_PARA_QUITAR, 'carnet' => (bool)Planta::carnet(),
+              'quita_todos' => $disp || $admin, 've_fotos' => $disp || $admin, 'fuera_base_ok' => $fueraOk];
         $codigo = trim((string)($p['codigo'] ?? ''));
         if ($codigo !== '') {
             $clave = ControlAccesos::claveId(self::limpiarId($codigo));
-            if ($clave === '' || !preg_match('/\d/', $clave)) return ['status' => 'error', 'message' => 'Escribe el número del carnet o el nombre de la persona.'] + $r;
+            if ($clave === '' || !preg_match('/\d/', $clave))
+                return ['status' => 'error', 'message' => 'Escribe ' . (Planta::carnet() ? 'el número del carnet' : 'el ID de la credencial') . ' o el nombre de la persona.'] + $r;
             $st = $this->pdo->prepare("SELECT * FROM personal WHERE clave = ?");
             $st->execute([$clave]);
             $f = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$f && $fueraOk && self::idDeCredencial(self::limpiarId($codigo))) {
+                // Un ID que no está en la base: sus permisos (se guardan con el ID; la caseta los ve al leer esa credencial)
+                $r['fuera_base'] = true;
+                $r['codigo'] = self::idMostrado(self::limpiarId($codigo));
+                $r['clave'] = $clave;
+                $r['permisos'] = $this->permisosDe([$clave], $usr)[$clave] ?? [];
+                return $r;
+            }
             if (!$f) return ['status' => 'error', 'codigo' => 'NO_BASE', 'message' => (Planta::carnet() ? 'El carnet ' : 'El ID ')
                              . Planta::textoCarnet(self::idMostrado(self::limpiarId($codigo))) . ' no está en la base del personal.'] + $r;
             $r['persona'] = ['clave' => (string)$f['clave'], 'codigo' => (string)$f['codigo'], 'carnet' => Planta::textoCarnet((string)$f['codigo']),
@@ -1489,7 +1536,8 @@ class Personal {
     public function permisoAgregar(array $p, array $archivo, array $usr, array $equipo = []): array {
         $caseta = ControlAccesos::esCaseta($usr);
         $aux = self::auxiliarPermisos($usr);                         // (CDU) el auxiliar: sólo dispositivos electrónicos (fueraDeAuxiliar)
-        if (!$caseta && !$aux && !self::puedeAdministrar($usr)) return self::sinPermiso();
+        $disp = self::dispositivosPermisos($usr);                    // la cuenta de permisos de dispositivos electrónicos: también, sólo ésos
+        if (!$caseta && !$aux && !$disp && !self::puedeAdministrar($usr)) return self::sinPermiso();
         $uid = (string)($p['uid'] ?? '');
         if (!preg_match('/^[A-Za-z0-9-]{8,64}$/', $uid)) $uid = 'pm-' . bin2hex(random_bytes(12));
         $st = $this->pdo->prepare("SELECT id FROM personal_permisos WHERE uid = ?");
@@ -1509,13 +1557,16 @@ class Personal {
                     'message' => 'En esta planta, ' . $cual . ' sólo lo autoriza el administrador de la planta.'];
         }
         if (in_array('OTRO', $tipos, true) && $detalle === '') return ['status' => 'error', 'message' => 'Para «Otro permiso» escribe de qué es.'];
-        if ($aux) {
-            if (($fuera = self::fueraDeAuxiliar($tipos, $detalle)) !== '') return ['status' => 'error', 'codigo' => 'SOLO_ELECTRONICOS', 'message' => $fuera];
-            // Sólo a quien está en la base del personal (lo busca por su carnet o su nombre): un número mal escrito no se queda con un permiso
+        if ($aux || $disp) {
+            if (($fuera = self::fueraDeAuxiliar($tipos, $detalle, $aux ? 'El auxiliar' : 'Esta cuenta')) !== '') return ['status' => 'error', 'codigo' => 'SOLO_ELECTRONICOS', 'message' => $fuera];
+            // Sólo a quien está en la base del personal (lo busca por su carnet o su nombre): un número mal escrito no se queda con un
+            // permiso. (ATC) La cuenta de permisos de dispositivos, también a un ID de credencial que no está en la base (sólo números):
+            // el ID es el de la credencial del cliente y la caseta lo ve al leerla (cuidado 8)
             $en = $this->pdo->prepare("SELECT 1 FROM personal WHERE clave = ?");
             $en->execute([$clave]);
-            if (!$en->fetchColumn()) return ['status' => 'error', 'message' => (Planta::carnet() ? 'El carnet ' : 'El ID ') . Planta::textoCarnet(self::idMostrado($codigo))
-                                                                             . ' no está en la base del personal: búscalo por su carnet o su nombre.'];
+            if (!$en->fetchColumn() && !($disp && !Planta::ids()['automaticos'] && self::idDeCredencial($codigo)))
+                return ['status' => 'error', 'message' => (Planta::carnet() ? 'El carnet ' : 'El ID ') . Planta::textoCarnet(self::idMostrado($codigo))
+                                                          . ' no está en la base del personal: búscalo por su ' . (Planta::carnet() ? 'carnet' : 'ID') . ' o su nombre.'];
         }
         $vigencia = self::fechaValida($p['vigencia'] ?? '');
         if (trim((string)($p['vigencia'] ?? '')) !== '' && !$vigencia) return ['status' => 'error', 'message' => 'La fecha de vigencia no es válida.'];
@@ -1539,7 +1590,7 @@ class Personal {
             $this->pdo->prepare(
                 "INSERT INTO personal_permisos (uid, clave, tipos, detalle, vigencia, foto, foto_mini, origen, creado, usuario, usuario_nombre, activo, actualizado)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, 1, NOW())")
-                ->execute([$uid, $clave, implode(',', $tipos), $detalle, $vigencia, $foto, $mini, $caseta ? 'caseta' : ($aux ? 'auxiliar' : 'admin'),
+                ->execute([$uid, $clave, implode(',', $tipos), $detalle, $vigencia, $foto, $mini, $caseta ? 'caseta' : ($aux ? 'auxiliar' : ($disp ? 'dispositivos' : 'admin')),
                            mb_substr((string)($usr['usuario'] ?? ''), 0, 50), mb_substr((string)($usr['nombre'] ?? ''), 0, 150)]);
         } catch (\PDOException $e) {
             if ($e->getCode() === '23000') {                             // el mismo envío llegó dos veces a la vez
@@ -1564,6 +1615,9 @@ class Personal {
         $f = $st->fetch(PDO::FETCH_ASSOC);
         if (!$f || !$f['activo']) return ['status' => 'success', 'message' => 'Ese permiso ya no estaba activo.'];
         if (!$this->filaPermiso($f, $usr)['puede_quitar']) {
+            if (self::dispositivosPermisos($usr)) return ['status' => 'error', 'message' => 'Esta cuenta sólo quita permisos de dispositivos electrónicos (celular, computadora o '
+                . 'tablet, radio u otro dispositivo electrónico). Los de herramienta o material' . (isset(self::tipos()['MOCHILA']) ? ' y los de mochila' : '')
+                . ' los quita la caseta o el administrador de la planta.'];
             return ['status' => 'error', 'message' => 'Sólo Administración (o quien lo agregó, en las primeras ' . self::HORAS_PARA_QUITAR . ' horas) puede quitar un permiso.'];
         }
         $this->pdo->prepare("UPDATE personal_permisos SET activo = 0, actualizado = NOW(), quitado_por = ? WHERE id = ?")
@@ -3131,7 +3185,8 @@ class Personal {
             array_map(function ($f) use ($nombres) {
                 $q = $this->filaPermiso($f, null);
                 return [self::idMostrado((string)$f['clave']), $nombres[$f['clave']] ?? 'No está en la base', implode(', ', $q['nombres']), $q['detalle'],
-                        $q['vigencia'], $q['creado'], $q['por'], $q['origen'] === 'caseta' ? 'Caseta' : ($q['origen'] === 'excel' ? 'Lista de Excel' : ($q['origen'] === 'auxiliar' ? 'Auxiliar' : 'Administración'))];
+                        $q['vigencia'], $q['creado'], $q['por'], $q['origen'] === 'caseta' ? 'Caseta' : ($q['origen'] === 'excel' ? 'Lista de Excel' : ($q['origen'] === 'auxiliar' ? 'Auxiliar'
+                        : ($q['origen'] === 'dispositivos' ? 'Permisos de dispositivos' : 'Administración')))];
             }, $todos),
             [9, 34, 30, 40, 13, 17, 22, 14], ['texto', 'texto', 'texto', 'texto', 'fecha', 'fechahora', 'texto', 'texto'], $titulo);
         $archivo = 'PERSONAL_' . date('Y-m-d') . '_' . bin2hex(random_bytes(6)) . '.xlsx';

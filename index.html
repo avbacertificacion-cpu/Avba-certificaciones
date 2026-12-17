@@ -145,6 +145,7 @@
     if (s.rol === 'NOMINA' || s.rol === 'ASISTENCIA') { location.replace('asistencia.html'); return; }
     if (s.rol === 'SUPERVISOR') { location.replace('supervisor.html'); return; }    // el supervisor (CDU): sólo sus cursos DC-3
     if (s.rol === 'AUXILIAR') { location.replace('cargar-base.html'); return; }     // el auxiliar (CDU): sólo sube el Excel de la base
+    if (s.rol === 'DISPOSITIVOS') { location.replace('dispositivos.html'); return; }   // sólo da y quita permisos de dispositivos electrónicos
     $('fuera').hidden = true; $('dentro').hidden = false;
     $('saludo').textContent = (s.nombre || s.usuario) + ' · ' + (NOMBRES[s.rol] || s.rol);
     $('m-cuentas').hidden = s.rol !== 'ADMIN';

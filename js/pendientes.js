@@ -212,7 +212,8 @@
   /* Un teléfono que inició sesión antes de que existiera la llave de subida la pide una vez */
   function asegurarLlave() {
     var s = leerJSON('ca_sesion', {}) || {};
-    if (!s.token || s.llave_envio || s.rol === 'CLIENTE' || s.rol === 'AVBA' || navigator.onLine === false) return;
+    // (las cuentas que no dejan nada en una cola no tienen llave: el servidor no se la da)
+    if (!s.token || s.llave_envio || ['CLIENTE', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS'].indexOf(s.rol) >= 0 || navigator.onLine === false) return;
     fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
                  body: JSON.stringify({ action: 'LLAVE_ENVIO', payload: {} }) })
       .then(function (r) { return r.json(); })

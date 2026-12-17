@@ -12,6 +12,7 @@ window.CA_DESTINOS = {
   AVBA:    'tablero.html',   // Personal de AVBA: el tablero sólo con su gente (entradas, salidas, horas)
   SUPERVISOR: 'supervisor.html',   // Supervisor (CDU): escanea el QR del carnet y ve los cursos DC-3 vigentes
   AUXILIAR:   'cargar-base.html',  // Auxiliar (CDU): sólo sube el Excel de la base del personal
+  DISPOSITIVOS: 'dispositivos.html',   // Permisos de dispositivos electrónicos: buscar a la persona, dar y quitar esos permisos
 };
 /* Clave de la sesión en este navegador. Con prefijo ca_: la plataforma
    comparte dominio con el Sistema de Gestión (que usa avba_session). */

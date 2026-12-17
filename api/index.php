@@ -276,6 +276,15 @@ try {
                                                                  'PERMISOS_PERSONA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR', 'PERMISOS_IMPORTAR'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo carga el Excel de la base del personal, imprime los carnets y da permisos de dispositivos electrónicos.'], 403);
     }
+    // Permisos de dispositivos electrónicos (en las dos plantas; dispositivos.html). Pedido del usuario (17/12/2026): «Necesito crear otro
+    // tipo de usuario para ATC. Esta persona solo podrá dar de alta o de baja dispositivos electrónicos. Realizar una búsqueda. Y de ahí
+    // asignar los permisos o quitarlos». Sólo busca a una persona (PERMISOS_PERSONA), le da un permiso de celular, computadora o tablet,
+    // radio u otro dispositivo electrónico (PERMISO_AGREGAR) y le quita uno de ésos (PERMISO_QUITAR): Personal::dispositivosPermisos.
+    // Ni la caseta, ni la base, ni el tablero, ni cambiar vigencias ni la lista de Excel; tampoco recibe llave de subida.
+    if (ControlAccesos::esDispositivos($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO',
+                                                                     'PERMISOS_PERSONA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR'], true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo da y quita permisos de dispositivos electrónicos.'], 403);
+    }
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'VERIFICAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
@@ -327,7 +336,8 @@ try {
             respuesta($auth->verificarMiContrasena($datos, $usr));
         case 'LLAVE_ENVIO':                 // un teléfono que inició sesión antes de que existiera la llave de subida
             if ($metodo !== 'POST' || !empty($usr['por_llave'])) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
-            if (ControlAccesos::esCliente($usr) || ControlAccesos::esPersonalAvba($usr) || ControlAccesos::esAuxiliar($usr)) respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta.'], 403);
+            if (ControlAccesos::esCliente($usr) || ControlAccesos::esPersonalAvba($usr) || ControlAccesos::esAuxiliar($usr) || ControlAccesos::esDispositivos($usr))
+                respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta.'], 403);
             respuesta(['status' => 'success', 'llave_envio' => Auth::llaveNueva($pdo, (int)$usr['id'])]);
         // (ATC) Los descansos programados (api/Descansos.php, descansos.html): Administración AVBA y el cliente con la casilla
         // «Puede programar descansos». Ese día la caseta no deja entrar a esa persona

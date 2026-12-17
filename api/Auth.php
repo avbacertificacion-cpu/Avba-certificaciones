@@ -28,6 +28,9 @@
               la base del personal (cargar-base.html: SharePoint y «Cargar Excel» con su revisión), imprime los
               carnets de ingreso y da permisos de dispositivos electrónicos (Personal::auxiliarPermisos).
               No ve la lista del personal, la caseta ni el tablero (en la revisión de la carga sí ve nombres, empresas y su color).
+     DISPOSITIVOS  Permisos de dispositivos electrónicos (en las dos plantas): sólo busca a una persona y le da o le quita
+              permisos de celular, computadora o tablet, radio u otro dispositivo electrónico (dispositivos.html;
+              Personal::dispositivosPermisos). Nada más: ni la caseta, ni la base, ni el tablero.
 
    Tomado del Sistema de Gestión (api/Auth.php de la rama principal):
    contraseña con password_hash, una sesión por equipo (sesiones_usuario) y
@@ -41,7 +44,7 @@ require_once __DIR__ . '/Descansos.php';     // (ATC) la casilla «Puede program
 class Auth {
     private PDO $pdo;
 
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR'];
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS'];
     public const NOMBRES_ROL = [
         'ADMIN'   => 'Administración AVBA',
         'PLANTA'  => 'Administrador de accesos de la planta',
@@ -53,6 +56,7 @@ class Auth {
         'AVBA'    => 'Personal de AVBA · entradas y salidas',
         'SUPERVISOR' => 'Supervisor · cursos DC-3',
         'AUXILIAR'   => 'Auxiliar · carga de la base del personal',
+        'DISPOSITIVOS' => 'Permisos de dispositivos electrónicos',
     ];
     /** Los perfiles que sólo existen en la planta que los tiene en su archivo (Planta::perfiles; CDU: el supervisor y el auxiliar). */
     public const ROLES_DE_PLANTA = ['SUPERVISOR', 'AUXILIAR'];
@@ -227,8 +231,9 @@ class Auth {
                 'nombre' => (string)$row['nombre'], 'rol' => (string)$row['rol'], 'expira' => $expira,
                 'turno' => $row['rol'] === 'ACCESOS' ? $this->turnoDe((int)$row['id']) : '',
                 'modo' => $row['rol'] === 'ACCESOS' ? $this->modoDe((int)$row['id']) : '',
-                // El cliente, el personal de AVBA y el supervisor sólo consultan: no capturan nada que deba subirse después
-                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA', 'SUPERVISOR', 'AUXILIAR'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id']),
+                // El cliente, el personal de AVBA y el supervisor sólo consultan: no capturan nada que deba subirse después (el auxiliar
+                // y el de permisos de dispositivos electrónicos guardan con internet, al momento: tampoco dejan nada en una cola)
+                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id']),
                 // ¿Esta planta baja la base local al iniciar sesión («Preparando este equipo»: regla baseLocal, sólo CDU)? ATC no
                 'base_local' => class_exists('Planta') && Planta::baseLocal(),
                 // El cliente o el personal de AVBA que también ve otras plantas («Plantas que puede ver»): login.html abre su sesión
@@ -412,7 +417,7 @@ class Auth {
         $conModo = ControlAccesos::asegurarModoCuentas($this->pdo);
         $filas = $this->pdo->query(
             "SELECT id, usuario, rol, nombre, activo, fecha_alta, ultimo_acceso" . ($conTurno ? ", turno" : ", NULL AS turno") . ($conModo ? ", modo" : ", NULL AS modo") . "
-               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'SUPERVISOR', 'AUXILIAR', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
+               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
         )->fetchAll(PDO::FETCH_ASSOC);
         $sesiones = [];
         foreach ($this->pdo->query("SELECT usuario_id, COUNT(*) n FROM sesiones_usuario WHERE expira > NOW() GROUP BY usuario_id")->fetchAll(PDO::FETCH_ASSOC) as $f) {

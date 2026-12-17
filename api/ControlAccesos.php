@@ -51,8 +51,9 @@ class ControlAccesos {
      *  administra y ASISTENCIA pasa lista: Asistencia.php; el enrutador les rechaza todo lo demás) y el personal de AVBA
      *  (AVBA: el tablero sólo con la gente de AVBA, Tablero::soloPersonal; como el cliente, sólo consulta) y el supervisor
      *  (SUPERVISOR, sólo en la planta que lo tiene: escanea el QR del carnet y ve los cursos DC-3 vigentes de la persona) y el
-     *  auxiliar (AUXILIAR, sólo en la planta que lo tiene: sólo sube el Excel de la base del personal, cargar-base.html). */
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR'];
+     *  auxiliar (AUXILIAR, sólo en la planta que lo tiene: sólo sube el Excel de la base del personal, cargar-base.html) y el de
+     *  permisos de dispositivos electrónicos (DISPOSITIVOS, en las dos plantas: sólo da y quita esos permisos, dispositivos.html). */
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS'];
 
     private const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
     private const MESES = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
@@ -141,6 +142,12 @@ class ControlAccesos {
     /** El auxiliar (perfil de la planta que lo tiene: CDU): sólo sube el Excel de la base del personal (cargar-base.html). */
     public static function esAuxiliar(?array $usr): bool {
         return ($usr['rol'] ?? '') === 'AUXILIAR';
+    }
+
+    /** Permisos de dispositivos electrónicos (en las dos plantas): sólo busca a una persona y le da o le quita permisos de celular,
+     *  computadora o tablet, radio u otro dispositivo electrónico (dispositivos.html; Personal::dispositivosPermisos). */
+    public static function esDispositivos(?array $usr): bool {
+        return ($usr['rol'] ?? '') === 'DISPOSITIVOS';
     }
 
     /* ── Tabla y carpeta ────────────────────────────────────────────────── */

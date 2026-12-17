@@ -29,8 +29,8 @@ const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest
   // ── 1) CDU: la lista de perfiles, sólo para Administración AVBA ──
   let r = await api(CDU, 'tok-admin', 'VISTA_PERFILES');
   const roles = (r.perfiles || []).map(p => p.rol);
-  ok(r.status === 'success' && roles.join(',') === 'ACCESOS,PLANTA,CLIENTE,AVBA,MEDICO,ASISTENCIA,NOMINA,SUPERVISOR,AUXILIAR',
-     'CDU: VISTA_PERFILES da los 9 perfiles en orden, también el supervisor y el auxiliar (' + roles.join(',') + ')');
+  ok(r.status === 'success' && roles.join(',') === 'ACCESOS,PLANTA,CLIENTE,AVBA,MEDICO,ASISTENCIA,NOMINA,SUPERVISOR,AUXILIAR,DISPOSITIVOS',
+     'CDU: VISTA_PERFILES da los 10 perfiles en orden, también el supervisor, el auxiliar y el de permisos de dispositivos (' + roles.join(',') + ')');
   const guardias = (r.perfiles || []).find(p => p.rol === 'ACCESOS') || {};
   ok((guardias.cuentas || []).some(c => c.usuario === 'punto1' && c.detalle === 'Turno de día') && !(r.perfiles || []).some(p => p.rol === 'ADMIN'),
      'cada perfil trae sus cuentas activas (el guardia, con su turno) y Administración AVBA no está (es quien mira)');

@@ -22,7 +22,8 @@
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
    El personal de AVBA sólo baja los reportes de su gente (TABLERO_AVBA_…).
-   Cada perfil tiene su lista de lo que puede pedir ($tiposDe): el que no está (el auxiliar de CDU) no baja nada.
+   Cada perfil tiene su lista de lo que puede pedir ($tiposDe): el que no está no baja nada (el auxiliar de CDU, sólo el PDF de los
+   carnets; el de permisos de dispositivos electrónicos, sólo las fotos de los permisos).
    ══════════════════════════════════════════════════════════════ */
 
 // Cualquier texto que se cuele antes (un espacio o salto de línea fuera de las etiquetas
@@ -73,10 +74,12 @@ if (Asistencia::esLista($usr) || (Asistencia::esNomina($usr) && !in_array($tipo,
 // no baja NADA: así un perfil nuevo empieza sin permiso. El auxiliar (CDU: sólo sube el Excel de la base del personal) no baja nada.
 $tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['reporte'], 'AVBA' => ['reporte'], 'NOMINA' => ['asistencia', 'registro_id', 'pago_comprobante'],
             'AUXILIAR' => ['carnets'],    // el auxiliar (CDU): sólo el PDF de los carnets de ingreso que él armó (cuidado 43)
-            'MEDICO' => ['med_reporte']]; // el servicio médico: las hojas de sus reportes del turno (cuidado 44)
+            'MEDICO' => ['med_reporte'],  // el servicio médico: las hojas de sus reportes del turno (cuidado 44)
+            'DISPOSITIVOS' => ['permiso_foto']];   // permisos de dispositivos electrónicos: las fotos de los permisos (el pase y el equipo; cuidado 47)
 $puedeTipos = $tiposDe[(string)($usr['rol'] ?? '')] ?? [];
 if ($puedeTipos !== '*' && !in_array($tipo, $puedeTipos, true))
-    fallo(403, ControlAccesos::esAuxiliar($usr) ? 'Esta cuenta sólo carga el Excel de la base del personal.' : 'Tu cuenta no descarga archivos.');
+    fallo(403, ControlAccesos::esAuxiliar($usr) ? 'Esta cuenta sólo carga el Excel de la base del personal.'
+               : (ControlAccesos::esDispositivos($usr) ? 'Esta cuenta sólo ve las fotos de los permisos.' : 'Tu cuenta no descarga archivos.'));
 
 if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     $ca = new ControlAccesos($pdo);

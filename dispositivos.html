@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Permisos de dispositivos · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<link rel="stylesheet" href="css/permisos-dispositivos.css">  <!-- la tarjeta de los permisos (js/permisos-dispositivos.js) -->
+<!--
+  PERMISOS DE DISPOSITIVOS ELECTRÓNICOS (perfil DISPOSITIVOS, en las dos plantas; cuidado 47 de CLAUDE.md). Pedido del usuario
+  (17/12/2026): «Necesito crear otro tipo de usuario para ATC. Esta persona solo podrá dar de alta o de baja dispositivos electrónicos.
+  Realizar una búsqueda. Y de ahí asignar los permisos o quitarlos».
+  · Sólo esto: buscar a la persona por su ID (o su carnet, en CDU) o por su nombre mientras se escribe (PERMISOS_PERSONA), ver sus permisos
+    vigentes con sus fotos, darle uno (PERMISO_AGREGAR: celular, computadora o tablet, radio u otro dispositivo electrónico; ni herramientas
+    ni mochilas: Personal::fueraDeAuxiliar) y quitarle uno de ésos (PERMISO_QUITAR: cualquiera, no sólo los suyos; queda en el historial
+    con su nombre). En ATC, también a un ID que no está en la base (el permiso se guarda con el ID: la caseta lo ve al leer esa credencial).
+    «Cambiar mi contraseña» y «Salir».
+  · El MISMO código de la tarjeta del auxiliar de CDU (js/permisos-dispositivos.js), sin «Cargar permisos desde Excel».
+  · No cambia vigencias ni ve la caseta, la lista del personal o el tablero: el servidor le rechaza todo lo demás (api/index.php) y de
+    descargar.php sólo baja las fotos de los permisos. Sin la base local: consulta al servidor (con internet).
+-->
+<style>
+  .pie{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  #f-pass{margin-top:12px}
+</style>
+</head>
+<body>
+<header class="barra">
+  <div><h1>Permisos de dispositivos <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="hola">Celular, computadora o tablet, radio y otros dispositivos electrónicos</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Esta página es de la cuenta que da y quita permisos de dispositivos electrónicos.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <!-- Buscar a la persona, sus permisos, agregar y quitar: la tarjeta #c-perm la pone js/permisos-dispositivos.js -->
+    <div data-permisos="tarjeta"></div>
+
+    <div class="card">
+      <div class="pie">
+        <button class="btn sec chico" type="button" id="b-pass">Cambiar mi contraseña</button>
+        <button class="btn sec chico" type="button" id="b-salir">Salir</button>
+      </div>
+      <form id="f-pass" hidden autocomplete="off">
+        <div class="aviso" id="msg-pass" hidden role="status"></div>
+        <div class="campo"><label for="p-actual">Contraseña actual</label><input type="password" id="p-actual" required autocomplete="current-password"></div>
+        <div class="campo"><label for="p-nueva">Contraseña nueva (al menos 8 caracteres)</label><input type="password" id="p-nueva" required minlength="8" autocomplete="new-password"></div>
+        <div class="campo"><label for="p-nueva2">Otra vez la nueva</label><input type="password" id="p-nueva2" required minlength="8" autocomplete="new-password"></div>
+        <div class="fila"><button class="btn" type="submit" id="b-pass-ok">Cambiar</button><button class="btn sec" type="button" id="b-pass-no">Cancelar</button></div>
+      </form>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/destinos.js"></script>
+<script src="js/permisos-dispositivos.js"></script>  <!-- la tarjeta de los permisos de dispositivos electrónicos -->
+<script src="js/app-actualizar.js"></script>  <!-- la app: aviso de versión nueva y su diagnóstico -->
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=dispositivos.html'); return; }
+  // Administración AVBA y el administrador de la planta dan y quitan permisos desde Personal y permisos (y la caseta, desde «Buscar persona»)
+  if (ses.rol === 'ADMIN' || ses.rol === 'PLANTA') { location.replace('personal.html'); return; }
+  if (ses.rol !== 'DISPOSITIVOS') {
+    var d = (window.CA_DESTINOS || {})[ses.rol];
+    if (d && d !== 'dispositivos.html') { location.replace(d); return; }
+    $('sin-permiso').hidden = false; return;
+  }
+  $('todo').hidden = false;
+  $('hola').textContent = (ses.nombre || ses.usuario || '') + ' · Permisos de dispositivos electrónicos';
+  var previa = !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa);
+
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4000); }
+  function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=dispositivos.html'); }
+  function salir() { fuera(); throw new Error('Tu sesión venció.'); }
+  function json(r) { if (r.status === 401) salir(); return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); }); }
+  function get(accion, q) {
+    var u = API + '?action=' + accion; for (var k in q || {}) u += '&' + k + '=' + encodeURIComponent(q[k]);
+    return fetch(u, { headers: { Authorization: 'Bearer ' + ses.token } }).then(json);
+  }
+  function post(accion, payload) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token },
+                        body: JSON.stringify({ action: accion, payload: payload || {} }) }).then(json);
+  }
+  function postForm(fd) { return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(json); }
+
+  /* ── Buscar a la persona, sus permisos, agregar y quitar: el mismo código del auxiliar (js/permisos-dispositivos.js) ──
+     El servidor decide qué puede dar (sólo dispositivos electrónicos), qué puede quitar (cualquier permiso de ésos) y a quién (en ATC,
+     también a un ID que no está en la base) */
+  CA_PERMISOS_DISP.iniciar({ get: get, post: post, postForm: postForm, toast: toast, token: function () { return ses.token; }, excel: false, uid: 'dsp' });
+  // El servidor confirma quién es (si Administración le cambió el perfil, a su página)
+  get('SESION').then(function (r) {
+    if (r && r.status === 'success') {
+      if (r.rol && r.rol !== 'DISPOSITIVOS' && !previa) { location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html'); return; }
+      if (r.nombre) $('hola').textContent = r.nombre + ' · ' + (r.nombre_rol || 'Permisos de dispositivos electrónicos');
+    }
+  }).catch(function () {});
+
+  /* ── Salir y la contraseña ── */
+  $('b-salir').addEventListener('click', function () {
+    fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token }, body: JSON.stringify({ action: 'LOGOUT', payload: {} }) })
+      .then(fuera, fuera);
+  });
+  if (previa) $('b-pass').hidden = true;             // (en la vista previa, la contraseña sería la de Administración)
+  $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
+  $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
+  $('f-pass').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var m = $('msg-pass');
+    function msg(t, bien) { m.textContent = t; m.className = 'aviso ' + (bien ? 'bien' : 'mal'); m.hidden = false; }
+    if ($('p-nueva').value !== $('p-nueva2').value) { msg('Las dos contraseñas nuevas no coinciden.'); return; }
+    $('b-pass-ok').disabled = true;
+    post('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
+      $('b-pass-ok').disabled = false;
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); } else msg((r && r.message) || 'No se pudo cambiar.');
+    }).catch(function (e) { $('b-pass-ok').disabled = false; msg((e && e.message) || 'No se pudo conectar con el servidor.'); });
+  });
+})();
+</script>
+</body>
+</html>

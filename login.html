@@ -91,6 +91,7 @@
       if (rol === 'MEDICO' && v !== 'medico.html') v = '';             // el servicio médico sólo usa su pantalla
       if (rol === 'SUPERVISOR' && v !== 'supervisor.html') v = '';     // y el supervisor, la suya (los cursos DC-3)
       if (rol === 'AUXILIAR' && v !== 'cargar-base.html') v = '';      // y el auxiliar (CDU), la suya (subir el Excel de la base)
+      if (rol === 'DISPOSITIVOS' && v !== 'dispositivos.html') v = '';  // y la de permisos de dispositivos electrónicos, la suya
       if (v) return v;
     }
     return (window.CA_DESTINOS || {})[rol] || 'index.html';

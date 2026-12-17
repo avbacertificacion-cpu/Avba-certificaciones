@@ -26,7 +26,7 @@ class VistaPrevia {
         'PADRON_CAJA', 'CURSOS_CAJA', 'PADRON_LISTAR', 'PADRON_FICHA', 'PADRON_FALTANTES', 'PADRON_EXCEL', 'VETOS_LISTAR',
         'DRIVE_ESTADO', 'SP_ENLACE', 'QR_ETIQUETAS', 'PADRON_CARGAS',
         'PADRON_IMPORTAR',                                   // sólo la revisión (como() rechaza aplicar y la copia de Drive): nada se guarda
-        'PERMISOS_PERSONA',                                  // (CDU) el auxiliar busca a quién darle un permiso de dispositivo electrónico
+        'PERMISOS_PERSONA',                                  // el auxiliar (CDU) y la cuenta de permisos de dispositivos buscan a quién darle un permiso
         'PERMISOS_IMPORTAR',                                 // «Cargar permisos»: también sólo la revisión (como() rechaza aplicar)
         'MEDICO_REGLAS', 'MEDICO_EXISTEN', 'MEDICO_LISTAR', 'MEDICO_PERSONA', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF',
         'MED_REPORTES',                                      // los reportes del turno del servicio médico: sólo verlos (mandarlos, no)
@@ -52,6 +52,7 @@ class VistaPrevia {
         'NOMINA'     => 'La administración de la asistencia: llegadas por turno, la semana con su Excel, colaboradores (y los registros del personal de AVBA por enlace), plantas y cuentas.',
         'SUPERVISOR' => 'Escanear el QR del carnet y ver los cursos DC-3 vigentes de la persona, y levantarle incidencias (mal uso del EPP, trabajo mal ejecutado…).',
         'AUXILIAR'   => 'Sólo sube el Excel de la base del personal (SharePoint y «Cargar Excel» con su revisión), imprime los carnets de ingreso y da permisos de dispositivos electrónicos (celular, computadora o tablet, radio…); no ve la lista del personal, la caseta ni el tablero. En la revisión sí ve nombres, empresas y el color en la caseta de quien cambia, no se carga o ya no viene.',
+        'DISPOSITIVOS' => 'Sólo busca a una persona por su carnet o su nombre y le da o le quita permisos de dispositivos electrónicos (celular, computadora o tablet, radio u otro); nada más: ni la caseta, ni la lista del personal, ni el tablero.',
     ];
 
     /** ¿Esta planta tiene la vista previa de los perfiles? (regla vistaPerfiles de su archivo: CDU) */

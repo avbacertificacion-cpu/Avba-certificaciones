@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
 <link rel="stylesheet" href="css/carga-base.css">  <!-- «Cargar Excel» con su revisión y SharePoint (js/carga-base.js) -->
+<link rel="stylesheet" href="css/permisos-dispositivos.css">  <!-- los permisos de dispositivos electrónicos (js/permisos-dispositivos.js) -->
 <!--
   El AUXILIAR (perfil AUXILIAR, sólo en la planta que lo tiene: CDU). Pedido del usuario: «necesito poder crear un usuario que sea
   auxiliar, es decir, ese usuario solo podrá entrar a la pestaña para subir el Excel».
@@ -18,10 +19,11 @@
     14/12/2026, «Es la misma persona» de un carnet detenido: pedido del usuario), con el MISMO código de Personal y permisos
     (js/carga-base.js); «Cambiar mi contraseña» y «Salir».
   · Permisos de dispositivos electrónicos (pedido del usuario, 16/12/2026: «el perfil de auxiliar deberá poder asignar permisos de
-    dispositivos electrónicos»; tarjeta #c-perm): busca a la persona por su carnet o su nombre (PERMISOS_PERSONA), ve sus permisos
-    vigentes, le agrega uno (PERMISO_AGREGAR: celular, computadora o tablet, radio u otro dispositivo electrónico; ni herramientas ni
-    mochilas: Personal::fueraDeAuxiliar; sólo a quien está en la base), quita los que él dio en sus primeras horas (PERMISO_QUITAR) y
-    carga la lista de Excel (PERMISOS_IMPORTAR, sólo los renglones de dispositivos electrónicos). No cambia vigencias ni ve las fotos.
+    dispositivos electrónicos»; tarjeta #c-perm, el MISMO código de dispositivos.html: js/permisos-dispositivos.js): busca a la persona
+    por su carnet o su nombre (PERMISOS_PERSONA), ve sus permisos vigentes, le agrega uno (PERMISO_AGREGAR: celular, computadora o
+    tablet, radio u otro dispositivo electrónico; ni herramientas ni mochilas: Personal::fueraDeAuxiliar; sólo a quien está en la base),
+    quita los que él dio en sus primeras horas (PERMISO_QUITAR) y carga la lista de Excel (PERMISOS_IMPORTAR, sólo los renglones de
+    dispositivos electrónicos). No cambia vigencias ni ve las fotos.
   · No ve la lista del personal, la caseta, el tablero ni la copia de Drive, y no baja ningún archivo (salvo el PDF de los carnets):
     el servidor le rechaza todo lo demás (api/index.php, descargar.php). En la revisión SÍ ve nombres, empresas y el color en la caseta (con su
     motivo) de quien cambia, no se carga o ya no viene. No carga un Excel más viejo que el último que se cargó, sin la fecha en que se
@@ -35,50 +37,6 @@
   .grande-btn{width:100%;padding:16px;font-size:17px;margin-top:12px}
   .pie{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:4px}
   #f-pass{margin-top:12px}
-  /* Permisos de dispositivos electrónicos (pensado para el teléfono: letra de 16 px en lo que se escribe, así el iPhone no agranda la página) */
-  .pa-q{width:100%;margin-top:12px;padding:13px 14px;border:1.5px solid var(--borde);border-radius:12px;font:inherit;font-size:16px;color:var(--texto);background:#fff;outline:none;-webkit-appearance:none;appearance:none}
-  .pa-q:focus{border-color:var(--azul);box-shadow:0 0 0 3px rgba(24,95,165,.12)}
-  .pa-lista{margin-top:8px;border:1px solid var(--borde);border-radius:12px;overflow:hidden;background:#fff}
-  .pa-op{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--borde);background:#fff;padding:11px 12px;font:inherit;font-size:14.5px;cursor:pointer;color:var(--texto)}
-  .pa-op:last-child{border-bottom:0}
-  .pa-op:hover,.pa-op:focus-visible{background:#E6F1FB;outline:none}
-  .pa-op b{color:var(--azul-dark);margin-right:6px;white-space:nowrap}
-  .pa-op small{display:block;color:var(--sub);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
-  .pa-nada{padding:11px 12px;font-size:13.5px;color:var(--sub)}
-  .pa-persona{margin-top:12px;border:1.5px solid var(--azul);border-radius:14px;padding:14px;background:#fbfdff}
-  .pa-persona.cargando{opacity:.55}
-  .pa-cab{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
-  .pa-carnet{font-size:20px;font-weight:800;color:var(--marino);letter-spacing:.3px}
-  .pa-nombre{font-size:15px;font-weight:700;margin-top:2px;overflow-wrap:anywhere}
-  .pa-emp{font-size:13px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
-  .pa-h3{font-size:14px;color:var(--azul-dark);margin:14px 0 8px}
-  .pa-pm{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--borde);border-radius:12px;padding:10px;margin-bottom:8px;background:#fff}
-  .pa-pm .ic{font-size:26px;line-height:1.1;flex-shrink:0}
-  .pa-pm .d{flex:1;min-width:0;font-size:13.5px}
-  .pa-pm .d b{display:block;color:var(--marino)}
-  .pa-pm .m{font-size:12px;color:var(--sub);margin-top:3px;overflow-wrap:anywhere}
-  .pa-pm.venc .vig{color:var(--rojo);font-weight:700}
-  .pa-pm .btn{flex-shrink:0}
-  .pa-sin{font-size:13.5px;color:var(--sub);margin-bottom:6px}
-  .pa-form{margin-top:14px;border-top:1px solid var(--borde);padding-top:14px}
-  .pa-etq{font-size:12.5px;font-weight:700;color:var(--sub);margin-bottom:6px}
-  .pa-tipos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
-  .pa-tipos label{position:relative;display:flex;align-items:center;gap:8px;border:1.5px solid var(--borde);border-radius:12px;padding:11px 12px;font-size:14px;cursor:pointer;background:#fff;font-weight:600;color:var(--texto);line-height:1.25}
-  .pa-tipos label .e{font-size:22px;flex-shrink:0}
-  .pa-tipos input{position:absolute;opacity:0;pointer-events:none}
-  .pa-tipos label:has(input:checked){border-color:var(--azul);background:#E6F1FB;box-shadow:0 0 0 2px rgba(24,95,165,.18)}
-  .pa-tipos label:has(input:focus-visible){outline:2px solid var(--azul);outline-offset:2px}
-  #pa-detalle{width:100%;padding:11px 12px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:16px;color:var(--texto);resize:vertical;min-height:72px;outline:none}
-  #pa-detalle:focus{border-color:var(--azul);box-shadow:0 0 0 3px rgba(24,95,165,.12)}
-  .pa-form .campo input{font-size:16px}
-  .pa-form .previa{max-width:140px;max-height:140px;border-radius:10px;border:1px solid var(--borde);display:block;margin-top:8px}
-  .pa-nota{font-size:12.5px;color:var(--sub);line-height:1.45;margin:-4px 0 12px}
-  .pi-l{list-style:none;margin:6px 0 0;padding:0}
-  .pi-l li{border:1px solid var(--borde);border-radius:10px;padding:9px 11px;margin-bottom:6px;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
-  .pi-l li b{color:var(--marino)}
-  .pi-l li .m{color:var(--sub);font-size:12px}
-  .pi-l li.mal{border-color:#efc9c9;background:var(--rojo-claro)}
-  @media (max-width:360px){.pa-tipos{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -99,48 +57,8 @@
     <div data-carga="sp"></div>   <!-- «Actualizar la base desde SharePoint» (CDU): js/carga-base.js -->
 
     <!-- Permisos de dispositivos electrónicos (pedido del usuario, 16/12/2026: «el perfil de auxiliar deberá poder asignar permisos de
-         dispositivos electrónicos»): buscar a la persona por su carnet o su nombre (PERMISOS_PERSONA), ver sus permisos vigentes y
-         agregarle uno (PERMISO_AGREGAR: celular, computadora o tablet, radio u otro dispositivo electrónico; el servidor no le deja
-         herramientas ni mochilas: Personal::fueraDeAuxiliar), quitar los que él dio en sus primeras horas (PERMISO_QUITAR) o cargar la
-         lista de Excel (PERMISOS_IMPORTAR, sólo los renglones de dispositivos electrónicos) -->
-    <div class="card" id="c-perm">
-      <h2>📱 Permisos de dispositivos electrónicos</h2>
-      <p class="hola">Celular, computadora o tablet, radio u otro dispositivo electrónico. La caseta los ve al leer el carnet de la persona.</p>
-      <input type="search" class="pa-q" id="pa-q" placeholder="Número del carnet o nombre de la persona" autocomplete="off" enterkeyhint="search"
-             aria-label="Buscar a la persona por el número de su carnet o su nombre" aria-controls="pa-lista">
-      <div class="aviso" id="pa-msg" hidden role="status" style="margin:10px 0 0"></div>
-      <div class="pa-lista" id="pa-lista" hidden></div>
-
-      <div class="pa-persona" id="pa-persona" hidden>
-        <div class="pa-cab">
-          <div><div class="pa-carnet" id="pa-carnet"></div><div class="pa-nombre" id="pa-nombre"></div><div class="pa-emp" id="pa-empresa"></div></div>
-          <button class="btn sec chico" type="button" id="pa-otra">Buscar otra persona</button>
-        </div>
-        <h3 class="pa-h3" id="pa-tit-perm">Permisos vigentes</h3>
-        <div id="pa-permisos"></div>
-        <button class="btn grande-btn" type="button" id="pa-nuevo">+ Agregar permiso</button>
-        <form class="pa-form" id="pa-form" hidden autocomplete="off">
-          <div class="aviso mal" id="pa-err" hidden role="alert"></div>
-          <div class="pa-etq" id="pa-tipos-l">¿Qué equipo es?</div>
-          <div class="pa-tipos" id="pa-tipos" role="radiogroup" aria-labelledby="pa-tipos-l"></div>
-          <div class="campo"><label for="pa-detalle" id="pa-detalle-l">Marca, modelo y número de serie o IMEI</label>
-            <textarea id="pa-detalle" maxlength="500" rows="3" placeholder="Ej. Samsung A54, IMEI 351234567890123"></textarea></div>
-          <div class="fila">
-            <div class="campo"><label for="pa-foto-equipo">Foto del equipo (opcional)</label>
-              <input type="file" id="pa-foto-equipo" accept="image/*"><img class="previa" id="pa-previa-equipo" alt="Foto del equipo" hidden></div>
-            <div class="campo"><label for="pa-foto">Foto del pase o resguardo (opcional)</label>
-              <input type="file" id="pa-foto" accept="image/*"><img class="previa" id="pa-previa" alt="Foto del pase" hidden></div>
-          </div>
-          <div class="campo" style="max-width:240px"><label for="pa-vigencia">Vigente hasta (opcional)</label><input type="date" id="pa-vigencia"></div>
-          <p class="pa-nota">Con los datos o con una foto basta; mejor las dos cosas. Si te equivocas, lo puedes quitar en las primeras <span id="pa-horas">18</span> horas.</p>
-          <div class="fila"><button class="btn" type="submit" id="pa-guardar">Guardar permiso</button><button class="btn sec" type="button" id="pa-cancelar">Cancelar</button></div>
-        </form>
-      </div>
-
-      <div class="pie" style="margin-top:14px">
-        <button class="btn sec chico" type="button" id="b-pa-imp">Cargar permisos desde Excel</button>
-      </div>
-    </div>
+         dispositivos electrónicos»): la tarjeta #c-perm la pone js/permisos-dispositivos.js (el mismo código de dispositivos.html) -->
+    <div data-permisos="tarjeta"></div>
 
     <!-- Los carnets de ingreso para enmicar (carnets.html; pedido del usuario: «También desde el perfil auxiliar») -->
     <div class="card" id="c-carnets">
@@ -168,30 +86,15 @@
 <!-- Cargar Excel (la ventana con su revisión): js/carga-base.js, el mismo de Personal y permisos -->
 <div data-carga="imp"></div>
 
-<!-- Cargar permisos desde Excel (la misma revisión de «Cargar permisos» de Personal y permisos; al auxiliar, sólo dispositivos electrónicos) -->
-<div class="fondo" id="v-pa-imp" hidden>
-  <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="pi-tit">
-    <button class="cerrar" type="button" data-cerrar aria-label="Cerrar">×</button>
-    <h2 id="pi-tit">Cargar permisos desde Excel</h2>
-    <p class="hola">Una lista de equipos ya autorizados: un renglón por equipo con el <b>carnet</b> de la persona, su <b>nombre</b> (se revisa que el carnet
-      sea de ella), el <b>tipo de equipo</b>, marca, modelo y <b>número de serie</b>; la <b>vigencia</b> y una <b>referencia</b> (folio, quién autorizó)
-      son opcionales. Sólo dispositivos electrónicos: celular, computadora o tablet, radio u otro. Primero se revisa; nada cambia hasta que tocas
-      «Guardar permisos». Un equipo que la persona ya tiene (el mismo número de serie) no se repite.</p>
-    <div class="campo" style="margin-top:12px"><label for="pi-archivo">Archivo</label>
-      <input type="file" id="pi-archivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></div>
-    <div class="aviso" id="pi-msg" hidden role="status"></div>
-    <div id="pi-res" hidden>
-      <div class="resumen-imp" id="pi-cuenta"></div>
-      <div id="pi-detalle"></div>
-    </div>
-    <div class="fila" style="margin-top:12px"><button class="btn" type="button" id="pi-aplicar" hidden>Guardar permisos</button></div>
-  </div>
-</div>
+<!-- Cargar permisos desde Excel (la misma revisión de «Cargar permisos» de Personal y permisos; al auxiliar, sólo dispositivos electrónicos):
+     la ventana #v-pa-imp la pone js/permisos-dispositivos.js -->
+<div data-permisos="excel"></div>
 
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script src="js/destinos.js"></script>
 <script src="js/carga-base.js"></script>  <!-- pone la tarjeta y la ventana en su lugar -->
+<script src="js/permisos-dispositivos.js"></script>  <!-- la tarjeta de los permisos de dispositivos electrónicos -->
 <script src="js/app-actualizar.js"></script>  <!-- la app de CDU: aviso de versión nueva y su diagnóstico -->
 <script>
 (function () {
@@ -253,230 +156,12 @@
   }).catch(function () {});
   carga.cargarSp();
 
-  /* ── Permisos de dispositivos electrónicos ──
-     Buscar a la persona por su carnet o su nombre (PERMISOS_PERSONA {q}: las coincidencias; {codigo}: la persona con sus permisos
-     vigentes y los tipos que da esta cuenta), agregarle uno (PERMISO_AGREGAR, un equipo por permiso, con fotos opcionales achicadas
-     en el teléfono), quitar los suyos de sus primeras horas (PERMISO_QUITAR: `puede_quitar` del servidor) y cargar la lista de Excel
+  /* ── Permisos de dispositivos electrónicos: el mismo código de dispositivos.html (js/permisos-dispositivos.js) ──
+     Buscar a la persona por su carnet o su nombre (PERMISOS_PERSONA), agregarle uno (PERMISO_AGREGAR, con fotos opcionales achicadas en
+     el teléfono), quitar los suyos de sus primeras horas (PERMISO_QUITAR: `puede_quitar` del servidor) y cargar la lista de Excel
      (PERMISOS_IMPORTAR: revisar y después guardar). El servidor decide qué puede dar (sólo electrónicos) y a quién (sólo de la base). */
-  var ICONO = { CELULAR: '📱', COMPUTADORA: '💻', RADIO: '📻', OTRO: '🔌', HERRAMIENTA: '🔧', MOCHILA: '🎒' };
-  var CORTO = { CELULAR: 'Celular', COMPUTADORA: 'Computadora o tablet', RADIO: 'Radio', OTRO: 'Otro dispositivo electrónico',
-                HERRAMIENTA: 'Herramienta o material', MOCHILA: 'Mochila' };
-  var AYUDA = {
-    CELULAR: ['Marca, modelo e IMEI (o número de serie)', 'Ej. Samsung A54, IMEI 351234567890123'],
-    COMPUTADORA: ['Marca, modelo y número de serie', 'Ej. laptop Dell Latitude 5420, serie 7XK2Q53'],
-    RADIO: ['Marca, modelo y número de serie', 'Ej. radio Motorola DEP450, serie 481TRK1234'],
-    OTRO: ['¿Qué es? Marca, modelo y número de serie (obligatorio)', 'Ej. bocina bluetooth JBL Flip 6, serie TL1234']
-  };
-  var PA = { n: 0, t: 0, persona: null, tipos: { CELULAR: 1, COMPUTADORA: 1, RADIO: 1, OTRO: 1 }, pase: null, equipo: null };
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function fecha(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : String(s || ''); }
-  function fechaHora(s) { var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s || ''); return m ? fecha(s) + ' ' + m[4] + ':' + m[5] : fecha(s); }
-  function msgPa(t, tipo) { var m = $('pa-msg'); m.innerHTML = t || ''; m.className = 'aviso ' + (tipo || 'info'); m.hidden = !t; }
-  function sinRed(e) { return (e && e.message && !/fetch|network|load failed/i.test(e.message)) ? e.message : 'No hay conexión con el servidor. Revisa el internet e inténtalo de nuevo.'; }
-
-  // Mientras se escribe (desde 2 letras o un número), las coincidencias; Enter con una sola, la abre
-  $('pa-q').addEventListener('input', function () {
-    clearTimeout(PA.t);
-    var q = this.value.trim();
-    if (q.length < 2 && !/\d/.test(q)) { PA.n++; $('pa-lista').hidden = true; msgPa(''); return; }
-    PA.t = setTimeout(function () { buscarPa(q, false); }, 250);
-  });
-  $('pa-q').addEventListener('keydown', function (ev) {
-    if (ev.key !== 'Enter') return;
-    ev.preventDefault(); clearTimeout(PA.t);
-    var q = this.value.trim(); if (q) buscarPa(q, true);
-  });
-  function buscarPa(q, enter) {
-    var n = ++PA.n;
-    msgPa(''); $('pa-lista').hidden = false; $('pa-lista').innerHTML = '<p class="pa-nada">Buscando…</p>';
-    get('PERMISOS_PERSONA', { q: q }).then(function (r) {
-      if (n !== PA.n) return;
-      if (!r || r.status !== 'success') { $('pa-lista').hidden = true; msgPa(esc((r && r.message) || 'No se pudo buscar.'), 'mal'); return; }
-      if (r.tipos) PA.tipos = r.tipos;
-      var ps = r.personas || [];
-      if (!ps.length) { $('pa-lista').innerHTML = '<p class="pa-nada">Nadie en la base del personal con «' + esc(q) + '». Revisa el número del carnet o escribe parte de su nombre.</p>'; return; }
-      if (enter && ps.length === 1) { abrirPersona(ps[0].codigo); return; }
-      $('pa-lista').innerHTML = ps.map(function (p) {
-        return '<button class="pa-op" type="button" data-codigo="' + esc(p.codigo) + '"><b>' + esc(p.codigo) + '</b>' + esc(p.nombre) +
-               (p.empresa ? '<small>' + esc(p.empresa) + '</small>' : '') + '</button>';
-      }).join('') + (r.total > ps.length ? '<p class="pa-nada">Y ' + (r.total - ps.length) + ' más: escribe más de su nombre o el número de su carnet.</p>' : '');
-    }).catch(function (e) { if (n === PA.n) { $('pa-lista').hidden = true; msgPa(esc(sinRed(e)), 'mal'); } });
-  }
-  $('pa-lista').addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-codigo]'); if (b) abrirPersona(b.getAttribute('data-codigo'));
-  });
-
-  function abrirPersona(codigo) {
-    var n = ++PA.n;
-    $('pa-lista').hidden = true; msgPa('');
-    $('pa-persona').classList.add('cargando');
-    return get('PERMISOS_PERSONA', { codigo: codigo }).then(function (r) {
-      if (n !== PA.n) return;
-      $('pa-persona').classList.remove('cargando');
-      if (r && r.tipos) PA.tipos = r.tipos;
-      if (r && r.horas_quitar) $('pa-horas').textContent = r.horas_quitar;
-      if (!r || r.status !== 'success' || !r.persona) { $('pa-persona').hidden = true; PA.persona = null; msgPa(esc((r && r.message) || 'No se encontró a esa persona.'), 'mal'); return; }
-      var cambio = !PA.persona || PA.persona.clave !== r.persona.clave;
-      PA.persona = r.persona;
-      $('pa-carnet').textContent = r.persona.carnet || r.persona.codigo;
-      $('pa-nombre').textContent = r.persona.nombre;
-      $('pa-empresa').textContent = [r.persona.empresa, r.persona.cargo].filter(Boolean).join(' · ');
-      pintarPermisosPa(r.permisos || []);
-      $('pa-persona').hidden = false;
-      if (cambio) cerrarFormPa();
-      if (cambio) $('pa-persona').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }).catch(function (e) { if (n === PA.n) { $('pa-persona').classList.remove('cargando'); msgPa(esc(sinRed(e)), 'mal'); } });
-  }
-  function pintarPermisosPa(lista) {
-    $('pa-tit-perm').textContent = lista.length ? 'Permisos vigentes (' + lista.length + ')' : 'Permisos vigentes';
-    $('pa-permisos').innerHTML = lista.length ? lista.map(function (x) {
-      var t = (x.tipos || [])[0] || 'OTRO';
-      var nombres = (x.tipos || []).map(function (k) { return CORTO[k] || k; }).join(' y ');
-      var fotos = x.con_foto && x.con_foto_equipo ? 'con foto del pase y del equipo' : x.con_foto ? 'con foto del pase' : x.con_foto_equipo ? 'con foto del equipo' : '';
-      return '<div class="pa-pm' + (x.vencido ? ' venc' : '') + '" data-pm="' + x.id + '"><div class="ic" aria-hidden="true">' + (ICONO[t] || '📄') + '</div><div class="d">' +
-        '<b>' + esc(nombres) + '</b>' + (x.detalle ? '<div>' + esc(x.detalle) + '</div>' : '') +
-        '<div class="m vig">' + (x.vigencia ? (x.vencido ? 'VENCIDO el ' : 'Vigente hasta el ') + esc(fecha(x.vigencia)) : 'Sin fecha de vencimiento') + '</div>' +
-        '<div class="m">Agregado el ' + esc(fechaHora(x.creado)) + (x.por ? ' por ' + esc(x.por) : '') +
-          (x.origen === 'caseta' ? ' (en la caseta)' : x.origen === 'excel' ? ' (lista de Excel)' : x.origen === 'auxiliar' ? ' (auxiliar)' : '') + (fotos ? ' · ' + fotos : '') + '</div>' +
-        '</div>' + (x.puede_quitar ? '<button class="btn peligro chico" type="button" data-quitar-pa="' + x.id + '">Quitar</button>' : '') + '</div>';
-    }).join('') : '<p class="pa-sin">Todavía no tiene permisos de equipos.</p>';
-  }
-  $('pa-permisos').addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-quitar-pa]'); if (!b || !PA.persona) return;
-    var caja = b.closest('.pa-pm'), que = caja.querySelector('b').textContent;
-    if (!confirm('¿Quitar el permiso de «' + que + '» de ' + PA.persona.nombre + ' (' + (PA.persona.carnet || PA.persona.codigo) + ')?\n\nLa caseta deja de verlo en menos de un minuto.')) return;
-    b.disabled = true;
-    post('PERMISO_QUITAR', { id: Number(b.getAttribute('data-quitar-pa')) }).then(function (r) {
-      if (r && r.status === 'success') { toast(r.message || 'Se quitó el permiso.'); abrirPersona(PA.persona.codigo); }
-      else { b.disabled = false; toast((r && r.message) || 'No se pudo quitar.', true); }
-    }).catch(function (e) { b.disabled = false; toast(sinRed(e), true); });
-  });
-  $('pa-otra').addEventListener('click', function () {
-    PA.n++; PA.persona = null; $('pa-persona').hidden = true; cerrarFormPa(); msgPa('');
-    $('pa-q').value = ''; $('pa-lista').hidden = true; $('pa-q').focus();
-  });
-
-  /* El formulario: el tipo (los que da esta cuenta), los datos, las fotos (opcionales) y la vigencia */
-  function pintarTiposPa() {
-    var orden = ['CELULAR', 'COMPUTADORA', 'RADIO', 'MOCHILA', 'HERRAMIENTA', 'OTRO'];
-    $('pa-tipos').innerHTML = orden.filter(function (k) { return PA.tipos && PA.tipos[k]; }).map(function (k) {
-      return '<label><input type="radio" name="pa-tipo" value="' + k + '"><span class="e" aria-hidden="true">' + ICONO[k] + '</span>' + esc(CORTO[k] || k) + '</label>';
-    }).join('');
-  }
-  $('pa-tipos').addEventListener('change', function () {
-    var t = (document.querySelector('input[name="pa-tipo"]:checked') || {}).value || '', a = AYUDA[t] || AYUDA.CELULAR;
-    $('pa-detalle-l').textContent = a[0]; $('pa-detalle').placeholder = a[1]; $('pa-err').hidden = true;
-  });
-  function cerrarFormPa() {
-    $('pa-form').hidden = true; $('pa-nuevo').hidden = false; $('pa-form').reset(); $('pa-err').hidden = true;
-    PA.pase = null; PA.equipo = null; $('pa-previa').hidden = true; $('pa-previa-equipo').hidden = true;
-  }
-  $('pa-nuevo').addEventListener('click', function () {
-    pintarTiposPa(); $('pa-form').hidden = false; $('pa-nuevo').hidden = true;
-    $('pa-detalle-l').textContent = AYUDA.CELULAR[0]; $('pa-detalle').placeholder = AYUDA.CELULAR[1];
-    $('pa-form').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  });
-  $('pa-cancelar').addEventListener('click', cerrarFormPa);
-  /** Foto más ligera: hasta 1400 px, JPEG (como en Personal y permisos). */
-  function achicar(archivo) {
-    return new Promise(function (ok, mal) {
-      var url = URL.createObjectURL(archivo), img = new Image();
-      img.onload = function () {
-        var k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url);
-        c.toBlob(function (b) { b ? ok(b) : mal(new Error('No se pudo procesar la foto.')); }, 'image/jpeg', 0.82);
-      };
-      img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('El archivo no es una foto.')); };
-      img.src = url;
-    });
-  }
-  [['pa-foto', 'pa-previa', 'pase'], ['pa-foto-equipo', 'pa-previa-equipo', 'equipo']].forEach(function (x) {
-    $(x[0]).addEventListener('change', function () {
-      var f = this.files[0]; PA[x[2]] = null; $(x[1]).hidden = true;
-      if (!f) return;
-      achicar(f).then(function (b) { PA[x[2]] = b; $(x[1]).src = URL.createObjectURL(b); $(x[1]).hidden = false; })
-        .catch(function (e) { $('pa-err').textContent = e.message; $('pa-err').hidden = false; });
-    });
-  });
-  $('pa-form').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    var err = function (m) { $('pa-err').textContent = m; $('pa-err').hidden = false; $('pa-err').scrollIntoView({ block: 'nearest' }); };
-    if (!PA.persona) return err('Primero busca a la persona.');
-    var tipo = (document.querySelector('input[name="pa-tipo"]:checked') || {}).value || '';
-    var det = $('pa-detalle').value.trim();
-    if (!tipo) return err('Elige qué equipo es: celular, computadora o tablet, radio u otro dispositivo electrónico.');
-    if (tipo === 'OTRO' && !det) return err('Para «Otro dispositivo electrónico» escribe qué es (marca, modelo y número de serie).');
-    if (!det && !PA.pase && !PA.equipo) return err('Escribe los datos del equipo (marca, modelo y número de serie) o agrega una foto.');
-    var fd = new FormData();
-    fd.append('action', 'PERMISO_AGREGAR'); fd.append('codigo', PA.persona.codigo); fd.append('tipos', tipo);
-    fd.append('detalle', det); fd.append('vigencia', $('pa-vigencia').value || '');
-    fd.append('uid', 'aux-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
-    if (PA.pase) fd.append('foto', PA.pase, 'pase.jpg');
-    if (PA.equipo) fd.append('foto_equipo', PA.equipo, 'equipo.jpg');
-    $('pa-guardar').disabled = true; $('pa-err').hidden = true;
-    postForm(fd).then(function (r) {
-      $('pa-guardar').disabled = false;
-      if (!r || r.status !== 'success') return err((r && r.message) || 'No se pudo guardar.');
-      toast((r.message || 'Permiso guardado.') + ' La caseta lo ve en menos de un minuto.');
-      cerrarFormPa(); abrirPersona(PA.persona.codigo);
-    }).catch(function (e) { $('pa-guardar').disabled = false; err(sinRed(e)); });
-  });
-
-  /* «Cargar permisos desde Excel»: la misma revisión de Personal y permisos (al auxiliar, el servidor sólo le carga dispositivos electrónicos) */
-  var pi = null;
-  function msgPi(t, tipo) { $('pi-msg').innerHTML = t || ''; $('pi-msg').className = 'aviso ' + (tipo || 'info'); $('pi-msg').hidden = !t; }
-  $('b-pa-imp').addEventListener('click', function () {
-    $('pi-archivo').value = ''; msgPi(''); $('pi-res').hidden = true; $('pi-aplicar').hidden = true; pi = null; abrirV('v-pa-imp');
-  });
-  $('v-pa-imp').addEventListener('click', function (ev) { if (ev.target === $('v-pa-imp') || ev.target.closest('[data-cerrar]')) cerrarV('v-pa-imp'); });
-  $('pi-archivo').addEventListener('change', function () { pi = null; $('pi-res').hidden = true; $('pi-aplicar').hidden = true; if (this.files[0]) enviarPi('revisar'); });
-  function enviarPi(modo) {
-    var f = $('pi-archivo').files[0];
-    if (!f) { msgPi('Elige el archivo de Excel.', 'mal'); return; }
-    var fd = new FormData();
-    fd.append('action', 'PERMISOS_IMPORTAR'); fd.append('modo', modo); fd.append('archivo', f, f.name);
-    $('pi-aplicar').disabled = true;
-    msgPi(modo === 'aplicar' ? 'Guardando los permisos…' : 'Revisando el archivo…');
-    postForm(fd).then(function (r) {
-      $('pi-aplicar').disabled = false;
-      if (r && r.muestra) { pi = r; pintarPi(r); }
-      if (!r || r.status !== 'success') { msgPi(esc((r && r.message) || 'No se pudo leer el archivo.'), 'mal'); $('pi-aplicar').hidden = true; return; }
-      if (r.aplicado) {
-        msgPi(esc(r.message), 'bien'); $('pi-aplicar').hidden = true; $('pi-archivo').value = '';
-        if (PA.persona) abrirPersona(PA.persona.codigo);
-        return;
-      }
-      msgPi(r.permisos ? 'Revisa la lista. Si está bien, toca «Guardar permisos».' : 'No hay permisos nuevos que guardar.');
-      $('pi-aplicar').hidden = !r.permisos;
-    }).catch(function (e) { $('pi-aplicar').disabled = false; msgPi(esc(sinRed(e)), 'mal'); });
-  }
-  $('pi-aplicar').addEventListener('click', function () {
-    if (!pi || !confirm('¿Guardar ' + pi.permisos + (pi.permisos === 1 ? ' permiso' : ' permisos') + ' para ' + pi.personas + (pi.personas === 1 ? ' persona' : ' personas') + '?')) return;
-    enviarPi('aplicar');
-  });
-  function pintarPi(r) {
-    $('pi-res').hidden = false;
-    $('pi-cuenta').innerHTML = '<div><b>' + r.permisos + '</b>' + (r.permisos === 1 ? 'permiso nuevo' : 'permisos nuevos') + '</div><div><b>' + r.personas + '</b>' +
-      (r.personas === 1 ? 'persona' : 'personas') + '</div>' +
-      (r.ya_tienen ? '<div><b>' + r.ya_tienen + '</b>ya los tenían</div>' : '') +
-      (r.repetidos ? '<div><b>' + r.repetidos + '</b>repetidos en el archivo</div>' : '') +
-      (r.total_problemas ? '<div><b>' + r.total_problemas + '</b>' + (r.total_problemas === 1 ? 'renglón que no se carga' : 'renglones que no se cargan') + '</div>' : '');
-    var h = '';
-    if (r.problemas && r.problemas.length) {
-      h += '<h3>Renglones que no se van a cargar</h3><ul class="pi-l" id="pi-problemas">' + r.problemas.map(function (x) {
-        return '<li class="mal"><b>Renglón ' + esc(x.renglon) + '</b> · ' + esc(x.motivo) + (x.texto ? '<div class="m">' + esc(x.texto) + '</div>' : '') + '</li>';
-      }).join('') + '</ul>' + (r.total_problemas > r.problemas.length ? '<p class="pa-nada">Y ' + (r.total_problemas - r.problemas.length) + ' más.</p>' : '');
-    }
-    if (r.muestra && r.muestra.length) {
-      h += '<h3>Así se van a guardar</h3><ul class="pi-l" id="pi-muestra">' + r.muestra.map(function (x) {
-        return '<li>' + (ICONO[x.tipo] || '📄') + ' <b>' + esc(x.carnet || x.codigo) + '</b> ' + esc(x.nombre) + '<div>' + esc(CORTO[x.tipo] || x.tipo) + ' · ' + esc(x.detalle) + '</div>' +
-               '<div class="m">' + (x.vigencia ? 'Vigente hasta el ' + esc(fecha(x.vigencia)) : 'Sin vencimiento') + ' · renglón ' + esc(x.renglon) + '</div></li>';
-      }).join('') + '</ul>' + (r.permisos > r.muestra.length ? '<p class="pa-nada">Y ' + (r.permisos - r.muestra.length) + ' más.</p>' : '');
-    }
-    $('pi-detalle').innerHTML = h;
-  }
+  CA_PERMISOS_DISP.iniciar({ get: get, post: post, postForm: postForm, toast: toast, abrirV: abrirV, cerrarV: cerrarV,
+                             token: function () { return ses.token; }, excel: true, uid: 'aux' });
 
   /* ── Salir y la contraseña ── */
   $('b-salir').addEventListener('click', function () {

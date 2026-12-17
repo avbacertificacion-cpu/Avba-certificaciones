@@ -302,6 +302,10 @@ correr sigue api/incidencias_pdf    "( bash $T/plantas.sh >/dev/null && node $T/
 # sin bajar nada (descargar.php) y con el historial de las cargas; en ATC no existe (cuidado 30)
 correr sigue api/auxiliar          "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_auxiliar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/auxiliar     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/auxiliar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# El perfil «Permisos de dispositivos electrónicos» (ATC y CDU): sólo busca a la persona y le da o le quita permisos de
+# dispositivos electrónicos (dispositivos.html); en ATC también a un ID que no está en la base; nada más (cuidado 47)
+correr sigue api/dispositivos      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_dispositivos_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/dispositivos "( bash $T/plantas.sh >/dev/null && node $T/pantalla/dispositivos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/reemplazar        "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_reemplazar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/reemplazar   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/reemplazar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # «Sustituir toda la base con este Excel» (CDU, sólo Administración AVBA): empezar de cero, sin revisión; el Excel manda

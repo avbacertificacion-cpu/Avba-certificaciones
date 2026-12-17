@@ -110,6 +110,7 @@
             <option value="NOMINA">Control de asistencia AVBA · administración (plantas, colaboradores, semana)</option>
             <option value="ASISTENCIA">Control de asistencia AVBA · pase de lista (asistió / no asistió)</option>
             <option value="AVBA">Personal de AVBA · entradas y salidas (sólo ve a la gente de AVBA en el tablero)</option>
+            <option value="DISPOSITIVOS">Permisos de dispositivos electrónicos (sólo busca a la persona y le da o le quita esos permisos)</option>
             <option value="ADMIN">Administración AVBA (todo, incluidas las cuentas)</option>
           </select></div>
         <div class="campo"><label for="c-pass" id="l-pass">Contraseña</label><input id="c-pass" type="text" autocomplete="new-password" minlength="8">
@@ -147,6 +148,7 @@
       <p class="aviso info" id="nota-avba" hidden>Ve el tablero (entradas y salidas, quién está dentro, horas, Excel y PDF) <b>sólo de la gente de AVBA</b>: quien tiene una empresa de AVBA en la base del personal o su credencial ligada en Control de asistencia. No ve a las demás empresas ni el servicio médico.</p>
       <p class="aviso info" id="nota-sup" hidden>Su pantalla: escanea el QR del carnet y ve los <b>cursos DC-3 vigentes</b> de la persona (también sin internet: al entrar se descarga la base al equipo) y <b>levanta incidencias</b> (mal uso del EPP, trabajo mal ejecutado…, con foto si quiere). No registra entradas ni salidas ni ve nada más. <b>Ya no hace falta una cuenta por supervisor</b>: pueden entrar sin usuario ni contraseña con el «Enlace para supervisores» (arriba).</p>
       <p class="aviso info" id="nota-aux" hidden>Su pantalla: sólo <b>sube el Excel de la base del personal</b> (el enlace de SharePoint y «Cargar Excel» con su revisión), <b>imprime los carnets de ingreso</b>, <b>da permisos de dispositivos electrónicos</b> (celular, computadora o tablet, radio u otro dispositivo electrónico; uno por uno o con la lista de Excel; ni herramientas ni mochilas, y sólo quita los que él dio en sus primeras 18 horas) y cambia su contraseña. No ve la lista del personal, la caseta ni el tablero, y no descarga nada; en la revisión sí ve nombres, empresas y el color en la caseta de quien cambia, no se carga o ya no viene. No carga un Excel más viejo que el último que se cargó, sin fecha (.csv) o con una fecha posterior a la de ahora, que no sea la base de ingreso o con demasiadas personas nuevas, ni el cambio de alguien a o desde una empresa de AVBA: eso lo haces tú o el administrador de la planta. Sí aprueba «Es la misma persona» (un carnet con el nombre corregido). Cada carga queda en «Últimas cargas de la base» (Personal y permisos), con quién y qué aprobó.</p>
+      <p class="aviso info" id="nota-disp" hidden>Su pantalla: sólo <b>busca a una persona</b> (por su <span id="nota-disp-id">ID</span> o su nombre) y <b>le da o le quita permisos de dispositivos electrónicos</b>: celular, computadora o tablet, radio u otro dispositivo electrónico, con la foto del pase y del equipo si quiere. Quita <b>cualquier</b> permiso de un dispositivo electrónico (queda en el historial quién lo quitó); los de herramienta, material o mochila, no. <span id="nota-disp-fuera">También a un ID que no está en la base del personal: la caseta lo ve al leer esa credencial. </span>No cambia vigencias, no registra entradas ni salidas y no ve la caseta, la lista del personal ni el tablero. La caseta ve sus permisos en menos de un minuto.</p>
       <div class="fila"><button class="btn" type="submit" id="b-guardar">Guardar</button><button class="btn sec" type="button" id="b-cancelar">Cancelar</button></div>
     </form>
 
@@ -169,7 +171,8 @@
 
   var ROLES = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de la planta', ACCESOS: 'Guardia de caseta', CLIENTE: 'Cliente', MEDICO: 'Servicio médico',
                 NOMINA: 'Asistencia · administración', ASISTENCIA: 'Asistencia · pase de lista', AVBA: 'Personal de AVBA · entradas y salidas',
-                SUPERVISOR: 'Supervisor · cursos DC-3', AUXILIAR: 'Auxiliar · carga de la base del personal' };
+                SUPERVISOR: 'Supervisor · cursos DC-3', AUXILIAR: 'Auxiliar · carga de la base del personal',
+                DISPOSITIVOS: 'Permisos de dispositivos electrónicos' };
   var TURNO = { D: 'Turno de día', N: 'Turno de noche' };
   var MODO = { E: 'Equipo fijo · Entradas', S: 'Equipo fijo · Salidas' };
   /* CDU (regla modoEquipo): cómo registra cada tableta lo decide el guardia en la caseta, ya con su sesión (pedidos del usuario:
@@ -182,7 +185,8 @@
      para descanso». En CDU no sale (el servidor responde descansos_disponible false). */
   var DESCANSOS = false;
 
-  var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris', AVBA: 'azul', SUPERVISOR: 'verde', AUXILIAR: 'gris' };
+  var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris', AVBA: 'azul', SUPERVISOR: 'verde', AUXILIAR: 'gris',
+                DISPOSITIVOS: 'verde' };
   /* Los perfiles que sólo existen en esta planta (api/plantas/<clave>.json → perfiles; CDU: el supervisor que ve los cursos DC-3).
      La lista los ofrece sólo donde existen (el servidor tampoco deja crearlos en otra planta): en ATC la lista no cambia */
   var TEXTO_PERFIL = { SUPERVISOR: 'Supervisor (escanea el QR del carnet y ve los cursos DC-3 vigentes de la persona)',
@@ -433,6 +437,11 @@
     $('nota-avba').hidden = $('c-rol').value !== 'AVBA';
     $('nota-sup').hidden = $('c-rol').value !== 'SUPERVISOR';
     $('nota-aux').hidden = $('c-rol').value !== 'AUXILIAR';
+    // Permisos de dispositivos electrónicos: en CDU busca por el carnet y sólo a quien está en la base; en ATC, por el ID, también fuera de la base
+    $('nota-disp').hidden = $('c-rol').value !== 'DISPOSITIVOS';
+    var conCarnet = !!(window.CA_PLANTA && CA_PLANTA.lector === 'qr');
+    $('nota-disp-id').textContent = conCarnet ? 'carnet' : 'ID';
+    $('nota-disp-fuera').hidden = conCarnet;
     $('campo-plantas').hidden = !PLANTAS_OTRAS.length || ROLES_PLANTAS.indexOf($('c-rol').value) < 0;
     $('campo-descansos').hidden = !DESCANSOS || $('c-rol').value !== 'CLIENTE';      // (ATC) sólo el cliente
     var fijo = !MODO_EQUIPO && $('c-modo').value !== '';
