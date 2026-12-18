@@ -1,18 +1,22 @@
 // LA VISITA DE LA PLANTA de la demo de revisión documental (demo/documental/js/rd-tour.js, guion «planta»: «Un turno en su
 // planta»). La visita que se le enseña al cliente: abre sobre su tablero en vivo y en 7 capítulos (tablero · caseta · documentos ·
 // medico · incidencias · control · porque) le cuenta un turno, con datos inventados y en una PRÁCTICA sólo de ese equipo:
-//  · En un teléfono (390 × 844), con toques de verdad en «Continuar» y «Hazlo por mí»: alguien entra en los primeros 20 s (la
-//    notificación «Entrada en caseta» y la tarjeta «Dentro de planta ahora» cambia); la caseta niega a Óscar con su motivo (la
-//    opinión del SAT de su empresa); su contratista sube una opinión NEGATIVA que el OCR de verdad lee y la validación rechaza (con
-//    el tiempo medido); AVBA la aprueba y el MISMO QR sale en verde, con su fotografía registrada en grande («el guardia compara el
-//    rostro»: la verificación del rostro, sin decir «Face ID»), y el tablero lo cuenta («Acaba de entrar»); el servicio médico
-//    le toma 145/94 → NO APTO (la NOM-030 con los límites del médico de la planta; el contratista sólo sabe apto o no apto); el
-//    supervisor levanta «Mal uso del EPP», llega al tablero por contratista y se cierra con su acción; la planta suspende un acceso
-//    y la caseta lo niega; «¿Qué pasaría si…?»; el Excel; «¿Por qué AVBA?» y el cierre con lo que pasó en ESTA práctica,
-//    «Hablemos de su planta» (correo a certificaciones@avba.com.mx con su asunto), «Compartir con mi equipo» (copia el enlace) y
-//    «Ver el camino de su contratista». Ninguna tarjeta pasa de 25 palabras, ninguna dice «WhatsApp», ninguna notificación tapa lo
-//    resaltado ni la tarjeta, recargar a media visita sigue en el mismo paso y nada se sale de lado.
-//  · En una computadora (1280 × 800): «Verla en automático» de principio a fin (más rápida con RD.TOUR.ritmo); &cap=medico arranca
+//  · En un teléfono (390 × 844), con toques de verdad en «Continuar» y «Hazlo por mí»: la bienvenida anuncia la verificación del
+//    rostro; alguien entra en los primeros 20 s (la notificación «Entrada en caseta» y la tarjeta «Dentro de planta ahora» cambia);
+//    la caseta niega a Óscar con su motivo (la opinión del SAT de su empresa), ya con su fotografía registrada arriba de la tarjeta
+//    («El guardia compara el rostro; si entra, lo decide la evidencia»); su contratista sube una opinión NEGATIVA que el OCR de
+//    verdad lee y la validación rechaza (con el tiempo medido); AVBA la aprueba y el MISMO QR sale en verde, con su fotografía
+//    registrada en grande («el guardia compara el rostro»: la verificación del rostro, sin decir «Face ID»), y el tablero lo cuenta
+//    («Acaba de entrar»); el servicio médico le toma 145/94 → NO APTO (la NOM-030 con los límites del médico de la planta; el
+//    contratista sólo sabe apto o no apto); el supervisor levanta «Mal uso del EPP», llega al tablero por contratista y se cierra con
+//    su acción; la planta suspende un acceso y la caseta lo niega (también con su fotografía registrada); «¿Qué pasaría si…?»; el
+//    Excel; «¿Por qué AVBA?» y el cierre con lo que pasó en ESTA práctica, «Hablemos de su planta» (correo a
+//    certificaciones@avba.com.mx con su asunto), «Compartir con mi equipo» (copia el enlace) y «Ver el camino de su contratista».
+//    Ninguna tarjeta pasa de 25 palabras ni dice «WhatsApp», «Face ID», «facial» o «reconoce»; la caseta nunca sale «Sin fotografía»
+//    ni «Tomada ahora» (los dos ya habían pasado) y el tablero, el servicio médico, el supervisor y la ficha nunca enseñan el retrato;
+//    ninguna notificación tapa lo resaltado ni la tarjeta, recargar a media visita sigue en el mismo paso y nada se sale de lado.
+//  · En una computadora (1280 × 800): «Verla en automático» de principio a fin (más rápida con RD.TOUR.ritmo; cada lectura de la
+//    caseta, con su fotografía registrada); &cap=medico arranca
 //    en el servicio médico con la práctica preparada; app.html?tour=nueva (sin guion) abre esta visita.
 //  · En una sala de la demostración: el menú de perfiles ofrece las dos visitas y el portal del proveedor nuevo (E4) invita a la
 //    del contratista (&guion=contratista).
@@ -30,6 +34,7 @@ const practicaSala = [];        // peticiones a sala.php con el código de una p
 const notis = [];               // [equipo, texto] de cada notificación
 const choques = [];             // una notificación encima de lo resaltado o de la tarjeta; o más de una a la vez en el teléfono
 const qrs = [];                 // lo que la caseta leyó (RD.leerQr)
+const fotos = [];               // [equipo, «paso data-foto»] de cada resultado de la caseta con persona (la verificación del rostro)
 async function equipo(b, nombre, ancho, alto, movil, sala) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: alto }, timezoneId: 'America/Mexico_City', deviceScaleFactor: 1, isMobile: !!movil, hasTouch: !!movil });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
@@ -37,9 +42,19 @@ async function equipo(b, nombre, ancho, alto, movil, sala) {
   await ctx.exposeBinding('__choque', (src, t) => { choques.push(nombre + ': ' + t); });
   await ctx.exposeBinding('__noti', (src, t) => { notis.push([nombre, t]); });
   await ctx.exposeBinding('__qr', (src, t) => { qrs.push(t); });
+  await ctx.exposeBinding('__foto', (src, t) => { fotos.push([nombre, t]); });
   await ctx.addInitScript(() => {
-    new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.classList && n.classList.contains('vg-noti')) window.__noti(n.textContent.replace(/\s+/g, ' ')); })
-      .observe(document, { childList: true, subtree: true });
+    new MutationObserver(l => {
+      for (const m of l) for (const n of m.addedNodes) {
+        if (!n.classList) continue;
+        if (n.classList.contains('vg-noti')) window.__noti(n.textContent.replace(/\s+/g, ' '));
+        // Cada resultado de la caseta con persona: en qué paso salió y qué dice su fotografía (reg | primera | sin)
+        if (n.classList.contains('resultado')) {
+          const f = n.querySelector('.res-foto');
+          if (f) { let id = ''; try { id = (RD.TOUR.paso() || {}).id || ''; } catch (e) { /* nada */ } window.__foto(id + ' ' + f.dataset.foto); }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
     // Lo que lee la caseta (para comprobar que es el MISMO QR en rojo y en verde)
     const envolver = setInterval(() => {
       if (window.RD && RD.leerQr && !RD.leerQr.__env) { const o = RD.leerQr; RD.leerQr = function (u) { try { window.__qr(String(u)); } catch (e) { /* nada */ } return o.apply(this, arguments); }; RD.leerQr.__env = 1; }
@@ -89,6 +104,19 @@ const esperaQue = async (p, fn, arg, ms) => { try { await p.waitForFunction(fn, 
 const sinLado = p => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 const texto = (p, s) => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }, s);
 const numero = (p, s) => p.evaluate(s => { const e = document.querySelector(s + ' .num, ' + s + ' b, ' + s); const m = e ? e.textContent.match(/\d+/) : null; return m ? +m[0] : null; }, s);
+// La verificación del rostro en el resultado de la caseta («sel»): su fotografía registrada (un retrato vertical) con su marco y
+// «Compare el rostro…» arriba de la tarjeta, su letrero, lo que dice el resultado y las palabras de la tarjeta (con el resultado ya puesto)
+const fotoCaseta = (p, sel) => p.evaluate(sel => {
+  const r = document.querySelector(sel), m = r && r.querySelector('.res-foto'), f = m && m.querySelector('svg.retrato'), h = document.querySelector('.vg-hoja').getBoundingClientRect(), b = f ? f.getBoundingClientRect() : null, c = m ? m.getBoundingClientRect() : null;
+  const em = r && r.querySelector('.quien em'), eb = em ? em.getBoundingClientRect() : null, a = eb ? document.elementFromPoint(eb.left + eb.width / 2, eb.top + eb.height / 2) : null;
+  return { vertical: !!b && b.height > b.width * 1.25, libre: !!c && c.bottom <= h.top + 1, foto: m ? m.dataset.foto : '', ancho: b ? Math.round(b.width) : 0,
+    emLibre: !!eb && eb.bottom <= h.top + 1 && !!a && (a === em || em.contains(a)),
+    txt: r ? r.innerText.replace(/\s+/g, ' ') : '', hoja: document.querySelector('.vg-hoja').innerText.replace(/\s+/g, ' '),
+    palabras: ((document.querySelector('.vg-hoja .vg-txt') || {}).innerText || '').split(/\s+/).filter(Boolean).length };
+}, sel);
+// Pasos en los que la página no es la caseta: ahí no se ve ninguna fotografía de una persona (el tablero, el servicio médico, el
+// supervisor y la ficha de la persona usan sus iniciales: M.avatar; sólo la caseta enseña su retrato, M.retrato)
+const SIN_RETRATO = ['p-cuenta', 'p-ta', 'p-noapto', 'p-privado', 'p-sup', 'p-inc-tablero', 'p-suspender'];
 
 // Toca como una persona: en el centro del botón y sólo si ahí está él; con «paso», sólo si la visita sigue en ese paso y está lista.
 async function tocar(p, sel, movil, paso) {
@@ -153,7 +181,7 @@ const estado = p => p.evaluate(() => {
     ok(g0.g === 'planta' && g0.caps === 'tablero,caseta,documentos,medico,incidencias,control,porque' && /^#\/planta/.test(g0.hash), 'Abre sobre el tablero de la planta, con sus 7 capítulos (' + g0.caps + ')');
     ok(g0.prac && /^VG/.test(g0.cod) && g0.sala === SALA, 'Es una práctica (' + g0.cod + ') y la sala del equipo sigue siendo ' + SALA);
     const dentro0 = await numero(tel, '[data-k="pk-dentro"]');
-    const palabras = {}, conWa = [], malas = [];
+    const palabras = {}, conWa = [], conFace = [], malas = [], retratos = {};
     let t0 = 0, recargado = false;
     const visto = {}, qrRojo = [];
     for (let k = 0; k < 140; k++) {
@@ -165,8 +193,11 @@ const estado = p => p.evaluate(() => {
         const info = await tel.evaluate(() => { const h = document.querySelector('.vg-hoja'); return { tx: ((h && h.querySelector('.vg-txt')) || {}).innerText || '', todo: h ? h.innerText : '' }; });
         palabras[x.id] = info.tx.split(/\s+/).filter(Boolean).length;
         if (/whats\s*app/i.test(info.todo)) conWa.push(x.id);
+        if (/face\s*-?\s*id/i.test(info.todo) || /facial|reconoc/i.test(info.todo)) conFace.push(x.id);
+        if (SIN_RETRATO.includes(x.id)) retratos[x.id] = await tel.evaluate(() => document.querySelectorAll('.retrato').length);
         const hb = await hojaBien(tel); if (!hb.ok) malas.push(x.id);
         // Lo de cada paso
+        if (x.id === 'p-bienvenida') ok(/la verificación del rostro/.test(info.tx), 'La bienvenida anuncia la verificación del rostro: «' + info.tx.replace(/\s+/g, ' ') + '»');
         if (x.id === 'p-vivo') {
           ok(await esperaQue(tel, () => [...document.querySelectorAll('.vg-noti')].some(n => /Entrada en caseta/.test(n.textContent)), null, 8000) || notis.some(n => /Entrada en caseta/.test(n[1])), 'En los primeros 20 s alguien entra: notificación «Entrada en caseta» (a los ' + Math.round((Date.now() - t0) / 1000) + ' s)');
           const d1 = await numero(tel, '[data-k="pk-dentro"]');
@@ -177,6 +208,14 @@ const estado = p => p.evaluate(() => {
           const r = await texto(tel, '.resultado.mal');
           ok(/ACCESO NEGADO/.test(r) && /OPINI[ÓO]N|SAT/i.test(r) && /MEDINA/i.test(r), 'Con su motivo: ' + r.slice(0, 160));
           qrRojo.push(qrs[qrs.length - 1]);
+          // La verificación del rostro desde el primer rojo: Óscar ya había pasado por la caseta (su fotografía registrada, arriba de la
+          // tarjeta) y la tarjeta separa los dos papeles: el guardia compara el rostro; si entra, lo decide la evidencia
+          ok(await esperaQue(tel, () => /El guardia compara el rostro; si entra, lo decide la evidencia/.test((document.querySelector('.vg-hoja .vg-txt') || {}).innerText || ''), null, 5000),
+            'La tarjeta: «El guardia compara el rostro; si entra, lo decide la evidencia»');
+          const rr = await fotoCaseta(tel, '.resultado.mal');
+          ok(rr.vertical && rr.libre && rr.emLibre && rr.foto === 'reg' && rr.ancho >= 90 && /Foto registrada/.test(rr.txt) && /Compare el rostro con su fotografía/.test(rr.txt),
+            'En el rojo, su fotografía registrada (un retrato vertical de ' + rr.ancho + ' px de ancho, con su letrero) y «Compare el rostro con su fotografía», arriba de la tarjeta');
+          palabras[x.id] = Math.max(palabras[x.id] || 0, rr.palabras);   // las palabras de la tarjeta ya en rojo
         }
         if (x.id === 'p-sat-rechazo') {
           const tt = await texto(tel, '.vg-hoja .vg-tit'), e = await estado(tel);
@@ -191,12 +230,8 @@ const estado = p => p.evaluate(() => {
           // la caseta se la tomó en su primer ingreso), arriba de la tarjeta
           ok(await esperaQue(tel, () => { const t = document.querySelector('.vg-hoja').innerText; return /Nadie imprimió nada nuevo/.test(t) && /fotografía en grande/.test(t) && /compara el rostro/.test(t) && /el guardia confirma que es la misma persona: una credencial se presta; el rostro no/.test(t); }, null, 5000),
             'La tarjeta: «Nadie imprimió nada nuevo… su fotografía en grande y el guardia compara el rostro» y «Para su planta: el guardia confirma que es la misma persona: una credencial se presta; el rostro no»');
-          const rf = await tel.evaluate(() => {
-            const r = document.querySelector('.resultado.ok'), m = r && r.querySelector('.res-foto'), f = m && m.querySelector('svg.retrato'), h = document.querySelector('.vg-hoja').getBoundingClientRect(), b = f ? f.getBoundingClientRect() : null, c = m ? m.getBoundingClientRect() : null;
-            return { vertical: !!b && b.height > b.width * 1.25, libre: !!c && c.bottom <= h.top + 1, foto: m ? m.dataset.foto : '', ancho: b ? Math.round(b.width) : 0,
-              txt: r ? r.innerText.replace(/\s+/g, ' ') : '', palabras: ((document.querySelector('.vg-hoja .vg-txt') || {}).innerText || '').split(/\s+/).filter(Boolean).length };
-          });
-          ok(rf.vertical && rf.libre && rf.foto === 'reg' && rf.ancho >= 90 && /Foto registrada/.test(rf.txt) && /Compare el rostro con su fotografía/.test(rf.txt),
+          const rf = await fotoCaseta(tel, '.resultado.ok');
+          ok(rf.vertical && rf.libre && rf.emLibre && rf.foto === 'reg' && rf.ancho >= 90 && /Foto registrada/.test(rf.txt) && /Compare el rostro con su fotografía/.test(rf.txt),
             'En la caseta, su fotografía registrada (un retrato vertical de ' + rf.ancho + ' px de ancho, con su letrero) arriba de la tarjeta, con «Compare el rostro con su fotografía»');
           palabras[x.id] = Math.max(palabras[x.id] || 0, rf.palabras);   // las palabras de la tarjeta ya en verde
         }
@@ -237,6 +272,10 @@ const estado = p => p.evaluate(() => {
           const e = await estado(tel);
           ok(e.vetos.length >= 1, 'La planta suspendió un acceso');
           ok(await esperaQue(tel, () => !!document.querySelector('.resultado.mal') && /suspendido/i.test(document.querySelector('.resultado.mal').innerText), null, 8000), 'La caseta ya lo sabe: rojo con «acceso suspendido»');
+          // Quien entró en p-vivo ya pasó por la caseta: su fotografía registrada, para comparar el rostro (la tarjeta no lo repite)
+          const rs = await fotoCaseta(tel, '.resultado.mal');
+          ok(rs.foto === 'reg' && /Compare el rostro con su fotografía/.test(rs.txt) && rs.libre && rs.emLibre, 'Y con su fotografía registrada: «Compare el rostro con su fotografía», arriba de la tarjeta');
+          palabras[x.id] = Math.max(palabras[x.id] || 0, rs.palabras);
         }
         if (x.id === 'p-futuro') {
           const tx = await texto(tel, '.vg-hoja');
@@ -259,6 +298,12 @@ const estado = p => p.evaluate(() => {
     const largas = Object.entries(palabras).filter(([, n]) => n > 25);
     ok(!largas.length, 'Ninguna tarjeta pasa de 25 palabras (la más larga: ' + Math.max(...Object.values(palabras)) + ')' + (largas.length ? ': ' + largas.map(x => x.join('=')).join(', ') : ''));
     ok(!conWa.length && !notis.some(n => /whats\s*app/i.test(n[1])), 'Nada dice «WhatsApp» (sólo «por correo»)' + (conWa.length ? ': ' + conWa.join(', ') : ''));
+    // La verificación del rostro: el guardia compara; ninguna tarjeta dice «Face ID» (una marca de Apple) ni que el sistema reconozca caras
+    ok(!conFace.length, 'Ninguna tarjeta dice «Face ID», «facial» ni «reconoce»' + (conFace.length ? ': ' + conFace.join(', ') : ''));
+    ok(SIN_RETRATO.every(id => retratos[id] === 0), 'El tablero, el servicio médico, el supervisor y la ficha de la persona no enseñan su fotografía (ningún retrato en ' + SIN_RETRATO.map(id => id + '=' + retratos[id]).join(', ') + ')');
+    const fT = fotos.filter(f => f[0] === 'teléfono').map(f => f[1]);
+    ok(['p-caseta-rojo', 'p-verde', 'p-susp-rojo'].every(id => fT.includes(id + ' reg')) && !fT.some(f => / (sin|primera)$/.test(f)),
+      'La caseta enseña su fotografía registrada en cada lectura (Óscar y quien entró ya habían pasado: nunca «Sin fotografía» ni «Tomada ahora»): ' + fT.join(' · '));
     ok(!malas.length, 'Cada tarjeta cabe en la pantalla y sin textos rotos' + (malas.length ? ': ' + malas.join(', ') : ''));
     const nT = notis.filter(n => n[0] === 'teléfono').map(n => n[1]);
     ok(nT.length >= 5 && nT.every(n => /AVBA · Planta/.test(n)), 'Las notificaciones son «AVBA · <planta>» (' + nT.length + ')');
@@ -298,6 +343,8 @@ const estado = p => p.evaluate(() => {
     ok(lado && (await hojaBien(pc)).ok && await sinLado(pc), 'En la computadora la tarjeta cabe (como panel) y nada se sale de lado');
     const chP = choques.filter(x => /^computadora/.test(x));
     ok(!chP.length, 'En la computadora ninguna notificación tapó lo resaltado ni la tarjeta' + (chP.length ? ': ' + chP.join(' · ') : ''));
+    const fP = fotos.filter(f => f[0] === 'computadora').map(f => f[1]);
+    ok(fP.length >= 3 && fP.every(f => / reg$/.test(f)), 'En automático, cada lectura de la caseta también enseña su fotografía registrada (' + fP.join(' · ') + ')');
 
     // &cap=medico: arranca en el servicio médico con la práctica preparada
     await pc.goto(B + 'app.html?tour=nueva&guion=planta&cap=medico');

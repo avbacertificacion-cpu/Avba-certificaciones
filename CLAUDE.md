@@ -2091,17 +2091,25 @@ enrutador le rechaza todo lo demás (`ControlAccesos::esSupervisor`) y `descarga
    largo: con «compare el rostro» a la vista, un «Óscar» con el cabello largo se leía como otra persona—) es lo más grande del resultado (con persona el icono se achica: `.con-persona`):
    168×224 en la computadora, 150×200 en una de 820 px de alto o menos, 120×160 en el teléfono, 78×104 en uno de 700 px de alto o menos (con
    3 motivos y «y N más») y, con la tarjeta de la visita guiada, 96×128 (120×160 con la tarjeta de lado; 72×96 en un teléfono bajo); su
-   letrero va abajo, en un renglón, dentro del marco del color del estado (no tapa la foto). En la visita: «El mismo QR, ahora en verde» de la
-   planta (Óscar ya había entrado: reg; «Nadie imprimió nada nuevo… Sale su fotografía en grande y el guardia compara el rostro» · «Para su
-   planta: el guardia confirma que es la misma persona: una credencial se presta; el rostro no.»), su rojo («El guardia no decide si entra:
-   decide la evidencia»), la información sensible (`visSensible`: «la fotografía del rostro, en los servidores de AVBA»), lo que ya opera
-   (`YA_OPERA`, 6) y, en la del contratista, el rojo sin fotografía y su primer verde («En su primer ingreso la caseta le toma su fotografía;
-   después, el guardia compara el rostro»). Pruebas: `demo_portada_pantalla_test.js` (el sello, el módulo, «Ya en operación» con 6, la
+   letrero va abajo, en un renglón, dentro del marco del color del estado (no tapa la foto). En la visita de la planta: la bienvenida
+   («quién entra y con qué papeles, la verificación del rostro, su salud y lo que pasa en piso»), su rojo (Óscar con su fotografía
+   registrada: «El guardia compara el rostro; si entra, lo decide la evidencia»), «El mismo QR, ahora en verde» (la explicación principal;
+   Óscar ya había entrado: reg; «Nadie imprimió nada nuevo… Sale su fotografía en grande y el guardia compara el rostro» · «Para su planta:
+   el guardia confirma que es la misma persona: una credencial se presta; el rostro no.»), la información sensible (`visSensible`: «la
+   fotografía del rostro, en los servidores de AVBA») y lo que ya opera (`YA_OPERA`, 6); la suspensión (`p-susp-rojo`) también enseña su
+   fotografía registrada (la tarjeta no lo repite). En la del contratista: la bienvenida («La caseta: Verde o rojo con el motivo; el guardia
+   compara el rostro con su fotografía»), el rojo sin fotografía («Su foto no la subes tú: la toma la caseta»: el portal no la pide) y su
+   primer verde («En su primer ingreso la caseta le toma su fotografía; después, el guardia compara el rostro»). Pruebas:
+   `demo_portada_pantalla_test.js` (el sello, el módulo, «Ya en operación» con 6, la
    pregunta, la información sensible, «Todo lo que incluye», el guion; ningún archivo de la demo dice «Face ID» y cada frase con «facial» dice
-   «automática» y «si su planta lo pide» o está en «Para la operación real»), `demo_planta_pantalla_test.js` (la tarjeta y la fotografía
-   registrada arriba de ella) y `demo_documental_pantalla_test.js` (la persona nueva: su rojo sin fotografía, su primer verde «Tomada ahora» y
-   su siguiente lectura con «Foto registrada» y «Compare el rostro», sin encimarse ni cortarse). **Pendiente** (decidir con el usuario): si
-   alguna planta pide la comparación facial automática (un proveedor, la prueba de vida y el aviso de privacidad de esos datos), cuánto tiempo
+   «automática» y «si su planta lo pide» o está en «Para la operación real»), `demo_planta_pantalla_test.js` (la bienvenida; el rojo, el
+   verde y la suspensión con su fotografía registrada arriba de la tarjeta, nunca «Sin fotografía» ni «Tomada ahora»; el tablero, el servicio
+   médico, el supervisor y la ficha, sin el retrato), `demo_tour_pantalla_test.js` (la 5.ª fila de la portada; el rojo «Sin fotografía» y el
+   primer verde «Tomada ahora», arriba de la tarjeta; el portal y el tablero, sin el retrato; cada tarjeta —también la espera «AVBA está
+   revisando…», que ahora dice «Laura, de AVBA, revisa con su lista de verificación…»—, de 25 palabras o menos) —en las dos visitas,
+   ninguna tarjeta dice «Face ID», «facial» ni «reconoce»— y `demo_documental_pantalla_test.js` (la persona nueva: su rojo sin
+   fotografía, su primer verde «Tomada ahora» y su siguiente lectura con «Foto registrada» y «Compare el rostro», sin encimarse ni
+   cortarse). **Pendiente** (decidir con el usuario): si alguna planta pide la comparación facial automática (un proveedor, la prueba de vida y el aviso de privacidad de esos datos), cuánto tiempo
    se conserva la fotografía, y si la ficha de la persona en el tablero de la demo también debe enseñar su retrato (hoy sólo la caseta).
 
 46. **«ACCESO DENEGADO: <motivo>» en la base de ingreso: no entra y la caseta dice por qué** (pedido del usuario, 17/12/2026: «Si en la

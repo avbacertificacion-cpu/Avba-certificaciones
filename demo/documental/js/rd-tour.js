@@ -361,7 +361,7 @@
       texto: () => 'Vamos a la caseta a pasar el QR de ' + nombre() + ', como lo hace el guardia.' },
     { id: 'caseta-rojo', c: 5, modo: 'guia', pos: 'abajo', ruta: '#/caseta', velo: false, retener: true, alEntrar: leerQrDe, alSalir: quitarResultado,
       titulo: () => (resultadoCls() === 'ok' ? '✅ Hoy ya entraría' : '⛔ Acceso negado, con el motivo'),
-      texto: () => (resultadoCls() === 'ok' ? 'Su expediente ya está completo: la caseta lo deja pasar.' : 'La caseta dice exactamente qué le falta: sin discusiones en la puerta. Y te llega la alerta.') },
+      texto: () => (resultadoCls() === 'ok' ? 'Su expediente ya está completo: la caseta lo deja pasar.' : 'La caseta dice exactamente qué le falta y te llega la alerta. Su foto no la subes tú: la toma la caseta.') },
     { id: 'alerta-intento', c: 5, ruta: rutaEmp('avisos'), foco: () => uno('.aviso-it'), titulo: 'Tus alertas, en un solo lugar',
       texto: 'Cada intento negado, documento que no pasó y corrección te llega al momento, en tu portal y por correo: lo resuelves antes de que vuelva.' },
     /* ── 7. Su expediente ── */
@@ -599,7 +599,7 @@
   const nomEntra = () => nomCorto(pEntra()) || 'Un trabajador';
   const PASOS_P = [
     { id: 'p-bienvenida', c: 'tablero', modo: 'portada', ruta: '#/planta', botones: 'bienvenida', titulo: 'Un turno en su planta',
-      texto: 'Vea cómo AVBA cuida su planta: quién entra, con qué papeles, su salud y lo que pasa en piso. Usted decide el ritmo.', vis: visBienvenidaPlanta },
+      texto: 'Vea cómo AVBA cuida su planta: quién entra y con qué papeles, la verificación del rostro, su salud y lo que pasa en piso.', vis: visBienvenidaPlanta },
     /* ── 1. Así está su planta ahora ── */
     { id: 'p-vivo', c: 'tablero', ruta: '#/planta', foco: '[data-k="pk-dentro"]', msAuto: 9500,
       alEntrar: async g => {
@@ -625,7 +625,7 @@
     { id: 'p-caseta-rojo', c: 'caseta', modo: 'guia', pos: 'abajo', ruta: '#/caseta', velo: false, retener: true, alEntrar: leerQrPid(PROT), alSalir: quitarResultado, msAuto: 10500,
       titulo: () => (resultadoCls() === 'ok' ? '✅ Su expediente ya está completo' : '⛔ Acceso negado, con el motivo'),
       texto: () => (resultadoCls() === 'ok' ? 'La caseta decide con lo más reciente: hoy ya entra.'
-        : nomProt() + ' intentó entrar: su empresa dejó vencer la opinión del SAT. El guardia no decide si entra: decide la evidencia.'),
+        : nomProt() + ' intentó entrar: su empresa dejó vencer la opinión del SAT. El guardia compara el rostro; si entra, lo decide la evidencia.'),
       gana: 'cero discusiones en la puerta; cada intento queda registrado.' },
     { id: 'p-motivos', c: 'caseta', ruta: '#/planta/accesos', foco: '#g-motivos', msAuto: 8500, titulo: 'Por qué se negó el acceso',
       texto: 'Cada intento negado de los últimos 14 días, agrupado por su motivo.',
@@ -839,7 +839,7 @@
       ruta0: rutaEmp(), duracion: 'Unos 6 minutos', para: [EMP], app: () => 'AVBA · Proveedores',
       ganaEtq: 'Para la planta', explorar: 'Ahora no: explorar por mi cuenta', notaPractica: 'Es una práctica: existe sólo en este equipo y no cambia ninguna demostración.',
       bienvenida: [['correo', '#185FA5', 'Tu invitación', 'AVBA ya te dio de alta: sólo entras a tu portal.'], ['rayo', '#6B21A8', 'Validación automática', 'Cada documento se revisa al momento, sin esperar a nadie.'],
-        ['campana', '#8a5a00', 'Alertas que dicen qué hacer', 'Qué falta, qué corregir y cuándo vence.'], ['usuarios', '#1f7a2e', 'Tu personal en verde', 'Su QR, su expediente y la inducción en línea.'], ['barrera', '#0B2545', 'La caseta', 'Verde o rojo al pasar el QR, con el motivo.']],
+        ['campana', '#8a5a00', 'Alertas que dicen qué hacer', 'Qué falta, qué corregir y cuándo vence.'], ['usuarios', '#1f7a2e', 'Tu personal en verde', 'Su QR, su expediente y la inducción en línea.'], ['barrera', '#0B2545', 'La caseta', 'Verde o rojo con el motivo; el guardia compara el rostro con su fotografía.']],
       CAPS: CAPS_C, PASOS: PASOS_C
     }
   };
@@ -955,7 +955,7 @@
   const htmlPensando = () => '<div class="vg-pensando" data-vg-pensando><span class="av">LM</span><span>Laura, de AVBA, está revisando</span><span class="vg-puntos"><i></i><i></i><i></i></span></div>';
   /* Mientras «Laura revisa», la tarjeta lo dice (y después enseña el resultado). */
   const tituloDe = p => (bloqueado && p.revisa ? 'AVBA está revisando…' : val(p.titulo) || '');
-  const textoDe = p => (bloqueado && p.revisa ? (GU.revisando || 'Laura, de Revisión documental, revisa con su lista de verificación. En la operación lo hace en su equipo, en el tiempo de revisión que se pacte, y tú sigues con lo tuyo.') : val(p.texto) || '');
+  const textoDe = p => (bloqueado && p.revisa ? (GU.revisando || 'Laura, de AVBA, revisa con su lista de verificación. En la operación, en el tiempo que se pacte; tú sigues con lo tuyo.') : val(p.texto) || '');
   const ganaDe = p => (bloqueado && p.revisa ? '' : val(p.gana) || '');
   const htmlGana = (g, peq) => (g ? '<div class="vg-gana' + (peq ? ' peq' : '') + '">' + I('escudo', peq ? 14 : 16) + '<span><b>' + esc(GU.ganaEtq) + ':</b> ' + fmt(g) + '</span></div>' : '');
   function confeti() {

@@ -7,7 +7,10 @@
 //  · En un teléfono (390 px), los 43 pasos con toques de verdad: lo resaltado se ve (si no cabe, su parte de arriba) y la
 //    tarjeta no lo tapa; lo demás de la página no se puede tocar; la opinión del SAT y la INE se leen con el OCR de verdad
 //    (la «negativa» la rechaza la validación automática); las notificaciones salen como en el iPhone; la caseta niega el
-//    acceso con el motivo y, al final, el mismo QR da ACCESO PERMITIDO; «¿Qué pasaría si…?» en unos días. Nada se sale de lado.
+//    acceso con el motivo, todavía «Sin fotografía» («Su foto no la subes tú: la toma la caseta») y, al final, el mismo QR da
+//    ACCESO PERMITIDO con su primera fotografía («Tomada ahora»: después, el guardia compara el rostro); la portada lo anuncia
+//    (su 5.ª fila); «¿Qué pasaría si…?» en unos días. Ninguna tarjeta pasa de 25 palabras ni dice «Face ID», «facial» o
+//    «reconoce»; el portal y el tablero nunca enseñan el retrato. Nada se sale de lado.
 //  · Recargar la página sigue en el mismo paso; «Explorar» deja usar la práctica y «Retomar» regresa al paso; «Volver a la
 //    demostración» regresa a la sala que el equipo tenía, sin cambios.
 //  · En una computadora (1280 px): «Verla en automático» de principio a fin (más rápida con RD.TOUR.ritmo), «Repetir la
@@ -126,6 +129,25 @@ async function objetivoLibre(p) {
   }
   return r;
 }
+// El texto de la tarjeta (sin el título ni «Para la planta»): sus palabras (a lo más 25, como en la visita de la planta) y que no diga
+// «Face ID», «facial» ni «reconoce» (la verificación del rostro: el guardia compara). Sólo si la visita sigue en ese paso y la tarjeta
+// está lista (RD.TOUR.listo(), como la mide la visita de la planta: no cuenta la espera «AVBA está revisando…» ni una vista especial
+// —el índice, «¿Salir?»—); se queda con lo más largo que se vio de cada paso (su texto cambia con lo que pasa).
+const palabras = {}, conFace = [];
+async function medirTarjeta(p, id) {
+  const m = await p.evaluate(() => { const h = document.querySelector('.vg-hoja'), x = RD.TOUR.paso(); return { id: x ? x.id : '', listo: !!(x && x.listo), tx: h ? ((h.querySelector('.vg-txt') || {}).innerText || '') : '', todo: h && !h.hidden ? h.innerText : '' }; }).catch(() => null);
+  if (!m || m.id !== id || !m.listo) return;
+  palabras[id] = Math.max(palabras[id] || 0, m.tx.split(/\s+/).filter(Boolean).length);
+  if ((/face\s*-?\s*id/i.test(m.todo) || /facial|reconoc/i.test(m.todo)) && !conFace.includes(id)) conFace.push(id);
+}
+// Mientras «AVBA está revisando…» (la revisora de AVBA «en otro equipo»), la tarjeta dice el texto de la espera: también de 25
+// palabras o menos
+const esperas = {};
+async function medirEspera(p, id) {
+  if (id in esperas) return;
+  const w = await p.evaluate(() => { const h = document.querySelector('.vg-hoja'), t = h && h.querySelector('.vg-tit'); return t && /AVBA está revisando/.test(t.textContent) ? ((h.querySelector('.vg-txt') || {}).innerText || '') : null; }).catch(() => null);
+  if (w) esperas[id] = w.split(/\s+/).filter(Boolean).length;
+}
 // La tarjeta: completa dentro de la pantalla y sin textos rotos
 const hojaBien = p => p.evaluate(() => {
   const h = document.querySelector('.vg-hoja');
@@ -165,14 +187,20 @@ const hojaBien = p => p.evaluate(() => {
     await espera(900);                                     // que termine de subir (su animación)
     const port = await tel.evaluate(() => {
       const h = document.querySelector('.vg-hoja'), img = h.querySelector('.vg-logo img');
-      return { modo: h.dataset.modo, tit: h.querySelector('.vg-tit').textContent, filas: h.querySelectorAll('.vg-lista li').length, logo: !!img && img.complete && img.naturalWidth > 0, botones: [...h.querySelectorAll('[data-vg]')].map(x => x.dataset.vg) };
+      return { modo: h.dataset.modo, tit: h.querySelector('.vg-tit').textContent, filas: h.querySelectorAll('.vg-lista li').length, logo: !!img && img.complete && img.naturalWidth > 0, botones: [...h.querySelectorAll('[data-vg]')].map(x => x.dataset.vg),
+        caseta: ((h.querySelector('.vg-lista li:nth-child(5) small') || {}).textContent || '').replace(/\s+/g, ' ') };
     });
     ok(port.modo === 'portada' && port.tit === 'El camino del proveedor' && port.filas === 5 && port.logo, 'Portada: «El camino del proveedor», el logo de AVBA y 5 cosas que va a ver');
+    ok(port.filas === 5 && /el guardia compara el rostro/.test(port.caseta), 'Su 5.ª fila, «La caseta», anuncia la verificación del rostro: «' + port.caseta + '»');
+    await medirTarjeta(tel, 'bienvenida');
     ok(['comenzar', 'auto-comenzar', 'explorar'].every(x => port.botones.includes(x)), 'Con «Comenzar», «Verla en automático» y «Ahora no: explorar por mi cuenta»');
     ok((await hojaBien(tel)).ok && await sinLado(tel), 'La portada cabe en el teléfono (390 px) y nada se sale de lado');
     await tocar(tel, '.vg-hoja [data-vg="comenzar"]', true);
 
     const vistos = [], tapados = [], hojasMal = [], ladoMal = [];
+    // Pasos en los que la página es el portal del proveedor o el tablero de la planta: ahí no se ve ninguna fotografía de una persona
+    // (usan sus iniciales: M.avatar; sólo la caseta enseña su retrato, M.retrato)
+    const SIN_RETRATO = ['per-estatus', 'per-qr', 'planta-ve'], retratos = {};
     let ultimo = null, tPaso = Date.now(), recargado = false, explorado = false, bloqueoProbado = false;
     let pidAntes = null;
     for (let n = 0; n < 3000; n++) {
@@ -185,6 +213,8 @@ const hojaBien = p => p.evaluate(() => {
         const hb = await hojaBien(tel);
         if (!hb.ok && ((await paso(tel)) || {}).id === st.id) hojasMal.push(st.id + ' ' + JSON.stringify(hb));   // (si ya cambió de paso, la tarjeta del siguiente apenas va entrando)
         const lib = await objetivoLibre(tel); if (lib && !lib.libre) tapados.push(st.id + ' (encima: ' + lib.encima + ')');
+        await medirTarjeta(tel, st.id); await medirEspera(tel, st.id);
+        if (SIN_RETRATO.includes(st.id)) retratos[st.id] = await tel.evaluate(() => document.querySelectorAll('.retrato').length);
         if (st.id === 'semaforo') {                         // el teclado no se escapa detrás del velo: la pantalla y la barra quedan «inert», salvo lo resaltado
           const ine = await tel.evaluate(() => { const o = RD.TOUR.objetivo(), m = document.querySelector('#main'); let x = o; while (x && x !== m && !x.inert) x = x.parentElement; return { barra: document.querySelector('header.top').inert, objLibre: !!o && x === m && !m.inert, hermano: [...m.querySelectorAll('.tabs, .kpis')].every(e => !!e.closest('[inert]')), dialog: document.querySelector('.vg-hoja').getAttribute('role') + '/' + document.querySelector('.vg-hoja').getAttribute('aria-modal') }; });
           ok(ine.barra && ine.objLibre && ine.hermano && ine.dialog === 'dialog/true', 'Con el velo, la barra y lo demás de la pantalla quedan «inert» (el teclado no se escapa); lo resaltado no; la tarjeta es un diálogo modal');
@@ -260,6 +290,7 @@ const hojaBien = p => p.evaluate(() => {
               err: d && d.auto ? ((d.auto.checks.find(x => x.n === 'error') || {}).t || '') : '', hint: (document.querySelector('.dlg .proceso .hint') || {}).textContent || '', tit: document.querySelector('.vg-hoja .vg-tit').textContent };
           }, st.id === 'exp-ine-ok');
           const leido = v.motor === 'tesseract' && /Leído con OCR/.test(v.hint);
+          await medirTarjeta(tel, st.id);                    // su texto, ya con el veredicto
           if (st.id === 'sat-rechazo') {
             ok(leido && v.v === 'rechazado' && v.ver === 'rechazado' && /negativ/i.test(v.err) && /no válido/.test(v.tit), 'La opinión del SAT «negativa», leída con OCR de verdad (' + v.hint + '): la validación automática la rechaza en segundos («' + v.err + '»)');
             const m = await tel.evaluate(() => ({ m: RD.TOUR.medicion('OPINION_SAT'), s: RD.TOUR.segundos(RD.TOUR.medicion('OPINION_SAT')) }));
@@ -272,17 +303,35 @@ const hojaBien = p => p.evaluate(() => {
           await esperaQue(tel, () => !RD.TOUR.paso().bloqueado && !!document.querySelector('.resultado:not(.consultando)'), null, 8000);
           await espera(400);
           const r = await tel.evaluate(() => {
-            const x = document.querySelector('.resultado:not(.consultando)'), h = document.querySelector('.vg-hoja').getBoundingClientRect();
+            const x = document.querySelector('.resultado:not(.consultando)'), hh = document.querySelector('.vg-hoja'), h = hh.getBoundingClientRect();
             const ult = x && [...x.querySelectorAll('.motivos li, .grande')].pop();
-            return { cls: x ? x.className : '', txt: x ? x.innerText.replace(/\s+/g, ' ') : '', libre: !!ult && ult.getBoundingClientRect().bottom <= h.top + 1, tit: document.querySelector('.vg-hoja .vg-tit').textContent };
+            // La verificación del rostro: el marco de su fotografía (con su letrero) y lo que se le dice al guardia (su «em»), arriba de
+            // la tarjeta y sin que nada los tape
+            const f = x && x.querySelector('.res-foto'), em = x && x.querySelector('.quien em'), eb = em ? em.getBoundingClientRect() : null;
+            const a = eb ? document.elementFromPoint(eb.left + eb.width / 2, eb.top + eb.height / 2) : null;
+            return { cls: x ? x.className : '', txt: x ? x.innerText.replace(/\s+/g, ' ') : '', libre: !!ult && ult.getBoundingClientRect().bottom <= h.top + 1, tit: hh.querySelector('.vg-tit').textContent,
+              foto: f ? f.dataset.foto : '', marco: f ? ((f.querySelector('small') || {}).textContent || '') : '', emTx: em ? em.textContent.replace(/\s+/g, ' ').trim() : '',
+              fotoLibre: !!f && f.getBoundingClientRect().bottom <= h.top + 1, emLibre: !!eb && eb.bottom <= h.top + 1 && !!a && (a === em || em.contains(a)),
+              hoja: ((hh.querySelector('.vg-txt') || {}).innerText || '').replace(/\s+/g, ' ').trim() };
           });
-          if (st.id === 'caseta-rojo') ok(/\bmal\b/.test(r.cls) && /ACCESO NEGADO/.test(r.txt) && /Falta: Identificación oficial/.test(r.txt) && r.libre, 'La caseta: ACCESO NEGADO con el motivo («Falta: …»), y la tarjeta no tapa los motivos');
-          else ok(/\bok\b/.test(r.cls) && /ACCESO PERMITIDO/.test(r.txt) && r.libre && /ahora en verde/.test(r.tit), 'El mismo QR, ahora en verde: ACCESO PERMITIDO («' + r.tit + '»)');
+          await medirTarjeta(tel, st.id);                    // su texto, ya con el resultado
+          if (st.id === 'caseta-rojo') {
+            ok(/\bmal\b/.test(r.cls) && /ACCESO NEGADO/.test(r.txt) && /Falta: Identificación oficial/.test(r.txt) && r.libre, 'La caseta: ACCESO NEGADO con el motivo («Falta: …»), y la tarjeta no tapa los motivos');
+            ok(r.foto === 'sin' && /Sin fotografía/.test(r.marco) && /Su fotografía se toma en su primer ingreso/.test(r.emTx) && r.fotoLibre && r.emLibre,
+              'Todavía sin fotografía (nunca ha entrado): el marco «' + r.marco + '» y «' + r.emTx + '», arriba de la tarjeta y sin taparse');
+            ok(/Su foto no la subes tú: la toma la caseta/.test(r.hoja), 'La tarjeta lo explica: «' + r.hoja + '»');
+          } else {
+            ok(/\bok\b/.test(r.cls) && /ACCESO PERMITIDO/.test(r.txt) && r.libre && /ahora en verde/.test(r.tit), 'El mismo QR, ahora en verde: ACCESO PERMITIDO («' + r.tit + '»)');
+            ok(r.foto === 'primera' && /Tomada ahora/.test(r.marco) && /Primera vez: se tomó su fotografía/.test(r.emTx) && r.fotoLibre && r.emLibre,
+              'Su primer ingreso: el marco «' + r.marco + '» y «' + r.emTx + '», arriba de la tarjeta y sin taparse');
+            ok(/En su primer ingreso la caseta le toma su fotografía; después, el guardia compara el rostro/.test(r.hoja), 'La tarjeta: «' + r.hoja + '»');
+          }
         }
         if (st.id === 'exp-aprobado') {
           await esperaQue(tel, () => !RD.TOUR.paso().bloqueado, null, 15000);
           const a = await tel.evaluate(() => ({ tit: document.querySelector('.vg-hoja .vg-tit').textContent, est: RD.D.estadoPersona(RD.S.E, RD.S.E.personas[RD.TOUR.persona()]).codigo, emp: RD.D.estadoEmpresa(RD.S.E, RD.S.E.empresas.E4).codigo }));
           ok(a.est === 'apto' && a.emp === 'ok' && /Apto para ingresar/.test(a.tit), 'AVBA aprobó su expediente: «' + a.tit + '» y la empresa habilitada');
+          await medirTarjeta(tel, st.id);                    // su texto, ya aprobado
         }
         if (st.id === 'vence') {                            // «¿Qué pasaría si…?»: el estatus en unos días, sin cambiar la práctica
           const segs = await tel.$$eval('.vg-hoja [data-vg="seg"]', l => l.map(x => x.textContent));
@@ -302,7 +351,8 @@ const hojaBien = p => p.evaluate(() => {
       }
       if (Date.now() - tPaso > 100000) { ok(false, 'El paso «' + st.id + '» se quedó atorado'); break; }
       if (st.id === 'fin') break;
-      if (st.bloqueado || st.trabajando || st.especial || !st.listo) { await espera(200); continue; }
+      if (st.bloqueado || st.trabajando || st.especial || !st.listo) { if (st.bloqueado) await medirEspera(tel, st.id); await espera(200); continue; }
+      await medirTarjeta(tel, st.id);                        // antes de dejar el paso: su texto ya con lo que pasó
       if (st.accion && !st.hecho) {
         let r;
         if (st.id === 'empresa-resto' || st.id === 'exp-resto') r = await tocar(tel, '.vg-hoja [data-vg="hazlo"]', true, false, st.id);   // «Subirlos por mí»
@@ -331,6 +381,12 @@ const hojaBien = p => p.evaluate(() => {
     ok(!tapados.length, 'En ningún paso la tarjeta (ni otra cosa) tapa lo que hay que ver o tocar' + (tapados.length ? ': ' + tapados.join(' · ') : ''));
     ok(!hojasMal.length, 'La tarjeta cabe completa en la pantalla en todos los pasos y sin textos rotos' + (hojasMal.length ? ': ' + hojasMal.join(' · ') : ''));
     ok(!ladoMal.length, 'Ningún paso se sale de lado en el teléfono' + (ladoMal.length ? ': ' + ladoMal.join(', ') : ''));
+    const largas = Object.entries(palabras).filter(([, n]) => n > 25);
+    ok(Object.keys(palabras).length >= 35 && !largas.length, 'Ninguna tarjeta pasa de 25 palabras (' + Object.keys(palabras).length + ' pasos medidos; la más larga: ' + Math.max(...Object.values(palabras)) + ')' + (largas.length ? ': ' + largas.map(x => x.join('=')).join(', ') : ''));
+    const esperasLargas = Object.entries(esperas).filter(([, n]) => n > 25);
+    ok(Object.keys(esperas).length >= 1 && !esperasLargas.length, 'La espera «AVBA está revisando…» tampoco pasa de 25 palabras (' + Object.entries(esperas).map(x => x.join('=')).join(', ') + ')');
+    ok(!conFace.length, 'Ninguna tarjeta dice «Face ID», «facial» ni «reconoce»' + (conFace.length ? ': ' + conFace.join(', ') : ''));
+    ok(SIN_RETRATO.every(id => retratos[id] === 0), 'El portal del proveedor y el tablero de la planta no enseñan su fotografía (ningún retrato en ' + SIN_RETRATO.map(id => id + '=' + retratos[id]).join(', ') + ')');
     await esperaQue(tel, () => RD.TOUR.listo(), null, 5000);
     await espera(1200);                                    // el confeti
     const fin = await tel.evaluate(() => {
