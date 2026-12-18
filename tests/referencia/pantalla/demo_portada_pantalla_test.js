@@ -14,7 +14,18 @@
 //  · Nada encimado ni cortado con «…», nada que se salga de lado, pesos de letra hasta 800, la letra Inter de la propia carpeta,
 //    el ancla de la sala no queda debajo del encabezado, 0 errores de consola y nada pedido fuera de localhost.
 //  · Crear la sala enciende el modo presentador en ese equipo (RD.presentador); el interruptor lo apaga.
+//  · La verificación del rostro (pedido del usuario, 18/12/2026: «mencionar que manejamos ingresos por Face ID que es más seguro»):
+//    en el héroe (su sello con icono y el texto principal), en el módulo «Control de accesos» (las tarjetas siguen parejas: 3 puntos
+//    cada una), en «Lo que está en juego», en «Ya en operación» (junto con el QR: sigue en 6 puntos) y en la pregunta «¿Y si alguien
+//    usa la credencial de otro?» (la primera vez se toma su fotografía; desde la siguiente sale en grande; si no es suya, se cambia;
+//    dónde se guarda —una vigente por persona, con una copia en los equipos— y quién la ve: la caseta, el administrador de accesos
+//    de la planta y Administración AVBA; el servicio médico, el contratista y el tablero, no). Su información sensible también la
+//    nombra («la fotografía del rostro», en los servidores de AVBA). Nunca «Face ID» (es una marca de Apple), ni en la página ni en
+//    ningún archivo de la demo, y toda frase que dice «facial» dice también «automática» y «si su planta lo pide» o está en «Para la
+//    operación real»: la plataforma no reconoce caras sola.
 const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
 const B = process.env.DEMO_URL || 'http://localhost:8794/demo/documental/';
 const ORIGEN = new URL(B).origin;
 let fallas = 0;
@@ -70,6 +81,11 @@ const revisar = p => p.evaluate(() => {
 (async () => {
   const b = await chromium.launch();
   try {
+    // Ningún archivo de la demo dice «Face ID» (la portada, la app, la visita guiada, sus estilos ni la sala)
+    const DIR = path.join(__dirname, '../../../demo/documental');
+    const archivos = ['index.html', 'app.html', 'sala.php'].concat(fs.readdirSync(path.join(DIR, 'js')).map(f => 'js/' + f), fs.readdirSync(path.join(DIR, 'css')).map(f => 'css/' + f));
+    const conFaceId = archivos.filter(f => /face\s*-?\s*id/i.test(fs.readFileSync(path.join(DIR, f), 'utf8')));
+    ok(!conFaceId.length, 'Ningún archivo de la demo dice «Face ID» (' + archivos.length + ' archivos revisados)' + (conFaceId.length ? ': ' + conFaceId.join(', ') : ''));
     const TAM = [['teléfono', 390, 844, true], ['tableta', 768, 1024, true], ['computadora', 1280, 800, false]];
     for (const [nombre, w, h, movil] of TAM) {
       const p = await equipo(b, nombre, w, h, movil);
@@ -96,7 +112,31 @@ const revisar = p => p.evaluate(() => {
           fuente: document.fonts.check('800 16px "AVBA Inter"') && document.fonts.check('400 16px "AVBA Inter"') && getComputedStyle(document.body).fontFamily.includes('AVBA Inter'),
           texto: document.body.innerText, todo: (() => { const c = document.body.cloneNode(true); c.querySelectorAll('script, style, [hidden]').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' '); })(),
           alto: document.documentElement.scrollHeight, comentario: /BLOQUE «Ya en operación \/ Nuevo para su planta»[\s\S]*Para quitarlo[\s\S]*<section id="ya-opera"/.test(document.documentElement.innerHTML),
-          scrollPad: getComputedStyle(document.documentElement).scrollPaddingTop
+          scrollPad: getComputedStyle(document.documentElement).scrollPaddingTop,
+          // La verificación del rostro, en cada lugar donde se menciona (textContent: el sello del héroe no se ve en el teléfono)
+          rostro: (() => {
+            const tc = s => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
+            const sello = [...document.querySelectorAll('.lp-hero .lp-confianza > span')].find(x => /Verificación del rostro/.test(x.textContent));
+            const faq = [...document.querySelectorAll('#preguntas details')].find(x => /credencial de otro/.test(x.querySelector('summary').textContent));
+            return { sello: sello ? sello.textContent.trim() : '', selloIc: !!(sello && sello.querySelector('svg.ic')), selloAncho: sello ? Math.round(sello.getBoundingClientRect().width) : 0,
+              lead: tc('.lp-hero p.lead'), modulo: tc('#modulos .lp-mod.m-acc'), puntos: [...document.querySelectorAll('#modulos .lp-mod')].map(m => m.querySelectorAll('li').length),
+              juego: tc('#en-juego'), opera: tc('#ya-opera .ya'), operaN: document.querySelectorAll('#ya-opera .ya li').length, faq: faq ? faq.textContent.replace(/\s+/g, ' ').trim() : '', faqIc: !!(faq && faq.querySelector('summary svg.ic')),
+              seg: tc('#seguridad'), incluye: tc('#presenta ul.incluye:not(.prod)'),
+              guion: tc('#presenta ol.guion'), real: (() => { const h = [...document.querySelectorAll('h3')].find(x => /Para la operación real/.test(x.textContent)); return h && h.nextElementSibling ? h.nextElementSibling.textContent.replace(/\s+/g, ' ') : ''; })() };
+          })(),
+          // Cada frase que dice «facial» (en todo el cuerpo, también lo plegado y lo oculto): dónde está y si cumple la regla
+          faciales: (() => {
+            const h = [...document.querySelectorAll('h3')].find(x => /Para la operación real/.test(x.textContent));
+            const real = h && h.nextElementSibling, bloques = new Set(), r = [];
+            const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            for (let n = w.nextNode(); n; n = w.nextNode()) if (/facial/i.test(n.nodeValue) && !n.parentElement.closest('script, style')) bloques.add(n.parentElement.closest('p, li, summary, h1, h2, h3, td, dd') || n.parentElement);
+            for (const b of bloques) {
+              const enReal = !!real && real.contains(b);
+              for (const s of b.textContent.replace(/\s+/g, ' ').split(/(?<=[.!?;])\s+/)) if (/facial/i.test(s)) r.push({ s: s.trim(), real: enReal, ok: enReal || (/automátic/i.test(s) && /si su planta lo pide/i.test(s)) });
+            }
+            return r;
+          })(),
+          html: document.documentElement.outerHTML
         };
       });
       const tag = ' (' + w + ' px)';
@@ -115,7 +155,30 @@ const revisar = p => p.evaluate(() => {
       ok(d.pil.length === 4 && ['Infraestructura de AVBA', 'Somos los programadores', 'Mejora continua', 'Adaptaciones en tiempo récord'].every((x, i) => d.pil[i].h === x) && d.pil.every(x => x.ic >= 48) && d.beneficios >= 8, '¿Por qué AVBA?: los 4 pilares con su icono de 48 px y ' + d.beneficios + ' beneficios' + tag);
       ok(d.record.length === 5 && d.record.every(x => /^2026-12-1[5-7]$/.test(x)) && /hospedaje que contrata y administra AVBA/.test(d.porque) && /base de datos propia/.test(d.porque), 'Tiempo récord con fechas (' + d.record.join(', ') + ') y la infraestructura explicada con precisión (el hospedaje de AVBA, una base de datos propia)' + tag);
       ok(/no sale de nuestros servidores/i.test(d.seg) && /HTTPS/.test(d.seg) && /se lee en el equipo/.test(d.seg), '«Su información no sale de nuestros servidores» con su dibujo' + tag);
-      ok(d.faq >= 7 && ['cotiza', 'empezar', 'soporte', 'datos', 'internet', 'servidores privados'].every(x => d.faqT.some(s => s.toLowerCase().includes(x))), 'Preguntas de Compras, RH y TI: ' + d.faq + tag);
+      ok(d.faq >= 9 && ['cotiza', 'empezar', 'soporte', 'datos', 'internet', 'credencial de otro', 'servidores privados'].every(x => d.faqT.some(s => s.toLowerCase().includes(x))), 'Preguntas de Compras, RH y TI: ' + d.faq + tag);
+      // La verificación del rostro (la fotografía de la ficha de cada persona: el guardia compara el rostro; no es «Face ID»)
+      const R = d.rostro;
+      ok(R.sello === 'Verificación del rostro en cada ingreso' && R.selloIc && (w <= 560 || R.selloAncho > 150) && /Control de accesos con verificación del rostro/.test(R.lead),
+        'Héroe: el sello «' + R.sello + '» con su icono' + (w <= 560 ? ' (en el teléfono los sellos no se ven)' : ' (' + R.selloAncho + ' px)') + ' y «Control de accesos con verificación del rostro» en el texto principal' + tag);
+      ok(/Su fotografía en grande en cada ingreso: el guardia compara el rostro/.test(R.modulo) && !/sólo escanea/.test(R.modulo) && R.puntos.length === 6 && R.puntos.every(n => n === 3),
+        'Módulo «Control de accesos»: «Su fotografía en grande en cada ingreso: el guardia compara el rostro», y las 6 tarjetas parejas (' + R.puntos.join(', ') + ' puntos)' + tag);
+      ok(/con su fotografía, el guardia confirma que es la misma persona/.test(R.juego), '«Nadie entra sin sus papeles»: con su fotografía, el guardia confirma que es la misma persona' + tag);
+      ok(/Control de accesos con QR y verificación del rostro, o con la credencial impresa de la planta/.test(R.opera) && R.operaN === 6,
+        '«Ya en operación»: «Control de accesos con QR y verificación del rostro, o con la credencial impresa de la planta» (' + R.operaN + ' puntos, como antes)' + tag);
+      ok(R.faqIc && /La primera vez que entra, la caseta toma su fotografía/.test(R.faq) && /Desde su siguiente ingreso aparece en grande para que el guardia compare el rostro con quien tiene enfrente/.test(R.faq) &&
+        /una credencial se presta; el rostro no/.test(R.faq) && /Si la de la primera vez no es suya, el guardia o la planta la cambian/.test(R.faq) &&
+        /Se guarda en los servidores de AVBA \(una vigente por persona\)/.test(R.faq) && /guardan una copia para seguir trabajando sin internet/.test(R.faq) &&
+        /La ven la caseta, el administrador de accesos de su planta y Administración AVBA \(el servicio médico, el contratista y el tablero, no\)/.test(R.faq) &&
+        /Cuánto tiempo se conserva y el aviso de privacidad se acuerdan con su planta/.test(R.faq) && /comparación facial automática \(al registrarlo[^.]*se integra si su planta lo pide/i.test(R.faq) &&
+        !/servicio médico y quienes administran|una sola vez|antes de dejarlo pasar/.test(R.faq),
+        'La pregunta «¿Y si alguien usa la credencial de otro?»: la primera vez se toma, desde la siguiente se compara, si no es suya se cambia, dónde se guarda, quién la ve (el servicio médico no) y la comparación automática sólo si su planta lo pide' + tag);
+      ok(/Credenciales, la fotografía del rostro, datos médicos/.test(R.seg) && /La fotografía del rostro sí va a los servidores de AVBA/.test(R.seg) && /la fotografía del rostro, en los servidores de AVBA/.test(d.todo),
+        'Su información sensible nombra la fotografía del rostro (en los servidores de AVBA), aparte de las fotos de las credenciales (en la caseta)' + tag);
+      ok(/su fotografía se toma en su primer ingreso y, desde la siguiente lectura, sale en grande para comparar el rostro/.test(R.incluye),
+        '«Todo lo que incluye»: la fotografía se toma en su primer ingreso y, desde la siguiente lectura, sale en grande' + tag);
+      ok(/Comparación facial automática/.test(R.real) && /hoy, el guardia compara el rostro con la fotografía que se le tomó en su primer ingreso/.test(R.real) &&
+        /Es su primer ingreso: la caseta le toma su fotografía y, desde la siguiente lectura, sale en grande para comparar el rostro/.test(R.guion),
+        '«Para la operación real»: la comparación facial AUTOMÁTICA (hoy compara el guardia); el guion: VERDE, su primer ingreso le toma su fotografía' + tag);
       ok(/¿Lo vemos con los datos de su planta\?/.test(d.cierre) && /Hablemos de su planta/.test(d.cierre) && /Compartir con mi equipo/.test(d.cierre), 'El cierre con el siguiente paso' + tag);
       // Honestidad (todo el texto, también lo plegado)
       const tx = d.todo;
@@ -128,6 +191,10 @@ const revisar = p => p.evaluate(() => {
       ok(correos.every(s => !/(Excel y PDF en un toque, y por correo|Reportes por periodo, y por correo)/.test(s)), 'Los reportes del tablero no se prometen por correo (sólo las incidencias del turno y los carnets)' + tag);
       ok(!/credencial que ya traen|lee su credencial impresa actual/.test(tx), 'La credencial actual no se promete: se evalúa con una muestra o un QR impreso' + tag);
       ok(!/auténtica|bitácora de cada cambio|tiempo real en|\bISO \d|respaldo|99[.,]\d|\$\s?\d|testimonio|evita multas/i.test(tx) && !/\bSLA\b/.test(tx), 'Sin promesas de más: ni «auténtica», ni «bitácora de cada cambio», SLA, certificaciones, respaldos ni precios' + tag);
+      ok(!/face\s*-?\s*id/i.test(tx) && !/face\s*-?\s*id/i.test(d.html), 'Nunca «Face ID» (ni «FaceID»: es una marca de Apple), ni en el texto ni en el código de la página: se dice «verificación del rostro»' + tag);
+      const malF = d.faciales.filter(x => !x.ok);
+      ok(d.faciales.length >= 2 && !malF.length && d.faciales.some(x => x.real) && d.faciales.some(x => !x.real),
+        'Toda frase con «facial» dice «automática» y «si su planta lo pide» o está en «Para la operación real» (' + d.faciales.length + ' frases)' + tag + (malF.length ? ': ' + malF.map(x => '«' + x.s.slice(0, 80) + '»').join(' · ') : ''));
       ok(d.fuente, 'La letra Inter de la propia carpeta (400 y 800) en el cuerpo' + tag);
       ok(d.scrollPad === '72px', 'scroll-padding-top: 72px (el ancla no queda bajo el encabezado)' + tag);
       const rv = await revisar(p);

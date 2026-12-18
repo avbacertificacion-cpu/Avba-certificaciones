@@ -361,7 +361,7 @@
       texto: () => 'Vamos a la caseta a pasar el QR de ' + nombre() + ', como lo hace el guardia.' },
     { id: 'caseta-rojo', c: 5, modo: 'guia', pos: 'abajo', ruta: '#/caseta', velo: false, retener: true, alEntrar: leerQrDe, alSalir: quitarResultado,
       titulo: () => (resultadoCls() === 'ok' ? '✅ Hoy ya entraría' : '⛔ Acceso negado, con el motivo'),
-      texto: () => (resultadoCls() === 'ok' ? 'Su expediente ya está completo: la caseta lo deja pasar.' : 'La caseta dice exactamente qué le falta. Sin discusiones en la puerta: el guardia sólo lee el QR. Y te llega la alerta.') },
+      texto: () => (resultadoCls() === 'ok' ? 'Su expediente ya está completo: la caseta lo deja pasar.' : 'La caseta dice exactamente qué le falta: sin discusiones en la puerta. Y te llega la alerta.') },
     { id: 'alerta-intento', c: 5, ruta: rutaEmp('avisos'), foco: () => uno('.aviso-it'), titulo: 'Tus alertas, en un solo lugar',
       texto: 'Cada intento negado, documento que no pasó y corrección te llega al momento, en tu portal y por correo: lo resuelves antes de que vuelva.' },
     /* ── 7. Su expediente ── */
@@ -404,7 +404,7 @@
     /* ── 8. Acceso permitido ── */
     { id: 'caseta-verde', c: 7, modo: 'guia', pos: 'abajo', ruta: '#/caseta', velo: false, retener: true, alEntrar: leerQrDe, alSalir: quitarResultado,
       titulo: () => (resultadoCls() === 'ok' ? 'El mismo QR, ahora en verde' : 'La caseta, en línea'),
-      texto: () => (resultadoCls() === 'ok' ? 'ACCESO PERMITIDO. La caseta decide al momento, con lo más reciente: lo que aprobó AVBA ya cuenta. No hubo que imprimir nada nuevo.' : 'La caseta revisa al momento lo que dice su expediente.') },
+      texto: () => (resultadoCls() === 'ok' ? 'ACCESO PERMITIDO: lo que aprobó AVBA ya cuenta. En su primer ingreso la caseta le toma su fotografía; después, el guardia compara el rostro.' : 'La caseta revisa al momento lo que dice su expediente.') },
     { id: 'planta-ve', c: 7, ruta: '#/planta/accesos', foco: () => uno('[data-dentro-pid="' + pid() + '"]') || uno('[data-dentro]') || uno('.grid2 > .card'), titulo: 'La planta lo ve todo',
       texto: 'Tu cliente ve el cumplimiento de cada contratista, quién puede entrar y quién está dentro, al día. Sin hojas de cálculo ni cadenas de correos.' },
     /* ── 9. Mantente al día ── */
@@ -625,7 +625,7 @@
     { id: 'p-caseta-rojo', c: 'caseta', modo: 'guia', pos: 'abajo', ruta: '#/caseta', velo: false, retener: true, alEntrar: leerQrPid(PROT), alSalir: quitarResultado, msAuto: 10500,
       titulo: () => (resultadoCls() === 'ok' ? '✅ Su expediente ya está completo' : '⛔ Acceso negado, con el motivo'),
       texto: () => (resultadoCls() === 'ok' ? 'La caseta decide con lo más reciente: hoy ya entra.'
-        : nomProt() + ' intentó entrar: su empresa dejó vencer la opinión del SAT. El guardia no decide: decide la evidencia.'),
+        : nomProt() + ' intentó entrar: su empresa dejó vencer la opinión del SAT. El guardia no decide si entra: decide la evidencia.'),
       gana: 'cero discusiones en la puerta; cada intento queda registrado.' },
     { id: 'p-motivos', c: 'caseta', ruta: '#/planta/accesos', foco: '#g-motivos', msAuto: 8500, titulo: 'Por qué se negó el acceso',
       texto: 'Cada intento negado de los últimos 14 días, agrupado por su motivo.',
@@ -656,8 +656,8 @@
       gana: 'evidencia de que su contratista está al corriente, mes con mes.' },
     { id: 'p-verde', c: 'documentos', modo: 'guia', pos: 'abajo', ruta: '#/caseta', velo: false, retener: true, alEntrar: leerQrPid(PROT), alSalir: quitarResultado, msAuto: 9500,
       titulo: () => (resultadoCls() === 'ok' ? '✅ El mismo QR, ahora en verde' : 'La caseta, en línea'),
-      texto: () => (resultadoCls() === 'ok' ? 'Nadie imprimió nada nuevo: la caseta decide al momento, con lo más reciente.' : 'La caseta revisa al momento lo que dice su expediente.'),
-      gana: 'su caseta aplica sus reglas, sin excepciones.' },
+      texto: () => (resultadoCls() === 'ok' ? 'Nadie imprimió nada nuevo: la caseta decide con lo más reciente. Sale su fotografía en grande y el guardia compara el rostro.' : 'La caseta revisa al momento lo que dice su expediente.'),
+      gana: () => (resultadoCls() === 'ok' ? 'el guardia confirma que es la misma persona: una credencial se presta; el rostro no.' : 'su caseta aplica sus reglas, sin excepciones.') },
     { id: 'p-cuenta', c: 'documentos', ruta: '#/planta/accesos', foco: () => uno('[data-dentro-pid="' + PROT + '"]') || uno('[data-k="ak-dentro"]'), msAuto: 8500,
       titulo: 'Y su tablero ya lo cuenta', texto: () => nomProt() + ' entró hace un momento: quién es, de qué empresa y desde qué hora.',
       gana: 'la lista de quién está dentro, siempre al día.' },
@@ -758,13 +758,13 @@
     return '<div class="vg-flujo" aria-label="Sus equipos se conectan con conexión cifrada a los servidores de AVBA, con una base de datos propia para su planta">' +
       '<div class="n">' + I('telefono', 20) + '<small>Caseta, médico, supervisor y su tablero</small></div><div class="f"><i></i><small>' + I('candado', 13) + 'HTTPS</small></div>' +
       '<div class="n av">' + I('servidor', 20) + '<small>Servidores de AVBA · base de datos de su planta</small></div></div>' +
-      '<ul class="vg-reglas una">' + [['escaner', 'El OCR lee en el equipo', 'La imagen del documento no viaja a otro servicio'], ['camara', 'Las fotos de las credenciales', 'Se quedan en el teléfono de la caseta'],
+      '<ul class="vg-reglas una">' + [['escaner', 'El OCR lee en el equipo', 'La imagen del documento no viaja a otro servicio'], ['camara', 'Las fotos de las credenciales', 'Se quedan en el teléfono de la caseta; la fotografía del rostro, en los servidores de AVBA'],
         ['pulso', 'Lo médico', 'Sólo lo ven el servicio médico y la planta']].map(x => '<li>' + icoCaja(x[0], '#0B2545', 15, 'mini') + '<span><b>' + esc(x[1]) + '</b><small>' + esc(x[2]) + '</small></span></li>').join('') + '</ul>';
   }
   /* Lo que ya opera y lo nuevo (DECISIONES, punto 6: genérico, sin nombres, lugares ni cifras de producción).
      Se quita sin tocar lo demás: borrar YA_OPERA, visYaOpera y el paso «p-ya-opera». */
   const YA_OPERA = {
-    opera: ['Accesos con QR o la credencial actual', 'La caseta, también sin internet', 'Servicio médico y su reporte del turno', 'Incidencias de la caseta y del supervisor', 'Tablero con Excel y PDF', 'Una cuenta para varias plantas'],
+    opera: ['Accesos con QR y verificación del rostro, o con la credencial actual', 'La caseta, también sin internet', 'Servicio médico y su reporte del turno', 'Incidencias de la caseta y del supervisor', 'Tablero con Excel y PDF', 'Una cuenta para varias plantas'],
     nuevo: ['Revisión documental de contratistas', 'Portal del proveedor', 'Inducción en línea', 'Consultas a fuentes oficiales (simuladas en la demostración)']
   };
   function visYaOpera() {

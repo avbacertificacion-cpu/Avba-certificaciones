@@ -72,6 +72,7 @@
   .lp-confianza { display: flex; gap: 8px 18px; flex-wrap: wrap; margin-top: 18px; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, .86) }
   .lp-confianza span { display: inline-flex; align-items: center; gap: 7px }
   .lp-confianza .ic { color: #9ccbff }
+  @media (min-width: 561px) and (max-width: 920px) { .lp-confianza { display: grid; grid-template-columns: repeat(2, max-content) } }   /* sus 4 sellos, 2 y 2 */
   @media (prefers-reduced-motion: reduce) { .lp-btn .pl { animation: none } }
   @media (max-width: 560px) { .lp-confianza { display: none } .lp-ctas { gap: 10px } .lp-ctas .lp-btn { flex: 1 1 100%; justify-content: center } .lp-btn.blanco { justify-content: flex-start } }
 
@@ -104,7 +105,9 @@
   .lp-tel-p .ic { filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .25)) }
   .lp-tel-p b { font-size: 14px; font-weight: 800; letter-spacing: .02em; line-height: 1.3 }
   .lp-tel-p small { font-size: 10px; font-weight: 600 }
-  .lp-tel-p .av { width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, .22); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; margin-top: 4px }
+  /* Su fotografía registrada (retrato de muestra, vertical 3:4): la verificación del rostro en cada ingreso */
+  .lp-tel-p .av { width: 36px; height: 48px; border-radius: 8px; overflow: hidden; margin-top: 4px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .75), 0 6px 14px rgba(0, 0, 0, .25); flex-shrink: 0 }
+  .lp-tel-p .av svg { display: block; width: 100%; height: 100% }
   .lp-chip { position: absolute; display: inline-flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, .97); color: var(--marino); border-radius: 999px; padding: 7px 12px 7px 8px; font-size: 12px; font-weight: 700; box-shadow: 0 12px 30px rgba(0, 0, 0, .28); animation: flota 5s ease-in-out infinite; white-space: nowrap }
   .lp-chip > span { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--azul) }
   .lp-chip.c1 { left: -14px; top: 40% } .lp-chip.c1 > span { background: #6b21a8 }
@@ -117,7 +120,7 @@
     .lp-hero h1 { margin: 12px 0 10px }
     .lp-mock { min-height: 0 } .lp-pantalla { margin-right: 0; transform: none }
     .lp-barras { padding-right: 104px }
-    .lp-tel { width: 96px; right: -2px; bottom: -24px; padding: 5px; border-radius: 20px } .lp-tel-p { min-height: 150px; padding: 12px 5px; border-radius: 16px; gap: 4px } .lp-tel-p .ic { width: 30px; height: 30px } .lp-tel-p b { font-size: 11px } .lp-tel-p .av { width: 28px; height: 28px; font-size: 11px } .lp-tel-p small { font-size: 9px }
+    .lp-tel { width: 96px; right: -2px; bottom: -24px; padding: 5px; border-radius: 20px } .lp-tel-p { min-height: 150px; padding: 12px 5px; border-radius: 16px; gap: 4px } .lp-tel-p .ic { width: 30px; height: 30px } .lp-tel-p b { font-size: 11px } .lp-tel-p .av { width: 24px; height: 32px; border-radius: 6px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75) } .lp-tel-p small { font-size: 9px }
     .lp-chip.c1, .lp-chip.c2 { display: none }
     .lp-graf { display: none }
   }
@@ -403,13 +406,13 @@
     <div>
       <span class="lp-eyebrow"><i data-i="escudo" data-t="15"></i>AVBA · Plataforma propia</span>
       <h1>Todo lo que pasa en su planta, <em>bajo control y siempre al día</em></h1>
-      <p class="lead">Control de accesos, servicio médico, incidencias en el ingreso y en área operativa, y revisión documental de contratistas. Una sola plataforma, hecha por AVBA y en servidores que AVBA administra.</p>
+      <p class="lead">Control de accesos con verificación del rostro, servicio médico, incidencias en el ingreso y en área operativa, y revisión documental de contratistas. Una sola plataforma, hecha por AVBA y en servidores que AVBA administra.</p>
       <div class="lp-ctas">
         <a class="lp-btn blanco" id="vg-ir" href="app.html?tour=nueva" data-visita><span class="pl"><i data-i="play" data-t="20"></i></span><span><b>Visita guiada</b><small>Véala en unos 5 minutos · interactiva</small></span></a>
         <a class="lp-btn borde" href="#c-sala">Abrir la demostración en vivo</a>
       </div>
       <a class="lp-hab-l" href="#cierre" data-contacto><i data-i="correo" data-t="17"></i>¿Prefiere platicarlo? Hablemos de su planta</a>
-      <div class="lp-confianza"><span><i data-i="servidor" data-t="16"></i>Base de datos propia de su planta</span><span><i data-i="candado" data-t="16"></i>Información sensible protegida</span><span><i data-i="sinred" data-t="16"></i>La caseta sigue sin internet</span></div>
+      <div class="lp-confianza"><span><i data-i="servidor" data-t="16"></i>Base de datos propia de su planta</span><span><i data-i="candado" data-t="16"></i>Información sensible protegida</span><span><i data-i="sinred" data-t="16"></i>La caseta sigue sin internet</span><span><i data-i="rostro" data-t="16"></i>Verificación del rostro en cada ingreso</span></div>
     </div>
     <div class="lp-mock" aria-hidden="true">
       <div class="lp-pantalla">
@@ -426,7 +429,7 @@
           </div>
         </div>
       </div>
-      <div class="lp-tel"><div class="lp-tel-p"><i data-i="ok" data-t="44"></i><b>ACCESO<br>PERMITIDO</b><span class="av">RV</span><small>Entrada registrada 06:12</small></div></div>
+      <div class="lp-tel"><div class="lp-tel-p"><i data-i="ok" data-t="44"></i><b>ACCESO<br>PERMITIDO</b><span class="av"><svg viewBox="0 0 60 80"><defs><linearGradient id="lpr-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9EEF5"/><stop offset="1" stop-color="#C6D0DC"/></linearGradient><radialGradient id="lpr-l" cx=".5" cy=".36" r=".52"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="60" height="80" fill="url(#lpr-f)"/><rect width="60" height="80" fill="url(#lpr-l)"/><path d="M25 41.5v12q5 4.8 10 0v-12z" fill="#4C5A6E"/><path d="M0 80C.4 66 7.6 58.4 19.4 55.8l5.6-1.6q5 4.8 10 0l5.6 1.6C52.4 58.4 59.6 66 60 80z" fill="#2F5F93"/><path d="M24 53.6 30 62.6l6-9-2.1-1.1L30 57.8l-3.9-5.3z" fill="#F4F6F9"/><ellipse cx="17.5" cy="31.4" rx="2.1" ry="3.5" fill="#5A697E"/><ellipse cx="42.5" cy="31.4" rx="2.1" ry="3.5" fill="#5A697E"/><ellipse cx="30" cy="30.2" rx="12.4" ry="15.2" fill="#5A697E"/><path d="M17.6 29.5C16.8 18.2 22.4 13.2 30 13.2s13.2 5 12.4 16.3c-1.2-5.9-5.2-9.3-12.2-9.3-6.8 0-11.2 3.2-12.6 9.3z" fill="#343F4D"/></svg></span><small>Entrada registrada 06:12</small></div></div>
       <span class="lp-chip c1"><span><i data-i="rayo" data-t="13"></i></span>Opinión negativa: rechazada sola</span>
       <span class="lp-chip c2"><span><i data-i="pulso" data-t="13"></i></span>TA 118/76 · APTO</span>
     </div>
@@ -436,7 +439,7 @@
 <div class="lp-cifras"><div class="lp-cifras-in">
   <div><span class="ic-c"><i data-i="rayo" data-t="21"></i></span><span><b>Validación al momento</b><small>El sistema lee cada documento y lo que no sirve regresa solo, sin esperar a un revisor</small></span></div>
   <div><span class="ic-c"><i data-i="refrescar" data-t="21"></i></span><span><b>Siempre al día</b><small>La caseta decide con lo más reciente al leer el QR; el tablero se actualiza solo</small></span></div>
-  <div><span class="ic-c"><i data-i="barrera" data-t="21"></i></span><span><b>Verde o rojo en la caseta</b><small>Con el motivo exacto: el guardia no decide, decide la evidencia</small></span></div>
+  <div><span class="ic-c"><i data-i="barrera" data-t="21"></i></span><span><b>Verde o rojo en la caseta</b><small>Con el motivo exacto: si entra, no lo decide el guardia; lo decide la evidencia</small></span></div>
   <div><span class="ic-c"><i data-i="grafica" data-t="21"></i></span><span><b>Todo en gráficas</b><small>Accesos, cumplimiento, servicio médico e incidencias, con Excel y PDF</small></span></div>
 </div></div>
 
@@ -445,7 +448,7 @@
   <div class="lp-juego car">
     <article class="fuerte"><span class="sq48"><i data-i="alerta" data-t="26"></i></span><h3>Responsabilidad solidaria</h3><p>Si un contratista de servicios especializados no cumple con sus trabajadores, su planta puede responder solidariamente.</p></article>
     <article><span class="sq48"><i data-i="calendario" data-t="26"></i></span><h3>La evidencia de cada mes</h3><p>Se revisan y se guardan, por contratista, los documentos que lo respaldan:</p><div class="docs"><span>REPSE</span><span>Pago del SUA</span><span>Opinión del SAT</span><span>Opinión del IMSS</span></div></article>
-    <article><span class="sq48"><i data-i="barrera" data-t="26"></i></span><h3>Nadie entra sin sus papeles</h3><p>La caseta niega la entrada a quien no trae su IMSS o su SUA al corriente, y dice por qué.</p></article>
+    <article><span class="sq48"><i data-i="barrera" data-t="26"></i></span><h3>Nadie entra sin sus papeles</h3><p>La caseta niega la entrada a quien no trae su IMSS o su SUA al corriente, y dice por qué. Y con su fotografía, el guardia confirma que es la misma persona.</p></article>
   </div>
   <p class="lp-nota">La plataforma no sustituye su responsabilidad legal: le ayuda a tener la evidencia a la mano.</p>
 </section>
@@ -453,7 +456,7 @@
 <section class="lp-sec" id="modulos">
   <div class="lp-tit"><span class="k">Una plataforma, todo el control</span><h2>Lo que controla en su planta</h2><p>Cada módulo funciona solo y todos se hablan entre sí: lo que pasa en la caseta, el servicio médico o el área operativa llega al tablero de su planta.</p></div>
   <div class="lp-mods car">
-    <article class="lp-mod m-acc"><div class="cab"><span class="ic-g"><i data-i="barrera" data-t="26"></i></span></div><h3>Control de accesos</h3><p>El guardia sólo escanea el QR: decide la evidencia.</p><ul><li><i data-i="ok" data-t="16"></i>Verde si está en regla; rojo con el motivo si no</li><li><i data-i="ok" data-t="16"></i>Quién está dentro, entradas y salidas</li><li><i data-i="ok" data-t="16"></i>Sigue registrando sin internet y sube todo al volver la señal</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=caseta" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
+    <article class="lp-mod m-acc"><div class="cab"><span class="ic-g"><i data-i="barrera" data-t="26"></i></span></div><h3>Control de accesos</h3><p>El guardia escanea el QR: si entra, lo decide la evidencia.</p><ul><li><i data-i="ok" data-t="16"></i>Verde si está en regla; rojo con el motivo si no</li><li><i data-i="ok" data-t="16"></i>Su fotografía en grande en cada ingreso: el guardia compara el rostro</li><li><i data-i="ok" data-t="16"></i>Quién está dentro, entradas y salidas; registra también sin internet</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=caseta" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
     <article class="lp-mod m-med"><div class="cab"><span class="ic-g"><i data-i="pulso" data-t="26"></i></span></div><h3>Servicio médico</h3><p>La toma de tensión arterial con el mismo QR.</p><ul><li><i data-i="ok" data-t="16"></i>Apto o no apto al momento, con la clasificación de la NOM-030-SSA2-2009</li><li><i data-i="ok" data-t="16"></i>Los límites de aptitud los define el médico de su planta (configurables)</li><li><i data-i="ok" data-t="16"></i>El contratista sólo sabe si su trabajador fue apto o no apto</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=medico" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
     <article class="lp-mod m-ing"><div class="cab"><span class="ic-g"><i data-i="alerta" data-t="26"></i></span></div><h3>Incidencias en el ingreso</h3><p>Lo que pasa en la caseta queda con la persona.</p><ul><li><i data-i="ok" data-t="16"></i>Alcoholímetro positivo, teléfono sin permiso, mala conducta</li><li><i data-i="ok" data-t="16"></i>La caseta la ve otra vez en su siguiente ingreso</li><li><i data-i="ok" data-t="16"></i>Reporte por correo al terminar el turno</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=incidencias" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
     <article class="lp-mod m-ope"><div class="cab"><span class="ic-g"><i data-i="casco" data-t="26"></i></span></div><h3>Incidencias en área operativa</h3><p>El supervisor de seguridad, con el QR del trabajador.</p><ul><li><i data-i="ok" data-t="16"></i>Mal uso del EPP, actos inseguros, trabajos sin permiso</li><li><i data-i="ok" data-t="16"></i>Lugar, comentario y foto de evidencia</li><li><i data-i="ok" data-t="16"></i>Cierre con la acción tomada, por contratista</li></ul><a class="lp-ver" href="app.html?tour=nueva&amp;cap=incidencias" data-visita>Verlo en la visita <i data-i="flecha" data-t="16"></i></a></article>
@@ -471,7 +474,7 @@
     <div class="ya">
       <h3><span class="etq opera"><i data-i="ok" data-t="13"></i>Ya en operación</span>En plantas industriales, todos los días</h3>
       <ul>
-        <li><i data-i="ok" data-t="16"></i>Control de accesos con QR o con la credencial impresa de la planta</li>
+        <li><i data-i="ok" data-t="16"></i>Control de accesos con QR y verificación del rostro, o con la credencial impresa de la planta</li>
         <li><i data-i="ok" data-t="16"></i>La caseta que sigue sin internet</li>
         <li><i data-i="ok" data-t="16"></i>Servicio médico con su reporte del turno</li>
         <li><i data-i="ok" data-t="16"></i>Incidencias de la caseta y del supervisor</li>
@@ -550,7 +553,7 @@
 </div></section>
 
 <section class="lp-sec" id="seguridad">
-  <div class="lp-tit sin-p-tel"><span class="k">Manejo de información sensible</span><h2>Su información no sale de nuestros servidores</h2><p>Credenciales, datos médicos, NSS y documentos fiscales se guardan en el hospedaje que contrata y administra AVBA, en una base de datos propia para su planta; no se mezclan con otras empresas.</p></div>
+  <div class="lp-tit sin-p-tel"><span class="k">Manejo de información sensible</span><h2>Su información no sale de nuestros servidores</h2><p>Credenciales, la fotografía del rostro, datos médicos, NSS y documentos fiscales se guardan en el hospedaje que contrata y administra AVBA, en una base de datos propia para su planta; no se mezclan con otras empresas.</p></div>
   <div class="lp-seg">
     <div class="lp-equipos">
       <div><span class="ic-c"><i data-i="barrera" data-t="18"></i></span>Caseta</div>
@@ -570,7 +573,7 @@
   </div>
   <div class="lp-notas car">
     <div><span class="ic-c"><i data-i="escaner" data-t="19"></i></span><span><b>El documento se lee en el equipo</b><small>La foto de cada documento se lee ahí mismo, sin mandarla a servicios de terceros.</small></span></div>
-    <div><span class="ic-c"><i data-i="camara" data-t="19"></i></span><span><b>Las fotos de credenciales no salen de la caseta</b><small>Se quedan en el teléfono del guardia y se borran solas.</small></span></div>
+    <div><span class="ic-c"><i data-i="camara" data-t="19"></i></span><span><b>Las fotos de credenciales no salen de la caseta</b><small>Se quedan en el teléfono del guardia y se borran solas. La fotografía del rostro sí va a los servidores de AVBA.</small></span></div>
     <div><span class="ic-c"><i data-i="estetoscopio" data-t="19"></i></span><span><b>Lo médico, sólo para quien debe</b><small>El contratista sabe si su trabajador fue apto, sin ver sus valores.</small></span></div>
   </div>
 </section>
@@ -583,7 +586,8 @@
     <details><summary><span class="ic-c"><i data-i="soporte" data-t="18"></i></span><span>¿Qué soporte tienen?</span></summary><div><p>Trato directo con quien programa el sistema. El canal y el horario se acuerdan por escrito en el contrato.</p></div></details>
     <details><summary><span class="ic-c"><i data-i="descargar" data-t="18"></i></span><span>¿De quién son los datos? ¿Los podemos sacar?</span></summary><div><p>Son de su planta. Su base, sus registros y sus reportes se descargan en Excel y PDF cuando los necesite, y su planta tiene su propia base de datos. La entrega de los datos al terminar el servicio se acuerda en el contrato.</p></div></details>
     <details><summary><span class="ic-c"><i data-i="sinred" data-t="18"></i></span><span>¿Y si se cae el internet?</span></summary><div><p>La caseta sigue registrando con la copia del equipo y sube todo al volver la señal. Sin internet no se ve el tablero en vivo ni se revisan documentos.</p></div></details>
-    <details><summary><span class="ic-c"><i data-i="estetoscopio" data-t="18"></i></span><span>¿Y los datos médicos y personales?</span></summary><div><p>Cada perfil ve sólo lo suyo: el contratista sabe si su trabajador fue apto o no apto, sin ver sus valores. El documento se lee en el equipo y las fotos de las credenciales se quedan en el teléfono de la caseta. El aviso de privacidad y los consentimientos se acuerdan con su planta.</p></div></details>
+    <details id="faq-rostro"><summary><span class="ic-c"><i data-i="rostro" data-t="18"></i></span><span>¿Y si alguien usa la credencial de otro?</span></summary><div><p>La primera vez que entra, la caseta toma su fotografía. Desde su siguiente ingreso aparece en grande para que el guardia compare el rostro con quien tiene enfrente: una credencial se presta; el rostro no. Si la de la primera vez no es suya, el guardia o la planta la cambian.</p><p>Se guarda en los servidores de AVBA (una vigente por persona) y los equipos que la consultan guardan una copia para seguir trabajando sin internet. La ven la caseta, el administrador de accesos de su planta y Administración AVBA (el servicio médico, el contratista y el tablero, no). Cuánto tiempo se conserva y el aviso de privacidad se acuerdan con su planta. La comparación facial automática (al registrarlo, la selfie contra la INE con prueba de vida) se integra si su planta lo pide.</p></div></details>
+    <details><summary><span class="ic-c"><i data-i="estetoscopio" data-t="18"></i></span><span>¿Y los datos médicos y personales?</span></summary><div><p>Cada perfil ve sólo lo suyo: el contratista sabe si su trabajador fue apto o no apto, sin ver sus valores. El documento se lee en el equipo y las fotos de las credenciales se quedan en el teléfono de la caseta; la fotografía del rostro, en los servidores de AVBA. El aviso de privacidad y los consentimientos se acuerdan con su planta.</p></div></details>
     <details><summary><span class="ic-c"><i data-i="servidor" data-t="18"></i></span><span>¿Qué quiere decir «servidores privados»?</span></summary><div><p>Que su información vive en el hospedaje que contrata y administra AVBA, con una base de datos propia para su planta: no se mezcla con la de otras empresas. El proveedor de hospedaje y su ubicación se informan a su área de TI y, con los demás detalles técnicos, se acuerdan en el contrato.</p></div></details>
     <details><summary><span class="ic-c"><i data-i="reloj" data-t="18"></i></span><span>¿Cuánto tarda la revisión de un documento?</span></summary><div><p>La validación automática es al momento: lo que no sirve regresa solo. La revisión de una persona de AVBA va en el tiempo de revisión que se pacte con su planta; en la demostración se ve al momento.</p></div></details>
   </div>
@@ -646,13 +650,14 @@
       <li><i data-i="ok" data-t="16"></i>Subcontratistas en cadena: si el principal no está habilitado, nadie de la cadena entra</li>
       <li><i data-i="ok" data-t="16"></i>Portal del proveedor: qué falta por persona, estatus y avisos</li>
       <li><i data-i="ok" data-t="16"></i>QR firmado y reemplazable, pase digital en el teléfono y pases para imprimir</li>
+      <li><i data-i="ok" data-t="16"></i>Verificación del rostro en la caseta: su fotografía se toma en su primer ingreso y, desde la siguiente lectura, sale en grande para comparar el rostro (en la demostración, un retrato de muestra)</li>
       <li><i data-i="ok" data-t="16"></i>Inducción en línea con examen: al aprobar, su constancia queda sola en el expediente</li>
       <li><i data-i="ok" data-t="16"></i>Bitácora de lo importante, descargas para Excel y suspender el acceso de alguien desde la planta</li>
     </ul>
     <h3>Para la operación real (recomendado)</h3>
     <ul class="incluye prod">
       <li><i data-i="flecha" data-t="16"></i>Consultas en línea a RENAPO, INE (lista nominal), IMSS, SAT (lista 69-B y opinión 32-D) y STPS (REPSE), con un proveedor autorizado (en la demostración se simulan y así lo dicen)</li>
-      <li><i data-i="flecha" data-t="16"></i>Prueba de vida y comparación facial: la selfie contra la foto de la INE</li>
+      <li><i data-i="flecha" data-t="16"></i>Comparación facial automática y prueba de vida: la selfie contra la foto de la INE (hoy, el guardia compara el rostro con la fotografía que se le tomó en su primer ingreso)</li>
       <li><i data-i="flecha" data-t="16"></i>Usuarios con contraseña y verificación en dos pasos para cada proveedor</li>
       <li><i data-i="flecha" data-t="16"></i>Firma electrónica de la responsiva y del reglamento de la planta</li>
       <li><i data-i="flecha" data-t="16"></i>Torniquetes: se evalúa con el equipo actual de la planta</li>
@@ -667,7 +672,7 @@
       <li><div><b>En su portal, suba un documento de muestra «Vencido»</b><div class="di">«El sistema lo leyó y lo regresó solo, con el motivo. Ningún revisor perdió tiempo.» Después suba el correcto: pasa a revisión.</div></div></li>
       <li><div><b>Personal → «+ Registrar persona»</b><div class="di">La CURP se valida al escribirla. Su QR queda listo de inmediato.</div></div></li>
       <li><div><b>Caseta → escanee su QR</b><div class="di">ROJO: «Acceso negado» y exactamente lo que le falta. El proveedor recibe el aviso del intento.</div></div></li>
-      <li><div><b>Suba sus documentos («Subir lo que falta») y apruébelos en el revisor</b><div class="di">«Mire el portal del proveedor: cambió solo. Ya dice APTO PARA INGRESAR.» Escanee otra vez: VERDE, con el mismo QR.</div></div></li>
+      <li><div><b>Suba sus documentos («Subir lo que falta») y apruébelos en el revisor</b><div class="di">«Mire el portal del proveedor: cambió solo. Ya dice APTO PARA INGRESAR.» Escanee otra vez: VERDE, con el mismo QR. Es su primer ingreso: la caseta le toma su fotografía y, desde la siguiente lectura, sale en grande para comparar el rostro.</div></div></li>
       <li><div><b>Servicio médico → escanee su QR y registre 145/94</b><div class="di">NO APTO al momento: la planta lo ve en su tablero y en sus alertas.</div></div></li>
       <li><div><b>Supervisor de seguridad → «Levantar incidencia» → «Mal uso del EPP» con foto</b><div class="di">Llega a la planta y a su contratista; se cierra con la acción tomada.</div></div></li>
       <li><div><b>Tablero de la planta</b><div class="di">Gráficas de accesos, servicio médico e incidencias; cumplimiento por contratista; descargas para Excel.</div></div></li>

@@ -842,24 +842,36 @@
     if (q.n !== p.qr.n) return pantallaResultado('mal', 'prohibido', 'QR REEMPLAZADO', p, ['Ese QR ya no sirve: se emitió uno nuevo ' + A.tiempo(p.qr.t) + '.']);
     resultadoCaseta(p, 'qr', E);
   }
+  /* ¿Ya pasó alguna vez por la caseta (una entrada o una salida registrada)? En la plataforma la caseta le toma su fotografía la
+     primera vez que pasa (cuidado 20): antes no hay fotografía que comparar. Cuenta también lo que este equipo registró sin internet. */
+  function yaPaso(E, p) {
+    if (!p) return false;
+    const suyo = a => a.pid === p.id && (a.tipo === 'E' || a.tipo === 'S');
+    if ((E.accesos || []).some(suyo)) return true;
+    const x = sinRed();
+    return !!(x && x.cola.some(op => op.k === 'acceso' && suyo(op)));
+  }
   function resultadoCaseta(p, via, E) {
     E = E || enEquipo(S.E);
     const st = D.estadoPersona(E, p), modo = RD.estado.modoCaseta || 'E', sr = !!sinRed();
     const local = sr ? ' · sin internet: se sube al volver la señal' : '';
+    // La verificación del rostro, con lo que ya pasó ANTES de esta lectura: con su fotografía registrada, a compararla; su primera
+    // entrada (o salida), se le toma; en un rojo sin haber entrado nunca, todavía no tiene (en la plataforma, un rojo no se la toma)
+    const ya = yaPaso(E, p);
     if (modo === 'S') {
       emitirCaseta({ k: 'acceso', pid: p.id, tipo: 'S', via });
-      return pantallaResultado('sal', 'salida', 'SALIDA REGISTRADA', p, [], 'Salida registrada ' + D.hora(Date.now()) + local);
+      return pantallaResultado('sal', 'salida', 'SALIDA REGISTRADA', p, [], 'Salida registrada ' + D.hora(Date.now()) + local, ya ? 'reg' : 'primera');
     }
     if (st.puede) {
       emitirCaseta({ k: 'acceso', pid: p.id, tipo: 'E', via });
       // Lo que el guardia debe saber de quien entra: lo que vence pronto y sus incidencias abiertas.
       const inc = (E.incidencias || []).filter(i => i.pid === p.id && i.estado !== 'cerrada').map(i => ({ ic: 'alerta', t: 'Incidencia abierta: ' + D.nombreInc(i.tipo), d: A.tiempo(i.t) }));
-      return pantallaResultado('ok', 'ok', 'ACCESO PERMITIDO', p, st.porVencer.map(r => ({ ic: 'calendario', t: r.nombre + ' vence pronto', d: 'el ' + V.fmt(r.vig) })).concat(inc), 'Entrada registrada ' + D.hora(Date.now()) + local);
+      return pantallaResultado('ok', 'ok', 'ACCESO PERMITIDO', p, st.porVencer.map(r => ({ ic: 'calendario', t: r.nombre + ' vence pronto', d: 'el ' + V.fmt(r.vig) })).concat(inc), 'Entrada registrada ' + D.hora(Date.now()) + local, ya ? 'reg' : 'primera');
     }
     emitirCaseta({ k: 'acceso', pid: p.id, tipo: 'N', via, motivos: st.motivos.slice(0, 6) });
     const rev = st.codigo === 'revision';
     pantallaResultado(rev ? 'rev' : 'mal', rev ? 'reloj' : 'prohibido', rev ? 'ACCESO NEGADO · EN REVISIÓN' : 'ACCESO NEGADO', p, st.motivos.slice(0, 5),
-      (rev ? 'No le falta nada: AVBA está revisando sus documentos' : 'Se avisó al proveedor y a la planta') + local);
+      (rev ? 'No le falta nada: AVBA está revisando sus documentos' : 'Se avisó al proveedor y a la planta') + local, ya ? 'reg' : 'sin');
   }
   /* Un motivo como tarjeta: su icono, lo principal y el detalle aparte, sin paréntesis anidados
      («Identificación oficial (INE): no pasó la validación automática · La credencial venció el 31/12/2025 · hace 350 días»). */
@@ -877,23 +889,40 @@
     return { ic, t: tit, d: det };
   }
   const CUENTA_MS = { ok: 3500, sal: 3500, gris: 7000, mal: 7000, rev: 7000 };
-  /* El resultado a pantalla completa (el momento culminante): el icono se dibuja solo, la persona en grande con un anillo
-     del color del estado para que el guardia verifique que es ella, los motivos en tarjetas y una barra que dice cuánto
-     queda a la vista. Conserva .resultado, .ico, .grande, .quien, .motivos y .pie (la visita y las pruebas los usan);
-     data-res: ok | mal | rev | sal | gris. */
-  function pantallaResultado(cls, ico, titulo, p, motivos, pie) {
+  /* La VERIFICACIÓN DEL ROSTRO en el resultado (cuidado 20 de la plataforma: la caseta toma la fotografía de la persona la primera
+     vez que pasa y, desde la siguiente, la enseña en grande para que el guardia compare el rostro). Por estado de su fotografía:
+     [letrero del marco, icono, lo que se le dice al guardia, nota]. reg: ya tiene (ya pasó por la caseta); primera: su primera
+     entrada o salida, se le toma ahora; sin: todavía no tiene (nunca ha entrado y hoy no entra: en un rojo no se toma). */
+  const FOTO_RES = {
+    reg: ['Foto registrada', 'ojo', 'Compare el rostro con su fotografía', ''],
+    primera: ['Tomada ahora', 'camara', 'Primera vez: se tomó su fotografía', 'En sus siguientes ingresos, el guardia compara el rostro con ella.'],
+    sin: ['Sin fotografía', 'camara', 'Su fotografía se toma en su primer ingreso', '']
+  };
+  /* El resultado a pantalla completa (el momento culminante): el icono se dibuja solo, la verificación del rostro —su fotografía
+     registrada (un retrato de muestra, M.retrato), lo más grande de la pantalla, en el marco del color del estado con su letrero
+     abajo (no tapa la foto) y «Compare el rostro con su fotografía»: el guardia confirma que es la misma persona; la primera vez,
+     «Tomada ahora»; sin fotografía todavía, el marco vacío (FOTO_RES)—, los motivos en tarjetas y una barra que dice cuánto queda a
+     la vista. «foto» (reg | primera | sin) lo decide quien registra la lectura, ANTES de registrarla (resultadoCaseta); si no lo
+     dice (un QR reemplazado o alterado: no se registra nada), se calcula aquí. Conserva .resultado, .ico, .grande, .quien,
+     .res-foto, .motivos y .pie (la visita y las pruebas los usan); data-res: ok | mal | rev | sal | gris (gris: un QR que no es de
+     nadie, sin persona ni fotografía); con persona, .con-persona (su icono se achica: la foto es lo principal). */
+  function pantallaResultado(cls, ico, titulo, p, motivos, pie, foto) {
     const E = S.E, r = document.createElement('div');
     const retenido = !!(RD.TOUR && RD.TOUR.retener && RD.TOUR.retener());
     const ms = CUENTA_MS[cls] || 7000, lista = (motivos || []).map(tarjetaMotivo);
-    const maxM = RD.TOUR && RD.TOUR.activo ? 3 : 5, mas = lista.length - maxM;
+    const maxM = (RD.TOUR && RD.TOUR.activo) || G.innerHeight <= 700 ? 3 : 5, mas = lista.length - maxM;   // en un teléfono bajo, 3 y «y N más»
     const emp = p ? (E.empresas[p.empresaId] || (enEquipo(E).empresas[p.empresaId]) || {}) : null;
-    r.className = 'resultado ' + cls;
+    if (p && !FOTO_RES[foto]) foto = yaPaso(enEquipo(E), p) ? 'reg' : (cls === 'ok' || cls === 'sal' ? 'primera' : 'sin');
+    const f = p ? FOTO_RES[foto] : null;
+    r.className = 'resultado ' + cls + (p ? ' con-persona' : '');
     r.dataset.res = cls;
     r.setAttribute('role', 'alertdialog');
     r.setAttribute('aria-label', titulo + (p ? ': ' + nom(p) : ''));
     r.innerHTML = '<div class="res-c"><div class="ico">' + I(ico, 140, 'dibuja').replace(/<(path|circle|rect|line|polyline|ellipse)\b/g, '<$1 pathLength="1"') + '</div><div class="grande">' + esc(titulo).replace(' · ', '<small>') + (titulo.indexOf(' · ') > 0 ? '</small>' : '') + '</div>' +
-      (p ? '<div class="quien"><span class="res-foto">' + M.avatar(p, 112) + '</span><div class="res-q"><b>' + esc(nom(p)) + '</b><span>' + esc([p.puesto, corta(emp.razon || '')].filter(Boolean).join(' · ')) + '</span>' +
-        (cls === 'gris' ? '' : '<em>' + I('ojo', 15) + 'Verifique que sea la persona</em>') + '</div></div>' : '') +
+      (p ? '<div class="quien"><div class="res-foto' + (foto === 'sin' ? ' sin' : '') + '" data-foto="' + foto + '">' +
+          (foto === 'sin' ? '<span class="retrato sin-foto" role="img" aria-label="Sin fotografía todavía">' + I('rostro', 48) + '</span>' : M.retrato(p, 120)) + '<small>' + f[0] + '</small></div>' +
+        '<div class="res-q"><b>' + esc(nom(p)) + '</b><span>' + esc([p.puesto, corta(emp.razon || '')].filter(Boolean).join(' · ')) + '</span>' +
+        (cls === 'gris' ? '' : '<em>' + I(f[1], 15) + esc(f[2]) + '</em>' + (f[3] ? '<small class="res-nota">' + esc(f[3]) + '</small>' : '')) + '</div></div>' : '') +
       (lista.length ? '<ul class="motivos">' + lista.slice(0, mas > 0 ? maxM : lista.length).map(m => '<li><span class="m-ic">' + I(m.ic, 20) + '</span><span class="m-t"><b>' + esc(m.t) + '</b>' + (m.d ? '<small>' + esc(m.d) + '</small>' : '') + '</span></li>').join('') +
         (mas > 0 ? '<li class="mas"><span class="m-t"><b>y ' + RD.plural(mas, 'motivo más', 'motivos más') + '</b></span></li>' : '') + '</ul>' : '') +
       '<div class="pie">' + esc(pie || '') + (pie ? ' · ' : '') + 'Tocar para continuar</div></div>' +

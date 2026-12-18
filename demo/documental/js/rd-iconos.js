@@ -78,6 +78,8 @@
     enlace: '<path d="M10 14a4.5 4.5 0 0 0 6.4.4l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.7 1.7"/><path d="M14 10a4.5 4.5 0 0 0-6.4-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.7-1.7"/>',
     // Identificación oficial (INE, licencia): la tarjeta con la foto y sus renglones
     credencial: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8" cy="11" r="2.2"/><path d="M4.8 16.2a3.4 3.4 0 0 1 6.4 0"/><path d="M13.5 9.5h5M13.5 12.5h5M13.5 15.5h3"/>',
+    // Verificación del rostro: la fotografía registrada de la persona (un retrato vertical con su busto; no es el símbolo de ninguna marca)
+    rostro: '<rect x="4" y="2.5" width="16" height="19" rx="3.5"/><circle cx="12" cy="9.6" r="3.4"/><path d="M6.8 21.5c.3-3.6 2.4-6.2 5.2-6.2s4.9 2.6 5.2 6.2"/>',
     // Trabajos en altura
     escalera: '<path d="M7 2.5v19M17 2.5v19"/><path d="M7 6.5h10M7 11h10M7 15.5h10M7 20h10"/>',
     // Espacio confinado: el tanque con su boca y la flecha que entra

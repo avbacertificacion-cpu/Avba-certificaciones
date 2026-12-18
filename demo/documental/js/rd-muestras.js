@@ -16,7 +16,9 @@
    M.params(tipo, ctx, variante) → p (los datos exactos del documento: se
    guardan con él para volver a dibujarlo igual en cualquier equipo)
    M.dibujar(p) → canvas · M.texto(p) → su texto (lo que leería un OCR
-   perfecto) · M.avatar(persona) → SVG con sus iniciales.
+   perfecto) · M.avatar(persona) → SVG con sus iniciales · M.retrato(persona,
+   ancho) → su «fotografía registrada» de muestra (vertical 3:4, una silueta
+   como foto de credencial, en colores neutros).
    ══════════════════════════════════════════════════════════════ */
 (function (G) {
   'use strict';
@@ -499,12 +501,49 @@
   }
 
   /* ── Avatar de la persona (iniciales; la demo no usa fotos reales) ── */
+  const TONOS = [['#185FA5', '#E6F1FB'], ['#2F6B1E', '#E8F3E1'], ['#8A5A00', '#FFF3D6'], ['#6B21A8', '#F3E8FF'], ['#0E7490', '#E0F7FA'], ['#9F1239', '#FFE4E6']];
+  const inicialesDe = per => (V.limpia(per.nombres).charAt(0) + V.limpia(per.paterno).charAt(0)) || '?';
+  const tonoDe = (per, ini) => TONOS[M.hash(per.curp || per.id || ini) % TONOS.length];
   M.avatar = function (per, tam) {
     const s = tam || 44;
-    const ini = (V.limpia(per.nombres).charAt(0) + V.limpia(per.paterno).charAt(0)) || '?';
-    const tonos = [['#185FA5', '#E6F1FB'], ['#2F6B1E', '#E8F3E1'], ['#8A5A00', '#FFF3D6'], ['#6B21A8', '#F3E8FF'], ['#0E7490', '#E0F7FA'], ['#9F1239', '#FFE4E6']];
-    const t = tonos[M.hash(per.curp || per.id || ini) % tonos.length];
+    const ini = inicialesDe(per), t = tonoDe(per, ini);
     return '<svg class="avatar" width="' + s + '" height="' + s + '" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="' + t[1] +
       '"/><text x="22" y="27.5" text-anchor="middle" font-family="system-ui,Segoe UI,Roboto,Arial" font-size="16" font-weight="800" fill="' + t[0] + '">' + ini + '</text></svg>';
+  };
+  /* ── Retrato de MUESTRA (vertical 3:4): la «fotografía registrada» que la caseta enseña en grande para que el guardia compare
+     el rostro. Como una foto de credencial: fondo de estudio neutro con una luz suave, la silueta de una persona (cabeza y cuello
+     en gris pizarra, su cabello —corto, con raya o largo— y su ropa con cuello de camisa) y nada de caras reales ni generadas.
+     Los colores son los mismos para todos: el estado de la caseta lo lleva SÓLO el marco (verde, rojo o azul); de una persona a
+     otra cambian el cabello y el color de la ropa, que nunca es rojo ni verde (en la caseta, rojo es «negado» y verde «permitido»).
+     M.retrato(persona, ancho) → <svg class="retrato"> de ancho × ancho·4/3 (sus degradados con un id propio en cada dibujo). ── */
+  const ROPA = ['#2F5F93', '#A8731A', '#5E4391', '#1F6E7A', '#46607E'];     // azul, ámbar, morado, turquesa y pizarra
+  const PELO = '#343F4D', CABEZA = '#5A697E', CUELLO = '#4C5A6E';
+  const PELO_FRENTE = [
+    'M17.6 29.5C16.8 18.2 22.4 13.2 30 13.2s13.2 5 12.4 16.3c-1.2-5.9-5.2-9.3-12.2-9.3-6.8 0-11.2 3.2-12.6 9.3z',                      // corto
+    'M17.5 30C16.5 17.8 22.4 12.9 30.4 13c8.2.1 13.5 5.6 12.1 17.2-.8-4.8-2.9-8.2-6.6-9.8-4.3 2.3-10.5 3-15.6 2.5-1.5 1.8-2.4 4.3-2.8 7.1z', // con raya
+    'M17.8 28.4c.6-9.2 5.4-14.1 12.3-14.1 7.1 0 11.7 5 12 13.6-2.9-3.9-7.2-6-13.1-6.2-4.8.4-8.6 2.8-11.2 6.7z'                              // largo: el fleco
+  ];
+  const PELO_LARGO = 'M15.4 50C12.8 36 14 15.2 30 13s17.2 23 14.6 37c-2.6 1.6-6.4 2.3-10.2 2.3V40H25.6v12.3c-3.8 0-7.6-.7-10.2-2.3z';   // atrás (el cuello tapa su hueco)
+  let nRetrato = 0;
+  M.retrato = function (per, ancho) {
+    const w = ancho || 60, h = Math.round(w * 4 / 3), id = 'rdr' + (++nRetrato);
+    const x = M.hash(per.curp || per.id || inicialesDe(per)), ropa = ROPA[x % ROPA.length];
+    // El peinado de muestra no contradice a la persona: lo dice la letra del sexo de su CURP (la 11.ª: H, M o X). Con «compare el
+    // rostro» a la vista, un «Óscar» con el cabello largo se lee como otra persona. H: corto o con raya; M: largo; otra, con raya.
+    const sx = String(per.curp || '').charAt(10), peinados = sx === 'H' ? [0, 1] : sx === 'M' ? [2] : [1];
+    const pelo = peinados[Math.floor(x / ROPA.length) % peinados.length];
+    return '<svg class="retrato" width="' + w + '" height="' + h + '" viewBox="0 0 60 80" aria-hidden="true">' +
+      '<defs><linearGradient id="' + id + 'f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9EEF5"/><stop offset="1" stop-color="#C6D0DC"/></linearGradient>' +
+      '<radialGradient id="' + id + 'l" cx=".5" cy=".36" r=".52"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>' +
+      '<radialGradient id="' + id + 'v" cx=".5" cy=".42" r=".74"><stop offset=".62" stop-color="#0B2545" stop-opacity="0"/><stop offset="1" stop-color="#0B2545" stop-opacity=".2"/></radialGradient></defs>' +
+      '<rect width="60" height="80" fill="url(#' + id + 'f)"/><rect width="60" height="80" fill="url(#' + id + 'l)"/>' +
+      (pelo === 2 ? '<path d="' + PELO_LARGO + '" fill="' + PELO + '"/>' : '') +
+      '<path d="M25 41.5v12q5 4.8 10 0v-12z" fill="' + CUELLO + '"/>' +
+      '<path d="M0 80C.4 66 7.6 58.4 19.4 55.8l5.6-1.6q5 4.8 10 0l5.6 1.6C52.4 58.4 59.6 66 60 80z" fill="' + ropa + '"/>' +
+      '<path d="M24 53.6 30 62.6l6-9-2.1-1.1L30 57.8l-3.9-5.3z" fill="#F4F6F9" fill-opacity=".95"/>' +
+      '<ellipse cx="17.5" cy="31.4" rx="2.1" ry="3.5" fill="' + CABEZA + '"/><ellipse cx="42.5" cy="31.4" rx="2.1" ry="3.5" fill="' + CABEZA + '"/>' +
+      '<ellipse cx="30" cy="30.2" rx="12.4" ry="15.2" fill="' + CABEZA + '"/>' +
+      '<path d="' + PELO_FRENTE[pelo] + '" fill="' + PELO + '"/>' +
+      '<rect width="60" height="80" fill="url(#' + id + 'v)"/></svg>';
   };
 })(typeof window !== 'undefined' ? window : globalThis);

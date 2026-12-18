@@ -4,7 +4,8 @@
 //  · En un teléfono (390 × 844), con toques de verdad en «Continuar» y «Hazlo por mí»: alguien entra en los primeros 20 s (la
 //    notificación «Entrada en caseta» y la tarjeta «Dentro de planta ahora» cambia); la caseta niega a Óscar con su motivo (la
 //    opinión del SAT de su empresa); su contratista sube una opinión NEGATIVA que el OCR de verdad lee y la validación rechaza (con
-//    el tiempo medido); AVBA la aprueba y el MISMO QR sale en verde y el tablero lo cuenta («Acaba de entrar»); el servicio médico
+//    el tiempo medido); AVBA la aprueba y el MISMO QR sale en verde, con su fotografía registrada en grande («el guardia compara el
+//    rostro»: la verificación del rostro, sin decir «Face ID»), y el tablero lo cuenta («Acaba de entrar»); el servicio médico
 //    le toma 145/94 → NO APTO (la NOM-030 con los límites del médico de la planta; el contratista sólo sabe apto o no apto); el
 //    supervisor levanta «Mal uso del EPP», llega al tablero por contratista y se cierra con su acción; la planta suspende un acceso
 //    y la caseta lo niega; «¿Qué pasaría si…?»; el Excel; «¿Por qué AVBA?» y el cierre con lo que pasó en ESTA práctica,
@@ -186,12 +187,28 @@ const estado = p => p.evaluate(() => {
           ok(await esperaQue(tel, () => !!document.querySelector('.resultado.ok'), null, 8000), 'Corregida y aprobada: la caseta da ACCESO PERMITIDO');
           const q = qrs[qrs.length - 1];
           ok(!!q && q === qrRojo[0], 'Es el MISMO QR que antes salió en rojo');
+          // La verificación del rostro: la tarjeta lo dice y la caseta enseña su fotografía registrada (Óscar ya había entrado antes:
+          // la caseta se la tomó en su primer ingreso), arriba de la tarjeta
+          ok(await esperaQue(tel, () => { const t = document.querySelector('.vg-hoja').innerText; return /Nadie imprimió nada nuevo/.test(t) && /fotografía en grande/.test(t) && /compara el rostro/.test(t) && /el guardia confirma que es la misma persona: una credencial se presta; el rostro no/.test(t); }, null, 5000),
+            'La tarjeta: «Nadie imprimió nada nuevo… su fotografía en grande y el guardia compara el rostro» y «Para su planta: el guardia confirma que es la misma persona: una credencial se presta; el rostro no»');
+          const rf = await tel.evaluate(() => {
+            const r = document.querySelector('.resultado.ok'), m = r && r.querySelector('.res-foto'), f = m && m.querySelector('svg.retrato'), h = document.querySelector('.vg-hoja').getBoundingClientRect(), b = f ? f.getBoundingClientRect() : null, c = m ? m.getBoundingClientRect() : null;
+            return { vertical: !!b && b.height > b.width * 1.25, libre: !!c && c.bottom <= h.top + 1, foto: m ? m.dataset.foto : '', ancho: b ? Math.round(b.width) : 0,
+              txt: r ? r.innerText.replace(/\s+/g, ' ') : '', palabras: ((document.querySelector('.vg-hoja .vg-txt') || {}).innerText || '').split(/\s+/).filter(Boolean).length };
+          });
+          ok(rf.vertical && rf.libre && rf.foto === 'reg' && rf.ancho >= 90 && /Foto registrada/.test(rf.txt) && /Compare el rostro con su fotografía/.test(rf.txt),
+            'En la caseta, su fotografía registrada (un retrato vertical de ' + rf.ancho + ' px de ancho, con su letrero) arriba de la tarjeta, con «Compare el rostro con su fotografía»');
+          palabras[x.id] = Math.max(palabras[x.id] || 0, rf.palabras);   // las palabras de la tarjeta ya en verde
         }
         if (x.id === 'p-cuenta') {
           const f = await texto(tel, '[data-dentro-pid="P07"]');
           ok(/Acaba de entrar/i.test(f) && /Medina/i.test(f), 'Su tablero ya lo cuenta: «' + f.slice(0, 90) + '»');
           if (!recargado) {
             recargado = true;
+            // Antes de recargar, como quien lee la tarjeta: la notificación «Proveedor habilitado» (de cuando AVBA aprobó) sale
+            // 2 s después del verde de la caseta; recargar antes la pierde (lo pendiente vive en la página: con los toques
+            // rápidos de la prueba, a veces la recarga llegaba primero y su revisión de abajo fallaba sin motivo)
+            for (const t1 = Date.now(); Date.now() - t1 < 4000 && !notis.some(n => n[0] === 'teléfono' && /Proveedor habilitado/.test(n[1]));) await espera(100);
             await tel.reload();
             ok(await esperaQue(tel, () => window.RD && RD.TOUR && RD.TOUR.paso && RD.TOUR.paso() && RD.TOUR.paso().id === 'p-cuenta' && RD.TOUR.listo(), null, 15000), 'Recargar a media visita sigue en el mismo paso (p-cuenta)');
             const e = await estado(tel);

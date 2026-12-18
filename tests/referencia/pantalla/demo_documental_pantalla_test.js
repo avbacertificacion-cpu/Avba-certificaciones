@@ -11,6 +11,11 @@
 //    muestra se lee con OCR de verdad (Tesseract en el navegador) y pasa la validación automática.
 //  · La caseta (teléfono de 390 px) lee su QR: ACCESO NEGADO con el motivo. El proveedor sube lo que falta, la revisora aprueba lo
 //    válido y lo que trae avisos: la caseta lee el MISMO QR (dibujado y leído con jsQR) y da ACCESO PERMITIDO.
+//  · La verificación del rostro (cuidado 45; en la plataforma, cuidado 20: la caseta toma su fotografía la primera vez que pasa y,
+//    desde la siguiente lectura, la enseña en grande): la persona recién registrada, en su rojo, todavía no tiene («Sin fotografía»,
+//    el marco vacío); en su primer verde se le toma («Tomada ahora»); y en la siguiente lectura sale su fotografía registrada (un
+//    retrato vertical de muestra) con «Compare el rostro con su fotografía». Caben en el teléfono (390×844) sin encimarse ni
+//    cortarse; «QR NO RECONOCIDO», sin fotografía.
 //  · Reemplazar el QR: el anterior dice «QR REEMPLAZADO». Ninguna pantalla se sale de lado en el teléfono.
 //  · Reiniciar la sala regresa todo al principio en los equipos abiertos. Ningún error en ninguna página.
 const { chromium } = require('playwright');
@@ -50,8 +55,28 @@ async function aprobar(p, id) {
 async function casetaLee(p, texto) {
   await p.evaluate(t => { document.querySelectorAll('.resultado').forEach(r => r.remove()); RD.leerQr(t); }, texto);
   await p.waitForSelector('.resultado:not(.consultando)', { timeout: 4000 });
-  return p.evaluate(() => { const r = document.querySelector('.resultado:not(.consultando)'); return { cls: r.className, txt: r.innerText.replace(/\s+/g, ' ') }; });
+  await espera(600); // su animación de entrada (el verde se quita a los 3.5 s)
+  return p.evaluate(() => {
+    const r = document.querySelector('.resultado:not(.consultando)'), f = r.querySelector('.res-foto svg.retrato'), q = f && f.getBoundingClientRect();
+    // La verificación del rostro: su fotografía registrada (un retrato vertical 3:4) y, en la pantalla, nada cortado ni encimado
+    // (lo que tapa algo que no es del resultado —un aviso— no cuenta aquí)
+    const fuera = [];
+    for (const e of r.querySelectorAll('.ico, .grande, .res-foto, .quien b, .quien em, .motivos li, .pie')) {
+      const b = e.getBoundingClientRect(), a = document.elementFromPoint(b.left + Math.min(b.width / 2, 20), b.top + Math.min(b.height / 2, 10));
+      if (b.bottom > innerHeight + 1 || b.top < -1 || (a && r.contains(a) && !(a === e || e.contains(a) || a.contains(e)))) fuera.push((e.className || e.tagName.toLowerCase()) + ' ' + Math.round(b.top) + '–' + Math.round(b.bottom));
+    }
+    const m = r.querySelector('.res-foto');
+    return { cls: r.className, txt: r.innerText.replace(/\s+/g, ' '), retrato: !!q && q.width >= 60 && q.height > q.width * 1.25, fuera,
+      foto: m ? m.dataset.foto : '', vacio: !!(m && m.querySelector('.retrato.sin-foto')) };
+  });
 }
+// Los tres estados de su fotografía (FOTO_RES de rd-vistas.js): reg (ya pasó por la caseta: a compararla), primera (se le toma ahora)
+// y sin (nunca ha entrado y hoy no entra: el marco vacío, sin «Compare el rostro»)
+const rostro = {
+  reg: r => r.foto === 'reg' && r.retrato && /Foto registrada/.test(r.txt) && /Compare el rostro con su fotografía/.test(r.txt) && !/Verifique que sea la persona/.test(r.txt),
+  primera: r => r.foto === 'primera' && r.retrato && /Tomada ahora/.test(r.txt) && /Primera vez: se tomó su fotografía/.test(r.txt) && /En sus siguientes ingresos, el guardia compara el rostro/.test(r.txt) && !/Compare el rostro con su fotografía/.test(r.txt),
+  sin: r => r.foto === 'sin' && !r.retrato && r.vacio && /Sin fotografía/.test(r.txt) && /Su fotografía se toma en su primer ingreso/.test(r.txt) && !/Compare el rostro/.test(r.txt)
+};
 
 (async () => {
   const b = await chromium.launch();
@@ -142,6 +167,8 @@ async function casetaLee(p, texto) {
     let r = await casetaLee(cas, url);
     ok(/\bmal\b/.test(r.cls) && /ACCESO NEGADO/.test(r.txt), 'La caseta: «' + r.txt.slice(0, 90) + '…»');
     ok(/Falta|revisión/i.test(r.txt), 'Dice qué le falta');
+    ok(rostro.sin(r), 'Verificación del rostro: recién registrada y en rojo, todavía no tiene fotografía («Sin fotografía», el marco vacío: se toma en su primer ingreso; sin «Compare el rostro»)');
+    ok(!r.fuera.length, 'El rojo cabe en el teléfono (390×844) sin encimarse ni cortarse' + (r.fuera.length ? ': ' + r.fuera.join(' · ') : ''));
     ok(await sinLado(cas), 'Caseta en el teléfono: nada se sale de lado');
     ok(await cas.evaluate(() => !document.documentElement.classList.contains('rd-presentador') && [...document.querySelectorAll('.atajo, [data-keep="det-sim"], [data-muestras-todo], [data-aprobar-validos]')].every(x => !x.offsetParent)), 'Sin modo presentador, la caseta no enseña los atajos de quien presenta');
 
@@ -186,10 +213,14 @@ async function casetaLee(p, texto) {
     ok(leido === url, 'El QR del pase (el de la pantalla y el que se descarga) se lee con jsQR y trae su dirección firmada');
     r = await casetaLee(cas, leido);
     ok(/\bok\b/.test(r.cls) && /ACCESO PERMITIDO/.test(r.txt), 'La caseta: «' + r.txt.slice(0, 80) + '…»');
+    ok(rostro.primera(r) && !r.fuera.length, 'Su primer verde: se le toma su fotografía («Tomada ahora», «Primera vez: se tomó su fotografía»), sin encimarse ni cortarse' + (r.fuera.length ? ': ' + r.fuera.join(' · ') : ''));
     const tipos = pid => prov.evaluate(pid => RD.S.E.accesos.filter(a => a.pid === pid).map(a => a.tipo).join(''), pid);
     await prov.waitForFunction(pid => RD.S.E.accesos.filter(a => a.pid === pid).length >= 2, pid, { timeout: 6000 }).catch(() => null);
     const acc = await tipos(pid);
     ok(acc === 'NE', 'El portal del proveedor ve sus accesos: primero negado, después la entrada (' + acc + ')');
+    // Su siguiente lectura: ya tiene su fotografía registrada y sale en grande para comparar el rostro
+    r = await casetaLee(cas, leido);
+    ok(/\bok\b/.test(r.cls) && rostro.reg(r) && !r.fuera.length, 'Su siguiente lectura: su fotografía registrada en grande con «Compare el rostro con su fotografía», sin encimarse ni cortarse' + (r.fuera.length ? ': ' + r.fuera.join(' · ') : ''));
 
     // ── 8) Reemplazar el QR: el anterior ya no sirve ──
     await ir(prov, '#/proveedor/E4/p/' + pid);
@@ -203,6 +234,7 @@ async function casetaLee(p, texto) {
     ok(/QR NO VÁLIDO|QR REEMPLAZADO/.test(r.txt), 'Un QR alterado (firma que no cuadra) no pasa');
     r = await casetaLee(cas, 'https://otra.pagina.ejemplo/qr');
     ok(/NO RECONOCIDO/.test(r.txt), 'Un QR que no es un pase: «QR NO RECONOCIDO»');
+    ok(!r.retrato && !r.foto && !/Compare el rostro/.test(r.txt), 'Sin persona (QR no reconocido), sin fotografía ni «Compare el rostro»');
 
     // ── 9) Teléfono: el portal, la planta y el pase digital no se salen de lado ──
     const tel = await equipo(b, 'teléfono', 390, 844, true);
