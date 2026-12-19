@@ -110,7 +110,10 @@
     // opción de subir esta base sin que me haga una validación, solo para sustituir todo y empezar de cero con la información»): el Excel
     // manda. La revisión se vuelve un solo resumen (pintarSustituir) y viaja como `sustituir`; no se borra al cambiar de archivo
     var SUSTITUIR = false;
-    function limpiarAprobaciones() { MISMA = {}; MISMA_QUE = {}; QUITAR_LIGA = {}; MARCAR_NV = false; REEMPLAZAR = false; QUITAR_R = {}; }
+    // (CDU, cuidado 48) una copia ATRASADA del Excel no regresa lo más nuevo: lo que se queda como está (r.atrasado). REGRESAR: las personas
+    // que Administración AVBA pide que tomen lo que dice el Excel (clave → true); viaja como `regresar`
+    var REGRESAR = {};
+    function limpiarAprobaciones() { MISMA = {}; MISMA_QUE = {}; QUITAR_LIGA = {}; MARCAR_NV = false; REEMPLAZAR = false; QUITAR_R = {}; REGRESAR = {}; }
     var origen = 'excel';                             // de dónde viene (para el historial): «Cargar Excel» o el archivo de SharePoint
     /** El título y la ayuda de la ventana: Cargar Excel, la copia de Drive o «Sustituir toda la base» */
     function ponerAyuda() {
@@ -158,6 +161,7 @@
       if (t.id === 'imp-reemplazar') { REEMPLAZAR = t.checked; QUITAR_R = {}; enviarImp('revisar'); return; }
       if (t.id === 'imp-sustituir') { SUSTITUIR = t.checked; REEMPLAZAR = false; QUITAR_R = {}; ponerAyuda(); enviarImp('revisar'); return; }
       if (t.matches('input[data-quitar-r]')) { QUITAR_R[t.getAttribute('data-quitar-r')] = t.checked; cuentaReemplazo(); return; }
+      if (t.matches('input[data-regresar]')) { var cr = t.getAttribute('data-regresar'); if (t.checked) REGRESAR[cr] = true; else delete REGRESAR[cr]; enviarImp('revisar'); return; }
       if (!t.matches('input[data-misma]')) return;
       var m = null;
       try { m = JSON.parse(t.getAttribute('data-misma')); } catch (e) {}
@@ -190,6 +194,7 @@
         if (ql.length) fd.append('quitar_liga', JSON.stringify(ql));
         if (MARCAR_NV && !O.auxiliar) fd.append('marcar_no_vienen', '1');
         if (REEMPLAZAR && !O.auxiliar) { fd.append('reemplazar', '1'); if (Object.keys(QUITAR_R).length) fd.append('quitar', JSON.stringify(QUITAR_R)); }
+        if (Object.keys(REGRESAR).length && !O.auxiliar) fd.append('regresar', JSON.stringify(Object.keys(REGRESAR)));
       }
       $('imp-revisar').disabled = $('imp-aplicar').disabled = true;
       msgImp(modo === 'aplicar' ? (SUSTITUIR ? 'Sustituyendo la base…' : 'Cargando a la base…') : 'Revisando el archivo…');
@@ -248,6 +253,9 @@
                            // (CDU, la base de ingreso) los requisitos que cambian, las ligas y quien ya no viene
                            (imp.cuenta.requisitos ? ' A ' + imp.cuenta.requisitos + (imp.cuenta.requisitos === 1 ? ' persona que ya estaba le cambian' : ' personas que ya estaban les cambian') + ' sus requisitos de ingreso.' : '') +
                            (imp.cuenta.ligados ? ' ' + imp.cuenta.ligados + (imp.cuenta.ligados === 1 ? ' carnet ligado toma' : ' carnets ligados toman') + ' los datos de su renglón.' : '') +
+                           // (cuidado 48) la copia atrasada: lo más nuevo se queda
+                           (imp.atrasado && imp.atrasado.personas > (imp.atrasado.regresan || 0) ? '\n\n📌 Este Excel está atrasado: en ' + (imp.atrasado.personas - (imp.atrasado.regresan || 0)) +
+                             (imp.atrasado.personas - (imp.atrasado.regresan || 0) === 1 ? ' persona se queda' : ' personas se queda') + ' lo más nuevo (ya se había cargado).' : '') +
                            (nq >= 0 ? '\n\n⚠ REEMPLAZAR LA BASE: ' + (nq ? (nq === 1 ? 'sale de la base 1 persona que no viene' : 'salen de la base ' + nq + ' personas que no vienen') +
                              ' en este Excel (sus entradas, salidas, fotografías y permisos se quedan).' : 'nadie sale de la base.') :
                            imp.no_vienen && imp.no_vienen.se_marcan && imp.no_vienen.por_marcar ? ' ' + imp.no_vienen.por_marcar + (imp.no_vienen.por_marcar === 1 ? ' persona que ya no viene se marca' : ' personas que ya no vienen se marcan') +
@@ -429,6 +437,35 @@
       h += '<p class="cifras"><button class="btn sec chico" type="button" id="imp-sust-volver">Volver a la revisión normal</button></p>';
       $('imp-detalle').innerHTML = h;
     }
+    /** (CDU, cuidado 48) La copia atrasada: lo que se queda como está porque ya se había cargado algo más nuevo */
+    function htmlAtrasado(r) {
+      var A = r.atrasado;
+      if (!A || (!A.personas && !A.se_quedan_base_total) || A.sustituir) return '';
+      var cuando = function (t) { return t ? fechaALas(t) : ''; };
+      var h = '<div class="aviso info" id="imp-atrasado" style="margin-top:10px">';
+      if (A.personas) {
+        var quedan = A.personas - (A.regresan || 0);
+        h += '<b>📌 Este Excel está atrasado en ' + A.celdas + (A.celdas === 1 ? ' celda' : ' celdas') + ' de ' + A.personas + (A.personas === 1 ? ' persona' : ' personas') +
+          '</b>: no trae cambios que ya se habían cargado' + (A.cargas && A.cargas.length ? ' (' + A.cargas.map(function (c) { return esc(c.por || 'otra carga') + ', ' + esc(cuando(c.cuando)); }).join('; ') + ')' : '') +
+          '. <b>Se queda lo más nuevo</b>' + (quedan !== A.personas ? ' (salvo ' + (A.regresan === 1 ? '1 persona' : A.regresan + ' personas') + ' que tomará lo del Excel)' : '') +
+          '; lo demás que trae el archivo se carga como siempre.';
+        h += '<details id="imp-atrasado-d" style="margin-top:6px"' + (A.personas <= 5 ? ' open' : '') + '><summary>Ver qué se queda (lo de ahora → lo que dice el Excel)</summary><ul class="imp-l" id="imp-atrasado-l">';
+        (A.lista || []).forEach(function (x) {
+          h += '<li data-atrasado="' + esc(x.c) + '"><span class="t">' + esc(x.carnet) + ' · ' + esc(x.nombre) + '</span>' + (x.empresa ? ' <span class="m">' + esc(x.empresa) + '</span>' : '') +
+            '<ul class="que">' + x.que.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+            (x.por ? '<div class="m">Lo cargó ' + esc(x.por) + (x.cuando ? ' el ' + esc(cuando(x.cuando)) : '') + '</div>' : '') +
+            (A.puede_regresar ? '<br><label class="misma-ok"><input type="checkbox" data-regresar="' + esc(x.c) + '"' + (x.regresar ? ' checked' : '') +
+              '> <span>Cargar lo que dice el Excel (regresar a ' + esc(x.carnet) + ')</span></label>' : (x.regresar ? '<br><b>Toma lo que dice el Excel</b>' : '')) + '</li>';
+        });
+        if (A.lista && A.lista.length < A.personas) h += '<li class="m">Y ' + (A.personas - A.lista.length) + ' más.</li>';
+        h += '</ul></details>';
+      }
+      if (A.se_quedan_base_total) {
+        h += '<p style="margin:6px 0 0" id="imp-atrasado-base">' + (A.se_quedan_base_total === 1 ? '1 persona que agregó otra carga no viene en este Excel: se queda' : A.se_quedan_base_total + ' personas que agregó otra carga no vienen en este Excel: se quedan') +
+          ' en la base, sin la marca «no viene»: ' + A.se_quedan_base.slice(0, 8).map(function (x) { return esc(x.carnet) + ' ' + esc(x.nombre); }).join(', ') + (A.se_quedan_base_total > 8 ? '…' : '') + '.</p>';
+      }
+      return h + '</div>';
+    }
     function pintarImp(r) {
       $('imp-res').hidden = false;
       // (CDU, Administración AVBA) «Sustituir toda la base»: sin columnas para elegir ni las listas de siempre, un solo resumen
@@ -480,6 +517,7 @@
         if (r.bloqueo_auxiliar === hi.mensaje) return;
         h += '<div class="aviso mal" id="imp-hojas-iguales' + (i ? '-' + i : '') + '" data-hojas-iguales style="margin-top:10px"><b>⚠ Una hoja parece copiada encima de otra.</b> ' + esc(hi.mensaje) + '</div>';
       });
+      h += htmlAtrasado(r);
       // CDU (regla ids.fijos): la hoja ordenada o con renglones movidos (el número del carnet es una fórmula en el Excel del cliente:
       // al ordenar, cambia de persona). Al auxiliar ya se lo dice el bloqueo; a Administración y a la planta, aquí, arriba
       if (r.hoja_reordenada && r.bloqueo_auxiliar !== r.hoja_reordenada.mensaje)
