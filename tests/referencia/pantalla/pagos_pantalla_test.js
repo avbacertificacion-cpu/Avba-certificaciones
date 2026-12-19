@@ -4,7 +4,8 @@
 // abre sola con el aviso; pone el sueldo de cada puesto y a una persona el suyo; cada tarjeta dice su desglose y su total, sus datos de
 // pago (el banco y los últimos 4 números; «Ver la CLABE completa» con «Copiar») o «Sin datos de pago»; registra un pago con su
 // comprobante (sin él no) y la tarjeta dice «Pagado» con «Ver comprobante»; los filtros; quitar el pago. En un teléfono de 390 px nada
-// se sale de lado. La vista previa sólo ve. ATC: los pagos sin datos de pago. Contra las dos plantas (plantas.sh). Personas inventadas.
+// se sale de lado. Los datos de pago que captura Nómina (tarjeta con su dígito de control, CLABE o cuenta; «Ver el número completo»).
+// La vista previa sólo ve. ATC: los pagos, con los datos de pago que captura Nómina. Contra las dos plantas (plantas.sh). Personas inventadas.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const path = require('path');
@@ -23,6 +24,8 @@ const D0 = dia(dia(hoy, -new Date(hoy + 'T12:00:00Z').getUTCDay()), -7);    // e
 const dma = f => f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4);
 const clabe = base17 => { const w = [3, 7, 1]; let s = 0; for (let i = 0; i < 17; i++) s += (+base17[i] * w[i % 3]) % 10; return base17 + ((10 - s % 10) % 10); };
 const C1 = clabe('01218000123456789');
+const luhn = base => { let s = 0; for (let i = 0; i < base.length; i++) { let d = +base[base.length - 1 - i]; if (i % 2 === 0) { d *= 2; if (d > 9) d -= 9; } s += d; } return base + ((10 - s % 10) % 10); };
+const T1 = luhn('411111000012345');     // un número de tarjeta inventado con su dígito de Luhn
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 const NOMINA = { token: 'tok-nomina', rol: 'NOMINA', usuario: 'nomina', nombre: 'NOMINA DE PRUEBA' };
@@ -134,11 +137,48 @@ async function toast(p, re) {
     ok(/Nombre copiado/.test(await toast(n, /Nombre copiado|No se pudo copiar/)) && await n.locator('body > textarea').count() === 0, 'sin el portapapeles del navegador también se copia (y no deja nada en la página)');
     await n.screenshot({ path: path.join(__dirname, 'asis_pagos_copiar.png'), clip: await n.locator(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE')).boundingBox() });
 
+    // ── Los datos de pago que captura Nómina (pedido del usuario, con la foto de la tarjeta de un supervisor: no todos tienen CLABE) ──
+    const TL = tarjeta('LUCIA MENDEZ RIOS');
+    ok(await texto(n, TL + ' [data-cuenta-editar]') === 'Poner datos de pago' && await texto(n, tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' [data-cuenta-editar]') === 'Cambiar datos de pago',
+       '«Poner datos de pago» a quien no tiene y «Cambiar datos de pago» a quien sí');
+    await n.click(TL + ' [data-cuenta-editar]');
+    await n.waitForSelector(TL + ' form[data-form-cuenta]');
+    ok(await n.isChecked(TL + ' input[name=tipo][value=T]') && await n.isVisible('#pc-banco'), 'el formulario empieza en «Tarjeta de débito», con el banco');
+    await n.fill('#pc-num', T1.slice(0, 15) + ((+T1[15] + 1) % 10));
+    ok(/no cuadra/.test(await texto(n, '[data-pc-num-tx]')), 'un número con el último dígito mal: «no cuadra», al escribirlo');
+    await n.fill('#pc-banco', 'BANCOPPEL');
+    await n.click('[data-pc-mio]');
+    ok(await n.inputValue('#pc-tit') === 'LUCIA MENDEZ RIOS', '«Está a su nombre» pone su nombre');
+    await n.click('form[data-form-cuenta] button[type=submit]');
+    ok(/no cuadra/.test(await toast(n, /no cuadra/)), 'y no se guarda');
+    await n.fill('#pc-num', T1.replace(/(\d{4})(?=\d)/g, '$1 '));
+    ok(/✔ Número de tarjeta válido/.test(await texto(n, '[data-pc-num-tx]')), 'el bueno, con espacios: «✔ Número de tarjeta válido»');
+    await n.check(TL + ' input[name=tipo][value=C]');
+    ok(await n.isHidden('#pc-banco') && /16 de 18|de 18 números/.test(await texto(n, '[data-pc-num-tx]')), 'con «CLABE» el banco sale de la CLABE y cuenta sus 18 números');
+    await n.check(TL + ' input[name=tipo][value=T]');
+    await n.fill('#pc-nota', 'Tarjeta de nómina');
+    await n.screenshot({ path: path.join(__dirname, 'asis_pagos_cuenta_form.png'), clip: await n.locator(TL).boundingBox() });
+    await n.click('form[data-form-cuenta] button[type=submit]');
+    ok(new RegExp('Datos de pago de LUCIA MENDEZ RIOS: Tarjeta BANCOPPEL ···· ' + T1.slice(-4)).test(await toast(n, /Datos de pago de/)), 'se guarda y lo dice');
+    await n.waitForSelector(TL + ' form[data-form-cuenta]', { state: 'detached' });
+    await n.waitForSelector(TL + ' .pcta:has-text("Tarjeta ····")');
+    const tlc = await texto(n, TL);
+    ok(new RegExp('BANCOPPEL · Tarjeta ···· ' + T1.slice(-4)).test(tlc) && /A nombre de: LUCIA MENDEZ RIOS/.test(tlc) && /Los capturó NOMINA DE PRUEBA el .* · Tarjeta de nómina/.test(tlc) && !tlc.includes(T1),
+       'su tarjeta: BANCOPPEL · Tarjeta ···· ' + T1.slice(-4) + ', quién la capturó y la nota (no el número completo)');
+    await n.click(TL + ' [data-ver-clabe-pago]');
+    await n.waitForSelector(TL + ' .clabe');
+    ok(await texto(n, TL + ' .clabe') === T1.replace(/(\d{4})(?=\d)/g, '$1 ') && await texto(n, TL + ' [data-ver-clabe-pago], ' + TL + ' [data-copiar-clabe]') === 'Copiar', '«Ver el número completo» en grupos de 4, con «Copiar»');
+    await n.click(TL + ' [data-cuenta-editar]');
+    await n.waitForSelector(TL + ' form[data-form-cuenta]');
+    ok(await n.inputValue('#pc-num') === T1 && await n.inputValue('#pc-banco') === 'BANCOPPEL' && await n.isVisible(TL + ' [data-quitar-cuenta]'), '«Cambiar datos de pago» trae lo de ahora (y «Quitar estos datos»)');
+    await n.click('[data-cancelar-cuenta]');
+    await n.waitForSelector(TL + ' form[data-form-cuenta]', { state: 'detached' });
+
     // ── A LUCIA, su propio sueldo ──
     await n.click(tarjeta('LUCIA MENDEZ RIOS') + ' [data-cambiar-sueldo]');
     await n.fill('#ps-monto', '600');
     await n.click('[data-sueldo-guardar]');
-    ok(/LUCIA MENDEZ RIOS gana \$600\.00/.test(await toast(n, /LUCIA/)), 'LUCIA gana distinto a su puesto: $600');
+    ok(/LUCIA MENDEZ RIOS gana \$600\.00/.test(await toast(n, /LUCIA MENDEZ RIOS gana/)), 'LUCIA gana distinto a su puesto: $600');
     await n.waitForFunction(() => /\$2,749\.50/.test(document.querySelector('#pg-lista').textContent));
     ok(/6 días × \$600\.00 \(su sueldo\)/.test(await texto(n, tarjeta('LUCIA MENDEZ RIOS'))), 'su tarjeta dice «su sueldo»');
 
@@ -197,6 +237,11 @@ async function toast(p, re) {
     // ── En un teléfono de 390 px: pagarles a los dos deja «Por pagar» vacía ──
     const t = await pagina(b, CDU, NOMINA, 390);
     await abrirPagos(t, CDU);
+    await t.click(tarjeta('LUCIA MENDEZ RIOS') + ' [data-cuenta-editar]');
+    await t.waitForSelector('form[data-form-cuenta]');
+    ok(await t.evaluate(() => document.documentElement.scrollWidth) <= 390, 'los datos de pago en el teléfono: nada se sale de lado');
+    await t.screenshot({ path: path.join(__dirname, 'asis_pagos_cuenta_telefono.png'), clip: await t.locator(tarjeta('LUCIA MENDEZ RIOS')).boundingBox() });
+    await t.click('[data-cancelar-cuenta]');
     await t.click(tarjeta('LUCIA MENDEZ RIOS') + ' [data-registrar-pago]');
     const ancho = await t.evaluate(() => document.documentElement.scrollWidth);
     ok(ancho <= 390, 'en el teléfono nada se sale de lado (' + ancho + ' px)');
@@ -224,7 +269,7 @@ async function toast(p, re) {
     await v.waitForFunction(d => (document.getElementById('p-sem').textContent || '').includes(d) && /No hay pagos pendientes/.test(document.getElementById('pg-lista').textContent), dma(D0));
     await v.click('#p-filtro button[data-f=pag]');
     await v.waitForSelector('#pg-lista .pago.pagado');
-    ok(await v.locator('#pg-lista .pago').count() === 2 && await v.locator('[data-registrar-pago], [data-pto-cambiar], [data-cambiar-sueldo], [data-quitar-pago]').count() === 0,
+    ok(await v.locator('#pg-lista .pago').count() === 2 && await v.locator('[data-registrar-pago], [data-pto-cambiar], [data-cambiar-sueldo], [data-quitar-pago], [data-cuenta-editar]').count() === 0,
        'en la vista previa se ven los pagos (en «Pagados») sin botones para cambiar nada');
     await v.context().close();
 
@@ -236,6 +281,11 @@ async function toast(p, re) {
     const a = await pagina(b, ATC, NOMINA);
     await abrirPagos(a, ATC);
     ok(/Sin datos de pago en el sistema/.test(await texto(a, tarjeta('ERNESTO FABIAN QUINTERO LUGO'))), 'ATC: la pestaña «Pagos» también, sin datos de pago');
+    await a.click(tarjeta('ERNESTO FABIAN QUINTERO LUGO') + ' [data-cuenta-editar]');
+    await a.fill('#pc-num', T1); await a.fill('#pc-banco', 'bancoppel'); await a.click('[data-pc-mio]');
+    await a.click('form[data-form-cuenta] button[type=submit]');
+    await a.waitForSelector(tarjeta('ERNESTO FABIAN QUINTERO LUGO') + ' .pcta:has-text("Tarjeta ····")');
+    ok(/BANCOPPEL · Tarjeta ···· /.test(await texto(a, tarjeta('ERNESTO FABIAN QUINTERO LUGO'))), 'ATC: Nómina también le pone sus datos de pago');
     await a.context().close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e.stack || e));

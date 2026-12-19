@@ -5,7 +5,8 @@
 // Se revisa: quién puede, los sueldos (por puesto, el propio, desde qué semana), el total de cada quien (días × sueldo + apoyo + bonos −
 // descuentos − Infonavit − otro), los datos de pago del registro por enlace (sólo los últimos 4 números en la lista), registrar el pago
 // con su comprobante (PDF o foto; sin él no; uno por persona y semana), bajarlo (sólo Nómina y ADMIN), el aviso si la semana cambia
-// después del pago, quitarlo (queda en el historial), las vistas previas (sólo ver) y ATC (sin datos de pago).
+// después del pago, quitarlo (queda en el historial), los datos de pago que captura Nómina (tarjeta con su dígito de Luhn, CLABE o cuenta;
+// el más reciente gana; quitarlos regresa a los del registro), las vistas previas (sólo ver) y ATC (sus datos, sólo los que captura Nómina).
 import { execSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 const B = 'http://localhost:8796/';
@@ -32,6 +33,9 @@ const pide = async (api, accion, tok, payload = {}, metodo = 'POST', extra = {})
 // Una CLABE inventada con su dígito de control
 const clabe = base17 => { const w = [3, 7, 1]; let s = 0; for (let i = 0; i < 17; i++) s += (+base17[i] * w[i % 3]) % 10; return base17 + ((10 - s % 10) % 10); };
 const C1 = clabe('01218000123456789');
+// Un número de tarjeta inventado con su dígito de Luhn
+const luhn = base => { let s = 0; for (let i = 0; i < base.length; i++) { let d = +base[base.length - 1 - i]; if (i % 2 === 0) { d *= 2; if (d > 9) d -= 9; } s += d; } return base + ((10 - s % 10) % 10); };
+const T1 = luhn('411111000012345'), T2 = luhn('411111000099887');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 // Registrar un pago (multipart, con o sin comprobante)
@@ -267,7 +271,7 @@ print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r 
     ok(ram.slice(3, 10).join('') === 'AAAAAAF' && ram[col(tD, 'Días laborados')] === '6' && ram[col(tD, 'Faltas')] === '1', 'RAMIRO: A los 6 primeros días y F el sábado: ' + ram.slice(3, 10).join(','));
     ok(ram[col(tD, 'Sueldo por día ($)')] === '450' && ram[col(tD, 'Sueldo ($)')] === '2700' && ram[col(tD, 'Apoyo ($)')] === '1800' && ram[col(tD, 'Bonos ($)')] === '500'
        && ram[col(tD, 'Total a pagar ($)')] === '5000', 'su desglose: 6 × $450 + apoyo $1,800 + bono $500 = $5,000');
-    ok(ram[col(tD, 'Estado')] === 'PAGADO' && ram[col(tD, 'Pagado ($)')] === '5000' && ram[col(tD, 'Referencia')] === 'SPEI 0012346' && ram[col(tD, 'Cuenta')] === '···· ' + C1.slice(-4),
+    ok(ram[col(tD, 'Estado')] === 'PAGADO' && ram[col(tD, 'Pagado ($)')] === '5000' && ram[col(tD, 'Referencia')] === 'SPEI 0012346' && ram[col(tD, 'Cuenta')] === 'CLABE ···· ' + C1.slice(-4),
        'pagado, con su referencia y su cuenta ···· ' + C1.slice(-4) + ': ' + [ram[col(tD, 'Estado')], ram[col(tD, 'Cuenta')], ram[col(tD, 'Banco')]].join(' | '));
     const totD = tD.filas.find(f => /^TOTAL \(1 persona\)/.test(f[1])) || [];
     ok(totD[col(tD, 'Total a pagar ($)')] === '5000', 'el renglón TOTAL de la hoja');
@@ -280,7 +284,76 @@ print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r 
     xb = await fetch(B + 'controlaccesos-cdu/' + r.url + '&token=tok-planta');
     ok(xb.status === 403 || xb.status === 404 || xb.status === 200, 'descargar.php: el administrador de la planta (' + xb.status + ')');
 
+    // ── Los datos de pago que captura Nómina (tarjeta, CLABE o número de cuenta; pedido del usuario: no todos tienen CLABE) ──
+    const guardaCta = (datos, tok = 'tok-nomina', api = CDU, extra = {}) => pide(api, 'ASIS_CUENTA_PAGO_GUARDAR', tok, datos, 'POST', extra);
+    r = await pide(CDU, 'ASIS_CUENTA_PAGO_GUARDAR', 'tok-nomina', { colaborador_id: ERNESTO, tipo: 'T', numero: T1, banco: 'BANCOPPEL', titular: 'ERNESTO FABIAN QUINTERO LUGO' }, 'GET');
+    ok(r._http === 405, 'los datos de pago sólo se guardan por POST');
+    r = await guardaCta({ colaborador_id: ERNESTO, tipo: 'T', numero: T1, banco: 'BANCOPPEL', titular: 'ERNESTO FABIAN QUINTERO LUGO' }, 'tok-lista1');
+    ok(r._http === 403, 'quien pasa lista no los pone');
+    r = await pide(CDU, 'ASIS_CUENTA_PAGO', 'tok-lista1', { colaborador_id: RAMIRO }, 'GET');
+    ok(r._http === 403, '…ni ve el número completo');
+    r = await guardaCta({ colaborador_id: ERNESTO, tipo: 'T', numero: T1.slice(0, 15) + ((+T1[15] + 1) % 10), banco: 'BANCOPPEL', titular: 'ERNESTO FABIAN QUINTERO LUGO' });
+    ok(r.status === 'error' && /tarjeta no es válido/.test(r.message), 'una tarjeta con el último número mal no se guarda: ' + r.message);
+    r = await guardaCta({ colaborador_id: ERNESTO, tipo: 'T', numero: T1.slice(0, 14), banco: 'BANCOPPEL', titular: 'ERNESTO FABIAN QUINTERO LUGO' });
+    ok(r.status === 'error' && /16 números/.test(r.message), 'ni una de 14 números: ' + r.message);
+    r = await guardaCta({ colaborador_id: ERNESTO, tipo: 'T', numero: T1, banco: '', titular: 'ERNESTO FABIAN QUINTERO LUGO' });
+    ok(r.status === 'error' && /banco/.test(r.message), 'una tarjeta pide el banco');
+    r = await guardaCta({ colaborador_id: ERNESTO, tipo: 'T', numero: T1, banco: 'BANCOPPEL', titular: 'ERNESTO 123' });
+    ok(r.status === 'error' && /a nombre de quién/.test(r.message), 'el titular sin números');
+    r = await guardaCta({ colaborador_id: ERNESTO, tipo: 'X', numero: T1, banco: 'BANCOPPEL', titular: 'ERNESTO FABIAN QUINTERO LUGO' });
+    ok(r.status === 'error' && /CLABE, tarjeta o número de cuenta/.test(r.message), 'el tipo, uno de los tres');
+    r = await guardaCta({ colaborador_id: ERNESTO, tipo: 'T', numero: T1.replace(/(\d{4})(?=\d)/g, '$1 '), banco: 'BanCoppel', titular: 'ernesto fabian quintero lugo' });
+    ok(r.status === 'success' && r.message.includes('Tarjeta BANCOPPEL ···· ' + T1.slice(-4)) && !/Ojo/.test(r.message), 'la tarjeta de ERNESTO (con espacios, en minúsculas): ' + r.message);
+    r = await pide(CDU, 'ASIS_PAGOS', 'tok-nomina', { desde: D0 }, 'GET');
+    let ce = de(r, ERNESTO).cuenta;
+    ok(ce && ce.origen === 'manual' && ce.tipo === 'T' && ce.tipo_texto === 'Tarjeta' && ce.banco === 'BANCOPPEL' && ce.fin === T1.slice(-4) && ce.titular === 'ERNESTO FABIAN QUINTERO LUGO'
+       && ce.por === 'NOMINA DE PRUEBA' && ce.titular_distinto === false, 'la lista trae sus datos de pago (sólo los últimos 4): ' + JSON.stringify(ce));
+    ok(!r._texto.includes(T1) && Array.isArray(r.bancos) && r.bancos.includes('BANCOPPEL'), 'la lista nunca trae el número completo y trae los bancos para elegir');
+    r = await pide(CDU, 'ASIS_CUENTA_PAGO', 'tok-nomina', { colaborador_id: ERNESTO }, 'GET');
+    ok(r.status === 'success' && r.cuenta.numero === T1, '«Ver el número completo» (ASIS_CUENTA_PAGO) lo da a Nómina');
+    r = await pide(CDU, 'ASIS_CUENTA_PAGO', 'tok-admin', { colaborador_id: RAMIRO }, 'GET');
+    ok(r.cuenta && r.cuenta.origen === 'registro' && r.cuenta.numero === C1, '…y la CLABE de su registro a Administración AVBA');
+    const C2 = clabe('07258000111122223');
+    r = await guardaCta({ colaborador_id: LUCIA, tipo: 'C', numero: C2.slice(0, 17) + ((+C2[17] + 1) % 10), titular: 'LUCIA MENDEZ RIOS' });
+    ok(r.status === 'error' && /CLABE no es válida/.test(r.message), 'una CLABE que no cuadra no se guarda');
+    r = await guardaCta({ colaborador_id: LUCIA, tipo: 'C', numero: C2, banco: 'OTRO', titular: 'Pedro Mendez Solis', nota: 'Cuenta de su esposo' });
+    ok(r.status === 'success' && /CLABE BANORTE/.test(r.message) && /Ojo: está a nombre de otra persona/.test(r.message), 'LUCÍA con una CLABE (el banco sale de la CLABE) a nombre de otra persona: ' + r.message);
+    r = await guardaCta({ colaborador_id: MARTHA, tipo: 'N', numero: '1234567', banco: 'SANTANDER', titular: 'MARTHA ISELA GARZA ORTIZ' });
+    ok(r.status === 'error' && /8 a 20/.test(r.message), 'un número de cuenta de 7 números no');
+    r = await guardaCta({ colaborador_id: MARTHA, tipo: 'N', numero: '60-1234567-89', banco: 'Santander', titular: 'MARTHA ISELA GARZA ORTIZ' });
+    ok(r.status === 'success' && /Cuenta SANTANDER ···· 6789/.test(r.message), 'MARTHA con su número de cuenta');
+    r = await guardaCta({ colaborador_id: ERNESTO, tipo: 'T', numero: T2, banco: 'BBVA MÉXICO', titular: 'ERNESTO FABIAN QUINTERO LUGO' });
+    ok(r.status === 'success', 'ERNESTO cambia de tarjeta');
+    ok(cdu(`SELECT CONCAT(COUNT(*), '|', SUM(vigente = 1)) FROM asis_cuentas_pago WHERE colaborador_id = ${ERNESTO}`) === '2|1', 'la anterior queda en el historial (una vigente)');
+    r = await guardaCta({ colaborador_id: RAMIRO, tipo: 'T', numero: T1, banco: 'BANCOPPEL', titular: 'RAMIRO ESTEBAN VILLARREAL DUARTE' });
+    r = await pide(CDU, 'ASIS_PAGOS', 'tok-nomina', { desde: D0 }, 'GET');
+    ok(de(r, RAMIRO).cuenta.origen === 'manual' && de(r, RAMIRO).cuenta.tipo === 'T', 'lo que captura Nómina después de su registro gana');
+    const cl = de(r, LUCIA).cuenta;
+    ok(cl.banco === 'BANORTE' && cl.tipo === 'C' && cl.titular === 'PEDRO MENDEZ SOLIS' && cl.titular_distinto === true && cl.nota === 'Cuenta de su esposo', 'LUCÍA: BANORTE, a nombre de otra persona, con su nota');
+    r = await guardaCta({ colaborador_id: RAMIRO, quitar: 1 });
+    ok(r.status === 'success' && /Queda la cuenta de su registro \(BBVA MÉXICO ···· /.test(r.message), 'quitar lo capturado regresa a la cuenta de su registro: ' + r.message);
+    r = await guardaCta({ colaborador_id: RAMIRO, quitar: 1 });
+    ok(r.status === 'error' && /no tiene datos de pago capturados/.test(r.message), 'quitarlo otra vez: ya no hay');
+    r = await pide(CDU, 'ASIS_PAGOS', 'tok-nomina', { desde: D0 }, 'GET');
+    ok(de(r, RAMIRO).cuenta.origen === 'registro' && r.totales.sin_cuenta === 0, 'RAMIRO otra vez con la de su registro; nadie por pagar sin datos de pago');
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0 });
+    xb = await fetch(B + 'controlaccesos-cdu/' + r.url + '&token=tok-nomina');
+    const xls2 = Buffer.from(await xb.arrayBuffer());
+    ok(!xls2.includes(Buffer.from(T2)) && !xls2.includes(Buffer.from(C2)), 'el reporte no trae los números completos');
+    writeFileSync('/tmp/ca_pagos_reporte2.xlsx', xls2);
+    const XL2 = JSON.parse(execSync(`python3 -c "
+import json, openpyxl
+wb = openpyxl.load_workbook('/tmp/ca_pagos_reporte2.xlsx', data_only=True)
+print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r in ws.iter_rows(values_only=True)] for ws in wb.worksheets}, ensure_ascii=False))
+"`).toString());
+    const fS = XL2['Sin turno asignado'] || [], cS = fS.find(f => f[0] === 'N.º') || [], ern = fS.find(f => f[1] === 'ERNESTO FABIAN QUINTERO LUGO') || [];
+    ok(ern[cS.indexOf('Banco')] === 'BBVA MÉXICO' && ern[cS.indexOf('Cuenta')] === 'Tarjeta ···· ' + T2.slice(-4), 'en el reporte: «Tarjeta ···· ' + T2.slice(-4) + '»: ' + ern[cS.indexOf('Cuenta')]);
+
     // ── Las vistas previas: sólo ver ──
+    r = await pide(CDU, 'ASIS_CUENTA_PAGO', 'tok-admin', { colaborador_id: ERNESTO }, 'GET', { 'X-Vista-Previa': 'rol:NOMINA' });
+    ok(r.status === 'success' && r.cuenta.numero === T2, 'la vista previa (como Nómina) ve el número completo');
+    r = await guardaCta({ colaborador_id: ERNESTO, quitar: 1 }, 'tok-admin', CDU, { 'X-Vista-Previa': 'rol:NOMINA' });
+    ok(r._http === 403 && r.codigo === 'VISTA_PREVIA', '…pero no cambia datos de pago');
     const idNomina = cdu("SELECT id FROM usuarios WHERE usuario = 'nomina'");
     r = await pide(CDU, 'ASIS_PAGOS', 'tok-admin', { desde: D0, como: idNomina }, 'GET');
     ok(r.status === 'success' && r.personas.length === 4, 'la vista previa de la asistencia (como Nómina) ve los pagos');
@@ -306,6 +379,10 @@ print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r 
     ok(r.status === 'success', 'ATC: el pago con su comprobante también');
     r = await pide(ATC, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0 });
     ok(r.status === 'success' && JSON.stringify(r.hojas) === '["Semana"]', 'ATC (sin turnos): el reporte con una sola hoja «Semana»: ' + JSON.stringify(r.hojas));
+    r = await guardaCta({ colaborador_id: X, tipo: 'T', numero: T1, banco: 'BANCOPPEL', titular: 'ERNESTO FABIAN QUINTERO LUGO' }, 'tok-nomina', ATC);
+    ok(r.status === 'success', 'ATC: Nómina también captura sus datos de pago');
+    r = await pide(ATC, 'ASIS_PAGOS', 'tok-nomina', { desde: D0 }, 'GET');
+    ok(de(r, X).cuenta && de(r, X).cuenta.origen === 'manual' && de(r, X).cuenta.fin === T1.slice(-4), 'ATC: la lista los trae');
   } catch (e) {
     fallas++; console.log('FALLA ' + (e.stack || e));
   }

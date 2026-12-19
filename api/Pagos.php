@@ -15,8 +15,10 @@
    · Sueldos (tabla asis_sueldos): por puesto (tipo P, la clave del puesto en mayúsculas sin acentos) o de una persona (tipo C;
      monto NULL: vuelve al de su puesto), cada uno desde la semana de la nómina que empieza en «desde» (su domingo). Cambiarlo no
      toca las semanas anteriores: cada semana usa el último que valía en su domingo (como el apoyo a foráneos). Nada se borra.
-   · Datos de pago: los del registro por enlace aprobado de cada colaborador (api/RegistroAvba.php: CDU). En la lista sólo el
-     banco y los últimos 4 números; la CLABE completa, con REG_VER {colaborador_id}.
+   · Datos de pago: los del registro por enlace aprobado de cada colaborador (api/RegistroAvba.php: CDU) o los que captura Nómina
+     en su tarjeta (tabla asis_cuentas_pago: una CLABE, un número de TARJETA de débito o un número de cuenta, con su banco y su
+     titular; pedido del usuario, con la foto de la tarjeta de un supervisor: no todos tienen CLABE); vale el más reciente de los
+     dos. En la lista sólo el banco, el tipo y los últimos 4 números; el número completo, con ASIS_CUENTA_PAGO {colaborador_id}.
    · Pagos (tabla asis_pagos): uno vigente por persona y semana, con lo que se pagó, lo que daba el cálculo y su desglose en ese
      momento (si después cambia la semana, se avisa), la fecha, una referencia y el COMPROBANTE (PDF o foto) en
      uploads/accesos/pagos/AAAA/MM/ (cerrada al acceso directo: descargar.php?tipo=pago_comprobante, sólo Nómina y ADMIN).
@@ -75,6 +77,25 @@ class PagosNomina {
                quitado_motivo     VARCHAR(300)  NOT NULL DEFAULT '',
                UNIQUE KEY uq_vigente (semana, colaborador_id, vigente),
                KEY idx_semana (semana, id)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+        // Los datos de pago que captura Nómina: uno vigente por colaborador; cambiarlos o quitarlos deja el anterior en el historial
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS asis_cuentas_pago (
+               id             INT AUTO_INCREMENT PRIMARY KEY,
+               colaborador_id INT           NOT NULL,
+               vigente        TINYINT(1)    NULL DEFAULT 1,        -- 1 | NULL (se cambió o se quitó)
+               tipo           CHAR(1)       NOT NULL,              -- C: CLABE · T: tarjeta de débito · N: número de cuenta
+               numero         VARCHAR(20)   NOT NULL,              -- sólo números
+               banco          VARCHAR(80)   NOT NULL DEFAULT '',
+               titular        VARCHAR(150)  NOT NULL DEFAULT '',
+               nota           VARCHAR(300)  NOT NULL DEFAULT '',
+               capturado      DATETIME      NOT NULL,
+               usuario        VARCHAR(50)   NOT NULL DEFAULT '',
+               usuario_nombre VARCHAR(150)  NOT NULL DEFAULT '',
+               quitado        DATETIME      NULL,
+               quitado_por    VARCHAR(150)  NOT NULL DEFAULT '',
+               UNIQUE KEY uq_vigente (colaborador_id, vigente)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
         $hecho[$k] = true;
@@ -153,20 +174,123 @@ class PagosNomina {
                 . self::pesos((float)$v) . '. Las semanas anteriores se quedan con el que tenían.'];
     }
 
-    /* ── Datos de pago (el registro por enlace, CDU) ────────────────────────────── */
+    /* ── Datos de pago (el registro por enlace —CDU— o lo que captura Nómina) ─────── */
 
-    /** [colaborador_id => {registro, banco, clabe_fin, titular, recibido}]: el último registro aprobado de cada uno. */
+    public const TIPOS_CUENTA = ['C' => 'CLABE', 'T' => 'Tarjeta', 'N' => 'Cuenta'];
+
+    /** El dígito de Luhn de un número de tarjeta (el último): así un número mal copiado no se guarda. */
+    public static function luhnValido(string $n): bool {
+        if (!preg_match('/^[0-9]{12,19}$/', $n)) return false;
+        $s = 0; $par = false;
+        for ($i = strlen($n) - 1; $i >= 0; $i--) {
+            $d = (int)$n[$i];
+            if ($par) { $d *= 2; if ($d > 9) $d -= 9; }
+            $s += $d; $par = !$par;
+        }
+        return $s % 10 === 0;
+    }
+    /** Los bancos para elegir (sin repetir) */
+    public static function bancos(): array { $b = array_values(array_unique(RegistroAvba::BANCOS)); sort($b); return $b; }
+
+    /**
+     * [colaborador_id => {origen registro|manual, tipo C|T|N, tipo_texto, banco, fin, clabe_fin, titular, nota, cuando, por}]: el más
+     * reciente entre el último registro aprobado (CDU) y lo que capturó Nómina. Nunca el número completo.
+     */
     private function cuentas(): array {
-        if (!RegistroAvba::disponible()) return [];
-        RegistroAvba::asegurar($this->pdo);
         $r = [];
-        $st = $this->pdo->query("SELECT id, colaborador_id, clabe, titular, recibido FROM asis_registros WHERE estado = 'A' AND colaborador_id > 0 ORDER BY revisado, id");
+        if (RegistroAvba::disponible()) {
+            RegistroAvba::asegurar($this->pdo);
+            $st = $this->pdo->query("SELECT id, colaborador_id, clabe, titular, recibido, revisado FROM asis_registros WHERE estado = 'A' AND colaborador_id > 0 ORDER BY revisado, id");
+            while ($f = $st->fetch(PDO::FETCH_ASSOC)) {
+                $c = (string)$f['clabe'];
+                if ($c === '') continue;
+                $r[(int)$f['colaborador_id']] = ['origen' => 'registro', 'registro' => (int)$f['id'], 'tipo' => 'C', 'tipo_texto' => 'CLABE', 'banco' => RegistroAvba::banco($c),
+                                                 'fin' => substr($c, -4), 'clabe_fin' => substr($c, -4), 'titular' => (string)$f['titular'], 'nota' => '',
+                                                 'cuando' => (string)($f['revisado'] ?: $f['recibido']), 'por' => '', 'recibido' => (string)$f['recibido']];
+            }
+        }
+        $st = $this->pdo->query("SELECT * FROM asis_cuentas_pago WHERE vigente = 1");
         while ($f = $st->fetch(PDO::FETCH_ASSOC)) {
-            $c = (string)$f['clabe'];
-            $r[(int)$f['colaborador_id']] = ['registro' => (int)$f['id'], 'banco' => RegistroAvba::banco($c), 'clabe_fin' => $c !== '' ? substr($c, -4) : '',
-                                             'titular' => (string)$f['titular'], 'recibido' => (string)$f['recibido']];
+            $cid = (int)$f['colaborador_id'];
+            if (isset($r[$cid]) && $r[$cid]['cuando'] > (string)$f['capturado']) continue;      // el registro aprobado después gana
+            $n = (string)$f['numero'];
+            $r[$cid] = ['origen' => 'manual', 'tipo' => (string)$f['tipo'], 'tipo_texto' => self::TIPOS_CUENTA[$f['tipo']] ?? 'Cuenta', 'banco' => (string)$f['banco'],
+                        'fin' => substr($n, -4), 'clabe_fin' => substr($n, -4), 'titular' => (string)$f['titular'], 'nota' => (string)$f['nota'],
+                        'cuando' => (string)$f['capturado'], 'por' => (string)$f['usuario_nombre']];
         }
         return $r;
+    }
+
+    /** ASIS_CUENTA_PAGO {colaborador_id} (GET): sus datos de pago CON el número completo (para copiarlo o cambiarlo). */
+    public function cuentaPago(array $p, array $usr): array {
+        if (!Asistencia::puedeAdministrar($usr)) return self::sinPermiso();
+        $cid = (int)($p['colaborador_id'] ?? 0);
+        $c = $this->cuentas()[$cid] ?? null;
+        if (!$c) return ['status' => 'success', 'cuenta' => null];
+        if ($c['origen'] === 'registro') {
+            $st = $this->pdo->prepare("SELECT clabe FROM asis_registros WHERE id = ?");
+            $st->execute([$c['registro']]);
+            $c['numero'] = (string)$st->fetchColumn();
+        } else {
+            $st = $this->pdo->prepare("SELECT numero FROM asis_cuentas_pago WHERE colaborador_id = ? AND vigente = 1");
+            $st->execute([$cid]);
+            $c['numero'] = (string)$st->fetchColumn();
+        }
+        return ['status' => 'success', 'cuenta' => $c];
+    }
+
+    /**
+     * ASIS_CUENTA_PAGO_GUARDAR {colaborador_id, tipo C|T|N, numero, banco, titular, nota} o {colaborador_id, quitar: 1}: los datos de
+     * pago que captura Nómina. La CLABE se revisa con su dígito de control (y su banco sale de sus 3 primeros números), la tarjeta con su
+     * dígito de Luhn (16 números; 15 de American Express), la cuenta de 8 a 20 números. Lo anterior queda en el historial.
+     */
+    public function cuentaPagoGuardar(array $p, array $usr): array {
+        if (!Asistencia::puedeAdministrar($usr)) return self::sinPermiso();
+        $cid = (int)($p['colaborador_id'] ?? 0);
+        $st = $this->pdo->prepare("SELECT nombre FROM asis_colaboradores WHERE id = ?");
+        $st->execute([$cid]);
+        $nombre = $st->fetchColumn();
+        if ($nombre === false) return self::error('Ese colaborador no existe.');
+        $quien = (string)($usr['nombre'] ?? $usr['usuario'] ?? '');
+        if (!empty($p['quitar'])) {
+            $st = $this->pdo->prepare("UPDATE asis_cuentas_pago SET vigente = NULL, quitado = ?, quitado_por = ? WHERE colaborador_id = ? AND vigente = 1");
+            $st->execute([self::ahoraTexto(), $quien, $cid]);
+            if (!$st->rowCount()) return self::error($nombre . ' no tiene datos de pago capturados por Nómina.');
+            $queda = $this->cuentas()[$cid] ?? null;
+            return ['status' => 'success', 'message' => 'Se quitaron los datos de pago que capturó Nómina para ' . $nombre . '.'
+                    . ($queda ? ' Queda la cuenta de su registro (' . $queda['banco'] . ' ···· ' . $queda['fin'] . ').' : ' Ya no tiene datos de pago.')];
+        }
+        $tipo = strtoupper(trim((string)($p['tipo'] ?? '')));
+        if (!isset(self::TIPOS_CUENTA[$tipo])) return self::error('Elige si es CLABE, tarjeta o número de cuenta.');
+        $num = preg_replace('/[\s\-.]/', '', (string)($p['numero'] ?? ''));
+        if ($num === '' || !ctype_digit($num)) return self::error('Escribe el número sólo con números (sin letras).');
+        $banco = mb_substr(textoEstandar(textoLibre($p['banco'] ?? '', 80)), 0, 80);
+        foreach (self::bancos() as $b) if (textoEstandar($b) === $banco) $banco = $b;     // «bbva mexico» = «BBVA MÉXICO», como en la lista
+        if ($tipo === 'C') {
+            if (strlen($num) !== 18) return self::error('La CLABE tiene 18 números y ésta trae ' . strlen($num) . '.');
+            if (!RegistroAvba::clabeValida($num)) return self::error('Esa CLABE no es válida (su último número no cuadra): revisa que esté bien copiada.');
+            $banco = RegistroAvba::banco($num);
+        } elseif ($tipo === 'T') {
+            if (strlen($num) !== 16 && strlen($num) !== 15) return self::error('El número de la tarjeta tiene 16 números y éste trae ' . strlen($num) . '.');
+            if (!self::luhnValido($num)) return self::error('Ese número de tarjeta no es válido (su último número no cuadra): revisa que esté bien copiado.');
+        } else {
+            if (strlen($num) < 8 || strlen($num) > 20) return self::error('El número de cuenta debe tener de 8 a 20 números.');
+        }
+        if ($tipo !== 'C' && $banco === '') return self::error('Escribe o elige el banco.');
+        $titular = mb_substr(trim((string)preg_replace('/\s+/u', ' ', textoEstandar(textoLibre($p['titular'] ?? '', 150)))), 0, 150);
+        if ($titular === '' || preg_match('/[0-9]/', $titular)) return self::error('Escribe a nombre de quién está (nombre y apellidos, sin números).');
+        $nota = textoLibre($p['nota'] ?? '', 300);
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare("UPDATE asis_cuentas_pago SET vigente = NULL, quitado = ?, quitado_por = ? WHERE colaborador_id = ? AND vigente = 1")
+                      ->execute([self::ahoraTexto(), $quien, $cid]);
+            $this->pdo->prepare("INSERT INTO asis_cuentas_pago (colaborador_id, vigente, tipo, numero, banco, titular, nota, capturado, usuario, usuario_nombre)
+                                 VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)")
+                      ->execute([$cid, $tipo, $num, $banco, $titular, $nota, self::ahoraTexto(), (string)($usr['usuario'] ?? ''), $quien]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) { $this->pdo->rollBack(); throw $e; }
+        return ['status' => 'success', 'message' => 'Datos de pago de ' . $nombre . ': ' . self::TIPOS_CUENTA[$tipo] . ' ' . $banco . ' ···· ' . substr($num, -4)
+                . ' a nombre de ' . $titular . '.' . (!Asistencia::mismaPersona($titular, (string)$nombre) ? ' Ojo: está a nombre de otra persona.' : '')];
     }
 
     /* ── El cálculo de la semana ────────────────────────────────────────────────── */
@@ -280,7 +404,7 @@ class PagosNomina {
         if ($conTurno) $tot['por_turno'] = (object)$porTurno;
         return ['status' => 'success', 'desde' => $desde, 'hasta' => $s['hasta'], 'hoy' => $s['hoy'], 'planta_id' => $s['planta_id'], 'planta' => $s['planta'],
                 'personas' => $personas, 'puestos' => $puestos, 'totales' => $tot, 'apoyo' => $s['apoyo'], 'accesos' => $s['accesos'],
-                'con_registro' => $conRegistro, 'futura' => $desde > self::hoy(), 'turnos' => $s['turnos'] ?? null, 'dias' => $s['dias']];
+                'con_registro' => $conRegistro, 'futura' => $desde > self::hoy(), 'turnos' => $s['turnos'] ?? null, 'dias' => $s['dias'], 'bancos' => self::bancos(), 'bancos_clabe' => (object)RegistroAvba::BANCOS];
     }
 
     /* ── El reporte semanal en Excel (ASIS_PAGOS_EXCEL) ────────────────────────────
@@ -352,7 +476,7 @@ class PagosNomina {
                                      [$p['dias'], $p['faltas'], $p['pendientes_dias'], $p['sueldo_dia'], $p['sueldo'], $p['apoyo'] ?: null, $p['bonos'] ?: null, $p['descuentos'] ?: null,
                                       $p['concepto'], $p['infonavit'] ?: null, $otro, $p['total'], $estado($p),
                                       $p['pago'] ? $p['pago']['monto'] : null, $p['pago'] ? $p['pago']['fecha'] : '', $p['pago'] ? $p['pago']['referencia'] : '',
-                                      $cta ? (string)$cta['banco'] : ($s['con_registro'] ? 'SIN DATOS DE PAGO' : ''), $cta && $cta['clabe_fin'] !== '' ? '···· ' . $cta['clabe_fin'] : '',
+                                      $cta ? (string)$cta['banco'] : 'SIN DATOS DE PAGO', $cta && $cta['fin'] !== '' ? $cta['tipo_texto'] . ' ···· ' . $cta['fin'] : '',
                                       $cta ? (string)$cta['titular'] . (!empty($cta['titular_distinto']) ? ' (a nombre de otra persona)' : '') : '',
                                       implode(' · ', $p['avisos'])]);
             }
@@ -425,7 +549,7 @@ class PagosNomina {
         $detalle = ['dias' => $fila['dias'], 'sueldo_dia' => $fila['sueldo_dia'], 'sueldo_de' => $fila['sueldo_de'], 'sueldo' => $fila['sueldo'],
                     'apoyo' => $fila['apoyo'], 'bonos' => $fila['bonos'], 'descuentos' => $fila['descuentos'], 'concepto' => $fila['concepto'],
                     'infonavit' => $fila['infonavit'], 'otro' => $fila['otro'], 'otro_concepto' => $fila['otro_concepto'], 'total' => $fila['total'],
-                    'cuenta' => $fila['cuenta'] ? ['banco' => $fila['cuenta']['banco'], 'clabe_fin' => $fila['cuenta']['clabe_fin'], 'titular' => $fila['cuenta']['titular']] : null];
+                    'cuenta' => $fila['cuenta'] ? ['tipo' => $fila['cuenta']['tipo'], 'banco' => $fila['cuenta']['banco'], 'clabe_fin' => $fila['cuenta']['clabe_fin'], 'titular' => $fila['cuenta']['titular']] : null];
         try {
             $this->pdo->prepare("INSERT INTO asis_pagos (semana, colaborador_id, vigente, monto, calculado, detalle, fecha_pago, referencia, comprobante, comprobante_nombre,
                                  comprobante_tipo, registrado, usuario, usuario_nombre) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")

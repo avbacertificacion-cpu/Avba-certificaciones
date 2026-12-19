@@ -240,6 +240,7 @@ try {
             'ASIS_APOYO_GUARDAR',                            // el apoyo por día laborado a los foráneos
             'ASIS_PAGOS', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR',   // los pagos de nómina (api/Pagos.php)
             'ASIS_PAGOS_EXCEL',                              // el reporte semanal de asistencias y pagos, por turno
+            'ASIS_CUENTA_PAGO', 'ASIS_CUENTA_PAGO_GUARDAR',  // los datos de pago de cada persona (tarjeta, CLABE o cuenta)
             'QR_ETIQUETAS',                      // sólo los QR de su personal (Personal::etiquetasQr): en CDU les da su credencial
             'CARNETS_AVBA',                      // (CDU) los carnets del personal de AVBA para enmicar (Asistencia::carnets)
         ], RegistroAvba::ACCIONES), true)) {     // (CDU) los registros del personal de AVBA por enlace: el enlace, revisar, aprobar
@@ -298,7 +299,7 @@ try {
                  'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO', 'MED_REPORTE_QUITAR',
                  'REG_ENLACE_NUEVO', 'REG_ENLACE_QUITAR', 'REG_APROBAR', 'REG_RECHAZAR',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
-                 'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'ASIS_PAGOS_EXCEL', 'APP_DIAGNOSTICO',
+                 'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'ASIS_PAGOS_EXCEL', 'ASIS_CUENTA_PAGO_GUARDAR', 'APP_DIAGNOSTICO',
                  'DESCANSO_AGREGAR', 'DESCANSO_QUITAR',
                  'CORREO_DESTINO_GUARDAR', 'CORREO_DESTINO_QUITAR', 'CORREO_PRUEBA', 'INC_CORREO', 'CARNETS_CORREO', 'CARNETS_PDF'];
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
@@ -526,6 +527,8 @@ try {
         case 'ASIS_SUELDO_GUARDAR':      respuesta((new PagosNomina($pdo))->sueldoGuardar($datos, $usr));
         case 'ASIS_PAGO_REGISTRAR':      respuesta((new PagosNomina($pdo))->registrar($datos, $_FILES['comprobante'] ?? [], $usr));
         case 'ASIS_PAGO_QUITAR':         respuesta((new PagosNomina($pdo))->quitar($datos, $usr));
+        case 'ASIS_CUENTA_PAGO':         respuesta((new PagosNomina($pdo))->cuentaPago($datos, $usr));          // el número completo
+        case 'ASIS_CUENTA_PAGO_GUARDAR': respuesta((new PagosNomina($pdo))->cuentaPagoGuardar($datos, $usr));
         // (CDU) El registro del personal de AVBA por enlace (api/RegistroAvba.php): el enlace, revisar, aprobar y rechazar. Nómina y ADMIN
         case 'REG_ENLACE':
         case 'REG_ENLACE_NUEVO':

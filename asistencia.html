@@ -238,6 +238,11 @@
   .pago .pcta{font-size:13.5px;margin-top:8px;line-height:1.55}
   .pago .pcta.no{color:#92400e;font-weight:700}
   .pago .pcta .clabe{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;letter-spacing:.02em}
+  .pago .pcta .nota{margin-top:2px}
+  .pago form .seg{display:flex;flex-wrap:wrap;gap:6px}
+  .pago form .campo .segop{display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--borde);border-radius:10px;padding:8px 12px;margin:0;font-size:14px;font-weight:600;color:var(--texto);cursor:pointer;background:#fff}
+  .pago form .campo .segop input{width:auto;padding:0;margin:0;flex:none;accent-color:var(--azul)}
+  .pago form .campo .segop:has(input:checked){border-color:var(--azul);background:#E6F1FB;color:var(--azul-dark);font-weight:700}
   .pago .avs{margin:8px 0 0;padding-left:18px;font-size:13px;color:#92400e;line-height:1.45}
   .pago .hecho{margin-top:10px;font-size:13.5px;line-height:1.55;color:var(--verde);font-weight:700}
   .pago .hecho .nota{margin-top:2px}
@@ -2498,7 +2503,7 @@
      foto) se queda en el servidor: sólo Nómina y Administración AVBA lo ven. */
   // filtro: la pestaña (pend «Por pagar» —empieza ahí—, pag «Pagados», cero «Nada que pagar»); recien: el id de quien se acaba de pagar
   // (su tarjeta se queda un momento en verde en «Por pagar» y se va a «Pagados»)
-  var PAG = { desde: inicioNomina(hoy()), planta: 0, filtro: 'pend', q: '', datos: null, editPuesto: '', abierto: 0, sueldoDe: 0, recien: 0 };
+  var PAG = { desde: inicioNomina(hoy()), planta: 0, filtro: 'pend', q: '', datos: null, editPuesto: '', abierto: 0, sueldoDe: 0, recien: 0, cuentaDe: 0, cuentaPre: null };
   $('p-desde').value = PAG.desde;
   var PAG_PIDE = 0;                                   // sólo cuenta la última consulta (si se cambia de semana antes de que llegue la anterior)
   function cargarPagos() {
@@ -2626,6 +2631,48 @@
       '<div class="archivo" data-archivo>Todavía no adjuntas el comprobante.</div>' +
       '<div class="acc"><button class="btn" type="submit">Guardar pago</button><button class="btn sec" type="button" data-cancelar-pago>Cancelar</button></div></form>';
   }
+  /* Los datos de pago que captura Nómina (ASIS_CUENTA_PAGO_GUARDAR): una CLABE (18 números, con su dígito de control), una tarjeta de
+     débito (16 números, con su dígito de Luhn) o un número de cuenta, con su banco y a nombre de quién está. Pedido del usuario, con la
+     foto de la tarjeta de un supervisor: no todos tienen CLABE. */
+  var TIPOS_CTA = { T: 'Tarjeta de débito', C: 'CLABE', N: 'Número de cuenta' };
+  function clabeOk(c) { if (!/^\d{18}$/.test(c)) return false; var w = [3, 7, 1], s = 0; for (var i = 0; i < 17; i++) s += (+c[i] * w[i % 3]) % 10; return (10 - s % 10) % 10 === +c[17]; }
+  function luhnOk(n) { if (!/^\d{12,19}$/.test(n)) return false; var s = 0, par = false; for (var i = n.length - 1; i >= 0; i--) { var d = +n[i]; if (par) { d *= 2; if (d > 9) d -= 9; } s += d; par = !par; } return s % 10 === 0; }
+  function soloDigitos(v) { return String(v || '').replace(/[\s\-.]/g, ''); }
+  /** Lo que dice debajo del número mientras se escribe: cuántos lleva y si cuadra (y, de la CLABE, su banco) */
+  function revisaNumCta(tipo, v) {
+    var n = soloDigitos(v);
+    if (!n) return { ok: false, tx: '' };
+    if (!/^\d+$/.test(n)) return { ok: false, tx: '✖ Sólo números' };
+    if (tipo === 'C') {
+      if (n.length !== 18) return { ok: false, tx: n.length + ' de 18 números' };
+      if (!clabeOk(n)) return { ok: false, tx: '✖ Esa CLABE no cuadra: revisa que esté bien copiada' };
+      var b = (PAG.datos && PAG.datos.bancos_clabe || {})[n.slice(0, 3)];
+      return { ok: true, tx: '✔ CLABE válida' + (b ? ' · ' + b : '') };
+    }
+    if (tipo === 'T') {
+      if (n.length !== 16 && n.length !== 15) return { ok: false, tx: n.length + ' de 16 números' };
+      return luhnOk(n) ? { ok: true, tx: '✔ Número de tarjeta válido' } : { ok: false, tx: '✖ Ese número de tarjeta no cuadra: revisa que esté bien copiado' };
+    }
+    return n.length >= 8 && n.length <= 20 ? { ok: true, tx: n.length + ' números' } : { ok: false, tx: n.length + ' números (de 8 a 20)' };
+  }
+  function formCuenta(x) {
+    var c = PAG.cuentaPre || {}, tipo = c.tipo || 'T', bancos = (PAG.datos && PAG.datos.bancos) || [];
+    var rv = revisaNumCta(tipo, c.numero || '');
+    return '<form data-form-cuenta novalidate><b>Datos de pago de ' + esc(x.nombre) + '</b>' +
+      '<div class="campo"><label>¿Qué es?</label><div class="seg" role="radiogroup" data-pc-tipos>' + Object.keys(TIPOS_CTA).map(function (k) {
+        return '<label class="segop"><input type="radio" name="tipo" value="' + k + '"' + (k === tipo ? ' checked' : '') + '> ' + esc(TIPOS_CTA[k]) + '</label>';
+      }).join('') + '</div></div>' +
+      '<div class="campo"><label for="pc-num">Número</label><input id="pc-num" name="numero" type="text" inputmode="numeric" autocomplete="off" maxlength="30" value="' + esc(c.numero || '') + '" placeholder="Sólo números">' +
+      '<div class="nota" data-pc-num-tx' + (rv.ok ? ' style="color:var(--verde)"' : '') + '>' + esc(rv.tx) + '</div></div>' +
+      '<div class="campo" data-pc-banco-caja' + (tipo === 'C' ? ' hidden' : '') + '><label for="pc-banco">Banco</label><input id="pc-banco" name="banco" type="text" list="pc-bancos" maxlength="80" autocomplete="off" value="' + esc(c.tipo !== 'C' ? (c.banco || '') : '') + '" placeholder="Ej. BANCOPPEL">' +
+      '<datalist id="pc-bancos">' + bancos.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist></div>' +
+      '<div class="campo"><label for="pc-tit">A nombre de (nombre y apellidos)</label><input id="pc-tit" name="titular" type="text" maxlength="150" autocomplete="off" value="' + esc(c.titular || '') + '">' +
+      '<button class="link" type="button" data-pc-mio>Está a su nombre</button></div>' +
+      '<div class="campo"><label for="pc-nota">Nota (opcional)</label><input id="pc-nota" name="nota" type="text" maxlength="300" value="' + esc(c.nota || '') + '" placeholder="Ej. es la tarjeta de su esposa"></div>' +
+      '<div class="nota" style="margin:0 0 6px">El número completo sólo lo ven Nómina y Administración AVBA; en la lista y en el reporte, sólo sus últimos 4 números.</div>' +
+      '<div class="acc"><button class="btn" type="submit">Guardar datos de pago</button><button class="btn sec" type="button" data-cancelar-cuenta>Cancelar</button>' +
+      (x.cuenta && x.cuenta.origen === 'manual' ? '<button class="btn sec" type="button" data-quitar-cuenta>Quitar estos datos</button>' : '') + '</div></form>';
+  }
   function htmlPago(x) {
     var r = PAG.datos, p = x.pago, d = '';
     d += x.sueldo_dia === null
@@ -2637,12 +2684,15 @@
     if (x.infonavit) d += filaDesg('− Infonavit', '−' + pesos(x.infonavit), 'menos');
     if (x.otro) d += filaDesg('− ' + esc(x.otro_concepto || 'Otro descuento'), '−' + pesos(x.otro), 'menos');
     d += filaDesg('Total a pagar', pesosS(x.total), 'total');
-    var cta = x.cuenta
-      ? '<div class="pcta">💳 <b>' + esc(x.cuenta.banco) + '</b> · CLABE <span data-clabe-de="' + x.id + '">···· ' + esc(x.cuenta.clabe_fin) +
-        ' <button class="link" type="button" data-ver-clabe-pago>Ver la CLABE completa</button></span>' +
-        '<br>A nombre de: <b>' + esc(x.cuenta.titular) + '</b>' +
-        (x.cuenta.titular ? ' <button class="link" type="button" data-copiar-nombre="' + esc(x.cuenta.titular) + '">Copiar el nombre</button>' : '') + (x.cuenta.titular_distinto ? ' <span style="color:#92400e;font-weight:700">⚠ la cuenta está a nombre de otra persona</span>' : '') + '</div>'
-      : '<div class="pcta no">' + (r.con_registro ? 'Sin datos de pago: no tiene un registro aprobado (mándale el enlace de la pestaña Registros).' : 'Sin datos de pago en el sistema.') + '</div>';
+    // Sus datos de pago: los de su registro por enlace (CDU) o los que capturó Nómina (tarjeta, CLABE o número de cuenta)
+    var cc = x.cuenta, btnCta = PREVIA ? '' : ' <button class="link" type="button" data-cuenta-editar>' + (cc ? 'Cambiar datos de pago' : 'Poner datos de pago') + '</button>';
+    var cta = PAG.cuentaDe === x.id ? formCuenta(x) : cc
+      ? '<div class="pcta">💳 <b>' + esc(cc.banco) + '</b> · ' + esc(cc.tipo_texto || 'CLABE') + ' <span data-clabe-de="' + x.id + '">···· ' + esc(cc.fin || cc.clabe_fin) +
+        ' <button class="link" type="button" data-ver-clabe-pago>' + (cc.tipo === 'C' ? 'Ver la CLABE completa' : 'Ver el número completo') + '</button></span>' +
+        '<br>A nombre de: <b>' + esc(cc.titular) + '</b>' +
+        (cc.titular ? ' <button class="link" type="button" data-copiar-nombre="' + esc(cc.titular) + '">Copiar el nombre</button>' : '') + (cc.titular_distinto ? ' <span style="color:#92400e;font-weight:700">⚠ la cuenta está a nombre de otra persona</span>' : '') +
+        '<div class="nota" data-cuenta-origen>' + (cc.origen === 'manual' ? 'Los capturó ' + esc(cc.por || 'Nómina') + ' el ' + esc(fechaHora(cc.cuando)) + (cc.nota ? ' · ' + esc(cc.nota) : '') : 'De su registro por enlace') + btnCta + '</div></div>'
+      : '<div class="pcta no">' + (r.con_registro ? 'Sin datos de pago: no tiene un registro aprobado (mándale el enlace de la pestaña Registros) o ponlos tú.' : 'Sin datos de pago en el sistema.') + btnCta + '</div>';
     var sueldoBtn = PREVIA ? '' : '<button class="link" type="button" data-cambiar-sueldo>Cambiar su sueldo</button>';
     var est = '';
     if (p) {
@@ -2695,7 +2745,7 @@
     }, 1800);
   }
   /** Al cambiar de semana o de planta, nada queda a medias */
-  function limpiarPagos() { PAG.abierto = PAG.sueldoDe = 0; PAG.recien = 0; clearTimeout(tRecien); }
+  function limpiarPagos() { PAG.abierto = PAG.sueldoDe = PAG.cuentaDe = 0; PAG.recien = 0; clearTimeout(tRecien); }
   function personaPago(el) { var c = el.closest('.pago'), id = c ? +c.dataset.pid : 0; return id && PAG.datos ? PAG.datos.personas.filter(function (x) { return x.id === id; })[0] : null; }
   function guardarSueldoPropio(x, monto, b) {
     b.disabled = true;
@@ -2720,16 +2770,40 @@
     if ((b = ev.target.closest('[data-sueldo-puesto]'))) { guardarSueldoPropio(x, '', b); return; }
     if ((b = ev.target.closest('[data-ver-clabe-pago]'))) {
       b.disabled = true;
-      api('REG_VER', { colaborador_id: x.id }, 'GET').then(function (r) {
-        if (!r || r.status !== 'success' || !r.registro || !r.registro.clabe) throw errorPropio((r && r.message) || 'No se pudo leer la CLABE.');
-        var c = r.registro.clabe;
-        b.closest('[data-clabe-de]').innerHTML = '<span class="clabe">' + esc(c.replace(/^(\d{3})(\d{3})(\d{11})(\d)$/, '$1 $2 $3 $4')) + '</span> <button class="link" type="button" data-copiar-clabe="' + esc(c) + '">Copiar</button>';
+      api('ASIS_CUENTA_PAGO', { colaborador_id: x.id }, 'GET').then(function (r) {
+        if (!r || r.status !== 'success' || !r.cuenta || !r.cuenta.numero) throw errorPropio((r && r.message) || 'No se pudo leer el número.');
+        var c = r.cuenta.numero;
+        var vis = r.cuenta.tipo === 'C' ? c.replace(/^(\d{3})(\d{3})(\d{11})(\d)$/, '$1 $2 $3 $4') : r.cuenta.tipo === 'T' ? c.replace(/(\d{4})(?=\d)/g, '$1 ') : c;
+        b.closest('[data-clabe-de]').innerHTML = '<span class="clabe">' + esc(vis) + '</span> <button class="link" type="button" data-copiar-clabe="' + esc(c) + '" data-que="' + esc(r.cuenta.tipo === 'C' ? 'CLABE' : 'Número') + '">Copiar</button>';
       }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
       return;
     }
     if ((b = ev.target.closest('[data-copiar-clabe]'))) {
-      var clabe = b.dataset.copiarClabe;
-      copiarSolo(clabe).then(function () { toast('CLABE copiada: ' + clabe); }, function () { toast('No se pudo copiar: selecciónala y cópiala a mano.', true); });
+      var clabe = b.dataset.copiarClabe, que = b.dataset.que || 'CLABE';
+      copiarSolo(clabe).then(function () { toast((que === 'CLABE' ? 'CLABE copiada: ' : 'Número copiado: ') + clabe); }, function () { toast('No se pudo copiar: selecciónalo y cópialo a mano.', true); });
+      return;
+    }
+    if ((b = ev.target.closest('[data-cuenta-editar]'))) {           // poner o cambiar sus datos de pago: el formulario con lo de ahora
+      if (PREVIA) { toast(soloVer(), true); return; }
+      var abrir = function (c) { PAG.cuentaPre = c; PAG.cuentaDe = x.id; PAG.abierto = PAG.sueldoDe = 0; pintarListaPagos(); var n = $('pc-num'); if (n) n.focus(); };
+      if (!x.cuenta) { abrir(null); return; }
+      b.disabled = true;
+      api('ASIS_CUENTA_PAGO', { colaborador_id: x.id }, 'GET').then(function (r) {
+        if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron leer sus datos de pago.');
+        abrir(r.cuenta);
+      }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
+      return;
+    }
+    if (ev.target.closest('[data-cancelar-cuenta]')) { PAG.cuentaDe = 0; PAG.cuentaPre = null; pintarListaPagos(); return; }
+    if (ev.target.closest('[data-pc-mio]')) { var t = $('pc-tit'); if (t) { t.value = x.nombre; t.focus(); } return; }
+    if ((b = ev.target.closest('[data-quitar-cuenta]'))) {
+      if (!confirm('¿Quitar los datos de pago que capturó Nómina para ' + x.nombre + '? Quedan en el historial.')) return;
+      b.disabled = true;
+      api('ASIS_CUENTA_PAGO_GUARDAR', { colaborador_id: x.id, quitar: 1 }).then(function (r) {
+        b.disabled = false;
+        if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron quitar.');
+        toast(r.message); PAG.cuentaDe = 0; PAG.cuentaPre = null; cargarPagos();
+      }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
       return;
     }
     if ((b = ev.target.closest('[data-copiar-nombre]'))) {             // el titular de la cuenta, para la transferencia
@@ -2749,12 +2823,38 @@
       }).catch(function (e) { b.disabled = false; toast(msgError(e), true); });
     }
   });
+  // El formulario de los datos de pago: al cambiar de tipo, el banco (de la CLABE sale solo) y la revisión del número
+  function revisarFormCuenta(form) {
+    var tipo = (form.querySelector('input[name=tipo]:checked') || {}).value || 'T';
+    form.querySelector('[data-pc-banco-caja]').hidden = tipo === 'C';
+    var rv = revisaNumCta(tipo, form.numero.value), el = form.querySelector('[data-pc-num-tx]');
+    el.textContent = rv.tx; el.style.color = rv.ok ? 'var(--verde)' : (/^✖/.test(rv.tx) ? 'var(--rojo)' : '');
+    return { tipo: tipo, ok: rv.ok, tx: rv.tx };
+  }
+  $('pg-lista').addEventListener('input', function (ev) { var f = ev.target.closest('form[data-form-cuenta]'); if (f && ev.target.name === 'numero') revisarFormCuenta(f); });
   $('pg-lista').addEventListener('change', function (ev) {
+    var fc = ev.target.closest('form[data-form-cuenta]'); if (fc) { if (ev.target.name === 'tipo') revisarFormCuenta(fc); return; }
     var f = ev.target.closest('input[name=comprobante]'); if (!f) return;
     var a = f.files && f.files[0], el = f.closest('form').querySelector('[data-archivo]');
     el.textContent = a ? '📎 ' + a.name + ' (' + (a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB') + ')' : 'Todavía no adjuntas el comprobante.';
   });
   $('pg-lista').addEventListener('submit', function (ev) {
+    var fc = ev.target.closest('form[data-form-cuenta]');
+    if (fc) {
+      ev.preventDefault();
+      var xc = personaPago(fc); if (!xc) return;
+      if (PREVIA) { toast(soloVer(), true); return; }
+      var rv = revisarFormCuenta(fc);
+      if (!rv.ok) { toast(rv.tx && rv.tx.charAt(0) === '✖' ? rv.tx.slice(2) : 'Revisa el número: ' + (rv.tx || 'escríbelo') + '.', true); fc.numero.focus(); return; }
+      if (rv.tipo !== 'C' && !fc.banco.value.trim()) { toast('Escribe o elige el banco.', true); fc.banco.focus(); return; }
+      if (!fc.titular.value.trim()) { toast('Escribe a nombre de quién está.', true); fc.titular.focus(); return; }
+      var bc = fc.querySelector('[type=submit]'); bc.disabled = true; bc.textContent = 'Guardando…';
+      api('ASIS_CUENTA_PAGO_GUARDAR', { colaborador_id: xc.id, tipo: rv.tipo, numero: soloDigitos(fc.numero.value), banco: fc.banco.value, titular: fc.titular.value, nota: fc.nota.value }).then(function (r) {
+        if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudieron guardar.');
+        toast(r.message); PAG.cuentaDe = 0; PAG.cuentaPre = null; cargarPagos();
+      }).catch(function (e) { bc.disabled = false; bc.textContent = 'Guardar datos de pago'; toast(msgError(e), true); });
+      return;
+    }
     var form = ev.target.closest('form[data-form-pago]'); if (!form) return;
     ev.preventDefault();
     var x = personaPago(form); if (!x) return;
@@ -2799,7 +2899,7 @@
   $('p-q').addEventListener('input', function () { PAG.q = this.value; pintarListaPagos(); });
   $('p-filtro').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-f]'); if (!b || b.dataset.f === PAG.filtro) return;
-    PAG.filtro = b.dataset.f; PAG.abierto = PAG.sueldoDe = 0;
+    PAG.filtro = b.dataset.f; PAG.abierto = PAG.sueldoDe = PAG.cuentaDe = 0;
     if (PAG.recien) { PAG.recien = 0; clearTimeout(tRecien); }     // ya se fue de «Por pagar»
     pintarListaPagos();
   });
