@@ -85,14 +85,14 @@ const de = (l, id) => (l || []).find(x => x.id === id);
     const ERNESTO = (await alta('ERNESTO FABIAN QUINTERO LUGO', 'CONTROL DE ACCESOS')).id;          // sin turno todavía
     const MARTHA = (await alta('MARTHA ISELA GARZA ORTIZ', 'Punto de hidratación', { turno: 'N' })).id;   // un solo turno: no se guarda
     const PEDRO = (await alta('PEDRO PABLO SOTO LEAL', 'PARAMÉDICA', { turno: 'turno de día' })).id;
-    const JUAN = (await alta('JUAN CARLOS NAVA RUIZ', 'Supervisores de seguridad')).id;
+    const JUAN = (await alta('JUAN CARLOS NAVA RUIZ', 'Chofer')).id;
     ok(PL && RAMIRO && LUCIA && ERNESTO && MARTHA && PEDRO && JUAN, 'una planta y seis colaboradores');
     ok(cdu(`SELECT COUNT(*) FROM asis_turnos WHERE colaborador_id = ${MARTHA}`) === '0', 'Hidratación es de un solo turno: su «N» no se guardó');
     ok(cdu(`SELECT desde FROM asis_turnos WHERE colaborador_id = ${RAMIRO}`) === '2000-01-02', 'el primer turno de cada quien vale desde siempre (2000-01-02)');
 
     // ── Colaboradores ──
     r = await pide(CDU, 'ASIS_COLABORADORES', 'tok-nomina', {}, 'GET');
-    ok(r.turnos && r.turnos.puestos.includes('Control de acceso') && /Control de acceso, Paramédicos y Médicos/.test(r.turnos.texto), 'la regla de CDU: ' + (r.turnos || {}).texto);
+    ok(r.turnos && r.turnos.puestos.includes('Control de acceso') && /Control de acceso, Paramédicos, Médicos y Supervisores de seguridad/.test(r.turnos.texto), 'la regla de CDU: ' + (r.turnos || {}).texto);
     const t = id => { const c = de(r.colaboradores, id); return c ? (c.con_turno ? (c.turno || 'sin') : 'uno') : '?'; };
     ok(t(RAMIRO) === 'D' && t(LUCIA) === 'N' && t(ERNESTO) === 'sin' && t(MARTHA) === 'uno' && t(PEDRO) === 'D' && t(JUAN) === 'uno',
        'Colaboradores: Ramiro día, Lucía noche, Ernesto sin turno («CONTROL DE ACCESOS»), Martha y Juan un solo turno, Pedro día («PARAMÉDICA»): '
@@ -148,7 +148,7 @@ const de = (l, id) => (l || []).find(x => x.id === id);
     ok(h.orden[0].startsWith('PEDRO') && h.orden[2].startsWith('LUCIA'), 'la plantilla viene separada por turno: ' + h.orden.join(' / '));
     ok(h.validaciones.some(v => v.startsWith('E') && /DÍA,NOCHE/.test(v)), 'la lista DÍA,NOCHE en la columna E');
     ok(h.validaciones.some(v => v.startsWith('H') && /"A,F"/.test(v)), 'la lista A,F sigue en los días');
-    ok(h.arriba.some(x => /Turno: DÍA o NOCHE, sólo Control de acceso, Paramédicos y Médicos/.test(String(x))), 'arriba explica el turno');
+    ok(h.arriba.some(x => /Turno: DÍA o NOCHE, sólo Control de acceso, Paramédicos, Médicos y Supervisores de seguridad/.test(String(x))), 'arriba explica el turno');
     // Las fórmulas siguen bien con la columna de más
     ok(/COUNTIF\(H\d+:N\d+,"A"\)/.test(String(h.filas['RAMIRO ESTEBAN VILLARREAL DUARTE'][h.titulos.indexOf('Días laborados')])), 'los días laborados cuentan de H a N');
 
@@ -191,7 +191,7 @@ const de = (l, id) => (l || []).find(x => x.id === id);
 
     // ── La aprobación de un registro: el turno, obligatorio en Control de acceso y Paramédicos ──
     r = await pide(CDU, 'REG_LISTAR', 'tok-nomina', { estado: 'P' }, 'GET');
-    ok(r.status === 'success' && JSON.stringify(r.puestos_turno) === JSON.stringify(['Control de acceso', 'Paramédicos']), 'REG_LISTAR: los puestos con turno de la lista: ' + JSON.stringify(r.puestos_turno));
+    ok(r.status === 'success' && JSON.stringify(r.puestos_turno) === JSON.stringify(['Control de acceso', 'Supervisores de seguridad', 'Paramédicos']), 'REG_LISTAR: los puestos con turno de la lista: ' + JSON.stringify(r.puestos_turno));
     cdu(`INSERT INTO asis_registros (uid, token, recibido, nombre, estado, consentimiento) VALUES
          ('turno-reg-1', REPEAT('0', 64), NOW(), 'OSCAR IVAN PRUEBA LEAL', 'P', NOW()), ('turno-reg-2', REPEAT('0', 64), NOW(), 'NORA ELENA PRUEBA DIAZ', 'P', NOW())`);
     const R1 = +cdu("SELECT id FROM asis_registros WHERE uid = 'turno-reg-1'"), R2 = +cdu("SELECT id FROM asis_registros WHERE uid = 'turno-reg-2'");

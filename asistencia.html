@@ -677,7 +677,7 @@
   function mayus(t) { return String(t || '').replace(/\s+/g, ' ').trim().toUpperCase(); }
   function sinAcentos(t) { return mayus(t).normalize('NFD').replace(/[̀-ͯ]/g, ''); }
   /* ── Turno de día y de noche (cuidado 37): sólo los puestos de la regla de la planta (CDU: Control de acceso, Paramédicos y Médicos);
-     los demás (hidratación, supervisores), un solo turno. TURNOS: {puestos, texto} de la última respuesta que lo trae, o null. ── */
+     los demás (hidratación), un solo turno; desde el 19/12/2026 también los supervisores de seguridad tienen turno. TURNOS: {puestos, texto} de la última respuesta que lo trae, o null. ── */
   var TURNOS = null;
   function reglaTurnos(r) { if (r && 'turnos' in r) TURNOS = r.turnos || null; }
   /** «Paramédicos» → «PARAMEDIC» (sin la «s» ni la vocal del final): la misma regla del servidor (Asistencia::tieneTurno). */
@@ -2378,7 +2378,7 @@
     if (!puestosTurno.length) return '';
     var ya = elegido ? puestoDeLista(elegido.puesto, puestos) : '';
     var t = elegido && (elegido.turno === 'D' || elegido.turno === 'N') ? elegido.turno : '';
-    return '<div class="puesto-reg" data-turno-caja' + (puestosTurno.indexOf(ya) >= 0 ? '' : ' hidden') + '><label for="rt-' + x.id + '">Turno (' + esc(puestosTurno.join(' y ')) + ')</label>' +
+    return '<div class="puesto-reg" data-turno-caja' + (puestosTurno.indexOf(ya) >= 0 ? '' : ' hidden') + '><label for="rt-' + x.id + '">Turno (' + esc(puestosTurno.length > 1 ? puestosTurno.slice(0, -1).join(', ') + ' y ' + puestosTurno[puestosTurno.length - 1] : puestosTurno.join('')) + ')</label>' +
       '<select id="rt-' + x.id + '" data-turno-reg><option value="">— Elige su turno —</option><option value="D"' + (t === 'D' ? ' selected' : '') + '>☀ Día</option>' +
       '<option value="N"' + (t === 'N' ? ' selected' : '') + '>🌙 Noche</option></select></div>';
   }

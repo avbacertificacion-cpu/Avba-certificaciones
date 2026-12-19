@@ -99,7 +99,7 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
     await n.waitForFunction(() => document.querySelectorAll('#s-tabla tr.turno').length >= 3);
     const filas = await n.$$eval('#s-tabla tbody tr:not(.planta)', l => l.map(tr => tr.classList.contains('turno') ? '[' + tr.dataset.trTurno + ']' : tr.querySelector('td.n').textContent.split(' ')[0]));
     ok(filas.join(',') === '[D],RAMIRO,[N],ERNESTO,LUCIA,[U],MARTHA', 'la semana: día, noche, un solo turno: ' + filas.join(','));
-    ok(/☀ Turno de día · 1 persona/.test(await texto(n, '#s-tabla tr.turno.D')) && /Un solo turno · 1 persona \(sólo Control de acceso, Paramédicos y Médicos/.test(await texto(n, '#s-tabla tr.turno.U')),
+    ok(/☀ Turno de día · 1 persona/.test(await texto(n, '#s-tabla tr.turno.D')) && /Un solo turno · 1 persona \(sólo Control de acceso, Paramédicos, Médicos y Supervisores de seguridad/.test(await texto(n, '#s-tabla tr.turno.U')),
        'cada turno con su título: ' + await texto(n, '#s-tabla tr.turno.U'));
     ok(/1\s*☀ Turno de día/.test(await texto(n, '[data-cifra-turno=D]')) && /2\s*🌙 Turno de noche/.test(await texto(n, '[data-cifra-turno=N]')), 'las cifras de cada turno arriba');
     // El filtro por turno (pedido del usuario: «¿Existe alguna manera de filtrar turnos de día y turnos de noche…?»)
@@ -160,7 +160,7 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
     const oscar = n.locator('.reg', { hasText: 'OSCAR IVAN PRUEBA LEAL' }), nora = n.locator('.reg', { hasText: 'NORA ELENA PRUEBA DIAZ' });
     ok(await oscar.locator('[data-turno-caja]').isHidden(), 'sin puesto, el turno no se ve');
     await oscar.locator('select[data-puesto-lista]').selectOption('Control de acceso');
-    ok(await oscar.locator('[data-turno-caja]').isVisible() && /Turno \(Control de acceso y Paramédicos\)/.test(await oscar.locator('[data-turno-caja]').textContent()), 'con Control de acceso: «Turno»');
+    ok(await oscar.locator('[data-turno-caja]').isVisible() && /Turno \(Control de acceso, Supervisores de seguridad y Paramédicos\)/.test(await oscar.locator('[data-turno-caja]').textContent()), 'con Control de acceso: «Turno»');
     await oscar.locator('button[data-aprobar]').click();
     await toast(n, /Elige su turno/);
     ok(((await oscar.locator('select[data-turno-reg]').getAttribute('class')) || '').includes('falta') && cdu("SELECT estado FROM asis_registros WHERE uid = 'turno-pant-1'") === 'P', 'sin turno no se aprueba (la lista en rojo)');
