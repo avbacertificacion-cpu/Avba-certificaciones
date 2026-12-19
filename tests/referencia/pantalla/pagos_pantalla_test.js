@@ -97,6 +97,14 @@ async function toast(p, re) {
     await n.click('.pto[data-pto="PARAMEDICOS"] [data-pto-guardar]');
     await toast(n, /PARAMEDICOS/);
     await n.waitForFunction(() => /\$2,269\.50/.test(document.querySelector('#pg-lista').textContent));
+    // ── El reporte de la semana en Excel: la asistencia de cada día y el monto de cada quien, una hoja por turno ──
+    const [bajada] = await Promise.all([n.waitForEvent('download', { timeout: 15000 }), n.click('#p-excel')]);
+    ok(/^ASISTENCIA_PAGOS_\d{4}-\d{2}-\d{2}_[0-9a-f]{12}\.xlsx$/.test(bajada.suggestedFilename()), '«📥 Reporte de la semana (Excel)» lo baja: ' + bajada.suggestedFilename());
+    const rutaX = path.join(__dirname, 'asis_pagos_reporte.xlsx');
+    await bajada.saveAs(rutaX);
+    const hojas = require('child_process').execSync(`python3 -c "import openpyxl,sys; print('|'.join(openpyxl.load_workbook(sys.argv[1]).sheetnames))" ${rutaX}`).toString().trim();
+    ok(/^Resumen\|/.test(hojas) && /Turno de día/.test(hojas), 'el Excel trae el resumen y una hoja por turno: ' + hojas);
+    ok(/Reporte listo/.test(await toast(n, /Reporte listo/)), 'y lo dice');
     const tr = await texto(n, tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE'));
     ok(/7 días × \$450\.00 \(de su puesto\)\s*\$3,150\.00/.test(tr) && /Apoyo a foráneo\s*\$2,100\.00/.test(tr) && /Total a pagar\s*\$5,250\.00/.test(tr), 'RAMIRO: 7 × $450 + apoyo $2,100 = $5,250 (el desglose)');
     const tl = await texto(n, tarjeta('LUCIA MENDEZ RIOS'));

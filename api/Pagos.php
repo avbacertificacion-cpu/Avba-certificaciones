@@ -257,6 +257,9 @@ class PagosNomina {
                 if ($pago) { $porTurno[$g]['pagados']++; $porTurno[$g]['pagado'] += $pago['monto']; }
                 elseif ($total > 0) $porTurno[$g]['por_pagar'] += $total;
             }
+            // Cada día de la semana (para el reporte en Excel): A asistió, F falta, SE sin entrada (su credencial no pasó por la caseta), '' sin marcar
+            $marcas = [];
+            foreach ((array)($c['marcas'] ?? []) as $fecha => $e) $marcas[$fecha] = $e !== '' ? (string)$e : (in_array($fecha, (array)($c['sin_entrada_dias'] ?? []), true) ? 'SE' : '');
             $personas[] = ($conTurno ? ['turno' => (string)$c['turno'], 'con_turno' => (bool)$c['con_turno']] : []) + ['id' => $cid, 'numero' => (string)$c['numero'], 'nombre' => (string)$c['nombre'], 'puesto' => (string)$c['puesto'], 'puesto_clave' => $kp,
                            'planta' => (string)$c['planta'], 'activo' => (bool)$c['activo'], 'foraneo' => (bool)$c['foraneo'],
                            'dias' => $dias, 'faltas' => (int)$c['faltas'], 'pendientes_dias' => $pend,
@@ -265,7 +268,7 @@ class PagosNomina {
                            'sueldo' => $sueldo, 'apoyo' => $apoyo, 'bonos' => $bonos, 'descuentos' => $desc, 'concepto' => (string)($c['concepto'] ?? ''),
                            'infonavit' => $inf, 'infonavit_sin_monto' => $c['infonavit'] && $c['infonavit_monto'] === null,
                            'otro' => $otro, 'otro_concepto' => $c['otro_descuento'] ? (string)$c['otro_concepto'] : '',
-                           'total' => $total, 'avisos' => $avisos, 'cuenta' => $cuenta, 'pago' => $pago];
+                           'total' => $total, 'avisos' => $avisos, 'cuenta' => $cuenta, 'pago' => $pago, 'marcas' => (object)$marcas];
         }
         foreach ($puestos as $k => &$x) $x['sueldo'] = $sueldos['P'][$k] ?? null;
         unset($x);
@@ -277,7 +280,93 @@ class PagosNomina {
         if ($conTurno) $tot['por_turno'] = (object)$porTurno;
         return ['status' => 'success', 'desde' => $desde, 'hasta' => $s['hasta'], 'hoy' => $s['hoy'], 'planta_id' => $s['planta_id'], 'planta' => $s['planta'],
                 'personas' => $personas, 'puestos' => $puestos, 'totales' => $tot, 'apoyo' => $s['apoyo'], 'accesos' => $s['accesos'],
-                'con_registro' => $conRegistro, 'futura' => $desde > self::hoy(), 'turnos' => $s['turnos'] ?? null];
+                'con_registro' => $conRegistro, 'futura' => $desde > self::hoy(), 'turnos' => $s['turnos'] ?? null, 'dias' => $s['dias']];
+    }
+
+    /* ── El reporte semanal en Excel (ASIS_PAGOS_EXCEL) ────────────────────────────
+       Pedido del usuario: «necesito poder descargar un reporte semanal de las asistencias de las personas y el monto que hay que
+       pagarle, tanto turno de día como turno de noche». Lo mismo que se ve en la pestaña Pagos (el mismo cálculo: semana()) con la
+       asistencia de cada día: una hoja «Resumen» (cada turno con sus personas, días laborados, total, pagado y por pagar) y una hoja
+       por turno —«Turno de día», «Turno de noche» y, si hay, «Sin turno asignado» y «Un solo turno» (cuidado 37); en la planta sin
+       turnos, una sola hoja «Semana»—, cada persona con sus 7 días (A, F, SE o en blanco), su desglose, el total, si ya se pagó y sus
+       datos de pago (banco, últimos 4 números y titular: nunca la CLABE completa), con un renglón de totales. */
+    private const GRUPOS = ['D' => 'Turno de día', 'N' => 'Turno de noche', 'S' => 'Sin turno asignado', 'U' => 'Un solo turno'];
+
+    public function excel(array $p, array $usr): array {
+        $s = $this->semana($p, $usr);
+        if (($s['status'] ?? '') !== 'success') return $s;
+        if ($s['futura']) return self::error('Esa semana todavía no empieza: no hay nada que reportar.');
+        $conTurno = !empty($s['turnos']);
+        // La columna Planta, sólo si el reporte junta gente de varias plantas
+        $todas = (int)$s['planta_id'] === 0 && count(array_unique(array_column($s['personas'], 'planta'))) > 1;
+        $titulo = ['Reporte semanal de asistencias y pagos · Semana del ' . self::fechaTexto($s['desde']) . ' al ' . self::fechaTexto($s['hasta']) . ' (de domingo a sábado)' . Planta::enTitulo(),
+                   $s['planta'] . ' · A = asistió · F = falta · SE = sin entrada (no pasó su credencial por la caseta) · en blanco: sin marcar'
+                   . ($s['accesos'] ? '' : ' · ATENCIÓN: no se pudo leer el control de accesos; sólo cuentan las marcas hechas a mano'),
+                   'Total a pagar = días laborados × sueldo por día (el de su puesto o el suyo) + apoyo a foráneos + bonos − descuentos − Infonavit − otro descuento',
+                   'Generado el ' . date('d/m/Y H:i', ControlAccesos::ahora()) . ' por ' . ($usr['nombre'] ?? $usr['usuario'] ?? '')];
+        // Cada persona en su grupo (con turnos: D, N, S, U; sin turnos: todos en uno)
+        $grupos = [];
+        foreach ($s['personas'] as $x) {
+            $g = !$conTurno ? '' : (empty($x['con_turno']) ? 'U' : ((string)$x['turno'] !== '' ? (string)$x['turno'] : 'S'));
+            $grupos[$g][] = $x;
+        }
+        $orden = $conTurno ? array_values(array_filter(array_keys(self::GRUPOS), fn($g) => isset($grupos[$g]))) : [''];
+        $estado = fn(array $x) => $x['pago'] ? (!empty($x['pago']['cambio']) ? 'PAGADO (cambió el cálculo)' : 'PAGADO') : ($x['total'] > 0 ? 'POR PAGAR' : 'NADA QUE PAGAR');
+        // El resumen
+        $suma = fn(array $l, string $k) => array_sum(array_map(fn($x) => (float)$x[$k], $l));
+        $res = [];
+        $tot = ['personas' => 0, 'dias' => 0, 'faltas' => 0, 'total' => 0.0, 'pagado' => 0.0, 'pagados' => 0, 'por_pagar' => 0.0, 'pendientes' => 0];
+        foreach ($orden as $g) {
+            $l = $grupos[$g] ?? [];
+            $pagados = array_filter($l, fn($x) => $x['pago']);
+            $pend = array_filter($l, fn($x) => !$x['pago'] && $x['total'] > 0);
+            $f = ['personas' => count($l), 'dias' => (int)$suma($l, 'dias'), 'faltas' => (int)$suma($l, 'faltas'), 'total' => round($suma($l, 'total'), 2),
+                  'pagado' => round(array_sum(array_map(fn($x) => (float)$x['pago']['monto'], $pagados)), 2), 'pagados' => count($pagados),
+                  'por_pagar' => round($suma($pend, 'total'), 2), 'pendientes' => count($pend)];
+            foreach ($f as $k => $v) $tot[$k] += $v;
+            $res[] = [$g === '' ? 'Todos' : self::GRUPOS[$g], $f['personas'], $f['dias'], $f['faltas'], $f['total'], $f['pagado'], $f['pagados'], $f['por_pagar'], $f['pendientes']];
+        }
+        if (count($orden) > 1) $res[] = [['v' => 'TOTAL', 'tipo' => 'texto'], $tot['personas'], $tot['dias'], $tot['faltas'], round($tot['total'], 2), round($tot['pagado'], 2), $tot['pagados'], round($tot['por_pagar'], 2), $tot['pendientes']];
+        $x = new XlsxSimple();
+        $x->hoja('Resumen', [$conTurno ? 'Turno' : 'Personal', 'Personas', 'Días laborados', 'Faltas', 'Total a pagar ($)', 'Pagado ($)', 'Personas pagadas', 'Por pagar ($)', 'Personas por pagar'],
+                 $res, [22, 10, 14, 9, 17, 14, 15, 15, 17], ['texto', 'entero', 'entero', 'entero', 'pesos', 'pesos', 'entero', 'pesos', 'entero'], $titulo);
+        // Una hoja por turno
+        $dias = array_map(fn($d) => $d['nombre'], $s['dias']);
+        $fechas = array_map(fn($d) => $d['fecha'], $s['dias']);
+        $cab = array_merge(['N.º', 'Nombre', 'Puesto'], $todas ? ['Planta'] : [], $dias,
+                           ['Días laborados', 'Faltas', 'Sin marcar o sin entrada', 'Sueldo por día ($)', 'Sueldo ($)', 'Apoyo ($)', 'Bonos ($)', 'Descuentos ($)', 'Concepto',
+                            'Infonavit ($)', 'Otro descuento ($)', 'Total a pagar ($)', 'Estado', 'Pagado ($)', 'Fecha de pago', 'Referencia', 'Banco', 'Cuenta', 'Titular', 'Avisos']);
+        $anchos = array_merge([9, 36, 24], $todas ? [20] : [], array_fill(0, count($dias), 8),
+                              [14, 8, 14, 15, 13, 12, 12, 14, 30, 13, 15, 16, 22, 13, 13, 18, 16, 11, 34, 70]);
+        $tipos = array_merge(['texto', 'texto', 'texto'], $todas ? ['texto'] : [], array_fill(0, count($dias), 'texto'),
+                             ['entero', 'entero', 'entero', 'pesos', 'pesos', 'pesos', 'pesos', 'pesos', 'texto', 'pesos', 'pesos', 'pesos', 'texto', 'pesos', 'fecha', 'texto', 'texto', 'texto', 'texto', 'texto']);
+        foreach ($orden as $g) {
+            $l = $grupos[$g] ?? [];
+            $ren = [];
+            foreach ($l as $p) {
+                $m = (array)$p['marcas'];
+                $cta = $p['cuenta'];
+                $otro = $p['otro'] > 0 || $p['otro_concepto'] !== '' ? $p['otro'] : null;
+                $ren[] = array_merge([$p['numero'], $p['nombre'] . ($p['activo'] ? '' : ' (BAJA)'), $p['puesto']], $todas ? [$p['planta']] : [],
+                                     array_map(fn($f) => (string)($m[$f] ?? ''), $fechas),
+                                     [$p['dias'], $p['faltas'], $p['pendientes_dias'], $p['sueldo_dia'], $p['sueldo'], $p['apoyo'] ?: null, $p['bonos'] ?: null, $p['descuentos'] ?: null,
+                                      $p['concepto'], $p['infonavit'] ?: null, $otro, $p['total'], $estado($p),
+                                      $p['pago'] ? $p['pago']['monto'] : null, $p['pago'] ? $p['pago']['fecha'] : '', $p['pago'] ? $p['pago']['referencia'] : '',
+                                      $cta ? (string)$cta['banco'] : ($s['con_registro'] ? 'SIN DATOS DE PAGO' : ''), $cta && $cta['clabe_fin'] !== '' ? '···· ' . $cta['clabe_fin'] : '',
+                                      $cta ? (string)$cta['titular'] . (!empty($cta['titular_distinto']) ? ' (a nombre de otra persona)' : '') : '',
+                                      implode(' · ', $p['avisos'])]);
+            }
+            // El renglón de los totales de la hoja
+            $ren[] = array_merge(['', ['v' => 'TOTAL (' . count($l) . ($l && count($l) === 1 ? ' persona)' : ' personas)'), 'tipo' => 'texto'], ''], $todas ? [''] : [], array_fill(0, count($dias), ''),
+                                 [(int)$suma($l, 'dias'), (int)$suma($l, 'faltas'), (int)$suma($l, 'pendientes_dias'), null, round($suma($l, 'sueldo'), 2), round($suma($l, 'apoyo'), 2),
+                                  round($suma($l, 'bonos'), 2), round($suma($l, 'descuentos'), 2), '', round($suma($l, 'infonavit'), 2), round($suma($l, 'otro'), 2), round($suma($l, 'total'), 2),
+                                  '', round(array_sum(array_map(fn($p) => $p['pago'] ? (float)$p['pago']['monto'] : 0, $l)), 2), '', '', '', '', '', '']);
+            $x->hoja($g === '' ? 'Semana' : self::GRUPOS[$g], $cab, $ren, $anchos, $tipos, $titulo, ['columnas_fijas' => 2]);
+        }
+        $archivo = 'ASISTENCIA_PAGOS_' . $s['desde'] . '_' . bin2hex(random_bytes(6)) . '.xlsx';
+        if (!$x->guardar(Tablero::carpetaReportes() . $archivo)) return self::error('No se pudo guardar el Excel en el servidor.');
+        return ['status' => 'success', 'archivo' => $archivo, 'url' => 'descargar.php?tipo=asistencia&f=' . rawurlencode($archivo),
+                'hojas' => array_map(fn($g) => $g === '' ? 'Semana' : self::GRUPOS[$g], $orden), 'personas' => count($s['personas'])];
     }
 
     /* ── Registrar y quitar un pago ─────────────────────────────────────────────── */

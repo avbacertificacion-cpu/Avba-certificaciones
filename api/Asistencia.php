@@ -3805,7 +3805,7 @@ final class Asistencia {
     }
 
     public static function rutaExcel(string $archivo): ?string {
-        if (!preg_match('/^ASISTENCIA_(PLANTILLA_)?\d{4}-\d{2}-\d{2}_[a-f0-9]{12}\.xlsx$/', $archivo)) return null;
+        if (!preg_match('/^ASISTENCIA_(PLANTILLA_|PAGOS_)?\d{4}-\d{2}-\d{2}_[a-f0-9]{12}\.xlsx$/', $archivo)) return null;
         $abs = ControlAccesos::carpeta() . 'reportes/' . $archivo;
         return is_file($abs) ? $abs : null;
     }

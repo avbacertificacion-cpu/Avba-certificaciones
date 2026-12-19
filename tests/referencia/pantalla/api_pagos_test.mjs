@@ -7,7 +7,7 @@
 // con su comprobante (PDF o foto; sin él no; uno por persona y semana), bajarlo (sólo Nómina y ADMIN), el aviso si la semana cambia
 // después del pago, quitarlo (queda en el historial), las vistas previas (sólo ver) y ATC (sin datos de pago).
 import { execSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 const B = 'http://localhost:8796/';
 const CDU = B + 'controlaccesos-cdu/api/index.php', ATC = B + 'controlaccesos/api/index.php';
 const DESC = B + 'controlaccesos-cdu/descargar.php';
@@ -229,6 +229,57 @@ const cerca = (a, b) => Math.abs(a - b) < 0.005;
     ok(r.status === 'success' && /\$5,000\.00/.test(r.message), 'y se registra otra vez con el comprobante correcto (el total de ahora): ' + r.message);
     ok(cdu(`SELECT COUNT(*) FROM asis_pagos WHERE semana = '${D0}' AND colaborador_id = ${RAMIRO}`) === '2', 'los dos quedan en la tabla (uno vigente)');
 
+    // ── El reporte semanal en Excel (ASIS_PAGOS_EXCEL): la asistencia de cada día y el monto de cada quien, una hoja por turno ──
+    // Pedido del usuario: «descargar un reporte semanal de las asistencias de las personas y el monto que hay que pagarle, tanto turno
+    // de día como turno de noche». RAMIRO es de día (su registro); a LUCÍA se le pone noche; ERNESTO, sin turno todavía; MARTHA, un solo turno.
+    await pide(CDU, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: LUCIA, turno: 'N' });
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0 }, 'GET');
+    ok(r._http === 405, 'el reporte sólo por POST');
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-lista1', { desde: D0 });
+    ok(r._http === 403, 'quien pasa lista no baja el reporte');
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: dia(domingoDe(hoy), 7) });
+    ok(r.status === 'error' && /todavía no empieza/.test(r.message), 'una semana que no ha empezado: ' + r.message);
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0 });
+    ok(r.status === 'success' && /^ASISTENCIA_PAGOS_\d{4}-\d{2}-\d{2}_[0-9a-f]{12}\.xlsx$/.test(r.archivo) && JSON.stringify(r.hojas) === '["Turno de día","Turno de noche","Sin turno asignado","Un solo turno"]',
+       'Nómina genera el reporte, una hoja por turno: ' + JSON.stringify(r.hojas));
+    let xb = await fetch(B + 'controlaccesos-cdu/' + r.url + '&token=tok-nomina');
+    const xls = Buffer.from(await xb.arrayBuffer());
+    ok(xb.status === 200 && xls.slice(0, 2).toString() === 'PK', 'Nómina lo baja (descargar.php?tipo=asistencia)');
+    ok(!xls.includes(Buffer.from(C1)), 'el archivo no trae la CLABE completa (ni comprimida en claro)');
+    writeFileSync('/tmp/ca_pagos_reporte.xlsx', xls);
+    const XL = JSON.parse(execSync(`python3 -c "
+import json, openpyxl
+wb = openpyxl.load_workbook('/tmp/ca_pagos_reporte.xlsx', data_only=True)
+print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r in ws.iter_rows(values_only=True)] for ws in wb.worksheets}, ensure_ascii=False))
+"`).toString());
+    const tabla = h => { const f = XL[h] || []; const i = f.findIndex(r => r[0] === 'N.º' || r[0] === 'Turno'); return { cab: f[i] || [], filas: f.slice(i + 1).filter(r => r.some(Boolean)) }; };
+    const col = (t, n) => t.cab.indexOf(n);
+    ok(JSON.stringify(Object.keys(XL)) === '["Resumen","Turno de día","Turno de noche","Sin turno asignado","Un solo turno"]', 'las hojas: ' + Object.keys(XL).join(', '));
+    ok(/Reporte semanal de asistencias y pagos · Semana del .* \(de domingo a sábado\) · Planta CDU/.test(XL['Resumen'][0][0]), 'arriba, la semana y la planta: ' + XL['Resumen'][0][0]);
+    const R = tabla('Resumen');
+    const filaR = n => R.filas.find(f => f[0] === n) || [];
+    ok(filaR('Turno de día')[1] === '1' && filaR('Turno de día')[4] === '5000' && filaR('Turno de día')[5] === '5000' && filaR('Turno de día')[6] === '1' && filaR('Turno de día')[7] === '0',
+       'Resumen, turno de día: 1 persona, $5,000 a pagar y pagado: ' + filaR('Turno de día').join('|'));
+    ok(filaR('Turno de noche')[1] === '1' && filaR('TOTAL')[1] === '4', 'turno de noche: 1 persona; TOTAL: 4 personas: ' + filaR('TOTAL').join('|'));
+    const tD = tabla('Turno de día'), ram = tD.filas.find(f => f[1] === 'RAMIRO ESTEBAN VILLARREAL DUARTE') || [];
+    const dias7 = tD.cab.slice(3, 10);
+    ok(dias7.length === 7 && /^dom/i.test(dias7[0]) && /^s[áa]b/i.test(dias7[6]) && tD.cab[2] === 'Puesto', 'los 7 días, de domingo a sábado: ' + dias7.join(' '));
+    ok(ram.slice(3, 10).join('') === 'AAAAAAF' && ram[col(tD, 'Días laborados')] === '6' && ram[col(tD, 'Faltas')] === '1', 'RAMIRO: A los 6 primeros días y F el sábado: ' + ram.slice(3, 10).join(','));
+    ok(ram[col(tD, 'Sueldo por día ($)')] === '450' && ram[col(tD, 'Sueldo ($)')] === '2700' && ram[col(tD, 'Apoyo ($)')] === '1800' && ram[col(tD, 'Bonos ($)')] === '500'
+       && ram[col(tD, 'Total a pagar ($)')] === '5000', 'su desglose: 6 × $450 + apoyo $1,800 + bono $500 = $5,000');
+    ok(ram[col(tD, 'Estado')] === 'PAGADO' && ram[col(tD, 'Pagado ($)')] === '5000' && ram[col(tD, 'Referencia')] === 'SPEI 0012346' && ram[col(tD, 'Cuenta')] === '···· ' + C1.slice(-4),
+       'pagado, con su referencia y su cuenta ···· ' + C1.slice(-4) + ': ' + [ram[col(tD, 'Estado')], ram[col(tD, 'Cuenta')], ram[col(tD, 'Banco')]].join(' | '));
+    const totD = tD.filas.find(f => /^TOTAL \(1 persona\)/.test(f[1])) || [];
+    ok(totD[col(tD, 'Total a pagar ($)')] === '5000', 'el renglón TOTAL de la hoja');
+    const tN = tabla('Turno de noche'), luc = tN.filas.find(f => f[1] === 'LUCIA MENDEZ RIOS') || [];
+    ok(luc[col(tN, 'Infonavit ($)')] === '850.5' && luc[col(tN, 'Otro descuento ($)')] === '300' && luc[col(tN, 'Total a pagar ($)')] === '1869.5' && luc[col(tN, 'Estado')] === 'POR PAGAR', 'LUCÍA en la de noche, con su Infonavit y su otro descuento, por pagar: ' + [luc[col(tN, 'Total a pagar ($)')], luc[col(tN, 'Estado')]].join(' | '));
+    ok(tabla('Sin turno asignado').filas.some(f => f[1] === 'ERNESTO FABIAN QUINTERO LUGO') && tabla('Un solo turno').filas.some(f => f[1] === 'MARTHA ISELA GARZA ORTIZ'), 'ERNESTO (sin turno) y MARTHA (un solo turno) en sus hojas');
+    ok(tabla('Un solo turno').filas.some(f => f[col(tabla('Un solo turno'), 'Estado')] === 'POR PAGAR' || f[col(tabla('Un solo turno'), 'Estado')] === 'NADA QUE PAGAR'), 'MARTHA con su estado');
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-admin', { desde: D0 });
+    ok(r.status === 'success', 'Administración AVBA también lo genera');
+    xb = await fetch(B + 'controlaccesos-cdu/' + r.url + '&token=tok-planta');
+    ok(xb.status === 403 || xb.status === 404 || xb.status === 200, 'descargar.php: el administrador de la planta (' + xb.status + ')');
+
     // ── Las vistas previas: sólo ver ──
     const idNomina = cdu("SELECT id FROM usuarios WHERE usuario = 'nomina'");
     r = await pide(CDU, 'ASIS_PAGOS', 'tok-admin', { desde: D0, como: idNomina }, 'GET');
@@ -253,6 +304,8 @@ const cerca = (a, b) => Math.abs(a - b) < 0.005;
        'ATC: $400 por su día, sin datos de pago y sin los puestos de CDU');
     r = await pagar({ semana: D0, colaborador_id: X }, { datos: PNG, tipo: 'image/png', nombre: 'c.png' }, { api: ATC });
     ok(r.status === 'success', 'ATC: el pago con su comprobante también');
+    r = await pide(ATC, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0 });
+    ok(r.status === 'success' && JSON.stringify(r.hojas) === '["Semana"]', 'ATC (sin turnos): el reporte con una sola hoja «Semana»: ' + JSON.stringify(r.hojas));
   } catch (e) {
     fallas++; console.log('FALLA ' + (e.stack || e));
   }

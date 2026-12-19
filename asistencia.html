@@ -387,7 +387,7 @@
     <!-- ═══ Pagos de nómina (api/Pagos.php, cuidado 36): lo que hay que pagarle a cada persona en la semana, sus datos de pago y el comprobante ═══ -->
     <section id="v-pagos" hidden>
       <div class="card">
-        <div class="barra-h"><h2>Pagos de nómina</h2><button class="btn sec chico" type="button" id="p-recargar">Actualizar</button></div>
+        <div class="barra-h"><h2>Pagos de nómina</h2><div class="fila" style="gap:6px"><button class="btn chico" type="button" id="p-excel" title="La asistencia de cada día y lo que se le paga a cada quien, con una hoja por turno">📥 Reporte de la semana (Excel)</button><button class="btn sec chico" type="button" id="p-recargar">Actualizar</button></div></div>
         <div class="elegir" style="margin-top:10px">
           <div class="campo fecha"><label for="p-desde">Semana de</label><input type="date" id="p-desde"></div>
           <div class="campo"><label for="p-planta">Planta</label><select id="p-planta"></select></div>
@@ -2777,6 +2777,19 @@
       toast(r.message + ' Pasó a la pestaña «Pagados».');
       cargarPagos().then(function () { if (PAG.recien === id) despedirPagado(id); });
     }).catch(function (e) { b.disabled = false; b.textContent = 'Guardar pago'; toast(msgError(e) + (e && e.propio ? '' : ' Revisa en la lista si se alcanzó a guardar antes de intentarlo otra vez.'), true); });
+  });
+  /* El reporte semanal (ASIS_PAGOS_EXCEL): la asistencia de cada día y el monto de cada quien, con una hoja por turno (día, noche…) y un
+     resumen; la semana y la planta que se ven. Pedido del usuario: «descargar un reporte semanal de las asistencias de las personas y el
+     monto que hay que pagarle, tanto turno de día como turno de noche». */
+  $('p-excel').addEventListener('click', function () {
+    var b = this, antes = b.textContent; b.disabled = true; b.textContent = 'Preparando…';
+    api('ASIS_PAGOS_EXCEL', { desde: PAG.desde, planta_id: PAG.planta }).then(function (r) {
+      b.disabled = false; b.textContent = antes;
+      if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo preparar el reporte.', true); return; }
+      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(ses.token); a.download = r.archivo;
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('Reporte listo: ' + r.hojas.join(', ') + '.');
+    }).catch(function () { b.disabled = false; b.textContent = antes; toast('No se pudo conectar con el servidor.', true); });
   });
   $('p-desde').addEventListener('change', function () { if (this.value) { PAG.desde = inicioNomina(this.value); limpiarPagos(); cargarPagos(); } });
   $('p-planta').addEventListener('change', function () { PAG.planta = +this.value; limpiarPagos(); cargarPagos(); });
