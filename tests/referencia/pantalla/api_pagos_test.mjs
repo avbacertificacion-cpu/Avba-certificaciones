@@ -97,6 +97,12 @@ const cerca = (a, b) => Math.abs(a - b) < 0.005;
     ok(['CONTROL DE ACCESO', 'PARAMEDICOS', 'CHOFER', 'SUPERVISORES DE SEGURIDAD', 'PUNTO DE HIDRATACION'].every(k => nombres.includes(k)),
        'los puestos: los de la gente y los de la lista de CDU (' + nombres.join(', ') + ')');
     ok(r.puestos.find(p => p.clave === 'CONTROL DE ACCESO').personas === 2, '«Control de acceso» y «CONTROL DE ACCESO» son el mismo puesto (2 personas)');
+    // Las pestañas de cada puesto (pedido del usuario: «separar supervisores, paramédicos, control de acceso y demás puestos en pestañas diferentes»)
+    const titulo = k => (r.puestos.find(p => p.clave === k) || {}).titulo;
+    ok(titulo('PARAMEDICOS') === 'Paramédicos' && titulo('CONTROL DE ACCESO') === 'Control de acceso' && titulo('CHOFER') === 'Chofer',
+       'cada puesto con su nombre para las pestañas (el de la lista, con acentos; si no está en la lista, «Chofer»)');
+    ok(JSON.stringify(nombres) === '["CONTROL DE ACCESO","SUPERVISORES DE SEGURIDAD","PARAMEDICOS","PUNTO DE HIDRATACION","CHOFER"]',
+       'primero los de la lista de la planta, en su orden; después los demás: ' + nombres.join(', '));
 
     // ── Los sueldos ──
     r = await pide(CDU, 'ASIS_SUELDO_GUARDAR', 'tok-nomina', { puesto: 'Control de acceso', monto: 450, desde: D0 }, 'GET');
@@ -283,6 +289,28 @@ print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r 
     ok(r.status === 'success', 'Administración AVBA también lo genera');
     xb = await fetch(B + 'controlaccesos-cdu/' + r.url + '&token=tok-planta');
     ok(xb.status === 403 || xb.status === 404 || xb.status === 200, 'descargar.php: el administrador de la planta (' + xb.status + ')');
+    // ── El Excel de un solo puesto (la pestaña de ese puesto en Pagos) ──
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0, puesto: 'Control de acceso' });
+    ok(r.status === 'success' && r.puesto === 'Control de acceso' && r.personas === 2 && JSON.stringify(r.hojas) === '["Turno de día","Sin turno asignado"]',
+       'sólo «Control de acceso» (con su nombre): RAMIRO (día) y ERNESTO (sin turno): ' + JSON.stringify(r.hojas));
+    xb = await fetch(B + 'controlaccesos-cdu/' + r.url + '&token=tok-nomina');
+    writeFileSync('/tmp/ca_pagos_reporte_pto.xlsx', Buffer.from(await xb.arrayBuffer()));
+    const XP = JSON.parse(execSync(`python3 -c "
+import json, openpyxl
+wb = openpyxl.load_workbook('/tmp/ca_pagos_reporte_pto.xlsx', data_only=True)
+print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r in ws.iter_rows(values_only=True)] for ws in wb.worksheets}, ensure_ascii=False))
+"`).toString());
+    const todoXP = JSON.stringify(XP);
+    ok(/· Sólo Control de acceso$/.test(XP['Resumen'][0][0]) && todoXP.includes('RAMIRO ESTEBAN VILLARREAL DUARTE') && todoXP.includes('ERNESTO FABIAN QUINTERO LUGO')
+       && !todoXP.includes('LUCIA MENDEZ RIOS') && !todoXP.includes('MARTHA ISELA GARZA ORTIZ'), 'el archivo dice «Sólo Control de acceso» y no trae a nadie de otro puesto: ' + XP['Resumen'][0][0]);
+    const totP = (XP['Resumen'].find(f => f[0] === 'TOTAL') || []);
+    ok(totP[1] === '2', 'su resumen: 2 personas: ' + totP.join('|'));
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0, puesto: 'CHOFER' });
+    ok(r.status === 'success' && r.puesto === 'Chofer' && r.personas === 1 && JSON.stringify(r.hojas) === '["Un solo turno"]', 'por su clave también: «CHOFER», una sola hoja');
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0, puesto: 'Supervisores de seguridad' });
+    ok(r.status === 'error' && /Nadie de ese puesto/.test(r.message), 'un puesto sin nadie esa semana: ' + r.message);
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0, puesto: '-' });
+    ok(r.status === 'error' && /Nadie de ese puesto/.test(r.message), '«-» (sin puesto): aquí todos tienen');
 
     // ── Los datos de pago que captura Nómina (tarjeta, CLABE o número de cuenta; pedido del usuario: no todos tienen CLABE) ──
     const guardaCta = (datos, tok = 'tok-nomina', api = CDU, extra = {}) => pide(api, 'ASIS_CUENTA_PAGO_GUARDAR', tok, datos, 'POST', extra);

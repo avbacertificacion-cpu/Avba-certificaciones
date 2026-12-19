@@ -232,6 +232,54 @@ async function toast(p, re) {
     await n.click('#p-filtro button[data-f=pend]');
     await n.waitForSelector(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' [data-registrar-pago]');
     ok(cdu("SELECT quitado_motivo FROM asis_pagos WHERE vigente IS NULL") === 'Comprobante equivocado', 'queda en el historial con el motivo');
+
+    // ── Las pestañas de cada puesto (pedido del usuario: «separar supervisores, paramédicos, control de acceso y demás puestos en pestañas
+    //    diferentes. Y en cada pestaña poner turno de día, turno de noche en caso de que aplique») ──
+    const pestanas = await n.$$eval('#p-ptos button', bs => bs.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+    ok(pestanas.join(' | ') === 'Todos los puestos 3 | Control de acceso 1 | Paramédicos 1 | Punto de hidratación 1',
+       'una pestaña por puesto, con el nombre de la lista de la planta y cuántos: ' + pestanas.join(' | '));
+    ok(await n.$eval('#p-ptos [aria-selected=true]', x => x.dataset.ptoTab) === '' && await n.isHidden('#p-pto-res'), 'empieza en «Todos los puestos» (arriba sigue el total de la semana)');
+    await n.click('#p-ptos [data-pto-tab="CONTROL DE ACCESO"]');
+    await n.waitForSelector('#p-pto-res:not([hidden])');
+    ok(await n.locator('#pg-lista .pago').count() === 1 && await n.isVisible(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE')), '«Control de acceso»: sólo RAMIRO');
+    const cifrasCA = await texto(n, '#p-pto-cifras');
+    ok(await texto(n, '#p-pto-tit') === 'Control de acceso · 1 persona' && /\$5,250\.00\s*Total de la semana/.test(cifrasCA) && /Por pagar \(1\)/.test(cifrasCA) && /☀ Turno de día \(1\)/.test(cifrasCA),
+       'lo que suma el puesto, con su turno de día: ' + cifrasCA);
+    ok(/☀ Turno de día/.test(await texto(n, '#pg-lista .gturno.D')) && await n.locator('#pg-lista .gturno').count() === 1, 'la lista con su título «☀ Turno de día»');
+    ok(await texto(n, '#p-filtro [data-n=pend]') === '1' && await texto(n, '#p-filtro [data-n=pag]') === '0', '«Por pagar» y «Pagados» cuentan sólo a la gente del puesto');
+    ok(/\$7,519\.50|\$7,999\.50/.test(await texto(n, '#p-resumen')), 'arriba sigue el total de toda la semana');
+    await n.screenshot({ path: path.join(__dirname, 'asis_pagos_puesto.png'), fullPage: true });
+    // El Excel de este puesto
+    const [bajadaP] = await Promise.all([n.waitForEvent('download', { timeout: 15000 }), n.click('#p-excel-pto')]);
+    const rutaP = path.join(__dirname, 'asis_pagos_puesto.xlsx');
+    await bajadaP.saveAs(rutaP);
+    const xp = JSON.parse(require('child_process').execSync(`python3 -c "
+import json, openpyxl, sys
+wb = openpyxl.load_workbook(sys.argv[1])
+print(json.dumps({'hojas': wb.sheetnames, 'titulo': wb['Resumen']['A1'].value, 'nombres': [r[1] for ws in wb.worksheets[1:] for r in ws.iter_rows(min_row=7, values_only=True) if r[1]]}, ensure_ascii=False))
+" ${rutaP}`).toString());
+    ok(/Sólo Control de acceso$/.test(xp.titulo) && JSON.stringify(xp.hojas) === '["Resumen","Turno de día"]' && xp.nombres.join('|') === 'RAMIRO ESTEBAN VILLARREAL DUARTE|TOTAL (1 persona)',
+       '«📥 Excel de este puesto»: sólo RAMIRO, con su hoja del turno de día: ' + JSON.stringify(xp));
+    ok(/Reporte listo de Control de acceso/.test(await toast(n, /Reporte listo de/)), 'y lo dice');
+    // Paramédicos: LUCIA todavía no tiene turno
+    await n.click('#p-ptos [data-pto-tab="PARAMEDICOS"]');
+    await n.waitForFunction(() => /Paramédicos/.test(document.getElementById('p-pto-tit').textContent));
+    ok(await n.locator('#pg-lista .pago').count() === 1 && await n.isVisible(tarjeta('LUCIA MENDEZ RIOS')) && /⚠ Sin turno asignado/.test(await texto(n, '#pg-lista .gturno')),
+       '«Paramédicos»: LUCIA, en «⚠ Sin turno asignado» (falta ponerle su turno)');
+    // Punto de hidratación: un solo turno, sin títulos de turno ni filtro
+    await n.click('#p-ptos [data-pto-tab="PUNTO DE HIDRATACION"]');
+    await n.waitForFunction(() => /Punto de hidratación/.test(document.getElementById('p-pto-tit').textContent));
+    ok(/Nadie de «Punto de hidratación» por pagar esta semana/.test(await texto(n, '#pg-lista')), '«Punto de hidratación»: nadie por pagar (MARTHA no tiene días)');
+    await n.click('#p-filtro button[data-f=cero]');
+    ok(await n.locator('#pg-lista .pago').count() === 1 && await n.locator('#pg-lista .gturno').count() === 0 && await n.isHidden('#ft-pagos'),
+       '…en «Nada que pagar», MARTHA, sin títulos de turno ni filtro por turno (es un solo turno)');
+    // La pestaña se recuerda en el equipo
+    await n.click('#p-ptos [data-pto-tab="CONTROL DE ACCESO"]');
+    ok(await n.$eval('#p-filtro [aria-selected=true]', x => x.dataset.f) === 'pend', 'al cambiar de puesto, «Nada que pagar» (que ahí no hay) regresa a «Por pagar»');
+    await abrirPagos(n, CDU);
+    ok(await n.$eval('#p-ptos [aria-selected=true]', x => x.dataset.ptoTab) === 'CONTROL DE ACCESO' && await n.locator('#pg-lista .pago').count() === 1, 'al volver a abrir, sigue en «Control de acceso»');
+    await n.click('#p-ptos [data-pto-tab=""]');
+    ok(await n.locator('#pg-lista .pago').count() === 2 && await n.isHidden('#p-pto-res'), '«Todos los puestos»: los dos que faltan por pagar');
     await n.context().close();
 
     // ── En un teléfono de 390 px: pagarles a los dos deja «Por pagar» vacía ──
@@ -257,6 +305,10 @@ async function toast(p, re) {
        'con todos pagados, «Por pagar» dice «✔ No hay pagos pendientes» y «Pagados (2)»');
     ok(await t.evaluate(() => document.documentElement.scrollWidth) <= 390, 'las pestañas tampoco se salen de lado');
     await t.screenshot({ path: path.join(__dirname, 'asis_pagos_telefono_vacio.png'), fullPage: true });
+    await t.click('#p-ptos [data-pto-tab="PARAMEDICOS"]');
+    await t.waitForSelector('#p-pto-res:not([hidden])');
+    ok(await t.evaluate(() => document.documentElement.scrollWidth) <= 390, 'la pestaña de un puesto, con lo que suma, tampoco se sale de lado');
+    await t.screenshot({ path: path.join(__dirname, 'asis_pagos_puesto_telefono.png'), clip: await t.locator('#p-ptos').locator('xpath=..').boundingBox() });
     await t.context().close();
 
     // ── La vista previa (Administración, como Nómina): sólo ver ──

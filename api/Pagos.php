@@ -120,6 +120,8 @@ class PagosNomina {
     }
     /** La clave de un puesto: mayúsculas sin acentos y sin espacios de más («Paramédicos» = «PARAMEDICOS»). */
     public static function clavePuesto(string $p): string { return mb_substr(trim((string)preg_replace('/\s+/u', ' ', textoEstandar($p))), 0, 150); }
+    /** Cómo se lee un puesto en las pestañas de Pagos: «CONTROL DE ACCESO» → «Control de acceso» (sólo la primera letra en mayúscula). */
+    public static function tituloPuesto(string $k): string { $t = mb_strtolower($k, 'UTF-8'); return mb_strtoupper(mb_substr($t, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($t, 1, null, 'UTF-8'); }
     /** Un monto en pesos: float, '' (en blanco) o null (no se entiende). «$1,250.50» vale. */
     private static function monto($v): float|string|null {
         $t = trim(str_replace(['$', ',', ' ', 'MXN', 'mxn'], '', (string)$v));
@@ -324,9 +326,10 @@ class PagosNomina {
         $pagos = $this->pagosDe($desde);
         $conRegistro = RegistroAvba::disponible();
 
-        // Los puestos: los de la gente de la semana y (CDU) los de la lista de puestos del personal de AVBA
+        // Los puestos: los de la gente de la semana y (CDU) los de la lista de puestos del personal de AVBA. «titulo»: como se lee en
+        // las pestañas de Pagos (el de la lista, con sus acentos: «Paramédicos»; si no está en la lista, «Control de acceso»)
         $puestos = [];
-        foreach (Planta::puestosAvba() as $x) { $k = self::clavePuesto($x); if ($k !== '') $puestos[$k] = ['clave' => $k, 'nombre' => $k, 'personas' => 0]; }
+        foreach (Planta::puestosAvba() as $x) { $k = self::clavePuesto($x); if ($k !== '') $puestos[$k] = ['clave' => $k, 'nombre' => $k, 'titulo' => trim((string)$x), 'personas' => 0]; }
         $personas = [];
         $tot = ['personas' => 0, 'total' => 0.0, 'pagado' => 0.0, 'pagados' => 0, 'por_pagar' => 0.0, 'pendientes' => 0, 'sin_sueldo' => 0, 'sin_cuenta' => 0, 'cambiaron' => 0];
         // (cuidado 37) lo de cada turno: D día, N noche, S sin turno todavía, U un solo turno (sólo en la planta que los separa)
@@ -335,7 +338,7 @@ class PagosNomina {
         foreach ($s['colaboradores'] as $c) {
             $cid = (int)$c['id'];
             $kp = self::clavePuesto((string)$c['puesto']);
-            if ($kp !== '') { $puestos[$kp] = ($puestos[$kp] ?? ['clave' => $kp, 'nombre' => $kp, 'personas' => 0]); $puestos[$kp]['personas']++; }
+            if ($kp !== '') { $puestos[$kp] = ($puestos[$kp] ?? ['clave' => $kp, 'nombre' => $kp, 'titulo' => self::tituloPuesto($kp), 'personas' => 0]); $puestos[$kp]['personas']++; }
             // Su sueldo por día: el suyo (si tiene y no volvió al de su puesto) o el de su puesto
             $propio = $sueldos['C'][$cid] ?? null;
             if ($propio && $propio['monto'] === null) $propio = null;
@@ -396,8 +399,11 @@ class PagosNomina {
         }
         foreach ($puestos as $k => &$x) $x['sueldo'] = $sueldos['P'][$k] ?? null;
         unset($x);
-        $puestos = array_values(array_filter($puestos, fn($x) => $x['personas'] > 0 || $x['sueldo'] !== null || in_array($x['clave'], array_map([self::class, 'clavePuesto'], Planta::puestosAvba()), true)));
-        usort($puestos, fn($a, $b) => strcmp($a['clave'], $b['clave']));
+        $deLaLista = array_map([self::class, 'clavePuesto'], Planta::puestosAvba());
+        $puestos = array_values(array_filter($puestos, fn($x) => $x['personas'] > 0 || $x['sueldo'] !== null || in_array($x['clave'], $deLaLista, true)));
+        // Primero los de la lista de puestos de la planta, en su orden (las pestañas de Pagos van así); después los demás, por nombre
+        $pos = array_flip($deLaLista);
+        usort($puestos, fn($a, $b) => [$pos[$a['clave']] ?? PHP_INT_MAX, $a['clave']] <=> [$pos[$b['clave']] ?? PHP_INT_MAX, $b['clave']]);
         foreach (['total', 'pagado', 'por_pagar'] as $k) $tot[$k] = round($tot[$k], 2);
         foreach ($porTurno as &$x) foreach (['total', 'pagado', 'por_pagar'] as $k) $x[$k] = round($x[$k], 2);
         unset($x);
@@ -413,17 +419,29 @@ class PagosNomina {
        asistencia de cada día: una hoja «Resumen» (cada turno con sus personas, días laborados, total, pagado y por pagar) y una hoja
        por turno —«Turno de día», «Turno de noche» y, si hay, «Sin turno asignado» y «Un solo turno» (cuidado 37); en la planta sin
        turnos, una sola hoja «Semana»—, cada persona con sus 7 días (A, F, SE o en blanco), su desglose, el total, si ya se pagó y sus
-       datos de pago (banco, últimos 4 números y titular: nunca la CLABE completa), con un renglón de totales. */
+       datos de pago (banco, últimos 4 números y titular: nunca la CLABE completa), con un renglón de totales. Con «puesto» (la pestaña
+       de ese puesto en Pagos; pedido del usuario: separar supervisores, paramédicos, control de acceso y demás puestos), sólo la gente de
+       ese puesto, con sus hojas por turno; el título lo dice («· Sólo Supervisores de seguridad») y responde «puesto». */
     private const GRUPOS = ['D' => 'Turno de día', 'N' => 'Turno de noche', 'S' => 'Sin turno asignado', 'U' => 'Un solo turno'];
 
     public function excel(array $p, array $usr): array {
         $s = $this->semana($p, $usr);
         if (($s['status'] ?? '') !== 'success') return $s;
         if ($s['futura']) return self::error('Esa semana todavía no empieza: no hay nada que reportar.');
+        // Sólo un puesto (la pestaña de ese puesto en Pagos): «puesto» con su nombre o su clave; «-», quien no tiene puesto
+        $soloPuesto = null;
+        if (trim((string)($p['puesto'] ?? '')) !== '') {
+            $kp = (string)$p['puesto'] === '-' ? '' : self::clavePuesto((string)$p['puesto']);
+            $s['personas'] = array_values(array_filter($s['personas'], fn($x) => $x['puesto_clave'] === $kp));
+            if (!$s['personas']) return self::error('Nadie de ese puesto en esta semana: no hay nada que reportar.');
+            $soloPuesto = $kp === '' ? 'Sin puesto' : self::tituloPuesto($kp);
+            foreach ($s['puestos'] as $x) if ($x['clave'] === $kp) $soloPuesto = $x['titulo'];
+        }
         $conTurno = !empty($s['turnos']);
         // La columna Planta, sólo si el reporte junta gente de varias plantas
         $todas = (int)$s['planta_id'] === 0 && count(array_unique(array_column($s['personas'], 'planta'))) > 1;
-        $titulo = ['Reporte semanal de asistencias y pagos · Semana del ' . self::fechaTexto($s['desde']) . ' al ' . self::fechaTexto($s['hasta']) . ' (de domingo a sábado)' . Planta::enTitulo(),
+        $titulo = ['Reporte semanal de asistencias y pagos · Semana del ' . self::fechaTexto($s['desde']) . ' al ' . self::fechaTexto($s['hasta']) . ' (de domingo a sábado)' . Planta::enTitulo()
+                   . ($soloPuesto !== null ? ' · Sólo ' . $soloPuesto : ''),
                    $s['planta'] . ' · A = asistió · F = falta · SE = sin entrada (no pasó su credencial por la caseta) · en blanco: sin marcar'
                    . ($s['accesos'] ? '' : ' · ATENCIÓN: no se pudo leer el control de accesos; sólo cuentan las marcas hechas a mano'),
                    'Total a pagar = días laborados × sueldo por día (el de su puesto o el suyo) + apoyo a foráneos + bonos − descuentos − Infonavit − otro descuento',
@@ -490,7 +508,7 @@ class PagosNomina {
         $archivo = 'ASISTENCIA_PAGOS_' . $s['desde'] . '_' . bin2hex(random_bytes(6)) . '.xlsx';
         if (!$x->guardar(Tablero::carpetaReportes() . $archivo)) return self::error('No se pudo guardar el Excel en el servidor.');
         return ['status' => 'success', 'archivo' => $archivo, 'url' => 'descargar.php?tipo=asistencia&f=' . rawurlencode($archivo),
-                'hojas' => array_map(fn($g) => $g === '' ? 'Semana' : self::GRUPOS[$g], $orden), 'personas' => count($s['personas'])];
+                'hojas' => array_map(fn($g) => $g === '' ? 'Semana' : self::GRUPOS[$g], $orden), 'personas' => count($s['personas']), 'puesto' => $soloPuesto];
     }
 
     /* ── Registrar y quitar un pago ─────────────────────────────────────────────── */
