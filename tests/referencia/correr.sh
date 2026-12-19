@@ -306,6 +306,10 @@ correr sigue pantalla/auxiliar     "( bash $T/plantas.sh >/dev/null && node $T/p
 # dispositivos electrónicos (dispositivos.html); en ATC también a un ID que no está en la base; nada más (cuidado 47)
 correr sigue api/dispositivos      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_dispositivos_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/dispositivos "( bash $T/plantas.sh >/dev/null && node $T/pantalla/dispositivos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# El perfil «Inducciones» (ATC y CDU): el encargado manda cuántas personas tomaron la inducción y la foto de las listas; lo ven el
+# administrador de la planta y Administración AVBA (inducciones.html, reportes-induccion.html; cuidado 49)
+correr sigue api/induccion_reporte    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_induccion_reporte_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/induccion_reporte "( bash $T/plantas.sh >/dev/null && node $T/pantalla/induccion_reporte_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/reemplazar        "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_reemplazar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/reemplazar   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/reemplazar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # «Sustituir toda la base con este Excel» (CDU, sólo Administración AVBA): empezar de cero, sin revisión; el Excel manda

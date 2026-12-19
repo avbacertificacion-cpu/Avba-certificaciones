@@ -299,7 +299,8 @@
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   if (!ses || !ses.token) { location.replace('login.html?volver=personal.html'); return; }
   if (ses.rol === 'AUXILIAR') { location.replace('cargar-base.html'); return; }   // el auxiliar (CDU): sólo su página para subir el Excel
-  if (ses.rol === 'DISPOSITIVOS') { location.replace('dispositivos.html'); return; }   // la de permisos de dispositivos electrónicos: la suya
+  if (ses.rol === 'DISPOSITIVOS') { location.replace('dispositivos.html'); return; }
+  if (ses.rol === 'INDUCCION') { location.replace('inducciones.html'); return; }   // la de permisos de dispositivos electrónicos: la suya
   if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA') { $('sin-permiso').hidden = false; return; }
   $('todo').hidden = false;
   // La planta que lee QR (CDU): las etiquetas QR de las credenciales se imprimen desde aquí (qr.html)

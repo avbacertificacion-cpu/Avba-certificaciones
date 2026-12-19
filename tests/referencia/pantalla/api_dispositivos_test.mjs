@@ -220,10 +220,10 @@ ok(r.status === 'success' && r.quita_todos === false && r.ve_fotos === false && 
 r = await permiso(CDU, TA, { codigo: 'AVBA-0002', tipos: 'HERRAMIENTA', detalle: 'TALADRO', uid: 'aux-no-herr' });
 ok(/^El auxiliar sólo da permisos de dispositivos electrónicos/.test(r.message || ''), 'CDU: el aviso del auxiliar sigue diciendo «El auxiliar…»: ' + r.message);
 
-// La vista previa de los perfiles (CDU): el 10.º perfil, sólo para ver
+// La vista previa de los perfiles (CDU): el 10.º perfil (antes del de inducciones, cuidado 49), sólo para ver
 r = await get(CDU, 'VISTA_PERFILES', 'tok-admin');
 const pd = (r.perfiles || []).find(q => q.rol === 'DISPOSITIVOS');
-ok(r.status === 'success' && r.perfiles.at(-1).rol === 'DISPOSITIVOS' && pd.nombre === 'Permisos de dispositivos electrónicos' && pd.cuentas.some(c => c.usuario === 'disp.cdu') &&
+ok(r.status === 'success' && r.perfiles.at(-2).rol === 'DISPOSITIVOS' && pd.nombre === 'Permisos de dispositivos electrónicos' && pd.cuentas.some(c => c.usuario === 'disp.cdu') &&
    /le da o le quita permisos de dispositivos electrónicos/.test(pd.ve || ''), 'CDU vista previa: el perfil sale con su cuenta y qué ve');
 const VP = { 'X-Vista-Previa': 'rol:DISPOSITIVOS' };
 r = await get(CDU, 'SESION', 'tok-admin', {}, VP);

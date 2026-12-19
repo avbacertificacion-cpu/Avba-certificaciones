@@ -39,6 +39,7 @@ require_once __DIR__ . '/Pagos.php';
 require_once __DIR__ . '/Correo.php';
 require_once __DIR__ . '/CarnetsPdf.php';
 require_once __DIR__ . '/ReportesMedico.php';
+require_once __DIR__ . '/ReportesInduccion.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -152,7 +153,7 @@ try {
     // vencido, o aunque ahora haya entrado otra. La llave sólo sirve para estas acciones.
     $llave = (string)($datos['llave_envio'] ?? '');
     if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'ACCESO_TEMPORAL', 'PERMISO_AGREGAR', 'PERSONA_FOTO', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'ASIS_MARCAR',
-                                        'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO'], true)) {
+                                        'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO', 'IND_REPORTE_ENVIAR', 'IND_REPORTE_ARCHIVO'], true)) {
         $usr = Auth::usuarioDeLlave($pdo, $llave);
         // La copia de una cuenta de otra planta (el administrador de la planta que ve varias): su llave sólo sirve mientras su
         // planta la deje ver ésta
@@ -287,6 +288,14 @@ try {
                                                                      'PERMISOS_PERSONA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo da y quita permisos de dispositivos electrónicos.'], 403);
     }
+    // El encargado de las inducciones (en las dos plantas; inducciones.html, cuidado 49). Pedido del usuario (19/12/2026): «Vamos a
+    // habilitar un perfil para inducciones… el encargado de dar los cursos de inducción, va a anotar el número de inducciones y va a
+    // tomar la evidencia fotográfica de las listas». Sólo manda su reporte (api/ReportesInduccion.php) y ve los suyos; con la llave de
+    // subida, lo que se quedó en su teléfono sin señal sube a su nombre.
+    if (ReportesInduccion::esInduccion($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'LLAVE_ENVIO', 'APP_DIAGNOSTICO',
+                                                                     'IND_REPORTE_ENVIAR', 'IND_REPORTE_ARCHIVO', 'IND_REPORTES', 'IND_REPORTE_QUITAR'], true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo manda el reporte de las inducciones.'], 403);
+    }
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'VERIFICAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
@@ -296,7 +305,7 @@ try {
                  'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SP_ENLACE_GUARDAR', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR',
                  'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
-                 'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO', 'MED_REPORTE_QUITAR',
+                 'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO', 'MED_REPORTE_QUITAR', 'IND_REPORTE_ENVIAR', 'IND_REPORTE_ARCHIVO', 'IND_REPORTE_QUITAR',
                  'REG_ENLACE_NUEVO', 'REG_ENLACE_QUITAR', 'REG_APROBAR', 'REG_RECHAZAR',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'ASIS_PAGOS_EXCEL', 'ASIS_CUENTA_PAGO_GUARDAR', 'APP_DIAGNOSTICO',
@@ -497,6 +506,12 @@ try {
         case 'MED_REPORTE_ARCHIVO': respuesta((new ReportesMedico($pdo))->archivo($datos, $_FILES['archivo'] ?? [], $usr));
         case 'MED_REPORTES':        respuesta((new ReportesMedico($pdo))->listar($datos, $usr));
         case 'MED_REPORTE_QUITAR':  respuesta((new ReportesMedico($pdo))->quitar($datos, $usr));
+        // El reporte de las inducciones (api/ReportesInduccion.php, cuidado 49): de un día, cuántas personas tomaron la inducción y la
+        // foto de las listas. Lo manda el encargado (los datos y después cada hoja); lo ven el administrador de la planta y Administración AVBA
+        case 'IND_REPORTE_ENVIAR':  respuesta((new ReportesInduccion($pdo))->enviar($datos, $usr));
+        case 'IND_REPORTE_ARCHIVO': respuesta((new ReportesInduccion($pdo))->archivo($datos, $_FILES['archivo'] ?? [], $usr));
+        case 'IND_REPORTES':        respuesta((new ReportesInduccion($pdo))->listar($datos, $usr));
+        case 'IND_REPORTE_QUITAR':  respuesta((new ReportesInduccion($pdo))->quitar($datos, $usr));
 
         // ── Control de asistencia AVBA (Asistencia.php): plantas, colaboradores y pase de lista ──
         case 'ASIS_INICIO':              respuesta((new Asistencia($pdo))->inicio($datos, $usr));

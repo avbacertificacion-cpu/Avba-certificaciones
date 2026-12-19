@@ -412,7 +412,7 @@ ok(x.status === 403, 'descargar.php: el cliente no, como siempre');
 // ══ La vista previa (Administración, CDU) ═══════════════════════════════════════════════════════════════════════════════
 r = await get(CDU, 'VISTA_PERFILES', 'tok-admin');
 const pAux = (r.perfiles || []).find(q => q.rol === 'AUXILIAR');
-ok(r.status === 'success' && r.perfiles.map(q => q.rol).join() === 'ACCESOS,PLANTA,CLIENTE,AVBA,MEDICO,ASISTENCIA,NOMINA,SUPERVISOR,AUXILIAR,DISPOSITIVOS' &&
+ok(r.status === 'success' && r.perfiles.map(q => q.rol).join() === 'ACCESOS,PLANTA,CLIENTE,AVBA,MEDICO,ASISTENCIA,NOMINA,SUPERVISOR,AUXILIAR,DISPOSITIVOS,INDUCCION' &&
    pAux.cuentas.some(c => c.usuario === 'aux.base') && r.acciones.includes('PADRON_IMPORTAR') && r.acciones.includes('PERMISOS_PERSONA') &&
    /permisos de dispositivos electrónicos/.test(pAux.ve || ''), 'Vista previa: el auxiliar es el 9.º perfil (antes del de permisos de dispositivos), con su cuenta (y dice que da permisos de dispositivos electrónicos)');
 const VP = { 'X-Vista-Previa': 'rol:AUXILIAR' };

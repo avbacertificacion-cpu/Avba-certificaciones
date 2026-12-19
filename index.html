@@ -83,6 +83,10 @@
       <a class="mosaico" href="reportes-medico.html" id="m-rep-medico" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.5h6v3H9zM8.5 10.5h7M8.5 14h7M8.5 17.5h4"/></svg>
         <b>Reportes del servicio médico</b><span>Lo que manda el servicio médico al terminar su turno: cuántas TA tomó y la foto de sus hojas.</span></a>
+      <!-- El reporte de las inducciones (cuidado 49): el administrador de la planta y Administración AVBA -->
+      <a class="mosaico" href="reportes-induccion.html" id="m-rep-induccion" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M15 6.5h5.5M15 10h5.5M17 13.5h3.5"/></svg>
+        <b>Reportes de inducción</b><span>Lo que manda el encargado de las inducciones: cuántas personas tomaron la inducción cada día y la foto de las listas.</span></a>
       <a class="mosaico" href="asistencia.html" id="m-asistencia" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 2.5h6v3H9zM8 11l1.5 1.5L12 10M8 16.5l1.5 1.5 2.5-2.5M14 11.5h3M14 17h3"/></svg>
         <b>Control de asistencia</b><span>Plantas, colaboradores, pase de lista diario (asistió / no asistió) y resumen de la semana.</span></a>
@@ -146,6 +150,7 @@
     if (s.rol === 'SUPERVISOR') { location.replace('supervisor.html'); return; }    // el supervisor (CDU): sólo sus cursos DC-3
     if (s.rol === 'AUXILIAR') { location.replace('cargar-base.html'); return; }     // el auxiliar (CDU): sólo sube el Excel de la base
     if (s.rol === 'DISPOSITIVOS') { location.replace('dispositivos.html'); return; }   // sólo da y quita permisos de dispositivos electrónicos
+    if (s.rol === 'INDUCCION') { location.replace('inducciones.html'); return; }       // sólo manda el reporte de las inducciones
     $('fuera').hidden = true; $('dentro').hidden = false;
     $('saludo').textContent = (s.nombre || s.usuario) + ' · ' + (NOMBRES[s.rol] || s.rol);
     $('m-cuentas').hidden = s.rol !== 'ADMIN';
@@ -155,6 +160,7 @@
     $('m-descansos').hidden = !s.descansos;           // (ATC) el cliente con «Puede programar descansos» y Administración AVBA   // la vista previa de los perfiles: sólo donde existe (CDU)
     $('m-medico').hidden = s.rol !== 'ADMIN';         // tomar la tensión (el servicio médico entra directo)
     $('m-rep-medico').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';   // el reporte del turno del servicio médico (cuidado 44)
+    $('m-rep-induccion').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';   // el reporte de las inducciones (cuidado 49)
     $('m-asistencia').hidden = s.rol !== 'ADMIN';     // control de asistencia (sus cuentas entran directo)
     $('m-personal').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';
     $('m-carnets').hidden = (s.rol !== 'ADMIN' && s.rol !== 'PLANTA') || !(window.CA_PLANTA && CA_PLANTA.lector === 'qr');   // la planta con carnet de ingreso (CDU)

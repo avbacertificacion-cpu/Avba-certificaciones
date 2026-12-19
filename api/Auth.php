@@ -31,6 +31,9 @@
      DISPOSITIVOS  Permisos de dispositivos electrónicos (en las dos plantas): sólo busca a una persona y le da o le quita
               permisos de celular, computadora o tablet, radio u otro dispositivo electrónico (dispositivos.html;
               Personal::dispositivosPermisos). Nada más: ni la caseta, ni la base, ni el tablero.
+     INDUCCION  El encargado de los cursos de inducción (en las dos plantas): sólo manda su reporte de inducciones
+              (inducciones.html: de un día, cuántas personas tomaron la inducción y la foto de las listas;
+              api/ReportesInduccion.php). Nada más: ni la caseta, ni la base, ni el tablero.
 
    Tomado del Sistema de Gestión (api/Auth.php de la rama principal):
    contraseña con password_hash, una sesión por equipo (sesiones_usuario) y
@@ -44,7 +47,7 @@ require_once __DIR__ . '/Descansos.php';     // (ATC) la casilla «Puede program
 class Auth {
     private PDO $pdo;
 
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS'];
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'INDUCCION'];
     public const NOMBRES_ROL = [
         'ADMIN'   => 'Administración AVBA',
         'PLANTA'  => 'Administrador de accesos de la planta',
@@ -57,6 +60,7 @@ class Auth {
         'SUPERVISOR' => 'Supervisor · cursos DC-3',
         'AUXILIAR'   => 'Auxiliar · carga de la base del personal',
         'DISPOSITIVOS' => 'Permisos de dispositivos electrónicos',
+        'INDUCCION'  => 'Inducciones · reporte de los cursos',
     ];
     /** Los perfiles que sólo existen en la planta que los tiene en su archivo (Planta::perfiles; CDU: el supervisor y el auxiliar). */
     public const ROLES_DE_PLANTA = ['SUPERVISOR', 'AUXILIAR'];
@@ -417,7 +421,7 @@ class Auth {
         $conModo = ControlAccesos::asegurarModoCuentas($this->pdo);
         $filas = $this->pdo->query(
             "SELECT id, usuario, rol, nombre, activo, fecha_alta, ultimo_acceso" . ($conTurno ? ", turno" : ", NULL AS turno") . ($conModo ? ", modo" : ", NULL AS modo") . "
-               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
+               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'INDUCCION', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
         )->fetchAll(PDO::FETCH_ASSOC);
         $sesiones = [];
         foreach ($this->pdo->query("SELECT usuario_id, COUNT(*) n FROM sesiones_usuario WHERE expira > NOW() GROUP BY usuario_id")->fetchAll(PDO::FETCH_ASSOC) as $f) {

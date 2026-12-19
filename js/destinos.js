@@ -13,6 +13,7 @@ window.CA_DESTINOS = {
   SUPERVISOR: 'supervisor.html',   // Supervisor (CDU): escanea el QR del carnet y ve los cursos DC-3 vigentes
   AUXILIAR:   'cargar-base.html',  // Auxiliar (CDU): sólo sube el Excel de la base del personal
   DISPOSITIVOS: 'dispositivos.html',   // Permisos de dispositivos electrónicos: buscar a la persona, dar y quitar esos permisos
+  INDUCCION:  'inducciones.html',  // Inducciones: el reporte de cada día (cuántas personas y la foto de las listas)
 };
 /* Clave de la sesión en este navegador. Con prefijo ca_: la plataforma
    comparte dominio con el Sistema de Gestión (que usa avba_session). */
