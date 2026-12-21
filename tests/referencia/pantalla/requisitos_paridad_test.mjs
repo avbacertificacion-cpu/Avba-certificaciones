@@ -35,7 +35,7 @@ const acc = readFileSync(path.join(RAIZ, 'accesos.html'), 'utf8');
 const sup = readFileSync(path.join(RAIZ, 'supervisor.html'), 'utf8');
 const caseta = () => modulo([variable(acc, 'REGLAS_INGRESO'), variable(acc, 'POLIZA_RE'),
   ...['dos', 'fechaDe', 'mezclarIngreso', 'masMeses', 'diasEntre', 'negativoSalud', 'estadoInduccion', 'vigenciaInduccion', 'menosUnDia', 'notaInduccion', 'calificacionDe', 'estadoRequisitos', 'nombrePoliza',
-      'polizaEnSua', 'conVencimiento', 'estadoRuta', 'estadoCurso', 'fechaCorta', 'textoDenegado'].map(n => extraer(acc, n))].join('\n'),
+      'polizaEnSua', 'conVencimiento', 'estadoRuta', 'estadoCurso', 'fechaCorta', 'textoDenegado', 'estadoDocumentos'].map(n => extraer(acc, n))].join('\n'),
   'mezclarIngreso, estadoRequisitos, estadoCurso, REGLAS_INGRESO');
 const supervisor = () => modulo([variable(sup, 'R_CURSOS'), ...['dos', 'fechaDe', 'mezclarIngreso', 'masMeses', 'diasEntre', 'estadoCurso'].map(n => extraer(sup, n))].join('\n'),
   'mezclarIngreso, estadoCurso');
@@ -83,7 +83,11 @@ for (const t of ['mal INDUCCIÓN NO APROBADA (DESAPROBADO)', 'aviso Antidoping: 
                  'mal ANTIDOPING VENCIDO (es del 31/01/2026) (el Excel dice «31/0172026»: tenía un error de dedo)',
                  // (17/12/2026) «ACCESO DENEGADO: <motivo>» de la base
                  'critico ACCESO DENEGADO: NO PRESENTÓ SU ALTA', 'critico ACCESO DENEGADO: REINCIDENCIA', 'critico ACCESO DENEGADO: FALTA DE PAGO',
-                 'critico ACCESO DENEGADO (la base no trae el motivo)'])
+                 'critico ACCESO DENEGADO (la base no trae el motivo)',
+                 // (21/12/2026, TMZ) los documentos del control documental
+                 'critico FALTA: ALTA EN EL IMSS', 'critico EN REVISIÓN: CERTIFICADO MÉDICO', 'critico POR CORREGIR: DC-3 ALTURAS',
+                 'critico RECHAZADO: ACTA CONSTITUTIVA (DE LA EMPRESA)', 'critico VENCIDO: PÓLIZA (DE LA EMPRESA) (venció el 05/12/2026)',
+                 'aviso Opinión del SAT (de la empresa): vence el 20/12/2026', 'bien Documentos: 1 al día', 'critico DADO DE BAJA POR SU EMPRESA (20/12/2026)'])
   ok(textos.some(x => x.startsWith(t)), 'el banco de CDU trae «' + t + '»');
 ok(b.casos.every(c => !c.q.me || !('r' in c.q.me)), 'lo que se compara es lo que llega al teléfono (sin «r»)');
 

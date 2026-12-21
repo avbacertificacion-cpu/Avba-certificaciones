@@ -146,6 +146,17 @@ final class Planta {
      * la empresa y de su personal y la revisión documental de AVBA los aprueba, observa o rechaza. Las demás plantas no lo tienen.
      */
     public static function documental(): bool { return (self::datos()['documental'] ?? false) === true; }
+    /**
+     * (TMZ, fase 2 del control documental) ¿Ese ID es un carnet que da el control documental? En la planta con la regla, los números del
+     * carnet de ingreso (del 1 al 9999 con «TMZ-0001») los da Documental al registrar a cada persona: «Cargar Excel» y Personal y permisos
+     * no los ponen, no los cambian ni los quitan (los IDs del sistema, 30001…, y el QR propio de AVBA, 70001…, siguen como siempre).
+     */
+    public static function idDocumental(string $clave): bool {
+        if (!self::documental() || !ctype_digit($clave)) return false;
+        $c = self::carnet();
+        $n = (int)$clave;
+        return $c !== null && $n >= 1 && $n < 10 ** $c['digitos'];
+    }
 
     /**
      * Los IDs los pone el sistema (la planta que controla sus credenciales: CDU). `automaticos`: al cargar el Excel, quien

@@ -1108,7 +1108,8 @@ class ControlAccesos {
     public const NOMBRE_INC_DENEGADO = 'Intentó entrar con acceso denegado en la base';
     /** El nombre de un tipo de incidencia: los de la caseta y los del supervisor («S_EPP» → «Mal uso del EPP»: su regla) */
     public static function nombreIncidencia(string $tipo): string {
-        if ($tipo === self::INC_RUTA) return self::NOMBRE_INC_RUTA;
+        // (TMZ) con el control documental, el intento también es por sus documentos (lo que faltaba viene en el detalle)
+        if ($tipo === self::INC_RUTA) return Planta::documental() ? 'Intentó entrar sin sus documentos al día (o sin IMSS o SUA)' : self::NOMBRE_INC_RUTA;
         if ($tipo === self::INC_DENEGADO) return self::NOMBRE_INC_DENEGADO;
         if ($tipo === Descansos::INC) return Descansos::NOMBRE_INC;          // (ATC) el intento de entrar en su día de descanso
         return self::INCIDENCIAS[$tipo] ?? (IncidenciasSupervisor::nombre($tipo) ?: $tipo);
@@ -1164,7 +1165,7 @@ class ControlAccesos {
         if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
 
         $tipo = strtoupper(trim((string)($p['incidencia'] ?? '')));
-        if (!isset(self::INCIDENCIAS[$tipo]) && !($tipo === self::INC_RUTA && Requisitos::rutaCritica()) && !($tipo === Descansos::INC && Descansos::disponible())
+        if (!isset(self::INCIDENCIAS[$tipo]) && !($tipo === self::INC_RUTA && (Requisitos::rutaCritica() || Planta::documental())) && !($tipo === Descansos::INC && Descansos::disponible())
             && !($tipo === self::INC_DENEGADO && Requisitos::accesoDenegado())) {
             return ['status' => 'error', 'message' => 'Elige qué tipo de incidencia es.'];
         }

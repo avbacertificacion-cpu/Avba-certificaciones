@@ -197,8 +197,11 @@
   var ses = null;
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   if (!ses || !ses.token) { location.replace('login.html?volver=carnets.html'); return; }
-  if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA' && ses.rol !== 'AUXILIAR') { $('sin-permiso').hidden = false; return; }
+  // (TMZ, el control documental: cuidado 51) el proveedor imprime los carnets de su empresa y la revisión documental, todos
+  var DOCUMENTAL = ses.rol === 'PROVEEDOR' || ses.rol === 'REVISOR', PROV = false;
+  if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA' && ses.rol !== 'AUXILIAR' && !DOCUMENTAL) { $('sin-permiso').hidden = false; return; }
   if (ses.rol === 'AUXILIAR') $('atras').href = 'cargar-base.html';     // su única página
+  if (DOCUMENTAL) $('atras').href = ses.rol === 'PROVEEDOR' ? 'proveedor.html' : 'documental.html';
   var URL_Q = new URLSearchParams(location.search);
   var PLANTA_TX = 'PLANTA ' + String((window.CA_PLANTA && CA_PLANTA.nombre) || '').toUpperCase();
 
@@ -217,7 +220,7 @@
   /* ── Las opciones ── */
   function pintarOpciones() {
     document.querySelectorAll('#opciones .opcion').forEach(function (o) { o.classList.toggle('sel', o.querySelector('input').checked); });
-    $('caja-orden').hidden = quien() === 'empresa';      // una sola empresa: por número
+    $('caja-orden').hidden = quien() === 'empresa' || PROV;      // una sola empresa: por número
   }
   function quien() { return document.querySelector('#opciones input[name=quien]:checked').value; }
   document.querySelectorAll('#opciones input[name=quien]').forEach(function (r) { r.addEventListener('change', pintarOpciones); });
@@ -242,11 +245,17 @@
       return false;
     }
     $('controles').hidden = false;
+    if (r.proveedor) {                       // el proveedor: los de su empresa (uno, unos o todos)
+      PROV = true;
+      ['fechas', 'empresa'].forEach(function (v) { var x = document.querySelector('#opciones input[value=' + v + ']'); if (x) x.closest('.opcion').hidden = true; });
+      $('caja-orden').hidden = true;
+      elegir('todos');
+    }
     HOY = r.hoy;
     $('f-desde').value = $('f-hasta').value = HOY;
     $('f-desde').max = $('f-hasta').max = HOY;
     $('at-hoy').textContent = 'Hoy (' + r.hoy_n + ')';
-    $('c-todos').textContent = r.total + (r.total === 1 ? ' persona' : ' personas') + ' en la base' +
+    $('c-todos').textContent = PROV ? r.total + (r.total === 1 ? ' persona de tu empresa' : ' personas de tu empresa') : r.total + (r.total === 1 ? ' persona' : ' personas') + ' en la base' +
       (r.propios ? ' (sin ' + (r.propios === 1 ? 'la persona' : 'las ' + r.propios + ' personas') + ' del personal de AVBA con su QR propio: su carnet se imprime en Control de asistencia)' : '');
     $('empresa').innerHTML = '<option value="">Elige la empresa…</option>' + (r.empresas || []).map(function (e) {
       return '<option value="' + esc(e.clave) + '">' + esc(e.nombre) + ' (' + e.personas + ')</option>';
@@ -504,7 +513,7 @@
         // Lo mismo, en PDF (para guardarlo) o por correo: el servidor arma el PDF con el mismo diseño (api/CarnetsPdf.php)
         ULTIMO = total ? { p: Object.assign({}, p, { desde_n: undefined }), total: total, hojas: hojas.length } : null;
         if (ULTIMO) delete ULTIMO.p.desde_n;
-        $('b-pdf').hidden = !total; $('b-correo').hidden = !total;
+        $('b-pdf').hidden = !total || DOCUMENTAL; $('b-correo').hidden = !total || DOCUMENTAL;   // (el PDF del servidor y el correo: no el control documental)
         var av = [];
         if (info.no_estan_total) av.push('No están en la base (no se imprimen): ' + lista(info.no_estan, info.no_estan_total) + '.');
         if ((info.no_son || []).length) av.push('Son del personal de AVBA con su QR propio (no se imprimen aquí: su carnet es el verde, en Control de asistencia → Colaboradores): ' + info.no_son.join(', ') + '.');

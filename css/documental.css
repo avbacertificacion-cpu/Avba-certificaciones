@@ -97,3 +97,14 @@
 .dvisor .flecha.izq{left:8px}.dvisor .flecha.der{right:8px}
 .dvisor .flecha:disabled{opacity:.25}
 body.dv-abierto{overflow:hidden}
+/* (fase 2) su carnet y si la caseta lo deja entrar */
+.dcarnet{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:800;color:var(--texto)}
+.dacceso{display:grid;gap:6px;border-radius:12px;padding:10px 12px;margin:8px 0 10px;border:1.5px solid}
+.dacceso b{font-size:15px}
+.dacceso span{font-size:13.5px}
+.dacceso ul{margin:0;padding-left:18px;font-size:13px;font-weight:700}
+.dacceso .btn{justify-self:start}
+.dacceso.si{background:var(--verde-claro);border-color:var(--verde);color:var(--verde)}
+.dacceso.no{background:var(--rojo-claro);border-color:var(--rojo);color:var(--rojo)}
+.dacceso span,.dacceso ul{color:var(--texto)}
+.dentran{font-size:13px;color:var(--sub);margin:0 0 10px}

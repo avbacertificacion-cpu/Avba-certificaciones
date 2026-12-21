@@ -139,7 +139,8 @@
          : s.faltan ? 'Faltan ' + s.faltan + (s.faltan === 1 ? ' documento por subir.' : ' documentos por subir.') : 'En revisión: AVBA está revisando lo que subiste.');
     $('cifras').innerHTML =
       '<div class="cifra' + (d.total && d.cumple === d.total ? ' verde' : '') + '"><b>' + d.cumple + '/' + d.total + '</b><span>Documentos de la empresa vigentes</span></div>' +
-      '<div class="cifra' + (s.personas && s.completas === s.personas ? ' verde' : '') + '"><b>' + s.completas + '/' + s.personas + '</b><span>Personas con todo en orden</span></div>' +
+      // (fase 2) quién entra hoy a la planta con su carnet (la regla de la caseta: sus documentos y los de la empresa)
+      '<div class="cifra' + (s.personas && s.entran === s.personas ? ' verde' : '') + '" id="c-entran"><b>' + (s.entran || 0) + '/' + s.personas + '</b><span>Personas que pueden entrar</span></div>' +
       '<div class="cifra' + (s.corregir ? ' rojo' : '') + '"><b>' + s.corregir + '</b><span>Por corregir</span></div>' +
       '<div class="cifra"><b>' + s.por_revisar + '</b><span>En revisión</span></div>';
     // Los avisos: lo que se revisó en los últimos días (lo observado o rechazado, con su motivo y «Corregir»)

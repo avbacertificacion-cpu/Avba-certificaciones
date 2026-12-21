@@ -108,6 +108,21 @@ foreach (['NO PRESENTÓ SU ALTA', ''] as $d) {
   $qs[] = ['k' => ['in', 'me'], 'in' => ['f' => '2026-12-01', 'c' => 'APROBADO'], 'me' => ['t' => 'VENCIDO'], 'dn' => $d];
   $qs[] = ['k' => ['im', 'su'], 'su' => ['e' => 'ok'], 'dn' => $d];
 }
+// (TMZ, fase 2 del control documental) los documentos de la persona y de su empresa (q.dc) y la baja (q.db): cada estado, con su vencimiento
+// pasado, por vencer, lejano o sin vencimiento, y otros días de aviso; solos, con la ruta crítica y con lo demás (vale en cualquier planta: la
+// trae la base que pone el control documental)
+$dcs = [['INE', 'ok', '2027-08-01', 15], ['Alta en el IMSS', 'falta', '', 15], ['Certificado médico', 'rev', '', 15], ['DC-3 Alturas', 'cor', '', 15],
+        ['Acta constitutiva (de la empresa)', 'rec', '', 15], ['Opinión del SAT (de la empresa)', 'ok', '2026-12-20', 15], ['Póliza (de la empresa)', 'ok', '2026-12-05', 15],
+        ['REPSE (de la empresa)', 'ok', '', 30], ['SUA (de la empresa)', 'ok', '2027-01-10', 45], ['Constancia', 'raro', '', 15]];
+foreach ($dcs as $i => $d) {
+  $qs[] = ['k' => ['dc'], 'dc' => [$d]];
+  $qs[] = ['k' => ['dc'], 'dc' => array_slice($dcs, 0, $i + 1)];
+}
+$qs[] = ['k' => ['dc'], 'dc' => []];
+$qs[] = ['k' => ['dc'], 'dc' => [$dcs[0], $dcs[7]], 'db' => 'DADO DE BAJA POR SU EMPRESA (20/12/2026)'];
+$qs[] = ['k' => ['dc'], 'dc' => $dcs, 'db' => 'SU EMPRESA ESTÁ DESACTIVADA EN EL CONTROL DOCUMENTAL'];
+$qs[] = ['k' => ['dc', 'im', 'su'], 'dc' => [$dcs[1], $dcs[0]], 'su' => ['e' => 'ok']];
+$qs[] = ['k' => ['dc', 'in', 'me'], 'dc' => [$dcs[0]], 'in' => ['f' => '2026-12-01', 'c' => 'APROBADO'], 'me' => ['t' => 'VENCIDO'], 'dn' => 'REINCIDENCIA'];
 $out = [];
 foreach ($qs as $q) $out[] = ['q' => Requisitos::paraTelefono($q), 'php' => Requisitos::estado($q, $hoy), 'cursos' => array_map(fn($c) => Requisitos::curso($c, $hoy), $q['cu'] ?? [])];
 echo json_encode(['planta' => PLANTA, 'hoy' => $hoy, 'reglas' => ControlAccesos::reglasTarjeta()['reglas']['ingreso'] ?? null, 'casos' => $out], JSON_UNESCAPED_UNICODE);

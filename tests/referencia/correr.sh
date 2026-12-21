@@ -317,6 +317,11 @@ correr sigue pantalla/induccion_reporte "( bash $T/plantas.sh >/dev/null && node
 # lo observa o lo rechaza con el motivo y la empresa recibe el aviso por correo (documental.html, proveedor.html)
 correr sigue api/documental        "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/documental   "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documental_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# La fase 2: cada persona registrada recibe su carnet «TMZ-0001» y entra a la base del personal con sus documentos; la caseta le niega
+# la ENTRADA mientras le falte algo (en rojo, «DOCUMENTOS: NO PUEDE ENTRAR») y, aprobado todo, su mismo carnet entra; el proveedor
+# imprime los carnets de su empresa
+correr sigue api/documental_carnets      "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_carnets_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/documental_carnets "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documental_carnets_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/reemplazar        "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_reemplazar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/reemplazar   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/reemplazar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # «Sustituir toda la base con este Excel» (CDU, sólo Administración AVBA): empezar de cero, sin revisión; el Excel manda

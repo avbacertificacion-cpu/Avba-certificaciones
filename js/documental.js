@@ -105,21 +105,36 @@
     }
     function resumenPersona(p) {
       var s = p.resumen;
+      // (fase 2) si puede entrar hoy, con la regla de la caseta (sus documentos y los de su empresa)
+      if (p.activo && p.acceso && p.acceso.entra) return '<span class="dchip verde">✔ Puede entrar</span>';
       if (!s.total) return chip('falta').replace('Falta', 'Sin documentos que pedir');
-      if (s.completo) return '<span class="dchip verde">Completo</span>';
+      if (s.completo) return '<span class="dchip verde">Completo</span>' + (p.acceso && !p.acceso.entra ? ' <span class="dchip rojo" title="Faltan documentos de la empresa">Falta lo de la empresa</span>' : '');
       var t = [];
       if (s.corregir) t.push('<span class="dchip rojo">' + s.corregir + ' por corregir</span>');
       if (s.faltan + s.vencidos) t.push('<span class="dchip gris">' + (s.faltan + s.vencidos) + (s.faltan + s.vencidos === 1 ? ' falta' : ' faltan') + '</span>');
       if (s.revision) t.push('<span class="dchip azul">' + s.revision + ' en revisión</span>');
       return t.join(' ');
     }
+    /* (fase 2) Su carnet y si la caseta lo deja entrar hoy (la MISMA regla: sus documentos y los de su empresa) */
+    function htmlAcceso(p) {
+      if (!p.carnet || !p.activo) return '';
+      var a = p.acceso || { entra: false, motivos: [], avisos: [] };
+      var imp = '<a class="btn sec chico" href="' + urlCarnets([p.carnet]) + '" data-carnet="' + esc(p.carnet) + '">🪪 Imprimir su carnet</a>';
+      if (a.entra) return '<div class="dacceso si" data-acceso="si"><b>✔ Puede entrar a la planta</b><span>Su carnet <b>' + esc(p.carnet) + '</b> entra en la caseta.' +
+        (a.avisos.length ? ' Vence pronto: ' + esc(a.avisos.join(' · ')) + '.' : '') + '</span>' + imp + '</div>';
+      var m = a.motivos.slice(0, 4).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + (a.motivos.length > 4 ? '<li>y ' + (a.motivos.length - 4) + ' más</li>' : '');
+      return '<div class="dacceso no" data-acceso="no"><b>⛔ Todavía no entra</b><span>Ya tiene su carnet <b>' + esc(p.carnet) + '</b>, pero en la caseta le niegan la entrada hasta que AVBA apruebe lo que falta:</span>' +
+        '<ul>' + m + '</ul>' + imp + '</div>';
+    }
+    /** carnets.html con esos carnets (la hoja sale lista) */
+    function urlCarnets(l) { return 'carnets.html?ids=' + encodeURIComponent(l.join(',')); }
     function htmlPersona(p) {
       var abierta = !!ABIERTAS[p.id];
       var s = p.resumen;
       var pct = s.total ? Math.round(100 * s.cumple / s.total) : 0;
       return '<article class="dper' + (abierta ? ' abierta' : '') + '" data-persona="' + p.id + '">' +
         '<button class="dper-cab" type="button" data-abrir="' + p.id + '" aria-expanded="' + abierta + '">' +
-          '<span class="dper-n"><b>' + esc(p.nombre) + '</b><small>' + esc(p.curp) + (p.puesto ? ' · ' + esc(p.puesto) : '') +
+          '<span class="dper-n"><b>' + esc(p.nombre) + '</b><small>' + (p.carnet ? '<span class="dcarnet">' + esc(p.carnet) + '</span> · ' : '') + esc(p.curp) + (p.puesto ? ' · ' + esc(p.puesto) : '') +
           ' · ' + s.cumple + ' de ' + s.total + ' documentos</small><span class="dbarra"><i style="width:' + pct + '%"></i></span></span>' +
           '<span>' + resumenPersona(p) + '</span><span class="flecha" aria-hidden="true">›</span></button>' +
         '<div class="dper-dentro"' + (abierta ? '' : ' hidden') + '>' +
@@ -129,7 +144,8 @@
               (p.activo ? '<button class="btn peligro chico" type="button" data-baja="' + p.id + '">Dar de baja</button>'
                         : '<button class="btn sec chico" type="button" data-alta="' + p.id + '">Reactivar</button>') + '</span>') +
           '</div>' +
-          (p.activo ? '' : '<p class="aviso info">Dada de baja el ' + esc(cuando(p.baja)) + (p.baja_por ? ' por ' + esc(p.baja_por) : '') + '. Sus documentos se quedan en el historial.</p>') +
+          (p.activo ? '' : '<p class="aviso info">Dada de baja el ' + esc(cuando(p.baja)) + (p.baja_por ? ' por ' + esc(p.baja_por) : '') + '. Sus documentos se quedan en el historial; en la caseta, su carnet ya no entra.</p>') +
+          htmlAcceso(p) +
           '<div class="dreqs">' + (p.req.length ? p.req.map(function (r) { return htmlReq(r, p); }).join('') : '<p class="dvacio">No se le pide ningún documento.</p>') + '</div>' +
         '</div></article>';
     }
@@ -145,7 +161,8 @@
       var r = d.resumen || {}, rd = r.documentos || { cumple: 0, total: 0 };
       var activas = d.personas.filter(function (p) { return p.activo; }), bajas = d.personas.filter(function (p) { return !p.activo; });
       var f = FILTRO.trim().toUpperCase();
-      var vistas = !f ? activas : activas.filter(function (p) { return (p.nombre + ' ' + p.curp + ' ' + p.puesto).toUpperCase().indexOf(f) >= 0; });
+      var vistas = !f ? activas : activas.filter(function (p) { return (p.nombre + ' ' + p.curp + ' ' + p.puesto + ' ' + (p.carnet || '')).toUpperCase().indexOf(f) >= 0; });
+      var carnets = activas.map(function (p) { return p.carnet; }).filter(Boolean);
       el.innerHTML =
         '<div class="dtabs" role="tablist">' +
           '<button type="button" role="tab" data-dtab="docs" aria-selected="' + (PESTANA === 'docs') + '">Documentos de la empresa <b>' + rd.cumple + '/' + rd.total + '</b></button>' +
@@ -156,8 +173,11 @@
                         : '<p class="dvacio">No se pide ningún documento de la empresa.</p>') +
         '</section>' +
         '<section class="dpanel" data-dpanel="personal"' + (PESTANA === 'personal' ? '' : ' hidden') + '>' +
-          '<div class="dper-barra">' + (activas.length > 6 ? '<input type="search" id="dper-q" placeholder="Buscar por nombre, CURP o puesto" value="' + esc(FILTRO) + '" aria-label="Buscar persona">' : '') +
-            (o.previa ? '' : '<button class="btn" type="button" id="dper-nueva">+ Registrar persona</button>') + '</div>' +
+          '<div class="dper-barra">' + (activas.length > 6 ? '<input type="search" id="dper-q" placeholder="Buscar por nombre, carnet, CURP o puesto" value="' + esc(FILTRO) + '" aria-label="Buscar persona">' : '') +
+            (o.previa ? '' : '<button class="btn" type="button" id="dper-nueva">+ Registrar persona</button>') +
+            (carnets.length ? '<a class="btn sec" id="dper-carnets" href="' + urlCarnets(carnets) + '">🪪 Imprimir carnets (' + carnets.length + ')</a>' : '') + '</div>' +
+          (activas.length ? '<p class="dentran" id="dper-entran">' + (r.entran || 0) + ' de ' + activas.length + (activas.length === 1 ? ' persona puede' : ' personas pueden') + ' entrar hoy a la planta' +
+            ((r.entran || 0) < activas.length ? ': las demás ya tienen su carnet, pero la caseta les niega la entrada hasta que AVBA apruebe lo que les falta.' : '.') + '</p>' : '') +
           '<div class="dper-lista">' + (vistas.length ? vistas.map(htmlPersona).join('')
             : '<p class="dvacio">' + (activas.length ? 'Nadie coincide con «' + esc(FILTRO) + '».' : 'Todavía no hay personal registrado: toca «+ Registrar persona» para cada persona que va a entrar a la planta.') + '</p>') + '</div>' +
           (bajas.length ? '<details class="dbajas"><summary>Dadas de baja (' + bajas.length + ')</summary>' + bajas.map(htmlPersona).join('') + '</details>' : '') +

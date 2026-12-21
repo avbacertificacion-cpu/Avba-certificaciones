@@ -84,8 +84,12 @@ async function equipo(b, raiz, s, op = {}) {
     ok(r.app === 'atc' && r.version === 129, 'una app que no existe cuenta como la de ATC');
 
     // ── 3) La base de TMZ: el carnet «TMZ-0007» es el ID 00007; sin carnet, el sistema pone desde el 30001 ──
+    // (desde la fase 2 del control documental, cuidado 51, los carnets «TMZ-…» los da el control documental: Personal y permisos no
+    //  los da de alta a mano; aquí la persona se pone directo en la base, como si ya viniera de ahí)
     r = await post(TMZ, 'PADRON_GUARDAR', 'tok-admin', { codigo: 'TMZ-0007', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES HUASTECA', cargo: 'SOLDADOR' });
-    ok(r.status === 'success' && sql('ca_prueba_tmz', "SELECT codigo FROM personal WHERE nombre LIKE 'RAMIRO%'") === '00007', 'TMZ: «TMZ-0007» se guarda como el ID 00007');
+    ok(r.status !== 'success' && /control documental/.test(r.message || ''), 'TMZ: «TMZ-0007» es del control documental: Personal y permisos no lo da de alta a mano');
+    sql('ca_prueba_tmz', "INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('7', '00007', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES HUASTECA', 'SOLDADOR', NOW(), NOW(), 'PRUEBA')");
+    ok(sql('ca_prueba_tmz', "SELECT codigo FROM personal WHERE nombre LIKE 'RAMIRO%'") === '00007', 'TMZ: «TMZ-0007» es el ID 00007');
     r = await post(TMZ, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre: 'LUCIA FERNANDA OCHOA MIRELES', empresa: 'MONTAJES HUASTECA', cargo: 'AYUDANTE' });
     ok(r.status === 'success' && sql('ca_prueba_tmz', "SELECT codigo FROM personal WHERE nombre LIKE 'LUCIA%'") === '30001', 'sin carnet, el sistema le pone el 30001 (en CDU empieza en el 10001)');
     r = await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00007', nombre: 'NORMA ISELA TREVIÑO GARZA', empresa: 'SERVICIOS CDU', cargo: 'ELECTRICISTA' });

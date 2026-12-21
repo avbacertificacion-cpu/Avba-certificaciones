@@ -3513,17 +3513,38 @@
     if (INTENTOS_RUTA[k] && ahora - INTENTOS_RUTA[k] < 120000) return;
     INTENTOS_RUTA[k] = ahora;
     var pb = enPadron(codigo), cap = ahoraLocal();
-    var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: 'RUTA_CRITICA', detalle: ('Ruta crítica: ' + l.join(' · ')).slice(0, 500),
+    var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: 'RUTA_CRITICA', detalle: ((l.docs && !l.ruta ? 'Documentos: ' : 'Ruta crítica: ') + l.join(' · ')).slice(0, 500),
                capturado: cap, turno: turnoDeCuenta() ? turnoGuardia(cap) : turnoReloj(cap), lugar: normaLugar($('lugar').value), nota: '', mini: '',
                codigo: pb ? pb.codigo : codigo, persona: pb ? pb.nombre : '', origen: r && r.manual ? 'manual' : 'tarjeta',
                nombre_leido: r ? soloNombre(r.__leido !== undefined ? r.__leido : r.nombre) : '', creado: Date.now() };
     guardarRegistro(it, { sinToast: true }).then(function () { pintarIncidencias(); });
   }
   function htmlRuta(l) {
-    return '<div class="veto-caja" role="alert"><div class="cab">⛔ RUTA CRÍTICA: NO PUEDE ENTRAR</div>' +
-      l.map(function (t) { return '<div class="mot">' + esc(t) + '</div>'; }).join('') +
-      '<small>Así viene en la base de ingreso del cliente (el IMSS y el SUA): no puede entrar a la planta.</small></div>';
+    // (TMZ) por sus documentos del control documental, o por los dos
+    var cab = l.docs && !l.ruta ? '⛔ DOCUMENTOS: NO PUEDE ENTRAR' : l.docs ? '⛔ NO PUEDE ENTRAR' : '⛔ RUTA CRÍTICA: NO PUEDE ENTRAR';
+    var pie = l.docs && !l.ruta ? 'Así está en el control documental de su empresa: cuando AVBA apruebe lo que le falta, su mismo carnet entra.'
+            : l.docs ? 'Así están su control documental y la base de ingreso: no puede entrar a la planta.'
+            : 'Así viene en la base de ingreso del cliente (el IMSS y el SUA): no puede entrar a la planta.';
+    return '<div class="veto-caja" role="alert" data-ruta' + (l.docs ? ' data-docs' : '') + '><div class="cab">' + cab + '</div>' +
+      lineasRuta(l).map(function (t) { return '<div class="mot">' + esc(t) + '</div>'; }).join('') +
+      '<small>' + pie + '</small></div>';
   }
+  /** (TMZ) Con muchos documentos la pantalla no cabe: los suyos (hasta 5) y los de su empresa en un renglón; «Buscar persona» los dice
+   *  todos. La ruta crítica (CDU), como siempre: todos. */
+  var DE_LA_EMPRESA = / \(DE LA EMPRESA\)$/;
+  function lineasRuta(l) {
+    if (!l.docs) return l.slice();
+    var emp = l.filter(function (t) { return DE_LA_EMPRESA.test(t); }), suyas = l.filter(function (t) { return !DE_LA_EMPRESA.test(t); });
+    var out = emp.length > 2 ? suyas.concat(['SU EMPRESA: ' + emp.length + ' DOCUMENTOS PENDIENTES']) : suyas.concat(emp);
+    if (out.length <= 6) return out;
+    var ult = out[out.length - 1];
+    var emps = /^SU EMPRESA: /.test(ult) ? [ult] : [];          // (lo de la empresa siempre a la vista)
+    var vis = out.slice(0, 5 - emps.length);
+    var resto = out.length - vis.length - emps.length;
+    return vis.concat(['… Y ' + resto + ' MÁS («Buscar persona» los dice todos)']).concat(emps);
+  }
+  /** El renglón de la tableta sola (el panel de la cámara) */
+  function pieRuta(l) { return l.docs && !l.ruta ? 'DOCUMENTOS (CONTROL DOCUMENTAL): no puede entrar' : l.docs ? 'Documentos o ruta crítica: no puede entrar' : 'RUTA CRÍTICA (IMSS y SUA): no puede entrar'; }
   /** ENTRADA de quien no tiene el IMSS o el SUA: la pantalla en rojo, «ACCESO NEGADO». No se registra su entrada (se anota el intento). */
   function mostrarSinRuta(codigo, l) {
     var el = $('hecho'), pb = enPadron(codigo), org = textoOrigen(codigo);
@@ -4095,6 +4116,8 @@
     var R = REGLAS_INGRESO, k = (q && q.k) || [];
     // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso: primero de todo (Requisitos::estado)
     var out = R.accesoDenegado && q && q.dn !== undefined && q.dn !== null ? [['dn', 'critico', textoDenegado(q.dn)]] : [];
+    // (TMZ) los documentos del control documental: lo que falta, se revisa, se corrige o venció, NO ENTRA (Requisitos::estadoDocumentos)
+    if (q && (q.dc || q.db)) out = out.concat(estadoDocumentos(q, hoy));
     if (R.rutaCritica) out = out.concat(estadoRuta(q || {}, hoy));
     // (CDU) ya no viene en la última base de ingreso que se cargó: lo demás es de una versión anterior del Excel (amarillo, nunca rojo
     // por sí sola; Requisitos::estado)
@@ -4131,6 +4154,25 @@
       else out.push([z[0], 'bien', z[3] + ' vigente hasta ' + fechaCorta(v) + nota]);
     });
     if (q && q.sa) out.push(['sa', 'mal', 'SANCIÓN: ' + q.sa]);
+    return out;
+  }
+  /* LOS DOCUMENTOS DEL CONTROL DOCUMENTAL (TMZ, fase 2; cuidado 51; api/Documental.php). Cada persona que registra su empresa tiene su
+     carnet aunque le falte algo, pero no entra: q.dc = [[nombre, ok | falta | rev | cor | rec, vence, días de aviso]] y q.db (dada de
+     baja ella o su empresa). Lo que falta, se revisa, se corrige, se rechazó o venció: critico (la ruta crítica: no entra); lo que vence
+     pronto: aviso; lo vigente, un renglón. La MISMA regla de Requisitos::estadoDocumentos (viene con la copia de la base: sin internet). */
+  function estadoDocumentos(q, hoy) {
+    var out = [], avisos = [], bien = 0, pre = { falta: 'FALTA: ', rev: 'EN REVISIÓN: ', cor: 'POR CORREGIR: ', rec: 'RECHAZADO: ' };
+    if (q.db) out.push(['dc', 'critico', String(q.db)]);
+    (Array.isArray(q.dc) ? q.dc : []).forEach(function (d) {
+      if (!Array.isArray(d)) return;
+      var n = String(d[0] || ''), e = String(d[1] || ''), v = String(d[2] || ''), a = d[3] === undefined || d[3] === null || isNaN(+d[3]) ? 15 : +d[3];
+      if (e !== 'ok') { out.push(['dc', 'critico', (pre[e] || 'FALTA: ') + n.toUpperCase()]); return; }
+      if (v && v < hoy) out.push(['dc', 'critico', 'VENCIDO: ' + n.toUpperCase() + ' (venció el ' + fechaCorta(v) + ')']);
+      else if (v && diasEntre(hoy, v) <= a) avisos.push(['dc', 'aviso', n + ': vence el ' + fechaCorta(v)]);
+      else bien++;
+    });
+    out = out.concat(avisos);
+    if (bien) out.push(['dc', 'bien', bien === 1 ? 'Documentos: 1 al día' : 'Documentos: ' + bien + ' al día']);
     return out;
   }
   /* La RUTA CRÍTICA (sólo CDU: regla ingreso.rutaCritica; api/Requisitos.php). Pedido del usuario: «La validación de la plataforma debe
@@ -4218,9 +4260,16 @@
   function exentoDe(codigo) { var p = codigo ? enPadron(codigo) : null; return p ? exentaDe(p.empresa) : ''; }
   /** Lo que le impide entrar por la ruta crítica (los textos: «SIN IMSS», «SIN SUA»…), o [] (sin la regla o si no le falta nada) */
   function rutaCriticaDe(codigo) {
-    if (!REGLAS_INGRESO.rutaCritica || exentoDe(codigo)) return [];      // (el personal de AVBA entra aunque le falte algo)
-    var q = requisitosDe(codigo);
-    return q ? estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'critico' && x[0] !== 'dn'; }).map(function (x) { return x[2]; }) : [];
+    var q = requisitosDe(codigo), docs = !!(q && (q.dc || q.db));
+    // (el personal de AVBA entra aunque le falte algo; sus documentos del control documental, si los tuviera, sí cuentan)
+    if ((!REGLAS_INGRESO.rutaCritica && !docs) || !q) return [];
+    var ex = exentoDe(codigo);
+    if (ex && !docs) return [];
+    var l = estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'critico' && x[0] !== 'dn' && (!ex || x[0] === 'dc'); });
+    var t = l.map(function (x) { return x[2]; });
+    t.docs = l.some(function (x) { return x[0] === 'dc'; });       // (TMZ) por sus documentos: htmlRuta lo dice así
+    t.ruta = l.some(function (x) { return x[0] !== 'dc'; });
+    return t;
   }
   /* «ACCESO DENEGADO» EN LA BASE DE INGRESO (sólo CDU: regla ingreso.accesoDenegado; api/Requisitos.php). Pedido del usuario: «Si en la
      columna CN aparece una leyenda "acceso denegado: después de los dos puntos debe existir una justificación" se debe negar el acceso a
@@ -6919,7 +6968,7 @@
       anotarIntentoRuta(codigo, rutaC, r);
       mostrarSinRuta(codigo, rutaC);
       mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '',
-                     lineas: rutaC.map(function (t) { return '⛔ ' + t; }).concat(['RUTA CRÍTICA (IMSS y SUA): no puede entrar', 'No se registró su entrada']),
+                     lineas: lineasRuta(rutaC).map(function (t) { return '⛔ ' + t; }).concat([pieRuta(rutaC), 'No se registró su entrada']),
                      color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
       return;
     }

@@ -301,10 +301,11 @@ try {
     // El control documental (sólo la planta que lo tiene: TMZ; api/Documental.php, cuidado 51). La cuenta de cada empresa (PROVEEDOR,
     // proveedor.html) sólo ve lo suyo: su personal y sus documentos, y los sube; la revisión documental de AVBA (REVISOR, documental.html)
     // sólo revisa, ve las empresas y su personal y sube por ellas. Ninguna de las dos recibe llave de subida.
-    if (Documental::esProveedor($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO'], Documental::ACCIONES_PROVEEDOR), true)) {
+    // (fase 2) Los dos imprimen carnets de ingreso (CARNETS_INGRESO: el proveedor, sólo los de su empresa)
+    if (Documental::esProveedor($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO', 'CARNETS_INGRESO'], Documental::ACCIONES_PROVEEDOR), true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo sube los documentos de su empresa y de su personal.'], 403);
     }
-    if (Documental::esRevisor($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO'], Documental::ACCIONES_REVISOR), true)) {
+    if (Documental::esRevisor($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO', 'CARNETS_INGRESO'], Documental::ACCIONES_REVISOR), true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo hace la revisión documental.'], 403);
     }
 

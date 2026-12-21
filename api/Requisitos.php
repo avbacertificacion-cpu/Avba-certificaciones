@@ -860,6 +860,8 @@ final class Requisitos {
         // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso (ver accesoDenegado): primero de todo, critico (no entra; también el
         // personal de una empresa exenta). La caseta usa la MISMA regla (estadoRequisitos de accesos.html)
         $out = !empty($R['accesoDenegado']) && isset($q['dn']) ? [['dn', 'critico', self::textoDenegado((string)$q['dn'])]] : [];
+        // (TMZ) los documentos del control documental (Documental::sincronizar): lo que falta, se revisa, se corrige o venció, critico
+        if (isset($q['dc']) || isset($q['db'])) $out = array_merge($out, self::estadoDocumentos($q, $hoy));
         if (!empty($R['rutaCritica'])) $out = array_merge($out, self::estadoRuta($q, $hoy, $R));
         // (CDU) ya no viene en la última base de ingreso que se cargó (Personal::importar la marca): lo demás es de una versión anterior
         // del Excel. Amarillo (✖), nunca rojo por sí sola. La caseta usa la MISMA regla (estadoRequisitos de accesos.html)
@@ -912,6 +914,31 @@ final class Requisitos {
             else $out[] = [$kk, 'bien', $t . ' vigente hasta ' . self::dmy($v) . $nota];
         }
         if (($q['sa'] ?? '') !== '') $out[] = ['sa', 'mal', 'SANCIÓN: ' . $q['sa']];
+        return $out;
+    }
+    /**
+     * (TMZ, fase 2 del control documental; cuidado 51) Los documentos de una persona y de su empresa, como los dejó
+     * Documental::sincronizar: q.dc = [[nombre, estado ok | falta | rev | cor | rec, vence 'AAAA-MM-DD' o '', días de aviso]] y q.db (si
+     * se dio de baja ella o su empresa). Pedido del usuario (en la demo): «Desde la plataforma los clientes podrán descargar su propio
+     * QR de ingreso… aun cuando no tengan la información completa, pero se les negará el acceso». Lo que falta, se revisa, se tiene que
+     * corregir, se rechazó o venció es critico (NO ENTRA: la ruta crítica de la caseta); lo que vence pronto, aviso; lo vigente, un solo
+     * renglón. El vencimiento se revisa con el día de hoy (sirve sin internet: viaja con la copia de la base). La caseta usa la MISMA
+     * regla (estadoDocumentos de accesos.html).
+     */
+    public static function estadoDocumentos(array $q, string $hoy): array {
+        $out = []; $avisos = []; $bien = 0;
+        if (($q['db'] ?? '') !== '') $out[] = ['dc', 'critico', (string)$q['db']];
+        $pre = ['falta' => 'FALTA: ', 'rev' => 'EN REVISIÓN: ', 'cor' => 'POR CORREGIR: ', 'rec' => 'RECHAZADO: '];
+        foreach ((array)($q['dc'] ?? []) as $d) {
+            if (!is_array($d)) continue;
+            $n = (string)($d[0] ?? ''); $e = (string)($d[1] ?? ''); $v = (string)($d[2] ?? ''); $a = (int)($d[3] ?? 15);
+            if ($e !== 'ok') { $out[] = ['dc', 'critico', ($pre[$e] ?? 'FALTA: ') . mb_strtoupper($n)]; continue; }
+            if ($v !== '' && $v < $hoy) $out[] = ['dc', 'critico', 'VENCIDO: ' . mb_strtoupper($n) . ' (venció el ' . self::dmy($v) . ')'];
+            elseif ($v !== '' && self::dias($hoy, $v) <= $a) $avisos[] = ['dc', 'aviso', $n . ': vence el ' . self::dmy($v)];
+            else $bien++;
+        }
+        $out = array_merge($out, $avisos);
+        if ($bien) $out[] = ['dc', 'bien', $bien === 1 ? 'Documentos: 1 al día' : 'Documentos: ' . $bien . ' al día'];
         return $out;
     }
     /** «Póliza de seguro (ACE)» */
@@ -1012,11 +1039,16 @@ final class Requisitos {
     }
     /** Lo mismo de una persona por su clave (para el servidor: una ENTRADA que llegó de un teléfono que no lo sabía). */
     public static function criticosDe(PDO $pdo, string $clave, ?string $hoy = null): array {
-        if (!self::rutaCritica() || $clave === '') return [];
-        if (self::exentoDe($pdo, $clave) !== '') return [];      // (CDU) el personal de AVBA entra en verde aunque le falte algo
+        $docs = class_exists('Planta') && Planta::documental();          // (TMZ) los documentos del control documental
+        if ((!self::rutaCritica() && !$docs) || $clave === '') return [];
         $q = self::de($pdo, [$clave])[$clave] ?? null;
+        if (!$q) return [];
+        // (CDU) el personal de AVBA entra en verde aunque le falte algo (sus documentos, si los tuviera, sí cuentan)
+        $ex = self::exentoDe($pdo, $clave) !== '';
+        if ($ex && !isset($q['dc']) && !isset($q['db'])) return [];
         // $hoy: el día en que se leyó (una entrada que llega tarde de la cola se revisa con su día, no con el de hoy)
-        return $q ? self::criticos($q, $hoy ?? date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time())) : [];
+        $l = self::estado($q, $hoy ?? date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time()));
+        return array_values(array_map(fn($e) => $e[2], array_filter($l, fn($e) => $e[1] === 'critico' && $e[0] !== 'dn' && (!$ex || $e[0] === 'dc'))));
     }
     /** Un curso hoy: [nombre, grupo, fecha, vigencia (la suya o la calculada), estado vigente | por_vencer | vencido, calculada]. */
     public static function curso(array $c, string $hoy, ?array $reglas = null): array {

@@ -369,6 +369,7 @@ final class Documental {
         if (!self::revisa($usr)) return self::error('Las empresas las ven la revisión documental y Administración AVBA.');
         $e = $this->empresaPorId((int)($p['id'] ?? 0));
         if (!$e) return self::error('Esa empresa no existe.');
+        if (empty($usr['vista_previa'])) $this->alDiaSiFalta((int)$e['id']);   // (fase 2) quien se registró antes, con su carnet
         $st = $this->pdo->prepare("SELECT u.id, u.usuario, u.nombre, u.activo, u.ultimo_acceso FROM doc_cuentas c JOIN usuarios u ON u.id = c.usuario_id
                                     WHERE c.empresa_id = ? ORDER BY u.activo DESC, u.usuario");
         $st->execute([(int)$e['id']]);
@@ -406,7 +407,8 @@ final class Documental {
         if ($antes) {
             $this->pdo->prepare("UPDATE doc_empresas SET nombre = ?, clave = ?, rfc = ?, contacto = ?, correos = ?, telefono = ?, nota = ?, activo = ?, cambiado = ?, cambiado_por = ? WHERE id = ?")
                       ->execute([$nombre, $clave, $rfc, $contacto, implode(', ', $correos), $tel, $nota, $activo, $ahora, self::quien($usr), $id]);
-            $msg = 'Se guardó «' . $nombre . '».' . ((int)$antes['activo'] !== $activo ? ($activo ? ' Está activa otra vez.' : ' Quedó desactivada: su cuenta ya no entra al portal.') : '');
+            $msg = 'Se guardó «' . $nombre . '».' . ((int)$antes['activo'] !== $activo ? ($activo ? ' Está activa otra vez.' : ' Quedó desactivada: su cuenta ya no entra al portal y su personal ya no entra a la planta.') : '');
+            $this->alDia($id);                          // (fase 2) el nombre de la empresa en la base y si su gente entra
             return ['status' => 'success', 'id' => $id, 'message' => $msg];
         }
         // Una empresa nueva, con su cuenta (si se escribió): las dos o ninguna
@@ -535,12 +537,15 @@ final class Documental {
         if ($antes) {
             $this->pdo->prepare("UPDATE doc_tipos SET ambito = ?, nombre = ?, ayuda = ?, actividad = ?, vigencia = ?, dias = ?, aviso_dias = ?, paginas = ?, activo = ?, cambiado = ?, cambiado_por = ? WHERE id = ?")
                       ->execute([$ambito, $nombre, $ayuda, $act, $vig, $dias, $aviso, $pag, $activo, $ahora, self::quien($usr), $id]);
+            $this->sincronizarTodo();                   // (fase 2) lo que se le pide a cada persona en la caseta
             return ['status' => 'success', 'id' => $id, 'message' => 'Se guardó «' . $nombre . '».' . ((int)$antes['activo'] !== $activo ? ($activo ? ' Se vuelve a pedir.' : ' Ya no se pide (lo que se subió se queda).') : '')];
         }
         $orden = (int)$this->pdo->query("SELECT COALESCE(MAX(orden), 0) FROM doc_tipos")->fetchColumn() + 1;
         $this->pdo->prepare("INSERT INTO doc_tipos (ambito, nombre, ayuda, actividad, vigencia, dias, aviso_dias, paginas, orden, activo, creado, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)")
                   ->execute([$ambito, $nombre, $ayuda, $act, $vig, $dias, $aviso, $pag, $orden, $ahora, self::quien($usr)]);
-        return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(), 'message' => 'Se agregó «' . $nombre . '» a la lista.'];
+        $nuevo = (int)$this->pdo->lastInsertId();
+        $this->sincronizarTodo();
+        return ['status' => 'success', 'id' => $nuevo, 'message' => 'Se agregó «' . $nombre . '» a la lista.'];
     }
     /** DOC_TIPO_ORDEN (Administración AVBA) {ids: [en el orden en que se piden]} */
     public function tipoOrden(array $p, array $usr): array {
@@ -564,6 +569,7 @@ final class Documental {
             $st->execute([$amb, $nom, $ayuda, $act, $vig, $dias, self::AVISO_DIAS, $pag, ++$orden, self::ahoraTxt(), self::quien($usr)]);
             $n++;
         }
+        if ($n) $this->sincronizarTodo();
         return ['status' => 'success', 'agregados' => $n,
                 'message' => $n ? 'Se agregaron ' . $n . ($n === 1 ? ' documento' : ' documentos') . ' de la lista típica: cámbialos con la lista del cliente.' : 'La lista típica ya estaba completa.'];
     }
@@ -605,7 +611,7 @@ final class Documental {
         $ultimo = $docs[0] ?? null;
         $r = ['tipo_id' => (int)$t['id'], 'nombre' => (string)$t['nombre'], 'ayuda' => (string)$t['ayuda'], 'actividad' => (string)$t['actividad'],
               'vigencia' => (string)$t['vigencia'], 'dias' => (int)$t['dias'], 'vigencia_texto' => self::textoVigencia((string)$t['vigencia'], (int)$t['dias']),
-              'paginas' => (int)$t['paginas'], 'estado' => 'falta', 'cumple' => false, 'vence' => null, 'restan' => null, 'texto' => 'Falta',
+              'paginas' => (int)$t['paginas'], 'aviso_dias' => (int)$t['aviso_dias'], 'estado' => 'falta', 'cumple' => false, 'vence' => null, 'restan' => null, 'texto' => 'Falta',
               'actual' => null, 'nuevo' => null];
         if ($actual) {
             $v = $actual['vence'] ? (string)$actual['vence'] : null;
@@ -690,7 +696,34 @@ final class Documental {
         return ['id' => (int)$p['id'], 'nombre' => (string)$p['nombre'], 'curp' => (string)$p['curp'], 'nss' => (string)$p['nss'], 'puesto' => (string)$p['puesto'],
                 'actividades' => $acts, 'activo' => (int)$p['activo'] === 1, 'creado' => (string)$p['creado'], 'creado_por' => (string)$p['creado_por'],
                 'baja' => $p['baja'] ? (string)$p['baja'] : null, 'baja_por' => (string)$p['baja_por'], 'codigo' => (string)$p['codigo'],
-                'identidad_fija' => $aprobados, 'req' => $req, 'resumen' => self::resumenReq($req)];
+                'carnet' => self::carnetDe((string)$p['codigo']), 'identidad_fija' => $aprobados, 'req' => $req, 'resumen' => self::resumenReq($req)];
+    }
+    /**
+     * (fase 2) ¿Puede entrar hoy? Con la MISMA regla de la caseta (Requisitos::estadoDocumentos): sus documentos y los de su empresa.
+     * ['entra' => bool, 'motivos' => [lo que se lo impide], 'avisos' => [lo que vence pronto]]
+     */
+    private static function acceso(array $fila, array $dcE, array $e, string $hoy): array {
+        $l = Requisitos::estadoDocumentos(self::qDe($fila, $dcE, $e), $hoy);
+        $mot = array_values(array_map(fn($x) => $x[2], array_filter($l, fn($x) => $x[1] === 'critico')));
+        $av = array_values(array_map(fn($x) => $x[2], array_filter($l, fn($x) => $x[1] === 'aviso')));
+        return ['entra' => !$mot, 'motivos' => $mot, 'avisos' => $av];
+    }
+    /** Sus requisitos como viajan a la caseta (q de personal_requisitos): sus documentos primero y después los de su empresa */
+    private static function qDe(array $fila, array $dcE, array $e): array {
+        $q = ['k' => ['dc'], 'dc' => array_merge(self::dc($fila['req']), $dcE)];
+        if (!(int)$e['activo']) $q['db'] = self::BD_EMPRESA;
+        elseif (!$fila['activo']) $q['db'] = self::BD_PERSONA . ($fila['baja'] ? ' (' . self::dmy(substr((string)$fila['baja'], 0, 10)) . ')' : '');
+        return $q;
+    }
+    /** Cada documento que se pide como lo lee la caseta: [nombre, ok | falta | rev | cor | rec, vence (sólo si está aprobado), días de aviso] */
+    private static function dc(array $req, string $suf = ''): array {
+        $out = [];
+        foreach ($req as $r) {
+            $e = in_array($r['estado'], ['vigente', 'por_vencer', 'vencido'], true) ? 'ok'
+               : ($r['estado'] === 'revision' ? 'rev' : ($r['estado'] === 'observado' ? 'cor' : ($r['estado'] === 'rechazado' ? 'rec' : 'falta')));
+            $out[] = [$r['nombre'] . $suf, $e, $e === 'ok' ? (string)($r['vence'] ?? '') : '', (int)($r['aviso_dias'] ?? self::AVISO_DIAS)];
+        }
+        return $out;
     }
 
     /** Todo de una empresa: sus documentos, su personal y cómo va */
@@ -701,13 +734,16 @@ final class Documental {
         $tiposP = array_values(array_filter($tipos, fn($t) => $t['ambito'] === 'P'));
         $reqE = [];
         foreach ($tiposE as $t) $reqE[] = self::req($t, $grupos['0:' . (int)$t['id']] ?? [], $hojas, $hoy, $historial);
+        $dcE = self::dc($reqE, self::DE_LA_EMPRESA);
         $st = $this->pdo->prepare("SELECT * FROM doc_personas WHERE empresa_id = ? ORDER BY activo DESC, nombre");
         $st->execute([(int)$e['id']]);
-        $personas = []; $activas = 0; $completas = 0; $corregir = 0; $faltan = 0;
+        $personas = []; $activas = 0; $completas = 0; $corregir = 0; $faltan = 0; $entran = 0;
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) {
             $f = self::filaPersona($p, $tiposP, $grupos, $hojas, $hoy, $historial);
+            $f['acceso'] = self::acceso($f, $dcE, $e, $hoy);         // (fase 2) ¿puede entrar hoy? (la regla de la caseta)
             if ($f['activo']) {
                 $activas++;
+                if ($f['acceso']['entra']) $entran++;
                 if ($f['resumen']['completo']) $completas++;
                 $corregir += $f['resumen']['corregir'];
                 $faltan += $f['resumen']['faltan'] + $f['resumen']['vencidos'];
@@ -719,7 +755,7 @@ final class Documental {
         foreach ($grupos as $ds) foreach ($ds as $d) if ($d['estado'] === 'P') $porRevisar++;
         return ['empresa' => self::filaEmpresa($e), 'req' => $reqE, 'personas' => $personas,
                 'actividades' => self::actividades($tipos), 'tipos_persona' => array_map([self::class, 'filaTipo'], $tiposP),
-                'resumen' => ['documentos' => $rE, 'personas' => $activas, 'completas' => $completas, 'por_revisar' => $porRevisar,
+                'resumen' => ['documentos' => $rE, 'personas' => $activas, 'completas' => $completas, 'entran' => $entran, 'por_revisar' => $porRevisar,
                               'corregir' => $rE['corregir'] + $corregir, 'faltan' => $rE['faltan'] + $rE['vencidos'] + $faltan,
                               'completa' => ($rE['total'] === 0 || $rE['completo']) && $activas > 0 && $completas === $activas]];
     }
@@ -732,6 +768,7 @@ final class Documental {
         if (!self::esProveedor($usr)) return self::error('Esta es la página de los proveedores.');
         [$e, $mal] = $this->empresaPara([], $usr);
         if (!$e) return self::error($mal);
+        if (empty($usr['vista_previa'])) $this->alDiaSiFalta((int)$e['id']);   // (fase 2) quien se registró antes, con su carnet
         $a = $this->armar($e, $this->tiposActivos(), true);
         // Los avisos: lo que se revisó en los últimos días
         $st = $this->pdo->prepare("SELECT d.id, d.estado, d.revisado, d.motivo, d.persona_id, t.nombre AS tipo, p.nombre AS persona
@@ -767,7 +804,12 @@ final class Documental {
         [$grupos, $hojas] = $this->documentosDe((int)$e['id']);
         $tipos = $this->tiposActivos();
         $tiposP = array_values(array_filter($tipos, fn($t) => $t['ambito'] === 'P'));
-        return ['status' => 'success', 'persona' => self::filaPersona($pe, $tiposP, $grupos, $hojas, self::hoy(), true), 'empresa' => self::filaEmpresa($e),
+        $hoy = self::hoy();
+        $reqE = [];
+        foreach ($tipos as $t) if ($t['ambito'] === 'E') $reqE[] = self::req($t, $grupos['0:' . (int)$t['id']] ?? [], $hojas, $hoy, false);
+        $f = self::filaPersona($pe, $tiposP, $grupos, $hojas, $hoy, true);
+        $f['acceso'] = self::acceso($f, self::dc($reqE, self::DE_LA_EMPRESA), $e, $hoy);
+        return ['status' => 'success', 'persona' => $f, 'empresa' => self::filaEmpresa($e),
                 'actividades' => self::actividades($tipos)] + self::limites();
     }
 
@@ -827,6 +869,7 @@ final class Documental {
             $id = (int)$this->pdo->lastInsertId();
             $msg = 'Se registró a ' . $nombre . ': ahora sube sus documentos.';
         }
+        $this->alDia((int)$e['id'], $id);               // (fase 2) su carnet y la base del personal
         return ['message' => $msg] + $this->persona(['id' => $id], $usr);
     }
     /** DOC_PERSONA_BAJA {id, activo: 0|1}: ya no trabaja con la empresa (o regresa). Sus documentos se quedan. */
@@ -841,10 +884,144 @@ final class Documental {
             $st->execute([(string)$pe['curp'], (int)$pe['id']]);
             if ((int)$st->fetchColumn()) return self::error('Esa CURP ya está registrada otra vez: no se puede reactivar.');
             $this->pdo->prepare("UPDATE doc_personas SET activo = 1, baja = NULL, baja_por = '', cambiado = ?, cambiado_por = ? WHERE id = ?")->execute([self::ahoraTxt(), self::quien($usr), (int)$pe['id']]);
+            $this->alDia((int)$pe['empresa_id'], (int)$pe['id']);
             return ['status' => 'success', 'message' => $pe['nombre'] . ' está activa otra vez.'];
         }
         $this->pdo->prepare("UPDATE doc_personas SET activo = 0, baja = ?, baja_por = ? WHERE id = ?")->execute([self::ahoraTxt(), self::quien($usr), (int)$pe['id']]);
-        return ['status' => 'success', 'message' => 'Se dio de baja a ' . $pe['nombre'] . ' (sus documentos se quedan en el historial).'];
+        $this->alDia((int)$pe['empresa_id'], (int)$pe['id']);   // (fase 2) se queda en la base con su carnet, pero ya no entra
+        return ['status' => 'success', 'message' => 'Se dio de baja a ' . $pe['nombre'] . ' (sus documentos se quedan en el historial; en la caseta, su carnet ya no entra).'];
+    }
+
+    /* ── La base del personal y la caseta (fase 2) ──────────────────────────────────────────────────────────────────────────
+       Respuestas del usuario: la base del personal de TMZ sale del control documental; y, de la demo: «Desde la plataforma los
+       clientes podrán descargar su propio QR de ingreso… aun cuando no tengan la información completa, pero se les negará el
+       acceso». Cada persona registrada recibe su carnet («TMZ-0001»: doc_personas.codigo guarda su número, «00001»; ese es su ID) y
+       queda en la base del personal (su nombre, el de su empresa y su puesto) con sus documentos y los de su empresa como requisitos
+       (q.dc, Requisitos::estadoDocumentos): la caseta, Buscar persona, VALIDAR PERSONA y la consulta en línea deciden con ellos,
+       también sin internet (viajan con la copia de la base; el vencimiento se revisa con el día). Se pone al día cada vez que cambia
+       algo de la persona, de su empresa, de sus documentos o de la lista (sincronizar). Quien se da de baja (o cuya empresa se
+       desactiva) se queda en la base con su carnet, pero no entra. «Cargar Excel» y Personal y permisos no tocan esos carnets
+       (Planta::idDocumental). */
+    public const QUIEN_BASE = 'CONTROL DOCUMENTAL';
+    public const DE_LA_EMPRESA = ' (de la empresa)';
+    public const BD_PERSONA = 'DADO DE BAJA POR SU EMPRESA';
+    public const BD_EMPRESA = 'SU EMPRESA ESTÁ DESACTIVADA EN EL CONTROL DOCUMENTAL';
+
+    /** ¿Las personas van a la base del personal? (la planta con su carnet de ingreso: TMZ) */
+    private static function conBase(): bool { return class_exists('Planta') && Planta::carnet() !== null; }
+    /** El carnet como va impreso («TMZ-0007»), o '' si todavía no tiene */
+    public static function carnetDe(string $codigo): string { return $codigo === '' || !class_exists('Planta') ? '' : Planta::textoCarnet($codigo); }
+
+    private function candado(): bool {
+        try { return (int)$this->pdo->query("SELECT GET_LOCK(CONCAT(DATABASE(), '.doc_carnets'), 10)")->fetchColumn() === 1; }
+        catch (\Throwable $e) { return false; }
+    }
+    private function soltar(): void {
+        try { $this->pdo->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '.doc_carnets'))"); } catch (\Throwable $e) { }
+    }
+    /** El siguiente número de carnet: después del más alto de la base (en el rango del carnet), del más alto que ya dio y del último anotado
+     *  (un carnet nunca se le da a otra persona) */
+    private function siguienteCarnet(int $max): int {
+        $enBase = (int)$this->pdo->query("SELECT COALESCE(MAX(CAST(clave AS UNSIGNED)), 0) FROM personal WHERE clave REGEXP '^[0-9]{1,9}$'
+                                            AND CAST(clave AS UNSIGNED) BETWEEN 1 AND " . (int)$max)->fetchColumn();
+        $dados = (int)$this->pdo->query("SELECT COALESCE(MAX(CAST(codigo AS UNSIGNED)), 0) FROM doc_personas WHERE codigo REGEXP '^[0-9]{1,9}$'")->fetchColumn();
+        $ult = (int)($this->pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'doc_carnet_ultimo'")->fetchColumn() ?: 0);
+        return max($enBase, $dados, $ult) + 1;
+    }
+    /** Le da su carnet a una persona (con el candado: dos a la vez no reciben el mismo). Su número («00007») o '' si no se pudo. */
+    private function darCarnet(int $personaId): string {
+        $c = Planta::carnet();
+        if (!$c || !$this->candado()) return '';
+        try {
+            $st = $this->pdo->prepare("SELECT codigo FROM doc_personas WHERE id = ?");
+            $st->execute([$personaId]);
+            $ya = (string)$st->fetchColumn();
+            if ($ya !== '') return $ya;
+            $max = 10 ** $c['digitos'] - 1;
+            $n = $this->siguienteCarnet($max);
+            if ($n > $max) { error_log('[documental] ya no quedan carnets libres'); return ''; }
+            $codigo = Personal::idMostrado((string)$n);
+            $this->pdo->prepare("UPDATE doc_personas SET codigo = ? WHERE id = ? AND codigo = ''")->execute([$codigo, $personaId]);
+            $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('doc_carnet_ultimo', ?, NOW())
+                                 ON DUPLICATE KEY UPDATE valor = GREATEST(CAST(valor AS UNSIGNED), CAST(VALUES(valor) AS UNSIGNED)), actualizado = NOW()")
+                      ->execute([(string)$n]);
+            return $codigo;
+        } finally {
+            $this->soltar();
+        }
+    }
+    /** Pone al día en la base del personal a las personas de una empresa (o sólo a una): su carnet, sus datos y sus documentos. Las
+     *  tabletas de la caseta lo saben en menos de un minuto (sube la versión de la base sólo si algo cambió). */
+    public function sincronizar(int $empresaId, int $soloPersona = 0): void {
+        if (!self::conBase()) return;
+        $e = $this->empresaPorId($empresaId);
+        if (!$e) return;
+        Personal::asegurarTablas($this->pdo);
+        $sql = "SELECT * FROM doc_personas WHERE empresa_id = ?" . ($soloPersona > 0 ? " AND id = " . (int)$soloPersona : '');
+        $st = $this->pdo->prepare($sql);
+        $st->execute([$empresaId]);
+        $personas = $st->fetchAll(PDO::FETCH_ASSOC);
+        if (!$personas) return;
+        $tipos = $this->tiposActivos();
+        [$grupos, $hojas] = $this->documentosDe($empresaId);
+        $hoy = self::hoy();
+        $tiposP = array_values(array_filter($tipos, fn($t) => $t['ambito'] === 'P'));
+        $reqE = [];
+        foreach ($tipos as $t) if ($t['ambito'] === 'E') $reqE[] = self::req($t, $grupos['0:' . (int)$t['id']] ?? [], $hojas, $hoy, false);
+        $dcE = self::dc($reqE, self::DE_LA_EMPRESA);
+        $empresa = mb_substr(textoEstandar((string)$e['nombre']), 0, 150);
+        $sel = $this->pdo->prepare("SELECT nombre, empresa, cargo FROM personal WHERE clave = ?");
+        $ins = $this->pdo->prepare("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), ?)");
+        $upd = $this->pdo->prepare("UPDATE personal SET nombre = ?, empresa = ?, cargo = ?, actualizado = NOW(), actualizado_por = ? WHERE clave = ?");
+        $cambio = false; $reqs = [];
+        foreach ($personas as $p) {
+            $codigo = (string)$p['codigo'];
+            if ($codigo === '') {
+                if (!(int)$p['activo']) continue;           // nunca tuvo carnet y ya no trabaja con la empresa
+                $codigo = $this->darCarnet((int)$p['id']);
+                if ($codigo === '') continue;
+            }
+            $clave = ControlAccesos::claveId($codigo);
+            $nom = mb_substr(textoEstandar((string)$p['nombre']), 0, 150);
+            $cargo = mb_substr(textoEstandar((string)$p['puesto']), 0, 150);
+            $sel->execute([$clave]);
+            $ya = $sel->fetch(PDO::FETCH_ASSOC);
+            if (!$ya) { $ins->execute([$clave, $codigo, $nom, $empresa, $cargo, self::QUIEN_BASE]); $cambio = true; }
+            elseif ((string)$ya['nombre'] !== $nom || (string)$ya['empresa'] !== $empresa || (string)$ya['cargo'] !== $cargo) {
+                $upd->execute([$nom, $empresa, $cargo, self::QUIEN_BASE, $clave]); $cambio = true;
+            }
+            $f = self::filaPersona($p, $tiposP, $grupos, $hojas, $hoy, false, false);
+            $reqs[$clave] = [$codigo, self::qDe($f, $dcE, $e)];
+        }
+        if ($reqs && Requisitos::guardar($this->pdo, $reqs, self::QUIEN_BASE) > 0) $cambio = true;
+        if ($cambio) Personal::tocarBase($this->pdo);
+    }
+    /** Lo mismo de todas las empresas (cambió la lista de documentos que se piden) */
+    public function sincronizarTodo(): void {
+        if (!self::conBase()) return;
+        foreach ($this->pdo->query("SELECT id FROM doc_empresas")->fetchAll(PDO::FETCH_COLUMN) as $id) $this->alDia((int)$id);
+    }
+    /** sincronizar sin detener lo que se estaba haciendo (si algo falla, queda en el registro de errores y se pone al día la próxima vez) */
+    private function alDia(int $empresaId, int $soloPersona = 0): void {
+        try { $this->sincronizar($empresaId, $soloPersona); }
+        catch (\Throwable $x) { error_log('[documental] base del personal: ' . $x->getMessage()); }
+    }
+    /** Al abrir la empresa: si alguien activo todavía no tiene carnet (se registró antes de la fase 2), se pone al día */
+    private function alDiaSiFalta(int $empresaId): void {
+        if (!self::conBase()) return;
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM doc_personas WHERE empresa_id = ? AND activo = 1 AND codigo = ''");
+        $st->execute([$empresaId]);
+        if ((int)$st->fetchColumn() > 0) $this->alDia($empresaId);
+    }
+    /** (carnets.html) Las claves de la base de la empresa del proveedor (los que tienen carnet), o null si la cuenta no tiene empresa */
+    public function clavesDe(array $usr): ?array {
+        $e = $this->empresaDe($usr);
+        if (!$e) return null;
+        $st = $this->pdo->prepare("SELECT codigo FROM doc_personas WHERE empresa_id = ? AND codigo <> ''");
+        $st->execute([(int)$e['id']]);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $c) $out[ControlAccesos::claveId((string)$c)] = true;
+        return $out;
     }
 
     /* ── Subir un documento: primero los datos, después cada hoja ───────────────────────────────────────────────────────── */
@@ -938,6 +1115,7 @@ final class Documental {
         // El que se subía o esperaba revisión de este mismo requisito queda fuera: se revisa el más nuevo
         $this->pdo->prepare("UPDATE doc_documentos SET estado = 'X', motivo = 'Se subió otro en su lugar' WHERE empresa_id = ? AND persona_id = ? AND tipo_id = ? AND id <> ? AND estado IN ('C', 'P')")
                   ->execute([(int)$e['id'], $pe ? (int)$pe['id'] : 0, (int)$t['id'], (int)$d['id']]);
+        $this->alDiaDoc($d);
         return ['status' => 'success', 'message' => '«' . $t['nombre'] . '»' . ($pe ? ' de ' . $pe['nombre'] : '') . ': ' . $n . ($n === 1 ? ' hoja' : ' hojas') . '.'] + $this->estadoHojas($d);
     }
 
@@ -1005,8 +1183,10 @@ final class Documental {
             return ['status' => 'success', 'n' => $n, 'ya' => true, 'message' => 'Esa hoja ya estaba guardada.'] + $this->estadoHojas($d);
         }
         $e = $this->estadoHojas($d);
-        if ($e['completo'] && $d['estado'] === 'C')
+        if ($e['completo'] && $d['estado'] === 'C') {
             $this->pdo->prepare("UPDATE doc_documentos SET estado = 'P', completo = ? WHERE id = ? AND estado = 'C'")->execute([self::ahoraTxt(), (int)$d['id']]);
+            $this->alDiaDoc($d);                        // (fase 2) en la caseta: «EN REVISIÓN»
+        }
         return ['status' => 'success', 'n' => $n, 'message' => $e['completo'] ? 'Documento completo: ya está en revisión.' : 'Hoja ' . $n . ' guardada.'] + $e;
     }
 
@@ -1019,8 +1199,11 @@ final class Documental {
         if (!in_array($d['estado'], ['C', 'P'], true)) return self::error('Ese documento ya se revisó: queda en el historial (sube otro si hay que cambiarlo).');
         $this->borrarHojas((int)$d['id']);
         $this->pdo->prepare("UPDATE doc_documentos SET estado = 'X', motivo = ? WHERE id = ?")->execute(['Lo quitó ' . self::quien($usr), (int)$d['id']]);
+        $this->alDiaDoc($d);
         return ['status' => 'success', 'message' => 'Se quitó el documento.'];
     }
+    /** (fase 2) Después de un cambio en un documento: la base de su persona o, si es de la empresa, de todo su personal */
+    private function alDiaDoc(array $d): void { $this->alDia((int)$d['empresa_id'], (int)$d['persona_id']); }
     private function borrarHojas(int $docId): void {
         $st = $this->pdo->prepare("SELECT ruta, mini FROM doc_hojas WHERE documento_id = ?");
         $st->execute([$docId]);
@@ -1100,6 +1283,7 @@ final class Documental {
             $u = $this->pdo->prepare("UPDATE doc_documentos SET estado = 'A', fecha = ?, vence = ?, revisado = ?, revisor = ?, revisor_usuario = ?, motivo = '' WHERE id = ? AND estado = 'P'");
             $u->execute([$fecha !== '' ? $fecha : null, $vence !== '' ? $vence : null, $ahora, self::quien($usr), (string)($usr['usuario'] ?? ''), (int)$d['id']]);
             if (!$u->rowCount()) return self::error('Ese documento lo acaba de revisar alguien más.');
+            $this->alDiaDoc($d);                        // (fase 2) la caseta lo sabe en menos de un minuto
             return ['status' => 'success', 'estado' => 'A', 'message' => 'Aprobado: «' . $d['tipo_nombre'] . '»' . ($vence !== '' ? ', vigente hasta el ' . self::dmy($vence) : '') . '.'];
         }
         if ($accion !== 'observar' && $accion !== 'rechazar') return self::error('Elige si se aprueba, se observa o se rechaza.');
@@ -1109,6 +1293,7 @@ final class Documental {
         $u = $this->pdo->prepare("UPDATE doc_documentos SET estado = ?, revisado = ?, revisor = ?, revisor_usuario = ?, motivo = ? WHERE id = ? AND estado = 'P'");
         $u->execute([$estado, $ahora, self::quien($usr), (string)($usr['usuario'] ?? ''), $motivo, (int)$d['id']]);
         if (!$u->rowCount()) return self::error('Ese documento lo acaba de revisar alguien más.');
+        $this->alDiaDoc($d);
         $aviso = $this->avisar($d, $estado, $motivo, $usr);
         $this->pdo->prepare("UPDATE doc_documentos SET aviso = ? WHERE id = ?")->execute([$aviso['clave'], (int)$d['id']]);
         return ['status' => 'success', 'estado' => $estado, 'aviso' => $aviso['clave'],
