@@ -488,7 +488,7 @@
         </div>
         <div class="carga" id="c-nuevas" hidden>
           <h2 id="cn-tit">Darles su credencial de acceso</h2>
-          <p class="nota" id="cn-nota-propio" hidden style="margin-top:4px">Cada quien recibe <b>su QR de AVBA</b> (del 90001 en adelante): es suyo y no depende de la base del cliente.
+          <p class="nota" id="cn-nota-propio" hidden style="margin-top:4px">Cada quien recibe <b>su QR de AVBA</b> (del <span class="qr-desde">90001</span> en adelante): es suyo y no depende de la base del cliente.
             Sirve en la caseta para sus entradas y salidas y <b>su asistencia se marca sola</b>. Empieza de cero: la caseta le toma su fotografía la primera vez.
             Después imprimes sus QR. Nada cambia hasta que toques el botón de abajo.</p>
           <p class="nota" id="cn-nota" style="margin-top:4px">En esta planta los IDs los pone el sistema. A cada quien se le pone <b>el siguiente ID</b>, entra a la base del personal
@@ -1494,7 +1494,7 @@
   // La planta que pone sus IDs (CDU): a quien no tiene credencial se le da una («Darles credencial»); la que lee QR: se imprimen
   var IDS_AUTO = false, PLANTA_QR = false;
   // (CDU, ids.propios) el QR propio del personal de AVBA: cada quien lo recibe al darlo de alta; los carnets del cliente se apagan aquí
-  var PROPIOS = false, SIN_QR = 0, APAGADOS = null, CARNETS_CLIENTE = 0;
+  var PROPIOS = false, PROPIOS_DESDE = 90001, SIN_QR = 0, APAGADOS = null, CARNETS_CLIENTE = 0;
   function cargarColaboradores() {
     return Promise.all([traerPlantas(), api('ASIS_COLABORADORES', null, 'GET')]).then(function (x) {
       var r = x[1];
@@ -1502,7 +1502,9 @@
       reglaTurnos(r);
       COLABS = r.colaboradores; SIN_CRED = r.sin_credencial || 0; BASE_CRED = r.base_credenciales || 0; POR_REV = r.por_revisar || 0; DE_LA_BASE = r.de_la_base || 0;
       AVISO_PLANTA = r.aviso_planta || ''; IDS_AUTO = !!r.ids_automaticos; PLANTA_QR = !!r.qr;
-      PROPIOS = !!r.propios; SIN_QR = r.sin_qr_propio || 0; APAGADOS = r.apagados || null; CARNETS_CLIENTE = r.carnets_cliente || 0;
+      PROPIOS = !!r.propios; SIN_QR = r.sin_qr_propio || 0;
+      // el primer número del QR propio de esta planta (ids.propios: CDU 90001, TMZ 70001)
+      PROPIOS_DESDE = r.propios_desde || 90001; [].forEach.call(document.querySelectorAll('.qr-desde'), function (x) { x.textContent = PROPIOS_DESDE; }); APAGADOS = r.apagados || null; CARNETS_CLIENTE = r.carnets_cliente || 0;
       // (CDU) los puestos de la planta (regla puestosAvba): sugerencias del campo «Puesto» de la ficha
       $('fc-puestos').innerHTML = (Array.isArray(r.puestos) ? r.puestos : []).map(function (p) { return '<option value="' + esc(mayus(p)) + '">'; }).join('');
       var sel = +$('c-planta').value || 0;
@@ -1576,7 +1578,7 @@
     if (el.hidden) return;
     var conQr = COLABS.filter(function (c) { return c.activo && c.qr_propio; }).length;
     var f = APAGADOS ? fechaHora(APAGADOS.fecha) : '';
-    $('c-propios-txt').innerHTML = '<b>Cada colaborador tiene su QR de AVBA</b> (del 90001 en adelante): se le pone al darlo de alta y es independiente de la base del cliente. ' +
+    $('c-propios-txt').innerHTML = '<b>Cada colaborador tiene su QR de AVBA</b> (del ' + PROPIOS_DESDE + ' en adelante): se le pone al darlo de alta y es independiente de la base del cliente. ' +
       'Sirve en la caseta para sus entradas y salidas y su asistencia se marca sola. ' + conQr + (conQr === 1 ? ' colaborador lo tiene.' : ' colaboradores lo tienen.') +
       '<br><span id="c-carnets-txt">' + (APAGADOS
         ? '⛔ <b>Los carnets del cliente del personal de AVBA ya no sirven</b> en la caseta (desde el ' + esc(f) + (APAGADOS.por ? ', ' + esc(APAGADOS.por) : '') + '): quien pase uno ve que debe usar su QR de AVBA.'
@@ -1622,7 +1624,7 @@
     // (CDU) su QR de AVBA (lo pone el sistema: no se escribe); el campo de abajo es el carnet del cliente
     $('fc-qr').hidden = !PROPIOS;
     $('fc-qr').innerHTML = !PROPIOS ? '' : c && c.qr_propio ? '<b>Su QR de AVBA: ' + esc(c.qr_propio) + '</b> (se le puso al darlo de alta: es suyo y no se cambia).'
-                                    : c && !c.activo ? 'Al reactivarlo vuelve con su QR de AVBA.' : '<b>Al guardar recibe su QR de AVBA</b> automáticamente (del 90001 en adelante).';
+                                    : c && !c.activo ? 'Al reactivarlo vuelve con su QR de AVBA.' : '<b>Al guardar recibe su QR de AVBA</b> automáticamente (del ' + PROPIOS_DESDE + ' en adelante).';
     $('fc-l-cred').textContent = PROPIOS ? 'Carnet del cliente (opcional)' : 'Número de su credencial de acceso';
     // (CDU) los datos que mandó con el enlace del registro (sangre, identificación, cuenta): sólo al pedirlos
     $('fc-reg').hidden = !(c && c.con_registro); $('fc-reg-datos').innerHTML = '';

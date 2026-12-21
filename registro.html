@@ -172,6 +172,7 @@
   var IDENT = { INE: 'INE', PASAPORTE: 'Pasaporte', LICENCIA: 'Licencia de conducir', OTRA: 'Otra' };
   var CON_REVERSO = { INE: 1, LICENCIA: 1 };
   var BANCOS = {};                         // los manda el servidor (REG_FORM)
+  var QR_DESDE = 90001;                    // el primer número del QR de AVBA de esta planta (REG_FORM: CDU 90001, TMZ 70001)
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
   function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -329,7 +330,7 @@
   function problema() {
     if (!nombreBueno($('nombre').value)) return ['nombre', 'Escribe tu nombre completo (nombre y apellidos), sin números.'];
     if (!F.tieneQr) return ['tiene-qr', 'Dinos si ya tienes tu QR de AVBA.'];
-    if (F.tieneQr === 'si' && !/^9[0-9]{4}$/.test(soloNumeros($('qr-pedido').value).replace(/^0+/, ''))) return ['qr-pedido', 'El número de tu QR de AVBA tiene 5 números y empieza con 9. Si no lo sabes, elige «No tengo».'];
+    if (F.tieneQr === 'si' && !(function (n) { return /^[0-9]{5}$/.test(n) && +n >= QR_DESDE && +n < 99999; })(soloNumeros($('qr-pedido').value).replace(/^0+/, ''))) return ['qr-pedido', 'El número de tu QR de AVBA tiene 5 números y empieza con ' + String(QR_DESDE).charAt(0) + '. Si no lo sabes, elige «No tengo».'];
     if (!F.sangre) return ['sangre', 'Elige tu tipo de sangre (o «No lo sé»).'];
     var al = numero($('altura').value), cm = al < 3 ? al * 100 : al;
     if (!(cm >= 120 && cm <= 230)) return ['altura', 'Escribe tu altura en metros, por ejemplo 1.72.'];
@@ -439,6 +440,7 @@
       return;
     }
     BANCOS = r.bancos || {};
+    QR_DESDE = r.qr_desde || 90001; $('qr-pedido').placeholder = 'Ej. ' + QR_DESDE;
     nuevoFormulario();
     // Si ya mandó su registro desde este teléfono, lo primero que ve es cómo va
     $('f').hidden = !!ENVIOS.length;

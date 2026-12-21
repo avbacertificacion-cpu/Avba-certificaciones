@@ -1006,7 +1006,7 @@ final class Asistencia {
                 // La planta que pone sus IDs y lee QR (CDU): a quien no tiene credencial se le da una («Darles credencial») y se imprime su QR
                 'ids_automaticos' => Planta::ids()['automaticos'], 'qr' => Planta::lector() === 'qr']
              // (CDU) el QR propio del personal de AVBA: quién no lo tiene y si los carnets del cliente ya se apagaron
-             + ($propios ? ['propios' => true, 'sin_qr_propio' => count(array_filter($r, fn($c) => $c['activo'] && $c['qr_propio'] === '')),
+             + ($propios ? ['propios' => true, 'propios_desde' => (int)(Planta::ids()['propios']['desde'] ?? 90001), 'sin_qr_propio' => count(array_filter($r, fn($c) => $c['activo'] && $c['qr_propio'] === '')),
                             'apagados' => self::apagadosInfo($this->pdo), 'carnets_cliente' => count(array_filter($r, fn($c) => $c['activo'] && $c['qr_propio'] !== '' && $c['credenciales'])),
                             // los puestos de la planta (regla puestosAvba): el campo «Puesto» de la ficha los sugiere
                             'puestos' => Planta::puestosAvba()] : []);
@@ -1369,6 +1369,7 @@ final class Asistencia {
             foreach ($lista as $e) { $k = (string)$activos[$e['cid']]['planta_id']; $porPlanta[$k] = ['id' => (int)$k, 'nombre' => $e['planta'], 'n' => ($porPlanta[$k]['n'] ?? 0) + 1]; }
             usort($porPlanta, fn($a, $b) => strcmp($a['nombre'], $b['nombre']));
             return ['status' => 'success', 'total' => count($lista), 'plantas' => array_values($porPlanta), 'sin_qr_total' => count($sinQr),
+                    'qr_desde' => (int)(Planta::ids()['propios']['desde'] ?? 90001),
                     'turnos' => self::conTurnos(), 'planta' => Planta::nombre()];
         }
         $noSon = [];                                            // pedidos que no son el QR de AVBA de un colaborador activo

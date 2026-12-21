@@ -234,6 +234,8 @@ correr sigue api/descansos         "( bash $T/plantas.sh >/dev/null && node $T/p
 correr sigue pantalla/descansos    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/descansos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La app propia de CDU («AVBA CDU»): sólo CDU, lee el QR con la página y sus actualizaciones van aparte de las de ATC
 correr sigue pantalla/app_cdu     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/app_cdu_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# La planta TMZ (Quantum Tamazunchale): la tercera copia, lo de CDU con sus propios números (carnet TMZ-0001, IDs 30001, QR de AVBA 70001, VIS-0100)
+correr sigue pantalla/tmz_planta  "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/tmz_planta_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La ficha de cada persona en la caseta (CDU, QR): la fotografía de la primera vez, incidencias en amarillo y vetos en rojo
 correr sigue pantalla/fichas      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/fichas_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # ATC como antes: la ficha de la persona y la base local son sólo de CDU (reglas fichaPersona y baseLocal); en ATC, ni la foto de la persona,

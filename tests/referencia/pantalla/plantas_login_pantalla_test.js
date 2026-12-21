@@ -105,7 +105,9 @@ async function entrar(p, usuario, password) {
     const pc = await equipo(b, { sesion: ['ca_sesion', { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }] });
     await pc.goto(ATC + 'index.html');
     await pc.waitForSelector('#otra-planta:not([hidden])');
-    ok(/^Ir a la planta CDU$/.test((await pc.textContent('#otra-planta')).trim()), 'en una computadora dice «Ir a la planta CDU»');
+    const otraTx = (await pc.textContent('#otra-planta')).trim();
+    // (desde el 21/12/2026 también la planta TMZ: «Ir a la planta CDU · Ir a la planta TMZ»)
+    ok(/^Ir a la planta CDU( · Ir a la planta TMZ)?$/.test(otraTx), 'en una computadora dice «Ir a la planta CDU» (' + otraTx + ')');
     await pc.context().close();
     const pl = await equipo(b, { app: true, sesion: ['ca_sesion', { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' }] });
     await pl.goto(ATC + 'index.html');

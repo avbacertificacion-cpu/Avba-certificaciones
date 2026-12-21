@@ -18,9 +18,10 @@ name: Deploy Control de Accesos a Hostinger
 #
 # PLANTAS: el mismo código se publica en una carpeta por planta, cada una con su
 # propia base de datos y sus cuentas (su config/config.php, que vive sólo en el
-# servidor): controlaccesos = ATC, controlaccesos-cdu = CDU (lee QR). La carpeta
+# servidor): controlaccesos = ATC, controlaccesos-cdu = CDU (lee QR),
+# controlaccesos-tmz = TMZ (Quantum Tamazunchale, lee QR). La carpeta
 # dice cuál es (api/Planta.php, js/planta.js). Una planta nueva se instala con
-# instalar.php (crea su config.php). Primero ATC; si una falla, la otra sigue.
+# instalar.php (crea su config.php). Primero ATC; si una falla, las otras siguen.
 
 on:
   workflow_dispatch:
@@ -40,7 +41,7 @@ jobs:
       fail-fast: false
       max-parallel: 1          # una carpeta después de la otra (ATC primero)
       matrix:
-        carpeta: [controlaccesos, controlaccesos-cdu]
+        carpeta: [controlaccesos, controlaccesos-cdu, controlaccesos-tmz]
     steps:
       - name: Checkout del repo
         uses: actions/checkout@v4

@@ -7,7 +7,7 @@ apply plugin: 'com.android.application'
 def almacenFirma = System.getenv('AVBA_KEYSTORE_PATH')
 def firmaPrueba = System.getenv('AVBA_FIRMA_PRUEBA')
 def codigoVersion = (System.getenv('AVBA_VERSION_CODE') ?: '1').toInteger()
-// Cada app lleva su propio número de versión (AVBA_VERSION_CODE_ATC, AVBA_VERSION_CODE_CDU; si no, el general)
+// Cada app lleva su propio número de versión (AVBA_VERSION_CODE_ATC, _CDU, _TMZ; si no, el general)
 def codigoDe = { String planta -> (System.getenv('AVBA_VERSION_CODE_' + planta.toUpperCase()) ?: System.getenv('AVBA_VERSION_CODE') ?: '1').toInteger() }
 
 android {
@@ -58,6 +58,17 @@ android {
             buildConfigField "String", "URL_APK", '"https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos-cdu.apk"'
             buildConfigField "String", "URL_INFO", '"https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos-cdu.json"'
             buildConfigField "String", "NOMBRE_APK", '"avba-control-accesos-cdu.apk"'
+        }
+        // tmz: «AVBA TMZ» (Quantum Tamazunchale, 21/12/2026), como la de CDU: otra app que abre la planta TMZ y lee el QR con la
+        // página; su capacitor.config.json en src/tmz/assets lo arma scripts/app-cdu.mjs; sus archivos avba-control-accesos-tmz.apk y .json
+        tmz {
+            dimension "planta"
+            applicationId "mx.com.avba.controlaccesos.tmz"
+            versionCode codigoDe('tmz')
+            buildConfigField "String", "PLANTA", '"tmz"'
+            buildConfigField "String", "URL_APK", '"https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos-tmz.apk"'
+            buildConfigField "String", "URL_INFO", '"https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos-tmz.json"'
+            buildConfigField "String", "NOMBRE_APK", '"avba-control-accesos-tmz.apk"'
         }
     }
     signingConfigs {

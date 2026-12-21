@@ -71,12 +71,12 @@
       <script>
         (function () {
           var P = window.CA_PLANTA || {}, aqui = (P.nombre || 'ATC'), otras = [];
-          [{ clave: '', nombre: 'ATC' }, { clave: 'cdu', nombre: 'CDU' }].forEach(function (x) { if (x.clave !== (P.clave || '')) otras.push(x); });
+          (P.plantas || [{ clave: 'atc', nombre: 'ATC' }]).forEach(function (x) { if (x.clave !== (P.clave || 'atc')) otras.push({ clave: x.clave === 'atc' ? '' : x.clave, nombre: x.nombre }); });
           var h = '📍 Esta lista es <b>sólo de la planta ' + aqui + '</b>: sólo la ven los guardias, el administrador y el auxiliar de ' + aqui + '.';
           otras.forEach(function (x) {
             var base = P.baseDe ? P.baseDe(x.clave) : '';
             h += ' Los correos de la planta ' + x.nombre + ' se agregan en su propia pantalla de Cuentas' +
-              (base && P.app !== 'cdu' ? ': <a href="' + base + 'cuentas.html" id="co-ir-' + (x.clave || 'atc') + '">Ir a Cuentas de la planta ' + x.nombre + ' ›</a>' : '.');
+              (base && !(P.app && P.app !== 'atc') ? ': <a href="' + base + 'cuentas.html" id="co-ir-' + (x.clave || 'atc') + '">Ir a Cuentas de la planta ' + x.nombre + ' ›</a>' : '.');
           });
           document.getElementById('co-planta').innerHTML = h;
         })();

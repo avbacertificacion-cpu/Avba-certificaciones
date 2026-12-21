@@ -1,0 +1,79 @@
+{
+  "_nota": "Reglas propias de la planta TMZ (Quantum Tamazunchale; pedido del usuario, 21/12/2026: «Necesito que prepares todo para una nueva planta, quantum tamazunchale, todo lo que ya tenemos»): la copia del sistema en public_html/controlaccesos-tmz (gestion.avba.com.mx/controlaccesos-tmz/), con su propia base de datos y sus cuentas. Es la misma configuración de CDU (lee el QR del carnet, la ficha de cada persona, la base local, la consulta en línea, la ruta crítica, el supervisor, el auxiliar, los carnets, el QR propio del personal de AVBA, los turnos…; cada regla está explicada en api/plantas/cdu.json) más los descansos programados de ATC (tarjeta.descansos: la de api/accesos-tarjeta.json, true). Lo que cambia, para que una credencial de otra planta nunca se tome por la de otra persona: el carnet de ingreso es «TMZ-0001» (tarjeta.qr.carnet y qr.patron: el QR «AVBA-0001» de CDU aquí no se acepta), los IDs que pone el sistema empiezan en el 30001 (ids.desde; en CDU, 10001), el QR propio del personal de AVBA en el 70001 (ids.propios; en CDU, 90001) y las credenciales temporales son «VIS-0100» (tarjeta.temporal: no pueden empezar con TMZ, como el carnet).",
+  "nombre": "TMZ",
+  "lector": "qr",
+  "plantaDelPersonal": "TMZ",
+  "perfiles": [
+    "SUPERVISOR",
+    "AUXILIAR"
+  ],
+  "_puestos": "puestosAvba: los puestos del personal de AVBA en esta planta. Al aprobar un registro por enlace (Control de asistencia → Registros) se elige uno de esta lista desplegable, obligatorio, también si ya era colaborador: queda como su puesto en Colaboradores (pedido del usuario: «En la lista desplegable para el personal de AVBA debe aparecer control de acceso, supervisores de seguridad, paramédicos y punto de hidratación. Antes de aprobar, me debe aparecer esa lista desplegable y poder seleccionar»). En Colaboradores el campo «Puesto» los sugiere. Se agregan o se quitan aquí, sin tocar código (api/RegistroAvba.php, asistencia.html).",
+  "puestosAvba": [
+    "Control de acceso",
+    "Supervisores de seguridad",
+    "Paramédicos",
+    "Punto de hidratación"
+  ],
+  "_turnos": "puestosConTurno: los puestos del personal de AVBA que trabajan en turno de día o de noche (pedido del usuario: «vamos a hacer la separación entre turno de día y turno de noche. Solo aplica para control de acceso y para médicos. Para hidratación es solo un turno»; el 19/12/2026, con el listado de los 8 supervisores de seguridad de CDU —5 de día y 3 de noche—, los supervisores también: «Supervisores de seguridad»). Cada colaborador de esos puestos tiene su turno (Colaboradores, al aprobar su registro o en la plantilla de la semana), desde una semana en adelante, y la semana, la plantilla y los pagos lo separan; los demás puestos (hidratación), un solo turno. El sueldo por día es el mismo en los dos turnos (respuesta del usuario). Un puesto cuenta si su nombre trae el de la lista sin la «s» ni la vocal del final («PARAMÉDICA», «CONTROL DE ACCESOS»). Se agregan o se quitan aquí, sin tocar código (api/Asistencia.php, asistencia.html).",
+  "puestosConTurno": [
+    "Control de acceso",
+    "Paramédicos",
+    "Médicos",
+    "Supervisores de seguridad"
+  ],
+  "vistaPerfiles": true,
+  "omitirTurnoNoche": true,
+  "sharepoint": true,
+  "fechasMesDia": true,
+  "ids": {
+    "_nota": "Como en CDU (ver api/plantas/cdu.json): el ID es el número del carnet de ingreso («TMZ-0001» es el ID 00001); a quien viene sin carnet el sistema le pone el siguiente desde el 30001; un ID nunca cambia de persona (fijos). Los rangos son otros que los de CDU: así el QR de un ID del sistema o del personal de AVBA de CDU leído aquí sale «no está en la base», nunca otra persona.",
+    "automaticos": true,
+    "desde": 30001,
+    "fijos": true,
+    "propios": {
+      "desde": 70001
+    }
+  },
+  "tarjeta": {
+    "qr": {
+      "patron": "^\\s*(?:ID[\\s:.#-]*)?(?:TMZ[\\s:.#-]*)?([0-9]{1,9})\\s*$",
+      "carnet": {
+        "prefijo": "TMZ",
+        "digitos": 4
+      },
+      "prueba": "99999"
+    },
+    "fichaPersona": true,
+    "incidenciaMorado": true,
+    "incidenciasEliminables": true,
+    "baseLocal": true,
+    "consultaEnLinea": true,
+    "modoEquipo": true,
+    "registraSoloGuardia": true,
+    "permisosVisual": true,
+    "permisosExtra": [
+      "MOCHILA"
+    ],
+    "ingreso": {
+      "rutaCritica": true,
+      "exentas": [
+        "AVBA"
+      ],
+      "calificacionEstricta": true,
+      "induccion": {
+        "maxMeses": 6
+      },
+      "condiciones": true,
+      "accesoDenegado": true
+    },
+    "temporal": {
+      "prefijos": [
+        "VIS"
+      ],
+      "digitos": [
+        3,
+        4
+      ]
+    }
+  }
+}

@@ -5,6 +5,7 @@
    y sus propias cuentas (la carpeta dice cuál es; el servidor decide igual: api/Planta.php):
      gestion.avba.com.mx/controlaccesos/       → ATC (la primera; lee la credencial con la cámara: texto)
      gestion.avba.com.mx/controlaccesos-cdu/   → CDU (lee el QR de la credencial)
+     gestion.avba.com.mx/controlaccesos-tmz/   → TMZ (Quantum Tamazunchale: lo de CDU, con su app «AVBA TMZ»)
 
    1) Datos del navegador separados por planta. Las dos comparten el dominio, así que el navegador les da el
       MISMO localStorage e IndexedDB (cuidado 1). Lo que una página guarda con el prefijo «ca_» se guarda en
@@ -29,7 +30,9 @@
   // «controlaccesos-<clave>», su nombre en mayúsculas: plantaDe); agregarla aquí le pone su lector y su app
   var PLANTAS = [
     { clave: '',    nombre: 'ATC', carpeta: 'controlaccesos',     lector: 'ocr', apk: 'avba-control-accesos',     appNombre: 'AVBA Control de Accesos' },
-    { clave: 'cdu', nombre: 'CDU', carpeta: 'controlaccesos-cdu', lector: 'qr',  apk: 'avba-control-accesos-cdu', appNombre: 'AVBA CDU' }
+    { clave: 'cdu', nombre: 'CDU', carpeta: 'controlaccesos-cdu', lector: 'qr',  apk: 'avba-control-accesos-cdu', appNombre: 'AVBA CDU' },
+    // TMZ (Quantum Tamazunchale, 21/12/2026): lo de CDU, con su propia app («AVBA TMZ», agente «AVBAPlanta/tmz»)
+    { clave: 'tmz', nombre: 'TMZ', carpeta: 'controlaccesos-tmz', lector: 'qr',  apk: 'avba-control-accesos-tmz', appNombre: 'AVBA TMZ' }
   ];
   /** Los datos de una planta por su clave ('' o 'atc' = ATC), también de una que no está en la lista. */
   function plantaDe(c) {

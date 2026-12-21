@@ -7,5 +7,6 @@ www/
 keystore.properties
 .capacitor/
 
-# Lo propio de la app de CDU que se arma al sincronizar (scripts/app-cdu.mjs)
+# Lo propio de las apps de planta (CDU, TMZ) que se arma al sincronizar (scripts/app-cdu.mjs)
 android/app/src/cdu/assets/
+android/app/src/tmz/assets/

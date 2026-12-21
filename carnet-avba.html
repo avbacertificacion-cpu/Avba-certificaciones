@@ -207,6 +207,8 @@
       return false;
     }
     $('controles').hidden = false;
+    // el ejemplo con el primer número del QR de AVBA de esta planta (CDU 90001, TMZ 70001)
+    if (r.qr_desde) { var d = +r.qr_desde; $('ids').placeholder = 'Ej. ' + d + ', ' + (d + 4) + ' ' + (d + 11) + ' · o de corrido: ' + d + '-' + (d + 9); }
     $('c-todos').textContent = ' · ' + (r.total ? r.total + (r.total === 1 ? ' persona' : ' personas') : 'todavía nadie tiene su QR de AVBA') +
       (r.sin_qr_total ? ' (' + r.sin_qr_total + ' sin su QR todavía: dáselo en Colaboradores)' : '');
     $('planta').innerHTML = '<option value="">Elige la planta…</option>' + (r.plantas || []).map(function (p) {

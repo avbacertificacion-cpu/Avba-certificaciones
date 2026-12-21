@@ -25,10 +25,12 @@ name: App Control de Accesos (Android)
 # tiene nada que ver con la de ATC… una actualización para CDU no tiene por qué afectar a ATC»):
 #   · atc: «AVBA Control de Accesos» (mx.com.avba.controlaccesos), la de siempre: avba-control-accesos.apk y .json
 #   · cdu: «AVBA CDU» (mx.com.avba.controlaccesos.cdu), abre la planta CDU y lee el QR: avba-control-accesos-cdu.apk y .json
-# Cada una con su propio número de versión y su propio anuncio (appMinima y appMinimaCdu de api/accesos-tarjeta.json).
-# Qué se compila y publica: lo que diga el mensaje del commit ([app: cdu], [app: atc] o [app: ambas]); si no dice,
-# por lo que cambió (sólo android/app/src/cdu o scripts/app-cdu.mjs → sólo la de CDU; sólo android/app/src/atc → sólo
-# la de ATC; lo demás es de las dos). A mano («Run workflow»), la que se elija. Las dos se firman con la misma llave.
+#   · tmz: «AVBA TMZ» (mx.com.avba.controlaccesos.tmz), abre la planta TMZ (Quantum Tamazunchale) y lee el QR:
+#     avba-control-accesos-tmz.apk y .json
+# Cada una con su propio número de versión y su propio anuncio (appMinima, appMinimaCdu y appMinimaTmz de api/accesos-tarjeta.json).
+# Qué se compila y publica: lo que diga el mensaje del commit ([app: cdu], [app: tmz], [app: atc], o [app: ambas] / [app: todas]:
+# las tres); si no dice, por lo que cambió (sólo android/app/src/<planta> → sólo esa; scripts/app-cdu.mjs → las de CDU y TMZ;
+# lo demás es de todas). A mano («Run workflow»), la que se elija. Todas se firman con la misma llave.
 #
 # Encendido desde la fase 1 (docs/PLAN.md): compila cuando cambia mobile/caseta
 # o este archivo. (El botón «Run workflow» de GitHub sólo aparece para flujos
@@ -40,8 +42,8 @@ on:
       app:
         description: 'Qué app compilar y publicar'
         type: choice
-        options: [ambas, atc, cdu]
-        default: ambas
+        options: [todas, atc, cdu, tmz]
+        default: todas
   push:
     branches:
       - claude/control-accesos
@@ -85,29 +87,37 @@ jobs:
           apps=""
           case "$MENSAJE" in
             *"[app: cdu]"*) apps="cdu" ;;
+            *"[app: tmz]"*) apps="tmz" ;;
             *"[app: atc]"*) apps="atc" ;;
-            *"[app: ambas]"*) apps="atc cdu" ;;
+            *"[app: ambas]"*|*"[app: todas]"*) apps="atc cdu tmz" ;;
           esac
           if [ -z "$apps" ] && [ "$EVENTO" = "workflow_dispatch" ]; then
-            case "${ELEGIDA:-ambas}" in cdu) apps="cdu" ;; atc) apps="atc" ;; *) apps="atc cdu" ;; esac
+            case "${ELEGIDA:-todas}" in cdu) apps="cdu" ;; tmz) apps="tmz" ;; atc) apps="atc" ;; *) apps="atc cdu tmz" ;; esac
           fi
           if [ -z "$apps" ]; then
             cambios="todo"
             if [ -n "${ANTES:-}" ] && [ "$ANTES" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$ANTES^{commit}" 2>/dev/null; then
               cambios="$(git diff --name-only "$ANTES" "$GITHUB_SHA" -- mobile/caseta .github/workflows/app-caseta.yml)"
             fi
-            cdu=0; atc=0; comun=0
+            cdu=0; tmz=0; atc=0; comun=0
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
-                mobile/caseta/android/app/src/cdu/*|mobile/caseta/scripts/app-cdu.mjs) cdu=1 ;;
+                mobile/caseta/android/app/src/cdu/*) cdu=1 ;;
+                mobile/caseta/android/app/src/tmz/*) tmz=1 ;;
+                mobile/caseta/scripts/app-cdu.mjs) cdu=1; tmz=1 ;;
                 mobile/caseta/android/app/src/atc/*) atc=1 ;;
                 *) comun=1 ;;
               esac
             done <<< "$cambios"
-            if [ "$comun" = 0 ] && [ "$cdu" = 1 ] && [ "$atc" = 0 ]; then apps="cdu"
-            elif [ "$comun" = 0 ] && [ "$atc" = 1 ] && [ "$cdu" = 0 ]; then apps="atc"
-            else apps="atc cdu"; fi
+            if [ "$comun" = 1 ]; then apps="atc cdu tmz"
+            else
+              [ "$atc" = 1 ] && apps="$apps atc"
+              [ "$cdu" = 1 ] && apps="$apps cdu"
+              [ "$tmz" = 1 ] && apps="$apps tmz"
+              apps="$(echo $apps)"
+              [ -z "$apps" ] && apps="atc cdu tmz"
+            fi
           fi
           echo "APPS=$apps" >> "$GITHUB_ENV"
           echo "Se compilan y publican: $apps"
@@ -162,11 +172,11 @@ jobs:
       # La versión es 100 + el número de corrida de este flujo. Ese número vuelve a 1 si este
       # archivo se renombra o se crea de nuevo: Android no instala una versión menor y el botón
       # diría «ya tienes la más nueva» para siempre. Por eso nunca se publica una versión que no
-      # sea mayor que la que ya está en el sitio. Cada app con la suya (AVBA_VERSION_CODE_ATC, _CDU).
+      # sea mayor que la que ya está en el sitio. Cada app con la suya (AVBA_VERSION_CODE_ATC, _CDU, _TMZ).
       - name: Número de versión
         run: |
           for app in $APPS; do
-            sufijo=""; [ "$app" = cdu ] && sufijo="-cdu"
+            sufijo=""; [ "$app" != atc ] && sufijo="-$app"
             v=$((100 + GITHUB_RUN_NUMBER))
             publicada="$(curl -fsS -m 25 "https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos${sufijo}.json?t=$GITHUB_RUN_ID" 2>/dev/null \
               | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("version", 0)))' 2>/dev/null || true)"
@@ -179,7 +189,7 @@ jobs:
             echo "$app · versionCode: $v (publicada: $publicada)"
           done
 
-      # Las pruebas del lector son las mismas para las dos (código común): corren con la de ATC
+      # Las pruebas del lector son las mismas para todas (código común): corren con la de ATC
       - name: Pruebas del lector y APK
         working-directory: mobile/caseta/android
         run: |
@@ -219,7 +229,7 @@ jobs:
           d="$GITHUB_WORKSPACE/publicar/descargas"
           mkdir -p "$d"
           for app in $APPS; do
-            sufijo=""; [ "$app" = cdu ] && sufijo="-cdu"
+            sufijo=""; [ "$app" != atc ] && sufijo="-$app"
             nombre="avba-control-accesos$sufijo"
             var="AVBA_VERSION_CODE_${app^^}"
             cp "android/app/build/outputs/apk/$app/debug/app-$app-debug.apk" "$d/$nombre.apk"

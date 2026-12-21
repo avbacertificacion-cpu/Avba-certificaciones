@@ -90,10 +90,11 @@ try {
         case 'APP_ANUNCIADA':
             // La versión de la app que ya se anunció (regla appMinima de api/accesos-tarjeta.json): la app la pregunta cada
             // rato para avisar que hay que actualizar, en cualquier pantalla y con cualquier cuenta (o sin sesión). Sólo el número.
-            // La app propia de CDU (app=cdu) tiene la suya, appMinimaCdu: anunciar una no toca a la otra.
+            // La app propia de una planta (app=cdu, app=tmz) tiene la suya, appMinimaCdu, appMinimaTmz: anunciar una no toca a las otras.
             $r = ControlAccesos::reglasTarjeta()['reglas'] ?? [];
-            $app = strtolower((string)($datos['app'] ?? '')) === 'cdu' ? 'cdu' : 'atc';
-            $regla = $app === 'cdu' ? 'appMinimaCdu' : 'appMinima';
+            $app = strtolower((string)($datos['app'] ?? ''));
+            if (!preg_match('/^[a-z0-9]{1,20}$/', $app) || $app === 'atc' || !is_file(__DIR__ . '/plantas/' . $app . '.json')) $app = 'atc';
+            $regla = $app === 'atc' ? 'appMinima' : 'appMinima' . ucfirst($app);
             respuesta(['status' => 'success', 'app' => $app, 'version' => (int)(is_array($r) ? ($r[$regla] ?? 0) : 0)]);
         case 'DRIVE_COPIA':
             // La copia de la base del personal que manda cada hora el script de Google (sólo lee el archivo del cliente en
