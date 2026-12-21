@@ -40,6 +40,7 @@ require_once __DIR__ . '/Correo.php';
 require_once __DIR__ . '/CarnetsPdf.php';
 require_once __DIR__ . '/ReportesMedico.php';
 require_once __DIR__ . '/ReportesInduccion.php';
+require_once __DIR__ . '/Documental.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -297,6 +298,15 @@ try {
                                                                      'IND_REPORTE_ENVIAR', 'IND_REPORTE_ARCHIVO', 'IND_REPORTES', 'IND_REPORTE_QUITAR'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo manda el reporte de las inducciones.'], 403);
     }
+    // El control documental (sólo la planta que lo tiene: TMZ; api/Documental.php, cuidado 51). La cuenta de cada empresa (PROVEEDOR,
+    // proveedor.html) sólo ve lo suyo: su personal y sus documentos, y los sube; la revisión documental de AVBA (REVISOR, documental.html)
+    // sólo revisa, ve las empresas y su personal y sube por ellas. Ninguna de las dos recibe llave de subida.
+    if (Documental::esProveedor($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO'], Documental::ACCIONES_PROVEEDOR), true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo sube los documentos de su empresa y de su personal.'], 403);
+    }
+    if (Documental::esRevisor($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO'], Documental::ACCIONES_REVISOR), true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo hace la revisión documental.'], 403);
+    }
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'VERIFICAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
@@ -312,6 +322,7 @@ try {
                  'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'ASIS_PAGOS_EXCEL', 'ASIS_CUENTA_PAGO_GUARDAR', 'APP_DIAGNOSTICO',
                  'DESCANSO_AGREGAR', 'DESCANSO_QUITAR',
                  'CORREO_DESTINO_GUARDAR', 'CORREO_DESTINO_QUITAR', 'CORREO_PRUEBA', 'INC_CORREO', 'CARNETS_CORREO', 'CARNETS_PDF'];
+    $soloPost = array_merge($soloPost, Documental::SOLO_POST);
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
     $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
@@ -333,6 +344,8 @@ try {
                       + (Descansos::puede($pdo, $usr) ? ['descansos' => true] : [])
                       // (CDU) el auxiliar: lo que su página (cargar-base.html) necesita saber antes de la primera revisión
                       + (ControlAccesos::esAuxiliar($usr) ? ['carga' => ['ids_automaticos' => Planta::ids()['automaticos'], 'sharepoint' => Planta::sharepoint()]] : [])
+                      // (TMZ) El control documental: Administración AVBA lo ve en su menú (la revisión y el proveedor entran directo a su página)
+                      + (Documental::disponible() && in_array((string)$usr['rol'], ['ADMIN', Documental::REVISOR], true) ? ['documental' => true] : [])
                       + (!empty($usr['vista_previa']) ? ['vista_previa' => true, 'ejemplo' => !empty($usr['ejemplo'])] : [])
                       // El cliente o el personal de AVBA que ve varias plantas: las otras (sus botones en el tablero y el menú) y, si
                       // su cuenta es de otra planta, cuál (ahí se cambia su contraseña)
@@ -366,6 +379,14 @@ try {
         case 'CUENTA_EDITAR':
             if (!$esAdmin) respuesta(['status' => 'error', 'message' => 'Sólo Administración AVBA maneja las cuentas.'], 403);
             if ($accion === 'CUENTAS_LISTAR') respuesta($auth->listar());
+            // (TMZ) La cuenta de una empresa del control documental se crea y se cambia allá: va ligada a su empresa (api/Documental.php)
+            $esProv = strtoupper(trim((string)($datos['rol'] ?? ''))) === Documental::PROVEEDOR;
+            if ($accion === 'CUENTA_EDITAR' && !$esProv) {
+                $st = $pdo->prepare("SELECT rol FROM usuarios WHERE id = ?");
+                $st->execute([(int)($datos['id'] ?? 0)]);
+                $esProv = (string)$st->fetchColumn() === Documental::PROVEEDOR;
+            }
+            if ($esProv) respuesta(['status' => 'error', 'message' => 'Las cuentas de los proveedores se crean y se cambian en Control documental → Empresas (van ligadas a su empresa).']);
             if ($accion === 'CUENTA_CREAR') respuesta($auth->crear($datos, $usr));
             respuesta($auth->editar($datos, $usr));
         // La vista previa de los perfiles (api/VistaPrevia.php, perfiles.html): cada perfil de la planta con sus cuentas. Sólo
@@ -513,6 +534,16 @@ try {
         case 'IND_REPORTE_ARCHIVO': respuesta((new ReportesInduccion($pdo))->archivo($datos, $_FILES['archivo'] ?? [], $usr));
         case 'IND_REPORTES':        respuesta((new ReportesInduccion($pdo))->listar($datos, $usr));
         case 'IND_REPORTE_QUITAR':  respuesta((new ReportesInduccion($pdo))->quitar($datos, $usr));
+        // El control documental de contratistas (api/Documental.php, cuidado 51; sólo la planta con la regla documental: TMZ). Cada
+        // acción revisa quién la pide (Administración AVBA, la revisión documental o la cuenta de la empresa)
+        case 'DOC_MIO': case 'DOC_COLA': case 'DOC_REVISAR': case 'DOC_EMPRESAS': case 'DOC_EMPRESA': case 'DOC_EMPRESA_GUARDAR':
+        case 'DOC_CUENTA_CREAR': case 'DOC_CUENTA_EDITAR': case 'DOC_TIPOS': case 'DOC_TIPO_GUARDAR': case 'DOC_TIPO_ORDEN':
+        case 'DOC_TIPOS_TIPICOS': case 'DOC_PERSONA': case 'DOC_PERSONA_GUARDAR': case 'DOC_PERSONA_BAJA': case 'DOC_SUBIR':
+        case 'DOC_ARCHIVO': case 'DOC_QUITAR':
+            if (!Documental::disponible()) respuesta(Documental::noDisponible());
+            if (!$esAdmin && !Documental::esRevisor($usr) && !Documental::esProveedor($usr))
+                respuesta(['status' => 'error', 'message' => 'El control documental lo ven la revisión documental de AVBA, Administración AVBA y cada empresa.'], 403);
+            respuesta((new Documental($pdo))->accion($accion, $datos, $_FILES['archivo'] ?? [], $usr, $auth));
 
         // ── Control de asistencia AVBA (Asistencia.php): plantas, colaboradores y pase de lista ──
         case 'ASIS_INICIO':              respuesta((new Asistencia($pdo))->inicio($datos, $usr));

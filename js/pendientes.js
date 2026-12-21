@@ -213,7 +213,7 @@
   function asegurarLlave() {
     var s = leerJSON('ca_sesion', {}) || {};
     // (las cuentas que no dejan nada en una cola no tienen llave: el servidor no se la da)
-    if (!s.token || s.llave_envio || ['CLIENTE', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS'].indexOf(s.rol) >= 0 || navigator.onLine === false) return;
+    if (!s.token || s.llave_envio || ['CLIENTE', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'REVISOR', 'PROVEEDOR'].indexOf(s.rol) >= 0 || navigator.onLine === false) return;
     fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
                  body: JSON.stringify({ action: 'LLAVE_ENVIO', payload: {} }) })
       .then(function (r) { return r.json(); })

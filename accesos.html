@@ -1213,6 +1213,8 @@
   if (ses.rol === 'SUPERVISOR') { location.replace('supervisor.html'); return; }   // y el supervisor (CDU): sólo sus cursos DC-3
   if (ses.rol === 'AUXILIAR') { location.replace('cargar-base.html'); return; }    // y el auxiliar (CDU; la app de CDU abre aquí): sólo sube el Excel
   if (ses.rol === 'DISPOSITIVOS') { location.replace('dispositivos.html'); return; }
+  if (ses.rol === 'REVISOR') { location.replace('documental.html'); return; }     // (TMZ) la revisión documental
+  if (ses.rol === 'PROVEEDOR') { location.replace('proveedor.html'); return; }    // (TMZ) la cuenta de una empresa (la app abre aquí)
   if (ses.rol === 'INDUCCION') { location.replace('inducciones.html'); return; }   // y el encargado de las inducciones (la app abre aquí)   // y la cuenta de permisos de dispositivos electrónicos (la app abre aquí)
   if (ROLES.indexOf(ses.rol) < 0) {
     document.querySelector('main').innerHTML = '<div class="tarjeta"><p class="nota mal">Tu cuenta no tiene acceso al control de accesos.</p></div>';

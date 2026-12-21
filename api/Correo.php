@@ -300,7 +300,19 @@ final class Correo {
              . '</div></div>';
     }
     private static function nombreRol(array $usr): string {
-        return ['ADMIN' => 'Administración AVBA', 'PLANTA' => 'administrador de la planta', 'ACCESOS' => 'guardia de caseta', 'AUXILIAR' => 'auxiliar'][self::rol($usr)] ?? self::rol($usr);
+        return ['ADMIN' => 'Administración AVBA', 'PLANTA' => 'administrador de la planta', 'ACCESOS' => 'guardia de caseta', 'AUXILIAR' => 'auxiliar',
+                'REVISOR' => 'revisión documental de AVBA'][self::rol($usr)] ?? self::rol($usr);
+    }
+
+    /**
+     * El aviso del control documental (api/Documental.php, cuidado 51): a los correos de la empresa, cuando la revisión observa o
+     * rechaza uno de sus documentos. Sin tope por hora (es un aviso de la plataforma, uno por cada documento revisado) y en la bitácora
+     * como «documental» (sólo el id del documento). ['ok' => bool, 'message' => texto]
+     */
+    public function avisoDocumental(array $usr, array $para, string $asunto, string $titulo, string $dentro, string $texto, array $items): array {
+        $para = array_slice(array_values(array_filter($para, fn($c) => filter_var($c, FILTER_VALIDATE_EMAIL))), 0, self::MAX_DESTINOS);
+        if (!$para) return ['ok' => false, 'message' => 'La empresa no tiene un correo válido.'];
+        return $this->enviar($usr, 'documental', $para, $asunto, self::cuerpo($titulo, $dentro, $usr, ''), $texto, [], $items, ['tipo' => 'documental']);
     }
 
     /** CORREO_PRUEBA (Administración AVBA): un correo corto a un correo escrito o de la lista, para ver que sale */

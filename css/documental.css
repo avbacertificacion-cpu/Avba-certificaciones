@@ -1,0 +1,99 @@
+/* El control documental (cuidado 51): lo que comparten proveedor.html y documental.html (js/documental.js). */
+.dtabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.dtabs::-webkit-scrollbar{display:none}
+.dtabs button{flex:1 1 auto;border:1.5px solid var(--borde);background:#fff;border-radius:12px;padding:10px 14px;font:inherit;font-size:14.5px;font-weight:800;
+  color:var(--sub);cursor:pointer;white-space:nowrap}
+.dtabs button b{display:inline-block;margin-left:4px;font-size:12px;background:#eceff4;color:var(--sub);border-radius:20px;padding:1px 8px}
+.dtabs button[aria-selected=true]{border-color:var(--azul);background:#E6F1FB;color:var(--azul-dark)}
+.dtabs button[aria-selected=true] b{background:var(--azul);color:#fff}
+.dpanel[hidden]{display:none}
+
+/* El estado de un documento */
+.dchip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:20px;white-space:nowrap;
+  background:#eceff4;color:var(--sub)}
+.dchip.verde{background:var(--verde-claro);color:var(--verde)}
+.dchip.ambar{background:var(--ambar-claro);color:var(--ambar)}
+.dchip.rojo{background:var(--rojo-claro);color:var(--rojo)}
+.dchip.azul{background:#E6F1FB;color:var(--azul-dark)}
+
+/* Cada requisito */
+.dreqs{display:flex;flex-direction:column;gap:8px}
+.dreq{border:1px solid var(--borde);border-left:5px solid #c8d0dc;border-radius:12px;padding:11px 12px;background:#fff}
+.dreq.verde{border-left-color:#4C9A2A}.dreq.ambar{border-left-color:#D99A00}.dreq.rojo{border-left-color:#C43C3C}.dreq.azul{border-left-color:var(--azul)}
+.dreq-cab{display:flex;align-items:flex-start;gap:8px;justify-content:space-between}
+.dreq-cab b{font-size:14.5px;line-height:1.3;overflow-wrap:anywhere}
+.dreq-tx{font-size:13.5px;margin-top:4px;line-height:1.4;overflow-wrap:anywhere}
+.dreq.rojo .dreq-tx{color:var(--rojo);font-weight:700}
+.dreq-ayuda{font-size:12.5px;color:var(--sub);margin-top:4px;line-height:1.4;overflow-wrap:anywhere}
+.dreq-acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.dreq-acc:empty{display:none}
+.dreq details{margin-top:8px;font-size:12.5px;color:var(--sub)}
+.dreq details summary{cursor:pointer;font-weight:700}
+.dreq details li{margin:4px 0 0 16px;line-height:1.4;overflow-wrap:anywhere}
+.dvacio{color:var(--sub);font-size:14px;padding:6px 0}
+
+/* El personal */
+.dper-barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.dper-barra input{flex:1 1 180px;padding:10px 12px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:15px;min-width:0}
+.dper-lista{display:flex;flex-direction:column;gap:8px}
+.dper{border:1px solid var(--borde);border-radius:14px;background:#fff;overflow:hidden}
+.dper>button.dper-cab{all:unset;box-sizing:border-box;display:flex;width:100%;gap:10px;align-items:center;padding:12px;cursor:pointer}
+.dper>button.dper-cab:focus-visible{outline:2px solid var(--azul);outline-offset:-2px}
+.dper-cab .dper-n{flex:1;min-width:0}
+.dper-cab .dper-n b{display:block;font-size:15px;overflow-wrap:anywhere}
+.dper-cab .dper-n small{display:block;font-size:12.5px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+.dper-cab .flecha{font-size:18px;color:var(--sub);transition:transform .15s}
+.dper.abierta .dper-cab .flecha{transform:rotate(90deg)}
+.dper-dentro{border-top:1px solid var(--borde);padding:12px;background:#fafbfd}
+.dper-dentro[hidden]{display:none}
+.dper-datos{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--sub);margin-bottom:10px}
+.dper-datos .fila{margin-left:auto}
+.dbarra{height:6px;border-radius:6px;background:#e7ebf2;overflow:hidden;margin-top:6px}
+.dbarra i{display:block;height:100%;background:#4C9A2A;border-radius:6px}
+.dbajas{margin-top:12px;font-size:13.5px}
+.dbajas summary{cursor:pointer;font-weight:700;color:var(--sub)}
+.dbajas .dper{margin-top:8px;opacity:.85}
+
+/* Ventanas (subir, registrar persona) */
+.dfondo{position:fixed;inset:0;z-index:40;background:rgba(8,16,28,.55);display:flex;align-items:flex-end;justify-content:center;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.dfondo[hidden]{display:none}
+.dventana{background:#fff;width:100%;max-width:560px;max-height:min(100%,calc(100dvh - 20px));overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px 20px}
+@media (min-width:700px){.dfondo{align-items:center}.dventana{border-radius:18px}}
+.dventana h3{font-size:17px;color:var(--azul-dark);margin-bottom:4px;overflow-wrap:anywhere}
+.dventana .de{font-size:13.5px;color:var(--sub);margin-bottom:12px;overflow-wrap:anywhere}
+.dventana textarea{width:100%;min-height:64px;padding:10px 12px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:15px;resize:vertical}
+.dlbl{display:block;font-size:12.5px;font-weight:700;color:var(--sub);margin-bottom:6px}
+.dhojas{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-bottom:10px}
+.dhojas:empty{display:none}
+.dh{position:relative;border:1.5px solid var(--borde);border-radius:10px;overflow:hidden;background:#f4f6fa;aspect-ratio:3/4;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.dh img{width:100%;height:100%;object-fit:cover}
+.dh b{position:absolute;left:0;right:0;bottom:0;background:rgba(11,37,69,.8);color:#fff;font-size:11.5px;text-align:center;padding:3px 2px}
+.dh .x{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.62);color:#fff;font-size:19px;line-height:30px;cursor:pointer;padding:0}
+.dh .pdf{font-weight:900;color:var(--rojo);font-size:20px}
+.dh small{font-size:11px;color:var(--sub);padding:0 6px 22px;text-align:center;overflow-wrap:anywhere;max-height:5em;overflow:hidden}
+.dprog{margin:4px 0 12px;font-size:13px;color:var(--azul-dark);font-weight:700}
+.dprog div{height:8px;border-radius:8px;background:#e7ebf2;overflow:hidden;margin-bottom:6px}
+.dprog i{display:block;height:100%;width:0;background:var(--azul);transition:width .2s}
+.dacts{display:flex;flex-wrap:wrap;gap:6px 12px;margin:2px 0 12px}
+.dacts label{display:flex;gap:8px;align-items:center;font-size:14.5px;padding:6px 0;cursor:pointer}
+.dacts input{width:20px;height:20px}
+
+/* El visor de las hojas */
+.dvisor{position:fixed;inset:0;z-index:60;background:rgba(8,16,28,.94);display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.dvisor[hidden]{display:none}
+.dvisor .barra-v{display:flex;align-items:center;gap:8px;padding:10px 12px;color:#fff}
+.dvisor .barra-v .tx{flex:1;min-width:0;font-size:14px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.dvisor .barra-v .tx small{display:block;font-weight:500;opacity:.8;font-size:12.5px}
+.dvisor button,.dvisor a.ap{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.dvisor .lienzo{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 8px 8px;position:relative}
+.dvisor .lienzo img{max-width:100%;max-height:100%;object-fit:contain;background:#fff;border-radius:4px}
+.dvisor .lienzo .pdfbox{background:#fff;border-radius:14px;padding:22px;text-align:center;max-width:320px}
+.dvisor .lienzo .pdfbox b{display:block;font-size:30px;color:var(--rojo);margin-bottom:8px}
+.dvisor .lienzo .pdfbox a{display:inline-flex;margin-top:12px}
+.dvisor .flecha{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:64px;font-size:28px;border-radius:12px;background:rgba(0,0,0,.45)}
+.dvisor .flecha.izq{left:8px}.dvisor .flecha.der{right:8px}
+.dvisor .flecha:disabled{opacity:.25}
+body.dv-abierto{overflow:hidden}

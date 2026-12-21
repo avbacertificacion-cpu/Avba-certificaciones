@@ -19,6 +19,7 @@
      descargar.php?tipo=carnets&f=<archivo>&token=<sesión>      (CDU: el PDF de los carnets de ingreso, CARNETS_PDF: api/CarnetsPdf.php)
      descargar.php?tipo=med_reporte&id=<hoja>[&m=1]&token=<sesión>  (una hoja del reporte del turno del servicio médico: api/ReportesMedico.php)
      descargar.php?tipo=ind_reporte&id=<hoja>[&m=1]&token=<sesión>  (una lista del reporte de las inducciones: api/ReportesInduccion.php)
+     descargar.php?tipo=doc_hoja&id=<hoja>[&m=1]&token=<sesión>     (TMZ: una hoja de un documento del control documental: api/Documental.php)
 
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
@@ -53,6 +54,7 @@ require_once __DIR__ . '/api/Correo.php';
 require_once __DIR__ . '/api/CarnetsPdf.php';
 require_once __DIR__ . '/api/ReportesMedico.php';
 require_once __DIR__ . '/api/ReportesInduccion.php';
+require_once __DIR__ . '/api/Documental.php';
 
 $tipo = (string)($_GET['tipo'] ?? '');
 $pdo = Database::conexion();
@@ -78,12 +80,15 @@ $tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['re
             'AUXILIAR' => ['carnets'],    // el auxiliar (CDU): sólo el PDF de los carnets de ingreso que él armó (cuidado 43)
             'MEDICO' => ['med_reporte'],  // el servicio médico: las hojas de sus reportes del turno (cuidado 44)
             'DISPOSITIVOS' => ['permiso_foto'],    // permisos de dispositivos electrónicos: las fotos de los permisos (el pase y el equipo; cuidado 47)
-            'INDUCCION' => ['ind_reporte']];       // el encargado de las inducciones: las listas de sus reportes (cuidado 49)
+            'INDUCCION' => ['ind_reporte'],        // el encargado de las inducciones: las listas de sus reportes (cuidado 49)
+            'REVISOR' => ['doc_hoja'],             // (TMZ) la revisión documental: las hojas de los documentos (cuidado 51)
+            'PROVEEDOR' => ['doc_hoja']];          // (TMZ) la cuenta de una empresa: las hojas de sus documentos (cuidado 51)
 $puedeTipos = $tiposDe[(string)($usr['rol'] ?? '')] ?? [];
 if ($puedeTipos !== '*' && !in_array($tipo, $puedeTipos, true))
     fallo(403, ControlAccesos::esAuxiliar($usr) ? 'Esta cuenta sólo carga el Excel de la base del personal.'
                : (ControlAccesos::esDispositivos($usr) ? 'Esta cuenta sólo ve las fotos de los permisos.'
-               : (ReportesInduccion::esInduccion($usr) ? 'Esta cuenta sólo ve las listas de sus reportes de inducciones.' : 'Tu cuenta no descarga archivos.')));
+               : (ReportesInduccion::esInduccion($usr) ? 'Esta cuenta sólo ve las listas de sus reportes de inducciones.'
+               : (Documental::esProveedor($usr) || Documental::esRevisor($usr) ? 'Esta cuenta sólo ve las hojas de los documentos.' : 'Tu cuenta no descarga archivos.'))));
 
 if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     $ca = new ControlAccesos($pdo);
@@ -179,6 +184,16 @@ if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     // Una lista del reporte de las inducciones (cuidado 49): el administrador de la planta y Administración AVBA, cualquiera; el
     // encargado de las inducciones, las de sus reportes. Se abre en el navegador (foto o PDF)
     $c = ReportesInduccion::rutaArchivo($pdo, (int)($_GET['id'] ?? 0), !empty($_GET['m']), $usr);
+    if (!$c) fallo(404, 'Esa hoja ya no está disponible.');
+    [$abs, $ext, $nombre] = $c;
+    $mimes = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
+    header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
+    header('Content-Disposition: inline; filename="' . $nombre . '"');
+    header('Cache-Control: private, max-age=86400');      // una hoja no cambia: cada una tiene su id
+} elseif ($tipo === 'doc_hoja') {
+    // Una hoja de un documento del control documental (TMZ, cuidado 51): Administración AVBA y la revisión documental, cualquiera; la
+    // cuenta de una empresa, las de sus documentos. Se abre en el navegador (foto o PDF)
+    $c = Documental::rutaHoja($pdo, (int)($_GET['id'] ?? 0), !empty($_GET['m']), $usr);
     if (!$c) fallo(404, 'Esa hoja ya no está disponible.');
     [$abs, $ext, $nombre] = $c;
     $mimes = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];

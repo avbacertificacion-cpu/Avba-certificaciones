@@ -312,6 +312,11 @@ correr sigue pantalla/dispositivos "( bash $T/plantas.sh >/dev/null && node $T/p
 # administrador de la planta y Administración AVBA (inducciones.html, reportes-induccion.html; cuidado 49)
 correr sigue api/induccion_reporte    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_induccion_reporte_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/induccion_reporte "( bash $T/plantas.sh >/dev/null && node $T/pantalla/induccion_reporte_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# El control documental (fase 1, sólo TMZ, cuidado 51): Administración da de alta a cada empresa con su cuenta y define los documentos
+# que se piden; el proveedor registra a su personal y sube cada documento (foto o PDF); la revisión documental de AVBA lo aprueba,
+# lo observa o lo rechaza con el motivo y la empresa recibe el aviso por correo (documental.html, proveedor.html)
+correr sigue api/documental        "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/documental   "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documental_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/reemplazar        "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_reemplazar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/reemplazar   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/reemplazar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # «Sustituir toda la base con este Excel» (CDU, sólo Administración AVBA): empezar de cero, sin revisión; el Excel manda

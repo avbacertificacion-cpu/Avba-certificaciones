@@ -53,8 +53,10 @@ class ControlAccesos {
      *  (SUPERVISOR, sólo en la planta que lo tiene: escanea el QR del carnet y ve los cursos DC-3 vigentes de la persona) y el
      *  auxiliar (AUXILIAR, sólo en la planta que lo tiene: sólo sube el Excel de la base del personal, cargar-base.html) y el de
      *  permisos de dispositivos electrónicos (DISPOSITIVOS, en las dos plantas: sólo da y quita esos permisos, dispositivos.html) y
-     *  el encargado de las inducciones (INDUCCION, en las dos plantas: sólo manda su reporte, inducciones.html). */
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'INDUCCION'];
+     *  el encargado de las inducciones (INDUCCION, en las dos plantas: sólo manda su reporte, inducciones.html) y, en la planta con el
+     *  control documental (TMZ), la revisión documental de AVBA (REVISOR, documental.html) y la cuenta de cada empresa (PROVEEDOR,
+     *  proveedor.html): api/Documental.php. */
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'INDUCCION', 'REVISOR', 'PROVEEDOR'];
 
     private const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
     private const MESES = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',

@@ -142,6 +142,12 @@ final class Planta {
     public static function sharepoint(): bool { return (self::datos()['sharepoint'] ?? false) === true; }
 
     /**
+     * El control documental de contratistas (documental: TMZ; api/Documental.php, cuidado 51): las empresas suben los documentos de
+     * la empresa y de su personal y la revisión documental de AVBA los aprueba, observa o rechaza. Las demás plantas no lo tienen.
+     */
+    public static function documental(): bool { return (self::datos()['documental'] ?? false) === true; }
+
+    /**
      * Los IDs los pone el sistema (la planta que controla sus credenciales: CDU). `automaticos`: al cargar el Excel, quien
      * viene sin ID recibe el siguiente; al agregar a alguien, el ID puede quedar vacío. `desde`: el primer número (10001:
      * siempre 5 números, sin ceros a la izquierda). `fijos`: un ID nunca cambia de persona (su carnet ya está impreso): al

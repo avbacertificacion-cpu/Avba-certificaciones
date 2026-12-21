@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Portal de proveedores · Control documental · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<link rel="stylesheet" href="css/documental.css">
+<!--
+  EL PORTAL DE PROVEEDORES (perfil PROVEEDOR: la cuenta de una empresa; sólo la planta con el control documental: TMZ; cuidado 51).
+  Pedido del usuario (21/12/2026): «todo lo que ya tenemos inclusive el control documental»; la revisión la hace AVBA.
+  · Cómo va la empresa (documentos de la empresa, personal completo, lo que hay que corregir y lo que está en revisión) y los avisos de los
+    últimos días (lo que se aprobó, se observó o se rechazó, con su motivo y «Corregir»).
+  · «Documentos de la empresa» y «Personal» (js/documental.js, el mismo código de la ficha de la empresa en documental.html): cada documento
+    con su estado y «Subir» (fotos o PDF, en partes); registrar, editar y dar de baja a cada persona (nombre, CURP validada, NSS opcional,
+    puesto y sus trabajos de riesgo, que piden sus DC-3).
+  · «Cambiar mi contraseña» y «Salir». La revisión documental de AVBA y Administración van a documental.html; los demás perfiles, a su página.
+-->
+<style>
+  .pie{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  #f-pass{margin-top:12px}
+  .cifras{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+  @media (max-width:560px){.cifras{grid-template-columns:repeat(2,1fr)}}
+  .cifra{border:1px solid var(--borde);border-radius:12px;padding:10px 12px;background:#fafbfd}
+  .cifra b{display:block;font-size:22px;color:var(--azul-dark);font-variant-numeric:tabular-nums}
+  .cifra span{font-size:12.5px;color:var(--sub);line-height:1.3;display:block}
+  .cifra.rojo b{color:var(--rojo)} .cifra.verde b{color:var(--verde)}
+  .estado-g{font-size:14.5px;font-weight:800;margin-top:4px}
+  .estado-g.ok{color:var(--verde)} .estado-g.no{color:var(--ambar)}
+  .avisos li{list-style:none;border-top:1px solid var(--borde);padding:9px 0;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+  .avisos li:first-child{border-top:0}
+  .avisos li div{flex:1 1 220px;min-width:0;font-size:13.5px;line-height:1.4;overflow-wrap:anywhere}
+  .avisos li small{color:var(--sub);display:block}
+</style>
+</head>
+<body>
+<header class="barra">
+  <div><h1>Portal de proveedores <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="hola">Control documental</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Esta página es de las cuentas de los proveedores.</p><a class="btn sec" href="index.html">Regresar</a></div>
+  <div class="card" id="cargando"><p>Cargando…</p></div>
+
+  <div id="todo" hidden>
+    <section class="card" id="c-empresa" aria-labelledby="t-empresa">
+      <h2 id="t-empresa">Tu empresa</h2>
+      <p id="emp-nombre"></p>
+      <p class="estado-g" id="emp-estado"></p>
+      <div class="cifras" id="cifras"></div>
+      <p style="margin-top:10px">Sube cada documento con la cámara del teléfono o en PDF. AVBA lo revisa: si algo no está bien, aquí verás el motivo (y te llega un correo) para corregirlo.</p>
+    </section>
+
+    <section class="card" id="c-avisos" aria-labelledby="t-avisos" hidden>
+      <h2 id="t-avisos">Avisos de la revisión</h2>
+      <ul class="avisos" id="avisos"></ul>
+    </section>
+
+    <section class="card"><div id="doc"></div></section>
+
+    <div class="card">
+      <div class="pie">
+        <button class="btn sec chico" type="button" id="b-pass">Cambiar mi contraseña</button>
+        <button class="btn sec chico" type="button" id="b-salir">Salir</button>
+      </div>
+      <form id="f-pass" hidden autocomplete="off">
+        <div class="aviso" id="msg-pass" hidden role="status"></div>
+        <div class="campo"><label for="p-actual">Contraseña actual</label><input type="password" id="p-actual" required autocomplete="current-password"></div>
+        <div class="campo"><label for="p-nueva">Contraseña nueva (al menos 8 caracteres)</label><input type="password" id="p-nueva" required minlength="8" autocomplete="new-password"></div>
+        <div class="campo"><label for="p-nueva2">Otra vez la nueva</label><input type="password" id="p-nueva2" required minlength="8" autocomplete="new-password"></div>
+        <div class="fila"><button class="btn" type="submit" id="b-pass-ok">Cambiar</button><button class="btn sec" type="button" id="b-pass-no">Cancelar</button></div>
+      </form>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/destinos.js"></script>
+<script src="js/documental.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=proveedor.html'); return; }
+  var previa = !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa);
+  // La revisión documental y Administración van a la suya; los demás perfiles, a su página
+  if (ses.rol === 'ADMIN' || ses.rol === 'REVISOR') { location.replace('documental.html'); return; }
+  if (ses.rol !== 'PROVEEDOR') {
+    var d = (window.CA_DESTINOS || {})[ses.rol];
+    if (d && d !== 'proveedor.html') { location.replace(d); return; }
+    $('cargando').hidden = true; $('sin-permiso').hidden = false; return;
+  }
+  function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=proveedor.html'); }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 5000); }
+  function leer(r) {
+    if (r.status === 401) { fuera(); throw new Error('Tu sesión venció.'); }
+    return r.json().catch(function () { return { status: 'error', message: 'El servidor no respondió bien (' + r.status + ').' }; });
+  }
+  function api(accion, payload, metodo) {
+    var h = { Authorization: 'Bearer ' + ses.token };
+    var p = metodo === 'GET'
+      ? fetch(API + '?action=' + accion + (payload ? '&' + new URLSearchParams(payload) : ''), { headers: h })
+      : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
+    return p.then(leer, function () { throw new Error('No se pudo conectar: revisa tu internet.'); });
+  }
+  function postForm(fd) {
+    return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(leer, function () { throw new Error('Se cortó la conexión: revisa tu internet.'); });
+  }
+  var DOC = CA_DOC.iniciar({ api: api, postForm: postForm, token: function () { return ses.token; }, toast: toast, recargar: cargar, revisa: false, previa: previa });
+  var ULTIMO = null;
+
+  function cargar() {
+    return api('DOC_MIO', null, 'GET').then(function (r) {
+      $('cargando').hidden = true;
+      if (r.status !== 'success') { $('todo').hidden = true; $('sin-permiso-tx').textContent = r.message || 'No se pudo abrir el portal.'; $('sin-permiso').hidden = false; return; }
+      ULTIMO = r;
+      $('sin-permiso').hidden = true; $('todo').hidden = false;
+      pintarResumen(r);
+      DOC.pintar($('doc'), r);
+    }).catch(function (e) { $('cargando').hidden = true; toast(e.message || 'No se pudo conectar.', true); });
+  }
+  function pintarResumen(r) {
+    var e = r.empresa, s = r.resumen, d = s.documentos;
+    $('emp-nombre').textContent = e.nombre + (e.rfc ? ' · RFC ' + e.rfc : '');
+    $('hola').textContent = e.nombre + ' · Control documental';
+    var ok = s.completa;
+    $('emp-estado').className = 'estado-g ' + (ok ? 'ok' : 'no');
+    $('emp-estado').textContent = ok ? '✔ Todo al día: los documentos de la empresa y de todo tu personal están vigentes.'
+      : (s.corregir ? '⚠ Tienes ' + s.corregir + (s.corregir === 1 ? ' documento por corregir.' : ' documentos por corregir.')
+         : s.faltan ? 'Faltan ' + s.faltan + (s.faltan === 1 ? ' documento por subir.' : ' documentos por subir.') : 'En revisión: AVBA está revisando lo que subiste.');
+    $('cifras').innerHTML =
+      '<div class="cifra' + (d.total && d.cumple === d.total ? ' verde' : '') + '"><b>' + d.cumple + '/' + d.total + '</b><span>Documentos de la empresa vigentes</span></div>' +
+      '<div class="cifra' + (s.personas && s.completas === s.personas ? ' verde' : '') + '"><b>' + s.completas + '/' + s.personas + '</b><span>Personas con todo en orden</span></div>' +
+      '<div class="cifra' + (s.corregir ? ' rojo' : '') + '"><b>' + s.corregir + '</b><span>Por corregir</span></div>' +
+      '<div class="cifra"><b>' + s.por_revisar + '</b><span>En revisión</span></div>';
+    // Los avisos: lo que se revisó en los últimos días (lo observado o rechazado, con su motivo y «Corregir»)
+    var av = (r.avisos || []).slice(0, 12);
+    $('c-avisos').hidden = !av.length;
+    $('avisos').innerHTML = av.map(function (a) {
+      var malo = a.estado === 'O' || a.estado === 'R';
+      return '<li data-aviso="' + a.id + '"><div><b style="color:' + (malo ? 'var(--rojo)' : 'var(--verde)') + '">' + (a.estado === 'A' ? '✔ Aprobado' : a.estado === 'O' ? '⚠ Observado' : '✖ Rechazado') + '</b> · ' +
+        esc(a.tipo) + (a.persona ? ' de ' + esc(a.persona) : '') + (a.motivo ? '<br>«' + esc(a.motivo) + '»' : '') +
+        '<small>' + esc(DOC.cuando(a.revisado)) + '</small></div>' +
+        (malo && !previa ? '<button class="btn chico" type="button" data-ir="' + a.persona_id + '">Ver y corregir</button>' : '') + '</li>';
+    }).join('');
+  }
+  $('avisos').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-ir]'); if (!b) return;
+    var pid = +b.getAttribute('data-ir');
+    DOC.irA(pid ? 'personal' : 'docs', pid || null);
+    var el = pid ? document.querySelector('[data-persona="' + pid + '"]') : $('doc');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  // El servidor confirma quién es (si Administración le cambió el perfil, a su página)
+  api('SESION', null, 'GET').then(function (r) {
+    if (r && r.status === 'success' && r.rol && r.rol !== 'PROVEEDOR' && !previa) location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html');
+  }).catch(function () {});
+  cargar();
+  // Al volver a la página (otra pestaña, el teléfono bloqueado), lo último de la revisión
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && ULTIMO && !document.querySelector('.dfondo:not([hidden])')) cargar(); });
+
+  /* ── Salir y la contraseña ── */
+  $('b-salir').addEventListener('click', function () { api('LOGOUT', {}).then(fuera, fuera); });
+  if (previa) $('b-pass').hidden = true;
+  $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
+  $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
+  $('f-pass').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var m = $('msg-pass');
+    function msg(t, bien) { m.textContent = t; m.className = 'aviso ' + (bien ? 'bien' : 'mal'); m.hidden = false; }
+    if ($('p-nueva').value !== $('p-nueva2').value) { msg('Las dos contraseñas nuevas no coinciden.'); return; }
+    $('b-pass-ok').disabled = true;
+    api('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
+      $('b-pass-ok').disabled = false;
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); } else msg((r && r.message) || 'No se pudo cambiar.');
+    }).catch(function (e) { $('b-pass-ok').disabled = false; msg((e && e.message) || 'No se pudo conectar con el servidor.'); });
+  });
+})();
+</script>
+<script src="js/app-actualizar.js"></script>
+</body>
+</html>
