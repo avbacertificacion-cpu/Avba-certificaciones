@@ -21,6 +21,12 @@
     el mismo código del portal del proveedor: también se sube por la empresa un documento que llegó por correo).
   · «Documentos que se piden»: de la empresa y de cada persona (también sólo para una actividad), su vigencia y cuántas hojas traen;
     Administración los agrega, cambia, ordena o deja de pedir, y puede agregar la lista típica de un contratista.
+  · «Invitaciones» (Administración y el administrador de la planta, PLANTA, que sólo ve esta pestaña; pedido del usuario, 21/12/2026: «en el
+    perfil del gestor de planta se pueda hacer que ellos ingresen un correo y se envía la invitación para subir la documentación tanto de su
+    empresa como de su personal»): el correo (y, si se quiere, el nombre de la empresa y un mensaje) → DOC_INVITAR; a la empresa le llega el
+    enlace (invitacion.html#k=…) para registrarse y entrar a su portal. El enlace se enseña al momento para copiarlo (sólo entonces); la lista
+    dice cómo va cada una (pendiente, si ya abrió el enlace, vencida, cancelada o ya registrada, con cómo va esa empresa) con «Reenviar»
+    (otro enlace: el anterior deja de servir) y «Cancelar».
 -->
 <style>
   .barra .atras[hidden]{display:none}
@@ -89,6 +95,19 @@
   .radio-fila label{display:flex;gap:6px;align-items:center;border:1.5px solid var(--borde);border-radius:10px;padding:9px 12px;font-size:14px;cursor:pointer;font-weight:600;color:var(--texto)}
   .presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
   .presets button{border:1px solid var(--borde);background:#fff;border-radius:16px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+  /* Las invitaciones */
+  .tabs button[hidden]{display:none}
+  .inv{border:1px solid var(--borde);border-radius:14px;background:#fff;padding:12px;display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  .inv .n{flex:1 1 220px;min-width:0}
+  .inv .n b{display:block;font-size:15px;overflow-wrap:anywhere}
+  .inv .n small{display:block;font-size:12.5px;color:var(--sub);margin-top:3px;line-height:1.45;overflow-wrap:anywhere}
+  .inv .n .reg{color:var(--texto);font-weight:600}
+  .inv .acc{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .inv.apagada{opacity:.7}
+  .enlace-box{background:#f3f6fa;border:1px dashed var(--borde);border-radius:10px;padding:10px 12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;
+    overflow-wrap:anywhere;word-break:break-all;margin:8px 0}
+  #inv-listo{border:2px solid var(--verde)}
+  #inv-listo.error{border-color:var(--ambar)}
 </style>
 </head>
 <body>
@@ -104,6 +123,7 @@
       <button type="button" role="tab" data-tab="cola" id="t-cola" aria-selected="true">Por revisar <b id="n-cola">…</b></button>
       <button type="button" role="tab" data-tab="emp" id="t-emp" aria-selected="false">Empresas <b id="n-emp">…</b></button>
       <button type="button" role="tab" data-tab="tipos" id="t-tipos" aria-selected="false">Documentos que se piden <b id="n-tipos">…</b></button>
+      <button type="button" role="tab" data-tab="inv" id="t-inv" aria-selected="false">Invitaciones <b id="n-inv">…</b></button>
     </div>
 
     <!-- Por revisar -->
@@ -152,6 +172,39 @@
       </div>
       <section class="card"><h2>De la empresa</h2><div id="tipos-E"></div></section>
       <section class="card"><h2>De cada persona</h2><div id="tipos-P"></div></section>
+    </section>
+
+    <!-- Invitaciones (Administración y el administrador de la planta) -->
+    <section class="panel" id="p-inv" aria-labelledby="t-inv" hidden>
+      <div class="card" id="inv-c-form">
+        <h2>Invitar a una empresa</h2>
+        <p>Escribe el correo de la empresa (proveedor o contratista). Le llega una invitación con un enlace: ahí registra a su empresa, crea su usuario y su contraseña y sube los documentos de la empresa y de su personal. AVBA los revisa.</p>
+        <p class="aviso mal" id="inv-aviso" hidden style="margin-top:10px"></p>
+        <form id="f-inv" autocomplete="off" novalidate style="margin-top:12px">
+          <div class="campo"><label for="i-correo">Correo de la empresa</label>
+            <input id="i-correo" type="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="190" placeholder="contacto@empresa.com"></div>
+          <div class="campo"><label for="i-empresa">Nombre de la empresa (opcional)</label>
+            <input id="i-empresa" maxlength="200" placeholder="Para saludarla en el correo"></div>
+          <div class="campo"><label for="i-nota">Mensaje (opcional)</label>
+            <textarea class="t" id="i-nota" maxlength="500" placeholder="Ej. Necesitamos sus documentos antes del lunes para su ingreso."></textarea></div>
+          <div class="aviso mal" id="i-err" hidden role="alert"></div>
+          <button class="btn" type="submit" id="i-ok">✉ Mandar invitación</button>
+        </form>
+      </div>
+      <div class="card" id="inv-listo" hidden role="status">
+        <h2 id="inv-listo-tit">✔ Invitación enviada</h2>
+        <p id="inv-listo-tx"></p>
+        <div class="enlace-box" id="inv-url"></div>
+        <div class="fila"><button class="btn sec chico" type="button" id="inv-copiar">Copiar el enlace</button>
+          <button class="btn sec chico" type="button" id="inv-listo-x">Listo</button></div>
+        <small style="display:block;margin-top:8px;color:var(--sub);font-size:12.5px">Si el correo no le llega, mándale este enlace por WhatsApp. Sólo se ve ahora: si lo pierdes, usa «Reenviar» (se manda uno nuevo y éste deja de servir).</small>
+      </div>
+      <div class="card">
+        <h2>Invitaciones</h2>
+        <p class="tot" id="inv-tot">Cargando…</p>
+        <div class="herr"><input type="search" id="inv-q" placeholder="Buscar correo o empresa" aria-label="Buscar invitación"></div>
+        <div class="lista" id="inv-lista"></div>
+      </div>
     </section>
 
     <div class="card">
@@ -279,15 +332,22 @@
   if (!ses || !ses.token) { location.replace('login.html?volver=documental.html'); return; }
   var previa = !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa);
   if (ses.rol === 'PROVEEDOR') { location.replace('proveedor.html'); return; }
-  if (ses.rol !== 'ADMIN' && ses.rol !== 'REVISOR') {
+  // El administrador de la planta (PLANTA) sólo ve «Invitaciones»: escribe el correo de la empresa y le llega la invitación
+  if (ses.rol !== 'ADMIN' && ses.rol !== 'REVISOR' && ses.rol !== 'PLANTA') {
     var d0 = (window.CA_DESTINOS || {})[ses.rol];
     if (d0 && d0 !== 'documental.html') { location.replace(d0); return; }
     $('sin-permiso').hidden = false; return;
   }
-  var ADMIN = ses.rol === 'ADMIN';
+  var ADMIN = ses.rol === 'ADMIN', PLANTA = ses.rol === 'PLANTA', INVITA = ADMIN || PLANTA;
   $('todo').hidden = false;
-  $('b-menu').hidden = !ADMIN;
-  $('hola').textContent = (ses.nombre || ses.usuario || '') + ' · ' + (ADMIN ? 'Administración AVBA' : 'Revisión documental');
+  $('b-menu').hidden = !INVITA;
+  $('hola').textContent = (ses.nombre || ses.usuario || '') + ' · ' + (ADMIN ? 'Administración AVBA' : PLANTA ? 'Administración de accesos de la planta' : 'Revisión documental');
+  $('t-inv').hidden = !INVITA;
+  if (PLANTA) {
+    ['cola', 'emp', 'tipos'].forEach(function (x) { $('t-' + x).hidden = true; });
+    document.querySelector('.barra .sub').textContent = 'Invitaciones a los contratistas';
+    $('hola').textContent = (ses.nombre || ses.usuario || '') + ' · invitaciones a los contratistas';
+  }
 
   function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=documental.html'); }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -317,13 +377,16 @@
   /* ── Las pestañas ── */
   var TAB = 'cola';
   try { var t0 = sessionStorage.getItem('ca_doc_tab'); if (t0) TAB = t0; } catch (e) {}
+  if (PLANTA || (TAB === 'inv' && !INVITA) || ['cola', 'emp', 'tipos', 'inv'].indexOf(TAB) < 0) TAB = PLANTA ? 'inv' : 'cola';
   function irTab(t) {
+    if (PLANTA) t = 'inv';
     TAB = t;
     try { sessionStorage.setItem('ca_doc_tab', t); } catch (e) {}
-    ['cola', 'emp', 'tipos'].forEach(function (x) { $('t-' + x).setAttribute('aria-selected', String(x === t)); $('p-' + x).hidden = x !== t; });
+    ['cola', 'emp', 'tipos', 'inv'].forEach(function (x) { $('t-' + x).setAttribute('aria-selected', String(x === t)); $('p-' + x).hidden = x !== t; });
     if (t === 'cola') cargarCola();
     if (t === 'emp') { if (FICHA) cargarFicha(FICHA); else cargarEmpresas(); }
     if (t === 'tipos') cargarTipos();
+    if (t === 'inv') cargarInv();
   }
   document.querySelector('.tabs').addEventListener('click', function (ev) { var b = ev.target.closest('[data-tab]'); if (b) irTab(b.getAttribute('data-tab')); });
 
@@ -667,22 +730,141 @@
   // Cerrar una ventana tocando afuera
   ['emp-v', 'cta-v', 'tipo-v'].forEach(function (id) { $(id).addEventListener('click', function (ev) { if (ev.target === this) cerrarV(id); }); });
 
+  /* ── Invitaciones (Administración y el administrador de la planta) ── */
+  var INV = [], INV_R = null;
+  function dmyH(t) { t = String(t || ''); return t.length >= 16 ? DOC.dmy(t.slice(0, 10)) + ' ' + t.slice(11, 16) : DOC.dmy(t.slice(0, 10)); }
+  function cargarInv() {
+    return api('DOC_INVITACIONES', null, 'GET').then(function (r) {
+      if (r.status !== 'success') { $('inv-tot').textContent = r.message || 'No se pudo leer.'; return; }
+      INV_R = r; INV = r.invitaciones || [];
+      var t = r.totales;
+      $('n-inv').textContent = t.pendientes;
+      $('inv-tot').textContent = INV.length ? [t.pendientes + (t.pendientes === 1 ? ' pendiente' : ' pendientes'), t.aceptadas + (t.aceptadas === 1 ? ' empresa ya se registró' : ' empresas ya se registraron'),
+        t.vencidas ? t.vencidas + (t.vencidas === 1 ? ' vencida' : ' vencidas') : '', t.canceladas ? t.canceladas + (t.canceladas === 1 ? ' cancelada' : ' canceladas') : ''].filter(Boolean).join(' · ') +
+        '. Cada invitación vale ' + r.dias + ' días.' : 'Todavía no se ha mandado ninguna invitación.';
+      var av = $('inv-aviso');
+      av.textContent = !r.lista ? 'Todavía no hay documentos en la lista que se pide: ' + (r.administra ? 'ármala en «Documentos que se piden»' : 'Administración AVBA la arma') + ' antes de invitar.'
+                     : !r.correo ? 'No hay correo de salida (el de certificaciones@avba.com.mx): la invitación se crea, pero tendrás que mandar el enlace por otro medio.' : '';
+      av.hidden = !av.textContent;
+      $('i-ok').disabled = previa || !r.lista;
+      pintarInv();
+    }).catch(function (e) { $('inv-tot').textContent = e.message; });
+  }
+  function pintarInv() {
+    var q = $('inv-q').value.trim().toLowerCase();
+    var l = INV.filter(function (i) { return !q || (i.correo + ' ' + i.empresa + ' ' + (i.registrada ? i.registrada.nombre : '')).toLowerCase().indexOf(q) >= 0; });
+    $('inv-lista').innerHTML = l.length ? l.map(function (i) {
+      var chip, det = [], acc = '';
+      if (i.estado === 'aceptada') {
+        var g = i.registrada;
+        chip = '<span class="dchip verde">✔ Ya se registró</span>';
+        det.push('Se registró el ' + esc(dmyH(i.aceptada)) + (i.cuenta ? ' · usuario «' + esc(i.cuenta) + '»' : ''));
+        if (g) det.push('<span class="reg">' + esc(g.nombre) + (g.activo ? '' : ' (desactivada)') + ' · documentos de la empresa ' + g.documentos.cumple + '/' + g.documentos.total +
+          ' · ' + (g.personas ? g.entran + ' de ' + g.personas + (g.personas === 1 ? ' persona puede' : ' personas pueden') + ' entrar' : 'todavía sin personal registrado') +
+          (g.por_revisar ? ' · ' + g.por_revisar + ' por revisar' : '') + (g.corregir ? ' · ' + g.corregir + ' por corregir' : '') + '</span>');
+        if (ADMIN && g && !previa) acc += '<button class="btn sec chico" type="button" data-inv-emp="' + g.id + '">Ver empresa</button>';
+      } else if (i.estado === 'cancelada') {
+        chip = '<span class="dchip">Cancelada</span>';
+        det.push('Cancelada el ' + esc(dmyH(i.cancelada)) + (i.cancelada_por ? ' por ' + esc(i.cancelada_por) : ''));
+      } else {
+        chip = i.estado === 'vencida' ? '<span class="dchip ambar">Venció</span>' : '<span class="dchip azul">Pendiente</span>';
+        det.push(i.estado === 'vencida' ? 'Venció el ' + esc(DOC.dmy(i.vence.slice(0, 10))) + ' sin que se registrara' : 'Vale hasta el ' + esc(DOC.dmy(i.vence.slice(0, 10))));
+        det.push(i.abierta ? 'Abrió el enlace el ' + esc(dmyH(i.abierta)) : 'Todavía no abre el enlace');
+        if (!previa) acc += '<button class="btn sec chico" type="button" data-inv-re="' + i.id + '">Reenviar</button>' +
+          (i.estado === 'pendiente' ? '<button class="btn peligro chico" type="button" data-inv-x="' + i.id + '">Cancelar</button>' : '');
+      }
+      if (i.envio === 'error' && i.estado !== 'aceptada') det.push('<span style="color:var(--rojo)">✖ El último correo no salió' + (i.envio_error ? ': ' + esc(i.envio_error) : '') + '</span>');
+      return '<div class="inv' + (i.estado === 'cancelada' || i.estado === 'vencida' ? ' apagada' : '') + '" data-inv="' + i.id + '"><div class="n"><b>' + esc(i.correo) + '</b>' +
+        '<small>' + (i.empresa ? esc(i.empresa) + ' · ' : '') + 'Enviada el ' + esc(dmyH(i.creado)) + ' por ' + esc(i.por) + (i.envios > 1 ? ' · ' + i.envios + ' envíos' : '') + '</small>' +
+        '<small>' + chip + ' ' + det.join(' · ') + '</small></div>' + (acc ? '<div class="acc">' + acc + '</div>' : '') + '</div>';
+    }).join('') : '<p class="vacio">' + (INV.length ? 'Ninguna invitación coincide.' : 'Escribe arriba el correo de la primera empresa.') + '</p>';
+  }
+  $('inv-q').addEventListener('input', pintarInv);
+  function invErr(t) { var e = $('i-err'); e.textContent = t || ''; e.hidden = !t; }
+  function mostrarEnlace(r, tit) {
+    var c = $('inv-listo');
+    c.classList.toggle('error', !r.enviado);
+    $('inv-listo-tit').textContent = r.enviado ? (tit || '✔ Invitación enviada') : '⚠ La invitación quedó lista, pero el correo no salió';
+    $('inv-listo-tx').textContent = r.message;
+    $('inv-url').textContent = r.url;
+    c.hidden = false;
+    c.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function invitar(p) {
+    $('i-ok').disabled = true; invErr('');
+    return api('DOC_INVITAR', p).then(function (r) {
+      $('i-ok').disabled = false;
+      if (r.status !== 'success') {
+        if (r.codigo === 'YA_EMPRESA' && confirm(r.message)) return invitar(Object.assign({}, p, { aunque: 1 }));
+        if (r.codigo === 'YA_INVITADA' && confirm(r.message + '\n\n¿Reenviarla ahora? (se manda un enlace nuevo y el anterior deja de servir)')) return reenviar(r.id);
+        invErr(r.message || 'No se pudo mandar.');
+        return;
+      }
+      toast(r.message, !r.enviado);
+      $('f-inv').reset();
+      mostrarEnlace(r);
+      cargarInv();
+    }).catch(function (e) { $('i-ok').disabled = false; invErr(e.message); });
+  }
+  function reenviar(id) {
+    return api('DOC_INVITACION_REENVIAR', { id: id }).then(function (r) {
+      if (r.status !== 'success') { toast(r.message || 'No se pudo reenviar.', true); cargarInv(); return; }
+      toast(r.message, !r.enviado);
+      mostrarEnlace(r, '✔ Invitación reenviada');
+      cargarInv();
+    }).catch(function (e) { toast(e.message, true); });
+  }
+  $('f-inv').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var correo = $('i-correo').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { invErr('Escribe un correo válido (por ejemplo, contacto@empresa.com).'); $('i-correo').focus(); return; }
+    invitar({ correo: correo, empresa: $('i-empresa').value.trim(), nota: $('i-nota').value.trim() });
+  });
+  $('inv-lista').addEventListener('click', function (ev) {
+    var re = ev.target.closest('[data-inv-re]'), x = ev.target.closest('[data-inv-x]'), em = ev.target.closest('[data-inv-emp]');
+    if (re) {
+      var i = INV.filter(function (z) { return z.id === +re.getAttribute('data-inv-re'); })[0];
+      if (i && confirm('¿Volver a mandar la invitación a ' + i.correo + '? Se manda un enlace nuevo (vale ' + (INV_R ? INV_R.dias : 14) + ' días) y el anterior deja de servir.')) reenviar(i.id);
+    }
+    if (x) {
+      var k = INV.filter(function (z) { return z.id === +x.getAttribute('data-inv-x'); })[0];
+      if (k && confirm('¿Cancelar la invitación a ' + k.correo + '? Su enlace deja de servir.'))
+        api('DOC_INVITACION_CANCELAR', { id: k.id }).then(function (r) { toast(r.message || 'Listo.', r.status !== 'success'); cargarInv(); }).catch(function (e) { toast(e.message, true); });
+    }
+    if (em) { FICHA = +em.getAttribute('data-inv-emp'); irTab('emp'); }
+  });
+  $('inv-copiar').addEventListener('click', function () {
+    var t = $('inv-url').textContent;
+    function hecho() { toast('Se copió el enlace: pégalo en el mensaje para la empresa.'); }
+    function aMano() {
+      var a = document.createElement('textarea'); a.value = t; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0';
+      document.body.appendChild(a); a.select(); try { document.execCommand('copy'); hecho(); } catch (e) { toast('No se pudo copiar: selecciónalo y cópialo.', true); } a.remove();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(hecho, aMano); else aMano();
+  });
+  $('inv-listo-x').addEventListener('click', function () { $('inv-listo').hidden = true; $('inv-url').textContent = ''; });
+
   /* ── Arranque: la sesión, las cifras de cada pestaña y la de ahora ── */
   api('SESION', null, 'GET').then(function (r) {
     if (r && r.status === 'success') {
-      if (r.rol && r.rol !== 'ADMIN' && r.rol !== 'REVISOR' && !previa) { location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html'); return; }
-      if (r.nombre) $('hola').textContent = r.nombre + ' · ' + (r.rol === 'ADMIN' ? 'Administración AVBA' : (r.nombre_rol || 'Revisión documental'));
+      if (r.rol && r.rol !== 'ADMIN' && r.rol !== 'REVISOR' && r.rol !== 'PLANTA' && !previa) { location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html'); return; }
+      if (r.nombre) $('hola').textContent = r.nombre + ' · ' + (r.rol === 'ADMIN' ? 'Administración AVBA' : r.rol === 'PLANTA' ? 'invitaciones a los contratistas' : (r.nombre_rol || 'Revisión documental'));
       if (!r.documental) {
         $('todo').hidden = true; $('sin-permiso-tx').textContent = 'En esta planta no está el control documental.'; $('sin-permiso').hidden = false;
       }
     }
   }).catch(function () {});
   irTab(TAB);
-  if (TAB !== 'cola') cargarCola();
-  if (TAB !== 'emp') api('DOC_EMPRESAS', null, 'GET').then(function (r) { if (r.status === 'success') $('n-emp').textContent = r.totales.empresas; }).catch(function () {});
-  if (TAB !== 'tipos') api('DOC_TIPOS', null, 'GET').then(function (r) { if (r.status === 'success') $('n-tipos').textContent = r.tipos.filter(function (t) { return t.activo; }).length; }).catch(function () {});
+  if (!PLANTA) {
+    if (TAB !== 'cola') cargarCola();
+    if (TAB !== 'emp') api('DOC_EMPRESAS', null, 'GET').then(function (r) { if (r.status === 'success') $('n-emp').textContent = r.totales.empresas; }).catch(function () {});
+    if (TAB !== 'tipos') api('DOC_TIPOS', null, 'GET').then(function (r) { if (r.status === 'success') $('n-tipos').textContent = r.tipos.filter(function (t) { return t.activo; }).length; }).catch(function () {});
+    if (ADMIN && TAB !== 'inv') api('DOC_INVITACIONES', null, 'GET').then(function (r) { if (r.status === 'success') $('n-inv').textContent = r.totales.pendientes; }).catch(function () {});
+  }
   // Lo que llega a revisión se ve solo (cada minuto, si no hay una ventana abierta)
   setInterval(function () { if (TAB === 'cola' && !document.hidden && $('rev').hidden) cargarCola(); }, 60000);
+  // …y cómo van las invitaciones (si ya abrieron el enlace o se registraron)
+  setInterval(function () { if (TAB === 'inv' && !document.hidden) cargarInv(); }, 60000);
 
   /* ── Salir y la contraseña ── */
   $('b-salir').addEventListener('click', function () { api('LOGOUT', {}).then(fuera, fuera); });

@@ -21,6 +21,9 @@
  *  · Cada requisito dice cómo está: falta, se está subiendo, en revisión, observado, rechazado, vigente, por vencer o vencido; un
  *    documento aprobado sigue contando mientras su renovación se revisa.
  *
+ * Las invitaciones (21/12/2026; sección «Las invitaciones», más abajo): el administrador de la planta (y Administración) escribe el
+ * correo de la empresa y le llega el enlace para registrar su empresa y su cuenta y entrar a su portal (invitacion.html).
+ *
  * Fases siguientes (no están aquí): la persona aprobada recibe su carnet TMZ y la caseta decide con los documentos (fase 2); la
  * revisión automática (OCR, CURP, NSS, RFC, vigencias) y el tablero del cliente (fase 3).
  *
@@ -46,7 +49,15 @@ final class Documental {
     /** Las acciones del control documental (api/index.php las manda aquí) */
     public const ACCIONES = ['DOC_MIO', 'DOC_COLA', 'DOC_REVISAR', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR',
                              'DOC_CUENTA_EDITAR', 'DOC_TIPOS', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN', 'DOC_TIPOS_TIPICOS', 'DOC_PERSONA',
-                             'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR'];
+                             'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR',
+                             'DOC_INVITAR', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
+    /** Las invitaciones: lo único del control documental que hace el administrador de la planta (y Administración AVBA) */
+    public const ACCIONES_PLANTA = ['DOC_INVITAR', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
+    /** Sin sesión, con la clave de la invitación en el encabezado X-Invitacion: verla y registrar a la empresa */
+    public const ACCIONES_INVITACION = ['DOC_INV_VER', 'DOC_INV_ACEPTAR'];
+    public const DIAS_INVITACION = 14;          // cuánto vale una invitación (al reenviarla, otra vez)
+    public const POR_HORA_INVITAR = 30;         // invitaciones por cuenta por hora
+    public const MAX_INVITACIONES = 300;        // las que enseña la lista
     /** Lo único que puede pedir el proveedor (además de su sesión y su contraseña) */
     public const ACCIONES_PROVEEDOR = ['DOC_MIO', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR'];
     /** Lo único que puede pedir la revisión documental: revisar, ver las empresas y su personal y subir por la empresa */
@@ -54,7 +65,8 @@ final class Documental {
                                      'DOC_PERSONA_BAJA', 'DOC_TIPOS', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR'];
     /** Lo que cambia algo (sólo por POST) */
     public const SOLO_POST = ['DOC_REVISAR', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR', 'DOC_CUENTA_EDITAR', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN',
-                              'DOC_TIPOS_TIPICOS', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR'];
+                              'DOC_TIPOS_TIPICOS', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR',
+                              'DOC_INVITAR', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
 
     /**
      * La lista típica de un contratista (Administración la agrega de un toque y la cambia con la del cliente): lo que suele pedir una
@@ -187,6 +199,35 @@ final class Documental {
             recibido DATETIME NOT NULL,
             UNIQUE KEY uk_hoja (documento_id, n)
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        // Las invitaciones (el administrador de la planta escribe un correo y a la empresa le llega el enlace para registrarse).
+        // 'token': la huella (sha256) de la clave del enlace; la clave sólo va en el correo (y se le da a quien invita al momento).
+        // estado P pendiente | A la empresa ya se registró | X cancelada (una pendiente con 'vence' pasado está vencida)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS doc_invitaciones (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            token CHAR(64) NOT NULL,
+            correo VARCHAR(190) NOT NULL,
+            empresa VARCHAR(200) NOT NULL DEFAULT '',
+            nota VARCHAR(500) NOT NULL DEFAULT '',
+            creado DATETIME NOT NULL,
+            creado_por VARCHAR(150) NOT NULL DEFAULT '',
+            creado_usuario VARCHAR(50) NOT NULL DEFAULT '',
+            creado_rol VARCHAR(20) NOT NULL DEFAULT '',
+            vence DATETIME NOT NULL,
+            estado CHAR(1) NOT NULL DEFAULT 'P',
+            enviado DATETIME NULL,
+            envios TINYINT NOT NULL DEFAULT 0,
+            envio VARCHAR(10) NOT NULL DEFAULT '',
+            envio_error VARCHAR(300) NOT NULL DEFAULT '',
+            abierta DATETIME NULL,
+            aceptada DATETIME NULL,
+            empresa_id INT NULL,
+            usuario_id INT NULL,
+            cancelada DATETIME NULL,
+            cancelada_por VARCHAR(150) NOT NULL DEFAULT '',
+            UNIQUE KEY uk_token (token),
+            KEY idx_correo (correo, estado),
+            KEY idx_quien (creado_usuario, creado)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $hecho[$k] = true;
     }
 
@@ -228,6 +269,10 @@ final class Documental {
             case 'DOC_SUBIR':           return $this->subir($p, $usr);
             case 'DOC_ARCHIVO':         return $this->archivo($p, $archivo, $usr);
             case 'DOC_QUITAR':          return $this->quitar($p, $usr);
+            case 'DOC_INVITAR':         return $this->invitar($p, $usr);
+            case 'DOC_INVITACIONES':    return $this->invitaciones($usr);
+            case 'DOC_INVITACION_REENVIAR': return $this->invitacionReenviar($p, $usr);
+            case 'DOC_INVITACION_CANCELAR': return $this->invitacionCancelar($p, $usr);
         }
         return self::error('Acción no reconocida.');
     }
@@ -1322,6 +1367,321 @@ final class Documental {
         $r = (new Correo($this->pdo))->avisoDocumental($usr, $para, $asunto, 'Documento ' . $que, $dentro, $texto, [(int)$d['id']]);
         return $r['ok'] ? ['clave' => 'enviado', 'texto' => 'Se le avisó por correo a ' . implode(', ', $para) . '.']
                         : ['clave' => 'error', 'texto' => 'El aviso por correo no salió (la empresa lo ve en su portal). ' . $r['message']];
+    }
+
+    /* ── Las invitaciones ───────────────────────────────────────────────────────────────────────────────────────────────── */
+    /*
+     * Pedido del usuario (21/12/2026): «para generar las invitaciones para subir sus documentos. Necesito que en el perfil del gestor de
+     * planta se pueda hacer que ellos ingresen un correo y se envía la invitación para subir la documentación tanto de su empresa como de
+     * su personal». El administrador de la planta (y Administración AVBA) escribe el correo (y, si quiere, el nombre de la empresa y una
+     * nota): a ese correo le llega, desde el correo del Sistema de Gestión (certificaciones@avba.com.mx), el enlace
+     * invitacion.html#k=<clave> (la clave va en el fragmento: el navegador no la manda al abrir la página; las peticiones la llevan en el
+     * encabezado X-Invitacion). Con él, la empresa escribe sus datos y crea su usuario y su contraseña —su empresa nueva y su cuenta
+     * PROVEEDOR, ligada a ella— y entra directo a su portal. Una invitación sirve UNA vez y vale DIAS_INVITACION días; «Reenviar» manda
+     * otra clave (la anterior deja de servir) y «Cancelar» la apaga. En la base sólo queda la huella de la clave; a quien invita se le da
+     * el enlace al momento (para mandarlo también por otro medio si el correo no llega).
+     */
+
+    /** Quién invita: el administrador de la planta y Administración AVBA */
+    public static function invita(array $u): bool { return in_array((string)($u['rol'] ?? ''), ['ADMIN', 'PLANTA'], true); }
+    /** La clave que trae la petición (encabezado X-Invitacion) */
+    public static function deInvitacion(): string { return mb_substr(trim((string)($_SERVER['HTTP_X_INVITACION'] ?? '')), 0, 100); }
+    private static function claveNueva(): string { return rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '='); }   // 32 al azar
+    /** La dirección de la invitación: la carpeta de la planta (SITE_URL de config.php; si no, la de esta petición) */
+    public static function urlInvitacion(string $k): string {
+        $base = defined('SITE_URL') && trim((string)SITE_URL) !== '' ? rtrim((string)SITE_URL, '/') . '/' : '';
+        if ($base === '') {
+            $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+            $dir = rtrim(str_replace('\\', '/', dirname(dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/api/index.php')))), '/');
+            if (preg_match('/^[A-Za-z0-9.\-]+(:\d{1,5})?$/', $host))
+                $base = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http') . '://' . $host . $dir . '/';
+        }
+        return $base . 'invitacion.html#k=' . $k;
+    }
+    /** pendiente | vencida | aceptada | cancelada */
+    private static function estadoInv(array $f): string {
+        if ($f['estado'] === 'A') return 'aceptada';
+        if ($f['estado'] === 'X') return 'cancelada';
+        return (string)$f['vence'] <= self::ahoraTxt() ? 'vencida' : 'pendiente';
+    }
+    private static function fechaHoraTxt(?string $t): string { return $t ? self::dmy(substr($t, 0, 10)) . ' a las ' . substr($t, 11, 5) : ''; }
+    private function invPorId(int $id): ?array {
+        $st = $this->pdo->prepare("SELECT * FROM doc_invitaciones WHERE id = ?");
+        $st->execute([$id]);
+        return $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    /** La invitación de una clave (o null) */
+    public function invPorClave(string $k): ?array {
+        if (!preg_match('/^[A-Za-z0-9_-]{20,64}$/', $k)) return null;
+        $st = $this->pdo->prepare("SELECT * FROM doc_invitaciones WHERE token = ?");
+        $st->execute([hash('sha256', $k)]);
+        return $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    /** La empresa activa que ya tiene ese correo para sus avisos (o null) */
+    private function empresaConCorreo(string $correo): ?array {
+        $st = $this->pdo->prepare("SELECT id, nombre, correos FROM doc_empresas WHERE activo = 1 AND correos LIKE ?");
+        $st->execute(['%' . addcslashes($correo, '%_\\') . '%']);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) if (in_array($correo, self::correosDe((string)$e['correos']), true)) return $e;
+        return null;
+    }
+    /** La empresa activa con ese nombre (o null) */
+    private function empresaConNombre(string $nombre): ?array {
+        if ($nombre === '') return null;
+        $st = $this->pdo->prepare("SELECT id, nombre FROM doc_empresas WHERE clave = ? AND activo = 1");
+        $st->execute([self::claveEmpresa($nombre)]);
+        return $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    /** El tope: invitaciones (nuevas y reenviadas) de la cuenta en la última hora; '' si puede mandar otra */
+    private function topeInvitar(array $usr): string {
+        return (new Correo($this->pdo))->cuantos($usr, 'invitacion', 3600) >= self::POR_HORA_INVITAR
+            ? 'Ya mandaste ' . self::POR_HORA_INVITAR . ' invitaciones en la última hora: espera un poco.' : '';
+    }
+    /** Lo que se pide (para el correo y para la página de la invitación): [E => [[nombre, ayuda]], P => [[nombre, actividad, ayuda]]] */
+    private function listaQueSePide(): array {
+        $out = ['E' => [], 'P' => []];
+        foreach ($this->tiposActivos() as $t) {
+            $out[(string)$t['ambito']][] = ['nombre' => (string)$t['nombre'], 'actividad' => (string)$t['actividad'], 'ayuda' => (string)$t['ayuda'],
+                                            'vigencia' => self::textoVigencia((string)$t['vigencia'], (int)$t['dias'])];
+        }
+        return $out;
+    }
+
+    /** El correo de la invitación (y el envío anotado en la invitación). ['ok', 'message'] */
+    private function mandarInvitacion(array $f, string $k, array $usr): array {
+        $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+        $url = self::urlInvitacion($k);
+        $planta = Planta::nombre();
+        $lista = $this->listaQueSePide();
+        $vence = self::dmy(substr((string)$f['vence'], 0, 10));
+        $quien = (string)$f['creado_por'];
+        $cargo = (string)$f['creado_rol'] === 'ADMIN' ? 'Administración AVBA' : 'administración de accesos de la planta ' . $planta;
+        $empresa = (string)$f['empresa'];
+        $carnet = self::conBase() ? ' Cada persona recibe su carnet (' . Planta::textoCarnet('00001') . ', ' . Planta::textoCarnet('00002') . '…) para entrar a la planta.' : '';
+        $li = function (array $l, bool $p) use ($h): string {
+            if (!$l) return '<p style="margin:2px 0 10px;color:#5a6072">(nada todavía)</p>';
+            return '<ul style="margin:4px 0 12px;padding-left:20px">' . implode('', array_map(fn($t) => '<li style="margin:2px 0">' . $h($t['nombre'])
+                . ($p && $t['actividad'] !== '' ? ' <span style="color:#5a6072">(sólo de quien hace ' . $h(mb_strtolower($t['actividad'])) . ')</span>' : '') . '</li>', $l)) . '</ul>';
+        };
+        $dentro = '<p style="margin:0 0 12px">Hola' . ($empresa !== '' ? ', <b>' . $h($empresa) . '</b>' : '') . '. <b>' . $h($quien) . '</b> (' . $h($cargo) . ') te invita a registrar a tu empresa en el '
+                . '<b>control documental de contratistas</b> de la planta ' . $h($planta) . ' para que subas los documentos de tu empresa y de tu personal. AVBA los revisa.</p>'
+                . '<p style="text-align:center;margin:18px 0"><a href="' . $h($url) . '" style="display:inline-block;background:#1565C0;color:#ffffff;text-decoration:none;font-weight:bold;'
+                . 'padding:13px 24px;border-radius:8px;font-size:16px">Registrar a mi empresa</a></p>'
+                . '<p style="margin:0 0 16px;font-size:12px;color:#5a6072;text-align:center">Si el botón no abre, copia esta dirección en tu navegador:<br>'
+                . '<a href="' . $h($url) . '" style="color:#1565C0;word-break:break-all">' . $h($url) . '</a></p>'
+                . '<p style="margin:0 0 4px;font-weight:bold">Cómo funciona</p><ol style="margin:4px 0 14px;padding-left:20px">'
+                . '<li style="margin:3px 0">Abre el enlace (en el teléfono o en la computadora) y escribe los datos de tu empresa. Ahí mismo creas tu usuario y tu contraseña.</li>'
+                . '<li style="margin:3px 0">Sube los documentos de tu empresa: una foto con la cámara del teléfono o un PDF.</li>'
+                . '<li style="margin:3px 0">Registra a tu personal (nombre y CURP) y sube los documentos de cada persona.' . $h($carnet) . '</li>'
+                . '<li style="margin:3px 0">AVBA revisa cada documento. Si hay que corregir algo, te llega un aviso a este correo. Quien no tiene sus documentos al día no entra a la planta.</li></ol>'
+                . '<p style="margin:0 0 2px;font-weight:bold">Lo que se pide</p>'
+                . '<p style="margin:6px 0 0">De la empresa:</p>' . $li($lista['E'], false)
+                . '<p style="margin:6px 0 0">De cada persona:</p>' . $li($lista['P'], true)
+                . '<p style="margin:12px 0 0;font-size:13px;color:#5a6072">La invitación sirve una vez y vale hasta el <b>' . $h($vence) . '</b>. Si no esperabas este correo, ignóralo.</p>';
+        $texto = 'Hola. ' . $quien . ' (' . $cargo . ') te invita a registrar a ' . ($empresa !== '' ? $empresa : 'tu empresa') . ' en el control documental de contratistas de la planta '
+               . $planta . ' para que subas los documentos de tu empresa y de tu personal. Abre este enlace, escribe los datos de tu empresa y crea tu usuario y tu contraseña: '
+               . $url . ' (vale hasta el ' . $vence . ').';
+        $asunto = 'Invitación: documentos de ' . ($empresa !== '' ? $empresa : 'tu empresa') . ' y de tu personal · Planta ' . $planta;
+        $r = (new Correo($this->pdo))->invitacionDocumental($usr, (string)$f['correo'], mb_substr($asunto, 0, 250), 'Invitación al control documental · Planta ' . $planta,
+                                                             $dentro, $texto, (string)$f['nota'], (int)$f['id']);
+        $this->pdo->prepare("UPDATE doc_invitaciones SET enviado = ?, envios = LEAST(envios + 1, 120), envio = ?, envio_error = ? WHERE id = ?")
+                  ->execute([self::ahoraTxt(), $r['ok'] ? 'enviado' : 'error', $r['ok'] ? '' : mb_substr((string)$r['message'], 0, 300), (int)$f['id']]);
+        return $r;
+    }
+
+    /**
+     * DOC_INVITAR (el administrador de la planta y Administración AVBA) {correo, empresa?, nota?, aunque?}: la invitación nueva y su correo.
+     * No se manda si ya hay una pendiente a ese correo (YA_INVITADA: «Reenviar»), ni si ese correo o ese nombre ya son de una empresa
+     * (YA_EMPRESA; con «aunque» sí), ni sin documentos en la lista (SIN_LISTA). Responde el enlace (sólo ahora).
+     */
+    public function invitar(array $p, array $usr): array {
+        if (!self::invita($usr)) return self::error('Las invitaciones las manda el administrador de la planta o Administración AVBA.');
+        $correo = mb_strtolower(trim((string)($p['correo'] ?? ''), " \t\r\n<>\"'"));
+        if ($correo === '' || mb_strlen($correo) > 190 || !filter_var($correo, FILTER_VALIDATE_EMAIL)) return self::error('Escribe un correo válido (por ejemplo, contacto@empresa.com).');
+        $empresa = textoLibre($p['empresa'] ?? '', 200);
+        $nota = textoLibre($p['nota'] ?? '', 500);
+        if (!$this->tiposActivos()) return ['status' => 'error', 'codigo' => 'SIN_LISTA',
+            'message' => 'Todavía no hay documentos en la lista que se pide: Administración AVBA la arma en Control documental → «Documentos que se piden». Después manda la invitación.'];
+        if (($t = $this->topeInvitar($usr)) !== '') return self::error($t);
+        $ahora = self::ahoraTxt();
+        $st = $this->pdo->prepare("SELECT * FROM doc_invitaciones WHERE correo = ? AND estado = 'P' AND vence > ? ORDER BY id DESC LIMIT 1");
+        $st->execute([$correo, $ahora]);
+        if ($ya = $st->fetch(PDO::FETCH_ASSOC))
+            return ['status' => 'error', 'codigo' => 'YA_INVITADA', 'id' => (int)$ya['id'],
+                    'message' => 'A ' . $correo . ' ya se le mandó una invitación el ' . self::fechaHoraTxt((string)$ya['creado']) . ' (' . $ya['creado_por'] . ') y vale hasta el '
+                               . self::dmy(substr((string)$ya['vence'], 0, 10)) . '. Si no le llegó, vuelve a mandarla con «Reenviar».'];
+        if (empty($p['aunque'])) {
+            $e = $this->empresaConCorreo($correo);
+            $porNombre = $e ? null : $this->empresaConNombre($empresa);
+            if ($e || $porNombre)
+                return ['status' => 'error', 'codigo' => 'YA_EMPRESA',
+                        'message' => ($e ? 'Ese correo ya es de la empresa «' . $e['nombre'] . '»' : 'Ya está la empresa «' . $porNombre['nombre'] . '»')
+                                   . ', que ya está en el control documental. Con la invitación se registraría otra empresa. ¿La mandas de todos modos?'];
+        }
+        $k = self::claveNueva();
+        $vence = date('Y-m-d H:i:s', ControlAccesos::ahora() + self::DIAS_INVITACION * 86400);
+        $this->pdo->prepare("INSERT INTO doc_invitaciones (token, correo, empresa, nota, creado, creado_por, creado_usuario, creado_rol, vence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                  ->execute([hash('sha256', $k), $correo, $empresa, $nota, $ahora, self::quien($usr), (string)($usr['usuario'] ?? ''), (string)($usr['rol'] ?? ''), $vence]);
+        $f = $this->invPorId((int)$this->pdo->lastInsertId());
+        $r = $this->mandarInvitacion($f, $k, $usr);
+        $hasta = self::dmy(substr($vence, 0, 10));
+        return ['status' => 'success', 'id' => (int)$f['id'], 'url' => self::urlInvitacion($k), 'enviado' => $r['ok'],
+                'message' => $r['ok'] ? 'Se mandó la invitación a ' . $correo . ' (vale hasta el ' . $hasta . ').'
+                                      : 'La invitación quedó lista, pero el correo no salió. ' . $r['message'] . ' Copia el enlace y mándalo por otro medio (vale hasta el ' . $hasta . ').'];
+    }
+
+    /** DOC_INVITACIONES (el administrador de la planta y Administración AVBA): las invitaciones, las más nuevas primero, con cómo va cada empresa que ya se registró */
+    public function invitaciones(array $usr): array {
+        if (!self::invita($usr)) return self::error('Las invitaciones las ven el administrador de la planta y Administración AVBA.');
+        $filas = $this->pdo->query("SELECT i.*, u.usuario AS cuenta FROM doc_invitaciones i LEFT JOIN usuarios u ON u.id = i.usuario_id ORDER BY i.id DESC LIMIT " . self::MAX_INVITACIONES)
+                           ->fetchAll(PDO::FETCH_ASSOC);
+        $emp = [];
+        $ids = array_values(array_unique(array_filter(array_map(fn($f) => (int)$f['empresa_id'], $filas))));
+        if ($ids) {
+            $tipos = $this->tiposActivos();
+            $st = $this->pdo->prepare("SELECT * FROM doc_empresas WHERE id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")");
+            $st->execute($ids);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) {
+                $s = $this->armar($e, $tipos, false)['resumen'];
+                $emp[(int)$e['id']] = ['id' => (int)$e['id'], 'nombre' => (string)$e['nombre'], 'activo' => (int)$e['activo'] === 1,
+                                       'documentos' => ['cumple' => (int)$s['documentos']['cumple'], 'total' => (int)$s['documentos']['total']],
+                                       'personas' => (int)$s['personas'], 'entran' => (int)$s['entran'], 'por_revisar' => (int)$s['por_revisar'],
+                                       'corregir' => (int)$s['corregir'], 'faltan' => (int)$s['faltan'], 'completa' => (bool)$s['completa']];
+            }
+        }
+        $tot = ['pendientes' => 0, 'aceptadas' => 0, 'vencidas' => 0, 'canceladas' => 0];
+        $out = [];
+        foreach ($filas as $f) {
+            $estado = self::estadoInv($f);
+            $tot[['pendiente' => 'pendientes', 'aceptada' => 'aceptadas', 'vencida' => 'vencidas', 'cancelada' => 'canceladas'][$estado]]++;
+            $out[] = ['id' => (int)$f['id'], 'correo' => (string)$f['correo'], 'empresa' => (string)$f['empresa'], 'nota' => (string)$f['nota'],
+                      'creado' => (string)$f['creado'], 'por' => (string)$f['creado_por'], 'vence' => (string)$f['vence'], 'estado' => $estado,
+                      'enviado' => (string)($f['enviado'] ?? ''), 'envios' => (int)$f['envios'], 'envio' => (string)$f['envio'],
+                      'envio_error' => (string)strtok((string)$f['envio_error'] . "\n", "\n"), 'abierta' => (string)($f['abierta'] ?? ''),
+                      'aceptada' => (string)($f['aceptada'] ?? ''), 'cuenta' => (string)($f['cuenta'] ?? ''),
+                      'cancelada' => (string)($f['cancelada'] ?? ''), 'cancelada_por' => (string)$f['cancelada_por'],
+                      'registrada' => (int)$f['empresa_id'] ? ($emp[(int)$f['empresa_id']] ?? null) : null];
+        }
+        return ['status' => 'success', 'invitaciones' => $out, 'totales' => $tot, 'dias' => self::DIAS_INVITACION, 'lista' => count($this->tiposActivos()),
+                'correo' => Correo::config() !== null, 'administra' => self::administra($usr), 'planta' => Planta::nombre()];
+    }
+
+    /** DOC_INVITACION_REENVIAR {id}: otra clave (la anterior deja de servir), vale otra vez DIAS_INVITACION días y se vuelve a mandar */
+    public function invitacionReenviar(array $p, array $usr): array {
+        if (!self::invita($usr)) return self::error('Las invitaciones las manda el administrador de la planta o Administración AVBA.');
+        $f = $this->invPorId((int)($p['id'] ?? 0));
+        if (!$f) return self::error('Esa invitación no existe.');
+        if ($f['estado'] === 'A') return self::error('Esa empresa ya se registró con la invitación: ya no hace falta mandarla.');
+        if ($f['estado'] === 'X') return self::error('Esa invitación se canceló: manda una nueva.');
+        if (($t = $this->topeInvitar($usr)) !== '') return self::error($t);
+        $k = self::claveNueva();
+        $vence = date('Y-m-d H:i:s', ControlAccesos::ahora() + self::DIAS_INVITACION * 86400);
+        $u = $this->pdo->prepare("UPDATE doc_invitaciones SET token = ?, vence = ? WHERE id = ? AND estado = 'P'");
+        $u->execute([hash('sha256', $k), $vence, (int)$f['id']]);
+        if (!$u->rowCount()) return self::error('Esa invitación acaba de cambiar: vuelve a abrir la lista.');
+        $f = $this->invPorId((int)$f['id']);
+        $r = $this->mandarInvitacion($f, $k, $usr);
+        $hasta = self::dmy(substr($vence, 0, 10));
+        return ['status' => 'success', 'id' => (int)$f['id'], 'url' => self::urlInvitacion($k), 'enviado' => $r['ok'],
+                'message' => ($r['ok'] ? 'Se volvió a mandar la invitación a ' . $f['correo'] . ' (vale hasta el ' . $hasta . ').'
+                                       : 'La invitación nueva quedó lista, pero el correo no salió. ' . $r['message'] . ' Copia el enlace y mándalo por otro medio.')
+                           . ' El enlace anterior ya no sirve.'];
+    }
+
+    /** DOC_INVITACION_CANCELAR {id}: el enlace deja de servir (una que ya se usó no se cancela: la empresa se desactiva en su ficha) */
+    public function invitacionCancelar(array $p, array $usr): array {
+        if (!self::invita($usr)) return self::error('Las invitaciones las cancela el administrador de la planta o Administración AVBA.');
+        $f = $this->invPorId((int)($p['id'] ?? 0));
+        if (!$f) return self::error('Esa invitación no existe.');
+        if ($f['estado'] === 'A') return self::error('Esa empresa ya se registró con la invitación: ya no se puede cancelar' . (self::administra($usr) ? ' (se desactiva en su ficha, en «Empresas»).' : '. Pide a Administración AVBA que la desactive.'));
+        if ($f['estado'] === 'X') return ['status' => 'success', 'message' => 'Esa invitación ya estaba cancelada.'];
+        $u = $this->pdo->prepare("UPDATE doc_invitaciones SET estado = 'X', cancelada = ?, cancelada_por = ? WHERE id = ? AND estado = 'P'");
+        $u->execute([self::ahoraTxt(), self::quien($usr), (int)$f['id']]);
+        if (!$u->rowCount()) return self::error('Esa invitación acaba de cambiar: vuelve a abrir la lista.');
+        return ['status' => 'success', 'message' => 'Se canceló la invitación a ' . $f['correo'] . ': su enlace ya no sirve.'];
+    }
+
+    /** Un usuario que sugerir con el correo («maria.lopez@empresa.com» → «maria.lopez»), que no exista aquí */
+    private function usuarioSugerido(string $correo): string {
+        $u = strtolower(preg_replace('/[^a-z0-9._-]+/i', '', strtr(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', (string)strtok($correo, '@')) ?: '', ' ', '.')));
+        $u = substr(ltrim($u, '._-'), 0, 40);
+        if (strlen($u) < 3) $u = 'proveedor';
+        $st = $this->pdo->prepare("SELECT 1 FROM usuarios WHERE usuario = ?");
+        $base = $u;
+        for ($i = 2; $i < 50; $i++) { $st->execute([$u]); if (!$st->fetchColumn()) return $u; $u = $base . $i; }
+        return $base . bin2hex(random_bytes(2));
+    }
+
+    /** Lo que la página dice de una invitación que no sirve (o null si sirve). [respuesta] */
+    private function invNoSirve(array $f): ?array {
+        $estado = self::estadoInv($f);
+        $base = ['planta' => Planta::nombre(), 'estado' => $estado];
+        if ($estado === 'cancelada') return ['status' => 'error', 'codigo' => 'CANCELADA', 'message' => 'Esta invitación se canceló. Si la necesitas, pide que te manden otra.'] + $base;
+        if ($estado === 'vencida') return ['status' => 'error', 'codigo' => 'VENCIDA', 'message' => 'Esta invitación venció el ' . self::dmy(substr((string)$f['vence'], 0, 10))
+                                                                                                    . ': pide a quien te invitó que te la vuelva a mandar.'] + $base;
+        if ($estado === 'aceptada') {
+            $st = $this->pdo->prepare("SELECT usuario FROM usuarios WHERE id = ?");
+            $st->execute([(int)$f['usuario_id']]);
+            $e = $this->empresaPorId((int)$f['empresa_id']);
+            return ['status' => 'error', 'codigo' => 'ACEPTADA', 'usuario' => (string)($st->fetchColumn() ?: ''), 'empresa' => (string)($e['nombre'] ?? ''),
+                    'message' => 'Tu empresa ya se registró con esta invitación: entra al portal con tu usuario y tu contraseña.'] + $base;
+        }
+        return null;
+    }
+
+    /** DOC_INV_VER (sin sesión, con la clave): si sirve, para quién es, quién invita, hasta cuándo y lo que se pide */
+    public function invVer(array $f): array {
+        if ($no = $this->invNoSirve($f)) return $no;
+        if (!$f['abierta']) $this->pdo->prepare("UPDATE doc_invitaciones SET abierta = ? WHERE id = ? AND abierta IS NULL")->execute([self::ahoraTxt(), (int)$f['id']]);
+        return ['status' => 'success', 'planta' => Planta::nombre(), 'estado' => 'pendiente', 'correo' => (string)$f['correo'], 'empresa' => (string)$f['empresa'],
+                'nota' => (string)$f['nota'], 'por' => (string)$f['creado_por'], 'por_admin' => (string)$f['creado_rol'] === 'ADMIN',
+                'vence' => substr((string)$f['vence'], 0, 10), 'lista' => $this->listaQueSePide(), 'usuario_sugerido' => $this->usuarioSugerido((string)$f['correo']),
+                'carnet' => self::conBase() ? Planta::textoCarnet('00001') : ''];
+    }
+
+    /**
+     * DOC_INV_ACEPTAR (sin sesión, con la clave; POST) {nombre, rfc, contacto, telefono?, usuario, password, password2?}: la empresa nueva (con
+     * el correo de la invitación para sus avisos) y su cuenta PROVEEDOR, juntas o ninguna; la invitación queda usada. Responde la sesión de
+     * esa cuenta (abre su portal sin volver a escribir la contraseña).
+     */
+    public function invAceptar(array $f, array $p, Auth $auth): array {
+        if ($no = $this->invNoSirve($f)) return $no;
+        $nombre = textoLibre($p['nombre'] ?? '', 200);
+        if (mb_strlen($nombre) < 3) return self::error('Escribe el nombre de tu empresa (razón social o nombre comercial).');
+        if ($o = $this->empresaConNombre($nombre))
+            return self::error('Ya está registrada la empresa «' . $o['nombre'] . '» en el control documental de la planta. Si es la tuya, pide a quien te invitó (o a AVBA) una cuenta para ella.');
+        $rfc = strtoupper(preg_replace('/[\s\-]+/', '', (string)($p['rfc'] ?? '')));
+        if ($rfc === '') return self::error('Escribe el RFC de tu empresa.');
+        if (!self::rfcValido($rfc)) return self::error('El RFC «' . mb_substr($rfc, 0, 20) . '» no tiene el formato de un RFC (12 caracteres de una empresa, 13 de una persona física).');
+        $contacto = textoLibre($p['contacto'] ?? '', 150);
+        if (mb_strlen($contacto) < 5 || !preg_match('/\S+\s+\S+/u', $contacto)) return self::error('Escribe tu nombre completo (quién atiende los documentos en la empresa).');
+        $tel = textoLibre($p['telefono'] ?? '', 40);
+        $usuario = strtolower(trim((string)($p['usuario'] ?? '')));
+        $pass = (string)($p['password'] ?? '');
+        if (array_key_exists('password2', $p) && (string)$p['password2'] !== $pass) return self::error('Las dos contraseñas no coinciden.');
+        $ahora = self::ahoraTxt();
+        $quien = ['usuario' => '', 'nombre' => mb_substr($contacto . ' (por invitación)', 0, 150), 'rol' => self::PROVEEDOR];
+        $this->pdo->beginTransaction();
+        try {
+            $st = $this->pdo->prepare("SELECT estado FROM doc_invitaciones WHERE id = ? FOR UPDATE");
+            $st->execute([(int)$f['id']]);
+            if ((string)$st->fetchColumn() !== 'P') { $this->pdo->rollBack(); return self::error('Esta invitación ya se usó: entra al portal con tu usuario y tu contraseña.'); }
+            $this->pdo->prepare("INSERT INTO doc_empresas (nombre, clave, rfc, contacto, correos, telefono, nota, activo, creado, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)")
+                      ->execute([$nombre, self::claveEmpresa($nombre), $rfc, $contacto, (string)$f['correo'], $tel,
+                                 mb_substr('Se registró con la invitación de ' . $f['creado_por'] . ' (' . self::dmy(substr((string)$f['creado'], 0, 10)) . ').', 0, 500),
+                                 $ahora, $quien['nombre']]);
+            $id = (int)$this->pdo->lastInsertId();
+            $r = $this->crearCuenta($id, ['usuario' => $usuario, 'password' => $pass, 'cuenta_nombre' => $contacto], $quien, $auth);
+            if (($r['status'] ?? '') !== 'success') { $this->pdo->rollBack(); return $r; }
+            $this->pdo->prepare("UPDATE doc_invitaciones SET estado = 'A', aceptada = ?, empresa_id = ?, usuario_id = ? WHERE id = ?")
+                      ->execute([$ahora, $id, (int)$r['id'], (int)$f['id']]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $e;
+        }
+        $ses = $auth->login(['usuario' => $usuario, 'password' => $pass, 'dispositivo_desc' => 'Invitación del control documental']);
+        return ['status' => 'success', 'empresa_id' => $id, 'usuario' => $usuario, 'sesion' => ($ses['status'] ?? '') === 'success' ? $ses : null,
+                'message' => 'Listo: «' . $nombre . '» quedó registrada. Tu usuario es «' . $usuario . '»: con él y tu contraseña entras al portal de proveedores.'];
     }
 
     /* ── La hoja, para descargar.php ────────────────────────────────────────────────────────────────────────────────────── */

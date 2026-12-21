@@ -302,7 +302,7 @@
   });
   /* ── ✉ Los correos del cliente (api/Correo.php, cuidado 43): a ellos se mandan los carnets de ingreso y las incidencias. Sale del
         correo del Sistema de Gestión (certificaciones@avba.com.mx): aquí sólo se dice cuál y si responde, con un correo de prueba ── */
-  var TIPO_ENVIO = { prueba: 'Correo de prueba', incidencias: 'Incidencias', carnets: 'Carnets de ingreso' };
+  var TIPO_ENVIO = { prueba: 'Correo de prueba', incidencias: 'Incidencias', carnets: 'Carnets de ingreso', documental: 'Aviso de un documento', invitacion: 'Invitación a una empresa' };
   function cargarCorreos() {
     api('CORREO_ESTADO', null, 'GET').then(function (r) {
       $('co-estado').innerHTML = !r || r.status !== 'success' ? '<p class="aviso mal">' + esc((r && r.message) || 'No se pudo leer el correo de salida.') + '</p>'

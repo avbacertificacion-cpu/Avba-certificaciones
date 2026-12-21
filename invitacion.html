@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Invitación al control documental · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (TMZ) y sus datos aparte en el navegador -->
+<!-- Sin js/vista-previa.js a propósito: es una página pública (sin sesión) que se abre con el enlace de la invitación -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  LA INVITACIÓN DEL CONTROL DOCUMENTAL (sólo la planta con la regla documental: TMZ; api/Documental.php, cuidado 51).
+  Pedido del usuario (21/12/2026): «en el perfil del gestor de planta se pueda hacer que ellos ingresen un correo y se envía la invitación
+  para subir la documentación tanto de su empresa como de su personal».
+  · Se abre con invitacion.html#k=<clave>: el enlace del correo que mandó el administrador de la planta (o Administración AVBA) desde
+    Control documental → Invitaciones. La clave va en el fragmento (el navegador no la manda al abrir la página) y las peticiones la
+    llevan en el encabezado X-Invitacion. No se guarda en el teléfono.
+  · Dice de qué planta es, quién invita, hasta cuándo vale y lo que se pide (de la empresa y de cada persona); la empresa escribe su
+    nombre, su RFC, quién la atiende y su teléfono, y crea su usuario y su contraseña: con eso queda su empresa y su cuenta del portal
+    (DOC_INV_ACEPTAR, una sola vez) y entra directo a su portal (proveedor.html) con la sesión que responde el servidor.
+  · Una invitación usada, vencida o cancelada lo dice (y, la usada, cómo entrar).
+-->
+<style>
+  body{background:#eef2f7}
+  header.cab{padding-bottom:18px}
+  main{max-width:620px}
+  .card h2{display:flex;align-items:center;gap:8px}
+  .card h2 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--azul);color:#fff;font-size:14px;flex:none}
+  .quien{font-size:15.5px;line-height:1.5}
+  .quien b{overflow-wrap:anywhere}
+  .nota-inv{margin-top:10px;padding:10px 12px;background:#eef3f9;border-radius:10px;font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}
+  .pasos{margin:6px 0 0;padding-left:20px;font-size:14.5px;line-height:1.5}
+  .pasos li{margin:4px 0}
+  .lista-doc{margin:4px 0 10px;padding-left:20px;font-size:14px;line-height:1.45}
+  .lista-doc li{margin:2px 0;overflow-wrap:anywhere}
+  .lista-doc small{color:var(--sub)}
+  .dlbl2{font-weight:800;font-size:14px;margin-top:8px;display:block}
+  .grande{width:100%;font-size:19px;padding:16px;border-radius:14px}
+  .vence{font-size:13px;color:var(--sub);margin-top:10px}
+  .campo input[readonly]{background:#f3f5f8;color:var(--sub)}
+  .ver-pass{display:flex;gap:8px;align-items:center;font-size:14px;margin:-4px 0 12px;cursor:pointer}
+  .ver-pass input{width:20px;height:20px}
+  details.que summary{cursor:pointer;font-weight:800;font-size:15px;padding:4px 0}
+</style>
+</head>
+<body>
+<header class="cab">
+  <img src="assets/logos/avba.png" alt="AVBA">
+  <h1>Control documental de contratistas</h1>
+  <p><span data-planta="siempre"></span> · Registra a tu empresa y sube sus documentos</p>
+</header>
+<main>
+  <div class="card" id="cargando"><p>Cargando la invitación…</p></div>
+
+  <!-- La invitación no sirve (sin enlace, vencida, cancelada o ya usada) -->
+  <div class="card" id="no-sirve" hidden>
+    <h2 id="no-sirve-tit">Abre el enlace del correo</h2>
+    <p class="aviso mal" id="no-sirve-tx">Esta página se abre con el enlace del correo de la invitación. Ábrelo completo desde ese correo.</p>
+    <a class="btn" href="login.html?volver=proveedor.html" id="no-sirve-entrar" hidden>Entrar al portal de proveedores</a>
+  </div>
+
+  <form id="f" hidden autocomplete="off" novalidate>
+    <div class="card">
+      <p class="quien" id="quien"></p>
+      <div class="nota-inv" id="nota" hidden></div>
+      <ol class="pasos">
+        <li>Escribe los datos de tu empresa y crea tu usuario y tu contraseña (aquí abajo).</li>
+        <li>Sube los documentos de tu empresa: una foto con la cámara del teléfono o un PDF.</li>
+        <li>Registra a tu personal (nombre y CURP) y sube los documentos de cada persona.<span id="paso-carnet"></span></li>
+        <li>AVBA revisa cada documento. Si hay que corregir algo, te llega un aviso por correo.</li>
+      </ol>
+      <details class="que" id="que" style="margin-top:10px">
+        <summary>Lo que se pide (<span id="que-n"></span>)</summary>
+        <span class="dlbl2">De la empresa</span><ul class="lista-doc" id="que-E"></ul>
+        <span class="dlbl2">De cada persona</span><ul class="lista-doc" id="que-P"></ul>
+      </details>
+      <p class="vence" id="vence"></p>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">1</span>Tu empresa</h2>
+      <div class="campo"><label for="nombre">Nombre de la empresa</label>
+        <input id="nombre" maxlength="200" autocomplete="organization" placeholder="Razón social o nombre comercial"></div>
+      <div class="campo"><label for="rfc">RFC de la empresa</label>
+        <input id="rfc" maxlength="13" autocapitalize="characters" spellcheck="false" placeholder="12 caracteres (13 si es persona física)">
+        <small id="rfc-tx"></small></div>
+      <div class="campo"><label for="contacto">Tu nombre completo</label>
+        <input id="contacto" maxlength="150" autocomplete="name" placeholder="Quién atiende los documentos en la empresa"></div>
+      <div class="campo"><label for="tel">Teléfono (opcional)</label>
+        <input id="tel" maxlength="40" inputmode="tel" autocomplete="tel"></div>
+      <div class="campo"><label for="correo">Correo para los avisos</label>
+        <input id="correo" readonly><small>Aquí te llegan los avisos de la revisión (es el correo de la invitación).</small></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">2</span>Tu usuario y tu contraseña</h2>
+      <p style="margin:0 0 12px;font-size:14px;color:var(--sub)">Con ellos entras al portal de proveedores cuando quieras. Guárdalos.</p>
+      <div class="campo"><label for="usuario">Usuario</label>
+        <input id="usuario" maxlength="50" autocapitalize="none" spellcheck="false" autocomplete="username">
+        <small>Letras minúsculas, números, punto o guion, sin espacios ni acentos (de 3 a 50).</small></div>
+      <div class="campo"><label for="pass">Contraseña</label><input id="pass" type="password" minlength="8" autocomplete="new-password"><small>Al menos 8 caracteres.</small></div>
+      <div class="campo"><label for="pass2">Otra vez la contraseña</label><input id="pass2" type="password" minlength="8" autocomplete="new-password"></div>
+      <label class="ver-pass"><input type="checkbox" id="ver-pass"> Ver la contraseña</label>
+      <div class="aviso mal" id="err" hidden role="alert"></div>
+      <button class="btn grande" type="submit" id="b-ok">Registrar a mi empresa</button>
+    </div>
+  </form>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE_SESION = window.CA_SESION || 'ca_sesion';
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function dmy(f) { f = String(f || ''); return f.length >= 10 ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : f; }
+
+  // La clave de la invitación: la de la dirección (#k=…). No se guarda en el teléfono.
+  var m = /(?:^#|&)k=([A-Za-z0-9_-]{20,64})/.exec(location.hash || ''), clave = m ? m[1] : '';
+  window.addEventListener('hashchange', function () { location.reload(); });
+
+  function api(accion, datos, metodo) {
+    var h = { 'X-Invitacion': clave };
+    var p = metodo === 'GET'
+      ? fetch(API + '?action=' + accion, { headers: h, cache: 'no-store' })
+      : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: datos || {} }) });
+    return p.then(function (r) { return r.json().catch(function () { return { status: 'error', message: 'El servidor no respondió bien (' + r.status + ').' }; }); },
+                  function () { throw new Error('No se pudo conectar: revisa tu internet e inténtalo otra vez.'); });
+  }
+  function noSirve(tit, tx, entrar) {
+    $('cargando').hidden = true; $('f').hidden = true;
+    $('no-sirve-tit').textContent = tit; $('no-sirve-tx').textContent = tx;
+    $('no-sirve-tx').className = 'aviso ' + (entrar ? 'bien' : 'mal');
+    $('no-sirve-entrar').hidden = !entrar;
+    $('no-sirve').hidden = false;
+  }
+  function explicar(r) {
+    if (r.codigo === 'ACEPTADA') noSirve('Tu empresa ya está registrada', r.message + (r.usuario ? ' Tu usuario: «' + r.usuario + '».' : ''), true);
+    else if (r.codigo === 'VENCIDA') noSirve('La invitación venció', r.message, false);
+    else if (r.codigo === 'CANCELADA') noSirve('La invitación se canceló', r.message, false);
+    else noSirve('Este enlace no sirve', r.message || 'No se pudo abrir la invitación.', false);
+  }
+  if (!clave) { noSirve('Abre el enlace del correo', 'Esta página se abre con el enlace del correo de la invitación. Ábrelo completo desde ese correo (si lo copiaste, que venga entero, con lo de después del «#»).', false); return; }
+
+  var INV = null;
+  api('DOC_INV_VER', null, 'GET').then(function (r) {
+    if (!r || r.status !== 'success') { explicar(r || {}); return; }
+    INV = r;
+    $('cargando').hidden = true; $('f').hidden = false;
+    $('quien').innerHTML = '<b>' + esc(r.por) + '</b> (' + (r.por_admin ? 'Administración AVBA' : 'administración de accesos de la planta ' + esc(r.planta)) +
+      ') te invita a registrar ' + (r.empresa ? 'a <b>' + esc(r.empresa) + '</b>' : 'a tu empresa') + ' en el <b>control documental de contratistas</b> de la planta ' + esc(r.planta) +
+      ' para que subas los documentos de tu empresa y de tu personal.';
+    if (r.nota) { $('nota').textContent = '«' + r.nota + '»'; $('nota').hidden = false; }
+    if (r.carnet) $('paso-carnet').textContent = ' Cada persona recibe su carnet (' + r.carnet + '…) para entrar a la planta; quien no tiene sus documentos al día no entra.';
+    var l = r.lista || { E: [], P: [] };
+    function li(x, p) { return '<li>' + esc(x.nombre) + (p && x.actividad ? ' <small>(sólo de quien hace ' + esc(String(x.actividad).toLowerCase()) + ')</small>' : '') + '</li>'; }
+    $('que-E').innerHTML = l.E.length ? l.E.map(function (x) { return li(x, false); }).join('') : '<li><small>Nada</small></li>';
+    $('que-P').innerHTML = l.P.length ? l.P.map(function (x) { return li(x, true); }).join('') : '<li><small>Nada</small></li>';
+    $('que-n').textContent = (l.E.length + l.P.length) + ' documentos';
+    $('vence').textContent = 'La invitación sirve una vez y vale hasta el ' + dmy(r.vence) + '.';
+    $('nombre').value = r.empresa || '';
+    $('correo').value = r.correo || '';
+    $('usuario').value = r.usuario_sugerido || '';
+  }).catch(function (e) { noSirve('No se pudo abrir la invitación', e.message, false); });
+
+  // El RFC se revisa al escribirlo (el servidor lo vuelve a revisar)
+  var RFC = /^[A-ZÑ&]{3,4}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[A-Z0-9]{3}$/;
+  $('rfc').addEventListener('input', function () {
+    var v = this.value.toUpperCase().replace(/[\s-]+/g, ''); if (v !== this.value) this.value = v;
+    var t = $('rfc-tx');
+    t.textContent = !v ? '' : RFC.test(v) ? '✔ ' + (v.length === 12 ? 'RFC de una empresa' : 'RFC de una persona física') : v.length >= 12 ? '✖ No tiene el formato de un RFC' : '';
+    t.style.color = RFC.test(v) ? 'var(--verde)' : 'var(--rojo)';
+  });
+  $('usuario').addEventListener('input', function () { var v = this.value.toLowerCase().replace(/\s+/g, ''); if (v !== this.value) this.value = v; });
+  $('ver-pass').addEventListener('change', function () { $('pass').type = $('pass2').type = this.checked ? 'text' : 'password'; });
+
+  function error(t, campo) { var e = $('err'); e.textContent = t; e.hidden = false; if (campo) $(campo).focus(); else e.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  /* Lo que se guarda de la sesión (como login.html) para entrar directo al portal */
+  function sesionDe(s) {
+    return JSON.stringify({ token: s.token, usuario: s.usuario, nombre: s.nombre, rol: s.rol, turno: s.turno || '', modo: s.modo || '', expira: s.expira,
+                            llave_envio: s.llave_envio || '', base_local: !!s.base_local, plantas: s.plantas || [], descansos: !!s.descansos });
+  }
+  $('f').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    $('err').hidden = true;
+    var d = { nombre: $('nombre').value.trim(), rfc: $('rfc').value.trim(), contacto: $('contacto').value.trim(), telefono: $('tel').value.trim(),
+              usuario: $('usuario').value.trim(), password: $('pass').value, password2: $('pass2').value };
+    if (d.nombre.length < 3) return error('Escribe el nombre de tu empresa.', 'nombre');
+    if (!RFC.test(d.rfc.toUpperCase())) return error('Escribe el RFC de tu empresa (12 caracteres; 13 si es persona física).', 'rfc');
+    if (!/\S+\s+\S+/.test(d.contacto)) return error('Escribe tu nombre completo.', 'contacto');
+    if (!/^[a-z0-9][a-z0-9._-]{2,49}$/.test(d.usuario)) return error('El usuario lleva de 3 a 50 letras minúsculas, números, punto o guion (sin espacios ni acentos).', 'usuario');
+    if (d.password.length < 8) return error('La contraseña lleva al menos 8 caracteres.', 'pass');
+    if (d.password !== d.password2) return error('Las dos contraseñas no coinciden.', 'pass2');
+    var b = $('b-ok'); b.disabled = true; b.textContent = 'Registrando…';
+    api('DOC_INV_ACEPTAR', d).then(function (r) {
+      if (!r || r.status !== 'success') {
+        b.disabled = false; b.textContent = 'Registrar a mi empresa';
+        if (r && /^(ACEPTADA|VENCIDA|CANCELADA|INVITACION)$/.test(r.codigo || '')) { explicar(r); return; }
+        error((r && r.message) || 'No se pudo registrar.');
+        return;
+      }
+      b.textContent = '✔ Listo: entrando a tu portal…';
+      if (r.sesion && r.sesion.token) {
+        try { localStorage.setItem(CLAVE_SESION, sesionDe(r.sesion)); } catch (e) {}
+        location.replace('proveedor.html');
+      } else {
+        noSirve('Tu empresa quedó registrada', r.message + ' Entra al portal con tu usuario y tu contraseña.', true);
+      }
+    }).catch(function (e) { b.disabled = false; b.textContent = 'Registrar a mi empresa'; error(e.message); });
+  });
+})();
+</script>
+</body>
+</html>

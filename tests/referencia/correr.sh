@@ -322,6 +322,10 @@ correr sigue pantalla/documental   "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/nul
 # imprime los carnets de su empresa
 correr sigue api/documental_carnets      "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_carnets_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/documental_carnets "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documental_carnets_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# Las invitaciones (TMZ, cuidado 51): el administrador de la planta escribe un correo y a la empresa le llega el enlace para registrar su
+# empresa y su cuenta y subir sus documentos (documental.html → «Invitaciones», invitacion.html), con un servidor de correo de prueba
+correr sigue api/documental_invitacion      "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_invitacion_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/documental_invitacion "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documental_invitacion_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/reemplazar        "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_reemplazar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/reemplazar   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/reemplazar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # «Sustituir toda la base con este Excel» (CDU, sólo Administración AVBA): empezar de cero, sin revisión; el Excel manda

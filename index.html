@@ -96,7 +96,7 @@
       <a class="mosaico" href="diagnostico.html" id="m-diagnostico" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10 18.5h4M7 12h2.5l1.5-3 2 6 1.5-3H17"/></svg>
         <b>Diagnóstico de la app</b><span>Lo que las tabletas anotaron cuando la app se trabó o se cerró sola.</span></a>
-      <!-- (TMZ) El control documental de los contratistas (cuidado 51): Administración AVBA; la revisión documental y el proveedor entran directo -->
+      <!-- (TMZ) El control documental de los contratistas (cuidado 51): Administración AVBA; el administrador de la planta, sólo las invitaciones; la revisión documental y el proveedor entran directo -->
       <a class="mosaico" href="documental.html" id="m-documental" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2V7.5z"/><path d="M14 2.5v5h5M8.5 14l2.2 2.2L15.5 11"/></svg>
         <b>Control documental</b><span>Los documentos de cada contratista y de su personal: revisarlos, las empresas y la lista de lo que se pide.</span></a>
@@ -163,7 +163,12 @@
     $('m-omitidos').hidden = s.rol !== 'ADMIN';       // omitir días de prueba: sólo Administración AVBA
     $('m-diagnostico').hidden = s.rol !== 'ADMIN';    // lo que las tabletas anotaron al trabarse: sólo Administración AVBA
     $('m-perfiles').hidden = !(s.rol === 'ADMIN' && s.vista_perfiles);
-    $('m-documental').hidden = !(s.rol === 'ADMIN' && s.documental);   // (TMZ) el control documental: sólo donde existe
+    $('m-documental').hidden = !((s.rol === 'ADMIN' || s.rol === 'PLANTA') && s.documental);   // (TMZ) el control documental: sólo donde existe
+    // (TMZ) El administrador de la planta sólo invita a las empresas: el mismo mosaico, con lo que hace él
+    var md = $('m-documental'), mdB = md.querySelector('b'), mdS = md.querySelector('span');
+    if (!md.dataset.b) { md.dataset.b = mdB.textContent; md.dataset.s = mdS.textContent; }
+    mdB.textContent = s.rol === 'PLANTA' ? 'Invitar a los contratistas' : md.dataset.b;
+    mdS.textContent = s.rol === 'PLANTA' ? 'Manda por correo la invitación para que cada empresa suba los documentos de la empresa y de su personal.' : md.dataset.s;
     $('m-descansos').hidden = !s.descansos;           // (ATC) el cliente con «Puede programar descansos» y Administración AVBA   // la vista previa de los perfiles: sólo donde existe (CDU)
     $('m-medico').hidden = s.rol !== 'ADMIN';         // tomar la tensión (el servicio médico entra directo)
     $('m-rep-medico').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';   // el reporte del turno del servicio médico (cuidado 44)

@@ -315,6 +315,22 @@ final class Correo {
         return $this->enviar($usr, 'documental', $para, $asunto, self::cuerpo($titulo, $dentro, $usr, ''), $texto, [], $items, ['tipo' => 'documental']);
     }
 
+    /**
+     * La invitación del control documental (api/Documental.php, cuidado 51): al correo que escribió el administrador de la planta (o
+     * Administración AVBA), el enlace para que la empresa se registre y suba sus documentos. Con la nota de quien invita arriba. En la
+     * bitácora como «invitacion» (sólo el id de la invitación; el enlace no se guarda). ['ok' => bool, 'message' => texto]
+     */
+    public function invitacionDocumental(array $usr, string $para, string $asunto, string $titulo, string $dentro, string $texto, string $nota, int $id): array {
+        if (!filter_var($para, FILTER_VALIDATE_EMAIL)) return ['ok' => false, 'message' => 'No es un correo válido.'];
+        return $this->enviar($usr, 'invitacion', [$para], $asunto, self::cuerpo($titulo, $dentro, $usr, $nota), $texto, [], [$id], ['tipo' => 'invitacion']);
+    }
+    /** Cuántos correos de un tipo mandó la cuenta en los últimos $segundos (el tope de las invitaciones) */
+    public function cuantos(array $usr, string $tipo, int $segundos): int {
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM correos_envios WHERE usuario = ? AND tipo = ? AND cuando >= ?");
+        $st->execute([(string)($usr['usuario'] ?? ''), $tipo, date('Y-m-d H:i:s', ControlAccesos::ahora() - $segundos)]);
+        return (int)$st->fetchColumn();
+    }
+
     /** CORREO_PRUEBA (Administración AVBA): un correo corto a un correo escrito o de la lista, para ver que sale */
     public function prueba(array $p, array $usr): array {
         if (!self::administra($usr)) return ['status' => 'error', 'message' => 'Sólo Administración AVBA manda el correo de prueba.'];
