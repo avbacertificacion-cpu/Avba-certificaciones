@@ -58,17 +58,14 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     await a.goto(TMZ + 'documental.html');
     await a.waitForSelector('#ia-c:not([hidden])');
     ok(/sin conectar/.test(await texto(a, '#ia-tx')) && (await texto(a, '#b-ia')) === 'Conectar Gemini', 'en «Por revisar»: sin conectar, «Conectar Gemini»');
-    await a.click('#b-ia');
-    ok(/facturación activada/.test(await texto(a, '#ia-como')) && await a.isChecked('input[name=ia-modo][value=aviso]') && (await a.getAttribute('#ia-clave', 'type')) === 'password', 'dice de dónde sale la clave y empieza en «Sólo avisa»');
-    await foto(a, 'ia-1-conectar');
-    await a.click('#ia-ok');
-    ok(/Pega la clave/.test(await texto(a, '#ia-err')), 'sin clave no se guarda');
-    await a.fill('#ia-clave', 'clave-equivocada-de-prueba-99'); await a.click('#ia-ok');
-    await a.waitForFunction(() => /no acepta esa clave/.test(document.getElementById('ia-err').textContent));
-    ok(true, 'una que Google no acepta se dice en la ventana');
-    await a.fill('#ia-clave', g.clave); await a.click('#ia-ok');
-    await a.waitForSelector('#ia-v', { state: 'hidden' });
-    ok(/encendida, sólo avisa/.test(await texto(a, '#ia-tx')) && (await a.inputValue('#ia-clave')) === '', 'conectado: «' + (await texto(a, '#ia-tx')) + '»');
+    await Promise.all([a.waitForURL(/gemini\.html/), a.click('#b-ia')]);
+    await a.waitForSelector('#f-clave:not([hidden])');
+    await a.fill('#clave', g.clave); await a.click('#b-clave');
+    await a.waitForFunction(() => /Funcionando/.test(document.getElementById('e-tit').textContent));
+    ok(/documental\.html/.test(await a.getAttribute('#atras', 'href')), 'se conecta en su apartado (gemini.html), que regresa al control documental');
+    await Promise.all([a.waitForURL(/documental\.html/), a.click('#atras')]);
+    await a.waitForFunction(() => /encendida, sólo avisa/.test(document.getElementById('ia-tx').textContent));
+    ok(await texto(a, '#b-ia') === 'Configurar', 'conectado: «' + (await texto(a, '#ia-tx')) + '»');
 
     // ── 2) La empresa sube y ve lo que encontró ──
     const p = await entrar(b, 'montajes.demo', 'Montajes2026', /proveedor\.html/);
@@ -130,12 +127,8 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     await a.click('#rev-x');
 
     // ── 4) Regresa solo lo que está mal ──
-    await a.click('#b-ia');
-    ok(/termina en «0001»/.test(await texto(a, '#ia-de')) && /gemini-3\.8-flash/.test(await texto(a, '#ia-de')), 'la configuración sólo enseña el final de la clave y el modelo');
-    a.decirNo = true; await a.check('input[name=ia-modo][value=aprueba]'); await a.click('#ia-ok');
-    ok(/sin que nadie de AVBA los haya visto/.test(a.preguntas.slice(-1)[0]) && await a.isVisible('#ia-v'), 'aprobar solo pregunta antes');
-    a.decirNo = false; await a.check('input[name=ia-modo][value=observa]'); await foto(a, 'ia-6-modos'); await a.click('#ia-ok');
-    await a.waitForSelector('#ia-v', { state: 'hidden' });
+    await api('DOC_IA_GUARDAR', 'tok-admin', { modo: 'observa' });
+    await a.reload(); await a.waitForFunction(() => /regresa solo lo que está mal/.test(document.getElementById('ia-tx').textContent));
     g.respuesta = bien({ que_es: 'Recibo de luz', es_lo_pedido: 'no' });
     await subir('SUA', dia(hoy, -1));
     const SUA = '.dreq:has-text("SUA")';

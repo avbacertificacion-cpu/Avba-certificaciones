@@ -348,6 +348,7 @@ try {
                       + (ControlAccesos::esAuxiliar($usr) ? ['carga' => ['ids_automaticos' => Planta::ids()['automaticos'], 'sharepoint' => Planta::sharepoint()]] : [])
                       // (TMZ) El control documental: Administración AVBA lo ve en su menú (la revisión y el proveedor entran directo a su página)
                       + (Documental::disponible() && in_array((string)$usr['rol'], ['ADMIN', Documental::REVISOR], true) ? ['documental' => true] : [])
+                      + (Documental::disponible() && (string)$usr['rol'] === 'ADMIN' && empty($usr['vista_previa']) ? ['gemini_alerta' => Documental::alertaIa($pdo)] : [])   // su menú: si Gemini dejó de leer
                       // (TMZ) …y el administrador de la planta: las empresas, su personal, sus documentos y las invitaciones (no la revisión)
                       + (Documental::disponible() && (string)$usr['rol'] === 'PLANTA' ? ['documental' => true, 'documental_invita' => true] : [])
                       + (!empty($usr['vista_previa']) ? ['vista_previa' => true, 'ejemplo' => !empty($usr['ejemplo'])] : [])
@@ -549,7 +550,7 @@ try {
         // …el QR de cada persona (la imagen para descargarla) y los datos que completa la empresa
         case 'DOC_QR': case 'DOC_MI_EMPRESA':
         // …el análisis automático de cada documento con Gemini y su conexión (Administración AVBA)
-        case 'DOC_ANALIZAR': case 'DOC_PEDIR_REVISION': case 'DOC_IA': case 'DOC_IA_GUARDAR':
+        case 'DOC_ANALIZAR': case 'DOC_PEDIR_REVISION': case 'DOC_IA': case 'DOC_IA_GUARDAR': case 'DOC_IA_MODELOS': case 'DOC_IA_PROBAR':
         // …y las invitaciones: el administrador de la planta (y Administración AVBA) escribe el nombre y el correo de la empresa y le
         // llegan su usuario y su contraseña para subir sus documentos (pedido del usuario, 21/12/2026). El administrador de la planta también da de alta a las
         // empresas, registra a su personal y sube por ellas (Documental::ACCIONES_PLANTA); no revisa ni cambia la lista de documentos.

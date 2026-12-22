@@ -7,11 +7,20 @@
    se decide con lo que contesta está en api/Documental.php («El análisis automático»): Gemini dice QUÉ DICE el documento (de quién es, su
    fecha, su CURP…) y el servidor lo compara con lo registrado.
 
-   · La clave la escribe Administración AVBA en Control documental (nunca va en el repositorio ni regresa a la página: sólo sus últimos 4).
-     En la base queda cifrada (AES-256-GCM con una llave que sale del config.php de la planta): una copia de la base sola no la enseña.
-     También puede ir en config.php (GEMINI_API_KEY), que manda.
+   EL APARTADO (gemini.html, sólo Administración AVBA). Pedido del usuario (22/12/2026): «necesito que crees un apartado donde yo pueda
+   ingresar los datos de Gemini a mi API y los datos adicionales sin tener que entrar en el servidor de Hostinger y editar el config. Y
+   necesito que ese apartado esté actualizado, ya que Gemini normalmente cambia los nombres de sus modelos, y con eso ya me ha pasado que
+   anteriormente no funciona. Vamos a utilizar algún modelo básico y vamos a hacer el de paga».
+
+   · La clave la escribe Administración AVBA ahí (nunca va en el repositorio ni regresa a la página: sólo sus últimos 4). En la base queda
+     cifrada (AES-256-GCM con una llave que sale de los datos de la base en config.php): una copia de la base sola no la enseña; si un día
+     cambia la contraseña de la base, hay que volver a pegarla ('ilegible'). GEMINI_API_KEY en config.php sólo cuenta si ahí no hay ninguna.
    · Va en el encabezado x-goog-api-key, nunca en la dirección (así no queda en los registros de nadie).
-   · El modelo se elige solo: el «flash» más nuevo que esa clave puede usar; si Google lo retira (404), se vuelve a elegir.
+   · NINGÚN NOMBRE DE MODELO ESTÁ ESCRITO AQUÍ: la lista se le pide a Google con la clave (modelos). ia_eleccion: 'basico' (por omisión: el
+     «Flash-Lite» más nuevo, el más barato), 'preciso' (el «Flash» más nuevo) o 'fijo' (uno que escogió Administración: ia_fijo). En
+     automático, una vez al día se ve si Google sacó uno más nuevo y, si el que se usa ya no existe (404), se cambia en ese momento —también
+     el fijo—, sin que nadie tenga que entrar: queda el aviso (ia_cambio). Un modelo sólo se empieza a usar si PASA LA PRUEBA: leer la foto de
+     un documento de ejemplo (api/lib/gemini_ejemplo.png): la lista trae modelos de voz, de dibujar o que esa cuenta no puede usar.
    · Lo que se manda: las hojas y el nombre del documento que se pide. Nunca el nombre, la CURP ni la empresa registrados.
    ══════════════════════════════════════════════════════════════ */
 
@@ -20,6 +29,12 @@ class Gemini
     private const URL = 'https://generativelanguage.googleapis.com';
     private const ESPERA = 75;                          // segundos que se espera a que conteste
     public const MAX_BYTES = 14 * 1048576;              // las hojas de un documento (en base64 crecen un tercio y Google acepta 20 MB)
+    public const TOPE = 600;                            // documentos por día si Administración no pone otro (Google cobra cada uno)
+    public const TOPE_MAX = 5000;
+    private const REVISAR_H = 24;                       // cada cuánto se ve si hay un modelo más nuevo
+    private const PRUEBAS = 6;                          // cuántos modelos se prueban, a lo más, antes de rendirse
+    private const EJEMPLO = __DIR__ . '/lib/gemini_ejemplo.png';   // «CONSTANCIA DE PRUEBA · Folio: 4827 · 15/12/2026» (inventado)
+    private const FOLIO = '4827';
     private PDO $pdo;
 
     public function __construct(PDO $pdo) { $this->pdo = $pdo; }
@@ -48,34 +63,80 @@ class Gemini
         return (string)openssl_decrypt(substr($b, 28), 'aes-256-gcm', self::llave(), OPENSSL_RAW_DATA, substr($b, 0, 12), substr($b, 12, 16));
     }
     private function clave(): string {
-        if (defined('GEMINI_API_KEY') && trim((string)GEMINI_API_KEY) !== '') return trim((string)GEMINI_API_KEY);
-        return self::descifrar($this->ajuste('ia_clave'));
+        $k = self::descifrar($this->ajuste('ia_clave'));                        // la del apartado manda
+        return $k !== '' ? $k : (defined('GEMINI_API_KEY') ? trim((string)GEMINI_API_KEY) : '');
     }
+    private static function ahora(): string { return date('Y-m-d H:i:s', ControlAccesos::ahora()); }
+    /** basico (el más barato, por omisión) | preciso | fijo (el que escogió Administración) */
+    public function eleccion(): string { $e = $this->ajuste('ia_eleccion'); return in_array($e, ['preciso', 'fijo'], true) ? $e : 'basico'; }
+    /** Cuántos documentos se leen, a lo más, en un día */
+    public function tope(): int { $n = (int)$this->ajuste('ia_tope'); return $n > 0 ? min($n, self::TOPE_MAX) : self::TOPE; }
+    /** «fecha|texto» → ['cuando', 'texto'] o null */
+    private function nota(string $k): ?array { $v = explode('|', $this->ajuste($k), 2); return count($v) === 2 && $v[1] !== '' ? ['cuando' => $v[0], 'texto' => $v[1]] : null; }
+    private function anotar(string $k, string $texto): void { $this->poner($k, self::ahora() . '|' . mb_substr($texto, 0, 230)); }
+    /** Leyó bien: se apunta y se olvida la falla de antes */
+    private function funciono(): void { $this->poner('ia_ok', self::ahora()); $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave = 'ia_falla'"); }
+    /** Para el menú de Administración: lo que está mal ('' si todo va bien o no está conectado) */
+    public function alerta(): string {
+        if ($this->ilegible()) return 'Hay que volver a pegar la clave.';
+        $f = $this->activo() ? $this->nota('ia_falla') : null;
+        return $f ? $f['texto'] : '';
+    }
+    /** Hay una clave guardada que ya no se puede descifrar (cambió la contraseña de la base en config.php) y ninguna otra */
+    private function ilegible(): bool { return $this->ajuste('ia_clave') !== '' && $this->clave() === ''; }
     /** ¿Está conectado y encendido? */
     public function activo(): bool { return $this->ajuste('ia_activa') !== '0' && $this->clave() !== ''; }
     /** aviso (AVBA decide) | observa (regresa solo lo que está claramente mal) | aprueba (además aprueba lo que está claramente bien) */
     public function modo(): string { $m = $this->ajuste('ia_modo'); return in_array($m, ['observa', 'aprueba'], true) ? $m : 'aviso'; }
-    /** Para la pantalla de Administración (nunca la clave) */
+    /** Para el apartado de Administración (nunca la clave) */
     public function estado(): array {
         $k = $this->clave();
-        return ['conectada' => $k !== '', 'activa' => $this->activo(), 'fin' => $k !== '' ? substr($k, -4) : '', 'en_config' => defined('GEMINI_API_KEY') && trim((string)GEMINI_API_KEY) !== '',
-                'modelo' => $this->ajuste('ia_modelo'), 'modo' => $this->modo(), 'por' => $this->ajuste('ia_por'), 'fecha' => $this->ajuste('ia_fecha')];
+        return ['conectada' => $k !== '', 'activa' => $this->activo(), 'fin' => $k !== '' ? substr($k, -4) : '', 'en_config' => $k !== '' && self::descifrar($this->ajuste('ia_clave')) === '',
+                'ilegible' => $this->ilegible(), 'modelo' => $k !== '' ? $this->ajuste('ia_modelo') : '', 'eleccion' => $this->eleccion(), 'fijo' => $this->ajuste('ia_fijo'),
+                'revisado' => $this->ajuste('ia_revisado'), 'cambio' => $this->nota('ia_cambio'), 'ok' => $this->ajuste('ia_ok'), 'falla' => $k !== '' ? $this->nota('ia_falla') : null,
+                'tope' => $this->tope(), 'nota' => $this->ajuste('ia_nota'), 'modo' => $this->modo(), 'por' => $this->ajuste('ia_por'), 'fecha' => $this->ajuste('ia_fecha')];
     }
-    /** Guarda una clave nueva sólo si Google la acepta. ['ok', 'message'] */
-    public function conectar(string $clave, string $quien): array {
-        if (!preg_match('/^[A-Za-z0-9_.\-]{20,140}$/', $clave)) return ['ok' => false, 'message' => 'Esa no parece una clave de Gemini: cópiala completa de Google AI Studio.'];
-        $m = $this->elegirModelo($clave);
+    /** Guarda una clave nueva sólo si con ella se puede leer el documento de ejemplo. ['ok', 'message'] */
+    public function conectar(string $clave, string $quien, string $eleccion = '', string $fijo = ''): array {
+        if (!preg_match('/^[A-Za-z0-9_.\-]{20,200}$/', $clave)) return ['ok' => false, 'message' => 'Esa no parece una clave de Gemini: cópiala completa de Google AI Studio.'];
+        $eleccion = $eleccion !== '' ? $eleccion : $this->eleccion();
+        $fijo = $fijo !== '' ? $fijo : $this->ajuste('ia_fijo');
+        $m = $this->escoger($clave, $eleccion, $fijo);
         if (!$m['ok']) return $m;
-        $r = $this->pedir($clave, $m['modelo'], ['contents' => [['role' => 'user', 'parts' => [['text' => 'Responde sólo: OK']]]]], 30);
-        if (!$r['ok']) return $r;
         $this->poner('ia_clave', self::cifrar($clave));
-        $this->poner('ia_modelo', $m['modelo']);
         $this->poner('ia_activa', '1');
         $this->poner('ia_por', $quien);
-        $this->poner('ia_fecha', date('Y-m-d H:i:s', ControlAccesos::ahora()));
-        return ['ok' => true, 'message' => 'Gemini quedó conectado (modelo ' . $m['modelo'] . ').'];
+        $this->poner('ia_fecha', self::ahora());
+        $this->usar($m['modelo'], $eleccion, $fijo);
+        return ['ok' => true, 'message' => 'Gemini quedó conectado y leyó bien el documento de ejemplo (modelo ' . $m['modelo'] . ').'];
     }
-    public function desconectar(): void { $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave IN ('ia_clave', 'ia_modelo', 'ia_por', 'ia_fecha')"); }
+    /** Cambia el modelo (basico | preciso | fijo + su nombre): se queda sólo si pasa la prueba */
+    public function cambiarModelo(string $eleccion, string $fijo = ''): array {
+        $clave = $this->clave();
+        if ($clave === '') return ['ok' => false, 'message' => 'Primero pega la clave de Google.'];
+        $m = $this->escoger($clave, $eleccion, $fijo);
+        if (!$m['ok']) return $m;
+        $this->usar($m['modelo'], $eleccion, $fijo);
+        return ['ok' => true, 'message' => 'Listo: se usa ' . $m['modelo'] . '. Leyó bien el documento de ejemplo.'];
+    }
+    private function escoger(string $clave, string $eleccion, string $fijo): array {
+        if ($eleccion !== 'fijo') return $this->elegir($clave, $eleccion);
+        $fijo = preg_replace('#^models/#', '', trim($fijo));
+        if (!preg_match('/^[a-z0-9][a-z0-9.\-]{2,58}$/i', $fijo)) return ['ok' => false, 'message' => 'Elige un modelo de la lista o escribe su nombre completo, como lo pone Google (por ejemplo, el que empieza con «gemini-»).'];
+        $r = $this->probar($clave, $fijo);
+        return $r['ok'] ? ['ok' => true, 'modelo' => $fijo] : ['ok' => false, 'http' => $r['http'] ?? 0, 'message' => self::retirado($r) ? 'Google dice que «' . $fijo . '» no existe o ya no se puede usar con esta clave. Elige otro.' : '«' . $fijo . '»: ' . $r['message']];
+    }
+    private function usar(string $modelo, string $eleccion, string $fijo): void {
+        $this->poner('ia_modelo', $modelo);
+        $this->poner('ia_eleccion', in_array($eleccion, ['preciso', 'fijo'], true) ? $eleccion : 'basico');
+        $this->poner('ia_fijo', $eleccion === 'fijo' ? $modelo : '');
+        $this->poner('ia_revisado', self::ahora());
+        $this->funciono();
+        $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave = 'ia_cambio'");
+    }
+    public function desconectar(): void {
+        $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave IN ('ia_clave', 'ia_modelo', 'ia_por', 'ia_fecha', 'ia_eleccion', 'ia_fijo', 'ia_revisado', 'ia_cambio', 'ia_ok', 'ia_falla', 'ia_nota')");
+    }
 
     /* ── Las peticiones ── */
     private static function url(): string { return defined('MODO_PRUEBAS') && MODO_PRUEBAS && defined('GEMINI_URL') ? rtrim((string)GEMINI_URL, '/') : self::URL; }
@@ -101,20 +162,124 @@ class Gemini
            : ($http >= 500 ? 'Gemini está saturado en este momento.' : 'Gemini no pudo con la petición (' . $http . ($e !== '' ? ', ' . $e : '') . ').'))));
         return ['ok' => false, 'http' => $http, 'message' => $t, 'detalle' => mb_substr($m, 0, 300)];
     }
-    /** El «flash» más nuevo que la clave puede usar (primero los terminados; después los de prueba y los «lite»). ['ok', 'modelo' | 'message'] */
-    private function elegirModelo(string $clave): array {
-        [$http, $r] = self::http($clave, '/v1beta/models?pageSize=1000', null, 20);
-        if ($http !== 200) return self::falla($http, $r);
-        $mejor = ''; $pts = -1.0;
-        foreach ((array)($r['models'] ?? []) as $m) {
+    /** Google ya no tiene ese modelo, o esa cuenta no lo puede usar */
+    private static function retirado(array $r): bool {
+        $h = (int)($r['http'] ?? 0);
+        return $h === 404 || $h === 410 || ($h === 400 && (bool)preg_match('/model.*(not found|no longer|retired|deprecated|shut ?down|discontinued)|not supported for generatecontent/i', (string)($r['detalle'] ?? '')));
+    }
+
+    /* ── Los modelos ── */
+    /**
+     * Los modelos que Google ofrece HOY con esa clave y que podrían leer un documento (sin los de voz, de dibujar, de video…).
+     * ['ok', 'modelos' => [['id', 'nombre', 'descripcion', 'familia' basico|preciso|otro, 'prueba', 'alias', 'version']…]] o ['ok' => false, …]
+     */
+    public function modelos(string $clave = ''): array {
+        $clave = $clave !== '' ? $clave : $this->clave();
+        if ($clave === '') return ['ok' => false, 'message' => 'Primero pega la clave de Google.'];
+        $todos = []; $pag = '';
+        for ($i = 0; $i < 5; $i++) {
+            [$http, $r] = self::http($clave, '/v1beta/models?pageSize=1000' . ($pag !== '' ? '&pageToken=' . rawurlencode($pag) : ''), null, 20);
+            if ($http !== 200) return self::falla($http, $r);
+            foreach ((array)($r['models'] ?? []) as $m) $todos[] = $m;
+            if (($pag = (string)($r['nextPageToken'] ?? '')) === '') break;
+        }
+        $l = [];
+        foreach ($todos as $m) {
             $n = preg_replace('#^models/#', '', (string)($m['name'] ?? ''));
             if (!in_array('generateContent', (array)($m['supportedGenerationMethods'] ?? []), true)) continue;
-            if (!preg_match('/^gemini-(\d+(?:\.\d+)?)-flash(-lite)?((?:-preview|-exp)[a-z0-9\-]*|-\d{3})?$/', $n, $x)) continue;
-            $p = (float)$x[1] + (empty($x[2]) ? 100 : 0) + (str_starts_with($x[3] ?? '', '-preview') || str_starts_with($x[3] ?? '', '-exp') ? 0 : 1000) + (($x[3] ?? '') === '' ? 0.001 : 0);
-            if ($p > $pts) { $pts = $p; $mejor = $n; }
+            if (!str_starts_with($n, 'gemini-') || strlen($n) > 59) continue;
+            if (preg_match('/(tts|audio|image|embedding|live|native|robotics|computer|search|research|veo|video|speech|transcri|translat|customtools)/i', $n)) continue;
+            $l[] = ['id' => $n, 'nombre' => mb_substr((string)($m['displayName'] ?? ''), 0, 80) ?: $n, 'descripcion' => mb_substr((string)($m['description'] ?? ''), 0, 240),
+                    'familia' => str_contains($n, 'lite') ? 'basico' : (str_contains($n, 'flash') ? 'preciso' : 'otro'),
+                    'prueba' => (bool)preg_match('/(preview|exp|thinking-\d)/', $n), 'alias' => str_ends_with($n, '-latest'),
+                    'version' => preg_match('/^gemini-(\d+(?:\.\d+)?)/', $n, $x) ? (float)$x[1] : 0.0];
         }
-        return $mejor !== '' ? ['ok' => true, 'modelo' => $mejor] : ['ok' => false, 'message' => 'Esa clave no tiene ningún modelo «flash» de Gemini disponible.'];
+        return ['ok' => true, 'modelos' => $l];
     }
+    /**
+     * Del mejor al último para una elección. Básico: los «Lite» terminados, después los «Flash»; preciso, al revés. Luego los «-latest» de Google,
+     * los de prueba y, si un día Google deja de llamarlos así, cualquier otro menos los caros («pro», «ultra»): peor es dejar de leer.
+     */
+    public static function ordenar(array $l, string $eleccion): array {
+        $f = $eleccion === 'preciso' ? ['preciso' => 0, 'basico' => 1, 'otro' => 2] : ['basico' => 0, 'preciso' => 1, 'otro' => 2];
+        $l = array_values(array_filter($l, fn($m) => !preg_match('/(^|-)(pro|ultra)(-|$)/', $m['id'])));
+        $g = fn($m) => ($m['familia'] === 'otro' ? 100 : 0) + ($m['alias'] ? 10 : ($m['prueba'] ? 20 : 0)) + $f[$m['familia']];
+        usort($l, fn($a, $b) => [$g($a), -$a['version'], strlen($a['id']), $a['id']] <=> [$g($b), -$b['version'], strlen($b['id']), $b['id']]);
+        return $l;
+    }
+    /** El primero de la lista que pasa la prueba. ['ok', 'modelo' | 'http', 'message'] */
+    private function elegir(string $clave, string $eleccion, ?array $lista = null): array {
+        if ($lista === null) {
+            $r = $this->modelos($clave);
+            if (!$r['ok']) return $r;
+            $lista = self::ordenar($r['modelos'], $eleccion);
+        }
+        if (!$lista) return ['ok' => false, 'http' => 200, 'message' => 'Google no le ofrece a esa clave ningún modelo que lea documentos.'];
+        $primera = null;
+        foreach (array_slice($lista, 0, self::PRUEBAS) as $m) {
+            $r = $this->probar($clave, $m['id']);
+            if ($r['ok']) return ['ok' => true, 'modelo' => $m['id']];
+            if ($primera === null || self::retirado($primera)) $primera = $r;                 // el motivo que sirve: no «ese modelo ya no existe»
+            if (in_array((int)($r['http'] ?? 0), [0, 401, 403], true) || stripos((string)($r['detalle'] ?? ''), 'API key') !== false) return $r;   // con otro modelo sería igual
+        }
+        return $primera;
+    }
+    /** Lee el documento de ejemplo con un modelo: así se sabe que existe, que ve fotos y que contesta en la forma que se le pide */
+    public function probar(string $clave = '', string $modelo = ''): array {
+        $clave = $clave !== '' ? $clave : $this->clave();
+        $modelo = $modelo !== '' ? $modelo : $this->ajuste('ia_modelo');
+        if ($clave === '') return ['ok' => false, 'message' => 'Primero pega la clave de Google.'];
+        $t0 = microtime(true);
+        $r = $this->preguntar($clave, $modelo, ['contents' => [['role' => 'user', 'parts' => [
+                ['inline_data' => ['mime_type' => 'image/png', 'data' => base64_encode((string)file_get_contents(self::EJEMPLO))]],
+                ['text' => 'Es el documento de ejemplo. Responde sólo un JSON con «folio» (el número de folio) y «fecha» (la fecha de expedición, dd/mm/aaaa).']]]],
+            'generationConfig' => ['responseMimeType' => 'application/json', 'responseSchema' => ['type' => 'OBJECT', 'properties' => ['folio' => ['type' => 'STRING'], 'fecha' => ['type' => 'STRING']], 'required' => ['folio', 'fecha']]]], 40);
+        $r['ms'] = (int)round(1000 * (microtime(true) - $t0));
+        if (!$r['ok']) return $r;
+        $leyo = trim((string)($r['datos']['folio'] ?? '')) . ' · ' . trim((string)($r['datos']['fecha'] ?? ''));
+        if (!str_contains($leyo, self::FOLIO)) return ['ok' => false, 'http' => 200, 'message' => 'Contestó, pero no leyó bien el documento de ejemplo.'] + $r;
+        return ['ok' => true, 'modelo' => $modelo, 'leyo' => mb_substr($leyo, 0, 60)] + $r;
+    }
+    /** «Probar ahora»: ve si hay uno más nuevo y lee el ejemplo con el que se está usando; si ya no existe, se cambia ahí mismo */
+    public function probarAhora(): array {
+        $this->revisarModelo(true);
+        $r = $this->probar();
+        if (!$r['ok'] && self::retirado($r)) {
+            $m = $this->reemplazar($this->clave(), $this->ajuste('ia_modelo'));
+            $r = $m['ok'] ? $this->probar() : $m;
+        }
+        if ($r['ok']) $this->funciono(); elseif ($this->clave() !== '') $this->anotar('ia_falla', $r['message']);
+        return $r;
+    }
+    /** En automático, una vez al día (o al tocar «Probar ahora»): ¿Google sacó uno más nuevo? Se cambia sólo si pasa la prueba. */
+    public function revisarModelo(bool $ya = false): void {
+        $clave = $this->clave(); $de = $this->eleccion(); $hoy = $this->ajuste('ia_modelo');
+        if ($clave === '' || $de === 'fijo' || $hoy === '') return;
+        if (!$ya && $this->ajuste('ia_revisado') > date('Y-m-d H:i:s', ControlAccesos::ahora() - self::REVISAR_H * 3600)) return;
+        $this->poner('ia_revisado', self::ahora());                             // antes de preguntar: dos lecturas a la vez no lo hacen doble
+        $r = $this->modelos($clave);
+        if (!$r['ok']) return;
+        $l = self::ordenar($r['modelos'], $de);
+        $i = array_search($hoy, array_column($l, 'id'), true);
+        $mejores = $i === false ? $l : array_slice($l, 0, (int)$i);             // sólo los que van antes que el de ahora
+        if (!$mejores) return;
+        $m = $this->elegir($clave, $de, $mejores);
+        if (!$m['ok']) return;                                                  // ninguno pasó: se sigue con el de ahora
+        $this->poner('ia_modelo', $m['modelo']);
+        $this->anotar('ia_cambio', $i === false ? 'Google ya no ofrece «' . $hoy . '»: ahora se usa «' . $m['modelo'] . '».' : 'Google sacó un modelo más nuevo: ahora se usa «' . $m['modelo'] . '» (antes «' . $hoy . '»).');
+    }
+    /** El que se usaba ya no existe: el siguiente que sirva, en ese momento. '' si no hay */
+    private function reemplazar(string $clave, string $viejo): array {
+        $de = $this->eleccion();
+        if ($de === 'fijo') $de = str_contains($viejo, 'lite') || !str_contains($viejo, 'flash') ? 'basico' : 'preciso';
+        $m = $this->elegir($clave, $de);
+        if (!$m['ok']) return $m;
+        $fijo = $this->eleccion() === 'fijo';
+        $this->poner('ia_modelo', $m['modelo']); $this->poner('ia_eleccion', $de); $this->poner('ia_fijo', ''); $this->poner('ia_revisado', self::ahora());
+        $this->anotar('ia_cambio', 'Google retiró el modelo «' . $viejo . '»' . ($fijo ? ' que habías elegido' : '') . ': ahora se usa «' . $m['modelo'] . '»' . ($fijo ? ' y se elige solo' : '') . '.');
+        return $m;
+    }
+
     /** Una petición (con un reintento si Google está saturado). ['ok', 'texto', 'tokens'] o ['ok' => false, 'http', 'message'] */
     private function pedir(string $clave, string $modelo, array $cuerpo, int $espera = self::ESPERA): array {
         for ($i = 0; ; $i++) {
@@ -149,27 +314,29 @@ class Gemini
         $partes[] = ['text' => $pregunta];
         $cuerpo = ['systemInstruction' => ['parts' => [['text' => $sistema]]], 'contents' => [['role' => 'user', 'parts' => $partes]],
                    'generationConfig' => ['responseMimeType' => 'application/json', 'responseSchema' => $esquema]];
+        $this->revisarModelo();
         $modelo = $this->ajuste('ia_modelo');
-        if ($modelo === '') {
-            $m = $this->elegirModelo($clave);
-            if (!$m['ok']) return $m;
+        $r = $modelo !== '' ? $this->preguntar($clave, $modelo, $cuerpo) : ['ok' => false, 'http' => 404];
+        if (!$r['ok'] && self::retirado($r)) {
+            $m = $modelo !== '' ? $this->reemplazar($clave, $modelo) : $this->elegir($clave, $this->eleccion());
+            if (!$m['ok']) { $this->anotar('ia_falla', $m['message']); return $m; }
             $this->poner('ia_modelo', $modelo = $m['modelo']);
+            $r = $this->preguntar($clave, $modelo, $cuerpo);
         }
-        $r = $this->pedir($clave, $modelo, $cuerpo);
-        if (!$r['ok'] && $r['http'] === 404) {                                  // Google retiró ese modelo: el más nuevo de ahora
-            $m = $this->elegirModelo($clave);
-            if (!$m['ok']) return $m;
-            $this->poner('ia_modelo', $modelo = $m['modelo']);
-            $r = $this->pedir($clave, $modelo, $cuerpo);
-        }
-        if (!$r['ok'] && $r['http'] === 400 && stripos((string)($r['detalle'] ?? ''), 'API key') === false) {
+        if (!$r['ok']) { $this->anotar('ia_falla', $r['message']); return $r; }
+        $this->funciono();
+        return ['ok' => true, 'datos' => $r['datos'], 'modelo' => $modelo, 'tokens' => $r['tokens'], 'enviadas' => $n];
+    }
+    /** Una petición que contesta un JSON. ['ok', 'datos', 'tokens'] o ['ok' => false, 'http', 'message', 'detalle'] */
+    private function preguntar(string $clave, string $modelo, array $cuerpo, int $espera = self::ESPERA): array {
+        $r = $this->pedir($clave, $modelo, $cuerpo, $espera);
+        if (!$r['ok'] && $r['http'] === 400 && !self::retirado($r) && stripos((string)($r['detalle'] ?? ''), 'API key') === false) {
             unset($cuerpo['generationConfig']['responseSchema']);              // si no acepta la forma, la pregunta ya la describe
-            $r = $this->pedir($clave, $modelo, $cuerpo);
+            $r = $this->pedir($clave, $modelo, $cuerpo, $espera);
         }
         if (!$r['ok']) return $r;
-        $t = trim((string)preg_replace('/^```(?:json)?\s*|\s*```$/i', '', trim($r['texto'])));
-        $d = json_decode($t, true);
-        if (!is_array($d)) return ['ok' => false, 'message' => 'Gemini contestó algo que no se pudo leer.'];
-        return ['ok' => true, 'datos' => $d, 'modelo' => $modelo, 'tokens' => $r['tokens'], 'enviadas' => $n];
+        $d = json_decode(trim((string)preg_replace('/^```(?:json)?\s*|\s*```$/i', '', trim($r['texto']))), true);
+        if (!is_array($d)) return ['ok' => false, 'http' => 200, 'message' => 'Gemini contestó algo que no se pudo leer.', 'tokens' => $r['tokens']];
+        return ['ok' => true, 'datos' => $d, 'tokens' => $r['tokens']];
     }
 }

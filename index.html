@@ -100,6 +100,10 @@
       <a class="mosaico" href="documental.html" id="m-documental" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2V7.5z"/><path d="M14 2.5v5h5M8.5 14l2.2 2.2L15.5 11"/></svg>
         <b>Control documental</b><span>Los documentos de cada contratista y de su personal: revisarlos, las empresas y la lista de lo que se pide.</span></a>
+      <!-- (TMZ) La clave de Gemini, el modelo y qué hace con cada documento (cuidado 51): sólo Administración AVBA; gemini.html, api/Gemini.php -->
+      <a class="mosaico" href="gemini.html" id="m-gemini" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.5c.7 4.6 2.9 6.8 7.5 7.5-4.6.7-6.8 2.9-7.5 7.5-.7-4.6-2.9-6.8-7.5-7.5 4.6-.7 6.8-2.9 7.5-7.5z"/><path d="M18.5 15.5v5M16 18h5"/></svg>
+        <b>Inteligencia artificial</b><span id="m-gemini-tx">Gemini lee los documentos: su clave, el modelo y qué hace con cada uno.</span></a>
       <!-- Sólo Administración AVBA en la planta con la vista previa de los perfiles (CDU): perfiles.html, api/VistaPrevia.php -->
       <a class="mosaico" href="perfiles.html" id="m-perfiles" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -164,6 +168,9 @@
     $('m-diagnostico').hidden = s.rol !== 'ADMIN';    // lo que las tabletas anotaron al trabarse: sólo Administración AVBA
     $('m-perfiles').hidden = !(s.rol === 'ADMIN' && s.vista_perfiles);
     $('m-documental').hidden = !((s.rol === 'ADMIN' || s.rol === 'PLANTA') && s.documental);   // (TMZ) el control documental: sólo donde existe
+    $('m-gemini').hidden = !(s.rol === 'ADMIN' && s.documental);                                   // (TMZ) la conexión con Gemini; en rojo si dejó de leer
+    var mg = $('m-gemini-tx'); if (!mg.dataset.s) mg.dataset.s = mg.textContent;
+    mg.textContent = s.gemini_alerta ? '⚠ No está leyendo: ' + s.gemini_alerta : mg.dataset.s; mg.style.color = s.gemini_alerta ? 'var(--rojo)' : '';
     // (TMZ) El administrador de la planta: el mismo mosaico, con lo que hace él (la revisión es de AVBA)
     var md = $('m-documental'), mdB = md.querySelector('b'), mdS = md.querySelector('span');
     if (!md.dataset.b) { md.dataset.b = mdB.textContent; md.dataset.s = mdS.textContent; }
@@ -230,7 +237,7 @@
     mostrar(ses);                                  // al instante con lo guardado; el servidor lo confirma
     fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); }).then(function (r) {
       if (r && r.status === 'success') {
-        ses.rol = r.rol; ses.nombre = r.nombre; ses.vista_perfiles = !!r.vista_perfiles; ses.descansos = !!r.descansos; ses.documental = !!r.documental;
+        ses.rol = r.rol; ses.nombre = r.nombre; ses.vista_perfiles = !!r.vista_perfiles; ses.descansos = !!r.descansos; ses.documental = !!r.documental; ses.gemini_alerta = r.gemini_alerta || '';
         if (Array.isArray(r.plantas)) ses.plantas = r.plantas;        // las plantas que ve (el cliente): las de ahora
         ses.cuenta_de = r.cuenta_de || null;
         try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {} mostrar(ses);

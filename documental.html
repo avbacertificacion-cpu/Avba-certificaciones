@@ -113,7 +113,6 @@
   #rev-ia ul{list-style:none;padding:0;margin:8px 0;display:grid;gap:5px;font-size:13.5px;line-height:1.4}
   #rev-ia li{overflow-wrap:anywhere}
   #rev-ia li.mal{color:var(--rojo);font-weight:700} #rev-ia li.duda{color:var(--ambar);font-weight:600} #rev-ia li.bien{color:var(--verde)}
-  .ia-pasos{font-size:13.5px;line-height:1.5;margin:0 0 12px;padding-left:20px}
   .acceso{background:#f3f6fa;border:1px solid var(--borde);border-radius:14px;padding:12px 14px;display:grid;gap:10px;margin:10px 0 12px}
   .acceso div{min-width:0}
   .acceso small{display:block;font-size:12px;font-weight:700;color:var(--sub);margin-bottom:2px}
@@ -142,7 +141,7 @@
       <div class="card">
         <h2>Documentos por revisar</h2>
         <p id="cola-tx">Cargando…</p>
-        <div class="ia-barra" id="ia-c" hidden><span id="ia-tx"></span><button class="btn sec chico" type="button" id="b-ia">Configurar</button></div>
+        <div class="ia-barra" id="ia-c" hidden><span id="ia-tx"></span><a class="btn sec chico" id="b-ia" href="gemini.html">Configurar</a></div>
       </div>
       <div class="lista" id="cola"></div>
     </section>
@@ -318,32 +317,6 @@
     <div class="fila"><button class="btn" type="button" id="acc-copiar">Copiar todo</button><a class="btn sec" id="acc-wa" target="_blank" rel="noopener">Mandar por WhatsApp</a>
       <button class="btn sec" type="button" id="acc-x">Listo</button></div>
     <small style="display:block;margin-top:10px;color:var(--sub);font-size:12.5px;line-height:1.45">La contraseña sólo se ve ahora. Si se pierde, usa «Mandar otra vez»: se crea una nueva y ésta deja de servir.</small>
-  </div>
-</div>
-
-<!-- La conexión con Gemini (Administración AVBA) -->
-<div class="dfondo" id="ia-v" hidden>
-  <div class="dventana" role="dialog" aria-modal="true" aria-labelledby="ia-tit">
-    <h3 id="ia-tit">Lectura automática de documentos</h3><p class="de" id="ia-de"></p>
-    <form id="f-ia" autocomplete="off" novalidate>
-      <details id="ia-como"><summary style="cursor:pointer;font-weight:700;font-size:14px;margin-bottom:8px">¿De dónde saco la clave?</summary>
-        <ol class="ia-pasos">
-          <li>Entra a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con la cuenta de Google de AVBA.</li>
-          <li>Toca «Crear clave de API» y elige un proyecto <b>con la facturación activada</b>. Sin facturación, Google puede usar lo que se le manda para mejorar sus productos; aquí van INE y altas del IMSS.</li>
-          <li>Copia la clave y pégala aquí. No la mandes por mensaje ni por correo.</li>
-        </ol></details>
-      <div class="campo"><label for="ia-clave" id="ia-l-clave">Clave de Gemini</label><input id="ia-clave" type="password" maxlength="140" autocomplete="new-password" spellcheck="false" placeholder="Pega la clave"></div>
-      <span class="dlbl">¿Qué hace con cada documento?</span>
-      <div class="dopc" id="ia-modos" style="margin-bottom:12px">
-        <label><input type="radio" name="ia-modo" value="aviso"><span><b>Sólo avisa</b><small>La empresa y AVBA ven lo que encontró. AVBA decide.</small></span></label>
-        <label><input type="radio" name="ia-modo" value="observa"><span><b>Regresa lo que está mal</b><small>Lo vencido, de otra persona o que no es lo que se pidió se regresa solo, con su motivo y su correo. Lo demás lo decide AVBA.</small></span></label>
-        <label><input type="radio" name="ia-modo" value="aprueba"><span><b>Regresa lo que está mal y aprueba lo que está bien</b><small>Sólo lo dudoso llega a AVBA. Una aprobación equivocada deja entrar a la planta: úsalo cuando ya le tengas confianza.</small></span></label>
-      </div>
-      <label id="ia-c-activa" style="display:flex;gap:8px;align-items:center;margin-bottom:12px;font-size:14px"><input type="checkbox" id="ia-activa" style="width:20px;height:20px"> Encendida</label>
-      <p class="aviso info">Las hojas de cada documento se mandan a Google para leerlas. Avísalo en el aviso de privacidad para las empresas y su personal.</p>
-      <div class="aviso mal" id="ia-err" hidden role="alert"></div>
-      <div class="fila"><button class="btn" type="submit" id="ia-ok">Guardar</button><button class="btn sec" type="button" id="ia-no">Cerrar</button><button class="btn peligro" type="button" id="ia-quitar" hidden>Quitar la clave</button></div>
-    </form>
   </div>
 </div>
 
@@ -649,49 +622,20 @@
     revisar(R.accion, { motivo: m });
   });
 
-  /* ── La conexión con Gemini (Administración AVBA) ── */
-  var IA = null, MODOS = { aviso: 'sólo avisa', observa: 'regresa solo lo que está mal', aprueba: 'regresa lo que está mal y aprueba lo que está bien' };
+  /* ── La conexión con Gemini (Administración AVBA): aquí sólo cómo va; se configura en gemini.html ── */
+  var MODOS = { aviso: 'sólo avisa', observa: 'regresa solo lo que está mal', aprueba: 'regresa lo que está mal y aprueba lo que está bien' };
   function cargarIa() {
     if (!ADMIN) return;
     api('DOC_IA', null, 'GET').then(function (r) { if (r.status === 'success') pintarIa(r); }).catch(function () {});
   }
   function pintarIa(r) {
-    IA = r;
     var c = r.ia;
     $('ia-c').hidden = false; $('b-ia').hidden = previa;
     $('ia-tx').innerHTML = !c.conectada ? '🤖 <b>Lectura automática:</b> sin conectar. Con la clave de Gemini, cada documento se lee solo en cuanto llega.'
       : '🤖 <b>Lectura automática:</b> ' + (c.activa ? 'encendida, ' + MODOS[c.modo] : 'apagada') + ' · ' + r.analizados + (r.analizados === 1 ? ' documento leído' : ' documentos leídos') +
-        (r.ultimo_error && r.errores ? '<br><span style="color:var(--rojo)">Último error (' + esc(dmyH(r.ultimo_error.cuando)) + '): ' + esc(r.ultimo_error.error) + '</span>' : '');
+        (c.activa && c.falla ? '<br><span style="color:var(--rojo)">No está leyendo (' + esc(dmyH(c.falla.cuando)) + '): ' + esc(c.falla.texto) + '</span>' : '');
     $('b-ia').textContent = c.conectada ? 'Configurar' : 'Conectar Gemini';
   }
-  function abrirIa() {
-    var c = IA.ia;
-    $('ia-de').textContent = c.conectada ? 'Conectada con la clave que termina en «' + c.fin + '»' + (c.modelo ? ' · modelo ' + c.modelo : '') + (c.por ? ' · la puso ' + c.por + ' el ' + dmyH(c.fecha) : '') + '.' : 'Gemini, de Google, lee cada documento y dice si algo no cuadra.';
-    $('ia-l-clave').textContent = c.conectada ? 'Cambiar la clave (déjalo vacío para seguir con la misma)' : 'Clave de Gemini';
-    $('ia-como').open = !c.conectada; $('ia-clave').value = ''; $('ia-err').hidden = true;
-    document.querySelector('input[name=ia-modo][value=' + c.modo + ']').checked = true;
-    $('ia-c-activa').hidden = !c.conectada; $('ia-activa').checked = c.activa; $('ia-quitar').hidden = !c.conectada || c.en_config;
-    abrirV('ia-v'); $('ia-clave').focus();
-  }
-  $('b-ia').addEventListener('click', abrirIa);
-  $('ia-no').addEventListener('click', function () { cerrarV('ia-v'); });
-  function guardarIa(p) {
-    $('ia-ok').disabled = true; $('ia-ok').textContent = p.clave ? 'Probando la clave…' : 'Guardando…'; $('ia-err').hidden = true;
-    api('DOC_IA_GUARDAR', p).then(function (r) {
-      $('ia-ok').disabled = false; $('ia-ok').textContent = 'Guardar';
-      if (r.status !== 'success') { $('ia-err').textContent = r.message || 'No se pudo guardar.'; $('ia-err').hidden = false; return; }
-      $('ia-clave').value = ''; toast(r.message); pintarIa(r); cerrarV('ia-v'); cargarCola();
-    }).catch(function (e) { $('ia-ok').disabled = false; $('ia-ok').textContent = 'Guardar'; $('ia-err').textContent = e.message; $('ia-err').hidden = false; });
-  }
-  $('f-ia').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    var m = document.querySelector('input[name=ia-modo]:checked').value, k = $('ia-clave').value.trim();
-    if (!IA.ia.conectada && !k) { $('ia-err').textContent = 'Pega la clave de Gemini.'; $('ia-err').hidden = false; $('ia-clave').focus(); return; }
-    if (m === 'aprueba' && IA.ia.modo !== 'aprueba' && !confirm('¿Dejar que apruebe solo lo que está bien? Con sus documentos aprobados, la persona entra a la planta sin que nadie de AVBA los haya visto.')) return;
-    var p = { modo: m }; if (k) p.clave = k; if (IA.ia.conectada) p.activa = $('ia-activa').checked ? 1 : 0;
-    guardarIa(p);
-  });
-  $('ia-quitar').addEventListener('click', function () { if (confirm('¿Quitar la clave? Los documentos ya no se leen solos; lo que ya se leyó se queda.')) guardarIa({ quitar: 1 }); });
 
   /* ── Empresas ── */
   var EMPRESAS = [], FE = 'todas', GESTIONA = false;
@@ -1002,8 +946,8 @@
     }).catch(function (e) { $('t-ok').disabled = false; $('t-err').textContent = e.message; $('t-err').hidden = false; });
   });
   // Cerrar una ventana tocando afuera
-  ['emp-v', 'cta-v', 'tipo-v', 'ic-v', 'ia-v'].forEach(function (id) { $(id).addEventListener('click', function (ev) { if (ev.target === this) cerrarV(id); }); });
-  document.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') return; if (AC) { cerrarAcceso(); return; } ['emp-v', 'cta-v', 'tipo-v', 'ic-v', 'ia-v'].forEach(function (id) { if (!$(id).hidden) cerrarV(id); }); });
+  ['emp-v', 'cta-v', 'tipo-v', 'ic-v'].forEach(function (id) { $(id).addEventListener('click', function (ev) { if (ev.target === this) cerrarV(id); }); });
+  document.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') return; if (AC) { cerrarAcceso(); return; } ['emp-v', 'cta-v', 'tipo-v', 'ic-v'].forEach(function (id) { if (!$(id).hidden) cerrarV(id); }); });
 
   /* ── Invitaciones (Administración y el administrador de la planta) ── */
   var INV = [], INV_R = null;

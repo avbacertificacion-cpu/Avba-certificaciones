@@ -69,7 +69,7 @@ try {
   r = await pedir('DOC_IA_GUARDAR', 'tok-admin', { clave: 'clave-equivocada-de-prueba-99' });
   ok(r.status === 'error' && /no acepta esa clave/.test(r.message) && (await pedir('DOC_IA', 'tok-admin', {}, 'GET')).ia.conectada === false, 'una que Google no acepta tampoco: «' + r.message + '»');
   r = await pedir('DOC_IA_GUARDAR', 'tok-admin', { clave: g.clave });
-  ok(r.status === 'success' && r.ia.conectada && r.ia.fin === '0001' && r.ia.modelo === 'gemini-3.8-flash' && !r.crudo.includes(g.clave), 'la buena se prueba y se guarda; elige el «flash» más nuevo ya terminado («' + r.message + '»)');
+  ok(r.status === 'success' && r.ia.conectada && r.ia.fin === '0001' && r.ia.modelo === 'gemini-3.5-flash-lite' && !r.crudo.includes(g.clave), 'la buena se prueba y se guarda; sin elegir nada, el básico («' + r.message + '»)');
   ok(!execSync('mysqldump -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz').toString().includes(g.clave) && g.peticiones.every(p => !p.url.includes(g.clave)), 'la clave queda cifrada en la base y nunca va en la dirección');
   ok((await pedir('DOC_IA', 'tok-admin', {}, 'GET', CDU)).status === 'error', 'en CDU no existe');
 

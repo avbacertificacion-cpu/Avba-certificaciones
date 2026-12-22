@@ -59,7 +59,7 @@ final class Documental {
     public const ACCIONES = ['DOC_MIO', 'DOC_COLA', 'DOC_REVISAR', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR',
                              'DOC_CUENTA_EDITAR', 'DOC_TIPOS', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN', 'DOC_TIPOS_TIPICOS', 'DOC_PERSONA',
                              'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_QR', 'DOC_MI_EMPRESA',
-                             'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_IA', 'DOC_IA_GUARDAR',
+                             'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_IA', 'DOC_IA_GUARDAR', 'DOC_IA_MODELOS', 'DOC_IA_PROBAR',
                              'DOC_INVITAR', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
     /** Lo que hace el administrador de la planta: las empresas (alta, cuentas, personal, subir por ellas), marcar que cumplen sin archivo y
      *  las invitaciones; la lista de documentos sólo la ve. No revisa (DOC_COLA, DOC_REVISAR) ni cambia la lista: eso es de AVBA */
@@ -77,7 +77,7 @@ final class Documental {
     /** Lo que cambia algo (sólo por POST) */
     public const SOLO_POST = ['DOC_REVISAR', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR', 'DOC_CUENTA_EDITAR', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN',
                               'DOC_TIPOS_TIPICOS', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR',
-                              'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_MI_EMPRESA', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_IA_GUARDAR',
+                              'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_MI_EMPRESA', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_IA_GUARDAR', 'DOC_IA_PROBAR',
                               'DOC_INVITAR', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
 
     /**
@@ -323,6 +323,8 @@ final class Documental {
             case 'DOC_PEDIR_REVISION':  return $this->pedirRevision($p, $usr);
             case 'DOC_IA':              return $this->ia($usr);
             case 'DOC_IA_GUARDAR':      return $this->iaGuardar($p, $usr);
+            case 'DOC_IA_MODELOS':      return $this->iaModelos($usr);
+            case 'DOC_IA_PROBAR':       return $this->iaProbar($usr);
             case 'DOC_QR':              return $this->qr($p, $usr);
             case 'DOC_MI_EMPRESA':      return $this->miEmpresa($p, $usr);
             case 'DOC_INVITAR':         return $this->invitar($p, $usr, $auth);
@@ -1697,7 +1699,6 @@ final class Documental {
      * Con lo que se regresó solo, la empresa puede «Pedir que lo revise AVBA» (DOC_PEDIR_REVISION): vuelve a la fila y ya no se decide solo.
      */
     private const AUTO = 'REVISIÓN AUTOMÁTICA (GEMINI)';
-    private const IA_POR_DIA = 600;             // análisis por día (la clave es de AVBA y Google cobra cada uno)
     private const AVISOS_HORA = 6;              // correos por empresa de lo que se regresa solo, por hora y por día (después, sólo en su portal)
     private const AVISOS_DIA = 20;
     private const IA_INTENTOS = 3;              // las veces que se intenta un documento solo; después, a mano
@@ -1881,7 +1882,7 @@ final class Documental {
         if ($ya && !$otra && ($ya['estado'] === 'ok' || $ya['intentos'] >= self::IA_INTENTOS)) return ['ia' => $ya] + $nada;
         $q = $this->pdo->prepare("SELECT COUNT(*) FROM doc_analisis WHERE cuando >= ?");
         $q->execute([self::hoy() . ' 00:00:00']);
-        if ((int)$q->fetchColumn() >= self::IA_POR_DIA) return ['message' => 'Ya se analizaron ' . self::IA_POR_DIA . ' documentos hoy: mañana sigue.'] + $nada;
+        if ((int)$q->fetchColumn() >= $g->tope()) return ['message' => 'Ya se analizaron ' . $g->tope() . ' documentos hoy, el límite que puso AVBA: mañana sigue.'] + $nada;
         // Uno a la vez: la empresa que lo acaba de subir y la fila de la revisión pueden pedirlo juntas
         $candado = 'doc_ia_' . (int)$d['id'] . '_' . substr(md5(defined('DB_NAME') ? DB_NAME : ''), 0, 8);
         $l = $this->pdo->prepare("SELECT GET_LOCK(?, 0)"); $l->execute([$candado]);
@@ -1972,30 +1973,66 @@ final class Documental {
         }
     }
 
-    /** DOC_IA (Administración): cómo está la conexión con Gemini (nunca la clave) y cuántos documentos lleva */
+    /* El apartado «Inteligencia artificial (Gemini)» (gemini.html, sólo Administración AVBA): la clave, el modelo, qué hace con cada
+       documento, cuántos al día y cómo va, sin entrar al servidor (api/Gemini.php) */
+    /** Lo que está mal en la conexión con Gemini, para el menú de Administración ('' si todo va bien); nunca detiene el menú */
+    public static function alertaIa(PDO $pdo): string {
+        try { Personal::asegurarTablas($pdo); return (new Gemini($pdo))->alerta(); } catch (\Throwable $e) { error_log('[documental] alertaIa: ' . $e->getMessage()); return ''; }
+    }
+    private const SOLO_ADM_IA = 'La conexión con Gemini la maneja Administración AVBA.';
+    /** DOC_IA: cómo está la conexión (nunca la clave) y cuánto se ha usado */
     public function ia(array $usr): array {
-        if (!self::administra($usr)) return self::error('La conexión con Gemini la maneja Administración AVBA.');
-        $st = $this->pdo->prepare("SELECT COUNT(*) AS n, SUM(cuando >= ?) AS hoy, SUM(estado = 'error') AS mal FROM doc_analisis");
-        $st->execute([self::hoy() . ' 00:00:00']);
+        if (!self::administra($usr)) return self::error(self::SOLO_ADM_IA);
+        $st = $this->pdo->prepare("SELECT COUNT(*) AS n, SUM(cuando >= ?) AS hoy, SUM(estado = 'error') AS mal, SUM(cuando >= ?) AS mes, SUM(IF(cuando >= ?, tokens, 0)) AS tokens FROM doc_analisis");
+        $mes = substr(self::hoy(), 0, 8) . '01 00:00:00';
+        $st->execute([self::hoy() . ' 00:00:00', $mes, $mes]);
         $c = $st->fetch(PDO::FETCH_ASSOC);
         $err = $this->pdo->query("SELECT error, cuando FROM doc_analisis WHERE estado = 'error' ORDER BY cuando DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC) ?: null;
-        return ['status' => 'success', 'ia' => (new Gemini($this->pdo))->estado(), 'analizados' => (int)$c['n'], 'hoy' => (int)$c['hoy'], 'errores' => (int)$c['mal'], 'ultimo_error' => $err];
+        return ['status' => 'success', 'ia' => (new Gemini($this->pdo))->estado(), 'analizados' => (int)$c['n'], 'hoy' => (int)$c['hoy'], 'mes' => (int)$c['mes'], 'tokens_mes' => (int)$c['tokens'],
+                'errores' => (int)$c['mal'], 'ultimo_error' => $err];
     }
-    /** DOC_IA_GUARDAR (Administración, POST) {clave?, modo?, activa?, quitar?} */
+    /** DOC_IA_MODELOS: la lista que Google ofrece en este momento con la clave, y cuál sería el automático de cada tipo */
+    public function iaModelos(array $usr): array {
+        if (!self::administra($usr)) return self::error(self::SOLO_ADM_IA);
+        $r = (new Gemini($this->pdo))->modelos();
+        if (!$r['ok']) return self::error($r['message']);
+        $o = Gemini::ordenar($r['modelos'], 'basico'); $q = Gemini::ordenar($r['modelos'], 'preciso');
+        $ids = array_column($o, 'id');
+        $resto = array_values(array_filter($r['modelos'], fn($m) => !in_array($m['id'], $ids, true)));      // los caros: se pueden escoger, nunca salen solos
+        return ['status' => 'success', 'modelos' => array_merge($o, $resto), 'auto' => ['basico' => $o[0]['id'] ?? '', 'preciso' => $q[0]['id'] ?? ''], 'cuando' => self::ahoraTxt()];
+    }
+    /** DOC_IA_PROBAR (POST): ve si hay un modelo más nuevo y lee el documento de ejemplo con el que se está usando */
+    public function iaProbar(array $usr): array {
+        if (!empty($usr['vista_previa'])) return self::error('Vista previa: aquí sólo se ve.');
+        if (!self::administra($usr)) return self::error(self::SOLO_ADM_IA);
+        @set_time_limit(180);
+        $r = (new Gemini($this->pdo))->probarAhora();
+        return ($r['ok'] ? ['status' => 'success', 'prueba' => ['leyo' => $r['leyo'], 'ms' => $r['ms'], 'tokens' => $r['tokens'], 'modelo' => $r['modelo']],
+                            'message' => 'Funciona: leyó bien el documento de ejemplo.'] : self::error($r['message'])) + $this->ia($usr);
+    }
+    /** DOC_IA_GUARDAR (POST) {clave?, eleccion? basico|preciso|fijo, modelo? (con fijo), modo?, activa?, tope?, nota?, enterado?, quitar?} */
     public function iaGuardar(array $p, array $usr): array {
         if (!empty($usr['vista_previa'])) return self::error('Vista previa: aquí sólo se ve.');
-        if (!self::administra($usr)) return self::error('La conexión con Gemini la maneja Administración AVBA.');
+        if (!self::administra($usr)) return self::error(self::SOLO_ADM_IA);
+        @set_time_limit(180);                                                   // puede probar varios modelos
         $g = new Gemini($this->pdo);
         if (!empty($p['quitar'])) { $g->desconectar(); return ['message' => 'Se quitó la clave: los documentos ya no se analizan solos.'] + $this->ia($usr); }
+        // Primero se revisa todo lo que se escribió: si algo está mal, no se guarda a medias
+        if (isset($p['tope']) && (!preg_match('/^\d{1,4}$/', trim((string)$p['tope'])) || (int)$p['tope'] < 1 || (int)$p['tope'] > Gemini::TOPE_MAX))
+            return self::error('El límite por día es un número del 1 al ' . number_format(Gemini::TOPE_MAX) . '.');
+        $ele = in_array($p['eleccion'] ?? '', ['basico', 'preciso', 'fijo'], true) ? (string)$p['eleccion'] : '';
         $m = 'Se guardó.';
         $clave = trim((string)($p['clave'] ?? ''));
-        if ($clave !== '') {
-            $r = $g->conectar($clave, self::quien($usr));
+        if ($clave !== '' || $ele !== '') {
+            $r = $clave !== '' ? $g->conectar($clave, self::quien($usr), $ele, (string)($p['modelo'] ?? '')) : $g->cambiarModelo($ele, (string)($p['modelo'] ?? ''));
             if (!$r['ok']) return self::error($r['message']);
             $m = $r['message'];
         }
         if (isset($p['modo']) && in_array($p['modo'], ['aviso', 'observa', 'aprueba'], true)) $g->poner('ia_modo', (string)$p['modo']);
-        if (isset($p['activa'])) $g->poner('ia_activa', !empty($p['activa']) ? '1' : '0');
+        if (isset($p['activa'])) { $g->poner('ia_activa', !empty($p['activa']) ? '1' : '0'); $m = !empty($p['activa']) ? 'Encendida: cada documento se lee solo en cuanto llega.' : 'Apagada: los documentos ya no se leen solos.'; }
+        if (isset($p['tope'])) $g->poner('ia_tope', (string)(int)$p['tope']);
+        if (isset($p['nota'])) $g->poner('ia_nota', trim(preg_replace('/\s+/u', ' ', (string)$p['nota']) ?? ''));
+        if (!empty($p['enterado'])) $g->poner('ia_cambio', '');
         return ['message' => $m] + $this->ia($usr);
     }
 

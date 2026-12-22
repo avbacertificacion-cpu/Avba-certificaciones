@@ -4,7 +4,8 @@ import http from 'node:http';
 
 export async function geminiFalso({ puerto, clave = 'clave-gemini-de-prueba-0001' }) {
   const g = { clave, peticiones: [], modelos: ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash-preview-11-2026', 'gemini-3.8-flash', 'gemini-3.8-pro', 'gemini-3.8-flash-tts', 'text-embedding-005'],
-              respuesta: {}, fallar: [], sinEsquema: false, espera: 0 };
+              respuesta: {}, fallar: [], sinEsquema: false, espera: 0,
+              ciegos: [], sinCuota: [], nombres: {}, paginas: 0 };   // ciegos: contestan pero no leen la foto; sinCuota: 429 (sin la versión de paga)
   const srv = http.createServer((q, r) => {
     let b = '';
     q.on('data', d => b += d);
@@ -14,16 +15,23 @@ export async function geminiFalso({ puerto, clave = 'clave-gemini-de-prueba-0001
       const cuerpo = b ? JSON.parse(b) : null;
       g.peticiones.push({ metodo: q.method, url: q.url, clave: q.headers['x-goog-api-key'] || '', cuerpo });
       if (q.headers['x-goog-api-key'] !== g.clave) return err(400, 'INVALID_ARGUMENT', 'API key not valid. Please pass a valid API key.');
-      if (u.pathname === '/v1beta/models') return di(200, { models: g.modelos.map(n => ({ name: 'models/' + n, supportedGenerationMethods: n.includes('embedding') ? ['embedContent'] : ['generateContent', 'countTokens'] })) });
+      if (u.pathname === '/v1beta/models') {
+        const todos = g.modelos.map(n => ({ name: 'models/' + n, displayName: g.nombres[n] || n.replace(/-/g, ' ').replace(/\b[a-z]/g, x => x.toUpperCase()), description: 'Modelo de prueba ' + n, inputTokenLimit: 1048576,
+          supportedGenerationMethods: n.includes('embedding') ? ['embedContent'] : ['generateContent', 'countTokens'] }));
+        const i = +(u.searchParams.get('pageToken') || 0), n = g.paginas || todos.length;
+        return di(200, Object.assign({ models: todos.slice(i, i + n) }, i + n < todos.length ? { nextPageToken: String(i + n) } : {}));
+      }
       const m = /^\/v1beta\/models\/([^:]+):generateContent$/.exec(u.pathname);
       if (!m) return err(404, 'NOT_FOUND', 'no');
       if (!g.modelos.includes(decodeURIComponent(m[1]))) return err(404, 'NOT_FOUND', 'models/' + m[1] + ' is not found');
+      if (g.sinCuota.includes(decodeURIComponent(m[1]))) return err(429, 'RESOURCE_EXHAUSTED', 'You exceeded your current quota');
       if (g.espera) await new Promise(x => setTimeout(x, g.espera));
       const f = g.fallar.shift();
       if (f) return err(f, f === 429 ? 'RESOURCE_EXHAUSTED' : f === 503 ? 'UNAVAILABLE' : 'INVALID_ARGUMENT', 'fallo de prueba');
       if (g.sinEsquema && cuerpo.generationConfig && cuerpo.generationConfig.responseSchema) return err(400, 'INVALID_ARGUMENT', 'Unknown name responseSchema');
       const conHojas = cuerpo.contents[0].parts.some(p => p.inline_data);
-      const t = !conHojas ? 'OK' : typeof g.respuesta === 'string' ? g.respuesta : JSON.stringify(g.respuesta);
+      const ejemplo = cuerpo.contents[0].parts.some(p => /documento de ejemplo/.test(p.text || ''));
+      const t = !conHojas ? 'OK' : ejemplo ? JSON.stringify(g.ciegos.includes(decodeURIComponent(m[1])) ? { folio: '', fecha: '' } : { folio: '4827', fecha: '15/12/2026' }) : typeof g.respuesta === 'string' ? g.respuesta : JSON.stringify(g.respuesta);
       di(200, { candidates: [{ content: { role: 'model', parts: [{ text: 'pensando…', thought: true }, { text: t }] }, finishReason: 'STOP' }], usageMetadata: { totalTokenCount: 1234 } });
     });
   });
