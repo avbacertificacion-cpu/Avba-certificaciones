@@ -166,6 +166,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     ok(estado(1) === 'P' && (await texto(a, '#rev-tit')).startsWith(nuevos[1].nombre) && (await a.inputValue('#rv-motivo')) === 'Lo estoy escribiendo', 'otro de la fila se decidió solo: el abierto sigue ahí, con lo que se estaba escribiendo');
     await a.waitForFunction(() => /ya no espera revisión/.test(document.getElementById('rv-err').textContent));
     ok(estado(1) === 'O' && (await texto(a, '#rev-tit')).startsWith(nuevos[1].nombre) && await a.isDisabled('#rv-aprobar') && await a.isDisabled('#rv-confirmar'), 'si el abierto se decide solo, se dice y ya no se puede tocar (no brinca a otro)');
+    ok(/Recibo de luz/.test(await texto(a, '#rev-ia')) && await a.evaluate(() => { const c = document.getElementById('rv-err').getBoundingClientRect(); return c.top >= 0 && c.bottom <= innerHeight; }), 'con lo que encontró y el aviso a la vista');
     await foto(a, 'ia-8-ya-no-espera');
     g.espera = 0;
     await a.waitForFunction(() => document.querySelectorAll('#cola .item').length > 0 && !document.querySelector('#cola [data-ia=va]'));

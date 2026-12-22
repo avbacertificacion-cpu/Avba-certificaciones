@@ -259,7 +259,7 @@
           <textarea class="t" id="rv-motivo" maxlength="500" placeholder="Lo que verá la empresa para corregirlo"></textarea>
           <div class="fila" style="margin-top:8px"><button class="btn rojo" type="button" id="rv-confirmar">Observar</button><button class="btn sec" type="button" id="rv-cancelar">Cancelar</button></div>
         </div>
-        <div class="aviso mal" id="rv-err" hidden role="alert" style="margin-top:10px"></div>
+        <div class="aviso mal" id="rv-err" hidden role="alert" style="margin-top:10px;scroll-margin:12px"></div>
       </div>
     </div>
   </div>
@@ -474,7 +474,7 @@
     return api('DOC_ANALIZAR', { id: d.id, otra: otra ? 1 : 0 }).then(function (r) {
       LEYENDO = 0;
       if (r.status !== 'success') { if (otra) toast(r.message, true); pintarCola(); return; }
-      if (r.ia) d.ia = r.ia;
+      if (r.ia) { d.ia = r.ia; if (R && R.d.id === d.id) R.d.ia = r.ia; }
       cargarIa();
       if (r.decidio) { toast('🤖 «' + d.tipo + '» de ' + (d.persona || d.empresa) + ': ' + (r.decidio === 'A' ? 'aprobado solo.' : 'se regresó a la empresa.')); cargarCola(); return; }
       pintarCola();
@@ -522,8 +522,9 @@
     if (R.fuera) { titRev(); return; }
     R.fuera = true;
     ['rv-aprobar', 'rv-observar', 'rv-rechazar', 'rv-confirmar'].forEach(function (id) { $(id).disabled = true; });
-    titRev();
+    titRev(); pintarIaRev(R.d);
     revErr('Este documento ya no espera revisión: se decidió solo, lo revisó alguien más o la empresa lo cambió.' + (COLA.length ? ' Pasa a otro con las flechas.' : ' Ya no hay más en la fila.'));
+    $('rv-err').scrollIntoView({ block: 'nearest' });
   }
   function titRev() {
     var d = R.d;
