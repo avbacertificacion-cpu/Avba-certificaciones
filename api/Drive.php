@@ -171,8 +171,12 @@ final class CopiaDrive {
             if ($nuevos > $limite) {
                 return $this->resultado($id, 'retenida', $cifras + ['mensaje' => 'Trae ' . $nuevos . ' personas nuevas de golpe (más de ' . $limite . '): revísala antes de cargarla; puede que el archivo haya cambiado de columnas.']);
             }
+            // (ATC) la fecha límite del IMSS que trae dejaría fuera a muchos que hoy entran (¿un registro sin poner al día?): se revisa a mano
+            if (($dejan = (int)($rev['limite']['dejan'] ?? 0)) > $limite) {
+                return $this->resultado($id, 'retenida', $cifras + ['mensaje' => 'Con la fecha límite del IMSS que trae, ' . $dejan . ' personas que hoy entran ya no podrían entrar: revísala antes de cargarla («Revisar y cargar»).']);
+            }
             // Los requisitos de ingreso (inducción, examen médico, cursos) cambian casi a diario aunque la gente sea la misma
-            $cifras['requisitos'] = (int)($rev['requisitos']['cambian'] ?? 0);
+            $cifras['requisitos'] = max((int)($rev['requisitos']['cambian'] ?? 0), (int)($rev['limite']['cambian'] ?? 0));
             // (CDU, IDs fijos) los renglones con un ID que ya es de otra persona no se cargan: aunque no haya nada más, se aplica
             // para que queden «por revisar» en la tarjeta (si no, diría «Sin nada nuevo»)
             $cifras['otra_persona'] = (int)($rev['ids_otra_persona'] ?? 0);

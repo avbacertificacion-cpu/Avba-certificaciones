@@ -138,6 +138,13 @@
 
     <div class="card"><div id="lista"><p>Cargando…</p></div><div class="mas" id="mas" hidden><button class="btn sec chico" type="button" id="b-mas">Ver más</button></div></div>
 
+    <!-- ATC: la fecha límite del IMSS (PADRON_LISTAR → limites_imss): quiénes ya no pueden entrar y a quiénes se les vence pronto -->
+    <div class="card" id="c-limite" hidden>
+      <h2>Fecha límite del IMSS</h2>
+      <p style="font-size:13px" id="limite-txt"></p>
+      <details id="limite-det"><summary id="limite-sum"></summary><div id="limites"></div></details>
+    </div>
+
     <!-- ATC: los permisos de IDs que todavía no están en la base (PADRON_LISTAR → fuera_base). La caseta los ve al leer esa credencial -->
     <div class="card" id="c-fuera" hidden>
       <h2>Permisos de IDs que no están en la base</h2>
@@ -176,6 +183,11 @@
       <div class="fila">
         <div class="campo"><label for="p-empresa">Empresa (opcional)</label><input id="p-empresa" maxlength="150"></div>
         <div class="campo"><label for="p-cargo">Cargo (opcional)</label><input id="p-cargo" maxlength="150"></div>
+      </div>
+      <!-- (ATC) la fecha límite de su IMSS: ese día la caseta ya no la deja entrar -->
+      <div class="fila" id="p-limite-fila" hidden>
+        <div class="campo" style="flex:0 1 220px"><label for="p-limite">Fecha límite del IMSS</label><input id="p-limite" type="date"></div>
+        <p class="cifras" id="p-limite-txt" style="flex:1 1 220px;align-self:center;margin:0 0 10px"></p>
       </div>
       <div class="fila"><button class="btn" type="submit" id="p-guardar">Guardar</button>
         <button class="btn peligro" type="button" id="p-eliminar" hidden>Quitar de la base</button></div>
@@ -370,6 +382,7 @@
       if (r.tipos) tiposDelServidor(r.tipos);
       $('sub').textContent = r.total_base + (r.total_base === 1 ? ' persona' : ' personas') + ' en la base';
       if (!mas) pintarFuera(r.fuera_base);               // (ATC; en CDU no viene)
+      if (!mas) pintarLimites(r.limites_imss);           // (ATC) la fecha límite del IMSS
       $('cifras').textContent = (estado.q || estado.filtro ? r.total + (r.total === 1 ? ' coincide' : ' coinciden') + ' · ' : '') +
         r.total_base + ' en la base · ' + r.con_permisos + (r.con_permisos === 1 ? ' con permisos' : ' con permisos') +
         (fueraBase.length ? ' (' + fueraBase.length + (fueraBase.length === 1 ? ' es un ID que no está' : ' son IDs que no están') + ' en la base)' : '');
@@ -402,6 +415,35 @@
   function idBuscado() {
     var s = String(estado.q || '').replace(/[\s-]/g, '');
     return !IDS.automaticos && /^\d{1,12}$/.test(s) && /[1-9]/.test(s) ? idMostrado(s) : '';
+  }
+  /* ══ ATC: la fecha límite del IMSS (pedido del usuario: «si ahí dice 20 de enero, ese día ya no se le podrá dar acceso») ══ */
+  var CON_LIMITE = false, limites = [];
+  function dmy(f) { f = String(f || ''); return f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4); }
+  function pintarLimites(L) {
+    CON_LIMITE = !!L;
+    $('c-limite').hidden = !L || !L.con;                 // (hasta que se carga un Excel con esa columna)
+    if (!L || !L.con) return;
+    limites = L.lista;
+    $('limite-txt').innerHTML = 'Desde ese día la caseta ya no la deja entrar. <b>' + L.vencidos + '</b> ' + (L.vencidos === 1 ? 'ya no puede' : 'ya no pueden') + ' entrar · <b>' + L.por_vencer + '</b> ' +
+      (L.por_vencer === 1 ? 'vence' : 'vencen') + ' en los próximos 7 días · <b>' + L.con + '</b> con fecha · <b>' + L.sin + '</b> sin fecha (entran sin límite). Si alguien ya lo renovó, tócalo y cambia su fecha.';
+    $('limite-det').hidden = !limites.length;
+    $('limite-sum').textContent = 'Ver a las ' + limites.length + ' personas';
+    if (limites.length === 1) $('limite-sum').textContent = 'Ver a la persona';
+    $('limites').innerHTML = limites.map(function (x, i) {
+      return '<div class="per" data-limite="' + i + '" tabindex="0" role="button"><span class="id">' + esc(x.codigo) + '</span><div class="datos"><div class="nom">' + esc(x.nombre) + '</div>' +
+        '<div class="m">' + (x.vencido ? '⛔ IMSS vencido: no entra desde el ' : '⚠ Se le vence el ') + dmy(x.fecha) + (x.empresa ? ' · ' + esc(x.empresa) : '') + '</div></div></div>';
+    }).join('');
+  }
+  function abrirDeLimite(d) { var x = limites[+d.dataset.limite]; if (x) get('PADRON_FICHA', { codigo: x.codigo }).then(function (f) { if (f && f.persona) abrirPersona(f.persona); }).catch(function (e) { toast(e.message, true); }); }
+  $('limites').addEventListener('click', function (ev) { var d = ev.target.closest('[data-limite]'); if (d) abrirDeLimite(d); });
+  $('limites').addEventListener('keydown', function (ev) { var d = ev.target.closest('[data-limite]'); if (d && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); abrirDeLimite(d); } });
+  /* Su fecha en la ventana de la persona. LIMITE_LISTO: ya se sabe la suya (la ficha llegó): sólo entonces se manda al guardar */
+  var LIMITE_LISTO = false;
+  function pintarLimitePersona(l) {
+    $('p-limite-fila').hidden = !l && !(CON_LIMITE && !actual);
+    LIMITE_LISTO = !!l || (CON_LIMITE && !actual);
+    $('p-limite').value = l ? l.fecha : '';
+    $('p-limite-txt').textContent = l && l.texto ? (l.vencido ? '⛔ ' : '✔ ') + l.texto + '.' : 'Sin fecha: entra sin límite. Desde el día que pongas, la caseta ya no la deja entrar.';
   }
   /* ══ ATC: permisos de IDs que no están en la base ══ */
   var fueraBase = [];
@@ -505,6 +547,7 @@
     $('p-carnet-fila').hidden = !(p && !p.propio && window.CA_PLANTA && CA_PLANTA.lector === 'qr');
     if (p) $('p-carnet').href = 'carnets.html?ids=' + encodeURIComponent(p.codigo);
     $('sec-foto').hidden = true; $('per-foto').innerHTML = '';
+    pintarLimitePersona(null);
     if (p) cargarFicha(p.codigo);
     abrirV('v-per');
     (p || auto ? $('p-nombre') : ($('p-codigo').value ? $('p-nombre') : $('p-codigo'))).focus();
@@ -537,6 +580,7 @@
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer los permisos.');
       if (r.persona && actual) { actual = Object.assign(actual, r.persona); }
       pintarFotoPersona(r);
+      if (r.limite_imss) pintarLimitePersona(r.limite_imss);      // (ATC)
       var act = r.permisos.filter(function (x) { return x.activo; }), quit = r.permisos.filter(function (x) { return !x.activo; });
       $('permisos').innerHTML = act.length ? act.map(htmlPermiso).join('') : '<p class="cifras">Sin permisos especiales.</p>';
       $('d-quitados').hidden = !quit.length;
@@ -633,8 +677,10 @@
     $('per-err').hidden = true;
     $('p-guardar').disabled = true;
     var nombreAhora = $('p-nombre').value.trim().toUpperCase();
-    post('PADRON_GUARDAR', { id: actual ? actual.id : 0, codigo: $('p-codigo').value, nombre: $('p-nombre').value, empresa: $('p-empresa').value, cargo: $('p-cargo').value,
-                             aunque_exista: !actual && mismoNombre && mismoNombre === nombreAhora ? 1 : 0 })
+    var datosP = { id: actual ? actual.id : 0, codigo: $('p-codigo').value, nombre: $('p-nombre').value, empresa: $('p-empresa').value, cargo: $('p-cargo').value,
+                   aunque_exista: !actual && mismoNombre && mismoNombre === nombreAhora ? 1 : 0 };
+    if (LIMITE_LISTO) datosP.limite_imss = $('p-limite').value;      // (ATC)
+    post('PADRON_GUARDAR', datosP)
       .then(function (r) {
         $('p-guardar').disabled = false;
         // CDU: ya hay alguien con ese nombre; si es otra persona, el segundo «Guardar» la agrega con su propio ID
@@ -646,7 +692,7 @@
           cargar(); cargarFaltan();
           if (f && f.persona) {
             if (nueva) abrirPersona(f.persona);                       // ya existe: ahora se le pueden agregar permisos
-            else { actual = Object.assign(actual || {}, f.persona); $('per-tit').textContent = f.persona.nombre; $('p-codigo').value = f.persona.codigo; $('p-nombre').value = f.persona.nombre; $('p-empresa').value = f.persona.empresa; $('p-cargo').value = f.persona.cargo; }
+            else { actual = Object.assign(actual || {}, f.persona); $('per-tit').textContent = f.persona.nombre; $('p-codigo').value = f.persona.codigo; $('p-nombre').value = f.persona.nombre; $('p-empresa').value = f.persona.empresa; $('p-cargo').value = f.persona.cargo; if (f.limite_imss) pintarLimitePersona(f.limite_imss); }
           }
         });
       }).catch(function (e) { $('p-guardar').disabled = false; $('per-err').textContent = e.message; $('per-err').hidden = false; });

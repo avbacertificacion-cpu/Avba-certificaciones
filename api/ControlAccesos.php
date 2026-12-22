@@ -509,7 +509,9 @@ class ControlAccesos {
         $desc = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Descansos::deHoy($this->pdo, self::claveId($codigo), $fecha) : null;
         // Y con «ACCESO DENEGADO: <motivo>» en la base de ingreso (CDU: Requisitos::accesoDenegado; también el personal de AVBA)
         $den = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Requisitos::denegadoDe($this->pdo, self::claveId($codigo)) : null;
-        return ($vetado ? ['vetado' => $vetado['motivo']] : []) + ($ruta ? ['ruta_critica' => implode(' · ', $ruta)] : [])
+        // Y con la FECHA LÍMITE DE SU IMSS cumplida (ATC: Requisitos::limiteImss): el día de la lectura
+        $imss = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Requisitos::limiteVencidoDe($this->pdo, self::claveId($codigo), $fecha) : '';
+        return ($imss !== '' ? ['imss_vencido' => $imss] : []) + ($vetado ? ['vetado' => $vetado['motivo']] : []) + ($ruta ? ['ruta_critica' => implode(' · ', $ruta)] : [])
              + ($den !== null ? ['denegado' => Requisitos::textoDenegado($den)] : [])
              + ($desc ? ['descanso' => Descansos::textoFecha($desc['fecha'])] : []) + ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
                 'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '', 'sugerido' => $val['sugerido'] ?? '',
@@ -1107,11 +1109,15 @@ class ControlAccesos {
      *  la ruta crítica: lo anota la caseta sola, va aparte de INCIDENCIAS (ATC no cambia) y no pinta a la persona en amarillo ni en morado. */
     public const INC_DENEGADO = 'DENEGADO';
     public const NOMBRE_INC_DENEGADO = 'Intentó entrar con acceso denegado en la base';
+    /** (ATC) El intento de entrar con la fecha límite de su IMSS cumplida (Requisitos::limiteImss). Como los de arriba: lo anota la caseta sola. */
+    public const INC_IMSS = 'IMSS_VENCIDO';
+    public const NOMBRE_INC_IMSS = 'Intentó entrar con el IMSS vencido';
     /** El nombre de un tipo de incidencia: los de la caseta y los del supervisor («S_EPP» → «Mal uso del EPP»: su regla) */
     public static function nombreIncidencia(string $tipo): string {
         // (TMZ) con el control documental, el intento también es por sus documentos (lo que faltaba viene en el detalle)
         if ($tipo === self::INC_RUTA) return Planta::documental() ? 'Intentó entrar sin sus documentos al día (o sin IMSS o SUA)' : self::NOMBRE_INC_RUTA;
         if ($tipo === self::INC_DENEGADO) return self::NOMBRE_INC_DENEGADO;
+        if ($tipo === self::INC_IMSS) return self::NOMBRE_INC_IMSS;
         if ($tipo === Descansos::INC) return Descansos::NOMBRE_INC;          // (ATC) el intento de entrar en su día de descanso
         return self::INCIDENCIAS[$tipo] ?? (IncidenciasSupervisor::nombre($tipo) ?: $tipo);
     }
@@ -1167,7 +1173,7 @@ class ControlAccesos {
 
         $tipo = strtoupper(trim((string)($p['incidencia'] ?? '')));
         if (!isset(self::INCIDENCIAS[$tipo]) && !($tipo === self::INC_RUTA && (Requisitos::rutaCritica() || Planta::documental())) && !($tipo === Descansos::INC && Descansos::disponible())
-            && !($tipo === self::INC_DENEGADO && Requisitos::accesoDenegado())) {
+            && !($tipo === self::INC_DENEGADO && Requisitos::accesoDenegado()) && !($tipo === self::INC_IMSS && Requisitos::limiteImss())) {
             return ['status' => 'error', 'message' => 'Elige qué tipo de incidencia es.'];
         }
         $detalle = mb_substr(trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', (string)($p['detalle'] ?? ''))), 0, 500);

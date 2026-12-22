@@ -73,7 +73,8 @@
         "maxMeses": 6
       },
       "condiciones": true,
-      "accesoDenegado": true
+      "accesoDenegado": true,
+      "limiteImss": false
     },
     "temporal": {
       "prefijos": [

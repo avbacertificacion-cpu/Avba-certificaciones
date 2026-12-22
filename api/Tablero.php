@@ -508,6 +508,7 @@ class Tablero {
             // la caseta y sólo si hay; un tipo desconocido cuenta como «Otro»
             $sup = (string)($f['origen'] ?? '') === IncidenciasSupervisor::ORIGEN;
             $tipo = isset(ControlAccesos::INCIDENCIAS[$f['tipo']]) || IncidenciasSupervisor::esSuya((string)$f['tipo']) || $f['tipo'] === ControlAccesos::INC_RUTA || $f['tipo'] === ControlAccesos::INC_DENEGADO
+                 || $f['tipo'] === ControlAccesos::INC_IMSS
                  || $f['tipo'] === Descansos::INC ? (string)$f['tipo'] : 'OTRO';
             if (!isset($nombreTipo[$tipo])) $nombreTipo[$tipo] = ControlAccesos::nombreIncidencia($tipo);
             $porTipo[$tipo] = ($porTipo[$tipo] ?? 0) + 1;

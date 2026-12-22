@@ -32,7 +32,13 @@
    IMSS ni SUA entra y se registra). Lo que no es algo que le falte sigue igual: un veto (rojo) y sus incidencias, observaciones o un
    permiso vencido (amarillo). «Buscar persona» sigue enseñando sus requisitos, sin el rojo: exentaDe, exentoDe.
 
+   LA FECHA LÍMITE DEL IMSS (sólo la planta con la regla `ingreso.limiteImss`: ATC). Pedido del usuario: «En ATC tenemos en la base que
+   subimos… una columna que es fecha límite de IMSS… la columna P. Esa va a ser la fecha límite para ingreso, es decir, si ahí dice 20
+   de enero, ese día ya no se le podrá dar acceso». En el registro de inducciones del cliente es la P: «ALTA DE SEGURO (IMSS)» arriba y
+   «FECHA VENC.» en el renglón de abajo (columnaLimite). Se guarda como `vi`; desde ese día (inclusive) la caseta NO la deja entrar.
+
    Los datos de una persona (`q`, también en el teléfono):
+     vi (ATC) «AAAA-MM-DD»: la fecha límite de su IMSS; desde ese día ya no entra (sin ella, sin límite)
      k  qué requisitos trae el archivo: 'in' inducción, 'me' certificado médico, 'ad' antidoping (sin la columna, no se avisa);
         con la ruta crítica, 'im' IMSS y 'su' SUA
      in {f: fecha, c: calificación, v: vigencia}   me / ad {f: fecha} o {t: texto, p. ej. «VENCIDO»}
@@ -85,8 +91,8 @@ final class Requisitos {
             foreach ($r as $k => $v) foreach ($v as $kk => $_)
                 if (isset($capa[$k][$kk]) && is_numeric($capa[$k][$kk])) $r[$k][$kk] = max(0, min(120, (int)$capa[$k][$kk]));
         }
-        $r['rutaCritica'] = false; $r['calificacionEstricta'] = false; $r['condiciones'] = false; $r['accesoDenegado'] = false;
-        foreach ($capas as $capa) if (is_array($capa)) foreach (['rutaCritica', 'calificacionEstricta', 'condiciones', 'accesoDenegado'] as $b)
+        $r['rutaCritica'] = false; $r['calificacionEstricta'] = false; $r['condiciones'] = false; $r['accesoDenegado'] = false; $r['limiteImss'] = false;
+        foreach ($capas as $capa) if (is_array($capa)) foreach (['rutaCritica', 'calificacionEstricta', 'condiciones', 'accesoDenegado', 'limiteImss'] as $b)
             if (array_key_exists($b, $capa)) $r[$b] = $capa[$b] === true;
         $r['exentas'] = [];
         foreach ($capas as $capa) if (is_array($capa) && array_key_exists('exentas', $capa)) {
@@ -137,6 +143,69 @@ final class Requisitos {
         $resto = trim((string)preg_replace('/^[\s:;.,\-–—=>|]+/u', '', $resto));
         // sin letras ni números no es un motivo («ACCESO DENEGADO: -»)
         return preg_match('/[\p{L}\p{N}]/u', $resto) ? mb_substr(mb_strtoupper($resto, 'UTF-8'), 0, 300) : '';
+    }
+    /** ¿La planta usa la FECHA LÍMITE DEL IMSS (ver arriba)? Sólo ATC (ingreso.limiteImss de api/accesos-tarjeta.json; CDU y TMZ la apagan). */
+    public static function limiteImss(): bool { return self::reglas()['limiteImss'] === true; }
+    /**
+     * (ATC) Cuál es la columna de la fecha límite del IMSS, o -1. Sus títulos pueden venir en dos renglones: el de los títulos y el de
+     * arriba o el de abajo (en el registro del cliente, «ALTA DE SEGURO (IMSS)» abarca de la N a la Q y abajo dice «FECHA INIC», «VIGENCIA
+     * (MESES)», «FECHA VENC.» y «STATUS»), o en uno solo («FECHA LÍMITE IMSS»). Tiene que decir IMSS (o seguro social, o alta de seguro) y,
+     * en su propio título, que es un vencimiento; no los meses ni el estatus. Regresa [columna, título para enseñar].
+     */
+    public static function columnaLimite(array $titulos, array $arriba = [], array $abajo = []): array {
+        $n = $titulos || $abajo ? max(array_merge([-1], array_keys($titulos), array_keys($abajo))) + 1 : 0;
+        $cel = fn(array $l, int $i) => trim((string)preg_replace('/\s+/u', ' ', (string)($l[$i] ?? '')));
+        $mejor = [-1, '']; $puntos = 0; $ga = ''; $gt = '';
+        for ($i = 0; $i < $n; $i++) {
+            $a = $cel($arriba, $i); $t = $cel($titulos, $i); $b = $cel($abajo, $i);
+            if ($a !== '') $ga = $a;
+            if ($t !== '') $gt = $t;
+            // el grupo (una celda combinada: el título va en su primera columna) y el título propio de la columna
+            $opciones = [[$ga, $t]];                                      // el de arriba es el grupo
+            if ($b !== '') $opciones[] = [$gt, $b];                       // el de los títulos es el grupo y el propio va abajo
+            foreach ($opciones as [$grupo, $propio]) {
+                $p = ' ' . self::norma($propio) . ' ';
+                if ($propio === '' || !preg_match('/ (IMSS|SEGURO SOCIAL|ALTA DE SEGURO) /', ' ' . self::norma($grupo) . ' ' . $p)) continue;
+                if (preg_match('/ (MESES|MES|DIAS|STATUS\d*|ESTATUS\d*|INICIO|INIC\d*) /', $p)) continue;
+                $x = preg_match('/ (LIMITE|LIM) /', $p) ? 4 : (preg_match('/ (VENC\w*|EXPIRA|CADUCA|CADUCIDAD) /', $p) ? 3 : (preg_match('/ (VIGENCIA|VIGENTE|HASTA|VALIDO|VALIDA|VALIDEZ) /', $p) ? 2 : 0));
+                if ($x > $puntos) {
+                    $puntos = $x;
+                    $propio = trim((string)preg_replace('/(?<=[\p{L}.)])\s*\d{1,2}$/u', '', $propio));   // (una tabla de Excel numera los títulos repetidos: «FECHA VENC.5»)
+                    $mejor = [$i, self::norma($grupo) !== '' && $grupo !== $propio && strpos(self::norma($propio), 'IMSS') === false ? $grupo . ' · ' . $propio : $propio];
+                }
+            }
+        }
+        return $mejor;
+    }
+    /** (ATC) La fecha límite de una celda («AAAA-MM-DD») o null: la de Excel, «dd/mm/aaaa» o «mm/dd/aaaa» si sólo así se entiende. Un año
+     *  que no puede ser (antes de 2020 o más de 3 años después de hoy: un error de dedo) no es una fecha: la revisión lo dice. */
+    public static function fechaLimite($v, string $hoy): ?string {
+        $f = self::fecha($v) ?? self::fechaMesDia((string)$v);
+        return $f !== null && $f >= '2020-01-01' && (int)substr($f, 0, 4) <= (int)substr($hoy, 0, 4) + 3 ? $f : null;
+    }
+    /** (ATC) Los requisitos de una persona que se guardan con una carga: $q, los del archivo (o null si no trae más que la fecha del
+     *  IMSS); $antes, los guardados; $trae: ¿el archivo trae la columna del IMSS? Si no la trae, se queda la que tenía. null: nada que guardar. */
+    public static function conLimite(?array $q, ?array $antes, bool $trae): ?array {
+        $solo = !$q || !array_diff(array_keys($q), ['k', 'vi']) && empty($q['k']);
+        $r = $solo ? ($antes ?? ['k' => []]) : $q;
+        $vi = $trae ? (string)($q['vi'] ?? '') : (string)($antes['vi'] ?? '');
+        unset($r['vi']);
+        if ($vi !== '') $r['vi'] = $vi;
+        return $antes === null && $r === ['k' => []] ? null : $r;
+    }
+    /** (ATC) ¿Ya no puede entrar por la fecha límite de su IMSS? Ese día ya no («si ahí dice 20 de enero, ese día ya no»). */
+    public static function imssVencido(?array $q, string $hoy): bool { return self::limiteImss() && !empty($q['vi']) && $hoy >= (string)$q['vi']; }
+    /** El texto de la caseta (la MISMA en accesos.html: textoLimite). */
+    public static function textoLimite(string $vi, string $hoy): string {
+        return $hoy >= $vi ? 'IMSS VENCIDO: no puede entrar desde el ' . self::dmy($vi)
+                           : 'IMSS vigente: puede entrar hasta el ' . self::dmy((new DateTime($vi))->modify('-1 day')->format('Y-m-d'));
+    }
+    /** (ATC) El texto de su IMSS vencido el día $hoy, por su clave, o '' (para el servidor: una ENTRADA de un teléfono que no lo sabía). */
+    public static function limiteVencidoDe(PDO $pdo, string $clave, ?string $hoy = null): string {
+        if (!self::limiteImss() || $clave === '') return '';
+        $q = self::de($pdo, [$clave])[$clave] ?? null;
+        $hoy = $hoy ?? date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time());
+        return self::imssVencido($q, $hoy) ? self::textoLimite((string)$q['vi'], $hoy) : '';
     }
     /** El texto sin acentos (mismo largo: una letra por letra), para reconocer la leyenda «ACCESO DENEGADO» */
     private static function sinAcentos(string $t): string {
@@ -199,6 +268,7 @@ final class Requisitos {
         $cond = self::condiciones();
         if ($cond) $c['ct'] = [];                           // (CDU) las condiciones de trabajo u observaciones (ver condiciones)
         $den = self::accesoDenegado();                      // (CDU) la leyenda «ACCESO DENEGADO: …» (ver accesoDenegado)
+        $lim = self::limiteImss();                          // (ATC) la fecha límite del IMSS (su columna: columnaLimite)
         $grupo = ''; $despues = false;
         foreach ($titulos as $i => $t0) {
             $g = trim((string)preg_replace('/\s+/u', ' ', (string)($grupos[$i] ?? '')));
@@ -210,6 +280,8 @@ final class Requisitos {
                 continue;
             }
             $p = ' ' . $t . ' ';
+            // (ATC) «TIPO DE INDUCCIÓN» no es la fecha de la inducción (el registro del cliente trae el tipo: «Inducción de seguridad»)
+            if ($lim && preg_match('/^TIPO /', $t)) continue;
             // (CDU) antes que todo lo demás: una columna de observaciones después de la salud no es un curso
             if ($cond && self::esCondicion($t)) { $c['ct'][] = $i; continue; }
             // (CDU) la columna de la leyenda «ACCESO DENEGADO» (si le ponen título: «ACCESO», «ACCESO DENEGADO») no es un curso; la leyenda
@@ -860,6 +932,8 @@ final class Requisitos {
         // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso (ver accesoDenegado): primero de todo, critico (no entra; también el
         // personal de una empresa exenta). La caseta usa la MISMA regla (estadoRequisitos de accesos.html)
         $out = !empty($R['accesoDenegado']) && isset($q['dn']) ? [['dn', 'critico', self::textoDenegado((string)$q['dn'])]] : [];
+        // (ATC) la fecha límite de su IMSS: desde ese día no entra (ver arriba). La caseta usa la MISMA regla
+        if (!empty($R['limiteImss']) && !empty($q['vi'])) $out[] = ['vi', $hoy >= $q['vi'] ? 'critico' : 'bien', self::textoLimite((string)$q['vi'], $hoy)];
         // (TMZ) los documentos del control documental (Documental::sincronizar): lo que falta, se revisa, se corrige o venció, critico
         if (isset($q['dc']) || isset($q['db'])) $out = array_merge($out, self::estadoDocumentos($q, $hoy));
         if (!empty($R['rutaCritica'])) $out = array_merge($out, self::estadoRuta($q, $hoy, $R));
@@ -1022,7 +1096,7 @@ final class Requisitos {
     /** Lo que le impide entrar hoy por la ruta crítica (los textos), o [] (sin la regla o si no le falta nada). (El «ACCESO DENEGADO» de
      *  la base va aparte: denegadoDe.) */
     public static function criticos(array $q, string $hoy, ?array $reglas = null): array {
-        return array_values(array_map(fn($e) => $e[2], array_filter(self::estado($q, $hoy, $reglas), fn($e) => $e[1] === 'critico' && $e[0] !== 'dn')));
+        return array_values(array_map(fn($e) => $e[2], array_filter(self::estado($q, $hoy, $reglas), fn($e) => $e[1] === 'critico' && $e[0] !== 'dn' && $e[0] !== 'vi')));
     }
     /** El texto de la caseta: «ACCESO DENEGADO: <motivo>» o, sin motivo, «ACCESO DENEGADO (la base no trae el motivo)». */
     public static function textoDenegado(string $motivo): string {
@@ -1048,7 +1122,7 @@ final class Requisitos {
         if ($ex && !isset($q['dc']) && !isset($q['db'])) return [];
         // $hoy: el día en que se leyó (una entrada que llega tarde de la cola se revisa con su día, no con el de hoy)
         $l = self::estado($q, $hoy ?? date('Y-m-d', class_exists('ControlAccesos') ? ControlAccesos::ahora() : time()));
-        return array_values(array_map(fn($e) => $e[2], array_filter($l, fn($e) => $e[1] === 'critico' && $e[0] !== 'dn' && (!$ex || $e[0] === 'dc'))));
+        return array_values(array_map(fn($e) => $e[2], array_filter($l, fn($e) => $e[1] === 'critico' && $e[0] !== 'dn' && $e[0] !== 'vi' && (!$ex || $e[0] === 'dc'))));
     }
     /** Un curso hoy: [nombre, grupo, fecha, vigencia (la suya o la calculada), estado vigente | por_vencer | vencido, calculada]. */
     public static function curso(array $c, string $hoy, ?array $reglas = null): array {

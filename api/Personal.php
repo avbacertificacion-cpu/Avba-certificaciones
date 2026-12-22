@@ -1035,6 +1035,7 @@ class Personal {
         // quitarlos aquí (pedido del usuario: «necesito poder ingresar un ID aunque no exista en la base de datos y agregarle un
         // permiso de algún dispositivo o herramienta»). En CDU los IDs los pone AVBA: la respuesta no cambia
         if ($desde === 0 && !Planta::ids()['automaticos']) $r['fuera_base'] = $this->permisosFueraDeBase($usr);
+        if ($desde === 0 && Requisitos::limiteImss()) $r['limites_imss'] = $this->limitesImss();       // (ATC) la fecha límite del IMSS
         return $r;
     }
     /** Los permisos vigentes de IDs que no están en la base, agrupados por ID (los más recientes primero; hasta 300 permisos). */
@@ -1077,6 +1078,8 @@ class Personal {
             $r['con_ficha'] = true;
             $r['foto_persona'] = (new Personas($this->pdo))->dePersona($clave, $usr)['foto'];
         }
+        // (ATC) la fecha límite de su IMSS: aquí se corrige cuando la renueva, sin esperar el siguiente Excel
+        if (Requisitos::limiteImss() && $f) $r['limite_imss'] = $this->limiteDe($clave);
         return $r;
     }
 
@@ -1341,8 +1344,34 @@ class Personal {
     /* ── Cambiar ─────────────────────────────────────────────────────────── */
 
     /** Agregar (id = 0) o cambiar una persona: ID, nombre, empresa y cargo. Cambiar el ID se lleva sus permisos. */
+    /** (ATC) La fecha límite del IMSS de una persona: {fecha, vencido, texto} (vacía: sin límite) */
+    private function limiteDe(string $clave): array {
+        $q = Requisitos::de($this->pdo, [$clave])[$clave] ?? null;
+        $hoy = date('Y-m-d', ControlAccesos::ahora()); $vi = (string)($q['vi'] ?? '');
+        return ['fecha' => $vi, 'vencido' => Requisitos::imssVencido($q, $hoy), 'texto' => $vi !== '' ? Requisitos::textoLimite($vi, $hoy) : ''];
+    }
+    /** (ATC) Para «Personal y permisos»: quiénes ya no pueden entrar por su IMSS y a quiénes se les vence en 7 días (primero los que faltan). */
+    private function limitesImss(): array {
+        $hoy = date('Y-m-d', ControlAccesos::ahora()); $en7 = date('Y-m-d', strtotime($hoy . ' 12:00 +7 days'));
+        $r = ['hoy' => $hoy, 'con' => 0, 'sin' => 0, 'vencidos' => 0, 'por_vencer' => 0, 'lista' => []];
+        $req = Requisitos::de($this->pdo);
+        foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa FROM personal ORDER BY empresa, nombre")->fetchAll(PDO::FETCH_ASSOC) as $f) {
+            $vi = (string)($req[(string)$f['clave']]['vi'] ?? '');
+            if ($vi === '') { $r['sin']++; continue; }
+            $r['con']++;
+            $ya = $hoy >= $vi;
+            if ($ya) $r['vencidos']++; elseif ($vi <= $en7) $r['por_vencer']++; else continue;
+            $r['lista'][] = ['codigo' => $f['codigo'], 'nombre' => $f['nombre'], 'empresa' => $f['empresa'], 'fecha' => $vi, 'vencido' => $ya];
+        }
+        $r['lista'] = array_slice($r['lista'], 0, 1500);
+        return $r;
+    }
     public function guardar(array $p, array $usr): array {
         if (!self::puedeAdministrar($usr)) return self::sinPermiso();
+        // (ATC) la fecha límite de su IMSS (vacía: sin límite); sólo si la página la manda
+        $limite = Requisitos::limiteImss() && array_key_exists('limite_imss', $p) ? trim((string)$p['limite_imss']) : null;
+        if ($limite !== null && $limite !== '' && Requisitos::fechaLimite($limite, date('Y-m-d', ControlAccesos::ahora())) !== $limite)
+            return ['status' => 'error', 'message' => 'Revisa la fecha límite del IMSS: no parece una fecha correcta.'];
         $id = (int)($p['id'] ?? 0);
         $codigo = self::idMostrado(self::limpiarId($p['codigo'] ?? ''));
         $clave = ControlAccesos::claveId($codigo);
@@ -1417,6 +1446,14 @@ class Personal {
         // Control de asistencia: si a un ID ligado a un colaborador se le puso otro nombre (o se dio de alta a otra persona
         // con ese ID), esa liga deja de contar desde ahora (queda anotado)
         if (class_exists('Asistencia')) Asistencia::alCambiarBase($this->pdo);
+        if ($limite !== null) {
+            $qa = Requisitos::de($this->pdo, [$clave])[$clave] ?? null;
+            if ((string)($qa['vi'] ?? '') !== $limite) {
+                $qn = Requisitos::conLimite(['k' => []] + ($limite !== '' ? ['vi' => $limite] : []), $qa, true);
+                if ($qn !== null) Requisitos::guardar($this->pdo, [$clave => [$codigo, $qn]], $quien);
+                $msg .= $limite !== '' ? ' ' . Requisitos::textoLimite($limite, date('Y-m-d', ControlAccesos::ahora())) . '.' : ' Quedó sin fecha límite del IMSS.';
+            }
+        }
         $this->tocarVersion();
         return ['status' => 'success', 'id' => $id, 'codigo' => $codigo, 'message' => $msg] + ($asignado ? ['asignado' => true] : []);
     }
@@ -2012,6 +2049,34 @@ class Personal {
         }
         $datos = array_slice($ren, $fila + 1);
         if (count($datos) > LectorTabla::MAX_RENGLONES) return ['status' => 'error', 'message' => 'El archivo tiene más de ' . LectorTabla::MAX_RENGLONES . ' renglones.'];
+        // (ATC) La FECHA LÍMITE DEL IMSS (Requisitos::limiteImss; en el registro de inducciones del cliente, la columna P): se reconoce por
+        // sus títulos o se elige a mano (mapa.limite; -1: ninguna). Una columna que no trae fechas no se toma
+        $conLim = Requisitos::limiteImss(); $limCol = -1; $limTit = ''; $limAviso = ''; $limTexto = []; $hoyL = date('Y-m-d', ControlAccesos::ahora());
+        if ($conLim) {
+            $abajo = $ren[$fila + 1] ?? [];
+            [$limCol, $limTit] = Requisitos::columnaLimite($titulos, $fila > 0 ? $ren[$fila - 1] : [], $abajo);
+            $aMano = is_array($pedido) && isset($pedido['limite']) && is_numeric($pedido['limite']) && (int)$pedido['limite'] !== $limCol;
+            // los nombres para elegirla: la letra de Excel y su título (o el del renglón de abajo, si ese renglón es de títulos)
+            $deTitulos = count(array_filter($abajo, fn($v) => preg_match('/FECHA|VIGENCIA|STATUS|ESTATUS|VENC|INIC/i', (string)$v))) >= 2;
+            $base['columnas_limite'] = []; $grupoL = '';
+            for ($i = 0, $nL = max(count($titulos), count($abajo)); $i < $nL && $i < 200; $i++) {
+                $t = trim((string)($titulos[$i] ?? '')); $b = $deTitulos ? trim((string)($abajo[$i] ?? '')) : '';
+                if ($t !== '') $grupoL = $t;
+                if ($deTitulos && !preg_match('/FECHA|VIGENCIA|STATUS|ESTATUS|VENC|INIC/i', $b)) $b = '';
+                $base['columnas_limite'][] = XlsxSimple::columna($i) . ($b !== '' ? ' · ' . $grupoL . ' · ' . $b : ($t !== '' ? ' · ' . $t : ''));
+            }
+            if ($aMano) { $limCol = max(-1, min(199, (int)$pedido['limite'])); $limTit = $limCol >= 0 ? (string)preg_replace('/^[A-Z]+ · /', '', $base['columnas_limite'][$limCol] ?? '') : ''; }
+            if ($limCol >= 0) {
+                $nF = 0; $nT = 0;
+                foreach ($datos as $r) if (($v = trim((string)($r[$limCol] ?? ''))) !== '') { if (Requisitos::fechaLimite($v, $hoyL)) $nF++; else $nT++; }
+                if (!$nF || $nF < $nT) {
+                    $limAviso = 'La columna ' . XlsxSimple::columna($limCol) . ($limTit !== '' ? ' («' . $limTit . '»)' : '') . ' no trae fechas: no se tomó como la fecha límite del IMSS.';
+                    $limCol = -1; $limTit = '';
+                }
+            }
+            $base['mapa']['limite'] = $limCol;
+        }
+        $soloLimite = $conLim && $limCol >= 0 && !empty($p['solo_limite']);   // sólo la fecha del IMSS: sin agregar personas ni cambiar nombres
 
         $col = fn(array $r, int $i) => $i >= 0 ? trim((string)($r[$i] ?? '')) : '';
         $nuevos = []; $problemas = []; $repetidos = 0;
@@ -2027,7 +2092,7 @@ class Personal {
         // k × HOJA_RENGLONES + su renglón de Excel (la primera hoja, tal cual); al responder se separa en hoja y renglón (conHoja).
         // $tits: su renglón de títulos (el de la columna del carnet, «CARNET», reconoce el renglón que lo trae en lugar de su número)
         $leerHoja = function (array $datos, array $numeros, int $fila, array $mapa, $colsReq, int $desde, array $tits = [])
-                    use ($col, $auto, $carnetR, $refReq, &$nuevos, &$problemas, &$sinId, &$choques, &$soloId, &$repetidos, &$deducidos, &$filasArchivo, &$enArchivo): int {
+                    use ($col, $auto, $carnetR, $refReq, $limCol, $hoyL, &$limTexto, &$nuevos, &$problemas, &$sinId, &$choques, &$soloId, &$repetidos, &$deducidos, &$filasArchivo, &$enArchivo): int {
         $personas = 0;
         $tituloId = $mapa['id'] >= 0 ? (string)($tits[$mapa['id']] ?? '') : '';
         $porRenglon = $carnetR && $mapa['id'] >= 0 ? self::carnetsPorRenglon($datos, $numeros, $fila, $mapa['id'], $tituloId, $carnetR) : [];
@@ -2050,6 +2115,13 @@ class Personal {
             if ($nombre === '' && $col($r, $mapa['empresa']) === '' && $col($r, $mapa['cargo']) === '') { $soloId++; continue; }
             if ($nombre !== '') $personas++;
             $reqR = $colsReq ? Requisitos::deRenglon($r, $colsReq, $refReq) : null;
+            // (ATC) la fecha límite de su IMSS (`vi`); lo que no es una fecha no pone límite y la revisión lo dice
+            $viTexto = '';
+            if ($limCol >= 0) {
+                $reqR = $reqR ?? ['k' => []];
+                $v = trim((string)($r[$limCol] ?? ''));
+                if ($f = Requisitos::fechaLimite($v, $hoyL)) $reqR['vi'] = $f; else $viTexto = $v;
+            }
             $empR = mb_substr(textoEstandar($col($r, $mapa['empresa'])), 0, 150);
             // (CDU) ce / cc: la hoja TRAE la columna de la empresa / del cargo (en la base de ingreso, la celda vacía deja vacío el dato)
             $ceR = $mapa['empresa'] >= 0; $ccR = $mapa['cargo'] >= 0;
@@ -2092,7 +2164,10 @@ class Personal {
                     continue;
                 }
                 $repetidos++;
+                // (ATC) la misma persona en varios renglones (el registro agrega uno por cada inducción): vale su fecha del IMSS más nueva
+                if (!empty($nuevos[$clave]['req']['vi']) && is_array($reqR) && ($reqR['vi'] ?? '') < $nuevos[$clave]['req']['vi']) { $reqR['vi'] = $nuevos[$clave]['req']['vi']; $viTexto = ''; }
             }
+            if ($viTexto !== '') $limTexto[$clave] = $viTexto; else unset($limTexto[$clave]);
             $nuevos[$clave] = ['clave' => $clave, 'codigo' => self::idMostrado($id), 'nombre' => $nombre,
                                'empresa' => $empR,
                                'cargo' => mb_substr(textoEstandar($col($r, $mapa['cargo'])), 0, 150), 'renglon' => $num,
@@ -2164,6 +2239,19 @@ class Personal {
         // sustituirla, ni «ya no vienen»
         foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa, cargo FROM personal WHERE " . self::sinPropios())->fetchAll(PDO::FETCH_ASSOC) as $f)
             if (!Planta::idDocumental((string)$f['clave'])) $existen[$f['clave']] = $f;
+        // (ATC) «Sólo actualizar la fecha límite del IMSS»: quien no está en la base no entra y a quien está no se le cambia nada más. Si el
+        // ID es de OTRA persona en la base, su fecha no se le pone a nadie (se dice, para corregir el ID en el Excel)
+        $limSinBase = 0;
+        if ($soloLimite) foreach ($nuevos as $c => $x) {
+            $e = $existen[$c] ?? null;
+            if (!$e) { $limSinBase++; unset($nuevos[$c], $limTexto[$c]); continue; }
+            if (!self::correccionDeNombre((string)$e['nombre'], (string)$x['nombre']) && !self::nombreParecido((string)$e['nombre'], (string)$x['nombre'])) {
+                $problemas[] = ['renglon' => $x['renglon'], 'motivo' => 'El ID ' . $e['codigo'] . ' en la base es de ' . $e['nombre'] . ' y este renglón trae a otra persona: no se le puso la fecha del IMSS', 'texto' => $x['nombre']];
+                unset($nuevos[$c], $limTexto[$c]);
+                continue;
+            }
+            $nuevos[$c] = ['nombre' => (string)$e['nombre'], 'empresa' => (string)$e['empresa'], 'cargo' => (string)$e['cargo'], 'codigo' => (string)$e['codigo']] + $x;
+        }
         // IDs automáticos (CDU): quien ya está en la base por su nombre conserva su ID; los demás reciben el siguiente, en el
         // orden del archivo. Al guardar, con el candado tomado (dos cargas a la vez no ponen el mismo ID)
         $aplicar = ($p['modo'] ?? 'revisar') === 'aplicar';
@@ -2822,6 +2910,34 @@ class Personal {
         $reqsAparte = [];
         foreach ($porAlias as $c => $x) if (isset($reqs[$x['alias']])) $reqsAparte[(string)$c] = [$x['codigo'], $reqs[$x['alias']][1]];
         $reqsAparte += $marcarNv;
+        // (ATC) La fecha límite del IMSS de cada quien, con lo demás que ya tenía guardado; si el archivo no trae la columna, se queda la suya
+        if ($conLim) {
+            $guardL = Requisitos::de($this->pdo);
+            $L = ['columna' => $limCol >= 0 ? XlsxSimple::columna($limCol) : '', 'titulo' => $limTit, 'aviso' => $limAviso, 'solo' => $soloLimite, 'sin_base' => $limSinBase,
+                  'personas' => count($nuevos), 'con_fecha' => 0, 'sin_fecha' => 0, 'no_fecha' => count($limTexto), 'no_fecha_ej' => array_slice(array_values(array_unique(array_map(fn($v) => mb_substr((string)$v, 0, 40), $limTexto))), 0, 3),
+                  'vencidos' => 0, 'por_vencer' => 0, 'dejan' => 0, 'vuelven' => 0, 'cambian' => 0, 'fechas' => [], 'lista' => [],
+                  'en_base' => count($existen), 'guardadas' => count(array_filter($guardL, fn($q) => !empty($q['vi'])))];
+            $en7 = date('Y-m-d', strtotime($hoyL . ' 12:00 +7 days'));
+            foreach ($nuevos as $c => $x) {
+                $c = (string)$c; $qa = $guardL[$c] ?? null;
+                $qn = Requisitos::conLimite($reqs[$c][1] ?? ($limCol >= 0 ? $x['req'] : null), $qa, $limCol >= 0);
+                if ($qn === null) unset($reqs[$c]); else $reqs[$c] = [$x['codigo'], $qn];
+                if ($limCol < 0) continue;
+                $vi = (string)($qn['vi'] ?? ''); $antesV = (string)($qa['vi'] ?? '');
+                if ($vi !== '') { $L['con_fecha']++; $L['fechas'][$vi] = ($L['fechas'][$vi] ?? 0) + 1; } else $L['sin_fecha']++;
+                if ($vi !== $antesV) $L['cambian']++;
+                $ya = $vi !== '' && $hoyL >= $vi; $yaAntes = $antesV !== '' && $hoyL >= $antesV;
+                if ($ya && !$yaAntes) $L['dejan']++;
+                if (!$ya && $yaAntes) $L['vuelven']++;
+                if (!$ya && $vi !== '' && $vi <= $en7) $L['por_vencer']++;
+                if ($ya) { $L['vencidos']++; $L['lista'][] = ['renglon' => $x['renglon'], 'codigo' => $x['codigo'], 'nombre' => $x['nombre'], 'empresa' => $x['empresa'], 'fecha' => $vi, 'antes' => $antesV]; }
+            }
+            arsort($L['fechas']);
+            $L['fechas'] = array_map(fn($f, $n) => ['fecha' => (string)$f, 'n' => $n], array_keys(array_slice($L['fechas'], 0, 6, true)), array_slice($L['fechas'], 0, 6));
+            usort($L['lista'], fn($a, $b) => [$a['empresa'], $a['nombre']] <=> [$b['empresa'], $b['nombre']]);
+            $L['lista'] = array_slice($L['lista'], 0, 400);
+            $info['limite'] = $L;
+        }
         // (CDU) Qué cambia de los requisitos de cada persona que ya estaba, en palabras (antes → ahora) y el color de la caseta. Quien
         // se guardó con la versión anterior de la plataforma (formatoAnterior) puede cambiar sólo por la nueva lectura de fechas
         $reqCambios = []; $reqVisibles = 0; $reqLectura = 0; $reqSinVer = 0; $transiciones = [];
@@ -3055,7 +3171,9 @@ class Personal {
         usort($retenidos, fn($a, $b) => $a['renglon'] <=> $b['renglon']);
         $idsNuevos = $asignados ? ' IDs nuevos: ' . (count($asignados) === 1 ? 'el ' . $asignados[0] : 'del ' . $asignados[0] . ' al ' . end($asignados)) . '.' : '';
         $noSeCargaron = count($problemas) ? ' ' . count($problemas) . (count($problemas) === 1 ? ' renglón no se cargó' : ' renglones no se cargaron') . ' (ver la lista).' : '';
-        $req = $hechos['requisitos'] ? ' Requisitos de ingreso al día de ' . $hechos['requisitos'] . ($hechos['requisitos'] === 1 ? ' persona.' : ' personas.') : '';
+        $req = $conLim && $limCol >= 0 ? ' Fecha límite del IMSS: ' . $info['limite']['con_fecha'] . ($info['limite']['con_fecha'] === 1 ? ' persona con su fecha' : ' personas con su fecha') . ' (' . $info['limite']['cambian'] . ' cambiaron)' .
+               ($info['limite']['vencidos'] ? '; ' . $info['limite']['vencidos'] . ($info['limite']['vencidos'] === 1 ? ' ya no puede entrar' : ' ya no pueden entrar') . ' (IMSS vencido).' : '; nadie la tiene vencida.')
+             : ($hechos['requisitos'] ? ' Requisitos de ingreso al día de ' . $hechos['requisitos'] . ($hechos['requisitos'] === 1 ? ' persona.' : ' personas.') : '');
         $nSis = count($movidos) - count($cambiosCarnet); $nCar = count($movidos) - $nSis;
         $carnets = ($nSis > 0 ? ' ' . $nSis . ($nSis === 1 ? ' persona cambió' : ' personas cambiaron') . ' el ID que le había puesto el sistema por el de su carnet.' : '')
                  . ($nCar > 0 ? ' ' . $nCar . ($nCar === 1 ? ' persona pasó' : ' personas pasaron') . ' al carnet que trae el Excel (con su fotografía, sus permisos y su veto).' : '');
@@ -3310,9 +3428,12 @@ class Personal {
         $titulo = ['Control de accesos · Base del personal', 'Generada el ' . date('d/m/Y H:i') . ' por ' . ($usr['nombre'] ?? $usr['usuario'] ?? '')];
         $x = new XlsxSimple();
         $permTxt = fn(string $c): string => implode(', ', array_values(array_unique(array_merge([], ...array_map(fn($q) => $q['nombres'], $perm[$c] ?? [])))));
-        $x->hoja('Personal', ['ID', 'Nombre', 'Empresa', 'Cargo', 'Permisos'],
-            array_map(fn($f) => [$f['codigo'], $f['nombre'], $f['empresa'], $f['cargo'], $permTxt((string)$f['clave'])], $filas),
-            [9, 38, 30, 24, 40], ['texto', 'texto', 'texto', 'texto', 'texto'], $titulo);
+        // (ATC) con la fecha límite de su IMSS (se vuelve a leer al cargar este mismo Excel: «FECHA LÍMITE IMSS»)
+        $lim = Requisitos::limiteImss(); $reqs = $lim ? Requisitos::de($this->pdo) : [];
+        $x->hoja('Personal', array_merge(['ID', 'Nombre', 'Empresa', 'Cargo', 'Permisos'], $lim ? ['Fecha límite IMSS'] : []),
+            array_map(fn($f) => array_merge([$f['codigo'], $f['nombre'], $f['empresa'], $f['cargo'], $permTxt((string)$f['clave'])],
+                                            $lim ? [(string)($reqs[(string)$f['clave']]['vi'] ?? '')] : []), $filas),
+            array_merge([9, 38, 30, 24, 40], $lim ? [17] : []), array_merge(['texto', 'texto', 'texto', 'texto', 'texto'], $lim ? ['fecha'] : []), $titulo);
         $x->hoja('Permisos', ['ID', 'Nombre', 'Permiso', 'Datos del equipo o herramienta', 'Vigente hasta', 'Agregado', 'Por', 'Desde'],
             array_map(function ($f) use ($nombres) {
                 $q = $this->filaPermiso($f, null);

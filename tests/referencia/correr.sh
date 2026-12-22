@@ -232,6 +232,9 @@ correr sigue pantalla/permisos_editar "( bash $T/plantas.sh >/dev/null && node $
 # ATC: los descansos programados por el cliente (api/Descansos.php): la casilla de Cuentas, descansos.html y la caseta en rojo
 correr sigue api/descansos         "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_descansos_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/descansos    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/descansos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# ATC: la fecha límite del IMSS (la columna P del Excel; Requisitos::limiteImss): la carga, la caseta en rojo desde ese día y cambiarla a mano
+correr sigue api/imss_atc          "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_imss_atc_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/imss_atc     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/imss_atc_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La app propia de CDU («AVBA CDU»): sólo CDU, lee el QR con la página y sus actualizaciones van aparte de las de ATC
 correr sigue pantalla/app_cdu     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/app_cdu_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La planta TMZ (Quantum Tamazunchale): la tercera copia, lo de CDU con sus propios números (carnet TMZ-0001, IDs 30001, QR de AVBA 70001, VIS-0100)
