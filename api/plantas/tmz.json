@@ -25,6 +25,7 @@
     "Médicos",
     "Supervisores de seguridad"
   ],
+  "_entradaSalida": "tarjeta.entradaSalidaAuto: la misma tableta registra las entradas y las salidas (pedido del usuario, 22/12/2026: «Necesito que en TMZ la misma tablet funcione para entradas y salidas, ya que va a haber menos personal. Si alguien ya checó entrada, se debe marcar como salida la próxima vez que escanee, y así en la misma hacemos la doble gestión»). En la caseta, «Lectura continua» → «ENTRADA Y SALIDA» (o «Cómo registra este equipo»): cada credencial se registra sola y el sistema decide —si lo último de esa persona en las últimas 16 h es una entrada, es su SALIDA; si no, su ENTRADA (con todas las revisiones de siempre: veto, documentos…)—. tarjeta.entradaSalidaMin: a quien se registró hace menos de esos minutos no se le registra otra vez solo (la credencial vista dos veces no lo saca): la pantalla lo dice en amarillo con un botón para registrar la otra. Cuidado 52. Las demás plantas no la tienen.",
   "vistaPerfiles": true,
   "omitirTurnoNoche": true,
   "sharepoint": true,
@@ -53,6 +54,8 @@
     "baseLocal": true,
     "consultaEnLinea": true,
     "modoEquipo": true,
+    "entradaSalidaAuto": true,
+    "entradaSalidaMin": 5,
     "registraSoloGuardia": true,
     "permisosVisual": true,
     "permisosExtra": [

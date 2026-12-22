@@ -670,6 +670,9 @@
   .fijo-elegir{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .btn.carril{flex-direction:column;gap:2px;min-height:82px;color:#fff;padding:10px 8px}
   .btn.carril.entrada{background:var(--verde)} .btn.carril.salida{background:var(--azul)}
+  /* TMZ (regla entradaSalidaAuto): la misma tableta registra las dos: mitad verde (entrada), mitad azul (salida) */
+  .fijo.auto .fijo-tit,.btn.carril.auto{background:linear-gradient(90deg,var(--verde) 0 46%,var(--azul) 54% 100%)}
+  .btn.carril.auto{grid-column:1/-1;min-height:104px} .btn.carril.auto b{font-size:25px} .btn.carril[hidden]{display:none}
   .btn.carril small{font-size:12px;font-weight:600;opacity:.9} .btn.carril b{font-size:21px;letter-spacing:.5px}
   .fijo-estado{font-size:14px;color:var(--texto-sub);margin:12px 4px;line-height:1.5}
   .nota-app{display:block;margin-top:8px;font-size:13px;color:var(--texto);overflow-wrap:anywhere}
@@ -748,6 +751,9 @@
     <p class="fijo-estado" id="fijo-estado"></p>
     <button class="btn prim ancho" type="button" id="btn-fijo" hidden>Iniciar lectura continua</button>
     <div class="fijo-elegir" id="fijo-elegir" hidden>
+      <!-- TMZ (regla entradaSalidaAuto). Pedido del usuario: «la misma tablet funcione para entradas y salidas… Si alguien ya checó
+           entrada, se debe marcar como salida la próxima vez que escanee» -->
+      <button class="btn carril auto" type="button" id="btn-carril-auto" hidden><small>La misma tableta para las dos</small><b>ENTRADA Y SALIDA</b><small>Quien no está adentro registra su entrada; quien ya está adentro, su salida</small></button>
       <button class="btn carril entrada" type="button" id="btn-carril-ent"><small>Este equipo está en la</small><b>ENTRADA</b></button>
       <button class="btn carril salida" type="button" id="btn-carril-sal"><small>Este equipo está en la</small><b>SALIDA</b></button>
     </div>
@@ -1038,10 +1044,11 @@
     <p class="ayuda" style="margin-top:4px">Lo decides tú. Cada tableta recuerda el suyo, aunque entre otra cuenta.</p>
     <div class="modo-opc" id="modo-opc">
       <button type="button" data-modo="" aria-pressed="false"><b>Normal</b><small>Con los botones ENTRADA y SALIDA, o dejando la cámara leyendo la entrada o la salida</small></button>
+      <button type="button" data-modo="A" aria-pressed="false" hidden><b>ENTRADA Y SALIDA</b><small>La misma tableta para las dos: la cámara se queda abierta y el sistema decide con lo último de cada persona. Los demás botones (incidencia, credencial temporal…) siguen a la mano</small></button>
       <button type="button" data-modo="E" aria-pressed="false"><b>Siempre ENTRADA</b><small>Equipo fijo (la tableta sola): la cámara se queda abierta, cada quien pasa su credencial y, si alguien la cierra, vuelve a leer sola</small></button>
       <button type="button" data-modo="S" aria-pressed="false"><b>Siempre SALIDA</b><small>Equipo fijo (la tableta sola): la cámara se queda abierta, cada quien pasa su credencial y, si alguien la cierra, vuelve a leer sola</small></button>
     </div>
-    <div class="campo" id="modo-pass-c" hidden><label for="modo-pass">Tu contraseña: para quitar «Siempre…» (así sólo el guardia lo cambia)</label>
+    <div class="campo" id="modo-pass-c" hidden><label for="modo-pass" id="modo-pass-tx">Tu contraseña: para quitar «Siempre…» (así sólo el guardia lo cambia)</label>
       <input type="password" id="modo-pass" autocomplete="current-password"></div>
     <p class="nota mal" id="modo-err" hidden></p>
     <div class="botones">
@@ -1304,7 +1311,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'entradaSalidaAuto', 'entradaSalidaMin', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
@@ -1574,6 +1581,8 @@
   var MODO_AL_ENTRAR = MODO_CUENTA;               // el de la cuenta como lo dijo su inicio de sesión (CDU: sólo las cuentas de antes)
   var CLAVE_MODO_EQUIPO = 'ca_accesos_modo_equipo';
   function conModoEquipo() { return CASETA && REGLAS_TARJETA.modoEquipo === true; }
+  /* TMZ (regla entradaSalidaAuto): la misma tableta para las entradas y las salidas (modo 'A'; ver ultimaAuto) */
+  function conEntradaSalida() { return conModoEquipo() && REGLAS_TARJETA.entradaSalidaAuto === true; }
   /** Lo que eligió el guardia en esta tableta: 'E' | 'S' | '' (Normal), o null si no ha elegido (o la planta no tiene la regla).
       En CDU la cuenta ya no dice cómo registra (pedido del usuario: «que ya no pida el cómo registra, que sea decisión del guardia
       desde su perfil»): una tableta que nunca eligió y entró con una cuenta de antes que era de equipo fijo se queda como estaba,
@@ -1582,14 +1591,19 @@
     if (!conModoEquipo()) return null;
     var m = leer(CLAVE_MODO_EQUIPO, null);
     if (m === 'E' || m === 'S' || m === '') return m;
+    if (m === 'A') return conEntradaSalida() ? 'A' : '';
     if (MODO_AL_ENTRAR === 'E' || MODO_AL_ENTRAR === 'S') { guardar(CLAVE_MODO_EQUIPO, MODO_AL_ENTRAR); return MODO_AL_ENTRAR; }
     return null;
   }
   /** Cómo registra este equipo: en CDU, lo de la tableta (sin elegir, Normal); en ATC, lo de la cuenta */
   function modoEfectivo() { var d = modoDelEquipo(); return d !== null ? d : conModoEquipo() ? '' : MODO_CUENTA; }
-  var MODO_FIJO = CASETA ? ({ E: 'entrada', S: 'salida' })[modoEfectivo()] || '' : '';
-  function letraModo() { return MODO_FIJO === 'entrada' ? 'E' : MODO_FIJO === 'salida' ? 'S' : ''; }
-  function nombreModo(l) { return l === 'E' ? 'Siempre ENTRADA' : l === 'S' ? 'Siempre SALIDA' : 'Normal'; }
+  var MODOS_EQUIPO = { E: 'entrada', S: 'salida', A: 'auto' };
+  var MODO_FIJO = CASETA ? MODOS_EQUIPO[modoEfectivo()] || '' : '';
+  function letraModo() { return MODO_FIJO === 'entrada' ? 'E' : MODO_FIJO === 'salida' ? 'S' : MODO_FIJO === 'auto' ? 'A' : ''; }
+  function nombreModo(l) { return l === 'E' ? 'Siempre ENTRADA' : l === 'S' ? 'Siempre SALIDA' : l === 'A' ? 'ENTRADA Y SALIDA' : 'Normal'; }
+  /** ¿Es la tableta que sólo lee (Siempre ENTRADA o Siempre SALIDA)? En ésa no van los demás botones. La de ENTRADA Y SALIDA (TMZ:
+      una sola tableta, menos personal) sí los tiene: el guardia la usa para todo */
+  function fijoSolo() { return MODO_FIJO === 'entrada' || MODO_FIJO === 'salida'; }
   /** El turno de lo que registra esta tableta: el del guardia o, en un equipo fijo (Siempre ENTRADA/SALIDA), el del reloj (como
       ControlAccesos::turnoCuenta: el equipo fijo trabaja día y noche) */
   function turnoDeCuenta() { return MODO_FIJO ? '' : TURNO_CUENTA; }
@@ -2050,6 +2064,11 @@
                 }
                 hubo++;
                 enviados[it.uid] = ya[it.uid];
+                if (DESHECHOS[it.uid]) {                                     // se deshizo mientras se enviaba: se quita del servidor
+                  delete DESHECHOS[it.uid];
+                  api('ACCESO_ELIMINAR', { id: ya[it.uid] }).then(function () { cargar(true); }, function () {});
+                  return quitarDeCola(it.uid).then(function () { return true; });
+                }
                 if (it.datos && !subeFoto(it)) guardarFotoLocal(it);         // en cola de antes, con su foto: se queda aquí
                 if (esRegistro(it) && esDeEstaCuenta(it)) recienEnviados.push(resumen(it, ya[it.uid]));
                 if (esPermiso(it)) setTimeout(actualizarPadron, 300);     // la copia de la base trae el permiso ya guardado
@@ -2155,7 +2174,8 @@
     });
   }
   /** «Deshacer»: si sigue en la cola se descarta; si ya llegó, se elimina en el servidor (quien lo hizo, en sus primeras horas). */
-  function deshacerUno(it, callado) {
+  var DESHECHOS = {};                              // uid de lo que se deshizo mientras se estaba enviando
+  function deshacerUno(it, callado) {              // callado: true, sin aviso si se pudo; 'mudo', sin ningún aviso. Se cumple con true si se quitó
     var limpiar = function () {
       quitarDeEnLinea(it.uid);                     // (lo que dijo el servidor antes de deshacerlo: consulta en línea)
       if (esObs(it)) { OBS.mias = OBS.mias.filter(function (x) { return x.uid !== it.uid; }); OBS.lista = OBS.lista.filter(function (x) { return x.uid !== it.uid; }); guardarObs(); }
@@ -2164,17 +2184,22 @@
     };
     var refrescarObs = function () { if (esObs(it)) setTimeout(revisar16, 300); };   // los teléfonos dejan de verla
     if (cola.some(function (x) { return x.uid === it.uid; })) {
-      return quitarDeCola(it.uid).then(function () { limpiar(); pintarLista(); if (!callado) toast('Registro descartado.'); });
+      if (esRegistro(it)) DESHECHOS[it.uid] = 1;   // si justo se estaba enviando, se quita también del servidor (enviarCola)
+      return quitarDeCola(it.uid).then(function () { olvidarMov(it); limpiar(); pintarLista(); if (!callado) toast('Registro descartado.'); return true; });
     }
     var id = enviados[it.uid];
-    if (!id) { toast('Ya no se puede deshacer desde aquí: búscalo en la lista.', true); return Promise.resolve(); }
+    if (!id) { if (callado !== 'mudo') toast('Ya no se puede deshacer desde aquí: búscalo en la lista.', true); return Promise.resolve(false); }
     var accion = esPermiso(it) ? 'PERMISO_QUITAR' : esInc(it) ? 'INCIDENCIA_ELIMINAR' : esObs(it) ? 'OBSERVACION_ELIMINAR' : esRev(it) ? 'REVISION_ELIMINAR'
                : esTmp(it) ? 'TEMPORAL_ELIMINAR' : 'ACCESO_ELIMINAR';
     return api(accion, { id: id }).then(function (r) {
-      if (r.status === 'success') { limpiar(); refrescarObs(); }
-      if (!callado || r.status !== 'success') toast(r.message || 'Eliminado.', r.status !== 'success');
+      if (r.status === 'success') {
+        limpiar(); refrescarObs();
+        if (esRegistro(it)) { olvidarMov(it); recienEnviados = recienEnviados.filter(function (x) { return x.uid !== it.uid; }); quitarDeCopia(id); }
+      }
+      if (callado !== 'mudo' && (!callado || r.status !== 'success')) toast(r.message || 'Eliminado.', r.status !== 'success');
       cargar(true); if (esPermiso(it)) actualizarPadron();
-    }).catch(function (e) { toast((e && e.message) || 'No se pudo deshacer.', true); });
+      return r.status === 'success';
+    }).catch(function (e) { if (callado !== 'mudo') toast((e && e.message) || 'No se pudo deshacer.', true); return false; });
   }
 
   /* ── Tarjeta: leer y registrar al instante ── */
@@ -2198,7 +2223,7 @@
     o.nombres = conNombresLector() ? o.ids.map(function (k) { var x = PADRON.personas[k]; return (x && x[1]) || ''; }) : [];
     // El lector de la página (CDU): la cara de la lectura (la foto de la primera vez) sólo de quien le falta, y sólo en ENTRADA y
     // SALIDA (una incidencia o una observación no la usan). La app de ATC no la recibe (no se le pasan funciones)
-    if (LECTOR && LECTOR.web && (tipo === 'entrada' || tipo === 'salida')) o.quiereCara = quiereCara;
+    if (LECTOR && LECTOR.web && (tipo === 'entrada' || tipo === 'salida' || tipo === 'auto')) o.quiereCara = quiereCara;
     // …y una OBSERVACIÓN no usa la foto de la credencial (no es entrada, salida ni incidencia): que no la dibuje ni la comprima
     if (LECTOR && LECTOR.web && tipo === 'observacion') o.foto = false;
     return o;
@@ -2329,6 +2354,7 @@
                nombre_leido: soloNombre(r.__leido !== undefined ? r.__leido : r.nombre),
                origen: r.manual ? 'manual' : 'tarjeta', creado: Date.now() };
     if (conModoEquipo()) it.modo_equipo = letraModo();   // CDU: cómo estaba la tableta (Siempre ENTRADA/SALIDA: turno del reloj)
+    r.__it = it;                                         // (TMZ) para corregir desde el resultado: corregirAuto
     var v = r.__val || {};
     if (r.__fiable === false) it.nombre_fiable = 0;      // leído, pero no junto con el ID: evidencia que no cambia nada
     if (v.codigo_leido && claveId(v.codigo_leido) !== claveId(codigo)) it.codigo_leido = v.codigo_leido;
@@ -3733,7 +3759,7 @@
      misma pantalla de búsqueda»; el equipo fijo no: ahí pasa la gente sola—; quitarlo, Administración y la planta cualquiera y el
      guardia sólo los que él puso (el servidor lo dice: veto.puede_quitar) ── */
   var QUITA_FOTO = GESTOR_INC || CASETA;
-  function vetaAqui() { return GESTOR_INC || (CASETA && !MODO_FIJO); }
+  function vetaAqui() { return GESTOR_INC || (CASETA && !fijoSolo()); }
   function pintarFichaPersona(codigo, srv) {
     var el = $('per-ficha'), pb = enPadron(codigo), f = fotoPersona(codigo);
     if (!conFicha()) { el.hidden = true; el.innerHTML = ''; return; }       // (ATC: sin la ficha de la persona)
@@ -4532,7 +4558,7 @@
      minuto. Una planta con la regla en false, como antes. */
   function permisosEditables() { return REGLAS_TARJETA.permisosEditables === true; }
   function puedeEditarPermiso(p) {
-    return permisosEditables() && !!p && !!p.id && !p.pendiente && (CASETA ? !MODO_FIJO : (ses.rol === 'ADMIN' || ses.rol === 'PLANTA'));
+    return permisosEditables() && !!p && !!p.id && !p.pendiente && (CASETA ? !fijoSolo() : (ses.rol === 'ADMIN' || ses.rol === 'PLANTA'));
   }
   function botonesPermiso(id) {
     return '<button type="button" class="btn sec" data-pm-vig="' + id + '">📅 Cambiar vigencia</button>' +
@@ -4870,7 +4896,7 @@
         al sistema, a los correos del cliente que registró Administración AVBA en Cuentas (js/correo.js). El servidor arma el
         correo y el PDF; las que ya se mandaron salen marcadas (y sin elegir) ── */
   var INC_SRV = [], INC_PEND = 0, IC = null;
-  function mandaIncCorreo() { return CASETA ? !MODO_FIJO : GESTOR_INC; }
+  function mandaIncCorreo() { return CASETA ? !fijoSolo() : GESTOR_INC; }
   function idsIc() { return Array.prototype.map.call(document.querySelectorAll('#ic-lista input[data-ic]:checked'), function (i) { return +i.dataset.ic; }); }
   function contarIc() {
     var n = idsIc().length;
@@ -5725,7 +5751,8 @@
       return;
     }
     if ((t = ev.target.closest('[data-descartar]'))) {
-      if (confirm('¿Descartar este registro? Su foto se borra de este equipo.')) quitarDeCola(t.dataset.descartar).then(pintarLista);
+      var itD = cola.filter(function (x) { return x.uid === t.dataset.descartar; })[0];
+      if (confirm('¿Descartar este registro? Su foto se borra de este equipo.')) quitarDeCola(t.dataset.descartar).then(function () { if (itD && esRegistro(itD)) olvidarMov(itD); pintarLista(); });
       return;
     }
     if ((t = ev.target.closest('[data-borrar]'))) {
@@ -5733,6 +5760,8 @@
       if (!confirm('¿Eliminar este registro y su foto?')) return;
       api('ACCESO_ELIMINAR', { id: +t.dataset.borrar }).then(function (r) {
         if (r.status !== 'success') throw new Error(r.message); toast(r.message);
+        var fB = COPIA.filas.filter(function (f) { return f[0] === +t.dataset.borrar; })[0];
+        if (fB) olvidarMov({ uid: fB[1], codigo: fB[4], capturado: fB[3] });
         quitarDeCopia(+t.dataset.borrar); cargar(true);
       }).catch(function (e) { toast(e.message || 'No se pudo eliminar.', true); });
       return;
@@ -5889,6 +5918,59 @@
     if (x && enOmitido(x[1])) return undefined;      // de un periodo omitido (CDU): no se sabe lo de antes hasta bajar todo otra vez
     return x && horaMs(x[1]) >= Date.now() - 16 * 3600000 ? { tipo: x[0], cap: x[1] } : null;     // su jornada: 16 h
   }
+  /* ── La misma tableta para la entrada y la salida (TMZ, regla entradaSalidaAuto) ──
+     Pedido del usuario: «Necesito que en TMZ la misma tablet funcione para entradas y salidas, ya que va a haber menos personal. Si
+     alguien ya checó entrada, se debe marcar como salida la próxima vez que escanee, y así en la misma hacemos la doble gestión».
+     Lo último de la persona en su jornada (16 h, como «¿tiene entrada?» y el cuadre del turno): si es una ENTRADA, ahora es su SALIDA;
+     si es una salida, no hay nada o su entrada es de hace más de 16 h (no pasó su credencial al salir), es su ENTRADA. */
+  /** {tipo: 'entrada'|'salida', cap} de lo último de esa persona en las últimas 16 h, o null. Con internet manda lo que acaba de decir el
+      servidor (lo que se borró o se quitó desde otro lado ya no cuenta); sin él, la copia del equipo. Siempre más lo de este equipo que
+      el servidor todavía no tiene: la cola y lo que se acaba de registrar. */
+  function msDe(c) { return horaMs(c) + (+c.slice(17, 19) || 0) * 1000; }
+  function minutosAuto() { var m = +REGLAS_TARJETA.entradaSalidaMin; return m > 0 ? m : 5; }
+  function ultimaAuto(codigo) {
+    var k = claveId(codigo), s = deServidor(codigo, 'avisos'), ahora = Date.now(), u = null;
+    var ve = function (tipo, cap) {                          // (cap con segundos —lo de este equipo— o sin ellos)
+      if (!cap || enOmitido(cap)) return;
+      var a = cap.slice(0, 16), b = u ? u.cap.slice(0, 16) : '';
+      if (!u || a > b || (a === b && cap.length >= u.cap.length && cap >= u.cap)) u = { tipo: tipo, cap: cap };
+    };
+    if (s && ahora - s.t < 20000) { if (s.mov) ve(s.mov[0] === 'S' ? 'salida' : 'entrada', s.mov[1]); }
+    else { var p = previo(codigo); if (p) ve(p.tipo === 'S' ? 'salida' : 'entrada', p.cap); }
+    cola.forEach(function (x) { if (esRegistro(x) && x.codigo && claveId(x.codigo) === k && !x.error) ve(x.tipo, x.capturado); });
+    ['entrada', 'salida'].forEach(function (t) {
+      var h = LEIDAS_FIJO[k + '|' + t];
+      if (h && ahora - msDe(h) < Math.max(120000, minutosAuto() * 60000)) ve(t, h);
+    });
+    return u && horaMs(u.cap) >= ahora - 16 * 3600000 ? u : null;
+  }
+  /** ¿Entrada o salida? El tipo de una lectura en la tableta que registra las dos */
+  function tipoAuto(codigo) { var u = ultimaAuto(codigo); return u && u.tipo === 'entrada' ? 'salida' : 'entrada'; }
+  /** ¿Eso fue hace un momento (menos de entradaSalidaMin minutos)? Entonces no se registra lo contrario solo: la cámara vio dos veces
+      la misma credencial (la trae colgada, se quedó platicando frente a la tableta) y lo sacaría sin haberse ido */
+  function recienteAuto(u, codigo) {
+    var d = u ? Date.now() - msDe(u.cap) : 0, m = minutosAuto() * 60000;
+    if (u && u.tipo === 'entrada' && Date.now() - (SIGUE_ADENTRO[claveId(codigo)] || 0) < m) return true;    // acaba de decir «Sigo ADENTRO»
+    return !!u && d < m && d > -m;
+  }
+  var SIGUE_ADENTRO = {};                           // clave → cuándo dijo «Sigo ADENTRO» (su credencial, a la vista otra vez, no lo saca)
+  var ANTES_AUTO = {};                              // uid de un registro → lo último que tenía esa persona antes de él (ultimaAuto)
+  /** Un registro que se deshizo o se borró: lo último de esa persona vuelve a ser lo de antes (sólo donde se decide con eso: TMZ) */
+  function olvidarMov(it) {
+    if (!it || !it.codigo || !it.capturado || !conEntradaSalida()) return;
+    var k = claveId(it.codigo), y = MOVS.m[k], u = null;
+    ['entrada', 'salida'].forEach(function (t) { if (LEIDAS_FIJO[k + '|' + t] === it.capturado) delete LEIDAS_FIJO[k + '|' + t]; });
+    if (!y || y[1] !== it.capturado.slice(0, 16)) return;
+    var antes = ANTES_AUTO[it.uid];
+    var ve = function (uid, cod, tipo, cap) { if (cap && cod && uid !== it.uid && claveId(cod) === k && !enOmitido(cap) && (!u || cap > u[1])) u = [tipo, cap]; };
+    COPIA.filas.forEach(function (f) { ve(f[1], f[4], f[2], f[3]); });
+    cola.concat(recienEnviados).forEach(function (x) { if (x.tipo === 'entrada' || x.tipo === 'salida') ve(x.uid, x.codigo, x.tipo === 'salida' ? 'S' : 'E', x.capturado); });
+    ['entrada', 'salida'].forEach(function (t) { ve('', it.codigo, t === 'salida' ? 'S' : 'E', LEIDAS_FIJO[k + '|' + t] || ''); });
+    if (antes) ve('', it.codigo, antes.tipo === 'salida' ? 'S' : 'E', antes.cap);
+    if (u) MOVS.m[k] = [u[0], u[1].slice(0, 16)]; else delete MOVS.m[k];
+    guardar(CLAVE_MOVS, MOVS);
+  }
+
   /** El texto para el guardia: a qué hora entró (en una salida), o el aviso si algo no cuadra. */
   function textoPrevio(tipo, p) {
     if (p === undefined) return '';
@@ -6187,7 +6269,7 @@
     // dispositivo o herramienta»); el equipo fijo (Siempre ENTRADA/SALIDA) no da permisos, como en «Última credencial leída»
     var admPlanta = permisosDePlanta().length > 0;
     $('per-permiso').textContent = textoBotonPermiso();
-    $('per-permiso').hidden = admPlanta ? !ES_GESTOR : (!!MODO_FIJO || !(CASETA || ES_GESTOR));
+    $('per-permiso').hidden = admPlanta ? !ES_GESTOR : (fijoSolo() || !(CASETA || ES_GESTOR));
     $('v-persona').hidden = false;
     var local = function (motivo) {
       $('per-resumen').textContent = motivo + (regs.length ? ' Abajo, lo de las últimas 36 horas que tiene este equipo.' : ' Este equipo no tiene lecturas suyas de las últimas 36 horas.');
@@ -6396,7 +6478,7 @@
   function incEliminables() { return REGLAS_TARJETA.incidenciasEliminables === true; }
   function puedeQuitarInc(x) {
     if (!x || !x.puede_borrar || !x.id) return false;
-    if (CASETA && MODO_FIJO && incEliminables()) {
+    if (CASETA && fijoSolo() && incEliminables()) {
       return String(x.usuario || '').toLowerCase() === String(ses.usuario || '').toLowerCase() &&
              /^\d{4}-\d\d-\d\d \d\d:\d\d/.test(String(x.recibido || '')) && Date.now() - msDe(String(x.recibido)) < 18 * 3600e3;
     }
@@ -6641,7 +6723,7 @@
       MODO_CUENTA = CASETA && /^[ES]$/.test(m || '') ? m : '';
       try { var sv = sesion(); if ((sv.modo || '') !== MODO_CUENTA) { sv.modo = MODO_CUENTA; localStorage.setItem('ca_sesion', JSON.stringify(sv)); } } catch (e) {}
     }
-    var nuevo = CASETA ? ({ E: 'entrada', S: 'salida' })[modoEfectivo()] || '' : '';
+    var nuevo = CASETA ? MODOS_EQUIPO[modoEfectivo()] || '' : '';
     if (nuevo !== MODO_FIJO) {
       MODO_FIJO = nuevo;
       if ($('lugar').value) fijarPunto($('lugar').value);
@@ -6670,6 +6752,7 @@
   }
   $('btn-carril-ent').onclick = function () { elegirCarril('entrada'); };
   $('btn-carril-sal').onclick = function () { elegirCarril('salida'); };
+  $('btn-carril-auto').onclick = function () { aplicarModo('A'); };      // (TMZ) la tableta lo recuerda: es su modo
   /* Reglas de la planta (CDU; pedido del usuario: «los guardias no podrán asignar permisos de celular. Eso lo podrá asignar solo
      el administrador de planta… Solo las entradas y salidas las registra el perfil del guardia»): registraSoloGuardia y
      permisosAdministracion. El servidor también las revisa. */
@@ -6711,21 +6794,22 @@
     var t = $('tarjeta-fijo'), c = carril(), sinReg = soloGuardiaRegistra();
     document.querySelector('.cap.ent').hidden = MODO_FIJO === 'salida' || sinReg;
     document.querySelector('.cap.sal').hidden = MODO_FIJO === 'entrada' || sinReg;
-    document.querySelector('.cap.inc').hidden = !!MODO_FIJO;           // la cuenta de modo fijo sólo lee
-    document.querySelector('.cap.obs').hidden = !!MODO_FIJO;
-    $('btn-validar').hidden = !!MODO_FIJO;                              // (la tableta sola sólo lee: se valida en «Buscar persona»)
-    document.querySelectorAll('.cap.tmpe, .cap.tmps').forEach(function (b) { b.hidden = !!MODO_FIJO || sinReg; });
+    document.querySelector('.cap.inc').hidden = fijoSolo();            // la cuenta de modo fijo sólo lee
+    document.querySelector('.cap.obs').hidden = fijoSolo();
+    $('btn-validar').hidden = fijoSolo();                               // (la tableta sola sólo lee: se valida en «Buscar persona»)
+    document.querySelectorAll('.cap.tmpe, .cap.tmps').forEach(function (b) { b.hidden = fijoSolo() || sinReg; });
     $('nota-solo-guardia').hidden = !sinReg;
     if (sinReg) $('nota-solo-guardia').innerHTML = 'En esta planta, <b>las entradas y salidas las registra la cuenta del guardia</b>. ' +
       'Para dar un permiso (por ejemplo, de celular): <b>«Buscar persona»</b> → escribe su ID o toca «📷 Leer credencial» → <b>«' + textoBotonPermiso() + '»</b>. Así no se registra nada.';
-    $('btn-permiso').hidden = !!MODO_FIJO;
-    $('btn-obs-ultima').hidden = !!MODO_FIJO;
-    $('captura').style.gridTemplateColumns = MODO_FIJO ? '1fr' : '';
+    $('btn-permiso').hidden = fijoSolo();
+    $('btn-obs-ultima').hidden = fijoSolo();
+    $('captura').style.gridTemplateColumns = fijoSolo() ? '1fr' : '';
+    $('btn-carril-auto').hidden = !conEntradaSalida();
     t.hidden = !(MODO_FIJO || (CASETA && LECTOR));   // el guardia con la app puede dejar el equipo leyendo
     if (t.hidden) return;
     var activo = CONTINUO.activo && !!c, e = $('fijo-estado'), b = $('btn-fijo'), el = $('fijo-elegir');
     t.className = 'tarjeta fijo ' + (MODO_FIJO || activo ? c : 'neutro');
-    $('fijo-tit').textContent = MODO_FIJO ? 'Equipo fijo de ' + MODO_FIJO.toUpperCase() : activo ? 'Leyendo ' + c.toUpperCase() + 'S' : 'Lectura continua';
+    $('fijo-tit').textContent = MODO_FIJO === 'auto' ? 'ENTRADA Y SALIDA' : MODO_FIJO ? 'Equipo fijo de ' + MODO_FIJO.toUpperCase() : activo ? 'Leyendo ' + c.toUpperCase() + 'S' : 'Lectura continua';
     // CDU (regla modoEquipo): cómo registra este equipo, y el guardia lo cambia aquí
     $('fijo-modo').hidden = !conModoEquipo();
     if (conModoEquipo()) $('fijo-modo-txt').innerHTML = 'Cómo registra este equipo: <b>' + nombreModo(letraModo()) + '</b>';
@@ -6734,15 +6818,19 @@
       e.innerHTML = 'El equipo fijo necesita la app <b>AVBA Control de Accesos</b> para leer las credenciales solo. Desde el navegador usa el botón de abajo.';
     } else if (CONTINUO.soportado === false) {
       e.innerHTML = 'Para dejar este equipo leyendo las credenciales solo, <b>instala la versión nueva de la app</b> con el botón «Actualizar» de la línea amarilla de arriba. Mientras, usa los botones de abajo.';
+    } else if (activo && c === 'auto') {
+      e.innerHTML = '<b>Leyendo credenciales.</b> Quien no está adentro registra su <b>entrada</b>; quien ya está adentro, su <b>salida</b>.';
     } else if (activo) {
       e.innerHTML = '<b>Leyendo credenciales.</b> Cada ' + c + ' se registra sola al acercar la credencial.' +
         (MODO_FIJO ? '' : ' Para cambiar a ' + (c === 'entrada' ? 'salida' : 'entrada') + ', sal de la cámara (mantén presionado «Mantén para salir» 3 segundos) y elige aquí.');
     } else if (MODO_FIJO) {
       var faltan = VUELTA.en ? Math.max(0, Math.ceil((VUELTA.en - Date.now()) / 1000)) : 0;
-      e.innerHTML = 'La lectura continua está detenida. ' + (faltan ? '<b>Vuelve a leer sola en ' + faltan + ' s</b>, o toca el botón.' : 'Toca el botón para que el equipo vuelva a leer solo.');
+      e.innerHTML = 'La lectura continua está detenida. ' + (faltan ? '<b>Vuelve a leer sola en ' + faltan + ' s</b>' + (MODO_FIJO === 'auto' ? ' si nadie usa el equipo' : '') + ', o toca el botón.' : 'Toca el botón para que el equipo vuelva a leer solo.');
       b.hidden = false;
     } else {
-      e.innerHTML = 'Si este equipo se queda fijo en el acceso, elige dónde está: la cámara queda abierta y cada credencial se registra sola, sin tocar la pantalla.';
+      e.innerHTML = conEntradaSalida()
+        ? 'Si este equipo se queda fijo en el acceso, elige qué registra: la cámara queda abierta y cada credencial se registra sola, sin tocar la pantalla. Con una sola tableta, <b>ENTRADA Y SALIDA</b>.'
+        : 'Si este equipo se queda fijo en el acceso, elige dónde está: la cámara queda abierta y cada credencial se registra sola, sin tocar la pantalla.';
       el.hidden = false;
     }
     if (LECTOR && !LECTOR.web && CONTINUO.soportado && CONTINUO.version < (+REGLAS_TARJETA.appMinima || 0))
@@ -6766,9 +6854,26 @@
      continua para que cuando la tablet se quede sola, ellos mismos puedan ir haciendo su registro». Si alguien sale de la cámara
      (manteniendo «Mantén para salir»), al minuto vuelve a leer sola: la tableta no se queda parada. */
   var VUELVE_MS = +window.CA_FIJO_VUELVE_MS || 60000, VUELTA = { t: null, en: 0, rel: null };
+  /* La tableta de ENTRADA Y SALIDA (TMZ) también es la del guardia (incidencias, credenciales temporales, buscar a alguien…): la cámara
+     sólo vuelve sola cuando nadie la está usando —sin una ventana abierta, sin escribir y sin tocarla en ese tiempo—. */
+  var ULT_TOQUE = 0;
+  ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(function (ev) { document.addEventListener(ev, function () { ULT_TOQUE = Date.now(); }, { capture: true, passive: true }); });
+  function equipoEnUso() {
+    var f = document.activeElement;
+    return leyendoTarjeta || !$('hecho').hidden || !!document.querySelector('.fondo:not([hidden])') ||
+      !!(f && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) && f.value && !f.readOnly && /^(text|search|number|password|)$/.test(f.type || ''));
+  }
+  function vueltaSinUso() {
+    if (equipoEnUso()) VUELTA.en = Date.now() + VUELVE_MS;
+    else VUELTA.en = Math.max(VUELTA.en, ULT_TOQUE + VUELVE_MS);
+    if (Date.now() < VUELTA.en) { pintarFijo(); return; }
+    cancelarVuelta();
+    if (MODO_FIJO && !CONTINUO.activo) iniciarContinuo();
+  }
   function programarVuelta() {
     cancelarVuelta();
     VUELTA.en = Date.now() + VUELVE_MS;
+    if (MODO_FIJO === 'auto') { VUELTA.rel = setInterval(vueltaSinUso, 1000); return; }
     VUELTA.t = setTimeout(function () { cancelarVuelta(); if (MODO_FIJO && !CONTINUO.activo) iniciarContinuo(); }, VUELVE_MS);
     VUELTA.rel = setInterval(pintarFijo, 1000);
   }
@@ -6784,6 +6889,7 @@
       if (!CONTINUO.escuchando) {
         CONTINUO.escuchando = true;
         LECTOR.addListener('lectura', alLeerContinuo);
+        if (LECTOR.web) LECTOR.addListener('accion', corregirAuto);     // (TMZ) los botones del resultado: «Voy de SALIDA»…
         LECTOR.addListener('cerrado', function () {
           CONTINUO.activo = false;
           pintarPendiente();                                            // (lo que no se dibujó detrás de la cámara)
@@ -6796,7 +6902,7 @@
       if (!c) return;
       var o = opcionesLector(c);
       o.tipo = c;
-      o.titulo = c === 'entrada' ? 'ENTRADA' : 'SALIDA';
+      o.titulo = c === 'auto' ? 'ENTRADA Y SALIDA' : c === 'entrada' ? 'ENTRADA' : 'SALIDA';
       o.subtitulo = LECTOR.qr ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca tu credencial al recuadro';
       return Promise.resolve(LECTOR.continuo(o)).then(function () { CONTINUO.activo = true; pintarFijo(); });
     }).catch(function (e) { toast((e && e.message) || 'No se pudo abrir la cámara.', true); pintarFijo(); });
@@ -6809,6 +6915,8 @@
   function pintarModoDlg() {
     document.querySelectorAll('#modo-opc button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.modo === MODO_ELEGIDO)); });
     $('modo-pass-c').hidden = !(letraModo() && MODO_ELEGIDO !== letraModo());
+    document.querySelector('#modo-opc [data-modo="A"]').hidden = !conEntradaSalida();
+    $('modo-pass-tx').textContent = 'Tu contraseña: para quitar «' + (letraModo() === 'A' ? nombreModo('A') : 'Siempre…') + '» (así sólo el guardia lo cambia)';
   }
   function cerrarModo() {
     $('v-modo').hidden = true;
@@ -6834,7 +6942,8 @@
     CARRIL = ''; guardar(CLAVE_CARRIL, '');        // lo de «Normal» se vuelve a elegir
     CONTINUO.auto = false;                         // (aquí se abre la cámara, no al arrancar)
     fijarModo();
-    if (MODO_FIJO) { toast('Este equipo ahora registra siempre ' + MODO_FIJO.toUpperCase() + 'S: la cámara se queda abierta.'); iniciarContinuo(); }
+    if (MODO_FIJO === 'auto') { toast('Este equipo ahora registra las ENTRADAS y las SALIDAS: la cámara se queda abierta.'); iniciarContinuo(); }
+    else if (MODO_FIJO) { toast('Este equipo ahora registra siempre ' + MODO_FIJO.toUpperCase() + 'S: la cámara se queda abierta.'); iniciarContinuo(); }
     else { cancelarVuelta(); toast('Este equipo ahora registra con los botones (Normal).'); }
     pintarFijo();
   }
@@ -6889,7 +6998,7 @@
       return;
     }
     if (!conConsultaEnLinea()) {                    // (ATC: con la copia, al momento, como siempre)
-      if (r.caraLista && r.__cara === undefined && necesitaCara(tipo, codigo)) {   // (el lector de la página sin la consulta en línea)
+      if (r.caraLista && r.__cara === undefined && necesitaCara(tipo === 'auto' ? tipoAuto(codigo) : tipo, codigo)) {   // (el lector de la página sin la consulta en línea)
         acusarRecibo(leida);
         COLA_CONTINUO = COLA_CONTINUO.then(function () { return esperarCara(r); }).then(function () { procesarContinuo(r, tipo, codigo); })
           .catch(function (e) { setTimeout(function () { throw e; }); });
@@ -6905,7 +7014,7 @@
     var p = consultarEnLinea(codigo, 0, true);
     acusarRecibo(leida);                            // (el lector ya no pone el «LEÍDA» provisional: la página ya la tiene)
     COLA_CONTINUO = COLA_CONTINUO.then(function () { return p; })
-      .then(function () { return necesitaCara(tipo, codigo) ? esperarCara(r) : null; })
+      .then(function () { return necesitaCara(tipo === 'auto' ? tipoAuto(codigo) : tipo, codigo) ? esperarCara(r) : null; })   // (TMZ: ya con lo del servidor)
       .then(function () { procesarContinuo(r, tipo, codigo); })
       .catch(function (e) { setTimeout(function () { throw e; }); });
   }
@@ -6914,9 +7023,54 @@
       la cara se guarda en cuanto llega, fotoDeLaLectura) */
   function necesitaCara(tipo, codigo) {
     if (!faltaFoto(codigo)) return false;
-    return !(tipo === 'entrada' && (vetoDe(codigo) || denegadoDe(codigo) !== null || descansoDe(codigo) || sustitutoDe(codigo) || rutaCriticaDe(codigo).length));
+    return !(tipo === 'entrada' && entradaNegada(codigo));
   }
-  function procesarContinuo(r, tipo, codigo) {
+  /** ¿Se le niega la entrada? (las mismas revisiones de procesarContinuo y registrarTarjeta) */
+  function entradaNegada(codigo) {
+    return !!(vetoDe(codigo) || denegadoDe(codigo) !== null || descansoDe(codigo) || sustitutoDe(codigo) || rutaCriticaDe(codigo).length);
+  }
+  /* (TMZ) Corregir desde el resultado, con un toque: el sistema decidió con lo último de la persona y puede no ser lo que pasa (ayer no
+     pasó su credencial al salir, entró antes de que hubiera sistema…). */
+  var SEG_AUTO = 5;                                 // el resultado con botones: un poco más (la siguiente credencial lo reemplaza igual)
+  var ULT_AUTO = null;                              // {codigo, r, it}: lo que se enseña ahora con sus botones
+  /** Los botones del resultado: tipo, lo que se registró (o, si no se registró, reciente: lo último que tiene) */
+  function accionesAuto(tipo, u, reciente) {
+    if (reciente) return tipo === 'entrada' ? { accionesTit: '¿Ya vas de salida?', acciones: [{ id: 'salida', texto: 'Registrar mi SALIDA' }] }
+                                            : { accionesTit: '¿Vas a entrar otra vez?', acciones: [{ id: 'entrada', texto: 'Registrar mi ENTRADA' }] };
+    if (tipo === 'entrada') return { accionesTit: '¿No vas entrando?', acciones: [{ id: 'salida', texto: 'Voy de SALIDA' }] };
+    return { accionesTit: '¿No vas de salida?', acciones: [{ id: 'entrada', texto: 'Voy ENTRANDO' }].concat(u && u.tipo === 'entrada' ? [{ id: 'quitar', texto: 'Sigo ADENTRO' }] : []) };
+  }
+  function corregirAuto(e) {
+    var u = ULT_AUTO, id = e && e.id;
+    if (!u || !CONTINUO.activo || claveId(u.codigo) !== claveId(e.codigo)) return;
+    ULT_AUTO = null;
+    var r = Object.assign({}, u.r, { capturado: undefined, __it: null, __previo: undefined });   // la misma lectura, a la hora de ahora
+    var seguir = function (tipo) { procesarContinuo(r, tipo, u.codigo, true); };
+    if (!u.it) { seguir(id === 'salida' ? 'salida' : 'entrada'); return; }          // (no se había registrado nada)
+    if (id === 'quitar') {                          // sigue adentro: se quita su salida
+      var pb = enPadron(u.codigo), n = { nombre: pb ? pb.nombre : 'ID ' + u.codigo, empresa: pb ? pb.empresa : '', codigo: u.codigo, sonido: '' };
+      mostrarEnApp(Object.assign({}, n, { titulo: 'QUITANDO SU SALIDA…', lineas: [], color: 'gris', segundos: 8 }));
+      deshacerUno(u.it, 'mudo').then(function (ok) {
+        if (!CONTINUO.activo) return;
+        if (!ok) { seguir('entrada'); return; }     // ya se había enviado y no se pudo quitar (sin internet): queda su salida y vuelve a entrar ahora
+        var a = ANTES_AUTO[u.it.uid];
+        SIGUE_ADENTRO[claveId(u.codigo)] = Date.now();
+        mostrarEnApp(Object.assign({}, n, { titulo: 'SIGUE ADENTRO', lineas: ['Se quitó su salida' + (a && a.tipo === 'entrada' ? ' · entró a las ' + a.cap.slice(11, 16) : '')], color: 'verde', segundos: 3, sonido: 'ok' }));
+      });
+      return;
+    }
+    // Dice que va entrando y no puede entrar: la salida se queda (en efecto, no está adentro) y sale su rojo con el motivo
+    if (id === 'entrada' && entradaNegada(u.codigo)) { seguir('entrada'); return; }
+    olvidarMov(u.it);
+    var enCola = cola.some(function (x) { return x.uid === u.it.uid; }), quitado = deshacerUno(u.it, 'mudo');
+    if (enCola) quitado.then(function () { seguir(id === 'salida' ? 'salida' : 'entrada'); });
+    else seguir(id === 'salida' ? 'salida' : 'entrada');       // ya está en el servidor: se quita mientras (si no se puede, el orden queda igual)
+  }
+  /** tipo 'auto' (TMZ): el sistema decide si es su entrada o su salida. corregido: el tipo lo dijo la persona en el resultado */
+  function procesarContinuo(r, tipo, codigo, corregido) {
+    var auto = tipo === 'auto' || !!corregido, ultA = auto ? ultimaAuto(codigo) : null, recA = tipo === 'auto' && recienteAuto(ultA, codigo) ? ultA : null;
+    if (tipo === 'auto') tipo = ultA && ultA.tipo === 'entrada' ? 'salida' : 'entrada';
+    ULT_AUTO = null;
     var T = tipo === 'entrada' ? 'ENTRADA' : 'SALIDA';
     var leidoC = r.__leido !== undefined ? r.__leido : r.nombre;
     var fotoNueva = fotoDeLaLectura(codigo, r);     // la primera vez: su foto, de esta misma lectura (la cara arriba del QR)
@@ -6972,7 +7126,17 @@
                      color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
       return;
     }
-    var ya = repetida(codigo, tipo);
+    if (recA) {                                     // (TMZ) se registró hace un momento: no se registra lo contrario solo; con su botón
+      ponerUltima(codigo, leidoC, v);
+      ULT_AUTO = { codigo: codigo, r: r, it: null };
+      var linA = ['ID ' + (pb ? pb.codigo : codigo) + ' · a las ' + recA.cap.slice(11, 16), 'No se registró otra vez'], incA = incParaPanel(incidenciasDe(codigo), linA);
+      if (veto) linA.unshift('⛔ PERSONA VETADA: «' + veto.motivo + '»');
+      mostrarEnApp(Object.assign({ titulo: (recA.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + ' YA REGISTRADA', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: linA,
+                     foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP), color: veto ? 'rojo' : 'amarillo', segundos: SEG_AUTO, sonido: 'aviso', codigo: codigo },
+                     incA, accionesAuto(recA.tipo, null, true)));
+      return;
+    }
+    var ya = auto ? '' : repetida(codigo, tipo);
     if (ya) {                                       // ya pasó hace poco: no se registra dos veces
       ponerUltima(codigo, leidoC, v);
       var linY = ['ID ' + (pb ? pb.codigo : codigo) + ' · registrada a las ' + ya.slice(11, 16)], incY = incParaPanel(incidenciasDe(codigo), linY);
@@ -6982,7 +7146,7 @@
       return;
     }
     LEIDAS_FIJO[claveId(codigo) + '|' + tipo] = ahoraLocal();
-    r.__previo = previo(codigo);                    // antes de anotar esta lectura
+    r.__previo = auto ? (ultA ? { tipo: ultA.tipo === 'entrada' ? 'E' : 'S', cap: ultA.cap } : null) : previo(codigo);   // antes de anotar esta lectura
     var txtPrevio = textoPrevio(tipo, r.__previo);
     var obsC = observacionesDe(codigo);             // ¿se le pidió quitarse algo (cadena, reloj…)? Todos deben verlo
     registrarTarjeta(tipo, r);
@@ -7046,12 +7210,17 @@
     if (orgC && orgC.de === 'equipo') lineas.push(textoOrigen(codigo));
     var segs = veto || incC.length || obsC.length || clases.length || reqMalC.length || ctC ? 6 : aviso ? 3.5 : 2.5;
     if (web && fotoUrl) segs = Math.max(segs, 4);      // con su foto en grande: tiempo para comparar
-    segs = segResultado(segs);                         // CDU (la tableta sola): a lo más 3 s (SEG_RESULTADO_QR)
+    segs = auto ? SEG_AUTO : segResultado(segs);       // CDU (la tableta sola): a lo más 3 s (SEG_RESULTADO_QR); con botones (TMZ), 5
+    if (auto && r.__it) {
+      LEIDAS_FIJO[claveId(codigo) + '|' + tipo] = r.__it.capturado;      // (la hora exacta del registro: así se olvida al corregirlo)
+      ULT_AUTO = { codigo: codigo, r: r, it: r.__it };
+      if (ultA) ANTES_AUTO[r.__it.uid] = ultA;
+    }
     mostrarEnApp(Object.assign({ titulo: T + ' REGISTRADA', nombre: nombre, empresa: pb ? pb.empresa : '', lineas: lineas, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP),
                    grande: visual ? '' : iconos, grandeTexto: visual ? '' : letreros,
                    permisos: visual ? permisosParaPanel(codigo) : undefined, sinPermisos: visual && !!pb && !clases.length,
                    color: veto || denC !== null ? 'rojo' : morado ? 'morado' : amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'),
-                   segundos: segs, sonido: morado ? 'incidencia' : aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp, incApp));
+                   segundos: segs, sonido: morado ? 'incidencia' : aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp, incApp, auto ? accionesAuto(tipo, ultA) : {}));
     // La primera vez (no tiene fotografía): con la cámara de la página se le toma ahí mismo, en cuanto se ve el panel
     if (falta && conFotoAqui) setTimeout(function () { if (CONTINUO.activo && faltaFoto(codigo)) tomarFotoPersona(codigo); }, 1800);
   }
@@ -7081,7 +7250,7 @@
   function fijarPunto(p) {
     $('lugar').value = p; $('lugar').readOnly = true;
     guardar(CLAVE_LUGAR, p); guardar(CLAVE_PUNTO, p);
-    $('sub-usuario').textContent = nombrePunto(p) + (MODO_FIJO ? ' · Equipo fijo de ' + MODO_FIJO : '') +
+    $('sub-usuario').textContent = nombrePunto(p) + (MODO_FIJO === 'auto' ? ' · Entrada y salida' : MODO_FIJO ? ' · Equipo fijo de ' + MODO_FIJO : '') +
       (turnoDeCuenta() ? ' · Turno de ' + (TURNO_CUENTA === 'N' ? 'noche' : 'día') : '') + ' · ' + (ses.nombre || ses.usuario || '');
     $('ayuda-lugar').textContent = 'Donde registras. ' +
       (LECTOR ? 'Cada registro se guarda con el nombre, el ID y la hora; la foto de la credencial se queda sólo en este equipo.' : 'Cada registro se guarda con la hora en que se toma la foto.');

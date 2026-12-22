@@ -196,6 +196,9 @@ try {
     if ($accion === 'ACCESO_REGISTRAR' && ControlAccesos::esCaseta($usr) && Planta::modoEquipo()) {
         $m = strtoupper(trim((string)($datos['modo_equipo'] ?? '')));
         $usr['modo'] = isset(ControlAccesos::MODOS[$m]) ? $m : '';
+        // TMZ (regla entradaSalidaAuto): la tableta en «ENTRADA Y SALIDA» registra los dos tipos y, como un equipo fijo, trabaja día y
+        // noche: con el turno del reloj, no con el del guardia que la abrió
+        if ($m === 'A' && Planta::entradaSalidaAuto()) $usr['turno'] = '';
     }
 
     // El guardia de caseta sólo registra: todo lo demás se rechaza aquí, sin

@@ -17,7 +17,9 @@
                          posible (para comparar con la persona), nombre y empresa, la observación y las incidencias en su recuadro,
                          iconos grandes y renglones, con su tono; los botones de abajo siguen a la mano y tocarla la quita. El
                          ROJO se queda su tiempo: el resultado de otra credencial (que no sea rojo) sale cuando termina; y al
-                         leer OTRA credencial con un resultado que no es rojo a la vista, ése se quita (se ve «LEÍDO…»)
+                         leer OTRA credencial con un resultado que no es rojo a la vista, ése se quita (se ve «LEÍDO…»).
+                         acciones [{id, texto}] y accionesTit: botones para corregir el resultado (TMZ, la misma tableta para la
+                         entrada y la salida: «¿No vas de salida?»); al tocar uno, el evento «accion» {codigo, id}
      foto(o)           → la fotografía de la persona (la primera vez que pasa su credencial): la misma cámara con un óvalo
                          para la cara, «Tomar foto», «Guardar» o «Repetir» → { foto } (JPEG en base64) · { cancelado: true }.
                          En la lectura continua (la tableta sola) se toma sola tras una cuenta de 3, se guarda sola salvo
@@ -104,7 +106,7 @@
   var CICLO_ZX_MS = 30;            // con ZXing (en su hilo): la siguiente imagen en cuanto contesta, con una pausa corta
   var LISTO_MS = 16;               // mientras la cámara todavía no da imagen, se vuelve a ver así de seguido (antes: 300 ms fijos)
   var MISMA_MS = 6000;             // la misma credencial frente a la cámara no se vuelve a entregar (como la app)
-  var oyentes = { lectura: [], cerrado: [] };
+  var oyentes = { lectura: [], cerrado: [], accion: [] };
   var st = null;                   // la cámara abierta
   var jsqr = null;
 
@@ -551,6 +553,12 @@
     '#lqr .lqr-panel.amarillo .lqr-p-barra i{background:#1d1600aa}' +
     '@keyframes lqrbarra{from{transform:scaleX(1)}to{transform:scaleX(0)}}' +
     '#lqr .lqr-p-toca{font-size:14px;font-weight:600;opacity:.8;margin-top:14px}' +
+    // Los botones del resultado (TMZ: «¿No vas de salida?»), siempre a la vista: si el resultado es largo se quedan abajo, con el color
+    // del resultado de fondo (lo de atrás no se encima con ellos), y la foto cede un poco de espacio
+    '#lqr .lqr-panel.con-acc .lqr-p-in{background:inherit}#lqr .lqr-panel.con-acc .lqr-p-fig{min-height:min(28vh,52vw)}' +
+    '#lqr .lqr-p-acc{position:sticky;bottom:0;z-index:2;background:inherit;width:100%;margin:12px auto 0;padding:6px 0;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:900px}' +
+    '#lqr .lqr-p-acc p{width:100%;margin:0;font-size:clamp(15px,2.8vw,20px);font-weight:800}' +
+    '#lqr .lqr-p-acc button{background:#fff;color:#111;min-height:56px;padding:10px 22px;border-radius:14px;font-size:clamp(17px,3.2vw,23px);font-weight:900;box-shadow:0 3px 10px #0005}' +
     // La cuenta de la foto de la primera vez (la tableta sola: se toma sola)
     '#lqr .lqr-cuenta{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;pointer-events:none;font-size:min(30vw,22vh);font-weight:900;line-height:1;color:#fff;text-shadow:0 4px 28px #000d}' +
     '#lqr .lqr-cuenta[hidden]{display:none}' +
@@ -621,8 +629,17 @@
     el.panel = d.querySelector('.lqr-panel');
     el.cuenta = d.querySelector('.lqr-cuenta');
     // Tocar el resultado lo quita antes (y vuelve la cámara); el rojo (vetado) se queda su tiempo
-    el.panel.addEventListener('click', function () {
-      if (!st || el.panel.hidden || el.panel.classList.contains('rojo')) return;
+    el.panel.addEventListener('click', function (ev) {
+      if (!st || el.panel.hidden) return;
+      // Un botón del resultado (mostrar: acciones; TMZ, «Voy de SALIDA»): se le avisa a la página, que enseña lo que sigue
+      var b = ev.target && ev.target.closest ? ev.target.closest('[data-accion]') : null;
+      if (b) {
+        var de = st.panel ? st.panel.crudo : '';
+        clearTimeout(st.tPanel); st.panel = null; ocultarPanel(); estado('Acerca el QR de tu credencial al recuadro');
+        emitir('accion', { codigo: de, id: b.getAttribute('data-accion') });
+        return;
+      }
+      if (el.panel.classList.contains('rojo')) return;
       clearTimeout(st.tPanel); ocultarPanel(); estado('Acerca el QR de tu credencial al recuadro');
     });
     window.addEventListener('resize', ajustarFoto);   // (la tableta gira: la foto vuelve a tomar todo el espacio)
@@ -1243,7 +1260,7 @@
     // (medición: de la lectura al resultado en pantalla, cada una contra su lectura; el provisional «LEÍDA» no es el resultado)
     var pm = d._provisional ? null : pendDe(s, d.codigo, 'panel');
     if (pm) { pm.panel = true; if (ahoraMs() - pm.t < 15000) muestra(MED.resultado, ahoraMs() - pm.t); }
-    s.panel = { codigo: sin0(d.codigo), color: color, hasta: ya + seg * 1000 };
+    s.panel = { codigo: sin0(d.codigo), crudo: d.codigo, color: color, hasta: ya + seg * 1000 };
     var h = '<div class="lqr-p-barra"><i style="animation-duration:' + seg + 's"></i></div><div class="lqr-p-in">' +
       '<div class="lqr-p-tit">' + esc(d.titulo || '') + '</div>';
     if (d.foto) h += '<figure class="lqr-p-fig"><img class="lqr-p-foto" alt="Su fotografía registrada" src="' + esc(d.foto) + '"' +
@@ -1265,12 +1282,20 @@
     else if (d.sinPermisos) h += '<div><div class="lqr-p-sinpm">🚫 SIN PERMISOS DE EQUIPOS</div></div>';
     var lin = Array.isArray(d.lineas) ? d.lineas : [];
     if (lin.length) h += '<ul class="lqr-p-lin">' + lin.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
-    h += color !== 'rojo' ? '<div class="lqr-p-toca">Toca la pantalla para seguir</div></div>' : '</div>';
-    el.panel.className = 'lqr-panel ' + color;
+    // Botones para corregir el resultado (acciones: [{id, texto}], accionesTit): al tocar uno, el evento «accion» {codigo, id}
+    var acc = Array.isArray(d.acciones) ? d.acciones.slice(0, 3) : [];
+    if (acc.length) h += '<div class="lqr-p-acc">' + (d.accionesTit ? '<p>' + esc(d.accionesTit) + '</p>' : '') + acc.map(function (x) {
+      return '<button type="button" data-accion="' + esc(x.id) + '">' + esc(x.texto) + '</button>';
+    }).join('') + '</div>';
+    h += color !== 'rojo' && !acc.length ? '<div class="lqr-p-toca">Toca la pantalla para seguir</div></div>' : '</div>';
+    el.panel.className = 'lqr-panel ' + color + (acc.length ? ' con-acc' : '');
     el.panel.innerHTML = h;
     el.panel.scrollTop = 0;
     el.panel.hidden = false;
     el.raiz.classList.add('con-panel');
+    // (con botones: que los de la cámara, abajo, no los tapen; en un teléfono ocupan dos renglones)
+    var ab = acc.length ? el.raiz.querySelector('.lqr-abajo') : null;
+    el.panel.style.paddingBottom = ab ? (ab.offsetHeight + 4) + 'px' : '';
     ajustarFoto();
     // Con señal, la foto completa en cuanto llega (mientras, la del equipo: sale al momento y sin señal)
     var im = el.panel.querySelector('.lqr-p-foto');

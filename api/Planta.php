@@ -113,6 +113,14 @@ final class Planta {
     public static function modoEquipo(): bool { return (self::datos()['tarjeta']['modoEquipo'] ?? false) === true; }
 
     /**
+     * ¿La misma tableta registra las entradas y las salidas? (tarjeta.entradaSalidaAuto: TMZ). Pedido del usuario: «Necesito que en
+     * TMZ la misma tablet funcione para entradas y salidas, ya que va a haber menos personal. Si alguien ya checó entrada, se debe
+     * marcar como salida la próxima vez que escanee». Lo decide la tableta con lo último de la persona (accesos.html, ultimaAuto);
+     * aquí, una tableta en ese modo (modo_equipo A) registra los dos tipos, con el turno del reloj. ATC y CDU no la tienen.
+     */
+    public static function entradaSalidaAuto(): bool { return self::modoEquipo() && (self::datos()['tarjeta']['entradaSalidaAuto'] ?? false) === true; }
+
+    /**
      * Los perfiles que sólo existen en esta planta (su archivo: perfiles). CDU: SUPERVISOR, el supervisor que escanea el QR del
      * carnet y ve los cursos DC-3 vigentes de la persona (supervisor.html), y AUXILIAR, que sólo sube el Excel de la base del
      * personal (cargar-base.html). ATC no tiene: su lista de perfiles no cambia.
