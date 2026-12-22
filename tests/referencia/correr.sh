@@ -334,6 +334,14 @@ correr sigue api/documental_qr               "( PLANTAS_TMZ=1 bash $T/plantas.sh
 # La lectura automática de los documentos con Gemini (TMZ, cuidado 51), con un Gemini de prueba (gemini_falso.mjs)
 correr sigue api/documental_ia               "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_ia_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/documental_ia          "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documental_ia_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# El apartado de Gemini (gemini.html): la clave, el modelo de la lista de Google (el básico por omisión), probar, el límite y la alerta
+correr sigue api/gemini "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_gemini_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/gemini "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/gemini_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# Una planta recién instalada, sin tablas: cada acción de la API, en las tres plantas
+correr sigue api/planta_vacia "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_planta_vacia_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# (CDU) Una copia atrasada del Excel no regresa lo más nuevo (cuidado 48)
+correr sigue api/copia_atrasada "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_copia_atrasada_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/copia_atrasada "( bash $T/plantas.sh >/dev/null && node $T/pantalla/copia_atrasada_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/reemplazar        "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_reemplazar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/reemplazar   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/reemplazar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # «Sustituir toda la base con este Excel» (CDU, sólo Administración AVBA): empezar de cero, sin revisión; el Excel manda
