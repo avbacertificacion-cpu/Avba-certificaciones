@@ -322,10 +322,18 @@ correr sigue pantalla/documental   "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/nul
 # imprime los carnets de su empresa
 correr sigue api/documental_carnets      "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_carnets_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/documental_carnets "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documental_carnets_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
-# Las invitaciones (TMZ, cuidado 51): el administrador de la planta escribe un correo y a la empresa le llega el enlace para registrar su
-# empresa y su cuenta y subir sus documentos (documental.html → «Invitaciones», invitacion.html), con un servidor de correo de prueba
+# Las invitaciones (TMZ, cuidado 51): quien invita escribe el correo y el nombre de la empresa; se crean su empresa y su cuenta y le llegan
+# por correo su usuario y su contraseña (documental.html → «Invitaciones»), con un servidor de correo de prueba
 correr sigue api/documental_invitacion      "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_invitacion_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/documental_invitacion "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documental_invitacion_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# El administrador de la planta (TMZ, cuidado 51): da de alta empresas, sube sus documentos o marca «sí cumple» sin el archivo
+correr sigue api/documental_planta           "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_planta_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/documental_planta      "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documental_planta_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# El QR de cada persona (TMZ, cuidado 51): con su nombre y su puesto, y nunca pasa a otra persona
+correr sigue api/documental_qr               "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_qr_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+# La lectura automática de los documentos con Gemini (TMZ, cuidado 51), con un Gemini de prueba (gemini_falso.mjs)
+correr sigue api/documental_ia               "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documental_ia_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/documental_ia          "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documental_ia_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue api/reemplazar        "( bash $T/plantas.sh >/dev/null && node $T/pantalla/api_reemplazar_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/reemplazar   "( bash $T/plantas.sh >/dev/null && node $T/pantalla/reemplazar_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # «Sustituir toda la base con este Excel» (CDU, sólo Administración AVBA): empezar de cero, sin revisión; el Excel manda

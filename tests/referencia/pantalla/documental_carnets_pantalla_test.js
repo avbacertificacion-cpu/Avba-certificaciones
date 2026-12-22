@@ -1,7 +1,7 @@
 // EL CONTROL DOCUMENTAL, FASE 2, en pantalla (js/documental.js, proveedor.html, carnets.html, accesos.html; cuidado 51). Con las TRES
 // plantas (PLANTAS_TMZ=1 bash tests/referencia/plantas.sh). Empresas, personas y CURP inventadas.
 //  1) El portal del proveedor (390 px): cada persona con su carnet «TMZ-0001» y «⛔ Todavía no entra» con lo que le falta; arriba
-//     «0/2 Personas que pueden entrar»; «🪪 Imprimir carnets (2)» abre carnets.html sólo con los de su empresa (sin el PDF del servidor
+//     «0/2 Personas que pueden entrar»; «🪪 Imprimir los carnets (2)» abre carnets.html sólo con los de su empresa (sin el PDF del servidor
 //     ni el correo); un carnet de otra empresa no sale.
 //  2) La caseta de TMZ (el QR «TMZ-0001»): la ENTRADA en ROJO «⛔ DOCUMENTOS: NO PUEDE ENTRAR» con lo que le falta, sin registrar y el
 //     intento anotado una vez; «Buscar persona» / «VALIDAR PERSONA»: «⛔ NO PUEDE ENTRAR»; la tableta sola: el panel en rojo.
@@ -139,13 +139,13 @@ const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: CAP + '/
     await p.click('[data-dtab=personal]');
     await p.waitForSelector('#dper-entran');
     ok(/0 de 2 personas pueden entrar hoy/.test(await txt(p, '#dper-entran')), 'en «Personal»: «0 de 2 personas pueden entrar hoy»');
-    ok(/Imprimir carnets \(2\)/.test(await txt(p, '#dper-carnets')), 'y «🪪 Imprimir carnets (2)»');
+    ok(/Imprimir los carnets \(2\)/.test(await txt(p, '#dper-carnets')), 'y «🪪 Imprimir los carnets (2)»');
     const cab = await p.$$eval('.dper .dcarnet', l => l.map(x => x.textContent.trim()));
     ok(cab.includes('TMZ-0001') && cab.includes('TMZ-0002'), 'cada persona con su carnet: ' + cab.join(', '));
     await p.click('.dper:has-text("RAMIRO") .dper-cab');
     await p.waitForSelector('.dper.abierta [data-acceso=no]');
     const acc = await txt(p, '.dper.abierta [data-acceso=no]');
-    ok(/Todavía no entra/.test(acc) && /FALTA: IDENTIFICACIÓN OFICIAL \(INE\)/.test(acc) && /Imprimir su carnet/.test(acc), 'RAMIRO: «⛔ Todavía no entra» con lo que le falta y «🪪 Imprimir su carnet»: ' + acc.slice(0, 120));
+    ok(/Todavía no entra/.test(acc) && /FALTA: IDENTIFICACIÓN OFICIAL \(INE\)/.test(acc) && /Carnet para imprimir/.test(acc), 'RAMIRO: «⛔ Todavía no entra» con lo que le falta y «🪪 Carnet para imprimir»: ' + acc.slice(0, 120));
     ok(await deLado(p) <= 0, 'su portal con la tarjeta abierta no se sale de lado a 390 px');
     await foto(p, 'doc2_portal_no');
     await Promise.all([p.waitForURL(/carnets\.html\?ids=/), p.click('#dper-carnets')]);

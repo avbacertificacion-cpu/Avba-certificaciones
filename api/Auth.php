@@ -344,6 +344,14 @@ class Auth {
         return null;
     }
 
+    /** ¿Ese usuario se puede usar aquí? (válido y que no exista en esta planta ni en otra: el usuario automático de una empresa, api/Documental.php) */
+    public function usuarioLibre(string $usuario): bool {
+        if (!self::usuarioValido($usuario)) return false;
+        $st = $this->pdo->prepare("SELECT 1 FROM usuarios WHERE usuario = ?");
+        $st->execute([$usuario]);
+        return !$st->fetchColumn() && self::usuarioEnOtraPlanta($usuario) === null;
+    }
+
     /** ¿Ya hay una cuenta con este usuario en otra planta? La planta (o null). */
     private static function usuarioEnOtraPlanta(string $usuario): ?array {
         if (!class_exists('Planta')) return null;

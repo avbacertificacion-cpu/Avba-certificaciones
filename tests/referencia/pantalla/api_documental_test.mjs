@@ -135,7 +135,9 @@ try {
     { r = await post(TMZ, a, REV, {}); if (r.http !== 403 && r.status !== 'error') ok(false, 'la revisión no hace ' + a); }
   ok(true, 'la revisión no crea empresas, cuentas ni la lista, ni toca la caseta');
   r = await get(TMZ, 'DOC_EMPRESAS', 'tok-planta');
-  ok(r.http === 403, 'el administrador de la planta no ve el control documental (fase 1)');
+  ok(r.status === 'success' && r.gestiona === true && r.administra === false, 'el administrador de la planta ve las empresas (y las lleva: api_documental_planta_test.mjs)');
+  r = await get(TMZ, 'DOC_COLA', 'tok-planta');
+  ok(r.http === 403 && /son de AVBA/.test(r.message), 'pero la revisión es de AVBA (403)');
   r = await get(TMZ, 'DOC_REVISAR', 'tok-admin', { id: 1 });
   ok(r.http === 405, 'revisar va sólo por POST');
 
@@ -143,25 +145,25 @@ try {
   r = await get(TMZ, 'DOC_MIO', P1);
   ok(r.status === 'success' && r.empresa.nombre === 'Montajes de Prueba S.A. de C.V.' && r.req.length === 8 && r.personas.length === 0 && r.resumen.documentos.faltan === 8,
      'el portal: su empresa, 8 documentos que faltan, sin personal');
-  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1_MAL });
+  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1_MAL, puesto: 'Soldador' });
   ok(r.status === 'error' && /dígito verificador/.test(r.message), 'una CURP con el último número mal: «' + r.message + '»');
-  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1, nss: '12345678901' });
+  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1, puesto: 'Soldador', nss: '12345678901' });
   ok(r.status === 'error' && /NSS/.test(r.message), 'un NSS con el último número mal');
-  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Ramiro', curp: C1 });
+  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Ramiro', curp: C1, puesto: 'Soldador' });
   ok(r.status === 'error' && /nombre completo/.test(r.message), 'el nombre completo');
-  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1, actividades: ['Buceo'] });
+  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1, puesto: 'Soldador', actividades: ['Buceo'] });
   ok(r.status === 'error' && /actividades/.test(r.message), 'una actividad que no pide documentos');
   r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1.toLowerCase(), nss: nss('1234567890'), puesto: 'Soldador', actividades: ['trabajos en altura'] });
   const R1 = r.persona;
   ok(r.status === 'success' && R1.nombre === 'RAMIRO ESTEBAN VILLARREAL DUARTE' && R1.curp === C1 && R1.actividades.join() === 'Trabajos en altura' && R1.req.length === 5,
      'se registra (5 documentos: los 4 de todos y el DC-3 de alturas)');
-  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Otro Nombre Igual', curp: C1 });
+  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'Otro Nombre Igual', curp: C1, puesto: 'Soldador' });
   ok(r.status === 'error' && /Ya está registrada esa CURP/.test(r.message), 'la misma CURP en la misma empresa');
-  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P2, { nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1 });
+  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P2, { nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1, puesto: 'Soldador' });
   ok(r.status === 'error' && /otra empresa: comunícate con AVBA/.test(r.message) && !/Montajes/.test(r.message), 'la misma CURP en otra empresa (sin decir cuál)');
-  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id: E2, nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1 });
+  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id: E2, nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1, puesto: 'Soldador' });
   ok(r.status === 'error' && /Montajes de Prueba/.test(r.message), 'a Administración sí le dice en cuál');
-  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'María Gómez Pérez', curp: C2 });
+  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P1, { nombre: 'María Gómez Pérez', curp: C2, puesto: 'Soldador' });
   const R2 = r.persona;
   r = await get(TMZ, 'DOC_PERSONA', P2, { id: R1.id });
   ok(r.status === 'error' && /otra empresa/.test(r.message), 'una empresa no ve el personal de otra');
@@ -211,7 +213,7 @@ try {
   ok(await baja(P1) === 200 && await baja(P1, '&m=1') === 200, 'el proveedor ve sus hojas (y su miniatura)');
   ok(await baja(P2) === 404, 'otra empresa no');
   ok(await baja(REV) === 200 && await baja('tok-admin') === 200, 'la revisión y Administración sí');
-  ok(await baja('tok-planta') === 404 && await baja('tok-punto1') === 404, 'el administrador de la planta y el guardia no');
+  ok(await baja('tok-planta') === 200 && await baja('tok-punto1') === 404, 'el administrador de la planta también (sube por las empresas); el guardia no');
   ok(await baja('tok-cliente') === 403, 'el cliente no baja nada');
 
   // ── 9) La revisión ──
@@ -291,7 +293,7 @@ try {
   ok(r.status === 'success', 'la empresa da de baja a una persona');
   r = await post(TMZ, 'DOC_SUBIR', P1, { uid: 'u-ine-maria', persona_id: R2.id, tipo_id: INE.id, vence: masDias(hoy, 100), archivos: 1 });
   ok(r.status === 'error' && /dada de baja/.test(r.message), 'a una persona dada de baja no se le suben documentos');
-  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P2, { nombre: 'María Gómez Pérez', curp: C2 });
+  r = await post(TMZ, 'DOC_PERSONA_GUARDAR', P2, { nombre: 'María Gómez Pérez', curp: C2, puesto: 'Soldador' });
   ok(r.status === 'success', 'dada de baja, su CURP ya se puede registrar en otra empresa');
   r = await post(TMZ, 'DOC_PERSONA_BAJA', P1, { id: R2.id, activo: 1 });
   ok(r.status === 'error' && /otra vez/.test(r.message), 'y entonces ya no se reactiva aquí');

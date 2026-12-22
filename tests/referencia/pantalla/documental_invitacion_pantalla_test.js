@@ -1,219 +1,188 @@
-// LAS INVITACIONES DEL CONTROL DOCUMENTAL en pantalla (documental.html → «Invitaciones», invitacion.html; api/Documental.php; cuidado 51).
-// Pedido del usuario (21/12/2026): «en el perfil del gestor de planta se pueda hacer que ellos ingresen un correo y se envía la invitación para
-// subir la documentación tanto de su empresa como de su personal». Contra las TRES plantas (PLANTAS_TMZ=1 bash tests/referencia/plantas.sh) y
-// un servidor de correo de PRUEBA (smtp_falso.mjs). El administrador de la planta (en un teléfono de 390 px): su menú, la pestaña
-// «Invitaciones» (sólo ésa), mandar una, el enlace para copiar y la lista. La empresa abre el enlace del correo en su teléfono (sin cuenta):
-// quién la invita y lo que se pide, registra su empresa y su usuario y entra directo a su portal. La lista dice que ya se registró, con
-// cómo va su empresa. Cancelar, reenviar, la misma dos veces, el enlace cancelado, sin clave y el ya usado. Administración (en una
-// computadora): la pestaña con las demás y «Ver empresa». Nada se sale de lado a 390 px. Empresas, RFC y correos inventados.
+// LA INVITACIÓN CON USUARIO Y CONTRASEÑA, Y EL QR DE CADA PERSONA, en pantalla (documental.html → «Invitaciones», proveedor.html,
+// js/documental.js; cuidado 51). Pedidos del usuario (21/12/2026): «se debe enviar un usuario y una contraseña… generarse automáticamente»,
+// «el cliente deberá poder descargar el QR de su personal una vez que haya llenado los datos básicos: nombre, puesto» y «los códigos QR son
+// únicos e intransferibles». El administrador de la planta invita (en un teléfono); la empresa entra en su teléfono con lo que le llegó, cambia su
+// contraseña, completa sus datos, registra a una persona con su nombre y su puesto y descarga su QR (se lee con jsQR); al escribir a otra
+// persona en su lugar, la ventana lo pregunta y cada quien queda con el suyo. Con un servidor de correo de prueba y las TRES plantas
+// (PLANTAS_TMZ=1 bash tests/referencia/plantas.sh). Todo inventado.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
-const path = require('path');
-const B = 'http://localhost:8796/';
-const CDU = B + 'controlaccesos-cdu/', TMZ = B + 'controlaccesos-tmz/';
-const PUERTO_SMTP = 2529, DE = 'certificaciones@avba.com.mx';
-const CONFIG_GESTION = '/tmp/ca-plantas/config/config.php';
+const B = 'http://localhost:8796/', TMZ = B + 'controlaccesos-tmz/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const root = q => execSync(`mysql -uroot -e "${q}"`);
-const sql = (q, base = 'ca_prueba_tmz') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
-const ADMIN = { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' };
-const PLANTA = { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' };
-const esperar = ms => new Promise(r => setTimeout(r, ms));
-
-async function pagina(b, raiz, s, ancho = 390) {
-  const ctx = await b.newContext({ viewport: { width: ancho, height: ancho > 600 ? 900 : 844 }, timezoneId: 'America/Mexico_City' });
-  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: B.replace(/\/$/, '') });
-  const clave = raiz === TMZ ? 'ca_tmz_sesion' : raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
-  const p = await ctx.newPage();
-  p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
-  p.on('dialog', d => d.accept());
-  return p;
-}
-async function toast(p, re) {
-  await p.waitForFunction(r => { const t = document.getElementById('toast'); return t && !t.hidden && new RegExp(r).test(t.textContent); }, re.source, { timeout: 15000 });
-  return texto(p, '#toast');
-}
+const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
+const dia = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
+const ADMIN = { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }, PLANTA = { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' };
+const api = async (accion, tok, payload = {}) => (await fetch(TMZ + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
 const CAP = process.env.CA_CAPTURAS;
 const foto = async (p, n) => { if (CAP) await p.screenshot({ path: CAP + '/' + n + '.png', fullPage: true }); };
 const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-
+/** Las preguntas del navegador (confirm) que salieron en una página, para revisarlas; se aceptan salvo p.decirNo */
+async function pagina(b, s, ancho = 390) {
+  const ctx = await b.newContext({ viewport: { width: ancho, height: ancho > 600 ? 900 : 844 }, timezoneId: 'America/Mexico_City', acceptDownloads: true });
+  if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_tmz_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
+  ctx.setDefaultTimeout(8000);
+  const p = await ctx.newPage();
+  p.preguntas = []; p.decirNo = false;
+  p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
+  p.on('dialog', d => { p.preguntas.push(d.message()); return p.decirNo ? d.dismiss() : d.accept(); });
+  return p;
+}
+async function entrar(b, usuario, pass, re, ancho) {
+  const p = await pagina(b, null, ancho);
+  await p.goto(TMZ + 'login.html');
+  await p.waitForSelector('#f-login:not([hidden])');
+  await p.waitForTimeout(150);
+  await p.fill('#usuario', usuario); await p.fill('#password', pass);
+  await Promise.all([p.waitForURL(re, { timeout: 8000 }), p.click('#b-login')]);
+  return p;
+}
+async function toast(p, re) {
+  await p.waitForFunction(r => { const t = document.getElementById('toast'); return t && !t.hidden && new RegExp(r).test(t.textContent); }, re.source, { timeout: 6000 }).catch(async e => { throw new Error('el aviso no dice ' + re + ': «' + await texto(p, '#toast') + '»'); });
+  return texto(p, '#toast');
+}
+const PUERTO_SMTP = 2529, CONFIG_GESTION = '/tmp/ca-plantas/config/config.php';
+/** Qué dice el QR de una imagen (data: o de una descarga), leído con jsQR en la página */
+const leerQr = async (p, src) => {
+  await p.addScriptTag({ url: TMZ + 'js/qr/jsQR.min.js' });
+  return p.evaluate(async src => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+    const q = window.jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height); return { texto: q && q.data, w: c.width, h: c.height }; }, src);
+};
 (async () => {
   const { smtpFalso } = await import('./smtp_falso.mjs');
   const smtp = await smtpFalso({ puerto: PUERTO_SMTP });
-  const enlaceA = async correo => {
-    for (let i = 0; i < 40; i++) {
-      const m = smtp.mensajes.filter(x => x.para.includes(correo)).pop();
-      const u = m && (/(http:\/\/\S+invitacion\.html#k=[A-Za-z0-9_-]+)/.exec(m.texto || '') || [])[1];
-      if (u) return u;
-      await esperar(100);
-    }
-    return '';
-  };
+  execSync(`mysql -uroot -e "DROP DATABASE IF EXISTS ca_prueba_gestion; CREATE DATABASE ca_prueba_gestion CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON ca_prueba_gestion.* TO 'prueba'@'127.0.0.1'; FLUSH PRIVILEGES;"`);
+  execSync(`mariadb -uprueba -pprueba -h127.0.0.1 ca_prueba_gestion -e "CREATE TABLE avba_smtp_config (id INT PRIMARY KEY, host VARCHAR(190), port INT, encryption VARCHAR(10), username VARCHAR(190), password VARCHAR(190), from_email VARCHAR(190), from_name VARCHAR(190), firma_nombre VARCHAR(190), firma_web VARCHAR(190), firma_html TEXT); INSERT INTO avba_smtp_config VALUES (1, '127.0.0.1', ${PUERTO_SMTP}, 'ninguna', 'certificaciones@avba.com.mx', 'x', 'certificaciones@avba.com.mx', 'AVBA', 'AVBA', '', '')"`);
+  fs.mkdirSync('/tmp/ca-plantas/config', { recursive: true });
+  fs.writeFileSync(CONFIG_GESTION, "<?php\ndefine('DB_HOST', '127.0.0.1');\ndefine('DB_NAME', 'ca_prueba_gestion');\ndefine('DB_USER', 'prueba');\ndefine('DB_PASS', 'prueba');\n");
+  await api('DOC_TIPOS_TIPICOS', 'tok-admin');
   const b = await chromium.launch();
   try {
-    // El correo de salida: el del «Sistema de Gestión» de prueba
-    root(`DROP DATABASE IF EXISTS ca_prueba_gestion; CREATE DATABASE ca_prueba_gestion CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-          GRANT ALL ON ca_prueba_gestion.* TO 'prueba'@'127.0.0.1'; FLUSH PRIVILEGES;`);
-    sql(`CREATE TABLE avba_smtp_config (id INT PRIMARY KEY, host VARCHAR(190), port INT, encryption VARCHAR(10), username VARCHAR(190), password VARCHAR(190),
-           from_email VARCHAR(190), from_name VARCHAR(190), firma_nombre VARCHAR(190), firma_web VARCHAR(190), firma_html TEXT);
-         INSERT INTO avba_smtp_config VALUES (1, '127.0.0.1', ${PUERTO_SMTP}, 'ninguna', '${DE}', 'clave-smtp-inv-pant', '${DE}', 'AVBA', 'AVBA Inspections de prueba', '', '')`, 'ca_prueba_gestion');
-    fs.mkdirSync(path.dirname(CONFIG_GESTION), { recursive: true });
-    fs.writeFileSync(CONFIG_GESTION, `<?php\ndefine('DB_HOST', '127.0.0.1');\ndefine('DB_NAME', 'ca_prueba_gestion');\ndefine('DB_USER', 'prueba');\ndefine('DB_PASS', 'prueba');\n`);
-    // La lista de documentos (Administración)
-    await fetch(TMZ + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin' },
-                                         body: JSON.stringify({ action: 'DOC_TIPOS_TIPICOS', payload: {} }) });
-
-    // ── 1) El administrador de la planta, en su teléfono ──
-    let c = await pagina(b, CDU, PLANTA);
-    await c.goto(CDU + 'index.html');
-    await c.waitForTimeout(900);
-    ok(await c.isHidden('#m-documental'), 'en CDU el menú del administrador de la planta no tiene las invitaciones');
-    const p = await pagina(b, TMZ, PLANTA);
-    await p.goto(TMZ + 'index.html');
-    await p.waitForSelector('#m-documental:not([hidden])');
-    ok(/Invitar a los contratistas/.test(await texto(p, '#m-documental')), 'en TMZ su menú tiene «Invitar a los contratistas»');
-    await Promise.all([p.waitForURL(/documental\.html/), p.click('#m-documental')]);
-    await p.waitForSelector('#p-inv:not([hidden])');
-    ok(await p.isVisible('#t-inv') && await p.isHidden('#t-cola') && await p.isHidden('#t-emp') && await p.isHidden('#t-tipos'), 'sólo ve la pestaña «Invitaciones»');
-    ok(await p.isVisible('#b-menu'), 'con su flecha al menú');
-    await p.waitForFunction(() => /Todavía no se ha mandado/.test(document.getElementById('inv-tot').textContent));
-    ok(true, 'sin invitaciones todavía');
-    await foto(p, 'inv-01-planta');
-    ok(await deLado(p) <= 0, '390 px: nada se sale de lado');
-
-    await p.fill('#i-correo', 'correo mal');
-    await p.click('#i-ok');
-    ok(/correo válido/.test(await texto(p, '#i-err')), 'un correo mal escrito se avisa en la pantalla');
-    await p.fill('#i-correo', 'contacto@montajes-demo.com');
-    await p.fill('#i-empresa', 'Montajes Industriales Demo');
-    await p.fill('#i-nota', 'Necesitamos sus documentos antes del lunes.');
-    await p.click('#i-ok');
-    ok(/Se mandó la invitación a contacto@montajes-demo\.com/.test(await toast(p, /invitación/)), 'mandar la invitación: el aviso');
-    await p.waitForSelector('#inv-listo:not([hidden])');
-    const urlPantalla = await texto(p, '#inv-url');
-    ok(/controlaccesos-tmz\/invitacion\.html#k=[A-Za-z0-9_-]{32}$/.test(urlPantalla), 'el enlace a la vista, para copiarlo');
-    await p.click('#inv-copiar');
-    ok(/Se copió el enlace/.test(await toast(p, /copió|copiar/)), '«Copiar el enlace»');
-    ok((await p.evaluate(() => navigator.clipboard.readText())) === urlPantalla, 'el portapapeles tiene el enlace');
-    await p.waitForFunction(() => document.querySelectorAll('#inv-lista [data-inv]').length === 1);
-    let fila = await texto(p, '#inv-lista [data-inv]');
-    ok(/contacto@montajes-demo\.com/.test(fila) && /Pendiente/.test(fila) && /Todavía no abre el enlace/.test(fila) && /Vale hasta el/.test(fila), 'la lista: «' + fila.slice(0, 140) + '…»');
-    ok(await p.isVisible('#inv-lista [data-inv-re]') && await p.isVisible('#inv-lista [data-inv-x]'), 'con «Reenviar» y «Cancelar»');
-    ok(await texto(p, '#n-inv') === '1', 'la pestaña dice 1 pendiente');
-    await foto(p, 'inv-02-mandada');
-    ok(await deLado(p) <= 0, '390 px: con la invitación y el enlace, nada se sale de lado');
-    await p.click('#inv-listo-x');
-    ok(await p.isHidden('#inv-listo'), '«Listo» esconde el enlace');
-    const url = await enlaceA('contacto@montajes-demo.com');
-    ok(url === urlPantalla, 'el enlace del correo es el mismo de la pantalla');
-
-    // ── 2) La empresa abre el enlace del correo, en su teléfono (sin cuenta) ──
-    const e = await pagina(b, TMZ, null);
-    await e.goto(url);
-    await e.waitForSelector('#f:not([hidden])');
-    const quien = await texto(e, '#quien');
-    ok(/ADMINISTRADOR DE PLANTA/.test(quien) && /Montajes Industriales Demo/.test(quien) && /TMZ/.test(quien), 'quién la invita y de qué planta: «' + quien.slice(0, 120) + '…»');
-    ok(/Necesitamos sus documentos/.test(await texto(e, '#nota')) && /16 documentos/.test(await texto(e, '#que-n')) && /TMZ-0001/.test(await texto(e, '#paso-carnet')),
-       'el mensaje de quien invita, lo que se pide (16 documentos) y el carnet de cada persona');
-    ok(await e.inputValue('#nombre') === 'Montajes Industriales Demo' && await e.inputValue('#correo') === 'contacto@montajes-demo.com' && await e.inputValue('#usuario') === 'contacto',
-       'el nombre de la empresa, el correo (fijo) y el usuario sugerido ya vienen');
-    await foto(e, 'inv-03-empresa');
-    ok(await deLado(e) <= 0, '390 px: la página de la invitación no se sale de lado');
-    await e.fill('#nombre', 'Montajes Industriales del Golfo');
-    await e.fill('#rfc', 'mig 120315ab1');
-    ok(/RFC de una empresa/.test(await texto(e, '#rfc-tx')) && await e.inputValue('#rfc') === 'MIG120315AB1', 'el RFC se revisa al escribirlo');
-    await e.fill('#contacto', 'Laura');
-    await e.fill('#pass', 'clave-segura-1'); await e.fill('#pass2', 'clave-segura-1');
-    await e.click('#b-ok');
-    ok(/nombre completo/.test(await texto(e, '#err')), 'sin el nombre completo, se avisa');
-    await e.fill('#contacto', 'Laura Elena Castañeda Ruiz');
-    await e.fill('#usuario', 'montajes.golfo');
-    await e.fill('#pass2', 'otra-clave-9');
-    await e.click('#b-ok');
-    ok(/no coinciden/.test(await texto(e, '#err')), 'las contraseñas que no coinciden, se avisa');
-    await e.fill('#pass2', 'clave-segura-1');
-    await e.check('#ver-pass');
-    ok(await e.getAttribute('#pass', 'type') === 'text', '«Ver la contraseña»');
-    await Promise.all([e.waitForURL(/proveedor\.html/, { timeout: 15000 }), e.click('#b-ok')]);
-    await e.waitForFunction(() => /Montajes Industriales del Golfo/.test(document.getElementById('emp-nombre').textContent), null, { timeout: 15000 });
-    ok(true, 'al registrarse entra directo a su portal, con su empresa');
-    await foto(e, 'inv-04-portal');
-    ok(sql(`SELECT COUNT(*) FROM doc_cuentas c JOIN usuarios u ON u.id = c.usuario_id WHERE u.usuario = 'montajes.golfo' AND u.rol = 'PROVEEDOR'`) === '1', 'su cuenta del portal, ligada a su empresa');
-    // El mismo enlace otra vez
-    const e2 = await pagina(b, TMZ, null);
-    await e2.goto(url);
-    await e2.waitForSelector('#no-sirve:not([hidden])');
-    ok(/ya está registrada/.test(await texto(e2, '#no-sirve-tit')) && /montajes\.golfo/.test(await texto(e2, '#no-sirve-tx')) && await e2.isVisible('#no-sirve-entrar'),
-       'el enlace ya usado: dice que ya se registró, con su usuario, y «Entrar al portal»');
-    // Sin la clave
-    await e2.goto(TMZ + 'invitacion.html');
-    await e2.waitForSelector('#no-sirve:not([hidden])');
-    ok(/Abre el enlace del correo/.test(await texto(e2, '#no-sirve-tit')), 'sin la clave: «Abre el enlace del correo»');
-    await e2.goto(TMZ + 'invitacion.html#k=' + 'Z'.repeat(32));
-    await e2.waitForSelector('#no-sirve:not([hidden])');
-    ok(/no sirve/.test(await texto(e2, '#no-sirve-tit')), 'una clave inventada: «Este enlace no sirve»');
-
-    // ── 3) La lista dice que ya se registró ──
-    await p.reload();
-    await p.waitForFunction(() => /ya se registró/i.test(document.getElementById('inv-lista').textContent));
-    fila = await texto(p, '#inv-lista [data-inv]');
-    ok(/Ya se registró/.test(fila) && /montajes\.golfo/.test(fila) && /Montajes Industriales del Golfo/.test(fila) && /documentos de la empresa 0\/8/.test(fila) && /todavía sin personal registrado/.test(fila),
-       'la lista: ya se registró, su usuario y cómo va su empresa');
-    ok(await p.isHidden('#inv-lista [data-inv-emp]'), 'el administrador de la planta no tiene «Ver empresa» (eso es de Administración)');
-
-    // ── 4) Cancelar y reenviar ──
-    await p.fill('#i-correo', 'seguridad@andamios-demo.com');
-    await p.click('#i-ok');
-    await toast(p, /Se mandó/);
-    const urlCanc = await enlaceA('seguridad@andamios-demo.com');
-    await p.waitForFunction(() => document.querySelectorAll('#inv-lista [data-inv]').length === 2);
-    await p.click('#inv-lista [data-inv-x]');
-    ok(/Se canceló la invitación a seguridad@andamios-demo\.com/.test(await toast(p, /canceló/)), 'cancelar (pregunta antes)');
-    await p.waitForFunction(() => /Cancelada/.test(document.getElementById('inv-lista').textContent));
-    ok(true, 'la lista la dice cancelada');
-    await e2.goto(urlCanc);
-    await e2.waitForSelector('#no-sirve:not([hidden])');
-    ok(/se canceló/.test(await texto(e2, '#no-sirve-tit')), 'el enlace cancelado lo dice');
-    await p.fill('#i-correo', 'rh@soldaduras-demo.com');
-    await p.click('#i-ok');
-    await toast(p, /Se mandó/);
-    const urlViejo = await enlaceA('rh@soldaduras-demo.com');
-    // La misma otra vez: ofrece reenviarla (la página acepta la pregunta)
-    await p.fill('#i-correo', 'rh@soldaduras-demo.com');
-    await p.click('#i-ok');
-    ok(/Se volvió a mandar la invitación a rh@soldaduras-demo\.com/.test(await toast(p, /volvió a mandar/)), 'la misma otra vez: ofrece «Reenviar» y la reenvía');
-    ok(/reenviada/.test(await texto(p, '#inv-listo-tit')), 'con su enlace nuevo a la vista');
-    await e2.goto(urlViejo);
-    await e2.waitForSelector('#no-sirve:not([hidden])');
-    ok(/no sirve/.test(await texto(e2, '#no-sirve-tit')), 'el enlace anterior ya no sirve');
-    await p.fill('#inv-q', 'soldaduras');
-    ok((await p.$$('#inv-lista [data-inv]')).length === 1, 'buscar en la lista');
-    await p.fill('#inv-q', '');
-    ok(await deLado(p) <= 0, '390 px: con la lista llena, nada se sale de lado');
-    await foto(p, 'inv-05-lista');
-
-    // ── 5) Administración, en una computadora ──
-    const a = await pagina(b, TMZ, ADMIN, 1200);
-    await a.goto(TMZ + 'documental.html');
-    await a.waitForSelector('#t-cola[aria-selected=true]');
-    ok(await a.isVisible('#t-cola') && await a.isVisible('#t-emp') && await a.isVisible('#t-tipos') && await a.isVisible('#t-inv'), 'Administración ve las cuatro pestañas');
-    await a.waitForFunction(() => document.getElementById('n-inv').textContent === '1');
-    ok(true, 'la pestaña «Invitaciones» dice cuántas están pendientes');
+    // ── 1) El administrador de la planta invita, desde su teléfono ──
+    const a = await pagina(b, PLANTA);
+    await a.goto(TMZ + 'index.html');
+    await a.waitForSelector('#m-documental:not([hidden])');
+    ok(/Contratistas/.test(await texto(a, '#m-documental')), 'su menú: «' + (await texto(a, '#m-documental')).slice(0, 60) + '»');
+    await Promise.all([a.waitForURL(/documental\.html/), a.click('#m-documental')]);
+    await a.waitForSelector('#t-emp[aria-selected=true]');
+    ok((await a.$$eval('.tabs [data-tab]', l => l.filter(x => !x.hidden).map(x => x.getAttribute('data-tab')))).join() === 'emp,inv,tipos', 've Empresas, Invitaciones y los documentos que se piden');
     await a.click('#t-inv');
-    await a.waitForSelector('#inv-lista [data-inv-emp]');
-    await a.click('#inv-lista [data-inv-emp]');
-    await a.waitForSelector('#ficha:not([hidden])');
-    ok(/Montajes Industriales del Golfo/.test(await texto(a, '#f-nombre')) && /montajes\.golfo/.test(await texto(a, '#f-cuentas')) && /contacto@montajes-demo\.com/.test(await texto(a, '#f-datos')),
-       '«Ver empresa» abre su ficha: su cuenta y el correo de los avisos');
-    await foto(a, 'inv-06-admin');
-  } finally {
-    await b.close();
-    await smtp.cerrar();
-  }
+    await a.waitForFunction(() => !document.getElementById('i-ok').disabled);
+    await a.click('#i-ok');
+    ok(/nombre de la empresa/.test(await texto(a, '#i-err')), 'sin el nombre no se manda (de ahí sale su usuario)');
+    await a.fill('#i-empresa', 'Montajes Industriales Demo S.A. de C.V.');
+    await a.fill('#i-correo', 'contacto@montajes-demo.com');
+    await a.fill('#i-nota', 'Los necesitamos antes del lunes.');
+    await a.click('#i-ok');
+    await a.waitForSelector('#acc-v:not([hidden])');
+    const U = await texto(a, '#acc-usuario'), K = await texto(a, '#acc-clave');
+    ok(U === 'montajes' && /^\w{4}-\w{4}-\w{4}$/.test(K) && /Se mandó su acceso/.test(await texto(a, '#acc-tit')), 'se mandó: usuario «' + U + '» y su contraseña a la vista para copiarla');
+    const wa = decodeURIComponent(await a.getAttribute('#acc-wa', 'href'));
+    ok(wa.startsWith('https://wa.me/?text=') && wa.includes(U) && wa.includes(K) && wa.includes('proveedor.html'), '«Mandar por WhatsApp» lleva la dirección, el usuario y la contraseña');
+    await foto(a, 'inv-1-acceso');
+    ok(await deLado(a) <= 0, 'la ventana no se sale de lado');
+    await a.click('#acc-x');
+    ok((await texto(a, '#acc-clave')) === '' && !(await a.getAttribute('#acc-wa', 'href')), 'al cerrarla no queda la contraseña en la página');
+    await a.waitForSelector('.inv[data-estado=pendiente]');
+    ok(/Montajes Industriales Demo/.test(await texto(a, '.inv')) && /Usuario montajes/.test(await texto(a, '.inv')) && /Todavía no entra/.test(await texto(a, '.inv')), 'la lista: su usuario y «Todavía no entra»');
+    await foto(a, 'inv-2-lista');
+    await new Promise(r => setTimeout(r, 200));
+    const m = smtp.mensajes.find(x => x.para.includes('contacto@montajes-demo.com'));
+    ok(m && m.html.includes(K) && /Entrar al portal/.test(m.html), 'el correo trae lo mismo');
+    if (CAP) { const c = await pagina(b, null, 700); await c.setContent(m.html); await foto(c, 'inv-3-correo'); }
+    // El nombre de una que ya está: pregunta antes
+    await a.fill('#i-empresa', 'MONTAJES INDUSTRIALES DEMO SA DE CV'); await a.fill('#i-correo', 'otro@montajes-demo.com');
+    a.decirNo = true; await a.click('#i-ok');
+    await a.waitForFunction(() => !document.getElementById('i-ok').disabled);
+    ok(/Ya está la empresa/.test(a.preguntas.join()) && await a.isHidden('#acc-v'), 'una que ya está: pregunta antes de mandarle otro acceso (y con «Cancelar» no pasa nada)');
+    a.decirNo = false;
+
+    // ── 2) La empresa entra con lo que le llegó ──
+    const p = await entrar(b, U, K, /proveedor\.html/);
+    await p.waitForSelector('#todo:not([hidden])');
+    ok(await p.isVisible('#c-clave') && (await p.$$('#pasos li')).length === 3, 'su portal: «Cambia tu contraseña» y los 3 primeros pasos');
+    await foto(p, 'inv-4-portal');
+    ok(await deLado(p) <= 0, 'nada se sale de lado');
+    await p.click('#b-clave');
+    await p.fill('#p-actual', K); await p.fill('#p-nueva', 'MontajesDemo26'); await p.fill('#p-nueva2', 'MontajesDemo26');
+    await p.click('#b-pass-ok');
+    await p.waitForSelector('#c-clave', { state: 'hidden' });
+    ok(true, 'la cambia y el aviso se quita');
+    await p.click('#b-datos');
+    await p.fill('#d-rfc', 'abc'); await p.click('#d-ok');
+    await p.waitForSelector('#d-err:not([hidden])');
+    ok(/formato de un RFC/.test(await texto(p, '#d-err')), 'un RFC mal escrito se dice en la ventana');
+    await p.fill('#d-rfc', 'mid010203ab1'); await p.fill('#d-contacto', 'Laura Demo');
+    await foto(p, 'inv-5-datos');
+    await p.click('#d-ok');
+    await p.waitForSelector('#dat-v', { state: 'hidden' });
+    await p.waitForFunction(() => /MID010203AB1/.test(document.getElementById('emp-nombre').textContent));
+    ok(true, 'completa los datos de su empresa');
+
+    // ── 3) Registra a una persona con su nombre y su puesto, y descarga su QR ──
+    await p.click('[data-paso=persona]');
+    await p.waitForSelector('#dper-v:not([hidden])');
+    ok(!(await p.evaluate(() => document.getElementById('dper-mas').open)), 'pide sólo nombre y puesto; la CURP y lo demás, después');
+    await p.fill('#dper-nombre', 'Pedro Ramírez Soto');
+    await p.click('#dper-ok');
+    ok(/puesto/.test(await texto(p, '#dper-err')), 'sin puesto no');
+    await p.fill('#dper-puesto', 'Soldador');
+    await foto(p, 'inv-6-persona');
+    await p.click('#dper-ok');
+    await p.waitForSelector('#dqr:not([hidden])');
+    await p.waitForFunction(() => document.getElementById('dqr-img').naturalWidth > 0);
+    let q = await leerQr(p, await p.getAttribute('#dqr-img', 'src'));
+    ok(q.texto === 'TMZ-0001', 'sale su QR y se lee: «' + q.texto + '» (' + q.w + '×' + q.h + ')');
+    ok(/todavía no entra: faltan 12 documentos/.test(await texto(p, '#dqr-entra')), 'y dice que todavía no entra');
+    await foto(p, 'inv-7-qr');
+    ok(await deLado(p) <= 0, 'la ventana del QR cabe en el teléfono');
+    const [des] = await Promise.all([p.waitForEvent('download'), p.click('#dqr-baja')]);
+    const img = fs.readFileSync(await des.path());
+    q = await leerQr(p, 'data:image/png;base64,' + img.toString('base64'));
+    ok(des.suggestedFilename() === 'QR_TMZ-0001_PEDRO_RAMIREZ_SOTO.png' && q.texto === 'TMZ-0001', 'se descarga como «' + des.suggestedFilename() + '»');
+    if (CAP) fs.writeFileSync(CAP + '/inv-7-qr-descargado.png', img);
+    await p.click('#dqr-x');
+    ok(/⬇ Descargar su QR/.test(await texto(p, '.dper.abierta')) && /Todavía no entra/.test(await texto(p, '.dper.abierta')), 'el botón queda en su tarjeta');
+    await foto(p, 'inv-8-tarjeta');
+
+    // ── 4) Escribe a otra persona en su lugar ──
+    await p.click('.dper.abierta [data-editar]');
+    await p.fill('#dper-nombre', 'Juan Carlos Mendoza Ríos'); await p.fill('#dper-puesto', 'Pintor');
+    await p.click('#dper-ok');
+    await p.waitForSelector('#dper-otra:not([hidden])');
+    ok(/no se le pasa a nadie más/.test(await texto(p, '#dper-otra-tx')) && (await p.$$('#dper-otra-b button')).length === 2, 'pregunta: «' + (await texto(p, '#dper-otra-tx')).slice(0, 110) + '…»');
+    await foto(p, 'inv-9-otra-persona');
+    ok(await deLado(p) <= 0 && await p.$$eval('#dper-otra-b button', l => l.every(x => { const r = x.getBoundingClientRect(); return r.top > 0 && r.bottom <= innerHeight; })), 'la pregunta va sola y sus botones se ven completos');
+    await p.click('[data-otra=no]');
+    ok(await p.isHidden('#dper-otra') && await p.isVisible('#dper-ok'), '«Regresar» deja corregir el nombre');
+    await p.click('#dper-ok');
+    await p.waitForSelector('#dper-otra:not([hidden])');
+    await p.click('[data-otra=otra_persona]');
+    await p.waitForSelector('#dqr:not([hidden])');
+    await p.waitForFunction(() => /JUAN CARLOS/.test(document.getElementById('dqr-tit').textContent));
+    q = await leerQr(p, await p.getAttribute('#dqr-img', 'src'));
+    ok(q.texto === 'TMZ-0002' && /El QR TMZ-0001 de PEDRO RAMIREZ SOTO ya no sirve/.test(await texto(p, '#dqr-ok')), 'Juan recibe el suyo (' + q.texto + ') y dice que el de Pedro ya no sirve');
+    await p.click('#dqr-x');
+    await p.click('.dbajas summary');
+    await p.waitForSelector('.dbajas .dper.abierta');
+    ok(/Su QR TMZ-0001 ya no sirve y no se le da a nadie más/.test(await texto(p, '.dbajas')) && !(await p.$('.dbajas [data-qr]')), 'Pedro queda en «Dadas de baja» con su QR apagado');
+    await foto(p, 'inv-10-bajas');
+    ok(await deLado(p) <= 0, 'nada se sale de lado');
+
+    // ── 5) La planta ve que ya entró ──
+    await a.click('#t-emp'); await a.click('#t-inv');
+    await a.waitForSelector('.inv[data-estado=aceptada]');
+    ok(/Ya entró/.test(await texto(a, '.inv')) && /0 de 1 persona puede entrar/.test(await texto(a, '.inv')), 'la planta ve que ya entró y cómo va');
+    await a.click('.inv [data-inv-emp]');
+    await a.waitForSelector('#ficha:not([hidden]) #f-doc .dreq');
+    ok(/Mandarle otra contraseña/.test(await texto(a, '#b-emp-correo')), 'en su ficha: «Mandarle otra contraseña»');
+    await foto(a, 'inv-11-ficha');
+    ok(await deLado(a) <= 0, 'la ficha cabe en el teléfono');
+  } catch (e) { for (const [i, c] of b.contexts().entries()) for (const x of c.pages()) await x.screenshot({ path: `/tmp/ca-falla-${process.pid}-${i}.png` }).catch(() => {}); console.log('capturas: /tmp/ca-falla-' + process.pid + '-*.png'); throw e;
+  } finally { await b.close(); await smtp.cerrar(); }
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTodo bien');
   process.exit(fallas ? 1 : 0);
-})();
+})().catch(e => { console.log('FALLA ' + e.stack); process.exit(1); });

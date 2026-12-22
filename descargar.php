@@ -54,6 +54,7 @@ require_once __DIR__ . '/api/Correo.php';
 require_once __DIR__ . '/api/CarnetsPdf.php';
 require_once __DIR__ . '/api/ReportesMedico.php';
 require_once __DIR__ . '/api/ReportesInduccion.php';
+require_once __DIR__ . '/api/Gemini.php';
 require_once __DIR__ . '/api/Documental.php';
 
 $tipo = (string)($_GET['tipo'] ?? '');

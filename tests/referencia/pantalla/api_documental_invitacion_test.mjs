@@ -1,9 +1,10 @@
-// LAS INVITACIONES DEL CONTROL DOCUMENTAL (api/Documental.php, cuidado 51). Pedido del usuario (21/12/2026): «para generar las invitaciones
+// LAS INVITACIONES DEL CONTROL DOCUMENTAL (api/Documental.php, cuidado 51). Pedidos del usuario (21/12/2026): «para generar las invitaciones
 // para subir sus documentos. Necesito que en el perfil del gestor de planta se pueda hacer que ellos ingresen un correo y se envía la
-// invitación para subir la documentación tanto de su empresa como de su personal». El administrador de la planta (PLANTA) y Administración AVBA
-// escriben un correo; a la empresa le llega (desde el correo del Sistema de Gestión: un servidor de correo de PRUEBA, smtp_falso.mjs) el enlace
-// invitacion.html#k=<clave>; con él (sin cuenta, la clave en el encabezado X-Invitacion) registra su empresa y su cuenta PROVEEDOR una sola
-// vez y entra a su portal. Con las TRES plantas (PLANTAS_TMZ=1 bash tests/referencia/plantas.sh). Empresas, RFC y correos inventados.
+// invitación» y «cuando se mande esa invitación a través del correo electrónico se debe enviar un usuario y una contraseña… generarse
+// automáticamente, preferentemente utilizando para el usuario alguna parte de la empresa… La contraseña puede ser aleatoria». El administrador
+// de la planta (PLANTA) y Administración AVBA escriben el nombre y el correo; la empresa queda dada de alta con su cuenta y le llegan (desde el
+// correo del Sistema de Gestión: un servidor de correo de PRUEBA, smtp_falso.mjs) la dirección del portal, su usuario y su contraseña.
+// Con las TRES plantas (PLANTAS_TMZ=1 bash tests/referencia/plantas.sh). Empresas, RFC y correos inventados.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,8 +28,6 @@ const pedir = async (raiz, accion, tok, payload = {}, h = {}, metodo = 'POST') =
 };
 const post = (raiz, a, t, p, h) => pedir(raiz, a, t, p, h);
 const get = (raiz, a, t, p, h) => pedir(raiz, a, t, p, h, 'GET');
-const inv = (k, accion, p, metodo = 'POST') => pedir(TMZ, accion, '', p, { 'X-Invitacion': k }, metodo);
-const claveDe = url => (/#k=([A-Za-z0-9_-]+)/.exec(url || '') || [])[1] || '';
 const correoA = (para) => smtp.mensajes.filter(m => m.para.includes(para));
 const esperar = ms => new Promise(r => setTimeout(r, ms));
 
@@ -48,204 +47,143 @@ define('DB_USER', 'prueba');
 define('DB_PASS', 'prueba');
 `);
 
+  const entrar = (u, p) => post(TMZ, 'LOGIN', '', { usuario: u, password: p });
   // ── Sólo donde está el control documental (TMZ) ──
-  let r = await post(ATC, 'DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com' });
+  let r = await post(ATC, 'DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com', empresa: 'Montajes Demo' });
   ok(r.status === 'error' && /no está el control documental/.test(r.message), 'ATC: no hay invitaciones («' + r.message + '»)');
   r = await get(CDU, 'DOC_INVITACIONES', 'tok-planta');
   ok(r.status === 'error' && /no está el control documental/.test(r.message), 'CDU: tampoco');
-  r = await inv('x'.repeat(32), 'DOC_INV_VER', {}, 'GET');
-  r = await pedir(ATC, 'DOC_INV_VER', '', {}, { 'X-Invitacion': 'x'.repeat(32) }, 'GET');
-  ok(r.status === 'error' && /no está el control documental/.test(r.message), 'ATC: la página de la invitación dice que ahí no hay control documental');
+  for (const a of ['DOC_INV_VER', 'DOC_INV_ACEPTAR']) {
+    r = await post(TMZ, a, '', {}, { 'X-Invitacion': 'x'.repeat(32) });
+    ok(r.http === 401, a + ' (el enlace sin cuenta de antes) ya no existe: pide sesión');
+  }
+  ok((await fetch(TMZ + 'invitacion.html')).status === 404, 'ni su página');
   r = await get(TMZ, 'SESION', 'tok-planta');
   ok(r.documental === true && r.documental_invita === true, 'TMZ: la sesión del administrador de la planta dice que invita (su menú lo ofrece)');
-  r = await get(CDU, 'SESION', 'tok-planta');
-  ok(!r.documental, 'CDU: la sesión del administrador de la planta no trae el control documental');
 
-  // ── Quién invita ──
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com' });
-  ok(r.status === 'error' && r.codigo === 'SIN_LISTA', 'sin documentos en la lista no se invita (SIN_LISTA: «' + r.message + '»)');
-  r = await post(TMZ, 'DOC_TIPOS_TIPICOS', 'tok-planta', {});
-  ok(r.http === 403, 'el administrador de la planta no arma la lista de documentos (403)');
-  r = await post(TMZ, 'DOC_TIPOS_TIPICOS', 'tok-admin', {});
-  ok(r.status === 'success', 'Administración agrega la lista típica');
+  // ── Quién invita y lo que se pide ──
+  const M = { correo: ' Contacto@Montajes-Demo.com ', empresa: 'Montajes Industriales del Norte, S.A. de C.V.', nota: 'Necesitamos sus documentos antes del lunes.' };
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', M);
+  ok(r.codigo === 'SIN_LISTA' && sql('SELECT COUNT(*) FROM doc_empresas') === '0', 'sin documentos en la lista no se invita (SIN_LISTA: «' + r.message + '»)');
+  await post(TMZ, 'DOC_TIPOS_TIPICOS', 'tok-admin', {});
   for (const [tok, quien] of [['tok-punto1', 'el guardia'], ['tok-cliente', 'el cliente'], ['tok-medico', 'el servicio médico'], ['tok-nomina', 'Nómina']]) {
-    r = await post(TMZ, 'DOC_INVITAR', tok, { correo: 'otro@demo.com' });
+    r = await post(TMZ, 'DOC_INVITAR', tok, M);
     ok(r.http === 403, quien + ' no invita (403)');
   }
-  for (const a of ['DOC_EMPRESAS', 'DOC_COLA', 'DOC_TIPOS', 'DOC_MIO']) {
-    r = await get(TMZ, a, 'tok-planta');
-    ok(r.http === 403, 'el administrador de la planta no ve ' + a + ' (sólo las invitaciones)');
-  }
-  r = await get(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'x@demo.com' });
+  r = await get(TMZ, 'DOC_INVITAR', 'tok-planta', M);
   ok(r.http === 405, 'DOC_INVITAR sólo por POST');
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'no es un correo' });
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { ...M, correo: 'no es un correo' });
   ok(r.status === 'error' && /correo válido/.test(r.message), 'un correo mal escrito no se acepta');
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'a@demo.com' });
+  ok(r.status === 'error' && /nombre de la empresa/.test(r.message), 'sin el nombre tampoco: de ahí sale su usuario');
 
-  // ── La invitación y su correo ──
+  // ── La invitación: la empresa, su cuenta y el correo ──
   smtp.vaciar();
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: ' Contacto@Montajes-Demo.com ', empresa: 'Montajes Industriales Demo', nota: 'Necesitamos sus documentos antes del lunes.' });
-  ok(r.status === 'success' && r.enviado === true && /Se mandó la invitación a contacto@montajes-demo\.com/.test(r.message), 'el administrador de la planta invita: «' + r.message + '»');
-  const url1 = r.url, k1 = claveDe(url1), id1 = r.id;
-  ok(url1.startsWith('http://localhost:8796/controlaccesos-tmz/invitacion.html#k=') && k1.length === 32, 'responde el enlace de la planta (SITE_URL) con la clave en el fragmento');
-  ok(sql(`SELECT COUNT(*) FROM doc_invitaciones WHERE token = '${k1}'`) === '0' && sql(`SELECT token FROM doc_invitaciones WHERE id = ${id1}`).length === 64,
-     'en la base sólo queda la huella de la clave (no la clave)');
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', M);
+  const A = r;
+  ok(r.status === 'success' && r.enviado === true && r.usuario === 'montajes' && /Se mandó la invitación a contacto@montajes-demo\.com con su usuario «montajes»/.test(r.message), 'invita: «' + r.message + '»');
+  ok(/^[a-hj-km-np-z2-9]{4}-[a-hj-km-np-z2-9]{4}-[a-hj-km-np-z2-9]{4}$/.test(r.clave), 'la contraseña es al azar, en 3 grupos de 4 y sin letras que se confunden (i, l, o, 0, 1)');
+  ok(r.url === 'http://localhost:8796/controlaccesos-tmz/proveedor.html', 'con la dirección del portal de la planta');
+  ok(sql(`SELECT nombre, correos, activo FROM doc_empresas WHERE id = ${r.empresa_id}`) === 'Montajes Industriales del Norte, S.A. de C.V.\tcontacto@montajes-demo.com\t1', 'la empresa queda dada de alta con ese correo para sus avisos');
+  ok(sql(`SELECT u.rol FROM usuarios u JOIN doc_cuentas c ON c.usuario_id = u.id WHERE c.empresa_id = ${r.empresa_id}`) === 'PROVEEDOR', 'con su cuenta de proveedor');
   await esperar(200);
   let m = correoA('contacto@montajes-demo.com');
-  ok(m.length === 1 && m[0].de === DE, 'le llegó un correo, desde ' + DE);
-  ok(/Invitación/.test(m[0].asunto) && /Montajes Industriales Demo/.test(m[0].asunto) && /TMZ/.test(m[0].asunto), 'asunto: «' + m[0].asunto + '»');
-  ok(m[0].html.includes(url1.replace(/&/g, '&amp;')) && m[0].texto.includes(url1), 'el correo trae el enlace (en el botón y en el texto)');
-  ok(/Registrar a mi empresa/.test(m[0].html) && /ADMINISTRADOR DE PLANTA/.test(m[0].html) && /Necesitamos sus documentos antes del lunes/.test(m[0].html),
-     'el correo dice quién invita, trae el botón y el mensaje de quien invita');
-  ok(/Opinión de cumplimiento del SAT/.test(m[0].html) && /Identificación oficial \(INE\)/.test(m[0].html) && /sólo de quien hace trabajos en altura/.test(m[0].html),
-     'el correo trae lo que se pide (de la empresa y de cada persona, con su actividad)');
-  ok(/TMZ-0001/.test(m[0].html) && /vale hasta el/.test(m[0].html), 'el correo dice el carnet que recibe cada persona y hasta cuándo vale');
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com' });
-  ok(r.status === 'error' && r.codigo === 'YA_INVITADA' && r.id === id1, 'otra al mismo correo pendiente: YA_INVITADA con su id («Reenviar»)');
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com', aunque: 1 });
-  ok(r.codigo === 'YA_INVITADA', '…aunque se insista (se usa «Reenviar»)');
+  ok(m.length === 1 && m[0].de === DE && /acceso/.test(m[0].asunto) && /TMZ/.test(m[0].asunto), 'le llegó un correo desde ' + DE + ': «' + m[0].asunto + '»');
+  ok([m[0].html, m[0].texto].every(t => t.includes(A.url) && t.includes('montajes') && t.includes(A.clave)), 'con la dirección, su usuario y su contraseña (en el correo y en su versión de texto)');
+  ok(/Entrar al portal/.test(m[0].html) && /ADMINISTRADOR DE PLANTA/.test(m[0].html) && /Necesitamos sus documentos antes del lunes/.test(m[0].html) && !m[0].asunto.includes(A.clave), 'dice quién invita, su mensaje y trae el botón; la contraseña no va en el asunto');
+  ok(/Opinión de cumplimiento del SAT/.test(m[0].html) && /Identificación oficial \(INE\)/.test(m[0].html) && /sólo de quien hace trabajos en altura/.test(m[0].html) && /descargar el QR/.test(m[0].html), 'y lo que se pide, con su QR');
+  const volcado = execSync('mysqldump --skip-extended-insert -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz').toString();
+  ok(!volcado.includes(A.clave), 'la contraseña no queda escrita en ninguna tabla de la base');
 
-  // ── La lista ──
-  r = await get(TMZ, 'DOC_INVITACIONES', 'tok-planta');
-  let i1 = (r.invitaciones || []).find(x => x.id === id1);
-  ok(r.status === 'success' && r.totales.pendientes === 1 && i1 && i1.estado === 'pendiente' && i1.envio === 'enviado' && i1.abierta === '' && i1.por === 'ADMINISTRADOR DE PLANTA',
-     'la lista: pendiente, enviada, todavía no abre el enlace, quién la mandó');
-  ok(!r.crudo.includes(k1), 'la lista no trae la clave');
-  r = await get(TMZ, 'DOC_INVITACIONES', 'tok-punto1');
-  ok(r.http === 403, 'el guardia no ve las invitaciones');
+  // ── El usuario sale del nombre, sin repetirse (tampoco con las otras plantas) ──
+  const nombres = [['Montajes del Golfo SA de CV', 'montajes.golfo'], ['Grupo Andamios y Estructuras S. de R.L.', 'andamios'], ['La Peña Ñandú', 'pena'], ['Soluciones 3M Demo', 'soluciones'], ['R y S', 'rys'], ['Planta Demo', 'planta.demo']];
+  for (const [n, u] of nombres) {
+    r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'c' + Math.random().toString(36).slice(2, 8) + '@demo.com', empresa: n });
+    ok(r.status === 'success' && r.usuario === u, '«' + n + '» → «' + r.usuario + '»');
+  }
+  r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'electrica', nombre: 'GUARDIA DE CDU', rol: 'ACCESOS', turno: 'D', password: 'Guardia2026' });
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'e@demo.com', empresa: 'Eléctrica Demo' });
+  ok(r.usuario === 'electrica.demo', 'si ese usuario ya existe en otra planta, toma el siguiente («' + r.usuario + '»)');
 
-  // ── La página de la invitación (sin cuenta) ──
-  let t0 = Date.now();
-  r = await inv('A'.repeat(32), 'DOC_INV_VER', {}, 'GET');
-  ok(r.http === 401 && r.codigo === 'INVITACION' && Date.now() - t0 >= 280, 'una clave inventada: 401 y espera (frena a quien quiera adivinar)');
-  r = await pedir(TMZ, 'DOC_INV_VER', '', {}, {}, 'GET');
-  ok(r.http === 401, 'sin clave: 401');
-  r = await inv(k1, 'DOC_INV_VER', {}, 'GET');
-  ok(r.status === 'success' && r.correo === 'contacto@montajes-demo.com' && r.empresa === 'Montajes Industriales Demo' && r.por === 'ADMINISTRADOR DE PLANTA' && r.planta === 'TMZ',
-     'con la clave: para quién es, de quién y de qué planta');
-  ok(r.lista && r.lista.E.length === 8 && r.lista.P.length === 8 && r.usuario_sugerido === 'contacto' && r.carnet === 'TMZ-0001', 'lo que se pide, el usuario que se sugiere y el carnet');
-  r = await get(TMZ, 'DOC_INVITACIONES', 'tok-planta');
-  i1 = r.invitaciones.find(x => x.id === id1);
-  ok(i1.abierta !== '', 'la lista ya dice que abrió el enlace');
-  r = await inv(k1, 'DOC_INV_ACEPTAR', {}, 'GET');
-  ok(r.http === 405, 'registrarse sólo por POST');
-  const base = { nombre: 'Montajes Industriales del Golfo', rfc: 'MIG120315AB1', contacto: 'Laura Elena Castañeda Ruiz', telefono: '8112345678', usuario: 'montajes.golfo', password: 'clave-segura-1', password2: 'clave-segura-1' };
-  r = await inv(k1, 'DOC_INV_ACEPTAR', { ...base, rfc: 'ABC' });
-  ok(r.status === 'error' && /RFC/.test(r.message), 'un RFC sin formato: «' + r.message + '»');
-  r = await inv(k1, 'DOC_INV_ACEPTAR', { ...base, contacto: 'Laura' });
-  ok(r.status === 'error' && /nombre completo/.test(r.message), 'sin el nombre completo de quien la atiende');
-  r = await inv(k1, 'DOC_INV_ACEPTAR', { ...base, password2: 'otra-cosa-9' });
-  ok(r.status === 'error' && /no coinciden/.test(r.message), 'las contraseñas no coinciden');
-  r = await inv(k1, 'DOC_INV_ACEPTAR', { ...base, password: 'corta', password2: 'corta' });
-  ok(r.status === 'error' && /8 caracteres/.test(r.message), 'una contraseña corta (la regla de las cuentas)');
-  const empresasAntes = sql('SELECT COUNT(*) FROM doc_empresas');
-  r = await inv(k1, 'DOC_INV_ACEPTAR', { ...base, usuario: 'planta' });
-  ok(r.status === 'error' && /Ya existe la cuenta/.test(r.message) && sql('SELECT COUNT(*) FROM doc_empresas') === empresasAntes && sql(`SELECT estado FROM doc_invitaciones WHERE id = ${id1}`) === 'P',
-     'un usuario que ya existe: no se crea la empresa (las dos o ninguna) y la invitación sigue sirviendo');
-  r = await inv(k1, 'DOC_INV_ACEPTAR', base);
-  ok(r.status === 'success' && r.sesion && r.sesion.rol === 'PROVEEDOR' && r.sesion.token && r.usuario === 'montajes.golfo', 'la empresa se registra y queda con su sesión: «' + r.message + '»');
-  const tokProv = r.sesion.token, empId = r.empresa_id;
-  ok(sql(`SELECT CONCAT(nombre, '|', rfc, '|', correos, '|', contacto) FROM doc_empresas WHERE id = ${empId}`) === 'Montajes Industriales del Golfo|MIG120315AB1|contacto@montajes-demo.com|Laura Elena Castañeda Ruiz',
-     'su empresa: nombre, RFC, el correo de la invitación para los avisos y quién la atiende');
-  ok(sql(`SELECT COUNT(*) FROM doc_cuentas c JOIN usuarios u ON u.id = c.usuario_id WHERE c.empresa_id = ${empId} AND u.usuario = 'montajes.golfo' AND u.rol = 'PROVEEDOR'`) === '1',
-     'su cuenta PROVEEDOR, ligada a su empresa');
-  r = await get(TMZ, 'DOC_MIO', tokProv);
-  ok(r.status === 'success' && r.empresa.nombre === 'Montajes Industriales del Golfo' && r.req.length === 8, 'con esa sesión entra a su portal (sus documentos por subir)');
-  r = await post(TMZ, 'LOGIN', '', { usuario: 'montajes.golfo', password: 'clave-segura-1' });
-  ok(r.status === 'success' && r.rol === 'PROVEEDOR', 'después entra con su usuario y su contraseña');
-  r = await inv(k1, 'DOC_INV_ACEPTAR', { ...base, nombre: 'Otra Empresa Demo', usuario: 'otra.demo' });
-  ok(r.status === 'error' && r.codigo === 'ACEPTADA' && sql(`SELECT COUNT(*) FROM usuarios WHERE usuario = 'otra.demo'`) === '0', 'la invitación sirve una vez (ACEPTADA)');
-  r = await inv(k1, 'DOC_INV_VER', {}, 'GET');
-  ok(r.codigo === 'ACEPTADA' && r.usuario === 'montajes.golfo', 'abrirla otra vez dice que ya se registró y con qué usuario');
-  r = await get(TMZ, 'DOC_INVITACIONES', 'tok-planta');
-  i1 = r.invitaciones.find(x => x.id === id1);
-  ok(i1.estado === 'aceptada' && i1.cuenta === 'montajes.golfo' && i1.registrada && i1.registrada.nombre === 'Montajes Industriales del Golfo' && i1.registrada.documentos.total === 8 && i1.registrada.personas === 0,
-     'la lista: ya se registró, con su usuario y cómo va su empresa (documentos 0/8, sin personal)');
-  r = await post(TMZ, 'DOC_INVITACION_REENVIAR', 'tok-planta', { id: id1 });
-  ok(r.status === 'error' && /ya se registró/.test(r.message), 'una usada no se reenvía');
-  r = await post(TMZ, 'DOC_INVITACION_CANCELAR', 'tok-planta', { id: id1 });
-  ok(r.status === 'error' && /Administración AVBA/.test(r.message), 'una usada no se cancela (la empresa la desactiva Administración)');
+  // ── Una que ya está ──
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'otro@demo.com', empresa: 'MONTAJES INDUSTRIALES DEL NORTE SA DE CV' });
+  ok(r.codigo === 'YA_EMPRESA' && r.empresa_id === A.empresa_id, 'el nombre de una que ya está: YA_EMPRESA con su id');
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com', empresa: 'Otra Razón Demo' });
+  ok(r.codigo === 'YA_CORREO', 'el correo de otra empresa: pregunta antes («' + r.message + '»)');
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com', empresa: 'Otra Razón Demo', aunque: 1 });
+  ok(r.status === 'success' && r.usuario === 'otra', 'y con «aunque» la da de alta');
 
-  // ── Ese correo y ese nombre ya son de una empresa ──
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com' });
-  ok(r.status === 'error' && r.codigo === 'YA_EMPRESA' && /Montajes Industriales del Golfo/.test(r.message), 'el correo ya es de una empresa: YA_EMPRESA');
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'compras@golfo-demo.com', empresa: 'MONTAJES INDUSTRIALES DEL GOLFO' });
-  ok(r.status === 'error' && r.codigo === 'YA_EMPRESA', 'el nombre ya es de una empresa: YA_EMPRESA');
+  // ── Entra, y su portal le pide cambiar la contraseña del correo ──
+  r = await get(TMZ, 'DOC_INVITACIONES', 'tok-planta');
+  let i1 = r.invitaciones.find(x => x.id === A.id);
+  ok(i1.estado === 'pendiente' && i1.cuenta === 'montajes' && i1.envio === 'enviado' && i1.por === 'ADMINISTRADOR DE PLANTA' && !r.crudo.includes(A.clave), 'la lista: todavía no entra, su usuario y quién la mandó (sin la contraseña)');
+  let L = await entrar('montajes', A.clave);
+  ok(L.status === 'success' && L.rol === 'PROVEEDOR', 'entra con lo que le llegó');
+  r = await get(TMZ, 'DOC_MIO', L.token);
+  ok(r.clave_inicial === true && r.usuario === 'montajes' && !('nota' in r.empresa), 'su portal sabe que sigue con la contraseña del correo');
+  r = await get(TMZ, 'DOC_INVITACIONES', 'tok-planta');
+  i1 = r.invitaciones.find(x => x.id === A.id);
+  ok(i1.estado === 'aceptada' && i1.entro !== '' && i1.registrada.documentos.total === 8, 'la lista ya dice que entró y cómo va');
+  r = await post(TMZ, 'CAMBIAR_MI_CONTRASENA', L.token, { actual: A.clave, nueva: 'MontajesNorte26' });
+  L = await entrar('montajes', 'MontajesNorte26');
+  r = await get(TMZ, 'DOC_MIO', L.token);
+  ok(r.clave_inicial === false, 'al cambiarla, ya no se la pide');
+
+  // ── Completa los datos de su empresa ──
+  r = await post(TMZ, 'DOC_MI_EMPRESA', L.token, { rfc: 'ABC', correos: 'contacto@montajes-demo.com' });
+  ok(r.status === 'error' && /formato de un RFC/.test(r.message), 'un RFC mal escrito no');
+  r = await post(TMZ, 'DOC_MI_EMPRESA', L.token, { rfc: 'min010203ab1', correos: '' });
+  ok(r.status === 'error' && /al menos un correo/.test(r.message), 'sin correo para los avisos tampoco');
+  r = await post(TMZ, 'DOC_MI_EMPRESA', L.token, { rfc: 'min010203ab1', contacto: 'Laura Demo', telefono: '8180000000', correos: 'contacto@montajes-demo.com; rh@montajes-demo.com', nombre: 'Otro Nombre', id: 2, activo: 0 });
+  ok(r.status === 'success' && sql(`SELECT nombre, rfc, contacto, correos, activo FROM doc_empresas WHERE id = ${A.empresa_id}`) === 'Montajes Industriales del Norte, S.A. de C.V.\tMIN010203AB1\tLaura Demo\tcontacto@montajes-demo.com, rh@montajes-demo.com\t1', 'guarda su RFC, contacto, teléfono y correos (no su nombre ni otra empresa)');
+  r = await post(TMZ, 'DOC_MI_EMPRESA', 'tok-planta', { rfc: 'MIN010203AB1' });
+  ok(r.http === 403 || r.status === 'error', 'es sólo de la empresa');
+
+  // ── Mandarlo otra vez ──
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { empresa_id: A.empresa_id, correo: 'rh@montajes-demo.com' });
+  ok(r.codigo === 'YA_ENTRO' && (await entrar('montajes', 'MontajesNorte26')).status === 'success', 'a la que ya entró, pregunta antes de cambiarle la contraseña («' + r.message.slice(0, 90) + '…»)');
   smtp.vaciar();
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-admin', { correo: 'compras@golfo-demo.com', empresa: 'Montajes Industriales del Golfo', aunque: 1 });
-  ok(r.status === 'success' && r.enviado, 'con «aunque» sí se manda (Administración AVBA también invita)');
-  const k2 = claveDe(r.url);
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { empresa_id: A.empresa_id, correo: 'rh@montajes-demo.com', aunque: 1 });
   await esperar(200);
-  ok(correoA('compras@golfo-demo.com').length === 1 && /Administración AVBA/.test(correoA('compras@golfo-demo.com')[0].html), 'el correo de Administración dice «Administración AVBA»');
-  r = await inv(k2, 'DOC_INV_ACEPTAR', { ...base, usuario: 'golfo.compras' });
-  ok(r.status === 'error' && /Ya está registrada la empresa/.test(r.message), 'al registrarse, una empresa con el mismo nombre no se repite');
-
-  // ── Reenviar y cancelar ──
-  smtp.vaciar();
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'seguridad@andamios-demo.com' });
-  const id3 = r.id, k3 = claveDe(r.url);
-  r = await post(TMZ, 'DOC_INVITACION_REENVIAR', 'tok-planta', { id: id3 });
-  const k3b = claveDe(r.url);
-  ok(r.status === 'success' && k3b && k3b !== k3 && /ya no sirve/.test(r.message), 'reenviar: otra clave («' + r.message + '»)');
-  await esperar(200);
-  ok(correoA('seguridad@andamios-demo.com').length === 2, 'le llegaron los dos correos');
-  r = await inv(k3, 'DOC_INV_VER', {}, 'GET');
-  ok(r.http === 401, 'el enlace anterior ya no sirve');
-  r = await inv(k3b, 'DOC_INV_VER', {}, 'GET');
-  ok(r.status === 'success', 'el nuevo sí');
+  m = correoA('rh@montajes-demo.com'); if (!m.length) console.log(JSON.stringify(r), smtp.mensajes.map(x => x.para));
+  ok(r.status === 'success' && r.usuario === 'montajes' && r.clave !== A.clave && /contraseña nueva/i.test(m[0].asunto) && !/Lo que se pide/.test(m[0].html), 'con «aunque», le llega una contraseña nueva («' + m[0].asunto + '»)');
+  ok((await entrar('montajes', 'MontajesNorte26')).status === 'error' && (await get(TMZ, 'DOC_MIO', L.token)).http === 401 && (await entrar('montajes', r.clave)).status === 'success', 'la que usaba deja de servir, se cierran sus sesiones y entra con la nueva');
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'compras@golfo-demo.com', empresa: 'Pailería del Golfo' });
+  const G = r;
+  r = await post(TMZ, 'DOC_INVITACION_REENVIAR', 'tok-planta', { id: G.id });
+  ok(r.status === 'success' && r.usuario === G.usuario && r.clave !== G.clave && (await entrar(G.usuario, G.clave)).status === 'error', '«Mandar otra vez»: el mismo usuario con otra contraseña; la anterior ya no sirve');
+  const G2 = r;
   r = await get(TMZ, 'DOC_INVITACIONES', 'tok-planta');
-  ok(r.invitaciones.find(x => x.id === id3).envios === 2, 'la lista cuenta los envíos');
-  r = await post(TMZ, 'DOC_INVITACION_CANCELAR', 'tok-planta', { id: id3 });
-  ok(r.status === 'success' && /ya no sirve/.test(r.message), 'cancelar: «' + r.message + '»');
-  r = await inv(k3b, 'DOC_INV_VER', {}, 'GET');
-  ok(r.codigo === 'CANCELADA', 'la cancelada dice que se canceló');
-  r = await inv(k3b, 'DOC_INV_ACEPTAR', { ...base, nombre: 'Andamios Demo', usuario: 'andamios.demo' });
-  ok(r.codigo === 'CANCELADA' && sql(`SELECT COUNT(*) FROM usuarios WHERE usuario = 'andamios.demo'`) === '0', 'con una cancelada no se registra nadie');
-  r = await post(TMZ, 'DOC_INVITACION_REENVIAR', 'tok-planta', { id: id3 });
+  ok(r.invitaciones.filter(x => x.empresa === 'Pailería del Golfo').length === 1 && r.totales.canceladas === 0, 'en la lista sale una sola vez');
+
+  // ── Cancelar ──
+  r = await post(TMZ, 'DOC_INVITACION_CANCELAR', 'tok-planta', { id: G2.id });
+  ok(r.status === 'success' && (await entrar(G.usuario, G2.clave)).status === 'error' && sql(`SELECT activo FROM doc_empresas WHERE id = ${G.empresa_id}`) === '0', 'se cancela: su usuario ya no entra y la empresa, que no tenía nada, queda desactivada');
+  r = await post(TMZ, 'DOC_INVITACION_REENVIAR', 'tok-planta', { id: G2.id });
   ok(r.status === 'error' && /canceló/.test(r.message), 'una cancelada no se reenvía');
-
-  // ── Vencida ──
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'rh@soldaduras-demo.com', empresa: 'Soldaduras Demo' });
-  const id4 = r.id, k4 = claveDe(r.url);
-  sql(`UPDATE doc_invitaciones SET vence = '2020-01-01 00:00:00' WHERE id = ${id4}`);
-  r = await inv(k4, 'DOC_INV_VER', {}, 'GET');
-  ok(r.codigo === 'VENCIDA' && /venció/.test(r.message), 'la vencida: «' + r.message + '»');
   r = await get(TMZ, 'DOC_INVITACIONES', 'tok-planta');
-  ok(r.invitaciones.find(x => x.id === id4).estado === 'vencida' && r.totales.vencidas === 1, 'la lista la dice vencida');
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'rh@soldaduras-demo.com' });
-  ok(r.status === 'success', 'a un correo con una vencida se le puede mandar otra');
-  sql(`UPDATE doc_invitaciones SET estado = 'X' WHERE id = ${r.id}`);
-  r = await post(TMZ, 'DOC_INVITACION_REENVIAR', 'tok-planta', { id: id4 });
-  const k4b = claveDe(r.url);
-  ok(r.status === 'success', 'la vencida se reenvía');
-  r = await inv(k4b, 'DOC_INV_VER', {}, 'GET');
-  ok(r.status === 'success', '…y vuelve a servir');
+  i1 = r.invitaciones.find(x => x.registrada && x.registrada.id === A.empresa_id);
+  r = await post(TMZ, 'DOC_INVITACION_CANCELAR', 'tok-planta', { id: i1.id });
+  ok(r.status === 'error' && /ya entró al portal/.test(r.message), 'la que ya entró no se cancela (se desactiva en su ficha)');
 
   // ── El correo no sale ──
   smtp.fallarAuth = true;
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'ventas@grúas-demo.com'.replace('ú', 'u') });
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'ventas@gruas-demo.com', empresa: 'Grúas Demo' });
   smtp.fallarAuth = false;
-  ok(r.status === 'success' && r.enviado === false && /no salió/.test(r.message) && claveDe(r.url), 'si el correo no sale: queda lista con su enlace para mandarlo por otro medio («' + r.message.slice(0, 80) + '…»)');
-  r = await get(TMZ, 'DOC_INVITACIONES', 'tok-planta');
-  ok(r.invitaciones.find(x => x.correo === 'ventas@gruas-demo.com').envio === 'error', 'la lista dice que el correo no salió');
+  ok(r.status === 'success' && r.enviado === false && r.usuario === 'gruas' && (await entrar('gruas', r.clave)).status === 'success', 'si el correo no sale, el acceso queda listo para mandarlo por otro medio («' + r.message.slice(0, 80) + '…»)');
 
-  // ── La bitácora del correo ──
-  ok(+sql(`SELECT COUNT(*) FROM correos_envios WHERE tipo = 'invitacion'`) >= 7 && sql(`SELECT COUNT(*) FROM correos_envios WHERE resumen LIKE '%${k1}%' OR items LIKE '%${k1}%' OR asunto LIKE '%${k1}%'`) === '0',
-     'cada envío queda en la bitácora como «invitacion» (sin la clave)');
+  // ── La bitácora y el tope ──
+  ok(+sql(`SELECT COUNT(*) FROM correos_envios WHERE tipo = 'invitacion'`) >= 12, 'cada envío queda en la bitácora como «invitacion»');
   r = await get(TMZ, 'CORREOS_ENVIADOS', 'tok-admin');
-  ok(r.envios.some(e => e.tipo === 'invitacion' && e.quien === 'ADMINISTRADOR DE PLANTA'), 'Administración ve los envíos en «Últimos envíos»');
-
-  // ── El tope por hora ──
-  const yo = sql(`SELECT usuario FROM usuarios WHERE usuario = 'planta'`);
-  sql(`INSERT INTO correos_envios (cuando, usuario, usuario_nombre, rol, tipo, para, resultado) SELECT NOW(), '${yo}', 'X', 'PLANTA', 'invitacion', 'x@demo.com', 'enviado' FROM doc_tipos LIMIT 16`);
-  sql(`INSERT INTO correos_envios (cuando, usuario, usuario_nombre, rol, tipo, para, resultado) SELECT NOW(), '${yo}', 'X', 'PLANTA', 'invitacion', 'x@demo.com', 'enviado' FROM doc_tipos LIMIT 16`);
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'tope@demo.com' });
-  ok(r.status === 'error' && /última hora/.test(r.message), 'el tope por hora: «' + r.message + '»');
-  sql(`DELETE FROM correos_envios WHERE usuario_nombre = 'X'`);
+  ok(r.envios.some(e => e.tipo === 'invitacion' && e.quien === 'ADMINISTRADOR DE PLANTA') && !r.crudo.includes(A.clave), 'Administración ve los envíos, sin la contraseña');
+  for (let i = 0; i < 2; i++) sql(`INSERT INTO correos_envios (cuando, usuario, usuario_nombre, rol, tipo, para, resultado) SELECT NOW(), 'planta', 'X', 'PLANTA', 'invitacion', 'x@demo.com', 'enviado' FROM doc_tipos LIMIT 16`);
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'tope@demo.com', empresa: 'Tope Demo' });
+  ok(r.status === 'error' && /última hora/.test(r.message) && sql(`SELECT COUNT(*) FROM doc_empresas WHERE nombre = 'Tope Demo'`) === '0', 'el tope por hora: «' + r.message + '»');
 
   // ── La vista previa de los perfiles (TMZ): sólo ver ──
   r = await get(TMZ, 'DOC_INVITACIONES', 'tok-admin', {}, { 'X-Vista-Previa': 'rol:PLANTA' });
   ok(r.status === 'success' && r.invitaciones.length >= 5, 'la vista previa del administrador de la planta ve la lista');
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-admin', { correo: 'vp@demo.com' }, { 'X-Vista-Previa': 'rol:PLANTA' });
+  r = await post(TMZ, 'DOC_INVITAR', 'tok-admin', { correo: 'vp@demo.com', empresa: 'VP Demo' }, { 'X-Vista-Previa': 'rol:PLANTA' });
   ok(r.http === 403 && r.codigo === 'VISTA_PREVIA', 'pero no manda invitaciones');
 } finally {
   await smtp.cerrar();

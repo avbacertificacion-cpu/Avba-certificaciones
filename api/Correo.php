@@ -317,8 +317,8 @@ final class Correo {
 
     /**
      * La invitación del control documental (api/Documental.php, cuidado 51): al correo que escribió el administrador de la planta (o
-     * Administración AVBA), el enlace para que la empresa se registre y suba sus documentos. Con la nota de quien invita arriba. En la
-     * bitácora como «invitacion» (sólo el id de la invitación; el enlace no se guarda). ['ok' => bool, 'message' => texto]
+     * Administración AVBA), la dirección del portal con su usuario y su contraseña para que suba sus documentos. Con la nota de quien invita
+     * arriba. En la bitácora como «invitacion» (sólo el id de la invitación; la contraseña no se guarda). ['ok' => bool, 'message' => texto]
      */
     public function invitacionDocumental(array $usr, string $para, string $asunto, string $titulo, string $dentro, string $texto, string $nota, int $id): array {
         if (!filter_var($para, FILTER_VALIDATE_EMAIL)) return ['ok' => false, 'message' => 'No es un correo válido.'];

@@ -110,22 +110,26 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     await a.fill('#e-nombre', 'Montajes de Prueba S.A. de C.V.');
     await a.fill('#e-rfc', 'MDP010203AB1');
     await a.fill('#e-correos', 'documentos@montajes-prueba.com');
-    await a.fill('#e-usuario', 'montajes.prueba');
-    await a.fill('#e-pass', 'proveedor-123');
+    ok(await a.isChecked('input[name=e-quien][value=correo]'), 'sus documentos los sube la empresa (si no se elige otra cosa): se le crea su acceso');
     await a.click('#e-ok');
-    ok(/montajes\.prueba/.test(await toast(a, /Se dio de alta/)), 'la empresa y su cuenta');
+    await a.waitForSelector('#acc-v:not([hidden])');
+    const USU = await texto(a, '#acc-usuario'), CLAVE = await texto(a, '#acc-clave');
+    ok(USU === 'montajes' && /^\w{4}-\w{4}-\w{4}$/.test(CLAVE) && /El correo no salió/.test(await texto(a, '#acc-tit')), 'la empresa con su usuario «' + USU + '» y su contraseña (aquí no hay correo de salida: lo dice, para mandárselos)');
+    await a.click('#acc-x');
+    ok((await texto(a, '#acc-clave')) === '', 'al cerrarla, la contraseña ya no queda en la página');
     await a.waitForSelector('#ficha:not([hidden])');
-    await a.waitForFunction(() => /montajes\.prueba/.test(document.getElementById('f-cuentas').textContent) && document.querySelectorAll('#f-doc .dreq').length === 8);
-    ok((await texto(a, '#f-nombre')) === 'Montajes de Prueba S.A. de C.V.' && /montajes\.prueba/.test(await texto(a, '#f-cuentas')) && /nunca/.test(await texto(a, '#f-cuentas')),
+    await a.waitForFunction(() => /montajes/.test(document.getElementById('f-cuentas').textContent) && document.querySelectorAll('#f-doc .dreq').length === 8);
+    ok((await texto(a, '#f-nombre')) === 'Montajes de Prueba S.A. de C.V.' && /montajes/.test(await texto(a, '#f-cuentas')) && /nunca/.test(await texto(a, '#f-cuentas')),
        'su ficha: la cuenta (último acceso: nunca)');
     await foto(a, '02-ficha');
     ok(/proveedor\.html/.test(await texto(a, '#f-url')), 'la ficha dice la dirección del portal');
     ok((await a.$$('#f-doc .dreq')).length === 8 && /Personal 0\/0/.test(await texto(a, '#f-doc .dtabs')), 'sus 8 documentos de la empresa, sin personal');
 
     // ── 3) El proveedor, en su teléfono ──
-    const p = await entrar(b, 'montajes.prueba', 'proveedor-123', /proveedor\.html/);
+    const p = await entrar(b, USU, CLAVE, /proveedor\.html/);
     await p.waitForSelector('#todo:not([hidden])');
     ok(/Montajes de Prueba/.test(await texto(p, '#emp-nombre')) && /Faltan 8 documentos/.test(await texto(p, '#emp-estado')), 'entra directo a su portal: faltan 8 documentos');
+    ok(await p.isVisible('#c-clave') && /Registra a tu personal/.test(await texto(p, '#pasos')), 'le pide cambiar la contraseña del correo y le dice por dónde empezar');
     await foto(p, '03-portal');
     ok(await deLado(p) <= 0, 'su portal no se sale de lado a 390 px');
     ok(await p.$$eval('[data-dtab]', l => l.every(x => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), 'las dos pestañas se ven completas en el teléfono');
@@ -133,6 +137,7 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     await p.click('#dper-nueva');
     await p.waitForFunction(() => document.activeElement && document.activeElement.id === 'dper-nombre');
     await p.fill('#dper-nombre', 'Ramiro Esteban Villarreal Duarte');
+    await p.click('#dper-mas summary');
     await p.fill('#dper-curp', C1.slice(0, 17) + ((+C1[17] + 1) % 10));
     ok(/Revisa la CURP/.test(await texto(p, '#dper-curp-tx')), 'una CURP con el último número mal se avisa al escribirla');
     await p.fill('#dper-curp', C1.toLowerCase());
@@ -144,6 +149,9 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     await foto(p, '04-persona-form');
     await p.click('#dper-ok');
     ok(/Se registró/.test(await toast(p, /Se registró/)), 'se registra');
+    await p.waitForSelector('#dqr:not([hidden])');
+    ok(/todavía no entra: faltan 13 documentos/.test(await texto(p, '#dqr-entra')), 'y sale su QR para descargarlo, aunque todavía no entra');
+    await p.click('#dqr-x');
     await p.waitForSelector('.dper.abierta');
     const nReq = (await p.$$('.dper.abierta .dreq')).length;
     ok(nReq === 5 && /0 de 5 documentos/.test(await texto(p, '.dper.abierta .dper-cab')), 'su tarjeta abierta con sus 5 documentos (con el DC-3 de alturas)');

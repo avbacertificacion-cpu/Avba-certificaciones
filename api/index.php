@@ -40,6 +40,7 @@ require_once __DIR__ . '/Correo.php';
 require_once __DIR__ . '/CarnetsPdf.php';
 require_once __DIR__ . '/ReportesMedico.php';
 require_once __DIR__ . '/ReportesInduccion.php';
+require_once __DIR__ . '/Gemini.php';
 require_once __DIR__ . '/Documental.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -147,24 +148,6 @@ try {
         $r = $rg->enviar($datos, $_FILES['frente'] ?? [], $_FILES['reverso'] ?? []);
         $http = (int)($r['http'] ?? 200); unset($r['http']);
         respuesta($r, $http);
-    }
-
-    // ── La invitación del control documental (sólo la planta que lo tiene: TMZ; api/Documental.php, cuidado 51) ──
-    // Pedido del usuario: «en el perfil del gestor de planta se pueda hacer que ellos ingresen un correo y se envía la invitación para
-    // subir la documentación tanto de su empresa como de su personal». Sin cuenta, con la clave de la invitación en el encabezado
-    // X-Invitacion (invitacion.html#k=<clave>, la del correo): sólo verla (DOC_INV_VER) y registrar a la empresa con su cuenta
-    // (DOC_INV_ACEPTAR, una vez). Una clave mala espera 300 ms.
-    if (in_array($accion, Documental::ACCIONES_INVITACION, true)) {
-        if (!Documental::disponible()) respuesta(Documental::noDisponible());
-        $doc = new Documental($pdo);
-        $inv = $doc->invPorClave(Documental::deInvitacion());
-        if (!$inv) {
-            usleep(300000);                                                // frena a quien quiera adivinar la clave
-            respuesta(['status' => 'error', 'codigo' => 'INVITACION', 'message' => 'Este enlace no sirve: ábrelo completo desde el correo de la invitación o pide que te la vuelvan a mandar.'], 401);
-        }
-        if ($accion === 'DOC_INV_VER') respuesta($doc->invVer($inv));
-        if ($metodo !== 'POST') respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
-        respuesta($doc->invAceptar($inv, $datos, $auth));
     }
 
     // ── Con sesión ────────────────────────────────────────
@@ -365,7 +348,7 @@ try {
                       + (ControlAccesos::esAuxiliar($usr) ? ['carga' => ['ids_automaticos' => Planta::ids()['automaticos'], 'sharepoint' => Planta::sharepoint()]] : [])
                       // (TMZ) El control documental: Administración AVBA lo ve en su menú (la revisión y el proveedor entran directo a su página)
                       + (Documental::disponible() && in_array((string)$usr['rol'], ['ADMIN', Documental::REVISOR], true) ? ['documental' => true] : [])
-                      // (TMZ) …y el administrador de la planta, sólo las invitaciones de las empresas (su menú: «Invitar a los contratistas»)
+                      // (TMZ) …y el administrador de la planta: las empresas, su personal, sus documentos y las invitaciones (no la revisión)
                       + (Documental::disponible() && (string)$usr['rol'] === 'PLANTA' ? ['documental' => true, 'documental_invita' => true] : [])
                       + (!empty($usr['vista_previa']) ? ['vista_previa' => true, 'ejemplo' => !empty($usr['ejemplo'])] : [])
                       // El cliente o el personal de AVBA que ve varias plantas: las otras (sus botones en el tablero y el menú) y, si
@@ -561,13 +544,21 @@ try {
         case 'DOC_CUENTA_CREAR': case 'DOC_CUENTA_EDITAR': case 'DOC_TIPOS': case 'DOC_TIPO_GUARDAR': case 'DOC_TIPO_ORDEN':
         case 'DOC_TIPOS_TIPICOS': case 'DOC_PERSONA': case 'DOC_PERSONA_GUARDAR': case 'DOC_PERSONA_BAJA': case 'DOC_SUBIR':
         case 'DOC_ARCHIVO': case 'DOC_QUITAR':
-        // …y las invitaciones: el administrador de la planta (y Administración AVBA) escribe un correo y a la empresa le llega el enlace
-        // para registrarse y subir sus documentos (pedido del usuario, 21/12/2026). Es lo único del control documental que hace la planta.
+        // …marcar que un documento «sí cumple» aunque no haya archivo (el administrador de la planta y Administración AVBA)
+        case 'DOC_CUMPLE': case 'DOC_CUMPLE_QUITAR':
+        // …el QR de cada persona (la imagen para descargarla) y los datos que completa la empresa
+        case 'DOC_QR': case 'DOC_MI_EMPRESA':
+        // …el análisis automático de cada documento con Gemini y su conexión (Administración AVBA)
+        case 'DOC_ANALIZAR': case 'DOC_PEDIR_REVISION': case 'DOC_IA': case 'DOC_IA_GUARDAR':
+        // …y las invitaciones: el administrador de la planta (y Administración AVBA) escribe el nombre y el correo de la empresa y le
+        // llegan su usuario y su contraseña para subir sus documentos (pedido del usuario, 21/12/2026). El administrador de la planta también da de alta a las
+        // empresas, registra a su personal y sube por ellas (Documental::ACCIONES_PLANTA); no revisa ni cambia la lista de documentos.
         case 'DOC_INVITAR': case 'DOC_INVITACIONES': case 'DOC_INVITACION_REENVIAR': case 'DOC_INVITACION_CANCELAR':
             if (!Documental::disponible()) respuesta(Documental::noDisponible());
             $planta = ($usr['rol'] ?? '') === 'PLANTA' && in_array($accion, Documental::ACCIONES_PLANTA, true);
             if (!$esAdmin && !$planta && !Documental::esRevisor($usr) && !Documental::esProveedor($usr))
-                respuesta(['status' => 'error', 'message' => 'El control documental lo ven la revisión documental de AVBA, Administración AVBA y cada empresa (el administrador de la planta, sólo las invitaciones).'], 403);
+                respuesta(['status' => 'error', 'message' => ($usr['rol'] ?? '') === 'PLANTA' ? 'La revisión de los documentos y la lista de lo que se pide son de AVBA.'
+                    : 'El control documental lo ven la revisión documental de AVBA, Administración AVBA, el administrador de la planta y cada empresa.'], 403);
             respuesta((new Documental($pdo))->accion($accion, $datos, $_FILES['archivo'] ?? [], $usr, $auth));
 
         // ── Control de asistencia AVBA (Asistencia.php): plantas, colaboradores y pase de lista ──

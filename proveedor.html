@@ -12,13 +12,18 @@
 <link rel="stylesheet" href="css/documental.css">
 <!--
   EL PORTAL DE PROVEEDORES (perfil PROVEEDOR: la cuenta de una empresa; sólo la planta con el control documental: TMZ; cuidado 51).
-  Pedido del usuario (21/12/2026): «todo lo que ya tenemos inclusive el control documental»; la revisión la hace AVBA.
-  · Cómo va la empresa (documentos de la empresa, personal completo, lo que hay que corregir y lo que está en revisión) y los avisos de los
-    últimos días (lo que se aprobó, se observó o se rechazó, con su motivo y «Corregir»).
+  Pedidos del usuario (21/12/2026): «todo lo que ya tenemos inclusive el control documental»; «el cliente deberá poder descargar el QR de su
+  personal una vez que haya llenado los datos básicos: nombre, puesto… el ingreso se le negará si no tiene toda la documentación»; la revisión
+  la hace AVBA.
+  · Entra con el usuario y la contraseña que le llegaron por correo; mientras use ésa, el portal le pide cambiarla (#c-clave).
+  · «Empieza aquí» (#c-pasos): registrar a su personal, descargar los QR y subir los documentos, hasta que hizo los tres.
+  · Cómo va la empresa (documentos de la empresa, quién puede entrar, lo que hay que corregir y lo que está en revisión), sus datos
+    («Editar mis datos»: DOC_MI_EMPRESA; el nombre lo cambia la planta o AVBA) y los avisos de los últimos días (lo que se aprobó, se
+    observó o se rechazó, con su motivo y «Corregir»).
   · «Documentos de la empresa» y «Personal» (js/documental.js, el mismo código de la ficha de la empresa en documental.html): cada documento
-    con su estado y «Subir» (fotos o PDF, en partes); registrar, editar y dar de baja a cada persona (nombre, CURP validada, NSS opcional,
-    puesto y sus trabajos de riesgo, que piden sus DC-3).
-  · «Cambiar mi contraseña» y «Salir». La revisión documental de AVBA y Administración van a documental.html; los demás perfiles, a su página.
+    con su estado y «Subir» (fotos o PDF, en partes); registrar a cada persona (nombre y puesto; CURP, NSS y sus trabajos de riesgo, después),
+    «Descargar su QR», editar y dar de baja.
+  · «Cambiar mi contraseña» y «Salir». La revisión documental, Administración y la planta van a documental.html; los demás, a su página.
 -->
 <style>
   .pie{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
@@ -35,6 +40,15 @@
   .avisos li:first-child{border-top:0}
   .avisos li div{flex:1 1 220px;min-width:0;font-size:13.5px;line-height:1.4;overflow-wrap:anywhere}
   .avisos li small{color:var(--sub);display:block}
+  .cab{display:flex;gap:8px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+  .cab>div{flex:1 1 220px;min-width:0}
+  #c-clave{border:2px solid var(--ambar)}
+  .pasos{display:grid;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+  .pasos li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--borde);border-radius:12px;padding:10px 12px;background:#fafbfd}
+  .pasos .num{flex:none;width:28px;height:28px;border-radius:50%;background:var(--azul);color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center}
+  .pasos li.hecho .num{background:var(--verde)}
+  .pasos .tx{flex:1 1 200px;min-width:0;font-size:14.5px;font-weight:700;line-height:1.35}
+  .pasos .tx small{display:block;font-weight:500;color:var(--sub);font-size:12.5px;margin-top:1px}
 </style>
 </head>
 <body>
@@ -46,9 +60,20 @@
   <div class="card" id="cargando"><p>Cargando…</p></div>
 
   <div id="todo" hidden>
+    <section class="card" id="c-clave" hidden>
+      <h2>Cambia tu contraseña</h2>
+      <p>Entraste con la que te llegó por correo. Pon una tuya para que nadie más entre con ella.</p>
+      <button class="btn chico" type="button" id="b-clave" style="margin-top:10px">Cambiarla ahora</button>
+    </section>
+
+    <section class="card" id="c-pasos" aria-labelledby="t-pasos" hidden>
+      <h2 id="t-pasos">Empieza aquí</h2>
+      <ol class="pasos" id="pasos"></ol>
+    </section>
+
     <section class="card" id="c-empresa" aria-labelledby="t-empresa">
-      <h2 id="t-empresa">Tu empresa</h2>
-      <p id="emp-nombre"></p>
+      <div class="cab"><div><h2 id="t-empresa">Tu empresa</h2>
+      <p id="emp-nombre"></p></div><button class="btn sec chico" type="button" id="b-datos">Editar mis datos</button></div>
       <p class="estado-g" id="emp-estado"></p>
       <div class="cifras" id="cifras"></div>
       <p style="margin-top:10px">Sube cada documento con la cámara del teléfono o en PDF. AVBA lo revisa: si algo no está bien, aquí verás el motivo (y te llega un correo) para corregirlo.</p>
@@ -77,6 +102,23 @@
   </div>
 </main>
 
+<!-- Los datos de la empresa -->
+<div class="dfondo" id="dat-v" hidden>
+  <div class="dventana" role="dialog" aria-modal="true" aria-labelledby="dat-tit">
+    <h3 id="dat-tit">Datos de tu empresa</h3><p class="de" id="dat-de"></p>
+    <form id="f-dat" autocomplete="off" novalidate>
+      <div class="campo"><label for="d-rfc">RFC</label><input id="d-rfc" maxlength="13" autocapitalize="characters" spellcheck="false" placeholder="12 o 13 caracteres"></div>
+      <div class="campo"><label for="d-contacto">Quién ve los documentos (nombre)</label><input id="d-contacto" maxlength="150"></div>
+      <div class="campo"><label for="d-tel">Teléfono</label><input id="d-tel" maxlength="40" inputmode="tel"></div>
+      <div class="campo"><label for="d-correos">Correos para los avisos</label><input id="d-correos" maxlength="600" autocapitalize="none" spellcheck="false" placeholder="uno@empresa.com, otro@empresa.com">
+        <small>Ahí te avisamos cuando hay que corregir un documento (hasta 6, separados por coma).</small></div>
+      <p class="aviso info">Si el nombre de la empresa está mal, avísale al administrador de la planta: él lo corrige.</p>
+      <div class="aviso mal" id="d-err" hidden role="alert"></div>
+      <div class="fila"><button class="btn" type="submit" id="d-ok">Guardar</button><button class="btn sec" type="button" id="d-no">Cancelar</button></div>
+    </form>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script src="js/destinos.js"></script>
@@ -90,8 +132,8 @@
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   if (!ses || !ses.token) { location.replace('login.html?volver=proveedor.html'); return; }
   var previa = !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa);
-  // La revisión documental y Administración van a la suya; los demás perfiles, a su página
-  if (ses.rol === 'ADMIN' || ses.rol === 'REVISOR') { location.replace('documental.html'); return; }
+  // La revisión documental, Administración y la planta van a la suya; los demás perfiles, a su página
+  if (ses.rol === 'ADMIN' || ses.rol === 'REVISOR' || ses.rol === 'PLANTA') { location.replace('documental.html'); return; }
   if (ses.rol !== 'PROVEEDOR') {
     var d = (window.CA_DESTINOS || {})[ses.rol];
     if (d && d !== 'proveedor.html') { location.replace(d); return; }
@@ -124,13 +166,59 @@
       if (r.status !== 'success') { $('todo').hidden = true; $('sin-permiso-tx').textContent = r.message || 'No se pudo abrir el portal.'; $('sin-permiso').hidden = false; return; }
       ULTIMO = r;
       $('sin-permiso').hidden = true; $('todo').hidden = false;
-      pintarResumen(r);
+      $('c-clave').hidden = !r.clave_inicial || previa;
+      $('b-datos').hidden = previa;
+      pintarPasos(r); pintarResumen(r);
       DOC.pintar($('doc'), r);
     }).catch(function (e) { $('cargando').hidden = true; toast(e.message || 'No se pudo conectar.', true); });
   }
+  /** Los primeros pasos: registrar a su personal (con nombre y puesto ya hay QR) y subir los documentos; se quitan cuando ya hizo todo */
+  function pintarPasos(r) {
+    var act = r.personas.filter(function (p) { return p.activo; }), s = r.resumen;
+    var subio = s.faltan === 0 && s.personas > 0;
+    $('c-pasos').hidden = subio;
+    if (subio) return;
+    var qr = act.some(function (p) { return p.carnet; });
+    $('pasos').innerHTML = [
+      [act.length > 0, 'Registra a tu personal', act.length ? act.length + (act.length === 1 ? ' persona registrada' : ' personas registradas') : 'Con su nombre y su puesto basta', previa ? '' : '<button class="btn' + (act.length ? ' sec' : '') + ' chico" type="button" data-paso="persona">+ Registrar persona</button>'],
+      [false, 'Descarga su QR', qr ? 'Está en cada persona, aunque le falten documentos' : 'Sale en cuanto registras a la persona', qr ? '<button class="btn sec chico" type="button" data-paso="personal">Ver a mi personal</button>' : ''],
+      [false, 'Sube los documentos', (s.faltan === 1 ? 'Falta 1' : 'Faltan ' + s.faltan) + ' por subir. El QR abre la puerta cuando AVBA los aprueba', s.faltan ? '<button class="btn sec chico" type="button" data-paso="docs">Subir documentos</button>' : '']
+    ].map(function (x, i) {
+      return '<li' + (x[0] ? ' class="hecho"' : '') + '><span class="num">' + (x[0] ? '✔' : i + 1) + '</span><span class="tx">' + x[1] + '<small>' + esc(x[2]) + '</small></span>' + x[3] + '</li>';
+    }).join('');
+  }
+  $('pasos').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-paso]'); if (!b) return;
+    var v = b.getAttribute('data-paso');
+    DOC.irA(v === 'docs' ? 'docs' : 'personal');
+    if (v === 'persona') DOC.nuevaPersona(); else $('doc').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('b-clave').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); $('f-pass').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+
+  /* ── Los datos de la empresa ── */
+  function cerrarDatos() { $('dat-v').hidden = true; document.body.classList.remove('dv-abierto'); }
+  $('b-datos').addEventListener('click', function () {
+    var e = ULTIMO.empresa;
+    $('dat-de').textContent = e.nombre;
+    $('d-rfc').value = e.rfc; $('d-contacto').value = e.contacto; $('d-tel').value = e.telefono; $('d-correos').value = e.correos;
+    $('d-err').hidden = true; $('dat-v').hidden = false; document.body.classList.add('dv-abierto'); $('d-rfc').focus();
+  });
+  $('d-no').addEventListener('click', cerrarDatos);
+  $('dat-v').addEventListener('click', function (ev) { if (ev.target === this) cerrarDatos(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('dat-v').hidden) cerrarDatos(); });
+  $('f-dat').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    $('d-ok').disabled = true;
+    api('DOC_MI_EMPRESA', { rfc: $('d-rfc').value, contacto: $('d-contacto').value, telefono: $('d-tel').value, correos: $('d-correos').value }).then(function (r) {
+      $('d-ok').disabled = false;
+      if (r.status !== 'success') { $('d-err').textContent = r.message || 'No se pudo guardar.'; $('d-err').hidden = false; return; }
+      cerrarDatos(); toast(r.message); cargar();
+    }).catch(function (e) { $('d-ok').disabled = false; $('d-err').textContent = e.message; $('d-err').hidden = false; });
+  });
+
   function pintarResumen(r) {
     var e = r.empresa, s = r.resumen, d = s.documentos;
-    $('emp-nombre').textContent = e.nombre + (e.rfc ? ' · RFC ' + e.rfc : '');
+    $('emp-nombre').textContent = e.nombre + (e.rfc ? ' · RFC ' + e.rfc : ' · falta tu RFC');
     $('hola').textContent = e.nombre + ' · Control documental';
     var ok = s.completa;
     $('emp-estado').className = 'estado-g ' + (ok ? 'ok' : 'no');
@@ -183,7 +271,7 @@
     $('b-pass-ok').disabled = true;
     api('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
       $('b-pass-ok').disabled = false;
-      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); } else msg((r && r.message) || 'No se pudo cambiar.');
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); $('c-clave').hidden = true; } else msg((r && r.message) || 'No se pudo cambiar.');
     }).catch(function (e) { $('b-pass-ok').disabled = false; msg((e && e.message) || 'No se pudo conectar con el servidor.'); });
   });
 })();

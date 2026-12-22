@@ -2,14 +2,22 @@
    EL CONTROL DOCUMENTAL: lo que comparten el portal del proveedor (proveedor.html) y la revisión documental de AVBA
    (documental.html, la ficha de cada empresa). Cuidado 51; api/Documental.php.
 
-   CA_DOC.iniciar({api, postForm, token, toast, recargar, empresaId, revisa, previa}) →
+   CA_DOC.iniciar({api, postForm, token, toast, recargar, empresaId, revisa, marca, previa}) →
      { pintar(el, datos)   los documentos de la empresa y su personal (lo que responden DOC_MIO y DOC_EMPRESA),
        subir(req, persona) la ventana para subir un documento (fotos o PDF, en partes: DOC_SUBIR y después cada hoja, DOC_ARCHIVO),
        ver(doc, titulo)    el visor de sus hojas,
+       qr(persona)         su QR de ingreso, para descargarlo como imagen o compartirlo (DOC_QR; basta con su nombre y su puesto),
        chip(estado), hojaUrl(id, mini) }
+   · El análisis automático (Gemini; DOC_ANALIZAR, con ia_activa): al terminar de subir un documento se pide, y lo que encontró se ve en su
+     tarjeta (.dia); lo que se regresó solo trae «Pedir que lo revise AVBA» (DOC_PEDIR_REVISION).
+   · Un QR es de UNA persona para siempre: si al editar se escribe el nombre de alguien más, la ventana lo dice (#dper-otra) y el servidor
+     apaga el QR de antes y le da uno nuevo a la otra (api/Documental.php, «Las personas»).
    · api(accion, payload, metodo) → Promise de la respuesta (JSON); postForm(FormData) → Promise (multipart).
    · recargar() vuelve a pedir los datos y llama pintar (después de subir, guardar o quitar).
-   · revisa: la revisión documental o Administración (corrige el nombre y la CURP aunque ya tenga documentos aprobados).
+   · revisa: la revisión documental, Administración o el administrador de la planta (corrige el nombre y la CURP aunque ya tenga
+     documentos aprobados).
+   · marca: el administrador de la planta y Administración AVBA: marcan que un documento «sí cumple» aunque no haya archivo (DOC_CUMPLE):
+     uno, todo lo de una persona, lo de la empresa, lo de su personal o todo; y quitan la marca (DOC_CUMPLE_QUITAR).
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -62,6 +70,38 @@
     function api(a, p, m) { return o.api(a, p, m); }
     function toast(t, err) { if (o.toast) o.toast(t, err); }
     function hojaUrl(id, mini) { return 'descargar.php?tipo=doc_hoja&id=' + id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(o.token()); }
+    /** El estado de un requisito: el de una marca sin archivo lo dice */
+    function chipReq(r) { return r.sin_archivo ? '<span class="dchip ' + (r.estado === 'por_vencer' ? 'ambar' : 'verde') + '" data-estado="' + esc(r.estado) + '" data-marca>✔ Cumple, sin archivo</span>' : chip(r.estado); }
+    var MARCA = !!o.marca && !o.previa;
+    /* ── Lo que encontró el análisis automático en un documento que espera revisión o que se regresó solo ── */
+    var ANALIZANDO = {};
+    function htmlIa(d) {
+      if (!d || !d.hojas.length) return '';
+      if (ANALIZANDO[d.uid]) return '<div class="dia va" data-ia="va">🤖 Leyendo el documento… (unos segundos)</div>';
+      var ia = d.ia;
+      if (!ia || (d.estado !== 'P' && !(d.estado === 'O' && ia.auto === 'O'))) return '';
+      if (ia.estado !== 'ok') return o.revisa ? '<div class="dia va" data-ia="error">🤖 No se pudo analizar: ' + esc(ia.error) + '</div>' : '';
+      var l = ia.hallazgos.filter(function (h) { return h[0] !== 'bien'; }), n = ia.pedido ? 'Va a revisarlo una persona de AVBA.' : '';
+      return '<div class="dia ' + ia.veredicto + '" data-ia="' + ia.veredicto + '"><b>🤖 Lectura automática: ' + esc(ia.texto.toLowerCase()) + '</b>' +
+        (l.length ? '<ul>' + l.map(function (h) { return '<li>' + (h[0] === 'mal' ? '✖ ' : '⚠ ') + esc(h[1]) + '</li>'; }).join('') + '</ul>' : '') +
+        (n ? '<span>' + n + '</span>' : d.estado === 'P' ? '<span>' + (ia.veredicto === 'mal' ? 'Si tiene razón, sube el correcto; si no, déjalo así: lo revisa AVBA.' : 'Falta que lo apruebe AVBA.') + '</span>' : '') + '</div>';
+    }
+    /** Pide el análisis de lo que se acaba de subir (si Gemini está conectado) y enseña lo que encontró */
+    function analizar(uidDoc, nombre) {
+      if (!DATOS || !DATOS.ia_activa || o.previa) return;
+      ANALIZANDO[uidDoc] = true; pintar();
+      function fin() { delete ANALIZANDO[uidDoc]; return o.recargar(); }
+      api('DOC_ANALIZAR', { uid: uidDoc }).then(function (r) {
+        if (r.en_proceso) { setTimeout(fin, 15000); return; }
+        fin();
+        if (r.status === 'success' && r.ia && r.ia.estado === 'ok') toast('🤖 «' + nombre + '»: ' + (r.decidio === 'A' ? 'aprobado.' : r.ia.veredicto === 'bien' ? 'todo cuadra. Falta que lo apruebe AVBA.' : r.ia.hallazgos[0][1]), r.ia.veredicto === 'mal');
+      }).catch(fin);
+    }
+    function pedirRevision(id) {
+      if (!confirm('¿Pedir que lo revise una persona de AVBA? Hazlo si el documento está bien y la lectura automática se equivocó.')) return;
+      api('DOC_PEDIR_REVISION', { id: id }).then(function (r) { toast(r.message || 'Listo.', r.status !== 'success'); if (r.status === 'success') o.recargar(); })
+        .catch(function (e) { toast(e.message || 'No se pudo conectar.', true); });
+    }
     function chip(estado) { var e = ESTADO[estado] || ['gris', estado]; return '<span class="dchip ' + e[0] + '" data-estado="' + esc(estado) + '">' + esc(e[1]) + '</span>'; }
 
     /* ── Lo que se ve: los documentos de la empresa y su personal ── */
@@ -77,10 +117,16 @@
         else if (r.estado === 'observado' || r.estado === 'rechazado') acc.push('<button class="btn chico" type="button" data-subir="' + clave + '">Corregir: subir otro</button>');
         else if (r.estado === 'cargando') acc.push('<button class="btn chico" type="button" data-subir="' + clave + '">Volver a subir</button>');
         else if (r.estado === 'por_vencer' && (!nuevo || nuevo.estado === 'O' || nuevo.estado === 'R')) acc.push('<button class="btn chico" type="button" data-subir="' + clave + '">Renovar</button>');
-        else if (r.cumple && !nuevo) acc.push('<button class="btn sec chico" type="button" data-subir="' + clave + '">Subir uno nuevo</button>');
+        else if (r.estado === 'revision' && nuevo && nuevo.ia && nuevo.ia.veredicto === 'mal' && !nuevo.ia.pedido) acc.push('<button class="btn chico" type="button" data-subir="' + clave + '">Subir el correcto</button>');
+        else if (r.cumple && !nuevo) acc.push('<button class="btn sec chico" type="button" data-subir="' + clave + '">' + (r.sin_archivo ? 'Subir el archivo' : 'Subir uno nuevo') + '</button>');
+        // Sí cumple, aunque no haya archivo (el administrador de la planta y Administración AVBA)
+        if (MARCA && !r.cumple) acc.push('<button class="btn sec chico dsi" type="button" data-cumple="' + clave + '">✔ Sí cumple</button>');
+        if (MARCA && r.sin_archivo) acc.push('<button class="btn sec chico" type="button" data-cumple="' + clave + '">Cambiar la marca</button>',
+                                             '<button class="btn peligro chico" type="button" data-nocumple="' + clave + '">Quitar la marca</button>');
       }
       if (nuevo && nuevo.hojas.length) acc.push('<button class="btn sec chico" type="button" data-ver="' + nuevo.id + '" data-clave="' + clave + '">Ver ' + (r.cumple ? 'el nuevo' : 'lo que se subió') + '</button>');
       if (actual && actual.hojas.length) acc.push('<button class="btn sec chico" type="button" data-ver="' + actual.id + '" data-clave="' + clave + '">Ver' + (nuevo ? ' el aprobado' : '') + '</button>');
+      if (!o.previa && nuevo && nuevo.estado === 'O' && nuevo.ia && nuevo.ia.auto === 'O') acc.push('<button class="btn sec chico" type="button" data-pedir="' + nuevo.id + '">Pedir que lo revise AVBA</button>');
       if (!o.previa && nuevo && (nuevo.estado === 'C' || nuevo.estado === 'P')) acc.push('<button class="btn peligro chico" type="button" data-quitar="' + esc(nuevo.uid) + '" data-clave="' + clave + '">Quitar</button>');
       var info = [];
       if (r.actividad) info.push('Por su actividad: ' + r.actividad);
@@ -88,17 +134,18 @@
       if (r.paginas > 1) info.push(hojasTxt(r.paginas));
       var hechos = '';
       var d = nuevo || actual;
-      if (d) hechos = 'Subido el ' + cuando(d.subido) + (d.subio ? ' por ' + d.subio : '') + (d.revisado ? ' · revisado el ' + cuando(d.revisado) + (d.revisor ? ' por ' + d.revisor : '') : '');
+      if (d && !d.sin_archivo) hechos = 'Subido el ' + cuando(d.subido) + (d.subio ? ' por ' + d.subio : '') + (d.revisado ? ' · revisado el ' + cuando(d.revisado) + (d.revisor ? ' por ' + d.revisor : '') : '');
+      if (actual && actual.sin_archivo) hechos += (hechos ? ' · ' : '') + 'Lo marcó ' + (actual.revisor || '—') + ' el ' + cuando(actual.revisado) + (actual.nota ? ' («' + actual.nota + '»)' : '');
       var antes = '';
       if (r.antes && r.antes.length) {
         antes = '<details><summary>Historial (' + r.antes.length + ')</summary><ul>' + r.antes.map(function (a) {
-          return '<li>' + esc(a.estado_texto) + ' · subido el ' + esc(cuando(a.subido)) + (a.revisado ? ' · revisado el ' + esc(cuando(a.revisado)) + (a.revisor ? ' por ' + esc(a.revisor) : '') : '')
+          return '<li>' + esc(a.estado_texto) + (a.sin_archivo ? '' : ' · subido el ' + esc(cuando(a.subido))) + (a.sin_archivo ? ' · el ' + esc(cuando(a.revisado)) + (a.revisor ? ' por ' + esc(a.revisor) : '') : a.revisado ? ' · revisado el ' + esc(cuando(a.revisado)) + (a.revisor ? ' por ' + esc(a.revisor) : '') : '')
             + (a.motivo ? ' · «' + esc(a.motivo) + '»' : '') + (a.hojas.length ? ' <a href="#" data-ver="' + a.id + '" data-clave="' + clave + '">Ver</a>' : '') + '</li>';
         }).join('') + '</ul></details>';
       }
       return '<div class="dreq ' + color + '" data-req="' + clave + '" data-estado="' + esc(r.estado) + '">' +
-        '<div class="dreq-cab"><b>' + esc(r.nombre) + '</b>' + chip(r.estado) + '</div>' +
-        '<div class="dreq-tx">' + esc(r.texto) + '</div>' +
+        '<div class="dreq-cab"><b>' + esc(r.nombre) + '</b>' + chipReq(r) + '</div>' +
+        '<div class="dreq-tx">' + esc(r.texto) + '</div>' + htmlIa(nuevo) +
         (r.accion && r.ayuda ? '<div class="dreq-ayuda">' + esc(r.ayuda) + '</div>' : '') +
         '<div class="dreq-ayuda">' + esc(info.join(' · ')) + (hechos ? '<br>' + esc(hechos) : '') + '</div>' +
         '<div class="dreq-acc">' + acc.join('') + '</div>' + antes + '</div>';
@@ -119,11 +166,14 @@
     function htmlAcceso(p) {
       if (!p.carnet || !p.activo) return '';
       var a = p.acceso || { entra: false, motivos: [], avisos: [] };
-      var imp = '<a class="btn sec chico" href="' + urlCarnets([p.carnet]) + '" data-carnet="' + esc(p.carnet) + '">🪪 Imprimir su carnet</a>';
-      if (a.entra) return '<div class="dacceso si" data-acceso="si"><b>✔ Puede entrar a la planta</b><span>Su carnet <b>' + esc(p.carnet) + '</b> entra en la caseta.' +
+      var imp = '<button class="btn chico" type="button" data-qr="' + p.id + '">⬇ Descargar su QR</button><a class="btn sec chico" href="' + urlCarnets([p.carnet]) + '" data-carnet="' + esc(p.carnet) + '">🪪 Carnet para imprimir</a>';
+      var debe = p.resumen.total - p.resumen.cumple;
+      if (MARCA && debe > 0) imp += '<button class="btn sec chico dsi" type="button" data-cumple-persona="' + p.id + '">✔ Sí cumple con todo lo suyo (' + debe + ')</button>';
+      imp = '<div class="fila">' + imp + '</div>';
+      if (a.entra) return '<div class="dacceso si" data-acceso="si"><b>✔ Puede entrar a la planta</b><span>Su carnet <b>' + esc(p.carnet) + '</b> ya entra en la caseta.' +
         (a.avisos.length ? ' Vence pronto: ' + esc(a.avisos.join(' · ')) + '.' : '') + '</span>' + imp + '</div>';
       var m = a.motivos.slice(0, 4).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + (a.motivos.length > 4 ? '<li>y ' + (a.motivos.length - 4) + ' más</li>' : '');
-      return '<div class="dacceso no" data-acceso="no"><b>⛔ Todavía no entra</b><span>Ya tiene su carnet <b>' + esc(p.carnet) + '</b>, pero en la caseta le niegan la entrada hasta que AVBA apruebe lo que falta:</span>' +
+      return '<div class="dacceso no" data-acceso="no"><b>⛔ Todavía no entra</b><span>Ya tiene su QR <b>' + esc(p.carnet) + '</b> y lo puedes descargar, pero en la caseta le niegan la entrada hasta que ' + (MARCA ? 'se apruebe o se marque' : 'AVBA apruebe') + ' lo que falta:</span>' +
         '<ul>' + m + '</ul>' + imp + '</div>';
     }
     /** carnets.html con esos carnets (la hoja sale lista) */
@@ -134,20 +184,31 @@
       var pct = s.total ? Math.round(100 * s.cumple / s.total) : 0;
       return '<article class="dper' + (abierta ? ' abierta' : '') + '" data-persona="' + p.id + '">' +
         '<button class="dper-cab" type="button" data-abrir="' + p.id + '" aria-expanded="' + abierta + '">' +
-          '<span class="dper-n"><b>' + esc(p.nombre) + '</b><small>' + (p.carnet ? '<span class="dcarnet">' + esc(p.carnet) + '</span> · ' : '') + esc(p.curp) + (p.puesto ? ' · ' + esc(p.puesto) : '') +
+          '<span class="dper-n"><b>' + esc(p.nombre) + '</b><small>' + (p.carnet ? '<span class="dcarnet">' + esc(p.carnet) + '</span> · ' : '') + esc(p.puesto || 'Sin puesto') +
           ' · ' + s.cumple + ' de ' + s.total + ' documentos</small><span class="dbarra"><i style="width:' + pct + '%"></i></span></span>' +
           '<span>' + resumenPersona(p) + '</span><span class="flecha" aria-hidden="true">›</span></button>' +
         '<div class="dper-dentro"' + (abierta ? '' : ' hidden') + '>' +
-          '<div class="dper-datos">' + (p.nss ? '<span>NSS ' + esc(p.nss) + '</span>' : '') +
+          '<div class="dper-datos"><span>' + (p.curp ? 'CURP ' + esc(p.curp) : 'Sin CURP: agrégala con «Editar»') + '</span>' + (p.nss ? '<span>NSS ' + esc(p.nss) + '</span>' : '') +
             (p.actividades.length ? p.actividades.map(function (a) { return '<span class="etq azul">' + esc(a) + '</span>'; }).join(' ') : '<span>Sin actividades de riesgo</span>') +
             (o.previa ? '' : '<span class="fila"><button class="btn sec chico" type="button" data-editar="' + p.id + '">Editar</button>' +
               (p.activo ? '<button class="btn peligro chico" type="button" data-baja="' + p.id + '">Dar de baja</button>'
                         : '<button class="btn sec chico" type="button" data-alta="' + p.id + '">Reactivar</button>') + '</span>') +
           '</div>' +
-          (p.activo ? '' : '<p class="aviso info">Dada de baja el ' + esc(cuando(p.baja)) + (p.baja_por ? ' por ' + esc(p.baja_por) : '') + '. Sus documentos se quedan en el historial; en la caseta, su carnet ya no entra.</p>') +
+          (p.activo ? '' : '<p class="aviso info">Dada de baja el ' + esc(cuando(p.baja)) + (p.baja_por ? ' por ' + esc(p.baja_por) : '') + '. ' + (p.carnet ? 'Su QR ' + esc(p.carnet) + ' ya no sirve y no se le da a nadie más: si lo trae impreso, recójanlo. ' : '') + 'Sus documentos se quedan en el historial.</p>') +
           htmlAcceso(p) +
           '<div class="dreqs">' + (p.req.length ? p.req.map(function (r) { return htmlReq(r, p); }).join('') : '<p class="dvacio">No se le pide ningún documento.</p>') + '</div>' +
         '</div></article>';
+    }
+    /* «Sí cumple» de toda la empresa: lo que falta (de la empresa, de su personal o todo) y las marcas que ya tiene */
+    function htmlMarcas(r) {
+      if (!o.marca) return '';
+      var pend = (r.pendientes_empresa || 0) + (r.pendientes_personal || 0), hay = r.sin_archivo || 0;
+      if (!pend && !hay) return '';
+      return '<div class="dmarcas" id="dmarcas"><div class="tx">' +
+        (pend ? '<b>¿Ya cumple, pero no tienes el archivo?</b><span>Puedes marcar que cumple ' + (pend === 1 ? 'el documento que falta' : 'los ' + pend + ' documentos que faltan') + ' sin subirlos. En cada documento también está «✔ Sí cumple».</span>' : '') +
+        (hay ? '<span>' + (hay === 1 ? '1 documento marcado' : hay + ' documentos marcados') + ' como que cumple' + (hay === 1 ? '' : 'n') + ', sin archivo.</span>' : '') + '</div>' +
+        (MARCA ? '<div class="fila">' + (pend ? '<button class="btn chico" type="button" id="dmarcar-todo">✔ Marcar que cumple</button>' : '') +
+          (hay ? '<button class="btn sec chico" type="button" id="dmarcas-quitar">Quitar las marcas</button>' : '') + '</div>' : '') + '</div>';
     }
     function pintar(el, d) {
       if (el) EL = el;
@@ -158,12 +219,13 @@
       if (d.max_hojas) MAXH = d.max_hojas;
       if (d.hoy) HOY = d.hoy;
       REQS = {};
+      var bajasAbiertas = !!el.querySelector('.dbajas[open]');          // al volver a pintar, «Dadas de baja» sigue como estaba
       var r = d.resumen || {}, rd = r.documentos || { cumple: 0, total: 0 };
       var activas = d.personas.filter(function (p) { return p.activo; }), bajas = d.personas.filter(function (p) { return !p.activo; });
       var f = FILTRO.trim().toUpperCase();
       var vistas = !f ? activas : activas.filter(function (p) { return (p.nombre + ' ' + p.curp + ' ' + p.puesto + ' ' + (p.carnet || '')).toUpperCase().indexOf(f) >= 0; });
       var carnets = activas.map(function (p) { return p.carnet; }).filter(Boolean);
-      el.innerHTML =
+      el.innerHTML = htmlMarcas(r) +
         '<div class="dtabs" role="tablist">' +
           '<button type="button" role="tab" data-dtab="docs" aria-selected="' + (PESTANA === 'docs') + '">Documentos de la empresa <b>' + rd.cumple + '/' + rd.total + '</b></button>' +
           '<button type="button" role="tab" data-dtab="personal" aria-selected="' + (PESTANA === 'personal') + '">Personal <b>' + (r.completas || 0) + '/' + (r.personas || 0) + '</b></button>' +
@@ -175,12 +237,12 @@
         '<section class="dpanel" data-dpanel="personal"' + (PESTANA === 'personal' ? '' : ' hidden') + '>' +
           '<div class="dper-barra">' + (activas.length > 6 ? '<input type="search" id="dper-q" placeholder="Buscar por nombre, carnet, CURP o puesto" value="' + esc(FILTRO) + '" aria-label="Buscar persona">' : '') +
             (o.previa ? '' : '<button class="btn" type="button" id="dper-nueva">+ Registrar persona</button>') +
-            (carnets.length ? '<a class="btn sec" id="dper-carnets" href="' + urlCarnets(carnets) + '">🪪 Imprimir carnets (' + carnets.length + ')</a>' : '') + '</div>' +
+            (carnets.length ? '<a class="btn sec" id="dper-carnets" href="' + urlCarnets(carnets) + '">🪪 Imprimir los carnets (' + carnets.length + ')</a>' : '') + '</div>' +
           (activas.length ? '<p class="dentran" id="dper-entran">' + (r.entran || 0) + ' de ' + activas.length + (activas.length === 1 ? ' persona puede' : ' personas pueden') + ' entrar hoy a la planta' +
-            ((r.entran || 0) < activas.length ? ': las demás ya tienen su carnet, pero la caseta les niega la entrada hasta que AVBA apruebe lo que les falta.' : '.') + '</p>' : '') +
+            ((r.entran || 0) < activas.length ? ': las demás ya tienen su QR, pero la caseta les niega la entrada hasta que ' + (MARCA ? 'se apruebe o se marque' : 'AVBA apruebe') + ' lo que les falta.' : '.') + '</p>' : '') +
           '<div class="dper-lista">' + (vistas.length ? vistas.map(htmlPersona).join('')
-            : '<p class="dvacio">' + (activas.length ? 'Nadie coincide con «' + esc(FILTRO) + '».' : 'Todavía no hay personal registrado: toca «+ Registrar persona» para cada persona que va a entrar a la planta.') + '</p>') + '</div>' +
-          (bajas.length ? '<details class="dbajas"><summary>Dadas de baja (' + bajas.length + ')</summary>' + bajas.map(htmlPersona).join('') + '</details>' : '') +
+            : '<p class="dvacio">' + (activas.length ? 'Nadie coincide con «' + esc(FILTRO) + '».' : 'Todavía no hay personal registrado: toca «+ Registrar persona» para cada persona que va a entrar a la planta. Con su nombre y su puesto ya puedes descargar su QR.') + '</p>') + '</div>' +
+          (bajas.length ? '<details class="dbajas"' + (bajasAbiertas ? ' open' : '') + '><summary>Dadas de baja (' + bajas.length + ')</summary>' + bajas.map(htmlPersona).join('') + '</details>' : '') +
         '</section>';
       var q = $('dper-q');
       if (q && document.activeElement !== q && q.dataset.foco) q.focus();
@@ -197,6 +259,16 @@
       if (v) { ev.preventDefault(); verDe(+v.getAttribute('data-ver'), v.getAttribute('data-clave')); return; }
       var qu = t.closest('[data-quitar]');
       if (qu) { quitarDoc(qu.getAttribute('data-quitar'), qu.getAttribute('data-clave')); return; }
+      var pd = t.closest('[data-pedir]');
+      if (pd) { pedirRevision(+pd.getAttribute('data-pedir')); return; }
+      var cu = t.closest('[data-cumple]'), nc = t.closest('[data-nocumple]'), cp = t.closest('[data-cumple-persona]');
+      if (cu) { var y = REQS[cu.getAttribute('data-cumple')]; if (y) abrirCumple({ req: y.req, persona: y.persona }); return; }
+      if (cp) { abrirCumple({ persona: personaPorId(+cp.getAttribute('data-cumple-persona')), todo: 'persona' }); return; }
+      if (t.closest('#dmarcar-todo')) { abrirCumple({ todo: 'elegir' }); return; }
+      if (nc) { var z = REQS[nc.getAttribute('data-nocumple')]; if (z) quitarMarca(z.req, z.persona); return; }
+      if (t.closest('#dmarcas-quitar')) { quitarMarca(null, null); return; }
+      var cq = t.closest('[data-qr]');
+      if (cq) { verQr(personaPorId(+cq.getAttribute('data-qr'))); return; }
       if (t.closest('#dper-nueva')) { formPersona(null); return; }
       var ed = t.closest('[data-editar]');
       if (ed) { formPersona(personaPorId(+ed.getAttribute('data-editar'))); return; }
@@ -223,6 +295,90 @@
       }).catch(function (e) { toast(e.message || 'No se pudo conectar.', true); });
     }
 
+    /* ── «Sí cumple», aunque no haya archivo (el administrador de la planta y Administración AVBA) ── */
+    var C = null;
+    function ventanaCumple() {
+      if ($('dcum')) return;
+      var w = document.createElement('div');
+      w.className = 'dfondo'; w.id = 'dcum'; w.hidden = true;
+      w.innerHTML = '<div class="dventana" role="dialog" aria-modal="true" aria-labelledby="dcum-tit">' +
+        '<h3 id="dcum-tit"></h3><p class="de" id="dcum-de"></p>' +
+        '<form id="dcum-f" autocomplete="off" novalidate>' +
+          '<div class="campo" id="dcum-c-que"><span class="dlbl">¿Qué documentos cumplen?</span><div class="dopc" id="dcum-que"></div></div>' +
+          '<div class="campo"><label for="dcum-vence">Vale hasta (opcional)</label><input type="date" id="dcum-vence"><small id="dcum-vence-tx"></small></div>' +
+          '<div class="campo"><label for="dcum-nota">¿Cómo lo sabes? (opcional)</label><div class="dchips" id="dcum-chips">' +
+            ['Lo vi en físico', 'Me lo mandaron por correo', 'Está en trámite'].map(function (x) { return '<button type="button" data-nota="' + x + '">' + x + '</button>'; }).join('') + '</div>' +
+            '<textarea id="dcum-nota" maxlength="500"></textarea></div>' +
+          '<p class="aviso info">Cuenta como si el archivo estuviera aprobado: en la caseta, quien tenga todo en orden entra. Queda registrado que lo marcaste tú y lo puedes quitar cuando quieras.</p>' +
+          '<div class="aviso mal" id="dcum-err" hidden role="alert"></div>' +
+          '<div class="fila"><button class="btn" type="submit" id="dcum-ok">✔ Marcar que cumple</button><button class="btn sec" type="button" id="dcum-no">Cancelar</button></div>' +
+        '</form></div>';
+      document.body.appendChild(w);
+      $('dcum-no').addEventListener('click', cerrarCumple);
+      w.addEventListener('click', function (ev) { if (ev.target === w) cerrarCumple(); });
+      $('dcum-chips').addEventListener('click', function (ev) { var b = ev.target.closest('[data-nota]'); if (b) $('dcum-nota').value = b.getAttribute('data-nota'); });
+      $('dcum-que').addEventListener('change', textoOk);
+      $('dcum-f').addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        if (!C) return;
+        var p = { vence: $('dcum-vence').value, nota: $('dcum-nota').value };
+        if (o.empresaId) p.empresa_id = o.empresaId();
+        if (C.persona) p.persona_id = C.persona.id;
+        if (C.todo) p.todo = C.todo === 'elegir' ? (document.querySelector('#dcum-que input:checked') || {}).value : C.todo; else p.tipo_id = C.req.tipo_id;
+        $('dcum-ok').disabled = true;
+        api('DOC_CUMPLE', p).then(function (r) {
+          $('dcum-ok').disabled = false;
+          if (r.status !== 'success') { var e = $('dcum-err'); e.textContent = r.message || 'No se pudo marcar.'; e.hidden = false; return; }
+          toast(r.message); cerrarCumple(); o.recargar();
+        }).catch(function (e) { $('dcum-ok').disabled = false; var x = $('dcum-err'); x.textContent = e.message || 'No se pudo conectar.'; x.hidden = false; });
+      });
+    }
+    function textoOk() {
+      var n = 1;
+      if (C && C.todo === 'persona') n = C.persona.resumen.total - C.persona.resumen.cumple;
+      if (C && C.todo === 'elegir') { var i = document.querySelector('#dcum-que input:checked'); n = i ? +i.getAttribute('data-n') : 0; }
+      $('dcum-ok').textContent = '✔ Marcar que cumple' + (n > 1 ? 'n los ' + n : '');
+    }
+    function abrirCumple(x) {
+      ventanaCumple();
+      C = x;
+      var emp = DATOS && DATOS.empresa ? DATOS.empresa.nombre : '', r = (DATOS && DATOS.resumen) || {};
+      $('dcum-tit').textContent = x.req ? x.req.nombre + ': sí cumple' : 'Sí cumple con sus documentos';
+      $('dcum-de').textContent = x.persona ? 'De ' + x.persona.nombre + (emp ? ' · ' + emp : '') : x.req ? 'De la empresa · ' + emp : emp;
+      $('dcum-c-que').hidden = x.todo !== 'elegir';
+      if (x.todo === 'elegir') {
+        var e = r.pendientes_empresa || 0, pe = r.pendientes_personal || 0, ops = [];
+        function doc(n) { return n + (n === 1 ? ' documento' : ' documentos'); }
+        if (e) ops.push(['empresa', 'Los de la empresa', doc(e), e]);
+        if (pe) ops.push(['personal', 'Los de su personal', doc(pe) + ' de ' + (r.personas === 1 ? '1 persona' : r.personas + ' personas'), pe]);
+        if (e && pe) ops.push(['todos', 'Todos', doc(e + pe), e + pe]);
+        $('dcum-que').innerHTML = ops.map(function (z, i) {
+          return '<label><input type="radio" name="dcum-q" value="' + z[0] + '" data-n="' + z[3] + '"' + (i ? '' : ' checked') + '><span><b>' + z[1] + '</b><small>' + z[2] + '</small></span></label>';
+        }).join('');
+      }
+      var m = x.req && x.req.sin_archivo ? x.req.actual : null;
+      $('dcum-vence').min = HOY;
+      $('dcum-vence').value = m ? (m.vence || '') : x.req && x.req.vigencia === 'D' && HOY ? masDias(HOY, x.req.dias) : '';
+      $('dcum-vence-tx').textContent = x.req ? (x.req.vigencia === 'D' ? 'Este documento ' + x.req.vigencia_texto.toLowerCase() + '.' : 'Si la dejas vacía, cuenta sin fecha de vencimiento.')
+        : 'Si la dejas vacía, cada documento vale lo de siempre (30 días, 1 año…) desde hoy; los que traen su propia fecha, como la INE, cuentan sin vencimiento.';
+      $('dcum-nota').value = m ? m.nota : '';
+      $('dcum-err').hidden = true;
+      textoOk();
+      $('dcum').hidden = false; document.body.classList.add('dv-abierto');
+      $('dcum-ok').focus();
+    }
+    function cerrarCumple() { C = null; var w = $('dcum'); if (w) w.hidden = true; document.body.classList.remove('dv-abierto'); }
+    function quitarMarca(req, persona) {
+      var n = DATOS && DATOS.resumen ? DATOS.resumen.sin_archivo : 0;
+      if (!confirm(req ? '¿Quitar la marca de «' + req.nombre + '»' + (persona ? ' de ' + persona.nombre : '') + '? El documento se vuelve a pedir' + (persona ? ' y, mientras falte, la caseta no lo deja entrar.' : ' y, mientras falte, su personal no entra a la planta.')
+                       : '¿Quitar ' + (n === 1 ? 'la marca' : 'las ' + n + ' marcas') + ' de «' + DATOS.empresa.nombre + '»? Esos documentos se vuelven a pedir y, mientras falten, su personal no entra a la planta.')) return;
+      var p = req ? { tipo_id: req.tipo_id } : { todo: 'todos' };
+      if (persona) p.persona_id = persona.id;
+      if (o.empresaId) p.empresa_id = o.empresaId();
+      api('DOC_CUMPLE_QUITAR', p).then(function (r) { toast(r.message || 'Listo.', r.status !== 'success'); if (r.status === 'success') o.recargar(); })
+        .catch(function (e) { toast(e.message || 'No se pudo conectar.', true); });
+    }
+
     /* ── Registrar o editar a una persona ── */
     var FP = null;
     function ventanaPersona() {
@@ -233,14 +389,16 @@
         '<h3 id="dper-tit">Registrar persona</h3><p class="de" id="dper-de"></p>' +
         '<form id="dper-f" autocomplete="off" novalidate>' +
           '<div class="campo"><label for="dper-nombre">Nombre completo</label><input id="dper-nombre" maxlength="150" placeholder="Nombre y apellidos" autocapitalize="characters"></div>' +
+          '<div class="campo"><label for="dper-puesto">Puesto</label><input id="dper-puesto" maxlength="100" placeholder="Ej. soldador"></div>' +
+          '<details class="dmas" id="dper-mas"><summary>Datos para sus documentos <small>(CURP, NSS y trabajos de riesgo: puedes ponerlos después)</small></summary>' +
           '<div class="campo"><label for="dper-curp">CURP</label><input id="dper-curp" maxlength="18" placeholder="18 caracteres" autocapitalize="characters" spellcheck="false">' +
-            '<small id="dper-curp-tx">Se revisa con su último número (el dígito verificador).</small></div>' +
-          '<div class="fila"><div class="campo"><label for="dper-nss">NSS (opcional)</label><input id="dper-nss" inputmode="numeric" maxlength="11" placeholder="11 números"></div>' +
-            '<div class="campo"><label for="dper-puesto">Puesto (opcional)</label><input id="dper-puesto" maxlength="100" placeholder="Ej. soldador"></div></div>' +
-          '<div class="campo" id="dper-c-acts"><span class="dlbl">¿Qué trabajos de riesgo hace? (se le piden sus documentos)</span><div class="dacts" id="dper-acts"></div></div>' +
+            '<small id="dper-curp-tx"></small></div>' +
+          '<div class="campo"><label for="dper-nss">NSS</label><input id="dper-nss" inputmode="numeric" maxlength="11" placeholder="11 números"></div>' +
+          '<div class="campo" id="dper-c-acts"><span class="dlbl">¿Qué trabajos de riesgo hace? (se le piden sus documentos)</span><div class="dacts" id="dper-acts"></div></div></details>' +
           '<p class="aviso info" id="dper-fija" hidden>Ya tiene documentos aprobados: su nombre y su CURP los corrige AVBA.</p>' +
           '<div class="aviso mal" id="dper-err" hidden role="alert"></div>' +
-          '<div class="fila"><button class="btn" type="submit" id="dper-ok">Guardar</button><button class="btn sec" type="button" id="dper-no">Cancelar</button></div>' +
+          '<div class="dotra" id="dper-otra" hidden role="alert"><b id="dper-otra-t"></b><p id="dper-otra-tx"></p><div class="fila" id="dper-otra-b"></div></div>' +
+          '<div class="fila" id="dper-bot"><button class="btn" type="submit" id="dper-ok">Guardar</button><button class="btn sec" type="button" id="dper-no">Cancelar</button></div>' +
         '</form></div>';
       document.body.appendChild(w);
       $('dper-no').addEventListener('click', cerrarPersona);
@@ -248,23 +406,127 @@
       $('dper-curp').addEventListener('input', function () {
         var c = this.value.toUpperCase().replace(/\s+/g, ''); if (c !== this.value) this.value = c;
         var tx = $('dper-curp-tx');
-        tx.textContent = c.length === 18 ? (curpBien(c) ? '✔ El formato y su último número están bien.' : '✖ Revisa la CURP: no cuadra su último número o su formato.') : 'Se revisa con su último número (el dígito verificador).';
+        tx.textContent = c.length === 18 ? (curpBien(c) ? '✔ El formato y su último número están bien.' : '✖ Revisa la CURP: no cuadra su último número o su formato.') : 'Se revisa sola con su último número.';
         tx.style.color = c.length === 18 ? (curpBien(c) ? 'var(--verde)' : 'var(--rojo)') : '';
       });
-      $('dper-f').addEventListener('submit', function (ev) {
-        ev.preventDefault();
-        var acts = [].slice.call(document.querySelectorAll('#dper-acts input:checked')).map(function (i) { return i.value; });
-        var p = { nombre: $('dper-nombre').value, curp: $('dper-curp').value, nss: $('dper-nss').value, puesto: $('dper-puesto').value, actividades: acts };
-        if (FP) p.id = FP.id; else if (o.empresaId) p.empresa_id = o.empresaId();
-        $('dper-ok').disabled = true;
-        api('DOC_PERSONA_GUARDAR', p).then(function (r) {
-          $('dper-ok').disabled = false;
-          if (r.status !== 'success') { var e = $('dper-err'); e.textContent = r.message || 'No se pudo guardar.'; e.hidden = false; return; }
-          toast(r.message);
-          if (r.persona) { ABIERTAS[r.persona.id] = true; PESTANA = 'personal'; }
-          cerrarPersona(); o.recargar();
-        }).catch(function (e) { $('dper-ok').disabled = false; var x = $('dper-err'); x.textContent = e.message || 'No se pudo conectar.'; x.hidden = false; });
+      $('dper-f').addEventListener('submit', function (ev) { ev.preventDefault(); guardarPersona({}); });
+      // Lo que se cambie después de la pregunta la quita (se vuelve a preguntar al guardar)
+      $('dper-f').addEventListener('input', function () { verPregunta(false); $('dper-err').hidden = true; });
+      $('dper-otra-b').addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-otra]'); if (!b) return;
+        var v = b.getAttribute('data-otra');
+        verPregunta(false);
+        if (v === 'no') { $('dper-nombre').focus(); return; }
+        var x = {}; x[v] = 1; guardarPersona(Object.assign({}, EXTRA, x));
       });
+    }
+    var EXTRA = {};      // lo que ya se confirmó en esta ventana
+    function guardarPersona(extra) {
+      EXTRA = extra;
+      function mal(t) { var e = $('dper-err'); e.textContent = t; e.hidden = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      if ($('dper-nombre').value.trim().split(/\s+/).length < 2) { mal('Escribe su nombre completo (nombre y apellidos).'); $('dper-nombre').focus(); return; }
+      if (!$('dper-puesto').value.trim()) { mal('Escribe su puesto (por ejemplo, soldador).'); $('dper-puesto').focus(); return; }
+      var acts = [].slice.call(document.querySelectorAll('#dper-acts input:checked')).map(function (i) { return i.value; });
+      var p = Object.assign({ nombre: $('dper-nombre').value, curp: $('dper-curp').value, nss: $('dper-nss').value, puesto: $('dper-puesto').value, actividades: acts }, extra);
+      if (FP) p.id = FP.id; else if (o.empresaId) p.empresa_id = o.empresaId();
+      $('dper-ok').disabled = true;
+      api('DOC_PERSONA_GUARDAR', p).then(function (r) {
+        $('dper-ok').disabled = false;
+        if (r.status !== 'success') {
+          if (r.codigo === 'MISMO_NOMBRE') { preguntar('Ya hay alguien con ese nombre', r.message, [['aunque', 'Sí, es otra persona'], ['no', 'No, regresar']]); return; }
+          if (r.codigo === 'OTRA_PERSONA') {
+            preguntar('El QR de una persona no se le pasa a otra', r.message, [['otra_persona', 'Es otra persona: darle su propio QR']]
+              .concat(r.puede_misma ? [['misma_persona', 'Es la misma: sólo corrijo su nombre']] : [], [['no', 'Regresar']]),
+              r.puede_misma ? '' : ' Si es la misma persona y sólo querías corregir su nombre, pídeselo al administrador de la planta o a AVBA.');
+            return;
+          }
+          mal(r.message || 'No se pudo guardar.');
+          if (/CURP|NSS/.test(r.message || '')) $('dper-mas').open = true;
+          return;
+        }
+        toast(r.message);
+        var nueva = !FP || r.reemplazo;
+        if (r.persona) { ABIERTAS[r.persona.id] = true; PESTANA = 'personal'; }
+        cerrarPersona();
+        Promise.resolve(o.recargar()).then(function () {
+          // Lo que sigue al registrarla es su QR: se enseña para descargarlo
+          var q = nueva && r.persona && r.persona.carnet ? personaPorId(r.persona.id) : null;
+          if (q) verQr(q, r.message);
+        });
+      }).catch(function (e) { $('dper-ok').disabled = false; mal(e.message || 'No se pudo conectar.'); });
+    }
+    /** La pregunta va sola: lo demás de la ventana regresa al contestarla */
+    function verPregunta(si) { $('dper-otra').hidden = !si; $('dper-f').classList.toggle('pregunta', si); }
+    function preguntar(tit, tx, ops, mas) {
+      $('dper-otra-t').textContent = tit; $('dper-otra-tx').textContent = tx + (mas || '');
+      $('dper-otra-b').innerHTML = ops.map(function (x, i) { return '<button class="btn' + (i ? ' sec' : '') + '" type="button" data-otra="' + x[0] + '">' + esc(x[1]) + '</button>'; }).join('');
+      verPregunta(true);
+      $('dper-otra-b').querySelector('button').focus();
+    }
+
+    /* ── Su QR de ingreso, como imagen (para mandarlo por WhatsApp o imprimirlo). Con su nombre y su puesto basta: si entra lo decide la caseta ── */
+    var QR = null;
+    function ventanaQr() {
+      if ($('dqr')) return;
+      var w = document.createElement('div');
+      w.className = 'dfondo'; w.id = 'dqr'; w.hidden = true;
+      w.innerHTML = '<div class="dventana" role="dialog" aria-modal="true" aria-labelledby="dqr-tit"><h3 id="dqr-tit"></h3><p class="aviso bien" id="dqr-ok" hidden></p>' +
+        '<div class="dqr-img"><img id="dqr-img" alt=""></div><p class="aviso" id="dqr-entra"></p>' +
+        '<p class="de" style="margin-top:8px">Es personal: no se presta ni se le cambia el nombre. En su primera entrada la caseta le toma su fotografía para compararla después.</p>' +
+        '<div class="fila"><a class="btn" id="dqr-baja">⬇ Descargar la imagen</a><button class="btn sec" type="button" id="dqr-manda" hidden>Compartir</button><button class="btn sec" type="button" id="dqr-x">Cerrar</button></div></div>';
+      document.body.appendChild(w);
+      $('dqr-x').addEventListener('click', cerrarQr);
+      w.addEventListener('click', function (ev) { if (ev.target === w) cerrarQr(); });
+      $('dqr-manda').addEventListener('click', function () { if (QR) navigator.share({ files: [QR.archivo], title: QR.titulo }).catch(function () {}); });
+    }
+    function cerrarQr() { QR = null; var w = $('dqr'); if (w) w.hidden = true; document.body.classList.remove('dv-abierto'); }
+    /** La imagen (720 de ancho): la planta, el QR, su número, su nombre, su puesto y su empresa */
+    function dibujarQr(q) {
+      var W = 720, H = 1000, c = document.createElement('canvas'); c.width = W; c.height = H;
+      var g = c.getContext('2d'), L = 'Inter, "Segoe UI", Roboto, Arial, sans-serif';
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#06407C'; g.fillRect(0, 0, W, 92);
+      g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = '800 34px ' + L; g.fillText('INGRESO · PLANTA ' + q.planta, W / 2, 58);
+      // El QR en píxeles enteros (q.d: un trazo «Mx yhNv1h-Nz» por renglón de cuadritos)
+      var lado = 520, u = Math.floor(lado / q.n), x0 = Math.round((W - u * q.n) / 2), y0 = 140;
+      g.fillStyle = '#000'; g.save(); g.translate(x0, y0); g.scale(u, u); g.fill(new Path2D(q.d)); g.restore();
+      var y = y0 + u * q.n + 74;
+      g.fillStyle = '#0B2545'; g.font = '800 58px "JetBrains Mono", Menlo, Consolas, monospace'; g.fillText(q.carnet, W / 2, y);
+      function texto(t, tam, peso, color, max) {          // hasta 'max' renglones; lo que no cabe se achica
+        var ren, s = tam;
+        for (;; s -= 2) {
+          g.font = peso + ' ' + s + 'px ' + L; ren = [];
+          t.split(/\s+/).forEach(function (p) { var u = ren.length - 1; if (u >= 0 && g.measureText(ren[u] + ' ' + p).width <= W - 70) ren[u] += ' ' + p; else ren.push(p); });
+          if (ren.length <= max || s <= 18) break;
+        }
+        g.fillStyle = color;
+        ren.slice(0, max).forEach(function (x) { y += s * 1.18; g.fillText(x, W / 2, y); });
+      }
+      y += 8; texto(q.nombre, 40, 800, '#111827', 2); y += 8; texto(q.puesto || '', 28, 600, '#374151', 1); y += 2; texto(q.empresa || '', 24, 500, '#6B7280', 1);
+      var f = document.createElement('canvas'); f.width = W; f.height = Math.round(y + 44);          // hasta donde llega el texto
+      f.getContext('2d').drawImage(c, 0, 0);
+      return f;
+    }
+    function verQr(p, ok) {
+      if (!p) return;
+      api('DOC_QR', { id: p.id }, 'GET').then(function (q) {
+        if (q.status !== 'success') { toast(q.message || 'No se pudo hacer su QR.', true); return; }
+        ventanaQr();
+        var c = dibujarQr(q), nombre = 'QR_' + q.carnet + '_' + q.nombre.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '_').slice(0, 60) + '.png', url = c.toDataURL('image/png');
+        $('dqr-tit').textContent = 'QR de ' + q.nombre;
+        $('dqr-ok').hidden = !ok; $('dqr-ok').textContent = ok || '';
+        $('dqr-img').src = url; $('dqr-img').alt = 'QR ' + q.carnet + ' de ' + q.nombre;
+        var a = p.acceso || {}, n = (a.motivos || []).length;
+        $('dqr-entra').className = 'aviso ' + (a.entra ? 'bien' : 'mal');
+        $('dqr-entra').textContent = a.entra ? '✔ Ya puede entrar a la planta con este QR.' : '⛔ Ya lo puede traer, pero todavía no entra: ' + (n === 1 ? 'falta 1 documento' : 'faltan ' + n + ' documentos') + ' por subir o por aprobar. Cuando estén, entra con este mismo QR.';
+        $('dqr-baja').href = url; $('dqr-baja').download = nombre;
+        QR = null; $('dqr-manda').hidden = true;
+        c.toBlob(function (b) {
+          if (!b) return;
+          try { var f = new File([b], nombre, { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { QR = { archivo: f, titulo: 'QR de ' + q.nombre }; $('dqr-manda').hidden = false; } } catch (e) {}
+        }, 'image/png');
+        $('dqr').hidden = false; document.body.classList.add('dv-abierto'); $('dqr-baja').focus();
+      }).catch(function (e) { toast(e.message || 'No se pudo conectar.', true); });
     }
     var DIC = '0123456789ABCDEFGHIJKLMN#OPQRSTUVWXYZ';
     function curpBien(c) {
@@ -286,14 +548,15 @@
       $('dper-acts').innerHTML = acts.map(function (a, i) {
         return '<label><input type="checkbox" value="' + esc(a) + '"' + (p && p.actividades.indexOf(a) >= 0 ? ' checked' : '') + '> ' + esc(a) + '</label>';
       }).join('');
-      $('dper-err').hidden = true;
+      $('dper-mas').open = !!p;
+      $('dper-err').hidden = true; verPregunta(false);
       $('dper-v').hidden = false; document.body.classList.add('dv-abierto');
       (fija ? $('dper-nss') : $('dper-nombre')).focus();
     }
     function cerrarPersona() { var w = $('dper-v'); if (w) w.hidden = true; document.body.classList.remove('dv-abierto'); FP = null; }
     function bajaPersona(p, alta) {
       if (!p) return;
-      if (!alta && !confirm('¿Dar de baja a ' + p.nombre + '? Ya no trabaja con la empresa: deja de pedírsele documentos (lo que subió se queda en el historial).')) return;
+      if (!alta && !confirm('¿Dar de baja a ' + p.nombre + '?' + (p.carnet ? ' Su QR ' + p.carnet + ' deja de servir en ese momento y no se le da a nadie más.' : '') + ' Lo que subió se queda en el historial. Si regresa, «Reactivar» le devuelve su mismo QR.')) return;
       api('DOC_PERSONA_BAJA', { id: p.id, activo: alta ? 1 : 0 }).then(function (r) {
         toast(r.message || 'Listo.', r.status !== 'success');
         if (r.status === 'success') o.recargar();
@@ -319,6 +582,7 @@
             '<small id="dsub-hojas-tx"></small>' +
             '<input type="file" id="dsub-af" accept="image/*" capture="environment" hidden><input type="file" id="dsub-a" accept="image/*,application/pdf" multiple hidden></div>' +
           '<div class="campo"><label for="dsub-nota">Nota para la revisión (opcional)</label><textarea id="dsub-nota" maxlength="500"></textarea></div>' +
+          '<p class="dia" id="dsub-ia" hidden style="margin:0 0 12px">🤖 Al enviarlo, una inteligencia artificial (Gemini, de Google) lo lee y te dice al momento si algo no cuadra. Después lo revisa AVBA.</p>' +
           '<div class="dprog" id="dsub-prog" hidden><div><i></i></div><span></span></div>' +
           '<div class="aviso mal" id="dsub-err" hidden role="alert"></div>' +
           '<div class="fila"><button class="btn" type="submit" id="dsub-enviar">Enviar a revisión</button><button class="btn sec" type="button" id="dsub-no">Cancelar</button></div>' +
@@ -355,7 +619,7 @@
       ventanaSubir();
       S = { req: req, persona: persona, hojas: [], doc: null, enviando: false };
       $('dsub-tit').textContent = req.nombre;
-      $('dsub-de').textContent = persona ? 'De ' + persona.nombre + ' · ' + persona.curp : 'De la empresa' + (DATOS && DATOS.empresa ? ' · ' + DATOS.empresa.nombre : '');
+      $('dsub-de').textContent = persona ? 'De ' + persona.nombre + (persona.curp ? ' · ' + persona.curp : '') : 'De la empresa' + (DATOS && DATOS.empresa ? ' · ' + DATOS.empresa.nombre : '');
       var n = req.nuevo, mot = n && (n.estado === 'O' || n.estado === 'R') ? n.motivo : '';
       $('dsub-motivo').hidden = !mot;
       $('dsub-motivo').textContent = mot ? (n.estado === 'O' ? 'Se observó: ' : 'Se rechazó: ') + mot : '';
@@ -364,9 +628,11 @@
       $('dsub-c-fecha').hidden = req.vigencia === 'V';
       $('dsub-l-fecha').textContent = req.vigencia === 'D' ? 'Fecha del documento (la que dice)' : 'Fecha del documento (opcional)';
       $('dsub-c-vence').hidden = req.vigencia !== 'V';
+      $('dsub-a').value = ''; $('dsub-af').value = '';
       $('dsub-fecha').value = ''; $('dsub-vence').value = ''; $('dsub-nota').value = '';
       if (HOY) { $('dsub-fecha').max = HOY; $('dsub-vence').min = HOY; }
       fechaTx();
+      $('dsub-ia').hidden = !(DATOS && DATOS.ia_activa);
       $('dsub-prog').hidden = true; err('');
       $('dsub-enviar').disabled = false; $('dsub-enviar').textContent = 'Enviar a revisión';
       $('dsub-foto').disabled = $('dsub-elegir').disabled = false;
@@ -470,6 +736,7 @@
         toast('«' + r.nombre + '» se mandó a revisión.');
         s.doc.faltan = [];
         cerrarSubir();
+        analizar(s.uid, r.nombre);
       }).catch(function (e) {
         s.enviando = false;
         $('dsub-enviar').disabled = false;
@@ -520,11 +787,18 @@
     }
     function cerrarVer() { V = null; var w = $('dvis'); if (w) { w.hidden = true; $('dvis-l').innerHTML = ''; } document.body.classList.remove('dv-abierto'); }
 
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape' || V) return;
+      if ($('dqr') && !$('dqr').hidden) cerrarQr();
+      else if ($('dcum') && !$('dcum').hidden) cerrarCumple();
+      else if ($('dper-v') && !$('dper-v').hidden) cerrarPersona();
+      else if ($('dsub') && !$('dsub').hidden) cerrarSubir();
+    });
     document.addEventListener('click', function (ev) { if (EL && EL.contains(ev.target)) enEl(ev); });
     document.addEventListener('input', function (ev) {
       if (ev.target && ev.target.id === 'dper-q') { FILTRO = ev.target.value; ev.target.dataset.foco = '1'; var pos = ev.target.selectionStart; pintar(); var q = $('dper-q'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (e) {} } }
     });
-    return { pintar: pintar, subir: subir, ver: ver, chip: chip, hojaUrl: hojaUrl, cuando: cuando, dmy: dmy, esc: esc,
+    return { pintar: pintar, subir: subir, ver: ver, htmlIa: htmlIa, qr: function (id) { verQr(personaPorId(id)); }, nuevaPersona: function () { formPersona(null); }, chip: chip, hojaUrl: hojaUrl, cuando: cuando, dmy: dmy, esc: esc,
              irA: function (pestana, personaId) { PESTANA = pestana; if (personaId) ABIERTAS[personaId] = true; pintar(); },
              reqDe: function (personaId, tipoId) { return REQS[(personaId || 0) + ':' + tipoId] || null; } };
   }

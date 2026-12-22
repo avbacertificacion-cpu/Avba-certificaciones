@@ -108,3 +108,38 @@ body.dv-abierto{overflow:hidden}
 .dacceso.no{background:var(--rojo-claro);border-color:var(--rojo);color:var(--rojo)}
 .dacceso span,.dacceso ul{color:var(--texto)}
 .dentran{font-size:13px;color:var(--sub);margin:0 0 10px}
+
+/* «Sí cumple», aunque no haya archivo (el administrador de la planta y Administración AVBA) */
+.btn.dsi{border-color:#4C9A2A;color:var(--verde)}
+.dmarcas{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;border:1.5px dashed #9CC98A;background:var(--verde-claro);border-radius:12px;padding:12px;margin:0 0 14px}
+.dmarcas .tx{flex:1 1 260px;min-width:0;display:grid;gap:3px;font-size:13px;line-height:1.4}
+.dmarcas .tx b{font-size:14.5px;color:var(--verde)}
+.dopc{display:grid;gap:8px}
+.dopc label{display:flex;gap:10px;align-items:center;border:1.5px solid var(--borde);border-radius:12px;padding:10px 12px;cursor:pointer;margin:0}
+.dopc label:has(input:checked){border-color:var(--azul);background:#E6F1FB}
+.dopc input{width:20px;height:20px;flex:none}
+.dopc b{display:block;font-size:14.5px;color:var(--texto)}
+.dopc small{display:block;font-size:12.5px;color:var(--sub);margin:0}
+.dchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.dchips button{border:1px solid var(--borde);background:#fff;border-radius:16px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+.dacceso .fila{gap:8px;flex-wrap:wrap}
+
+/* El registro de una persona: lo que se puede poner después; la pregunta de «es otra persona» y su QR */
+.dmas{border:1px solid var(--borde);border-radius:12px;padding:0 12px;margin-bottom:12px}
+.dmas summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--azul-dark);padding:12px 0}
+.dmas summary small{font-weight:500;color:var(--sub);font-size:12.5px}
+.dotra{border:2px solid var(--ambar);background:var(--ambar-claro);border-radius:12px;padding:12px;margin-bottom:10px;display:grid;gap:8px}
+.dotra[hidden]{display:none}
+form.pregunta>:not(.dotra){display:none}
+.dotra b{font-size:15px;color:var(--ambar)}
+.dotra p{font-size:14px;line-height:1.45;margin:0;color:var(--texto)}
+.dqr-img{display:flex;justify-content:center;margin:6px 0 10px}
+.dqr-img img{width:min(280px,72vw);height:auto;border:1px solid var(--borde);border-radius:14px;box-shadow:0 6px 18px rgba(11,37,69,.12)}
+/* Lo que encontró la lectura automática (Gemini) */
+.dia[hidden]{display:none}
+.dia{border-radius:10px;padding:9px 11px;margin-top:8px;font-size:13px;line-height:1.45;background:#eef2f8;color:var(--texto);display:grid;gap:3px}
+.dia.bien{background:var(--verde-claro)}.dia.duda{background:var(--ambar-claro)}.dia.mal{background:var(--rojo-claro)}
+.dia.bien b{color:var(--verde)}.dia.duda b{color:var(--ambar)}.dia.mal b{color:var(--rojo)}
+.dia ul{margin:0;padding:0;list-style:none}
+.dia li{overflow-wrap:anywhere}
+.dia span{color:var(--sub);font-size:12.5px}

@@ -135,9 +135,9 @@ ok(venc === '[["dc","critico","VENCIDO: PÓLIZA (venció el 20/12/2026)"],["dc",
 
 // ── 5) Baja y reactivar: el mismo carnet ──
 r = await post(TMZ, 'DOC_PERSONA_BAJA', P1, { id: R1.id, activo: 0 });
-ok(r.status === 'success' && /su carnet ya no entra/.test(r.message), 'la empresa lo da de baja: «' + r.message + '»');
+ok(r.status === 'success' && /su QR TMZ-0001 ya no sirve/.test(r.message), 'la empresa lo da de baja: «' + r.message + '»');
 r = await get(TMZ, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00001' });
-ok(r.requisitos.estado[0][1] === 'critico' && /^DADO DE BAJA POR SU EMPRESA \(/.test(r.requisitos.estado[0][2]) && sql("SELECT COUNT(*) FROM personal WHERE clave = '1'") === '1',
+ok(r.requisitos.estado[0][1] === 'critico' && /^DADO DE BAJA POR SU EMPRESA, SU QR YA NO SIRVE \(/.test(r.requisitos.estado[0][2]) && sql("SELECT COUNT(*) FROM personal WHERE clave = '1'") === '1',
    'sigue en la base con su carnet, pero no entra: «' + r.requisitos.estado[0][2] + '»');
 r = await post(TMZ, 'DOC_PERSONA_BAJA', P1, { id: R1.id, activo: 1 });
 r = await get(TMZ, 'DOC_MIO', P1);
