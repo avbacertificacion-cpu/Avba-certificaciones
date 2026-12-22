@@ -7,6 +7,7 @@
   "sincSeg": 30,
   "permisosEditables": true,
   "descansos": true,
+  "cargaPorCuenta": true,
   "appMinima": 129,
   "appMinimaCdu": 0,
   "appMinimaTmz": 0,

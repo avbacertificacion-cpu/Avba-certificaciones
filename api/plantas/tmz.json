@@ -49,6 +49,7 @@
       },
       "prueba": "99999"
     },
+    "cargaPorCuenta": false,
     "fichaPersona": true,
     "incidenciaMorado": true,
     "incidenciasEliminables": true,

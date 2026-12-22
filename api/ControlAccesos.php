@@ -40,6 +40,7 @@ require_once __DIR__ . '/Personas.php';      // la fotografía de cada persona, 
 require_once __DIR__ . '/Requisitos.php';    // requisitos de ingreso: inducción, examen médico, antidoping y cursos DC-3
 require_once __DIR__ . '/IncidenciasSupervisor.php';   // las incidencias que levanta el supervisor (CDU): misma tabla, tipos «S_…»
 require_once __DIR__ . '/Descansos.php';     // (ATC) los descansos programados por el cliente: ese día la caseta no deja entrar
+require_once __DIR__ . '/CuentasCarga.php';  // (ATC) la casilla «Puede subir el Excel de la base» de una cuenta
 require_once __DIR__ . '/DocumentoOficial.php';   // (TMZ) entrar con la INE, la licencia o el pasaporte
 
 class ControlAccesos {

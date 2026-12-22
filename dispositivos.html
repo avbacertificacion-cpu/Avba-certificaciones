@@ -39,6 +39,13 @@
     <!-- Buscar a la persona, sus permisos, agregar y quitar: la tarjeta #c-perm la pone js/permisos-dispositivos.js -->
     <div data-permisos="tarjeta"></div>
 
+    <!-- (ATC) La cuenta con la casilla «Puede subir el Excel de la base» (Cuentas; api/CuentasCarga.php): cargar-base.html -->
+    <div class="card" id="c-carga" hidden>
+      <h2 style="margin-top:0">📤 Excel de la base del personal</h2>
+      <p style="font-size:14px;color:var(--sub);line-height:1.5;margin:0 0 12px">Sube el Excel de la base, con la fecha límite del IMSS. Verás qué cambia antes de guardar.</p>
+      <a class="btn" id="b-carga" href="cargar-base.html">Subir el Excel</a>
+    </div>
+
     <div class="card">
       <div class="pie">
         <button class="btn sec chico" type="button" id="b-pass">Cambiar mi contraseña</button>
@@ -78,6 +85,7 @@
   $('todo').hidden = false;
   $('hola').textContent = (ses.nombre || ses.usuario || '') + ' · Permisos de dispositivos electrónicos';
   var previa = !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa);
+  $('c-carga').hidden = !ses.subir_excel;
 
   var tToast;
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4000); }
@@ -103,6 +111,9 @@
     if (r && r.status === 'success') {
       if (r.rol && r.rol !== 'DISPOSITIVOS' && !previa) { location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html'); return; }
       if (r.nombre) $('hola').textContent = r.nombre + ' · ' + (r.nombre_rol || 'Permisos de dispositivos electrónicos');
+      // (ATC) «Puede subir el Excel de la base»: lo que Administración tenga marcado ahora
+      ses.subir_excel = !!r.subir_excel; $('c-carga').hidden = !ses.subir_excel;
+      try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {}
     }
   }).catch(function () {});
 

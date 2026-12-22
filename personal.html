@@ -848,6 +848,7 @@
   $('b-sustituir').onclick = function () { abrirImp(null, undefined, { sustituir: true }); };
 
   /* ══ Últimas cargas de la base (PADRON_CARGAS): quién cargó qué y cuándo, también el auxiliar (CDU) y la copia de Drive ══ */
+  var QUIEN_CARGO = { AUXILIAR: '(auxiliar)', CLIENTE: '(cliente)', DISPOSITIVOS: '(permisos de dispositivos)' };   // (ATC) los dos últimos, con su casilla en Cuentas
   var ORIGEN = { excel: 'Cargar Excel', sharepoint: 'Archivo de SharePoint', drive: 'Copia de Drive (revisada)', drive_auto: 'Copia de Drive (sola)' };
   function cargarCargas() {
     return get('PADRON_CARGAS', { limite: 20 }).then(function (r) {
@@ -890,9 +891,12 @@
         if (x.quitados) mas += '<details class="m" data-quitados><summary><b>' + (x.sustituida ? 'Base sustituida:' : 'Base reemplazada:') + '</b> ' + x.quitados + (x.quitados === 1 ? ' persona salió' : ' personas salieron') +
           ' de la base (no venían en el Excel)</summary>' + (x.quitados_lista || []).map(function (m) { return '<div>' + esc(m.carnet) + ' · ' + esc(m.nombre) + '</div>'; }).join('') +
           (x.quitados > (x.quitados_lista || []).length ? '<div>Y ' + (x.quitados - (x.quitados_lista || []).length) + ' más.</div>' : '') + '</details>';
+        // (ATC) la fecha límite del IMSS de esa carga: a cuántas personas ya no se les da acceso
+        if (x.limite) mas += '<div class="m">Fecha límite del IMSS: ' + x.limite.con_fecha + (x.limite.con_fecha === 1 ? ' persona' : ' personas') + ' con fecha, ' + x.limite.cambian + (x.limite.cambian === 1 ? ' cambió' : ' cambiaron') +
+          (x.limite.vencidos ? ' · <b style="color:var(--rojo)">' + x.limite.vencidos + (x.limite.vencidos === 1 ? ' ya no podía entrar' : ' ya no podían entrar') + '</b>' : '') + '</div>';
         if (x.excel_mas_viejo) mas += '<div class="m" style="color:var(--rojo);font-weight:700">Era más viejo que el último que se había cargado (del ' + esc(fechaALas(x.excel_mas_viejo)) + ')</div>';
         return '<div class="dr-linea" data-carga-id="' + c.id + '"><div><b>' + esc(fechaHora(c.cuando)) + '</b> · ' + esc(c.nombre || c.usuario) +
-          (c.auxiliar ? ' <span class="etq azul">(auxiliar)</span>' : '') + '</div>' +
+          (QUIEN_CARGO[c.rol] ? ' <span class="etq azul">' + QUIEN_CARGO[c.rol] + '</span>' : '') + '</div>' +
           '<div class="m">' + esc(ORIGEN[c.origen] || c.origen) + (c.archivo ? ' · «' + esc(c.archivo) + '»' : '') +
           (c.excel_guardado ? ' · el Excel se guardó el ' + esc(fechaALas(c.excel_guardado)) : '') + '</div>' +
           '<div class="m">' + esc(partes.join(' · ')) + '</div>' + mas + '</div>';

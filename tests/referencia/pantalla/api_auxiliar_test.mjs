@@ -70,14 +70,13 @@ ok(r.status === 'success' && !(r.perfiles_planta || []).includes('AUXILIAR') && 
 const idPlantaAtc = +sql('ca_prueba', "SELECT id FROM usuarios WHERE usuario='planta'");
 r = await post(ATC, 'CUENTA_EDITAR', 'tok-admin', { id: idPlantaAtc, rol: 'AUXILIAR' });
 ok(r.status === 'error' && sql('ca_prueba', `SELECT rol FROM usuarios WHERE id=${idPlantaAtc}`) === 'PLANTA', 'ATC: tampoco se le pone a una cuenta');
-// ATC no cambia: su carga no se anota en el historial (personal_cargas) ni Personal y permisos lo enseña
+// ATC: desde que una cuenta puede subir el Excel (la casilla de Cuentas, cuidado 55) sus cargas también quedan en el historial
 excel(D + 'atc.xlsx', '2026-11-20T15:00:00Z', [['00011', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO', 'SOLDADOR', IND]]);
 r = await cargar(ATC, 'tok-admin', D + 'atc.xlsx', 'aplicar');
 ok(r.status === 'success', 'ATC: Administración carga su Excel como siempre: ' + r.message);
 r = await get(ATC, 'PADRON_CARGAS', 'tok-admin');
-ok(r.status === 'success' && Array.isArray(r.cargas) && r.cargas.length === 0 && r.disponible === false &&
-   sql('ca_prueba', "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'ca_prueba' AND table_name = 'personal_cargas'") === '0',
-   'ATC: la carga no queda en un historial (PADRON_CARGAS vacío, sin la tabla personal_cargas): «Últimas cargas de la base» no sale');
+ok(r.status === 'success' && r.cargas.length === 1 && r.cargas[0].usuario === 'admin' && r.cargas[0].rol === 'ADMIN' && r.cargas[0].resumen.nuevos === 1,
+   'ATC: la carga queda en el historial (PADRON_CARGAS), con quién la hizo');
 
 // ══ CDU: la cuenta ═══════════════════════════════════════════════════════════════════════════════════════════════════════
 r = await get(CDU, 'CUENTAS_LISTAR', 'tok-admin');

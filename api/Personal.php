@@ -1979,11 +1979,13 @@ class Personal {
      * cambios de empresa o cargo— y deja en `retenidos` lo que hay que revisar (ver motivoParaRevisar).
      */
     public function importar(array $p, array $archivo, array $usr): array {
-        if (!self::puedeCargar($usr)) return self::sinPermiso();
+        // (ATC) la cuenta con la casilla «Puede subir el Excel de la base» (api/CuentasCarga.php): la revisión de siempre, con sus guardas (abajo)
+        $porCuenta = !self::puedeCargar($usr) && CuentasCarga::puede($this->pdo, $usr);
+        if (!self::puedeCargar($usr) && !$porCuenta) return self::sinPermiso();
         $auxiliar = ControlAccesos::esAuxiliar($usr);                    // (CDU) el auxiliar: sólo sube el Excel, con sus guardas (abajo)
         $copiaDrive = (int)($p['copia_drive'] ?? 0);
-        if ($copiaDrive > 0 && $auxiliar) return ['status' => 'error', 'message' => 'Las copias de Drive las revisa Administración AVBA o el administrador de la planta.'];
-        if ($auxiliar && !empty($p['solo_seguro'])) return self::sinPermiso();
+        if ($copiaDrive > 0 && ($auxiliar || $porCuenta)) return ['status' => 'error', 'message' => 'Las copias de Drive las revisa Administración AVBA o el administrador de la planta.'];
+        if (($auxiliar || $porCuenta) && !empty($p['solo_seguro'])) return self::sinPermiso();
         // De dónde viene la carga, para el historial (personal_cargas): «Cargar Excel», «Cargar el archivo descargado» de SharePoint,
         // «Revisar y cargar» una copia de Drive o la copia automática de Drive (solo_seguro)
         $origen = !empty($p['solo_seguro']) ? 'drive_auto' : ($copiaDrive > 0 ? 'drive' : (($p['origen'] ?? '') === 'sharepoint' ? 'sharepoint' : 'excel'));
@@ -2545,7 +2547,9 @@ class Personal {
         // requisitos)); si son más, sólo si Administración AVBA lo pide (`marcar_no_vienen`). La marca se quita sola cuando vuelve a venir.
         $porAlias = []; $ligados = []; $yaNoVienen = []; $altaAlias = []; $quitarAlias = []; $marcarNv = []; $noVienen = null;
         $dosCarnets = []; $posibles = [];
-        $fechaExcel = $colsReqTodas && Planta::sharepoint() ? self::fechaDelExcel($this->pdo, $guardado) : [];
+        // (ATC) también con la fecha límite del IMSS: varias personas suben el registro y una copia vieja regresaría las fechas ya renovadas
+        $conFechaExcel = ($colsReqTodas && Planta::sharepoint()) || $limCol >= 0;
+        $fechaExcel = $conFechaExcel ? self::fechaDelExcel($this->pdo, $guardado) : [];
         // Las hojas de la lista del personal que trae este archivo y las que traía la última base de ingreso que se cargó y éste no trae
         // (revisión: un Excel sin la hoja EMERSON contaba como la base completa y su gente quedaba «no viene»)
         // (una hoja con sus títulos pero sin nadie —p. ej. la hoja TEMPORAL que el cliente preparó el 14/12/2026, sólo con los números del
@@ -2976,8 +2980,7 @@ class Personal {
                              'muestra_asignados' => $conHoja(array_slice(array_values(array_map(fn($x) => array_diff_key($x, ['clave' => 1, 'asignado' => 1, 'req' => 1, 'ce' => 1, 'cc' => 1]),
                                                                                        array_filter($nuevos, fn($x) => !empty($x['asignado'])))), 0, 8))];
         // Sólo la base de ingreso del cliente (trae requisitos): una lista de personas o de permisos no cuenta como «la base»
-        $esBaseIngreso = Planta::sharepoint() && $colsReqTodas;
-        if ($esBaseIngreso) $info += $fechaExcel;
+        if ($conFechaExcel) $info += $fechaExcel;
         // (CDU, Administración AVBA) «Sustituir toda la base» (ver arriba): el resumen de una sola pantalla. Cómo queda la base, quién entra
         // y quién sale, qué carnets cambian de nombre, los colores de la caseta y los avisos (informan, no detienen)
         if ($sustituir) {
@@ -3045,6 +3048,21 @@ class Personal {
             if ($bloqueo !== '') {
                 $info['bloqueo_auxiliar'] = $bloqueo;
                 if ($aplicar) { $this->soltarCandado($candado); return ['status' => 'error', 'codigo' => 'AUXILIAR', 'message' => $bloqueo . ' Pídele a Administración AVBA que lo revise.'] + $info; }
+            }
+        }
+        // (ATC) ¿Es la base de OTRA planta? Allá el ID es el de la credencial del cliente, sólo números; los carnets de las otras plantas llevan
+        // letras («AVBA-0001»). Pasó el 14/12/2026: 373 personas de CDU quedaron en la base de ATC. La revisión lo dice en rojo a todos
+        if (CuentasCarga::disponible()) {
+            $conLetras = array_values(array_filter($nuevos, fn($x) => preg_match('/[A-Z]/i', (string)$x['codigo'])));
+            if (count($conLetras) >= self::OTRA_PLANTA_MIN) $info['otra_planta'] = count($conLetras) . ' personas traen un ID con letras (' .
+                implode(', ', array_map(fn($x) => (string)$x['codigo'], array_slice($conLetras, 0, 2))) . '…) y los IDs de la planta ' . Planta::nombre() . ' son sólo números: parece la base de otra planta.';
+        }
+        // (ATC) La cuenta con la casilla no carga la primera base ni la de otra planta: eso lo ve Administración AVBA o el administrador de la planta
+        if ($porCuenta) {
+            $bloqueo = !$existen ? 'La base del personal está vacía: la primera carga la hace Administración AVBA.' : ($info['otra_planta'] ?? '');
+            if ($bloqueo !== '') {
+                $info['bloqueo_auxiliar'] = $bloqueo;
+                if ($aplicar) { $this->soltarCandado($candado); return ['status' => 'error', 'codigo' => 'CARGA_CUENTA', 'message' => $bloqueo . ' Pídele a Administración AVBA que lo revise.'] + $info; }
             }
         }
         // (CDU) «Reemplazar la base con este Excel» (ver arriba): sólo Administración AVBA y sólo con la base completa
@@ -3210,7 +3228,7 @@ class Personal {
         // «Revisar y cargar» de una copia de Drive: queda cargada, con quién lo hizo
         if ($copiaDrive > 0) CopiaDrive::marcarCargada($this->pdo, $copiaDrive, $usr, $mensaje);
         // (regla sharepoint, CDU) la fecha del Excel que se acaba de cargar: con ella se compara el siguiente
-        if ($esBaseIngreso && $guardado && !$guardadoFuturo) {               // la fecha anotada nunca baja (cargar uno viejo a propósito no apaga el aviso)
+        if ($conFechaExcel && $guardado && !$guardadoFuturo) {               // la fecha anotada nunca baja (cargar uno viejo a propósito no apaga el aviso)
             // …y nunca pasa de la hora de la carga: una fecha en el futuro escrita en el archivo no se anota (no deja bloqueados a los demás)
             $tope = date('Y-m-d H:i:s', ControlAccesos::ahora());
             $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('excel_guardado_cargado', ?, NOW())
@@ -3228,7 +3246,7 @@ class Personal {
         }
         // El historial de las cargas (personal_cargas; «Últimas cargas de la base» en Personal y permisos): quién, cuándo, de dónde y qué
         // pasó. Fuera de la transacción (la tabla se crea aquí si falta: un CREATE TABLE dentro la cerraría). El archivo no se guarda.
-        // Sólo en la planta con el perfil del auxiliar (CDU): en ATC no se anota ni se enseña nada (ATC no cambia)
+        // Donde alguien más sube el Excel (conHistorialCargas: el auxiliar en CDU, una cuenta con la casilla en ATC)
         if (self::conHistorialCargas()) try {
             $ruta = (string)($archivo['tmp_name'] ?? '');
             self::anotarCarga($this->pdo, $usr, $origen, (string)($archivo['name'] ?? ''), $guardado, is_file($ruta) ? (string)hash_file('sha256', $ruta) : '', [
@@ -3251,6 +3269,8 @@ class Personal {
                 'quitados_lista' => array_values(array_map(fn($c) => ['carnet' => Planta::textoCarnet((string)$quitarRepl[$c]), 'nombre' => (string)($existen[$c]['nombre'] ?? '')],
                                                            array_slice(array_keys($quitarRepl), 0, 200))),
                 'excel_mas_viejo' => $fechaExcel['excel_mas_viejo'] ?? null, 'mensaje' => $mensaje,
+                // (ATC) la fecha límite del IMSS que dejó esta carga
+                'limite' => $limCol >= 0 ? array_intersect_key($info['limite'], array_flip(['con_fecha', 'cambian', 'vencidos', 'solo'])) : null,
                 // (CDU) «Sustituir toda la base» (empezar de cero, sin revisión): se dice como tal y qué carnets tomaron otro nombre
                 'sustituida' => $sustituir,
                 'renombres' => $sustituir ? array_map(fn($x) => ['carnet' => $x['carnet'], 'antes' => $x['antes'], 'ahora' => $x['ahora']],
@@ -3266,6 +3286,8 @@ class Personal {
     /** (CDU) Por qué el auxiliar no puede cargar este archivo ('' si puede). Ver importar. */
     /** Cuántos segundos después de la hora del servidor puede decir el archivo que se guardó (un reloj un poco adelantado). */
     const GUARDADO_FUTURO_S = 600;
+    /** (ATC) Desde cuántas personas con letras en su ID la revisión dice que parece la base de otra planta. */
+    const OTRA_PLANTA_MIN = 5;
     private function bloqueoAuxiliar(bool $esIngreso, ?string $guardado, int $enBase, int $nuevos, bool $futuro = false, string $reorden = ''): string {
         if (!$esIngreso) return 'Este archivo no es la base de ingreso del cliente: no trae los requisitos de ingreso (inducción, salud, IMSS o SUA).';
         if (!$guardado) return 'El archivo no dice cuándo se guardó (¿es un .csv?): carga el Excel (.xlsx) tal como lo descargaste de SharePoint.';
@@ -3352,10 +3374,11 @@ class Personal {
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $hecho[$k] = true;
     }
-    /** El historial de cargas sólo existe en la planta con el perfil del auxiliar (CDU; cuidado 30): en ATC nada cambia. */
+    /** El historial de cargas existe donde alguien más que Administración y la planta sube el Excel: el auxiliar (CDU; cuidado 30) o
+     *  una cuenta con la casilla «Puede subir el Excel de la base» (ATC; cuidado 55). */
     public static function conHistorialCargas(): bool {
         if (!class_exists('Auth')) require_once __DIR__ . '/Auth.php';
-        return Auth::perfilDisponible('AUXILIAR');
+        return Auth::perfilDisponible('AUXILIAR') || CuentasCarga::disponible();
     }
     private static function anotarCarga(PDO $pdo, array $usr, string $origen, string $archivo, ?string $guardado, string $huella, array $resumen): void {
         self::asegurarCargas($pdo);

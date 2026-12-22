@@ -82,16 +82,16 @@
       .then(function (r) { return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); }); });
   }
   /* A dónde ir después de entrar: ?volver=accesos.html (sólo una página de aquí) o la de su perfil */
-  function destino(rol) {
+  function destino(rol, sube) {                                          // sube: (ATC) la cuenta con «Puede subir el Excel de la base»
     var v = new URLSearchParams(location.search).get('volver') || '';
     if (/^[a-z0-9_-]+\.html$/i.test(v) && v !== 'login.html') {
       if (rol === 'ACCESOS' && v !== 'accesos.html') v = '';            // el guardia sólo usa accesos.html
       if (v === 'cuentas.html' && rol !== 'ADMIN') v = '';
-      if ((rol === 'CLIENTE' || rol === 'AVBA') && v !== 'tablero.html' && v !== 'index.html') v = '';   // el cliente y el personal de AVBA sólo usan el tablero
+      if ((rol === 'CLIENTE' || rol === 'AVBA') && v !== 'tablero.html' && v !== 'index.html' && !(sube && v === 'cargar-base.html')) v = '';   // el cliente y el personal de AVBA sólo usan el tablero
       if (rol === 'MEDICO' && v !== 'medico.html') v = '';             // el servicio médico sólo usa su pantalla
       if (rol === 'SUPERVISOR' && v !== 'supervisor.html') v = '';     // y el supervisor, la suya (los cursos DC-3)
       if (rol === 'AUXILIAR' && v !== 'cargar-base.html') v = '';      // y el auxiliar (CDU), la suya (subir el Excel de la base)
-      if (rol === 'DISPOSITIVOS' && v !== 'dispositivos.html') v = '';  // y la de permisos de dispositivos electrónicos, la suya
+      if (rol === 'DISPOSITIVOS' && v !== 'dispositivos.html' && !(sube && v === 'cargar-base.html')) v = '';  // y la de permisos de dispositivos electrónicos, la suya
       if (rol === 'INDUCCION' && v !== 'inducciones.html') v = '';      // y el encargado de las inducciones, la suya
       if (rol === 'REVISOR' && v !== 'documental.html') v = '';         // (TMZ) y la revisión documental, la suya
       if (rol === 'PROVEEDOR' && v !== 'proveedor.html') v = '';        // (TMZ) y la cuenta de una empresa, su portal
@@ -103,7 +103,8 @@
   function sesionDe(s) {
     return JSON.stringify({ token: s.token, usuario: s.usuario, nombre: s.nombre, rol: s.rol, turno: s.turno || '', modo: s.modo || '', expira: s.expira,
                             llave_envio: s.llave_envio || '', base_local: !!s.base_local, plantas: s.plantas || [],
-                            descansos: !!s.descansos });       // (ATC) programa descansos: su menú y su tablero lo ofrecen
+                            descansos: !!s.descansos,          // (ATC) programa descansos: su menú y su tablero lo ofrecen
+                            subir_excel: !!s.subir_excel });   // (ATC) sube el Excel de la base: su página ofrece cargar-base.html
   }
   /* La cuenta del cliente (o del personal de AVBA, o del administrador de la planta) que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php):
      con el mismo usuario y contraseña se abre también su sesión en las otras, así en el tablero cambia de una a otra sin volver a
@@ -129,7 +130,7 @@
     try { localStorage.setItem(CLAVE, sesionDe(r)); } catch (e) {}
     // En la app, esta tableta queda de la planta de esta cuenta: al abrir la app (que abre ATC) se cambia sola a la suya
     if (window.CA_PLANTA) CA_PLANTA.recordarEquipo();
-    var ir = function () { abrirEnLasOtras(r.plantas, datos).then(function () { location.replace(destino(r.rol)); }); };
+    var ir = function () { abrirEnLasOtras(r.plantas, datos).then(function () { location.replace(destino(r.rol, r.subir_excel)); }); };
     // Pedido del usuario: «al iniciar sesión se debe descargar una base de datos local para que las consultas sean rápidas
     // y no dependamos del internet». La caseta, Administración, la planta y el servicio médico bajan aquí, con su avance a
     // la vista, la base del personal, los avisos y las fotografías (js/base-local.js); después entran a su pantalla. Sólo en la
@@ -167,7 +168,7 @@
         // La base local se baja en la primera página de esa planta (con sus datos y su prefijo): ?base=1 (js/base-local.js), si esa
         // planta la tiene (su servidor lo dice: base_local). Si la cuenta ve varias plantas (el cliente), también abre las otras
         abrirEnLasOtras(s.plantas, datos).then(function () {
-          location.replace(base + destino(s.rol) + (s.base_local && window.CA_BASE && CA_BASE.necesita(s.rol) ? '?base=1' : ''));
+          location.replace(base + destino(s.rol, s.subir_excel) + (s.base_local && window.CA_BASE && CA_BASE.necesita(s.rol) ? '?base=1' : ''));
         });
       })
       .catch(function (e) { fallo(navigator.onLine === false ? 'Sin conexión a internet.' : e.message || 'No se pudo conectar con el servidor.'); });
@@ -230,7 +231,7 @@
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   var revisar = ses && ses.token
     ? fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); })
-        .then(function (r) { if (r && r.status === 'success') { location.replace(destino(r.rol)); return true; }
+        .then(function (r) { if (r && r.status === 'success') { location.replace(destino(r.rol, r.subir_excel)); return true; }
                              try { localStorage.removeItem(CLAVE); } catch (e) {} return false; })
         .catch(function () { return false; })
     : Promise.resolve(false);

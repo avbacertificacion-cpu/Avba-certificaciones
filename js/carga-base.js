@@ -247,7 +247,7 @@
         enviarImp('aplicar'); return;
       }
       var nq = REEMPLAZAR && imp && imp.reemplazo ? cuentaReemplazo() : -1;
-      if (!imp || !confirm((imp.excel_mas_viejo ? '⚠ Este archivo es MÁS VIEJO que el último que se cargó (se guardó el ' + fechaALas(imp.excel_guardado) + '; el último, el ' + fechaALas(imp.excel_mas_viejo) + ').\n\n' : '') +
+      if (!imp || !confirm((imp.otra_planta ? '⚠ ' + imp.otra_planta + '\n\n' : '') + (imp.excel_mas_viejo ? '⚠ Este archivo es MÁS VIEJO que el último que se cargó (se guardó el ' + fechaALas(imp.excel_guardado) + '; el último, el ' + fechaALas(imp.excel_mas_viejo) + ').\n\n' : '') +
                            // (ATC) la fecha límite del IMSS: a cuántos les niega la entrada desde hoy
                            (imp.limite && imp.limite.vencidos ? '⛔ ' + imp.limite.vencidos + (imp.limite.vencidos === 1 ? ' persona NO podrá entrar' : ' personas NO podrán entrar') + ' desde hoy: su fecha límite del IMSS ya llegó.\n\n' : '') +
                            (imp.limite && imp.limite.solo ? '¿Actualizar la fecha límite del IMSS de ' + imp.limite.personas + ' personas? No se agrega ni se cambia nada más.' :
@@ -540,11 +540,15 @@
       // (CDU) el auxiliar: lo que no puede cargar (el servidor tampoco lo acepta). Lo carga Administración AVBA o el administrador de la planta
       if (r.bloqueo_auxiliar) h += '<div class="aviso mal" id="imp-bloqueo" style="margin-top:10px"><b>Este archivo no lo puedes cargar tú.</b> ' + esc(r.bloqueo_auxiliar) +
         ' Avísale a Administración AVBA para que lo revise.</div>';
-      // (regla sharepoint, CDU) cuándo se guardó el Excel (lo anota el propio Excel) y si es más viejo que el último que se cargó: un
+      // (ATC) IDs con letras, como los carnets de las otras plantas: ¿es la base de otra planta? (a la cuenta con la casilla se lo dice el bloqueo)
+      if (r.otra_planta && r.bloqueo_auxiliar !== r.otra_planta) h += '<div class="aviso mal" id="imp-otra-planta" style="margin-top:10px"><b>⚠ ¿Es el archivo de esta planta?</b> ' + esc(r.otra_planta) + '</div>';
+      // (regla sharepoint, CDU; la fecha límite del IMSS, ATC) cuándo se guardó el Excel (lo anota el propio Excel) y si es más viejo que el último que se cargó: un
       // archivo viejo que siguió en Descargas regresaría la base (también los requisitos de ingreso, el IMSS y el SUA)
       if (r.excel_mas_viejo) h += '<div class="aviso mal" id="imp-viejo" style="margin-top:10px"><b>Este archivo es más viejo que el último que se cargó.</b> Se guardó en Excel el ' +
-        esc(fechaALas(r.excel_guardado)) + ' y el último que se cargó, el ' + esc(fechaALas(r.excel_mas_viejo)) + '. Si lo cargas, la base regresa a como estaba entonces ' +
-        '(también los requisitos de ingreso, el IMSS y el SUA). Revisa que hayas descargado la versión más nueva de SharePoint.</div>';
+        esc(fechaALas(r.excel_guardado)) + ' y el último que se cargó, el ' + esc(fechaALas(r.excel_mas_viejo)) + '. ' + (r.limite
+          // (ATC) la fecha límite del IMSS: una copia vieja regresa las fechas de quien ya renovó
+          ? 'Si lo cargas, regresan las fechas del IMSS de entonces: quien ya renovó podría quedarse sin entrar. Usa la versión más nueva del archivo.</div>'
+          : 'Si lo cargas, la base regresa a como estaba entonces (también los requisitos de ingreso, el IMSS y el SUA). Revisa que hayas descargado la versión más nueva de SharePoint.</div>');
       else if (r.excel_guardado) h += '<p class="cifras" id="imp-guardado">El archivo se guardó en Excel el ' + esc(fechaALas(r.excel_guardado)) + '.</p>';
       // (CDU) el archivo no trae una hoja que traía la última base de ingreso que se cargó: no es la base completa (nadie se marca «no viene»)
       if (r.hojas_faltan && r.hojas_faltan.length) h += '<div class="aviso mal" id="imp-hojas-faltan" style="margin-top:10px"><b>Este archivo no trae ' +

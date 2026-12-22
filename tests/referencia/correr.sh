@@ -234,6 +234,8 @@ correr sigue api/descansos         "( bash $T/plantas.sh >/dev/null && node $T/p
 correr sigue pantalla/descansos    "( bash $T/plantas.sh >/dev/null && node $T/pantalla/descansos_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # ATC: la fecha límite del IMSS (la columna P del Excel; Requisitos::limiteImss): la carga, la caseta en rojo desde ese día y cambiarla a mano
 correr sigue api/imss_atc          "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_imss_atc_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue api/carga_cuenta      "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_carga_cuenta_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/carga_cuenta "( bash $T/plantas.sh >/dev/null && node $T/pantalla/carga_cuenta_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/imss_atc     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/imss_atc_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La app propia de CDU («AVBA CDU»): sólo CDU, lee el QR con la página y sus actualizaciones van aparte de las de ATC
 correr sigue pantalla/app_cdu     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/app_cdu_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"

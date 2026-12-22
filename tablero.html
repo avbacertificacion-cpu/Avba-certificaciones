@@ -153,6 +153,8 @@
 <main class="tab" id="todo">
   <!-- La cuenta que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php): el tablero de cada una -->
   <nav class="plantas-sel" id="plantas-sel" aria-label="Planta" hidden></nav>
+  <!-- (ATC) El cliente con «Puede subir el Excel de la base» (Cuentas; api/CuentasCarga.php) -->
+  <a class="ir-descansos" id="ir-carga" href="cargar-base.html" hidden>📤 Subir el Excel de la base <span>La base del personal con la fecha límite del IMSS ›</span></a>
   <!-- (ATC) El cliente con «Puede programar descansos» (Cuentas): sus descansos programados (descansos.html) -->
   <a class="ir-descansos" id="ir-descansos" href="descansos.html" hidden>📅 Descansos programados <span>El día de descanso de cada ID: ese día la caseta no le deja entrar ›</span></a>
   <div class="vistas" role="tablist" aria-label="Qué ver">
@@ -1150,12 +1152,13 @@
     try { PL.guardarDe(a.dataset.plantaIr, CLAVE_PERIODO, JSON.stringify(P)); PL.guardarDe(a.dataset.plantaIr, CLAVE_VISTA, VISTA); } catch (e) {}
   });
   pintarPlantas();
-  $('ir-descansos').hidden = !ses.descansos;
+  $('ir-descansos').hidden = !ses.descansos; $('ir-carga').hidden = !ses.subir_excel;
   // Las plantas que ve pueden cambiar (Administración las marca en Cuentas): el servidor dice las de ahora; también si programa
   // descansos (ATC: la casilla «Puede programar descansos»)
   if (ses.rol === 'CLIENTE' || ses.rol === 'AVBA' || ses.rol === 'PLANTA') api('SESION').then(function (r) {
     if (!r || r.status !== 'success') return;
     ses.descansos = !!r.descansos; $('ir-descansos').hidden = !ses.descansos;
+    ses.subir_excel = !!r.subir_excel; $('ir-carga').hidden = !ses.subir_excel;     // (ATC: la casilla «Puede subir el Excel de la base»)
     try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {}
     if (!Array.isArray(r.plantas)) return;
     ses.plantas = r.plantas;

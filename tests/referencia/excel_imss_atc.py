@@ -4,7 +4,8 @@
 # Uso: python3 excel_imss_atc.py salida.xlsx '[["00287","NOMBRE","EMPRESA","PUESTO","2027-01-20"], …]' [una]
 #   la fecha: «AAAA-MM-DD» (fecha de Excel), otro texto (tal cual) o "" (vacía, como la deja su fórmula: un espacio). «una»: los títulos en un
 #   solo renglón (ID, NOMBRE, EMPRESA, PUESTO, FECHA LIMITE IMSS)
-import sys, json, re, datetime, openpyxl
+#   GUARDADO=2026-12-20T15:00:00Z (variable de entorno): cuándo dice el archivo que se guardó en Excel
+import sys, os, json, re, datetime, zipfile, openpyxl
 sal, filas, una = sys.argv[1], json.loads(sys.argv[2]), len(sys.argv) > 3
 wb = openpyxl.Workbook(); ws = wb.active
 def celda(c, v):
@@ -29,3 +30,9 @@ else:
         ws.cell(r, 15, 1); celda(ws.cell(r, 16), f[4]); ws.cell(r, 17, 'VIGENTE')
     wb.create_sheet('CONCENTRADO')['A1'] = 'Compañía'
 wb.save(sal)
+if os.environ.get('GUARDADO'):
+    with zipfile.ZipFile(sal) as z: partes = [(i, z.read(i.filename)) for i in z.infolist()]
+    with zipfile.ZipFile(sal, 'w', zipfile.ZIP_DEFLATED) as z:
+        for i, d in partes:
+            if i.filename == 'docProps/core.xml': d = re.sub(rb'(<dcterms:modified[^>]*>)[^<]*', lambda m: m.group(1) + os.environ['GUARDADO'].encode(), d)
+            z.writestr(i.filename, d)
