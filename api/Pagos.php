@@ -40,6 +40,7 @@ class PagosNomina {
         static $hecho = [];
         $k = spl_object_id($pdo);
         if (!empty($hecho[$k])) return;
+        Asistencia::asegurar($pdo);                           // los colaboradores (en una planta recién instalada todavía no existen)
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS asis_sueldos (
                id             INT AUTO_INCREMENT PRIMARY KEY,

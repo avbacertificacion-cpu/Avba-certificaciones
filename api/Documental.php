@@ -110,6 +110,7 @@ final class Documental {
         static $hecho = [];
         $k = spl_object_id($pdo);
         if (isset($hecho[$k])) return;
+        Personal::asegurarTablas($pdo);                       // la base del personal y ca_ajustes (los carnets y Gemini): en una planta recién instalada todavía no existen
         // Nacen completas (el hosting no deja ALTER): con las columnas que usarán las fases siguientes
         $pdo->exec("CREATE TABLE IF NOT EXISTS doc_empresas (
             id INT AUTO_INCREMENT PRIMARY KEY,

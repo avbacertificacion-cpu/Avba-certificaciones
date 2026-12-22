@@ -2399,6 +2399,11 @@ enrutador le rechaza todo lo demás (`ControlAccesos::esSupervisor`) y `descarga
 - Todo junto: `bash tests/referencia/correr.sh` (crea la base `ca_prueba` en el MariaDB
   local, un `config/config.php` de prueba si no hay, levanta `php -S localhost:8794` y
   corre las pruebas con la base limpia antes de cada una).
+- **Una planta recién instalada nace SIN tablas** (`instalar.php` no carga `sql/esquema-inicial.sql`: cada una se crea la primera vez que se usa)
+  y las demás pruebas empiezan con el esquema completo: lo que lea una tabla de otra clase debe asegurarla antes (`Personal::asegurarTablas`
+  para `personal` y `ca_ajustes`, `Asistencia::asegurar`…). `api_planta_vacia_test.mjs` (con `PLANTAS_TMZ=1 bash tests/referencia/plantas.sh`)
+  pide cada acción de la API en una base así, en las tres plantas; el 22/12/2026 encontró que en TMZ «Por revisar» y «Conectar Gemini» fallaban
+  (faltaba `ca_ajustes`).
 - Base local: MariaDB en `127.0.0.1` con una base de prueba creada desde
   `sql/esquema-inicial.sql` (nunca la del servidor).
 - Servidor local de PHP sólo en `localhost` (`php -S localhost:8794`) con un

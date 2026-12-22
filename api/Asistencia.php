@@ -1534,6 +1534,7 @@ final class Asistencia {
         if (!self::puedeAdministrar($usr)) return self::sinPermiso();
         if (!self::conPropios()) return ['status' => 'error', 'message' => 'En esta planta no hay QR propio del personal de AVBA.'];
         $apagar = !empty($p['apagar']);
+        Personal::asegurarTablas($this->pdo);                        // ca_ajustes (en una planta recién instalada todavía no existe)
         if ($apagar) {
             $quien = mb_substr(str_replace('|', ' ', (string)($usr['nombre'] ?? $usr['usuario'] ?? '')), 0, 120);
             $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('asis_carnets_apagados', ?, NOW()) ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = NOW()")
