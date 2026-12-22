@@ -133,6 +133,9 @@ body.dv-abierto{overflow:hidden}
 form.pregunta>:not(.dotra){display:none}
 .dotra b{font-size:15px;color:var(--ambar)}
 .dotra p{font-size:14px;line-height:1.45;margin:0;color:var(--texto)}
+.dcon{display:grid;gap:4px;border-radius:12px;padding:12px 14px;margin:6px 0 10px;background:var(--azul-claro,#e8f1fd);border:1.5px solid var(--azul);color:var(--texto)}
+.dcon>b{font-size:16px;color:var(--azul)}
+.dcon span{font-size:14px;line-height:1.45}
 .dqr-img{display:flex;justify-content:center;margin:6px 0 10px}
 .dqr-img img{width:min(280px,72vw);height:auto;border:1px solid var(--borde);border-radius:14px;box-shadow:0 6px 18px rgba(11,37,69,.12)}
 /* Lo que encontró la lectura automática (Gemini) */

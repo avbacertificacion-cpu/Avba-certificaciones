@@ -32,6 +32,8 @@
  *
  * El QR de cada persona: con su nombre y su puesto ya tiene su carnet y puede descargar su QR (DOC_QR), aunque le falten documentos: la
  * caseta le niega la entrada mientras falte algo o no esté aprobado. Un QR es de UNA persona para siempre (sección «Las personas»).
+ * Donde se entra con la INE, la licencia o el pasaporte (Planta::documentoOficial, cuidado 53) el QR es sólo de respaldo: las respuestas
+ * llevan documento_oficial y los textos (la invitación, al registrar a alguien) dicen con qué se entra.
  *
  * Fases siguientes (no están aquí): la persona aprobada recibe su carnet TMZ y la caseta decide con los documentos (fase 2); la
  * revisión automática (OCR, CURP, NSS, RFC, vigencias) y el tablero del cliente (fase 3).
@@ -895,7 +897,8 @@ final class Documental {
                               'completa' => ($rE['total'] === 0 || $rE['completo']) && $activas > 0 && $completas === $activas]];
     }
     private static function limites(): array {
-        return ['max_hojas' => self::MAX_HOJAS, 'max_bytes' => ReportesMedico::maxBytes(), 'motivos' => self::MOTIVOS, 'hoy' => self::hoy()];
+        return ['max_hojas' => self::MAX_HOJAS, 'max_bytes' => ReportesMedico::maxBytes(), 'motivos' => self::MOTIVOS, 'hoy' => self::hoy(),
+                'documento_oficial' => Planta::documentoOficial()];         // se entra con la INE, la licencia o el pasaporte: el QR, de respaldo (cuidado 53)
     }
 
     /** DOC_MIO (el proveedor): su empresa, sus documentos, su personal y los avisos de los últimos días */
@@ -1085,7 +1088,8 @@ final class Documental {
             $this->pdo->prepare("INSERT INTO doc_personas (empresa_id, nombre, curp, nss, puesto, actividades, activo, creado, creado_por) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)")
                       ->execute([(int)$e['id'], $nombre, $curp, $nss, $puesto, $acts, $ahora, self::quien($usr)]);
             $id = (int)$this->pdo->lastInsertId();
-            $msg = 'Se registró a ' . $nombre . ': ' . (self::conBase() ? 'ya puedes descargar su QR. Para que entre, sube sus documentos.' : 'ahora sube sus documentos.');
+            $msg = 'Se registró a ' . $nombre . ': ' . (!self::conBase() ? 'ahora sube sus documentos.'
+                : (Planta::documentoOficial() ? 'para que entre, sube sus documentos. En la caseta enseña su INE, su licencia o su pasaporte.' : 'ya puedes descargar su QR. Para que entre, sube sus documentos.'));
         }
         $this->anotarNombre($id, $nombre, $usr, (bool)$misma);
         $this->alDia((int)$e['id'], $id);               // (fase 2) su carnet y la base del personal
@@ -2151,6 +2155,7 @@ final class Documental {
             return '<ul style="margin:4px 0 12px;padding-left:20px">' . implode('', array_map(fn($t) => '<li style="margin:2px 0">' . $h($t['nombre'])
                 . ($amb === 'P' && $t['actividad'] !== '' ? ' <span style="color:#5a6072">(sólo de quien hace ' . $h(mb_strtolower($t['actividad'])) . ')</span>' : '') . '</li>', $l)) . '</ul>';
         };
+        $ine = self::conBase() && Planta::documentoOficial();                   // se entra con la INE, la licencia o el pasaporte (cuidado 53)
         $dentro = '<p style="margin:0 0 12px">Hola, <b>' . $h($empresa) . '</b>: '
                 . ($otra ? 'esta es la <b>contraseña nueva</b> de tu cuenta en el portal de proveedores de la planta ' . $h($planta) . '. La anterior ya no sirve.'
                          : '<b>' . $h($quien) . '</b> (' . $h($cargo) . ') te invita a subir los documentos de tu empresa y de tu personal para trabajar en la planta ' . $h($planta) . '.') . '</p>'
@@ -2163,9 +2168,10 @@ final class Documental {
                 . '<a href="' . $h($url) . '" style="color:#1565C0;word-break:break-all">' . $h($url) . '</a></p>'
                 . ($otra ? '' : '<p style="margin:0 0 4px;font-weight:bold">Cómo funciona</p><ol style="margin:4px 0 14px;padding-left:20px">'
                 . '<li style="margin:3px 0">Entra con tu usuario y tu contraseña, desde el teléfono o la computadora.</li>'
-                . '<li style="margin:3px 0">Registra a tu personal con su nombre y su puesto' . (self::conBase() ? ': en ese momento puedes descargar el QR de cada quien' : '') . '.</li>'
+                . '<li style="margin:3px 0">Registra a tu personal con su nombre' . ($ine ? ' (completo, como viene en su INE)' : '') . ' y su puesto' . (self::conBase() && !$ine ? ': en ese momento puedes descargar el QR de cada quien' : '') . '.</li>'
                 . '<li style="margin:3px 0">Sube los documentos de tu empresa y de cada persona: una foto con la cámara o un PDF.</li>'
-                . '<li style="margin:3px 0">AVBA los revisa. Si hay que corregir algo, te llega un aviso a este correo. Mientras falte un documento o no esté aprobado, el QR no deja entrar a la planta.</li></ol>'
+                . '<li style="margin:3px 0">AVBA los revisa. Si hay que corregir algo, te llega un aviso a este correo. Mientras falte un documento o no esté aprobado, ' . ($ine ? 'esa persona no puede' : 'el QR no deja') . ' entrar a la planta.</li>'
+                . ($ine ? '<li style="margin:3px 0">Para entrar, cada quien enseña en la caseta su INE (también sirve su licencia o su pasaporte): no hace falta imprimir nada. Si quieres un QR de respaldo, puedes descargar el QR de cada quien en tu portal.</li>' : '') . '</ol>'
                 . '<p style="margin:0 0 2px;font-weight:bold">Lo que se pide</p><p style="margin:6px 0 0">De la empresa:</p>' . $li('E') . '<p style="margin:6px 0 0">De cada persona:</p>' . $li('P'))
                 . '<p style="margin:12px 0 0;font-size:13px;color:#5a6072">No compartas estos datos. Al entrar, cambia tu contraseña en tu portal. Si no esperabas este correo, ignóralo.</p>';
         $texto = 'Hola, ' . $empresa . ': ' . ($otra ? 'esta es la contraseña nueva de tu cuenta en el portal de proveedores de la planta ' . $planta . '.' : $quien . ' (' . $cargo . ') te invita a subir los documentos de tu empresa y de tu personal para la planta ' . $planta . '.')

@@ -16,13 +16,14 @@
   personal una vez que haya llenado los datos básicos: nombre, puesto… el ingreso se le negará si no tiene toda la documentación»; la revisión
   la hace AVBA.
   · Entra con el usuario y la contraseña que le llegaron por correo; mientras use ésa, el portal le pide cambiarla (#c-clave).
-  · «Empieza aquí» (#c-pasos): registrar a su personal, descargar los QR y subir los documentos, hasta que hizo los tres.
+  · «Empieza aquí» (#c-pasos): registrar a su personal, subir los documentos y, para entrar, que traigan su INE (documento_oficial: TMZ, cuidado
+    53; donde no, descargar los QR), hasta que hizo los tres.
   · Cómo va la empresa (documentos de la empresa, quién puede entrar, lo que hay que corregir y lo que está en revisión), sus datos
     («Editar mis datos»: DOC_MI_EMPRESA; el nombre lo cambia la planta o AVBA) y los avisos de los últimos días (lo que se aprobó, se
     observó o se rechazó, con su motivo y «Corregir»).
   · «Documentos de la empresa» y «Personal» (js/documental.js, el mismo código de la ficha de la empresa en documental.html): cada documento
     con su estado y «Subir» (fotos o PDF, en partes); registrar a cada persona (nombre y puesto; CURP, NSS y sus trabajos de riesgo, después),
-    «Descargar su QR», editar y dar de baja.
+    «QR de respaldo» (o «Descargar su QR»), editar y dar de baja.
   · «Cambiar mi contraseña» y «Salir». La revisión documental, Administración y la planta van a documental.html; los demás, a su página.
 -->
 <style>
@@ -178,11 +179,12 @@
     var subio = s.faltan === 0 && s.personas > 0;
     $('c-pasos').hidden = subio;
     if (subio) return;
-    var qr = act.some(function (p) { return p.carnet; });
+    var qr = act.some(function (p) { return p.carnet; }), ine = r.documento_oficial === true;      // (TMZ) se entra con la INE; el QR, de respaldo
+    var sube = [false, 'Sube los documentos', (s.faltan === 1 ? 'Falta 1' : 'Faltan ' + s.faltan) + ' por subir. ' + (ine ? 'Cada quien entra cuando AVBA aprueba los suyos' : 'El QR abre la puerta cuando AVBA los aprueba'), s.faltan ? '<button class="btn sec chico" type="button" data-paso="docs">Subir documentos</button>' : ''];
     $('pasos').innerHTML = [
-      [act.length > 0, 'Registra a tu personal', act.length ? act.length + (act.length === 1 ? ' persona registrada' : ' personas registradas') : 'Con su nombre y su puesto basta', previa ? '' : '<button class="btn' + (act.length ? ' sec' : '') + ' chico" type="button" data-paso="persona">+ Registrar persona</button>'],
-      [false, 'Descarga su QR', qr ? 'Está en cada persona, aunque le falten documentos' : 'Sale en cuanto registras a la persona', qr ? '<button class="btn sec chico" type="button" data-paso="personal">Ver a mi personal</button>' : ''],
-      [false, 'Sube los documentos', (s.faltan === 1 ? 'Falta 1' : 'Faltan ' + s.faltan) + ' por subir. El QR abre la puerta cuando AVBA los aprueba', s.faltan ? '<button class="btn sec chico" type="button" data-paso="docs">Subir documentos</button>' : '']
+      [act.length > 0, 'Registra a tu personal', act.length ? act.length + (act.length === 1 ? ' persona registrada' : ' personas registradas') : ine ? 'Con su nombre, como viene en su INE, y su puesto basta' : 'Con su nombre y su puesto basta', previa ? '' : '<button class="btn' + (act.length ? ' sec' : '') + ' chico" type="button" data-paso="persona">+ Registrar persona</button>'],
+      ine ? sube : [false, 'Descarga su QR', qr ? 'Está en cada persona, aunque le falten documentos' : 'Sale en cuanto registras a la persona', qr ? '<button class="btn sec chico" type="button" data-paso="personal">Ver a mi personal</button>' : ''],
+      ine ? [false, 'Para entrar, que traigan su INE', 'También sirve su licencia o su pasaporte: no necesitan QR. Si quieres uno de respaldo, está en cada persona', ''] : sube
     ].map(function (x, i) {
       return '<li' + (x[0] ? ' class="hecho"' : '') + '><span class="num">' + (x[0] ? '✔' : i + 1) + '</span><span class="tx">' + x[1] + '<small>' + esc(x[2]) + '</small></span>' + x[3] + '</li>';
     }).join('');

@@ -236,6 +236,8 @@ correr sigue pantalla/descansos    "( bash $T/plantas.sh >/dev/null && node $T/p
 correr sigue pantalla/app_cdu     "( bash $T/plantas.sh >/dev/null && node $T/pantalla/app_cdu_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La planta TMZ (Quantum Tamazunchale): la tercera copia, lo de CDU con sus propios números (carnet TMZ-0001, IDs 30001, QR de AVBA 70001, VIS-0100)
 correr sigue pantalla/tmz_planta  "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/tmz_planta_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue api/documento_oficial  "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/api_documento_oficial_test.mjs; r=\$?; bash $T/plantas.sh parar; exit \$r )"
+correr sigue pantalla/documento_oficial  "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/documento_oficial_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 correr sigue pantalla/entrada_salida_auto  "( PLANTAS_TMZ=1 bash $T/plantas.sh >/dev/null && node $T/pantalla/entrada_salida_auto_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"
 # La ficha de cada persona en la caseta (CDU, QR): la fotografía de la primera vez, incidencias en amarillo y vetos en rojo
 correr sigue pantalla/fichas      "( bash $T/plantas.sh >/dev/null && node $T/pantalla/fichas_pantalla_test.js; r=\$?; bash $T/plantas.sh parar; exit \$r )"

@@ -23,6 +23,7 @@ class VistaPrevia {
         'LISTAR_ACCESOS', 'LISTAR_ACCESOS_LUGARES', 'ACCESOS_COPIA', 'ACCESOS_EXISTEN', 'ACCESOS_EN_PLANTA', 'ACCESOS_ALERTAS_16H',
         'ACCESOS_PERSONA', 'ACCESOS_FOTOS_SERVIDOR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS',
         'PERSONA_EN_LINEA', 'CURSOS_PERSONA',                // la consulta en línea de una persona (cuidado 25)
+        'DOCOF_BUSCAR',                                      // (TMZ) de quién es un documento oficial (ligarlo o quitarlo, no: cuidado 53)
         'PADRON_CAJA', 'CURSOS_CAJA', 'PADRON_LISTAR', 'PADRON_FICHA', 'PADRON_FALTANTES', 'PADRON_EXCEL', 'VETOS_LISTAR',
         'DRIVE_ESTADO', 'SP_ENLACE', 'QR_ETIQUETAS', 'PADRON_CARGAS',
         'PADRON_IMPORTAR',                                   // sólo la revisión (como() rechaza aplicar y la copia de Drive): nada se guarda

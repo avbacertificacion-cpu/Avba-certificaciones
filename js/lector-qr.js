@@ -31,7 +31,17 @@
                          pidió (la copia decía que ya tenía foto y el servidor dice que no), la recorta a pedido de la foto de
                          la credencial de ESA lectura (a la mitad de detalle); sin foto de esa lectura, ''
      recibido(id), anotar(d), medicion() → abajo, «Contrato con las páginas»
+     prepararDocumento() → baja y prepara el lector de documentos oficiales (js/documento/: ~2.4 MB, una vez) para que después
+                         sirva sin señal. Sólo lo llama la planta que entra con INE, licencia o pasaporte (TMZ)
      addListener(e, f), base(), detener(), abrir({ url })
+
+   Documentos oficiales (TMZ; cuidado 53) — o.documento(d) → la página dice de quién es lo que la cámara vio (rápida: con su copia):
+       d: { clase: 'mrz', doc } (los renglones de una INE o un pasaporte, ya revisados: js/documento/mrz.js) o
+          { clase: 'codigo', texto } (un QR u otro código que no es una credencial: el de una licencia…)
+       responde { codigo, … } si sabe de quién es: se entrega como cualquier lectura, con r.documento = esa respuesta, sin foto (la
+       imagen de un documento oficial no se guarda) y con r.caraLista como siempre; { aviso } si ese código no sirve (se dice en la
+       cámara); o { h, tipo, … } si no sabe: después de verlo otra vez (el nombre pudo leerse mal; un código espera a ver si el
+       documento trae renglones) se entrega con codigo '' y r.desconocido = true.
 
    Contrato con las páginas («QR más rápido», entrega 1; sólo este lector de la página, CDU: la app nativa de ATC sigue igual y
    sigue mandando r.foto / r.blob, así que lo de antes en las páginas se queda para ella):
@@ -127,7 +137,8 @@
   function nuevaMed() {
     return { desde: Date.now(), usada: false, sesiones: [], imgs: 0, gapN: 0, gapMs: 0, zona: null, completa: null,
              cap: [], dec: [], ida: [], foto: [], lecturas: 0, recibido: [], resultado: [], resultadoBotones: [],
-             consulta: { a_tiempo: 0, tarde: 0, sin_red: 0, error: 0 }, consultaMs: [], php: [] };
+             consulta: { a_tiempo: 0, tarde: 0, sin_red: 0, error: 0 }, consultaMs: [], php: [],
+             doc: { n: 0, banda: 0, ok: 0, mal: 0, chico: 0, codigos: 0, ms: [] } };   // (los documentos oficiales: sólo cuentas y tiempos)
   }
   /** Agrega una muestra (ms) a una lista que guarda las últimas MED_MUESTRAS */
   function muestra(a, x) {
@@ -268,6 +279,8 @@
                 captura_ms: pct(MED.cap), lector_ms: pct(MED.dec), ida_vuelta_ms: pct(MED.ida) },
       lectura: { n: MED.lecturas, foto_ms: pct(MED.foto), recibido_ms: pct(MED.recibido), resultado_ms: pct(MED.resultado),
                  resultado_botones_ms: pct(MED.resultadoBotones) },
+      documento: MED.doc.n || DOC.fallo ? { listo: DOC.listo, fallo: DOC.fallo || null, n: MED.doc.n, renglones: MED.doc.banda, ok: MED.doc.ok, mal: MED.doc.mal, chico: MED.doc.chico,
+                                            codigos: MED.doc.codigos, ms: pct(MED.doc.ms) } : null,
       consulta: { a_tiempo: MED.consulta.a_tiempo, tarde: MED.consulta.tarde, sin_red: MED.consulta.sin_red, error: MED.consulta.error,
                   ms: pct(MED.consultaMs), php_ms: pct(MED.php) }
     };
@@ -379,7 +392,7 @@
       bin: 'local' (LocalAverage, el de siempre) o 'fijo' (FixedThreshold: más barato y lee el QR más lejos; con la exposición
       mala falla): la página alterna uno y otro, cuadro por cuadro. ref: [x, y], el centro del recuadro en esta imagen (de varios
       QR, el más cercano). (Ya no se manda inv: el carnet es oscuro sobre claro.) */
-  function leerZX(img, w, h, bin, ref) {
+  function leerZX(img, w, h, bin, ref, otros) {
     return new Promise(function (ok) {
       if (!ZX.w || !ZX.listo) { ok(null); return; }
       var id = ++ZX.id;
@@ -391,6 +404,7 @@
       }, ZX_ESPERA_MS) };
       var m = { id: id, w: w, h: h, buf: img.data.buffer, bin: bin === 'fijo' ? 'fijo' : 'local' };
       if (Array.isArray(ref)) m.ref = ref;
+      if (otros) m.otros = true;
       try { ZX.w.postMessage(m, [img.data.buffer]); }
       catch (e) { var p = ZX.espera; ZX.espera = null; if (p) clearTimeout(p.t); fallaZX('no se le pudo mandar la imagen: ' + ((e && e.message) || e)); ok(null); }
     });
@@ -511,6 +525,8 @@
     // o.centrado (el supervisor: apunta con la cámara de atrás al carnet, no es la persona frente a la tableta): al centro
     '#lqr.centrado .lqr-centro{justify-content:center;padding-bottom:0}' +
     '#lqr .lqr-marco{width:min(58vw,40vh);height:min(58vw,40vh);border-radius:18px;box-shadow:0 0 0 9999px #0006;border:4px solid #ffffffd9;position:relative}' +
+    // (documentos oficiales) el recuadro con la forma de la INE: que quepa completa, con sus renglones
+    '#lqr.documento:not(.modo-foto) .lqr-marco{width:min(80vw,62vh);height:min(52vw,40vh)}' +
     '#lqr .lqr-marco.bien{border-color:#3ddc84}' +
     '#lqr .lqr-marco::after{content:"";position:absolute;left:8%;right:8%;top:50%;height:3px;background:#3ddc84cc;animation:lqrbarre 2.2s ease-in-out infinite}' +
     '@keyframes lqrbarre{0%,100%{top:12%}50%{top:86%}}' +
@@ -699,8 +715,9 @@
   function pintarMotor() {
     if (!el.motor) return;
     var m = motor();
-    el.motor.textContent = m === 'zxing' ? '⚡ Lector rápido' : m === 'jsqr' ? 'Lector básico' : '';
-    el.motor.hidden = !m;
+    var d = st && st.o.documento ? (DOC.listo ? ' · lee INE y pasaporte' : DOC.fallo ? ' · sin lectura de INE en este equipo' : ' · preparando la lectura de INE…') : '';
+    el.motor.textContent = (m === 'zxing' ? '⚡ Lector rápido' : m === 'jsqr' ? 'Lector básico' : '') + (m ? d : d.slice(3));
+    el.motor.hidden = !el.motor.textContent;
   }
   function quitarSeleccion() {
     try { var s = window.getSelection && window.getSelection(); if (s && s.rangeCount) s.removeAllRanges(); } catch (e) {}
@@ -815,7 +832,7 @@
       el.video.srcObject = stream;
       var p = el.video.play();
       if (p && p.catch) p.catch(function () {});
-      estado(s.foto ? avisoFoto(s) : s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
+      estado(s.foto ? avisoFoto(s) : textoEspera(s));
       pintarMotor();
       // La primera imagen en cuanto el video la tiene: ciclo() la espera revisando cada LISTO_MS y los eventos del video
       // (loadeddata, playing: videoListo) lo adelantan. Antes se esperaban 300 ms fijos en cada toque.
@@ -874,10 +891,12 @@
       // De los QR que lee, entrega el más cercano al centro del RECUADRO (ref), también en la imagen completa
       var bin = s.n % 2 ? 'local' : 'fijo', ref = [(z.cx - sx) * donde.kx, (z.cy - sy) * donde.ky];
       s.leyendo = true;
-      leerZX(img, cw, ch, bin, ref).then(function (r) {
+      // (documentos oficiales) una de cada 4 imágenes, también los códigos que no son QR: el PDF417 o el de barras de una licencia
+      var otros = !!s.o.documento && s.n % 4 === 2;
+      leerZX(img, cw, ch, bin, ref, otros).then(function (r) {
         s.leyendo = false;
         if (st !== s || s.cerrado || s.entregada) return;
-        if (r && r.valido && r.texto) {
+        if (r && r.valido && r.texto && !(r.formato && r.formato !== 'QRCode' && !otraVez(s, r.texto))) {
           var loc = esquinasZX(r.puntos);
           if (enElRecuadro(s, loc, donde, z, r.texto)) {
             s.ultimoQr = loc ? { loc: loc, sx: donde.sx, sy: donde.sy, kx: donde.kx, ky: donde.ky } : null;   // (para la foto de la cara)
@@ -934,6 +953,10 @@
     if (!s.pista || ahora - s.pista.ult > 1500) s.pista = { n: 0, ult: ahora };
     s.pista.n++; s.pista.ult = ahora;
     if (s.pista.n < 3 || (el.estado.classList.contains('mal') && !s.pistaHasta)) return;     // (no tapa «Ese QR no es…»)
+    if (s.o.documento) {                                            // el reverso de la INE trae QR muy apretados: lo que sirve son sus renglones
+      if (ahora - (s.bandaT || 0) > 2500) avisoDoc(s, AVISO_RENGLONES);
+      return;
+    }
     estado(PISTA_LEJOS);
     s.pistaHasta = ahora + 3000;
   }
@@ -941,7 +964,12 @@
     if (!s.pistaHasta || Date.now() < s.pistaHasta) return;
     s.pistaHasta = 0;
     if (el.estado.textContent === PISTA_LEJOS)
-      estado(s.foto ? avisoFoto(s) : s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro');
+      estado(s.foto ? avisoFoto(s) : textoEspera(s));
+  }
+  /** Lo que pide la cámara mientras no hay nada que leer */
+  function textoEspera(s) {
+    if (s.o.documento) return s.modo === 'continuo' ? 'Enseña tu INE por atrás, tu licencia, tu pasaporte o tu QR' : 'Enseña la INE por atrás, la licencia, el pasaporte o el QR';
+    return s.modo === 'continuo' ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca el QR de la credencial al recuadro';
   }
   /** La parte de la imagen de la cámara que se ve dentro del recuadro (con un margen), en píxeles de la imagen: { x, y, w, h } y el
       recuadro mismo, sin el margen ({ mx, my, mw, mh }), con su centro ({ cx, cy }). El video llena la pantalla (object-fit:
@@ -1099,8 +1127,14 @@
   function ocultarLeido() { if (el.leido) el.leido.classList.remove('ver'); if (st) clearTimeout(st.tLeido); }
   function noEs(texto, c) { return c && c.clase === 'prueba' ? PRUEBA_TX : 'Ese QR no es de una credencial: «' + corto(texto) + '»'; }
   function alLeer(s, texto) {
-    var o = s.o, c = clasificar(texto, o), ahora = Date.now(), tLeido = ahoraMs();
+    var o = s.o, c = clasificar(texto, o);
     if (s.entregada) return;                                        // (leer: ya se entregó una; la cámara se cierra en un momento)
+    if (c.clase === 'otro' && o.documento && !o.tmp) { codigoDeDocumento(s, texto); return; }
+    entregarLectura(s, c, texto, null);
+  }
+  /** doc: lo que dijo la página de un documento oficial (o.documento); null, un QR de siempre */
+  function entregarLectura(s, c, texto, doc) {
+    var o = s.o, ahora = Date.now(), tLeido = ahoraMs();
     if (s.modo === 'leer') {
       if (o.tmp) {
         if (c.clase === 'temporal') { clic(); marcoBien(); entregar({ codigo: c.digitos, texto: c.texto, qr: texto, leidoEn: tLeido }); return; }
@@ -1115,11 +1149,13 @@
       clic();
       marcoBien();
       ultimaCara = null;                                            // (la cara de una lectura anterior ya no es de ésta)
-      var r = { codigo: c.codigo, texto: c.texto, qr: texto, prueba: c.prueba || undefined, leidoEn: tLeido }, pfL = null, pcL = null, reg = null, resp = null;
+      var r = { codigo: c.codigo, texto: c.texto, qr: doc ? 'documento' : texto, prueba: c.prueba || undefined, leidoEn: tLeido };
+      if (doc) { r.documento = doc; r.desconocido = c.clase === 'desconocido' || undefined; }
+      var pfL = null, pcL = null, reg = null, resp = null;
       if (c.clase === 'id') {
         reg = quiereCara(o, c.codigo) ? regionCara(s) : null;
-        resp = reg ? null : respaldoCara(s, c.codigo);
-        if (o.foto !== false) { pfL = pendiente(); r.fotoLista = pfL.p; }
+        resp = reg || doc ? (respaldo = null) : respaldoCara(s, c.codigo);
+        if (o.foto !== false && !doc) { pfL = pendiente(); r.fotoLista = pfL.p; }
         if (reg) { pcL = pendiente(); r.caraLista = pcL.p; }
       } else respaldo = null;
       lecturaMedida(s, tLeido);
@@ -1137,15 +1173,16 @@
     otroCodigo(s, c.codigo);
     // Primero se avisa la lectura (la página lanza su consulta al servidor en ese momento) y después, en la tarea siguiente, se
     // dibujan la foto de la credencial y la cara. Sin sonido ni verde: sólo el letrero gris «LEÍDO · consultando…»
-    var rc = { codigo: c.codigo, texto: c.texto, qr: texto, continuo: true, leidoEn: tLeido };
-    var pf = c.clase === 'id' && o.foto !== false ? pendiente() : null;
+    var rc = { codigo: c.codigo, texto: c.texto, qr: doc ? 'documento' : texto, continuo: true, leidoEn: tLeido };
+    if (doc) { rc.documento = doc; rc.desconocido = c.clase === 'desconocido' || undefined; }
+    var pf = c.clase === 'id' && o.foto !== false && !doc ? pendiente() : null;
     var regC = c.clase === 'id' && quiereCara(o, c.codigo) ? regionCara(s) : null, pc = regC ? pendiente() : null;
-    var respC = c.clase === 'id' && !regC ? respaldoCara(s, c.codigo) : (respaldo = null);
+    var respC = c.clase === 'id' && !regC && !doc ? respaldoCara(s, c.codigo) : (respaldo = null);
     if (pf) rc.fotoLista = pf.p;
     if (pc) rc.caraLista = pc.p;
     ultimaCara = null;
     verLeido(s);
-    provisional(s, c.codigo);
+    if (c.codigo) provisional(s, c.codigo);
     lecturaMedida(s, tLeido, c.codigo);
     emitir('lectura', rc);
     if (pf || pc) setTimeout(function () { fotosDeLectura(s, pf, pc, regC, c.codigo, respC); }, 0);
@@ -1177,6 +1214,143 @@
     if (s.provDe === p.codigo) clearTimeout(s.tProv);               // (el provisional es de la última lectura)
     muestra(MED.recibido, ahoraMs() - p.t);
     return Promise.resolve();
+  }
+
+  /* ══ Documentos oficiales: INE, licencia, pasaporte (sólo con o.documento: TMZ; cuidado 53) ═══════════════════════════════════
+     Pedido del usuario: «Y si en TMZ validamos la entrada con documentos oficiales el principal es ine o licencia, de ahí pasaporte,
+     con eso evitamos generar qr». A la par del QR, otro hilo (js/documento/documento-worker.js) busca en el recuadro los renglones
+     de abajo del reverso de la INE o de la hoja del pasaporte y los lee. Lo que se decide de quién es, en la página (o.documento).
+     Si ese hilo no puede arrancar en un equipo, todo lo demás sigue igual (el QR y los códigos de barras). ══ */
+  var DOC = { w: null, listo: false, fallo: '', id: 0, espera: null, tardadas: 0 };
+  var DOC_ESPERA_MS = 9000, DOC_CICLO_MS = 160, DOC_MAX = 1000;     // DOC_MAX: el lado más grande de la imagen que se le manda
+  var DOC_OTRA_MS = 2200, DOC_VECES = 3;                            // sin reconocerlo: se vuelve a leer hasta 3 veces o 2.2 s
+  var CODIGO_ESPERA_MS = 1500;                                      // un código desconocido espera a ver si el documento trae renglones
+  var AVISO_RENGLONES = 'Que se vean completos los renglones de abajo de la INE (los de «<<<»), a un palmo de la cámara';
+  function prepararDocumento() {
+    if (DOC.w || DOC.fallo) return;
+    if (window.CA_QR_SIN_DOCUMENTO) { DOC.fallo = 'apagado (pruebas)'; return; }
+    if (typeof Worker !== 'function' || typeof WebAssembly !== 'object') { DOC.fallo = 'este equipo no tiene WebAssembly'; return; }
+    try { DOC.w = new Worker(BASE_JS + 'documento/documento-worker.js'); } catch (e) { DOC.w = null; DOC.fallo = 'no se pudo abrir su hilo'; return; }
+    DOC.w.onmessage = function (ev) {
+      var d = ev.data || {};
+      if (d.listo) { DOC.listo = true; pintarMotor(); return; }
+      if (d.fallo) { fallaDoc(d.fallo); return; }
+      var p = DOC.espera;
+      if (p && d.id === p.id) { DOC.espera = null; clearTimeout(p.t); DOC.tardadas = 0; p.ok(d); }
+    };
+    DOC.w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); fallaDoc('error en su hilo: ' + ((e && e.message) || '')); };
+  }
+  function fallaDoc(m) {
+    DOC.fallo = String(m || 'falló').slice(0, 200); DOC.listo = false;
+    try { if (DOC.w) DOC.w.terminate(); } catch (e) {}
+    DOC.w = null;
+    var p = DOC.espera; DOC.espera = null;
+    if (p) { clearTimeout(p.t); p.ok(null); }
+    pintarMotor();
+  }
+  function cicloDoc(s) {
+    s.tDoc = null;
+    if (st !== s || s.cerrado || s.entregada || !s.o.documento || DOC.fallo) return;
+    var otra = function (ms) { if (st === s && !s.cerrado && !s.entregada && !s.tDoc) s.tDoc = setTimeout(function () { cicloDoc(s); }, ms); };
+    var v = el.video;
+    if (!DOC.listo || DOC.espera || v.readyState < 2 || !v.videoWidth || s.escribiendo || s.foto || Date.now() < s.pausaHasta) { otra(DOC_CICLO_MS); return; }
+    var z = zonaDelMarco(v), k = Math.min(1, DOC_MAX / Math.max(z.w, z.h)), cw = Math.max(1, Math.round(z.w * k)), ch = Math.max(1, Math.round(z.h * k)), img = null;
+    if (!s.lienzoDoc) { s.lienzoDoc = document.createElement('canvas'); s.ctxDoc = s.lienzoDoc.getContext('2d', { willReadFrequently: true }); }
+    if (s.lienzoDoc.width !== cw || s.lienzoDoc.height !== ch) { s.lienzoDoc.width = cw; s.lienzoDoc.height = ch; }
+    try { s.ctxDoc.drawImage(v, z.x, z.y, z.w, z.h, 0, 0, cw, ch); img = s.ctxDoc.getImageData(0, 0, cw, ch); } catch (e) { img = null; }
+    if (!img) { otra(DOC_CICLO_MS); return; }
+    var id = ++DOC.id;
+    new Promise(function (ok) {
+      DOC.espera = { id: id, ok: ok, t: setTimeout(function () {
+        if (!DOC.espera || DOC.espera.id !== id) return;
+        DOC.espera = null;
+        if (++DOC.tardadas >= 3) fallaDoc('no contesta');
+        ok(null);
+      }, DOC_ESPERA_MS) };
+      try { DOC.w.postMessage({ id: id, w: cw, h: ch, buf: img.data.buffer }, [img.data.buffer]); }
+      catch (e) { var p = DOC.espera; DOC.espera = null; if (p) clearTimeout(p.t); fallaDoc('no se le pudo mandar la imagen'); ok(null); }
+    }).then(function (r) {
+      if (st !== s || s.cerrado || s.entregada) return;
+      if (r) try { alVerDocumento(s, r, { x: z.x, y: z.y, k: k }); } catch (e) { setTimeout(function () { throw e; }); }
+      // (la credencial que ya se entregó sigue enfrente: sin prisa, para no cargar la tableta)
+      otra(r && r.banda ? (Date.now() - (s.docEntregadoT || 0) < 6000 ? 700 : 20) : DOC_CICLO_MS);
+    });
+  }
+  function avisoDoc(s, tx) { estado(tx); s.avisoT = Date.now(); }
+  /** Lo que contestó el hilo de una imagen (donde: de esa imagen a la de la cámara) */
+  function alVerDocumento(s, r, donde) {
+    var ahora = Date.now(), M = MED.doc;
+    M.n++;
+    if (r.chico) { M.chico++; if (ahora - (s.avisoT || 0) > 1500) avisoDoc(s, 'Acerca un poco el documento'); return; }
+    if (!r.banda) return;
+    s.enRecuadro = { texto: 'documento', t: ahora };                 // (el QR de quien sigue en la fila no se registra mientras tanto)
+    s.bandaT = ahora; M.banda++; muestra(M.ms, +r.ms);
+    var d = r.doc;
+    // Los números de control de las fechas cuadran; el del documento, o el mismo número dos veces (en la INE no está publicado cómo se calcula)
+    if (d && d.fechas) {
+      var k = d.tipo + d.numero, u = s.docNum;
+      if (!u || u.k !== k || ahora - u.t > 4000) u = s.docNum = { k: k, n: 0, t0: ahora };
+      u.n++; u.t = ahora;
+      if (d.ok || u.n >= 2) { M.ok++; documentoLeido(s, d, r.caja, donde); return; }
+    } else M.mal++;
+    if (ahora - (s.docEntregadoT || 0) > 3000 && (!el.panel || el.panel.hidden)) avisoDoc(s, 'Leyendo el documento… no lo muevas');
+  }
+  function documentoLeido(s, d, caja, donde) {
+    var ahora = Date.now(), clave = 'doc:' + d.tipo + ':' + d.numero, vistos = s.vistos || (s.vistos = {});
+    s.docEntregadoT = ahora;
+    if (s.modo === 'continuo' && vistos[clave] && ahora - vistos[clave] < MISMA_MS) { vistos[clave] = ahora; return; }
+    var q = null;
+    try { q = s.o.documento({ clase: 'mrz', doc: d }) || null; } catch (e) { q = null; }
+    if (!q) return;
+    if (!q.codigo) {
+      // No sabe de quién es: el nombre pudo leerse mal en esta imagen; se ve otra vez antes de decirlo
+      var u = s.docDuda;
+      if (!u || u.k !== clave || ahora - u.t > 4000) u = s.docDuda = { k: clave, n: 0, t0: ahora };
+      u.n++; u.t = ahora;
+      if (u.n < DOC_VECES && ahora - u.t0 < DOC_OTRA_MS) { avisoDoc(s, 'Leyendo el documento… no lo muevas'); return; }
+    }
+    s.docDuda = null;
+    // Dónde está la credencial en la imagen (para apartar la cara de arriba): los renglones son la parte de abajo
+    var X = donde.x + caja.x / donde.k, Y = donde.y + caja.y / donde.k, W = caja.w / donde.k, H = caja.h / donde.k, sube = d.renglones === 3 ? W * 0.52 : W * 0.62;
+    s.ultimoQr = { loc: { topLeftCorner: { x: X, y: Y - sube }, topRightCorner: { x: X + W, y: Y - sube }, bottomRightCorner: { x: X + W, y: Y + H }, bottomLeftCorner: { x: X, y: Y + H } },
+                   sx: 0, sy: 0, kx: 1, ky: 1 };
+    s.codDoc = null;
+    entregarDocumento(s, q, clave);
+  }
+  /** Un código que no es de una credencial: el QR de una licencia, los del reverso de la INE… */
+  function codigoDeDocumento(s, texto) {
+    var ahora = Date.now(), q = null, vistos = s.vistos || (s.vistos = {}), clave = 'cod:' + texto;
+    if (s.modo === 'continuo' && vistos[clave] && ahora - vistos[clave] < MISMA_MS) { vistos[clave] = ahora; return; }
+    try { q = s.o.documento({ clase: 'codigo', texto: texto }) || null; } catch (e) { q = null; }
+    MED.doc.codigos++;
+    // (la cara no se aparta de esta imagen: arriba del código está la propia licencia, con su foto y su número; se toma aparte)
+    if (q && q.codigo) { s.codDoc = null; s.ultimoQr = null; entregarDocumento(s, q, clave); return; }
+    // (el documento también trae renglones, o se está leyendo: ésos mandan)
+    if (ahora - (s.bandaT || 0) < 1200 || ahora - (s.docEntregadoT || 0) < 2500) return;
+    if (!q || q.aviso) {
+      if (ahora - (s.avisoT || 0) > 1500) { if (q && q.aviso) avisoDoc(s, q.aviso); else { s.avisoT = ahora; estado('Ese código no es de una credencial ni sirve para identificar a la persona.', true); } }
+      return;
+    }
+    var u = s.codDoc;
+    if (!u || u.k !== clave || ahora - u.t > 3000) u = s.codDoc = { k: clave, t0: ahora };
+    u.t = ahora;
+    if (DOC.listo && ahora - u.t0 < CODIGO_ESPERA_MS) { if (ahora - (s.avisoT || 0) > 1200) avisoDoc(s, 'Leyendo el documento… no lo muevas'); return; }
+    s.codDoc = null; s.ultimoQr = null;
+    entregarDocumento(s, q, clave);
+  }
+  function entregarDocumento(s, q, clave) {
+    s.docEntregadoT = Date.now();
+    // (el ID tal cual viene en la base; con los ceros sólo si es puro número: «CTR-15» no es el 00015)
+    var c = q.codigo ? { clase: 'id', codigo: String(q.codigo), texto: '' } : { clase: 'desconocido', codigo: '', texto: '' };
+    var L = +s.o.digitosId || 0;
+    if (/^\d+$/.test(c.codigo)) while (L && c.codigo.length < L) c.codigo = '0' + c.codigo;
+    entregarLectura(s, c, clave, q);
+  }
+  /** Un código de barras que no es QR se acepta al leerlo igual dos veces */
+  function otraVez(s, texto) {
+    var u = s.barras, ahora = Date.now(), si = !!u && u.x === texto && ahora - u.t < 2500;
+    s.barras = { x: texto, t: ahora };
+    return si;
   }
 
   /* ── Escribir el ID (la credencial no se lee) ── */
@@ -1313,7 +1487,7 @@
       s.diferido = null;
       if (s.panel) s.panel.hasta = 0;                               // (el rojo ya cumplió su tiempo)
       if (dif && Date.now() - dif.t < DIFERIDO_MS) { mostrarPanel(dif.d); return; }
-      ocultarPanel(); estado('Acerca el QR de tu credencial al recuadro');
+      ocultarPanel(); estado(textoEspera(s));
     }, seg * 1000);
   }
 
@@ -1329,6 +1503,9 @@
     el.sub.textContent = s.o.subtitulo || '';
     ocultarPanel(); el.form.hidden = true;
     el.raiz.classList.toggle('centrado', !!s.o.centrado);
+    el.raiz.classList.toggle('documento', !!s.o.documento);
+    if (s.o.documento) { prepararDocumento(); cicloDoc(s); }
+    pintarMotor();
     pintarBotones();
     el.raiz.hidden = false;
     document.documentElement.style.overflow = 'hidden';
@@ -1349,11 +1526,11 @@
     sueltaSalir(true); clearTimeout(salir.tAviso);
     if (s.foto) { clearTimeout(s.foto.t); clearInterval(s.foto.cuenta); }
     s.cerrado = true;
-    clearTimeout(s.timer); clearTimeout(s.tProv); clearTimeout(s.tPanel); clearTimeout(s.tLeido);
+    clearTimeout(s.timer); clearTimeout(s.tProv); clearTimeout(s.tPanel); clearTimeout(s.tLeido); clearTimeout(s.tDoc);
     apagar(s);
     st = null;
     pantallaLibre();
-    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; ocultarPanel(); ocultarLeido(); el.cuenta.hidden = true; el.raiz.classList.remove('modo-foto', 'congelada', 'centrado'); }
+    if (el.raiz) { el.raiz.hidden = true; el.form.hidden = true; ocultarPanel(); ocultarLeido(); el.cuenta.hidden = true; el.raiz.classList.remove('modo-foto', 'congelada', 'centrado', 'documento'); }
     document.documentElement.style.overflow = '';
     document.documentElement.classList.remove('lqr-abierto');
     cerrarSesion(s);                                                 // (medición: se guarda el resumen de esta cámara)
@@ -1491,8 +1668,9 @@
     disponible: function () {
       return Promise.resolve({ continuo: true, qr: true, web: true, base: false, grande: true, observaciones: true, pitido: false, foto: true, cara: true,
                                rayas: false, version: 0, camara: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
-                               motor: motor(), fotoLista: true, recibido: true, medicion: true });
+                               motor: motor(), fotoLista: true, recibido: true, medicion: true, documento: DOC.listo, documentoFallo: DOC.fallo });
     },
+    prepararDocumento: function () { prepararDocumento(); return Promise.resolve(); },
     /** Con qué lee ahora (para las pruebas y el diagnóstico): { motor: 'zxing' | 'jsqr' | '', version, fallo } */
     motor: function () { return { motor: motor(), version: ZX.listo ? ZX.version : '', fallo: ZX.fallo }; },
     leer: function (o) {
@@ -1508,6 +1686,8 @@
       cerrarEntregada();
       if (st && st.modo === 'continuo') {           // ya está leyendo: sólo cambian el título y lo que se lee
         st.o = o || st.o; el.tit.textContent = st.o.titulo || el.tit.textContent; el.sub.textContent = st.o.subtitulo || '';
+        el.raiz.classList.toggle('documento', !!st.o.documento);
+        if (st.o.documento && !st.tDoc) { prepararDocumento(); cicloDoc(st); }
         return Promise.resolve();
       }
       if (st) return Promise.reject(new Error('La cámara ya está abierta.'));

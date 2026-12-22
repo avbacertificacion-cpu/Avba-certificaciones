@@ -12,6 +12,8 @@
      tarjeta (.dia); lo que se regresó solo trae «Pedir que lo revise AVBA» (DOC_PEDIR_REVISION).
    · Un QR es de UNA persona para siempre: si al editar se escribe el nombre de alguien más, la ventana lo dice (#dper-otra) y el servidor
      apaga el QR de antes y le da uno nuevo a la otra (api/Documental.php, «Las personas»).
+   · documento_oficial (lo responde el servidor; TMZ, cuidado 53): se entra con la INE, la licencia o el pasaporte y el QR es de respaldo: al
+     registrar a alguien se dice con qué entra (verListo), sin sacarle un QR.
    · api(accion, payload, metodo) → Promise de la respuesta (JSON); postForm(FormData) → Promise (multipart).
    · recargar() vuelve a pedir los datos y llama pintar (después de subir, guardar o quitar).
    · revisa: la revisión documental, Administración o el administrador de la planta (corrige el nombre y la CURP aunque ya tenga
@@ -67,6 +69,8 @@
   function iniciar(o) {
     var $ = function (id) { return document.getElementById(id); };
     var DATOS = null, EL = null, PESTANA = 'docs', ABIERTAS = {}, FILTRO = '', REQS = {}, MAXB = 15 * 1048576, MAXH = 10, HOY = '';
+    // Donde se entra con la INE, la licencia o el pasaporte (TMZ, cuidado 53): el QR queda de respaldo (lo dice el servidor: documento_oficial)
+    var OFICIAL = false, ENTRA_CON = 'Con su INE por atrás, su licencia o su pasaporte ya entra en la caseta';
     function api(a, p, m) { return o.api(a, p, m); }
     function toast(t, err) { if (o.toast) o.toast(t, err); }
     function hojaUrl(id, mini) { return 'descargar.php?tipo=doc_hoja&id=' + id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(o.token()); }
@@ -166,14 +170,14 @@
     function htmlAcceso(p) {
       if (!p.carnet || !p.activo) return '';
       var a = p.acceso || { entra: false, motivos: [], avisos: [] };
-      var imp = '<button class="btn chico" type="button" data-qr="' + p.id + '">⬇ Descargar su QR</button><a class="btn sec chico" href="' + urlCarnets([p.carnet]) + '" data-carnet="' + esc(p.carnet) + '">🪪 Carnet para imprimir</a>';
+      var imp = '<button class="btn' + (OFICIAL ? ' sec' : '') + ' chico" type="button" data-qr="' + p.id + '">⬇ ' + (OFICIAL ? 'QR de respaldo' : 'Descargar su QR') + '</button><a class="btn sec chico" href="' + urlCarnets([p.carnet]) + '" data-carnet="' + esc(p.carnet) + '">🪪 Carnet para imprimir</a>';
       var debe = p.resumen.total - p.resumen.cumple;
       if (MARCA && debe > 0) imp += '<button class="btn sec chico dsi" type="button" data-cumple-persona="' + p.id + '">✔ Sí cumple con todo lo suyo (' + debe + ')</button>';
       imp = '<div class="fila">' + imp + '</div>';
-      if (a.entra) return '<div class="dacceso si" data-acceso="si"><b>✔ Puede entrar a la planta</b><span>Su carnet <b>' + esc(p.carnet) + '</b> ya entra en la caseta.' +
+      if (a.entra) return '<div class="dacceso si" data-acceso="si"><b>✔ Puede entrar a la planta</b><span>' + (OFICIAL ? ENTRA_CON + ' (número <b>' + esc(p.carnet) + '</b>).' : 'Su carnet <b>' + esc(p.carnet) + '</b> ya entra en la caseta.') +
         (a.avisos.length ? ' Vence pronto: ' + esc(a.avisos.join(' · ')) + '.' : '') + '</span>' + imp + '</div>';
       var m = a.motivos.slice(0, 4).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + (a.motivos.length > 4 ? '<li>y ' + (a.motivos.length - 4) + ' más</li>' : '');
-      return '<div class="dacceso no" data-acceso="no"><b>⛔ Todavía no entra</b><span>Ya tiene su QR <b>' + esc(p.carnet) + '</b> y lo puedes descargar, pero en la caseta le niegan la entrada hasta que ' + (MARCA ? 'se apruebe o se marque' : 'AVBA apruebe') + ' lo que falta:</span>' +
+      return '<div class="dacceso no" data-acceso="no"><b>⛔ Todavía no entra</b><span>' + (OFICIAL ? 'Va a entrar con su INE, su licencia o su pasaporte (número <b>' + esc(p.carnet) + '</b>), pero en la caseta le niegan la entrada hasta que ' : 'Ya tiene su QR <b>' + esc(p.carnet) + '</b> y lo puedes descargar, pero en la caseta le niegan la entrada hasta que ') + (MARCA ? 'se apruebe o se marque' : 'AVBA apruebe') + ' lo que falta:</span>' +
         '<ul>' + m + '</ul>' + imp + '</div>';
     }
     /** carnets.html con esos carnets (la hoja sale lista) */
@@ -218,6 +222,7 @@
       if (d.max_bytes) MAXB = d.max_bytes;
       if (d.max_hojas) MAXH = d.max_hojas;
       if (d.hoy) HOY = d.hoy;
+      OFICIAL = d.documento_oficial === true;
       REQS = {};
       var bajasAbiertas = !!el.querySelector('.dbajas[open]');          // al volver a pintar, «Dadas de baja» sigue como estaba
       var r = d.resumen || {}, rd = r.documentos || { cumple: 0, total: 0 };
@@ -239,9 +244,9 @@
             (o.previa ? '' : '<button class="btn" type="button" id="dper-nueva">+ Registrar persona</button>') +
             (carnets.length ? '<a class="btn sec" id="dper-carnets" href="' + urlCarnets(carnets) + '">🪪 Imprimir los carnets (' + carnets.length + ')</a>' : '') + '</div>' +
           (activas.length ? '<p class="dentran" id="dper-entran">' + (r.entran || 0) + ' de ' + activas.length + (activas.length === 1 ? ' persona puede' : ' personas pueden') + ' entrar hoy a la planta' +
-            ((r.entran || 0) < activas.length ? ': las demás ya tienen su QR, pero la caseta les niega la entrada hasta que ' + (MARCA ? 'se apruebe o se marque' : 'AVBA apruebe') + ' lo que les falta.' : '.') + '</p>' : '') +
+            ((r.entran || 0) < activas.length ? (OFICIAL ? ': a las demás la caseta les niega la entrada hasta que ' : ': las demás ya tienen su QR, pero la caseta les niega la entrada hasta que ') + (MARCA ? 'se apruebe o se marque' : 'AVBA apruebe') + ' lo que les falta.' : '.') + '</p>' : '') +
           '<div class="dper-lista">' + (vistas.length ? vistas.map(htmlPersona).join('')
-            : '<p class="dvacio">' + (activas.length ? 'Nadie coincide con «' + esc(FILTRO) + '».' : 'Todavía no hay personal registrado: toca «+ Registrar persona» para cada persona que va a entrar a la planta. Con su nombre y su puesto ya puedes descargar su QR.') + '</p>') + '</div>' +
+            : '<p class="dvacio">' + (activas.length ? 'Nadie coincide con «' + esc(FILTRO) + '».' : 'Todavía no hay personal registrado: toca «+ Registrar persona» para cada persona que va a entrar a la planta. ' + (OFICIAL ? 'Basta su nombre, como viene en su INE, y su puesto.' : 'Con su nombre y su puesto ya puedes descargar su QR.')) + '</p>') + '</div>' +
           (bajas.length ? '<details class="dbajas"' + (bajasAbiertas ? ' open' : '') + '><summary>Dadas de baja (' + bajas.length + ')</summary>' + bajas.map(htmlPersona).join('') + '</details>' : '') +
         '</section>';
       var q = $('dper-q');
@@ -388,7 +393,8 @@
       w.innerHTML = '<div class="dventana" role="dialog" aria-modal="true" aria-labelledby="dper-tit">' +
         '<h3 id="dper-tit">Registrar persona</h3><p class="de" id="dper-de"></p>' +
         '<form id="dper-f" autocomplete="off" novalidate>' +
-          '<div class="campo"><label for="dper-nombre">Nombre completo</label><input id="dper-nombre" maxlength="150" placeholder="Nombre y apellidos" autocapitalize="characters"></div>' +
+          '<div class="campo"><label for="dper-nombre">Nombre completo</label><input id="dper-nombre" maxlength="150" placeholder="Nombre y apellidos" autocapitalize="characters">' +
+            '<small id="dper-nombre-tx" hidden>Completo y como viene en su INE: al enseñarla en la caseta, la tableta lo reconoce por su nombre.</small></div>' +
           '<div class="campo"><label for="dper-puesto">Puesto</label><input id="dper-puesto" maxlength="100" placeholder="Ej. soldador"></div>' +
           '<details class="dmas" id="dper-mas"><summary>Datos para sus documentos <small>(CURP, NSS y trabajos de riesgo: puedes ponerlos después)</small></summary>' +
           '<div class="campo"><label for="dper-curp">CURP</label><input id="dper-curp" maxlength="18" placeholder="18 caracteres" autocapitalize="characters" spellcheck="false">' +
@@ -449,9 +455,9 @@
         if (r.persona) { ABIERTAS[r.persona.id] = true; PESTANA = 'personal'; }
         cerrarPersona();
         Promise.resolve(o.recargar()).then(function () {
-          // Lo que sigue al registrarla es su QR: se enseña para descargarlo
+          // Lo que sigue al registrarla es su QR: se enseña para descargarlo (donde se entra con la INE, se dice eso y el QR queda de respaldo)
           var q = nueva && r.persona && r.persona.carnet ? personaPorId(r.persona.id) : null;
-          if (q) verQr(q, r.message);
+          if (q && OFICIAL) verListo(q, r.message); else if (q) verQr(q, r.message);
         });
       }).catch(function (e) { $('dper-ok').disabled = false; mal(e.message || 'No se pudo conectar.'); });
     }
@@ -471,13 +477,32 @@
       var w = document.createElement('div');
       w.className = 'dfondo'; w.id = 'dqr'; w.hidden = true;
       w.innerHTML = '<div class="dventana" role="dialog" aria-modal="true" aria-labelledby="dqr-tit"><h3 id="dqr-tit"></h3><p class="aviso bien" id="dqr-ok" hidden></p>' +
-        '<div class="dqr-img"><img id="dqr-img" alt=""></div><p class="aviso" id="dqr-entra"></p>' +
-        '<p class="de" style="margin-top:8px">Es personal: no se presta ni se le cambia el nombre. En su primera entrada la caseta le toma su fotografía para compararla después.</p>' +
-        '<div class="fila"><a class="btn" id="dqr-baja">⬇ Descargar la imagen</a><button class="btn sec" type="button" id="dqr-manda" hidden>Compartir</button><button class="btn sec" type="button" id="dqr-x">Cerrar</button></div></div>';
+        '<div class="dcon" id="dqr-con" hidden><b>🪪 Para entrar no necesita QR</b><span>' + 'En la caseta enseña su <b>INE por atrás</b>, su <b>licencia</b> o su <b>pasaporte</b>. La tableta lo reconoce por su nombre (con la licencia, el guardia lo confirma la primera vez) y no guarda ni el número ni la foto del documento.' + '</span></div>' +
+        '<div class="dqr-img" id="dqr-marco"><img id="dqr-img" alt=""></div><p class="aviso" id="dqr-entra"></p>' +
+        '<p class="de" style="margin-top:8px" id="dqr-nota"></p>' +
+        '<div class="fila"><button class="btn sec" type="button" id="dqr-ver" hidden>Sacar un QR de respaldo</button><a class="btn" id="dqr-baja">⬇ Descargar la imagen</a><button class="btn sec" type="button" id="dqr-manda" hidden>Compartir</button><button class="btn sec" type="button" id="dqr-x">Cerrar</button></div></div>';
       document.body.appendChild(w);
       $('dqr-x').addEventListener('click', cerrarQr);
       w.addEventListener('click', function (ev) { if (ev.target === w) cerrarQr(); });
       $('dqr-manda').addEventListener('click', function () { if (QR) navigator.share({ files: [QR.archivo], title: QR.titulo }).catch(function () {}); });
+    }
+    /** La ventana del QR o, donde se entra con la INE, la que sigue al registrar a alguien: con qué entra y qué le falta (sin QR) */
+    function modoQr(p, sinQr, ok) {
+      $('dqr-con').hidden = !sinQr; $('dqr-ver').hidden = !sinQr; $('dqr-marco').hidden = sinQr; $('dqr-baja').hidden = sinQr; $('dqr-manda').hidden = true;
+      $('dqr-ok').hidden = !ok; $('dqr-ok').textContent = ok || '';
+      $('dqr-nota').textContent = (sinQr ? 'Si un día no trae ninguno de los tres, su QR de respaldo está en su tarjeta. ' : OFICIAL ? 'Es de respaldo, por si un día no trae su INE, su licencia o su pasaporte. No se presta ni se le cambia el nombre. '
+        : 'Es personal: no se presta ni se le cambia el nombre. ') + 'En su primera entrada la caseta le toma su fotografía para compararla después.';
+      var a = p.acceso || {}, n = (a.motivos || []).length, fin = sinQr ? 'Cuando estén, entra.' : 'Cuando estén, entra con este mismo QR.';
+      $('dqr-entra').className = 'aviso ' + (a.entra ? 'bien' : 'mal');
+      $('dqr-entra').textContent = a.entra ? (sinQr ? '✔ Ya puede entrar a la planta.' : '✔ Ya puede entrar a la planta con este QR.')
+        : '⛔ ' + (sinQr ? 'Pero todavía no entra: ' : 'Ya lo puede traer, pero todavía no entra: ') + (n === 1 ? 'falta 1 documento' : 'faltan ' + n + ' documentos') + ' por subir o por aprobar. ' + fin;
+    }
+    function verListo(p, ok) {
+      ventanaQr();
+      $('dqr-tit').textContent = p.nombre;
+      modoQr(p, true, ok);
+      $('dqr-ver').onclick = function () { verQr(p); };
+      $('dqr').hidden = false; document.body.classList.add('dv-abierto'); $('dqr-x').focus();
     }
     function cerrarQr() { QR = null; var w = $('dqr'); if (w) w.hidden = true; document.body.classList.remove('dv-abierto'); }
     /** La imagen (720 de ancho): la planta, el QR, su número, su nombre, su puesto y su empresa */
@@ -514,13 +539,10 @@
         ventanaQr();
         var c = dibujarQr(q), nombre = 'QR_' + q.carnet + '_' + q.nombre.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '_').slice(0, 60) + '.png', url = c.toDataURL('image/png');
         $('dqr-tit').textContent = 'QR de ' + q.nombre;
-        $('dqr-ok').hidden = !ok; $('dqr-ok').textContent = ok || '';
+        modoQr(p, false, ok);
         $('dqr-img').src = url; $('dqr-img').alt = 'QR ' + q.carnet + ' de ' + q.nombre;
-        var a = p.acceso || {}, n = (a.motivos || []).length;
-        $('dqr-entra').className = 'aviso ' + (a.entra ? 'bien' : 'mal');
-        $('dqr-entra').textContent = a.entra ? '✔ Ya puede entrar a la planta con este QR.' : '⛔ Ya lo puede traer, pero todavía no entra: ' + (n === 1 ? 'falta 1 documento' : 'faltan ' + n + ' documentos') + ' por subir o por aprobar. Cuando estén, entra con este mismo QR.';
         $('dqr-baja').href = url; $('dqr-baja').download = nombre;
-        QR = null; $('dqr-manda').hidden = true;
+        QR = null;
         c.toBlob(function (b) {
           if (!b) return;
           try { var f = new File([b], nombre, { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { QR = { archivo: f, titulo: 'QR de ' + q.nombre }; $('dqr-manda').hidden = false; } } catch (e) {}
@@ -538,6 +560,7 @@
       ventanaPersona();
       FP = p;
       $('dper-tit').textContent = p ? 'Editar a ' + p.nombre : 'Registrar persona';
+      $('dper-nombre-tx').hidden = !OFICIAL;
       $('dper-de').textContent = DATOS && DATOS.empresa ? DATOS.empresa.nombre : '';
       $('dper-nombre').value = p ? p.nombre : ''; $('dper-curp').value = p ? p.curp : ''; $('dper-nss').value = p ? p.nss : ''; $('dper-puesto').value = p ? p.puesto : '';
       $('dper-curp').dispatchEvent(new Event('input'));

@@ -122,10 +122,10 @@ const leerQr = async (p, src) => {
     await p.waitForFunction(() => /MID010203AB1/.test(document.getElementById('emp-nombre').textContent));
     ok(true, 'completa los datos de su empresa');
 
-    // ── 3) Registra a una persona con su nombre y su puesto, y descarga su QR ──
+    // ── 3) Registra a una persona con su nombre y su puesto: entra con su INE; el QR, de respaldo (cuidado 53) ──
     await p.click('[data-paso=persona]');
     await p.waitForSelector('#dper-v:not([hidden])');
-    ok(!(await p.evaluate(() => document.getElementById('dper-mas').open)), 'pide sólo nombre y puesto; la CURP y lo demás, después');
+    ok(!(await p.evaluate(() => document.getElementById('dper-mas').open)) && /como viene en su INE/.test(await texto(p, '#dper-nombre-tx')) && await p.isVisible('#dper-nombre-tx'), 'pide sólo nombre (como viene en su INE) y puesto; la CURP y lo demás, después');
     await p.fill('#dper-nombre', 'Pedro Ramírez Soto');
     await p.click('#dper-ok');
     ok(/puesto/.test(await texto(p, '#dper-err')), 'sin puesto no');
@@ -133,9 +133,14 @@ const leerQr = async (p, src) => {
     await foto(p, 'inv-6-persona');
     await p.click('#dper-ok');
     await p.waitForSelector('#dqr:not([hidden])');
+    ok(/Para entrar no necesita QR/.test(await texto(p, '#dqr-con')) && /INE por atrás/.test(await texto(p, '#dqr-con')) && await p.isHidden('#dqr-img') && await p.isHidden('#dqr-baja') && /Pero todavía no entra: faltan 12 documentos/.test(await texto(p, '#dqr-entra')),
+      'al registrarlo no se saca ningún QR: dice que entra con su INE, su licencia o su pasaporte (y que le faltan documentos)');
+    await foto(p, 'inv-6b-listo');
+    ok(await deLado(p) <= 0, 'y cabe en el teléfono');
+    await p.click('#dqr-ver');
     await p.waitForFunction(() => document.getElementById('dqr-img').naturalWidth > 0);
     let q = await leerQr(p, await p.getAttribute('#dqr-img', 'src'));
-    ok(q.texto === 'TMZ-0001', 'sale su QR y se lee: «' + q.texto + '» (' + q.w + '×' + q.h + ')');
+    ok(q.texto === 'TMZ-0001', 'si quiere uno de respaldo, sale y se lee: «' + q.texto + '» (' + q.w + '×' + q.h + ')');
     ok(/todavía no entra: faltan 12 documentos/.test(await texto(p, '#dqr-entra')), 'y dice que todavía no entra');
     await foto(p, 'inv-7-qr');
     ok(await deLado(p) <= 0, 'la ventana del QR cabe en el teléfono');
@@ -145,7 +150,7 @@ const leerQr = async (p, src) => {
     ok(des.suggestedFilename() === 'QR_TMZ-0001_PEDRO_RAMIREZ_SOTO.png' && q.texto === 'TMZ-0001', 'se descarga como «' + des.suggestedFilename() + '»');
     if (CAP) fs.writeFileSync(CAP + '/inv-7-qr-descargado.png', img);
     await p.click('#dqr-x');
-    ok(/⬇ Descargar su QR/.test(await texto(p, '.dper.abierta')) && /Todavía no entra/.test(await texto(p, '.dper.abierta')), 'el botón queda en su tarjeta');
+    ok(/⬇ QR de respaldo/.test(await texto(p, '.dper.abierta')) && /Todavía no entra/.test(await texto(p, '.dper.abierta')), 'el botón queda en su tarjeta');
     await foto(p, 'inv-8-tarjeta');
 
     // ── 4) Escribe a otra persona en su lugar ──
@@ -163,8 +168,11 @@ const leerQr = async (p, src) => {
     await p.click('[data-otra=otra_persona]');
     await p.waitForSelector('#dqr:not([hidden])');
     await p.waitForFunction(() => /JUAN CARLOS/.test(document.getElementById('dqr-tit').textContent));
+    const yaNo = /El QR TMZ-0001 de PEDRO RAMIREZ SOTO ya no sirve/.test(await texto(p, '#dqr-ok'));
+    await p.click('#dqr-ver');
+    await p.waitForFunction(() => /JUAN CARLOS/.test(document.getElementById('dqr-img').alt));
     q = await leerQr(p, await p.getAttribute('#dqr-img', 'src'));
-    ok(q.texto === 'TMZ-0002' && /El QR TMZ-0001 de PEDRO RAMIREZ SOTO ya no sirve/.test(await texto(p, '#dqr-ok')), 'Juan recibe el suyo (' + q.texto + ') y dice que el de Pedro ya no sirve');
+    ok(q.texto === 'TMZ-0002' && yaNo, 'Juan recibe el suyo (' + q.texto + ') y dice que el de Pedro ya no sirve');
     await p.click('#dqr-x');
     await p.click('.dbajas summary');
     await p.waitForSelector('.dbajas .dper.abierta');

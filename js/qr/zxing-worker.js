@@ -16,7 +16,8 @@
    si una página abierta desde antes habla con este hilo. Responde { id, ms, bin, valido, texto, puntos } — ms: lo que tardó aquí
    (pasar a gris y leer); bin: con cuál leyó ('local', 'fijo' o 'inv'); puntos: las 4 esquinas del QR [arriba-izq, arriba-der,
    abajo-der, abajo-izq] en píxeles de esa imagen; si ZXing vio un QR que no pudo leer (muy borroso), valido es false con sus
-   puntos: si se ve grande, la página dice «aléjalo»—. Al empezar manda { listo: true, version } o { fallo: 'motivo' } (la página
+   puntos: si se ve grande, la página dice «aléjalo»—. Con otros: true (la planta que entra con documentos oficiales, TMZ) lee además
+   los códigos de barras de una licencia (PDF417, DataMatrix, Aztec, Code128) y responde formato. Al empezar manda { listo: true, version } o { fallo: 'motivo' } (la página
    sigue con jsQR).
 
    Qué cambió (medido; ver CLAUDE.md, «Lector de QR en la página»):
@@ -46,6 +47,8 @@ var OPCIONES = {
   fijo: Object.assign({}, BASE, { binarizer: 'FixedThreshold' }),
   inv: Object.assign({}, BASE, { tryInvert: true })
 };
+// Los demás códigos de un documento oficial (sólo cuando la página lo pide: revisar todos cuesta más)
+OPCIONES.otros = Object.assign({}, BASE, { formats: ['QRCode', 'PDF417', 'DataMatrix', 'Aztec', 'Code128'], tryRotate: true, returnErrors: false });
 var Z = null, M = null, listo = null;
 var COD = null;                     // las opciones ya codificadas para el módulo (con readBarcodesFromPixmap)
 var ptr = 0, cap = 0;               // el búfer del gris en la memoria del módulo (se reutiliza)
@@ -78,7 +81,7 @@ try {
     try {
       if (M && typeof M.readBarcodesFromPixmap === 'function' && typeof M._malloc === 'function' && M.HEAPU8 &&
           Z.defaultReaderOptions && typeof Z.encodeFormats === 'function' && Z.BINARIZERS && Z.BINARIZERS.indexOf('FixedThreshold') >= 0)
-        COD = { local: codificar(OPCIONES.local), fijo: codificar(OPCIONES.fijo), inv: codificar(OPCIONES.inv) };
+        COD = { local: codificar(OPCIONES.local), fijo: codificar(OPCIONES.fijo), inv: codificar(OPCIONES.inv), otros: codificar(OPCIONES.otros) };
     } catch (e) { COD = null; }
     calentar();
     self.postMessage({ listo: true, version: Z.ZXING_WASM_VERSION });
@@ -162,7 +165,7 @@ function elegir(n, lista, w, h, ref) {
     if (y.isValid) {
       var d = p && p.topLeft && p.bottomRight ? Math.hypot((p.topLeft.x + p.topRight.x + p.bottomRight.x + p.bottomLeft.x) / 4 - rx,
                                                           (p.topLeft.y + p.topRight.y + p.bottomRight.y + p.bottomLeft.y) / 4 - ry) : 1e9;
-      if (d < dBueno) { bueno = { valido: true, texto: String(y.text || ''), p: p }; dBueno = d; }
+      if (d < dBueno) { bueno = { valido: true, texto: String(y.text || ''), p: p, formato: String(y.format || '') }; dBueno = d; }
     } else if (p && p.topLeft) {
       var l = lado(p);
       if (l > lMalo) { malo = { valido: false, texto: '', p: p }; lMalo = l; }
@@ -175,6 +178,7 @@ function responder(id, t0, x, cual) {
   if (x) {
     res.valido = !!x.valido;
     res.texto = x.valido ? x.texto : '';
+    if (cual === 'otros') res.formato = x.formato || '';
     var p = x.p;
     if (p) res.puntos = [punto(p.topLeft), punto(p.topRight), punto(p.bottomRight), punto(p.bottomLeft)];
   }
@@ -186,7 +190,7 @@ self.onmessage = function (ev) {
   if (!d.buf || !d.w || !d.h) return;
   if (!listo) { self.postMessage({ id: d.id, error: 'sin lector' }); return; }
   listo.then(function () {
-    var t0 = ahora(), n = d.w * d.h, cual = d.inv ? 'inv' : d.bin === 'fijo' ? 'fijo' : 'local';
+    var t0 = ahora(), n = d.w * d.h, cual = d.otros ? 'otros' : d.inv ? 'inv' : d.bin === 'fijo' ? 'fijo' : 'local';
     if (d.buf.byteLength < n * 4) throw new Error('la imagen no trae sus píxeles');
     // Lo rápido: el gris directo en la memoria del módulo y las opciones ya codificadas
     if (COD && bufer(n)) {

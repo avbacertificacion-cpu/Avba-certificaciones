@@ -40,6 +40,7 @@ require_once __DIR__ . '/Personas.php';      // la fotografía de cada persona, 
 require_once __DIR__ . '/Requisitos.php';    // requisitos de ingreso: inducción, examen médico, antidoping y cursos DC-3
 require_once __DIR__ . '/IncidenciasSupervisor.php';   // las incidencias que levanta el supervisor (CDU): misma tabla, tipos «S_…»
 require_once __DIR__ . '/Descansos.php';     // (ATC) los descansos programados por el cliente: ese día la caseta no deja entrar
+require_once __DIR__ . '/DocumentoOficial.php';   // (TMZ) entrar con la INE, la licencia o el pasaporte
 
 class ControlAccesos {
     private PDO $pdo;
@@ -1621,6 +1622,9 @@ class ControlAccesos {
         // (ATC) Los descansos programados por el cliente: ese día la caseta no le deja entrar, también sin señal (api/Descansos.php)
         if (isset($p['desc_v']) && Descansos::disponible()) try { $extra += Descansos::paraTelefono($this->pdo, (string)$p['desc_v']); }
         catch (\Throwable $e) { error_log('[ControlAccesos] descansos: ' . $e->getMessage()); }
+        // (TMZ) De quién es cada documento oficial (sólo su huella), para reconocerlo también sin señal (api/DocumentoOficial.php)
+        if (isset($p['docof_v']) && DocumentoOficial::disponible()) try { $extra += DocumentoOficial::paraTelefono($this->pdo, (string)$p['docof_v']); }
+        catch (\Throwable $e) { error_log('[ControlAccesos] documentos oficiales: ' . $e->getMessage()); }
         return $extra + ['status' => 'success', 'ahora' => date('Y-m-d H:i:s', self::ahora()), 'horas_limite' => self::HORAS_LIMITE, 'horas_aviso' => self::HORAS_AVISO,
                 'padron_version' => Personal::versionActual($this->pdo),
                 'personas' => array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'nombre', 'en_base', 'entrada', 'limite', 'alerta', 'minutos_limite', 'minutos'])), $l)];
@@ -1744,6 +1748,7 @@ class ControlAccesos {
                  'ficha' => Planta::fichaPersona() ? (new Personas($this->pdo))->dePersona($clave, $usr) : null,   // su fotografía y sus vetos (CDU)
                  'requisitos' => Requisitos::dePersona($this->pdo, $clave),              // inducción, examen médico, antidoping y cursos
                  'descansos' => Descansos::disponible() ? Descansos::dePersona($this->pdo, $clave) : null,   // (ATC) sus descansos programados de hoy en adelante
+                 'documentos_oficiales' => DocumentoOficial::dePersona($this->pdo, $clave),   // (TMZ) la INE, la licencia… con las que entra
                  'ahora' => date('Y-m-d H:i:s', $ahora), 'estado' => ['tipo' => 'sin_registros', 'desde' => '', 'lugar' => '', 'minutos' => null],
                  'resumen' => ['entradas' => 0, 'salidas' => 0, 'visitas' => 0, 'minutos_dentro' => 0, 'dias_con_entrada' => 0]];
         if (!self::conTarjeta($this->pdo)) return $base;

@@ -1,0 +1,12 @@
+Lector de documentos oficiales (INE, pasaporte) de la caseta — planta TMZ (cuidado 53 de CLAUDE.md)
+===================================================================================================
+
+Corre en el propio equipo: ni la imagen ni lo leído se manda a ningún lado.
+
+Nuestros:
+- mrz.js .......................... las reglas: los renglones del documento, su huella y a quién reconoce la base
+- documento-worker.js ............. el hilo que busca los renglones en la imagen y los lee
+
+De otros, sin cambios (la versión va en el nombre: una versión nueva es otro archivo; los equipos los guardan):
+- tesseract-core-7.0.0.js / .wasm . tesseract.js-core 7.0.0, «simd-lstm» (Apache-2.0, LICENSE-tesseract-core.txt)
+- mrz-2.0.6.traineddata.gz ........ el modelo para la letra OCR-B, del paquete web-mrz-reader 2.0.6 de ilhan negis (ISC, LICENSE-mrz.txt)

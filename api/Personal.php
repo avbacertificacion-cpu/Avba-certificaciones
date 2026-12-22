@@ -1429,6 +1429,7 @@ class Personal {
         if (class_exists('Omitidos') && Planta::fichaPersona()) Omitidos::rangos($pdo);
         if (class_exists('Requisitos')) Requisitos::asegurar($pdo);
         if (Planta::ids()['automaticos']) self::asegurarLigas($pdo);
+        if (DocumentoOficial::disponible()) DocumentoOficial::asegurar($pdo);
     }
 
     /**
@@ -1493,6 +1494,7 @@ class Personal {
             $this->pdo->prepare("UPDATE personal_alias SET clave = ?, codigo = ? WHERE clave = ?")->execute([$nueva, $codigo, $antes]);
             $this->pdo->prepare("UPDATE personal_alias SET de_clave = ?, codigo_de = ? WHERE de_clave = ?")->execute([$nueva, $codigo, $antes]);
         }
+        if (DocumentoOficial::disponible()) DocumentoOficial::mover($this->pdo, $antes, $nueva, $codigo);     // (TMZ) su INE, su licencia…
         if (!class_exists('Personas')) return;
         foreach (['personal_fotos', 'personal_vetos'] as $t) {
             $this->pdo->prepare("UPDATE $t SET clave = ?, codigo = ? WHERE clave = ? AND vigente IS NULL")->execute([$nueva, $codigo, $antes]);   // su historial
@@ -1536,6 +1538,7 @@ class Personal {
             self::asegurarLigas($this->pdo);
             $this->pdo->prepare("UPDATE personal_alias SET vigente = NULL, quitado = NOW(), quitado_por = ? WHERE clave = ? AND vigente = 1")->execute([$quien, $f['clave']]);
         }
+        if (DocumentoOficial::disponible()) { DocumentoOficial::asegurar($this->pdo); DocumentoOficial::alEliminar($this->pdo, (string)$f['clave'], $quien); }
         $this->tocarVersion();
         return ['status' => 'success', 'message' => 'Se quitó de la base a ' . $f['nombre'] . ' (ID ' . $f['codigo'] . ')' . ($st->rowCount() ? ' y sus permisos' : '') . '.'];
     }

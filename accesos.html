@@ -601,6 +601,25 @@
   .per-ficha .acc .btn{width:100%}
   .per-ficha .acc small{font-size:12px;color:var(--texto-sub,#555)}
   .per-ficha .veto-caja{max-width:none}
+  /* (TMZ) entrar con un documento oficial: «Con qué entra» y la ventana para decir de quién es */
+  .per-doc{margin:10px 0;padding:10px 12px;border:1px solid var(--borde);border-radius:12px;font-size:13.5px}
+  .per-doc h3{font-size:14px;margin:0 0 4px}
+  .per-doc ul{list-style:none;margin:0 0 6px;padding:0}
+  .per-doc li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--borde)}
+  .per-doc small{display:block;color:var(--texto-sub);font-size:12px}
+  .per-doc li button{border:0;background:none;color:#b3261e;font:inherit;font-weight:600;padding:6px;cursor:pointer}
+  .per-doc p{margin:4px 0;color:var(--texto-sub);font-size:12.5px}
+  .doc-leido{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--fondo,#f3f5f8);font-size:15px;overflow-wrap:anywhere}
+  .doc-leido small{display:block;margin-top:3px;color:var(--texto-sub);font-size:12px}
+  .doc-form{display:flex;gap:8px;margin:8px 0}
+  .doc-form input{flex:1;min-width:0;font-size:16px;padding:10px 12px;border:1px solid var(--borde);border-radius:10px;font-family:inherit}
+  .doc-lista button{padding:12px 4px}
+  .doc-lista .mal{color:#b3261e}
+  #doc-pregunta.mal{color:#B42318}
+  .doc-persona{display:flex;gap:12px;align-items:center;margin:10px 0}
+  .doc-persona img{width:96px;height:128px;object-fit:cover;border-radius:10px;flex:none}
+  .doc-persona b{font-size:18px;overflow-wrap:anywhere}
+  .doc-persona small{display:block;color:var(--texto-sub);font-size:13px}
   .per-desc{margin:10px 0}
   .per-desc .veto-caja{max-width:none;margin-top:0}
   .desc-sig{background:#FDECEC;color:#7f1010;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;margin-top:8px}
@@ -1058,6 +1077,32 @@
   </div>
 </div>
 
+<!-- (TMZ) Un documento oficial que el sistema no conoce: el guardia dice de quién es (cuidado 53) -->
+<div class="fondo" id="v-doc" hidden style="z-index:127">
+  <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="doc-tit">
+    <b id="doc-tit" style="font-size:18px">¿De quién es este documento?</b>
+    <p class="doc-leido" id="doc-leido"></p>
+    <div id="doc-buscar">
+      <form class="doc-form" id="doc-form"><input type="search" id="doc-q" placeholder="Nombre o número de la persona" autocomplete="off" aria-label="Buscar a la persona">
+        <button class="btn sec" type="submit">Buscar</button></form>
+      <p class="ayuda" id="doc-lista-tx" aria-live="polite"></p>
+      <ul class="buscar-res doc-lista" id="doc-lista"></ul>
+    </div>
+    <div id="doc-elegida" hidden>
+      <div class="doc-persona" id="doc-elegida-in"></div>
+      <div class="campo" id="doc-tipo-c"><label for="doc-tipo">¿Qué documento es?</label>
+        <select id="doc-tipo"><option value="LICENCIA">Licencia de conducir</option><option value="INE">INE</option><option value="PASAPORTE">Pasaporte</option><option value="OTRO">Otro documento oficial</option></select></div>
+      <p id="doc-pregunta" style="font-weight:600"></p>
+      <div class="botones">
+        <button class="btn sec" type="button" id="doc-no">No, buscar otra</button>
+        <button class="btn prim" type="button" id="doc-si">Sí, es esta persona</button>
+      </div>
+    </div>
+    <p class="nota mal" id="doc-err" hidden></p>
+    <div class="botones"><button class="btn sec" type="button" id="doc-cancelar">Cancelar: no registrar nada</button></div>
+  </div>
+</div>
+
 <div class="fondo" id="v-veto" hidden style="z-index:125">   <!-- encima de «Buscar persona» -->
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="veto-tit">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="badge vetado">VETO</span><b id="veto-tit" style="font-size:16px">Negarle el acceso</b></div>
@@ -1165,6 +1210,8 @@
     <div class="vered" id="per-vered" hidden role="status"></div>
     <div class="per-ficha" id="per-ficha" hidden></div>
     <div class="per-req" id="per-req" hidden></div>
+    <!-- (TMZ) La INE, la licencia o el pasaporte con los que entra (api/DocumentoOficial.php, cuidado 53) -->
+    <div class="per-doc" id="per-doc" hidden></div>
     <!-- (ATC) Sus descansos programados por el cliente: hoy en rojo y los que siguen (api/Descansos.php) -->
     <div class="per-desc" id="per-desc" hidden></div>
     <div id="per-ahora" hidden></div>
@@ -1192,6 +1239,7 @@
 <script src="js/lectura.js"></script>
 <script src="js/ine.js"></script>
 <script src="js/app-actualizar.js"></script>
+<script src="js/documento/mrz.js"></script>  <!-- (TMZ) los renglones de una INE o un pasaporte y de quién es -->
 <script src="js/lector-qr.js"></script>
 <script src="js/base-local.js"></script>
 <script src="js/correo.js"></script>  <!-- ✉ a quién se manda un correo (las incidencias del turno) -->
@@ -1311,12 +1359,16 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'entradaSalidaAuto', 'entradaSalidaMin', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'entradaSalidaAuto', 'entradaSalidaMin', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos', 'documentoOficial'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
     mezclarIngreso(g.ingreso);
     mezclarSup(g.supervisor);
+    if (REGLAS_TARJETA.documentoOficial === true) {   // (TMZ) el lector de la INE y el pasaporte se baja desde ya
+      prepararDocumentos();
+      if (LECTOR && LECTOR.web) $('lbl-ent').textContent = $('lbl-sal').textContent = 'INE, licencia, pasaporte o QR';
+    }
   }
   /* Requisitos de ingreso (regla ingreso de api/accesos-tarjeta.json; no va al lector): cuánto dura lo que viene sólo con su
      fecha y con cuántos días antes se avisa que vence (la misma regla de api/Requisitos.php) */
@@ -1462,7 +1514,7 @@
         try { pintarFijo(); } catch (e) {}           // quién registra en esta planta (registraSoloGuardia): los botones de la caseta
       }
     }).catch(function () {});
-    $('lbl-ent').textContent = $('lbl-sal').textContent = 'Leer tarjeta';
+    $('lbl-ent').textContent = $('lbl-sal').textContent = REGLAS_TARJETA.documentoOficial === true && LECTOR.web ? 'INE, licencia, pasaporte o QR' : 'Leer tarjeta';
     $('ayuda-lugar').textContent = 'Cada registro se guarda con el nombre, el ID, el punto de control y la hora. La foto de la credencial se queda sólo en este equipo.';
     // Los PDF se abren fuera de la app (en el visor del teléfono)
     document.addEventListener('click', function (ev) {
@@ -1748,6 +1800,253 @@
     res.sale = true;                                // (salió al servidor: conAvisoConsulta lo dice al momento)
     return res;
   }
+  /* ══ Entrar con un DOCUMENTO OFICIAL: la INE, la licencia o el pasaporte (sólo con la regla documentoOficial: TMZ; cuidado 53) ══════
+     Pedido del usuario: «Y si en TMZ validamos la entrada con documentos oficiales el principal es ine o licencia, de ahí pasaporte,
+     con eso evitamos generar qr»; el QR queda de respaldo. El lector (js/lector-qr.js) lee en este equipo los renglones de abajo del
+     reverso de la INE o de la hoja del pasaporte, o el código de la licencia, y pregunta aquí de quién es (deQuienEs):
+       1) por su LIGA: la huella del documento (nunca su número) y el ID, que llegan con la consulta de cada minuto (DOCOF);
+       2) si no tiene, por el NOMBRE: si en la base hay una sola persona con ese nombre (y su CURP registrada no dice otra fecha de
+          nacimiento), es ella y se liga sola: la primera vez nadie tiene que hacer nada;
+       3) si no, el guardia dice de quién es (#v-doc) y queda ligado.
+     De ahí en adelante es una lectura como cualquiera: su entrada o su salida con todas sus revisiones (documentos, veto, foto…). El
+     número, el nombre, la fecha y la imagen del documento no se guardan ni salen de la tableta. Funciona sin internet. */
+  var CLAVE_DOCOF = 'ca_accesos_docof', CLAVE_DOCOF_COLA = 'ca_accesos_docof_cola';
+  var DOCOF = (function () { var d = leer(CLAVE_DOCOF, null); return d && d.sal && d.ligas && typeof d.ligas === 'object' ? { v: d.v || '', sal: d.sal, ligas: d.ligas, no: d.no || {}, nac: d.nac || {} } : { v: '', sal: '', ligas: {}, no: {}, nac: {} }; })();
+  var DOCOF_COLA = (function () { var q = leer(CLAVE_DOCOF_COLA, null); return Array.isArray(q) ? q : []; })();     // las ligas que el servidor todavía no tiene
+  var NOMBRE_DOC = { INE: 'INE', PASAPORTE: 'pasaporte', LICENCIA: 'licencia', ID: 'identificación', OTRO: 'documento' };
+  function conDocumento() { return REGLAS_TARJETA.documentoOficial === true && !!window.CA_DOCUMENTO; }
+  function prepararDocumentos() { if (LECTOR && LECTOR.web && LECTOR.prepararDocumento) try { LECTOR.prepararDocumento(); } catch (e) {} }
+  function paramsDocof() { return conDocumento() ? { docof_v: DOCOF.v || '' } : {}; }
+  function aplicarDocof(r) {
+    if (!r || !r.docof_v) return;
+    if (r.docof && r.docof.sal) { DOCOF = { v: r.docof_v, sal: r.docof.sal, ligas: r.docof.ligas || {}, no: r.docof.no || {}, nac: r.docof.nac || {} }; guardar(CLAVE_DOCOF, DOCOF); }
+    enviarLigas();
+  }
+  /** El ID (sin ceros) de quien es ese documento: lo que este equipo todavía no manda va primero */
+  function ligaDe(h) {
+    for (var i = DOCOF_COLA.length - 1; i >= 0; i--) if (DOCOF_COLA[i].h === h) return claveId(DOCOF_COLA[i].codigo);
+    return DOCOF.ligas[h] ? String(DOCOF.ligas[h]) : '';
+  }
+  /** ¿El guardia le quitó ese documento a esa persona? Entonces el sistema no se lo regresa solo por el nombre */
+  function quitadoA(h, k) { return (DOCOF.no[h] || []).indexOf(String(k)) >= 0; }
+  function anotarQuitado(h, k) { if (h && k && !quitadoA(h, k)) DOCOF.no[h] = (DOCOF.no[h] || []).concat([String(k)]); }
+  /** Dada de baja en el control documental (o su empresa desactivada): su QR ya no sirve; su documento puede ser de su registro nuevo */
+  function dadaDeBaja(k) { var x = (PADRON.personas || {})[k], q = x && x[3]; return !!(q && q.db && !/^AVBA TODAV/.test(q.db)); }
+  /** ¿Su fecha de nacimiento es la del documento? (la marca de 2 letras que manda el servidor de quien tiene su CURP) true | false | null: no se sabe */
+  function nacEs(k, nac) { var m = DOCOF.nac[k]; return m && DOCOF.sal ? CA_DOCUMENTO.sha256(DOCOF.sal + '|N:' + k + ':' + nac).slice(0, 2) === m : null; }
+  /** Lo que el lector vio (d: o.documento de js/lector-qr.js) → { codigo, h, tipo, via } si se sabe de quién es; { aviso }; o { h, tipo, nombre, candidatos } */
+  function deQuienEs(d) {
+    var D = window.CA_DOCUMENTO, doc = d.clase === 'mrz' ? d.doc : null, c = doc ? { clave: D.claveMrz(doc) } : D.deCodigo(d.texto);
+    if (!c.clave) return { aviso: c.motivo === 'ine' || c.motivo === 'pagina' ? 'Ese código no dice quién es: enseña los renglones de abajo de la INE (los de «<<<»)' : 'Ese código no es de una credencial ni de un documento oficial' };
+    var h = D.huella(c.clave, DOCOF.sal), tipo = doc ? doc.tipo : 'LICENCIA', k = h ? ligaDe(h) : '', px = PADRON.personas || {}, ligada = k && px[k] ? px[k] : null;
+    var res = function (codigo, via) { return { codigo: codigo, h: h, tipo: tipo, via: via, cod: !doc }; };
+    if (ligada && !dadaDeBaja(k)) return res(ligada[0], 'liga');
+    if (!doc) return ligada ? res(ligada[0], 'liga') : { h: h, tipo: tipo, nombre: '', candidatos: [], cod: true };
+    var q = D.quien(px, doc, { activa: function (z) { return !dadaDeBaja(z); }, nac: function (z) { return nacEs(z, doc.nac); }, no: function (z) { return quitadoA(h, z); } });
+    if (q.codigo) return res(q.codigo, 'nombre');
+    if (ligada) return res(ligada[0], 'liga');                      // (sigue dada de baja: la caseta lo dice en rojo)
+    if (!q.candidatos.length) { var b = D.quien(px, doc, { activa: dadaDeBaja }); if (b.codigo) return { codigo: b.codigo, h: '', tipo: tipo, via: 'baja', cod: false }; }
+    return { h: h, tipo: tipo, nombre: (doc.nombres + ' ' + doc.apellidos).trim(), candidatos: q.candidatos, cod: false };
+  }
+  /** Ese documento es de esa persona: se sabe en este equipo desde ya y se manda al servidor (las demás tabletas, en menos de un minuto) */
+  function ligarDocumento(x) {
+    if (!x || !x.h || !x.codigo || (window.CA_VISTA_PREVIA && CA_VISTA_PREVIA.activa)) return Promise.resolve(null);
+    DOCOF_COLA = DOCOF_COLA.filter(function (q) { return q.h !== x.h; }).concat([{ h: x.h, tipo: x.tipo || 'OTRO', codigo: String(x.codigo), via: x.via || 'guardia', mover: x.mover ? 1 : 0, cod: x.cod ? 1 : 0 }]).slice(-200);
+    guardar(CLAVE_DOCOF_COLA, DOCOF_COLA);
+    if (x.via === 'guardia' && quitadoA(x.h, claveId(x.codigo))) DOCOF.no[x.h] = DOCOF.no[x.h].filter(function (k) { return k !== claveId(x.codigo); });
+    // Si el servidor no contesta pronto (hay red, pero no internet) se sigue como sin señal: la liga ya está en este equipo y se manda después
+    return Promise.race([enviarLigas(x.h), new Promise(function (ok) { setTimeout(function () { ok(null); }, ESPERA_LIGA_MS); })]);
+  }
+  var ESPERA_LIGA_MS = 3000, SUELTA_LIGA_MS = 15000;
+  var mandandoLigas = null;
+  /** Manda las ligas pendientes. de: la huella por la que se pregunta → lo que contestó el servidor de ella ({res, message}) o null (sin señal: se manda después) */
+  function enviarLigas(de) {
+    if (mandandoLigas) return mandandoLigas.then(function () { return DOCOF_COLA.length ? enviarLigas(de) : null; });
+    if (!DOCOF_COLA.length || !enLinea() || !conDocumento()) return Promise.resolve(null);
+    var l = DOCOF_COLA.slice(0, 50);
+    var este = mandandoLigas = Promise.race([api('DOCOF_LIGAR', { ligas: l }), new Promise(function (ok) { setTimeout(function () { ok(null); }, SUELTA_LIGA_MS); })]).then(function (r) {
+      var res = r && Array.isArray(r.res) ? r.res : null;
+      if (!res) return null;                                        // (sin sesión o un error del servidor: se queda para la siguiente)
+      res.forEach(function (x, i) {
+        var q = l[i];
+        if (!q || q.h !== x.h) return;
+        DOCOF_COLA = DOCOF_COLA.filter(function (y) { return !(y.h === q.h && y.codigo === q.codigo); });
+        if (x.res === 'ok') DOCOF.ligas[q.h] = claveId(q.codigo);
+        else if (x.de) DOCOF.ligas[q.h] = claveId(x.de);            // ya era de otra persona: vale la del servidor
+        else if (x.res === 'quitada') anotarQuitado(q.h, claveId(q.codigo));      // el guardia se lo quitó desde otra tableta
+      });
+      guardar(CLAVE_DOCOF_COLA, DOCOF_COLA); guardar(CLAVE_DOCOF, DOCOF);
+      return res.filter(function (x) { return x.h === de; })[0] || null;
+    }).catch(function () { return null; }).then(function (x) { mandandoLigas = null; return x; });
+    return este;
+  }
+  /** Una lectura que llegó de un documento oficial: queda en la nota del registro y, si se reconoció por el nombre, se liga */
+  function anotarDocumento(r) {
+    var d = r && r.documento;
+    if (!d || !r.codigo) return;
+    r.nota = 'Con su ' + (NOMBRE_DOC[d.tipo] || 'documento');
+    if (d.via === 'nombre') ligarDocumento({ h: d.h, tipo: d.tipo, codigo: r.codigo, via: 'nombre' });
+  }
+  /** Este equipo no sabe de quién es: ¿se ligó hace un momento en otra tableta? (con internet; a lo más 1.5 s) → el ID o '' */
+  function preguntarDocumento(d) {
+    if (!d || !d.h || !enLinea() || Date.now() < sinRespuestaHasta) return Promise.resolve('');
+    var p = api('DOCOF_BUSCAR', { h: d.h }).then(function (r) {
+      if (!r || !r.codigo || r.libre) return '';
+      DOCOF.ligas[d.h] = claveId(r.codigo);
+      return enPadron(r.codigo) ? String(r.codigo) : '';
+    }, function () { return ''; });
+    return Promise.race([p, new Promise(function (ok) { setTimeout(function () { ok(''); }, ESPERA_EN_LINEA_MS); })]);
+  }
+  /* ── «¿De quién es este documento?» (#v-doc): el guardia busca a la persona y la confirma viéndola ── */
+  var DOC_ABIERTO = null;                                           // { r, tipo, elegida }: tipo entrada | salida | auto | incidencia | observacion | ver | ligar
+  function abrirDocumento(r, tipo) {
+    var d = r.documento || {}, l = d.candidatos || [], esCod = !d.nombre;
+    DOC_ABIERTO = { r: r, tipo: tipo, elegida: null };
+    $('doc-tit').textContent = '¿De quién es ' + (esCod ? 'este documento?' : d.tipo === 'INE' ? 'esta INE?' : d.tipo === 'PASAPORTE' ? 'este pasaporte?' : 'esta identificación?');
+    $('doc-leido').innerHTML = d.nombre ? 'Dice: <b>' + esc(d.nombre) + '</b><small>Se lee en este equipo y no se guarda: sólo queda ligado a la persona.</small>'
+                                        : 'Es un código que este sistema no conocía (por ejemplo, el de una licencia).<small>Se liga una sola vez: después entra con él.</small>';
+    $('doc-tipo-c').hidden = !esCod;
+    $('doc-tipo').value = 'LICENCIA';
+    $('doc-si').disabled = false;
+    $('doc-q').value = ''; $('doc-err').hidden = true; $('doc-elegida').hidden = true; $('doc-buscar').hidden = false;
+    pintarDocLista(l, l.length ? (l.length === 1 ? 'En la base hay alguien que se llama parecido:' : 'En la base hay ' + l.length + ' personas que se llaman igual o parecido:') : d.nombre ? 'Nadie en la base se llama así. Búscalo por su nombre o su número:' : 'Busca a la persona por su nombre o su número:');
+    $('v-doc').hidden = false;
+    pitido(true);
+  }
+  function pintarDocLista(l, tx) {
+    $('doc-lista-tx').textContent = tx || '';
+    $('doc-lista').innerHTML = l.slice(0, 12).map(function (x) {
+      return '<li><button type="button" data-doc-persona="' + esc(x.codigo) + '"><span class="id-azul">' + esc(x.codigo) + '</span><span>' + esc(x.nombre) +
+        (x.empresa ? '<small>' + esc(x.empresa) + '</small>' : '') + (x.nac === false ? '<small class="mal">⚠ Su CURP registrada dice otra fecha de nacimiento</small>' : '') + '</span></button></li>';
+    }).join('');
+  }
+  function buscarDoc(q) {
+    var id = sinPrefijoCarnet(q).replace(/[\s-]/g, '');
+    if (/^\d{1,12}$/.test(id)) { var p = enPadron(id); pintarDocLista(p ? [p] : [], p ? '' : 'Ese número no está en la base del personal.'); return; }
+    buscarNombre(q).then(function (l) {
+      if (!DOC_ABIERTO || $('doc-q').value.trim() !== q) return;
+      pintarDocLista(l || [], l && l.length ? '' : 'Nadie en la base se llama «' + q + '». Si su empresa todavía no lo registra, no puede entrar.');
+    });
+  }
+  var tDocQ = 0;
+  $('doc-q').addEventListener('input', function () {
+    clearTimeout(tDocQ);
+    var q = $('doc-q').value.trim();
+    if (q.length < 3 && !/^\d+$/.test(q)) return;
+    tDocQ = setTimeout(function () { buscarDoc(q); }, 250);
+  });
+  $('doc-form').addEventListener('submit', function (ev) { ev.preventDefault(); var q = $('doc-q').value.trim(); if (q) buscarDoc(q); });
+  $('doc-lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-doc-persona]'), p = b && enPadron(b.dataset.docPersona);
+    if (!b || !DOC_ABIERTO) return;
+    if (!p) { $('doc-err').textContent = 'Esa persona todavía no está en la copia de este equipo: espera un momento y vuelve a intentarlo.'; $('doc-err').hidden = false; actualizarPadron(); return; }
+    DOC_ABIERTO.elegida = p; DOC_ABIERTO.mover = false;
+    var f = fotoPersona(p.codigo), n = $('doc-elegida-in');
+    n.innerHTML = (f ? '<img alt="Su fotografía" src="' + esc(f.src) + '">' : '') + '<div><b>' + esc(p.nombre) + '</b><small>' + esc(p.codigo) + (p.empresa ? ' · ' + esc(p.empresa) : '') + '</small></div>';
+    // El nombre del documento no se parece en nada al de la persona elegida: se pregunta de otra forma
+    var d = DOC_ABIERTO.r.documento || {}, ajeno = !!d.nombre && !(d.candidatos || []).some(function (x) { return claveId(x.codigo) === claveId(p.codigo); });
+    $('doc-pregunta').textContent = ajeno ? '⚠ El documento dice «' + d.nombre + '» y elegiste a ' + p.nombre + ': no se llaman igual. ¿De verdad es la misma persona? Compara su cara.'
+      : '¿Es la persona que tienes enfrente? Compara su cara con la foto del documento.';
+    $('doc-pregunta').classList.toggle('mal', ajeno);
+    $('doc-si').textContent = ajeno ? 'Sí, es la misma persona' : 'Sí, es esta persona'; $('doc-err').hidden = true;
+    $('doc-buscar').hidden = true; $('doc-elegida').hidden = false;
+  });
+  $('doc-no').onclick = function () { $('doc-elegida').hidden = true; $('doc-buscar').hidden = false; $('doc-err').hidden = true; if (DOC_ABIERTO) DOC_ABIERTO.elegida = null; };
+  function cerrarDocumento() {
+    $('v-doc').hidden = true; DOC_ABIERTO = null;
+    if (MODO_FIJO && LECTOR && LECTOR.web && !CONTINUO.activo) programarVuelta();
+  }
+  $('doc-cancelar').onclick = cerrarDocumento;
+  $('doc-si').onclick = function () {
+    var a = DOC_ABIERTO, p = a && a.elegida, d = a && a.r.documento;
+    if (!p) return;
+    if (d.nombre === '' || d.nombre === undefined) d.tipo = $('doc-tipo').value || 'LICENCIA';
+    if (!d.h) { $('doc-err').textContent = 'Este equipo todavía no se conecta con el servidor desde que se abrió: revisa la señal y vuelve a intentarlo.'; $('doc-err').hidden = false; revisar16(); return; }
+    $('doc-si').disabled = true;
+    ligarDocumento({ h: d.h, tipo: d.tipo, codigo: p.codigo, via: 'guardia', mover: a.mover, cod: d.cod }).then(function (x) {
+      $('doc-si').disabled = false;
+      if (DOC_ABIERTO !== a) return;
+      if (x && x.res === 'otra' && x.pasar && !a.mover) {                       // el documento ya era de otra persona (otra tableta lo ligó, o se ligó mal)
+        a.mover = true;
+        $('doc-pregunta').textContent = x.message + ' ¿Pasarlo a ' + p.nombre + '?';
+        $('doc-si').textContent = 'Sí, pasarlo a esta persona';
+        return;
+      }
+      if (x && x.res !== 'ok') { $('doc-err').textContent = x.message || 'No se pudo ligar.'; $('doc-err').hidden = false; return; }
+      var r = a.r, tipo = a.tipo;
+      $('v-doc').hidden = true; DOC_ABIERTO = null;
+      toast((x && x.message) || 'Listo: ' + p.nombre + ' ya entra con su ' + (NOMBRE_DOC[d.tipo] || 'documento') + '. (Se manda al servidor en cuanto haya señal.)');
+      r.codigo = p.codigo; r.desconocido = undefined; r.documento = Object.assign({}, d, { codigo: p.codigo, via: 'liga' });
+      if (tipo === 'ver' || tipo === 'ligar') { abrirPersona(p.codigo); return; }
+      r.continuo = undefined; r.__val = undefined;
+      if (tipo === 'auto') {                                         // (TMZ) su entrada o su salida, según lo último que registró
+        var u = ultimaAuto(p.codigo);
+        if (recienteAuto(u, p.codigo)) { abrirPersona(p.codigo); if (MODO_FIJO && !CONTINUO.activo) programarVuelta(); return; }
+        tipo = tipoAuto(p.codigo);
+      }
+      Promise.resolve().then(function () { return seguirLectura(tipo, r); }).catch(function (e) { toast('No se pudo registrar: ' + ((e && e.message) || e) + '. Inténtalo de nuevo.', true); });
+      if (MODO_FIJO && LECTOR.web && !CONTINUO.activo) programarVuelta();
+    });
+  };
+  /** Con los botones: un documento que no se conoce. Primero, ¿lo ligó otra tableta?; si no, el guardia dice de quién es */
+  function documentoNuevo(r, tipo, seguir) {
+    preguntarDocumento(r.documento).then(function (codigo) {
+      if (!codigo) { abrirDocumento(r, tipo); return; }
+      r.codigo = codigo; r.desconocido = undefined; r.documento = Object.assign({}, r.documento, { codigo: codigo, via: 'liga' });
+      seguir(r);
+    });
+  }
+  /* En «Buscar persona»: con qué documentos entra (ACCESOS_PERSONA: documentos_oficiales), ligarle otro o quitarle uno */
+  function pintarDocumentosPersona(id, l) {
+    var c = $('per-doc'), pb = enPadron(id), ver = conDocumento() && !!pb && (CASETA || ES_GESTOR);
+    c.hidden = !ver;
+    if (!ver) return;
+    c.innerHTML = '<h3>Con qué entra</h3>' + (l && l.length ? '<ul>' + l.map(function (x) {
+      return '<li><span><b>' + esc(x.nombre) + '</b><small>' + (x.via === 'nombre' ? 'La reconoció el sistema por su nombre' : 'Lo ligó ' + esc(x.por || 'el guardia')) + ' · ' + esc(cuando(x.creado)) + '</small></span>' +
+        '<button type="button" data-quitar-doc="' + x.id + '" data-que="' + esc(x.nombre) + '">Quitar</button></li>';
+    }).join('') + '</ul>' : '<p>' + (l ? 'Todavía no enseña ningún documento. La primera vez que pase su INE (por atrás) o su pasaporte, el sistema la reconoce por su nombre.' : '') + '</p>') +
+      (LECTOR && LECTOR.web ? '<button type="button" class="btn sec" id="per-doc-leer">🪪 Ligar su INE, licencia o pasaporte</button>' : '') + '<p>Su QR también sirve, de respaldo.</p>';
+  }
+  $('per-doc').addEventListener('click', function (ev) {
+    var q = ev.target.closest('[data-quitar-doc]'), id = personaAbierta, pb = enPadron(id);
+    if (q) {
+      if (!enLinea()) { toast('Para quitar un documento se necesita señal.', true); return; }
+      if (!confirm('¿Quitarle a ' + (pb ? pb.nombre : id) + ' el documento «' + q.dataset.que + '»? Ya no entrará con él hasta que se vuelva a ligar.')) return;
+      q.disabled = true;
+      api('DOCOF_QUITAR', { id: +q.dataset.quitarDoc }).then(function (r) {
+        if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo quitar.');
+        delete DOCOF.ligas[r.h]; anotarQuitado(r.h, claveId(id)); DOCOF_COLA = DOCOF_COLA.filter(function (x) { return x.h !== r.h; });
+        guardar(CLAVE_DOCOF, DOCOF); guardar(CLAVE_DOCOF_COLA, DOCOF_COLA);
+        toast(r.message); if (personaAbierta === id) abrirPersona(id);
+      }).catch(function (e) { q.disabled = false; toast((e && e.message) || 'No se pudo quitar.', true); });
+      return;
+    }
+    if (!ev.target.closest('#per-doc-leer') || !pb || leyendoTarjeta) return;
+    leyendoTarjeta = true;
+    var o = opcionesLector('observacion');
+    o.titulo = 'LIGAR SU DOCUMENTO'; o.subtitulo = 'De ' + pb.nombre + ': enseña su INE por atrás, su licencia o la hoja de datos de su pasaporte. No registra nada.';
+    LECTOR.leer(o).then(function (r) {
+      leyendoTarjeta = false;
+      if (!r || r.cancelado) return;
+      if (!r.documento) { toast('Eso es un QR o un número, no un documento oficial.', true); return; }
+      var d = r.documento, otro = r.codigo && claveId(r.codigo) !== claveId(pb.codigo) ? enPadron(r.codigo) : null;
+      if (r.codigo && !otro && d.via === 'liga') { toast('Ese documento ya era de ' + pb.nombre + '.'); return; }
+      var ligar = function (mover) {
+        if (!d.nombre && d.tipo === 'LICENCIA' && !confirm('¿Es la licencia de ' + pb.nombre + '? Compara su cara con la foto del documento.')) return;
+        ligarDocumento({ h: d.h, tipo: d.tipo, codigo: pb.codigo, via: 'guardia', mover: mover, cod: d.cod }).then(function (x) {
+          if (x && x.res === 'otra' && x.pasar && !mover) { if (confirm(x.message + ' ¿Pasarlo a ' + pb.nombre + '?')) ligar(true); return; }
+          toast(x ? x.message : 'Listo. Se manda al servidor en cuanto haya señal.', !!x && x.res !== 'ok');
+          if (personaAbierta === id) abrirPersona(id);
+        });
+      };
+      if (!d.h) { toast('Este equipo todavía no se conecta con el servidor: revisa la señal y vuelve a intentarlo.', true); return; }
+      // El nombre del documento es el de otra persona (o no se parece al suyo): se pregunta antes
+      var dice = otro ? 'Ese documento es de ' + otro.nombre + ' (' + otro.codigo + ').' : d.nombre && !(d.candidatos || []).some(function (x) { return claveId(x.codigo) === claveId(pb.codigo); }) ? 'El documento dice «' + d.nombre + '».' : '';
+      if (dice && !confirm(dice + ' ¿De verdad es de ' + pb.nombre + '?')) return;
+      ligar(!!otro && d.via === 'liga');
+    }, function (e) { leyendoTarjeta = false; toast((e && e.message) || 'No se pudo abrir el lector.', true); });
+  });
+
   /* ── El lector de QR de la página (CDU, js/lector-qr.js; «QR más rápido») ──
      La medición en la planta: el lector anota sus tiempos y la página le agrega los suyos (anotar: sólo números y a_tiempo,
      tarde, sin_red o error; nunca IDs ni nombres). Con la app de ATC no hay nada que anotar. */
@@ -2212,6 +2511,10 @@
     o.titulo = (tipo === 'entrada' ? 'ENTRADA' : tipo === 'salida' ? 'SALIDA' : tipo === 'observacion' ? 'OBSERVACIÓN' : 'INCIDENCIA') + ' · ' + normaLugar($('lugar').value);
     o.subtitulo = LECTOR && LECTOR.qr ? 'Acerca el QR de la credencial al recuadro. Se lee en este equipo, sin internet.'
                                       : 'Acomoda la credencial dentro del recuadro, sin reflejos. Se lee en este teléfono, sin internet.';
+    if (conDocumento() && LECTOR && LECTOR.web) {  // (TMZ) la INE, la licencia o el pasaporte; el QR, de respaldo
+      o.documento = deQuienEs;
+      o.subtitulo = 'Enseña la INE por atrás (los renglones de abajo), la licencia o la hoja de datos del pasaporte. También sirve el QR. Se lee en este equipo.';
+    }
     o.prefijosTmp = REGLAS_TMP.prefijos.slice();   // el lector de QR reconoce la credencial temporal (la caseta la rechaza aquí)
     o.simular = false;
     // El ID nunca espera al nombre (el nombre lo da la base, y lo leído viaja sólo como evidencia)
@@ -2247,6 +2550,19 @@
     var o = opcionesLector(tipo);
     LECTOR.leer(o).then(function (r) {
       leyendoTarjeta = false;
+      // (TMZ) un documento oficial que no se conoce: el guardia dice de quién es y sigue con lo que iba a registrar
+      if (r && r.desconocido) { documentoNuevo(r, tipo, function (x) { seguirLectura(tipo, x); }); return; }
+      return seguirLectura(tipo, r);
+    }, function (e) {
+      leyendoTarjeta = false;
+      toast((e && e.message) || 'No se pudo abrir el lector de tarjetas.', true);
+    }).catch(function (e) {                           // un error al registrar no debe quedar callado
+      leyendoTarjeta = false;
+      toast('No se pudo registrar: ' + ((e && e.message) || e) + '. Inténtalo de nuevo.', true);
+    });
+  }
+  function seguirLectura(tipo, r) {
+      anotarDocumento(r);
       corregirLectura(r);
       if (!r || r.cancelado) {
         if (r && r.error) toast(r.error, true);
@@ -2281,13 +2597,6 @@
         medirResultado(r, tipo);                      // (medición: de la lectura al resultado en la pantalla)
         return x;
       });
-    }, function (e) {
-      leyendoTarjeta = false;
-      toast((e && e.message) || 'No se pudo abrir el lector de tarjetas.', true);
-    }).catch(function (e) {                           // un error al registrar no debe quedar callado
-      leyendoTarjeta = false;
-      toast('No se pudo registrar: ' + ((e && e.message) || e) + '. Inténtalo de nuevo.', true);
-    });
   }
   function registrarTarjeta(tipo, r) {
     if (tipo === 'observacion') {                  // no es entrada ni salida: se dice qué trae y se guarda aparte
@@ -5995,12 +6304,13 @@
     var viejo = !MOVS.sinc || Date.now() - MOVS.sinc > 6 * 3600000;     // cada 6 h, la foto completa
     var n0 = OBS.n;                                  // lo subido hasta aquí ya va en la respuesta
     var pedidaEn = Date.now();                       // (las fotos que subió este equipo antes de esta hora ya las tiene la respuesta)
-    api('ACCESOS_ALERTAS_16H', Object.assign({ movs_desde: viejo ? 0 : MOVS.ultimo || 0, obs_v: OBS.v || '', obs_desde: ultimoIdObs() }, paramsFichas(), paramsDescansos()), 'GET').then(function (r) {
+    api('ACCESOS_ALERTAS_16H', Object.assign({ movs_desde: viejo ? 0 : MOVS.ultimo || 0, obs_v: OBS.v || '', obs_desde: ultimoIdObs() }, paramsFichas(), paramsDescansos(), paramsDocof()), 'GET').then(function (r) {
       if (!r || r.status !== 'success') return;
       if (r.movs) aplicarMovs(r.movs);
       aplicarObs(r, n0);
       aplicarFichas(r, pedidaEn);
       aplicarDescansos(r);                          // (ATC) los descansos programados
+      aplicarDocof(r);                              // (TMZ) de quién es cada INE, licencia o pasaporte
       copiaAlDia('avisos', pedidaEn);               // (consulta en línea: lo que dijo antes el servidor ya está en la copia)
       BASE_AL_DIA = ahoraLocal().slice(11, 16); pintarBaseLocal();
       if (r.padron_version && r.padron_version !== PADRON.version) actualizarPadron();
@@ -6239,7 +6549,7 @@
     // requisitos…); sin respuesta a tiempo, lo de la copia del equipo, como siempre
     $('per-id').textContent = id; $('per-nombre').textContent = 'Consultando la base de datos…'; $('per-sub').textContent = '';
     $('per-estado').textContent = ''; $('per-estado').className = ''; $('per-movs').innerHTML = '';
-    ['per-vered', 'per-ficha', 'per-req', 'per-ahora', 'per-resumen', 'per-inc', 'per-obs', 'per-permisos', 'per-salida', 'per-permiso', 'per-personal'].forEach(function (x) { $(x).hidden = true; });
+    ['per-vered', 'per-ficha', 'per-req', 'per-doc', 'per-ahora', 'per-resumen', 'per-inc', 'per-obs', 'per-permisos', 'per-salida', 'per-permiso', 'per-personal'].forEach(function (x) { $(x).hidden = true; });
     $('v-persona').hidden = false;
     consultarEnLinea(id).then(function () { if (personaAbierta === id && !$('v-persona').hidden) pintarPersona(id); });
   }
@@ -6260,6 +6570,7 @@
     pintarDescansosPersona(id, null);
     pintarPermisosPersona(id);
     pintarVeredicto(id, null);
+    pintarDocumentosPersona(id, null);
     $('per-personal').hidden = !ES_GESTOR;
     $('per-personal').href = 'personal.html?id=' + encodeURIComponent(pb ? pb.codigo : id);
     // Una planta donde el guardia no da todos los permisos (regla permisosAdministracion; hoy ninguna: CDU la tuvo hasta que el usuario
@@ -6295,6 +6606,7 @@
       if (r.requisitos) pintarRequisitosPersona(r.id, r.requisitos);      // los del servidor (con la fecha del servidor)
       if (Array.isArray(r.descansos)) pintarDescansosPersona(r.id, r.descansos);   // (ATC) sus descansos programados (los del servidor)
       pintarPermisosPersona(r.id);
+      pintarDocumentosPersona(r.id, r.documentos_oficiales || []);                 // (TMZ) con qué documentos entra
       $('per-personal').href = 'personal.html?id=' + encodeURIComponent(r.id);
       var inc = r.incidencias || [], qt = r.incidencias_quitadas || [];
       $('per-inc').hidden = !inc.length && !qt.length;
@@ -6389,6 +6701,8 @@
     o.subtitulo = subtitulo;
     LECTOR.leer(o).then(function (r) {
       leyendoTarjeta = false;
+      if (r && r.desconocido) { documentoNuevo(r, 'ver', function (x) { abrirPersona(x.codigo); }); return; }
+      anotarDocumento(r);
       corregirLectura(r);
       if (!r || r.cancelado) { if (r && r.error) toast(r.error, true); return; }
       var ajeno = documentoAjeno(r);
@@ -6890,6 +7204,7 @@
         CONTINUO.escuchando = true;
         LECTOR.addListener('lectura', alLeerContinuo);
         if (LECTOR.web) LECTOR.addListener('accion', corregirAuto);     // (TMZ) los botones del resultado: «Voy de SALIDA»…
+        if (LECTOR.web) LECTOR.addListener('accion', accionDocumento);  // (TMZ) «Buscar a la persona» de un documento que no se conoce
         LECTOR.addListener('cerrado', function () {
           CONTINUO.activo = false;
           pintarPendiente();                                            // (lo que no se dibujó detrás de la cámara)
@@ -6903,7 +7218,8 @@
       var o = opcionesLector(c);
       o.tipo = c;
       o.titulo = c === 'auto' ? 'ENTRADA Y SALIDA' : c === 'entrada' ? 'ENTRADA' : 'SALIDA';
-      o.subtitulo = LECTOR.qr ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca tu credencial al recuadro';
+      o.subtitulo = o.documento ? 'Enseña tu INE por atrás (los renglones de abajo), tu licencia o tu pasaporte. También sirve tu QR'
+        : LECTOR.qr ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca tu credencial al recuadro';
       return Promise.resolve(LECTOR.continuo(o)).then(function () { CONTINUO.activo = true; pintarFijo(); });
     }).catch(function (e) { toast((e && e.message) || 'No se pudo abrir la cámara.', true); pintarFijo(); });
   }
@@ -6987,6 +7303,8 @@
   function alLeerContinuo(r) {
     var tipo = carril();
     if (!tipo || !r) return;
+    if (r.desconocido) { documentoEnContinuo(r); return; }          // (TMZ) un documento oficial que no se conoce
+    anotarDocumento(r);
     var leida = r.codigo;                           // (como la leyó el lector: para acusarle recibo)
     corregirLectura(r);
     var codigo = String(r.codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase().slice(0, 32);
@@ -7017,6 +7335,26 @@
       .then(function () { return necesitaCara(tipo === 'auto' ? tipoAuto(codigo) : tipo, codigo) ? esperarCara(r) : null; })   // (TMZ: ya con lo del servidor)
       .then(function () { procesarContinuo(r, tipo, codigo); })
       .catch(function (e) { setTimeout(function () { throw e; }); });
+  }
+  /** (TMZ) La cámara abierta y un documento que no se conoce: si otra tableta lo ligó hace un momento, sigue; si no, en amarillo, con el
+      botón para que el guardia diga de quién es */
+  var DOC_CONTINUO = null;
+  function documentoEnContinuo(r) {
+    COLA_CONTINUO = COLA_CONTINUO.then(function () { return preguntarDocumento(r.documento); }).then(function (codigo) {
+      if (!CONTINUO.activo) return;
+      if (codigo) { alLeerContinuo(Object.assign(r, { codigo: codigo, desconocido: undefined, documento: Object.assign({}, r.documento, { codigo: codigo, via: 'liga' }) })); return; }
+      var d = r.documento, n = (d.candidatos || []).length;
+      DOC_CONTINUO = r; ULT_AUTO = null;
+      mostrarEnApp({ titulo: 'PASA CON EL GUARDIA', nombre: d.nombre || 'Documento sin registrar', empresa: '',
+                     lineas: ['No se registró', !d.nombre ? 'Es la primera vez que se lee este documento: falta decir de quién es' : n ? 'Hay ' + (n === 1 ? 'una persona' : n + ' personas') + ' con un nombre parecido: falta confirmar cuál es' : 'Nadie en la base se llama así: revisa que su empresa ya la registró'],
+                     color: 'amarillo', segundos: 7, sonido: 'aviso', codigo: '', accionesTit: 'Guardia: ¿de quién es?', acciones: [{ id: 'ligar', texto: 'Buscar a la persona' }] });
+    }).catch(function (e) { setTimeout(function () { throw e; }); });
+  }
+  function accionDocumento(e) {
+    var r = DOC_CONTINUO, tipo = carril();
+    if (!r || !e || e.id !== 'ligar' || !CONTINUO.activo) return;
+    DOC_CONTINUO = null;
+    Promise.resolve(LECTOR.detener()).then(function () { cancelarVuelta(); abrirDocumento(r, tipo || 'ver'); });
   }
   /** ¿El resultado de esta lectura espera la cara (r.caraLista)? Sólo si se le va a tomar de esta lectura su foto de la primera
       vez y el resultado la enseña: no a quien ya tiene foto ni a una vetada o sin su ruta crítica en la ENTRADA (su rojo no espera:

@@ -33,7 +33,7 @@ try {
   ok(r.status === 'error' && /puesto/.test(r.message), 'sin puesto no se registra: «' + r.message + '»');
   r = await guardar({ nombre: 'Pedro Ramírez Soto', puesto: 'Soldador' });
   const PEDRO = r.persona;
-  ok(r.status === 'success' && PEDRO.carnet === 'TMZ-0001' && PEDRO.curp === '' && /ya puedes descargar su QR/.test(r.message), 'con su nombre y su puesto ya tiene su QR TMZ-0001: «' + r.message + '»');
+  ok(r.status === 'success' && PEDRO.carnet === 'TMZ-0001' && PEDRO.curp === '' && /En la caseta enseña su INE, su licencia o su pasaporte/.test(r.message), 'con su nombre y su puesto ya tiene su QR TMZ-0001: «' + r.message + '»');
   r = await pedir('DOC_QR', P, { id: PEDRO.id }, 'GET');
   ok(r.status === 'success' && r.carnet === 'TMZ-0001' && r.nombre === 'PEDRO RAMÍREZ SOTO'.normalize('NFC') || r.nombre === 'PEDRO RAMIREZ SOTO', 'el QR para descargar trae su número y su nombre (' + r.nombre + ')');
   ok(r.puesto === 'SOLDADOR' && r.empresa === 'Montajes Demo' && r.planta === 'TMZ' && r.n >= 21 && /^M/.test(r.d), 'con su puesto, su empresa y el dibujo del QR');

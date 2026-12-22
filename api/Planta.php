@@ -121,6 +121,13 @@ final class Planta {
     public static function entradaSalidaAuto(): bool { return self::modoEquipo() && (self::datos()['tarjeta']['entradaSalidaAuto'] ?? false) === true; }
 
     /**
+     * ¿Se entra con un documento oficial —la INE, la licencia o el pasaporte— y el QR queda de respaldo? (tarjeta.documentoOficial:
+     * TMZ; pedido del usuario: «validamos la entrada con documentos oficiales el principal es ine o licencia, de ahí pasaporte, con eso
+     * evitamos generar qr»; api/DocumentoOficial.php, cuidado 53). ATC y CDU no la tienen.
+     */
+    public static function documentoOficial(): bool { return (self::datos()['tarjeta']['documentoOficial'] ?? false) === true; }
+
+    /**
      * Los perfiles que sólo existen en esta planta (su archivo: perfiles). CDU: SUPERVISOR, el supervisor que escanea el QR del
      * carnet y ve los cursos DC-3 vigentes de la persona (supervisor.html), y AUXILIAR, que sólo sube el Excel de la base del
      * personal (cargar-base.html). ATC no tiene: su lista de perfiles no cambia.

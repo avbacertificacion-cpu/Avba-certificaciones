@@ -218,6 +218,7 @@ try {
             'VETO_AGREGAR', 'VETO_QUITAR',                         // CDU: vetar desde «Buscar persona» (y quitar los vetos que él puso)
             'ACCESOS_PERSONA',                                     // «Buscar persona»: sus entradas y salidas, cuánto lleva dentro o fuera
             'PERSONA_EN_LINEA',                                    // CDU, con internet: lo de la persona que se leyó, de la base de datos
+            'DOCOF_LIGAR', 'DOCOF_BUSCAR', 'DOCOF_QUITAR',         // TMZ: entrar con la INE, la licencia o el pasaporte
             'APP_DIAGNOSTICO',                                     // lo que la app anotó cuando la pantalla se trabó
             'CORREO_DESTINOS', 'INC_CORREO', 'INC_CORREO_ESTADO',  // mandar por correo las incidencias del turno (api/Correo.php)
         ], true)) {
@@ -325,7 +326,7 @@ try {
                  'REG_ENLACE_NUEVO', 'REG_ENLACE_QUITAR', 'REG_APROBAR', 'REG_RECHAZAR',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
                  'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'ASIS_PAGOS_EXCEL', 'ASIS_CUENTA_PAGO_GUARDAR', 'APP_DIAGNOSTICO',
-                 'DESCANSO_AGREGAR', 'DESCANSO_QUITAR',
+                 'DESCANSO_AGREGAR', 'DESCANSO_QUITAR', 'DOCOF_LIGAR', 'DOCOF_BUSCAR', 'DOCOF_QUITAR',
                  'CORREO_DESTINO_GUARDAR', 'CORREO_DESTINO_QUITAR', 'CORREO_PRUEBA', 'INC_CORREO', 'CARNETS_CORREO', 'CARNETS_PDF'];
     $soloPost = array_merge($soloPost, Documental::SOLO_POST);
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
@@ -372,6 +373,15 @@ try {
             if (ControlAccesos::esCliente($usr) || ControlAccesos::esPersonalAvba($usr) || ControlAccesos::esAuxiliar($usr) || ControlAccesos::esDispositivos($usr))
                 respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta.'], 403);
             respuesta(['status' => 'success', 'llave_envio' => Auth::llaveNueva($pdo, (int)$usr['id'])]);
+        // (TMZ) Los documentos oficiales con los que entra cada persona (api/DocumentoOficial.php, cuidado 53)
+        case 'DOCOF_LIGAR':
+        case 'DOCOF_BUSCAR':
+        case 'DOCOF_QUITAR':
+            if (!DocumentoOficial::disponible()) respuesta(['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' no se entra con documentos oficiales.']);
+            if (!DocumentoOficial::puede($usr)) respuesta(['status' => 'error', 'message' => 'Tu cuenta no liga documentos.'], 403);
+            if ($accion === 'DOCOF_LIGAR') respuesta(DocumentoOficial::ligar($pdo, $datos, $usr));
+            if ($accion === 'DOCOF_BUSCAR') respuesta(DocumentoOficial::buscar($pdo, $datos, $usr));
+            respuesta(DocumentoOficial::quitar($pdo, $datos, $usr));
         // (ATC) Los descansos programados (api/Descansos.php, descansos.html): Administración AVBA y el cliente con la casilla
         // «Puede programar descansos». Ese día la caseta no deja entrar a esa persona
         case 'DESCANSOS_LISTAR':
