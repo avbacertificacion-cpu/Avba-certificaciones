@@ -21,6 +21,13 @@ las credenciales temporales (17) ni las personas del control documental (51).
 personas, se marca a cada quien apta o no apta con un toque (queda quién y cuándo), se corrige, se pasa de empresa o se quita. Vale en la caseta al
 momento. En «Personal y permisos» ya no se agrega gente: manda ahí.
 
+**Todo se corrige en la plataforma** (pedido del usuario, el mismo día: «lo de la corrección de datos de observaciones en nombres también debe aparecer en la
+plataforma. Por si se necesita hacer, no tengo que acceder al Excel. Lo que intentamos es que estemos lo menos posible en el Excel y todo se administre
+desde la plataforma»). Una observación que empieza con «Confirmar», «Corregir», «Verificar» o «Revisar» sale arriba («5 personas con datos por
+confirmar») y junto a la persona, con **el nombre ya corregido** si la nota dice cómo va («Confirmar nombre: ¿HERNANDEZ?»; `sugerido`: cambia la palabra que
+más se le parece y, si no está claro, no adivina), «Corregir» o «Está bien así». Al corregirlo se va el aviso y el QR es el mismo. Igual, «empresas sin
+correo». Todas las columnas de la hoja se pueden cambiar aquí, también el tipo de personal. Al agregar algo nuevo a la hoja, que también se pueda aquí.
+
 **La hoja** vive en el Drive de AVBA (nunca en el repositorio: trae nombres reales). Sus columnas se reconocen por el título: TIPO | EMPRESA / NOMBRE |
 CORREO DE LA EMPRESA / ÁREA | ¿APTO? | OBSERVACIONES / MOTIVO. Un renglón con TIPO = EMPRESA abre un bloque y los de abajo, hasta la siguiente, son su
 gente. Se puede ordenar o mover sin que cambie nada.

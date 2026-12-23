@@ -544,15 +544,32 @@ final class BaseEmpresas {
         if ($f['apto'] !== $apto) { $f['reviso'] = $apto === '' ? '' : $quien; $f['revisado'] = $apto === '' ? null : self::ahora(); }
         return ['apto' => $apto, 'nota' => $nota ?? $f['nota']] + $f;
     }
+    /* Lo que alguien dejó anotado por confirmar («Confirmar nombre: ¿HERNANDEZ?»). Pedido del usuario: «lo de la corrección de datos de observaciones en
+       nombres también debe aparecer en la plataforma… no tengo que acceder al Excel». La página lo pone a la vista, con el nombre ya corregido si la
+       nota dice cómo va */
+    private const POR_CONFIRMAR = '/^\s*¿?\s*(confirmar|corregir|verificar|revisar)\b/iu';
+    /** El nombre como quedaría según la nota: cambia la palabra que más se le parece. '' si la nota no dice cómo va o no está claro */
+    private static function sugerido(string $nombre, string $nota): string {
+        if (!preg_match('/¿\s*([^¿?]{2,120}?)\s*\?/u', $nota, $m)) return '';
+        $va = self::campo($m[1], 150); $junto = self::letras($va); $pal = explode(' ', $nombre); $cual = null; $d = 3;
+        if (str_word_count(self::plano($va)) >= 3) $queda = $va;
+        else {
+            foreach ($pal as $i => $w) if (self::plano($w) !== self::plano($va) && ($x = levenshtein(self::letras($w), $junto)) < $d) { $d = $x; $cual = $i; }
+            if ($cual === null) return '';
+            $pal[$cual] = $va; $queda = implode(' ', $pal);
+        }
+        return $queda !== $nombre && Personal::correccionDeNombre($nombre, $queda) ? $queda : '';
+    }
     /**
-     * BASE_PERSONA_GUARDAR {id (vacío: nueva), empresa, nombre, area, apto, nota, aunque}. Una nueva recibe su QR; quien ya había estado regresa con
+     * BASE_PERSONA_GUARDAR {id (vacío: nueva), empresa, nombre, area, tipo, apto, nota, aunque}. Una nueva recibe su QR; quien ya había estado regresa con
      * el suyo. Cambiar el nombre es corregirlo: otra persona se agrega aparte, para que no use el QR de la anterior.
      */
     public function guardarPersona(array $p, array $usr): array {
         $id = ControlAccesos::claveId((string)($p['id'] ?? '')); $nombre = self::campo($p['nombre'] ?? '', 150); $em = (string)($p['empresa'] ?? '');
-        $area = self::campo($p['area'] ?? '', 150); $nota = self::campo($p['nota'] ?? '', 300); $apto = self::apto($p['apto'] ?? '');
+        $area = self::campo($p['area'] ?? '', 150); $nota = self::campo($p['nota'] ?? '', 300); $apto = self::apto($p['apto'] ?? ''); $tipo = self::campo($p['tipo'] ?? '', 40);
+        if (preg_match('/^EMPRESA/', self::plano($tipo))) $tipo = '';                  // (en la hoja, ese tipo abre el bloque de una empresa)
         if (strlen(self::letras($nombre)) < 5 || !str_contains($nombre, ' ')) return self::error('Escribe el nombre completo de la persona.');
-        return $this->cambiar($usr, function (array &$E, array &$P, string $quien) use ($p, $id, $nombre, $em, $area, $nota, $apto) {
+        return $this->cambiar($usr, function (array &$E, array &$P, string $quien) use ($p, $id, $nombre, $em, $area, $nota, $apto, $tipo) {
             if (empty($E[$em]['vigente'])) return self::error('Elige su empresa.');
             $llave = self::letras($nombre);
             $iguales = array_filter($P, fn($f, $c) => (string)$c !== $id && self::letras($f['nombre']) === $llave, ARRAY_FILTER_USE_BOTH);
@@ -560,12 +577,13 @@ final class BaseEmpresas {
             if ($id !== '') {
                 if (empty($P[$id]['vigente'])) return self::error('Esa persona ya no está en la lista.');
                 if (!Personal::correccionDeNombre($P[$id]['nombre'], $nombre)) return self::error("Su QR es de {$P[$id]['nombre']}. Si es otra persona, agrégala como nueva y quita a ésta.");
-                $P[$id] = ['nombre' => $nombre, 'empresa' => $em, 'area' => $area] + self::marcar($P[$id], $apto, $nota, $quien);
+                if ($nombre !== $P[$id]['nombre'] && $nota === $P[$id]['nota'] && preg_match(self::POR_CONFIRMAR, $nota)) $nota = '';       // ya se corrigió
+                $P[$id] = ['nombre' => $nombre, 'empresa' => $em, 'area' => $area, 'tipo' => $tipo !== '' ? $tipo : $P[$id]['tipo']] + self::marcar($P[$id], $apto, $nota, $quien);
                 return ['status' => 'success', 'id' => $id, 'message' => "Se guardó $nombre."];
             }
             foreach ($iguales as $f) if ($f['vigente'] && empty($p['aunque'])) return self::error("Ya hay alguien con ese nombre en {$E[$f['empresa']]['nombre']}, con el QR " . Planta::textoCarnet($f['codigo']) . '.', 'YA_ESTA');
             $tipos = array_count_values(array_filter(array_column($P, 'tipo'))); arsort($tipos);
-            $datos = ['nombre' => $nombre, 'empresa' => $em, 'area' => $area, 'tipo' => (string)(array_key_first($tipos) ?? 'TEMPORAL')];
+            $datos = ['nombre' => $nombre, 'empresa' => $em, 'area' => $area, 'tipo' => $tipo !== '' ? $tipo : (string)(array_key_first($tipos) ?? 'TEMPORAL')];
             $antes = array_filter($iguales, fn($f) => !$f['vigente']);
             $suya = array_key_first(array_filter($antes, fn($f) => $f['empresa'] === $em)) ?? (count($antes) === 1 && empty($p['aunque']) ? array_key_first($antes) : null);
             if ($suya !== null) {
@@ -620,7 +638,8 @@ final class BaseEmpresas {
             if (!$p['vigente'] || !isset($em[$e])) continue;
             $em[$e][['SI' => 'aptas', 'NO' => 'no_aptas', '' => 'sin_revisar'][$p['apto']]]++;
             if ($p['enviado'] === null) $em[$e]['sin_enviar']++;
-            $em[$e]['personas'][] = ['id' => $p['clave'], 'qr' => Planta::textoCarnet($p['codigo']), 'nombre' => $p['nombre'], 'area' => $p['area'], 'apto' => $p['apto'], 'nota' => $p['nota'],
+            $em[$e]['personas'][] = ['id' => $p['clave'], 'qr' => Planta::textoCarnet($p['codigo']), 'nombre' => $p['nombre'], 'area' => $p['area'], 'tipo' => $p['tipo'], 'apto' => $p['apto'], 'nota' => $p['nota'],
+                                     'confirmar' => $p['apto'] !== 'NO' && preg_match(self::POR_CONFIRMAR, $p['nota']) === 1, 'sugerido' => $p['apto'] !== 'NO' ? self::sugerido($p['nombre'], $p['nota']) : '',
                                      'enviado' => $p['enviado'] !== null, 'reviso' => $p['reviso'], 'revisado' => (string)($p['revisado'] ?? '')];
         }
         $h = $this->conexion(); $activa = $h['clave'] !== '';

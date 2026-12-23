@@ -553,7 +553,7 @@ final class Correo {
         $clave = (string)($p['empresa'] ?? '');
         $e = $be->gente($clave, !empty($p['solo_nuevos']));
         if (!$e) return ['status' => 'error', 'message' => 'Esa empresa ya no está en la base.'];
-        if (!$e['correos']) return ['status' => 'error', 'message' => $e['nombre'] . ' no tiene correo: escríbelo en la hoja, frente a su nombre.'];
+        if (!$e['correos']) return ['status' => 'error', 'message' => $e['nombre'] . ' no tiene correo: agrégalo en «Personal por empresa».'];
         if (!$e['gente']) return ['status' => 'error', 'message' => $e['nombre'] . (!empty($p['solo_nuevos']) ? ' no tiene a nadie nuevo: ya se mandaron todos sus QR.' : ' no tiene a nadie en la base.')];
         $gente = $e['gente']; $n = count($gente);
         $pdf = CarnetsPdf::generar($gente, false);

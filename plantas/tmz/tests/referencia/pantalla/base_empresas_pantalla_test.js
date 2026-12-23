@@ -116,7 +116,7 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
     // ── Subir la hoja a mano (mientras no esté conectada) ──
     p.dialogos = []; await p.locator('#archivo').setInputFiles(F1);
     ok(await hasta(async () => await p.locator('.emp').count() === 4), 'se sube la hoja descargada y salen sus 4 empresas');
-    ok((await p.locator('#cifras').innerText()).replace(/\s+/g, ' ').trim() === '13 personas de 4 empresas 1 sin revisar: no entran 11 aptas: entran 1 no apta', 'las cifras: ' + (await p.locator('#cifras').innerText()).replace(/\s+/g, ' '));
+    ok((await p.locator('#cifras').innerText()).replace(/\s+/g, ' ').trim() === '13 personas de 4 empresas 1 sin revisar: no entran 11 aptas: entran 1 no apta ✎ 1 empresa sin correo Corregir', 'las cifras: ' + (await p.locator('#cifras').innerText()).replace(/\s+/g, ' '));
     ok(/obra@montajes-demo\.com/.test(await emp('Montajes').innerText()) && await emp('Montajes').locator('[data-enviar]').textContent() === 'Enviar sus 2 QR', 'cada empresa con su correo y su botón');
     ok(await emp('TORTILLERIA').locator('.falta').isVisible() && await emp('TORTILLERIA').getByText('Enviar sus QR').isDisabled(), 'a la que no tiene correo no se le puede mandar, y dice qué falta');
     await emp('Montajes').locator('summary').click();
@@ -128,6 +128,17 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
     await p.fill('#q', 'mota lucia'); ok(await p.locator('.emp').count() === 1 && await p.locator('.per').count() === 1, 'se busca por persona');
     await p.fill('#q', ''); ok(await p.locator('.emp').count() === 4, 'y al borrar regresan todas');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'en el teléfono nada se sale de la pantalla');
+
+    // ── Corregir aquí lo que estaba por confirmar, sin ir a la hoja ──
+    ok(!(await p.locator('[data-filtro="CO"]').count()) && /1 empresa sin correo/.test(await p.locator('[data-filtro="SC"]').innerText()), 'arriba dice qué falta corregir: una empresa sin correo');
+    sql("UPDATE base_personas SET nota = 'Confirmar nombre: ¿ESTEVAN?', h_nota = 'Confirmar nombre: ¿ESTEVAN?' WHERE nombre LIKE 'RAMIRO%'"); sql("UPDATE base_personas SET nota = 'Confirmar nombre' WHERE nombre LIKE 'ADRIAN%'"); await p.reload();
+    ok(await hasta(async () => /2 personas con datos por confirmar/.test(await p.locator('[data-filtro="CO"]').innerText())), 'y a quién hay que confirmarle algo'); await p.click('[data-filtro="CO"]');
+    ok(await p.locator('.per').count() === 2 && await per('RAMIRO').locator('[data-corregir]').innerText() === 'Cambiar a RAMIRO ESTEVAN VILLARREAL DUARTE' && await per('ADRIAN').locator('.conf [data-persona]').innerText() === 'Corregir', 'las enseña juntas, con el nombre ya corregido cuando la nota lo dice');
+    await foto(p, 'base_por_confirmar');
+    await per('RAMIRO').locator('[data-corregir]').click(); ok(await hasta(async () => await p.locator('.per').count() === 1) && sql("SELECT CONCAT(nombre, '|', nota, '|', apto) FROM base_personas WHERE nombre LIKE 'RAMIRO%'") === 'RAMIRO ESTEVAN VILLARREAL DUARTE||SI', 'un toque lo corrige');
+    await per('ADRIAN').locator('[data-bien]').click(); ok(await hasta(async () => !(await p.locator('[data-filtro="CO"]').count()) && await p.locator('.emp').count() === 4), '«Está bien así» quita el aviso; al terminar regresan todas');
+    await p.click('[data-filtro="SC"]'); ok(await p.locator('.emp').count() === 1 && await emp('TORTILLERIA').getByText('Agregarlo').isVisible(), 'y a las empresas sin correo se les pone ahí mismo'); await p.click('[data-filtro="SC"]');
+    sql(`UPDATE base_personas SET nombre = '${RAMIRO}' WHERE nombre LIKE 'RAMIRO%'`); sql(`UPDATE personal SET nombre = '${RAMIRO}' WHERE nombre LIKE 'RAMIRO%'`); await p.reload(); await hasta(async () => await p.locator('.emp').count() === 4);
 
     // ── Mandar los QR de una empresa ──
     p.dialogos = []; p.acepta = false; await emp('Montajes').locator('[data-enviar]').click(); await espera(300);

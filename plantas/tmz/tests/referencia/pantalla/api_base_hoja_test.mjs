@@ -54,6 +54,17 @@ r = await P('BASE_PERSONA_GUARDAR', { empresa: T, nombre: BRUNO, apto: 'SI' }); 
 r = await P('BASE_EMPRESA_QUITAR', { clave: T }); ok(r.status === 'error' && /Todavía tiene 1 persona/.test(r.message), 'una empresa con gente no se quita');
 r = await P('BASE_PERSONA_GUARDAR', { empresa: T, nombre: '=IMPORTXML("x") Prueba Demo', apto: 'SI' }); ok(r.status === 'success' && !/^=/.test((await emp('TORTILLERIA LA MUESTRA')).personas[1].nombre + ''), 'lo que parece una fórmula no llega a la hoja como fórmula');
 await P('BASE_PERSONA_QUITAR', { id: r.id });
+// Lo que se dejó por confirmar se corrige aquí, sin ir a la hoja. Pedido del usuario: «lo de la corrección de datos de observaciones en nombres también debe
+// aparecer en la plataforma… no tengo que acceder al Excel»
+const conf = [];
+for (const [n, nota, va] of [['TOMAS VILLAREALL PONCE', 'Confirmar nombre: ¿VILLARREAL?', 'TOMAS VILLARREAL PONCE'], ['JULIETA JASSOVELA', 'Confirmar nombre: ¿JASSO VELA?', 'JULIETA JASSO VELA'], ['FABIOLA FRANCO ROJO', 'Confirmar nombre: ¿ZAMUDIO?', ''], ['GERARDO GUERRA SALAS', 'Entra por la puerta 2', null]]) {
+  const x = await P('BASE_PERSONA_GUARDAR', { empresa: M, nombre: n, apto: 'SI', nota }), y = await per(n); conf.push(x.id);
+  ok(y.confirmar === (va !== null) && y.sugerido === (va || ''), n + ', «' + nota + '»: ' + (va ? 'propone ' + y.sugerido : va === '' ? 'pide confirmarlo, sin adivinar' : 'no es algo por corregir'));
+}
+r = await P('BASE_PERSONA_GUARDAR', { id: conf[0], empresa: M, nombre: 'TOMAS VILLARREAL PONCE', tipo: 'PLANTA', apto: 'SI', nota: 'Confirmar nombre: ¿VILLARREAL?' }); let cc = await per('TOMAS VILLARREAL PONCE');
+ok(r.status === 'success' && cc.id === conf[0] && cc.nota === '' && !cc.confirmar && cc.tipo === 'PLANTA' && cc.apto === 'SI', 'al corregir el nombre, con su mismo QR, se va el aviso; el tipo también se cambia aquí');
+await P('BASE_PERSONA_GUARDAR', { id: conf[2], empresa: M, nombre: 'FABIOLA FRANCO ROJO', apto: 'SI', nota: '' }); ok(!(await per('FABIOLA FRANCO ROJO')).confirmar, 'y si estaba bien, se quita el aviso');
+for (const x of conf) await P('BASE_PERSONA_QUITAR', { id: x });
 for (const [tok, quien] of [['tok-punto1', 'el guardia'], ['tok-cliente', 'el cliente'], ['tok-nomina', 'Nómina']]) {
   const l = []; for (const a of ['BASE_EMPRESA_GUARDAR', 'BASE_EMPRESA_QUITAR', 'BASE_PERSONA_GUARDAR', 'BASE_PERSONA_APTO', 'BASE_PERSONA_QUITAR', 'BASE_HOJA_CLAVE', 'BASE_HOJA_FORZAR']) l.push((await post(a, tok, { nombre: 'X DEMO', correos: 'x@demo.com', ids: [R], apto: 'NO' })).status);
   ok(l.every(s => s === 'error'), quien + ' no cambia nada');

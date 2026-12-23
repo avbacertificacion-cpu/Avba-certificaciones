@@ -22,6 +22,9 @@
   .cifra b{display:block;font-size:24px;color:var(--azul-dark);line-height:1.15}
   .cifra span{font-size:13px;color:var(--sub)}
   .cifra.verde b{color:var(--verde)}.cifra.rojo b{color:var(--rojo)}.cifra.ambar b{color:var(--ambar)}
+  .pend{grid-column:1/-1;display:flex;align-items:center;gap:10px;border:1.5px solid #E5C77A;border-radius:12px;padding:10px 12px;background:var(--ambar-claro);color:var(--ambar);font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer}
+  .pend u{margin-left:auto;flex:none;text-underline-offset:2px}
+  .pend[aria-pressed=true]{box-shadow:0 0 0 1.5px var(--ambar)}
   .cifra[aria-pressed=true]{border-color:var(--azul);background:#F3F8FD;box-shadow:0 0 0 1px var(--azul)}
   .hoja{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--borde);font-size:13.5px;color:var(--sub);line-height:1.45}
   .hoja .tx{flex:1 1 240px;min-width:0}
@@ -46,6 +49,9 @@
   .per .n{flex:1 1 220px;min-width:0;background:none;border:0;text-align:left;font:inherit;font-size:14.5px;color:var(--texto);cursor:pointer;overflow-wrap:anywhere;padding:2px 0}
   .per .n small{display:block;font-size:12.5px;color:var(--sub);margin-top:2px;line-height:1.4}
   .per .n small.mot{color:var(--rojo)}
+  .conf{flex:1 1 100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--ambar-claro);color:var(--ambar);border-radius:10px;padding:9px 11px;font-size:13.5px;font-weight:700}
+  .conf span{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+  .conf .btn{min-height:38px;white-space:normal;text-align:left}
   .dec{display:flex;gap:6px;flex:none}
   .dec button{min-width:92px;min-height:42px;border:1.5px solid var(--borde);border-radius:10px;background:#fff;color:var(--sub);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
   .dec .si[aria-pressed=true]{background:var(--verde);border-color:var(--verde);color:#fff}
@@ -101,6 +107,7 @@
   <div class="campo"><label for="vp-nombre">Nombre completo</label><input id="vp-nombre" maxlength="150" autocapitalize="characters" required></div>
   <div class="campo"><label for="vp-empresa">Empresa</label><select id="vp-empresa"></select></div>
   <div class="campo"><label for="vp-area">Área donde trabaja (opcional)</label><input id="vp-area" maxlength="150" list="areas"><datalist id="areas"></datalist></div>
+  <div class="campo"><label for="vp-tipo">Tipo de personal (opcional)</label><input id="vp-tipo" maxlength="40" list="tipos" placeholder="Ej. TEMPORAL"><datalist id="tipos"></datalist></div>
   <div class="campo" style="margin-bottom:6px"><label>¿Puede entrar?</label></div>
   <div class="dec" id="vp-dec"><button class="si" type="button" data-v="SI">✔ Apta</button><button class="no" type="button" data-v="NO">✖ No apta</button></div>
   <div class="campo"><label for="vp-nota" id="vp-nota-l"></label><input id="vp-nota" maxlength="300"></div>
@@ -171,11 +178,15 @@
     }).catch(function (e) { $('todo').hidden = false; if (!D) $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
   }
   function pintarArriba() {
-    var h = D.hoja, s = { p: 0, SI: 0, NO: 0, SR: 0 };
-    D.empresas.forEach(function (e) { s.p += e.personas.length; s.SI += e.aptas; s.NO += e.no_aptas; s.SR += e.sin_revisar; });
+    var h = D.hoja, s = { p: 0, SI: 0, NO: 0, SR: 0, CO: 0, SC: 0 };
+    D.empresas.forEach(function (e) { e.confirmar = e.personas.filter(function (p) { return p.confirmar; }).length; s.CO += e.confirmar; if (!e.correos) s.SC++; s.p += e.personas.length; s.SI += e.aptas; s.NO += e.no_aptas; s.SR += e.sin_revisar; });
+    if ((filtro === 'CO' || filtro === 'SC') && !s[filtro]) filtro = '';
     $('cifras').innerHTML = [['', s.p, (s.p === 1 ? 'persona' : 'personas') + ' de ' + plural(D.empresas.length, 'empresa', 'empresas'), ''], ['SR', s.SR, 'sin revisar: no entran', s.SR ? 'ambar' : ''],
       ['SI', s.SI, s.SI === 1 ? 'apta: entra' : 'aptas: entran', 'verde'], ['NO', s.NO, s.NO === 1 ? 'no apta' : 'no aptas', s.NO ? 'rojo' : '']]
-      .map(function (x) { return '<button class="cifra ' + x[3] + '" type="button" data-filtro="' + x[0] + '" aria-pressed="' + (filtro === x[0]) + '"><b>' + x[1] + '</b><span>' + esc(x[2]) + '</span></button>'; }).join('');
+      .map(function (x) { return '<button class="cifra ' + x[3] + '" type="button" data-filtro="' + x[0] + '" aria-pressed="' + (filtro === x[0]) + '"><b>' + x[1] + '</b><span>' + esc(x[2]) + '</span></button>'; }).join('') +
+      // Lo que falta corregir, sin ir a la hoja (al terminar, el renglón desaparece solo)
+      [['CO', s.CO, plural(s.CO, 'persona con datos por confirmar', 'personas con datos por confirmar')], ['SC', s.SC, plural(s.SC, 'empresa sin correo', 'empresas sin correo')]]
+      .map(function (x) { return x[1] ? '<button class="pend" type="button" data-filtro="' + x[0] + '" aria-pressed="' + (filtro === x[0]) + '">✎ ' + x[2] + '<u>' + (filtro === x[0] ? 'Ver a todos' : 'Corregir') + '</u></button>' : ''; }).join('');
     var chip = !h.activa ? ['Hoja sin conectar', ''] : !h.revisado ? ['Esperando a la hoja', 'azul'] : h.sin_noticias ? ['Hoja sin noticias', 'roja'] : ['Hoja conectada', 'verde'];
     $('h-chip').textContent = chip[0]; $('h-chip').className = 'etq ' + chip[1];
     $('h-texto').textContent = (!h.activa ? 'Lo que cambias aquí ya vale en la caseta, pero todavía no se escribe en la hoja de Google, ni lo de la hoja llega aquí.'
@@ -197,14 +208,16 @@
     $('h-avisos-l').innerHTML = l.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('');
   }
   function htmlPersona(p) {
-    var dice = p.apto === 'NO' ? '<small class="mot">' + esc(p.nota || 'Sin motivo escrito') + '</small>' : p.nota ? '<small>' + esc(p.nota) + '</small>' : '';
+    var conf = !p.confirmar ? '' : '<div class="conf"><span>⚠ ' + esc(p.nota) + '</span>' + (!D.escribe ? '' : (p.sugerido ? '<button class="btn chico" type="button" data-corregir>Cambiar a ' + esc(p.sugerido) + '</button>'
+      : '<button class="btn chico" type="button" data-persona>Corregir</button>') + '<button class="btn sec chico" type="button" data-bien>Está bien así</button>') + '</div>';
+    var dice = conf ? '' : p.apto === 'NO' ? '<small class="mot">' + esc(p.nota || 'Sin motivo escrito') + '</small>' : p.nota ? '<small>' + esc(p.nota) + '</small>' : '';
     var quien = p.apto && p.reviso ? ' · ' + (p.reviso === 'LA HOJA' ? 'desde la hoja' : 'la revisó ' + p.reviso) + (p.revisado ? ' ' + cuando(p.revisado) : '') : '';
     var b = function (v, cl, tx) { return '<button class="' + cl + '" type="button" data-apto="' + v + '" aria-pressed="' + (p.apto === v) + '"' + (D.escribe ? '' : ' disabled') + '>' + tx + '</button>'; };
     return '<div class="per" data-id="' + esc(p.id) + '"><button class="n" type="button" data-persona>' + esc(p.nombre) + '<small>' + esc((p.area ? p.area + ' · ' : '') + 'QR ' + p.qr + quien) + '</small>' + dice + '</button>' +
-      '<div class="dec">' + b('SI', 'si', '✔ Apta') + b('NO', 'no', '✖ No apta') + '</div></div>';
+      '<div class="dec">' + b('SI', 'si', '✔ Apta') + b('NO', 'no', '✖ No apta') + '</div>' + conf + '</div>';
   }
   function htmlEmpresa(e, q) {
-    var ps = e.personas.filter(function (p) { return !filtro || (filtro === 'SR' ? p.apto === '' : p.apto === filtro); });
+    var ps = e.personas.filter(function (p) { return !filtro || filtro === 'SC' || (filtro === 'CO' ? p.confirmar : filtro === 'SR' ? p.apto === '' : p.apto === filtro); });
     if (q && !coincide(e.nombre, q)) ps = ps.filter(function (p) { return coincide(p.nombre + ' ' + p.qr, q); });
     var n = e.personas.length, enviar = !D.escribe || !n ? '' : !e.correos ? '<button class="btn sec chico" type="button" disabled>Enviar sus QR</button>'
       : !e.enviado ? '<button class="btn sec chico" type="button" data-enviar>' + (n === 1 ? 'Enviar su QR' : 'Enviar sus ' + n + ' QR') + '</button>'
@@ -215,13 +228,13 @@
       '<div class="etqs">' + (n ? '' : '<span class="etq gris">Sin personas</span>') + (e.sin_revisar ? '<span class="etq">' + e.sin_revisar + ' sin revisar</span>' : '') + (e.aptas ? '<span class="etq verde">' + plural(e.aptas, 'apta', 'aptas') + '</span>' : '') +
       (e.no_aptas ? '<span class="etq roja">' + plural(e.no_aptas, 'no apta', 'no aptas') + '</span>' : '') + '</div></div>' +
       '<div class="btns">' + (D.escribe ? '<button class="btn chico" type="button" data-agregar>+ Agregar persona</button>' : '') + enviar + '</div></div>' +
-      (n ? '<details' + (q || filtro || abiertas[e.clave] ? ' open' : '') + '><summary>' + (q || filtro ? plural(ps.length, 'persona', 'personas') : 'Ver a su gente (' + n + ')') + '</summary>' +
+      (n ? '<details' + (q || filtro && filtro !== 'SC' || abiertas[e.clave] ? ' open' : '') + '><summary>' + (q || filtro ? plural(ps.length, 'persona', 'personas') : 'Ver a su gente (' + n + ')') + '</summary>' +
         (D.escribe && e.sin_revisar > 1 && !q ? '<div class="todas"><button class="liga" type="button" data-todas>Marcar como aptas a las ' + e.sin_revisar + ' sin revisar</button></div>' : '') +
         ps.map(htmlPersona).join('') + '</details>' : '') + '</section>';
   }
   function pintar() {
     var q = $('q').value.trim(), l = D.empresas;
-    if (filtro) l = l.filter(function (e) { return filtro === 'SR' ? e.sin_revisar : filtro === 'SI' ? e.aptas : e.no_aptas; });
+    if (filtro) l = l.filter(function (e) { return filtro === 'SC' ? !e.correos : filtro === 'CO' ? e.confirmar : filtro === 'SR' ? e.sin_revisar : filtro === 'SI' ? e.aptas : e.no_aptas; });
     if (q) l = l.filter(function (e) { return coincide(e.nombre, q) || e.personas.some(function (p) { return coincide(p.nombre + ' ' + p.qr, q); }); });
     $('lista').innerHTML = l.length ? l.map(function (e) { return htmlEmpresa(e, q); }).join('')
       : '<p class="vacio">' + (!D.empresas.length ? 'Todavía no hay empresas. Agrega la primera con su correo y después a su gente.' : q ? 'Nada coincide con «' + esc(q) + '».' : filtro === 'SR' ? 'Ya se revisó a todos.' : 'No hay nadie así.') + '</p>';
@@ -270,10 +283,12 @@
     $('vp-empresa').innerHTML = D.empresas.map(function (x) { return '<option value="' + esc(x.clave) + '"' + (x === e ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('');
     var a = {}; D.empresas.forEach(function (x) { x.personas.forEach(function (y) { if (y.area) a[y.area] = 1; }); });
     $('areas').innerHTML = Object.keys(a).sort().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    var ti = {}; D.empresas.forEach(function (x) { x.personas.forEach(function (y) { if (y.tipo) ti[y.tipo] = 1; }); });
+    $('tipos').innerHTML = Object.keys(ti).sort().map(function (x) { return '<option value="' + esc(x) + '">'; }).join(''); $('vp-tipo').value = p ? p.tipo : '';
     pintarApto(); abrir('v-persona');
   }
   function mandarPersona(aunque) {
-    var d = { id: editando ? editando.id : '', empresa: $('vp-empresa').value, nombre: $('vp-nombre').value, area: $('vp-area').value, apto: apto, nota: $('vp-nota').value };
+    var d = { id: editando ? editando.id : '', empresa: $('vp-empresa').value, nombre: $('vp-nombre').value, area: $('vp-area').value, tipo: $('vp-tipo').value, apto: apto, nota: $('vp-nota').value };
     if (aunque) d.aunque = 1;
     abiertas[d.empresa] = true;
     guardar('v-persona', 'BASE_PERSONA_GUARDAR', d, function (r) {
@@ -295,6 +310,11 @@
     var e = deEmpresa(b.closest('.emp').dataset.emp), per = b.closest('.per'), x = per && dePersona(per.dataset.id);
     if (b.hasAttribute('data-editar')) return ventanaEmpresa(e);
     if (b.hasAttribute('data-agregar')) return ventanaPersona(null, e);
+    if ((b.hasAttribute('data-corregir') || b.hasAttribute('data-bien')) && x) {           // lo que estaba por confirmar: se corrige o se queda como está
+      b.closest('.conf').querySelectorAll('button').forEach(function (y) { y.disabled = true; });
+      return api('BASE_PERSONA_GUARDAR', { id: x.p.id, empresa: x.e.clave, nombre: b.hasAttribute('data-corregir') ? x.p.sugerido : x.p.nombre, area: x.p.area, tipo: x.p.tipo, apto: x.p.apto, nota: '' })
+        .then(function (r) { toast((r && r.message) || 'No se pudo guardar.', !r || r.status !== 'success'); return cargar(); }).catch(function (er) { toast(er.message, true); return cargar(); });
+    }
     if (b.hasAttribute('data-persona')) { if (D.escribe && x) ventanaPersona(x.p, x.e); return; }
     if (b.hasAttribute('data-todas')) {
       if (!confirm('¿Marcar como aptas a las ' + e.sin_revisar + ' personas sin revisar de ' + e.nombre + '? Todas podrán entrar.')) return;
