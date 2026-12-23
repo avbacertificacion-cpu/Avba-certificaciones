@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Cuentas · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Cuentas de la plataforma (sólo Administración AVBA): dar de alta guardias
+  de caseta (una cuenta por guardia, con su turno), administradores de la planta
+  y más cuentas de Administración; cambiar nombre, perfil o contraseña y
+  desactivarlas. Varios guardias registran a la vez, cada uno desde su
+  teléfono, en el único acceso de la planta.
+  En la planta con supervisores (CDU): la tarjeta «Enlace para supervisores» (api/EnlaceSupervisor.php). Pedido del usuario:
+  «Para los supervisores no será necesario iniciar sesión, solo debe ser una URL especial». Crear el enlace, copiarlo, abrirlo,
+  su QR (para abrirlo con la cámara del teléfono), cambiarlo (el anterior deja de servir) y desactivarlo; y el QR del código de
+  prueba de la pantalla del supervisor.
+  «✉ Correos del cliente» (api/Correo.php, cuidado 43): a ellos se mandan los carnets de ingreso (carnets.html) y el reporte de
+  incidencias que eligen los guardias al terminar su turno (accesos.html). Agregar (con un nombre), quitar, mandar un correo de
+  prueba, de qué correo sale (el del Sistema de Gestión) y los últimos envíos.
+-->
+<style>
+  .qrs{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px}
+  .qrs figure{margin:0;flex:1 1 220px;max-width:320px;border:1px solid var(--borde);border-radius:12px;padding:12px;text-align:center;background:#fff}
+  .qrs svg{width:100%;max-width:200px;height:auto;display:block;margin:0 auto 8px}
+  .qrs figcaption{font-size:12.5px;color:var(--sub);line-height:1.45}
+  #enlace-url{font-size:13px}
+  /* «Plantas que puede ver» (el cliente y el personal de AVBA: una misma cuenta para varias plantas) */
+  .plantas-c{display:flex;flex-wrap:wrap;gap:8px 18px;margin:2px 0 6px}
+  .plantas-c label{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--texto);margin:0}
+  .plantas-c input{width:20px;height:20px}
+  .check-desc{display:flex !important;align-items:center;gap:10px;font-size:15px;color:var(--texto);margin:0 0 4px;cursor:pointer}
+  .check-desc input{width:22px;height:22px;flex:none}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Cuentas <span class="planta-nombre" data-planta hidden></span></h1><div class="sub">Control de Accesos · Administración AVBA</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Sólo Administración AVBA maneja las cuentas.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <div class="card">
+      <div class="fila" style="align-items:center;justify-content:space-between">
+        <div><h2 style="margin:0">Cuentas de la plataforma</h2>
+          <p style="font-size:13px">Una cuenta por guardia, cada una con su turno (día o noche). Varios guardias pueden registrar al mismo tiempo, cada quien desde su teléfono y con su cuenta.</p></div>
+        <button class="btn" type="button" id="b-nueva">+ Nueva cuenta</button>
+      </div>
+    </div>
+
+    <!-- La planta con supervisores (CDU): el enlace especial, sin usuario ni contraseña (api/EnlaceSupervisor.php) -->
+    <div class="card" id="c-enlace" hidden>
+      <h2>🔗 Enlace para supervisores (sin contraseña)</h2>
+      <p>Con este enlace, los supervisores abren directo su pantalla —un botón muy grande para escanear el QR del carnet y ver los <b>cursos DC-3 vigentes</b> de la persona—, <b>sin usuario ni contraseña</b>. También funciona sin internet, con la copia que baja al abrirlo.</p>
+      <div id="enlace-cuerpo"><p>Cargando…</p></div>
+    </div>
+
+    <!-- El envío por correo (api/Correo.php, cuidado 43): los correos del cliente a los que se mandan los carnets y las incidencias -->
+    <div class="card" id="c-correos">
+      <h2>✉ Correos del cliente <span class="planta-nombre" data-planta="siempre" hidden></span></h2>
+      <p>A estos correos se mandan los <b>carnets de ingreso</b> (desde «Carnets de ingreso») y el <b>reporte de incidencias</b> que eligen los guardias al terminar su turno.
+        Los guardias y el auxiliar sólo eligen de esta lista; Administración y el administrador de la planta también pueden escribir otro.</p>
+      <!-- Cada planta tiene su propia lista (su base de datos): pedido del usuario, «asignar cada correo a cada planta para que el guardia no se equivoque» -->
+      <div class="aviso" id="co-planta" style="margin-top:8px"></div>
+      <script>
+        (function () {
+          var P = window.CA_PLANTA || {}, aqui = (P.nombre || 'ATC'), otras = [];
+          (P.plantas || [{ clave: 'atc', nombre: 'ATC' }]).forEach(function (x) { if (x.clave !== (P.clave || 'atc')) otras.push({ clave: x.clave === 'atc' ? '' : x.clave, nombre: x.nombre }); });
+          var h = '📍 Esta lista es <b>sólo de la planta ' + aqui + '</b>: sólo la ven los guardias, el administrador y el auxiliar de ' + aqui + '.';
+          otras.forEach(function (x) {
+            var base = P.baseDe ? P.baseDe(x.clave) : '';
+            h += ' Los correos de la planta ' + x.nombre + ' se agregan en su propia pantalla de Cuentas' +
+              (base && !(P.app && P.app !== 'atc') ? ': <a href="' + base + 'cuentas.html" id="co-ir-' + (x.clave || 'atc') + '">Ir a Cuentas de la planta ' + x.nombre + ' ›</a>' : '.');
+          });
+          document.getElementById('co-planta').innerHTML = h;
+        })();
+      </script>
+      <div id="co-estado" style="margin-top:10px"><p>Cargando…</p></div>
+      <div id="co-lista"></div>
+      <form class="fila" id="f-co" autocomplete="off" style="align-items:flex-end;margin-top:10px">
+        <div class="campo"><label for="co-correo">Correo</label><input id="co-correo" type="email" maxlength="190" required placeholder="Ej. seguridad@cliente.com" autocapitalize="none" spellcheck="false"></div>
+        <div class="campo"><label for="co-nombre">Nombre (opcional)</label><input id="co-nombre" maxlength="120" placeholder="Ej. Seguridad del cliente"></div>
+        <div class="campo" style="flex:0 0 auto"><button class="btn" type="submit" id="b-co-agregar">Agregar</button></div>
+      </form>
+      <details id="co-envios"><summary style="cursor:pointer;font-weight:700;color:var(--azul-dark);font-size:14px">Últimos envíos</summary><div id="co-envios-l" style="margin-top:6px"><p>Cargando…</p></div></details>
+    </div>
+
+    <!-- Alta / edición -->
+    <form class="card" id="f-cuenta" hidden autocomplete="off">
+      <h2 id="f-tit">Nueva cuenta</h2>
+      <div class="aviso mal" id="f-err" hidden role="alert"></div>
+      <div class="fila">
+        <div class="campo"><label for="c-nombre">Nombre</label><input id="c-nombre" maxlength="150" required placeholder="Ej. Juan Guardia (día)"></div>
+        <div class="campo"><label for="c-usuario">Usuario</label><input id="c-usuario" maxlength="50" autocapitalize="none" spellcheck="false" required placeholder="Ej. guardia.juan">
+          <small>Minúsculas, números, punto o guion; sin espacios. No se cambia después.</small></div>
+      </div>
+      <div class="fila">
+        <div class="campo"><label for="c-rol">Perfil</label>
+          <select id="c-rol" required>
+            <option value="ACCESOS">Guardia de caseta (sólo registra entradas y salidas)</option>
+            <option value="PLANTA">Administrador de accesos de la planta</option>
+            <option value="CLIENTE">Cliente (sólo ve el tablero y descarga Excel y PDF)</option>
+            <option value="MEDICO">Servicio médico (toma de tensión arterial: escanea o escribe el ID)</option>
+            <option value="NOMINA">Control de asistencia AVBA · administración (plantas, colaboradores, semana)</option>
+            <option value="ASISTENCIA">Control de asistencia AVBA · pase de lista (asistió / no asistió)</option>
+            <option value="AVBA">Personal de AVBA · entradas y salidas (sólo ve a la gente de AVBA en el tablero)</option>
+            <option value="DISPOSITIVOS">Permisos de dispositivos electrónicos (sólo busca a la persona y le da o le quita esos permisos)</option>
+            <option value="INDUCCION">Inducciones (manda cuántas personas tomaron la inducción y la foto de las listas)</option>
+            <option value="ADMIN">Administración AVBA (todo, incluidas las cuentas)</option>
+          </select></div>
+        <div class="campo"><label for="c-pass" id="l-pass">Contraseña</label><input id="c-pass" type="text" autocomplete="new-password" minlength="8">
+          <small id="s-pass">Al menos 8 caracteres. Dísela a la persona en persona, no por mensaje.</small></div>
+      </div>
+      <div class="fila" id="campos-guardia" hidden>
+        <div class="campo" id="campo-modo"><label for="c-modo">Cómo registra</label>
+          <select id="c-modo">
+            <option value="">Normal: el guardia elige ENTRADA o SALIDA en el equipo</option>
+            <option value="E" id="o-modo-e">Siempre ENTRADA (equipo fijo, no se puede cambiar)</option>
+            <option value="S" id="o-modo-s">Siempre SALIDA (equipo fijo, no se puede cambiar)</option>
+          </select>
+          <small id="s-modo">Con botones, o dejando el equipo leyendo solo (eligiendo en el equipo si está en la entrada o en la salida).</small></div>
+        <div class="campo" id="campo-turno"><label for="c-turno">Turno del guardia</label>
+          <select id="c-turno">
+            <option value="">Elige…</option>
+            <option value="D">Turno de día</option>
+            <option value="N">Turno de noche</option>
+          </select>
+          <small>Todo lo que registre va a este turno, a cualquier hora.</small></div>
+      </div>
+      <!-- El cliente y el personal de AVBA: una misma cuenta para varias plantas (api/CuentasPlantas.php) -->
+      <div class="campo" id="campo-plantas" hidden>
+        <label>Plantas que puede ver</label>
+        <div class="plantas-c" id="c-plantas"></div>
+        <small id="s-plantas">Con su mismo usuario y su misma contraseña entra a todas las que marques y cambia de una a otra desde su menú o su tablero (el administrador de la planta hace en cada una lo mismo que en ésta). Su cuenta queda en esta planta: aquí se le cambia la contraseña, se desactiva o se le quitan plantas.</small>
+      </div>
+      <!-- (ATC) La cuenta que además sube el Excel de la base del personal (api/CuentasCarga.php, cargar-base.html) -->
+      <div class="campo" id="campo-carga" hidden>
+        <label class="check-desc"><input type="checkbox" id="c-carga"> <b>Puede subir el Excel de la base</b></label>
+        <small>Además de lo suyo, carga el Excel de la base del personal (con la fecha límite del IMSS), con la misma revisión de Personal y permisos antes de guardar. No ve la lista del personal ni quita a nadie. Cada carga queda en «Últimas cargas de la base», con su nombre.</small>
+      </div>
+      <!-- (ATC) El cliente que programa descansos (api/Descansos.php, descansos.html): ese día la caseta no le deja entrar a esa persona -->
+      <div class="campo" id="campo-descansos" hidden>
+        <label class="check-desc"><input type="checkbox" id="c-descansos"> <b>Puede programar descansos</b></label>
+        <small>Programa el día de descanso de uno o varios IDs (desde su menú o su tablero: «📅 Descansos programados»). Ese día, de las 00:00 a las 23:59, la caseta no le deja entrar a esa persona: la pantalla en rojo «PERSONA NO PUEDE INGRESAR PORQUE TIENE DESCANSO PROGRAMADO».</small>
+      </div>
+      <p class="aviso info" id="nota-modo-equipo" hidden>En esta planta, <b>cómo registra cada tableta</b> (Normal, Siempre ENTRADA o Siempre SALIDA) <b>lo decide el guardia en la caseta</b>, ya con su sesión: «Cómo registra este equipo» → «Cambiar». Aquí sólo se elige su turno (lo que registre una tableta «Siempre…» va con el turno del reloj).</p>
+      <p class="aviso info" id="nota-asis" hidden>Las plantas donde pasa lista se eligen en <a href="asistencia.html">Control de asistencia</a>, pestaña «Cuentas». Ahí también la administración de asistencia crea las cuentas de pase de lista.</p>
+      <p class="aviso info" id="nota-avba" hidden>Ve el tablero (entradas y salidas, quién está dentro, horas, Excel y PDF) <b>sólo de la gente de AVBA</b>: quien tiene una empresa de AVBA en la base del personal o su credencial ligada en Control de asistencia. No ve a las demás empresas ni el servicio médico.</p>
+      <p class="aviso info" id="nota-sup" hidden>Su pantalla: escanea el QR del carnet y ve los <b>cursos DC-3 vigentes</b> de la persona (también sin internet: al entrar se descarga la base al equipo) y <b>levanta incidencias</b> (mal uso del EPP, trabajo mal ejecutado…, con foto si quiere). No registra entradas ni salidas ni ve nada más. <b>Ya no hace falta una cuenta por supervisor</b>: pueden entrar sin usuario ni contraseña con el «Enlace para supervisores» (arriba).</p>
+      <p class="aviso info" id="nota-aux" hidden>Su pantalla: sólo <b>sube el Excel de la base del personal</b> (el enlace de SharePoint y «Cargar Excel» con su revisión), <b>imprime los carnets de ingreso</b>, <b>da permisos de dispositivos electrónicos</b> (celular, computadora o tablet, radio u otro dispositivo electrónico; uno por uno o con la lista de Excel; ni herramientas ni mochilas, y sólo quita los que él dio en sus primeras 18 horas) y cambia su contraseña. No ve la lista del personal, la caseta ni el tablero, y no descarga nada; en la revisión sí ve nombres, empresas y el color en la caseta de quien cambia, no se carga o ya no viene. No carga un Excel más viejo que el último que se cargó, sin fecha (.csv) o con una fecha posterior a la de ahora, que no sea la base de ingreso o con demasiadas personas nuevas, ni el cambio de alguien a o desde una empresa de AVBA: eso lo haces tú o el administrador de la planta. Sí aprueba «Es la misma persona» (un carnet con el nombre corregido). Cada carga queda en «Últimas cargas de la base» (Personal y permisos), con quién y qué aprobó.</p>
+      <p class="aviso info" id="nota-disp" hidden>Su pantalla: sólo <b>busca a una persona</b> (por su <span id="nota-disp-id">ID</span> o su nombre) y <b>le da o le quita permisos de dispositivos electrónicos</b>: celular, computadora o tablet, radio u otro dispositivo electrónico, con la foto del pase y del equipo si quiere. Quita <b>cualquier</b> permiso de un dispositivo electrónico (queda en el historial quién lo quitó); los de herramienta, material o mochila, no. <span id="nota-disp-fuera">También a un ID que no está en la base del personal: la caseta lo ve al leer esa credencial. </span>No cambia vigencias, no registra entradas ni salidas y no ve la caseta, la lista del personal ni el tablero. La caseta ve sus permisos en menos de un minuto.</p>
+      <p class="aviso info" id="nota-rev" hidden>Su pantalla (<b>Control documental</b>): la <b>revisión de los documentos que suben los contratistas</b> —aprobar con su fecha y su vencimiento, observar o rechazar con el motivo (a la empresa le llega un aviso por correo)— y las empresas con su personal (también sube un documento por la empresa). No crea empresas ni cuentas de proveedor ni cambia la lista de documentos: eso lo haces tú en Control documental. No ve la caseta, la base ni el tablero. <b>Las cuentas de los proveedores no se crean aquí</b>: en Control documental → Empresas (van ligadas a su empresa).</p>
+      <p class="aviso info" id="nota-ind" hidden>Su pantalla: el <b>reporte de las inducciones</b> de cada día: cuántas personas tomaron la inducción y la <b>foto de las listas</b> (varias fotos o un PDF). Sin internet se guarda en el teléfono y se manda solo. Puede mandar varios del mismo día (uno por grupo) y quitar uno mandado por error en sus primeras 18 horas. Los ven el administrador de la planta y Administración AVBA en «Reportes de inducción». No registra entradas ni salidas y no ve la caseta, la lista del personal ni el tablero.</p>
+      <div class="fila"><button class="btn" type="submit" id="b-guardar">Guardar</button><button class="btn sec" type="button" id="b-cancelar">Cancelar</button></div>
+    </form>
+
+    <div class="card"><div id="lista"><p>Cargando…</p></div></div>
+  </div>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/destinos.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=cuentas.html'); return; }
+  if (ses.rol !== 'ADMIN') { $('sin-permiso').hidden = false; return; }
+  $('todo').hidden = false;
+
+  var ROLES = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de la planta', ACCESOS: 'Guardia de caseta', CLIENTE: 'Cliente', MEDICO: 'Servicio médico',
+                NOMINA: 'Asistencia · administración', ASISTENCIA: 'Asistencia · pase de lista', AVBA: 'Personal de AVBA · entradas y salidas',
+                SUPERVISOR: 'Supervisor · cursos DC-3', AUXILIAR: 'Auxiliar · carga de la base del personal',
+                DISPOSITIVOS: 'Permisos de dispositivos electrónicos', INDUCCION: 'Inducciones · reporte de los cursos',
+                REVISOR: 'Revisión documental (AVBA)', PROVEEDOR: 'Proveedor · control documental' };
+  var TURNO = { D: 'Turno de día', N: 'Turno de noche' };
+  var MODO = { E: 'Equipo fijo · Entradas', S: 'Equipo fijo · Salidas' };
+  /* CDU (regla modoEquipo): cómo registra cada tableta lo decide el guardia en la caseta, ya con su sesión (pedidos del usuario:
+     «Esta opción se deberá poder cambiar aún cuando ya se inició sesión, eso lo decide el guardia» y «que ya no pida el cómo
+     registra, que sea decisión del guardia desde su perfil»): la cuenta del guardia no lo tiene y aquí sólo se elige su turno
+     (el servidor tampoco lo guarda). En ATC, como siempre: lo decide la cuenta. */
+  var MODO_EQUIPO = false;
+  /* (ATC, regla descansos) La casilla «Puede programar descansos» del cliente (api/Descansos.php). Pedido del usuario: «Para ATC, en
+     el perfil de cliente, necesito poder activar un check desde administrador… que ese check permita que ese cliente registre IDs
+     para descanso». En CDU no sale (el servidor responde descansos_disponible false). */
+  var DESCANSOS = false;
+  /* (ATC, regla cargaPorCuenta) La casilla «Puede subir el Excel de la base» (api/CuentasCarga.php): los perfiles que la tienen; en CDU y TMZ, [] */
+  var CARGA_ROLES = [];
+
+  var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris', AVBA: 'azul', SUPERVISOR: 'verde', AUXILIAR: 'gris',
+                DISPOSITIVOS: 'verde', INDUCCION: 'verde', REVISOR: 'azul', PROVEEDOR: 'gris' };
+  /* Los perfiles que sólo existen en esta planta (api/plantas/<clave>.json → perfiles; CDU: el supervisor que ve los cursos DC-3).
+     La lista los ofrece sólo donde existen (el servidor tampoco deja crearlos en otra planta): en ATC la lista no cambia */
+  var TEXTO_PERFIL = { SUPERVISOR: 'Supervisor (escanea el QR del carnet y ve los cursos DC-3 vigentes de la persona)',
+                       AUXILIAR: 'Auxiliar (sólo sube el Excel de la base del personal)',
+                       REVISOR: 'Revisión documental (revisa los documentos de los contratistas)' };   // (TMZ) el proveedor se crea en Control documental
+  function perfilesDePlanta(lista) {
+    Object.keys(TEXTO_PERFIL).forEach(function (rol) {
+      var hay = (lista || []).indexOf(rol) >= 0 || cuentas.some(function (c) { return c.rol === rol; });
+      if (!hay || $('c-rol').querySelector('option[value="' + rol + '"]')) return;
+      var o = document.createElement('option'); o.value = rol; o.textContent = TEXTO_PERFIL[rol];
+      $('c-rol').insertBefore(o, $('c-rol').querySelector('option[value="ADMIN"]'));
+    });
+  }
+  var cuentas = [], editando = null;
+  /* Las otras plantas instaladas y los perfiles que pueden ver varias (el cliente y el personal de AVBA; CUENTAS_LISTAR) */
+  var PLANTAS_OTRAS = [], ROLES_PLANTAS = ['CLIENTE', 'AVBA'], PLANTA_AQUI = { clave: 'atc', nombre: '' };
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fecha(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' ' + t.slice(11, 16) : 'nunca'; }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 3500); }
+  function api(accion, payload, metodo) {
+    var h = { Authorization: 'Bearer ' + ses.token };
+    var p = metodo === 'GET'
+      ? fetch(API + '?action=' + accion + (payload ? '&' + new URLSearchParams(payload) : ''), { headers: h })
+      : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
+    return p.then(function (r) {
+      if (r.status === 401) { location.replace('login.html?volver=cuentas.html'); throw new Error('Tu sesión venció.'); }
+      return r.json();
+    });
+  }
+
+  function cargar() {
+    return api('CUENTAS_LISTAR', null, 'GET').then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer las cuentas.');
+      if (!!r.modo_equipo !== MODO_EQUIPO) { MODO_EQUIPO = !!r.modo_equipo; camposGuardia(); }
+      PLANTAS_OTRAS = r.plantas_otras || []; if (r.roles_plantas) ROLES_PLANTAS = r.roles_plantas;
+      PLANTA_AQUI = { clave: r.planta_clave || 'atc', nombre: r.planta || '' };
+      if (!!r.descansos_disponible !== DESCANSOS) { DESCANSOS = !!r.descansos_disponible; camposGuardia(); }
+      if ((r.carga_roles || []).join() !== CARGA_ROLES.join()) { CARGA_ROLES = r.carga_roles || []; camposGuardia(); }
+      cuentas = r.cuentas || []; perfilesDePlanta(r.perfiles_planta); pintar();
+      if ((r.perfiles_planta || []).indexOf('SUPERVISOR') >= 0 && !ENLACE) cargarEnlace();
+    }).catch(function (e) { $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+  }
+
+  /* ── El enlace especial de los supervisores (sólo en la planta con supervisores: CDU). La dirección se arma con la carpeta de
+        esta página (así es la de esta planta, como la ve quien la abre); el servidor guarda la clave y dibuja los QR ── */
+  var ENLACE = null;
+  function baseUrl() { return location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, ''); }
+  function qrSvg(q, etiqueta) {
+    var n = +q.n || 21;
+    return '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges" role="img" aria-label="' + esc(etiqueta) + '">' +
+      '<rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path fill="#000" d="' + esc(q.d) + '"/></svg>';
+  }
+  function cargarEnlace() {
+    $('c-enlace').hidden = false;
+    return api('SUP_ENLACE', { base: baseUrl() }, 'GET').then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo leer el enlace.');
+      pintarEnlace(r);
+    }).catch(function (e) { $('enlace-cuerpo').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+  }
+  function pintarEnlace(r) {
+    ENLACE = r;
+    var h = '';
+    if (r.activo) {
+      h += '<div class="campo" style="margin-top:14px"><label for="enlace-url">El enlace</label><input id="enlace-url" readonly value="' + esc(r.url) + '">' +
+           '<small>Creado el ' + esc(fecha(r.fecha)) + (r.por ? ' por ' + esc(r.por) : '') + '. Cópialo y mándalo a los supervisores (por WhatsApp o correo), o que escaneen su QR.</small></div>' +
+           '<div class="fila"><button class="btn" type="button" id="b-enlace-copiar">Copiar el enlace</button>' +
+           '<a class="btn sec" id="b-enlace-abrir" href="' + esc(r.url) + '" target="_blank" rel="noopener">Abrir</a>' +
+           '<button class="btn sec" type="button" id="b-enlace-cambiar">Cambiar el enlace</button>' +
+           '<button class="btn peligro" type="button" id="b-enlace-quitar">Desactivar</button></div>' +
+           '<p class="aviso info" style="margin:12px 0 0">Quien tenga el enlace puede ver los nombres, empresas y cursos del personal: mándalo sólo a los supervisores. ' +
+           'Si llega a quien no debe, toca «Cambiar el enlace»: el anterior deja de servir y los teléfonos que lo tenían borran su copia.</p>';
+    } else {
+      h += '<p class="aviso info">Todavía no hay enlace (o se desactivó): nadie puede entrar a la pantalla del supervisor sin cuenta.</p>' +
+           '<button class="btn" type="button" id="b-enlace-crear">Crear el enlace</button>';
+    }
+    var qrs = [];
+    if (r.activo && r.qr) qrs.push('<figure id="qr-enlace">' + qrSvg(r.qr, 'QR del enlace para supervisores') +
+      '<figcaption><b>El enlace en QR</b>: el supervisor lo escanea con la cámara de su teléfono y se abre su pantalla.</figcaption></figure>');
+    if (r.prueba && r.prueba.qr) qrs.push('<figure id="qr-prueba">' + qrSvg(r.prueba.qr, 'Código de prueba ' + r.prueba.texto) +
+      '<figcaption><b>Código de prueba (' + esc(r.prueba.texto) + ')</b>: escanéalo desde la pantalla del supervisor para ver cómo se ven los cursos. ' +
+      'No es una persona real y en la caseta no se registra.</figcaption></figure>');
+    if (qrs.length) h += '<div class="qrs">' + qrs.join('') + '</div>';
+    $('enlace-cuerpo').innerHTML = h;
+  }
+  function copiar(t) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+    return new Promise(function (ok, mal) {
+      var i = $('enlace-url'); i.focus(); i.select();
+      try { document.execCommand('copy') ? ok() : mal(new Error('')); } catch (e) { mal(e); }
+    });
+  }
+  $('enlace-cuerpo').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.id === 'b-enlace-copiar') {
+      copiar(ENLACE.url).then(function () { toast('Enlace copiado: pégalo en el mensaje para los supervisores.'); },
+                              function () { toast('No se pudo copiar: selecciona el enlace y cópialo a mano.', true); });
+      return;
+    }
+    var accion = b.id === 'b-enlace-quitar' ? 'SUP_ENLACE_QUITAR' : (b.id === 'b-enlace-crear' || b.id === 'b-enlace-cambiar') ? 'SUP_ENLACE_NUEVO' : '';
+    if (!accion) return;
+    if (b.id === 'b-enlace-cambiar' && !confirm('¿Cambiar el enlace? El anterior deja de servir: tendrás que mandar el nuevo a los supervisores.')) return;
+    if (b.id === 'b-enlace-quitar' && !confirm('¿Desactivar el enlace? Los supervisores ya no podrán entrar con él (y sus teléfonos borran su copia).')) return;
+    b.disabled = true;
+    api(accion, { base: baseUrl() }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo.');
+      toast(r.message); pintarEnlace(r);
+    }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+  });
+  /* ── ✉ Los correos del cliente (api/Correo.php, cuidado 43): a ellos se mandan los carnets de ingreso y las incidencias. Sale del
+        correo del Sistema de Gestión (certificaciones@avba.com.mx): aquí sólo se dice cuál y si responde, con un correo de prueba ── */
+  var TIPO_ENVIO = { prueba: 'Correo de prueba', incidencias: 'Incidencias', carnets: 'Carnets de ingreso', documental: 'Aviso de un documento', invitacion: 'Invitación a una empresa' };
+  function cargarCorreos() {
+    api('CORREO_ESTADO', null, 'GET').then(function (r) {
+      $('co-estado').innerHTML = !r || r.status !== 'success' ? '<p class="aviso mal">' + esc((r && r.message) || 'No se pudo leer el correo de salida.') + '</p>'
+        : r.configurado ? '<p class="aviso bien" data-co-ok>Los correos salen de <b>' + esc(r.de) + '</b> (' + esc(r.origen_texto) + ').</p>'
+        : '<p class="aviso mal" data-co-mal>' + esc(r.message) + '</p>';
+    }).catch(function () {});
+    api('CORREO_DESTINOS', null, 'GET').then(pintarCorreos).catch(function (e) { $('co-lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
+    cargarEnvios();
+  }
+  function pintarCorreos(r) {
+    if (!r || r.status !== 'success') { $('co-lista').innerHTML = '<p class="aviso mal">' + esc((r && r.message) || 'No se pudieron leer los correos.') + '</p>'; return; }
+    var l = r.destinos || [];
+    $('co-lista').innerHTML = !l.length ? '<p class="aviso info" data-co-vacio>Todavía no hay correos del cliente: agrega el primero abajo.</p>'
+      : l.map(function (d) {
+          return '<div class="cuenta" data-co="' + d.id + '"><div class="datos"><b>' + esc(d.nombre || d.correo) + '</b><div class="u">' + esc(d.correo) + '</div>' +
+            '<div class="m">Agregado el ' + esc(fecha(d.creado)) + (d.por ? ' por ' + esc(d.por) : '') + '</div></div>' +
+            '<div class="acc"><button class="btn sec chico" type="button" data-co-probar="' + d.id + '">Mandar prueba</button>' +
+            '<button class="btn peligro chico" type="button" data-co-quitar="' + d.id + '" data-co-correo="' + esc(d.correo) + '">Quitar</button></div></div>';
+        }).join('');
+  }
+  function cargarEnvios() {
+    return api('CORREOS_ENVIADOS', null, 'GET').then(function (r) {
+      var l = (r && r.envios) || [];
+      $('co-envios-l').innerHTML = !l.length ? '<p>Todavía no se ha mandado nada.</p>' : l.map(function (e) {
+        return '<div class="cuenta" data-envio="' + esc(e.resultado) + '"><div class="datos"><b>' + esc(TIPO_ENVIO[e.tipo] || e.tipo) + (e.n ? ' (' + e.n + ')' : '') + '</b> ' +
+          (e.resultado === 'enviado' ? '<span class="etq verde">✔ Enviado</span>' : '<span class="etq" style="background:var(--rojo-claro);color:var(--rojo)">✖ No salió</span>') +
+          '<div class="m">' + esc(fecha(e.cuando)) + ' · ' + esc(e.quien) + ' · a ' + esc(e.para) + '</div>' +
+          (e.error ? '<div class="m" style="color:var(--rojo)">' + esc(e.error) + '</div>' : '') + '</div></div>';
+      }).join('');
+    }).catch(function () {});
+  }
+  $('f-co').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var b = $('b-co-agregar'); b.disabled = true;
+    api('CORREO_DESTINO_GUARDAR', { correo: $('co-correo').value.trim(), nombre: $('co-nombre').value.trim() }).then(function (r) {
+      b.disabled = false;
+      if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo agregar.', true); return; }
+      toast(r.message); pintarCorreos(r); $('f-co').reset();
+    }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+  });
+  $('co-lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.coProbar) {
+      b.disabled = true; b.textContent = 'Mandando…';
+      api('CORREO_PRUEBA', { para: [+b.dataset.coProbar] }).then(function (r) {
+        b.disabled = false; b.textContent = 'Mandar prueba';
+        toast((r && r.message) || 'No se pudo mandar.', !r || r.status !== 'success'); cargarEnvios();
+      }).catch(function (e) { b.disabled = false; b.textContent = 'Mandar prueba'; toast(e.message, true); });
+      return;
+    }
+    if (b.dataset.coQuitar) {
+      if (!confirm('¿Quitar ' + b.dataset.coCorreo + ' de los correos del cliente? Ya no se podrá elegir al mandar carnets o incidencias.')) return;
+      b.disabled = true;
+      api('CORREO_DESTINO_QUITAR', { id: +b.dataset.coQuitar }).then(function (r) {
+        if (!r || r.status !== 'success') { b.disabled = false; toast((r && r.message) || 'No se pudo quitar.', true); return; }
+        toast(r.message); pintarCorreos(r);
+      }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+    }
+  });
+  $('co-envios').addEventListener('toggle', function () { if (this.open) cargarEnvios(); });
+
+  function pintar() {
+    if (!cuentas.length) { $('lista').innerHTML = '<p>Sin cuentas.</p>'; return; }
+    $('lista').innerHTML = cuentas.map(function (c) {
+      var yo = c.usuario === ses.usuario;
+      // La copia de una cuenta de otra planta que también ve ésta: se administra en su planta
+      if (c.espejo) {
+        return '<div class="cuenta' + (c.activo && c.espejo.ve !== false ? '' : ' inactiva') + '" data-usuario="' + esc(c.usuario) + '"><div class="datos">' +
+          '<b>' + esc(c.nombre) + '</b>' +
+          '<div class="u">' + esc(c.usuario) + '</div>' +
+          '<div class="m"><span class="etq ' + COLOR[c.rol] + '">' + esc(ROLES[c.rol] || c.rol) + '</span> ' +
+          '<span class="etq azul">Cuenta de la planta ' + esc(c.espejo.nombre) + '</span> ' +
+          (c.pendiente ? '<span class="etq gris">Todavía no entra a esta planta</span> '
+            : c.espejo.ve === false || !c.activo ? '<span class="etq gris">Ya no ve esta planta</span> ' : '') +
+          (c.pendiente ? '' : '· último acceso: ' + esc(fecha(c.ultimo_acceso))) + '</div>' +
+          '<div class="m" style="margin-top:4px">También ve esta planta con su mismo usuario y contraseña. Se administra en Cuentas de la planta ' + esc(c.espejo.nombre) + '.</div></div></div>';
+      }
+      // (TMZ) La cuenta de una empresa del control documental: va ligada a su empresa y se administra allá
+      if (c.rol === 'PROVEEDOR') {
+        return '<div class="cuenta' + (c.activo ? '' : ' inactiva') + '" data-id="' + c.id + '" data-proveedor><div class="datos">' +
+          '<b>' + esc(c.nombre) + '</b><div class="u">' + esc(c.usuario) + '</div>' +
+          '<div class="m"><span class="etq ' + COLOR[c.rol] + '">' + esc(ROLES[c.rol]) + '</span> ' + (c.activo ? '' : '<span class="etq gris">Desactivada</span> ') +
+          '· último acceso: ' + esc(fecha(c.ultimo_acceso)) + '</div>' +
+          '<div class="m" style="margin-top:4px">Se administra en <a href="documental.html">Control documental</a> → Empresas (su contraseña y si está activa).</div></div></div>';
+      }
+      var verPlantas = (c.plantas || []).length ? [PLANTA_AQUI.nombre].concat((c.plantas || []).map(nombrePlanta)) : [];
+      return '<div class="cuenta' + (c.activo ? '' : ' inactiva') + '" data-id="' + c.id + '"><div class="datos">' +
+        '<b>' + esc(c.nombre) + '</b>' + (yo ? ' <span class="etq gris">tú</span>' : '') +
+        '<div class="u">' + esc(c.usuario) + '</div>' +
+        '<div class="m"><span class="etq ' + COLOR[c.rol] + '">' + esc(ROLES[c.rol] || c.rol) + '</span> ' +
+        (c.rol === 'ACCESOS' ? (c.modo && !MODO_EQUIPO ? '<span class="etq azul">' + MODO[c.modo] + '</span> '
+          : c.turno ? '<span class="etq ' + (c.turno === 'N' ? 'noche' : 'dia') + '">' + TURNO[c.turno] + '</span> ' : '<span class="etq">Sin turno</span> ') : '') +
+        (c.activo ? '' : '<span class="etq gris">Desactivada</span> ') +
+        (c.descansos ? '<span class="etq azul" data-descansos>📅 Programa descansos</span> ' : '') +
+        (c.subir_excel ? '<span class="etq azul" data-sube-excel>📤 Sube el Excel de la base</span> ' : '') +
+        (verPlantas.length ? '<span class="etq azul" data-ve-plantas>Ve las plantas ' + esc(enLista(verPlantas)) + '</span> ' : '') +
+        // El mismo usuario en otra planta: al entrar, la que la acepte primero gana (la de la tableta o la dirección). Mejor cambiar uno
+        (c.otra_planta && c.rol !== 'ADMIN' ? '<span class="etq" title="Al entrar, cada quien va a su planta por su usuario: mejor que no se repita entre plantas">⚠ También existe en la planta ' + esc(c.otra_planta) + '</span> ' : '') +
+        '· último acceso: ' + esc(fecha(c.ultimo_acceso)) + (c.sesiones ? ' · ' + c.sesiones + ' sesión' + (c.sesiones === 1 ? '' : 'es') + ' abierta' + (c.sesiones === 1 ? '' : 's') : '') + '</div></div>' +
+        '<div class="acc"><button class="btn sec chico" type="button" data-editar="' + c.id + '">Editar</button>' +
+        (yo ? '' : '<button class="btn ' + (c.activo ? 'peligro' : 'sec') + ' chico" type="button" data-activo="' + c.id + '">' + (c.activo ? 'Desactivar' : 'Activar') + '</button>') +
+        '</div></div>';
+    }).join('');
+  }
+
+  function abrir(c) {
+    editando = c || null;
+    $('f-cuenta').reset(); $('f-err').hidden = true; $('f-cuenta').hidden = false;
+    $('f-tit').textContent = c ? 'Editar «' + c.usuario + '»' : 'Nueva cuenta';
+    $('c-usuario').disabled = !!c; $('c-usuario').required = !c;
+    $('c-pass').required = !c;
+    $('l-pass').textContent = c ? 'Contraseña nueva (opcional)' : 'Contraseña';
+    $('s-pass').textContent = c ? 'Déjala vacía para no cambiarla. Si la cambias, se cierran sus sesiones abiertas.' : 'Al menos 8 caracteres. Dísela a la persona en persona, no por mensaje.';
+    if (c) { $('c-nombre').value = c.nombre; $('c-usuario').value = c.usuario; $('c-rol').value = c.rol; }
+    $('c-turno').value = c ? (c.turno || '') : '';
+    pintarPlantasForm(c);
+    $('c-descansos').checked = !!(c && c.descansos);
+    $('c-carga').checked = !!(c && c.subir_excel);
+    $('c-modo').value = c && !MODO_EQUIPO ? (c.modo || '') : '';
+    camposGuardia();
+    $('c-rol').disabled = !!(c && c.usuario === ses.usuario);      // no te quitas tu propio perfil
+    $('c-nombre').focus();
+    $('f-cuenta').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function cerrar() { $('f-cuenta').hidden = true; editando = null; }
+  /** «ATC y CDU», «ATC, CDU y TRES» */
+  function enLista(n) { return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1]; }
+  function nombrePlanta(clave) {
+    var o = PLANTAS_OTRAS.filter(function (x) { return x.clave === clave; })[0];
+    return o ? o.nombre : String(clave).toUpperCase();
+  }
+  /* «Plantas que puede ver»: ésta (siempre: aquí está su cuenta) y una casilla por cada otra planta instalada */
+  function pintarPlantasForm(c) {
+    var marcadas = c ? (c.plantas || []) : [];
+    $('c-plantas').innerHTML = '<label><input type="checkbox" checked disabled> Planta ' + esc(PLANTA_AQUI.nombre) + ' <span style="font-weight:500;color:var(--sub)">(ésta)</span></label>' +
+      PLANTAS_OTRAS.map(function (x) {
+        return '<label><input type="checkbox" data-planta="' + esc(x.clave) + '"' + (marcadas.indexOf(x.clave) >= 0 ? ' checked' : '') + '> Planta ' + esc(x.nombre) + '</label>';
+      }).join('');
+  }
+  /* El turno: sólo para guardias */
+  function camposGuardia() {
+    var guardia = $('c-rol').value === 'ACCESOS';
+    $('campos-guardia').hidden = !guardia;
+    $('campo-modo').hidden = MODO_EQUIPO;            // CDU: cómo registra lo decide el guardia en la caseta
+    $('nota-modo-equipo').hidden = !(guardia && MODO_EQUIPO);
+    $('nota-asis').hidden = $('c-rol').value !== 'ASISTENCIA';
+    $('nota-avba').hidden = $('c-rol').value !== 'AVBA';
+    $('nota-sup').hidden = $('c-rol').value !== 'SUPERVISOR';
+    $('nota-aux').hidden = $('c-rol').value !== 'AUXILIAR';
+    // Permisos de dispositivos electrónicos: en CDU busca por el carnet y sólo a quien está en la base; en ATC, por el ID, también fuera de la base
+    $('nota-disp').hidden = $('c-rol').value !== 'DISPOSITIVOS';
+    $('nota-ind').hidden = $('c-rol').value !== 'INDUCCION';
+    $('nota-rev').hidden = $('c-rol').value !== 'REVISOR';
+    var conCarnet = !!(window.CA_PLANTA && CA_PLANTA.lector === 'qr');
+    $('nota-disp-id').textContent = conCarnet ? 'carnet' : 'ID';
+    $('nota-disp-fuera').hidden = conCarnet;
+    $('campo-plantas').hidden = !PLANTAS_OTRAS.length || ROLES_PLANTAS.indexOf($('c-rol').value) < 0;
+    $('campo-descansos').hidden = !DESCANSOS || $('c-rol').value !== 'CLIENTE';      // (ATC) sólo el cliente
+    $('campo-carga').hidden = CARGA_ROLES.indexOf($('c-rol').value) < 0;             // (ATC) el cliente y el de permisos de dispositivos
+    var fijo = !MODO_EQUIPO && $('c-modo').value !== '';
+    $('campo-turno').hidden = fijo;                  // el equipo fijo trabaja día y noche: va por el reloj
+    var tabletaSola = window.CA_PLANTA && CA_PLANTA.lector === 'qr';    // (CDU: la tableta sola; ATC, como siempre)
+    $('s-modo').textContent = fijo ? (tabletaSola ? 'Para el teléfono o tableta fijo del carril (también la tableta sola: cada quien pasa su credencial): lee las credenciales solo, día y noche, y si alguien sale de la cámara vuelve a leer sola al minuto.'
+                                                  : 'Para el teléfono o tableta fijo del carril: lee las credenciales solo, día y noche.') + ' Su turno es el del reloj (día 05:30–17:30, noche 17:30–05:30).'
+                                   : 'Con botones, o dejando el equipo leyendo solo (eligiendo en el equipo si está en la entrada o en la salida).';
+  }
+  $('c-rol').addEventListener('change', camposGuardia);
+  $('c-modo').addEventListener('change', camposGuardia);
+
+  $('b-nueva').addEventListener('click', function () { abrir(null); });
+  $('b-cancelar').addEventListener('click', cerrar);
+  $('f-cuenta').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var datos = { nombre: $('c-nombre').value };
+    if (!$('c-rol').disabled) datos.rol = $('c-rol').value;
+    if ($('c-rol').value === 'ACCESOS') {
+      if (!MODO_EQUIPO) datos.modo = $('c-modo').value;       // CDU: la cuenta no tiene «Cómo registra» (lo decide el guardia)
+      if (!datos.modo) {
+        if (!$('c-turno').value) { $('f-err').textContent = 'Elige el turno del guardia: día o noche.'; $('f-err').hidden = false; $('c-turno').focus(); return; }
+        datos.turno = $('c-turno').value;
+      }
+    }
+    if ($('c-pass').value) datos.password = $('c-pass').value;
+    // Las otras plantas que ve (sólo si se ven las casillas: el cliente y el personal de AVBA)
+    if (!$('campo-plantas').hidden) datos.plantas = Array.prototype.map.call($('c-plantas').querySelectorAll('input[data-planta]:checked'), function (i) { return i.dataset.planta; });
+    if (!$('campo-descansos').hidden) datos.descansos = $('c-descansos').checked ? 1 : 0;      // (ATC) el cliente que programa descansos
+    if (!$('campo-carga').hidden) datos.subir_excel = $('c-carga').checked ? 1 : 0;            // (ATC) la cuenta que sube el Excel de la base
+    var accion = 'CUENTA_CREAR';
+    if (editando) { accion = 'CUENTA_EDITAR'; datos.id = editando.id; }
+    else datos.usuario = $('c-usuario').value.trim().toLowerCase();
+    $('b-guardar').disabled = true;
+    api(accion, datos).then(function (r) {
+      $('b-guardar').disabled = false;
+      if (!r || r.status !== 'success') { $('f-err').textContent = (r && r.message) || 'No se pudo guardar.'; $('f-err').hidden = false; return; }
+      toast(r.message); cerrar(); cargar();
+    }).catch(function (e) { $('b-guardar').disabled = false; $('f-err').textContent = e.message; $('f-err').hidden = false; });
+  });
+  $('lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    var c = cuentas.filter(function (x) { return String(x.id) === (b.dataset.editar || b.dataset.activo); })[0]; if (!c) return;
+    if (b.dataset.editar) { abrir(c); return; }
+    if (c.activo && !confirm('¿Desactivar la cuenta «' + c.usuario + '»? Ya no podrá entrar y se cierran sus sesiones abiertas. Sus registros se conservan.')) return;
+    b.disabled = true;
+    api('CUENTA_EDITAR', { id: c.id, activo: !c.activo }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo cambiar.');
+      toast(c.activo ? 'Cuenta «' + c.usuario + '» desactivada.' : 'Cuenta «' + c.usuario + '» activada.'); cargar();
+    }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+  });
+  cargar();
+  cargarCorreos();
+})();
+</script>
+</body>
+</html>

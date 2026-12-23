@@ -1,0 +1,173 @@
+# Planta TMZ (Quantum Tamazunchale) · Control de Accesos
+
+Proyecto completo e independiente: **lo que se cambia en esta carpeta sólo cambia TMZ**. Las reglas de trabajo, la privacidad, cómo se publica
+y lo único que une a las plantas (las cuentas de quien ve varias) están en [`../../CLAUDE.md`](../../CLAUDE.md).
+
+- **Dirección:** https://gestion.avba.com.mx/controlaccesos-tmz/ (en el hosting, `public_html/controlaccesos-tmz`). Clave en el código: `tmz`; en el
+  navegador guarda con `ca_tmz_`.
+- **Sus reglas** están en `api/plantas/tmz.json` (cada una explicada en su nota), encima de `api/accesos-tarjeta.json`.
+- **App:** «AVBA TMZ» (`mx.com.avba.controlaccesos.tmz`): abre esta página, que lee la **INE** o el **QR** con la cámara (`js/lector-qr.js`).
+
+## Qué la distingue
+
+- **Se entra enseñando un documento oficial** —la INE por atrás, la licencia o el pasaporte— y el QR queda de respaldo (cuidado 53).
+- **La misma tableta registra la entrada y la salida** (cuidado 52).
+- **El control documental de contratistas** (cuidado 51): cada empresa registra a su personal y sube sus documentos, AVBA los revisa (con ayuda de
+  Gemini) y la caseta no deja entrar a quien le falte uno. La base del personal sale de ahí.
+- Nació el 21/12/2026 con todo lo de CDU (la ruta crítica, la ficha de la persona, el supervisor, el auxiliar, los carnets…) **más los descansos
+  programados** (39), con **sus propios números** (cuidado 50): carnet «TMZ-0001», IDs del sistema desde el **30001**, QR propio de AVBA desde el
+  **70001** y credenciales temporales «VIS-0100». Una credencial de otra planta aquí no se acepta.
+
+**No la tiene** (el código venía de cuando las plantas compartían todo; está apagado por su regla y se puede quitar el día que estorbe): la fecha límite
+del IMSS por columna y subir el Excel por casilla (son de ATC). Archivos: `api/CuentasCarga.php`.
+
+## Cómo leer estos documentos
+
+El detalle de cada tema está en `docs/`: léelo antes de cambiar algo. Se escribieron cuando las tres plantas compartían el código. **Casi todo lo que dice
+«sólo en CDU» también pasa aquí** (TMZ nació con las reglas de CDU: lo que manda es `api/plantas/tmz.json`), con los números de TMZ: donde dice
+«AVBA-0001» es «TMZ-0001»; 10001 es 30001; 90001 es 70001; «CDU-0100» es «VIS-0100»; `ca_cdu_` es `ca_tmz_`. «Sólo en ATC», aquí NO pasa (salvo los
+descansos). Un cuidado que se mencione y no esté en esta lista es de otra planta (`plantas/atc/docs/cuidados`, `plantas/cdu/docs/cuidados`). Al
+cambiar algo, actualiza aquí su documento.
+
+- [Los perfiles: qué ve y qué puede cada uno](docs/perfiles.md)
+- [Cómo probar](docs/probar.md): `bash tests/referencia/correr.sh` desde esta carpeta.
+
+### Cuidados (por qué las cosas son como son)
+
+- [1](docs/cuidados/01-mismo-dominio.md) Mismo dominio que el Sistema de Gestión y entre plantas: todo lo del navegador lleva el prefijo de la planta (ca_, ca_cdu_…)
+- [2](docs/cuidados/02-apps.md) Las apps de Android: una por planta, distintas de «AVBA Caseta»
+- [4](docs/cuidados/04-turnos.md) Turnos por cuenta: día 05:30–17:30, noche 17:30–05:30, y el reinicio de las 05:30
+- [5](docs/cuidados/05-un-acceso.md) Un solo acceso, varios equipos a la vez; todos ven la lista de todos
+- [6](docs/cuidados/06-incidencias.md) Botón INCIDENCIA: tipos, varias personas a la vez, turnos anteriores, quitarlas
+- [7](docs/cuidados/07-fotos-credenciales.md) Las fotos de las credenciales se quedan SÓLO en los teléfonos
+- [8](docs/cuidados/08-base-y-permisos.md) La base del personal en la caseta y los permisos (herramienta, celular, mochila, vigencia)
+- [9](docs/cuidados/09-equipos-fijos.md) Lectura continua, equipos fijos y la tableta sola
+- [10](docs/cuidados/10-aviso-16h.md) Aviso a las 16 h dentro de la planta
+- [11](docs/cuidados/11-llave-de-subida.md) Lo guardado sin señal se sube esté quien esté en el teléfono (llave de subida)
+- [12](docs/cuidados/12-todo-cuadra.md) Entradas − salidas = personal en planta: qué cuenta y qué no
+- [13](docs/cuidados/13-lectura-validada.md) El ID se valida con el nombre leído; el nombre que se guarda es sólo el de la base
+- [14](docs/cuidados/14-actualizar-app.md) La app avisa y se actualiza con un botón; la llave de firma
+- [15](docs/cuidados/15-asistencia-automatica.md) Asistencia automática: lo que registra la caseta es la asistencia
+- [16](docs/cuidados/16-observaciones.md) Observaciones: informativas y permanentes
+- [17](docs/cuidados/17-credenciales-temporales.md) INGRESO TEMPORAL y SALIDA TEMPORAL
+- [18](docs/cuidados/18-plantas-y-carnets.md) Plantas, QR, carnets de ingreso e IDs que pone el sistema; quién registra en CDU
+- [19](docs/cuidados/19-copia-de-drive.md) Copia automática de la base desde Drive
+- [20](docs/cuidados/20-ficha-de-la-persona.md) La fotografía, las incidencias y los vetos de cada persona
+- [21](docs/cuidados/21-requisitos-de-ingreso.md) Inducción, salud y cursos DC-3; el supervisor y su enlace especial
+- [22](docs/cuidados/22-base-local.md) La base local: se descarga al iniciar sesión
+- [23](docs/cuidados/23-vista-previa.md) Administración ve el sistema como cada perfil, sólo para ver
+- [24](docs/cuidados/24-incidencias-supervisor.md) Incidencias que levanta el supervisor
+- [25](docs/cuidados/25-consulta-en-linea.md) Con internet, lo de cada persona se le pregunta al servidor
+- [26](docs/cuidados/26-ruta-critica.md) Sin IMSS o SUA no entra
+- [27](docs/cuidados/27-sharepoint.md) Actualizar la base desde el SharePoint del cliente
+- [28](docs/cuidados/28-avba-en-verde.md) El personal de AVBA entra en verde aunque le falte algo
+- [29](docs/cuidados/29-cargar-excel.md) «Cargar Excel» deja cada celda con lo último; quién ya no viene; reemplazar
+- [30](docs/cuidados/30-auxiliar.md) El perfil Auxiliar
+- [31](docs/cuidados/31-qr-propio-avba.md) El QR propio del personal de AVBA
+- [32](docs/cuidados/32-registro-por-enlace.md) El registro del personal de AVBA por enlace
+- [33](docs/cuidados/33-varias-plantas.md) Una misma cuenta que ve varias plantas
+- [34](docs/cuidados/34-condiciones-de-trabajo.md) «NO APTO PARA ALTURAS» y demás condiciones de la base
+- [35](docs/cuidados/35-plantilla-de-la-semana.md) La plantilla de la semana, local o foráneo, apoyo e Infonavit
+- [36](docs/cuidados/36-pagos-de-nomina.md) Los pagos de nómina
+- [37](docs/cuidados/37-turno-dia-noche.md) El turno de día y de noche del personal de AVBA
+- [38](docs/cuidados/38-carnet-avba.md) El carnet del personal de AVBA para enmicar
+- [39](docs/cuidados/39-descansos.md) Descansos programados
+- [40](docs/cuidados/40-validar-persona.md) «VALIDAR PERSONA» sin registrar nada
+- [41](docs/cuidados/41-carnets-de-ingreso.md) Los carnets de ingreso desde la plataforma
+- [42](docs/cuidados/42-sustituir-la-base.md) «Sustituir toda la base con un Excel»
+- [43](docs/cuidados/43-correo.md) El envío por correo: carnets e incidencias
+- [44](docs/cuidados/44-reporte-medico.md) El reporte del turno del servicio médico
+- [46](docs/cuidados/46-acceso-denegado.md) «ACCESO DENEGADO: <motivo>» en la base de ingreso
+- [47](docs/cuidados/47-permisos-de-dispositivos.md) El perfil «Permisos de dispositivos electrónicos»
+- [48](docs/cuidados/48-copia-atrasada.md) Una copia atrasada del Excel no regresa lo más nuevo
+- [49](docs/cuidados/49-inducciones.md) El perfil «Inducciones»
+- [50](docs/cuidados/50-planta-tmz.md) La planta TMZ (Quantum Tamazunchale): sus números y su app
+- [51](docs/cuidados/51-control-documental.md) El control documental de contratistas (Gemini, invitaciones, QR de cada persona)
+- [52](docs/cuidados/52-entrada-y-salida-sola.md) La misma tableta registra la entrada y la salida
+- [53](docs/cuidados/53-documento-oficial.md) Se entra con la INE, la licencia o el pasaporte
+
+### Archivos
+
+- `index.html` — La entrada: sin sesión, «Iniciar sesión»; con sesión, el menú de cada perfil · [detalle](docs/archivos/index.md)
+- `login.html` — Inicio de sesión; la cuenta dice de qué planta es; crea la primera cuenta · [detalle](docs/archivos/login.md)
+- `cuentas.html` — Cuentas (Administración): alta, perfil, plantas que puede ver, correos del cliente · [detalle](docs/archivos/cuentas.md)
+- `descargar.php` — Fotos, PDF, Excel y comprobantes, sólo con sesión y con una lista blanca por perfil · [detalle](docs/archivos/descargar.php.md)
+- `api/index.php` — El enrutador: qué acción existe y qué puede cada perfil · [detalle](docs/archivos/api-index.md)
+- `api/Descansos.php` — Los descansos programados (servidor) · [detalle](docs/archivos/api-Descansos.md)
+- `descansos.html` — Programar el día de descanso de cada ID · [detalle](docs/archivos/descansos.md)
+- `api/VistaPrevia.php` — Administración ve el sistema como cada perfil (servidor) · [detalle](docs/archivos/api-VistaPrevia.md)
+- `perfiles.html` — «Ver como otro perfil» · [detalle](docs/archivos/perfiles.html.md)
+- `js/vista-previa.js` — La vista previa en las páginas: sólo ver, sin mezclar lo guardado · [detalle](docs/archivos/js-vista-previa.md)
+- `api/EnlaceSupervisor.php` — El enlace especial de los supervisores, sin contraseña · [detalle](docs/archivos/api-EnlaceSupervisor.md)
+- `api/IncidenciasSupervisor.php` — Las incidencias que levanta el supervisor · [detalle](docs/archivos/api-IncidenciasSupervisor.md)
+- `api/Auth.php`, `api/helpers.php` — Cuentas, sesiones, límite de intentos, conexión a la base y utilidades · [detalle](docs/archivos/api-Auth-helpers.md)
+- `api/CuentasPlantas.php` — Una misma cuenta que ve varias plantas (la conexión entre plantas) · [detalle](docs/archivos/api-CuentasPlantas.md)
+- `js/destinos.js` — La pantalla de inicio de cada perfil · [detalle](docs/archivos/js-destinos.md)
+- `cargar-base.html` — La página del que sube el Excel de la base (y del auxiliar) · [detalle](docs/archivos/cargar-base.md)
+- `js/carga-base.js`, `css/carga-base.css` — «Cargar Excel» con su revisión, sustituir la base y SharePoint (la pantalla) · [detalle](docs/archivos/js-carga-base.md)
+- `dispositivos.html` — La página del perfil «Permisos de dispositivos electrónicos» · [detalle](docs/archivos/dispositivos.md)
+- `js/permisos-dispositivos.js`, `css/permisos-dispositivos.css` — La tarjeta de permisos de dispositivos, un solo código para dos páginas · [detalle](docs/archivos/js-permisos-dispositivos.md)
+- `js/pendientes.js` — Sube lo que quedó guardado en el teléfono desde cualquier pantalla · [detalle](docs/archivos/js-pendientes.md)
+- `js/base-local.js` — La base local del equipo: «Preparando este equipo» y las fotografías · [detalle](docs/archivos/js-base-local.md)
+- `js/ine.js` — Reconoce una INE para no registrarla como credencial de acceso · [detalle](docs/archivos/js-ine.md)
+- `js/lectura.js` — La lectura validada en el teléfono (las mismas reglas del servidor) · [detalle](docs/archivos/js-lectura.md)
+- `js/app-actualizar.js` — La app avisa de una versión nueva y se actualiza con un botón · [detalle](docs/archivos/js-app-actualizar.md)
+- `accesos.html` — La caseta: registrar, lectura continua, buscar y validar, permisos, incidencias · [detalle](docs/archivos/accesos.md)
+- `api/ControlAccesos.php` — Lo del servidor de la caseta: registros, turnos, en planta, copia de las tabletas, PDF · [detalle](docs/archivos/api-ControlAccesos.md)
+- `api/Observaciones.php` — Las observaciones · [detalle](docs/archivos/api-Observaciones.md)
+- `api/Temporales.php` — Las credenciales temporales · [detalle](docs/archivos/api-Temporales.md)
+- `api/Personas.php` — La ficha de cada persona: su fotografía, sus vetos y sus incidencias · [detalle](docs/archivos/api-Personas.md)
+- `api/Requisitos.php` — Los requisitos de ingreso de cada persona (inducción, salud, cursos, IMSS) · [detalle](docs/archivos/api-Requisitos.md)
+- `tablero.html` — El tablero del cliente, de la planta y del personal de AVBA · [detalle](docs/archivos/tablero.md)
+- `api/Tablero.php` — Los cálculos del tablero, su Excel y sus PDF · [detalle](docs/archivos/api-Tablero.md)
+- `api/lib/xlsx.php` — Escribe archivos de Excel sin librerías · [detalle](docs/archivos/api-lib-xlsx.md)
+- `personal.html` — Personal y permisos: la base, los permisos, cargar Excel, copias · [detalle](docs/archivos/personal.md)
+- `api/Personal.php` — La base del personal: cargar el Excel, permisos, carnets, QR · [detalle](docs/archivos/api-Personal.md)
+- `api/HistorialCeldas.php`, `api/sembrar_historial.php` — El historial de cada celda: una copia atrasada no regresa lo nuevo · [detalle](docs/archivos/api-HistorialCeldas.md)
+- `api/Drive.php` — La copia automática de la base desde Drive · [detalle](docs/archivos/api-Drive.md)
+- `api/SharePoint.php` — El enlace del archivo en el SharePoint del cliente · [detalle](docs/archivos/api-SharePoint.md)
+- `medico.html` — El servicio médico: la toma de tensión arterial · [detalle](docs/archivos/medico.md)
+- `supervisor.html` — El supervisor: los cursos DC-3 de quien escanea y levantar incidencias · [detalle](docs/archivos/supervisor.md)
+- `api/Medico.php` — Las tomas de tensión arterial, su Excel y su PDF · [detalle](docs/archivos/api-Medico.md)
+- `api/ReportesMedico.php` — El reporte del turno del servicio médico (servidor) · [detalle](docs/archivos/api-ReportesMedico.md)
+- `reportes-medico.html` — Los reportes del servicio médico que ve la planta · [detalle](docs/archivos/reportes-medico.md)
+- `js/reporte-medico.js` — La tarjeta «Reporte del turno» de medico.html · [detalle](docs/archivos/js-reporte-medico.md)
+- `api/ReportesInduccion.php` — El reporte de las inducciones (servidor) · [detalle](docs/archivos/api-ReportesInduccion.md)
+- `inducciones.html`, `js/reporte-induccion.js` — La pantalla del encargado de las inducciones · [detalle](docs/archivos/inducciones.md)
+- `reportes-induccion.html` — Los reportes de inducción que ve la planta · [detalle](docs/archivos/reportes-induccion.md)
+- `api/Documental.php` — El control documental de contratistas (servidor) · [detalle](docs/archivos/api-Documental.md)
+- `api/Gemini.php` — La conexión con Gemini, que lee los documentos · [detalle](docs/archivos/api-Gemini.md)
+- `gemini.html` — El apartado «Inteligencia artificial»: la clave, el modelo y qué hace · [detalle](docs/archivos/gemini.md)
+- `documental.html` — El control documental de AVBA: por revisar, empresas, lista e invitaciones · [detalle](docs/archivos/documental.md)
+- `proveedor.html` — El portal del proveedor · [detalle](docs/archivos/proveedor.md)
+- `js/documental.js`, `css/documental.css` — Los documentos de una empresa y de su personal (la pantalla) · [detalle](docs/archivos/js-documental.md)
+- `asistencia.html` — El control de asistencia AVBA: pase de lista, llegadas, semana, pagos, colaboradores · [detalle](docs/archivos/asistencia.md)
+- `api/Asistencia.php` — La asistencia (servidor): automática, semana, plantilla, turnos, apoyo · [detalle](docs/archivos/api-Asistencia.md)
+- `api/Pagos.php` — Los pagos de nómina: sueldos, comprobantes y datos de pago · [detalle](docs/archivos/api-Pagos.md)
+- `registro.html` — El registro del personal de AVBA por enlace · [detalle](docs/archivos/registro.md)
+- `api/RegistroAvba.php` — El registro por enlace (servidor) · [detalle](docs/archivos/api-RegistroAvba.md)
+- `api/medico.json` — Los límites de la tensión arterial, sin tocar código · [detalle](docs/archivos/api-medico.json.md)
+- `omitidos.html` — Días omitidos (pruebas que no deben contar) · [detalle](docs/archivos/omitidos.md)
+- `api/Omitidos.php` — Los periodos omitidos (servidor): no borran nada · [detalle](docs/archivos/api-Omitidos.md)
+- `diagnostico.html` — El diagnóstico de la app y la medición del lector de QR · [detalle](docs/archivos/diagnostico.md)
+- `api/Diagnostico.php` — Lo que anotan los equipos cuando algo falla; los errores del servidor · [detalle](docs/archivos/api-Diagnostico.md)
+- `api/lib/xlsx_lector.php` — Lee Excel y CSV · [detalle](docs/archivos/api-lib-xlsx_lector.md)
+- `api/accesos-tarjeta.json` — Las reglas que se ajustan sin tocar código · [detalle](docs/archivos/api-accesos-tarjeta.json.md)
+- `api/lib/qrcode.php` — Dibuja códigos QR · [detalle](docs/archivos/api-lib-qrcode.md)
+- `js/planta.js` — ¿De qué planta es esta página? Va primero en cada página · [detalle](docs/archivos/js-planta.md)
+- `api/Planta.php` — La planta del lado del servidor: sus reglas y las otras plantas · [detalle](docs/archivos/api-Planta.md)
+- `api/plantas/tmz.json` — Las reglas de esta planta · [detalle](docs/archivos/api-plantas-tmz.json.md)
+- `js/lector-qr.js`, `js/qr/` — El lector de QR con la cámara del equipo · [detalle](docs/archivos/js-lector-qr.md)
+- `js/documento/` — El lector de la INE, la licencia y el pasaporte · [detalle](docs/archivos/js-documento.md)
+- `api/DocumentoOficial.php` — Entrar con un documento oficial (servidor) · [detalle](docs/archivos/api-DocumentoOficial.md)
+- `instalar.php` — Instalar una planta nueva: su base de datos y su config.php · [detalle](docs/archivos/instalar.php.md)
+- `qr.html` — Imprimir etiquetas QR · [detalle](docs/archivos/qr.md)
+- `carnet-avba.html` — El carnet del personal de AVBA para enmicar · [detalle](docs/archivos/carnet-avba.md)
+- `carnets.html` — Los carnets de ingreso para enmicar · [detalle](docs/archivos/carnets.md)
+- `js/buscar-carnet.js`, `css/buscar-carnet.css` — «Buscar por nombre» en la impresión de carnets y QR · [detalle](docs/archivos/js-buscar-carnet.md)
+- `api/Correo.php` — El envío por correo: carnets, incidencias, avisos e invitaciones · [detalle](docs/archivos/api-Correo.md)
+- `api/CarnetsPdf.php`, `api/lib/fuentes/` — Los carnets de ingreso en PDF, armados en el servidor · [detalle](docs/archivos/api-CarnetsPdf.md)
+- `js/correo.js` — «¿A quién?»: elegir los correos del cliente · [detalle](docs/archivos/js-correo.md)
+- `config/config.example.php` — La plantilla de la configuración (config.php vive sólo en el servidor) · [detalle](docs/archivos/config.example.php.md)
+- `sql/esquema-inicial.sql` — Las tablas de la base · [detalle](docs/archivos/sql-esquema-inicial.md)
+- `tests/referencia/` — Las pruebas · [detalle](docs/archivos/tests.md)

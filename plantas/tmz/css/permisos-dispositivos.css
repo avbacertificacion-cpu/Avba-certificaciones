@@ -1,0 +1,64 @@
+/* AVBA Control de Accesos — la tarjeta «📱 Permisos de dispositivos electrónicos» (js/permisos-dispositivos.js): buscar a la persona,
+   ver sus permisos, agregarle uno y quitarlo. La usan cargar-base.html (el auxiliar de CDU) y dispositivos.html (la cuenta de permisos de
+   dispositivos electrónicos, en las dos plantas; cuidado 47). Pensada para el teléfono: letra de 16 px en lo que se escribe, así el iPhone
+   no agranda la página. */
+.pa-txt{font-size:14px;color:var(--sub);line-height:1.5}
+.pa-grande{width:100%;padding:16px;font-size:17px;margin-top:12px}
+.pa-pie{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.pa-q{width:100%;margin-top:12px;padding:13px 14px;border:1.5px solid var(--borde);border-radius:12px;font:inherit;font-size:16px;color:var(--texto);background:#fff;outline:none;-webkit-appearance:none;appearance:none}
+.pa-q:focus{border-color:var(--azul);box-shadow:0 0 0 3px rgba(24,95,165,.12)}
+.pa-lista{margin-top:8px;border:1px solid var(--borde);border-radius:12px;overflow:hidden;background:#fff}
+.pa-op{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--borde);background:#fff;padding:11px 12px;font:inherit;font-size:14.5px;cursor:pointer;color:var(--texto)}
+.pa-op:last-child{border-bottom:0}
+.pa-op:hover,.pa-op:focus-visible{background:#E6F1FB;outline:none}
+.pa-op b{color:var(--azul-dark);margin-right:6px;white-space:nowrap}
+.pa-op small{display:block;color:var(--sub);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
+.pa-op.fuera{background:#FFF8E6}
+.pa-op.fuera:hover,.pa-op.fuera:focus-visible{background:#FFF0CC}
+.pa-nada{padding:11px 12px;font-size:13.5px;color:var(--sub)}
+.pa-persona{margin-top:12px;border:1.5px solid var(--azul);border-radius:14px;padding:14px;background:#fbfdff}
+.pa-persona.cargando{opacity:.55}
+.pa-persona.fuera{border-color:#d9a400;background:#fffdf6}
+.pa-cab{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.pa-cab>div{min-width:0}
+.pa-carnet{font-size:20px;font-weight:800;color:var(--marino);letter-spacing:.3px;overflow-wrap:anywhere}
+.pa-nombre{font-size:15px;font-weight:700;margin-top:2px;overflow-wrap:anywhere}
+.pa-emp{font-size:13px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+.pa-aviso-fuera{margin-top:10px;border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.45;background:var(--ambar-claro);color:var(--ambar)}
+.pa-h3{font-size:14px;color:var(--azul-dark);margin:14px 0 8px}
+.pa-pm{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--borde);border-radius:12px;padding:10px;margin-bottom:8px;background:#fff}
+.pa-pm .ic{font-size:26px;line-height:1.1;flex-shrink:0}
+.pa-pm .d{flex:1;min-width:0;font-size:13.5px}
+.pa-pm .d b{display:block;color:var(--marino)}
+.pa-pm .m{font-size:12px;color:var(--sub);margin-top:3px;overflow-wrap:anywhere}
+.pa-pm.venc .vig{color:var(--rojo);font-weight:700}
+.pa-pm .btn{flex-shrink:0}
+.pa-fotos{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.pa-mini{border:0;padding:0;background:none;cursor:zoom-in;display:flex;flex-direction:column;align-items:center;gap:3px;font:inherit;font-size:11px;color:var(--sub)}
+.pa-mini img{width:68px;height:68px;object-fit:cover;border-radius:8px;border:1px solid var(--borde);background:#f3f6fa;display:block}
+.pa-mini:focus-visible{outline:2px solid var(--azul);outline-offset:2px;border-radius:8px}
+.pa-sin{font-size:13.5px;color:var(--sub);margin-bottom:6px}
+.pa-form{margin-top:14px;border-top:1px solid var(--borde);padding-top:14px}
+.pa-etq{font-size:12.5px;font-weight:700;color:var(--sub);margin-bottom:6px}
+.pa-tipos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.pa-tipos label{position:relative;display:flex;align-items:center;gap:8px;border:1.5px solid var(--borde);border-radius:12px;padding:11px 12px;font-size:14px;cursor:pointer;background:#fff;font-weight:600;color:var(--texto);line-height:1.25}
+.pa-tipos label .e{font-size:22px;flex-shrink:0}
+.pa-tipos input{position:absolute;opacity:0;pointer-events:none}
+.pa-tipos label:has(input:checked){border-color:var(--azul);background:#E6F1FB;box-shadow:0 0 0 2px rgba(24,95,165,.18)}
+.pa-tipos label:has(input:focus-visible){outline:2px solid var(--azul);outline-offset:2px}
+#pa-detalle{width:100%;padding:11px 12px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:16px;color:var(--texto);resize:vertical;min-height:72px;outline:none}
+#pa-detalle:focus{border-color:var(--azul);box-shadow:0 0 0 3px rgba(24,95,165,.12)}
+.pa-form .campo input{font-size:16px}
+.pa-form .previa{max-width:140px;max-height:140px;border-radius:10px;border:1px solid var(--borde);display:block;margin-top:8px}
+.pa-nota{font-size:12.5px;color:var(--sub);line-height:1.45;margin:-4px 0 12px}
+.pi-l{list-style:none;margin:6px 0 0;padding:0}
+.pi-l li{border:1px solid var(--borde);border-radius:10px;padding:9px 11px;margin-bottom:6px;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.pi-l li b{color:var(--marino)}
+.pi-l li .m{color:var(--sub);font-size:12px}
+.pi-l li.mal{border-color:#efc9c9;background:var(--rojo-claro)}
+/* La foto en grande (el pase o el equipo): encima de todo, sin salirse de lo que se ve del teléfono */
+.pa-visor{position:fixed;inset:0;z-index:60;background:rgba(8,26,48,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.pa-visor img{max-width:100%;max-height:calc(100dvh - 120px);border-radius:12px;background:#fff;object-fit:contain;display:block}
+.pa-visor .pa-visor-tx{color:#fff;font-size:14px;margin:10px 0;text-align:center;max-width:640px;overflow-wrap:anywhere}
+@media (max-width:360px){.pa-tipos{grid-template-columns:1fr}}

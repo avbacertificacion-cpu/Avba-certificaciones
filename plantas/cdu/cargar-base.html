@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Cargar la base · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<link rel="stylesheet" href="css/carga-base.css">  <!-- «Cargar Excel» con su revisión y SharePoint (js/carga-base.js) -->
+<link rel="stylesheet" href="css/permisos-dispositivos.css">  <!-- los permisos de dispositivos electrónicos (js/permisos-dispositivos.js) -->
+<!--
+  El AUXILIAR (perfil AUXILIAR, sólo en la planta que lo tiene: CDU). Pedido del usuario: «necesito poder crear un usuario que sea
+  auxiliar, es decir, ese usuario solo podrá entrar a la pestaña para subir el Excel».
+  · Sólo esto: la tarjeta «Actualizar la base desde SharePoint» (el enlace, «1. Abrir en SharePoint», «2. Cargar el archivo
+    descargado») y «Cargar Excel» con su revisión COMPLETA (también las ligas «Es la misma persona que el renglón…» y, desde el
+    14/12/2026, «Es la misma persona» de un carnet detenido: pedido del usuario), con el MISMO código de Personal y permisos
+    (js/carga-base.js); «Cambiar mi contraseña» y «Salir».
+  · Permisos de dispositivos electrónicos (pedido del usuario, 16/12/2026: «el perfil de auxiliar deberá poder asignar permisos de
+    dispositivos electrónicos»; tarjeta #c-perm, el MISMO código de dispositivos.html: js/permisos-dispositivos.js): busca a la persona
+    por su carnet o su nombre (PERMISOS_PERSONA), ve sus permisos vigentes, le agrega uno (PERMISO_AGREGAR: celular, computadora o
+    tablet, radio u otro dispositivo electrónico; ni herramientas ni mochilas: Personal::fueraDeAuxiliar; sólo a quien está en la base),
+    quita los que él dio en sus primeras horas (PERMISO_QUITAR) y carga la lista de Excel (PERMISOS_IMPORTAR, sólo los renglones de
+    dispositivos electrónicos). No cambia vigencias ni ve las fotos.
+  · No ve la lista del personal, la caseta, el tablero ni la copia de Drive, y no baja ningún archivo (salvo el PDF de los carnets):
+    el servidor le rechaza todo lo demás (api/index.php, descargar.php). En la revisión SÍ ve nombres, empresas y el color en la caseta (con su
+    motivo) de quien cambia, no se carga o ya no viene. No carga un Excel más viejo que el último que se cargó, sin la fecha en que se
+    guardó (.csv) o con una fecha posterior a la de ahora, que no sea la base de ingreso o con demasiadas personas nuevas
+    (Personal::importar: bloqueo_auxiliar): la revisión lo dice y no ofrece «Cargar a la base»; tampoco el cambio de empresa de alguien
+    hacia o desde una empresa exenta (AVBA). Cada carga queda en el historial (Personal y permisos → «Últimas cargas de la base»).
+  · Sin la base local («Preparando este equipo»): no consulta personas.
+  · (ATC) La cuenta del cliente o de permisos de dispositivos con la casilla «Puede subir el Excel de la base» (Cuentas;
+    api/CuentasCarga.php; pedido del usuario, 22/12/2026): sólo la tarjeta «Cargar Excel», con «Regresar» a su página. El servidor
+    sólo le deja PADRON_IMPORTAR; no carga la primera base ni la de otra planta (bloqueo_auxiliar).
+-->
+<style>
+  .hola{font-size:14px;color:var(--sub);line-height:1.5}
+  .grande-btn{width:100%;padding:16px;font-size:17px;margin-top:12px}
+  .pie{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:4px}
+  #f-pass{margin-top:12px}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" id="atras" hidden aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Cargar la base del personal <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="sub">El Excel de la base, los carnets y los permisos de dispositivos</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Esta página es del auxiliar que sube el Excel de la base del personal.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <div class="card">
+      <p class="hola" id="hola"></p>
+      <p class="hola">Aquí subes el Excel de la base del personal. Antes de guardar verás la revisión: qué personas son nuevas, a quién le cambia algo
+        y qué no se carga. Nada cambia hasta que tocas «Cargar a la base».</p>
+      <p class="hola" id="hola-imss" hidden>También se carga la <b>fecha límite del IMSS</b>: desde ese día la caseta ya no deja entrar a esa persona. Usa el
+        archivo con las fechas al día y revisa cuántas personas ya no podrían entrar antes de guardar.</p>
+      <button class="btn grande-btn" type="button" id="b-importar">Cargar Excel</button>
+    </div>
+
+    <div data-carga="sp"></div>   <!-- «Actualizar la base desde SharePoint» (CDU): js/carga-base.js -->
+
+    <!-- Permisos de dispositivos electrónicos (pedido del usuario, 16/12/2026: «el perfil de auxiliar deberá poder asignar permisos de
+         dispositivos electrónicos»): la tarjeta #c-perm la pone js/permisos-dispositivos.js (el mismo código de dispositivos.html) -->
+    <div data-permisos="tarjeta"></div>
+
+    <!-- Los carnets de ingreso para enmicar (carnets.html; pedido del usuario: «También desde el perfil auxiliar») -->
+    <div class="card" id="c-carnets">
+      <h2>🪪 Carnets de ingreso</h2>
+      <p class="hola">Imprime los carnets con el diseño de siempre: uno o unos, los que entraron a la base unos días, una empresa o todos.</p>
+      <a class="btn sec" id="b-carnets" href="carnets.html">Imprimir carnets</a>
+    </div>
+
+    <div class="card">
+      <div class="pie">
+        <button class="btn sec chico" type="button" id="b-pass">Cambiar mi contraseña</button>
+        <button class="btn sec chico" type="button" id="b-salir">Salir</button>
+      </div>
+      <form id="f-pass" hidden autocomplete="off">
+        <div class="aviso" id="msg-pass" hidden role="status"></div>
+        <div class="campo"><label for="p-actual">Contraseña actual</label><input type="password" id="p-actual" required autocomplete="current-password"></div>
+        <div class="campo"><label for="p-nueva">Contraseña nueva (al menos 8 caracteres)</label><input type="password" id="p-nueva" required minlength="8" autocomplete="new-password"></div>
+        <div class="campo"><label for="p-nueva2">Otra vez la nueva</label><input type="password" id="p-nueva2" required minlength="8" autocomplete="new-password"></div>
+        <div class="fila"><button class="btn" type="submit" id="b-pass-ok">Cambiar</button><button class="btn sec" type="button" id="b-pass-no">Cancelar</button></div>
+      </form>
+    </div>
+  </div>
+</main>
+
+<!-- Cargar Excel (la ventana con su revisión): js/carga-base.js, el mismo de Personal y permisos -->
+<div data-carga="imp"></div>
+
+<!-- Cargar permisos desde Excel (la misma revisión de «Cargar permisos» de Personal y permisos; al auxiliar, sólo dispositivos electrónicos):
+     la ventana #v-pa-imp la pone js/permisos-dispositivos.js -->
+<div data-permisos="excel"></div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/destinos.js"></script>
+<script src="js/carga-base.js"></script>  <!-- pone la tarjeta y la ventana en su lugar -->
+<script src="js/permisos-dispositivos.js"></script>  <!-- la tarjeta de los permisos de dispositivos electrónicos -->
+<script src="js/app-actualizar.js"></script>  <!-- la app de CDU: aviso de versión nueva y su diagnóstico -->
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=cargar-base.html'); return; }
+  // Administración AVBA y el administrador de la planta cargan desde Personal y permisos (con la lista, Drive y el historial)
+  if (ses.rol === 'ADMIN' || ses.rol === 'PLANTA') { location.replace('personal.html'); return; }
+  // (ATC) La cuenta del cliente o de permisos de dispositivos con la casilla «Puede subir el Excel de la base»: sólo la carga; lo suyo
+  // sigue en su página
+  var CUENTA = ses.rol === 'CLIENTE' || ses.rol === 'DISPOSITIVOS', INICIO = (window.CA_DESTINOS || {})[ses.rol] || 'index.html';
+  if (ses.rol !== 'AUXILIAR' && !CUENTA) {
+    if (INICIO !== 'cargar-base.html') { location.replace(INICIO); return; }
+    $('sin-permiso').hidden = false; return;
+  }
+  $('todo').hidden = CUENTA && !ses.subir_excel;            // (si la sesión guardada no la trae, hasta que el servidor lo confirme)
+  $('hola').textContent = (ses.nombre || ses.usuario || '') + (CUENTA ? '' : ' · Auxiliar de la carga de la base');
+  if (CUENTA) {
+    $('atras').hidden = false; $('atras').href = INICIO;
+    $('sub').textContent = 'El Excel de la base del personal';
+    $('hola-imss').hidden = false;
+    document.querySelector('[data-permisos="tarjeta"]').remove();
+    document.querySelector('[data-permisos="excel"]').remove();
+  }
+  var previa = !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa);
+
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 4000); }
+  function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=cargar-base.html'); }
+  function salir() { fuera(); throw new Error('Tu sesión venció.'); }
+  function json(r) { if (r.status === 401) salir(); return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); }); }
+  function get(accion, q) {
+    var u = API + '?action=' + accion; for (var k in q || {}) u += '&' + k + '=' + encodeURIComponent(q[k]);
+    return fetch(u, { headers: { Authorization: 'Bearer ' + ses.token } }).then(json);
+  }
+  function post(accion, payload) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token },
+                        body: JSON.stringify({ action: accion, payload: payload || {} }) }).then(json);
+  }
+  function postForm(fd) { return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(json); }
+
+  /* ── Ventanas ── */
+  function abrirV(id) { $(id).hidden = false; document.body.style.overflow = 'hidden'; }
+  function cerrarV(id) { $(id).hidden = true; if (document.querySelectorAll('.fondo:not([hidden])').length === 0) document.body.style.overflow = ''; }
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    var abiertas = document.querySelectorAll('.fondo:not([hidden])');
+    if (abiertas.length) cerrarV(abiertas[abiertas.length - 1].id);
+  });
+
+  /* ── «Cargar Excel» y SharePoint: el mismo código de Personal y permisos ── */
+  var IDS = !!(ses.carga && ses.carga.ids_automaticos);
+  var carga = CA_CARGA_BASE.iniciar({
+    get: get, post: post, postForm: postForm, toast: toast, abrirV: abrirV, cerrarV: cerrarV,
+    idsAutomaticos: function () { return IDS; }, imprimirQr: false, auxiliar: true
+  });
+  $('b-importar').onclick = function () { carga.abrirImp(null); };
+  // Lo que la página necesita saber del servidor (si el ID lo pone el sistema) y la tarjeta de SharePoint
+  get('SESION').then(function (r) {
+    if (r && r.status === 'success') {
+      if (CUENTA && r.rol === ses.rol) {                         // la casilla, como la tenga ahora
+        ses.subir_excel = !!r.subir_excel;
+        try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {}
+        if (!r.subir_excel) location.replace(INICIO);            // sin la casilla, a su página (como los demás perfiles)
+        else $('todo').hidden = false;
+        return;
+      }
+      if (r.rol && r.rol !== 'AUXILIAR' && !previa) { location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html'); return; }
+      if (r.carga) IDS = !!r.carga.ids_automaticos;
+      if (r.nombre) $('hola').textContent = r.nombre + ' · ' + (r.nombre_rol || 'Auxiliar');
+    }
+  }).catch(function () {});
+  if (!CUENTA) carga.cargarSp();
+
+  /* ── Permisos de dispositivos electrónicos: el mismo código de dispositivos.html (js/permisos-dispositivos.js) ──
+     Buscar a la persona por su carnet o su nombre (PERMISOS_PERSONA), agregarle uno (PERMISO_AGREGAR, con fotos opcionales achicadas en
+     el teléfono), quitar los suyos de sus primeras horas (PERMISO_QUITAR: `puede_quitar` del servidor) y cargar la lista de Excel
+     (PERMISOS_IMPORTAR: revisar y después guardar). El servidor decide qué puede dar (sólo electrónicos) y a quién (sólo de la base). */
+  if (!CUENTA) CA_PERMISOS_DISP.iniciar({ get: get, post: post, postForm: postForm, toast: toast, abrirV: abrirV, cerrarV: cerrarV,
+                             token: function () { return ses.token; }, excel: true, uid: 'aux' });
+
+  /* ── Salir y la contraseña ── */
+  $('b-salir').addEventListener('click', function () {
+    fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token }, body: JSON.stringify({ action: 'LOGOUT', payload: {} }) })
+      .then(fuera, fuera);
+  });
+  $('c-carnets').hidden = CUENTA || !(window.CA_PLANTA && CA_PLANTA.lector === 'qr');   // los carnets de ingreso: la planta que los tiene (CDU)
+  if (previa) $('b-pass').hidden = true;             // (en la vista previa, la contraseña sería la de Administración)
+  $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
+  $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
+  $('f-pass').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var m = $('msg-pass');
+    function msg(t, bien) { m.textContent = t; m.className = 'aviso ' + (bien ? 'bien' : 'mal'); m.hidden = false; }
+    if ($('p-nueva').value !== $('p-nueva2').value) { msg('Las dos contraseñas nuevas no coinciden.'); return; }
+    $('b-pass-ok').disabled = true;
+    post('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
+      $('b-pass-ok').disabled = false;
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); } else msg((r && r.message) || 'No se pudo cambiar.');
+    }).catch(function (e) { $('b-pass-ok').disabled = false; msg((e && e.message) || 'No se pudo conectar con el servidor.'); });
+  });
+})();
+</script>
+</body>
+</html>

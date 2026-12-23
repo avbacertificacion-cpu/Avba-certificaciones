@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# ════════════════════════════════════════════════════════════════════
+#  Las pruebas de la planta TMZ, en LOCAL:
+#    · en una COPIA de las plantas (/tmp/ca-lab-tmz, el «laboratorio»), nunca en la carpeta del repositorio;
+#    · MariaDB en 127.0.0.1 (base ca_prueba, usuario «prueba»; nunca la del servidor);
+#    · un servidor de PHP sólo en localhost:8794 (y, las que levantan varias plantas, en localhost:8796: plantas.sh);
+#    · Playwright con el Chromium que ya trae el entorno.
+#
+#  Uso (desde plantas/tmz):   bash tests/referencia/correr.sh [filtro]
+#  Varias a la vez, desde la raíz: bash herramientas/probar.sh tmz [prueba …]
+#  Necesita poder entrar a MariaDB como root por el socket para crear las bases de prueba.
+#
+#  Estas pruebas son de TMZ: corren con su identidad (tests/referencia/planta.env). Si una se queda corta para un cambio que se
+#  pidió para esta planta, se cambia o se borra aquí; nunca se agrega código a la planta para que una prueba pase.
+# ════════════════════════════════════════════════════════════════════
+set -u -o pipefail
+cd "$(dirname "$0")/../.."
+RAIZ=$(pwd)
+T=tests/referencia
+. $T/planta.env                 # CLAVE y CARPETA de la planta
+FILTRO=${1:-}
+MYSQL_ROOT=${MYSQL_ROOT:-"mysql -uroot"}
+PUERTO=8794
+
+# ── El laboratorio: una copia de todas las plantas (las pruebas que comparan montan cada una desde SU proyecto) ──
+if [ -z "${CA_LAB:-}" ]; then
+  LAB=${CA_LAB_DIR:-/tmp/ca-lab-$CLAVE}
+  . $T/dependencias.sh; armar_laboratorio "$RAIZ/.." "$LAB" || exit 1
+  CA_LAB="$LAB" exec bash "$LAB/plantas/$CLAVE/$T/correr.sh" "$@"
+fi
+
+# ── Bases de prueba ──────────────────────────────────────────────────
+$MYSQL_ROOT <<'SQL' || { echo "No se pudo entrar a MariaDB como root"; exit 1; }
+CREATE USER IF NOT EXISTS 'prueba'@'127.0.0.1' IDENTIFIED BY 'prueba';
+CREATE USER IF NOT EXISTS 'prueba'@'localhost' IDENTIFIED BY 'prueba';
+CREATE USER IF NOT EXISTS 'limitado'@'127.0.0.1' IDENTIFIED BY 'limitado';
+CREATE DATABASE IF NOT EXISTS ca_limitada CHARACTER SET utf8mb4;
+GRANT ALL ON ca_prueba.* TO 'prueba'@'127.0.0.1';
+GRANT ALL ON ca_prueba.* TO 'prueba'@'localhost';
+GRANT ALL ON ca_limitada.* TO 'prueba'@'127.0.0.1';
+-- Base «limitada»: el hosting no deja hacer ALTER (el módulo debe seguir con fotos)
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE ON ca_limitada.* TO 'limitado'@'127.0.0.1';
+FLUSH PRIVILEGES;
+SQL
+
+base_nueva() {
+  $MYSQL_ROOT -e "DROP DATABASE IF EXISTS ca_prueba; CREATE DATABASE ca_prueba CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+  mysql -uprueba -pprueba -h127.0.0.1 ca_prueba < sql/esquema-inicial.sql
+  mysql -uprueba -pprueba -h127.0.0.1 ca_prueba < $T/sembrar-cuentas.sql
+}
+
+# ── config/config.php de prueba (sólo en el laboratorio) ─────────────
+cat > config/config.php <<PHP
+<?php
+// Configuración LOCAL de prueba (creada por tests/referencia/correr.sh)
+define('DB_HOST', '127.0.0.1');
+define('DB_NAME', 'ca_prueba');
+define('DB_USER', 'prueba');
+define('DB_PASS', 'prueba');
+define('CLAVE_INSTALACION', 'clave-local-prueba');
+define('TOKEN_TTL', 43200);
+define('SITE_URL', 'http://localhost:$PUERTO');
+define('UPLOAD_DIR', __DIR__ . '/../uploads/');
+date_default_timezone_set('America/Mexico_City');
+// Sólo en pruebas: se puede fijar la hora del servidor con el encabezado X-Prueba-Ahora (ControlAccesos::ahora)
+define('MODO_PRUEBAS', true);
+PHP
+[ "$CLAVE" = atc ] || echo "define('PLANTA', '$CLAVE');" >> config/config.php
+[ -f vendor/autoload.php ] || { echo "Faltan las librerías de PHP en el laboratorio"; exit 1; }
+
+# ── Servidor de PHP en localhost ─────────────────────────────────────
+# ATC se sirve en la raíz; las demás, en su carpeta (la página sabe su planta por la dirección): http://localhost:8794/controlaccesos-<clave>/
+SIRVE=$RAIZ
+if [ "$CLAVE" != atc ]; then SIRVE=$CA_LAB/www; mkdir -p "$SIRVE"; ln -sfn "$RAIZ" "$SIRVE/$CARPETA"; fi
+echo "$CLAVE $CA_LAB" > "$SIRVE/laboratorio.txt"
+if [ "$(curl -s "http://localhost:$PUERTO/laboratorio.txt")" != "$CLAVE $CA_LAB" ]; then
+  if curl -s -o /dev/null "http://localhost:$PUERTO/"; then echo "En localhost:$PUERTO hay otro servidor (¿las pruebas de otra planta?): ciérralo antes."; exit 1; fi
+  php -S localhost:$PUERTO -t "$SIRVE" > /tmp/ca-php-$PUERTO.log 2>&1 &
+  SERVIDOR=$!
+  trap 'kill $SERVIDOR 2>/dev/null' EXIT
+  sleep 1
+fi
+
+FALLAS=0; HECHAS=0; SALIDA=$(mktemp)
+correr() {   # base (nueva | sigue), nombre, comando
+  [ -n "$FILTRO" ] && { if [ -n "${CA_EXACTA:-}" ]; then [ "$2" = "$FILTRO" ] || return; else [[ "$2" == *"$FILTRO"* ]] || return; fi; }
+  [ "$1" = nueva ] && base_nueva
+  HECHAS=$((HECHAS + 1)); echo; echo "━━━ $2"
+  local r n; eval "$3" 2>&1 | tee "$SALIDA"; r=$?; n=$(grep -cE '^ *(OK|✔)' "$SALIDA")
+  # Una prueba que no comprobó nada también falla (p. ej. un archivo que ya no está)
+  if [ $r -eq 0 ] && [ "$n" -gt 0 ]; then echo "→ $2: bien ($n comprobaciones)"
+  else [ $r -eq 0 ] && echo "FALLA no comprobó nada"; echo "→ $2: FALLÓ"; FALLAS=$((FALLAS + 1)); fi
+}
+# Las que levantan varias plantas, cada una desde su proyecto (plantas.sh)
+con_plantas() { bash $T/plantas.sh > /tmp/ca-plantas.log 2>&1 || { cat /tmp/ca-plantas.log; return 1; }; "$@"; local r=$?; bash $T/plantas.sh parar; return $r; }
+# (TMZ) Las pruebas de lo que TMZ hace igual que CDU usan IDs como el 00287, que aquí serían carnets del control documental: corren con los
+# módulos que sólo tiene TMZ apagados en las reglas de su laboratorio (nunca en las del proyecto)
+como_cdu() {
+  local r f=api/plantas/$CLAVE.json; [ "$CLAVE" = tmz ] || { "$@"; return; }
+  cp $f /tmp/ca-reglas-$$.json; sed -i -E 's/"(documental|documentoOficial|entradaSalidaAuto)": true/"\1": false/; s/"tarjeta": \{/"tarjeta": { "descansos": false,/' $f
+  "$@"; r=$?; mv /tmp/ca-reglas-$$.json $f; return $r
+}
+
+# Fechas de salud escritas mes/día (sólo CDU; ATC como siempre): api/Requisitos.php fechasMesDia
+correr sigue php/fechas_mes_dia       "php $T/php/fechas_mes_dia.php tmz"
+correr sigue php/fechas_mes_en_letra  "php $T/php/fechas_mes_en_letra.php tmz"
+correr sigue php/ruta_critica         "php $T/php/ruta_critica.php tmz"
+# (CDU) «ACCESO DENEGADO: <motivo>» de la base de ingreso (cuidado 46): cómo se lee la leyenda, el estado, el color y el resumen; ATC sin cambios
+correr sigue php/acceso_denegado      "php $T/php/acceso_denegado.php tmz"
+correr sigue php/permisos_administracion "php $T/php/permisos_administracion.php tmz"
+# La lectura de la base de ingreso (CDU, base 3_32): cada fecha dudosa se decide una vez (contra el día en que se guardó el Excel) y
+# la celda que no cambió la conserva; la inducción, los cursos, la calificación (CDU) y «CANCELADO». Después, las decisiones de unos
+# renglones con tres días de la carga distintos (cada uno en su proceso: la hora de las pruebas se fija una vez): deben salir iguales
+correr sigue php/requisitos_lectura   "php $T/php/requisitos_lectura.php tmz && \
+  for p in tmz; do d1=\$(AHORA='2026-12-04 10:00:00' php $T/php/requisitos_lectura.php \$p decisiones) && \
+    d2=\$(AHORA='2026-12-13 10:00:00' php $T/php/requisitos_lectura.php \$p decisiones) && \
+    d3=\$(AHORA='2027-06-15 10:00:00' php $T/php/requisitos_lectura.php \$p decisiones) && [ -n \"\$d1\" ] && [ \"\$d1\" = \"\$d2\" ] && [ \"\$d1\" = \"\$d3\" ] && \
+    echo \"OK    \$p: las decisiones no dependen del día de la carga (4/dic, 13/dic, 15/jun)\" || { echo \"FALLA \$p: las decisiones cambian con el día de la carga\"; exit 1; }; done"
+# PARIDAD caseta ↔ servidor de los requisitos (sin base de datos): estadoRequisitos/estadoCurso de accesos.html y estadoCurso de
+# supervisor.html contra Requisitos::estado/curso, en CDU y en ATC
+correr sigue php/requisitos_paridad   "node $T/pantalla/requisitos_paridad_test.mjs tmz"
+# La planta TMZ (Quantum Tamazunchale): la tercera copia, lo de CDU con sus propios números (carnet TMZ-0001, IDs 30001, QR de AVBA 70001, VIS-0100)
+correr sigue pantalla/tmz_planta      "con_plantas node $T/pantalla/tmz_planta_test.js"
+correr sigue api/documento_oficial    "con_plantas node $T/pantalla/api_documento_oficial_test.mjs"
+correr sigue pantalla/documento_oficial "con_plantas node $T/pantalla/documento_oficial_pantalla_test.js"
+correr sigue pantalla/entrada_salida_auto "con_plantas node $T/pantalla/entrada_salida_auto_pantalla_test.js"
+# El control documental (fase 1, sólo TMZ, cuidado 51): Administración da de alta a cada empresa con su cuenta y define los documentos
+# que se piden; el proveedor registra a su personal y sube cada documento (foto o PDF); la revisión documental de AVBA lo aprueba,
+# lo observa o lo rechaza con el motivo y la empresa recibe el aviso por correo (documental.html, proveedor.html)
+correr sigue api/documental           "con_plantas node $T/pantalla/api_documental_test.mjs"
+correr sigue pantalla/documental      "con_plantas node $T/pantalla/documental_pantalla_test.js"
+# La fase 2: cada persona registrada recibe su carnet «TMZ-0001» y entra a la base del personal con sus documentos; la caseta le niega
+# la ENTRADA mientras le falte algo (en rojo, «DOCUMENTOS: NO PUEDE ENTRAR») y, aprobado todo, su mismo carnet entra; el proveedor
+# imprime los carnets de su empresa
+correr sigue api/documental_carnets   "con_plantas node $T/pantalla/api_documental_carnets_test.mjs"
+correr sigue pantalla/documental_carnets "con_plantas node $T/pantalla/documental_carnets_pantalla_test.js"
+# Las invitaciones (TMZ, cuidado 51): quien invita escribe el correo y el nombre de la empresa; se crean su empresa y su cuenta y le llegan
+# por correo su usuario y su contraseña (documental.html → «Invitaciones»), con un servidor de correo de prueba
+correr sigue api/documental_invitacion "con_plantas node $T/pantalla/api_documental_invitacion_test.mjs"
+correr sigue pantalla/documental_invitacion "con_plantas node $T/pantalla/documental_invitacion_pantalla_test.js"
+# El administrador de la planta (TMZ, cuidado 51): da de alta empresas, sube sus documentos o marca «sí cumple» sin el archivo
+correr sigue api/documental_planta    "con_plantas node $T/pantalla/api_documental_planta_test.mjs"
+correr sigue pantalla/documental_planta "con_plantas node $T/pantalla/documental_planta_pantalla_test.js"
+# El QR de cada persona (TMZ, cuidado 51): con su nombre y su puesto, y nunca pasa a otra persona
+correr sigue api/documental_qr        "con_plantas node $T/pantalla/api_documental_qr_test.mjs"
+# La lectura automática de los documentos con Gemini (TMZ, cuidado 51), con un Gemini de prueba (gemini_falso.mjs)
+correr sigue api/documental_ia        "con_plantas node $T/pantalla/api_documental_ia_test.mjs"
+correr sigue pantalla/documental_ia   "con_plantas node $T/pantalla/documental_ia_pantalla_test.js"
+# El apartado de Gemini (gemini.html): la clave, el modelo de la lista de Google (el básico por omisión), probar, el límite y la alerta
+correr sigue api/gemini               "con_plantas node $T/pantalla/api_gemini_test.mjs"
+correr sigue pantalla/gemini          "con_plantas node $T/pantalla/gemini_pantalla_test.js"
+# Una planta recién instalada, sin tablas: cada acción de la API, en las tres plantas
+correr sigue api/planta_vacia         "PLANTAS=tmz con_plantas node $T/pantalla/api_planta_vacia_test.mjs TMZ"
+
+rm -f "$SALIDA"; echo
+[ $HECHAS -gt 0 ] || { echo "No hay pruebas con ese nombre"; exit 1; }
+[ $FALLAS -eq 0 ] && echo "══ TMZ: $HECHAS PRUEBAS, TODAS PASARON ══" || echo "══ TMZ: $FALLAS DE $HECHAS PRUEBAS FALLARON ══"
+exit $FALLAS

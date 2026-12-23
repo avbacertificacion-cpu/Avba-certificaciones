@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Inteligencia artificial · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Inteligencia artificial (Gemini) — sólo Administración AVBA, en la planta con el control documental (TMZ; cuidado 51).
+  Pedido del usuario (22/12/2026): «necesito que crees un apartado donde yo pueda ingresar los datos de Gemini a mi API y los datos
+  adicionales sin tener que entrar en el servidor de Hostinger y editar el config. Y necesito que ese apartado esté actualizado, ya que
+  Gemini normalmente cambia los nombres de sus modelos, y con eso ya me ha pasado que anteriormente no funciona. Vamos a utilizar algún
+  modelo básico y vamos a hacer el de paga para que quede perfecto».
+  · Cómo está (#estado): funcionando, apagada, sin conectar o con el problema dicho; «Probar ahora» lee un documento de ejemplo.
+  · 1 La clave (DOC_IA_GUARDAR {clave, nota}): se guarda sólo si lee el ejemplo; nunca regresa a la página (sólo sus últimos 4).
+  · 2 El modelo: automático básico (por omisión) o preciso, o uno de la lista que Google da EN ESE MOMENTO (DOC_IA_MODELOS). Aquí no hay
+    ningún nombre de modelo escrito. Cualquiera se prueba antes de usarse.
+  · 3 Qué hace con cada documento (aviso | observa | aprueba) y 4 cuántos al día y cuánto se ha usado.
+  Servidor: api/Gemini.php y api/Documental.php («El apartado…»).
+-->
+<style>
+  main.ancho{max-width:720px}
+  .est{display:flex;gap:14px;align-items:flex-start}
+  .est .luz{flex:none;width:14px;height:14px;border-radius:50%;background:#9AA3B2;margin-top:5px}
+  .est.bien .luz{background:#2F8F3A;box-shadow:0 0 0 5px #E8F3E1}
+  .est.mal .luz{background:#C0392B;box-shadow:0 0 0 5px #FCEBEB}
+  .est h2{font-size:19px;margin:0 0 4px}
+  .est p{margin:0}
+  .datos-ia{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 18px;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--borde)}
+  .datos-ia div{min-width:0}
+  .datos-ia dt{font-size:12px;font-weight:700;color:var(--sub)}
+  .datos-ia dd{font-size:14.5px;margin:2px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  .fila.botones{margin-top:16px}
+  .num{display:inline-flex;width:24px;height:24px;border-radius:50%;background:var(--azul);color:#fff;font-size:13px;align-items:center;justify-content:center;margin-right:8px;flex:none}
+  .card h2.paso{display:flex;align-items:center;font-size:17px;margin-bottom:8px}
+  ol.pasos{font-size:14px;line-height:1.55;color:var(--texto);margin:12px 0 16px;padding-left:20px}
+  ol.pasos li{margin-bottom:8px}
+  .ayuda{font-size:12.5px;color:var(--sub);line-height:1.45;margin-top:5px;display:block}
+  .opc{display:grid;gap:8px;margin:12px 0}
+  .opc label{display:flex;gap:12px;align-items:flex-start;border:1.5px solid var(--borde);border-radius:12px;padding:12px;cursor:pointer}
+  .opc label:has(input:checked){border-color:var(--azul);background:#F3F8FD}
+  .opc label:has(input:focus-visible){box-shadow:0 0 0 3px rgba(24,95,165,.18)}
+  .opc input{width:20px;height:20px;flex:none;margin-top:1px}
+  .opc span{min-width:0;flex:1}
+  .opc b{display:block;font-size:15px}
+  .opc small{display:block;font-size:13px;color:var(--sub);line-height:1.45;margin-top:2px}
+  .opc code,.codigo{font:600 12.5px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--azul-dark);overflow-wrap:anywhere}
+  .fijo{border-left:3px solid var(--azul);padding:4px 0 4px 14px;margin:0 0 14px}
+  details.como{margin:10px 0 14px}
+  details.como summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--azul)}
+  .enl{background:none;border:0;color:var(--azul);font:700 13.5px/1.4 inherit;font-family:inherit;text-decoration:underline;cursor:pointer;padding:6px 0}
+  a{color:var(--azul)}
+  .btn.sec,.btn{text-decoration:none}
+  .tope{max-width:170px}
+  @media (max-width:480px){.fila.botones .btn{flex:1 1 100%}}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" id="atras" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Inteligencia artificial</h1><div class="sub">Gemini, de Google · <span data-planta="siempre"></span></div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sp-tx">Sólo Administración AVBA maneja la conexión con Gemini.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <!-- Cómo está -->
+    <section class="card" id="c-estado" aria-live="polite">
+      <div class="est" id="estado"><span class="luz" aria-hidden="true"></span><div><h2 id="e-tit">Revisando…</h2><p id="e-tx"></p></div></div>
+      <div class="aviso info" id="e-cambio" hidden style="margin:14px 0 0"></div>
+      <dl class="datos-ia" id="e-datos" hidden></dl>
+      <div class="aviso" id="e-prueba" hidden role="status" style="margin:14px 0 0"></div>
+      <div class="fila botones" id="e-bot" hidden>
+        <button class="btn" type="button" id="b-probar">Probar ahora</button>
+        <button class="btn sec" type="button" id="b-activa">Apagar</button>
+      </div>
+    </section>
+
+    <!-- 1 · La clave -->
+    <section class="card">
+      <h2 class="paso"><span class="num">1</span>La clave de Google</h2>
+      <p id="k-tx"></p>
+      <div class="fila botones" id="k-bot" hidden>
+        <button class="btn sec chico" type="button" id="b-cambiar">Cambiar la clave</button>
+        <button class="btn peligro chico" type="button" id="b-quitar">Quitar la clave</button>
+      </div>
+      <form id="f-clave" autocomplete="off" novalidate>
+        <details class="como" id="como"><summary>¿De dónde la saco?</summary>
+          <ol class="pasos">
+            <li>Abre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> con la cuenta de Google de AVBA y toca «Crear clave de API».</li>
+            <li><b>Activa la facturación</b> del proyecto de esa clave (en la misma pantalla, «Configurar facturación»). Es la versión de paga: sin ella hay muy pocas lecturas al día y Google puede usar lo que se le manda para mejorar sus productos. Aquí van INE y altas del IMSS.</li>
+            <li>En la facturación de Google pon también un <b>límite de gasto</b> al mes.</li>
+            <li>Copia la clave y pégala aquí. No la mandes por mensaje ni por correo.</li>
+          </ol></details>
+        <div class="campo"><label for="clave">Clave de Gemini</label>
+          <div class="pass"><input id="clave" type="password" maxlength="200" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Pega la clave">
+            <button type="button" id="b-ver" aria-label="Ver la clave" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <span class="ayuda">Se guarda cifrada y nunca se vuelve a enseñar completa.</span></div>
+        <div class="campo"><label for="nota">¿De qué cuenta o proyecto es? (opcional)</label><input id="nota" maxlength="200" placeholder="Para acordarte: proyecto AVBA, cuenta de…"></div>
+        <div class="aviso mal" id="k-err" hidden role="alert"></div>
+        <div class="fila"><button class="btn" type="submit" id="b-clave">Guardar y probar</button><button class="btn sec" type="button" id="b-clave-no" hidden>Cancelar</button></div>
+      </form>
+    </section>
+
+    <div id="conectada" hidden>
+      <!-- 2 · El modelo -->
+      <section class="card">
+        <h2 class="paso"><span class="num">2</span>El modelo</h2>
+        <p>Google cambia seguido los nombres de sus modelos. En automático, el sistema usa el más nuevo que funcione y, si Google retira el que se está usando, se cambia solo.</p>
+        <form id="f-modelo" novalidate>
+          <div class="opc" id="m-opc">
+            <label><input type="radio" name="eleccion" value="basico"><span><b>Automático básico <em class="etq verde" style="font-style:normal">Recomendado</em></b><small>El más barato y rápido de Google (Flash-Lite). <span id="m-hoy-basico"></span></small></span></label>
+            <label><input type="radio" name="eleccion" value="preciso"><span><b>Automático más preciso</b><small>Cuesta más. Úsalo si el básico se equivoca con fotos difíciles (Flash). <span id="m-hoy-preciso"></span></small></span></label>
+            <label><input type="radio" name="eleccion" value="fijo"><span><b>Elegir uno</b><small>De la lista que Google tiene en este momento.</small></span></label>
+          </div>
+          <div class="fijo" id="m-fijo" hidden>
+            <div class="campo" style="margin-bottom:8px"><label for="m-lista">Modelos de Google con tu clave</label><select id="m-lista"></select></div>
+            <p id="m-desc" style="font-size:13px"></p>
+            <div class="campo" id="m-otro-c" hidden style="margin:10px 0 0"><label for="m-otro">Nombre del modelo, como lo pone Google</label><input id="m-otro" maxlength="59" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+          </div>
+          <div class="aviso mal" id="m-err" hidden role="alert"></div>
+          <div class="fila" style="align-items:center"><button class="btn" type="submit" id="b-modelo">Usar este modelo</button><button class="enl" type="button" id="b-lista">Actualizar la lista</button></div>
+          <span class="ayuda" id="m-cuando"></span>
+        </form>
+      </section>
+
+      <!-- 3 · Qué hace -->
+      <section class="card">
+        <h2 class="paso"><span class="num">3</span>Qué hace con cada documento</h2>
+        <form id="f-modo" novalidate>
+          <div class="opc" style="margin-top:4px">
+            <label><input type="radio" name="modo" value="aviso"><span><b>Sólo avisa</b><small>La empresa y AVBA ven lo que encontró. AVBA decide.</small></span></label>
+            <label><input type="radio" name="modo" value="observa"><span><b>Regresa lo que está mal</b><small>Lo vencido, de otra persona o que no es lo que se pidió se regresa solo, con su motivo y su correo. Lo demás lo decide AVBA.</small></span></label>
+            <label><input type="radio" name="modo" value="aprueba"><span><b>Regresa lo que está mal y aprueba lo que está bien</b><small>Sólo lo dudoso llega a AVBA. Una aprobación equivocada deja entrar a la planta: úsalo cuando ya le tengas confianza.</small></span></label>
+          </div>
+          <div class="aviso mal" id="o-err" hidden role="alert"></div>
+          <button class="btn" type="submit" id="b-modo">Guardar</button>
+        </form>
+      </section>
+
+      <!-- 4 · Límite y uso -->
+      <section class="card">
+        <h2 class="paso"><span class="num">4</span>Límite y uso</h2>
+        <p id="u-tx"></p>
+        <form id="f-tope" novalidate style="margin-top:14px">
+          <div class="campo tope"><label for="tope">Documentos al día, a lo más</label><input id="tope" inputmode="numeric" maxlength="4"></div>
+          <div class="aviso mal" id="t-err" hidden role="alert"></div>
+          <button class="btn" type="submit" id="b-tope">Guardar</button>
+        </form>
+        <p style="margin-top:14px">Lo que cobra Google se ve en <a href="https://aistudio.google.com/usage" target="_blank" rel="noopener">tu consumo de AI Studio</a>. Sus precios, en <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener">su página de precios</a>.</p>
+      </section>
+    </div>
+
+    <p class="aviso info">Las hojas de cada documento se mandan a Google para leerlas. Dilo en el aviso de privacidad de las empresas y de su personal.</p>
+  </div>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+<script src="js/destinos.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion', ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=gemini.html'); return; }
+  if (ses.rol !== 'ADMIN') { $('sin-permiso').hidden = false; return; }
+  // De dónde se llegó: el menú o el control documental
+  if (/documental\.html/.test(document.referrer)) $('atras').href = 'documental.html';
+
+  var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var miles = function (n) { return Number(n || 0).toLocaleString('es-MX'); };
+  function cuando(t) {                                                      // «2026-12-22 17:30:00» (la hora de la planta) → «hoy a las 17:30» | «21/12/2026 a las 09:10»
+    var m = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(t || ''); if (!m) return '';
+    var d = new Date(), h = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    return (t.slice(0, 10) === h ? 'hoy' : 'el ' + m[3] + '/' + m[2] + '/' + m[1]) + ' a las ' + m[4];
+  }
+  var tt = 0;
+  function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(function () { $('toast').hidden = true; }, 4500); }
+  function api(a, p) {
+    var h = { Authorization: 'Bearer ' + ses.token }, o = { headers: h, cache: 'no-store' }, u = API;
+    if (p === undefined) u += '?action=' + a; else { h['Content-Type'] = 'application/json'; o.method = 'POST'; o.body = JSON.stringify({ action: a, payload: p }); }
+    return fetch(u, o).catch(function () { throw new Error('No hay conexión. Revisa el internet e inténtalo otra vez.'); }).then(function (r) {
+      return r.json().catch(function () { throw new Error('El servidor no contestó bien. Inténtalo de nuevo.'); });
+    }).then(function (r) {
+      if (r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=gemini.html'); throw new Error('Tu sesión venció.'); }
+      return r;
+    });
+  }
+  /** El botón dice qué está pasando y no se puede tocar dos veces */
+  function ocupado(b, t) { if (!b.dataset.t) b.dataset.t = b.textContent; b.disabled = !!t; b.textContent = t || b.dataset.t; if (!t) delete b.dataset.t; }
+  function error(id, t) { $(id).textContent = t || ''; $(id).hidden = !t; if (t) $(id).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  var radio = function (n) { var r = document.querySelector('input[name=' + n + ']:checked'); return r ? r.value : ''; };
+  var pon = function (n, v) { var r = document.querySelector('input[name=' + n + '][value=' + v + ']'); if (r) r.checked = true; };
+
+  var IA = null, U = null, MODELOS = null, AUTO = {}, EDITA = false;
+
+  /* ── Cómo está ── */
+  function pintar(r) {
+    U = r; IA = r.ia;
+    var c = IA, mal = c.ilegible || (c.conectada && c.activa && c.falla), e = $('estado');
+    e.className = 'est' + (mal ? ' mal' : c.conectada && c.activa ? ' bien' : '');
+    $('e-tit').textContent = c.ilegible ? 'Hay que volver a pegar la clave' : !c.conectada ? 'Sin conectar' : !c.activa ? 'Apagada' : c.falla ? 'Con un problema' : 'Funcionando';
+    $('e-tx').textContent = c.ilegible ? 'Cambiaron los datos de la base en el servidor y la clave guardada ya no se puede leer. Pégala otra vez abajo.'
+      : !c.conectada ? 'Con la clave de Gemini, cada documento que suben las empresas se lee solo y se compara con lo registrado: de quién es, su fecha y si ya venció.'
+      : !c.activa ? 'La clave sigue guardada, pero los documentos no se leen solos.'
+      : c.falla ? c.falla.texto + ' (' + cuando(c.falla.cuando) + ')'
+      : 'Cada documento se lee solo en cuanto llega.';
+    var d = !c.conectada ? [] : [['Modelo en uso', '<span class="codigo">' + esc(c.modelo || 'por elegir') + '</span>'], ['Última vez que funcionó', esc(c.ok ? cuando(c.ok) : 'todavía no')],
+      ['Leídos hoy', miles(r.hoy) + ' de ' + miles(c.tope)]];
+    $('e-datos').innerHTML = d.map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + x[1] + '</dd></div>'; }).join('');
+    $('e-datos').hidden = $('e-bot').hidden = !c.conectada;
+    $('b-activa').textContent = c.activa ? 'Apagar' : 'Encender';
+    $('e-cambio').hidden = !(c.conectada && c.cambio);
+    if (c.cambio) $('e-cambio').innerHTML = esc(c.cambio.texto) + ' <small>(' + esc(cuando(c.cambio.cuando)) + ')</small> <button class="enl" type="button" id="b-enterado">Enterado</button>';
+    // 1 · La clave
+    $('k-tx').innerHTML = c.conectada ? 'Guardada: termina en <b class="codigo">' + esc(c.fin) + '</b>' + (c.nota ? ' · ' + esc(c.nota) : '') + '.' +
+        (c.en_config ? ' Está en el config.php del servidor; si pegas una aquí, se usa la de aquí.' : c.por ? '<br>La puso ' + esc(c.por) + ' ' + esc(cuando(c.fecha)) + '.' : '')
+      : 'Es la que le dice a Google que la cuenta es de AVBA. Tiene que ser de la versión de paga.';
+    var f = !c.conectada || EDITA;
+    $('f-clave').hidden = !f; $('k-bot').hidden = f || !c.conectada; $('b-quitar').hidden = c.en_config; $('b-clave-no').hidden = !c.conectada;
+    if (!c.conectada) $('como').open = true;
+    // 2, 3 y 4
+    $('conectada').hidden = !c.conectada;
+    if (!c.conectada) return;
+    pon('eleccion', c.eleccion); pintarFijo();
+    pon('modo', c.modo);
+    $('tope').value = c.tope;
+    $('u-tx').textContent = 'Este mes: ' + miles(r.mes) + (r.mes === 1 ? ' documento leído' : ' documentos leídos') + (r.tokens_mes ? ', unos ' + miles(r.tokens_mes) + ' tokens (la medida con la que cobra Google)' : '') + '. Al llegar al límite del día, los demás esperan a que AVBA los revise a mano.';
+    if (!MODELOS) lista();
+  }
+  $('c-estado').addEventListener('click', function (ev) {
+    if (ev.target.id === 'b-enterado') api('DOC_IA_GUARDAR', { enterado: 1 }).then(function (r) { if (r.status === 'success') pintar(r); }).catch(function (e) { toast(e.message); });
+  });
+  $('b-probar').addEventListener('click', function () {
+    var b = this, p = $('e-prueba'); ocupado(b, 'Probando…'); p.hidden = true;
+    api('DOC_IA_PROBAR', {}).then(function (r) {
+      ocupado(b); var t = r.prueba;
+      p.className = 'aviso ' + (r.status === 'success' ? 'bien' : 'mal'); p.hidden = false;
+      p.textContent = r.status === 'success' ? '✔ ' + r.message + ' Leyó «' + t.leyo + '» en ' + (t.ms / 1000).toFixed(1) + ' segundos con ' + t.modelo + '.' : '✖ ' + (r.message || 'No funcionó.');
+      if (r.ia) { MODELOS = null; pintar(r); }
+    }).catch(function (e) { ocupado(b); p.className = 'aviso mal'; p.textContent = e.message; p.hidden = false; });
+  });
+  $('b-activa').addEventListener('click', function () {
+    var b = this; if (IA.activa && !confirm('¿Apagar la lectura automática? Los documentos los revisa AVBA a mano hasta que la enciendas.')) return;
+    b.disabled = true;
+    api('DOC_IA_GUARDAR', { activa: IA.activa ? 0 : 1 }).then(function (r) { b.disabled = false; toast(r.message); if (r.ia) pintar(r); }).catch(function (e) { b.disabled = false; toast(e.message); });
+  });
+
+  /* ── 1 · La clave ── */
+  $('b-ver').addEventListener('click', function () { var v = $('clave').type === 'password'; $('clave').type = v ? 'text' : 'password'; this.setAttribute('aria-pressed', v); this.setAttribute('aria-label', v ? 'Ocultar la clave' : 'Ver la clave'); });
+  $('b-cambiar').addEventListener('click', function () { EDITA = true; $('nota').value = IA.nota || ''; $('clave').value = ''; error('k-err'); pintar(U); $('clave').focus(); });
+  $('b-clave-no').addEventListener('click', function () { EDITA = false; $('clave').value = ''; error('k-err'); pintar(U); });
+  $('f-clave').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var k = $('clave').value.trim(), b = $('b-clave'); error('k-err');
+    if (!k) { error('k-err', 'Pega la clave de Gemini.'); $('clave').focus(); return; }
+    ocupado(b, 'Probando la clave…');
+    api('DOC_IA_GUARDAR', { clave: k, nota: $('nota').value.trim() }).then(function (r) {
+      ocupado(b);
+      if (r.status !== 'success') { error('k-err', r.message || 'No se pudo guardar.'); return; }
+      EDITA = false; MODELOS = null; $('clave').value = ''; $('clave').type = 'password'; $('e-prueba').hidden = true; toast(r.message); pintar(r); window.scrollTo({ top: 0, behavior: 'smooth' });
+    }).catch(function (e) { ocupado(b); error('k-err', e.message); });
+  });
+  $('b-quitar').addEventListener('click', function () {
+    if (!confirm('¿Quitar la clave? Los documentos ya no se leen solos; lo que ya se leyó se queda.')) return;
+    api('DOC_IA_GUARDAR', { quitar: 1 }).then(function (r) { toast(r.message); if (r.ia) { MODELOS = null; $('nota').value = ''; $('e-prueba').hidden = true; pintar(r); } }).catch(function (e) { toast(e.message); });
+  });
+
+  /* ── 2 · El modelo ── */
+  function lista(aviso) {
+    ocupado($('b-lista'), 'Preguntándole a Google…'); $('m-cuando').textContent = '';
+    MODELOS = MODELOS || [];
+    return api('DOC_IA_MODELOS').then(function (r) {
+      ocupado($('b-lista'));
+      if (r.status !== 'success') { MODELOS = null; $('m-cuando').textContent = 'No se pudo traer la lista: ' + r.message; return; }
+      MODELOS = r.modelos; AUTO = r.auto;
+      ['basico', 'preciso'].forEach(function (k) { $('m-hoy-' + k).innerHTML = AUTO[k] ? 'Hoy: <code>' + esc(AUTO[k]) + '</code>' : ''; });
+      var g = { basico: 'Básicos (Flash-Lite)', preciso: 'Más precisos (Flash)', otro: 'Otros' }, antes = $('m-lista').value;
+      $('m-lista').innerHTML = Object.keys(g).map(function (f) {
+        var l = MODELOS.filter(function (m) { return m.familia === f; });
+        return l.length ? '<optgroup label="' + g[f] + '">' + l.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.nombre) + (m.prueba ? ' (de prueba)' : '') + '</option>'; }).join('') + '</optgroup>' : '';
+      }).join('') + '<option value="*">Escribir otro nombre…</option>';
+      elegido(antes && antes !== '*' ? antes : IA.fijo || IA.modelo);
+      $('m-cuando').textContent = 'Lista de Google ' + cuando(r.cuando) + ': ' + MODELOS.length + ' modelos que leen documentos.';
+      if (aviso) toast('La lista está al día.');
+    }).catch(function (e) { ocupado($('b-lista')); MODELOS = null; $('m-cuando').textContent = e.message; });
+  }
+  function elegido(id) {
+    var hay = (MODELOS || []).some(function (m) { return m.id === id; });
+    $('m-lista').value = hay || !id ? id : '*';
+    if (!$('m-lista').value) $('m-lista').selectedIndex = 0;
+    if (!hay && id) $('m-otro').value = id;
+    pintarFijo();
+  }
+  function pintarFijo() {
+    var f = radio('eleccion') === 'fijo', v = $('m-lista').value, m = (MODELOS || []).filter(function (x) { return x.id === v; })[0];
+    $('m-fijo').hidden = !f; $('m-otro-c').hidden = v !== '*';
+    $('m-desc').innerHTML = m ? '<span class="codigo">' + esc(m.id) + '</span>' + (m.descripcion ? '<br>' + esc(m.descripcion) : '') + (m.prueba ? '<br><b>De prueba:</b> Google lo puede quitar en cualquier momento.' : '') : '';
+  }
+  $('m-opc').addEventListener('change', function () { error('m-err'); pintarFijo(); });
+  $('m-lista').addEventListener('change', function () { error('m-err'); pintarFijo(); if (this.value === '*') { $('m-otro').value = ''; $('m-otro').focus(); } });
+  $('b-lista').addEventListener('click', function () { lista(true); });
+  $('f-modelo').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var e = radio('eleccion'), m = e !== 'fijo' ? '' : $('m-lista').value === '*' ? $('m-otro').value.trim() : $('m-lista').value, b = $('b-modelo'); error('m-err');
+    if (e === 'fijo' && !m) { error('m-err', 'Elige un modelo o escribe su nombre.'); return; }
+    ocupado(b, 'Probándolo…');
+    api('DOC_IA_GUARDAR', { eleccion: e, modelo: m }).then(function (r) {
+      ocupado(b);
+      if (r.status !== 'success') { error('m-err', r.message || 'No se pudo cambiar.'); return; }
+      toast(r.message); $('e-prueba').hidden = true; pintar(r);
+    }).catch(function (x) { ocupado(b); error('m-err', x.message); });
+  });
+
+  /* ── 3 · Qué hace, y 4 · el límite ── */
+  function guardar(b, err, p) {
+    error(err); ocupado(b, 'Guardando…');
+    api('DOC_IA_GUARDAR', p).then(function (r) { ocupado(b); if (r.status !== 'success') { error(err, r.message || 'No se pudo guardar.'); return; } toast(r.message); pintar(r); })
+      .catch(function (x) { ocupado(b); error(err, x.message); });
+  }
+  $('f-modo').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var m = radio('modo');
+    if (m === 'aprueba' && IA.modo !== 'aprueba' && !confirm('¿Dejar que apruebe solo lo que está bien? Con sus documentos aprobados, la persona entra a la planta sin que nadie de AVBA los haya visto.')) return;
+    guardar($('b-modo'), 'o-err', { modo: m });
+  });
+  $('f-tope').addEventListener('submit', function (ev) { ev.preventDefault(); guardar($('b-tope'), 't-err', { tope: $('tope').value.trim() }); });
+
+  api('DOC_IA').then(function (r) {
+    if (r.status !== 'success') { $('sp-tx').textContent = r.message || 'En esta planta no se usa.'; $('sin-permiso').hidden = false; return; }
+    $('todo').hidden = false; pintar(r);
+  }).catch(function (e) { $('sp-tx').textContent = e.message; $('sin-permiso').hidden = false; });
+})();
+</script>
+</body>
+</html>

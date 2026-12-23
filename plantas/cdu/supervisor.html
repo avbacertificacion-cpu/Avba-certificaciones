@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Cursos DC-3 · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Supervisor (perfil SUPERVISOR, sólo en la planta que lo tiene: CDU; también Administración AVBA para revisarla).
+  Pedido del usuario: «un perfil para supervisor, una pantalla muy básica solo con un botón muy grande que pida escanear qr y
+  muestre todos los cursos Dc3 que tiene activos».
+  · Un solo botón muy grande: abre la cámara (js/lector-qr.js, con «Escribir ID» si el QR no se lee) y, al leer el QR del carnet,
+    enseña de quién es (carnet, nombre y empresa) y sus CURSOS DC-3 VIGENTES (los que vencen en los próximos días, en ámbar; los
+    vencidos, aparte y chicos: no cuentan).
+  · Funciona sin internet: al entrar se baja al equipo su propia copia (js/base-local.js, CURSOS_CAJA → ca_cursos: de cada persona
+    su ID, nombre, empresa y cursos; sin permisos ni la salud) y se pone al día sola con señal (al abrir, cada 5 minutos y al volver
+    la señal). Si un curso está vigente se decide aquí con la MISMA regla de api/Requisitos.php (Requisitos::curso) y de la caseta
+    (estadoCurso de accesos.html): sin columna de vigencia, la fecha del curso más los meses de la regla ingreso.cursos.
+  · No registra nada (ni entradas ni salidas) ni ve nada más: el servidor le rechaza todo lo demás (api/index.php).
+  · SIN INICIAR SESIÓN, con el enlace especial (pedido del usuario: «Para los supervisores no será necesario iniciar sesión, solo
+    debe ser una URL especial»): supervisor.html#k=<clave>, que crea Administración AVBA en Cuentas (api/EnlaceSupervisor.php). La
+    clave va en el fragmento (#), que el navegador no manda al servidor al abrir la página; las consultas la mandan en el encabezado
+    X-Enlace. Se recuerda en el equipo (ca_sup_enlace), así la página abre igual sin el «#k=…». Sin cuenta no hay «Salir» ni
+    contraseña. Si Administración cambia o desactiva el enlace, al siguiente intento con señal la pantalla lo dice y borra del
+    equipo la copia de los cursos y la clave.
+  · El código de PRUEBA (regla qr.prueba de la planta, CDU: «99999»): su QR (en Cuentas → «Enlace para supervisores») enseña una
+    persona de prueba con cursos de ejemplo armados a partir de hoy (uno vigente, uno con la vigencia calculada, uno por vencer y
+    uno vencido), también sin internet y sin la base. No es una persona de la base; las demás pantallas no lo registran.
+  · LEVANTAR INCIDENCIAS (pedido del usuario: «desde la aplicación de los supervisores, el link que se habilita, ellos puedan levantar
+    incidencias, escanear el QR de una persona y que haya opciones predeterminadas, mal uso de PP o alguna incidencia general como un
+    trabajo mal ejecutado, sin el equipo adecuado… un cuadro de texto… tomar una fotografía… pero prefiero que primero sea la lista y la
+    fotografía sea opcional»; api/IncidenciasSupervisor.php): el botón «LEVANTAR INCIDENCIA» (o «Levantar incidencia a esta persona»
+    en el resultado) escanea el QR y abre la ventana: de quién es, «¿Qué pasó?» (la lista: regla supervisor.incidencias, una opción),
+    el comentario (opcional; con «Otra incidencia», obligatorio), «Agregar foto» (opcional: la cámara del teléfono) y, con el enlace,
+    el nombre del supervisor (el teléfono lo recuerda). Se guarda en el equipo (IndexedDB ca_sup, con la foto) y se manda sola: sin
+    internet, en cuanto vuelve la señal. «Deshacer» al guardar y, en «Incidencias que levantaste», el estado de cada una (enviada, por
+    enviar, no se aceptó) y «Quitar» en sus primeras 18 h. Con el código de PRUEBA y en la vista previa de los perfiles no se guarda.
+-->
+<style>
+  header.barra{gap:10px}
+  header.barra .tit{min-width:0;flex:1}
+  header.barra .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header.barra .salir{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  main.sup{max-width:640px;margin:14px auto 0;padding:0 16px 24px}
+  body.con-res main.sup{padding-bottom:calc(116px + env(safe-area-inset-bottom))}
+  /* El botón: muy grande al abrir; con un resultado, abajo y fijo (a la mano para el siguiente) */
+  .escanear{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;min-height:min(46vh,420px);
+    border:0;border-radius:26px;background:linear-gradient(160deg,var(--azul),var(--azul-dark));color:#fff;font-family:inherit;cursor:pointer;
+    box-shadow:0 10px 28px rgba(12,68,124,.32);padding:24px 16px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .escanear:active{transform:scale(.985)}
+  .escanear:disabled{opacity:.7}
+  .escanear svg{width:min(34vw,150px);height:min(34vw,150px)}
+  .escanear b{font-size:clamp(26px,8vw,40px);letter-spacing:1px;line-height:1.1}
+  .escanear span{font-size:clamp(15px,4.4vw,19px);opacity:.9}
+  body.con-res .escanear{position:fixed;left:16px;right:16px;width:auto;bottom:calc(14px + env(safe-area-inset-bottom));z-index:6;min-height:0;height:86px;
+    flex-direction:row;gap:14px;max-width:608px;margin:0 auto;border-radius:20px;padding:0 18px}
+  body.con-res .escanear svg{width:44px;height:44px;flex:none}
+  body.con-res .escanear b{font-size:clamp(19px,5.6vw,24px)}
+  body.con-res .escanear span{display:none}
+  /* El resultado */
+  .res{background:#fff;border:1px solid var(--borde);border-radius:18px;padding:18px 16px;margin-bottom:12px}
+  .res .carnet{display:inline-block;background:var(--azul);color:#fff;font-weight:800;border-radius:9px;padding:4px 12px;font-size:17px;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+  .res .nombre{font-size:22px;font-weight:800;line-height:1.25;margin-top:8px;overflow-wrap:anywhere}
+  .res .empresa{font-size:15px;color:var(--sub);margin-top:3px;overflow-wrap:anywhere}
+  .res .resumen{display:flex;align-items:center;gap:10px;margin-top:14px;border-radius:14px;padding:13px 14px;font-size:19px;font-weight:800;line-height:1.25}
+  .res .resumen i{font-style:normal;font-size:24px;flex:none}
+  .res .resumen.si{background:var(--verde-claro);color:var(--verde)}
+  .res .resumen.no{background:var(--rojo-claro);color:var(--rojo)}
+  .res .resumen.gris{background:#eef2f7;color:var(--sub)}
+  .res ul{list-style:none;margin:10px 0 0;padding:0}
+  .res li.cu{display:flex;gap:12px;align-items:flex-start;padding:12px 2px;border-top:1px solid var(--borde)}
+  .res li.cu:first-child{border-top:0}
+  .res li.cu i{font-style:normal;flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:17px;margin-top:1px}
+  .res li.cu.vigente i{background:var(--verde-claro);color:var(--verde)}
+  .res li.cu.por_vencer i{background:var(--ambar-claro);color:var(--ambar)}
+  .res li.cu b{display:block;font-size:18px;line-height:1.25;overflow-wrap:anywhere}
+  .res li.cu .vig{display:block;font-size:15px;font-weight:700;margin-top:2px}
+  .res li.cu.vigente .vig{color:var(--verde)}
+  .res li.cu.por_vencer .vig{color:var(--ambar)}
+  .res li.cu small{display:block;font-size:13px;color:var(--sub);margin-top:2px;line-height:1.4}
+  .res details{margin-top:12px;border-top:1px dashed var(--borde);padding-top:10px}
+  .res summary{cursor:pointer;font-size:14.5px;font-weight:700;color:var(--sub);padding:6px 0}
+  .res details li.cu{opacity:.85}
+  .res details li.cu i{background:#eef2f7;color:var(--sub)}
+  .res details li.cu b{font-size:15.5px;color:var(--sub)}
+  .res details li.cu .vig{color:var(--rojo);font-size:14px}
+  .res .nota{font-size:14px;color:var(--sub);line-height:1.5;margin-top:10px}
+  .res .fuera{font-size:20px;font-weight:800;color:var(--rojo);margin-top:8px;line-height:1.3}
+  /* (CDU) Las condiciones de trabajo de la base de ingreso («NO APTO PARA ALTURAS»): muy a la vista, antes de los cursos */
+  .res .condiciones{margin-top:14px;border:3px solid #B45309;background:var(--ambar-claro);color:#7A3E00;border-radius:14px;padding:14px 16px}
+  .res .condiciones b{display:block;font-size:15px;letter-spacing:.4px}
+  .res .condiciones span{display:block;font-size:26px;font-weight:900;line-height:1.2;margin-top:4px;overflow-wrap:anywhere}
+  .res .condiciones small{display:block;font-size:15px;font-weight:700;margin-top:8px;line-height:1.35}
+  /* la leyenda dice que NO puede hacer algo («NO APTO PARA ALTURAS»): en rojo, lo primero que se ve */
+  .res .condiciones.no-apto{border-color:var(--rojo);background:var(--rojo-claro);color:#7F1D1D}
+  /* un curso vigente que choca con la leyenda: no lo puede realizar aunque esté vigente */
+  .res li.cu.restringido i{background:var(--rojo-claro);color:var(--rojo)}
+  .res li.cu.restringido .vig{color:var(--rojo);font-weight:900}
+  .res .hora{font-size:12.5px;color:var(--sub);margin-top:12px}
+  .base-tx{font-size:13px;color:var(--sub);line-height:1.5;margin:6px 4px 0;text-align:center}
+  .base-tx.mal{color:var(--rojo);font-weight:600}
+  .base-tx button{margin-top:8px}
+  .res .prueba{display:flex;gap:10px;align-items:flex-start;background:var(--ambar-claro);color:var(--ambar);border:2px dashed currentColor;
+    border-radius:12px;padding:10px 12px;font-size:14.5px;font-weight:700;line-height:1.4;margin-bottom:12px}
+  .res .prueba i{font-style:normal;font-size:20px;flex:none}
+  .pie{text-align:center;margin-top:10px}
+  .link{background:none;border:0;color:var(--azul);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px 6px}
+  #f-pass{margin-top:12px}
+  /* ── Incidencias: el botón de inicio, el del resultado, la ventana y lo que levantó este teléfono ── */
+  .inc-boton{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;margin-top:12px;min-height:min(20vh,150px);
+    border:0;border-radius:22px;background:linear-gradient(160deg,#B45309,#8A3B00);color:#fff;font-family:inherit;cursor:pointer;
+    box-shadow:0 8px 22px rgba(138,59,0,.28);padding:16px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .inc-boton:active{transform:scale(.985)}
+  .inc-boton:disabled{opacity:.7}
+  .inc-boton i{font-style:normal;font-size:clamp(28px,8vw,40px);line-height:1}
+  .inc-boton b{font-size:clamp(20px,6vw,27px);letter-spacing:.5px;line-height:1.15}
+  .inc-boton span{font-size:clamp(13px,3.8vw,16px);opacity:.92}
+  body.con-res .inc-boton{display:none}
+  body.con-res .toast{bottom:calc(112px + env(safe-area-inset-bottom))}
+  .res .inc-acc{margin-top:14px;border-top:1px dashed var(--borde);padding-top:12px}
+  .res .inc-acc button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:2px solid #E3A008;border-radius:14px;
+    background:var(--ambar-claro);color:#7A3E00;font:inherit;font-size:17px;font-weight:800;padding:13px 12px;cursor:pointer}
+  .res .inc-hecha{font-size:14px;font-weight:700;color:#7A3E00;background:var(--ambar-claro);border-radius:10px;padding:8px 10px;margin-bottom:8px;line-height:1.35}
+  .res .inc-hecha small{display:block;font-weight:600;color:var(--sub)}
+  .hoja{position:fixed;inset:0;z-index:30;background:rgba(11,37,69,.55);display:flex;align-items:flex-end;justify-content:center}
+  .hoja-in{background:#fff;width:100%;max-width:640px;max-height:100%;overflow:auto;border-radius:20px 20px 0 0;-webkit-overflow-scrolling:touch;
+    padding:14px 16px calc(18px + env(safe-area-inset-bottom))}
+  body.hoja-abierta{overflow:hidden}
+  .hoja-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .hoja-cab b{font-size:19px;letter-spacing:.3px;color:#7A3E00}
+  .hoja-cab .cerrar{border:0;background:#eef2f7;border-radius:50%;width:42px;height:42px;font-size:26px;line-height:1;cursor:pointer;color:var(--texto);flex:none}
+  .inc-persona{background:#f6f8fb;border:1px solid var(--borde);border-radius:14px;padding:10px 12px;margin-bottom:12px}
+  .inc-persona .carnet{display:inline-block;background:var(--azul);color:#fff;font-weight:800;border-radius:8px;padding:3px 10px;font-size:15px;font-variant-numeric:tabular-nums}
+  .inc-persona .nombre{font-size:18px;font-weight:800;line-height:1.25;margin-top:6px;overflow-wrap:anywhere}
+  .inc-persona .empresa{font-size:14px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+  .inc-persona .fuera{font-size:16px;font-weight:800;color:var(--rojo);margin-top:6px}
+  .inc-persona small{display:block;font-size:13px;color:var(--sub);margin-top:2px}
+  .hoja h3{font-size:16px;margin:2px 0 8px}
+  .inc-tipos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+  .inc-tipos button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:2px solid var(--borde);background:#fff;border-radius:14px;
+    padding:10px 11px;font:inherit;cursor:pointer;min-height:68px;color:var(--texto);-webkit-tap-highlight-color:transparent}
+  .inc-tipos button i{font-style:normal;font-size:24px;line-height:1}
+  .inc-tipos button b{font-size:15px;line-height:1.2}
+  .inc-tipos button small{font-size:12px;color:var(--sub);line-height:1.3}
+  .inc-tipos button[aria-checked="true"]{border-color:#D97706;background:var(--ambar-claro);box-shadow:0 0 0 3px rgba(217,119,6,.2)}
+  @media (max-width:340px){.inc-tipos{grid-template-columns:1fr}}
+  .hoja textarea{width:100%;padding:11px 12px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:15px;color:var(--texto);resize:vertical;min-height:76px}
+  .hoja textarea:focus{outline:0;border-color:var(--azul);box-shadow:0 0 0 3px rgba(24,95,165,.12)}
+  .inc-foto{margin-bottom:14px}
+  .inc-foto .btn{width:100%}
+  .inc-foto-prev{display:flex;align-items:center;gap:12px;margin-top:4px}
+  .inc-foto-prev img{width:104px;height:104px;object-fit:cover;border-radius:12px;border:1px solid var(--borde);background:#eef2f7}
+  .inc-foto-prev span{font-size:13.5px;color:var(--verde);font-weight:700}
+  .hoja .prueba{background:var(--ambar-claro);color:var(--ambar);border:2px dashed currentColor;border-radius:12px;padding:9px 12px;font-size:14px;font-weight:700;line-height:1.4;margin-bottom:12px}
+  .inc-guardar{width:100%;border:0;border-radius:14px;background:#B45309;color:#fff;font:inherit;font-size:18px;font-weight:800;letter-spacing:.4px;padding:16px;cursor:pointer}
+  .inc-guardar:disabled{opacity:.55;cursor:default}
+  .inc-nota{font-size:12.5px;color:var(--sub);text-align:center;margin-top:8px;line-height:1.45}
+  .mis-inc{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:4px 14px;margin-top:12px}
+  .mis-inc summary{font-weight:700;font-size:14.5px;padding:9px 0;cursor:pointer}
+  .mis-inc ul{list-style:none;margin:0;padding:0}
+  .mis-inc li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--borde);font-size:14px;line-height:1.35}
+  .mis-inc li img{width:46px;height:46px;border-radius:8px;object-fit:cover;flex:none;background:#eef2f7}
+  .mis-inc li .tx{flex:1;min-width:0;overflow-wrap:anywhere}
+  .mis-inc li .tx small{display:block;color:var(--sub);font-size:12.5px}
+  .mis-inc .est{font-size:12.5px;font-weight:700}
+  .mis-inc .est.ok{color:var(--verde)} .mis-inc .est.pend{color:var(--ambar)} .mis-inc .est.mal{color:var(--rojo)}
+  .mis-inc .acc{display:flex;gap:4px;flex-wrap:wrap}
+  .mis-inc .acc .link{padding:4px 6px;font-size:13px}
+  .toast .deshacer{margin-left:10px;background:#fff;color:var(--marino);border:0;border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+  /* La consulta en línea (cuidado 25): «Consultando la base de datos…» mientras el servidor contesta */
+  .consultando{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;
+    background:#1b3a5c;color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:92vw}
+  .consultando[hidden]{display:none}
+  .consultando i{width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:girar .7s linear infinite;flex:none}
+  @keyframes girar{to{transform:rotate(360deg)}}
+  .res .origen{font-size:12.5px;color:var(--sub);margin-top:4px;font-weight:700}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" id="atras" aria-label="Menú" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div class="tit"><h1>Cursos DC-3 <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="sub">Supervisor</div></div>
+  <button class="salir" type="button" id="b-salir">Salir</button>
+</header>
+<main class="sup">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Esta pantalla es del supervisor (cursos DC-3).</p><a class="btn sec" href="index.html">Regresar</a></div>
+  <!-- Sin el enlace especial y sin cuenta: se abre con el enlace que manda Administración (no hace falta usuario ni contraseña) -->
+  <div class="card" id="sin-enlace" hidden>
+    <h2>Pantalla del supervisor</h2>
+    <p>Esta pantalla se abre con el <b>enlace para supervisores</b> que manda Administración AVBA: no hace falta usuario ni contraseña. Pídeselo y ábrelo en este teléfono.</p>
+    <p style="margin-top:12px"><a class="btn sec" href="login.html?volver=supervisor.html">Soy de Administración: iniciar sesión</a></p>
+  </div>
+  <!-- El enlace que se cambió o se desactivó: ya no sirve (y la copia de los cursos se borró del equipo) -->
+  <div class="card" id="enlace-mal" hidden>
+    <p class="aviso mal" id="enlace-mal-tx">Este enlace ya no sirve.</p>
+    <p>Administración AVBA cambió o desactivó el enlace de los supervisores. Pídele el enlace nuevo y ábrelo en este teléfono. Los cursos que había en este equipo se borraron.</p>
+  </div>
+
+  <div id="todo" hidden>
+    <section class="res" id="res" hidden aria-live="polite"></section>
+
+    <button class="escanear" type="button" id="b-escanear">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3.5 8V5a1.5 1.5 0 011.5-1.5h3M16 3.5h3A1.5 1.5 0 0120.5 5v3M20.5 16v3a1.5 1.5 0 01-1.5 1.5h-3M8 20.5H5A1.5 1.5 0 013.5 19v-3"/>
+        <rect x="7" y="7" width="4" height="4" rx=".6"/><rect x="13" y="7" width="4" height="4" rx=".6"/><rect x="7" y="13" width="4" height="4" rx=".6"/>
+        <path d="M13 13h1.5v1.5H13zM15.5 15.5H17V17h-1.5zM13 16h1M16 13h1"/>
+      </svg>
+      <b id="b-escanear-tx">ESCANEAR QR</b>
+      <span>del carnet de la persona: sus cursos DC-3</span>
+    </button>
+
+    <!-- Levantar una incidencia: escanea el QR (o se escribe el número) y abre la ventana con la lista -->
+    <button class="inc-boton" type="button" id="b-incidencia">
+      <i aria-hidden="true">⚠</i>
+      <b>LEVANTAR INCIDENCIA</b>
+      <span>Escanea el QR y elige qué pasó</span>
+    </button>
+
+    <p class="base-tx" id="base-tx"></p>
+    <!-- Lo que levantó este teléfono (los últimos 7 días): enviada, por enviar o no se aceptó -->
+    <details class="mis-inc" id="mis-inc" hidden><summary id="mis-inc-tit">Incidencias que levantaste</summary><ul id="mis-inc-l"></ul></details>
+    <p class="pie" id="pie-pass"><button class="link" type="button" id="b-pass">Cambiar mi contraseña</button></p>
+    <form class="card" id="f-pass" hidden>
+      <h2>Cambiar mi contraseña</h2>
+      <div class="aviso" id="msg-pass" hidden role="status"></div>
+      <div class="campo"><label for="p-actual">Contraseña actual</label><input id="p-actual" type="password" autocomplete="current-password" required></div>
+      <div class="campo"><label for="p-nueva">Contraseña nueva</label><input id="p-nueva" type="password" autocomplete="new-password" minlength="8" required><small>Al menos 8 caracteres.</small></div>
+      <div class="campo"><label for="p-nueva2">Repite la nueva</label><input id="p-nueva2" type="password" autocomplete="new-password" required></div>
+      <div class="fila"><button class="btn" type="submit" id="b-pass-ok">Guardar</button> <button class="btn sec" type="button" id="b-pass-no">Cancelar</button></div>
+    </form>
+  </div>
+</main>
+
+<!-- La ventana de la incidencia: de quién, ¿qué pasó? (la lista), comentario, foto opcional y quién la levanta -->
+<div class="hoja" id="v-inc" hidden role="dialog" aria-modal="true" aria-labelledby="inc-tit">
+  <div class="hoja-in">
+    <div class="hoja-cab"><b id="inc-tit">⚠ LEVANTAR INCIDENCIA</b><button type="button" class="cerrar" id="inc-cerrar" aria-label="Cerrar">×</button></div>
+    <div class="inc-persona" id="inc-persona"></div>
+    <div class="prueba" id="inc-prueba" hidden>🧪 Código de PRUEBA: así se levanta una incidencia. Ésta no se guarda.</div>
+    <h3 id="inc-q">¿Qué pasó?</h3>
+    <div class="inc-tipos" id="inc-tipos" role="radiogroup" aria-labelledby="inc-q"></div>
+    <div class="campo"><label for="inc-detalle" id="inc-detalle-lbl">Comentario (opcional)</label>
+      <textarea id="inc-detalle" rows="3" maxlength="500" placeholder="Qué viste, dónde, qué le faltaba…"></textarea></div>
+    <div class="inc-foto">
+      <button type="button" class="btn sec" id="inc-foto-b">📷 Agregar foto (opcional)</button>
+      <div class="inc-foto-prev" id="inc-foto-prev" hidden><img id="inc-foto-img" alt="Foto de la incidencia"><div><span>✔ Foto lista</span><br><button type="button" class="link" id="inc-foto-otra">Tomar otra</button> <button type="button" class="link" id="inc-foto-quitar">Quitar foto</button></div></div>
+      <input type="file" id="inc-archivo" accept="image/*" capture="environment" hidden>
+    </div>
+    <div class="campo" id="inc-quien-c"><label for="inc-quien">Tu nombre (quién levanta la incidencia)</label>
+      <input id="inc-quien" autocomplete="name" maxlength="60" placeholder="Nombre y apellido"><small>Este teléfono lo recuerda para la próxima.</small></div>
+    <div class="aviso mal" id="inc-msg" hidden role="alert"></div>
+    <button type="button" class="inc-guardar" id="inc-guardar">GUARDAR INCIDENCIA</button>
+    <p class="inc-nota" id="inc-nota">Se guarda en este teléfono y se manda sola; sin internet, en cuanto vuelva la señal.</p>
+  </div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+<div class="consultando" id="consultando" hidden role="status" aria-live="polite"><i aria-hidden="true"></i><span id="consultando-tx">Consultando la base de datos…</span></div>
+
+<script src="js/destinos.js"></script>
+<script src="js/app-actualizar.js"></script>
+<script src="js/lector-qr.js"></script>
+<script src="js/base-local.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion', CLAVE_CURSOS = 'ca_cursos', CLAVE_REGLAS = 'ca_tarjeta_reglas', CLAVE_ENLACE = 'ca_sup_enlace';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  // El enlace especial de los supervisores (supervisor.html#k=…, sin cuenta): manda la clave que trae la dirección; si no trae,
+  // la cuenta del supervisor o de Administración; si tampoco, la clave que recuerda el equipo
+  var m = /(?:^#|&)k=([A-Za-z0-9_-]{20,64})/.exec(location.hash || ''), enlace = m ? m[1] : '';
+  // El enlace nuevo abierto en la misma pestaña sólo cambia lo de después del «#» (el navegador no vuelve a cargar la página): se
+  // vuelve a cargar aquí, así entra con él (y se manda lo que estaba por enviar)
+  window.addEventListener('hashchange', function () {
+    var k = /(?:^#|&)k=([A-Za-z0-9_-]{20,64})/.exec(location.hash || '');
+    if (k && k[1] !== enlace) location.reload();
+  });
+  var conCuenta = !enlace && !!(ses && ses.token && (ses.rol === 'SUPERVISOR' || ses.rol === 'ADMIN'));
+  if (enlace) { try { localStorage.setItem(CLAVE_ENLACE, enlace); } catch (e) {} }
+  else if (!conCuenta) { try { enlace = localStorage.getItem(CLAVE_ENLACE) || ''; } catch (e) {} }
+  if (!enlace && !conCuenta) {
+    if (ses && ses.token) $('sin-permiso').hidden = false;          // otra cuenta (la caseta, el cliente…)
+    else $('sin-enlace').hidden = false;                             // sin cuenta: se abre con el enlace de Administración
+    return;
+  }
+  if (conCuenta && window.CA_BASE) CA_BASE.alAbrir();    // desde la otra planta (?base=1): la copia se baja aquí, con su avance
+  $('todo').hidden = false;
+  $('sub').textContent = conCuenta ? (ses.nombre || ses.usuario || '') + ' · cursos e incidencias' : 'Supervisor · cursos e incidencias';
+  $('atras').hidden = !conCuenta || ses.rol !== 'ADMIN';    // Administración regresa a su menú; el supervisor sólo tiene esta pantalla
+  if (!conCuenta) { $('b-salir').hidden = true; $('pie-pass').hidden = true; }     // con el enlace no hay cuenta: ni «Salir» ni contraseña
+
+  function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
+  function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function dos(n) { return (n < 10 ? '0' : '') + n; }
+  function fechaDe(d) { return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()); }
+  function hoy() { return fechaDe(new Date()); }
+  function dmy(f) { return f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : ''; }
+  function miles(n) { return (+n || 0).toLocaleString('es-MX'); }
+  function enLinea() { try { return window.AVBAApp ? AVBAApp.enLinea() : navigator.onLine !== false; } catch (e) { return navigator.onLine !== false; } }
+  function claveId(c) { var x = String(c || '').trim().toUpperCase(); return /^\d+$/.test(x) ? (x.replace(/^0+/, '') || '0') : x; }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 3500); }
+  function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=supervisor.html'); }
+  function api(accion, payload, metodo) {
+    var h = enlace ? { 'X-Enlace': enlace } : { Authorization: 'Bearer ' + ses.token };     // la clave del enlace nunca va en la dirección
+    var p = metodo === 'GET'
+      ? fetch(API + '?action=' + accion, { headers: h })
+      : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
+    return p.then(function (r) { return r.json(); }).then(function (r) {
+      if (r && r.codigo === 'ENLACE') { enlaceMal(r.message); throw new Error(r.message); }
+      if (r && r.codigo === 'SIN_SESION') { fuera(); throw new Error(r.message); }
+      return r;
+    });
+  }
+  /** Administración cambió o desactivó el enlace: se borran del equipo la clave y la copia de los cursos (nombres y empresas) */
+  function enlaceMal(msg) {
+    try { localStorage.removeItem(CLAVE_ENLACE); localStorage.removeItem(CLAVE_CURSOS); } catch (e) {}
+    enlace = ''; ULTIMA = null;
+    try { if (LECTOR && LECTOR.detener) LECTOR.detener(); } catch (e) {}
+    try { cerrarInc(); } catch (e) {}              // (lo que estaba por enviar se queda en el equipo: se manda con el enlace nuevo)
+    $('todo').hidden = true; document.body.classList.remove('con-res');
+    $('enlace-mal-tx').textContent = msg || 'Este enlace ya no sirve.';
+    $('enlace-mal').hidden = false;
+  }
+  function puedePedir() { return !!enlace || conCuenta; }
+
+  /* ── Las reglas: el QR del carnet (qr.patron, qr.carnet) y cuánto dura un curso que sólo trae su fecha (ingreso.cursos) ── */
+  var R_CURSOS = { meses: 12, avisoDias: 30 };
+  function mezclarIngreso(g) {
+    var c = g && g.cursos;
+    if (!c) return;
+    ['meses', 'avisoDias'].forEach(function (k) { if (typeof c[k] === 'number' && c[k] >= 0 && c[k] <= 120) R_CURSOS[k] = Math.round(c[k]); });
+  }
+  mezclarIngreso((leer(CLAVE_REGLAS, {}) || {}).ingreso);
+  function bajarReglas() {
+    if (!enLinea() || !puedePedir()) return Promise.resolve();
+    return api('ACCESOS_TARJETA_REGLAS', null, 'GET').then(function (r) {
+      if (r && r.status === 'success' && r.reglas) { guardar(CLAVE_REGLAS, r.reglas); mezclarIngreso(r.reglas.ingreso); }
+    }).catch(function () {});
+  }
+  /** «AVBA-0001» (el número como va impreso en el carnet: regla qr.carnet); un ID que no cabe en sus dígitos, tal cual («10001») */
+  function textoCarnet(codigo) {
+    var c = ((leer(CLAVE_REGLAS, {}) || {}).qr || {}).carnet, pre = c && String(c.prefijo || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+    if (!pre || !/^\d+$/.test(codigo)) return codigo;
+    var n = codigo.replace(/^0+/, ''), d = Math.max(1, Math.min(9, +c.digitos || 4));
+    if (!n || n.length > d) return codigo;
+    while (n.length < d) n = '0' + n;
+    return pre + '-' + n;
+  }
+
+  /* ── Un curso hoy: la MISMA regla de Requisitos::curso (servidor) y de estadoCurso (caseta) ──
+     [nombre, grupo, fecha, vigencia (la suya o la calculada), vigente | por_vencer | vencido, calculada] */
+  function masMeses(f, m) { var d = new Date(f + 'T12:00:00'); d.setMonth(d.getMonth() + m); return fechaDe(d); }
+  function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
+  function estadoCurso(c, h) {
+    var f = c[2] || '', v = c[3] || '', calc = false;
+    if (!v && f) { v = masMeses(f, R_CURSOS.meses); calc = true; }
+    var e = !v ? 'vigente' : v < h ? 'vencido' : diasEntre(h, v) <= R_CURSOS.avisoDias ? 'por_vencer' : 'vigente';
+    return [c[0] || '', c[1] || '', f, v, e, calc];
+  }
+
+  /* ── La copia del equipo (js/base-local.js: CURSOS_CAJA → ca_cursos) ── */
+  function copia() { return leer(CLAVE_CURSOS, null) || { version: '', total: 0, cursos: 0, personas: {} }; }
+  var bajando = false, ultimaFalla = null;
+  function actualizar() {
+    if (bajando || !window.CA_BASE || !puedePedir()) return Promise.resolve();
+    if (!enLinea()) { pintarBase(); return Promise.resolve(); }
+    bajando = true; pintarBase();
+    var t0 = Date.now();                             // (la copia queda al día con lo que había a esta hora: consulta en línea)
+    return CA_BASE.bajarCursos(conCuenta ? ses.token : '', enlace).then(function (r) {
+      bajando = false; ultimaFalla = null; T_COPIA = Math.max(T_COPIA, t0); pintarBase();
+      if (r && r.cambio && ULTIMA) mostrar(ULTIMA, true);        // llegó otra versión de la base: lo que está a la vista, al día
+    }, function (e) {
+      bajando = false;
+      if (e && e.enlace) { enlaceMal(e.message); return; }
+      if (e && e.sinSesion) { fuera(); return; }
+      ultimaFalla = e || new Error(''); pintarBase();
+    });
+  }
+  function pintarBase() {
+    var C = copia(), el = $('base-tx'), cuando = C.cuando ? (C.cuando.slice(0, 10) === hoy() ? 'hoy' : 'el ' + C.cuando.slice(8, 10) + '/' + C.cuando.slice(5, 7)) + ' a las ' + C.cuando.slice(11, 16) : '';
+    var n = +C.total || Object.keys(C.personas || {}).length;
+    el.className = 'base-tx';
+    if (!n) {
+      el.className = 'base-tx mal';
+      el.innerHTML = bajando ? 'Descargando los cursos del personal…'
+        : 'Este equipo todavía no tiene los cursos del personal' + (enLinea() ? (ultimaFalla ? ': no se pudieron descargar.' : '.') : ': conéctate a internet.') +
+          (enLinea() && !bajando ? '<br><button class="btn sec chico" type="button" id="b-bajar">Descargar ahora</button>' : '');
+      var b = $('b-bajar'); if (b) b.onclick = actualizar;
+      return;
+    }
+    el.textContent = '📦 En este equipo: ' + miles(n) + (n === 1 ? ' persona' : ' personas') + ' con ' + miles(C.cursos) + (+C.cursos === 1 ? ' curso' : ' cursos') +
+      (bajando ? ' · revisando…' : !enLinea() ? ' · sin internet: con la copia del equipo' + (cuando ? ' (revisada ' + cuando + ')' : '')
+                                  : cuando ? ' · al día ' + cuando : '') + '. Sirve sin internet.';
+  }
+
+  /* ── La CONSULTA EN LÍNEA (cuidado 25; regla consultaEnLinea de la planta: CDU) ──
+     Pedido del usuario: «Si el equipo está conectado al internet, las consultas deben de ser a la base de datos. Si el equipo no
+     tiene internet, las consultas deben de ser locales». Con internet, los cursos de la persona que se leyó se le piden al servidor
+     (CURSOS_PERSONA; con el enlace, la clave va en X-Enlace) y se enseñan ésos; se guardan en la lectura (r._srv) y valen mientras
+     sean más nuevos que la copia del equipo (T_COPIA). Sin internet, o si no contesta en ESPERA_EN_LINEA_MS, la copia del equipo,
+     como siempre, y por SIN_RESPUESTA_MS ya no se le espera. */
+  var ESPERA_EN_LINEA_MS = +window.CA_EN_LINEA_MS || 1500, SIN_RESPUESTA_MS = 20000, sinRespuestaHasta = 0, T_COPIA = 0;
+  function conConsultaEnLinea() { return (leer(CLAVE_REGLAS, {}) || {}).consultaEnLinea === true; }
+  /** Le pregunta al servidor por los cursos de la persona de esa lectura. Se cumple con '' (no aplica: sin la regla, el código de
+      prueba, una credencial temporal), 'servidor', 'equipo' (sin internet o sin respuesta a tiempo) o 'enlace' (el enlace ya no
+      sirve o la sesión venció: la pantalla ya lo dijo). Nunca falla. Lo que llegue tarde se enseña en cuanto llega. */
+  function consultarCursos(r) {
+    var codigo = String((r && r.codigo) || '').trim().toUpperCase();
+    if (!codigo || /[A-Z]/.test(codigo) || r.prueba || esPrueba(codigo) || !conConsultaEnLinea() || !puedePedir()) return Promise.resolve('');
+    if (!enLinea()) { r._de = 'sin-internet'; medirLector({ consulta: 'sin_red' }); return Promise.resolve('equipo'); }
+    if (Date.now() < sinRespuestaHasta) { r._de = 'sin-respuesta'; medirLector({ consulta: 'sin_red' }); return Promise.resolve('equipo'); }
+    var t0 = Date.now(), tp = ahoraMs(), ctrl = window.AbortController ? new AbortController() : null;
+    var corta = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, 10000);
+    var h = enlace ? { 'X-Enlace': enlace } : { Authorization: 'Bearer ' + ses.token };     // (la clave del enlace nunca va en la dirección)
+    var p = fetch(API + '?action=CURSOS_PERSONA&id=' + encodeURIComponent(codigo), { headers: h, signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' })
+      .then(function (x) { return x.json(); }).then(function (j) {
+        clearTimeout(corta);
+        if (j && (j.codigo === 'ENLACE' || j.codigo === 'SIN_SESION')) return j;
+        if (!j || j.status !== 'success') throw new Error((j && j.message) || 'Sin respuesta del servidor.');
+        medirLector({ consulta_ms: ahoraMs() - tp, php_ms: +j.ms });      // (aunque llegue tarde: cuánto tardó y cuánto el PHP)
+        r._srv = { t: t0, persona: Array.isArray(j.persona) ? j.persona : null }; r._de = 'servidor';
+        // La copia del equipo está atrasada (otra versión de la base): se pone al día sola
+        if (j.version && String(j.version) !== String(copia().version || '')) actualizar();
+        return 'servidor';
+      });
+    var tarde = new Promise(function (ok) { setTimeout(function () { ok('tarde'); }, ESPERA_EN_LINEA_MS); });
+    var res = Promise.race([p, tarde]).then(function (x) {
+      if (x === 'tarde') {
+        sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; r._de = 'sin-respuesta';
+        medirLector({ consulta: 'tarde' });
+        p.then(function (y) { if (y === 'servidor' && ULTIMA === r && !$('res').hidden) mostrar(r, true); }, function () {});
+        return 'equipo';
+      }
+      if (x && x.codigo === 'ENLACE') { enlaceMal(x.message); return 'enlace'; }
+      if (x && x.codigo === 'SIN_SESION') { fuera(); return 'enlace'; }
+      medirLector({ consulta: 'a_tiempo' });
+      return x;
+    }, function () { clearTimeout(corta); sinRespuestaHasta = Date.now() + SIN_RESPUESTA_MS; r._de = 'sin-respuesta'; medirLector({ consulta: 'error' }); return 'equipo'; });
+    res.sale = true;                                // (salió al servidor: conAvisoConsulta lo dice al momento)
+    return res;
+  }
+  /** La persona de una lectura [ID, nombre, empresa, cursos, condiciones de trabajo]: la del servidor si es más nueva que la copia del
+      equipo; si no, la de la copia (null: no está en la base). El 5.º dato (CDU, Requisitos::condiciones), si tiene: lo que dice la
+      columna de condiciones de trabajo u observaciones de la base de ingreso («NO APTO PARA ALTURAS») */
+  function personaDe(r, codigo) {
+    if (r && r._srv && r._srv.t > T_COPIA) return r._srv.persona;
+    return (copia().personas || {})[claveId(codigo)] || null;
+  }
+  /** «Consultando la base de datos…» mientras el servidor contesta (sólo si tarda más de un instante). Con la lectura (r) y la
+      consulta que de verdad salió (p.sale), al momento y con el número: «Leído: AVBA-0287 · consultando la base de datos…» (la
+      señal de que ya se leyó, además del clic y la vibración del lector; sin internet no sale: los cursos salen al momento) */
+  function conAvisoConsulta(p, r) {
+    var el = $('consultando'), t = null;
+    if (p && p.sale && r && r.codigo) {
+      $('consultando-tx').textContent = (r.manual ? 'Carnet ' : 'Leído: ') + textoCarnet(String(r.codigo).trim().toUpperCase()) + ' · consultando la base de datos…';
+      el.hidden = false;
+    } else {
+      $('consultando-tx').textContent = 'Consultando la base de datos…';
+      t = setTimeout(function () { el.hidden = false; }, 250);
+    }
+    return p.then(function (x) { clearTimeout(t); el.hidden = true; return x; });
+  }
+  /* ── La medición del lector de QR en la planta (js/lector-qr.js; «QR más rápido»): lo que tarda la consulta y el resultado. El
+     lector la manda con la sesión de la cuenta: con el enlace especial (sin cuenta) no se manda. Sólo números (nunca el ID). ── */
+  function ahoraMs() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  function medirLector(d) {
+    var L = window.CA_LECTOR_QR;
+    if (!L || typeof L.anotar !== 'function') return;
+    try { L.anotar(d); } catch (e) {}
+  }
+  function medirResultado(r) { if (r && typeof r.leidoEn === 'number' && !r.manual) medirLector({ resultado_ms: ahoraMs() - r.leidoEn }); }
+
+  /* ── El botón: leer el QR del carnet ── */
+  var LECTOR = window.CA_LECTOR_QR || null;
+  function opciones() {
+    var r = leer(CLAVE_REGLAS, {}) || {};
+    // La cámara de atrás (el supervisor apunta al carnet) con el recuadro al centro; «Cambiar cámara» y «Escribir ID» a la mano
+    // prueba: esta pantalla sí acepta el código de PRUEBA (regla qr.prueba; las demás no lo registran)
+    return { titulo: 'CURSOS DC-3', subtitulo: 'Acerca el QR del carnet al recuadro.', digitosId: +r.digitosId || 5, qr: r.qr || {},
+             prefijosTmp: (r.temporal && r.temporal.prefijos) || [], camara: 'trasera', centrado: true, foto: false, botonEscrito: 'Ver sus cursos', prueba: true };
+  }
+
+  /* ── El código de PRUEBA (regla qr.prueba de la planta, CDU: «99999»): una persona de prueba que no es de la base, con cursos
+        de ejemplo armados a partir de hoy (uno de cada clase), para probar la cámara y la pantalla sin el carnet de nadie ── */
+  function codigoPrueba() {
+    var q = ((leer(CLAVE_REGLAS, {}) || {}).qr || {}).prueba;
+    q = q == null ? '' : String(q).trim();
+    return /^\d{1,9}$/.test(q) ? q.replace(/^0+/, '') : '';
+  }
+  function esPrueba(c) { var p = codigoPrueba(); return !!p && /^\d+$/.test(c) && c.replace(/^0+/, '') === p; }
+  function masDias(f, n) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return fechaDe(d); }
+  function personaDePrueba(codigo, h) {
+    return [codigo, 'PERSONA DE PRUEBA', 'Código de prueba del supervisor (no es una persona real)', [
+      ['TRABAJOS EN ALTURAS', 'ALTURAS', masMeses(h, -2), masMeses(h, 10)],              // vigente
+      ['BLOQUEO Y ETIQUETADO (LOTO)', 'OTROS', masDias(h, -20), ''],                      // vigente: sin vigencia en la base, se calcula
+      ['MONTACARGAS', 'IZAJE', masDias(masMeses(h, -12), 12), masDias(h, 12)],            // por vencer: en 12 días
+      ['ANDAMIERO', 'ALTURAS', masMeses(h, -14), masMeses(h, -2)]                         // vencido
+    ], 'NO APTO PARA ALTURAS (EJEMPLO DE PRUEBA)'];                                      // sus condiciones de trabajo (CDU)
+  }
+  $('b-escanear').addEventListener('click', function () {
+    var b = this;
+    if (b.disabled) return;
+    if (!LECTOR) { toast('Este equipo no puede leer el QR.', true); return; }
+    b.disabled = true;
+    Promise.resolve().then(function () { return LECTOR.leer(opciones()); }).then(function (r) {
+      if (!r || r.cancelado) { b.disabled = false; if (r && r.error) toast(r.error, true); return; }
+      // (al leer el QR el lector ya vibró y dio su clic: aquí sólo con el número escrito)
+      if (r.manual && navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+      // Con internet (CDU), los cursos de la base de datos; sin internet, los de la copia del equipo
+      return conAvisoConsulta(consultarCursos(r), r).then(function (de) { b.disabled = false; if (de !== 'enlace') { mostrar(r); medirResultado(r); } });
+    }, function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo abrir la cámara.', true); });
+  });
+
+  /* ── Lo que se enseña: de quién es y sus cursos DC-3 vigentes ── */
+  var ULTIMA = null;
+  function textoVigencia(c, h) {
+    if (!c[3]) return 'Vigente (sin fecha de vencimiento)';
+    if (c[4] === 'por_vencer') { var d = diasEntre(h, c[3]); return '⚠ Vence el ' + dmy(c[3]) + ' · ' + (d <= 0 ? 'hoy' : d === 1 ? 'mañana' : 'en ' + d + ' días'); }
+    return 'Vigente hasta ' + dmy(c[3]);
+  }
+  /** restringido: la leyenda de sus condiciones de trabajo, si el curso choca con ella (no lo puede realizar aunque esté vigente) */
+  function filaCurso(c, h, restringido) {
+    var vencido = c[4] === 'vencido';
+    var det = [];
+    if (restringido) det.push('Su curso: ' + textoVigencia(c, h));
+    if (c[2]) det.push('Tomado el ' + dmy(c[2]));
+    if (c[5]) det.push('vigencia calculada: ' + R_CURSOS.meses + ' meses desde el curso');
+    if (c[1] && c[1] !== c[0]) det.push(c[1]);
+    return '<li class="cu ' + c[4] + (restringido ? ' restringido' : '') + '" data-curso="' + esc(c[0]) + '"><i>' + (restringido ? '⛔' : vencido ? '✖' : c[4] === 'por_vencer' ? '!' : '✔') + '</i><div><b>' + esc(c[0]) + '</b>' +
+      '<span class="vig">' + esc(restringido ? 'NO PUEDE REALIZARLO: ' + restringido : vencido ? 'Venció el ' + dmy(c[3]) : textoVigencia(c, h)) + '</span>' + (det.length ? '<small>' + esc(det.join(' · ')) + '</small>' : '') + '</div></li>';
+  }
+  /* (CDU) Las condiciones de trabajo que dicen que NO puede hacer algo («NO APTO PARA ALTURAS», «NO ESPACIOS CONFINADOS»): las palabras
+     de lo que no puede (sin las de relleno; las primeras 6 letras: ALTURA, ESPACI, CONFIN…), para poner la leyenda en rojo y marcar el
+     curso que choca con ella (pedido del usuario: «el supervisor debe ver la leyenda de que no se puede realizar trabajos en altura… y debe
+     ser la prioridad, debe aparecer antes que todos los cursos»). Un renglón sin «NO» («SÓLO TRABAJOS EN PISO») no marca ningún curso. */
+  var RELLENO = {};
+  ('APTO APTA APTOS APTAS PARA PUEDE PUEDEN DEBE DEBEN REALIZAR REALIZA HACER TRABAJO TRABAJOS TRABAJAR ACTIVIDAD ACTIVIDADES LABOR LABORES ' +
+   'OPERAR SOLO NINGUN NINGUNA NINGUNO TIPO TIPOS CUALQUIER ESTA ESTE ESTAS ESTOS HASTA NUEVO AVISO PERMITIDO PERMITIDA AUTORIZADO ' +
+   'AUTORIZADA RESTRINGIDO RESTRINGIDA RESTRICCION RESTRICCIONES PROHIBIDO PROHIBIDA IMPEDIDO IMPEDIDA MEDICO MEDICA ORDEN CONDICION ' +
+   'CONDICIONES PERSONA PERSONAL PLANTA AREA AREAS ZONA ZONAS DONDE COMO SEGUN PUESTO ENTRAR INGRESAR ESTAR TAREA TAREAS DESDE MIENTRAS ' +
+   'EJEMPLO PRUEBA').split(' ').forEach(function (w) { RELLENO[w] = 1; });
+  function letras(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); }
+  function noPuede(ct) {
+    var out = [];
+    letras(ct).split(/[;,·\/\n.()]+/).forEach(function (renglon) {
+      var ws = renglon.replace(/[^A-Z0-9 ]+/g, ' ').trim().split(/\s+/);
+      if (!ws.some(function (w) { return w === 'NO' || w === 'NI' || /^(PROHIBID|RESTRING|RESTRICC|IMPEDID)/.test(w); })) return;
+      ws.forEach(function (w) {
+        if (w.length < 4 || RELLENO[w] || /^\d+$/.test(w)) return;
+        var k = w.length <= 6 && /S$/.test(w) ? w.slice(0, -1) : w.slice(0, 6);      // «GRUAS» → «GRUA» (también «GRUA»)
+        if (out.indexOf(k) < 0) out.push(k);
+      });
+    });
+    return out;
+  }
+  /** ¿El curso (su nombre o su grupo: «IZAJE», «ALTURAS») es de lo que no puede hacer? */
+  function chocaCurso(c, claves) {
+    if (!claves.length) return false;
+    var ws = letras(c[0] + ' ' + (c[1] || '')).replace(/[^A-Z0-9 ]+/g, ' ').trim().split(/\s+/);
+    return ws.some(function (w) { return claves.some(function (k) { return w.length >= k.length && w.slice(0, k.length) === k; }); });
+  }
+  function mostrar(r, callado) {
+    ULTIMA = r;
+    var C = copia(), codigo = String(r.codigo || '').trim().toUpperCase(), h = hoy();
+    var prueba = !/[A-Z]/.test(codigo) && (!!r.prueba || esPrueba(codigo));
+    var x = prueba ? personaDePrueba(codigo, h) : personaDe(r, codigo);       // con internet (CDU), la del servidor
+    if (!r._hora) { var t = new Date(); r._hora = dos(t.getHours()) + ':' + dos(t.getMinutes()); }
+    var hora = r._hora, html = '';
+    if (/[A-Z]/.test(codigo)) {
+      // Una credencial temporal («CDU-0100»): es de visitas o inducción, no de una persona
+      html = '<span class="carnet">' + esc(codigo) + '</span><div class="fuera">Es una credencial temporal</div>' +
+             '<p class="nota">Se presta a visitas o a quien está en inducción: no es de una persona y no tiene cursos. Escanea su carnet.</p>';
+    } else if (!x) {
+      html = '<span class="carnet">' + esc(textoCarnet(codigo)) + '</span><div class="fuera">No está en la base del personal</div>' +
+             '<p class="nota">' + (+C.total ? 'Revisa que el carnet sea de esta planta. Con internet, la base del equipo se pone al día sola.'
+                                            : 'Este equipo todavía no tiene los cursos del personal: conéctate a internet.') + '</p>';
+    } else {
+      var cursos = (Array.isArray(x[3]) ? x[3] : []).map(function (c) { return estadoCurso(c, h); });
+      var orden = { vigente: 0, por_vencer: 1, vencido: 2 };
+      cursos.sort(function (a, b) { return orden[a[4]] - orden[b[4]] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0); });
+      var activos = cursos.filter(function (c) { return c[4] !== 'vencido'; }), vencidos = cursos.filter(function (c) { return c[4] === 'vencido'; });
+      // (CDU) sus condiciones de trabajo: lo que NO puede hacer, y los cursos vigentes que chocan con eso (no los puede realizar)
+      var ct = x[4] ? String(x[4]) : '', claves = noPuede(ct);
+      var restringidos = activos.filter(function (c) { return chocaCurso(c, claves); });
+      var puede = activos.filter(function (c) { return !chocaCurso(c, claves); });
+      html = (prueba ? '<div class="prueba" id="res-prueba"><i>🧪</i><span>Código de PRUEBA: así se ven los cursos de una persona. No es una persona real.</span></div>' : '') +
+             '<span class="carnet">' + esc(prueba ? 'PRUEBA · ' + codigo : textoCarnet(String(x[0] || codigo))) + '</span>' +
+             '<div class="nombre" id="res-nombre">' + esc(x[1] || '') + '</div><div class="empresa">' + esc(x[2] || 'Sin empresa en la base') + '</div>';
+      // (CDU) sus condiciones de trabajo u observaciones de la base de ingreso: LA PRIORIDAD, antes de todos los cursos (pedido del
+      // usuario: «Cuando el supervisor escanee… deberá aparecer esa leyenda de no apto para alturas» y «debe ser la prioridad, debe
+      // aparecer antes que todos los cursos»); en rojo si dice que NO puede hacer algo
+      if (ct) html += '<div class="condiciones' + (claves.length ? ' no-apto' : '') + '" id="res-condiciones"><b>' + (claves.length ? '⛔' : '⚠') +
+        ' CONDICIONES DE TRABAJO</b><span>' + esc(ct) + '</span>' + (restringidos.length ? '<small>No puede realizar ' +
+        esc(restringidos.map(function (c) { return c[0]; }).join(', ')) + ' aunque su curso esté vigente.</small>' : '') + '</div>';
+      if (!cursos.length) html += '<div class="resumen gris"><i>—</i><span>Sin cursos registrados</span></div><p class="nota">La base de ingreso no trae cursos DC-3 de esta persona.</p>';
+      else {
+        // primero los cursos vigentes que NO puede realizar (chocan con sus condiciones de trabajo), después los que sí
+        if (restringidos.length) html += '<div class="resumen no" id="res-restringidos-tx"><i>⛔</i><span>' + restringidos.length +
+          (restringidos.length === 1 ? ' curso vigente que NO puede realizar' : ' cursos vigentes que NO puede realizar') + '</span></div>' +
+          '<ul id="res-restringidos">' + restringidos.map(function (c) { return filaCurso(c, h, ct); }).join('') + '</ul>';
+        html += puede.length ? '<div class="resumen si" id="res-resumen"><i>✔</i><span>' + puede.length + (puede.length === 1 ? ' curso DC-3 vigente' : ' cursos DC-3 vigentes') + '</span></div>'
+                             : '<div class="resumen no" id="res-resumen"><i>✖</i><span>' + (restringidos.length ? 'Sin otros cursos DC-3 vigentes' : 'Sin cursos DC-3 vigentes') + '</span></div>';
+        if (puede.length) html += '<ul id="res-activos">' + puede.map(function (c) { return filaCurso(c, h); }).join('') + '</ul>';
+        if (vencidos.length) html += '<details id="res-vencidos"' + (activos.length ? '' : ' open') + '><summary>' + vencidos.length + (vencidos.length === 1 ? ' vencido (no cuenta)' : ' vencidos (no cuentan)') + '</summary><ul>' +
+                                     vencidos.map(function (c) { return filaCurso(c, h); }).join('') + '</ul></details>';
+      }
+    }
+    if (!/[A-Z]/.test(codigo)) html += htmlIncPersona(codigo, prueba);     // levantarle una incidencia (y las que ya se le levantaron hoy)
+    html += '<p class="hora">Escaneado a las ' + hora + (r.manual ? ' · número escrito a mano' : '') + '</p>';
+    // De dónde salió (consulta en línea, CDU): la base de datos del servidor o, sin internet, la copia del equipo
+    if (!prueba && r._de) html += '<p class="origen" id="res-origen">' + (r._de === 'servidor' && r._srv && r._srv.t > T_COPIA ? '✓ Consultado en la base de datos'
+      : r._de === 'servidor' ? '✓ Con la copia del equipo, al día' : r._de === 'sin-internet' ? '📦 Sin internet: con la copia de este equipo' : '📦 El servidor no contestó: con la copia de este equipo') + '</p>';
+    var el = $('res');
+    el.innerHTML = html; el.hidden = false;
+    document.body.classList.add('con-res');
+    $('b-escanear-tx').textContent = 'ESCANEAR OTRO QR';
+    if (!callado) window.scrollTo(0, 0);
+  }
+
+  /* ══ Incidencias (api/IncidenciasSupervisor.php) ══════════════════════════════════════════════════════════════════════════
+     Pedido del usuario: «levantar incidencias, escanear el QR de una persona y que haya opciones predeterminadas, mal uso de PP o
+     alguna incidencia general como un trabajo mal ejecutado, sin el equipo adecuado… prefiero que primero sea la lista y la
+     fotografía sea opcional». La lista es la regla supervisor.incidencias (la manda el servidor con las del lector); se guarda en el
+     equipo (IndexedDB «ca_sup», con su foto) y se manda sola, también lo que se levantó sin internet. */
+  var CLAVE_NOMBRE = 'ca_sup_nombre', DIAS_MIAS = 7, MAX_MIAS = 60, HORAS_QUITAR = 18;
+  var MIAS = [], ENVIANDO = false, QUITADAS = {};     // lo que levantó este teléfono (lo más nuevo primero); si se está mandando; las deshechas
+  var TIPOS_OMISION = [                                       // las de la regla, por si este equipo todavía no la tiene
+    { clave: 'EPP', texto: 'Mal uso del EPP', ayuda: 'Casco, lentes, guantes, arnés… mal puestos o sin usar', icono: '🦺' },
+    { clave: 'TRABAJO', texto: 'Trabajo mal ejecutado', ayuda: '', icono: '🛠️' },
+    { clave: 'EQUIPO', texto: 'Sin el equipo adecuado', ayuda: 'La herramienta o el equipo que pide el trabajo', icono: '🧰' },
+    { clave: 'INSEGURO', texto: 'Acto inseguro', ayuda: 'Se pone en riesgo o pone en riesgo a otros', icono: '⚠️' },
+    { clave: 'PERMISO', texto: 'Sin permiso de trabajo', ayuda: '', icono: '📋' },
+    { clave: 'SENAL', texto: 'No respeta señalamientos o barricadas', ayuda: '', icono: '🚧' },
+    { clave: 'OTRO', texto: 'Otra incidencia', ayuda: 'Escribe qué pasó', icono: '✏️' }
+  ];
+  function tiposInc() {
+    var l = (((leer(CLAVE_REGLAS, {}) || {}).supervisor || {}).incidencias) || [], out = [], vistos = {};
+    (Array.isArray(l) ? l : []).forEach(function (x) {
+      var c = String((x && x.clave) || '').trim().toUpperCase();
+      if (!/^[A-Z0-9_]{1,18}$/.test(c) || !x.texto || vistos[c]) return;
+      vistos[c] = 1; out.push({ clave: c, texto: String(x.texto), ayuda: String(x.ayuda || ''), icono: String(x.icono || '') });
+    });
+    return out.length ? out : TIPOS_OMISION;
+  }
+  function vistaPrevia() { return !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa); }
+  function horaTxt(d) { return fechaDe(d) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds()); }
+  function nuevoUid() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    var s = ''; for (var i = 0; i < 32; i++) s += Math.floor(Math.random() * 16).toString(16);
+    return 'sup-' + s;
+  }
+
+  /* ── Lo guardado en el equipo: IndexedDB «ca_sup» (en CDU, js/planta.js le pone el prefijo de la planta); si no se puede,
+        localStorage (la foto, como texto) ── */
+  var BDP = null, SIN_BD = false, CLAVE_LS = 'ca_sup_incidencias';
+  function bd() {
+    if (SIN_BD) return Promise.reject(new Error('sin IndexedDB'));
+    if (BDP) return BDP;
+    BDP = new Promise(function (ok, mal) {
+      try {
+        var q = indexedDB.open('ca_sup', 1);
+        q.onupgradeneeded = function () { var d = q.result; if (!d.objectStoreNames.contains('inc')) d.createObjectStore('inc', { keyPath: 'uid' }); };
+        q.onsuccess = function () { ok(q.result); };
+        q.onerror = function () { mal(q.error || new Error('IndexedDB')); };
+        q.onblocked = function () { mal(new Error('IndexedDB ocupada')); };
+      } catch (e) { mal(e); }
+    });
+    BDP.catch(function () { SIN_BD = true; BDP = null; });
+    return BDP;
+  }
+  function enBd(modo, fn) {
+    return bd().then(function (d) {
+      return new Promise(function (ok, mal) {
+        var t = d.transaction('inc', modo), q = fn(t.objectStore('inc'));
+        t.oncomplete = function () { ok(q && 'result' in q ? q.result : undefined); };
+        t.onerror = t.onabort = function () { mal(t.error || new Error('IndexedDB')); };
+      });
+    });
+  }
+  function lsTodas() { var l = leer(CLAVE_LS, []); return Array.isArray(l) ? l : []; }
+  function lsGuardar(l) { try { localStorage.setItem(CLAVE_LS, JSON.stringify(l)); return true; } catch (e) { return false; } }
+  function todas() { return enBd('readonly', function (s) { return s.getAll(); }).catch(function () { return lsTodas(); }); }
+  function ponerLocal(it) {
+    return enBd('readwrite', function (s) { s.put(it); }).catch(function () {
+      // Sin IndexedDB: en localStorage, con la foto como texto (si no cabe, sin la foto)
+      var copiaIt = Object.assign({}, it), l = lsTodas().filter(function (x) { return x.uid !== it.uid; });
+      return (it.foto && it.foto instanceof Blob ? blobATexto(it.foto) : Promise.resolve(it.foto || null)).then(function (f) {
+        copiaIt.foto = f; l.push(copiaIt);
+        if (lsGuardar(l)) return;
+        copiaIt.foto = null; copiaIt.sinFoto = !!f;
+        if (!lsGuardar(l)) throw new Error('Este teléfono ya no tiene espacio.');
+      });
+    });
+  }
+  function quitarLocal(uid) {
+    return enBd('readwrite', function (s) { s.delete(uid); }).catch(function () { lsGuardar(lsTodas().filter(function (x) { return x.uid !== uid; })); });
+  }
+  function blobATexto(b) { return new Promise(function (ok) { var f = new FileReader(); f.onload = function () { ok(f.result); }; f.onerror = function () { ok(null); }; f.readAsDataURL(b); }); }
+  function fotoParaEnviar(f) {
+    if (!f) return null;
+    if (f instanceof Blob) return f;
+    var m = /^data:([^;]+);base64,(.*)$/.exec(String(f));                     // la de localStorage
+    if (!m) return null;
+    var bin = atob(m[2]), a = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return new Blob([a], { type: m[1] });
+  }
+
+  /* ── La ventana ── */
+  var INC = null;                // { codigo, prueba, x (de la copia de los cursos), tipo, foto (Blob), mini (dataURL) }
+  function htmlIncPersona(codigo, prueba) {
+    var k = claveId(codigo), h = hoy();
+    var mias = prueba ? [] : MIAS.filter(function (x) { return claveId(x.codigo) === k && String(x.capturado).slice(0, 10) === h; });
+    return '<div class="inc-acc" id="res-inc">' + mias.map(function (x) {
+      return '<div class="inc-hecha">⚠ Le levantaste una incidencia a las ' + esc(String(x.capturado).slice(11, 16)) + ': ' + esc(x.tipoTexto) +
+             '<small>' + esc(textoEstado(x)) + '</small></div>';
+    }).join('') + '<button type="button" data-inc="1">⚠ ' + (mias.length ? 'Levantarle otra incidencia' : 'Levantar incidencia a esta persona') + '</button></div>';
+  }
+  $('res').addEventListener('click', function (ev) { if (ev.target.closest('[data-inc]') && ULTIMA) abrirInc(ULTIMA); });
+
+  function pintarTipos() {
+    $('inc-tipos').innerHTML = tiposInc().map(function (t) {
+      return '<button type="button" role="radio" aria-checked="' + (INC && INC.tipo === t.clave ? 'true' : 'false') + '" data-tipo="' + esc(t.clave) + '">' +
+        (t.icono ? '<i aria-hidden="true">' + esc(t.icono) + '</i>' : '') + '<b>' + esc(t.texto) + '</b>' + (t.ayuda ? '<small>' + esc(t.ayuda) + '</small>' : '') + '</button>';
+    }).join('');
+  }
+  function tipoSel() { var c = INC && INC.tipo; return tiposInc().filter(function (t) { return t.clave === c; })[0] || null; }
+  function pintarDetalle() {
+    var otro = INC && INC.tipo === 'OTRO';
+    $('inc-detalle-lbl').textContent = otro ? '¿Qué pasó? (escríbelo)' : 'Comentario (opcional)';
+  }
+  function msgInc(t) { var m = $('inc-msg'); m.textContent = t || ''; m.hidden = !t; if (t) m.scrollIntoView({ block: 'nearest' }); }
+  function abrirInc(r) {
+    var codigo = String((r && r.codigo) || '').trim().toUpperCase();
+    if (!codigo) return;
+    if (/[A-Z]/.test(codigo)) { toast('Es una credencial temporal: la incidencia se levanta con el carnet de la persona.', true); return; }
+    var prueba = !!r.prueba || esPrueba(codigo);
+    var x = prueba ? personaDePrueba(codigo, hoy()) : personaDe(r, codigo);       // con internet (CDU), la del servidor
+    INC = { codigo: codigo, prueba: prueba, x: x, tipo: '', foto: null, mini: '' };
+    $('inc-persona').innerHTML = '<span class="carnet">' + esc(prueba ? 'PRUEBA · ' + codigo : textoCarnet(String((x && x[0]) || codigo))) + '</span>' +
+      (x ? '<div class="nombre" id="inc-nombre">' + esc(x[1] || '') + '</div><div class="empresa">' + esc(x[2] || 'Sin empresa en la base') + '</div>'
+         : '<div class="fuera">No está en la base del personal</div><small>Se guarda con su número: revisa que sea el carnet correcto.</small>');
+    $('inc-prueba').hidden = !prueba;
+    pintarTipos(); pintarDetalle();
+    $('inc-detalle').value = '';
+    quitarFoto();
+    $('inc-quien-c').hidden = !enlace;                 // con su cuenta, el servidor pone el nombre de la cuenta
+    if (enlace) $('inc-quien').value = leer(CLAVE_NOMBRE, '') || '';
+    msgInc('');
+    $('inc-guardar').disabled = false;
+    $('v-inc').hidden = false; document.body.classList.add('hoja-abierta');
+    $('v-inc').querySelector('.hoja-in').scrollTop = 0;
+  }
+  function cerrarInc() { $('v-inc').hidden = true; document.body.classList.remove('hoja-abierta'); INC = null; }
+  $('inc-cerrar').addEventListener('click', cerrarInc);       // (tocar fuera de la ventana no la cierra: no se pierde lo escrito)
+  $('inc-tipos').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-tipo]');
+    if (!b || !INC) return;
+    INC.tipo = b.dataset.tipo;
+    [].forEach.call($('inc-tipos').querySelectorAll('[data-tipo]'), function (o) { o.setAttribute('aria-checked', o === b ? 'true' : 'false'); });
+    pintarDetalle(); msgInc('');
+    if (INC.tipo === 'OTRO') $('inc-detalle').focus();
+  });
+
+  /* ── La foto (opcional): la cámara del teléfono; se achica aquí (1280 px) y se guarda con la incidencia ── */
+  function quitarFoto() {
+    if (INC) { INC.foto = null; INC.mini = ''; }
+    $('inc-foto-prev').hidden = true; $('inc-foto-img').removeAttribute('src'); $('inc-foto-b').hidden = false;
+  }
+  function pedirFoto() { $('inc-archivo').value = ''; $('inc-archivo').click(); }
+  $('inc-foto-b').addEventListener('click', pedirFoto);
+  $('inc-foto-otra').addEventListener('click', pedirFoto);
+  $('inc-foto-quitar').addEventListener('click', quitarFoto);
+  function achicar(archivo) {
+    return new Promise(function (ok, mal) {
+      var url = URL.createObjectURL(archivo), img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, 1280 / Math.max(w, h)), km = Math.min(1, 200 / Math.max(w, h));
+          var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          var m = document.createElement('canvas'); m.width = Math.max(1, Math.round(w * km)); m.height = Math.max(1, Math.round(h * km));
+          m.getContext('2d').drawImage(img, 0, 0, m.width, m.height);
+          var mini = m.toDataURL('image/jpeg', 0.7);
+          URL.revokeObjectURL(url);
+          c.toBlob(function (b) { if (b) ok({ foto: b, mini: mini }); else mal(new Error('No se pudo preparar la foto.')); }, 'image/jpeg', 0.82);
+        } catch (e) { URL.revokeObjectURL(url); mal(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('No se pudo leer la foto: vuelve a tomarla.')); };
+      img.src = url;
+    });
+  }
+  $('inc-archivo').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f || !INC) return;
+    var esta = INC;
+    achicar(f).then(function (r) {
+      if (INC !== esta) return;                       // ya se cerró la ventana
+      INC.foto = r.foto; INC.mini = r.mini;
+      $('inc-foto-img').src = r.mini; $('inc-foto-prev').hidden = false; $('inc-foto-b').hidden = true; msgInc('');
+    }, function (e) { msgInc(e.message || 'No se pudo leer la foto.'); });
+  });
+
+  /* ── Guardar: en el equipo y se manda sola ── */
+  $('inc-guardar').addEventListener('click', function () {
+    if (!INC) return;
+    var t = tipoSel(), det = $('inc-detalle').value.replace(/\s+/g, ' ').trim(), quien = $('inc-quien').value.replace(/\s+/g, ' ').trim();
+    if (!t) { msgInc('Elige qué pasó.'); return; }
+    if (t.clave === 'OTRO' && !det) { msgInc('Escribe qué pasó.'); $('inc-detalle').focus(); return; }
+    if (enlace && !quien) { msgInc('Escribe tu nombre: quién levanta la incidencia.'); $('inc-quien').focus(); return; }
+    if (enlace) guardar(CLAVE_NOMBRE, quien);
+    if (vistaPrevia()) { cerrarInc(); toast('Vista previa: aquí sólo se ve; la incidencia no se guarda.'); return; }
+    if (INC.prueba) { cerrarInc(); toast('🧪 Código de PRUEBA: así se guarda una incidencia (ésta no se guardó).'); return; }
+    var x = INC.x, ahora = new Date();
+    var it = { uid: nuevoUid(), codigo: INC.codigo, carnet: textoCarnet(String((x && x[0]) || INC.codigo)), nombre: (x && x[1]) || '', empresa: (x && x[2]) || '',
+               tipo: t.clave, tipoTexto: t.texto, icono: t.icono, detalle: det, quien: enlace ? quien : '', capturado: horaTxt(ahora),
+               foto: INC.foto || null, mini: INC.mini || '', estado: 'pend', creado: ahora.getTime() };
+    $('inc-guardar').disabled = true;
+    ponerLocal(it).then(function () {
+      cerrarInc();
+      MIAS.unshift(it);
+      if (ULTIMA) mostrar(ULTIMA, true);
+      pintarMias();
+      avisoDeshacer('✔ Incidencia guardada: ' + it.tipoTexto + (it.nombre ? ' · ' + it.nombre : ''), it.uid);
+      enviar();
+    }, function (e) { $('inc-guardar').disabled = false; msgInc('No se pudo guardar en este teléfono: ' + ((e && e.message) || 'sin espacio') + '.'); });
+  });
+  var tAviso;
+  function avisoDeshacer(texto, uid) {
+    var el = $('toast');
+    el.innerHTML = '<span>' + esc(texto) + '</span><button type="button" class="deshacer">Deshacer</button>';
+    el.className = 'toast'; el.hidden = false;
+    el.querySelector('.deshacer').onclick = function () { el.hidden = true; quitar(uid, true); };
+    clearTimeout(tToast); clearTimeout(tAviso);
+    tAviso = setTimeout(function () { el.hidden = true; }, 8000);
+  }
+
+  /* ── Mandarlas: una por una, la más vieja primero; lo que no se pudo, se reintenta (al volver la señal, cada minuto) ── */
+  function mandar(it) {
+    var fd = new FormData();
+    fd.append('action', 'SUP_INCIDENCIA'); fd.append('uid', it.uid); fd.append('codigo', it.codigo); fd.append('tipo', it.tipo);
+    fd.append('detalle', it.detalle || ''); fd.append('capturado', it.capturado);
+    if (enlace) fd.append('quien', it.quien || leer(CLAVE_NOMBRE, '') || '');
+    var f = fotoParaEnviar(it.foto);
+    if (f) fd.append('foto', f, 'incidencia.jpg');
+    var h = enlace ? { 'X-Enlace': enlace } : { Authorization: 'Bearer ' + ses.token };
+    return fetch(API, { method: 'POST', headers: h, body: fd }).then(function (r) { return r.json(); }).then(function (r) {
+      if (r && r.codigo === 'ENLACE') { enlaceMal(r.message); throw new Error(r.message); }
+      if (r && r.codigo === 'SIN_SESION') { fuera(); throw new Error(r.message); }
+      return r || {};
+    });
+  }
+  function enviar() {
+    if (ENVIANDO || !puedePedir() || !enLinea() || vistaPrevia()) return Promise.resolve();
+    ENVIANDO = true;
+    return todas().then(function (l) {
+      var pend = l.filter(function (x) { return x.estado === 'pend'; }).sort(function (a, b) { return a.creado - b.creado; });
+      var i = 0;
+      function sig() {
+        if (i >= pend.length) return;
+        var it = pend[i++];
+        if (QUITADAS[it.uid]) { delete QUITADAS[it.uid]; return sig(); }          // la deshicieron antes de que le tocara
+        return mandar(it).then(function (r) {
+          if (QUITADAS[it.uid]) { delete QUITADAS[it.uid]; return r.status === 'success' ? quitarServidor(it.uid).then(sig, sig) : sig(); }   // la deshicieron mientras se mandaba
+          if (r.status === 'success') { it.estado = 'ok'; it.id = r.id || 0; it.enviado = horaTxt(new Date()); it.foto = null; delete it.error; }
+          else if (r.codigo === 'VISTA_PREVIA') return sig();
+          else { it.estado = 'error'; it.error = r.message || 'No se aceptó.'; }
+          return ponerLocal(it).then(sig);
+        });
+      }
+      return sig();
+    }).catch(function () {}).then(function () { ENVIANDO = false; pintarMias(true); });
+  }
+  function quitarServidor(uid) {
+    return api('SUP_INCIDENCIA_QUITAR', { uid: uid }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo quitar.');
+      return r;
+    });
+  }
+  /** Quitar la que se levantó por error: la que no se ha mandado, del equipo; la que ya llegó, también del servidor (18 h) */
+  function quitar(uid, deshacer) {
+    var it = MIAS.filter(function (x) { return x.uid === uid; })[0];
+    if (!it) return;
+    if (it.estado !== 'ok') {
+      if (ENVIANDO) QUITADAS[uid] = 1;
+      quitarLocal(uid).then(function () { toast(deshacer ? 'Se deshizo: la incidencia no se guardó.' : 'Incidencia quitada.'); pintarMias(true); });
+      return;
+    }
+    if (!enLinea()) { toast('Para quitarla se necesita internet.', true); return; }
+    quitarServidor(uid).then(function () { return quitarLocal(uid); }).then(function () {
+      toast(deshacer ? 'Se deshizo: la incidencia se quitó.' : 'Incidencia quitada.'); pintarMias(true);
+    }, function (e) { toast((e && e.message) || 'No se pudo quitar.', true); });
+  }
+
+  /* ── «Incidencias que levantaste» (este teléfono, los últimos 7 días) ── */
+  function textoEstado(x) {
+    if (x.estado === 'ok') return '✔ Enviada';
+    if (x.estado === 'error') return '✖ No se aceptó: ' + (x.error || '');
+    return '⏳ Por enviar' + (enLinea() ? '' : ' (sin internet: se manda sola al volver la señal)');
+  }
+  function pintarMias(conMostrar) {
+    return todas().then(function (l) {
+      var limite = Date.now() - DIAS_MIAS * 86400000;
+      l.sort(function (a, b) { return b.creado - a.creado; });
+      var viejas = l.filter(function (x, i) { return x.estado === 'ok' && (x.creado < limite || i >= MAX_MIAS); });
+      viejas.forEach(function (x) { quitarLocal(x.uid); });
+      MIAS = l.filter(function (x) { return viejas.indexOf(x) < 0; });
+      var pend = MIAS.filter(function (x) { return x.estado === 'pend'; }).length, mal = MIAS.filter(function (x) { return x.estado === 'error'; }).length;
+      $('mis-inc').hidden = !MIAS.length;
+      $('mis-inc-tit').textContent = 'Incidencias que levantaste (' + MIAS.length + ')' + (pend ? ' · ' + pend + ' por enviar' : '') + (mal ? ' · ' + mal + ' no se aceptaron' : '');
+      if (mal) $('mis-inc').open = true;
+      $('mis-inc-l').innerHTML = MIAS.map(function (x) {
+        var cuando = String(x.capturado).slice(0, 10) === hoy() ? 'hoy ' + String(x.capturado).slice(11, 16) : dmy(String(x.capturado).slice(0, 10)) + ' ' + String(x.capturado).slice(11, 16);
+        var puedeQuitar = x.estado !== 'ok' || Date.now() - x.creado < HORAS_QUITAR * 3600000;
+        return '<li data-uid="' + esc(x.uid) + '">' + (x.mini ? '<img alt="" src="' + esc(x.mini) + '">' : '') + '<div class="tx"><b>' + esc((x.icono ? x.icono + ' ' : '') + x.tipoTexto) + '</b>' +
+          '<small>' + esc((x.nombre || 'No está en la base') + ' · ' + x.carnet + ' · ' + cuando) + '</small>' + (x.detalle ? '<small>«' + esc(x.detalle) + '»</small>' : '') +
+          '<span class="est ' + (x.estado === 'ok' ? 'ok' : x.estado === 'error' ? 'mal' : 'pend') + '">' + esc(textoEstado(x)) + '</span>' +
+          '<div class="acc">' + (x.estado === 'error' ? '<button type="button" class="link" data-reintentar>Reintentar</button>' : '') +
+          (puedeQuitar ? '<button type="button" class="link" data-quitar>' + (x.estado === 'error' ? 'Descartar' : 'Quitar') + '</button>' : '') + '</div></div></li>';
+      }).join('');
+      if (conMostrar && ULTIMA && !$('res').hidden) mostrar(ULTIMA, true);
+    });
+  }
+  $('mis-inc-l').addEventListener('click', function (ev) {
+    var li = ev.target.closest('li[data-uid]');
+    if (!li) return;
+    var uid = li.dataset.uid, it = MIAS.filter(function (x) { return x.uid === uid; })[0];
+    if (!it) return;
+    if (ev.target.closest('[data-reintentar]')) { it.estado = 'pend'; delete it.error; ponerLocal(it).then(function () { pintarMias(true); enviar(); }); return; }
+    if (ev.target.closest('[data-quitar]')) {
+      if (!confirm(it.estado === 'error' ? '¿Descartar esta incidencia? No se guardó en el sistema.' : '¿Quitar esta incidencia? Sólo si se levantó por error.')) return;
+      quitar(uid, false);
+    }
+  });
+
+  /* ── El botón de inicio: escanear el QR y abrir la ventana (también enseña a la persona con sus cursos) ── */
+  $('b-incidencia').addEventListener('click', function () {
+    var b = this;
+    if (b.disabled) return;
+    if (!LECTOR) { toast('Este equipo no puede leer el QR.', true); return; }
+    b.disabled = true;
+    var o = Object.assign(opciones(), { titulo: 'INCIDENCIA', subtitulo: 'Acerca el QR del carnet de la persona.', botonEscrito: 'Continuar' });
+    Promise.resolve().then(function () { return LECTOR.leer(o); }).then(function (r) {
+      if (!r || r.cancelado) { b.disabled = false; if (r && r.error) toast(r.error, true); return; }
+      if (r.manual && navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}   // (al leer el QR ya vibró el lector)
+      // Con internet (CDU), de quién es según la base de datos; sin internet, la copia del equipo
+      return conAvisoConsulta(consultarCursos(r), r).then(function (de) {
+        b.disabled = false;
+        if (de === 'enlace') return;
+        mostrar(r);
+        abrirInc(r);
+      });
+    }, function (e) { b.disabled = false; toast((e && e.message) || 'No se pudo abrir la cámara.', true); });
+  });
+
+  /* ── Salir y la contraseña ── */
+  $('b-salir').addEventListener('click', function () { api('LOGOUT', {}).then(fuera, fuera); });
+  $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
+  $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
+  $('f-pass').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var m = $('msg-pass');
+    function msg(t, bien) { m.textContent = t; m.className = 'aviso ' + (bien ? 'bien' : 'mal'); m.hidden = false; }
+    if ($('p-nueva').value !== $('p-nueva2').value) { msg('Las dos contraseñas nuevas no coinciden.'); return; }
+    $('b-pass-ok').disabled = true;
+    api('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
+      $('b-pass-ok').disabled = false;
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); } else msg((r && r.message) || 'No se pudo cambiar.');
+    }).catch(function () { $('b-pass-ok').disabled = false; msg('No se pudo conectar con el servidor.'); });
+  });
+
+  /* ── Al día: al abrir, cada 5 minutos, al volver la señal y al volver a la pantalla; lo que levantó sin señal se manda solo
+        (al volver la señal, al volver a la pantalla y cada minuto mientras haya algo por enviar) ── */
+  window.addEventListener('online', function () { bajarReglas(); actualizar(); enviar(); });
+  window.addEventListener('offline', function () { pintarBase(); pintarMias(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { actualizar(); enviar(); } });
+  setInterval(function () { if (!document.hidden) actualizar(); }, 5 * 60 * 1000);
+  setInterval(function () { if (MIAS.some(function (x) { return x.estado === 'pend'; })) enviar(); }, 60 * 1000);
+  pintarBase();
+  pintarMias().then(enviar, function () {});
+  bajarReglas().then(actualizar);
+})();
+</script>
+</body>
+</html>

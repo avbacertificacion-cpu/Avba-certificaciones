@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Iniciar sesión · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- aquí la vista previa de los perfiles (CDU) termina: siempre es la sesión de verdad -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Inicio de sesión de la plataforma Control de Accesos, con cuentas PROPIAS
+  (no son las del Sistema de Gestión). La sesión se guarda en ca_sesion.
+  Mientras la base no tenga ninguna cuenta, ofrece crear la primera de
+  Administración con la clave de instalación de config/config.php.
+-->
+</head>
+<body>
+<header class="cab">
+  <img src="assets/logos/avba.png" alt="AVBA">
+  <h1>Control de Accesos <span class="planta-nombre" data-planta="siempre" hidden></span></h1>
+  <p>Entradas y salidas de la planta con la credencial de acceso</p>
+</header>
+<main>
+  <!-- Entrar -->
+  <form class="card" id="f-login" autocomplete="on" hidden>
+    <h2>Iniciar sesión</h2>
+    <p style="margin-bottom:14px">Con tu cuenta de Control de Accesos (guardia de caseta, administrador de la planta, cliente o Administración AVBA).</p>
+    <div class="aviso mal" id="err-login" hidden role="alert"></div>
+    <div class="campo"><label for="usuario">Usuario</label>
+      <input id="usuario" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="50"></div>
+    <div class="campo"><label for="password">Contraseña</label>
+      <div class="pass"><input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="button" data-ver="password" aria-label="Mostrar contraseña"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+    <button class="btn ancho" id="b-login" type="submit">Entrar</button>
+  </form>
+
+  <!-- Primera cuenta (sólo con la base vacía) -->
+  <form class="card" id="f-instalar" autocomplete="off" hidden>
+    <span class="etq">Instalación</span>
+    <h2 style="margin-top:8px">Crear la primera cuenta de Administración</h2>
+    <p style="margin-bottom:14px">La plataforma todavía no tiene cuentas. Escribe la <b>clave de instalación</b> que pusiste en <code>config/config.php</code> del servidor y los datos de tu cuenta. Después, desde «Cuentas», das de alta a los guardias y al administrador de la planta.</p>
+    <div class="aviso mal" id="err-instalar" hidden role="alert"></div>
+    <div class="aviso info" id="sin-clave" hidden>Falta una clave de instalación propia en <code>config/config.php</code> del servidor (CLAVE_INSTALACION, de al menos 8 caracteres y distinta a la de la plantilla). Agrégala y recarga esta página.</div>
+    <div class="campo"><label for="i-clave">Clave de instalación</label><input id="i-clave" type="password" autocomplete="off" required></div>
+    <div class="campo"><label for="i-nombre">Tu nombre</label><input id="i-nombre" maxlength="150" required></div>
+    <div class="campo"><label for="i-usuario">Usuario</label><input id="i-usuario" autocapitalize="none" spellcheck="false" maxlength="50" required>
+      <small>Minúsculas, números, punto o guion; sin espacios. Ej.: admin.avba</small></div>
+    <div class="campo"><label for="i-pass">Contraseña</label>
+      <div class="pass"><input id="i-pass" type="password" autocomplete="new-password" minlength="8" required>
+        <button type="button" data-ver="i-pass" aria-label="Mostrar contraseña"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+      <small>Al menos 8 caracteres.</small></div>
+    <div class="campo"><label for="i-pass2">Repite la contraseña</label><input id="i-pass2" type="password" autocomplete="new-password" required></div>
+    <button class="btn ancho" id="b-instalar" type="submit">Crear cuenta y entrar</button>
+  </form>
+
+  <div class="card" id="cargando"><p>Cargando…</p></div>
+  <p style="text-align:center;font-size:13px;margin-top:6px"><a href="index.html" style="color:var(--sub)">Inicio</a></p>
+  <!-- Otra planta (cada una con sus propias cuentas): CDU, ATC… -->
+</main>
+
+<script src="js/destinos.js"></script>
+<script src="js/pendientes.js"></script>
+<script src="js/app-actualizar.js"></script>
+<script src="js/base-local.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+
+  function equipo() {
+    var ua = navigator.userAgent || '', m = /Android [\d.]+; ([^;)]+)/.exec(ua);
+    var app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LectorTarjeta
+      ? (window.CA_PLANTA && CA_PLANTA.app && CA_PLANTA.app !== 'atc' ? 'App ' + CA_PLANTA.appNombre + ' · ' : 'App Control de Accesos · ') : '';
+    return app + (m ? 'Android · ' + m[1].replace(/ Build.*/, '').trim()
+      : (/iPhone|iPad/.test(ua) ? 'iPhone/iPad' : (/Windows/.test(ua) ? 'Computadora Windows' : (/Mac OS X/.test(ua) ? 'Mac' : 'Navegador'))));
+  }
+  function post(accion, payload) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: accion, payload: payload }) })
+      .then(function (r) { return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); }); });
+  }
+  /* A dónde ir después de entrar: ?volver=accesos.html (sólo una página de aquí) o la de su perfil */
+  function destino(rol, sube) {                                          // sube: (ATC) la cuenta con «Puede subir el Excel de la base»
+    var v = new URLSearchParams(location.search).get('volver') || '';
+    if (/^[a-z0-9_-]+\.html$/i.test(v) && v !== 'login.html') {
+      if (rol === 'ACCESOS' && v !== 'accesos.html') v = '';            // el guardia sólo usa accesos.html
+      if (v === 'cuentas.html' && rol !== 'ADMIN') v = '';
+      if ((rol === 'CLIENTE' || rol === 'AVBA') && v !== 'tablero.html' && v !== 'index.html' && !(sube && v === 'cargar-base.html')) v = '';   // el cliente y el personal de AVBA sólo usan el tablero
+      if (rol === 'MEDICO' && v !== 'medico.html') v = '';             // el servicio médico sólo usa su pantalla
+      if (rol === 'SUPERVISOR' && v !== 'supervisor.html') v = '';     // y el supervisor, la suya (los cursos DC-3)
+      if (rol === 'AUXILIAR' && v !== 'cargar-base.html') v = '';      // y el auxiliar (CDU), la suya (subir el Excel de la base)
+      if (rol === 'DISPOSITIVOS' && v !== 'dispositivos.html' && !(sube && v === 'cargar-base.html')) v = '';  // y la de permisos de dispositivos electrónicos, la suya
+      if (rol === 'INDUCCION' && v !== 'inducciones.html') v = '';      // y el encargado de las inducciones, la suya
+      if (rol === 'REVISOR' && v !== 'documental.html') v = '';         // (TMZ) y la revisión documental, la suya
+      if (rol === 'PROVEEDOR' && v !== 'proveedor.html') v = '';        // (TMZ) y la cuenta de una empresa, su portal
+      if (v) return v;
+    }
+    return (window.CA_DESTINOS || {})[rol] || 'index.html';
+  }
+  /* Lo que se guarda de una sesión (ca_sesion, o la de otra planta con su prefijo) */
+  function sesionDe(s) {
+    return JSON.stringify({ token: s.token, usuario: s.usuario, nombre: s.nombre, rol: s.rol, turno: s.turno || '', modo: s.modo || '', expira: s.expira,
+                            llave_envio: s.llave_envio || '', base_local: !!s.base_local, plantas: s.plantas || [],
+                            descansos: !!s.descansos,          // (ATC) programa descansos: su menú y su tablero lo ofrecen
+                            subir_excel: !!s.subir_excel });   // (ATC) sube el Excel de la base: su página ofrece cargar-base.html
+  }
+  /* La cuenta del cliente (o del personal de AVBA, o del administrador de la planta) que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php):
+     con el mismo usuario y contraseña se abre también su sesión en las otras, así en el tablero cambia de una a otra sin volver a
+     entrar (desde su tablero o su menú). Sólo en un navegador (la app es de una planta). Si alguna no responde, no pasa nada: al abrirla pide entrar. */
+  function abrirEnLasOtras(plantas, datos) {
+    var P = window.CA_PLANTA;
+    if (!plantas || !plantas.length || !datos || !P || P.app) return Promise.resolve();
+    var aqui = P.clave || 'atc';
+    $('b-login').textContent = 'Entrando también a la planta ' + plantas.map(function (x) { return x.nombre; }).join(' y ') + '…';
+    return Promise.all(plantas.map(function (x) {
+      var base = x.clave === aqui ? '' : P.baseDe(x.clave);
+      if (x.clave !== aqui && !base) return null;
+      var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+      return fetch(base + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl ? ctl.signal : undefined,
+                                             body: JSON.stringify({ action: 'LOGIN', payload: datos }) })
+        .then(function (q) { return q.json(); })
+        .then(function (s) { if (s && s.status === 'success' && s.token) P.guardarDe(x.clave, CLAVE, sesionDe(s)); })
+        .catch(function () {})
+        .then(function () { clearTimeout(t); });
+    }));
+  }
+  function entrar(r, datos) {
+    try { localStorage.setItem(CLAVE, sesionDe(r)); } catch (e) {}
+    // En la app, esta tableta queda de la planta de esta cuenta: al abrir la app (que abre ATC) se cambia sola a la suya
+    if (window.CA_PLANTA) CA_PLANTA.recordarEquipo();
+    var ir = function () { abrirEnLasOtras(r.plantas, datos).then(function () { location.replace(destino(r.rol, r.subir_excel)); }); };
+    // Pedido del usuario: «al iniciar sesión se debe descargar una base de datos local para que las consultas sean rápidas
+    // y no dependamos del internet». La caseta, Administración, la planta y el servicio médico bajan aquí, con su avance a
+    // la vista, la base del personal, los avisos y las fotografías (js/base-local.js); después entran a su pantalla. Sólo en la
+    // planta que tiene la base local (el servidor lo dice: base_local, regla baseLocal de CDU); en ATC se entra directo, como siempre
+    if (r.base_local && window.CA_BASE && CA_BASE.necesita(r.rol)) CA_BASE.preparar({ rol: r.rol, token: r.token, alTerminar: ir });
+    else ir();
+  }
+  /* La cuenta es de otra planta (Auth::login → OTRA_PLANTA): se entra ahí sola, sin preguntar. Pedido del usuario: «el personal de
+     ATC y de CDU… cada quien a su planta. Ellos no tienen por qué seleccionar una». La cuenta se crea en su planta: ésa es su
+     asignación. Se entra con el inicio de sesión de esa planta (su servidor abre su sesión), la sesión se guarda con su prefijo
+     y, en la app, la tableta queda de esa planta (al abrirla, va directo a la suya). */
+  function entrarEnOtraPlanta(r, datos) {
+    var b = $('b-login'), P = window.CA_PLANTA;
+    // (también una planta que la página todavía no conoce por nombre: su carpeta es controlaccesos-<clave>)
+    var o = P && P.baseDe(r.planta) ? { url: P.baseDe(r.planta) + 'login.html' } : null;
+    var fallo = function (msg, espera) {
+      error('err-login', msg); b.disabled = false; b.textContent = 'Entrar';
+      if (espera > 0) esperar(espera);
+    };
+    if (!o) { fallo((r.message || 'Tu cuenta es de otra planta.') + ' Entra desde la dirección de esa planta.'); return; }
+    // La app propia de una planta (la de CDU) es sólo de esa planta: una cuenta de otra planta no entra aquí
+    if (P.app && P.app !== 'atc' && r.planta !== P.app) {
+      fallo('Tu cuenta es de la planta ' + (r.planta_nombre || r.planta) + '. Esta app es sólo de la planta ' + P.nombre + ': aquí sólo entran sus cuentas. ' +
+            'Para la planta ' + (r.planta_nombre || r.planta) + ' usa su app' + (r.planta === 'atc' ? ' («AVBA Control de Accesos»)' : ' («AVBA ' + (r.planta_nombre || String(r.planta || '').toUpperCase()) + '»)') + '.');
+      return;
+    }
+    var base = o.url.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');      // …/controlaccesos-cdu/
+    b.textContent = 'Entrando a la planta ' + (r.planta_nombre || '') + '…';
+    fetch(base + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'LOGIN', payload: datos }) })
+      .then(function (x) { return x.json().catch(function () { throw new Error('El servidor no respondió bien (' + x.status + ').'); }); })
+      .then(function (s) {
+        if (!s || s.status !== 'success') { fallo((s && s.message) || 'No se pudo entrar.', s && s.espera); return; }
+        P.guardarDe(r.planta, CLAVE, sesionDe(s));
+        P.recordarEquipo(r.planta);
+        // La base local se baja en la primera página de esa planta (con sus datos y su prefijo): ?base=1 (js/base-local.js), si esa
+        // planta la tiene (su servidor lo dice: base_local). Si la cuenta ve varias plantas (el cliente), también abre las otras
+        abrirEnLasOtras(s.plantas, datos).then(function () {
+          location.replace(base + destino(s.rol, s.subir_excel) + (s.base_local && window.CA_BASE && CA_BASE.necesita(s.rol) ? '?base=1' : ''));
+        });
+      })
+      .catch(function (e) { fallo(navigator.onLine === false ? 'Sin conexión a internet.' : e.message || 'No se pudo conectar con el servidor.'); });
+  }
+  function error(id, msg) { $(id).textContent = msg || ''; $(id).hidden = !msg; }
+
+  // Mostrar / ocultar contraseña
+  document.querySelectorAll('[data-ver]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var i = $(b.dataset.ver); i.type = i.type === 'password' ? 'text' : 'password';
+      b.setAttribute('aria-label', i.type === 'password' ? 'Mostrar contraseña' : 'Ocultar contraseña');
+    });
+  });
+
+  // Espera tras varios intentos fallidos: cuenta regresiva en el botón
+  var tEspera = null;
+  function esperar(seg) {
+    clearInterval(tEspera);
+    var b = $('b-login'), fin = Date.now() + seg * 1000;
+    function tic() {
+      var s = Math.ceil((fin - Date.now()) / 1000);
+      if (s <= 0) { clearInterval(tEspera); b.disabled = false; b.textContent = 'Entrar'; error('err-login', ''); return; }
+      b.disabled = true; b.textContent = 'Espera ' + s + ' s';
+    }
+    tic(); tEspera = setInterval(tic, 500);
+  }
+
+  $('f-login').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var b = $('b-login'); if (b.disabled) return;
+    error('err-login', ''); b.disabled = true; b.textContent = 'Entrando…';
+    var datos = { usuario: $('usuario').value.trim(), password: $('password').value, dispositivo_desc: equipo() };
+    post('LOGIN', datos).then(function (r) {
+      if (r && r.status === 'success') { entrar(r, datos); return; }
+      if (r && r.codigo === 'OTRA_PLANTA') { entrarEnOtraPlanta(r, datos); return; }
+      error('err-login', (r && r.message) || 'No se pudo entrar.');
+      b.disabled = false; b.textContent = 'Entrar';
+      if (r && r.espera > 0) esperar(r.espera);
+      $('password').select();
+    }).catch(function (e) {
+      error('err-login', navigator.onLine === false ? 'Sin conexión a internet.' : e.message || 'No se pudo conectar con el servidor.');
+      b.disabled = false; b.textContent = 'Entrar';
+    });
+  });
+
+  $('f-instalar').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    error('err-instalar', '');
+    if ($('i-pass').value !== $('i-pass2').value) { error('err-instalar', 'Las dos contraseñas no coinciden.'); return; }
+    var b = $('b-instalar'); b.disabled = true;
+    post('INSTALAR', { clave: $('i-clave').value, nombre: $('i-nombre').value, usuario: $('i-usuario').value.trim().toLowerCase(),
+                       password: $('i-pass').value, dispositivo_desc: equipo() }).then(function (r) {
+      if (r && r.status === 'success') { entrar(r); return; }
+      error('err-instalar', (r && r.message) || 'No se pudo crear la cuenta.'); b.disabled = false;
+    }).catch(function (e) { error('err-instalar', e.message || 'No se pudo conectar con el servidor.'); b.disabled = false; });
+  });
+
+  /* ¿Ya hay sesión? Se comprueba con el servidor antes de saltar */
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  var revisar = ses && ses.token
+    ? fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); })
+        .then(function (r) { if (r && r.status === 'success') { location.replace(destino(r.rol, r.subir_excel)); return true; }
+                             try { localStorage.removeItem(CLAVE); } catch (e) {} return false; })
+        .catch(function () { return false; })
+    : Promise.resolve(false);
+
+  revisar.then(function (yaDentro) {
+    if (yaDentro) return;
+    return fetch(API + '?action=INSTALAR_ESTADO').then(function (r) { return r.json(); }).then(function (r) {
+      $('cargando').hidden = true;
+      if (r && r.status === 'success' && r.instalar) {
+        $('f-instalar').hidden = false; $('sin-clave').hidden = !!r.con_clave; $('b-instalar').disabled = !r.con_clave;
+        $('i-clave').focus();
+      } else if (r && r.sin_config) {           // planta nueva sin instalar (CDU…): su base se da de alta en instalar.php
+        $('f-login').hidden = false;
+        $('err-login').innerHTML = 'Esta planta todavía no está instalada. <a href="instalar.php">Instalar la planta</a>';
+        $('err-login').hidden = false;
+      } else {
+        $('f-login').hidden = false; $('usuario').focus();
+        if (r && r.status === 'error') error('err-login', r.message);
+      }
+    });
+  }).catch(function () {
+    $('cargando').hidden = true; $('f-login').hidden = false;
+    error('err-login', 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.');
+  });
+})();
+  // Lo guardado en este equipo sin señal (de cualquier cuenta) se sube en cuanto hay internet
+  if (window.CA_PENDIENTES) CA_PENDIENTES.vigilar({ caseta: true, medico: true, asistencia: true });
+</script>
+</body>
+</html>

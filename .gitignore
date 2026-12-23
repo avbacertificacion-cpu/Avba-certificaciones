@@ -1,27 +1,15 @@
 # ── Credenciales: viven sólo en el servidor ──────────────
-config/config.php
+config.php
 .env
 .env.*
+*.jks
+*.keystore
 
-# ── Dependencias de Composer (las instala el despliegue) ─
+# ── Dependencias (las instala el despliegue) ─────────────
 vendor/
-
-# ── Archivos que genera la plataforma ────────────────────
-uploads/accesos/*
-!uploads/accesos/.htaccess
-!uploads/accesos/index.html
-uploads/demo-salas/
-uploads/demo-documental/
+node_modules/
 
 # ── Logs ─────────────────────────────────────────────────
 *.log
 
-# ── Lo que generan las pruebas locales (tests/referencia/correr.sh) ─
-tests/referencia/**/*.png
-tests/referencia/**/*.pdf
-tests/referencia/**/*.jpg
-tests/referencia/**/*.csv
-tests/referencia/**/*.xlsx
-tests/referencia/php/uploads/
-tests/referencia/php/uploads_lim/
-tests/referencia/php/prueba_accesos/
+# Lo que genera cada planta (sus archivos subidos y sus pruebas) lo dice su propio .gitignore

@@ -1,0 +1,5 @@
+# `api/CuentasCarga.php`
+
+La casilla «Puede subir el Excel de la base» de una cuenta.
+
+**La casilla «Puede subir el Excel de la base»** de una cuenta (sólo la planta con la regla `cargaPorCuenta`: ATC; `disponible`; cuidado 55): tabla `cuentas_carga` (usuario_id, activo, cambiado, por; nace completa), `ROLES` CLIENTE y DISPOSITIVOS, `cuentaPuede`, `cuentas`, `ponerCuenta` y `puede` (nunca en una vista previa). La usan `Auth` (`crear`/`editar` con `subir_excel`; `listar` responde `carga_roles` y, por cuenta, `subir_excel`; el inicio de sesión y `SESION`, `subir_excel`), `api/index.php` (`$subeExcel`: a esas cuentas sólo les abre `PADRON_IMPORTAR`) y `Personal::importar` (`$porCuenta`). En las páginas: `cuentas.html` (`#campo-carga`, `#c-carga`, «📤 Sube el Excel de la base» `[data-sube-excel]`), `dispositivos.html` (`#c-carga`), `tablero.html` (`#ir-carga`), `index.html` (`#m-carga`) y `cargar-base.html` (`CUENTA`: sólo «Cargar Excel», con «Regresar» `#atras`). Pruebas: `api_carga_cuenta_test.mjs`, `carga_cuenta_pantalla_test.js`.

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Inducciones · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  INDUCCIONES (perfil INDUCCION, en las dos plantas; cuidado 49 de CLAUDE.md). Pedido del usuario (19/12/2026): «Vamos a habilitar un
+  perfil para inducciones. En este perfil, la persona, el encargado de dar los cursos de inducción, va a anotar el número de inducciones
+  y va a tomar la evidencia fotográfica de las listas. Es algo similar a lo que se hace en servicio médico.»
+  · Sólo esto: el reporte de un día —cuántas personas tomaron la inducción, la foto de las listas (o su PDF) y una nota— y «Reportes que
+    mandaste» (js/reporte-induccion.js, api/ReportesInduccion.php). Sin señal se guarda en el teléfono y se manda solo. «Cambiar mi
+    contraseña» y «Salir» (avisa si queda alguno por enviar).
+  · Lo ven el administrador de la planta y Administración AVBA en reportes-induccion.html. Administración AVBA también puede abrir esta
+    página (con su flecha al menú); el administrador de la planta va a reportes-induccion.html.
+-->
+<style>
+  .pie{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  #f-pass{margin-top:12px}
+  .barra .atras[hidden]{display:none}
+  /* El reporte (lo mismo que el del servicio médico: medico.html) */
+  #c-rep > p{margin-bottom:12px}
+  .rep-estado{font-size:13.5px;font-weight:700;margin:-4px 0 12px;overflow-wrap:anywhere}
+  .rep-estado.ok{color:var(--verde)} .rep-estado.esp{color:var(--ambar)} .rep-estado.mal{color:var(--rojo)}
+  .rep-lbl{display:block;font-size:12.5px;font-weight:700;color:var(--sub);margin-bottom:6px}
+  .rep-dias{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .rep-dias button{border:2px solid var(--borde);background:#fff;border-radius:12px;padding:10px 6px;font:inherit;font-size:16px;font-weight:800;cursor:pointer;
+    color:var(--sub)}
+  .rep-dias button[aria-checked=true]{border-color:var(--azul);background:#E6F1FB;color:var(--azul-dark)}
+  .rep-fecha{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;margin-top:10px}
+  .rep-fecha label{font-size:12.5px;font-weight:700;color:var(--sub)}
+  .rep-fecha input{padding:9px 10px;border:1.5px solid var(--borde);border-radius:10px;font:inherit;font-size:15px;background:#fff;color:var(--texto)}
+  .rep-dia-tx{font-size:13.5px !important;margin-top:8px;color:var(--azul-dark) !important;font-weight:700}
+  #rep-ya{margin-top:8px}
+  input.rep-cant{font-size:34px;font-weight:900;text-align:center;max-width:170px;font-variant-numeric:tabular-nums;padding:8px}
+  .rep-hojas{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-bottom:10px}
+  .rep-h{position:relative;border:1.5px solid var(--borde);border-radius:10px;overflow:hidden;background:#f4f6fa;aspect-ratio:3/4;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  .rep-h img{width:100%;height:100%;object-fit:cover}
+  .rep-h b{position:absolute;left:0;right:0;bottom:0;background:rgba(11,37,69,.8);color:#fff;font-size:11.5px;text-align:center;padding:3px 2px}
+  .rep-h .x{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.62);color:#fff;font-size:19px;
+    line-height:30px;cursor:pointer;padding:0}
+  .rep-h .pdf{font-weight:900;color:var(--rojo);font-size:20px}
+  .rep-h small{font-size:11px;color:var(--sub);padding:0 6px 22px;text-align:center;overflow-wrap:anywhere;max-height:5em;overflow:hidden}
+  .rep-h .prep{font-size:12px;color:var(--sub)}
+  .rep-botones{gap:8px}
+  .rep-botones .btn{flex:1 1 150px}
+  #rep-hojas-tx{display:block;font-size:12.5px;color:var(--sub);margin-top:6px;line-height:1.4}
+  .rep-mios{margin-top:16px;border-top:1px solid var(--borde);padding-top:12px}
+  .rep-mios h3{font-size:14.5px;color:var(--azul-dark);margin-bottom:4px}
+  .rep-item{border-top:1px solid var(--borde);padding:10px 0}
+  .rep-item:first-child{border-top:0}
+  .rep-item .rep-t{font-weight:800;font-size:14.5px;overflow-wrap:anywhere}
+  .rep-item .rep-n{font-size:14px;margin-top:2px} .rep-item .rep-n b{font-size:17px}
+  .rep-item .rep-nota{font-size:13px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+  .rep-mini{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .rep-mini a,.rep-mini span{width:54px;height:70px;border-radius:8px;border:1px solid var(--borde);overflow:hidden;display:flex;align-items:center;
+    justify-content:center;background:#f4f6fa;font-size:11px;font-weight:800;color:var(--rojo);text-decoration:none;position:relative}
+  .rep-mini span.subida:after{content:"✔";position:absolute;right:2px;bottom:2px;background:var(--verde);color:#fff;border-radius:50%;width:16px;height:16px;
+    font-size:10px;line-height:16px;text-align:center}
+  .rep-mini img{width:100%;height:100%;object-fit:cover}
+  .rep-est{font-size:13px;margin-top:6px;font-weight:700;overflow-wrap:anywhere}
+  .rep-est.ok{color:var(--verde)} .rep-est.esp{color:var(--ambar)} .rep-est.mal{color:var(--rojo)}
+  .rep-acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .vacio{color:var(--sub);font-size:14px;padding:4px 0}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" id="b-menu" aria-label="Menú" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Inducciones <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="hola">El reporte de los cursos de inducción</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal">Esta página es de la cuenta del encargado de las inducciones.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <!-- El reporte de las inducciones (cuidado 49; js/reporte-induccion.js): cuántas personas y la foto de las listas; lo ve el administrador de la planta -->
+    <section class="card" id="c-rep" aria-labelledby="t-rep">
+      <h2 id="t-rep">📋 Reporte de inducciones</h2>
+      <p>De un día: cuántas personas tomaron la inducción y la foto de las listas que firmaron. Si diste varios grupos, manda un reporte por grupo. Lo ve el administrador de la planta.</p>
+      <p class="rep-estado" id="rep-estado" hidden></p>
+      <p class="aviso mal" id="rep-sin-bd" hidden>Este equipo no puede guardar el reporte sin señal: mándalo con señal y no cierres esta pantalla hasta que diga «✔ Recibido».</p>
+      <form id="f-rep" autocomplete="off" novalidate>
+        <div class="campo">
+          <span class="rep-lbl" id="l-dia">¿Qué día?</span>
+          <div class="rep-dias" id="rep-dias" role="radiogroup" aria-labelledby="l-dia">
+            <button type="button" role="radio" data-dia="0" aria-checked="false">Hoy</button>
+            <button type="button" role="radio" data-dia="1" aria-checked="false">Ayer</button>
+          </div>
+          <div class="rep-fecha"><label for="rep-fecha">u otro día</label><input type="date" id="rep-fecha"></div>
+          <p class="rep-dia-tx" id="rep-dia-tx"></p>
+          <p class="aviso info" id="rep-ya" hidden></p>
+        </div>
+        <div class="campo"><label for="rep-cant">¿Cuántas personas tomaron la inducción?</label>
+          <input id="rep-cant" class="rep-cant" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"></div>
+        <div class="campo">
+          <span class="rep-lbl">Evidencia: la foto de las listas</span>
+          <div class="rep-hojas" id="rep-hojas" hidden></div>
+          <div class="fila rep-botones">
+            <button class="btn sec" type="button" id="rep-foto">📷 Tomar foto</button>
+            <button class="btn sec" type="button" id="rep-elegir">🖼 Elegir fotos o PDF</button>
+          </div>
+          <small id="rep-hojas-tx"></small>
+          <input type="file" id="rep-archivo-foto" accept="image/*" capture="environment" hidden>
+          <input type="file" id="rep-archivo" accept="image/*,application/pdf" multiple hidden>
+        </div>
+        <div class="campo"><label for="rep-nota">Nota (opcional)</label>
+          <textarea id="rep-nota" maxlength="500" placeholder="Ej. grupo de la tarde, contratista…"></textarea></div>
+        <div class="aviso mal" id="rep-err" hidden role="alert"></div>
+        <div class="fila"><button class="btn" type="submit" id="rep-enviar">Enviar reporte</button>
+          <button class="btn sec" type="button" id="rep-cancelar">Borrar</button></div>
+      </form>
+      <button class="btn sec ancho" type="button" id="rep-otro" hidden>+ Hacer otro reporte</button>
+      <div class="rep-mios">
+        <h3>Reportes que mandaste</h3>
+        <div id="rep-lista"><p class="vacio">Cargando…</p></div>
+        <button class="link" type="button" id="rep-mas" hidden>Ver todos</button>
+      </div>
+    </section>
+
+    <div class="card">
+      <div class="pie">
+        <button class="btn sec chico" type="button" id="b-pass">Cambiar mi contraseña</button>
+        <button class="btn sec chico" type="button" id="b-salir">Salir</button>
+      </div>
+      <form id="f-pass" hidden autocomplete="off">
+        <div class="aviso" id="msg-pass" hidden role="status"></div>
+        <div class="campo"><label for="p-actual">Contraseña actual</label><input type="password" id="p-actual" required autocomplete="current-password"></div>
+        <div class="campo"><label for="p-nueva">Contraseña nueva (al menos 8 caracteres)</label><input type="password" id="p-nueva" required minlength="8" autocomplete="new-password"></div>
+        <div class="campo"><label for="p-nueva2">Otra vez la nueva</label><input type="password" id="p-nueva2" required minlength="8" autocomplete="new-password"></div>
+        <div class="fila"><button class="btn" type="submit" id="b-pass-ok">Cambiar</button><button class="btn sec" type="button" id="b-pass-no">Cancelar</button></div>
+      </form>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/destinos.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=inducciones.html'); return; }
+  // El administrador de la planta ve los reportes (no los manda); los demás perfiles, a su página
+  if (ses.rol === 'PLANTA') { location.replace('reportes-induccion.html'); return; }
+  if (ses.rol !== 'INDUCCION' && ses.rol !== 'ADMIN') {
+    var d = (window.CA_DESTINOS || {})[ses.rol];
+    if (d && d !== 'inducciones.html') { location.replace(d); return; }
+    $('sin-permiso').hidden = false; return;
+  }
+  $('todo').hidden = false;
+  $('b-menu').hidden = ses.rol !== 'ADMIN';           // Administración AVBA: su flecha al menú
+  $('hola').textContent = (ses.nombre || ses.usuario || '') + ' · Inducciones';
+  window.__CA_INDUCCION_SES = ses;
+})();
+</script>
+<script src="js/reporte-induccion.js"></script>  <!-- la tarjeta del reporte (después de abrir #todo) -->
+<script src="js/app-actualizar.js"></script>  <!-- la app: aviso de versión nueva y su diagnóstico -->
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var ses = window.__CA_INDUCCION_SES;
+  if (!ses) return;
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var previa = !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa);
+  function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=inducciones.html'); }
+  function post(accion, payload) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token },
+                        body: JSON.stringify({ action: accion, payload: payload || {} }) }).then(function (r) {
+      if (r.status === 401) { fuera(); throw new Error('Tu sesión venció.'); }
+      return r.json();
+    });
+  }
+  // El servidor confirma quién es (si Administración le cambió el perfil, a su página)
+  fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); }).then(function (r) {
+    if (r && r.status === 'success') {
+      if (r.rol && r.rol !== 'INDUCCION' && r.rol !== 'ADMIN' && !previa) { location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html'); return; }
+      if (r.nombre) $('hola').textContent = r.nombre + ' · ' + (r.rol === 'ADMIN' ? 'Inducciones' : (r.nombre_rol || 'Inducciones'));
+    }
+  }).catch(function () {});
+
+  /* ── Salir (avisa si queda algún reporte por enviar) y la contraseña ── */
+  $('b-salir').addEventListener('click', function () {
+    var n = window.CA_REP_IND ? window.CA_REP_IND.pendientes() : 0;
+    if (n && !confirm((n === 1 ? 'Un reporte todavía no se manda' : n + ' reportes todavía no se mandan') + ': se quedan en este equipo y se mandan solos con señal. ¿Salir de todos modos?')) return;
+    post('LOGOUT', {}).then(fuera, fuera);
+  });
+  if (previa) $('b-pass').hidden = true;             // (en la vista previa, la contraseña sería la de Administración)
+  $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
+  $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
+  $('f-pass').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var m = $('msg-pass');
+    function msg(t, bien) { m.textContent = t; m.className = 'aviso ' + (bien ? 'bien' : 'mal'); m.hidden = false; }
+    if ($('p-nueva').value !== $('p-nueva2').value) { msg('Las dos contraseñas nuevas no coinciden.'); return; }
+    $('b-pass-ok').disabled = true;
+    post('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
+      $('b-pass-ok').disabled = false;
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); } else msg((r && r.message) || 'No se pudo cambiar.');
+    }).catch(function (e) { $('b-pass-ok').disabled = false; msg((e && e.message) || 'No se pudo conectar con el servidor.'); });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# `login.html`
+
+Inicio de sesión; la cuenta dice de qué planta es; crea la primera cuenta.
+
+Inicio de sesión propio. Con la base vacía ofrece crear la primera cuenta ADMIN con la `CLAVE_INSTALACION` de `config.php`. Dice la planta («Planta ATC», «Planta CDU») y **no pregunta de qué planta eres: la cuenta lo dice** (cuidado 18): si el servidor responde `OTRA_PLANTA`, entra con el inicio de sesión de esa planta (su API abre su sesión: `entrarEnOtraPlanta`), guarda la sesión con su prefijo (`CA_PLANTA.guardarDe`) y va a su pantalla; al entrar, en la app, la tableta queda de la planta de la cuenta (`CA_PLANTA.recordarEquipo(planta)`); sin `config.php` (`sin_config`), «Instalar la planta» (cuidado 18).
+
+**Al entrar, la base local** (cuidado 22; **sólo en la planta con la regla `baseLocal`: CDU** —el inicio de sesión responde `base_local` y se guarda en la sesión—; en ATC se entra directo, como siempre): la caseta, Administración, la planta, el servicio médico y el supervisor (su propia copia: los cursos) pasan por «Preparando este equipo» (`CA_BASE.preparar`) antes de su pantalla; desde la otra planta, su primera página con `?base=1`.
+
+**La cuenta que ve varias plantas** (el cliente, el personal de AVBA y el administrador de la planta, cuidado 33): si su sesión trae `plantas`, con el mismo usuario y contraseña abre también su sesión en ellas (`abrirEnLasOtras`, cada una guardada con su prefijo; sólo en un navegador) antes de ir a su pantalla; lo guardado de cada sesión lo arma `sesionDe` (con `plantas`).
+
+**En la app propia de CDU** (cuidado 18) una cuenta de otra planta no entra: «Tu cuenta es de la planta ATC. Esta app es sólo de la planta CDU… usa su app («AVBA Control de Accesos»)», sin abrir sesión en ninguna planta.
