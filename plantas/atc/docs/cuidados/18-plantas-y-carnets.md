@@ -3,10 +3,11 @@
 **Plantas: el mismo sistema, una copia por planta; CDU lee QR** (pedido del usuario: «generar este sistema por módulos,
 tal como funciona es para planta ATC, ahora necesito otro módulo para CDU, una planta diferente donde vamos a
 implementar QR»). Cada planta es una **carpeta propia en el hosting** (`public_html/controlaccesos` = ATC,
-`public_html/controlaccesos-cdu` = CDU) con el **mismo código** (el despliegue lo sube a las dos), **su propia base de
-datos** (su `config/config.php`) y **sus propias cuentas, base del personal, registros, tablero y reportes**: no se
-mezcla nada y una mejora llega a las dos. Se eligió así porque el hosting no deja ALTER (no se le puede agregar la
-planta a las tablas que ya existen) y porque así una planta no puede tocar los datos de la otra.
+`public_html/controlaccesos-cdu` = CDU) con **su propia base de datos** (su `config/config.php`) y **sus propias cuentas, base del
+personal, registros, tablero y reportes**: no se mezcla nada. Se eligió así porque el hosting no deja ALTER (no se le puede agregar la
+planta a las tablas que ya existen) y porque así una planta no puede tocar los datos de la otra. **Desde el 22/12/2026 cada una tiene
+también su propio código** (`plantas/<clave>` del repositorio; pedido del usuario: «que sean proyectos independientes… cada planta tiene
+una necesidad diferente»): lo que se cambia en una no le llega a las otras; nació del código común que se cuenta aquí.
 **¿Cuál es?** La carpeta: `api/Planta.php` en el servidor y `js/planta.js` en la página (`PLANTA` en config.php la puede
 fijar). Lo propio de cada planta va en `api/plantas/<clave>.json` (CDU: nombre, `lector` qr, la planta del personal de
 AVBA para la asistencia, el patrón de su QR y las letras de sus credenciales temporales «CDU-…»); ATC no tiene archivo
@@ -27,10 +28,10 @@ cambia sola a la de CDU (sólo dentro de la app de ATC). Prueba: `app_cdu_pantal
 **Nadie elige
 planta** (pedido del usuario: «necesito que el personal de ATC y de CDU estén ya cada quien a su planta. Ellos no tienen por qué
 seleccionar una. Nosotros con antelación se las debemos de asignar»): la cuenta se crea en su planta —ésa es su asignación— y el
-inicio de sesión de cualquier planta la reconoce (`Auth::login` → `OTRA_PLANTA`, con `Planta::otras`/`conexionDe`: sólo lectura
-de las cuentas de la otra): la persona escribe su usuario y su contraseña y entra directo a la suya, y la tableta queda de esa
-planta. Ya no hay enlace «¿Tu cuenta es de otra planta?». Los usuarios no se repiten entre plantas (`Auth::crear`; Administración
-AVBA sí puede llamarse igual en las dos: entra a la planta de la dirección o de la tableta; Cuentas avisa los repetidos de antes).
+inicio de sesión de cualquier planta la reconoce (`Auth::login` → `OTRA_PLANTA`, con `CuentasPlantas::plantaDeLaCuenta`: sólo
+lectura de las cuentas de la otra): la persona escribe su usuario y su contraseña y entra directo a la suya, y la tableta queda de esa
+planta. Ya no hay enlace «¿Tu cuenta es de otra planta?». Los usuarios no se repiten entre plantas (`Auth::crear`; Cuentas avisa los
+repetidos de antes; la cuenta de Administración AVBA que ve varias es una sola y vive en ATC: cuidado 33).
 Administración prepara una tableta de antemano con «Pasarla a la planta …» en su menú (`#otra-planta` de `index.html`). Si la
 otra planta no está instalada (sin su config.php) o su base no responde, todo sigue como antes. Pruebas: `api_plantas_login_test.mjs`
 y `plantas_login_pantalla_test.js`. Las dos apps se publican sólo en la carpeta de ATC
@@ -44,7 +45,8 @@ TEMPORAL; otro QR no se registra.
 **Imprimir QR** (`qr.html`, desde Personal y permisos): las etiquetas para pegar en las
 credenciales, del personal de la base o de credenciales temporales; entre más grande, de más lejos se lee.
 **Instalar** (`instalar.php`): el usuario crea en hPanel la base nueva y vacía; la página escribe el config.php de la
-planta con la clave de instalación de ATC; luego login.html crea la primera cuenta de Administración.
+planta con la clave de instalación de ATC y la hora de su zona; luego se entra con la cuenta de Administración de ATC que ve todas
+las plantas (o login.html crea la primera de aquí).
 **Los IDs de CDU los pone AVBA con el sistema** (pedido del usuario: «nos van a compartir una base de datos donde vienen los
 nombres, los puestos… nosotros vamos a generar un ID para vincularlo… vamos a tener control de los IDs. Que sean lo más
 claros, lo más sencillos, para que al analizar el QR sea muy rápido»; regla `ids` de `cdu.json`): **5 números, desde el
@@ -201,6 +203,6 @@ contra la base real del hosting, la app cambiándose sola de planta en una table
 una tableta** (se compila en GitHub; aquí se probó la página como la ve esa app). Pruebas:
 `cdu_qr_pantalla_test.js` y `cdu_instalar_test.mjs` (con `plantas.sh`).
 **Pendiente** (decidir con el usuario): qué trae el QR si las credenciales de CDU ya lo tienen impreso (se ajusta
-`qr.patron` sin tocar código), si Administración AVBA quiere una sola cuenta para las dos plantas, si el control de
+`qr.patron` sin tocar código), si el control de
 asistencia de AVBA debe juntar las llegadas de CDU con las de ATC (hoy cada planta tiene el suyo) y la tolerancia para
 los retardos (los turnos de CDU son los mismos de ATC, 05:30 y 17:30: lo confirmó el usuario).

@@ -3,19 +3,21 @@
  *   node herramientas/conexion.mjs           ¿son iguales en todas?
  *   node herramientas/conexion.mjs atc       copia los de ATC a las demás
  * Cambiarlos cambia TODAS las plantas: el commit va con «TODAS: …» y se corren las pruebas de todas y las de la conexión. */
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { plantas, RAIZ } from './plantas.mjs';
-const todas = plantas(), de = process.argv[2], L = join(RAIZ, 'conexion', 'iguales.txt');
+import { conSuTabla, deLaConexion, plantas, RAIZ, sinTabla } from './plantas.mjs';
+const todas = plantas(), de = process.argv[2];
 if (de && !todas.includes(de)) { console.error(`Uso: node herramientas/conexion.mjs [${todas.join('|')}]`); process.exit(1); }
-const lista = existsSync(L) ? readFileSync(L, 'utf8').split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean) : [];
-const en = (p, f) => join(RAIZ, 'plantas', p, f), lee = (p, f) => (existsSync(en(p, f)) ? readFileSync(en(p, f), 'latin1') : null);
+const lista = deLaConexion(), en = (p, f) => join(RAIZ, 'plantas', p, f), lee = (p, f) => (existsSync(en(p, f)) ? readFileSync(en(p, f), 'utf8') : null);
+const comun = (t) => (t === null ? null : sinTabla(t));
 let n = 0;
 for (const f of lista) for (const p of todas.filter((x) => x !== (de || todas[0]))) {
-  if (lee(p, f) === lee(de || todas[0], f)) continue;
+  const bueno = lee(de || todas[0], f), suyo = lee(p, f);
+  if (comun(suyo) === comun(bueno)) continue;
   n++;
   if (!de) { console.log(`  ${f}: en ${p} no es igual que en ${todas[0]}`); continue; }
-  mkdirSync(dirname(en(p, f)), { recursive: true }); copyFileSync(en(de, f), en(p, f)); console.log(`  ${f} → ${p}`);
+  // js/planta.js: cada quien conserva su tabla de plantas
+  mkdirSync(dirname(en(p, f)), { recursive: true }); writeFileSync(en(p, f), conSuTabla(bueno, suyo)); console.log(`  ${f} → ${p}`);
 }
 console.log(n ? (de ? `${n} copiados. Corre las pruebas de todas: bash herramientas/probar.sh conexion y las de cada planta.` : 'Cópialos desde la planta donde está bien: node herramientas/conexion.mjs <planta>') : `Los ${lista.length} archivos de la conexión son iguales en ${todas.join(', ')}.`);
 process.exit(n && !de ? 1 : 0);

@@ -57,6 +57,7 @@ require_once __DIR__ . '/api/ReportesInduccion.php';
 require_once __DIR__ . '/api/Gemini.php';
 require_once __DIR__ . '/api/Documental.php';
 
+Planta::exigirCompleta();                              // sin sus reglas no contesta (503): nunca trabaja con las de otra planta
 $tipo = (string)($_GET['tipo'] ?? '');
 $pdo = Database::conexion();
 $usr = validarToken($pdo, tokenDePeticion());

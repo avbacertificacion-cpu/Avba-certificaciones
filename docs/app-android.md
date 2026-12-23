@@ -4,15 +4,17 @@ El código está en `mobile/caseta/` (su [README](../mobile/caseta/README.md)): 
 `android/app/build.gradle`): «AVBA Control de Accesos» (`atc`), «AVBA CDU» (`cdu`) y «AVBA TMZ» (`tmz`). Cada una abre las páginas de su planta en el
 sitio, así que casi todos los cambios llegan solos, sin instalar nada. Sólo hay versión nueva cuando cambia el lector nativo.
 
-- **Compilar:** `.github/workflows/app-caseta.yml`, cuando cambia `mobile/caseta/` o ese archivo: la que diga el mensaje del commit, `[app: atc]`,
-  `[app: cdu]`, `[app: tmz]` o `[app: todas]`; si no dice, por lo que cambió. Todas se publican en `controlaccesos/descargas/` (la carpeta de ATC en el
-  sitio) con su `.json`.
+- **Compilar:** `.github/workflows/app-caseta.yml`, cuando cambia `mobile/caseta/`. Sale sólo la app de la planta que nombra el título del commit («CDU: el
+  lector…» → la de CDU; «TODAS: …»), o la de la marca `[app: tmz]`; si no dice, por lo que cambió (`herramientas/que-apps.mjs`). El código es el mismo:
+  las otras traerán el cambio la próxima vez que se compilen, así que algo que sólo deba pasar en una va con su sabor (`BuildConfig.PLANTA`). Todas se
+  publican en `controlaccesos/descargas/` (la carpeta de ATC en el sitio) con su `.json`.
 - **Anunciar** una versión (el aviso «Actualizar» en las tabletas): la regla `appMinima` de `api/accesos-tarjeta.json` de su planta (`appMinimaCdu`,
   `appMinimaTmz`), DESPUÉS de probarla en una tableta.
 - **La llave de firma** no puede cambiar: cuidado 14 (`plantas/atc/docs/cuidados`). Su prueba: `bash mobile/caseta/scripts/probar-llave-firma.sh`.
 - `assets/logos/avba.png` de la raíz es el logo de la app (`scripts/build-www.mjs`): no moverlo ni borrarlo.
 - **Una app para una planta nueva** es un sabor nuevo: `build.gradle`, `src/<clave>/res` (nombre e icono), `scripts/app-cdu.mjs` y `app-caseta.yml`.
-  Mientras no la tenga, la planta se usa en el navegador o con la app de ATC («Pasarla a la planta …»).
+  Mientras no la tenga, la planta se usa en el navegador o con la app de ATC («Pasarla a la planta …»). En el `js/planta.js` de su proyecto: su `apk` y su
+  `appNombre`.
 
 ## El detalle
 

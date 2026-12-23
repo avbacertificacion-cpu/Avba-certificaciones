@@ -88,6 +88,9 @@ async function entrar(p, usuario, password) {
     await c.waitForURL(/controlaccesos-cdu\/accesos\.html/, { timeout: 10000 });
     g = await guardado(c);
     ok(!!g.ca_cdu_sesion && !g.caeq_planta, 'en una computadora también entra directo a CDU (y no se anota ninguna tableta)');
+    await c.evaluate(() => localStorage.setItem('caeq_planta', 'cdu'));
+    await c.goto(ATC + 'login.html'); await espera(600);
+    ok(c.url().includes('/controlaccesos/login.html'), '…y aunque ese equipo hubiera sido una tableta de CDU, fuera de la app cada planta se abre por su dirección');
     await c.context().close();
 
     // ── 5) Administración prepara tabletas: «Pasarla a la planta CDU» (sólo Administración AVBA) ──
@@ -104,10 +107,8 @@ async function entrar(p, usuario, password) {
     await a.context().close();
     const pc = await equipo(b, { sesion: ['ca_sesion', { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }] });
     await pc.goto(ATC + 'index.html');
-    await pc.waitForSelector('#otra-planta:not([hidden])');
-    const otraTx = (await pc.textContent('#otra-planta')).trim();
-    // (desde el 21/12/2026 también la planta TMZ: «Ir a la planta CDU · Ir a la planta TMZ»)
-    ok(/^Ir a la planta CDU( · Ir a la planta TMZ)?$/.test(otraTx), 'en una computadora dice «Ir a la planta CDU» (' + otraTx + ')');
+    await pc.waitForSelector('#plantas-sel:not([hidden]) a');
+    ok(await pc.isHidden('#otra-planta') && /Planta ATC\s*Planta CDU/.test((await pc.textContent('#plantas-sel')).replace(/\s+/g, ' ')), 'en una computadora no: ahí cambia de planta con los botones de arriba (Planta ATC · Planta CDU)');
     await pc.context().close();
     const pl = await equipo(b, { app: true, sesion: ['ca_sesion', { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' }] });
     await pl.goto(ATC + 'index.html');

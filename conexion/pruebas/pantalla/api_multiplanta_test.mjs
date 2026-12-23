@@ -32,13 +32,14 @@ const CFG_ATC = '/tmp/ca-plantas/controlaccesos/config/config.php';
 try {
   // ── 1) Cuentas ofrece las otras plantas (sólo al cliente y al personal de AVBA) ──
   let r = await get(ATC, 'CUENTAS_LISTAR', 'tok-admin');
-  ok(JSON.stringify(r.plantas_otras) === JSON.stringify([{ clave: 'cdu', nombre: 'CDU' }]) && r.planta_clave === 'atc',
-     'Cuentas de ATC: las otras plantas instaladas (CDU) y los perfiles que pueden ver varias');
+  ok(JSON.stringify(r.plantas_otras) === JSON.stringify([{ clave: 'cdu', nombre: 'CDU' }]) && r.planta_clave === 'atc' && r.roles_plantas.join() === 'CLIENTE,AVBA,PLANTA,ADMIN',
+     'Cuentas de ATC: las otras plantas instaladas (CDU) y los perfiles que pueden ver varias (también Administración AVBA)');
+  ok(r.mis_plantas.join() === 'cdu' && r.veo_todas === true, '…y las que puede dar quien está aquí: las que él ve (todas)');
   r = await get(CDU, 'CUENTAS_LISTAR', 'tok-admin');
   ok(JSON.stringify(r.plantas_otras) === JSON.stringify([{ clave: 'atc', nombre: 'ATC' }]) && r.planta_clave === 'cdu', 'y en CDU, ATC');
-  ok(r.roles_plantas.join() === 'CLIENTE,AVBA,PLANTA', '…y el administrador de accesos de la planta');
+  ok(r.roles_plantas.join() === 'CLIENTE,AVBA,PLANTA', '…y el administrador de accesos de la planta (Administración AVBA que ve varias vive en ATC)');
   r = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'guardia.multi', nombre: 'Guardia varias', rol: 'ACCESOS', turno: 'D', password: 'clave-multi-1', plantas: ['cdu'] });
-  ok(r.status === 'error' && /Sólo el cliente, el personal de AVBA y el administrador de accesos de la planta/.test(r.message), 'un guardia no ve varias plantas: ' + r.message);
+  ok(r.status === 'error' && /los demás perfiles son de su planta/.test(r.message), 'un guardia no ve varias plantas: ' + r.message);
   ok(sql(ATC, "SELECT COUNT(*) FROM usuarios WHERE usuario = 'guardia.multi'") === '0', '…y la cuenta no se crea a medias');
   r = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'cliente.mal', nombre: 'Cliente', rol: 'CLIENTE', password: 'clave-multi-1', plantas: ['xyz'] });
   ok(r.status === 'error' && /no está instalada/.test(r.message), 'una planta que no existe: ' + r.message);

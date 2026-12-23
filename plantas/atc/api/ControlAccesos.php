@@ -1155,7 +1155,7 @@ class ControlAccesos {
         $hecho[$k] = true;
     }
 
-    /** El turno de una incidencia es el del reloj (día 05:30–17:30, noche 17:30–05:30), sin margen. */
+    /** El turno del reloj (día 05:30–17:30, noche 17:30–05:30), sin margen: el de una incidencia de quien no tiene turno en su cuenta. */
     public static function turnoReloj(string $capturado): array {
         $d = substr($capturado, 0, 10);
         $m = (int)substr($capturado, 11, 2) * 60 + (int)substr($capturado, 14, 2);

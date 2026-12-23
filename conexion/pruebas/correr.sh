@@ -40,8 +40,13 @@ correr sigue pantalla/plantas_login   "con_plantas node $T/pantalla/plantas_logi
 # Una misma cuenta del cliente (o del personal de AVBA) que ve varias plantas: «Plantas que puede ver» (api/CuentasPlantas.php)
 correr sigue api/multiplanta          "con_plantas node $T/pantalla/api_multiplanta_test.mjs"
 correr sigue pantalla/multiplanta     "con_plantas node $T/pantalla/multiplanta_pantalla_test.js"
+# Administración AVBA brinca de una planta a otra (vive en ATC, ve «todas»), las cuentas que ya había se unen, y una planta nueva se descubre sola
+correr sigue api/admin_plantas        "PLANTAS='atc cdu tmz' con_plantas node $T/pantalla/api_admin_plantas_test.mjs"
+correr sigue pantalla/admin_plantas   "PLANTAS='atc cdu tmz' con_plantas node $T/pantalla/admin_plantas_pantalla_test.js"
 # La app propia de CDU («AVBA CDU»): sólo CDU, lee el QR con la página y sus actualizaciones van aparte de las de ATC
 correr sigue pantalla/app_cdu         "con_plantas node $T/pantalla/app_cdu_pantalla_test.js"
+# Las cuentas de TMZ desde ATC (el guardia, el proveedor, la empresa invitada) y su app («AVBA TMZ»)
+correr sigue pantalla/app_tmz         "PLANTAS='atc tmz' DESDE=tmz con_plantas node $T/pantalla/app_tmz_pantalla_test.js"
 
 rm -f "$SALIDA"; echo
 [ $HECHAS -gt 0 ] || { echo "No hay pruebas con ese nombre"; exit 1; }

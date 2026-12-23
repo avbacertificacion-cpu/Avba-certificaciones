@@ -961,7 +961,10 @@
   });
 
   /* ── Salir y la contraseña ── */
-  $('b-salir').addEventListener('click', function () { api('LOGOUT', {}).then(fuera, fuera); });
+  $('b-salir').addEventListener('click', function () {
+    if (window.CA_PLANTA) CA_PLANTA.salirDeLasOtras();   // la cuenta que ve varias plantas sale de todas
+    api('LOGOUT', {}).then(fuera, fuera);
+  });
   $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
   $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
   $('f-pass').addEventListener('submit', function (ev) {

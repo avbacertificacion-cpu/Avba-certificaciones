@@ -7,7 +7,8 @@ name: Publicar las plantas en Hostinger
 # Qué se publica en cada push lo decide herramientas/que-publicar.mjs: la planta que cambió y la que en el sitio no está como
 # aquí (cada publicación deja <carpeta>/publicado.json con su huella; así una publicación que falló se corrige sola en el
 # siguiente push, aunque sea de otra planta). [publicar: tmz], [publicar: atc tmz] o [publicar: todas] en el mensaje del commit
-# publica SÓLO ésas (un cambio delicado sale planta por planta); las demás que falten salen en el siguiente push sin esa marca.
+# publica SÓLO ésas (un cambio delicado sale planta por planta); las demás que tengan algo sin publicar quedan apartadas hasta que un
+# mensaje las nombre.
 # Con [ensayo] nada llega al sitio: se sube a ~/avba-ensayo.
 # El candado: el título del commit nombra la planta que cambia («ATC: …», «TODAS: …»); si no la nombra, no se publica.
 # (El botón «Run workflow» de GitHub sólo aparece para flujos que están en la rama por omisión, main.)

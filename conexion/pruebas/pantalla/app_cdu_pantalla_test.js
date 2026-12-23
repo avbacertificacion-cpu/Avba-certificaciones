@@ -10,7 +10,7 @@
 //  5) El menú de Administración no ofrece pasar la tableta a otra planta.
 //  6) La app de ATC no cambia: en una tableta que usa en CDU sigue con sus archivos (avba-control-accesos.json) y su anuncio.
 //  7) En un navegador, la página de CDU ofrece descargar la app de CDU y la de ATC la suya.
-//  8) El servidor: APP_ANUNCIADA responde appMinima y, con app=cdu, appMinimaCdu (en las dos plantas).
+//  8) El servidor: cada app le pregunta a SU planta (APP_ANUNCIADA: en ATC, appMinima; en CDU con app=cdu, appMinimaCdu).
 // Cuentas, personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -214,6 +214,8 @@ const PUB = (v, extra) => Object.assign({ version: v, bytes: 23068672, sha256: '
     ok(pedidosApp.some(u => u.startsWith(ATC + 'descargas/avba-control-accesos.json')) && !pedidosApp.some(u => /-cdu\.json/.test(u))
        && pedidosApp.filter(u => /APP_ANUNCIADA/.test(u)).every(u => !/app=/.test(u)),
        'pide SUS archivos (avba-control-accesos.json) y su anuncio (APP_ANUNCIADA sin app): una versión de CDU no le llega');
+    ok(pedidosApp.filter(u => /APP_ANUNCIADA/.test(u)).length > 0 && pedidosApp.filter(u => /APP_ANUNCIADA/.test(u)).every(u => u.startsWith(ATC + 'api/')),
+       '…y el anuncio se lo pregunta a ATC, no a CDU (cada proyecto anuncia sólo su app)');
     ok(/App AVBA Control de Accesos · versión 129/.test(await txt(at, '#app-version')), 'abajo dice «App AVBA Control de Accesos · versión 129»');
     await at.close();
 
@@ -232,12 +234,13 @@ const PUB = (v, extra) => Object.assign({ version: v, bytes: 23068672, sha256: '
     await nav.close();
 
     // ── 8) El servidor: cada app con su versión anunciada ──
-    for (const [raiz, nombre] of [[ATC, 'ATC'], [CDU, 'CDU']]) {
-      const sin = await (await fetch(raiz + 'api/index.php?action=APP_ANUNCIADA')).json();
-      const cdu = await (await fetch(raiz + 'api/index.php?action=APP_ANUNCIADA&app=cdu')).json();
-      ok(sin.status === 'success' && sin.version === REGLAS.appMinima && sin.app === 'atc' && cdu.status === 'success' && cdu.version === (REGLAS.appMinimaCdu || 0) && cdu.app === 'cdu',
-         nombre + ': APP_ANUNCIADA responde la de ATC (' + sin.version + ') y, con app=cdu, la de CDU (' + cdu.version + ')');
-    }
+    const anun = async (raiz, app) => (await fetch(raiz + 'api/index.php?action=APP_ANUNCIADA' + (app ? '&app=' + app : ''))).json();
+    let an = await anun(ATC, '');
+    ok(an.status === 'success' && an.version === REGLAS.appMinima && an.app === 'atc', 'ATC: APP_ANUNCIADA responde la de su app (' + an.version + ')');
+    an = await anun(CDU, 'cdu');
+    ok(an.status === 'success' && an.version === (REGLAS.appMinimaCdu || 0) && an.app === 'cdu', 'CDU, con app=cdu: la de la suya (' + an.version + ')');
+    an = await anun(ATC, 'cdu');
+    ok(an.status === 'success' && an.version === 0, 'por la app de otra planta no contesta un número (0): nunca se confunden');
     const reglas = await (await fetch(CDU + 'api/index.php?action=ACCESOS_TARJETA_REGLAS', { headers: { Authorization: 'Bearer tok-punto1' } })).json();
     ok(reglas.reglas && 'appMinimaCdu' in reglas.reglas, 'las reglas del lector traen appMinimaCdu (sin señal, la página la toma de su copia)');
   } catch (e) {

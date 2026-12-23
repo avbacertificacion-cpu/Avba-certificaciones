@@ -792,7 +792,8 @@
       return r;
     });
   }
-  function llave() { return (leer(CLAVE, {}) || {}).llave_envio || ''; }
+  /* La de quien está en esta pantalla, aunque en otra pestaña haya entrado otra persona */
+  function llave() { var s = leer(CLAVE, null); return (s && s.usuario === ses.usuario ? s : ses).llave_envio || ''; }
 
   /* ── Lo guardado en el teléfono (por cuenta: otra cuenta en el mismo teléfono no ve lo de esta) ── */
   var CACHE = leer(CLAVE_CACHE, null);
@@ -2230,6 +2231,7 @@
     var mias = leer(CLAVE_COLA, []).filter(function (m) { return m.usuario === ses.usuario && !m.error; }).length;
     if (mias && !confirm('Hay ' + mias + ' marca(s) por enviar en este equipo. Si sales ahora se quedan aquí y se mandan solas en cuanto haya señal. ¿Salir?')) return;
     var fuera = function () { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); };
+    if (window.CA_PLANTA) CA_PLANTA.salirDeLasOtras();   // la cuenta que ve varias plantas sale de todas
     api('LOGOUT', {}).then(fuera, fuera);
   });
 

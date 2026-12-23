@@ -45,6 +45,10 @@ if (process.argv[2] === '--revisar') {
 const [de, aCuales = '', v = ''] = process.argv.slice(2), a = aCuales.split(',').filter(Boolean);
 if (!todas.includes(de) || !a.length || a.some((x) => !todas.includes(x) || x === de)) uso();
 if (v && !git(['cat-file', '-e', v.split('..').pop() + '^{commit}']).bien) { console.error(`No existe el commit ${v}`); process.exit(1); }
+if (!v) {                                                      // también los archivos nuevos: sin esto git no los ve y a la otra planta le faltarían
+  const nuevos = String(git(['ls-files', '-o', '--exclude-standard', '-z', '--', `plantas/${de}/`]).sale).split('\0').filter(Boolean);
+  if (nuevos.length) git(['add', '--', ...nuevos]);
+}
 const cs = cambiados(de, v);
 if (!cs.length) { console.log(`No hay cambios de ${de} que llevar${v ? ' en ' + v : ' (sin guardar en git)'}.`); process.exit(1); }
 let choques = 0;

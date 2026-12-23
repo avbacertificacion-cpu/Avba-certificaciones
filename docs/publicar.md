@@ -15,14 +15,16 @@
 
 En el mensaje del commit:
 
-- `[publicar: tmz]`, `[publicar: atc cdu]`, `[publicar: todas]`: SÓLO ésas (las demás que falten, en el siguiente push sin la marca). Así un cambio
-  delicado sale primero en una.
+- `[publicar: tmz]`, `[publicar: atc cdu]`, `[publicar: todas]`: SÓLO ésas. Las demás que tengan algo sin publicar quedan **APARTADAS**: no salen con
+  ningún push —tampoco con un arreglo suyo ni de otra planta— hasta que un mensaje las nombre. Así un cambio delicado sale primero en una y nada se
+  adelanta. (Por eso, a media salida, un arreglo urgente de una apartada lleva también lo delicado: se decide entonces.)
 - `[ensayo]`: nada llega al sitio; se sube a `~/avba-ensayo/<carpeta>` para compararlo con `diff -rq` contra la carpeta viva.
 
-Si una planta no se pudo publicar: el siguiente push la publica. Desde una sesión en la nube no se puede volver a lanzar el flujo (403); el usuario sí,
+Si una planta no se pudo publicar: el siguiente push la publica (si no quedó apartada). Desde una sesión en la nube no se puede volver a lanzar el flujo (403); el usuario sí,
 en GitHub → Actions → «Re-run failed jobs». `workflow_dispatch` sólo aparece para flujos que están en `main`.
 
-**Regresar algo:** `git revert <commit>` (el título nombra la planta) y push.
+**Regresar algo:** `git revert <commit>` (el título nombra la planta) y push. Regresar lo que une a las plantas tiene su propio paso antes:
+[`conexion/LEEME.md`](../conexion/LEEME.md).
 
 **Horario:** nada delicado de 05:00 a 06:30 ni de 17:00 a 18:30, hora de México (el cambio de turno en las casetas).
 

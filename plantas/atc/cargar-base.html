@@ -187,6 +187,7 @@
 
   /* ── Salir y la contraseña ── */
   $('b-salir').addEventListener('click', function () {
+    if (window.CA_PLANTA) CA_PLANTA.salirDeLasOtras();   // la cuenta que ve varias plantas sale de todas
     fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token }, body: JSON.stringify({ action: 'LOGOUT', payload: {} }) })
       .then(fuera, fuera);
   });

@@ -1146,6 +1146,7 @@
   }
   $('plantas-sel').addEventListener('click', function (ev) {
     var a = ev.target.closest('a[data-planta-ir]'); if (!a) return;
+    if (!PL.cambiarA(a.dataset.plantaIr, CLAVE)) { ev.preventDefault(); return; }     // abierta aquí con la cuenta de otra persona: se pregunta
     // La otra planta abre con lo mismo que se está viendo (el periodo, el horario y la pestaña)
     try { PL.guardarDe(a.dataset.plantaIr, CLAVE_PERIODO, JSON.stringify(P)); PL.guardarDe(a.dataset.plantaIr, CLAVE_VISTA, VISTA); } catch (e) {}
   });
@@ -1153,7 +1154,7 @@
   $('ir-descansos').hidden = !ses.descansos;
   // Las plantas que ve pueden cambiar (Administración las marca en Cuentas): el servidor dice las de ahora; también si programa
   // descansos (ATC: la casilla «Puede programar descansos»)
-  if (ses.rol === 'CLIENTE' || ses.rol === 'AVBA' || ses.rol === 'PLANTA') api('SESION').then(function (r) {
+  if (['CLIENTE', 'AVBA', 'PLANTA', 'ADMIN'].indexOf(ses.rol) >= 0) api('SESION').then(function (r) {
     if (!r || r.status !== 'success') return;
     ses.descansos = !!r.descansos; $('ir-descansos').hidden = !ses.descansos;
     try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {}
@@ -1165,7 +1166,7 @@
 
   $('b-salir').addEventListener('click', function () {
     var fuera = function () { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html'); };
-    if (PL && PL.salirDeLasOtras) PL.salirDeLasOtras(ses.plantas, CLAVE);       // también sale de las otras plantas que ve
+    if (PL) PL.salirDeLasOtras(CLAVE);                      // también sale de las otras plantas que ve
     api('LOGOUT', {}).then(fuera, fuera);
   });
 

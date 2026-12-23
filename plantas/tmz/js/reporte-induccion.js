@@ -28,6 +28,7 @@
   var PDF = 'application/pdf';
 
   function sesion() { try { return JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) { return null; } }
+  var AQUI = sesion();                       // quien abrió esta pantalla: el reporte es suyo aunque en otra pestaña entre otra persona
   function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
   function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -258,6 +259,7 @@
     if (vistaPrevia()) { toast('Vista previa: aquí sólo se ve; el reporte no se guarda.'); return; }
     var s = sesion();
     if (!s || !s.usuario) return msg('Tu sesión se cerró: vuelve a iniciar sesión.');
+    if (AQUI && AQUI.usuario && AQUI.usuario !== s.usuario) s = AQUI;
     var it = { uid: nuevoUid(), fecha: F.fecha, cantidad: +c, nota: $('rep-nota').value.replace(/\s+/g, ' ').trim().slice(0, 500),
                creado: horaTxt(new Date()), usuario: s.usuario, nombre: s.nombre || s.usuario,
                llave: s.llave_envio || '',                       // sube a nombre de quien lo llenó aunque cierre su sesión (cuidado 11)

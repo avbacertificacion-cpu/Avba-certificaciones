@@ -4,7 +4,7 @@
  * (atc → controlaccesos, la primera; las demás → controlaccesos-<clave>). Agregar una planta es agregar su carpeta: no se toca nada más. */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -34,6 +34,25 @@ export function archivosDe(clave, raiz = RAIZ) {
   return execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', `plantas/${clave}/`], { cwd: raiz, encoding: 'utf8', maxBuffer: 64 << 20 })
     .split('\0').filter(Boolean).map((f) => f.slice(`plantas/${clave}/`.length)).filter((f, i, l) => l.indexOf(f) === i && sePublica(f) && existsSync(join(raiz, 'plantas', clave, f)));
 }
+
+/** ¿El título de un commit nombra a esa planta? «ATC: el guardia ve todas las incidencias» sólo nombra a ATC: cuenta lo que va antes de los dos puntos, y
+ *  «TODAS: …» sólo ahí. (Con esa regla se publica una planta —que-publicar.mjs— y su app —que-apps.mjs—.) */
+export function nombra(titulo, p, raiz = RAIZ) {
+  let nombre = p;
+  try { nombre = JSON.parse(readFileSync(join(raiz, 'plantas', p, 'api', 'plantas', p + '.json'), 'utf8')).nombre || p; } catch { /* ATC no tiene */ }
+  const re = new RegExp(`(^|[^a-z0-9áéíóúñ])(${[p, nombre].map((x) => String(x).toLowerCase().replace(/[^a-z0-9áéíóúñ ]/g, '')).join('|')})([^a-z0-9áéíóúñ]|$)`, 'i');
+  return re.test(titulo.includes(':') ? titulo.slice(0, titulo.indexOf(':')) : titulo) || /^\s*((revert|reapply)\s+["«]\s*)*todas\s*:/i.test(titulo);
+}
+
+/** Los archivos de la conexión entre plantas (conexion/iguales.txt). */
+export function deLaConexion(raiz = RAIZ) {
+  const f = join(raiz, 'conexion', 'iguales.txt');
+  return existsSync(f) ? readFileSync(f, 'utf8').split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean) : [];
+}
+/** La tabla PLANTAS de js/planta.js: lo único de la conexión que en cada proyecto es suyo. Lo que se compara va sin ella; al copiar, cada quien conserva la suya. */
+const TABLA = /( {2}var PLANTAS = \[\n)([\s\S]*?)( {2}\];\s*\/\/ fin de la tabla)/;
+export const sinTabla = (t) => t.replace(TABLA, '$1$3');
+export const conSuTabla = (t, suyo) => { const m = TABLA.exec(suyo || ''); return m ? t.replace(TABLA, (_, a, x, z) => a + m[2] + z) : t; };
 
 /** La huella de lo que se publica de una planta en una versión del repositorio ('' si la planta no existe ahí). composer.json y
  *  composer.lock no se suben, pero deciden qué librerías van en vendor/: también cuentan. */

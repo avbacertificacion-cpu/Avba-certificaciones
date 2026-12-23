@@ -557,12 +557,14 @@
               // para mostrarla mientras se envía
               calculado: CALC, categoria: categoria(s, d), en_base: P.enBase, tomo: ses.nombre || ses.usuario, toma: tomasDeHoy(P).length + 1, pendiente: true,
               // llave de subida: se sube a nombre de quien la tomó aunque cierre su sesión o entre otra cuenta
-              llave: (leer(CLAVE, {}) || {}).llave_envio || '' };
+              llave: miLlave() };
     COLA.push(t); guardar(CLAVE_COLA, COLA);
     mostrarHecho(t);
     pintarLista();
     enviar().then(cargarHoy);
   });
+  /* La de quien está en esta pantalla, aunque en otra pestaña haya entrado otra persona */
+  function miLlave() { var s = leer(CLAVE, null); return (s && s.usuario === ses.usuario ? s : ses).llave_envio || ''; }
   function mostrarHecho(t) {
     $('f-toma').hidden = true; $('c-ident').hidden = true;
     var h = $('hecho');
@@ -649,6 +651,7 @@
     if (nRep) pend.push(nRep + (nRep === 1 ? ' reporte del turno' : ' reportes del turno'));
     if (pend.length && !confirm('Hay ' + pend.join(' y ') + ' por enviar en este equipo. Si sales ahora se quedan aquí y se mandan cuando vuelvas a entrar. ¿Salir?')) return;
     var fuera = function () { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=medico.html'); };
+    if (window.CA_PLANTA) CA_PLANTA.salirDeLasOtras();   // la cuenta que ve varias plantas sale de todas
     api('LOGOUT', {}).then(fuera, fuera);
   });
 

@@ -1,0 +1,5 @@
+# Los archivos que unen a las plantas: el MISMO en todas. Se cambian en una y se copian: node herramientas/conexion.mjs <planta>
+# (los revisa herramientas/revisar.mjs antes de publicar; el commit va con «TODAS: …»; qué se prueba: conexion/LEEME.md)
+api/CuentasPlantas.php
+js/conexion.js
+js/planta.js      # menos su tabla PLANTAS («fin de la tabla»): en cada proyecto es la suya

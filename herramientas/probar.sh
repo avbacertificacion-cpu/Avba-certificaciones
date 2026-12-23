@@ -34,7 +34,7 @@ trabajador() {
   [ -d "$R/conexion" ] && rsync -a --delete "$R/conexion/" "$L/conexion/"
   # Sus propios puertos, bases y carpetas (los de una prueba suelta son 8794, 8796, ca_prueba, /tmp/ca-plantas y 25xx)
   grep -rlE "8794|8796|ca-plantas|ca_prueba|ca_limitada|ca-php-|PUERTO_SMTP" "$L"/plantas/*/tests/referencia "$L/conexion" --include=*.mjs --include=*.js --include=*.sh --include=*.sql --include=*.py --include=*.php 2>/dev/null | xargs -r sed -i \
-    -e "s/PUERTO_SMTP = 25\([0-9][0-9]\)/PUERTO_SMTP = $((30+n))\1/" -e "s/8794/$p4/g" -e "s/8796/$p6/g" -e "s#/tmp/ca-plantas#/tmp/ca-plantas-t$n#g" -e "s/ca_prueba/$b/g" -e "s/ca_limitada/ca_lim$n/g"
+    -e "s/PUERTO_SMTP = 25\([0-9][0-9]\)/PUERTO_SMTP = $((220+n%100))\1/" -e "s/8794/$p4/g" -e "s/8796/$p6/g" -e "s#/tmp/ca-plantas#/tmp/ca-plantas-t$n#g" -e "s/ca_prueba/$b/g" -e "s/ca_limitada/ca_lim$n/g"
   while :; do
     t=$(flock "$OUT/llave" bash -c "head -1 '$OUT/cola'; sed -i 1d '$OUT/cola'"); [ -z "$t" ] && break
     f="$OUT/$(echo "$t" | tr / _).log"; s=$(date +%s)

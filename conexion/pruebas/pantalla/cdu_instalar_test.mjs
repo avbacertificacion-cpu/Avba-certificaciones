@@ -28,6 +28,7 @@ try {
   ok(r.status === 'error' && r.sin_config === true, 'sin instalar, la API de CDU dice que falta su configuración (sin_config)');
   let h = await (await fetch(CDU + 'instalar.php')).text();
   ok(/Instalar la planta CDU/.test(h) && /clave_atc/.test(h), 'instalar.php de CDU pide los datos de su base y la clave de ATC');
+  ok(/<option value="America\/Mexico_City" selected>/.test(h) && /<option value="America\/Hermosillo">Sonora/.test(h), 'y la hora de la planta: la de ATC, si no se escoge otra');
   h = await (await fetch(ATC + 'instalar.php')).text();
   ok(/ya está instalada/.test(h) && !/<form/.test(h), 'en ATC (ya instalada) instalar.php no hace nada');
 
@@ -49,12 +50,14 @@ try {
   ok(/Demasiados intentos/.test(h) && !fs.existsSync(CONFIG), 'después de 10 intentos fallidos se detiene una hora (aun con la clave buena)');
   fs.rmSync(INTENTOS, { force: true });
 
-  h = await formulario(bien);
-  ok(/quedó instalada/.test(h), 'con la clave de ATC y su base nueva, la planta CDU queda instalada');
+  h = await formulario(Object.assign({}, bien, { zona: 'America/Hermosillo' }));
+  ok(/quedó instalada/.test(h) && /Administración AVBA de la planta ATC/.test(h), 'con la clave de ATC y su base nueva, la planta CDU queda instalada (y dice con qué cuenta entrar)');
   const cfg = fs.existsSync(CONFIG) ? fs.readFileSync(CONFIG, 'utf8') : '';
   ok(/define\('DB_NAME', 'ca_prueba_cdu_nueva'\);/.test(cfg) && /define\('CLAVE_INSTALACION', 'clave-local-prueba'\);/.test(cfg)
      && /define\('SITE_URL', 'http:\/\/localhost:8796\/controlaccesos-cdu'\);/.test(cfg), 'config.php de CDU: su base, la clave de ATC y su dirección');
   ok(execSync(`php -l ${CONFIG}`).toString().includes('No syntax errors'), 'el config.php escrito es PHP válido');
+  const horas = execSync(`php -r 'require "${CONFIG}"; require "${CONFIG.replace('config/config.php', 'api/helpers.php')}"; echo date("P"), " ", Database::conexion()->query("SELECT @@session.time_zone")->fetchColumn();'`).toString();
+  ok(horas === '-07:00 -07:00', 'está en Sonora: su hora y la de su base son las de allá (' + horas + ')');
   h = await (await fetch(CDU + 'instalar.php')).text();
   ok(/ya está instalada/.test(h) && !/<form/.test(h), 'ya instalada, instalar.php ya no ofrece nada');
   h = await formulario(Object.assign({}, bien, { base: 'ca_prueba' }));

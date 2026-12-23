@@ -13,7 +13,7 @@ El análisis se hace en el perfil de administrador.
 - **La planta CDU tiene SU app, «AVBA CDU»** (`mx.com.avba.controlaccesos.cdu`): el mismo código
   (sabor `cdu` de `android/app/build.gradle`), pero otra app. Ver «Dos apps: ATC y CDU» abajo.
   Descarga: `https://gestion.avba.com.mx/controlaccesos/descargas/avba-control-accesos-cdu.apk`
-- **Compilación:** `.github/workflows/app-caseta.yml` (apagada hasta la fase 1; ver docs/PLAN.md)
+- **Compilación:** `.github/workflows/app-caseta.yml` (qué app sale con cada commit: `docs/app-android.md`)
 
 ## Cómo funciona
 
@@ -176,11 +176,10 @@ actualiza **con un botón**:
 
 1. Cada compilación publica en el sitio la APK y, junto a ella,
    `descargas/avba-control-accesos.json` (versión, tamaño, suma y huella de la firma).
-   **Cada app por separado** (`.github/workflows/app-caseta.yml`): se compila la que diga el
-   mensaje del commit (`[app: cdu]`, `[app: atc]` o `[app: ambas]`) o, si no dice, por lo que
-   cambió (sólo `android/app/src/cdu` o `scripts/app-cdu.mjs`: la de CDU; sólo
-   `android/app/src/atc`: la de ATC; lo demás es de las dos). La de CDU publica
-   `avba-control-accesos-cdu.apk` y su `.json`.
+   **Cada app por separado** (`herramientas/que-apps.mjs`): se compila la que diga el mensaje
+   del commit (`[app: cdu]`, `[app: todas]`), si no, la de la planta de su título («CDU: …»)
+   y, si tampoco dice, por lo que cambió (`android/app/src/<planta>`: sólo ésa; lo demás es
+   de todas). La de CDU publica `avba-control-accesos-cdu.apk` y su `.json`.
 2. **Probarla en un teléfono:** abajo de cualquier pantalla de la app dice «App
    versión N · Buscar actualización». Ese botón ofrece la última publicada.
 3. **Anunciarla:** subir `appMinima` (la de ATC) o `appMinimaCdu` (la de CDU) en

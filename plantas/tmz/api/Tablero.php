@@ -1387,7 +1387,7 @@ class Tablero {
         $html .= '</tbody></table>';
         if ($conFoto) $html .= '<p class="nota">Evidencia: la foto que tomó el supervisor al levantar la incidencia'
                              . (count($fotos) >= self::INC_PDF_FOTOS ? ' (las primeras ' . self::INC_PDF_FOTOS . ')' : '') . '. Las fotos de la caseta se quedan en el teléfono que registró la incidencia.</p>';
-        $html .= '<p class="nota">Turno: el del reloj de la planta (día 05:30 a 17:30, noche 17:30 a 05:30). Los días omitidos no cuentan. '
+        $html .= '<p class="nota">Turno: el de la cuenta de quien la registró; si no tiene turno, el del reloj (día 05:30 a 17:30, noche 17:30 a 05:30). Los días omitidos no cuentan. '
                . 'Nombre y empresa, los de la base del personal; de quien no está en ella, lo que leyó la cámara.</p>';
         return $html;
     }

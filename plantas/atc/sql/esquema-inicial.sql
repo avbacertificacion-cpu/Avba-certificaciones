@@ -256,3 +256,14 @@ CREATE TABLE IF NOT EXISTS accesos_lecturas (
 
 -- (Ya no hay tabla de puntos de control: la planta tiene un solo acceso y los guardias
 --  registran a la vez desde cualquier teléfono. Una base de antes conserva la suya, sin uso.)
+
+-- La cuenta que ve varias plantas y la copia («espejo») de una cuenta de otra planta: api/CuentasPlantas.php (conexion/LEEME.md)
+CREATE TABLE IF NOT EXISTS cuentas_plantas (
+  usuario_id  INT          NOT NULL PRIMARY KEY,
+  plantas     VARCHAR(120) NOT NULL DEFAULT '',
+  origen      VARCHAR(20)  NOT NULL DEFAULT '',
+  origen_id   INT          NULL,
+  revisado    DATETIME     NULL,
+  actualizado DATETIME     NOT NULL,
+  por         VARCHAR(60)  NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

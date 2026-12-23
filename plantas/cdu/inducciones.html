@@ -193,6 +193,7 @@
   $('b-salir').addEventListener('click', function () {
     var n = window.CA_REP_IND ? window.CA_REP_IND.pendientes() : 0;
     if (n && !confirm((n === 1 ? 'Un reporte todavía no se manda' : n + ' reportes todavía no se mandan') + ': se quedan en este equipo y se mandan solos con señal. ¿Salir de todos modos?')) return;
+    if (window.CA_PLANTA) CA_PLANTA.salirDeLasOtras();   // la cuenta que ve varias plantas sale de todas
     post('LOGOUT', {}).then(fuera, fuera);
   });
   if (previa) $('b-pass').hidden = true;             // (en la vista previa, la contraseña sería la de Administración)

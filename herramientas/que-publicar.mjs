@@ -8,25 +8,27 @@
  * Las que ya están iguales NO se tocan: un cambio en ATC nunca vuelve a subir CDU ni TMZ.
  *
  * [publicar: tmz], [publicar: atc tmz] o [publicar: todas] en el mensaje del commit: SÓLO ésas, aunque estén iguales (para sacar un cambio
- * delicado planta por planta, p. ej. primero TMZ). Las demás que hagan falta se quedan pendientes y salen en el siguiente push sin esa marca.
+ * delicado planta por planta, p. ej. primero TMZ). Las demás que tengan algo sin publicar quedan APARTADAS: no salen con ningún push (tampoco
+ * con un arreglo de otra planta, ni uno suyo) hasta que un mensaje las nombre: [publicar: cdu]. Así nada sale antes de revisarse.
  *
  * EL CANDADO (pedido del dueño: «te pedí que el cambio solo aplicara para ATC»): un commit que cambia una planta tiene que decirlo en su
- * título —«ATC: …», «CDU: …», «TMZ: …» o «TODAS: …»—. Si un commit tocó una planta sin nombrarla, casi siempre es un descuido (un buscar y
+ * título, antes de los dos puntos —«ATC: …», «CDU y TMZ: …» o «TODAS: …»—. Si un commit tocó una planta sin nombrarla, casi siempre es un descuido (un buscar y
  * reemplazar desde la raíz, un cambio llevado a la carpeta equivocada): esa planta NO se publica y el flujo lo dice en rojo. Si sí era a
  * propósito, [publicar: <planta>] en el mensaje del siguiente commit lo autoriza. Se revisa dos veces: al decidir y justo antes de subir
  * (--candado <planta>), porque entre una y otra pudo llegar otro commit. */
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
-import { carpetaDe, huella, plantas, RAIZ, sePublica, SITIO } from './plantas.mjs';
+import { carpetaDe, huella, nombra, plantas, RAIZ, sePublica, SITIO } from './plantas.mjs';
 
 const ANTES = process.env.ANTES || '', MENSAJE = process.env.MENSAJE || '', ELEGIDAS = process.env.ELEGIDAS || '';
 const todas = plantas();
 const git = (...a) => execFileSync('git', a, { cwd: RAIZ, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
 
+/** Las plantas de la marca [publicar: …] de un mensaje. Sólo la primera: las que el mensaje ponga más abajo, al explicar, no son órdenes. */
+const marcas = (mensaje) => (/\[publicar:\s*([^\]]+)\]/i.exec(String(mensaje)) || ['', ''])[1].toLowerCase().split(/[\s,]+/).filter(Boolean);
 function pedidas() {
-  const t = (ELEGIDAS ? ELEGIDAS + ' ' : '') + [...MENSAJE.matchAll(/\[publicar:\s*([^\]]+)\]/gi)].map((m) => m[1]).join(' ');
-  const l = t.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const l = [...marcas(`[publicar: ${ELEGIDAS || ' '}]`), ...marcas(MENSAJE)];
+  if ((MENSAJE.match(/\[publicar:/gi) || []).length > 1) console.log('⚠ El mensaje trae varias marcas [publicar: …]: sólo cuenta la primera');
   if (l.includes('todas')) return todas;
   const no = l.filter((c) => !todas.includes(c));
   if (no.length) console.log(`⚠ [publicar: …] pide plantas que no existen: ${no.join(', ')}`);
@@ -49,26 +51,43 @@ function tengo(version) {
 }
 /** Los commits que cambiaron lo que se publica de una planta desde lo que está en el sitio y no la nombran en su título. */
 function sinNombrarla(p, desde) {
-  let nombre = p;
-  try { nombre = JSON.parse(readFileSync(join(RAIZ, 'plantas', p, 'api', 'plantas', p + '.json'), 'utf8')).nombre || p; } catch { /* ATC no tiene */ }
-  const re = new RegExp(`(^|[^a-z0-9áéíóúñ])(${[p, nombre, 'todas'].map((x) => String(x).toLowerCase().replace(/[^a-z0-9áéíóúñ ]/g, '')).join('|')})([^a-z0-9áéíóúñ]|$)`, 'i');
   const r = [];
   for (const b of git('log', '--no-merges', '--name-only', '--format=%x01%h%x09%s', `${desde}..HEAD`, '--', `plantas/${p}/`).split('\x01').slice(1)) {
     const [cab, ...fs] = b.split('\n'), [h, titulo] = cab.split('\t');
-    if (fs.some((f) => f.startsWith(`plantas/${p}/`) && sePublica(f.slice(`plantas/${p}/`.length))) && !re.test(titulo)) r.push(`${h} ${titulo}`);
+    if (fs.some((f) => f.startsWith(`plantas/${p}/`) && sePublica(f.slice(`plantas/${p}/`.length))) && !nombra(titulo, p)) r.push(`${h} ${titulo}`);
   }
   return r;
 }
 
+/** ¿Un cambio que se está sacando planta por planta la dejó apartada? La marca [publicar: …] más nueva desde lo que hay en el sitio, si ahí esta
+ *  planta ya tenía algo sin publicar y no la nombra: el commit de esa marca ('' si no). */
+function apartada(p, sitio) {
+  if (!tengo(sitio.commit)) return '';
+  for (const b of git('log', '--format=%x01%h%x09%s%x02%B', `${sitio.commit}..HEAD`).split('\x01').slice(1)) {
+    const [cab, cuerpo] = b.split('\x02'), pide = marcas(cuerpo).filter((c) => c === 'todas' || todas.includes(c));
+    if (!pide.length) continue;
+    return pide.includes('todas') || pide.includes(p) || huella(p, cab.split('\t')[0]) === sitio.huella ? '' : cab.replace('\t', ' ');
+  }
+  return '';
+}
+
 const quiere = pedidas();
 
-// Justo antes de subir una planta: ¿la cambia algún commit que no la nombra? (sale con error y no se sube)
+// Justo antes de subir una planta: ¿quedó apartada o la cambia algún commit que no la nombra? (sale con error y no se sube)
 const candado = process.argv.indexOf('--candado');
 if (candado > 0) {
-  const p = process.argv[candado + 1], sitio = todas.includes(p) ? await enElSitio(p) : { huella: null, commit: '' };
-  const l = !quiere.includes(p) && tengo(sitio.commit) && huella(p) !== sitio.huella ? sinNombrarla(p, sitio.commit) : [];
-  if (l.length) { console.log(`::error title=No se publica ${p.toUpperCase()}::la cambian commits que no la nombran en su título: ${l.join(' · ')}. Si es a propósito: [publicar: ${p}]`); process.exit(1); }
-  console.log(`✔ ${p}: cada commit que la cambia la nombra`); process.exit(0);
+  const p = process.argv[candado + 1], no = (t) => { console.log(`::error title=No se publica ${p.toUpperCase()}::${t}`); process.exit(1); };
+  if (!todas.includes(p)) no('no existe esa planta');
+  if (!quiere.includes(p)) {
+    const sitio = await enElSitio(p);
+    if (sitio.huella === null) no('el sitio no contestó, así que no se sabe si algo la tiene detenida. Sale con el siguiente push');
+    if (sitio.huella !== huella(p) && tengo(sitio.commit)) {
+      const ap = apartada(p, sitio), l = ap ? [] : sinNombrarla(p, sitio.commit);
+      if (ap) no(`«${ap}» se está publicando planta por planta y a ésta todavía no le toca: sale con [publicar: ${p}]`);
+      if (l.length) no(`la cambian commits que no la nombran en su título: ${l.join(' · ')}. Si es a propósito: [publicar: ${p}]`);
+    }
+  }
+  console.log(`✔ ${p}: se puede subir`); process.exit(0);
 }
 
 const hayAntes = tengo(ANTES), salida = [], renglones = [], detenidas = [];
@@ -77,10 +96,15 @@ for (const p of todas) {
   const cambio = hayAntes && huella(p, ANTES) !== mia;
   const porque = quiere.includes(p) ? 'lo pide el mensaje'
     : cambio ? 'este push la cambió'
-      : sitio.huella === null ? 'no se pudo saber qué hay en el sitio (volver a subir lo mismo no cambia nada)'
-        : sitio.huella !== mia ? 'en el sitio hay otra versión' + (sitio.nota ? ` (${sitio.nota})` : '') : '';
+      : sitio.huella !== null && sitio.huella !== mia ? 'en el sitio hay otra versión' + (sitio.nota ? ` (${sitio.nota})` : '') : '';
+  if (!porque && sitio.huella === null) { renglones.push([p, carpetaDe(p), 'NO SE SABE', 'el sitio no contestó; este push no la cambió: se revisa en el siguiente']); continue; }
   if (porque && quiere.length && !quiere.includes(p)) {
-    renglones.push([p, carpetaDe(p), sitio.huella === mia ? 'igual que en el sitio: no se toca' : 'PENDIENTE', sitio.huella === mia ? '' : `el mensaje sólo pide ${quiere.join(' y ')}: sale en el siguiente push`]);
+    renglones.push([p, carpetaDe(p), sitio.huella === mia ? 'igual que en el sitio: no se toca' : 'APARTADA', sitio.huella === mia ? '' : `el mensaje sólo pide ${quiere.join(' y ')}: sale con [publicar: ${p}]`]);
+    continue;
+  }
+  const aparta = porque && !quiere.includes(p) && sitio.huella !== mia ? apartada(p, sitio) : '';
+  if (aparta) {
+    renglones.push([p, carpetaDe(p), 'APARTADA', `«${aparta}» se está publicando planta por planta y a ésta todavía no le toca: sale con [publicar: ${p}]`]);
     continue;
   }
   const callados = porque && sitio.huella !== mia && !quiere.includes(p) && tengo(sitio.commit) ? sinNombrarla(p, sitio.commit) : [];
@@ -96,6 +120,8 @@ for (const r of renglones) console.log(`${r[0].padEnd(8)} ${r[1].padEnd(24)} ${r
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `plantas=${JSON.stringify(salida)}\ndetenidas=${detenidas.join(' ')}\n`);
   for (const r of renglones) if (r[2] === 'DETENIDA') console.log(`::error title=No se publica ${r[0].toUpperCase()}::${r[3]}`);
+    else if (r[2] === 'APARTADA') console.log(`::warning title=${r[0].toUpperCase()} queda apartada::${r[3]}`);
+    else if (r[2] === 'NO SE SABE') console.log(`::warning title=${r[0].toUpperCase()}::${r[3]}`);
 } else console.log(JSON.stringify(salida));
 if (process.env.GITHUB_STEP_SUMMARY) {
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, '| Planta | Carpeta | | Por qué |\n|---|---|---|---|\n' + renglones.map((r) => `| ${r.join(' | ')} |`).join('\n') + '\n');

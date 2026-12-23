@@ -13,7 +13,8 @@
   Inicio de sesión de la plataforma Control de Accesos, con cuentas PROPIAS
   (no son las del Sistema de Gestión). La sesión se guarda en ca_sesion.
   Mientras la base no tenga ninguna cuenta, ofrece crear la primera de
-  Administración con la clave de instalación de config/config.php.
+  Administración con la clave de instalación de config/config.php (o entrar
+  con la de ATC que ya puede verla: js/conexion.js, api/CuentasPlantas.php).
 -->
 </head>
 <body>
@@ -27,6 +28,8 @@
   <form class="card" id="f-login" autocomplete="on" hidden>
     <h2>Iniciar sesión</h2>
     <p style="margin-bottom:14px">Con tu cuenta de Control de Accesos (guardia de caseta, administrador de la planta, cliente o Administración AVBA).</p>
+    <div class="aviso info" id="planta-nueva" hidden>Esta planta es nueva y todavía no tiene cuentas. Entra con tu cuenta de <b>Administración AVBA de la planta ATC</b> (la que ve todas las plantas) y da de alta a su personal en «Cuentas».
+      <button type="button" id="b-primera" style="background:none;border:0;padding:0;font:inherit;text-decoration:underline;color:inherit;cursor:pointer">O crea una cuenta sólo de esta planta</button></div>
     <div class="aviso mal" id="err-login" hidden role="alert"></div>
     <div class="campo"><label for="usuario">Usuario</label>
       <input id="usuario" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="50"></div>
@@ -57,9 +60,9 @@
 
   <div class="card" id="cargando"><p>Cargando…</p></div>
   <p style="text-align:center;font-size:13px;margin-top:6px"><a href="index.html" style="color:var(--sub)">Inicio</a></p>
-  <!-- Otra planta (cada una con sus propias cuentas): CDU, ATC… -->
 </main>
 
+<script src="js/conexion.js"></script>  <!-- entrar a la planta de la cuenta y a las otras que ve: igual en todas las plantas -->
 <script src="js/destinos.js"></script>
 <script src="js/pendientes.js"></script>
 <script src="js/app-actualizar.js"></script>
@@ -99,79 +102,21 @@
     }
     return (window.CA_DESTINOS || {})[rol] || 'index.html';
   }
-  /* Lo que se guarda de una sesión (ca_sesion, o la de otra planta con su prefijo) */
-  function sesionDe(s) {
-    return JSON.stringify({ token: s.token, usuario: s.usuario, nombre: s.nombre, rol: s.rol, turno: s.turno || '', modo: s.modo || '', expira: s.expira,
-                            llave_envio: s.llave_envio || '', base_local: !!s.base_local, plantas: s.plantas || [],
-                            descansos: !!s.descansos,          // (ATC) programa descansos: su menú y su tablero lo ofrecen
-                            subir_excel: !!s.subir_excel });   // (ATC) sube el Excel de la base: su página ofrece cargar-base.html
-  }
-  /* La cuenta del cliente (o del personal de AVBA, o del administrador de la planta) que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php):
-     con el mismo usuario y contraseña se abre también su sesión en las otras, así en el tablero cambia de una a otra sin volver a
-     entrar (desde su tablero o su menú). Sólo en un navegador (la app es de una planta). Si alguna no responde, no pasa nada: al abrirla pide entrar. */
-  function abrirEnLasOtras(plantas, datos) {
-    var P = window.CA_PLANTA;
-    if (!plantas || !plantas.length || !datos || !P || P.app) return Promise.resolve();
-    var aqui = P.clave || 'atc';
-    $('b-login').textContent = 'Entrando también a la planta ' + plantas.map(function (x) { return x.nombre; }).join(' y ') + '…';
-    return Promise.all(plantas.map(function (x) {
-      var base = x.clave === aqui ? '' : P.baseDe(x.clave);
-      if (x.clave !== aqui && !base) return null;
-      var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
-      return fetch(base + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl ? ctl.signal : undefined,
-                                             body: JSON.stringify({ action: 'LOGIN', payload: datos }) })
-        .then(function (q) { return q.json(); })
-        .then(function (s) { if (s && s.status === 'success' && s.token) P.guardarDe(x.clave, CLAVE, sesionDe(s)); })
-        .catch(function () {})
-        .then(function () { clearTimeout(t); });
-    }));
-  }
+  /* Lo que une a las plantas: js/conexion.js (qué se guarda de una sesión, abrir la de las otras plantas que ve, entrar a la de su cuenta) */
+  var CX = window.CA_CONEXION;
+  function avisar(texto) { $('b-login').textContent = texto; }
   function entrar(r, datos) {
-    try { localStorage.setItem(CLAVE, sesionDe(r)); } catch (e) {}
+    try { localStorage.setItem(CLAVE, CX.sesionDe(r)); } catch (e) {}
+    if (datos) datos.usuario = r.usuario || datos.usuario;          // como está escrito en su cuenta
     // En la app, esta tableta queda de la planta de esta cuenta: al abrir la app (que abre ATC) se cambia sola a la suya
     if (window.CA_PLANTA) CA_PLANTA.recordarEquipo();
-    var ir = function () { abrirEnLasOtras(r.plantas, datos).then(function () { location.replace(destino(r.rol, r.subir_excel)); }); };
+    var ir = function () { CX.abrirEnLasOtras(r.plantas, datos, avisar).then(function () { location.replace(destino(r.rol, r.subir_excel)); }); };
     // Pedido del usuario: «al iniciar sesión se debe descargar una base de datos local para que las consultas sean rápidas
     // y no dependamos del internet». La caseta, Administración, la planta y el servicio médico bajan aquí, con su avance a
     // la vista, la base del personal, los avisos y las fotografías (js/base-local.js); después entran a su pantalla. Sólo en la
     // planta que tiene la base local (el servidor lo dice: base_local, regla baseLocal de CDU); en ATC se entra directo, como siempre
     if (r.base_local && window.CA_BASE && CA_BASE.necesita(r.rol)) CA_BASE.preparar({ rol: r.rol, token: r.token, alTerminar: ir });
     else ir();
-  }
-  /* La cuenta es de otra planta (Auth::login → OTRA_PLANTA): se entra ahí sola, sin preguntar. Pedido del usuario: «el personal de
-     ATC y de CDU… cada quien a su planta. Ellos no tienen por qué seleccionar una». La cuenta se crea en su planta: ésa es su
-     asignación. Se entra con el inicio de sesión de esa planta (su servidor abre su sesión), la sesión se guarda con su prefijo
-     y, en la app, la tableta queda de esa planta (al abrirla, va directo a la suya). */
-  function entrarEnOtraPlanta(r, datos) {
-    var b = $('b-login'), P = window.CA_PLANTA;
-    // (también una planta que la página todavía no conoce por nombre: su carpeta es controlaccesos-<clave>)
-    var o = P && P.baseDe(r.planta) ? { url: P.baseDe(r.planta) + 'login.html' } : null;
-    var fallo = function (msg, espera) {
-      error('err-login', msg); b.disabled = false; b.textContent = 'Entrar';
-      if (espera > 0) esperar(espera);
-    };
-    if (!o) { fallo((r.message || 'Tu cuenta es de otra planta.') + ' Entra desde la dirección de esa planta.'); return; }
-    // La app propia de una planta (la de CDU) es sólo de esa planta: una cuenta de otra planta no entra aquí
-    if (P.app && P.app !== 'atc' && r.planta !== P.app) {
-      fallo('Tu cuenta es de la planta ' + (r.planta_nombre || r.planta) + '. Esta app es sólo de la planta ' + P.nombre + ': aquí sólo entran sus cuentas. ' +
-            'Para la planta ' + (r.planta_nombre || r.planta) + ' usa su app' + (r.planta === 'atc' ? ' («AVBA Control de Accesos»)' : ' («AVBA ' + (r.planta_nombre || String(r.planta || '').toUpperCase()) + '»)') + '.');
-      return;
-    }
-    var base = o.url.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');      // …/controlaccesos-cdu/
-    b.textContent = 'Entrando a la planta ' + (r.planta_nombre || '') + '…';
-    fetch(base + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'LOGIN', payload: datos }) })
-      .then(function (x) { return x.json().catch(function () { throw new Error('El servidor no respondió bien (' + x.status + ').'); }); })
-      .then(function (s) {
-        if (!s || s.status !== 'success') { fallo((s && s.message) || 'No se pudo entrar.', s && s.espera); return; }
-        P.guardarDe(r.planta, CLAVE, sesionDe(s));
-        P.recordarEquipo(r.planta);
-        // La base local se baja en la primera página de esa planta (con sus datos y su prefijo): ?base=1 (js/base-local.js), si esa
-        // planta la tiene (su servidor lo dice: base_local). Si la cuenta ve varias plantas (el cliente), también abre las otras
-        abrirEnLasOtras(s.plantas, datos).then(function () {
-          location.replace(base + destino(s.rol, s.subir_excel) + (s.base_local && window.CA_BASE && CA_BASE.necesita(s.rol) ? '?base=1' : ''));
-        });
-      })
-      .catch(function (e) { fallo(navigator.onLine === false ? 'Sin conexión a internet.' : e.message || 'No se pudo conectar con el servidor.'); });
   }
   function error(id, msg) { $(id).textContent = msg || ''; $(id).hidden = !msg; }
 
@@ -203,7 +148,13 @@
     var datos = { usuario: $('usuario').value.trim(), password: $('password').value, dispositivo_desc: equipo() };
     post('LOGIN', datos).then(function (r) {
       if (r && r.status === 'success') { entrar(r, datos); return; }
-      if (r && r.codigo === 'OTRA_PLANTA') { entrarEnOtraPlanta(r, datos); return; }
+      if (r && r.codigo === 'OTRA_PLANTA') {
+        CX.entrarEnOtraPlanta(r, datos, {
+          avisar: avisar, destino: function (rol, s) { return destino(rol, s.subir_excel); },
+          fallo: function (msg, espera) { error('err-login', msg); b.disabled = false; b.textContent = 'Entrar'; if (espera > 0) esperar(espera); }
+        });
+        return;
+      }
       error('err-login', (r && r.message) || 'No se pudo entrar.');
       b.disabled = false; b.textContent = 'Entrar';
       if (r && r.espera > 0) esperar(r.espera);
@@ -240,7 +191,10 @@
     if (yaDentro) return;
     return fetch(API + '?action=INSTALAR_ESTADO').then(function (r) { return r.json(); }).then(function (r) {
       $('cargando').hidden = true;
-      if (r && r.status === 'success' && r.instalar) {
+      if (r && r.status === 'success' && r.instalar && r.conectada) {     // planta nueva: ya la ve una cuenta de Administración AVBA de ATC
+        $('f-login').hidden = false; $('planta-nueva').hidden = false; $('usuario').focus();
+        $('b-primera').addEventListener('click', function () { $('f-login').hidden = true; $('f-instalar').hidden = false; $('sin-clave').hidden = !!r.con_clave; $('b-instalar').disabled = !r.con_clave; $('i-clave').focus(); });
+      } else if (r && r.status === 'success' && r.instalar) {
         $('f-instalar').hidden = false; $('sin-clave').hidden = !!r.con_clave; $('b-instalar').disabled = !r.con_clave;
         $('i-clave').focus();
       } else if (r && r.sin_config) {           // planta nueva sin instalar (CDU…): su base se da de alta en instalar.php

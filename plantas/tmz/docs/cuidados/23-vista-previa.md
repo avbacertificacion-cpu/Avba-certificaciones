@@ -1,7 +1,7 @@
 # Cuidado 23 · Administración ve el sistema como cada perfil, sólo para ver
 
 **Vista previa de los perfiles: Administración AVBA ve el sistema como cada perfil, sólo para ver** (pedido del usuario: «en planta CDU, en
-el perfil de Marcos, se pueda visualizar cómo queda el perfil del guardia, cómo queda el perfil del encargado de planta, y así con todos los
+el perfil de [Administración AVBA], se pueda visualizar cómo queda el perfil del guardia, cómo queda el perfil del encargado de planta, y así con todos los
 perfiles que existen, para tener una idea cada que hagamos una modificación, desde ese mismo perfil poder acceder a todos»; `api/VistaPrevia.php`,
 `perfiles.html`, `js/vista-previa.js`).
 

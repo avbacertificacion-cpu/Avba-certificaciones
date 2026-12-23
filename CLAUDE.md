@@ -51,8 +51,9 @@ turno (05:00–06:30 y 17:00–18:30, hora de México).
 ## Lo único que une a las plantas
 
 Las cuentas de quien ve varias (Administración AVBA, el cliente, el administrador de la planta y el personal de AVBA): entran con **un solo usuario y
-contraseña** y pasan de una planta a otra. Cada planta conserva su base; sólo se consultan las cuentas. El contrato, las reglas de seguridad y los
-archivos que son iguales en todas: [`conexion/LEEME.md`](conexion/LEEME.md).
+contraseña** y pasan de una planta a otra. Se les marca en Cuentas, «Plantas que puede ver»; la de Administración que ve todas vive en ATC. Cada planta
+conserva su base; sólo se consultan las cuentas. **Antes de tocar el inicio de sesión, las cuentas o `js/planta.js`**, lee
+[`conexion/LEEME.md`](conexion/LEEME.md): el contrato, las reglas de seguridad y los tres archivos que son iguales en todas.
 
 También comparten, sin ser parte de ningún proyecto: el dominio (el navegador les da el mismo almacén: cada una guarda con su prefijo), la carpeta
 `controlaccesos/descargas/` con las APK de todas y el correo del Sistema de Gestión (sólo lectura).
@@ -64,7 +65,8 @@ También comparten, sin ser parte de ningún proyecto: el dominio (el navegador 
 | `bash herramientas/probar.sh cdu [prueba …]` | las pruebas de una planta, varias a la vez (`conexion`: las de lo que las une; `todas`) |
 | `node herramientas/comparar.mjs` | en qué se distinguen hoy las plantas (archivos y reglas); `… cdu tmz medico.html`, el detalle |
 | `node herramientas/llevar.mjs atc cdu [commit]` | llevar un cambio de una planta a otra; `--revisar <commit>`, quién no lo tiene |
-| `node herramientas/planta-nueva.mjs` | **una planta nueva**: copia el proyecto de la que más se le parezca y pide lo que cambia ([pasos](docs/planta-nueva.md)) |
+| `node herramientas/conexion.mjs [atc]` | ¿los archivos que unen a las plantas son iguales en todas? (o copiarlos desde una) |
+| `node herramientas/planta-nueva.mjs qro` | **una planta nueva**: copia el proyecto de la que más se le parezca, con su nombre, sus letras y sus números ([pasos](docs/planta-nueva.md)) |
 | `node herramientas/revisar.mjs todas` | lo que se revisa antes de publicar (sintaxis, reglas, identidad, la conexión) |
 
 - **App Android** (una por planta, el mismo código): `mobile/caseta/`, [detalle](docs/app-android.md). Casi todos los cambios llegan solos con la

@@ -60,6 +60,8 @@
   var APK = new URL(DESCARGAS + ARCHIVO + '.apk', location.href).href;
   var INFO = new URL(DESCARGAS + ARCHIVO + '.json', location.href).href;
   var API = new URL('api/index.php', location.href).href;
+  // La versión anunciada la dice la planta de la app: la de ATC, ATC (también en una tableta que la usa en otra planta); la propia de una planta, ésa
+  var API_APP = APP_DE ? API : new URL(DESCARGAS.replace(/descargas\/$/, '') + 'api/index.php', location.href).href;
   var CADA = 10 * 60000, HORAS_DESPUES = 8, SIN_NOTICIAS = 2 * 60000, MIN_PERMISO = 10;
   var ESPERA_LEER = +window.CA_APP_ESPERA_LEER || 60000;                     // (las pruebas lo acortan)
   var CLAVE_DESPUES = 'ca_app_despues', CLAVE_SEGUIR = 'ca_app_actualizar', CLAVE_VERSION = 'ca_app_version', CLAVE_ANUNCIADA = 'ca_app_anunciada';
@@ -87,7 +89,7 @@
   }
   /** La versión anunciada según el servidor (un número), o null si no se pudo saber. */
   function anunciadaServidor() {
-    return pedirJson(API + '?action=APP_ANUNCIADA' + (APP_DE ? '&app=' + APP_DE : '') + '&t=' + Date.now()).then(function (j) {
+    return pedirJson(API_APP + '?action=APP_ANUNCIADA' + (APP_DE ? '&app=' + APP_DE : '') + '&t=' + Date.now()).then(function (j) {
       return j && j.status === 'success' && isFinite(+j.version) ? +j.version : null;
     });
   }

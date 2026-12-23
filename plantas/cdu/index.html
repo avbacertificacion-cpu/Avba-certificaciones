@@ -143,9 +143,10 @@
   var NOMBRES = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de accesos de la planta', ACCESOS: 'Guardia de caseta', CLIENTE: 'Cliente', MEDICO: 'Servicio médico', NOMINA: 'Control de asistencia AVBA', ASISTENCIA: 'Control de asistencia AVBA', AVBA: 'Personal de AVBA' };
   var ses = null;
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
-  // La planta que lee QR (CDU) tiene su propia app («AVBA CDU»); el enlace «Descargar la app» ya baja la suya (js/planta.js)
+  // La planta que lee QR tiene su propia app («AVBA CDU») o, si todavía no, usa la de ATC; «Descargar la app» ya baja la suya (js/planta.js)
   if (window.CA_PLANTA && CA_PLANTA.lector === 'qr') $('app-txt').textContent = 'El guardia usa la app «' + CA_PLANTA.appNombre +
-    '» en el teléfono o la tableta: lee el código QR de la credencial con la cámara. Es otra app que la de la planta ATC: se instala aparte.';
+    '» en el teléfono o la tableta: lee el código QR de la credencial con la cámara. ' + (CA_PLANTA.apk === 'avba-control-accesos'
+      ? 'Al entrar con su cuenta, la tableta queda de la planta ' + CA_PLANTA.nombre + '.' : 'Es otra app que la de la planta ATC: se instala aparte.');
   function api(accion, payload) {
     return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token },
                         body: JSON.stringify({ action: accion, payload: payload || {} }) }).then(function (r) { return r.json(); });
@@ -187,29 +188,28 @@
     var tab = $('m-tablero').querySelector('span');
     if (!tab.dataset.txt) tab.dataset.txt = tab.textContent;
     tab.textContent = s.rol === 'AVBA' ? 'Entradas y salidas del personal de AVBA: quién está dentro, días y horas de cada quien. Excel y PDF.' : tab.dataset.txt;
-    $('m-maqueta').hidden = s.rol !== 'ADMIN';        // la maqueta, sólo Administración AVBA
+    $('m-maqueta').hidden = s.rol !== 'ADMIN' || !!(window.CA_PLANTA && CA_PLANTA.clave);   // la maqueta, sólo Administración AVBA (y vive en ATC)
     pintarPlantas(s);
-    // Las otras plantas, sólo para Administración AVBA: en la app, «Pasar esta tableta a la planta CDU» (la deja de esa planta);
-    // en una computadora, ir a la otra. El personal nunca elige: su cuenta es de su planta y entra directo a ella (login.html)
+    // En la app de ATC, Administración AVBA puede dejar la tableta en otra planta («Pasarla a la planta CDU»). El personal nunca elige: su
+    // cuenta es de su planta y entra directo a ella (login.html). En una computadora se cambia de planta arriba (pintarPlantas)
     var P = window.CA_PLANTA, op = $('otra-planta');
-    // (la app propia de una planta, la de CDU, es sólo de esa planta: no ofrece la otra)
-    var otras = s.rol === 'ADMIN' && P && !(P.app && P.app !== 'atc') ? P.plantas.filter(function (x) { return x.url && x.clave !== (P.clave || 'atc'); }) : [];
+    var otras = s.rol === 'ADMIN' && P && P.app === 'atc' ? (s.plantas_instaladas || []).filter(function (x) { return x.clave !== (P.clave || 'atc') && P.baseDe(x.clave); }) : [];
     op.hidden = !otras.length;
-    if (otras.length) op.innerHTML = (P.enApp() ? 'Esta tableta es de la <b>planta ' + P.nombre + '</b>. ' : '') + otras.map(function (x) {
-      var url = x.url.replace(/[?#].*$/, '').replace(/[^\/]*$/, 'login.html?cambiar=1').replace(/"/g, '&quot;');
-      return '<a href="' + url + '">' + (P.enApp() ? 'Pasarla a la planta ' : 'Ir a la planta ') + x.nombre + '</a>';
+    if (otras.length) op.innerHTML = 'Esta tableta es de la <b>planta ' + P.nombre + '</b>. ' + otras.map(function (x) {
+      return '<a href="' + (P.baseDe(x.clave) + 'login.html?cambiar=1').replace(/"/g, '&quot;') + '">Pasarla a la planta ' + String(x.nombre).replace(/[&<>"']/g, '') + '</a>';
     }).join(' · ');
   }
   /* La cuenta que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php). Pedido del usuario: «que con una
      misma cuenta pueda revisar ATC y CDU, que le aparezcan ambas plantas en su perfil». Un mosaico por planta: el de ésta dice su
-     nombre y el de cada otra abre su tablero (su sesión ya se abrió al entrar). En la app no (la app es de una planta). */
+     nombre y el de cada otra abre su tablero (su sesión ya se abrió al entrar). En la app no (la app es de una planta). Administración
+     AVBA y el administrador de la planta brincan de una planta a otra con los botones de arriba. */
   var ICO_TAB = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>';
   function pintarPlantas(s) {
     var P = window.CA_PLANTA, cont = $('m-otras-plantas'), aqui = P ? (P.clave || 'atc') : 'atc';
     var otras = (s.plantas || []).filter(function (x) { return P && !P.app && x.clave !== aqui && P.baseDe(x.clave); });
     var b = $('m-tablero').querySelector('b');
     b.textContent = otras.length ? 'Tablero · Planta ' + P.nombre : 'Tablero';
-    // Arriba, un botón por planta: el de otra abre su menú (para el administrador de la planta: su caseta, su Personal y permisos…)
+    // Arriba, un botón por planta: el de otra abre su menú (su caseta, su Personal y permisos, sus Cuentas…)
     var nav = $('plantas-sel');
     nav.hidden = !otras.length;
     nav.innerHTML = !otras.length ? '' : '<span class="h-tit">Planta</span>' + [{ clave: aqui, nombre: P.nombre }].concat(otras)
@@ -239,7 +239,7 @@
       if (r && r.status === 'success') {
         ses.rol = r.rol; ses.nombre = r.nombre; ses.vista_perfiles = !!r.vista_perfiles; ses.descansos = !!r.descansos; ses.documental = !!r.documental; ses.gemini_alerta = r.gemini_alerta || '';
         if (Array.isArray(r.plantas)) ses.plantas = r.plantas;        // las plantas que ve (el cliente): las de ahora
-        ses.cuenta_de = r.cuenta_de || null;
+        ses.cuenta_de = r.cuenta_de || null; ses.plantas_instaladas = r.plantas_instaladas || [];
         try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {} mostrar(ses);
         // La base del personal: vacía, se avisa en grande; con gente, el mosaico dice cuánta
         var av = $('aviso-base');
@@ -251,15 +251,19 @@
     }).catch(function () {});
   }
 
-  // Ir a otra planta: si ese equipo todavía no tiene la base local de esa planta (CDU: la caseta, la planta…), se baja al abrirla (?base=1)
-  $('plantas-sel').addEventListener('click', function (ev) {
-    var a = ev.target.closest('a[data-ir-planta]'), P = window.CA_PLANTA; if (!a || !P) return;
-    var s = null; try { s = JSON.parse(P.leerDe(a.dataset.irPlanta, CLAVE) || 'null'); } catch (e) {}
-    if (s && s.base_local && window.CA_BASE && CA_BASE.necesita(s.rol) && !P.leerDe(a.dataset.irPlanta, 'ca_base_estado')) { ev.preventDefault(); location.href = a.href + '?base=1'; }
+  // Ir a otra planta. Si en este navegador está abierta con la cuenta de otra persona (el guardia), se pregunta antes (js/planta.js); si ese
+  // equipo todavía no tiene la base local de esa planta (CDU: la caseta, la planta…), se baja al abrirla (?base=1)
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest('a[data-ir-planta],a[data-planta-ir]'), P = window.CA_PLANTA; if (!a || !P) return;
+    var otra = a.dataset.irPlanta || a.dataset.plantaIr;
+    if (!P.cambiarA(otra, CLAVE)) { ev.preventDefault(); return; }
+    if (!a.dataset.irPlanta) return;                     // el tablero no usa la base local
+    var s = null; try { s = JSON.parse(P.leerDe(otra, CLAVE) || 'null'); } catch (e) {}
+    if (s && s.base_local && window.CA_BASE && CA_BASE.necesita(s.rol) && !P.leerDe(otra, 'ca_base_estado')) { ev.preventDefault(); location.href = a.href + '?base=1'; }
   });
   $('b-salir').addEventListener('click', function () {
     var listo = function () { fuera(); location.replace('login.html'); };
-    if (window.CA_PLANTA && CA_PLANTA.salirDeLasOtras && ses) CA_PLANTA.salirDeLasOtras(ses.plantas, CLAVE);   // también de las otras plantas que ve
+    if (window.CA_PLANTA) CA_PLANTA.salirDeLasOtras(CLAVE);                 // también de las otras plantas que ve
     api('LOGOUT').then(listo, listo);
   });
   $('m-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
@@ -275,9 +279,12 @@
       if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); }
       else if (r && r.codigo === 'EN_SU_PLANTA' && window.CA_PLANTA && CA_PLANTA.baseDe(r.planta)) {
         // La cuenta es de otra planta (ve también ésta): su contraseña se cambia allá
+        var alla = CA_PLANTA.baseDe(r.planta);
+        if (CA_PLANTA.app) { msg(r.message + ' Hazlo en el navegador del teléfono o en una computadora: ' + location.host + alla); return; }   // la app es de esta planta
         msg(r.message);
         var a = document.createElement('a');
-        a.href = CA_PLANTA.baseDe(r.planta) + 'index.html'; a.textContent = ' Ir a la planta ' + (r.planta_nombre || r.planta) + ' ›'; a.style.fontWeight = '800';
+        a.href = alla + 'index.html'; a.textContent = ' Ir a la planta ' + (r.planta_nombre || r.planta) + ' ›'; a.style.fontWeight = '800';
+        a.dataset.irPlanta = r.planta;
         m.appendChild(a);
       }
       else msg((r && r.message) || 'No se pudo cambiar.');

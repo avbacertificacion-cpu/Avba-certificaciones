@@ -68,19 +68,6 @@
         Los guardias y el auxiliar sólo eligen de esta lista; Administración y el administrador de la planta también pueden escribir otro.</p>
       <!-- Cada planta tiene su propia lista (su base de datos): pedido del usuario, «asignar cada correo a cada planta para que el guardia no se equivoque» -->
       <div class="aviso" id="co-planta" style="margin-top:8px"></div>
-      <script>
-        (function () {
-          var P = window.CA_PLANTA || {}, aqui = (P.nombre || 'ATC'), otras = [];
-          (P.plantas || [{ clave: 'atc', nombre: 'ATC' }]).forEach(function (x) { if (x.clave !== (P.clave || 'atc')) otras.push({ clave: x.clave === 'atc' ? '' : x.clave, nombre: x.nombre }); });
-          var h = '📍 Esta lista es <b>sólo de la planta ' + aqui + '</b>: sólo la ven los guardias, el administrador y el auxiliar de ' + aqui + '.';
-          otras.forEach(function (x) {
-            var base = P.baseDe ? P.baseDe(x.clave) : '';
-            h += ' Los correos de la planta ' + x.nombre + ' se agregan en su propia pantalla de Cuentas' +
-              (base && !(P.app && P.app !== 'atc') ? ': <a href="' + base + 'cuentas.html" id="co-ir-' + (x.clave || 'atc') + '">Ir a Cuentas de la planta ' + x.nombre + ' ›</a>' : '.');
-          });
-          document.getElementById('co-planta').innerHTML = h;
-        })();
-      </script>
       <div id="co-estado" style="margin-top:10px"><p>Cargando…</p></div>
       <div id="co-lista"></div>
       <form class="fila" id="f-co" autocomplete="off" style="align-items:flex-end;margin-top:10px">
@@ -133,12 +120,14 @@
           </select>
           <small>Todo lo que registre va a este turno, a cualquier hora.</small></div>
       </div>
-      <!-- El cliente y el personal de AVBA: una misma cuenta para varias plantas (api/CuentasPlantas.php) -->
+      <!-- Una misma cuenta para varias plantas (api/CuentasPlantas.php): el cliente, el personal de AVBA, el administrador de la planta y Administración AVBA -->
       <div class="campo" id="campo-plantas" hidden>
         <label>Plantas que puede ver</label>
         <div class="plantas-c" id="c-plantas"></div>
-        <small id="s-plantas">Con su mismo usuario y su misma contraseña entra a todas las que marques y cambia de una a otra desde su menú o su tablero (el administrador de la planta hace en cada una lo mismo que en ésta). Su cuenta queda en esta planta: aquí se le cambia la contraseña, se desactiva o se le quitan plantas.</small>
+        <small id="s-plantas">Con su mismo usuario y su misma contraseña entra a todas las que marques y cambia de una a otra desde su menú o su tablero; en cada una hace lo mismo que en ésta. Su cuenta queda en esta planta: aquí se le cambia la contraseña, se desactiva o se le quitan plantas.</small>
+        <small id="s-plantas-no" hidden></small>
       </div>
+      <p class="aviso info" id="nota-admin-planta" hidden></p>
       <!-- (ATC) La cuenta que además sube el Excel de la base del personal (api/CuentasCarga.php, cargar-base.html) -->
       <div class="campo" id="campo-carga" hidden>
         <label class="check-desc"><input type="checkbox" id="c-carga"> <b>Puede subir el Excel de la base</b></label>
@@ -212,8 +201,9 @@
     });
   }
   var cuentas = [], editando = null;
-  /* Las otras plantas instaladas y los perfiles que pueden ver varias (el cliente y el personal de AVBA; CUENTAS_LISTAR) */
-  var PLANTAS_OTRAS = [], ROLES_PLANTAS = ['CLIENTE', 'AVBA'], PLANTA_AQUI = { clave: 'atc', nombre: '' };
+  /* Las otras plantas instaladas, los perfiles que pueden ver varias, y las que ve esta cuenta: sólo esas puede dar (CUENTAS_LISTAR).
+     «todas»: Administración AVBA (su cuenta vive en ATC) puede ver todas, también las que se agreguen después */
+  var PLANTAS_OTRAS = [], ROLES_PLANTAS = [], PLANTA_AQUI = { clave: 'atc', nombre: '' }, MIS_PLANTAS = [], VEO_TODAS = false, CASA_ADMIN = 'ATC';
 
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fecha(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) + ' ' + t.slice(11, 16) : 'nunca'; }
@@ -230,12 +220,29 @@
     });
   }
 
+  /* Cada planta tiene su propia lista de correos: dónde se agregan los de las otras (con su enlace, si esta cuenta las ve) */
+  function avisoCorreos() {
+    var P = window.CA_PLANTA || {}, aqui = '<b>' + esc(PLANTA_AQUI.nombre || P.nombre || 'ATC') + '</b>';
+    var ir = PLANTAS_OTRAS.map(function (x) {
+      var base = MIS_PLANTAS.indexOf(x.clave) >= 0 && P.baseDe && !P.app ? P.baseDe(x.clave) : '';
+      return base ? '<a href="' + esc(base) + 'cuentas.html" id="co-ir-' + esc(x.clave) + '" data-ir-planta="' + esc(x.clave) + '">Ir a Cuentas de la planta ' + esc(x.nombre) + ' ›</a>' : '';
+    }).filter(Boolean);
+    $('co-planta').innerHTML = '📍 Esta lista es <b>sólo de la planta ' + aqui + '</b>: sólo la ven los guardias, el administrador y el auxiliar de ' + aqui + '.' +
+      (PLANTAS_OTRAS.length ? ' Los correos de otra planta se agregan en su propia pantalla de Cuentas' + (ir.length ? ': ' + ir.join(' · ') : '.') : '');
+  }
+  // Si en este navegador esa planta está abierta con la cuenta de otra persona, se pregunta antes (js/planta.js)
+  $('co-planta').addEventListener('click', function (ev) {
+    var a = ev.target.closest('a[data-ir-planta]');
+    if (a && !CA_PLANTA.cambiarA(a.dataset.irPlanta, CLAVE)) ev.preventDefault();
+  });
   function cargar() {
     return api('CUENTAS_LISTAR', null, 'GET').then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudieron leer las cuentas.');
       if (!!r.modo_equipo !== MODO_EQUIPO) { MODO_EQUIPO = !!r.modo_equipo; camposGuardia(); }
       PLANTAS_OTRAS = r.plantas_otras || []; if (r.roles_plantas) ROLES_PLANTAS = r.roles_plantas;
+      MIS_PLANTAS = r.mis_plantas || []; VEO_TODAS = !!r.veo_todas; CASA_ADMIN = r.casa_admin || 'ATC';
       PLANTA_AQUI = { clave: r.planta_clave || 'atc', nombre: r.planta || '' };
+      avisoCorreos();
       if (!!r.descansos_disponible !== DESCANSOS) { DESCANSOS = !!r.descansos_disponible; camposGuardia(); }
       if ((r.carga_roles || []).join() !== CARGA_ROLES.join()) { CARGA_ROLES = r.carga_roles || []; camposGuardia(); }
       cuentas = r.cuentas || []; perfilesDePlanta(r.perfiles_planta); pintar();
@@ -384,9 +391,12 @@
           '<div class="m"><span class="etq ' + COLOR[c.rol] + '">' + esc(ROLES[c.rol] || c.rol) + '</span> ' +
           '<span class="etq azul">Cuenta de la planta ' + esc(c.espejo.nombre) + '</span> ' +
           (c.pendiente ? '<span class="etq gris">Todavía no entra a esta planta</span> '
-            : c.espejo.ve === false || !c.activo ? '<span class="etq gris">Ya no ve esta planta</span> ' : '') +
+            : !c.activo ? '<span class="etq gris">Ya no ve esta planta</span> '
+            : c.espejo.retirada ? '<span class="etq">Su planta ya no está instalada</span> ' : c.espejo.ve === false ? '<span class="etq gris">Ya no ve esta planta</span> ' : '') +
           (c.pendiente ? '' : '· último acceso: ' + esc(fecha(c.ultimo_acceso))) + '</div>' +
-          '<div class="m" style="margin-top:4px">También ve esta planta con su mismo usuario y contraseña. Se administra en Cuentas de la planta ' + esc(c.espejo.nombre) + '.</div></div></div>';
+          '<div class="m" style="margin-top:4px">' + (c.espejo.retirada ? 'Como su planta se retiró, ya no se administra allá: aquí sólo se puede desactivar.'
+            : 'También ve esta planta con su mismo usuario y contraseña. Se administra en Cuentas de la planta ' + esc(c.espejo.nombre) + '.') + '</div></div>' +
+          (c.espejo.retirada && c.activo ? '<div class="acc"><button class="btn peligro chico" type="button" data-activo="' + c.id + '">Desactivar</button></div>' : '') + '</div>';
       }
       // (TMZ) La cuenta de una empresa del control documental: va ligada a su empresa y se administra allá
       if (c.rol === 'PROVEEDOR') {
@@ -396,7 +406,7 @@
           '· último acceso: ' + esc(fecha(c.ultimo_acceso)) + '</div>' +
           '<div class="m" style="margin-top:4px">Se administra en <a href="documental.html">Control documental</a> → Empresas (su contraseña y si está activa).</div></div></div>';
       }
-      var verPlantas = (c.plantas || []).length ? [PLANTA_AQUI.nombre].concat((c.plantas || []).map(nombrePlanta)) : [];
+      var verPlantas = (c.plantas || []).length ? [PLANTA_AQUI.nombre].concat((c.plantas || []).map(nombrePlanta)) : [], veTodas = (c.plantas || []).indexOf('todas') >= 0;
       return '<div class="cuenta' + (c.activo ? '' : ' inactiva') + '" data-id="' + c.id + '"><div class="datos">' +
         '<b>' + esc(c.nombre) + '</b>' + (yo ? ' <span class="etq gris">tú</span>' : '') +
         '<div class="u">' + esc(c.usuario) + '</div>' +
@@ -406,9 +416,9 @@
         (c.activo ? '' : '<span class="etq gris">Desactivada</span> ') +
         (c.descansos ? '<span class="etq azul" data-descansos>📅 Programa descansos</span> ' : '') +
         (c.subir_excel ? '<span class="etq azul" data-sube-excel>📤 Sube el Excel de la base</span> ' : '') +
-        (verPlantas.length ? '<span class="etq azul" data-ve-plantas>Ve las plantas ' + esc(enLista(verPlantas)) + '</span> ' : '') +
+        (verPlantas.length ? '<span class="etq azul" data-ve-plantas>' + (veTodas ? 'Ve todas las plantas' : 'Ve las plantas ' + esc(enLista(verPlantas))) + '</span> ' : '') +
         // El mismo usuario en otra planta: al entrar, la que la acepte primero gana (la de la tableta o la dirección). Mejor cambiar uno
-        (c.otra_planta && c.rol !== 'ADMIN' ? '<span class="etq" title="Al entrar, cada quien va a su planta por su usuario: mejor que no se repita entre plantas">⚠ También existe en la planta ' + esc(c.otra_planta) + '</span> ' : '') +
+        (c.otra_planta ? '<span class="etq" title="Al entrar, cada quien va a su planta por su usuario: mejor que no se repita entre plantas">⚠ También existe en la planta ' + esc(c.otra_planta) + '</span> ' : '') +
         '· último acceso: ' + esc(fecha(c.ultimo_acceso)) + (c.sesiones ? ' · ' + c.sesiones + ' sesión' + (c.sesiones === 1 ? '' : 'es') + ' abierta' + (c.sesiones === 1 ? '' : 's') : '') + '</div></div>' +
         '<div class="acc"><button class="btn sec chico" type="button" data-editar="' + c.id + '">Editar</button>' +
         (yo ? '' : '<button class="btn ' + (c.activo ? 'peligro' : 'sec') + ' chico" type="button" data-activo="' + c.id + '">' + (c.activo ? 'Desactivar' : 'Activar') + '</button>') +
@@ -442,13 +452,43 @@
     var o = PLANTAS_OTRAS.filter(function (x) { return x.clave === clave; })[0];
     return o ? o.nombre : String(clave).toUpperCase();
   }
-  /* «Plantas que puede ver»: ésta (siempre: aquí está su cuenta) y una casilla por cada otra planta instalada */
+  /* «Plantas que puede ver»: ésta (siempre: aquí está su cuenta) y una casilla por cada otra planta instalada. Quien está aquí sólo puede dar
+     las que él ve (las demás salen apagadas; quitarlas sí puede). Administración AVBA: también «Todas» */
   function pintarPlantasForm(c) {
-    var marcadas = c ? (c.plantas || []) : [];
+    var marcadas = c ? (c.plantas || []) : [], todas = marcadas.indexOf('todas') >= 0;
+    var mia = !!(c && c.usuario === ses.usuario);                       // las de la propia cuenta las cambia otra
+    var casilla = function (clave, texto, si, puedo) {
+      return '<label' + (puedo ? '' : ' style="opacity:.6"') + '><input type="checkbox" data-planta="' + esc(clave) + '"' + (si ? ' checked' : '') + (puedo ? '' : ' disabled data-no') + '> ' + texto + '</label>';
+    };
     $('c-plantas').innerHTML = '<label><input type="checkbox" checked disabled> Planta ' + esc(PLANTA_AQUI.nombre) + ' <span style="font-weight:500;color:var(--sub)">(ésta)</span></label>' +
       PLANTAS_OTRAS.map(function (x) {
-        return '<label><input type="checkbox" data-planta="' + esc(x.clave) + '"' + (marcadas.indexOf(x.clave) >= 0 ? ' checked' : '') + '> Planta ' + esc(x.nombre) + '</label>';
-      }).join('');
+        var si = todas || marcadas.indexOf(x.clave) >= 0;
+        return casilla(x.clave, 'Planta ' + esc(x.nombre), si, !mia && (si || MIS_PLANTAS.indexOf(x.clave) >= 0));
+      }).join('') +
+      casilla('todas', '<b>Todas las plantas</b> <span style="font-weight:500;color:var(--sub)">(también las que se agreguen después)</span>', todas, !mia && (todas || VEO_TODAS));
+    var noPuedo = PLANTAS_OTRAS.filter(function (x) { return MIS_PLANTAS.indexOf(x.clave) < 0; });
+    $('s-plantas-no').hidden = !mia && !noPuedo.length;
+    $('s-plantas-no').textContent = mia ? 'Las plantas de tu propia cuenta las cambia otra cuenta de Administración.'
+      : 'Tu cuenta no ve ' + (noPuedo.length > 1 ? 'las plantas ' : 'la planta ') + enLista(noPuedo.map(function (x) { return x.nombre; })) + ': esas casillas las marca una cuenta de Administración AVBA que ' + (noPuedo.length > 1 ? 'las' : 'la') + ' vea.';
+    todasMarcadas();
+  }
+  /* «Todas» es sólo de Administración AVBA: con ella, cada planta sale marcada y no se toca; al quitarla regresa lo que había. Cambiar de
+     perfil no toca lo que se marcó */
+  function todasMarcadas() {
+    var admin = $('c-rol').value === 'ADMIN', t = $('c-plantas').querySelector('input[data-planta=todas]'), si = !!(admin && t && t.checked);
+    if (t) t.closest('label').style.display = admin ? '' : 'none';
+    Array.prototype.forEach.call($('c-plantas').querySelectorAll('input[data-planta]'), function (i) {
+      if (i === t || i.hasAttribute('data-no')) return;
+      if (si && !i.disabled) i.dataset.antes = i.checked ? '1' : '';
+      if (si || i.disabled) i.checked = si || i.dataset.antes === '1';
+      i.disabled = si;
+    });
+  }
+  $('c-plantas').addEventListener('change', todasMarcadas);
+  /** Las plantas marcadas en el formulario: ['cdu', 'tmz'] o ['todas'] */
+  function plantasElegidas() {
+    var l = Array.prototype.map.call($('c-plantas').querySelectorAll('input[data-planta]:checked'), function (i) { return i.dataset.planta; });
+    return l.indexOf('todas') < 0 ? l : $('c-rol').value === 'ADMIN' ? ['todas'] : l.filter(function (x) { return x !== 'todas'; });
   }
   /* El turno: sólo para guardias */
   function camposGuardia() {
@@ -468,6 +508,9 @@
     $('nota-disp-id').textContent = conCarnet ? 'carnet' : 'ID';
     $('nota-disp-fuera').hidden = conCarnet;
     $('campo-plantas').hidden = !PLANTAS_OTRAS.length || ROLES_PLANTAS.indexOf($('c-rol').value) < 0;
+    // Administración AVBA que ve varias plantas: su cuenta vive en ATC
+    $('nota-admin-planta').hidden = $('c-rol').value !== 'ADMIN' || !PLANTAS_OTRAS.length || !$('campo-plantas').hidden;
+    $('nota-admin-planta').textContent = 'Esta cuenta será de Administración sólo de la planta ' + PLANTA_AQUI.nombre + '. La que entra a varias plantas con una sola contraseña se crea en Cuentas de la planta ' + CASA_ADMIN + '.';
     $('campo-descansos').hidden = !DESCANSOS || $('c-rol').value !== 'CLIENTE';      // (ATC) sólo el cliente
     $('campo-carga').hidden = CARGA_ROLES.indexOf($('c-rol').value) < 0;             // (ATC) el cliente y el de permisos de dispositivos
     var fijo = !MODO_EQUIPO && $('c-modo').value !== '';
@@ -477,7 +520,7 @@
                                                   : 'Para el teléfono o tableta fijo del carril: lee las credenciales solo, día y noche.') + ' Su turno es el del reloj (día 05:30–17:30, noche 17:30–05:30).'
                                    : 'Con botones, o dejando el equipo leyendo solo (eligiendo en el equipo si está en la entrada o en la salida).';
   }
-  $('c-rol').addEventListener('change', camposGuardia);
+  $('c-rol').addEventListener('change', function () { todasMarcadas(); camposGuardia(); });
   $('c-modo').addEventListener('change', camposGuardia);
 
   $('b-nueva').addEventListener('click', function () { abrir(null); });
@@ -494,19 +537,27 @@
       }
     }
     if ($('c-pass').value) datos.password = $('c-pass').value;
-    // Las otras plantas que ve (sólo si se ven las casillas: el cliente y el personal de AVBA)
-    if (!$('campo-plantas').hidden) datos.plantas = Array.prototype.map.call($('c-plantas').querySelectorAll('input[data-planta]:checked'), function (i) { return i.dataset.planta; });
+    // Las otras plantas que ve (si se ven las casillas y no es la propia cuenta: las suyas las cambia otra)
+    if (!$('campo-plantas').hidden && !(editando && editando.usuario === ses.usuario)) datos.plantas = plantasElegidas();
     if (!$('campo-descansos').hidden) datos.descansos = $('c-descansos').checked ? 1 : 0;      // (ATC) el cliente que programa descansos
     if (!$('campo-carga').hidden) datos.subir_excel = $('c-carga').checked ? 1 : 0;            // (ATC) la cuenta que sube el Excel de la base
     var accion = 'CUENTA_CREAR';
     if (editando) { accion = 'CUENTA_EDITAR'; datos.id = editando.id; }
     else datos.usuario = $('c-usuario').value.trim().toLowerCase();
-    $('b-guardar').disabled = true;
-    api(accion, datos).then(function (r) {
+    var guardar = function () {
+     $('b-guardar').disabled = true;
+     api(accion, datos).then(function (r) {
       $('b-guardar').disabled = false;
+      // En la otra planta ya hay una cuenta de Administración con ese usuario: si es la misma persona, se unen
+      if (r && r.codigo === 'UNIR' && !datos.unir) {
+        if (confirm(r.message + '\n\n¿Es la misma persona? Aceptar: se unen. Cancelar: no se guarda.')) { datos.unir = 1; guardar(); }
+        return;
+      }
       if (!r || r.status !== 'success') { $('f-err').textContent = (r && r.message) || 'No se pudo guardar.'; $('f-err').hidden = false; return; }
       toast(r.message); cerrar(); cargar();
-    }).catch(function (e) { $('b-guardar').disabled = false; $('f-err').textContent = e.message; $('f-err').hidden = false; });
+     }).catch(function (e) { $('b-guardar').disabled = false; $('f-err').textContent = e.message; $('f-err').hidden = false; });
+    };
+    guardar();
   });
   $('lista').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;

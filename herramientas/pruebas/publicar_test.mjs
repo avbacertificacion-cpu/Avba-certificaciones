@@ -69,7 +69,9 @@ alDia();
 
 sitio['controlaccesos-cdu'] = 'no';
 r = await correr({ ANTES: dos });
-ok(claves(r) === 'cdu', 'Si no se puede saber qué hay en el sitio, esa planta se publica (volver a subir lo mismo no cambia nada)');
+ok(claves(r) === '' && /cdu .*NO SE SABE/.test(r.t) && /::warning/.test(r.t), 'Si el sitio no contesta por una planta que este push no cambió, no se publica a ciegas: lo avisa y se revisa en el siguiente');
+r = await correr({ ANTES: dos }, '--candado', 'cdu');
+ok(r.codigo === 1 && /no contestó/.test(r.t), '…y justo antes de subir, sin saber qué hay en el sitio tampoco se sube');
 alDia();
 
 r = await correr({ MENSAJE: 'Arreglo\n\n[publicar: cdu]' });
@@ -78,6 +80,8 @@ r = await correr({ MENSAJE: '[publicar: tmz, atc]' });
 ok(claves(r) === 'atc tmz', '[publicar: tmz, atc], las dos');
 r = await correr({ MENSAJE: '[publicar: todas]' });
 ok(claves(r) === 'atc cdu tmz', '[publicar: todas]');
+r = await correr({ MENSAJE: 'TODAS: algo [publicar: tmz]\n\nCDU y ATC salen después, con [publicar: cdu] y [publicar: atc].' });
+ok(claves(r) === 'tmz' && /sólo cuenta la primera/.test(r.t), 'Las marcas que el mensaje pone al explicar no son órdenes: sólo cuenta la primera');
 r = await correr({ MENSAJE: '[publicar: xyz]' });
 ok(claves(r) === '' && /no existen: xyz/.test(r.t), 'Una planta que no existe se avisa y no detiene nada');
 r = await correr({ ELEGIDAS: 'cdu' });
@@ -114,11 +118,11 @@ ok(r.codigo === 1 && /::error/.test(r.t), 'Justo antes de subir se vuelve a revi
 r = await correr({ ANTES: antesDe }, '--candado', 'atc');
 ok(r.codigo === 0, 'y ATC, que sí está nombrada, sí');
 r = await correr({ ANTES: antesDe, MENSAJE: 'algo [publicar: tmz]' });
-ok(claves(r) === 'tmz' && /atc .*PENDIENTE.*sólo pide tmz/.test(r.t), '[publicar: tmz] lo autoriza y publica SÓLO TMZ: ATC queda pendiente para el siguiente push');
+ok(claves(r) === 'tmz' && /atc .*APARTADA.*sólo pide tmz/.test(r.t), '[publicar: tmz] lo autoriza y publica SÓLO TMZ: ATC queda apartada');
 r = await correr({ ANTES: antesDe, MENSAJE: 'algo [publicar: tmz]' }, '--candado', 'tmz');
 ok(r.codigo === 0, 'y la segunda revisión también lo acepta');
 r = await correr({});
-ok(claves(r) === 'atc', 'En el siguiente push, la pendiente (ATC) sale sola');
+ok(claves(r) === 'atc', '(sin esa marca en ningún commit, ATC sale: es una publicación que faltaba)');
 r = await correr({ MENSAJE: '[publicar: atc tmz]' });
 ok(claves(r) === 'atc tmz', '[publicar: atc tmz], las dos');
 antesDe = publicadoYa();
@@ -133,6 +137,60 @@ antesDe = publicadoYa();
 pon('plantas/cdu/index.html', 'c4'); git('add', '-A'); git('commit', '-qm', 'Catcdura'); pon('plantas/atc/index.html', 'a5'); git('add', '-A'); git('commit', '-qm', 'ATC: otra cosa');
 r = await correr({ ANTES: antesDe });
 ok(claves(r) === 'atc' && /cdu .*DETENIDA.*Catcdura/.test(r.t), 'La planta tiene que ir como palabra completa');
+
+r = await correr({ ANTES: antesDe }, '--candado', 'cdu');
+ok(r.codigo === 1, '(y tampoco se sube al revisarla otra vez)');
+
+// «todas» es una palabra de todos los días: sólo autoriza como marca, «TODAS: …»
+antesDe = publicadoYa();
+pon('plantas/atc/index.html', 'a6'); pon('plantas/tmz/index.html', 't6'); git('add', '-A'); git('commit', '-qm', 'ATC: el guardia ve todas las incidencias, como en TMZ');
+r = await correr({ ANTES: antesDe });
+ok(claves(r) === 'atc' && /tmz .*DETENIDA/.test(r.t), 'Cuenta lo que va antes de los dos puntos: «ATC: … todas … TMZ» sólo nombra a ATC');
+antesDe = publicadoYa();
+pon('plantas/cdu/index.html', 'c7'); pon('plantas/tmz/index.html', 't7'); git('add', '-A'); git('commit', '-qm', 'CDU y TMZ: se quita algo'); git('revert', '--no-edit', 'HEAD'); pon('plantas/cdu/index.html', 'c8'); git('add', '-A'); git('commit', '-qm', 'CDU: otra vez');
+r = await correr({ ANTES: antesDe });
+ok(claves(r) === 'cdu' && !/DETENIDA/.test(r.t), '«CDU y TMZ: …» y regresarlo (Revert "CDU y TMZ: …") nombran a las dos');
+
+// Un cambio delicado que sale planta por planta: lo que falta se queda APARTADO, aunque lleguen otros commits
+antesDe = publicadoYa();
+for (const p of ['atc', 'cdu', 'tmz']) pon(`plantas/${p}/index.html`, 'delicado'); git('add', '-A'); git('commit', '-qm', 'TODAS: el inicio de sesión [publicar: tmz]');
+r = await correr({ ANTES: antesDe, MENSAJE: 'TODAS: el inicio de sesión [publicar: tmz]' });
+ok(claves(r) === 'tmz' && (r.t.match(/APARTADA/g) || []).length >= 2, 'Sale TMZ; ATC y CDU quedan apartadas');
+r = await correr({ MENSAJE: 'CDU: un arreglo que ya iba en camino' }, '--candado', 'cdu');
+ok(r.codigo === 1 && /todavía no le toca/.test(r.t), '…y si CDU ya iba en camino con otro arreglo, no se lleva lo delicado');
+sitio['controlaccesos-tmz'] = huella('tmz'); commitSitio['controlaccesos-tmz'] = git('rev-parse', 'HEAD');
+let previo = git('rev-parse', 'HEAD');
+pon('plantas/tmz/index.html', 'delicado, corregido'); git('add', '-A'); git('commit', '-qm', 'TMZ: arregla el inicio de sesión');
+r = await correr({ ANTES: previo, MENSAJE: 'TMZ: arregla el inicio de sesión' });
+ok(claves(r) === 'tmz' && /atc .*APARTADA.*TODAS: el inicio de sesión/.test(r.t) && /cdu .*APARTADA/.test(r.t) && /::warning/.test(r.t), 'Un arreglo «TMZ: …» a media salida publica TMZ y NO se lleva a ATC ni a CDU');
+sitio['controlaccesos-tmz'] = huella('tmz'); commitSitio['controlaccesos-tmz'] = git('rev-parse', 'HEAD');
+previo = git('rev-parse', 'HEAD');
+pon('plantas/atc/index.html', 'delicado y otra cosa'); git('add', '-A'); git('commit', '-qm', 'ATC: otra cosa');
+r = await correr({ ANTES: previo, MENSAJE: 'ATC: otra cosa' });
+ok(claves(r) === '' && /atc .*APARTADA/.test(r.t), 'Un cambio de ATC tampoco sale solo mientras lleve encima lo delicado');
+previo = git('rev-parse', 'HEAD');
+pon('plantas/cdu/docs/y.md', 'nota'); git('add', '-A'); git('commit', '-qm', 'Sigue CDU [publicar: cdu]');
+r = await correr({ ANTES: previo, MENSAJE: 'Sigue CDU [publicar: cdu]' });
+ok(claves(r) === 'cdu', '[publicar: cdu]: le toca a CDU');
+sitio['controlaccesos-cdu'] = huella('cdu'); commitSitio['controlaccesos-cdu'] = git('rev-parse', 'HEAD');
+previo = git('rev-parse', 'HEAD');
+pon('plantas/atc/docs/y.md', 'nota'); git('add', '-A'); git('commit', '-qm', 'Y ATC [publicar: todas]');
+r = await correr({ ANTES: previo, MENSAJE: 'Y ATC [publicar: todas]' });
+ok(claves(r) === 'atc cdu nuevo tmz', '[publicar: todas]: sale ATC');
+for (const [k, c] of [['atc', 'controlaccesos'], ['cdu', 'controlaccesos-cdu'], ['tmz', 'controlaccesos-tmz'], ['nuevo', 'controlaccesos-nuevo']]) { sitio[c] = huella(k); commitSitio[c] = git('rev-parse', 'HEAD'); }
+previo = git('rev-parse', 'HEAD');
+pon('plantas/tmz/index.html', 'algo de TMZ'); git('add', '-A'); git('commit', '-qm', 'TMZ: algo [publicar: tmz]'); sitio['controlaccesos-tmz'] = huella('tmz'); commitSitio['controlaccesos-tmz'] = git('rev-parse', 'HEAD');
+previo = git('rev-parse', 'HEAD');
+pon('plantas/atc/index.html', 'un cambio normal'); git('add', '-A'); git('commit', '-qm', 'ATC: un cambio normal');
+r = await correr({ ANTES: previo, MENSAJE: 'ATC: un cambio normal' });
+ok(claves(r) === 'atc', 'Terminada la salida, un cambio de ATC vuelve a salir solo (una marca vieja que no le quitó nada no la aparta)');
+
+// Regresar un cambio de todas y volver a ponerlo: git titula Revert "TODAS: …" y Reapply "TODAS: …"
+for (const [k, c] of [['atc', 'controlaccesos'], ['cdu', 'controlaccesos-cdu'], ['tmz', 'controlaccesos-tmz'], ['nuevo', 'controlaccesos-nuevo']]) { sitio[c] = huella(k); commitSitio[c] = git('rev-parse', 'HEAD'); }
+for (const p of ['atc', 'cdu', 'tmz']) pon(`plantas/${p}/index.html`, 'para todas'); git('add', '-A'); git('commit', '-qm', 'TODAS: algo');
+git('revert', '--no-edit', 'HEAD'); for (const p of ['atc', 'cdu', 'tmz']) pon(`plantas/${p}/index.html`, 'otra vez para todas'); git('add', '-A'); git('commit', '-qm', 'Reapply "TODAS: algo"');
+r = await correr({});
+ok(claves(r) === 'atc cdu tmz' && !/DETENIDA/.test(r.t), 'Revert "TODAS: …" y Reapply "TODAS: …" también nombran a todas');
 
 srv.close(); rmSync(D, { recursive: true, force: true });
 console.log(mal ? `✘ ${mal} fallas` : 'TODO BIEN'); process.exit(mal ? 1 : 0);

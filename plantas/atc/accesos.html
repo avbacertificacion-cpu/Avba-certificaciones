@@ -69,7 +69,6 @@
 </script>
 <meta name="theme-color" content="#0B2545">
 <link rel="icon" href="assets/logos/avba.png">
-<link rel="manifest" href="manifest.json">
 <!--
   AVBA — Control de accesos (entradas y salidas con foto de la identificación)
 
@@ -1543,6 +1542,7 @@
       ev.preventDefault();
       var pend = (typeof cola !== 'undefined' ? cola : []).filter(function (x) { return !x.error; }).length;
       if (!confirm(pend ? 'Hay ' + pend + ' registro(s) por enviar: se subirán solos, a tu nombre, en cuanto haya internet (aunque entre otra cuenta). ¿Salir?' : '¿Cerrar sesión?')) return;
+      if (window.CA_PLANTA) CA_PLANTA.salirDeLasOtras();   // la cuenta que ve varias plantas sale de todas
       try { fetch(API, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
                          body: JSON.stringify({ action: 'LOGOUT', payload: {} }) }).catch(function () {}); } catch (e) {}
       try { localStorage.removeItem('ca_sesion'); } catch (e) {}
@@ -2201,7 +2201,11 @@
      otra cuenta. En la pantalla cada quien ve sólo lo suyo (cola); colaTodo es todo lo del equipo.
      Lo de antes de la llave (sin «llave») de otra cuenta espera a que esa cuenta vuelva. */
   var colaTodo = [];
-  function cuentaActual() { return String(sesion().usuario || '').trim().toUpperCase(); }
+  /** De quién es lo que se registra aquí: la cuenta del navegador en ese momento (un guardia releva a otro en la misma computadora). Pero si en
+      otra pestaña entró alguien que no es guardia (Administración, en las plantas que ve) o cerraron la sesión, lo de esta caseta sigue siendo del
+      guardia que dice arriba: sin cuenta, saldría a nombre de quien entrara después */
+  function quienRegistra() { var s = sesion(); return ses.rol === 'ACCESOS' && (!s.token || (s.usuario !== ses.usuario && s.rol !== 'ACCESOS')) ? ses : s; }
+  function cuentaActual() { return String(quienRegistra().usuario || '').trim().toUpperCase(); }
   function esDeEstaCuenta(x) { var c = cuentaActual(); return !x.cuenta || !c || x.cuenta === c; }
   function sePuedeSubir(x) { return !!x.llave || esDeEstaCuenta(x); }
   function leerCola() {
@@ -2448,7 +2452,7 @@
                           + it.credencial + (it.persona ? ' · ' + it.persona : '')
             : (it.tipo === 'entrada' ? 'Entrada' : 'Salida') + ' ' + it.capturado.slice(11, 16) + ' guardada' + (it.persona ? ': ' + it.persona : '');
     it.cuenta = cuentaActual();
-    it.llave = sesion().llave_envio || '';         // llave de subida: se sube aunque cierre su sesión o entre otra cuenta
+    it.llave = quienRegistra().llave_envio || '';  // llave de subida: se sube aunque cierre su sesión o entre otra cuenta
     if (it.datos && !subeFoto(it)) {               // la foto de la credencial se queda en este equipo; al servidor sólo los datos
       var conFoto = it;
       it = Object.assign({}, it); delete it.datos; delete it.mime;

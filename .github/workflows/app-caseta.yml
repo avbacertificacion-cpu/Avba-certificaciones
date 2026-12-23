@@ -21,20 +21,19 @@ name: App Control de Accesos (Android)
 # (mx.com.avba.controlaccesos) y su propia llave, así se instala junto a ella
 # mientras dura el cambio y nunca choca con su firma.
 #
-# DOS APPS con el mismo código (sabores de android/app/build.gradle; pedido del usuario: «La aplicación de CDU no
+# UNA APP POR PLANTA con el mismo código (sabores de android/app/build.gradle; pedido del usuario: «La aplicación de CDU no
 # tiene nada que ver con la de ATC… una actualización para CDU no tiene por qué afectar a ATC»):
 #   · atc: «AVBA Control de Accesos» (mx.com.avba.controlaccesos), la de siempre: avba-control-accesos.apk y .json
 #   · cdu: «AVBA CDU» (mx.com.avba.controlaccesos.cdu), abre la planta CDU y lee el QR: avba-control-accesos-cdu.apk y .json
 #   · tmz: «AVBA TMZ» (mx.com.avba.controlaccesos.tmz), abre la planta TMZ (Quantum Tamazunchale) y lee el QR:
 #     avba-control-accesos-tmz.apk y .json
 # Cada una con su propio número de versión y su propio anuncio (appMinima, appMinimaCdu y appMinimaTmz de api/accesos-tarjeta.json).
-# Qué se compila y publica: lo que diga el mensaje del commit ([app: cdu], [app: tmz], [app: atc], o [app: ambas] / [app: todas]:
-# las tres); si no dice, por lo que cambió (sólo android/app/src/<planta> → sólo esa; scripts/app-cdu.mjs → las de CDU y TMZ;
-# lo demás es de todas). A mano («Run workflow»), la que se elija. Todas se firman con la misma llave.
+# Qué se compila y publica lo decide herramientas/que-apps.mjs: la que diga el mensaje del commit ([app: cdu], [app: todas]); si no dice, la
+# planta del título («CDU: …», «TODAS: …»), con la misma regla que las publica; si tampoco, por lo que cambió. A mano, la que se elija.
+# Todas se firman con la misma llave.
 #
-# Encendido desde la fase 1 (docs/PLAN.md): compila cuando cambia mobile/caseta
-# o este archivo. (El botón «Run workflow» de GitHub sólo aparece para flujos
-# que están en la rama por omisión, main.)
+# Compila cuando cambia mobile/caseta (sus documentos y este archivo, no). El botón «Run workflow» de GitHub sólo aparece para flujos que
+# están en la rama por omisión, main.
 
 on:
   workflow_dispatch:
@@ -49,7 +48,7 @@ on:
       - claude/control-accesos
     paths:
       - 'mobile/caseta/**'
-      - '.github/workflows/app-caseta.yml'
+      - '!mobile/caseta/**/*.md'
 
 env:
   # Huella SHA-256 del certificado con el que se firma la app desde su primera versión
@@ -57,70 +56,42 @@ env:
   # se consiga no da ESTA huella, el flujo se detiene.
   AVBA_HUELLA_FIRMA: "B8:08:63:82:F1:1B:A7:F2:EE:78:BC:83:B2:E1:F2:1C:9F:02:3F:83:11:52:F7:C3:E7:8A:ED:8B:C1:55:65:B9"
 
+# Una a la vez y sin cancelar: si la segunda es de otra planta, la primera quedaría sin publicarse
 concurrency:
   group: app-control-accesos-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  decidir:
+    name: Qué apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.apps.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # para saber qué cambió desde la corrida anterior
+      - id: apps
+        env:
+          ELEGIDA: ${{ inputs.app }}
+          ANTES: ${{ github.event.before }}
+          MENSAJE: ${{ github.event.head_commit.message }}
+        run: node herramientas/que-apps.mjs
+
   apk:
+    needs: decidir
+    if: needs.decidir.outputs.apps != ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      APPS: ${{ needs.decidir.outputs.apps }}
     defaults:
       run:
         working-directory: mobile/caseta
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0        # para saber qué cambió desde la corrida anterior (qué app compilar)
-
-      - name: Qué apps compilar
-        id: apps
-        working-directory: ${{ github.workspace }}
-        env:
-          EVENTO: ${{ github.event_name }}
-          ELEGIDA: ${{ inputs.app }}
-          ANTES: ${{ github.event.before }}
-          MENSAJE: ${{ github.event.head_commit.message }}
-        run: |
-          set -euo pipefail
-          apps=""
-          case "$MENSAJE" in
-            *"[app: cdu]"*) apps="cdu" ;;
-            *"[app: tmz]"*) apps="tmz" ;;
-            *"[app: atc]"*) apps="atc" ;;
-            *"[app: ambas]"*|*"[app: todas]"*) apps="atc cdu tmz" ;;
-          esac
-          if [ -z "$apps" ] && [ "$EVENTO" = "workflow_dispatch" ]; then
-            case "${ELEGIDA:-todas}" in cdu) apps="cdu" ;; tmz) apps="tmz" ;; atc) apps="atc" ;; *) apps="atc cdu tmz" ;; esac
-          fi
-          if [ -z "$apps" ]; then
-            cambios="todo"
-            if [ -n "${ANTES:-}" ] && [ "$ANTES" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$ANTES^{commit}" 2>/dev/null; then
-              cambios="$(git diff --name-only "$ANTES" "$GITHUB_SHA" -- mobile/caseta .github/workflows/app-caseta.yml)"
-            fi
-            cdu=0; tmz=0; atc=0; comun=0
-            while IFS= read -r f; do
-              [ -z "$f" ] && continue
-              case "$f" in
-                mobile/caseta/android/app/src/cdu/*) cdu=1 ;;
-                mobile/caseta/android/app/src/tmz/*) tmz=1 ;;
-                mobile/caseta/scripts/app-cdu.mjs) cdu=1; tmz=1 ;;
-                mobile/caseta/android/app/src/atc/*) atc=1 ;;
-                *) comun=1 ;;
-              esac
-            done <<< "$cambios"
-            if [ "$comun" = 1 ]; then apps="atc cdu tmz"
-            else
-              [ "$atc" = 1 ] && apps="$apps atc"
-              [ "$cdu" = 1 ] && apps="$apps cdu"
-              [ "$tmz" = 1 ] && apps="$apps tmz"
-              apps="$(echo $apps)"
-              [ -z "$apps" ] && apps="atc cdu tmz"
-            fi
-          fi
-          echo "APPS=$apps" >> "$GITHUB_ENV"
-          echo "Se compilan y publican: $apps"
 
       - uses: actions/setup-node@v4
         with:

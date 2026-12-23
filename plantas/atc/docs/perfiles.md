@@ -1,6 +1,6 @@
 # Los perfiles: qué ve y qué puede cada uno
 
-**Perfiles** (`Auth::ROLES`): **ADMIN** (Administración AVBA: todo, incluidas las cuentas; en CDU, también ve el sistema como cada perfil, sólo para ver: cuidado 23),
+**Perfiles** (`Auth::ROLES`): **ADMIN** (Administración AVBA: todo, incluidas las cuentas; si su cuenta vive en ATC puede ver todas las plantas y brincar de una a otra con la misma contraseña —cuidado 33—; en CDU, también ve el sistema como cada perfil, sólo para ver: cuidado 23),
 
 **PLANTA** (administrador de accesos de la planta: registros, En planta, PDF, dar salida; con ADMIN, veta a una persona y quita fotografías; **en CDU** no registra
 entradas, salidas ni credenciales temporales —ADMIN tampoco: `SOLO_GUARDIA`— y da permisos —también de celular, computadora o tablet, radio…— desde «Buscar persona» → «+ Agregar permiso», como el guardia: cuidado 18; **con una misma cuenta puede administrar varias plantas** si Administración se las marca —«Plantas que puede ver»: cuidado 33—; ve **los reportes del turno del servicio médico**, `reportes-medico.html`: cuidado 44; en TMZ, en `documental.html`, **da de alta e invita a las empresas** —con su usuario y su contraseña automáticos—, registra a su personal, sube sus documentos y marca que uno **«sí cumple» sin el archivo**; no los revisa: cuidado 51)

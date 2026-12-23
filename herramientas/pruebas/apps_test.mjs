@@ -1,0 +1,23 @@
+// Qué apps de Android salen con cada commit (herramientas/que-apps.mjs). Uso: node herramientas/pruebas/apps_test.mjs
+import { apps, conApp } from '../que-apps.mjs';
+let mal = 0;
+const TODAS = ['atc', 'cdu', 'tmz'], src = 'mobile/caseta/android/app/src/';
+const es = (espero, o, t) => { const r = apps({ todas: TODAS, ...o }).join(' '); console.log((r === espero ? '  ✔ ' : '  ✘ ') + t + (r === espero ? '' : ` → «${r}», esperaba «${espero}»`)); if (r !== espero) mal++; };
+es('cdu', { elegida: 'cdu', mensaje: 'TODAS: algo' }, 'a mano: la elegida');
+es('atc cdu tmz', { elegida: 'todas' }, 'a mano: todas');
+es('tmz', { mensaje: 'ATC: algo [app: tmz]' }, 'la marca del mensaje manda sobre el título');
+es('cdu tmz', { mensaje: 'algo\n\n[app: cdu tmz]' }, 'dos apps en la marca, en cualquier renglón');
+es('atc cdu tmz', { mensaje: 'algo [app: todas]' }, '[app: todas]');
+es('cdu', { mensaje: 'CDU: el lector enfoca antes', cambios: [src + 'main/java/X.java'] }, 'el título nombra a CDU: sólo la suya, aunque el código sea común');
+es('cdu tmz', { mensaje: 'CDU y TMZ: el lector', cambios: [src + 'main/java/X.java'] }, '«CDU y TMZ: …»');
+es('atc', { mensaje: 'ATC: que el guardia vea todas las incidencias de CDU' }, 'lo que va después de los dos puntos no cuenta');
+es('atc cdu tmz', { mensaje: 'TODAS: el lector' }, '«TODAS: …»');
+es('', { mensaje: 'TODAS: cómo se compila la app', cambios: ['mobile/caseta/README.md'] }, 'sólo documentos: ninguna, diga lo que diga el título');
+es('tmz', { mensaje: 'el icono', cambios: [src + 'tmz/res/a.png'] }, 'sin nombrarla: por lo que cambió');
+es('cdu tmz', { mensaje: 'x', cambios: ['mobile/caseta/scripts/app-cdu.mjs'] }, 'el armado de las apps propias: las de CDU y TMZ');
+es('atc cdu tmz', { mensaje: 'x', cambios: [src + 'cdu/res/a.png', 'mobile/caseta/android/build.gradle'] }, 'el código común: todas');
+es('atc cdu tmz', { mensaje: 'x' }, 'si no se sabe qué cambió: todas');
+const hay = conApp().join(' ');
+console.log((hay === 'atc cdu tmz' ? '  ✔ ' : '  ✘ ') + 'hoy tienen app: ' + hay); if (hay !== 'atc cdu tmz') mal++;
+console.log(mal ? `${mal} FALLA(S)` : 'TODO BIEN');
+process.exit(mal ? 1 : 0);

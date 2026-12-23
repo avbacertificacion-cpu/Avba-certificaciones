@@ -70,7 +70,7 @@ try {
   ok(r.status === 'error' && !r.codigo, 'desactivada en CDU: no entra por ningún lado');
   sql(CDU, "UPDATE usuarios SET activo = 1 WHERE usuario = 'cdu.guardia'"); sql(ATC, "DELETE FROM login_intentos WHERE usuario = 'cdu.guardia'");
 
-  // ── 5) Un usuario no se repite entre plantas (salvo Administración AVBA) ──
+  // ── 5) Un usuario no se repite entre plantas ──
   r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'atc.guardia', nombre: 'Otro guardia', rol: 'ACCESOS', turno: 'D', password: 'clave-otra-123' });
   ok(r.status === 'error' && /Ya existe la cuenta «atc\.guardia» en la planta ATC/.test(r.message) && /cdu\.atc\.guardia/.test(r.message),
      'CDU no crea un usuario que ya es de ATC (sugiere otro): ' + r.message);
@@ -80,7 +80,8 @@ try {
   ok(r.status === 'error' && /en la planta ATC/.test(r.message), 'tampoco desde el control de asistencia');
   r = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'jefe.avba', nombre: 'Jefe AVBA', rol: 'ADMIN', password: 'clave-jefe-123' });
   const r2 = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'jefe.avba', nombre: 'Jefe AVBA', rol: 'ADMIN', password: 'clave-jefe-123' });
-  ok(r.status === 'success' && r2.status === 'success', 'Administración AVBA sí puede tener el mismo usuario en las dos');
+  ok(r.status === 'success' && r2.status === 'error' && /ya es una cuenta de Administración en la planta ATC/.test(r2.message) && /márcale esta planta/.test(r2.message),
+     'Administración AVBA tampoco se crea dos veces: en ATC se le marca la otra planta (' + r2.message + ')');
 
   // ── 6) Cuentas avisa los usuarios que se repiten en otra planta ──
   r = await get(ATC, 'CUENTAS_LISTAR', 'tok-admin');

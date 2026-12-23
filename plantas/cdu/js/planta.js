@@ -23,17 +23,16 @@
       (CA_PLANTA.app 'cdu'; la de ATC, 'atc'; en un navegador, ''). Se actualiza con sus propios archivos
       (descargas/avba-control-accesos-cdu.apk y .json) y su propia versión anunciada (appMinimaCdu).
    Va PRIMERO en cada página (en <head>, antes de cualquier otro programa).
+   Es de la conexión entre plantas (conexion/iguales.txt): IGUAL en todas, salvo la tabla de abajo, que en cada proyecto es la suya.
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
-  // Las plantas conocidas (con su lector y su app). Una planta nueva funciona aunque todavía no esté aquí (carpeta
-  // «controlaccesos-<clave>», su nombre en mayúsculas: plantaDe); agregarla aquí le pone su lector y su app
+  // ESTA planta, con su lector y su app (y ATC, la primera, que no lleva su clave en la carpeta). De las demás no hace falta saber nada: su
+  // carpeta es «controlaccesos-<clave>» (plantaDe) y su nombre lo dice el servidor
   var PLANTAS = [
     { clave: '',    nombre: 'ATC', carpeta: 'controlaccesos',     lector: 'ocr', apk: 'avba-control-accesos',     appNombre: 'AVBA Control de Accesos' },
-    { clave: 'cdu', nombre: 'CDU', carpeta: 'controlaccesos-cdu', lector: 'qr',  apk: 'avba-control-accesos-cdu', appNombre: 'AVBA CDU' },
-    // TMZ (Quantum Tamazunchale, 21/12/2026): lo de CDU, con su propia app («AVBA TMZ», agente «AVBAPlanta/tmz»)
-    { clave: 'tmz', nombre: 'TMZ', carpeta: 'controlaccesos-tmz', lector: 'qr',  apk: 'avba-control-accesos-tmz', appNombre: 'AVBA TMZ' }
-  ];
+    { clave: 'cdu', nombre: 'CDU', carpeta: 'controlaccesos-cdu', lector: 'qr',  apk: 'avba-control-accesos-cdu', appNombre: 'AVBA CDU' }
+  ];   // fin de la tabla
   /** Los datos de una planta por su clave ('' o 'atc' = ATC), también de una que no está en la lista. */
   function plantaDe(c) {
     c = String(c || '').toLowerCase(); if (c === 'atc') c = '';
@@ -126,7 +125,6 @@
     nombre: p.nombre,                   // «ATC», «CDU»
     lector: p.lector,                   // 'ocr' (la credencial con texto) | 'qr'
     prefijo: prefijo,                   // el de sus datos en el navegador
-    plantas: PLANTAS.map(function (x) { return { clave: x.clave || 'atc', nombre: x.nombre, url: urlDe(x.clave || 'atc') }; }),
     /** En qué app está esta página: 'cdu' la app propia de CDU (sólo CDU), 'atc' la de ATC (abre ATC; también puede quedarse en
         CDU), '' un navegador. */
     app: appPlanta || (enApp() ? 'atc' : ''),
@@ -153,25 +151,59 @@
       var o = plantaDe(otra);
       return o && m ? m[1] + o.carpeta + '/' : '';
     },
-    /** Al salir, la cuenta que ve varias plantas cierra también su sesión en las otras (plantas: [{clave}] de su sesión). */
-    salirDeLasOtras: function (plantas, k) {
-      (plantas || []).forEach(function (x) {
-        var s = null, base = window.CA_PLANTA.baseDe(x.clave);
-        try { s = JSON.parse(window.CA_PLANTA.leerDe(x.clave, k) || 'null'); } catch (e) {}
-        if (s && s.token && base) {
-          try {
-            fetch(base + 'api/index.php', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
-                                            body: JSON.stringify({ action: 'LOGOUT', payload: {} }) }).catch(function () {});
-          } catch (e) {}
-        }
-        window.CA_PLANTA.quitarDe(x.clave, k);
+    /** ¿En este navegador hay OTRA persona con su sesión vigente en esa planta (el guardia, con su caseta abierta en otra pestaña)? Su sesión,
+        o null. No se le toca: ni al entrar (js/conexion.js) ni al salir; quien quiera esa planta con su cuenta, confirma antes (cambiarA). */
+    deOtraPersona: function (otra, usuario, k) {
+      var s = sesionEn(otra, k);
+      if (!s || !s.token || !s.usuario || s.usuario === String(usuario || '').trim().toLowerCase()) return null;
+      var vence = Date.parse(String(s.expira || '').replace(' ', 'T'));
+      return isNaN(vence) || vence > Date.now() ? s : null;
+    },
+    /** Antes de ir a otra planta con la propia cuenta (los botones «Planta …»; al entrar, `quien` {usuario, planta: su nombre}): si en este
+        navegador está abierta con la cuenta de otra persona, lo dice y pregunta; al aceptar, ésa sale (sólo aquí). false: que no se haga nada. */
+    cambiarA: function (otra, k, quien) {
+      var yo = quien || sesion(k), s = yo && !yo.vista_previa ? window.CA_PLANTA.deOtraPersona(otra, yo.usuario, k) : null;
+      if (!s) return true;
+      var n = quien ? quien.planta : ((yo.plantas || []).filter(function (x) { return x.clave === otra; })[0] || {}).nombre || String(otra).toUpperCase();
+      if (!window.confirm('En este navegador, la planta ' + n + ' está abierta con la cuenta de «' + (s.nombre || s.usuario) + '».\n\n' +
+                          (quien ? 'Para entrar con la tuya se cierra aquí la suya.' : 'Para verla con la tuya se cierra aquí la suya y te pide tu usuario y tu contraseña.') +
+                          ' ¿Continuar?')) return false;
+      cerrarEn(otra, s, k);
+      return true;
+    },
+    /** «Salir», en cualquier página: la cuenta que ve varias plantas sale también de las otras (las de su sesión). Sólo de SU sesión: si en
+        este navegador hay otra persona en esa planta, la de ella no se toca. En la vista previa de un perfil no se sale de nada. */
+    salirDeLasOtras: function (k) {
+      var yo = sesion(k);
+      if (!yo || !yo.usuario || yo.vista_previa) return;
+      (yo.plantas || []).forEach(function (x) {
+        var s = sesionEn(x.clave, k);
+        if (s && s.usuario === yo.usuario) cerrarEn(x.clave, s, k);
       });
     },
     enApp: enApp
   };
 
-  /* El nombre de la planta en las pantallas: <span data-planta></span> (con data-planta="siempre" también en ATC) */
+  /** La sesión de esta página (null si no hay). */
+  function sesion(k) { try { return JSON.parse(localStorage.getItem(k || window.CA_SESION || 'ca_sesion') || 'null'); } catch (e) { return null; } }
+  /** La sesión que este navegador tiene guardada en otra planta (null si no hay). */
+  function sesionEn(otra, k) { try { return JSON.parse(window.CA_PLANTA.leerDe(otra, k || window.CA_SESION || 'ca_sesion') || 'null'); } catch (e) { return null; } }
+  /** Cierra una sesión de otra planta: allá (sin esperar su respuesta) y en este navegador. */
+  function cerrarEn(otra, s, k) {
+    var base = window.CA_PLANTA.baseDe(otra);
+    if (s && s.token && base) {
+      try {
+        fetch(base + 'api/index.php', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
+                                        body: JSON.stringify({ action: 'LOGOUT', payload: {} }) }).catch(function () {});
+      } catch (e) {}
+    }
+    window.CA_PLANTA.quitarDe(otra, k || window.CA_SESION || 'ca_sesion');
+  }
+
+  /* El nombre de la planta en las pantallas: <span data-planta></span>. En ATC sólo donde dice data-planta="siempre" o si la cuenta ve
+     varias plantas: que siempre se sepa en cuál se está */
   function pintar() {
+    var varias = ((sesion() || {}).plantas || []).length > 0;
     if (!document.getElementById('estilo-planta')) {
       var st = document.createElement('style');
       st.id = 'estilo-planta';
@@ -183,10 +215,10 @@
     var hay = document.querySelectorAll('[data-planta]');
     for (var i = 0; i < hay.length; i++) {
       var el = hay[i];
-      el.textContent = p.clave || el.getAttribute('data-planta') === 'siempre' ? 'Planta ' + p.nombre : '';
+      el.textContent = p.clave || varias || el.getAttribute('data-planta') === 'siempre' ? 'Planta ' + p.nombre : '';
       el.hidden = !el.textContent;
     }
-    if (p.clave && document.title.indexOf(p.nombre) < 0) document.title = document.title + ' · ' + p.nombre;
+    if ((p.clave || varias) && document.title.indexOf(p.nombre) < 0) document.title = document.title + ' · ' + p.nombre;
     // Las apps (APK) se publican sólo en la carpeta de ATC: en otra planta, su enlace va a la de ATC y, si la planta tiene su
     // propia app (CDU), a la suya («Descargar la app» en CDU baja la app de CDU)
     if (p.clave && m) {

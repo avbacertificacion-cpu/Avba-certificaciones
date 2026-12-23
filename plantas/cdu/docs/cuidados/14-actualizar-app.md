@@ -8,8 +8,8 @@ un botón.
 
 **Dos apps, cada una con su propio canal** (pedido del usuario: «cuando yo emita una actualización para CDU no
 tiene por qué afectar a ATC»): «AVBA Control de Accesos» (ATC) y «AVBA CDU» (cuidado 18) se compilan, se publican y se
-anuncian por separado: `app-caseta.yml` compila sólo la que toca (`[app: cdu]` o `[app: atc]` en el mensaje del commit, o
-por lo que cambió), cada una con su número de versión, su APK y su `.json` (`avba-control-accesos-cdu.apk`/`.json`, en la
+anuncian por separado: `app-caseta.yml` compila sólo la que toca (la planta del título del commit, «CDU: …», o la marca `[app: cdu]`;
+`herramientas/que-apps.mjs`), cada una con su número de versión, su APK y su `.json` (`avba-control-accesos-cdu.apk`/`.json`, en la
 misma carpeta de ATC), su versión anunciada (`appMinimaCdu`, que la de CDU pregunta con `APP_ANUNCIADA&app=cdu`) y las
 direcciones fijas de su actualizador (`BuildConfig.URL_APK`/`URL_INFO`). Anunciar o publicar una no toca a la otra. Las dos
 se firman con la misma llave (una sola llave que cuidar). Todo lo de abajo vale para cada una con sus nombres.

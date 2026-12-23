@@ -42,7 +42,7 @@ async function entrar(p, usuario, password) {
     ok(await adm.isVisible('#campo-plantas'), 'el administrador de accesos de la planta: «Plantas que puede ver»');
     await adm.selectOption('#c-rol', 'CLIENTE');
     ok(await adm.isVisible('#campo-plantas'), 'el cliente: «Plantas que puede ver»');
-    const casillas = await adm.$$eval('#c-plantas label', ls => ls.map(l => ({ t: l.textContent.trim(), m: l.querySelector('input').checked, d: l.querySelector('input').disabled })));
+    const casillas = await adm.$$eval('#c-plantas label', ls => ls.filter(l => l.offsetParent).map(l => ({ t: l.textContent.trim(), m: l.querySelector('input').checked, d: l.querySelector('input').disabled })));
     ok(casillas.length === 2 && /Planta ATC \(ésta\)/.test(casillas[0].t) && casillas[0].m && casillas[0].d && casillas[1].t === 'Planta CDU' && !casillas[1].m && !casillas[1].d,
        'ATC marcada (ésta, no se quita) y la casilla de CDU: ' + casillas.map(c => c.t).join(' · '));
     await adm.selectOption('#c-rol', 'AVBA');

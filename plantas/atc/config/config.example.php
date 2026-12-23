@@ -27,7 +27,8 @@ define('DB_PASS', 'ContraseñaSegura123!');
 
 // ── Primera cuenta de Administración ──────────────────────
 // Sólo sirve mientras la base no tiene ninguna cuenta. Al menos 8 caracteres;
-// no es la contraseña de nadie (puede borrarse después de instalar).
+// no es la contraseña de nadie. La de la planta ATC NO se borra: con ella se
+// instala cada planta nueva (instalar.php).
 define('CLAVE_INSTALACION', 'cambia-esta-clave');
 
 // ── Sesiones ──────────────────────────────────────────────
@@ -52,5 +53,7 @@ define('UPLOAD_DIR', __DIR__ . '/../uploads/');
 // define('CORREO_CLAVE', 'su contraseña');
 // define('CORREO_DE', 'otro@avba.com.mx');
 
-// ── Zona horaria de la planta ─────────────────────────────
+// ── Hora de la planta ─────────────────────────────────────
+// La de sus turnos, sus registros y sus reportes (también la de su base).
+// Otras: America/Cancun, America/Hermosillo, America/Mazatlan, America/Tijuana.
 date_default_timezone_set('America/Mexico_City');

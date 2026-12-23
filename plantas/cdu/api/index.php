@@ -54,6 +54,7 @@ header_remove('X-Powered-By');
 
 $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if ($metodo === 'OPTIONS') { http_response_code(204); exit; }
+Planta::exigirCompleta();                              // sin sus reglas no contesta (503): nunca trabaja con las de otra planta
 
 // ── Petición ──────────────────────────────────────────────
 $cuerpo = [];
@@ -92,12 +93,13 @@ try {
         case 'APP_ANUNCIADA':
             // La versión de la app que ya se anunció (regla appMinima de api/accesos-tarjeta.json): la app la pregunta cada
             // rato para avisar que hay que actualizar, en cualquier pantalla y con cualquier cuenta (o sin sesión). Sólo el número.
-            // La app propia de una planta (app=cdu, app=tmz) tiene la suya, appMinimaCdu, appMinimaTmz: anunciar una no toca a las otras.
+            // Cada app le pregunta a SU planta: la de ATC, appMinima; la propia de otra planta (app=cdu), appMinimaCdu en la suya. Por
+            // la app de otra planta aquí no se contesta un número (0: nada anunciado).
             $r = ControlAccesos::reglasTarjeta()['reglas'] ?? [];
-            $app = strtolower((string)($datos['app'] ?? ''));
-            if (!preg_match('/^[a-z0-9]{1,20}$/', $app) || $app === 'atc' || !is_file(__DIR__ . '/plantas/' . $app . '.json')) $app = 'atc';
+            $app = strtolower((string)($datos['app'] ?? '')) ?: 'atc';
             $regla = $app === 'atc' ? 'appMinima' : 'appMinima' . ucfirst($app);
-            respuesta(['status' => 'success', 'app' => $app, 'version' => (int)(is_array($r) ? ($r[$regla] ?? 0) : 0)]);
+            $suya = $app === 'atc' || $app === Planta::clave();
+            respuesta(['status' => 'success', 'app' => $suya ? $app : 'atc', 'version' => $suya && is_array($r) ? (int)($r[$regla] ?? 0) : 0]);
         case 'DRIVE_COPIA':
             // La copia de la base del personal que manda cada hora el script de Google (sólo lee el archivo del cliente en
             // Drive): sin sesión, con la clave de la copia automática que da Administración AVBA (api/Drive.php).
@@ -158,21 +160,27 @@ try {
     if ($llave !== '' && in_array($accion, ['ACCESO_REGISTRAR', 'ACCESO_INCIDENCIA', 'ACCESO_OBSERVACION', 'OBSERVACION_REVISAR', 'ACCESO_TEMPORAL', 'PERMISO_AGREGAR', 'PERSONA_FOTO', 'ACCESOS_EXISTEN', 'MEDICO_REGISTRAR', 'MEDICO_EXISTEN', 'ASIS_MARCAR',
                                         'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO', 'IND_REPORTE_ENVIAR', 'IND_REPORTE_ARCHIVO'], true)) {
         $usr = Auth::usuarioDeLlave($pdo, $llave);
-        // La copia de una cuenta de otra planta (el administrador de la planta que ve varias): su llave sólo sirve mientras su
-        // planta la deje ver ésta
-        if ($usr && in_array((string)$usr['rol'], CuentasPlantas::ROLES, true) && !CuentasPlantas::sigueValiendo($pdo, $usr)) $usr = null;
+        // La copia de una cuenta de otra planta: su llave sirve mientras su planta la deje ver ésta. Si allá sólo cambió su contraseña o
+        // su perfil, sus sesiones se cierran pero la cuenta sigue activa: lo que guardó sin señal entra igual (si no, se perdería)
+        if ($usr && in_array((string)$usr['rol'], CuentasPlantas::ROLES, true) && !CuentasPlantas::sigueValiendo($pdo, $usr)) $usr = Auth::usuarioDeLlave($pdo, $llave);
         if (!$usr) respuesta(['status' => 'error', 'codigo' => 'LLAVE', 'message' => 'No se pudo identificar la cuenta que capturó este registro (la llave venció o la cuenta se desactivó).'], 401);
         $usr['por_llave'] = true;
         $token = '';
     } else {
         $usr = validarToken($pdo, $token);
-        // El cliente o el personal de AVBA de OTRA planta que también ve ésta (su copia aquí: api/CuentasPlantas.php): cada pocos
-        // minutos se le pregunta a su planta si todavía puede verla, si sigue activa y si su contraseña es la misma; si no, su
-        // sesión de aquí se cierra
+        // La cuenta de OTRA planta que también ve ésta (su copia aquí: api/CuentasPlantas.php): cada tanto se le pregunta a su planta
+        // si todavía puede verla, si sigue activa y si su contraseña es la misma; si no, su sesión de aquí se cierra
         if ($usr && in_array((string)$usr['rol'], CuentasPlantas::ROLES, true) && !CuentasPlantas::sigueValiendo($pdo, $usr)) $usr = null;
     }
     if (!$usr) respuesta(['status' => 'error', 'codigo' => 'SIN_SESION', 'message' => 'Tu sesión venció. Vuelve a iniciar sesión.'], 401);
     $usr['token'] = $token;
+    // Crear o cambiar cuentas, invitar, dar un enlace o una clave (sirven sin cuenta) o agregar un correo: si la cuenta es de otra planta,
+    // se confirma con ella en ese momento
+    if (preg_match('/^(CUENTA_(CREAR|EDITAR)|ASIS_CUENTA_(CREAR|EDITAR)|DOC_(CUENTA_(CREAR|EDITAR)|EMPRESA_GUARDAR|INVITAR|INVITACION_REENVIAR|IA_GUARDAR)|(SUP|REG)_ENLACE(_NUEVO)?|DRIVE_CLAVE|SP_ENLACE_GUARDAR|CORREO_DESTINO_GUARDAR)$/', $accion)
+        && ($vale = CuentasPlantas::confirmaAhora($pdo, $usr)) !== true) {
+        if ($vale === false) respuesta(['status' => 'error', 'codigo' => 'SIN_SESION', 'message' => 'Tu sesión venció. Vuelve a iniciar sesión.'], 401);
+        respuesta(['status' => 'error', 'message' => 'No se pudo confirmar tu cuenta con la planta ' . CuentasPlantas::nombreDe(CuentasPlantas::suPlanta($pdo, $usr)['clave'] ?? 'atc') . ' (su base no respondió): inténtalo en un momento.'], 503);
+    }
     if (!ControlAccesos::permitido($usr)) respuesta(['status' => 'error', 'message' => 'Tu cuenta no tiene un perfil válido.'], 403);
     // Vista previa: quien administra ve la pantalla como otra cuenta (sólo consultas). Desde aquí todo responde como esa cuenta,
     // con sus mismas reglas. En la planta con la vista previa de los perfiles (CDU), Administración AVBA puede ver cualquier cuenta
@@ -356,10 +364,11 @@ try {
                       // (TMZ) …y el administrador de la planta: las empresas, su personal, sus documentos y las invitaciones (no la revisión)
                       + (Documental::disponible() && (string)$usr['rol'] === 'PLANTA' ? ['documental' => true, 'documental_invita' => true] : [])
                       + (!empty($usr['vista_previa']) ? ['vista_previa' => true, 'ejemplo' => !empty($usr['ejemplo'])] : [])
-                      // El cliente o el personal de AVBA que ve varias plantas: las otras (sus botones en el tablero y el menú) y, si
-                      // su cuenta es de otra planta, cuál (ahí se cambia su contraseña)
+                      // La cuenta que ve varias plantas: las otras (sus botones en el menú y el tablero) y, si su cuenta es de otra
+                      // planta, cuál (ahí se cambia su contraseña). Administración, además, las instaladas: a cuál pasar una tableta
                       + (in_array((string)$usr['rol'], CuentasPlantas::ROLES, true) && empty($usr['vista_previa'])
-                         ? ['plantas' => CuentasPlantas::deSesion($pdo, $usr), 'cuenta_de' => CuentasPlantas::suPlanta($pdo, $usr)] : []));
+                         ? ['plantas' => CuentasPlantas::deSesion($pdo, $usr), 'cuenta_de' => CuentasPlantas::suPlanta($pdo, $usr)]
+                           + ((string)$usr['rol'] === 'ADMIN' ? ['plantas_instaladas' => CuentasPlantas::otras()] : []) : []));
         case 'CAMBIAR_MI_CONTRASENA':
             respuesta($auth->cambiarMiContrasena($datos, $usr));
         case 'VERIFICAR_MI_CONTRASENA':
@@ -396,7 +405,7 @@ try {
         case 'CUENTA_CREAR':
         case 'CUENTA_EDITAR':
             if (!$esAdmin) respuesta(['status' => 'error', 'message' => 'Sólo Administración AVBA maneja las cuentas.'], 403);
-            if ($accion === 'CUENTAS_LISTAR') respuesta($auth->listar());
+            if ($accion === 'CUENTAS_LISTAR') respuesta($auth->listar($usr));
             // (TMZ) La cuenta de una empresa del control documental se crea y se cambia allá: va ligada a su empresa (api/Documental.php)
             $esProv = strtoupper(trim((string)($datos['rol'] ?? ''))) === Documental::PROVEEDOR;
             if ($accion === 'CUENTA_EDITAR' && !$esProv) {

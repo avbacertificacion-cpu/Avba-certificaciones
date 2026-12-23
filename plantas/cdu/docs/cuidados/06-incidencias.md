@@ -7,7 +7,7 @@ ingreso de teléfono sin permiso»; en las dos plantas; el texto pide qué telé
 incidencia como las demás: en CDU, su ENTRADA sale en morado un año —cuidado 20— y el PDF de incidencias del tablero la trae
 en su propio apartado) u Otro (con descripción). Tabla propia `accesos_incidencias` (no cuentan como
 entrada ni salida, ni en «En planta» ni en los PDF del turno; el tablero tiene su «PDF de incidencias»), misma cola sin señal, foto como
-evidencia, turno del reloj (sin el margen de 2 h). Sin credencial se reporta con el
+evidencia, turno de la cuenta del guardia (sin turno, el del reloj, sin el margen de 2 h). Sin credencial se reporta con el
 nombre. Si el guardia corrige el ID en la ventana y está en la base, el nombre cambia al de la base. Administración ve una franja naranja con las nuevas y el historial por ID.
 **Varios IDs a la vez** (separados por coma o espacio, como en OBSERVACIÓN: `idsDe`, hasta `MAX_IDS_INC` 60): una incidencia a cada
 persona (el nombre de cada una, de la base), cada una por la cola, con un solo aviso y «Deshacer» (`guardarVariasInc`).

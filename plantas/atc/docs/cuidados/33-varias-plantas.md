@@ -1,53 +1,42 @@
 # Cuidado 33 · Una misma cuenta que ve varias plantas
 
-**Una misma cuenta del cliente que ve ATC y CDU** (pedido del usuario: «necesito que desde un perfil del cliente… con una misma
-cuenta pueda revisar ATC y CDU, que le aparezcan ambas plantas en su perfil… O habría alguna manera de vincular, de habilitar
-algunas casillas y decir qué plantas puede ver»; se eligió esto, las casillas, en lugar de crear la misma cuenta en las dos plantas:
-así hay una sola contraseña y un solo lugar donde administrarla; `api/CuentasPlantas.php`).
+**Una sola cuenta para varias plantas**, con el mismo usuario y la misma contraseña (`api/CuentasPlantas.php`, `js/conexion.js`; quién, las reglas de
+seguridad y lo que cada planta da por hecho de las otras: [`conexion/LEEME.md`](../../../../conexion/LEEME.md)). Pedidos del usuario: «necesito que desde un perfil
+del cliente… con una misma cuenta pueda revisar ATC y CDU, que le aparezcan ambas plantas en su perfil… habilitar algunas casillas y decir qué plantas puede
+ver»; «También debe funcionar para administrador de accesos de planta»; y, al dividir los proyectos (23/12/2026), «los clientes, quienes sí tengan permitido
+ver todas las plantas al mismo tiempo, y administradores, que también pueden ir brincando de una planta a otra, tal vez utilizando el mismo usuario y la
+misma contraseña».
 
-**Quién:** el cliente y el personal de
-AVBA (sólo consultan el tablero) y **el administrador de accesos de la planta** (pedido del usuario: «También debe funcionar para
-administrador de accesos de planta»); los demás perfiles son de su planta.
+**Cómo se usa:** en Cuentas de la planta donde vive la cuenta se marca «Plantas que puede ver»: una casilla por cada otra planta instalada y, para
+Administración AVBA (que vive en ATC), «Todas las plantas (también las que se agreguen después)». Quien marca sólo puede dar las que él ve. La cuenta entra
+una vez y se abre su sesión en todas; arriba de su menú y de su tablero hay un botón por planta (el tablero conserva el periodo) y, si ve varias, cada página
+dice en cuál está, también en ATC. «Salir», en cualquier página, sale de todas. En las apps no salen los botones: cada tableta es de una planta.
 
-**El administrador de la planta** hace en cada planta que
-ve lo mismo que en la suya, **con las reglas de esa planta** (en CDU: la base local, «Preparando este equipo», la primera vez que llega
-a ese equipo —su menú agrega `?base=1`—; no registra entradas ni salidas; Personal y permisos con SharePoint…), con su propia sesión y
-su propia **llave de subida** en cada una (lo que deja en la cola sin señal de CDU sube a CDU, a su nombre); su menú tiene arriba
-«Planta ATC · Planta CDU» (`#plantas-sel` de `index.html`) para cambiar de una a otra sin volver a entrar. La revisión cada 10 minutos
-también vale para lo que sube con su llave y para `descargar.php`: si en su planta le quitan CDU, la desactivan o cambia su
-contraseña, en CDU ya no consulta, no baja nada y su llave deja de servir.
+**Lo de otra persona no se toca:** si en ese navegador otra planta está abierta con la cuenta de alguien más (el guardia, con su caseta en otra pestaña), ni
+entrar ni «Salir» le quitan su sesión: sus registros saldrían a nombre de quien entró, y en CDU y TMZ ni se aceptarían. El botón de esa planta lo dice y
+pregunta antes de cerrarla (`CA_PLANTA.deOtraPersona`, `cambiarA`).
 
-**Cómo se usa:** Administración AVBA crea la cuenta en
-una planta (ésa es la suya) y en Cuentas marca «Plantas que puede ver» (la de aquí fija y una casilla por cada otra planta instalada);
-se puede marcar o quitar después. El cliente entra con su usuario y su contraseña en cualquiera de las dos: se abre su sesión en las
-dos y en su tablero, arriba, «Planta ATC · Planta CDU» cambia de una a otra sin volver a entrar (con el mismo periodo); su menú tiene
-un mosaico por planta; «Salir» cierra las dos.
+**En cada planta hace lo mismo que en la suya, con las reglas de esa planta** y con su propia sesión y su propia llave de subida (lo que deja en la cola sin
+señal de CDU sube a CDU, a su nombre). La primera vez que llega a una planta con base local en ese equipo, baja la base (`?base=1`).
 
-**Cómo funciona:** cada planta sigue con su base y sus cuentas (cuidado 18) y sólo
-escribe en la suya; la otra planta, cuando la cuenta entra ahí, le pregunta a la planta de la cuenta (sólo lectura, como
-`OTRA_PLANTA`) si la contraseña es la suya, si sigue activa y si puede verla, y hace ahí su **copia** («espejo»: el mismo usuario,
-la misma huella de la contraseña, su perfil y su nombre). Esa copia no se administra en esa planta (Cuentas la enseña como «Cuenta de
-la planta ATC», sin editar) y su contraseña se cambia en su planta (en la otra, «Mi contraseña» lleva ahí). Cada 10 minutos (con
-sesión) y al entrar, la copia le vuelve a preguntar a su planta: si le quitaron la planta, la desactivaron, cambió de perfil o
-cambió su contraseña, su sesión de ahí se cierra (y, si ya no puede verla, el inicio de sesión la lleva a su planta). Si la planta
-de la cuenta no responde, sigue con lo último que se supo. No se puede marcar una planta donde ya hay otra cuenta con ese usuario
-(de esa planta). Sólo en un navegador: en las apps (cada una es de una planta) no salen los botones de planta. Cada planta sigue con
-sus datos: el tablero, el Excel y el PDF de CDU son los de CDU. Pruebas: `api_multiplanta_test.mjs` y `multiplanta_pantalla_test.js`
-(con `plantas.sh`; el administrador de la planta: su sesión y su llave en las dos, CUENTAS_LISTAR sigue sólo para ADMIN, al
-quitarle CDU dejan de servir su sesión, su llave y `descargar.php`; en pantalla, su menú con «Planta ATC · Planta CDU», la base local
-de CDU al llegar, la caseta de CDU con sus reglas y Personal y permisos).
+**Cómo funciona:** cada planta escribe sólo en su base. Cuando la cuenta entra a otra, esa planta le pregunta a su casa (sólo lectura) si la contraseña es la
+suya, si sigue activa y si puede verla, y hace ahí su **copia** («espejo»: el usuario, la huella de su contraseña, su perfil y su nombre). La copia no se
+administra ahí (Cuentas dice «Cuenta de la planta ATC») ni se le cambia la contraseña («Mi contraseña» lleva a su casa). Al entrar, y cada 10 minutos con
+sesión —Administración, cada minuto; y antes de crear cuentas, invitar o dar un enlace o una clave, en ese momento—, le vuelve a preguntar: si le quitaron la
+planta, la desactivaron, cambió de perfil o de contraseña, su sesión se cierra (también en `descargar.php`; y la que se estuviera abriendo en ese instante con
+la contraseña anterior). Su llave de subida deja de servir sólo si ya no
+puede ver la planta o la desactivaron: si nada más cambió su contraseña, lo que guardó sin señal entra igual. Si la casa no contesta, sigue con lo último que
+se supo.
 
-**Con más plantas** (el usuario: «porque vamos a agregar más plantas»): nada está amarrado a ATC y CDU: Cuentas
-pone una casilla por cada planta instalada (`Planta::otras`), la sesión trae todas las que ve, el tablero pone un botón por planta
-(en el teléfono se acomodan en renglones) y su menú un mosaico por planta; las pantallas encuentran la carpeta de una planta que
-`js/planta.js` todavía no tiene en su lista (`plantaDe`: «controlaccesos-<clave>», con su nombre en mayúsculas). Se probó una vez
-con una tercera planta inventada («TRES», en `/tmp`, sin subirla): el cliente creado en ATC con CDU y TRES entra a las tres, su
-tablero ofrece las tres (390 px sin moverse de lado) y «Salir» cierra las tres.
+**La cuenta de Administración que ya había en la otra planta** (la misma persona, con otra contraseña): Cuentas de ATC pregunta si es la misma; si lo es, se
+unen cuando entra ahí con la contraseña de ATC (`unirSiToca`). Conserva su número en esa base, así que lo que registró sigue siendo suyo. Mientras no entre
+con ella, la contraseña de allá sigue sirviendo (nadie se queda afuera), salvo que en ATC la desactiven: entonces se une y se apaga al primer intento.
 
-**Agregar una planta** (lo de siempre, cuidado 18):
-su archivo `api/plantas/<clave>.json` (al menos su nombre), su carpeta en `matrix.carpeta` de `deploy-control-accesos.yml`, su base
-nueva en hPanel e `instalar.php`; y en `js/planta.js`, su renglón en `PLANTAS` (su lector y su app; sin él funciona, con lo de
-ATC).
+**Una planta que se retira** del hosting: las cuentas que vivían ahí y veían ésta ya no se pueden administrar allá; Cuentas dice «Su planta ya no está
+instalada» y sólo entonces deja desactivarlas aquí.
 
-**Lo que no se pudo probar aquí:** el hosting real (las bases en el mismo servidor de MariaDB, como ya lo usa el inicio de
-sesión por planta).
+**Una planta nueva** se descubre sola (su carpeta con `config.php` y su archivo de reglas) y se abre con la cuenta que ve todas, sin crear otra.
+
+Pruebas (`bash herramientas/probar.sh conexion`): `api_multiplanta_test.mjs`, `multiplanta_pantalla_test.js` (el cliente y el administrador de la planta),
+`api_admin_plantas_test.mjs`, `admin_plantas_pantalla_test.js` (Administración: unirse, quién puede dar qué, lo que no se puede, la planta que nace),
+`api_plantas_login_test.mjs` y `plantas_login_pantalla_test.js` (cada quien a la suya).

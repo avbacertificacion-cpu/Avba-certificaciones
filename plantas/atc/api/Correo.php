@@ -399,7 +399,7 @@ final class Correo {
             Tablero::fechaHora((string)$i['capturado']) . ' · ' . $i['tipo_nombre'] . ' · ' . ($i['codigo'] !== '' ? 'ID ' . $i['codigo'] . ' · ' : '') . $i['persona']
             . ($i['detalle'] !== '' ? ' · ' . $i['detalle'] : ''), $inc));
         $html = self::cuerpo('Reporte de incidencias' . Planta::enTitulo(), $tabla, $usr, $nota);
-        $adj = 'Incidencias_' . strtoupper(Planta::clave()) . '_' . date('Y-m-d', ControlAccesos::ahora()) . '.pdf';
+        $adj = 'Incidencias_' . Planta::nombre() . '_' . date('Y-m-d', ControlAccesos::ahora()) . '.pdf';
         $r = $this->enviar($usr, 'incidencias', $para, $asunto, $html, $texto, [[$pdf['ruta'], $adj]], array_column($inc, 'id'),
                            ['n' => $n, 'turnos' => $turnos, 'paginas' => $pdf['paginas']]);
         @unlink($pdf['ruta']);
@@ -465,7 +465,7 @@ final class Correo {
         $html .= '</tbody></table>'
                . ($fotos ? '<p class="nota">Evidencia: la foto que tomó el supervisor al levantar la incidencia.</p>' : '')
                . '<p class="nota">Las fotos de la caseta se quedan en el teléfono que registró la incidencia. Nombre y empresa, los de la base del personal; '
-               . 'de quien no está en ella, lo que leyó la cámara. Turno: el del reloj de la planta (día 05:30 a 17:30, noche 17:30 a 05:30).</p>';
+               . 'de quien no está en ella, lo que leyó la cámara. Turno: el de la cuenta de quien la registró; si no tiene turno, el del reloj (día 05:30 a 17:30, noche 17:30 a 05:30).</p>';
         try {
             $mpdf = new \Mpdf\Mpdf(['mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'L', 'margin_top' => 10, 'margin_bottom' => 14,
                                     'margin_left' => 10, 'margin_right' => 10, 'margin_header' => 0, 'margin_footer' => 6, 'tempDir' => self::tmpMpdf()]);
