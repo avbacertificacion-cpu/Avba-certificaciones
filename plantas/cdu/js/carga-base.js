@@ -113,8 +113,7 @@
     // (CDU, cuidado 48) una copia ATRASADA del Excel no regresa lo más nuevo: lo que se queda como está (r.atrasado). REGRESAR: las personas
     // que Administración AVBA pide que tomen lo que dice el Excel (clave → true); viaja como `regresar`
     var REGRESAR = {};
-    var SOLO_LIMITE = false;                            // (ATC) sólo la fecha límite del IMSS: sin agregar personas ni cambiar nombres
-    function limpiarAprobaciones() { SOLO_LIMITE = false; MISMA = {}; MISMA_QUE = {}; QUITAR_LIGA = {}; MARCAR_NV = false; REEMPLAZAR = false; QUITAR_R = {}; REGRESAR = {}; }
+    function limpiarAprobaciones() { MISMA = {}; MISMA_QUE = {}; QUITAR_LIGA = {}; MARCAR_NV = false; REEMPLAZAR = false; QUITAR_R = {}; REGRESAR = {}; }
     var origen = 'excel';                             // de dónde viene (para el historial): «Cargar Excel» o el archivo de SharePoint
     /** El título y la ayuda de la ventana: Cargar Excel, la copia de Drive o «Sustituir toda la base» */
     function ponerAyuda() {
@@ -163,7 +162,6 @@
       if (t.id === 'imp-sustituir') { SUSTITUIR = t.checked; REEMPLAZAR = false; QUITAR_R = {}; ponerAyuda(); enviarImp('revisar'); return; }
       if (t.matches('input[data-quitar-r]')) { QUITAR_R[t.getAttribute('data-quitar-r')] = t.checked; cuentaReemplazo(); return; }
       if (t.matches('input[data-regresar]')) { var cr = t.getAttribute('data-regresar'); if (t.checked) REGRESAR[cr] = true; else delete REGRESAR[cr]; enviarImp('revisar'); return; }
-      if (t.id === 'imp-solo-limite') { SOLO_LIMITE = t.checked; enviarImp('revisar'); return; }      // (ATC)
       if (!t.matches('input[data-misma]')) return;
       var m = null;
       try { m = JSON.parse(t.getAttribute('data-misma')); } catch (e) {}
@@ -194,7 +192,6 @@
         if (lq.length) fd.append('misma_que', JSON.stringify(lq));
         var ql = Object.keys(QUITAR_LIGA);
         if (ql.length) fd.append('quitar_liga', JSON.stringify(ql));
-        if (SOLO_LIMITE) fd.append('solo_limite', '1');
         if (MARCAR_NV && !O.auxiliar) fd.append('marcar_no_vienen', '1');
         if (REEMPLAZAR && !O.auxiliar) { fd.append('reemplazar', '1'); if (Object.keys(QUITAR_R).length) fd.append('quitar', JSON.stringify(QUITAR_R)); }
         if (Object.keys(REGRESAR).length && !O.auxiliar) fd.append('regresar', JSON.stringify(Object.keys(REGRESAR)));
@@ -247,11 +244,8 @@
         enviarImp('aplicar'); return;
       }
       var nq = REEMPLAZAR && imp && imp.reemplazo ? cuentaReemplazo() : -1;
-      if (!imp || !confirm((imp.otra_planta ? '⚠ ' + imp.otra_planta + '\n\n' : '') + (imp.excel_mas_viejo ? '⚠ Este archivo es MÁS VIEJO que el último que se cargó (se guardó el ' + fechaALas(imp.excel_guardado) + '; el último, el ' + fechaALas(imp.excel_mas_viejo) + ').\n\n' : '') +
-                           // (ATC) la fecha límite del IMSS: a cuántos les niega la entrada desde hoy
-                           (imp.limite && imp.limite.vencidos ? '⛔ ' + imp.limite.vencidos + (imp.limite.vencidos === 1 ? ' persona NO podrá entrar' : ' personas NO podrán entrar') + ' desde hoy: su fecha límite del IMSS ya llegó.\n\n' : '') +
-                           (imp.limite && imp.limite.solo ? '¿Actualizar la fecha límite del IMSS de ' + imp.limite.personas + ' personas? No se agrega ni se cambia nada más.' :
-                           '¿Cargar a la base? Se agregan ' + imp.cuenta.nuevos + ' personas y se actualizan ' + imp.cuenta.cambian + '.') +
+      if (!imp || !confirm((imp.excel_mas_viejo ? '⚠ Este archivo es MÁS VIEJO que el último que se cargó (se guardó el ' + fechaALas(imp.excel_guardado) + '; el último, el ' + fechaALas(imp.excel_mas_viejo) + ').\n\n' : '') +
+                           '¿Cargar a la base? Se agregan ' + imp.cuenta.nuevos + ' personas y se actualizan ' + imp.cuenta.cambian + '.' +
                            (imp.asignados ? ' A ' + imp.asignados + ' se les pone su ID.' : '') +
                            (imp.ids_cambian ? ' A ' + imp.ids_cambian + (imp.ids_cambian === 1 ? ' se le cambia' : ' se les cambia') + ' el ID por el de su carnet.' : '') +
                            (imp.misma_persona && imp.misma_persona.length ? ' A ' + imp.misma_persona.length + (imp.misma_persona.length === 1 ? ' carnet se le corrige' : ' carnets se les corrige') +
@@ -273,7 +267,7 @@
       var n = l.map(Number), seguidos = n.every(function (x, i) { return !i || x === n[i - 1] + 1; });
       return seguidos && l.length > 2 ? l[0] + '-' + l[l.length - 1] : l.join(',');
     }
-    var NOM_COL = { id: 'ID de la credencial', nombre: 'Nombre (o nombres)', paterno: 'Apellido paterno', materno: 'Apellido materno', empresa: 'Empresa', cargo: 'Cargo', limite: 'Fecha límite del IMSS' };   // (limite: sólo ATC)
+    var NOM_COL = { id: 'ID de la credencial', nombre: 'Nombre (o nombres)', paterno: 'Apellido paterno', materno: 'Apellido materno', empresa: 'Empresa', cargo: 'Cargo' };
     /** El renglón de Excel de cada cosa de la revisión; con un Excel de varias hojas (CDU), también de qué hoja es («PARO · 12») */
     function renDe(x) { return (x.hoja ? esc(x.hoja) + ' · ' : '') + esc(String(x.renglon)); }
     /** (CDU) El color que dan sus requisitos en la caseta al leer su credencial en una ENTRADA */
@@ -472,35 +466,6 @@
       }
       return h + '</div>';
     }
-    /** (ATC) La FECHA LÍMITE DEL IMSS que trae el Excel (Requisitos::limiteImss; en el registro del cliente, la columna P): de qué columna sale,
-     *  cuántos ya no podrán entrar, quiénes son y «sólo actualizar esa fecha» */
-    function htmlLimite(r) {
-      var L = r.limite;
-      if (!L) return '';
-      var pers = function (n) { return '<b>' + n + '</b> ' + (n === 1 ? 'persona' : 'personas'); };
-      if (!L.columna) return '<div class="aviso ' + (L.aviso ? 'mal' : 'info') + '" id="imp-limite" style="margin-top:10px"><b>Fecha límite del IMSS.</b> ' +
-        (L.aviso ? esc(L.aviso) + ' ' : 'No encontré esa columna en este Excel. ') + 'Si viene en el archivo, elígela arriba en «Fecha límite del IMSS» y toca «Revisar». ' +
-        (L.guardadas ? 'Mientras, ' + pers(L.guardadas) + ' de la base ' + (L.guardadas === 1 ? 'conserva la suya' : 'conservan la suya') + '.' : 'Sin ella, a nadie se le niega la entrada por el IMSS.') + '</div>';
-      var muchos = L.vencidos >= 10 && L.vencidos * 4 >= L.con_fecha;
-      var h = '<div class="aviso ' + (L.vencidos ? 'mal' : 'bien') + '" id="imp-limite" style="margin-top:10px"><b>Fecha límite del IMSS</b> (columna ' + esc(L.columna) + (L.titulo ? ', «' + esc(L.titulo) + '»' : '') +
-        '): desde ese día la caseta ya no deja entrar a la persona. ' +
-        (L.vencidos ? '<b>' + L.vencidos + (L.vencidos === 1 ? ' persona NO podrá entrar' : ' personas NO podrán entrar') + ' desde hoy</b>: su fecha ya llegó' +
-          (L.dejan && L.dejan !== L.vencidos ? ' (<b>' + L.dejan + '</b> de ellas hoy todavía entran)' : '') + '. ' : 'Nadie la tiene vencida hoy. ') +
-        (muchos ? '<b id="imp-limite-muchos">⚠ Son muchas: revisa que el archivo tenga las fechas al día antes de cargarlo.</b> ' : '') +
-        (L.por_vencer ? 'A ' + pers(L.por_vencer) + ' se le' + (L.por_vencer === 1 ? '' : 's') + ' vence en los próximos 7 días. ' : '') +
-        (L.vuelven ? pers(L.vuelven) + (L.vuelven === 1 ? ' vuelve' : ' vuelven') + ' a poder entrar. ' : '') +
-        '<span id="imp-limite-cuantas">' + pers(L.con_fecha) + ' con fecha' + (L.fechas.length ? ' (' + L.fechas.slice(0, 4).map(function (x) { return fechaDmy(x.fecha) + ': ' + x.n; }).join(' · ') + (L.fechas.length > 4 ? ' …' : '') + ')' : '') + ' · ' +
-        '<b>' + L.sin_fecha + '</b> sin fecha (siguen entrando). </span>' +
-        (L.no_fecha ? '<span id="imp-limite-texto"><b>' + L.no_fecha + '</b> ' + (L.no_fecha === 1 ? 'trae' : 'traen') + ' algo que no es una fecha' + (L.no_fecha_ej.length ? ' («' + L.no_fecha_ej.map(esc).join('», «') + '»)' : '') + ': no se les pone límite. </span>' : '') +
-        '<br><label class="misma-ok" style="margin-top:8px"><input type="checkbox" id="imp-solo-limite"' + (SOLO_LIMITE ? ' checked' : '') + '> <span><b>Sólo actualizar la fecha límite del IMSS</b>: no agrega personas ni cambia nombres, empresas o puestos' +
-        (L.solo && L.sin_base ? ' (' + L.sin_base + (L.sin_base === 1 ? ' persona del archivo no está' : ' personas del archivo no están') + ' en la base: no se agregan)' : '') + '</span></label></div>';
-      if (L.lista.length) h += '<details id="imp-limite-det"' + (L.lista.length <= 12 ? ' open' : '') + '><summary>Ver quiénes no podrán entrar (' + L.vencidos + ')</summary><ul class="imp-l" id="imp-limite-l">' +
-        L.lista.map(function (x) {
-          return '<li><b>' + esc(x.codigo) + '</b> ' + esc(x.nombre) + (x.empresa ? ' · ' + esc(x.empresa) : '') + '<div class="m">Fecha límite: ' + fechaDmy(x.fecha) + (x.antes && x.antes !== x.fecha ? ' (antes: ' + fechaDmy(x.antes) + ')' : '') + ' · renglón ' + renDe(x) + '</div></li>';
-        }).join('') + (L.vencidos > L.lista.length ? '<li class="m">Y ' + (L.vencidos - L.lista.length) + ' más.</li>' : '') + '</ul></details>';
-      return h;
-    }
-    function fechaDmy(f) { f = String(f || ''); return f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4); }
     function pintarImp(r) {
       $('imp-res').hidden = false;
       // (CDU, Administración AVBA) «Sustituir toda la base»: sin columnas para elegir ni las listas de siempre, un solo resumen
@@ -515,10 +480,6 @@
         : 'Títulos en el renglón ' + r.renglon_titulos + ' del Excel.' +
           (noLeidas.length ? ' No se leyó ' + noLeidas.map(function (x) { return 'la hoja «' + x.nombre + '» (' + x.motivo.toLowerCase() + ')'; }).join(', ') + '.' : '');
       $('imp-cols').innerHTML = Object.keys(NOM_COL).map(function (k) {
-        // (ATC) la columna de la fecha límite del IMSS, con la letra de Excel: su título puede venir en dos renglones
-        if (k === 'limite') return !r.columnas_limite ? '' :
-          '<div class="campo" style="flex:1 1 260px"><label for="imp-col-limite">' + NOM_COL[k] + '</label><select id="imp-col-limite" data-k="limite"><option value="-1">(ninguna: se queda la que ya tenían)</option>' +
-          r.columnas_limite.map(function (t, i) { return '<option value="' + i + '"' + (r.mapa.limite === i ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></div>';
         return '<div class="campo" style="flex:1 1 180px"><label>' + NOM_COL[k] + '</label><select data-k="' + k + '"><option value="-1">(ninguna)</option>' +
           r.titulos.map(function (t, i) { return '<option value="' + i + '"' + (r.mapa[k] === i ? ' selected' : '') + '>' + esc(t || 'Columna ' + (i + 1)) + '</option>'; }).join('') + '</select></div>';
       }).join('');
@@ -540,15 +501,11 @@
       // (CDU) el auxiliar: lo que no puede cargar (el servidor tampoco lo acepta). Lo carga Administración AVBA o el administrador de la planta
       if (r.bloqueo_auxiliar) h += '<div class="aviso mal" id="imp-bloqueo" style="margin-top:10px"><b>Este archivo no lo puedes cargar tú.</b> ' + esc(r.bloqueo_auxiliar) +
         ' Avísale a Administración AVBA para que lo revise.</div>';
-      // (ATC) IDs con letras, como los carnets de las otras plantas: ¿es la base de otra planta? (a la cuenta con la casilla se lo dice el bloqueo)
-      if (r.otra_planta && r.bloqueo_auxiliar !== r.otra_planta) h += '<div class="aviso mal" id="imp-otra-planta" style="margin-top:10px"><b>⚠ ¿Es el archivo de esta planta?</b> ' + esc(r.otra_planta) + '</div>';
-      // (regla sharepoint, CDU; la fecha límite del IMSS, ATC) cuándo se guardó el Excel (lo anota el propio Excel) y si es más viejo que el último que se cargó: un
+      // (regla sharepoint, CDU) cuándo se guardó el Excel (lo anota el propio Excel) y si es más viejo que el último que se cargó: un
       // archivo viejo que siguió en Descargas regresaría la base (también los requisitos de ingreso, el IMSS y el SUA)
       if (r.excel_mas_viejo) h += '<div class="aviso mal" id="imp-viejo" style="margin-top:10px"><b>Este archivo es más viejo que el último que se cargó.</b> Se guardó en Excel el ' +
-        esc(fechaALas(r.excel_guardado)) + ' y el último que se cargó, el ' + esc(fechaALas(r.excel_mas_viejo)) + '. ' + (r.limite
-          // (ATC) la fecha límite del IMSS: una copia vieja regresa las fechas de quien ya renovó
-          ? 'Si lo cargas, regresan las fechas del IMSS de entonces: quien ya renovó podría quedarse sin entrar. Usa la versión más nueva del archivo.</div>'
-          : 'Si lo cargas, la base regresa a como estaba entonces (también los requisitos de ingreso, el IMSS y el SUA). Revisa que hayas descargado la versión más nueva de SharePoint.</div>');
+        esc(fechaALas(r.excel_guardado)) + ' y el último que se cargó, el ' + esc(fechaALas(r.excel_mas_viejo)) + '. Si lo cargas, la base regresa a como estaba entonces ' +
+        '(también los requisitos de ingreso, el IMSS y el SUA). Revisa que hayas descargado la versión más nueva de SharePoint.</div>';
       else if (r.excel_guardado) h += '<p class="cifras" id="imp-guardado">El archivo se guardó en Excel el ' + esc(fechaALas(r.excel_guardado)) + '.</p>';
       // (CDU) el archivo no trae una hoja que traía la última base de ingreso que se cargó: no es la base completa (nadie se marca «no viene»)
       if (r.hojas_faltan && r.hojas_faltan.length) h += '<div class="aviso mal" id="imp-hojas-faltan" style="margin-top:10px"><b>Este archivo no trae ' +
@@ -601,7 +558,6 @@
           (r.ids_cambian > r.cambios_id.length ? '<p class="cifras">Y ' + (r.ids_cambian - r.cambios_id.length) + ' más.</p>' : '');
       }
       h += htmlOfrecerSustituir(r) + htmlReemplazo(r) + htmlNoVienen(r);
-      h += htmlLimite(r);
       // Requisitos de ingreso que trae el archivo (inducción, certificado médico, antidoping, cursos): la caseta los avisa al leer
       if (r.requisitos) {
         var q = r.requisitos, que = [q.imss || q.sua ? 'IMSS y SUA' : '', q.induccion ? 'inducción' : '', q.medico ? 'certificado médico' : '', q.antidoping ? 'antidoping' : '',

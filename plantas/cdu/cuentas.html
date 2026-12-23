@@ -139,11 +139,6 @@
         <div class="plantas-c" id="c-plantas"></div>
         <small id="s-plantas">Con su mismo usuario y su misma contraseña entra a todas las que marques y cambia de una a otra desde su menú o su tablero (el administrador de la planta hace en cada una lo mismo que en ésta). Su cuenta queda en esta planta: aquí se le cambia la contraseña, se desactiva o se le quitan plantas.</small>
       </div>
-      <!-- (ATC) La cuenta que además sube el Excel de la base del personal (api/CuentasCarga.php, cargar-base.html) -->
-      <div class="campo" id="campo-carga" hidden>
-        <label class="check-desc"><input type="checkbox" id="c-carga"> <b>Puede subir el Excel de la base</b></label>
-        <small>Además de lo suyo, carga el Excel de la base del personal (con la fecha límite del IMSS), con la misma revisión de Personal y permisos antes de guardar. No ve la lista del personal ni quita a nadie. Cada carga queda en «Últimas cargas de la base», con su nombre.</small>
-      </div>
       <!-- (ATC) El cliente que programa descansos (api/Descansos.php, descansos.html): ese día la caseta no le deja entrar a esa persona -->
       <div class="campo" id="campo-descansos" hidden>
         <label class="check-desc"><input type="checkbox" id="c-descansos"> <b>Puede programar descansos</b></label>
@@ -193,8 +188,6 @@
      el perfil de cliente, necesito poder activar un check desde administrador… que ese check permita que ese cliente registre IDs
      para descanso». En CDU no sale (el servidor responde descansos_disponible false). */
   var DESCANSOS = false;
-  /* (ATC, regla cargaPorCuenta) La casilla «Puede subir el Excel de la base» (api/CuentasCarga.php): los perfiles que la tienen; en CDU y TMZ, [] */
-  var CARGA_ROLES = [];
 
   var COLOR = { ADMIN: 'azul', PLANTA: 'verde', ACCESOS: '', CLIENTE: 'gris', MEDICO: 'verde', NOMINA: 'azul', ASISTENCIA: 'gris', AVBA: 'azul', SUPERVISOR: 'verde', AUXILIAR: 'gris',
                 DISPOSITIVOS: 'verde', INDUCCION: 'verde', REVISOR: 'azul', PROVEEDOR: 'gris' };
@@ -237,7 +230,6 @@
       PLANTAS_OTRAS = r.plantas_otras || []; if (r.roles_plantas) ROLES_PLANTAS = r.roles_plantas;
       PLANTA_AQUI = { clave: r.planta_clave || 'atc', nombre: r.planta || '' };
       if (!!r.descansos_disponible !== DESCANSOS) { DESCANSOS = !!r.descansos_disponible; camposGuardia(); }
-      if ((r.carga_roles || []).join() !== CARGA_ROLES.join()) { CARGA_ROLES = r.carga_roles || []; camposGuardia(); }
       cuentas = r.cuentas || []; perfilesDePlanta(r.perfiles_planta); pintar();
       if ((r.perfiles_planta || []).indexOf('SUPERVISOR') >= 0 && !ENLACE) cargarEnlace();
     }).catch(function (e) { $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
@@ -405,7 +397,6 @@
           : c.turno ? '<span class="etq ' + (c.turno === 'N' ? 'noche' : 'dia') + '">' + TURNO[c.turno] + '</span> ' : '<span class="etq">Sin turno</span> ') : '') +
         (c.activo ? '' : '<span class="etq gris">Desactivada</span> ') +
         (c.descansos ? '<span class="etq azul" data-descansos>📅 Programa descansos</span> ' : '') +
-        (c.subir_excel ? '<span class="etq azul" data-sube-excel>📤 Sube el Excel de la base</span> ' : '') +
         (verPlantas.length ? '<span class="etq azul" data-ve-plantas>Ve las plantas ' + esc(enLista(verPlantas)) + '</span> ' : '') +
         // El mismo usuario en otra planta: al entrar, la que la acepte primero gana (la de la tableta o la dirección). Mejor cambiar uno
         (c.otra_planta && c.rol !== 'ADMIN' ? '<span class="etq" title="Al entrar, cada quien va a su planta por su usuario: mejor que no se repita entre plantas">⚠ También existe en la planta ' + esc(c.otra_planta) + '</span> ' : '') +
@@ -428,7 +419,6 @@
     $('c-turno').value = c ? (c.turno || '') : '';
     pintarPlantasForm(c);
     $('c-descansos').checked = !!(c && c.descansos);
-    $('c-carga').checked = !!(c && c.subir_excel);
     $('c-modo').value = c && !MODO_EQUIPO ? (c.modo || '') : '';
     camposGuardia();
     $('c-rol').disabled = !!(c && c.usuario === ses.usuario);      // no te quitas tu propio perfil
@@ -469,7 +459,6 @@
     $('nota-disp-fuera').hidden = conCarnet;
     $('campo-plantas').hidden = !PLANTAS_OTRAS.length || ROLES_PLANTAS.indexOf($('c-rol').value) < 0;
     $('campo-descansos').hidden = !DESCANSOS || $('c-rol').value !== 'CLIENTE';      // (ATC) sólo el cliente
-    $('campo-carga').hidden = CARGA_ROLES.indexOf($('c-rol').value) < 0;             // (ATC) el cliente y el de permisos de dispositivos
     var fijo = !MODO_EQUIPO && $('c-modo').value !== '';
     $('campo-turno').hidden = fijo;                  // el equipo fijo trabaja día y noche: va por el reloj
     var tabletaSola = window.CA_PLANTA && CA_PLANTA.lector === 'qr';    // (CDU: la tableta sola; ATC, como siempre)
@@ -497,7 +486,6 @@
     // Las otras plantas que ve (sólo si se ven las casillas: el cliente y el personal de AVBA)
     if (!$('campo-plantas').hidden) datos.plantas = Array.prototype.map.call($('c-plantas').querySelectorAll('input[data-planta]:checked'), function (i) { return i.dataset.planta; });
     if (!$('campo-descansos').hidden) datos.descansos = $('c-descansos').checked ? 1 : 0;      // (ATC) el cliente que programa descansos
-    if (!$('campo-carga').hidden) datos.subir_excel = $('c-carga').checked ? 1 : 0;            // (ATC) la cuenta que sube el Excel de la base
     var accion = 'CUENTA_CREAR';
     if (editando) { accion = 'CUENTA_EDITAR'; datos.id = editando.id; }
     else datos.usuario = $('c-usuario').value.trim().toLowerCase();

@@ -138,7 +138,7 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
     await p.goto(ATC + 'cargar-base.html');
     await p.waitForURL(/personal\.html$/, { timeout: 8000 }).catch(() => {});
     ok(/personal\.html$/.test(p.url()), 'ATC: Administración que abre cargar-base.html va a Personal y permisos');
-    ok(!(await visible(p, '#c-sp')) && !(await visible(p, '#c-cargas')), 'ATC: Personal y permisos sin la tarjeta de SharePoint; sin cargas todavía, «Últimas cargas de la base» no sale');
+    ok(!(await visible(p, '#c-sp')) && !(await visible(p, '#c-cargas')), 'ATC: Personal y permisos sin la tarjeta de SharePoint ni «Últimas cargas de la base»');
     await ctx.close();
     r = await api(CDU, 'tok-admin', 'CUENTA_CREAR', { usuario: 'aux.base', nombre: 'MARIELA AUXILIAR DE PRUEBA', rol: 'AUXILIAR', password: PASS });
     ok(r.status === 'success', 'CDU: Administración crea la cuenta del auxiliar');

@@ -9,6 +9,8 @@ const crypto = require('crypto');
 const B = 'http://localhost:8794/';
 const API = B + 'api/index.php';
 const D = __dirname + '/';
+// La foto de un pase (inventada): cada prueba hace la suya, para correr sola o junto con otras
+execSync(`python3 -c "from PIL import Image; Image.new('RGB', (900, 600), (230, 200, 60)).save('${D}pase_prueba.jpg', 'JPEG')"`);
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba -e "${q}"`).toString().trim();

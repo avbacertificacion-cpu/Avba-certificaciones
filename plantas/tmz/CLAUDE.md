@@ -18,9 +18,6 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
   programados** (39), con **sus propios números** (cuidado 50): carnet «TMZ-0001», IDs del sistema desde el **30001**, QR propio de AVBA desde el
   **70001** y credenciales temporales «VIS-0100». Una credencial de otra planta aquí no se acepta.
 
-**No la tiene** (el código venía de cuando las plantas compartían todo; está apagado por su regla y se puede quitar el día que estorbe): la fecha límite
-del IMSS por columna y subir el Excel por casilla (son de ATC). Archivos: `api/CuentasCarga.php`.
-
 ## Cómo leer estos documentos
 
 El detalle de cada tema está en `docs/`: léelo antes de cambiar algo. Se escribieron cuando las tres plantas compartían el código. **Casi todo lo que dice

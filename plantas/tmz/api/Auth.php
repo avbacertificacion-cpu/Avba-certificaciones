@@ -49,7 +49,6 @@
    ══════════════════════════════════════════════════════════════ */
 require_once __DIR__ . '/CuentasPlantas.php';
 require_once __DIR__ . '/Descansos.php';     // (ATC) la casilla «Puede programar descansos» del cliente
-require_once __DIR__ . '/CuentasCarga.php';  // (ATC) la casilla «Puede subir el Excel de la base»
 
 class Auth {
     private PDO $pdo;
@@ -254,9 +253,7 @@ class Auth {
                 // en ellas con el mismo usuario y contraseña, y el tablero y el menú ofrecen cada una (api/CuentasPlantas.php)
                 'plantas' => CuentasPlantas::deSesion($this->pdo, $row),
                 // (ATC) El cliente con la casilla «Puede programar descansos» (y Administración): su menú y su tablero ofrecen descansos.html
-                'descansos' => class_exists('Descansos') && Descansos::puede($this->pdo, $row),
-                // (ATC) La cuenta con la casilla «Puede subir el Excel de la base»: su página ofrece cargar-base.html
-                'subir_excel' => CuentasCarga::puede($this->pdo, $row)];
+                'descansos' => class_exists('Descansos') && Descansos::puede($this->pdo, $row)];
     }
 
     /* ── Llave de subida ─────────────────────────────────────────────────
@@ -454,7 +451,6 @@ class Auth {
         $espejos = CuentasPlantas::espejos($this->pdo);
         $vienen = CuentasPlantas::queVenEsta();
         $desc = Descansos::cuentas($this->pdo);              // (ATC) las del cliente con «Puede programar descansos»
-        $carga = CuentasCarga::cuentas($this->pdo);          // (ATC) las que suben el Excel de la base
         $cuentas = array_map(fn($f) => [
             'otra_planta' => isset($vePlantas[(int)$f['id']]) || isset($espejos[(int)$f['id']]) ? '' : ($repetidos[(string)$f['usuario']] ?? ''),
             'id' => (int)$f['id'], 'usuario' => $f['usuario'], 'rol' => $f['rol'], 'nombre' => $f['nombre'],
@@ -464,7 +460,6 @@ class Auth {
             'sesiones' => $sesiones[(int)$f['id']] ?? 0,
             'plantas' => $vePlantas[(int)$f['id']] ?? [],
             'descansos' => $f['rol'] === 'CLIENTE' && isset($desc[(int)$f['id']]),
-            'subir_excel' => in_array($f['rol'], CuentasCarga::ROLES, true) && isset($carga[(int)$f['id']]),
             'espejo' => isset($espejos[(int)$f['id']]) ? ['clave' => $espejos[(int)$f['id']], 'nombre' => CuentasPlantas::nombreDe($espejos[(int)$f['id']]),
                                                           // ¿la cuenta de allá todavía puede ver ésta? (si esa planta no respondió, no se sabe: null)
                                                           've' => $vienen === null ? null : isset($vienen[(string)$f['usuario']])] : null,
@@ -486,8 +481,6 @@ class Auth {
                 'modo_equipo' => class_exists('Planta') && Planta::modoEquipo(),
                 // (ATC) ¿Esta planta tiene los descansos programados? Cuentas ofrece al cliente la casilla «Puede programar descansos»
                 'descansos_disponible' => Descansos::disponible(),
-                // (ATC) Los perfiles a los que Cuentas ofrece la casilla «Puede subir el Excel de la base» ([] donde no existe: CDU, TMZ)
-                'carga_roles' => CuentasCarga::disponible() ? CuentasCarga::ROLES : [],
                 'cuentas' => $cuentas];
     }
 
@@ -535,11 +528,6 @@ class Auth {
         if ($rol === 'CLIENTE' && !empty($p['descansos']) && Descansos::disponible()) {
             Descansos::ponerCuenta($this->pdo, $id, true, (string)($yo['usuario'] ?? ''));
             $msg .= ' Puede programar descansos.';
-        }
-        // (ATC) La cuenta que sube el Excel de la base (la casilla de Cuentas; api/CuentasCarga.php)
-        if (in_array($rol, CuentasCarga::ROLES, true) && !empty($p['subir_excel']) && CuentasCarga::disponible()) {
-            CuentasCarga::ponerCuenta($this->pdo, $id, true, (string)($yo['usuario'] ?? ''));
-            $msg .= ' Puede subir el Excel de la base.';
         }
         if ($turno !== '') {
             if (!ControlAccesos::asegurarTurnoCuentas($this->pdo)) return ['status' => 'success', 'id' => $id, 'message' => $msg . ' El servidor no pudo guardar su turno: avisa a AVBA.'];
@@ -628,12 +616,7 @@ class Auth {
         $descAntes = Descansos::cuentaPuede($this->pdo, $id);
         $desc = $rol === 'CLIENTE' && Descansos::disponible() ? (array_key_exists('descansos', $p) ? !empty($p['descansos']) : $descAntes) : false;
         $cambiaDesc = $desc !== $descAntes;
-        // (ATC) «Puede subir el Excel de la base»: sólo los perfiles de CuentasCarga::ROLES; si cambia a otro, se le quita
-        $cargaAntes = CuentasCarga::cuentaPuede($this->pdo, $id);
-        $carga = in_array($rol, CuentasCarga::ROLES, true) && CuentasCarga::disponible()
-            ? (array_key_exists('subir_excel', $p) ? !empty($p['subir_excel']) : $cargaAntes) : false;
-        $cambiaCarga = $carga !== $cargaAntes;
-        if (!$sets && !$cambianPlantas && !$cambiaDesc && !$cambiaCarga) return ['status' => 'success', 'message' => 'Sin cambios.'];
+        if (!$sets && !$cambianPlantas && !$cambiaDesc) return ['status' => 'success', 'message' => 'Sin cambios.'];
 
         $esYo = (int)$c['id'] === (int)($yo['id'] ?? 0);
         if ($esYo && ($rol !== 'ADMIN' || !$activo)) return ['status' => 'error', 'message' => 'No puedes quitarte el perfil de Administración ni desactivar tu propia cuenta.'];
@@ -646,7 +629,6 @@ class Auth {
         if ($sets) $this->pdo->prepare("UPDATE usuarios SET " . implode(', ', $sets) . " WHERE id = ?")->execute($args);
         if ($cambianPlantas) CuentasPlantas::guardar($this->pdo, $id, $plantas, (string)($yo['usuario'] ?? ''));
         if ($cambiaDesc) Descansos::ponerCuenta($this->pdo, $id, $desc, (string)($yo['usuario'] ?? ''));
-        if ($cambiaCarga) CuentasCarga::ponerCuenta($this->pdo, $id, $carga, (string)($yo['usuario'] ?? ''));
         // Con contraseña nueva, perfil nuevo o desactivada: se cierran sus sesiones abiertas
         // (las mías, menos la de este equipo).
         if ($cerrar) self::cerrarSesionesDe($this->pdo, $id, $esYo ? ($yo['token'] ?? null) : null);
@@ -657,8 +639,7 @@ class Auth {
                 . ($turno !== $turnoAntes && $turno !== '' ? ' Ahora es del ' . ControlAccesos::TURNOS[$turno] . '.' : '')
                 . ($cambianPlantas ? ($plantas ? ' Ve también ' . CuentasPlantas::textoPlantas($plantas) . ': con el mismo usuario y contraseña entra a todas.'
                                                : ' Ya sólo ve esta planta.') : '')
-                . ($cambiaDesc ? ($desc ? ' Ya puede programar descansos.' : ' Ya no programa descansos.') : '')
-                . ($cambiaCarga ? ($carga ? ' Ya puede subir el Excel de la base.' : ' Ya no sube el Excel de la base.') : '')];
+                . ($cambiaDesc ? ($desc ? ' Ya puede programar descansos.' : ' Ya no programa descansos.') : '')];
     }
 
     /** Cualquier cuenta cambia su propia contraseña (con la actual). */

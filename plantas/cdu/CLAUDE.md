@@ -22,8 +22,7 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 - Administración ve el sistema como cada perfil (23). El personal de AVBA se registra por enlace (32) y tiene turno de día o de noche (37).
 
 **No la tiene** (el código venía de cuando las plantas compartían todo; está apagado por su regla y se puede quitar el día que estorbe): los descansos
-programados, la fecha límite del IMSS por columna, subir el Excel por casilla, el control documental, la misma tableta para entrada y salida, y la
-entrada con la INE. Archivos: `api/Descansos.php`, `api/CuentasCarga.php`, `descansos.html`, `api/Documental.php`, `api/Gemini.php`, `gemini.html`, `documental.html`, `proveedor.html`, `js/documental.js`, `css/documental.css`, `js/documento/`, `api/DocumentoOficial.php`.
+programados, el control documental, la misma tableta para entrada y salida, y la entrada con la INE. Archivos: `api/Descansos.php`, `descansos.html`, `api/Documental.php`, `api/Gemini.php`, `gemini.html`, `documental.html`, `proveedor.html`, `js/documental.js`, `css/documental.css`, `js/documento/`, `api/DocumentoOficial.php`.
 
 ## Cómo leer estos documentos
 

@@ -26,7 +26,11 @@ const ahoraMx = (min = 0) => new Date(Date.now() - min * 60000).toLocaleString('
 const esperar = ms => new Promise(r => setTimeout(r, ms));
 const ADMIN = { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' };
 const PLANTA = { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' };
-const GUARDIA = { token: 'tok-punto1', rol: 'ACCESOS', usuario: 'punto1', nombre: 'CASETA PUNTO 1', turno: 'D' };
+// El guardia del turno que va corriendo (el turno de una incidencia es el del reloj: día 05:30–17:30, noche 17:30–05:30): así pasa a cualquier hora
+const HM = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Mexico_City', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+const DE_DIA = HM >= '06:00' && HM < '17:30';
+const GUARDIA = DE_DIA ? { token: 'tok-punto1', rol: 'ACCESOS', usuario: 'punto1', nombre: 'CASETA PUNTO 1', turno: 'D' }
+                       : { token: 'tok-noche1', rol: 'ACCESOS', usuario: 'noche1', nombre: 'CASETA PUNTO 1 NOCHE', turno: 'N' };
 
 async function pagina(b, raiz, s, ancho = 1100) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 860 }, timezoneId: 'America/Mexico_City', deviceScaleFactor: 1 });
@@ -55,8 +59,8 @@ const sinLado = p => p.evaluate(() => document.documentElement.scrollWidth <= wi
     // La gente (CDU) y dos incidencias del turno del guardia
     await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'CONSTRUCTORA DEMO' });
     await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00412', nombre: 'LUCIA FERNANDA OCHOA MIRELES', empresa: 'CONSTRUCTORA DEMO' });
-    await post(CDU, 'ACCESO_INCIDENCIA', 'tok-punto1', { uid: 'cp-inc-1', incidencia: 'TELEFONO', detalle: 'Celular sin permiso, se guardó en el locker', capturado: ahoraMx(25), lugar: 'ACCESO', codigo: '00287', origen: 'tarjeta' });
-    await post(CDU, 'ACCESO_INCIDENCIA', 'tok-punto1', { uid: 'cp-inc-2', incidencia: 'CONDUCTA', detalle: 'Discutió en la fila', capturado: ahoraMx(15), lugar: 'ACCESO', codigo: '00412', origen: 'tarjeta' });
+    await post(CDU, 'ACCESO_INCIDENCIA', GUARDIA.token, { uid: 'cp-inc-1', incidencia: 'TELEFONO', detalle: 'Celular sin permiso, se guardó en el locker', capturado: ahoraMx(25), lugar: 'ACCESO', codigo: '00287', origen: 'tarjeta' });
+    await post(CDU, 'ACCESO_INCIDENCIA', GUARDIA.token, { uid: 'cp-inc-2', incidencia: 'CONDUCTA', detalle: 'Discutió en la fila', capturado: ahoraMx(15), lugar: 'ACCESO', codigo: '00412', origen: 'tarjeta' });
 
     // ── Cuentas: «✉ Correos del cliente» ──
     let p = await pagina(b, CDU, ADMIN, 390);

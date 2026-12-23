@@ -49,7 +49,6 @@
       },
       "prueba": "99999"
     },
-    "cargaPorCuenta": false,
     "fichaPersona": true,
     "incidenciaMorado": true,
     "incidenciasEliminables": true,
@@ -74,8 +73,7 @@
         "maxMeses": 6
       },
       "condiciones": true,
-      "accesoDenegado": true,
-      "limiteImss": false
+      "accesoDenegado": true
     },
     "temporal": {
       "prefijos": [

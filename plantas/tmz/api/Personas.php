@@ -24,7 +24,7 @@ class Personas {
     public const DIAS_INC = 365;                    // las incidencias de un año viajan a los teléfonos (se ven en cada lectura)
     /** Los intentos que anota la caseta sola y que NO viajan como incidencias de la persona (no la pintan en amarillo ni en morado): entrar
      *  sin IMSS o SUA (la ruta crítica) y con «ACCESO DENEGADO» en la base (CDU): cuando el cliente lo corrija, no deben seguir avisando. */
-    private const SIN_INTENTOS = "tipo NOT IN ('" . ControlAccesos::INC_RUTA . "', '" . ControlAccesos::INC_DENEGADO . "', '" . ControlAccesos::INC_IMSS . "')";
+    private const SIN_INTENTOS = "tipo NOT IN ('" . ControlAccesos::INC_RUTA . "', '" . ControlAccesos::INC_DENEGADO . "')";
     public const POR_OMITIDA = 'DÍA OMITIDO: SE TOMÓ OTRA';   // quitada_por de la foto de un día omitido que reemplazó otra
 
     private PDO $pdo;

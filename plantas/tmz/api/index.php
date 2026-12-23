@@ -254,15 +254,11 @@ try {
         ], RegistroAvba::ACCIONES), true)) {     // (CDU) los registros del personal de AVBA por enlace: el enlace, revisar, aprobar
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo maneja el control de asistencia.'], 403);
     }
-    // (ATC) La cuenta del cliente o de permisos de dispositivos con la casilla «Puede subir el Excel de la base» (Cuentas;
-    // api/CuentasCarga.php) además carga la base: sólo PADRON_IMPORTAR (cargar-base.html). Pedido del usuario (22/12/2026):
-    // «habilites la opción de subir Excel en el perfil de…» (dos cuentas de ATC)
-    $subeExcel = $accion === 'PADRON_IMPORTAR' && CuentasCarga::puede($pdo, $usr);
     // El cliente sólo consulta el tablero y descarga sus reportes (también los del servicio médico)
     if (ControlAccesos::esCliente($usr) && !in_array($accion, [
             'SESION', 'CAMBIAR_MI_CONTRASENA', 'TABLERO', 'TABLERO_EXCEL', 'TABLERO_PDF', 'TABLERO_INC_PDF', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF', 'APP_DIAGNOSTICO',
             'DESCANSOS_LISTAR', 'DESCANSO_AGREGAR', 'DESCANSO_QUITAR',   // (ATC) sólo con la casilla «Puede programar descansos» (Descansos::puede)
-        ], true) && !$subeExcel) {
+        ], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo consulta el tablero y sus reportes.'], 403);
     }
     // El personal de AVBA sólo consulta el tablero de entradas y salidas de su gente (Tablero::soloPersonal lo filtra):
@@ -296,7 +292,7 @@ try {
     // radio u otro dispositivo electrónico (PERMISO_AGREGAR) y le quita uno de ésos (PERMISO_QUITAR): Personal::dispositivosPermisos.
     // Ni la caseta, ni la base, ni el tablero, ni cambiar vigencias ni la lista de Excel; tampoco recibe llave de subida.
     if (ControlAccesos::esDispositivos($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO',
-                                                                     'PERMISOS_PERSONA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR'], true) && !$subeExcel) {
+                                                                     'PERMISOS_PERSONA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR'], true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo da y quita permisos de dispositivos electrónicos.'], 403);
     }
     // El encargado de las inducciones (en las dos plantas; inducciones.html, cuidado 49). Pedido del usuario (19/12/2026): «Vamos a
@@ -352,8 +348,6 @@ try {
                       + (VistaPrevia::puede($usr) ? ['vista_perfiles' => true] : [])
                       // (ATC) quien programa descansos (Administración y el cliente con la casilla): su menú y su tablero lo ofrecen
                       + (Descansos::puede($pdo, $usr) ? ['descansos' => true] : [])
-                      // (ATC) la cuenta con «Puede subir el Excel de la base»: su página ofrece cargar-base.html
-                      + (CuentasCarga::puede($pdo, $usr) ? ['subir_excel' => true] : [])
                       // (CDU) el auxiliar: lo que su página (cargar-base.html) necesita saber antes de la primera revisión
                       + (ControlAccesos::esAuxiliar($usr) ? ['carga' => ['ids_automaticos' => Planta::ids()['automaticos'], 'sharepoint' => Planta::sharepoint()]] : [])
                       // (TMZ) El control documental: Administración AVBA lo ve en su menú (la revisión y el proveedor entran directo a su página)

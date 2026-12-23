@@ -123,12 +123,6 @@ $qs[] = ['k' => ['dc'], 'dc' => [$dcs[0], $dcs[7]], 'db' => 'DADO DE BAJA POR SU
 $qs[] = ['k' => ['dc'], 'dc' => $dcs, 'db' => 'SU EMPRESA ESTÁ DESACTIVADA EN EL CONTROL DOCUMENTAL'];
 $qs[] = ['k' => ['dc', 'im', 'su'], 'dc' => [$dcs[1], $dcs[0]], 'su' => ['e' => 'ok']];
 $qs[] = ['k' => ['dc', 'in', 'me'], 'dc' => [$dcs[0]], 'in' => ['f' => '2026-12-01', 'c' => 'APROBADO'], 'me' => ['t' => 'VENCIDO'], 'dn' => 'REINCIDENCIA'];
-// (ATC) la fecha límite del IMSS (q.vi): antes, ese día y después; sola y con lo demás (en CDU la regla está apagada: no cuenta)
-foreach (['2026-01-20', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-31', '2027-01-01', '2027-03-01', '2028-02-29'] as $vi) {
-  $qs[] = ['k' => [], 'vi' => $vi];
-  $qs[] = ['k' => ['in', 'me'], 'in' => ['f' => '2026-12-01', 'c' => 'APROBADO'], 'me' => ['t' => 'VENCIDO'], 'vi' => $vi];
-  $qs[] = ['k' => ['im', 'su'], 'su' => ['e' => 'ok'], 'dn' => 'REINCIDENCIA', 'vi' => $vi];
-}
 $out = [];
 foreach ($qs as $q) $out[] = ['q' => Requisitos::paraTelefono($q), 'php' => Requisitos::estado($q, $hoy), 'cursos' => array_map(fn($c) => Requisitos::curso($c, $hoy), $q['cu'] ?? [])];
 echo json_encode(['planta' => PLANTA, 'hoy' => $hoy, 'reglas' => ControlAccesos::reglasTarjeta()['reglas']['ingreso'] ?? null, 'casos' => $out], JSON_UNESCAPED_UNICODE);

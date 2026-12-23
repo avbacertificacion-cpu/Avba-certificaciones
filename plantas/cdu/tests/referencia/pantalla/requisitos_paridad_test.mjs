@@ -36,7 +36,7 @@ const acc = readFileSync(path.join(RAIZ, 'accesos.html'), 'utf8');
 const sup = readFileSync(path.join(RAIZ, 'supervisor.html'), 'utf8');
 const caseta = () => modulo([variable(acc, 'REGLAS_INGRESO'), variable(acc, 'POLIZA_RE'),
   ...['dos', 'fechaDe', 'mezclarIngreso', 'masMeses', 'diasEntre', 'negativoSalud', 'estadoInduccion', 'vigenciaInduccion', 'menosUnDia', 'notaInduccion', 'calificacionDe', 'estadoRequisitos', 'nombrePoliza',
-      'polizaEnSua', 'conVencimiento', 'estadoRuta', 'estadoCurso', 'fechaCorta', 'textoDenegado', 'textoLimite', 'estadoDocumentos'].map(n => extraer(acc, n))].join('\n'),
+      'polizaEnSua', 'conVencimiento', 'estadoRuta', 'estadoCurso', 'fechaCorta', 'textoDenegado', 'estadoDocumentos'].map(n => extraer(acc, n))].join('\n'),
   'mezclarIngreso, estadoRequisitos, estadoCurso, REGLAS_INGRESO');
 const supervisor = () => modulo([variable(sup, 'R_CURSOS'), ...['dos', 'fechaDe', 'mezclarIngreso', 'masMeses', 'diasEntre', 'estadoCurso'].map(n => extraer(sup, n))].join('\n'),
   'mezclarIngreso, estadoCurso');

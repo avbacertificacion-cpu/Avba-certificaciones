@@ -1377,14 +1377,12 @@
                          antidoping: { meses: 6, avisoDias: 15 }, cursos: { meses: 12, avisoDias: 30 }, seguro: { avisoDias: 15 },
                          rutaCritica: false,        // la RUTA CRÍTICA: el IMSS y el SUA (sólo CDU; Requisitos::rutaCritica)
                          exentas: [],               // las empresas cuyo personal entra en verde aunque le falte algo (CDU: AVBA)
-                         limiteImss: false,         // (ATC) la FECHA LÍMITE DEL IMSS (q.vi): desde ese día no entra (Requisitos::limiteImss)
                          accesoDenegado: false,     // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso: no entra (Requisitos::accesoDenegado)
                          calificacionEstricta: false };   // (CDU) la calificación de la inducción que dice que no pasó es ✖ (Requisitos::estado)
   function mezclarIngreso(g) {
     if (!g || typeof g !== 'object') return;
     if (typeof g.rutaCritica === 'boolean') REGLAS_INGRESO.rutaCritica = g.rutaCritica;
     if (typeof g.accesoDenegado === 'boolean') REGLAS_INGRESO.accesoDenegado = g.accesoDenegado;
-    if (typeof g.limiteImss === 'boolean') REGLAS_INGRESO.limiteImss = g.limiteImss;
     if (typeof g.calificacionEstricta === 'boolean') REGLAS_INGRESO.calificacionEstricta = g.calificacionEstricta;
     if (Array.isArray(g.exentas)) REGLAS_INGRESO.exentas = g.exentas.filter(function (w) { return typeof w === 'string' && !!w.trim(); }).slice(0, 10);
     Object.keys(REGLAS_INGRESO).forEach(function (k) {
@@ -2145,7 +2143,7 @@
   function sesionVencida() { $('banda-sesion').hidden = false; }
   var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', TELEFONO: 'Ingreso de teléfono sin permiso', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado',
                    RUTA_CRITICA: 'Intentó entrar sin IMSS o SUA (ruta crítica)', DESCANSO: 'Intentó entrar con descanso programado',
-                   DENEGADO: 'Intentó entrar con acceso denegado en la base', IMSS_VENCIDO: 'Intentó entrar con el IMSS vencido' };
+                   DENEGADO: 'Intentó entrar con acceso denegado en la base' };
   /** El nombre del tipo de una incidencia: el que dice el servidor, los de la caseta o los del supervisor (TIPOS_SUP) */
   function nombreTipoInc(x) {
     var t = x.tipo || x.incidencia || '';
@@ -2331,7 +2329,6 @@
             if (j.vetado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que está VETADO: ' + j.vetado, true);
             if (j.ruta_critica && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ' sin su ruta crítica: ' + j.ruta_critica, true);
             if (j.descanso && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que tiene DESCANSO PROGRAMADO el ' + j.descanso, true);
-            if (j.imss_vencido && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que tiene el ' + j.imss_vencido, true);
             if (j.denegado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que en la base tiene ' + j.denegado, true);
             if (j.codigo && it.codigo && claveId(j.codigo) !== claveId(it.codigo)) {
               if (!it.codigo_leido) it.codigo_leido = it.codigo;
@@ -2642,13 +2639,6 @@
       ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
       anotarIntentoDescanso(codigo, descR, r);
       mostrarDescanso(codigo, descR);
-      return;
-    }
-    var imssR = tipo === 'entrada' ? imssVencidoDe(codigo) : '';
-    if (imssR) {                                   // (ATC) la fecha límite de su IMSS: desde ese día no se registra su entrada; en rojo
-      ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
-      anotarIntentoImss(codigo, imssR, r);
-      mostrarImssVencido(codigo, imssR);
       return;
     }
     var sustR = tipo === 'entrada' ? sustitutoDe(codigo) : '';
@@ -3688,56 +3678,6 @@
                nombre_leido: r ? soloNombre(r.__leido !== undefined ? r.__leido : r.nombre) : '', creado: Date.now() };
     guardarRegistro(it, { sinToast: true }).then(function () { pintarIncidencias(); });
   }
-  /* LA FECHA LÍMITE DEL IMSS (sólo ATC: regla ingreso.limiteImss; api/Requisitos.php). Pedido del usuario: «tenemos una columna que es
-     fecha límite de IMSS… Esa va a ser la fecha límite para ingreso, es decir, si ahí dice 20 de enero, ese día ya no se le podrá dar
-     acceso». Viene con la copia de la base (q.vi), así que sirve sin señal; ese día y los que siguen, su ENTRADA no se registra: la
-     pantalla en rojo y el intento queda en las incidencias. Su SALIDA sí se registra. */
-  var INTENTOS_IMSS = {};
-  /** La fecha límite de su IMSS si ya se cumplió (hoy ya no entra), o '' */
-  function imssVencidoDe(codigo) {
-    if (!REGLAS_INGRESO.limiteImss || !codigo) return '';
-    var q = requisitosDe(codigo);
-    return q && q.vi && hoyLocal() >= String(q.vi) ? String(q.vi) : '';
-  }
-  /** La MISMA regla de Requisitos::textoLimite */
-  function textoLimite(vi, hoy) {
-    if (hoy >= vi) return 'IMSS VENCIDO: no puede entrar desde el ' + fechaCorta(vi);
-    var d = new Date(+vi.slice(0, 4), +vi.slice(5, 7) - 1, +vi.slice(8, 10) - 1), z = function (n) { return ('0' + n).slice(-2); };
-    return 'IMSS vigente: puede entrar hasta el ' + z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear();
-  }
-  function htmlImssVencido(vi) {
-    return '<div class="veto-caja" role="alert" data-imss="' + esc(vi) + '"><div class="cab">⛔ IMSS VENCIDO: NO PUEDE ENTRAR</div>' +
-      '<div class="mot">Su fecha límite es el ' + esc(fechaCorta(vi)) + ': desde ese día ya no se le da acceso.</div>' +
-      '<small>Es la fecha de la base del personal. Si ya lo renovó, Administración o el administrador de la planta la cambian en «Personal y permisos».</small></div>';
-  }
-  function anotarIntentoImss(codigo, vi, r) {
-    var k = claveId(codigo), ahora = Date.now();
-    if (INTENTOS_IMSS[k] && ahora - INTENTOS_IMSS[k] < 120000) return;
-    INTENTOS_IMSS[k] = ahora;
-    var pb = enPadron(codigo), cap = ahoraLocal();
-    var it = { uid: nuevoUid(), clase: 'incidencia', tipo: 'incidencia', incidencia: 'IMSS_VENCIDO',
-               detalle: 'IMSS vencido: su fecha límite para entrar es el ' + fechaCorta(vi),
-               capturado: cap, turno: turnoDeCuenta() ? turnoGuardia(cap) : turnoReloj(cap), lugar: normaLugar($('lugar').value), nota: '', mini: '',
-               codigo: pb ? pb.codigo : codigo, persona: pb ? pb.nombre : '', origen: r && r.manual ? 'manual' : 'tarjeta',
-               nombre_leido: r ? soloNombre(r.__leido !== undefined ? r.__leido : r.nombre) : '', creado: Date.now() };
-    guardarRegistro(it, { sinToast: true }).then(function () { pintarIncidencias(); });
-  }
-  /** ENTRADA de quien tiene el IMSS vencido: la pantalla en rojo, «ACCESO NEGADO». No se registra (se anota el intento). */
-  function mostrarImssVencido(codigo, vi) {
-    var el = $('hecho'), pb = enPadron(codigo);
-    if (!detrasDeLaCamara()) {
-      el.dataset.uid = '';
-      el.className = 'hecho vetado';
-      el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>ACCESO NEGADO</b>' + htmlFotoPersona(codigo, 'Su fotografía') +
-        '<div class="n">' + esc(pb ? pb.nombre : 'ID ' + codigo) + '</div>' +
-        '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + (pb && pb.empresa ? ' · ' + esc(pb.empresa) : '') + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' + htmlImssVencido(vi) +
-        '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div><div class="ev">Toca para cerrar</div>';
-      el.hidden = false;
-      clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
-    }
-    if (navigator.vibrate) try { navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) {}
-    pitido(true); setTimeout(function () { pitido(true); }, 520);
-  }
   /** ENTRADA de quien tiene descanso programado hoy: la pantalla en rojo, «ACCESO NEGADO». No se registra (se anota el intento). */
   function mostrarDescanso(codigo, d) {
     var el = $('hecho'), pb = enPadron(codigo);
@@ -3858,7 +3798,7 @@
     var k = claveId(codigo), vistas = {}, l = [];
     if (!k || !conFicha()) return l;
     var s = deServidor(codigo, 'avisos');                    // con internet (CDU): las del servidor
-    colaTodo.filter(function (x) { return esInc(x) && x.codigo && claveId(x.codigo) === k && x.incidencia !== 'RUTA_CRITICA' && x.incidencia !== 'DENEGADO' && x.incidencia !== 'IMSS_VENCIDO'; })
+    colaTodo.filter(function (x) { return esInc(x) && x.codigo && claveId(x.codigo) === k && x.incidencia !== 'RUTA_CRITICA' && x.incidencia !== 'DENEGADO'; })
       .map(function (x) { return { uid: x.uid, codigo: x.codigo, tipo: x.incidencia, detalle: x.detalle || '', capturado: x.capturado, por: '', local: true }; })
       .concat((s && s.ficha ? s.inc : FICHAS.inc).filter(function (x) { return claveId(x.codigo) === k; }))
       .forEach(function (x) { if (x.uid && !vistas[x.uid]) { vistas[x.uid] = 1; l.push(x); } });
@@ -4511,8 +4451,6 @@
     var R = REGLAS_INGRESO, k = (q && q.k) || [];
     // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso: primero de todo (Requisitos::estado)
     var out = R.accesoDenegado && q && q.dn !== undefined && q.dn !== null ? [['dn', 'critico', textoDenegado(q.dn)]] : [];
-    // (ATC) la fecha límite de su IMSS: ese día ya no entra (Requisitos::estado)
-    if (R.limiteImss && q && q.vi) out.push(['vi', hoy >= String(q.vi) ? 'critico' : 'bien', textoLimite(String(q.vi), hoy)]);
     // (TMZ) los documentos del control documental: lo que falta, se revisa, se corrige o venció, NO ENTRA (Requisitos::estadoDocumentos)
     if (q && (q.dc || q.db)) out = out.concat(estadoDocumentos(q, hoy));
     if (R.rutaCritica) out = out.concat(estadoRuta(q || {}, hoy));
@@ -4662,7 +4600,7 @@
     if ((!REGLAS_INGRESO.rutaCritica && !docs) || !q) return [];
     var ex = exentoDe(codigo);
     if (ex && !docs) return [];
-    var l = estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'critico' && x[0] !== 'dn' && x[0] !== 'vi' && (!ex || x[0] === 'dc'); });
+    var l = estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'critico' && x[0] !== 'dn' && (!ex || x[0] === 'dc'); });
     var t = l.map(function (x) { return x[2]; });
     t.docs = l.some(function (x) { return x[0] === 'dc'; });       // (TMZ) por sus documentos: htmlRuta lo dice así
     t.ruta = l.some(function (x) { return x[0] !== 'dc'; });
@@ -4708,7 +4646,7 @@
   function htmlRequisitos(codigo, l, exenta) {
     if (!l) {
       var q = requisitosDe(codigo);
-      l = q ? estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[0] !== 'vi' || x[1] === 'critico'; }) : [];   // (ATC) su IMSS vigente sólo en «Buscar persona»
+      l = q ? estadoRequisitos(q, hoyLocal()) : [];
       if (exentoDe(codigo)) l = l.filter(function (x) { return x[0] === 'dn'; });     // (al personal de AVBA, sólo su «ACCESO DENEGADO»)
     }
     // (CDU) «ACCESO DENEGADO» en la base: su propio recuadro rojo, antes que los requisitos (también al personal de AVBA)
@@ -4774,9 +4712,7 @@
     var sust = sustitutoDe(codigo), l = estado || [], no = [];
     // (CDU) «ACCESO DENEGADO» en la base: le niega la entrada también al personal de AVBA (no es algo que le falte)
     var dnV = l.filter(function (x) { return x[0] === 'dn'; })[0];
-    // (ATC) su IMSS vigente se dice aparte: no quiere decir que tenga todo (la base de ATC no trae lo demás)
-    var viV = l.filter(function (x) { return x[0] === 'vi' && x[1] !== 'critico'; })[0];
-    l = l.filter(function (x) { return x[0] !== 'dn' && x !== viV; });
+    l = l.filter(function (x) { return x[0] !== 'dn'; });
     if (veto) no.push(['critico', 'Está VETADA: «' + (veto.motivo || '') + '»' + (veto.hasta ? ' (hasta el ' + fechaCorta(veto.hasta) + ')' : '')]);
     if (dnV) no.push(['critico', dnV[2]]);
     if (desc) no.push(['critico', 'Tiene DESCANSO PROGRAMADO hoy' + (desc.motivo ? ': «' + desc.motivo + '»' : '')]);
@@ -4806,9 +4742,7 @@
       v.sub = 'Puede entrar, pero la caseta lo enseña en amarillo:'; v.l = falta.concat(vence);
     } else if (!l.length) {
       v.color = 'gris'; v.tit = '✔ SIN IMPEDIMENTOS PARA ENTRAR';
-      v.sub = viV ? 'Lo demás (salud, inducción, cursos) no viene en la base del personal: no hay qué revisar.'
-                  : 'La base del personal no trae sus requisitos de ingreso (salud, inducción, cursos): no hay qué revisar.';
-      if (viV) { v.color = 'verde'; v.l = [['bien', viV[2]]]; }
+      v.sub = 'La base del personal no trae sus requisitos de ingreso (salud, inducción, cursos): no hay qué revisar.';
     } else {
       v.tit = '✔ TIENE TODO · PUEDE ENTRAR'; v.l = vence;
       v.sub = vence.length ? 'Sus requisitos de ingreso están al día. Vence pronto:' : 'Sus requisitos de ingreso están al día.';
@@ -4835,7 +4769,7 @@
     var exenta = (srv && srv.exenta) || exentoDe(codigo);      // (CDU) el personal de AVBA: sus requisitos, sin rojo ni amarillo
     if (!estado && !cursos) { el.hidden = true; el.innerHTML = ''; return; }
     el.innerHTML = htmlCondiciones(codigo, srv && srv.q ? String(srv.q.ct || '') : null) + htmlRequisitos(codigo, estado || [], exenta) + (hse ? '<p class="ayuda" style="margin:8px 0 0">Calificación del examen HSE: <b>' + esc(hse) + '</b></p>' : '') +
-      (cursos && cursos.length ? htmlCursos(cursos) : (estado || []).every(function (x) { return x[0] === 'vi'; }) && (estado || []).length ? '' : '<p class="ayuda" style="margin:8px 0 0">Sin cursos registrados en la base de ingreso.</p>');
+      (cursos && cursos.length ? htmlCursos(cursos) : '<p class="ayuda" style="margin:8px 0 0">Sin cursos registrados en la base de ingreso.</p>');
     el.hidden = false;
   }
 
@@ -7431,7 +7365,7 @@
   }
   /** ¿Se le niega la entrada? (las mismas revisiones de procesarContinuo y registrarTarjeta) */
   function entradaNegada(codigo) {
-    return !!(vetoDe(codigo) || denegadoDe(codigo) !== null || descansoDe(codigo) || imssVencidoDe(codigo) || sustitutoDe(codigo) || rutaCriticaDe(codigo).length);
+    return !!(vetoDe(codigo) || denegadoDe(codigo) !== null || descansoDe(codigo) || sustitutoDe(codigo) || rutaCriticaDe(codigo).length);
   }
   /* (TMZ) Corregir desde el resultado, con un toque: el sistema decidió con lo último de la persona y puede no ser lo que pasa (ayer no
      pasó su credencial al salir, entró antes de que hubiera sistema…). */
@@ -7508,16 +7442,6 @@
       mostrarDescanso(codigo, descC);
       mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '',
                      lineas: [TEXTO_DESCANSO].concat(descC.motivo ? ['«' + descC.motivo + '»'] : [], [textoDescanso(descC), 'No se registró su entrada']),
-                     color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
-      return;
-    }
-    var imssC = tipo === 'entrada' ? imssVencidoDe(codigo) : '';
-    if (imssC) {                                    // (ATC) la fecha límite de su IMSS: no se registra su entrada (se anota el intento); en rojo
-      ponerUltima(codigo, leidoC, v);
-      anotarIntentoImss(codigo, imssC, r);
-      mostrarImssVencido(codigo, imssC);
-      mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '',
-                     lineas: ['IMSS VENCIDO: NO PUEDE ENTRAR', 'Su fecha límite es el ' + fechaCorta(imssC), 'No se registró su entrada'],
                      color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
       return;
     }
