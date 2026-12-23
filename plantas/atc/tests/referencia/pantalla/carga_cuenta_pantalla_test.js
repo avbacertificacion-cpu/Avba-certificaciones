@@ -1,12 +1,12 @@
 // ATC: la casilla «Puede subir el Excel de la base», en las pantallas (cuidado 55). Pedido del usuario: «necesito que habilites la opción de
 // subir Excel en el perfil de… ATC» (una cuenta de permisos de dispositivos y una del cliente).
-//  1) Administración la marca en Cuentas. 2) La de permisos de dispositivos, en un teléfono: su página ofrece «Subir el Excel», la revisión y
-//  «Cargar a la base». 3) La del cliente: desde su tablero y su menú. 4) Personal y permisos: quién la cargó. 5) Sin la casilla, no sale; CDU,
-//  sin casilla. Contra las plantas (tests/referencia/plantas.sh). Personas inventadas.
+//  0) Sin la casilla, no sale. 1) Administración la marca en Cuentas. 2) La de permisos de dispositivos, en un teléfono: su página ofrece «Subir
+//  el Excel», la revisión y «Cargar a la base». 3) La del cliente: desde su tablero y su menú. 4) Personal y permisos: quién la cargó.
+//  Con ATC en su carpeta, como en el hosting (tests/referencia/plantas.sh). Personas inventadas.
 const { chromium } = require('playwright');
 const { execSync, execFileSync } = require('child_process');
 const path = require('path');
-const B = 'http://localhost:8796/', ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const ATC = 'http://localhost:8796/controlaccesos/';
 const CAP = process.env.CAPTURAS || '';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -36,9 +36,11 @@ async function entrar(p, u, clave = PASS, volver = '') {
   await p.waitForLoadState('load'); await espera(500);
 }
 const foto = async (p, n) => { if (CAP) await p.screenshot({ path: path.join(CAP, n + '.png'), fullPage: true }); };
+const regla = require('./regla_imss.js');
 (async () => {
   b = await chromium.launch();
   try {
+    regla(true);                                      // (la fecha límite del IMSS: en el proyecto está EN PAUSA, cuidado 54)
     const admin = await nueva(1100, 900);
     const api = (accion, payload) => fetch(ATC + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin' }, body: JSON.stringify({ action: accion, payload }) }).then(r => r.json());
     await api('CUENTA_CREAR', { usuario: 'disp.uno', nombre: 'TERESA ABIGAIL MONTEMAYOR LUNA', rol: 'DISPOSITIVOS', password: PASS });
@@ -103,7 +105,7 @@ const foto = async (p, n) => { if (CAP) await p.screenshot({ path: path.join(CAP
     await c.setInputFiles('#imp-archivo', excel('viejo', [[...RAM, dia(5)], [...GRI, dia(60)]], '2026-12-19T15:00:00Z'));
     await c.waitForSelector('#imp-viejo', { timeout: 15000 });
     ok(/quien ya renovó podría quedarse sin entrar/.test(await txt(c, '#imp-viejo')), 'una copia más vieja, en rojo: «' + (await txt(c, '#imp-viejo')).slice(0, 190) + '…»');
-    await c.setInputFiles('#imp-archivo', excel('cdu', [1, 2, 3, 4, 5].map(n => ['AVBA-000' + n, 'PERSONA INVENTADA ' + 'ABCDE'[n - 1].repeat(3) + ' PRUEBA', 'MONTAJES DEL GOLFO', 'SOLDADOR', dia(60)]), '2026-12-21T16:00:00Z'));
+    await c.setInputFiles('#imp-archivo', excel('otra-planta', [1, 2, 3, 4, 5].map(n => ['AVBA-000' + n, 'PERSONA INVENTADA ' + 'ABCDE'[n - 1].repeat(3) + ' PRUEBA', 'MONTAJES DEL GOLFO', 'SOLDADOR', dia(60)]), '2026-12-21T16:00:00Z'));
     await c.waitForSelector('#imp-bloqueo', { timeout: 15000 });
     ok(/parece la base de otra planta/.test(await txt(c, '#imp-bloqueo')) && !(await visible(c, '#imp-aplicar')), 'la base de otra planta: no la puede cargar');
     await foto(c, 'otra-planta');
@@ -116,13 +118,19 @@ const foto = async (p, n) => { if (CAP) await p.screenshot({ path: path.join(CAP
     ok(/TERESA ABIGAIL MONTEMAYOR LUNA \(permisos de dispositivos\)/.test(h) && /Fecha límite del IMSS: 3 personas con fecha, 2 cambiaron · 1 ya no podía entrar/.test(h), '«Últimas cargas de la base»: ' + h.slice(0, 260));
     await foto(admin, 'historial');
 
-    // ── 5) CDU: la casilla no existe ──
-    const x = await nueva(1100, 900);
-    await x.goto(CDU + 'login.html');
-    await x.evaluate(() => localStorage.setItem('ca_cdu_sesion', JSON.stringify({ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMIN' })));
-    await x.goto(CDU + 'cuentas.html'); await x.waitForSelector('.cuenta'); await espera(400);
-    await x.evaluate(() => { const s = document.querySelector('#c-rol'); s.value = 'CLIENTE'; s.dispatchEvent(new Event('change', { bubbles: true })); });
-    ok(await x.$eval('#campo-carga', e => e.hidden), 'CDU: Cuentas no la ofrece');
+    // ── 5) Con la fecha límite del IMSS EN PAUSA (como está ATC): se sube igual y ninguna pantalla la menciona ──
+    regla(false);
+    await p.goto(ATC + 'cargar-base.html'); await p.waitForSelector('#b-importar'); await espera(800);
+    ok(await visible(p, '#b-importar') && !(await visible(p, '#hola-imss')), 'en pausa: «Cargar Excel» sin lo del IMSS');
+    await p.click('#b-importar');
+    await p.setInputFiles('#imp-archivo', excel('pausa', [[...RAM, dia(-1)], [...GRI, dia(-1)]], '2026-12-19T15:00:00Z'));
+    await p.waitForSelector('#imp-cuenta', { timeout: 15000 }); await espera(300);
+    // (sin contar las listas para elegir la columna: enseñan los títulos del archivo, que dice «ALTA DE SEGURO (IMSS)»)
+    const rev = await p.evaluate(() => { const c = document.querySelector('#v-imp').cloneNode(true); c.querySelectorAll('select').forEach(s => s.remove()); return c.textContent; });
+    ok(!(await p.$('#imp-limite')) && !/IMSS|SUA|SharePoint/.test(rev), '…y la revisión tampoco: ' + (await txt(p, '#imp-cuenta')));
+    await foto(p, 'en-pausa');
+    for (const pag of ['index.html', 'tablero.html']) { await c.goto(ATC + pag); await espera(700); ok(!/IMSS/.test(await c.evaluate(() => document.body.innerText)), 'en pausa, ' + pag + ' del cliente no menciona el IMSS'); }
+    regla(true);
   } catch (e) { fallas++; console.log('FALLA ' + e.stack); }
   await b.close();
   console.log(fallas ? '\n' + fallas + ' FALLAS' : '\nTodo bien');

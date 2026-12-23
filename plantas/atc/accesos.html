@@ -3693,6 +3693,13 @@
      acceso». Viene con la copia de la base (q.vi), así que sirve sin señal; ese día y los que siguen, su ENTRADA no se registra: la
      pantalla en rojo y el intento queda en las incidencias. Su SALIDA sí se registra. */
   var INTENTOS_IMSS = {};
+  /** Encenderla o ponerla EN PAUSA llega con la consulta de cada minuto: también a la tableta que ya estaba abierta (y a lo que guarda) */
+  function aplicarLimiteImss(r) {
+    if (typeof r.limite_imss !== 'boolean' || r.limite_imss === REGLAS_INGRESO.limiteImss) return;
+    REGLAS_INGRESO.limiteImss = r.limite_imss;
+    var g = leer('ca_tarjeta_reglas', null);
+    if (g && g.ingreso) { g.ingreso.limiteImss = r.limite_imss; guardar('ca_tarjeta_reglas', g); }
+  }
   /** La fecha límite de su IMSS si ya se cumplió (hoy ya no entra), o '' */
   function imssVencidoDe(codigo) {
     if (!REGLAS_INGRESO.limiteImss || !codigo) return '';
@@ -4461,7 +4468,9 @@
   function requisitosDe(codigo) {
     var s = deServidor(codigo, 'padron');                    // con internet (CDU): los de la base de datos del servidor
     var k = claveId(String(codigo || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase()), x = s ? s.persona : k ? PADRON.personas[k] : null;
-    return x && x[3] && typeof x[3] === 'object' ? x[3] : null;
+    var q = x && x[3] && typeof x[3] === 'object' ? x[3] : null;
+    // (ATC) con la fecha límite del IMSS en pausa, quien en la copia de este equipo sólo tenía eso queda como quien no trae nada
+    return q && q.vi && !REGLAS_INGRESO.limiteImss && !(q.k || []).length ? null : q;
   }
   function masMeses(f, m) { var d = new Date(f + 'T12:00:00'); d.setMonth(d.getMonth() + m); return fechaDe(d); }
   function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
@@ -6376,6 +6385,7 @@
       aplicarObs(r, n0);
       aplicarFichas(r, pedidaEn);
       aplicarDescansos(r);                          // (ATC) los descansos programados
+      aplicarLimiteImss(r);                         // (ATC) la fecha límite del IMSS, encendida o en pausa
       aplicarDocof(r);                              // (TMZ) de quién es cada INE, licencia o pasaporte
       copiaAlDia('avisos', pedidaEn);               // (consulta en línea: lo que dijo antes el servidor ya está en la copia)
       BASE_AL_DIA = ahoraLocal().slice(11, 16); pintarBaseLocal();

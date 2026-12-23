@@ -1,13 +1,16 @@
 // ATC: la FECHA LÍMITE DEL IMSS (cuidado 54; regla ingreso.limiteImss; api/Requisitos.php). Pedido del usuario: «En ATC tenemos en la base
 // que subimos… una columna que es fecha límite de IMSS… la columna P. Esa va a ser la fecha límite para ingreso, es decir, si ahí dice 20 de
-// enero… ese día ya no se le podrá dar acceso». Contra las plantas (tests/referencia/plantas.sh): en CDU y TMZ no cambia nada.
+// enero… ese día ya no se le podrá dar acceso». Se revisa: encontrar la columna al cargar el Excel (también a mano o con otros títulos), lo
+// que se guarda de cada quien, lo que ve la caseta, la entrada que llega ya vencida, cambiarla a mano, cargar sólo la fecha y el Excel que
+// se descarga.
 // El servidor «a las 10:00 del 20/01/2027» (X-Prueba-Ahora). Personas inventadas.
 import { execSync, execFileSync } from 'child_process';
-import { readFileSync, mkdtempSync, existsSync } from 'fs';
+import { readFileSync, mkdtempSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import regla from './regla_imss.js';
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
-const B = 'http://localhost:8796/', ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/', TMZ = B + 'controlaccesos-tmz/';
+const ATC = 'http://localhost:8796/controlaccesos/';
 const AHORA = '2027-01-20 10:00:00';
 let fallas = 0;
 const ok = (c, m, x) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x).slice(0, 700))); };
@@ -39,6 +42,7 @@ const RAM = ['00287', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO', 
       NOR = ['01105', 'NORMA ISELA TREVIÑO GARZA', 'ANDAMIOS DEL NORTE', 'ANDAMIERO'], LUI = ['00690', 'LUIS OMAR CANTU BARRERA', 'ANDAMIOS DEL NORTE', 'ANDAMIERO'],
       SIN = ['', 'TERESA ABIGAIL MONTEMAYOR LUNA', 'ANDAMIOS DEL NORTE', 'AYUDANTE'];
 try {
+  regla(true);                                        // (en el proyecto está EN PAUSA: aquí se enciende y, en el 9, se vuelve a pausar)
   // ── 1) La revisión: la columna P, por sus títulos en dos renglones ──
   const reg = excel([[...RAM, '2027-01-20'], [...GRI, '2027-01-21'], [...NOR, ''], [...LUI, '2026-12-21'], [...SIN, '2027-02-20'], [...LUI, '2027-03-01']]);
   let r = await cargar(ATC, reg, { modo: 'revisar' });
@@ -137,17 +141,29 @@ try {
   r = await cargar(ATC, excel([[...RAM, '2027-05-20']]), { modo: 'aplicar' });
   ok(req('287').vi === '2027-05-20' && req('287').in.f === '2026-12-01', 'la inducción que ya tenía guardada se queda', req('287'));
 
-  // ── 9) CDU y TMZ: igual que antes ──
-  for (const [n, raiz, base] of [['CDU', CDU, 'ca_prueba_cdu'], ['TMZ', TMZ, 'ca_prueba_tmz']]) {
-    if (n === 'TMZ' && !existsSync('/tmp/ca-plantas/controlaccesos-tmz') && !(await fetch(raiz + 'api/index.php?action=PING').catch(() => null))) continue;
-    const g = await get(raiz, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
-    if (!g.reglas) { ok(n === 'TMZ', n + ': sin instalar en esta corrida'); continue; }
-    ok(g.reglas.ingreso.limiteImss === false, n + ': la regla está apagada');
-    r = await cargar(raiz, excel([['0007', ...RAM.slice(1), '2020-01-20']], true), { modo: 'revisar' });
-    ok(!r.limite && !r.columnas_limite && !(r.mapa && 'limite' in r.mapa), n + ': «Cargar Excel» no cambia');
-    r = await post(raiz, 'ACCESO_INCIDENCIA', 'tok-punto1', inc('IMSS_VENCIDO'));
-    ok(r.status === 'error', n + ': ese tipo de incidencia no existe');
-  }
+  // ── 9) EN PAUSA (pedido del usuario: «déjalo hasta que yo te dé la indicación… no hay que eliminarla»): aunque ya haya fechas guardadas
+  //       y cumplidas, a nadie se le niega ni se le menciona; al encenderla otra vez, todo como antes ──
+  sql('ca_prueba', `UPDATE personal_requisitos SET datos='{\\"k\\":[],\\"vi\\":\\"2027-01-18\\"}', huella='x' WHERE clave='287'`);
+  p = await get(ATC, 'ACCESOS_PERSONA', 'tok-punto1', { id: '287' });
+  ok(p.requisitos.estado.some(x => x[0] === 'vi' && x[1] === 'critico'), '(encendida, a esa persona se le negaría)');
+  regla(false);
+  ok((await get(ATC, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1')).reglas.ingreso.limiteImss === false && (await get(ATC, 'ACCESOS_ALERTAS_16H', 'tok-punto1')).limite_imss === false,
+     'en pausa: la tableta lo sabe al abrir y, si ya estaba abierta, con la consulta de cada minuto');
+  p = await get(ATC, 'ACCESOS_PERSONA', 'tok-punto1', { id: '287' });
+  ok(!((p.requisitos || {}).estado || []).some(x => x[0] === 'vi') && !/IMSS/.test(JSON.stringify(p.requisitos || {})), 'en pausa, Buscar persona no lo menciona', p.requisitos);
+  e = await entrada(ATC, '00287', '2027-01-20 11:00:00');
+  ok(e.status === 'success' && !e.imss_vencido, 'en pausa, su entrada se registra sin ningún aviso', e);
+  f = await get(ATC, 'PADRON_FICHA', 'tok-planta', { codigo: '287' }); li = await get(ATC, 'PADRON_LISTAR', 'tok-planta');
+  ok(!f.limite_imss && !li.limites_imss, 'en pausa, Personal y permisos no la enseña');
+  r = await cargar(ATC, reg, { modo: 'revisar' });
+  ok(r.status === 'success' && !r.limite && !r.columnas_limite && !('limite' in (r.mapa || {})), 'en pausa, la revisión del Excel no lee ni pide esa columna', { l: r.limite, m: r.mapa });
+  r = await cargar(ATC, reg, { modo: 'aplicar' });
+  ok(r.status === 'success' && !/IMSS/.test(r.message) && req('287').vi === '2027-01-18', 'en pausa, el Excel se carga como siempre y lo que ya estaba guardado no se borra: «' + r.message + '»');
+  r = await post(ATC, 'ACCESO_INCIDENCIA', 'tok-punto1', inc('IMSS_VENCIDO'));
+  ok(r.status === 'success', 'en pausa, el intento que una tableta anotó antes sí se sube (no se queda atorado)', r);
+  regla(true);
+  p = await get(ATC, 'ACCESOS_PERSONA', 'tok-punto1', { id: '287' });
+  ok((await get(ATC, 'ACCESOS_ALERTAS_16H', 'tok-punto1')).limite_imss === true && p.requisitos.estado.some(x => x[0] === 'vi' && x[1] === 'critico'), 'al encenderla otra vez, todo como antes');
 } catch (e) { fallas++; console.log('FALLA la prueba se detuvo: ' + (e.stack || e)); }
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');
 process.exit(fallas ? 1 : 0);

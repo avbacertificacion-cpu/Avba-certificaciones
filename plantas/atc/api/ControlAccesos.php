@@ -1174,7 +1174,7 @@ class ControlAccesos {
 
         $tipo = strtoupper(trim((string)($p['incidencia'] ?? '')));
         if (!isset(self::INCIDENCIAS[$tipo]) && !($tipo === self::INC_RUTA && (Requisitos::rutaCritica() || Planta::documental())) && !($tipo === Descansos::INC && Descansos::disponible())
-            && !($tipo === self::INC_DENEGADO && Requisitos::accesoDenegado()) && !($tipo === self::INC_IMSS && Requisitos::limiteImss())) {
+            && !($tipo === self::INC_DENEGADO && Requisitos::accesoDenegado()) && $tipo !== self::INC_IMSS) {   // (el del IMSS, también en pausa: lo que una tableta anotó antes)
             return ['status' => 'error', 'message' => 'Elige qué tipo de incidencia es.'];
         }
         $detalle = mb_substr(trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', (string)($p['detalle'] ?? ''))), 0, 500);
@@ -1634,6 +1634,7 @@ class ControlAccesos {
         catch (\Throwable $e) { error_log('[ControlAccesos] documentos oficiales: ' . $e->getMessage()); }
         return $extra + ['status' => 'success', 'ahora' => date('Y-m-d H:i:s', self::ahora()), 'horas_limite' => self::HORAS_LIMITE, 'horas_aviso' => self::HORAS_AVISO,
                 'padron_version' => Personal::versionActual($this->pdo),
+                'limite_imss' => Requisitos::limiteImss(),   // encendida o EN PAUSA: también para la tableta que ya estaba abierta (cuidado 54)
                 'personas' => array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'nombre', 'en_base', 'entrada', 'limite', 'alerta', 'minutos_limite', 'minutos'])), $l)];
     }
 

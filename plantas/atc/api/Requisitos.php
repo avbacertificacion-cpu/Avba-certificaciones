@@ -268,7 +268,6 @@ final class Requisitos {
         $cond = self::condiciones();
         if ($cond) $c['ct'] = [];                           // (CDU) las condiciones de trabajo u observaciones (ver condiciones)
         $den = self::accesoDenegado();                      // (CDU) la leyenda «ACCESO DENEGADO: …» (ver accesoDenegado)
-        $lim = self::limiteImss();                          // (ATC) la fecha límite del IMSS (su columna: columnaLimite)
         $grupo = ''; $despues = false;
         foreach ($titulos as $i => $t0) {
             $g = trim((string)preg_replace('/\s+/u', ' ', (string)($grupos[$i] ?? '')));
@@ -281,7 +280,7 @@ final class Requisitos {
             }
             $p = ' ' . $t . ' ';
             // (ATC) «TIPO DE INDUCCIÓN» no es la fecha de la inducción (el registro del cliente trae el tipo: «Inducción de seguridad»)
-            if ($lim && preg_match('/^TIPO /', $t)) continue;
+            if (preg_match('/^TIPO /', $t)) continue;
             // (CDU) antes que todo lo demás: una columna de observaciones después de la salud no es un curso
             if ($cond && self::esCondicion($t)) { $c['ct'][] = $i; continue; }
             // (CDU) la columna de la leyenda «ACCESO DENEGADO» (si le ponen título: «ACCESO», «ACCESO DENEGADO») no es un curso; la leyenda
@@ -1305,6 +1304,12 @@ final class Requisitos {
             } else $st = $pdo->query("SELECT clave, datos FROM personal_requisitos");
             $out = [];
             foreach ($st->fetchAll(PDO::FETCH_KEY_PAIR) as $c => $d) { $q = json_decode((string)$d, true); if (is_array($q)) $out[(string)$c] = $q; }
+            // (ATC) EN PAUSA (limiteImss en false): la fecha límite que ya estuviera guardada no se usa, ni se borra; quien sólo tenía eso
+            // queda como quien no trae nada (cuidado 54)
+            if (!self::limiteImss()) foreach ($out as $c => $q) if (isset($q['vi'])) {
+                unset($out[$c]['vi']);
+                if (empty($q['k']) && !array_diff(array_keys($out[$c]), ['k'])) unset($out[$c]);
+            }
             return $out;
         } catch (\Throwable $e) { return []; }
     }

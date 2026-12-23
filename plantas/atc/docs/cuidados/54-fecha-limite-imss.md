@@ -1,12 +1,25 @@
 # Cuidado 54 · La fecha límite del IMSS es la fecha límite para entrar
 
+> **EN PAUSA desde el 23/12/2026** (pedido del usuario: «En ATC vamos a pausar la funcionalidad que acabamos de agregar… déjalo hasta que yo te dé la
+> indicación. La implementación sí se va a hacer, solo hay que omitirla por el momento, no hay que eliminarla»). La regla `ingreso.limiteImss` de
+> `api/accesos-tarjeta.json` está en **false**: a nadie se le niega la entrada por su IMSS, la carga del Excel no lee la columna, ninguna pantalla la
+> menciona y lo que ya estuviera guardado no se usa ni se borra (`Requisitos::de`). El código y sus pruebas siguen.
+>
+> **Para reactivarla, sólo cuando el usuario lo indique:** `limiteImss` en true, un commit «ATC: …» que la publique y **volver a cargar el Excel** (la
+> revisión dice a cuántos les negaría la entrada, antes de guardar). Las tabletas que ya estaban abiertas lo saben en un minuto (`limite_imss` de
+> `ACCESOS_ALERTAS_16H`: `aplicarLimiteImss`); para volver a pausarla, igual. Las pruebas la encienden sólo en su laboratorio
+> (`tests/referencia/pantalla/regla_imss.js`) y revisan también la pausa, con fechas ya cumplidas guardadas.
+>
+> Encendida o no, «TIPO DE INDUCCIÓN» (el registro del cliente) no se lee como la fecha de la inducción: si no, al cargar ese Excel la caseta
+> avisaría de requisitos que ese archivo no trae.
+
 **ATC: la fecha límite del IMSS es la fecha límite para entrar** (pedido del usuario, 22/12/2026: «En ATC tenemos en la base que subimos o en el
 Excel que subimos, tenemos una columna que es fecha límite de IMSS, válida, pero creo que es la columna P. Esa va a ser la fecha límite para
 ingreso, es decir, si ahí dice 20 de enero del 2026, ese día ya no se le podrá dar acceso»; `api/Requisitos.php`, `api/Personal.php`,
 `accesos.html`, `js/carga-base.js`, `personal.html`).
 
-**Sólo en ATC** (regla `ingreso.limiteImss` de `api/accesos-tarjeta.json`, true; CDU y TMZ la
-apagan en su archivo: CDU tiene su ruta crítica, cuidado 26).
+**Sólo en ATC** (regla `ingreso.limiteImss` de `api/accesos-tarjeta.json`; las otras plantas no la tienen: CDU usa su
+ruta crítica).
 
 **De dónde sale:** del registro de inducciones del cliente («INDUCCION CONTRATAS»): en
 el renglón 1, «ALTA DE SEGURO (IMSS)» abarca de la N a la Q y, en el 2, la P dice «FECHA VENC.» (el alta más los meses de vigencia; con fórmula).

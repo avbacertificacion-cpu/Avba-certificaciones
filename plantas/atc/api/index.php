@@ -353,7 +353,7 @@ try {
                       // (ATC) quien programa descansos (Administración y el cliente con la casilla): su menú y su tablero lo ofrecen
                       + (Descansos::puede($pdo, $usr) ? ['descansos' => true] : [])
                       // (ATC) la cuenta con «Puede subir el Excel de la base»: su página ofrece cargar-base.html
-                      + (CuentasCarga::puede($pdo, $usr) ? ['subir_excel' => true] : [])
+                      + (CuentasCarga::puede($pdo, $usr) ? ['subir_excel' => true, 'limite_imss' => Requisitos::limiteImss()] : [])
                       // (CDU) el auxiliar: lo que su página (cargar-base.html) necesita saber antes de la primera revisión
                       + (ControlAccesos::esAuxiliar($usr) ? ['carga' => ['ids_automaticos' => Planta::ids()['automaticos'], 'sharepoint' => Planta::sharepoint()]] : [])
                       // (TMZ) El control documental: Administración AVBA lo ve en su menú (la revisión y el proveedor entran directo a su página)

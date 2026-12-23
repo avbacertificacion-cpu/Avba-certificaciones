@@ -161,7 +161,8 @@
     "antidoping": { "meses": 6, "avisoDias": 15 },
     "cursos": { "meses": 12, "avisoDias": 30 },
     "_limiteImss": "La FECHA LÍMITE DEL IMSS (sólo ATC; CDU y TMZ la apagan en su archivo). Pedido del usuario: «tenemos una columna que es fecha límite de IMSS… la columna P. Esa va a ser la fecha límite para ingreso, es decir, si ahí dice 20 de enero, ese día ya no se le podrá dar acceso». Se lee al cargar el Excel en «Personal y permisos» (la columna de vencimiento del grupo IMSS: Requisitos::columnaLimite; se puede elegir a mano) y desde ese día la caseta no la deja entrar: en rojo, «ACCESO NEGADO · IMSS VENCIDO», no se registra su entrada y el intento queda en las incidencias; su salida sí. false la apaga.",
-    "limiteImss": true
+    "_limiteImssPausa": "EN PAUSA desde el 23/12/2026, pedido del usuario: «En ATC vamos a pausar la funcionalidad que acabamos de agregar… déjalo hasta que yo te dé la indicación… no hay que eliminarla». Con false nadie se queda sin entrar por su IMSS, la carga del Excel no lee la columna y las pantallas no la mencionan. El día que lo indique: limiteImss en true, publicar ATC y volver a cargar el Excel (cuidado 54).",
+    "limiteImss": false
   },
   "supervisor": {
     "_nota": "Incidencias que levanta el supervisor desde su pantalla (supervisor.html, con su enlace; sólo en la planta con supervisores: CDU; api/IncidenciasSupervisor.php). Escanea el QR del carnet, elige qué pasó de esta lista (una opción), escribe un comentario si quiere (con OTRO es obligatorio) y, si quiere, toma una foto. Cada opción: clave (letras, números o _; hasta 18), texto (lo que se lee en todas las pantallas y reportes), ayuda (opcional, abajo del texto) e icono (opcional, un emoji). Se agregan, se quitan o se cambian aquí sin tocar el código; una que se quite deja de ofrecerse y lo que ya se levantó con ella sale como «Reporte del supervisor». Cada planta la puede cambiar en su archivo (tarjeta.supervisor).",

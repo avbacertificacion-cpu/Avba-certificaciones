@@ -10,7 +10,7 @@ ese momento, sin cerrar su sesión; si cambia a otro perfil se le quita sola).
 
 **Qué ve:** en su página de siempre (los permisos de
 dispositivos, o el tablero y el menú del cliente), «Subir el Excel de la base» → `cargar-base.html`, con la revisión completa de Personal y
-permisos —la fecha límite del IMSS y a cuántos les niega la entrada: cuidado 54— y «Cargar a la base».
+permisos y «Cargar a la base» (cuando se reactive la fecha límite del IMSS, también a cuántos les niega la entrada: cuidado 54).
 
 **El servidor sólo le abre
 `PADRON_IMPORTAR`**: ni la lista del personal, ni las copias de Drive, ni «Sustituir» o «Reemplazar» la base (nunca quita a nadie). No carga la

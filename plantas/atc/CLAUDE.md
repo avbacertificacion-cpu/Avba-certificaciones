@@ -12,12 +12,14 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 ## Qué la distingue
 
 - La credencial es la del cliente (ID de 5 números en el recuadro azul): el ID lo pone el cliente, nunca el sistema (cuidados 3 y 13).
-- **La fecha límite del IMSS** (columna P del Excel) es la fecha límite para entrar (cuidado 54).
+- **La fecha límite del IMSS** (columna P del Excel) es la fecha límite para entrar. **EN PAUSA desde el 23/12/2026**, hasta que el usuario
+  indique reactivarla (cuidado 54: cómo se enciende).
 - **Descansos programados** por el cliente (cuidado 39).
 - Una cuenta del cliente o de permisos de dispositivos puede **subir el Excel de la base** si se le marca la casilla (cuidado 55).
 - Un permiso se le puede dar a un **ID que no está en la base** (cuidado 8).
 - La asistencia de AVBA sale de la credencial del cliente ligada a cada colaborador (cuidado 15); aquí no hay turno de día y de noche.
-- Colores de la caseta: entrada en verde, salida en **rojo**; el rojo de «ACCESO NEGADO» es del IMSS vencido y del descanso programado.
+- Colores de la caseta: entrada en verde, salida en **rojo**; el rojo de «ACCESO NEGADO» es del descanso programado (y del IMSS
+  vencido, cuando se reactive).
 
 **No la tiene** (el código venía de cuando las plantas compartían todo; está apagado por su regla y se puede quitar el día que estorbe): el lector
 de QR, la ficha y la fotografía de cada persona, los vetos, la base local y la consulta en línea, la ruta crítica (IMSS y SUA), el supervisor, el
@@ -64,7 +66,7 @@ El detalle de cada tema está en `docs/`: léelo antes de cambiar algo. Se escri
 - [45](docs/cuidados/45-demo-documental.md) La demo de revisión documental (pública, datos inventados)
 - [47](docs/cuidados/47-permisos-de-dispositivos.md) El perfil «Permisos de dispositivos electrónicos»
 - [49](docs/cuidados/49-inducciones.md) El perfil «Inducciones»
-- [54](docs/cuidados/54-fecha-limite-imss.md) La fecha límite del IMSS es la fecha límite para entrar
+- [54](docs/cuidados/54-fecha-limite-imss.md) La fecha límite del IMSS es la fecha límite para entrar (**en pausa**)
 - [55](docs/cuidados/55-subir-excel-por-cuenta.md) Una cuenta del cliente o de permisos de dispositivos que sube el Excel de la base
 
 ### Archivos

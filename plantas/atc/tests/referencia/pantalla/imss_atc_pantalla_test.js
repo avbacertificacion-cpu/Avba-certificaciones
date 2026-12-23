@@ -4,12 +4,13 @@
 //  2) La caseta (la app de ATC simulada): la ENTRADA de quien ya llegó a su fecha, en rojo «IMSS VENCIDO», sin registrarla (el intento queda en
 //     las incidencias), también sin señal; su SALIDA sí; quien vence mañana, normal; «Buscar persona» y «VALIDAR»; la lectura continua en rojo.
 //  3) Personal y permisos: la lista de vencidos y cambiar la fecha en la ventana de la persona; la caseta la deja entrar.
-//  4) CDU: nada de esto. Contra las plantas (tests/referencia/plantas.sh). Personas inventadas.
+// Con ATC en su carpeta, como en el hosting (tests/referencia/plantas.sh). Personas inventadas.
 const { chromium } = require('playwright');
 const { execSync, execFileSync } = require('child_process');
 const path = require('path');
 const crypto = require('crypto');
-const B = 'http://localhost:8796/', ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const regla = require('./regla_imss.js');
+const ATC = 'http://localhost:8796/controlaccesos/';
 const D = __dirname + '/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -38,8 +39,7 @@ function app() {
 const dialogos = [];
 async function pagina(b, raiz, s, ruta, conApp) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   if (conApp) await ctx.addInitScript(app);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
@@ -58,6 +58,7 @@ const excel = (n, filas) => { const f = '/tmp/ca-imss-pantalla-' + process.pid +
 (async () => {
   const b = await chromium.launch();
   try {
+    regla(true);                                      // (en el proyecto está EN PAUSA: aquí se enciende y al final se vuelve a pausar)
     // ── 1) Cargar Excel ──
     let p = await pagina(b, ATC, ses('admin', 'ADMIN'), 'personal.html');
     await p.waitForSelector('#b-importar');
@@ -172,13 +173,51 @@ const excel = (n, filas) => { const f = '/tmp/ca-imss-pantalla-' + process.pid +
     ok(sql('ca_prueba', "SELECT CONCAT(nombre,'|',empresa) FROM personal WHERE clave='287'") === RAM[1] + '|' + RAM[2] && sql('ca_prueba', "SELECT COUNT(*) FROM personal WHERE clave='2001'") === '0', 'sólo cambió la fecha');
     await p.close();
 
-    // ── 4) CDU ──
-    p = await pagina(b, CDU, ses('admin', 'ADMIN'), 'personal.html');
-    await p.waitForSelector('#b-importar'); await espera(1200);
-    ok(!(await visible(p, '#c-limite')), 'CDU: sin la tarjeta');
-    await p.click('#b-agregar').catch(() => {});
-    ok(!(await visible(p, '#p-limite-fila')), 'CDU: la ventana de la persona no cambia');
+    // ── EN PAUSA (pedido del usuario: «déjalo hasta que yo te dé la indicación… no hay que eliminarla») ──
+    p = await pagina(b, ATC, ses('admin', 'ADMIN'), 'personal.html');
+    await p.click('#b-importar');
+    await p.setInputFiles('#imp-archivo', excel(3, [[...RAM, HOY], [...GRI, AYER], [...NOR, AYER], [...LUI, AYER]]));
+    await p.waitForSelector('#imp-limite', { timeout: 15000 });
+    await p.click('#imp-aplicar');
+    await p.waitForFunction(() => /Base actualizada/.test(document.getElementById('imp-msg').textContent), null, { timeout: 15000 });
     await p.close();
+    const h = await pagina(b, ATC, ses('punto1', 'ACCESOS'), 'accesos.html', true);
+    await enEquipo(h, '412', AYER); await espera(800);
+    await lee(h, '00412'); await h.click('.cap.ent');
+    await h.waitForSelector('#hecho.vetado:not([hidden])', { timeout: 8000 });
+    ok(/IMSS VENCIDO/.test(await txt(h, '#hecho')), '(encendida: a quien ya se le venció, en rojo)');
+    await h.click('#hecho');
+    const n412 = +cuenta('412', 'entrada');
+    regla(false);
+    await h.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));    // (la consulta de cada minuto, sin esperarla)
+    ok(await hasta(() => h.evaluate(() => { try { return JSON.parse(localStorage.getItem('ca_tarjeta_reglas')).ingreso.limiteImss === false; } catch (e) { return false; } })), 'se pausa: la tableta que ya estaba abierta lo sabe sin volver a abrirla');
+    await lee(h, '00412'); await h.click('.cap.ent');
+    ok(await hasta(async () => /ENTRADA REGISTRADA/.test(await txt(h, '#hecho')) && +cuenta('412', 'entrada') === n412 + 1), 'en pausa, esa misma persona entra y se registra');
+    ok(!/IMSS/.test(await txt(h, '#hecho')) && !/IMSS/.test(await txt(h, '#tarjeta-ultima')), '…sin mencionar el IMSS');
+    await h.click('#hecho').catch(() => {});
+    await h.reload(); await h.waitForSelector('#buscar-q'); await espera(800);
+    await h.fill('#buscar-q', '412'); await h.press('#buscar-q', 'Enter'); await h.waitForSelector('#v-persona:not([hidden])'); await espera(1200);
+    ok(await h.getAttribute('#per-vered', 'data-vered') === 'gris' && !/IMSS/.test(await txt(h, '#per-vered') + await txt(h, '#per-req')), 'en pausa, «Validar persona»: «' + (await txt(h, '#per-vered')).slice(0, 60) + '…» (sus intentos de antes siguen en su historial)');
+    await h.evaluate(() => { document.getElementById('v-persona').hidden = true; });
+    const fijo = await pagina(b, ATC, ses('fijo.entrada', 'ACCESOS', 'E'), 'accesos.html', true);
+    await enEquipo(fijo, '690', AYER); await hasta(() => fijo.evaluate(() => window.__continuo.length > 0), 8000);
+    await fijo.evaluate(() => window.__emitir('lectura', { codigo: '00690', nombre: '', continuo: true, ms: 600 }));
+    await hasta(() => fijo.evaluate(() => window.__mostrados.length > 0), 5000);
+    m = await fijo.evaluate(() => window.__mostrados[window.__mostrados.length - 1]);
+    ok(m && /ENTRADA REGISTRADA/.test(m.titulo) && m.color === 'verde', 'en pausa, la lectura continua: verde «' + (m && m.titulo) + '»');
+    await fijo.close();
+    p = await pagina(b, ATC, ses('admin', 'ADMIN'), 'personal.html');
+    await p.waitForSelector('#b-importar'); await espera(1000);
+    ok(!(await visible(p, '#c-limite')), 'en pausa, Personal y permisos no enseña la tarjeta «Fecha límite del IMSS»');
+    await p.click('#b-importar');
+    await p.setInputFiles('#imp-archivo', excel(4, [[...RAM, AYER], [...GRI, AYER], [...NOR, AYER], [...LUI, AYER]]));
+    await p.waitForSelector('#imp-cuenta', { timeout: 15000 }); await espera(300);
+    ok(!(await p.$('#imp-limite')) && !(await p.$('#imp-col-limite')) && !(await p.$('#imp-solo-limite')) && !/fecha límite/i.test(await txt(p, '#v-imp')), '…ni la revisión del Excel');
+    dialogos.length = 0;
+    if (await visible(p, '#imp-aplicar')) { await p.click('#imp-aplicar'); await espera(1500); }
+    ok(!/NO podrá/.test(dialogos.join(' ')), '…ni la confirmación');
+    await p.close(); await h.close();
+    regla(true);
   } catch (e) { fallas++; console.log('FALLA ' + (e && e.stack || e)); }
   await b.close();
   console.log(fallas ? `\n${fallas} falla(s)` : '\nTodo bien');

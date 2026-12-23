@@ -124,7 +124,6 @@
   if (CUENTA) {
     $('atras').hidden = false; $('atras').href = INICIO;
     $('sub').textContent = 'El Excel de la base del personal';
-    $('hola-imss').hidden = false;
     document.querySelector('[data-permisos="tarjeta"]').remove();
     document.querySelector('[data-permisos="excel"]').remove();
   }
@@ -166,6 +165,7 @@
     if (r && r.status === 'success') {
       if (CUENTA && r.rol === ses.rol) {                         // la casilla, como la tenga ahora
         ses.subir_excel = !!r.subir_excel;
+        $('hola-imss').hidden = !r.limite_imss;                  // la fecha límite del IMSS, sólo con su regla encendida (cuidado 54)
         try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {}
         if (!r.subir_excel) location.replace(INICIO);            // sin la casilla, a su página (como los demás perfiles)
         else $('todo').hidden = false;
