@@ -35,7 +35,8 @@ sigue mostrando con su nombre.
 **Salida:** sólo la credencial temporal, sin foto; leída sin duda se registra al momento
 («Entró a las 08:10 · 2 h dentro» o «⚠ Sin ingreso temporal registrado»); con duda, si sólo una de las opciones está
 dentro es ella; si ninguna, la de dentro que se registró con una raya leída «1» de más (`clavesParecidas`, con una nota en
-el registro); si no, la ventana. Misma
+el registro); si no, la ventana. **Con el QR nada de lo de la raya aplica** (`numeroExacto`: el lector de la página): el número se lee exacto, sin dudas, y la
+salida de la «001» nunca se le pone a la «011» que sigue dentro (pasaba hasta el 23/12/2026 si el ingreso de la 001 no se había registrado). Misma
 **cola sin señal** (`clase: 'temporal'`, llave de subida, confirmada con `ACCESOS_EXISTEN`; también desde `js/pendientes.js`).
 **Los demás botones las rechazan** (`documentoAjeno`, con el texto de la imagen: «Es una CREDENCIAL TEMPORAL: usa los botones
 INGRESO TEMPORAL o SALIDA TEMPORAL», «Es una INE…»; nunca una imagen con los letreros de la credencial de acceso —NSS,

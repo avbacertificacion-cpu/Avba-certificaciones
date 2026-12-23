@@ -4,7 +4,7 @@
 (pedido del usuario, 16/12/2026: «necesito que el personal médico pueda subir un reporte muy sencillo que diga cantidad de TA tomadas en
 el turno, anote la cantidad y adjunte evidencia. La evidencia serán los reportes que ellos llenan a diario. Pueden ser varias hojas o
 varias fotografías. Y ese reporte lo tiene que ver el administrador de planta»; `api/ReportesMedico.php`, `js/reporte-medico.js`,
-`reportes-medico.html`). En las dos plantas (es el mismo servicio médico; cada una con su base).
+`reportes-medico.html`). En todas las plantas (es el mismo servicio médico; cada una con su base).
 
 **El servicio médico** (su pantalla,
 `medico.html`; también Administración AVBA): arriba, «📋 Reporte del turno» → el turno (☀ día 05:30–17:30 o 🌙 noche 17:30–05:30, y el

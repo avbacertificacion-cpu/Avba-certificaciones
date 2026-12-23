@@ -100,6 +100,8 @@ r = await permiso(ATC, TOK, { codigo: '00287', tipos: 'OTRO', detalle: 'BOCINA B
 ok(r.status === 'success', 'ATC: «Otro» con un dispositivo electrónico (una bocina), sí');
 const NO = [[{ tipos: 'HERRAMIENTA', detalle: 'TALADRO DEWALT' }, 'herramienta'], [{ tipos: 'CELULAR,HERRAMIENTA', detalle: 'CELULAR Y PINZAS' }, 'celular junto con herramienta'],
             [{ tipos: 'OTRO', detalle: 'MANGUERA HIDRAULICA 3 M' }, '«Otro» que es material'], [{ tipos: 'OTRO', detalle: 'TALADRO MAKITA' }, '«Otro» que es herramienta']];
+// …también en plural o con otro nombre (antes, «PINZAS» o «DESARMADOR» pasaban como «otro dispositivo electrónico»)
+for (const d of ['PINZAS DE PRESION', '2 TALADROS', 'DESARMADORES', 'MARTILLO Y CINCEL', 'LLAVES ESPAÑOLAS', 'ESMERILADORA BOSCH']) NO.push([{ tipos: 'OTRO', detalle: d }, '«' + d + '»']);
 const malos = [];
 for (const [c, que] of NO) {
   const x = await permiso(ATC, TOK, { codigo: '00287', uid: 'dsp-no-' + Math.random().toString(36).slice(2, 10), ...c });

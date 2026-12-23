@@ -126,7 +126,7 @@ final class Correo {
         $host = (string)($d['DB_HOST'] ?? ''); $base = (string)($d['DB_NAME'] ?? '');
         if (!preg_match('/^[A-Za-z0-9_.-]{1,100}$/', $host) || !preg_match('/^[A-Za-z0-9_]{1,64}$/', $base)) return null;
         try {
-            $pdo = new PDO('mysql:host=' . $host . ';dbname=' . $base . ';charset=utf8mb4', (string)($d['DB_USER'] ?? ''), (string)($d['DB_PASS'] ?? ''),
+            $pdo = Database::abrir('mysql:host=' . $host . ';dbname=' . $base . ';charset=utf8mb4', (string)($d['DB_USER'] ?? ''), (string)($d['DB_PASS'] ?? ''),
                 [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_TIMEOUT => 3]);
             $f = $pdo->query("SELECT * FROM avba_smtp_config WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
             return $f ?: null;

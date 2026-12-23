@@ -164,6 +164,13 @@ const conPermisos = (p, n) => p.waitForFunction(x => document.querySelectorAll('
     // Dar un permiso (sólo los tipos electrónicos)
     await p.click('#pa-nuevo');
     const tipos = await p.$$eval('#pa-tipos input', l => l.map(i => i.value));
+    const ancho = p.viewportSize(), salidos = [];
+    for (const w of [320, 360, 375, 390, 412]) {
+      await p.setViewportSize({ width: w, height: ancho.height }); await p.waitForTimeout(120);
+      if (!(await p.$$eval('#pa-tipos label', l => l.every(x => x.scrollWidth <= x.clientWidth + 1)))) salidos.push(w);
+    }
+    await p.setViewportSize(ancho);
+    ok(!salidos.length, 'CDU: en un teléfono de 320 a 412 px ningún tipo de equipo («Computadora o tablet») se sale de su cuadro' + (salidos.length ? ': se sale en ' + salidos.join(', ') : ''));
     ok(tipos.join() === 'CELULAR,COMPUTADORA,RADIO,OTRO', 'CDU: «¿Qué equipo es?»: celular, computadora o tablet, radio u otro dispositivo electrónico (ni herramienta ni mochila): ' + tipos.join());
     ok(/lo quitas con «Quitar»/.test(await texto(p, '#pa-nota')) && !/primeras/.test(await texto(p, '#pa-nota')), 'CDU: la nota dice que si se equivoca lo quita con «Quitar» (no «en las primeras 18 horas», como al auxiliar)');
     await p.click('#pa-tipos label:has(input[value="COMPUTADORA"])');

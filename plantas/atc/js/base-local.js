@@ -28,6 +28,9 @@
   var CON_AVISOS = { ACCESOS: 1, ADMIN: 1, PLANTA: 1 };             // el servicio médico y el supervisor sólo usan la base (y no ven fotos)
   var K = { padron: 'ca_padron', obs: 'ca_accesos_obs', fichas: 'ca_accesos_fichas', movs: 'ca_accesos_movs', estado: 'ca_base_estado', cursos: 'ca_cursos' };
   var HORAS_MOVS = 48, PARALELO = 4, ESPERA_FOTOS_MS = 12000;
+  /* Entre una foto y la siguiente: a lo más 6 por segundo en cada equipo. El hosting sólo acepta 20 conexiones nuevas por segundo a la base de datos,
+     entre todos los equipos y todas las plantas (api/helpers.php, Database); un equipo nuevo bajaba sus mil fotos de golpe y a los demás se las negaba. */
+  var CADA_FOTO_MS = 160;
 
   function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
   function guardar(k, v) { localStorage.setItem(k, JSON.stringify(v)); }      // sin try: si no cabe, quien llama lo avisa
@@ -223,7 +226,7 @@
   var faltan = {};                                 // las que el servidor ya no tiene (404): no se insiste en esta página
   var oyentes = [], sinc = null, otraVez = false;
   function avisar() { oyentes.forEach(function (f) { try { f(estado()); } catch (e) {} }); }
-  /** Baja las fotos que le faltan al equipo (4 a la vez) y borra las que ya no se usan. Una sola a la vez. */
+  /** Baja las fotos que le faltan al equipo (4 a la vez, una cada CADA_FOTO_MS) y borra las que ya no se usan. Una sola a la vez. */
   function sincronizarFotos(o) {
     o = o || {};
     if (sinc) { otraVez = true; return sinc; }    // la base cambió mientras bajaba: al terminar, se revisa otra vez
@@ -239,10 +242,18 @@
       FOTOS = { total: claves.length, hechas: claves.filter(function (k) { return !!MEM[k]; }).length, bajando: lista.length > 0 && enLinea() };
       avisar();
       if (!FOTOS.bajando) return borrar;
-      var i = 0, parar = false;
+      var i = 0, parar = false, turno = 0;
+      function esperarTurno() {
+        var falta = turno - Date.now();
+        turno = Math.max(turno, Date.now()) + CADA_FOTO_MS;
+        return falta > 0 ? new Promise(function (ok) { setTimeout(ok, falta); }) : Promise.resolve();
+      }
       function siguiente() {
         if (parar || i >= lista.length || !enLinea()) return Promise.resolve();
         var k = lista[i++];
+        return esperarTurno().then(function () { return parar ? null : pedirFoto(k); }).then(siguiente);
+      }
+      function pedirFoto(k) {
         return fetch(need[k] + '&token=' + encodeURIComponent(token), { headers: { Authorization: 'Bearer ' + token } }).then(function (r) {
           if (r.status === 404 || r.status === 403) { faltan[k] = 1; return null; }     // ya no está (o no es para esta cuenta)
           if (r.status === 401) { parar = true; return null; }                        // la sesión venció: se sigue al volver a entrar
@@ -251,7 +262,7 @@
         }).then(function (b) {
           if (!b || !b.size || !/^image\//.test(b.type || 'image/jpeg')) return;
           return poner(k, b).then(function () { FOTOS.hechas++; avisar(); });
-        }).catch(function () {}).then(siguiente);
+        }).catch(function () {});
       }
       var hilos = [borrar];
       for (var h = 0; h < PARALELO; h++) hilos.push(siguiente());

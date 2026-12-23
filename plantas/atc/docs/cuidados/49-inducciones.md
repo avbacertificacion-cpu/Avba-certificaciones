@@ -5,7 +5,7 @@ habilitar un perfil para inducciones. En este perfil, la persona, el encargado d
 inducciones y va a tomar la evidencia fotográfica de las listas. Es algo similar a lo que se hace en servicio médico.»;
 `api/ReportesInduccion.php`, `inducciones.html`, `js/reporte-induccion.js`, `reportes-induccion.html`).
 
-**En las dos plantas** (cada una con
+**En todas las plantas** (cada una con
 su base). Se eligió por omisión (decirlo al usuario si pregunta): lo ven el administrador de la planta y Administración AVBA; el reporte es
 **por día** y se pueden mandar varios del mismo día (uno por grupo); sin internet se guarda en el teléfono y se manda solo.
 

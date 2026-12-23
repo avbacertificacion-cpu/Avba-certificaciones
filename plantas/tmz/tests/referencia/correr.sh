@@ -108,6 +108,8 @@ correr sigue php/ruta_critica         "php $T/php/ruta_critica.php tmz"
 # (CDU) «ACCESO DENEGADO: <motivo>» de la base de ingreso (cuidado 46): cómo se lee la leyenda, el estado, el color y el resumen; ATC sin cambios
 correr sigue php/acceso_denegado      "php $T/php/acceso_denegado.php tmz"
 correr sigue php/permisos_administracion "php $T/php/permisos_administracion.php tmz"
+# El hosting rechaza por un instante las conexiones que pasan de 20 nuevas por segundo: se espera y se intenta otra vez (api/helpers.php, Database::abrir)
+correr sigue php/reintento            "php $T/php/reintento.php"
 # La lectura de la base de ingreso (CDU, base 3_32): cada fecha dudosa se decide una vez (contra el día en que se guardó el Excel) y
 # la celda que no cambió la conserva; la inducción, los cursos, la calificación (CDU) y «CANCELADO». Después, las decisiones de unos
 # renglones con tres días de la carga distintos (cada uno en su proceso: la hora de las pruebas se fija una vez): deben salir iguales

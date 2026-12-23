@@ -9,7 +9,7 @@ y si no hay que implementarlo»; perfil `DISPOSITIVOS`, `dispositivos.html`, `js
 que había en CDU:** el auxiliar (cuidado 30) ya daba estos permisos, pero también sube el Excel de la base e imprime los carnets, sólo
 quita los suyos en sus primeras 18 horas y no existe en ATC: no había un perfil que hiciera sólo esto.
 
-**En las dos plantas** (un
+**En todas las plantas** (un
 perfil general, como el cliente; cada planta con sus cuentas): Administración AVBA lo crea en Cuentas.
 
 **Qué hace:** al entrar llega a

@@ -65,14 +65,15 @@ vigentes, de todos los tipos, sin fotos), le da uno (`PERMISO_AGREGAR`: **celula
 electrónico**; las fotos del pase y del equipo son opcionales, como para Administración; queda con su nombre y `origen` «auxiliar»,
 que Personal y permisos dice «(auxiliar)» y el Excel de la base «Auxiliar») y carga la lista de Excel (`PERMISOS_IMPORTAR`, la misma
 revisión de «Cargar permisos»: sólo los renglones de dispositivos electrónicos; un «taladro» no se carga, «No es un dispositivo
-electrónico…»; lo que también es electrónico —«memoria USB», «llave USB»— entra como «Otro»).
+electrónico…»; tampoco escrito en plural o con otro nombre —«pinzas», «desarmadores», «martillo», «esmeriladora»—; lo que también es electrónico —«memoria
+USB», «llave USB»— entra como «Otro»).
 
 **El servidor manda:** herramienta,
 material, mochila o un «Otro» que dice herramienta, material o mochila (y no es electrónico) responde `SOLO_ELECTRONICOS` («El auxiliar
 sólo da permisos de dispositivos electrónicos…»); sólo a quien está en la base del personal («El carnet AVBA-0999 no está en la base del
 personal: búscalo por su carnet o su nombre.»); quita sólo los que él dio, en sus primeras 18 horas (como cualquiera: `filaPermiso`), y
 **no cambia vigencias** (`PERMISO_VIGENCIA`, 403). La caseta lo recibe como cualquier permiso (cuidado 8: en menos de un minuto). En la
-vista previa, buscar y la revisión de «Cargar permisos» se ven; guardar, no. (Para una cuenta que SÓLO haga esto, en las dos plantas y quitando cualquiera de esos permisos, está el perfil «Permisos de dispositivos electrónicos»: cuidado 47; la tarjeta es el mismo código, `js/permisos-dispositivos.js`.)
+vista previa, buscar y la revisión de «Cargar permisos» se ven; guardar, no. (Para una cuenta que SÓLO haga esto, en todas las plantas y quitando cualquiera de esos permisos, está el perfil «Permisos de dispositivos electrónicos»: cuidado 47; la tarjeta es el mismo código, `js/permisos-dispositivos.js`.)
 **Vista previa** (cuidado 23): el 9.º perfil, 📤 «Ver como el auxiliar»; la revisión se ve (también como la planta) y «Cargar a la
 base» no. Medido con las bases reales (sólo en local): con la 3_24 cargada por Administración, el auxiliar revisa y carga la 3_32
 (0 nuevas; 12 con sus requisitos al día) y revisa la 3_37 (11 nuevas, 2 con cambios) sin bloqueo; la 3_24 otra vez, más vieja: bloqueada.

@@ -162,9 +162,13 @@ async function buscar(p, q) {
     await buscar(cg, 'AVBA-0777');
     cg.__dialogo = '';
     await cg.click('#per-permisos [data-pm-quitar="' + extra + '"]');
-    ok(/^¿Quitar el permiso de celular \(«Motorola gris»\) de .*777\?/.test(cg.__dialogo) && await hasta(() => sql('ca_prueba_cdu', `SELECT CONCAT(activo,'|',quitado_por) FROM personal_permisos WHERE id=${extra}`) === '0|CASETA PUNTO 2'),
+    ok(/^¿Quitar el permiso de celular \(«Motorola gris»\) del ID 00777\?/.test(cg.__dialogo) && await hasta(() => sql('ca_prueba_cdu', `SELECT CONCAT(activo,'|',quitado_por) FROM personal_permisos WHERE id=${extra}`) === '0|CASETA PUNTO 2'),
        'CDU: …y quita el de celular que le dio Administración (pregunta antes): «' + cg.__dialogo.split('\n')[0] + '»');
     ok(await hasta(async () => (await cg.$$('#per-permisos .pmc')).length === 1), 'CDU: …queda sólo el de la herramienta');
+    // «N con permisos» de Personal y permisos: los de la base, que son los que se ven ahí (este carnet no está)
+    const lista = await (await fetch(CDU + 'api/index.php?action=PADRON_LISTAR', { headers: { Authorization: 'Bearer tok-admin' } })).json();
+    ok(lista.con_permisos === +sql('ca_prueba_cdu', 'SELECT COUNT(DISTINCT clave) FROM personal_permisos WHERE activo = 1 AND clave IN (SELECT clave FROM personal)')
+       && +sql('ca_prueba_cdu', 'SELECT COUNT(DISTINCT clave) FROM personal_permisos WHERE activo = 1') === lista.con_permisos + 1, 'CDU: Personal y permisos no lo cuenta en «con permisos»: ' + lista.con_permisos);
     await cg.close();
     // La tableta sola («Siempre ENTRADA»), al leer esa credencial
     const ts = await caseta(b, ses('punto4', 'ACCESOS'), true, 'E');

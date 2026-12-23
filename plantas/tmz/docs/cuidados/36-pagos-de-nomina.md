@@ -4,7 +4,7 @@
 pagos de nómina en donde me muestre la cantidad total que debo pagar por persona, así como los datos de pago que subió cada uno.
 Adicional, adjuntar el comprobante de pago»; sus respuestas: el sueldo es **por día laborado** —las faltas no se pagan—, se anota
 **por puesto** —y a quien gane distinto, el suyo— y el Infonavit y el otro descuento de su ficha **se restan cada semana**;
-`api/Pagos.php`, pestaña «Pagos» de `asistencia.html`). En las dos plantas (es el control de asistencia); los datos de pago sólo
+`api/Pagos.php`, pestaña «Pagos» de `asistencia.html`). En todas las plantas (es el control de asistencia); los datos de pago sólo
 existen en CDU (el registro por enlace, cuidado 32).
 
 **Cómo se usa:** Control de asistencia → Pagos → la semana de la nómina (de
@@ -27,7 +27,7 @@ de cada persona (`form[data-form-cuenta]`: «¿Qué es?» Tarjeta de débito, CL
 la tarjeta con su dígito de Luhn (16 números; 15 de American Express), la CLABE con su dígito de control y su banco sale de ella, la
 cuenta de 8 a 20 números—; el banco con su lista; «A nombre de» con «Está a su nombre»; una nota) → `ASIS_CUENTA_PAGO_GUARDAR` (POST;
 tabla `asis_cuentas_pago`, nace completa: uno vigente por colaborador, el anterior queda en el historial con quién; «Quitar estos datos»,
-`quitar`, regresa a los de su registro). En las dos plantas. Los
+`quitar`, regresa a los de su registro). En todas las plantas. Los
 avisos: sin sueldo por día, Infonavit u otro descuento sin monto (no se resta), días sin marcar o sin entrada en la semana, total
 negativo.
 

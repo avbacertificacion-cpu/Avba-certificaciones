@@ -4968,7 +4968,7 @@
     return null;
   }
   function queEsPermiso(p) {
-    return (p.tipos || []).map(function (t) { t = tipoVisto(t, p); return String(TIPOS_PERM[t] || t).toLowerCase().replace(/^permiso de /, ''); }).join(' y ') + (p.detalle ? ' («' + p.detalle + '»)' : '');
+    return (p.tipos || []).map(function (t) { t = tipoVisto(t, p); return t === 'OTRO' ? 'otro equipo' : String(TIPOS_PERM[t] || t).toLowerCase().replace(/^permiso de /, ''); }).join(' y ') + (p.detalle ? ' («' + p.detalle + '»)' : '');
   }
   /** Lo que cambió en el servidor, en la copia del equipo (y en lo que dijo el servidor): así se ve al momento */
   function aplicarPermiso(id, nuevo) {
@@ -5006,8 +5006,8 @@
     var x = permisoPorId(id);
     if (!x) return;
     if (!enLinea()) { toast('Sin internet: para quitar un permiso hace falta internet.', true); return; }
-    var per = enPadron(x.k), quien = per ? per.nombre : 'el ID ' + (per ? per.codigo : x.k);
-    if (!confirm('¿Quitar el permiso de ' + queEsPermiso(x.p) + ' de ' + quien + '?\n\nYa no saldrá al leer su credencial. Queda en el historial con tu nombre.')) return;
+    var per = enPadron(x.k), deQuien = per ? 'de ' + per.nombre : 'del ID ' + (/^\d{1,4}$/.test(x.k) ? ('0000' + x.k).slice(-5) : x.k);
+    if (!confirm('¿Quitar el permiso de ' + queEsPermiso(x.p) + ' ' + deQuien + '?\n\nYa no saldrá al leer su credencial. Queda en el historial con tu nombre.')) return;
     if (boton) boton.disabled = true;
     api('PERMISO_QUITAR', { id: id }).then(function (r) {
       if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo quitar el permiso.', true); if (boton) boton.disabled = false; return; }

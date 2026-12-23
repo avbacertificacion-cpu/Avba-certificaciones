@@ -21,7 +21,9 @@ primera página (`?base=1`).
 **El supervisor** (CDU, cuidado 21) baja sólo su propia copia, aparte: los cursos de cada persona (`ca_cursos`, sin
 permisos ni la salud), sin avisos ni fotos. Lo que NO está en el equipo: el historial de más de 36 h de cada persona (Buscar persona lo pide al servidor con
 señal; sin señal, lo de las últimas 36 h). Medida estimada: una miniatura (la del servidor: hasta 300 px, calidad 68) pesa unos 10–20 KB, así que 1,300 personas
-con foto son ~15–25 MB la primera vez en cada equipo; después, sólo las nuevas. Prueba: `base_local_pantalla_test.js` (entra, baja, y sin
+con foto son ~15–25 MB la primera vez en cada equipo; después, sólo las nuevas. **Se piden poco a poco, a lo más 6 por segundo** en cada equipo
+(`CADA_FOTO_MS`; mil fotos, unos 3 minutos, que siguen solas en la caseta): el hosting sólo acepta 20 conexiones nuevas por segundo a la base de datos
+entre todos los equipos y todas las plantas, y un equipo nuevo se las acababa a los demás (23/12/2026: 13,000 rechazos en un mes; `api/helpers.php`). Prueba: `base_local_pantalla_test.js` (entra, baja, y sin
 internet: nombres, permisos con sus fotos, incidencias, vetos, observaciones y «Buscar persona» con la foto del equipo).
 
 **Lo que no se pudo

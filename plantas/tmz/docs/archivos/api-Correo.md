@@ -2,7 +2,7 @@
 
 El envío por correo: carnets, incidencias, avisos e invitaciones.
 
-**El envío por correo** (cuidado 43; en las dos plantas; los carnets, sólo CDU). Pedido del usuario: «Vamos a implementar el envío de carnets por correo electrónico. Que el cliente nos proporcione un correo y nosotros enviemos lo que se generó. Vamos a utilizar el correo que ya está funcionando, el de certificaciones @avba.com.mx. Lo mismo para el perfil de guardia…».
+**El envío por correo** (cuidado 43; en todas las plantas; los carnets, sólo CDU). Pedido del usuario: «Vamos a implementar el envío de carnets por correo electrónico. Que el cliente nos proporcione un correo y nosotros enviemos lo que se generó. Vamos a utilizar el correo que ya está funcionando, el de certificaciones @avba.com.mx. Lo mismo para el perfil de guardia…».
 
 **El correo de salida** (`config`): el del Sistema de Gestión, leído y nunca escrito —su `config/config.php` de la raíz del sitio (`dirname(__DIR__, 2)`, o `CORREO_CONFIG_PRINCIPAL`) leído SIN ejecutarlo (`Planta::definesDe`) y, con su base, la fila 1 de su tabla `avba_smtp_config` (host, port, encryption —«tls» es STARTTLS, lo demás SSL; sin cifrar, sólo con `MODO_PRUEBAS`—, username, password, from_email, firma_nombre; `filaPrincipal`, sólo SELECT) o, si no tiene, sus constantes `MAIL_*`—; las constantes `CORREO_*` del config.php de la planta mandan (las pruebas, u otro correo: `config/config.example.php`). La contraseña nunca sale del servidor (`CORREO_ESTADO`, ADMIN: de dónde sale, sin ella). Sale como «AVBA Control de Accesos» (`NOMBRE_DE`).
 

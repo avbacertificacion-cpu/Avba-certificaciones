@@ -3152,6 +3152,9 @@
     for (var i = 0; i < na.length; i++) if (na.charAt(i) === '1' && ((na.slice(0, i) + na.slice(i + 1)).replace(/^0+/, '') || '0') === nb) return true;
     return false;
   }
+  /** Con el lector de QR (el de la página) el número se lee exacto: aquí no hay rayas de la impresora leídas como «1» (eso es de la credencial
+      impresa, ATC), así que «CDU-001» nunca es la «CDU-011» que sigue dentro */
+  function numeroExacto() { return !!(LECTOR && LECTOR.web); }
   /** El número de la credencial temporal en el texto de una imagen (o null) */
   function credEnTexto(texto) {
     var t = String(texto || '').toUpperCase(), c = null;
@@ -3221,7 +3224,7 @@
     });
     if (r.manual) { var c = normaCred(dig, pre); return c ? { ops: [c] } : { error: 'Escribe el número de la credencial temporal (por ejemplo ' + pre + '-0100).' }; }
     var vale = function (s) { return s.length >= REGLAS_TMP.digitos && s.length <= REGLAS_TMP.digitosMax && /[1-9]/.test(s); };
-    if (vale(dig) && dig.charAt(0) === '0') return { ops: [normaCred(dig, pre)], duda: false };
+    if (vale(dig) && (dig.charAt(0) === '0' || numeroExacto())) return { ops: [normaCred(dig, pre)], duda: false };
     var ops = [], visto = {};
     (function quitar(s, desde, quedan) {
       if (vale(s) && !visto[s]) { visto[s] = 1; ops.push(s); }
@@ -3261,7 +3264,7 @@
   function salidaTmp(d) {
     var ops = d.ops, nota = '';
     var dentro = ops.filter(function (o) { return !!ingresoAbiertoTmp(o.clave, d.capturado); });
-    if (!dentro.length) {
+    if (!dentro.length && !numeroExacto()) {
       dentro = dentroTmp().filter(function (x) { return ops.some(function (o) { return clavesParecidas(x.clave, o.clave); }); })
         .map(function (x) { return { credencial: x.credencial, clave: x.clave }; });
       if (dentro.length === 1) nota = 'Se leyó ' + ops[0].credencial + ': es la ' + dentro[0].credencial + ' (así se registró su ingreso)';
@@ -3304,7 +3307,7 @@
       if (d.tipo === 'entrada' && dentro) l.push('⚠ ' + c.credencial + ' tiene un ingreso sin salida (' + (ing.persona ? ing.persona + ', ' : '') + aLas(ing.capturado) + '). Si ya salió, registra primero su SALIDA TEMPORAL.');
       if (d.tipo === 'salida' && ing) l.push('Entró ' + aLas(ing.capturado) + (ing.persona ? ': ' + ing.persona : '') + '.');
       else if (d.tipo === 'salida') {                 // ¿la de dentro que se registró con una raya leída como «1» de más?
-        var par = dentroTmp().filter(function (x) { return clavesParecidas(x.clave, c.clave); });
+        var par = numeroExacto() ? [] : dentroTmp().filter(function (x) { return clavesParecidas(x.clave, c.clave); });
         l.push('⚠ ' + c.credencial + ' no tiene ingreso registrado.' + (par.length === 1 ? ' ¿Es la ' + par[0].credencial + '? (está dentro)' : ''));
       }
     }
@@ -4797,7 +4800,7 @@
     if (!codigo) return '';
     var v = vetoDe(codigo);
     var h = (v ? htmlVeto(v) : '') + htmlIncidencias(codigo) + htmlCondiciones(codigo) + htmlObservaciones(codigo) +
-            (conPermisosVisual() ? (enPadron(codigo) ? htmlPermisosVisual(codigo) : '') : htmlPermisosHecho(codigo));
+            (conPermisosVisual() ? (enPadron(codigo) || permisosDe(codigo).length ? htmlPermisosVisual(codigo) : '') : htmlPermisosHecho(codigo));
     if (PADRON.total && !enPadron(codigo)) h += '<div class="fuera">⚠ Este ID no está en la base del personal</div>';
     return h;
   }
@@ -4893,7 +4896,7 @@
     return null;
   }
   function queEsPermiso(p) {
-    return (p.tipos || []).map(function (t) { t = tipoVisto(t, p); return String(TIPOS_PERM[t] || t).toLowerCase().replace(/^permiso de /, ''); }).join(' y ') + (p.detalle ? ' («' + p.detalle + '»)' : '');
+    return (p.tipos || []).map(function (t) { t = tipoVisto(t, p); return t === 'OTRO' ? 'otro equipo' : String(TIPOS_PERM[t] || t).toLowerCase().replace(/^permiso de /, ''); }).join(' y ') + (p.detalle ? ' («' + p.detalle + '»)' : '');
   }
   /** Lo que cambió en el servidor, en la copia del equipo (y en lo que dijo el servidor): así se ve al momento */
   function aplicarPermiso(id, nuevo) {
@@ -4931,8 +4934,8 @@
     var x = permisoPorId(id);
     if (!x) return;
     if (!enLinea()) { toast('Sin internet: para quitar un permiso hace falta internet.', true); return; }
-    var per = enPadron(x.k), quien = per ? per.nombre : 'el ID ' + (per ? per.codigo : x.k);
-    if (!confirm('¿Quitar el permiso de ' + queEsPermiso(x.p) + ' de ' + quien + '?\n\nYa no saldrá al leer su credencial. Queda en el historial con tu nombre.')) return;
+    var per = enPadron(x.k), deQuien = per ? 'de ' + per.nombre : 'del ID ' + (/^\d{1,4}$/.test(x.k) ? ('0000' + x.k).slice(-5) : x.k);
+    if (!confirm('¿Quitar el permiso de ' + queEsPermiso(x.p) + ' ' + deQuien + '?\n\nYa no saldrá al leer su credencial. Queda en el historial con tu nombre.')) return;
     if (boton) boton.disabled = true;
     api('PERMISO_QUITAR', { id: id }).then(function (r) {
       if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo quitar el permiso.', true); if (boton) boton.disabled = false; return; }

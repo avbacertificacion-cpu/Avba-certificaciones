@@ -88,6 +88,13 @@ try {
   r = await post(ATC, 'PERMISO_QUITAR', 'tok-punto1', { id: id3 });
   ok(r.status === 'success' && /radio/.test(r.message) && /54321/.test(r.message), 'también el de un ID que no está en la base: «' + r.message + '»');
 
+  // Un «Otro»: antes decía «el permiso de otro permiso»
+  const gopro = await post(ATC, 'PERMISO_AGREGAR', 'tok-admin', { codigo: '00287', tipos: 'OTRO', detalle: 'Cámara GoPro', vigencia: '' });
+  r = await post(ATC, 'PERMISO_VIGENCIA', 'tok-punto1', { id: gopro.id, vigencia: '2027-05-01' });
+  ok(r.status === 'success' && /^El permiso de otro equipo del ID 00287 /.test(r.message), 'un «Otro», al cambiarle la vigencia: «' + r.message + '»');
+  r = await post(ATC, 'PERMISO_QUITAR', 'tok-punto1', { id: gopro.id });
+  ok(r.status === 'success' && r.message === 'Se quitó el permiso de otro equipo del ID 00287.', '…y al quitarlo: «' + r.message + '»');
+
   const ra = await get(ATC, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
   ok(ra.reglas.permisosEditables === true, 'las reglas: permisosEditables true en ATC');
 } catch (e) {

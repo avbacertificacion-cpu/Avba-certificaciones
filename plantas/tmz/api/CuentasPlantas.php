@@ -115,13 +115,17 @@ final class CuentasPlantas {
         if (defined('DB_NAME') && strcasecmp($base, (string)DB_NAME) === 0) return $cache[$clave] = null;
         // Con la hora de ESA planta (la de su config.php): sus fechas («en espera hasta…») están en la suya
         try { $hora = (new DateTime('now', new DateTimeZone((string)($d['ZONA_HORARIA'] ?? ''))))->format('P'); } catch (\Throwable $e) { $hora = date('P'); }
-        try {
-            return $cache[$clave] = new PDO('mysql:host=' . $host . ';dbname=' . $base . ';charset=utf8mb4', (string)($d['DB_USER'] ?? ''), (string)($d['DB_PASS'] ?? ''),
-                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_TIMEOUT => 3,
-                 PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '$hora'"]);
-        } catch (\Throwable $e) {
-            error_log('[cuentas_plantas] no se pudo abrir la base de la planta ' . $o['nombre'] . ': ' . $e->getMessage());
-            return $cache[$clave] = null;
+        for ($n = 0; ; $n++) {
+            try {
+                return $cache[$clave] = new PDO('mysql:host=' . $host . ';dbname=' . $base . ';charset=utf8mb4', (string)($d['DB_USER'] ?? ''), (string)($d['DB_PASS'] ?? ''),
+                    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_TIMEOUT => 3,
+                     PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '$hora'"]);
+            } catch (\Throwable $e) {
+                // El hosting rechaza por un instante cuando van muchas conexiones en ese segundo (api/helpers.php, Database): una vez más
+                if ($n === 0 && preg_match('/\[2002\] Operation not permitted|\[(?:1040|1203|1226)\]/', $e->getMessage())) { usleep(random_int(400, 1000) * 1000); continue; }
+                error_log('[cuentas_plantas] no se pudo abrir la base de la planta ' . $o['nombre'] . ': ' . $e->getMessage());
+                return $cache[$clave] = null;
+            }
         }
     }
 

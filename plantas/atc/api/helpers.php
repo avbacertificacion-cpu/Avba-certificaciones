@@ -13,11 +13,32 @@
 class Database {
     private static ?PDO $instancia = null;
 
+    /* El hosting acepta 20 conexiones NUEVAS por segundo a la base, entre todas las plantas y el Sistema de Gestión; las que pasan de ahí las
+       rechaza en ese instante («[2002] Operation not permitted»: ~/.logs/mysql_connection_limit.log). No es una falla: al segundo siguiente ya
+       las acepta. Por eso se espera un momento (con algo de azar, para que no regresen todas juntas) y se intenta otra vez, hasta dos: la
+       persona no lo nota. Otro error (la base apagada, una contraseña equivocada) no se reintenta. */
+    private const ESPERAS_MS = [300, 800];
+    /** ¿Es de esos rechazos de un momento? También los límites del propio MySQL: demasiadas conexiones a la vez (1040, 1203, 1226). */
+    public static function deUnMomento(\Throwable $e): bool {
+        return (bool)preg_match('/\[2002\] Operation not permitted|\[(?:1040|1203|1226)\]/', $e->getMessage());
+    }
+    /** Abre una conexión; si la rechazan por un momento, espera y lo intenta otra vez. Lo demás (o si sigue igual): su PDOException. */
+    public static function abrir(string $dsn, string $usuario, string $pass, array $opciones): PDO {
+        for ($n = 0; ; $n++) {
+            try {
+                return new PDO($dsn, $usuario, $pass, $opciones);
+            } catch (PDOException $e) {
+                if (!isset(self::ESPERAS_MS[$n]) || !self::deUnMomento($e)) throw $e;
+                usleep((self::ESPERAS_MS[$n] + random_int(0, 300)) * 1000);
+            }
+        }
+    }
+
     public static function conexion(): PDO {
         if (self::$instancia === null) {
             $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4';
             try {
-                self::$instancia = new PDO($dsn, DB_USER, DB_PASS, [
+                self::$instancia = self::abrir($dsn, DB_USER, DB_PASS, [
                     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                     PDO::ATTR_EMULATE_PREPARES   => false,

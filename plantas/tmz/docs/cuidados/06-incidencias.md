@@ -3,7 +3,7 @@
 **Incidencias (botón INCIDENCIA de la caseta):** el guardia lee la credencial como en
 una entrada y dice qué pasó: Alcoholímetro positivo, Mala conducta, Problema con la
 persona, **📱 Teléfono sin permiso** (`TELEFONO`, «Ingreso de teléfono sin permiso»; pedido del usuario: «un apartado de
-ingreso de teléfono sin permiso»; en las dos plantas; el texto pide qué teléfono traía y qué se hizo, opcional; es una
+ingreso de teléfono sin permiso»; en todas las plantas; el texto pide qué teléfono traía y qué se hizo, opcional; es una
 incidencia como las demás: en CDU, su ENTRADA sale en morado un año —cuidado 20— y el PDF de incidencias del tablero la trae
 en su propio apartado) u Otro (con descripción). Tabla propia `accesos_incidencias` (no cuentan como
 entrada ni salida, ni en «En planta» ni en los PDF del turno; el tablero tiene su «PDF de incidencias»), misma cola sin señal, foto como

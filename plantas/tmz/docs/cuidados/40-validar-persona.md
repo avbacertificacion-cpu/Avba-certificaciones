@@ -2,7 +2,7 @@
 
 **«VALIDAR PERSONA»: el guardia ve si alguien tiene todo para entrar o qué le falta, sin registrar nada** (pedido del usuario:
 «necesito que desde perfil de guardia puedan hacer una búsqueda de personas y que les muestre qué les falta o si tienen todo. Que
-esta búsqueda y esta validación no cuente como entrada»; `accesos.html`; en las dos plantas). «Buscar persona» ya existía y nunca
+esta búsqueda y esta validación no cuente como entrada»; `accesos.html`; en todas las plantas). «Buscar persona» ya existía y nunca
 registró nada, pero no decía en una línea si la persona podía entrar.
 
 **Cómo se usa:** en la caseta, el botón azul «VALIDAR

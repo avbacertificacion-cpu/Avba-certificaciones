@@ -106,6 +106,8 @@ correr nueva php/en_planta            "php $T/php/en_planta.php"
 correr nueva php/turnos               "php $T/php/turnos.php"
 correr sigue php/nombre_pdf           "php $T/php/nombre_pdf.php"
 correr sigue php/limitada             "php $T/php/limitada.php"
+# El hosting rechaza por un instante las conexiones que pasan de 20 nuevas por segundo: se espera y se intenta otra vez (api/helpers.php, Database::abrir)
+correr sigue php/reintento            "php $T/php/reintento.php"
 correr sigue php/jornadas             "php $T/php/asistencia_jornadas.php"
 # Fechas de salud escritas mes/día (sólo CDU; ATC como siempre): api/Requisitos.php fechasMesDia
 correr sigue php/fechas_mes_dia       "php $T/php/fechas_mes_dia.php cdu"

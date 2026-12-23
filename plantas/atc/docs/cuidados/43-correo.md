@@ -5,7 +5,7 @@
 enviemos lo que se generó. Vamos a utilizar el correo que ya está funcionando, el de certificaciones @avba.com.mx. Lo mismo para el
 perfil de guardia. Ellos también deben poder enviar el reporte de incidencias al terminar su turno… Ellos puedan seleccionar las
 incidencias que desean reportar y enviarla a un correo que nos proporcionen»; `api/Correo.php`, `api/CarnetsPdf.php`,
-`js/correo.js`). En las dos plantas; los carnets de ingreso, sólo en CDU (cuidado 41).
+`js/correo.js`). En todas las plantas; los carnets de ingreso, sólo en CDU (cuidado 41).
 
 **El correo de salida** es el del Sistema de
 Gestión, el que ya funciona: la plataforma lee su configuración —su `config.php` sin ejecutarlo y, con su base, la tabla

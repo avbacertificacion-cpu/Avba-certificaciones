@@ -177,6 +177,19 @@ const fotosDe = p => p.evaluate(() => new Promise(ok => { const r = indexedDB.op
   await q.waitForTimeout(2500);
   ok(tmpDe('CDU-003') === 'E|CDU-003||foto|tarjeta|punto2\nS|CDU-003|||manual|punto2', 'CDU-003: su ingreso (leído) y su salida (escrita): ' + tmpDe('CDU-003').replace(/\n/g, ' / '));
 
+  // El QR se lee exacto: la salida de la CDU-001 (su ingreso no se registró) nunca es la de la CDU-011, que sigue dentro
+  await lecturas(q, [qrTmp('011')]);
+  await q.click('.cap.tmpe'); await q.waitForTimeout(700); await fotoIne(q, JPG); await q.waitForTimeout(800);
+  await lecturas(q, [qrTmp('001')]);
+  await q.click('.cap.tmps'); await q.waitForTimeout(600);
+  const h1 = await texto(q, '#hecho');
+  await q.waitForTimeout(2500);
+  ok(/SALIDA TEMPORAL REGISTRADA/.test(h1) && /CDU-001/.test(h1) && !/CDU-011/.test(h1) && tmpDe('CDU-001') === 'S|CDU-001|||tarjeta|punto2' && tmpDe('CDU-011') === 'E|CDU-011||foto|tarjeta|punto2'
+     && /1 persona dentro con credencial temporal|personas dentro con credencial temporal/.test(await texto(q, '#tarjeta-tmp')) && /CDU-011 · entró/.test(await texto(q, '#tarjeta-tmp')),
+     'SALIDA de la CDU-001 con la CDU-011 dentro: se registra la 001 y la 011 sigue dentro: ' + h1.slice(0, 120));
+  await lecturas(q, [qrTmp('011')]);
+  await q.click('.cap.tmps'); await q.waitForTimeout(2500);
+
   // ══ 6) Lectura continua (la tableta sola, en la SALIDA): la credencial temporal no se registra ══
   await q.click('#btn-carril-sal'); await q.waitForTimeout(3500);
   await q.evaluate(d => window.__emitir('lectura', Object.assign(d, { continuo: true, ms: 600 })), qrAjeno('0611'));

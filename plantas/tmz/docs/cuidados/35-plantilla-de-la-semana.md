@@ -5,7 +5,7 @@ la contabilicé, pero no se hizo con control de acceso. Es decir, no se hizo con
 descargar un Excel y ponga los días laborados y tú me ayudes cargando esto de la semana que ya pasó. También las faltas y todo lo
 que concierne. Esto porque me vas a ayudar a generar la nómina o el cálculo de nómina»; respuestas: por día sólo «asistió» o
 «falta» —«es paro, tenemos semana corrida de 7 días»—, la semana de pago de **domingo a sábado** («La nómina es de domingo a
-sábado»; primero dijo de lunes a domingo) y, por semana, **bonos o descuentos**; `api/Asistencia.php` —`plantilla`, `semanaCargar`—, `asistencia.html` —pestaña Semana—). Sirve en las dos plantas
+sábado»; primero dijo de lunes a domingo) y, por semana, **bonos o descuentos**; `api/Asistencia.php` —`plantilla`, `semanaCargar`—, `asistencia.html` —pestaña Semana—). Sirve en todas las plantas
 (es el control de asistencia, el mismo código).
 
 **Cómo se usa:** Control de asistencia → Semana → elige la semana (la fecha de

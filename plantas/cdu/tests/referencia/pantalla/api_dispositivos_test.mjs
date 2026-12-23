@@ -132,6 +132,8 @@ ok(r.status === 'error' && r.codigo === 'SOLO_ELECTRONICOS' && /y los de mochila
 const NO = [[{ tipos: 'HERRAMIENTA', detalle: 'TALADRO DEWALT' }, 'herramienta'], [{ tipos: 'CELULAR,HERRAMIENTA', detalle: 'CELULAR Y PINZAS' }, 'celular junto con herramienta'],
             [{ tipos: 'CELULAR,MOCHILA', detalle: 'CELULAR Y MOCHILA' }, 'celular junto con mochila'], [{ tipos: 'OTRO', detalle: 'MANGUERA HIDRAULICA 3 M' }, '«Otro» que es material'],
             [{ tipos: 'OTRO', detalle: 'TALADRO MAKITA' }, '«Otro» que es herramienta'], [{ tipos: 'OTRO', detalle: 'MOCHILA NEGRA' }, '«Otro» que es una mochila']];
+// …también en plural o con otro nombre (antes, «PINZAS» o «DESARMADOR» pasaban como «otro dispositivo electrónico»)
+for (const d of ['PINZAS DE PRESION', '2 TALADROS', 'DESARMADORES', 'MARTILLO Y CINCEL', 'LLAVES ESPAÑOLAS', 'ESMERILADORA BOSCH']) NO.push([{ tipos: 'OTRO', detalle: d }, '«' + d + '»']);
 const malos = [];
 for (const [c, que] of NO) {
   const x = await permiso(CDU, TC, { codigo: 'AVBA-0001', uid: 'dsp-no-' + Math.random().toString(36).slice(2, 10), ...c });

@@ -3,8 +3,7 @@
 // vetos y la fotografía de la persona. Pedido del usuario: «al iniciar sesión se debe descargar una base de datos local para
 // que las consultas sean rápidas y no dependamos del internet». Personas e IDs inventados.
 // La base local es sólo de la planta que la tiene (regla tarjeta.baseLocal de api/plantas/cdu.json): esta prueba va contra CDU
-// (tests/referencia/plantas.sh), con su lector de QR en la página y la cámara simulada. Que ATC entra directo, sin «Preparando este
-// equipo», lo prueba atc_como_antes_pantalla_test.js.
+// (tests/referencia/plantas.sh), con su lector de QR en la página y la cámara simulada.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const B = 'http://localhost:8796/controlaccesos-cdu/';
@@ -246,6 +245,22 @@ async function leer(p, codigo, boton) {
     await p.waitForURL(/accesos\.html$/, { timeout: 20000 });
     ok(true, '«Reintentar» con conexión: baja los avisos y entra');
     ok(!p.errores.length, 'sin errores (reintentar)' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
+    await p.waitForTimeout(3000);
+
+    // ── 8) Un equipo nuevo con muchas fotos: a lo más 6 o 7 por segundo (el hosting acepta 20 conexiones nuevas por segundo entre todos) ──
+    const horas = [], UNA = jpg(30, 90, 160);
+    await p.route('**/descargar.php**', ruta => { horas.push(Date.now()); return ruta.fulfill({ status: 200, contentType: 'image/jpeg', body: UNA }); });
+    const r8 = await p.evaluate(async () => {
+      const f = JSON.parse(localStorage.getItem('ca_cdu_accesos_fichas') || '{}'); f.fotos = f.fotos || {};
+      for (let i = 0; i < 30; i++) f.fotos['8' + String(i).padStart(3, '0')] = 900000 + i;
+      localStorage.setItem('ca_cdu_accesos_fichas', JSON.stringify(f));
+      const e = await CA_BASE.sincronizarFotos();
+      return { bajando: e.bajando, fotos: e.fotos };
+    });
+    const nuevas = horas.slice(-30), porSegundo = Math.max(...nuevas.map(t => nuevas.filter(x => x >= t && x < t + 1000).length));
+    ok(horas.length >= 30 && r8.fotos >= 30 && porSegundo <= 8, `30 fotos nuevas: bajan todas (${r8.fotos} en el equipo), a lo más ${porSegundo} por segundo`);
+    await p.unroute('**/descargar.php**');
+    ok(!p.errores.length, 'sin errores (muchas fotos)' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
     await ctx.close();
   } catch (err) {
     fallas++; console.log('FALLA ' + (err && err.stack || err));

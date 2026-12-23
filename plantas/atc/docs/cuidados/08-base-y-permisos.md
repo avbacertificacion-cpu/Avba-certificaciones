@@ -36,7 +36,7 @@ todo»): sin él, el renglón dice «HERRAMIENTA O MATERIAL» con su foto y cuá
 permiso—, radio —también un «Otro» de antes cuyos datos dicen radio: `tipoVisto`— y otro) y cada permiso con sus dos fotos (`htmlPermisoCaseta`). En la lectura continua la página manda a la app `grande`
 (los iconos) y `grandeTexto` (el letrero): la app que responde `grande: true` en `disponible()` los pinta en grande en su
 panel; a la anterior le llegan como renglones, igual que antes. «Cargar permisos» pone las tablets con las computadoras
-y los radios en su propio tipo (`tipoDeEquipo`).
+y los radios en su propio tipo (`tipoDeEquipo`; las herramientas, en singular o plural: taladro, pinzas, desarmador, martillo, esmeriladora, escalera…).
 
 **En CDU, sólo iconos muy grandes** (regla `tarjeta.permisosVisual`; pedido del usuario: «al escanear el QR aparezca en la pantalla iconos muy grandes de permiso, o sea, computadora, celular, pantalla… En el ingreso no necesito información específica como series, modelos… Solo en el acceso necesito que sea muy visual»): la confirmación de ENTRADA/SALIDA, «Última credencial leída» y la pantalla completa de la tableta sola enseñan un cuadro grande por clase de equipo (`htmlPermisosVisual`, `.pmv`; en `js/lector-qr.js`, `permisos` → `.lqr-p-pm`: CELULAR, COMPUTADORA, TABLET, **PANTALLA** —un monitor, `esPantalla`; no la «pantalla facial»—, RADIO, HERRAMIENTA con lo que es, OTRO), «×2» si son varios y «VENCIDO», sin serie, modelo ni fotos (siguen en «Buscar persona» y en Personal y permisos); quien no tiene, «🚫 SIN PERMISOS DE EQUIPOS». ATC, como siempre. Prueba: `permisos_visual_pantalla_test.js`.
 

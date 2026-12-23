@@ -103,6 +103,14 @@ async function buscar(p, q) {
     ok(await hasta(async () => !(await g.$('#tarjeta-ultima .pmc')) && /Sin permisos especiales/.test(await txt(g, '#tarjeta-ultima'))), '…y deja de verse al momento');
     await buscar(g, '00287');
     ok(!(await g.$('#per-permisos .pmc')), '«Buscar persona» tampoco lo enseña');
+    // Un ID que no está en la base, con un equipo «Otro»: la pregunta lo dice completo (antes: «de otro permiso (…) de el ID 777»)
+    const rf = await post(ATC, 'PERMISO_AGREGAR', 'tok-admin', { codigo: '00777', tipos: 'OTRO', detalle: 'Cámara GoPro', vigencia: '' });
+    await g.reload(); await g.waitForTimeout(2500);
+    await buscar(g, '00777');
+    g.__dialogo = '';
+    await g.click('#per-permisos [data-pm-quitar="' + rf.id + '"]');
+    ok(/^¿Quitar el permiso de otro equipo \(«Cámara GoPro»\) del ID 00777\?/.test(g.__dialogo || ''), 'de un ID que no está en la base: «' + (g.__dialogo || '').split('\n')[0] + '»');
+    ok(await hasta(() => sql('ca_prueba', `SELECT activo FROM personal_permisos WHERE id=${rf.id}`) === '0'), '…y se quita');
     await g.close();
 
     // Otra tableta (otro guardia): ya no lo tiene en su copia

@@ -1026,7 +1026,9 @@ class Personal {
         $perm = $this->permisosDe(array_column($filas, 'clave'), $usr);
         $r = ['status' => 'success', 'total' => $total, 'desde' => $desde,
               'total_base' => (int)$this->pdo->query("SELECT COUNT(*) FROM personal")->fetchColumn(),
-              'con_permisos' => (int)$this->pdo->query("SELECT COUNT(DISTINCT clave) FROM personal_permisos WHERE activo = 1")->fetchColumn(),
+              // (donde el sistema pone los IDs —CDU—, sólo los de la base, que son los que se ven aquí; en ATC también los de fuera: fuera_base)
+              'con_permisos' => (int)$this->pdo->query("SELECT COUNT(DISTINCT clave) FROM personal_permisos WHERE activo = 1"
+                                                      . (Planta::ids()['automaticos'] ? ' AND clave IN (SELECT clave FROM personal)' : ''))->fetchColumn(),
               'personas' => array_map(fn($f) => self::filaPersona($f) + ['permisos' => $perm[$f['clave']] ?? []], $filas),
               'tipos' => self::tipos(),
               // La planta que pone sus IDs (CDU): el ID de alguien nuevo puede quedar vacío (se le pone éste)
@@ -1642,9 +1644,9 @@ class Personal {
         return ['status' => 'success', 'message' => 'Se quitó el permiso de ' . self::textoTipos($f) . ' del ID ' . self::idMostrado((string)$f['clave']) . '.'];
     }
 
-    /** «celular», «computadora y radio»: los tipos de un permiso, para los mensajes. */
+    /** «celular», «computadora y radio», «otro equipo»: los tipos de un permiso, para los mensajes («el permiso de …»). */
     private static function textoTipos(array $f): string {
-        $t = array_map(fn($x) => preg_replace('/^permiso de /u', '', mb_strtolower(self::tipos()[$x] ?? $x)), self::tiposDe($f['tipos']));
+        $t = array_map(fn($x) => $x === 'OTRO' ? 'otro equipo' : preg_replace('/^permiso de /u', '', mb_strtolower(self::tipos()[$x] ?? $x)), self::tiposDe($f['tipos']));
         return $t ? implode(' y ', $t) : 'equipo';
     }
 
@@ -1831,7 +1833,8 @@ class Personal {
         if (preg_match('/ (RADIO|RADIOS|RADIOCOMUNICADOR|WALKIE|WALKIES|HANDY|HANDIE|TALKIE) /', $t)) return 'RADIO';
         if (preg_match('/ (LAPTOP|LAP TOP|COMPUTADORA|COMPUTO|PC|NOTEBOOK|MACBOOK|TABLET|TABLETA|IPAD) /', $t)) return 'COMPUTADORA';
         if (isset(self::tipos()['MOCHILA']) && preg_match('/ (MOCHILA|MOCHILAS|BACKPACK|MORRAL|MORRALES) /', $t)) return 'MOCHILA';   // (sólo donde existe: CDU)
-        if (preg_match('/ (HERRAMIENTA|HERRAMIENTAS|MATERIAL|MATERIALES|MANGUERA|MANGUERAS|TALADRO|ESMERIL|PULIDORA|LLAVE|PINZA|MULTIMETRO) /', $t)) return 'HERRAMIENTA';
+        if (preg_match('/ (HERRAMIENTAS?|MATERIAL(ES)?|MANGUERAS?|TALADROS?|ROTOMARTILLOS?|ESMERIL(ES)?|ESMERILADORAS?|PULIDORAS?|LLAVES?|PINZAS?|MULTIMETROS?|DESARMADOR(ES)?|DESTORNILLADOR(ES)?'
+                     . '|MARTILLOS?|MARROS?|CINCEL(ES)?|SEGUETAS?|FLEXOMETROS?|MATRACAS?|BROCAS?|SOLDADORAS?|SOPLETES?|CAUTIN(ES)?|ESCALERAS?|POLIPASTOS?|ESLINGAS?|GRILLETES?) /', $t)) return 'HERRAMIENTA';
         return 'OTRO';                                                     // pantalla, monitor, teclado…
     }
     private static function fechaDeExcel(string $v): ?string {
