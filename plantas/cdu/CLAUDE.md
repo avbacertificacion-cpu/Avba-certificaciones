@@ -28,7 +28,8 @@ programados, el control documental, la misma tableta para entrada y salida, y la
 
 El detalle de cada tema está en `docs/`: léelo antes de cambiar algo. Se escribieron cuando las tres plantas compartían el código: donde dicen
 «sólo en CDU» es aquí; «sólo en ATC» o «sólo en TMZ», aquí NO pasa. Un cuidado que se mencione y no esté en esta lista es de otra planta
-(`plantas/atc/docs/cuidados`, `plantas/tmz/docs/cuidados`). Al cambiar algo, actualiza aquí su documento.
+(`plantas/atc/docs/cuidados`, `plantas/tmz/docs/cuidados`). Una prueba que se mencione y no esté en
+`tests/referencia` es de otra planta o de la conexión (`conexion/pruebas`). Al cambiar algo, actualiza aquí su documento.
 
 - [Los perfiles: qué ve y qué puede cada uno](docs/perfiles.md)
 - [Cómo probar](docs/probar.md): `bash tests/referencia/correr.sh` desde esta carpeta.

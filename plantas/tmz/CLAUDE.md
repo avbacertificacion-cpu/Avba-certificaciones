@@ -23,8 +23,8 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 El detalle de cada tema está en `docs/`: léelo antes de cambiar algo. Se escribieron cuando las tres plantas compartían el código. **Casi todo lo que dice
 «sólo en CDU» también pasa aquí** (TMZ nació con las reglas de CDU: lo que manda es `api/plantas/tmz.json`), con los números de TMZ: donde dice
 «AVBA-0001» es «TMZ-0001»; 10001 es 30001; 90001 es 70001; «CDU-0100» es «VIS-0100»; `ca_cdu_` es `ca_tmz_`. «Sólo en ATC», aquí NO pasa (salvo los
-descansos). Un cuidado que se mencione y no esté en esta lista es de otra planta (`plantas/atc/docs/cuidados`, `plantas/cdu/docs/cuidados`). Al
-cambiar algo, actualiza aquí su documento.
+descansos). Un cuidado que se mencione y no esté en esta lista es de otra planta (`plantas/atc/docs/cuidados`, `plantas/cdu/docs/cuidados`). Una prueba
+que se mencione y no esté en `tests/referencia` es de otra planta o de la conexión (`conexion/pruebas`). Al cambiar algo, actualiza aquí su documento.
 
 - [Los perfiles: qué ve y qué puede cada uno](docs/perfiles.md)
 - [Cómo probar](docs/probar.md): `bash tests/referencia/correr.sh` desde esta carpeta.
