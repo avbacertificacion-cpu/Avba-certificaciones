@@ -1,0 +1,140 @@
+name: Subir una planta desde esta máquina
+
+# Un intento de publicar-planta.yml: sube UNA planta a su carpeta de Hostinger. Si Hostinger no le contesta a esta máquina, termina sin error y
+# sin «listo»: el siguiente intento va en otra (el último, en rojo).
+#
+# config/config.php NO se sube: vive sólo en el servidor con los datos de la base de cada planta (lo escribe instalar.php).
+# SCP nunca borra lo que ya está en el servidor: lo que una planta deja de usar se quita a mano.
+
+on:
+  workflow_call:
+    inputs:
+      planta: { type: string, required: true }
+      carpeta: { type: string, required: true }
+      ensayo: { type: boolean, default: false }
+      elegidas: { type: string, default: '' }
+      ultima: { type: boolean, default: false }
+    outputs:
+      listo:
+        description: '«si» cuando la planta ya quedó arriba'
+        value: ${{ jobs.subir.outputs.listo }}
+
+permissions:
+  contents: read
+
+jobs:
+  subir:
+    name: subir
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      listo: ${{ steps.scp.outcome == 'success' && 'si' || 'no' }}
+    env:
+      PLANTA: ${{ inputs.planta }}
+      DESTINO: ${{ inputs.ensayo && '/home/u218429682/avba-ensayo' || '/home/u218429682/domains/gestion.avba.com.mx/public_html' }}/${{ inputs.carpeta }}
+    steps:
+      - name: ¿Hostinger le contesta a esta máquina?
+        id: llega
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          ULTIMA: ${{ inputs.ultima }}
+        run: |
+          for i in 1 2; do
+            if timeout 15 bash -c 'exec 3<>"/dev/tcp/$SSH_HOST/$SSH_PORT" && head -c 4 <&3 | grep -q SSH'; then echo "Sí."; echo "si=si" >> "$GITHUB_OUTPUT"; exit 0; fi
+            sleep 5
+          done
+          if [ "$ULTIMA" = true ]; then
+            echo "::error title=${PLANTA}: no se publicó::Hostinger no contestó desde tres máquinas distintas. Sale sola con el siguiente push."; exit 1
+          fi
+          echo "::notice title=${PLANTA}::Hostinger no le contesta a esta máquina de GitHub: se sube desde otra."
+
+      # Lo más nuevo de la rama, no lo de este push: si mientras esperaba llegó otro, nunca se regresa a lo anterior
+      - uses: actions/checkout@v4
+        if: steps.llega.outputs.si == 'si'
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Revisar que se pueda publicar
+        if: steps.llega.outputs.si == 'si'
+        env:
+          MENSAJE: ${{ github.event.head_commit.message }}
+          ELEGIDAS: ${{ inputs.elegidas }}
+        run: |
+          node herramientas/que-publicar.mjs --candado "$PLANTA"
+          node herramientas/revisar.mjs "$PLANTA"
+          echo "HUELLA=$(node herramientas/huella.mjs "$PLANTA")" >> "$GITHUB_ENV"
+          echo "COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      # mPDF y PHPMailer (composer.json / composer.lock de la planta)
+      - name: Dependencias de PHP
+        if: steps.llega.outputs.si == 'si'
+        working-directory: plantas/${{ inputs.planta }}
+        run: |
+          for i in 1 2 3; do
+            composer install --no-dev --optimize-autoloader --no-interaction --no-progress && exit 0
+            sleep 15
+          done
+          exit 1
+
+      # paquete/1: publicado.json «en camino»; paquete/2: la planta; paquete/3: publicado.json con su huella. Se descomprimen en ese orden:
+      # si se corta a la mitad queda «en camino», que no coincide con nada, y el siguiente intento la vuelve a publicar completa
+      - name: Armar lo que se publica
+        if: steps.llega.outputs.si == 'si'
+        run: |
+          set -euo pipefail
+          test -n "$HUELLA"; test ! -e publicado.json
+          mkdir -p "$RUNNER_TEMP/p/1" "$RUNNER_TEMP/p/3"
+          mv "plantas/$PLANTA" "$RUNNER_TEMP/p/2"
+          # Fuera el resto del repositorio (las otras plantas, la app, las herramientas) y sus credenciales
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+          mv "$RUNNER_TEMP/p" paquete
+          cd paquete/2
+          # De config/ sólo se publica su .htaccess (cierra la carpeta); el config.php del servidor no se toca porque aquí no existe
+          find config -type f ! -name .htaccess -delete
+          # Material de trabajo: el esquema de la base, las pruebas y los documentos
+          rm -rf sql tests docs
+          rm -f CLAUDE.md README.md .gitignore composer.json composer.lock
+          test -f api/index.php; test -f .htaccess; test -f uploads/accesos/.htaccess; test -f vendor/autoload.php
+          cd ..
+          f="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          printf '{"planta":"%s","huella":"en camino","commit":"","fecha":"%s"}\n' "$PLANTA" "$f" > 1/publicado.json
+          printf '{"planta":"%s","huella":"%s","commit":"%s","fecha":"%s"}\n' "$PLANTA" "$HUELLA" "$COMMIT" "$f" > 3/publicado.json
+          cat 3/publicado.json; ls -A 2; echo "Destino: $DESTINO"
+
+      - name: Subir por SCP
+        id: scp
+        if: steps.llega.outputs.si == 'si'
+        continue-on-error: ${{ !inputs.ultima }}
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT }}
+          username: ${{ secrets.SSH_USERNAME }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          source: "paquete/1,paquete/2,paquete/3"
+          target: ${{ env.DESTINO }}
+          strip_components: 2
+          overwrite: true
+          timeout: 60s
+
+      # Lo que contesta el sitio: la huella, tres archivos iguales a los de aquí y que la API responda
+      - name: Comprobar lo publicado
+        if: steps.scp.outcome == 'success' && !inputs.ensayo
+        env:
+          URL: https://gestion.avba.com.mx/${{ inputs.carpeta }}
+        run: |
+          for i in 1 2 3 4; do
+            bien=1; t="$(date +%s)"
+            r="$(curl -fsS -m 20 "$URL/publicado.json?t=$t" || true)"; echo "$r"
+            case "$r" in *"$HUELLA"*) ;; *) bien=0 ;; esac
+            for f in login.html accesos.html js/planta.js; do
+              curl -fsS -m 30 "$URL/$f?t=$t" -o /tmp/f || bien=0
+              cmp -s /tmp/f "paquete/2/$f" || { echo "· $f todavía no es el de esta versión"; bien=0; }
+            done
+            curl -sS -m 20 "$URL/api/index.php?action=APP_ANUNCIADA&t=$t" | grep -q '"status":"success"' || { echo "· la API no contestó bien"; bien=0; }
+            [ $bien = 1 ] && { echo "✔ ${PLANTA}: el sitio ya tiene esta versión"; exit 0; }
+            sleep 10
+          done
+          echo "::warning title=${PLANTA}::Se subió, pero el sitio no contestó con esta versión: hay que revisarlo"

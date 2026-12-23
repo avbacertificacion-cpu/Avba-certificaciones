@@ -1,0 +1,52 @@
+name: Publicar una planta (hasta en tres máquinas)
+
+# Lo llama deploy-control-accesos.yml, una vez por planta. Hostinger no le contesta a algunas de las máquinas de GitHub (de 212 publicaciones,
+# 19 cayeron en una así) y a ésas esperar y volver a intentar nunca les sirvió: lo que sirve es intentarlo desde OTRA. Por eso cada intento es
+# un trabajo aparte, que GitHub da a una máquina nueva. Lo que hace cada una: subir-planta.yml.
+
+on:
+  workflow_call:
+    inputs:
+      planta: { type: string, required: true }
+      carpeta: { type: string, required: true }
+      ensayo: { type: boolean, default: false }
+      elegidas: { type: string, default: '' }
+
+permissions:
+  contents: read
+
+jobs:
+  maquina1:
+    name: publicar
+    uses: ./.github/workflows/subir-planta.yml
+    with:
+      planta: ${{ inputs.planta }}
+      carpeta: ${{ inputs.carpeta }}
+      ensayo: ${{ inputs.ensayo }}
+      elegidas: ${{ inputs.elegidas }}
+    secrets: inherit
+
+  maquina2:
+    name: otra máquina
+    needs: maquina1
+    if: needs.maquina1.result == 'success' && needs.maquina1.outputs.listo != 'si'
+    uses: ./.github/workflows/subir-planta.yml
+    with:
+      planta: ${{ inputs.planta }}
+      carpeta: ${{ inputs.carpeta }}
+      ensayo: ${{ inputs.ensayo }}
+      elegidas: ${{ inputs.elegidas }}
+    secrets: inherit
+
+  maquina3:
+    name: la última
+    needs: maquina2
+    if: needs.maquina2.result == 'success' && needs.maquina2.outputs.listo != 'si'
+    uses: ./.github/workflows/subir-planta.yml
+    with:
+      planta: ${{ inputs.planta }}
+      carpeta: ${{ inputs.carpeta }}
+      ensayo: ${{ inputs.ensayo }}
+      elegidas: ${{ inputs.elegidas }}
+      ultima: true
+    secrets: inherit

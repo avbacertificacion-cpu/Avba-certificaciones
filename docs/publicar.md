@@ -9,8 +9,9 @@
    Si era a propósito: `[publicar: cdu]` en el mensaje del siguiente commit.
 3. **La revisión** (`herramientas/revisar.mjs`): choques sin resolver, PHP, JavaScript y JSON que no se entienden, la identidad de la planta y que la
    conexión sea igual en todas. Con algo mal, no sube.
-4. **Sube** por SCP a su carpeta de `public_html` (hasta 4 intentos en ~15 minutos: Hostinger a veces no contesta) y **comprueba** que el sitio ya
-   tenga esa versión. `config/config.php` vive sólo en el servidor; SCP nunca borra: lo que una planta deja de usar se quita a mano.
+4. **Sube** por SCP a su carpeta de `public_html` y **comprueba** que el sitio ya tenga esa versión. Hostinger no le contesta a algunas de las máquinas
+   de GitHub (~1 de cada 11) y a ésas esperar no les sirve: hasta tres intentos, cada uno en OTRA máquina (`publicar-planta.yml` → `subir-planta.yml`).
+   `config/config.php` vive sólo en el servidor; SCP nunca borra: lo que una planta deja de usar se quita a mano.
 
 En el mensaje del commit:
 

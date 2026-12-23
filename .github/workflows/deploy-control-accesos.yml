@@ -11,12 +11,7 @@ name: Publicar las plantas en Hostinger
 # Con [ensayo] nada llega al sitio: se sube a ~/avba-ensayo.
 # El candado: el título del commit nombra la planta que cambia («ATC: …», «TODAS: …»); si no la nombra, no se publica.
 # (El botón «Run workflow» de GitHub sólo aparece para flujos que están en la rama por omisión, main.)
-# Una planta nueva es una carpeta nueva en plantas/: este archivo no se toca.
-#
-# config/config.php NO se sube: vive sólo en el servidor con los datos de la base de cada planta (lo escribe instalar.php).
-# SCP nunca borra lo que ya está en el servidor: lo que una planta deja de usar se quita a mano.
-#
-# El SCP a Hostinger a veces no conecta a la primera: se intenta hasta 4 veces, con pausas de 1, 3 y 10 minutos.
+# Una planta nueva es una carpeta nueva en plantas/: estos archivos no se tocan.
 
 on:
   workflow_dispatch:
@@ -39,7 +34,6 @@ jobs:
     outputs:
       plantas: ${{ steps.que.outputs.plantas }}
       detenidas: ${{ steps.que.outputs.detenidas }}
-      ensayo: ${{ contains(github.event.head_commit.message, '[ensayo]') && 'si' || 'no' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,162 +46,25 @@ jobs:
         run: node herramientas/que-publicar.mjs
 
   publicar:
-    name: Publicar ${{ matrix.p.planta }}
+    name: ${{ matrix.p.planta }}
     needs: decidir
     if: needs.decidir.outputs.plantas != '[]' && needs.decidir.outputs.plantas != ''
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false             # si una falla, las otras siguen
+      max-parallel: 3
+      matrix:
+        p: ${{ fromJSON(needs.decidir.outputs.plantas) }}
     # Dos publicaciones de la MISMA planta van una después de la otra; las de plantas distintas no se esperan
     concurrency:
       group: publicar-${{ matrix.p.planta }}
       cancel-in-progress: false
-    strategy:
-      fail-fast: false             # si una falla, las otras siguen
-      max-parallel: 1
-      matrix:
-        p: ${{ fromJSON(needs.decidir.outputs.plantas) }}
-    env:
-      PLANTA: ${{ matrix.p.planta }}
-      DESTINO: ${{ needs.decidir.outputs.ensayo == 'si' && '/home/u218429682/avba-ensayo' || '/home/u218429682/domains/gestion.avba.com.mx/public_html' }}/${{ matrix.p.carpeta }}
-    steps:
-      # Lo más nuevo de la rama, no lo de este push: si mientras esperaba llegó otro, nunca se regresa a lo anterior
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
-          fetch-depth: 0
-
-      - name: Revisar que se pueda publicar
-        env:
-          MENSAJE: ${{ github.event.head_commit.message }}
-          ELEGIDAS: ${{ inputs.plantas }}
-        run: |
-          node herramientas/que-publicar.mjs --candado "$PLANTA"
-          node herramientas/revisar.mjs "$PLANTA"
-          echo "HUELLA=$(node herramientas/huella.mjs "$PLANTA")" >> "$GITHUB_ENV"
-          echo "COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-
-      # mPDF y PHPMailer (composer.json / composer.lock de la planta)
-      - name: Dependencias de PHP
-        working-directory: plantas/${{ matrix.p.planta }}
-        run: composer install --no-dev --optimize-autoloader --no-interaction --no-progress
-
-      # paquete/1: publicado.json «en camino»; paquete/2: la planta; paquete/3: publicado.json con su huella. Se descomprimen en ese orden:
-      # si se corta a la mitad queda «en camino», que no coincide con nada, y el siguiente push la vuelve a publicar completa
-      - name: Armar lo que se publica
-        run: |
-          set -euo pipefail
-          test -n "$HUELLA"; test ! -e publicado.json
-          mkdir -p "$RUNNER_TEMP/p/1" "$RUNNER_TEMP/p/3"
-          mv "plantas/$PLANTA" "$RUNNER_TEMP/p/2"
-          # Fuera el resto del repositorio (las otras plantas, la app, las herramientas) y sus credenciales
-          find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-          mv "$RUNNER_TEMP/p" paquete
-          cd paquete/2
-          # De config/ sólo se publica su .htaccess (cierra la carpeta); el config.php del servidor no se toca porque aquí no existe
-          find config -type f ! -name .htaccess -delete
-          # Material de trabajo: el esquema de la base, las pruebas y los documentos
-          rm -rf sql tests docs
-          rm -f CLAUDE.md README.md .gitignore composer.json composer.lock
-          test -f api/index.php; test -f .htaccess; test -f uploads/accesos/.htaccess; test -f vendor/autoload.php
-          cd ..
-          f="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          printf '{"planta":"%s","huella":"en camino","commit":"","fecha":"%s"}\n' "$PLANTA" "$f" > 1/publicado.json
-          printf '{"planta":"%s","huella":"%s","commit":"%s","fecha":"%s"}\n' "$PLANTA" "$HUELLA" "$COMMIT" "$f" > 3/publicado.json
-          cat 3/publicado.json; ls -A 2; echo "Destino: $DESTINO"
-
-      - name: Subir por SCP (intento 1 de 4)
-        id: scp1
-        continue-on-error: true
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          port: ${{ secrets.SSH_PORT }}
-          username: ${{ secrets.SSH_USERNAME }}
-          password: ${{ secrets.SSH_PASSWORD }}
-          source: "paquete/1,paquete/2,paquete/3"
-          target: ${{ env.DESTINO }}
-          strip_components: 2
-          overwrite: true
-          timeout: 60s
-
-      - name: Esperar antes del segundo intento
-        if: steps.scp1.outcome == 'failure'
-        run: sleep 60
-
-      - name: Subir por SCP (intento 2 de 4)
-        id: scp2
-        if: steps.scp1.outcome == 'failure'
-        continue-on-error: true
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          port: ${{ secrets.SSH_PORT }}
-          username: ${{ secrets.SSH_USERNAME }}
-          password: ${{ secrets.SSH_PASSWORD }}
-          source: "paquete/1,paquete/2,paquete/3"
-          target: ${{ env.DESTINO }}
-          strip_components: 2
-          overwrite: true
-          timeout: 60s
-
-      - name: Esperar antes del tercer intento
-        if: steps.scp1.outcome == 'failure' && steps.scp2.outcome == 'failure'
-        run: sleep 180
-
-      - name: Subir por SCP (intento 3 de 4)
-        id: scp3
-        if: steps.scp1.outcome == 'failure' && steps.scp2.outcome == 'failure'
-        continue-on-error: true
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          port: ${{ secrets.SSH_PORT }}
-          username: ${{ secrets.SSH_USERNAME }}
-          password: ${{ secrets.SSH_PASSWORD }}
-          source: "paquete/1,paquete/2,paquete/3"
-          target: ${{ env.DESTINO }}
-          strip_components: 2
-          overwrite: true
-          timeout: 60s
-
-      - name: Esperar antes del cuarto intento
-        if: steps.scp1.outcome == 'failure' && steps.scp2.outcome == 'failure' && steps.scp3.outcome == 'failure'
-        run: sleep 600
-
-      - name: Subir por SCP (intento 4 de 4)
-        id: scp4
-        if: steps.scp1.outcome == 'failure' && steps.scp2.outcome == 'failure' && steps.scp3.outcome == 'failure'
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          port: ${{ secrets.SSH_PORT }}
-          username: ${{ secrets.SSH_USERNAME }}
-          password: ${{ secrets.SSH_PASSWORD }}
-          source: "paquete/1,paquete/2,paquete/3"
-          target: ${{ env.DESTINO }}
-          strip_components: 2
-          overwrite: true
-          timeout: 60s
-
-      # Lo que contesta el sitio: la huella, tres archivos iguales a los de aquí y que la API responda
-      - name: Comprobar lo publicado
-        if: needs.decidir.outputs.ensayo != 'si'
-        env:
-          URL: https://gestion.avba.com.mx/${{ matrix.p.carpeta }}
-        run: |
-          bien=0
-          for i in 1 2 3 4; do
-            bien=1; t="$(date +%s)"
-            r="$(curl -fsS -m 20 "$URL/publicado.json?t=$t" || true)"; echo "$r"
-            case "$r" in *"$HUELLA"*) ;; *) bien=0 ;; esac
-            for f in login.html accesos.html js/planta.js; do
-              curl -fsS -m 30 "$URL/$f?t=$t" -o /tmp/f || bien=0
-              cmp -s /tmp/f "paquete/2/$f" || { echo "· $f todavía no es el de esta versión"; bien=0; }
-            done
-            curl -sS -m 20 "$URL/api/index.php?action=APP_ANUNCIADA&t=$t" | grep -q '"status":"success"' || { echo "· la API no contestó bien"; bien=0; }
-            [ $bien = 1 ] && { echo "✔ ${PLANTA}: el sitio ya tiene esta versión"; exit 0; }
-            sleep 10
-          done
-          echo "::warning title=${PLANTA}::Se subió, pero el sitio no contestó con esta versión: hay que revisarlo"
+    uses: ./.github/workflows/publicar-planta.yml
+    with:
+      planta: ${{ matrix.p.planta }}
+      carpeta: ${{ matrix.p.carpeta }}
+      ensayo: ${{ contains(github.event.head_commit.message, '[ensayo]') }}
+      elegidas: ${{ inputs.plantas || '' }}
+    secrets: inherit
 
   # Una planta que un commit cambió sin nombrarla en su título no se publica: aquí se dice en rojo (el detalle, en «Qué plantas cambiaron»)
   detenidas:
