@@ -23,7 +23,7 @@ TANDA=${TANDA:-0}; [ "$TANDA" = 0 ] && OUT=/tmp/ca-pruebas/$P || OUT=/tmp/ca-pru
 TIEMPOS=/tmp/ca-pruebas/tiempos-$P
 sed -nE 's/^correr +(nueva|sigue) +([^ ]+) .*/\2/p' "$R/$G" > "$OUT/todas"
 if [ $# -gt 0 ]; then for f in "$@"; do grep -F -- "$f" "$OUT/todas"; done | awk '!v[$0]++' > "$OUT/cola"; else cp "$OUT/todas" "$OUT/cola"; fi
-[ -f "$TIEMPOS" ] && awk 'NR==FNR{t[$1]=$2;next}{print (($1 in t)?t[$1]:999)"\t"$1}' "$TIEMPOS" "$OUT/cola" | sort -k1,1nr -s | cut -f2 > "$OUT/cola2" && mv "$OUT/cola2" "$OUT/cola"
+[ -s "$TIEMPOS" ] && awk 'NR==FNR{t[$1]=$2;next}{print (($1 in t)?t[$1]:999)"\t"$1}' "$TIEMPOS" "$OUT/cola" | sort -k1,1nr -s | cut -f2 > "$OUT/cola2" && mv "$OUT/cola2" "$OUT/cola"
 N=$(wc -l < "$OUT/cola"); [ "$N" -gt 0 ] || { echo "No hay pruebas con ese nombre"; exit 1; }
 W=${TRABAJADORES:-4}; [ "$W" -gt "$N" ] && W=$N
 echo "$P: $N pruebas, $W a la vez · $OUT"; : > "$OUT/resumen"; : > "$OUT/tiempos"
@@ -45,6 +45,6 @@ trabajador() {
   done
 }
 for n in $(seq 1 "$W"); do trabajador "$((TANDA * 10 + n))" & done; wait
-{ cat "$OUT/tiempos"; [ -f "$TIEMPOS" ] && awk 'NR==FNR{v[$1]=1;next}!($1 in v)' "$OUT/tiempos" "$TIEMPOS"; } > "$TIEMPOS.nuevo"; mv -f "$TIEMPOS.nuevo" "$TIEMPOS"
+{ cat "$OUT/tiempos"; [ -f "$TIEMPOS" ] && awk 'FILENAME==ARGV[1]{v[$1]=1;next}!($1 in v)' "$OUT/tiempos" "$TIEMPOS"; } > "$TIEMPOS.nuevo"; mv -f "$TIEMPOS.nuevo" "$TIEMPOS"
 B=$(grep -c '^BIEN' "$OUT/resumen"); M=$(grep -c '^MAL' "$OUT/resumen")
 echo "$P: $B bien, $M mal de $N"; [ "$M" = 0 ] && [ "$B" = "$N" ]

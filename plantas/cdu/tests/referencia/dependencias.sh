@@ -8,9 +8,12 @@ poner_vendor() {
   local huella dir
   huella=$(cat "$1/composer.json" "$1/composer.lock" | sha1sum | cut -c1-12)
   dir=/tmp/ca-dependencias/$huella
-  if [ ! -f "$dir/vendor/autoload.php" ]; then
-    mkdir -p "$dir"; cp "$1/composer.json" "$1/composer.lock" "$dir/"
-    ( cd "$dir" && composer install --no-interaction --no-progress -q ) || { echo "No se pudieron instalar las librerías de PHP (composer)"; return 1; }
+  if [ ! -f "$dir/listo" ]; then
+    # (con llave: varias pruebas a la vez que llegan aquí no se estorban; la primera instala y las demás la esperan)
+    mkdir -p "$dir"
+    ( flock 9; [ -f "$dir/listo" ] && exit 0
+      cp "$1/composer.json" "$1/composer.lock" "$dir/" && rm -rf "$dir/vendor" && cd "$dir" &&
+      composer install --no-interaction --no-progress -q && touch "$dir/listo" ) 9> "$dir.llave" || { echo "No se pudieron instalar las librerías de PHP (composer)"; return 1; }
   fi
   rm -rf "$2/vendor"; ln -sfn "$dir/vendor" "$2/vendor"
 }
