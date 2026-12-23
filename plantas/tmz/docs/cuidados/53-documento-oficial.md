@@ -1,4 +1,10 @@
-# Cuidado 53 · Se entra con la INE, la licencia o el pasaporte
+# Cuidado 53 · Entrar con la INE, la licencia o el pasaporte (APAGADO: en TMZ se entra sólo con el QR)
+
+**Apagado desde el 23/12/2026** (pedido del usuario: «Recuerda que la lectura será solo de qr»): `tarjeta.documentoOficial` en `false` en
+`api/plantas/tmz.json`. La cámara lee sólo el QR de cada persona (su ID, desde el 30001, o el carnet «TMZ-0001»), no baja el lector de documentos, el
+botón del guardia dice «Con el QR de cada persona» (`textoLeer`), y el portal de las empresas y la invitación hablan del QR. El servidor rechaza ligar
+documentos (`DocumentoOficial::disponible`). Para volver a prenderlo basta poner la regla en `true`: lo de abajo es lo que hace entonces. Sus pruebas
+siguen corriendo con la regla prendida sólo en el laboratorio (`con_documento` de `tests/referencia/correr.sh`).
 
 **TMZ: se entra enseñando un documento oficial —la INE, la licencia o el pasaporte— y el QR queda de respaldo** (pedido del usuario,
 22/12/2026: «Y si en TMZ validamos la entrada con documentos oficiales el principal es ine o licencia, de ahí pasaporte, con eso evitamos generar

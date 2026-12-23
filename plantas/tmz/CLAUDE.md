@@ -6,11 +6,12 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 - **Dirección:** https://gestion.avba.com.mx/controlaccesos-tmz/ (en el hosting, `public_html/controlaccesos-tmz`). Clave en el código: `tmz`; en el
   navegador guarda con `ca_tmz_`.
 - **Sus reglas** están en `api/plantas/tmz.json` (cada una explicada en su nota), encima de `api/accesos-tarjeta.json`.
-- **App:** «AVBA TMZ» (`mx.com.avba.controlaccesos.tmz`): abre esta página, que lee la **INE** o el **QR** con la cámara (`js/lector-qr.js`).
+- **App:** «AVBA TMZ» (`mx.com.avba.controlaccesos.tmz`): abre esta página, que lee el **QR** con la cámara (`js/lector-qr.js`).
 
 ## Qué la distingue
 
-- **Se entra enseñando un documento oficial** —la INE por atrás, la licencia o el pasaporte— y el QR queda de respaldo (cuidado 53).
+- **Se entra sólo con el QR de cada persona** (pedido del usuario, 23/12/2026). Entrar con la INE, la licencia o el pasaporte está hecho y **apagado**
+  (regla `tarjeta.documentoOficial`, cuidado 53).
 - **La base por empresa decide quién entra** (cuidado 54): cada empresa con su correo y su gente apta o no apta; quien no está en ella no entra. Se cambia
   en la plataforma o en una hoja de Google, y cada una recibe lo de la otra. Los QR de cada empresa se mandan a su correo con un botón.
 - **El administrador de la planta y el guardia ven sólo lo indispensable** (cuidado 55).
@@ -85,7 +86,7 @@ que se mencione y no esté en `tests/referencia` es de otra planta o de la conex
 - [50](docs/cuidados/50-planta-tmz.md) La planta TMZ (Quantum Tamazunchale): sus números y su app
 - [51](docs/cuidados/51-control-documental.md) El control documental de contratistas (Gemini, invitaciones, QR de cada persona)
 - [52](docs/cuidados/52-entrada-y-salida-sola.md) La misma tableta registra la entrada y la salida
-- [53](docs/cuidados/53-documento-oficial.md) Se entra con la INE, la licencia o el pasaporte
+- [53](docs/cuidados/53-documento-oficial.md) Entrar con la INE, la licencia o el pasaporte (apagado: se entra sólo con el QR)
 - [54](docs/cuidados/54-base-por-empresa.md) La base de personal por empresa: la plataforma y la hoja de Google, apto SÍ o NO, y los QR al correo de cada empresa
 - [55](docs/cuidados/55-perfiles-sencillos.md) El administrador de la planta y el guardia, con lo indispensable
 

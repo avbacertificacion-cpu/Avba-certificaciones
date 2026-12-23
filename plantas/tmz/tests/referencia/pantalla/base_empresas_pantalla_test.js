@@ -187,10 +187,12 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
     ({ ctx, p } = await pagina(b, sesion('punto1', 'ACCESOS', 'CASETA PUNTO 1'), { ancho: 800, alto: 1280, url: 'accesos.html', antes: camara }));
     await p.waitForSelector('.guardia-sencillo #btn-carril-auto', { timeout: 10000 });
     const ve = async s => (await p.locator(s).count()) > 0 && await p.locator(s).first().isVisible();
-    ok(/INICIAR ESCANEO/.test(await p.locator('#btn-carril-auto').innerText()) && await ve('.cap.inc') && await ve('.cap.obs') && await ve('#buscar-q') && await ve('#tarjeta-lista'), 'el guardia (cuidado 55): INICIAR ESCANEO, INCIDENCIA, OBSERVACIÓN, buscar y sus entradas y salidas');
+    ok(/Con el QR de cada persona\s+INICIAR ESCANEO/.test(await p.locator('#btn-carril-auto').innerText()) && await ve('.cap.inc') && await ve('.cap.obs') && await ve('#buscar-q') && await ve('#tarjeta-lista'), 'el guardia (cuidado 55): INICIAR ESCANEO, INCIDENCIA, OBSERVACIÓN, buscar y sus entradas y salidas');
     const sobra = []; for (const s of ['.cap.ent', '.cap.sal', '.cap.tmpe', '.cap.tmps', '#btn-validar', '#btn-carril-ent', '#btn-carril-sal', '#fijo-modo']) if (await ve(s)) sobra.push(s);
     ok(!sobra.length, 'y nada más' + (sobra.length ? ': sobra ' + sobra.join(', ') : '')); await foto(p, 'guardia_sencillo');
     await p.click('#btn-carril-auto'); await p.waitForSelector('#lqr:not([hidden])', { timeout: 10000 });
+    const camaraDice = (await p.locator('#lqr').innerText()).replace(/\s+/g, ' ');
+    ok(/Acerca el QR de tu credencial/.test(camaraDice) && !/INE|licencia|pasaporte/i.test(camaraDice), 'la cámara pide sólo el QR: «' + camaraDice.slice(0, 120) + '»');
     await p.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || 'null').total >= 13; } catch (e) { return false; } }, null, { timeout: 12000 });
     const n = c => sql(`SELECT COUNT(*) FROM accesos_registros WHERE codigo = '${c}'`);
     const casos = [[ID.ok, 'verde', /ENTRADA REGISTRADA[\s\S]*RAMIRO/, 'apta', '1'], [ID.no, 'rojo', /ACCESO NEGADO[\s\S]*NO APTO · FALTA SU EXAMEN MÉDICO/, 'no apta', '0'],

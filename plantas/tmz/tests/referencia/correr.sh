@@ -98,6 +98,12 @@ con_botones() {
   local r f=api/plantas/$CLAVE.json; cp $f /tmp/ca-reglas-b-$$.json; sed -i 's/"guardiaSencillo": true/"guardiaSencillo": false/' $f
   "$@"; r=$?; mv /tmp/ca-reglas-b-$$.json $f; return $r
 }
+# Entrar con la INE, la licencia o el pasaporte (regla documentoOficial, cuidado 53): apagado en TMZ desde el 23/12/2026 (se entra sólo con el QR).
+# Sus pruebas lo prenden en las reglas del laboratorio, para que siga sirviendo si se vuelve a pedir
+con_documento() {
+  local r f=api/plantas/$CLAVE.json; cp $f /tmp/ca-reglas-d-$$.json; sed -i 's/"documentoOficial": false/"documentoOficial": true/' $f
+  "$@"; r=$?; mv /tmp/ca-reglas-d-$$.json $f; return $r
+}
 # (TMZ) Las pruebas de lo que TMZ hace igual que CDU usan IDs como el 00287, que aquí serían carnets del control documental: corren con los
 # módulos que sólo tiene TMZ apagados en las reglas de su laboratorio (nunca en las del proyecto)
 como_cdu() {
@@ -128,8 +134,8 @@ correr sigue php/requisitos_lectura   "php $T/php/requisitos_lectura.php tmz && 
 correr sigue php/requisitos_paridad   "node $T/pantalla/requisitos_paridad_test.mjs tmz"
 # La planta TMZ (Quantum Tamazunchale): la tercera copia, lo de CDU con sus propios números (carnet TMZ-0001, IDs 30001, QR de AVBA 70001, VIS-0100)
 correr sigue pantalla/tmz_planta      "con_botones con_plantas node $T/pantalla/tmz_planta_test.js"
-correr sigue api/documento_oficial    "con_plantas node $T/pantalla/api_documento_oficial_test.mjs"
-correr sigue pantalla/documento_oficial "con_botones con_plantas node $T/pantalla/documento_oficial_pantalla_test.js"
+correr sigue api/documento_oficial    "con_documento con_plantas node $T/pantalla/api_documento_oficial_test.mjs"
+correr sigue pantalla/documento_oficial "con_documento con_botones con_plantas node $T/pantalla/documento_oficial_pantalla_test.js"
 correr sigue pantalla/entrada_salida_auto "con_botones con_plantas node $T/pantalla/entrada_salida_auto_pantalla_test.js"
 # El control documental (fase 1, sólo TMZ, cuidado 51): Administración da de alta a cada empresa con su cuenta y define los documentos
 # que se piden; el proveedor registra a su personal y sube cada documento (foto o PDF); la revisión documental de AVBA lo aprueba,

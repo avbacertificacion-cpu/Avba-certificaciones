@@ -1372,10 +1372,8 @@
     mezclarTmp(g.temporal);
     mezclarIngreso(g.ingreso);
     mezclarSup(g.supervisor);
-    if (REGLAS_TARJETA.documentoOficial === true) {   // (TMZ) el lector de la INE y el pasaporte se baja desde ya
-      prepararDocumentos();
-      if (LECTOR && LECTOR.web) $('lbl-ent').textContent = $('lbl-sal').textContent = 'INE, licencia, pasaporte o QR';
-    }
+    if (REGLAS_TARJETA.documentoOficial === true) prepararDocumentos();   // (cuidado 53, apagado en TMZ) el lector de la INE y el pasaporte se baja desde ya
+    if (LECTOR && LECTOR.web) $('lbl-ent').textContent = $('lbl-sal').textContent = textoLeer();
   }
   /* Requisitos de ingreso (regla ingreso de api/accesos-tarjeta.json; no va al lector): cuánto dura lo que viene sólo con su
      fecha y con cuántos días antes se avisa que vence (la misma regla de api/Requisitos.php) */
@@ -1523,7 +1521,7 @@
         try { pintarFijo(); } catch (e) {}           // quién registra en esta planta (registraSoloGuardia): los botones de la caseta
       }
     }).catch(function () {});
-    $('lbl-ent').textContent = $('lbl-sal').textContent = REGLAS_TARJETA.documentoOficial === true && LECTOR.web ? 'INE, licencia, pasaporte o QR' : 'Leer tarjeta';
+    $('lbl-ent').textContent = $('lbl-sal').textContent = textoLeer();
     $('ayuda-lugar').textContent = 'Cada registro se guarda con el nombre, el ID, el punto de control y la hora. La foto de la credencial se queda sólo en este equipo.';
     // Los PDF se abren fuera de la app (en el visor del teléfono)
     document.addEventListener('click', function (ev) {
@@ -1825,6 +1823,8 @@
   var DOCOF_COLA = (function () { var q = leer(CLAVE_DOCOF_COLA, null); return Array.isArray(q) ? q : []; })();     // las ligas que el servidor todavía no tiene
   var NOMBRE_DOC = { INE: 'INE', PASAPORTE: 'pasaporte', LICENCIA: 'licencia', ID: 'identificación', OTRO: 'documento' };
   function conDocumento() { return REGLAS_TARJETA.documentoOficial === true && !!window.CA_DOCUMENTO; }
+  /** Lo que se enseña a la cámara (en los botones). En TMZ, sólo el QR (pedido del usuario, 23/12/2026: «Recuerda que la lectura será solo de qr») */
+  function textoLeer() { return !LECTOR || !LECTOR.web ? 'Leer tarjeta' : REGLAS_TARJETA.documentoOficial === true ? 'INE, licencia, pasaporte o QR' : 'Leer el QR'; }
   function prepararDocumentos() { if (LECTOR && LECTOR.web && LECTOR.prepararDocumento) try { LECTOR.prepararDocumento(); } catch (e) {} }
   function paramsDocof() { return conDocumento() ? { docof_v: DOCOF.v || '' } : {}; }
   function aplicarDocof(r) {
@@ -3189,6 +3189,7 @@
     return new RegExp('(?:^|[^A-Z])(?:' + letrasTmp('[^A-Z0-9\\n]?') + ')[^A-Z0-9\\n]{0,3}[|!IL]?[0-9]', 'm').test(T) ? 'temporal' : '';
   }
   function avisoAjeno(clase) {
+    if (clase === 'ine' && REGLAS_TARJETA.guardiaSencillo === true && !conDocumento()) return 'Es una INE: aquí se entra con el QR de cada persona.';
     return clase === 'ine' ? 'Es una INE: para registrar a alguien con credencial temporal usa INGRESO TEMPORAL.'
                            : 'Es una CREDENCIAL TEMPORAL: usa los botones INGRESO TEMPORAL o SALIDA TEMPORAL.';
   }
@@ -7148,7 +7149,7 @@
     var sencillo = CASETA && conEntradaSalida() && REGLAS_TARJETA.guardiaSencillo === true && !!LECTOR && CONTINUO.soportado !== false && !fijoSolo();
     document.documentElement.classList.toggle('guardia-sencillo', sencillo);
     if (sencillo) {
-      $('btn-carril-auto').innerHTML = '<small>INE, licencia, pasaporte o QR</small><b>INICIAR ESCANEO</b><small>La entrada y la salida se registran solas</small>';
+      $('btn-carril-auto').innerHTML = '<small>' + (conDocumento() ? 'INE, licencia, pasaporte o QR' : 'Con el QR de cada persona') + '</small><b>INICIAR ESCANEO</b><small>La entrada y la salida se registran solas</small>';
       $('btn-fijo').textContent = 'INICIAR ESCANEO';
       document.querySelector('#tarjeta-buscar h2').textContent = 'Buscar persona';
     }

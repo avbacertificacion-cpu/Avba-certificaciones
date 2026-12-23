@@ -144,7 +144,7 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     await p.click('#dper-ok');
     ok(/Se registró/.test(await toast(p, /Se registró/)), 'se registra');
     await p.waitForSelector('#dqr:not([hidden])');
-    ok(/todavía no entra: faltan 13 documentos/.test(await texto(p, '#dqr-entra')) && /no necesita QR/.test(await texto(p, '#dqr-con')), 'y dice que entra con su INE, aunque todavía le faltan documentos');
+    ok(/todavía no entra: faltan 13 documentos/.test(await texto(p, '#dqr-entra')) && await p.isHidden('#dqr-con') && await p.isVisible('#dqr-img'), 'y sale su QR, aunque todavía le faltan documentos');
     await p.click('#dqr-x');
     await p.waitForSelector('.dper.abierta');
     const nReq = (await p.$$('.dper.abierta .dreq')).length;

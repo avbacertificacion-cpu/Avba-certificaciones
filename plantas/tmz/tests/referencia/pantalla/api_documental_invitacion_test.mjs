@@ -88,7 +88,7 @@ define('DB_PASS', 'prueba');
   ok(m.length === 1 && m[0].de === DE && /acceso/.test(m[0].asunto) && /TMZ/.test(m[0].asunto), 'le llegó un correo desde ' + DE + ': «' + m[0].asunto + '»');
   ok([m[0].html, m[0].texto].every(t => t.includes(A.url) && t.includes('montajes') && t.includes(A.clave)), 'con la dirección, su usuario y su contraseña (en el correo y en su versión de texto)');
   ok(/Entrar al portal/.test(m[0].html) && /ADMINISTRADOR DE PLANTA/.test(m[0].html) && /Necesitamos sus documentos antes del lunes/.test(m[0].html) && !m[0].asunto.includes(A.clave), 'dice quién invita, su mensaje y trae el botón; la contraseña no va en el asunto');
-  ok(/Opinión de cumplimiento del SAT/.test(m[0].html) && /Identificación oficial \(INE\)/.test(m[0].html) && /sólo de quien hace trabajos en altura/.test(m[0].html) && /enseña en la caseta su INE/.test(m[0].html) && /descargar el QR/.test(m[0].html), 'y lo que se pide; entran con su INE y el QR es de respaldo');
+  ok(/Opinión de cumplimiento del SAT/.test(m[0].html) && /Identificación oficial \(INE\)/.test(m[0].html) && /sólo de quien hace trabajos en altura/.test(m[0].html) && /descargar el QR de cada quien/.test(m[0].html) && !/enseña en la caseta su INE|pasaporte/.test(m[0].html), 'y lo que se pide; entran con el QR de cada quien');
   const volcado = execSync('mysqldump --skip-extended-insert -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz').toString();
   ok(!volcado.includes(A.clave), 'la contraseña no queda escrita en ninguna tabla de la base');
 

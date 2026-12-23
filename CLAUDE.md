@@ -7,7 +7,7 @@ dirección, su base de datos, sus cuentas, sus reglas, sus pruebas y sus documen
 |---|---|---|---|
 | **ATC** | [`plantas/atc`](plantas/atc/CLAUDE.md) | gestion.avba.com.mx/controlaccesos/ | la credencial del cliente (la app lee su ID) |
 | **CDU** | [`plantas/cdu`](plantas/cdu/CLAUDE.md) | gestion.avba.com.mx/controlaccesos-cdu/ | carnet con QR «AVBA-0001» |
-| **TMZ** (Quantum Tamazunchale) | [`plantas/tmz`](plantas/tmz/CLAUDE.md) | gestion.avba.com.mx/controlaccesos-tmz/ | INE, licencia o pasaporte; carnet «TMZ-0001» de respaldo |
+| **TMZ** (Quantum Tamazunchale) | [`plantas/tmz`](plantas/tmz/CLAUDE.md) | gestion.avba.com.mx/controlaccesos-tmz/ | el QR de cada persona (su ID, desde el 30001, o el carnet «TMZ-0001») |
 
 ## Antes de tocar algo
 
