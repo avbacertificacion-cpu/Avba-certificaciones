@@ -14,21 +14,17 @@
 //  c) La medición en la planta: al cerrar la cámara (o en un momento libre de la tableta sola) llega UN APP_DIAGNOSTICO tipo
 //     «medicion», sin IDs ni nombres, nunca durante una lectura, y a lo más uno cada 2 horas; el supervisor con su enlace (sin
 //     sesión) no la manda; diagnostico.html la enseña aparte de las fallas de la app.
-//  d) ATC sin cambios: con su app (el lector nativo, simulado) la caseta sigue como siempre: la foto (r.foto) al momento, sin el
-//     clic, sin «Leído…», sin consulta en línea ni medición.
-// Contra las dos plantas (tests/referencia/plantas.sh). La cámara se simula (un lienzo). Personas e IDs inventados.
+// Contra la planta CDU (tests/referencia/plantas.sh). La cámara se simula (un lienzo). Personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const CDU = 'http://localhost:8796/controlaccesos-cdu/';
-const ATC = 'http://localhost:8796/controlaccesos/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sqlDe = base => q => { try { return execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base}`, { input: q, stdio: ['pipe', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { return ''; } };
-const sql = sqlDe('ca_prueba_cdu'), sqlA = sqlDe('ca_prueba');
-const post = async (accion, tok, payload = {}, base = CDU) => (await fetch(base + 'api/index.php', {
+const sql = q => { try { return execSync('mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu', { input: q, stdio: ['pipe', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { return ''; } };
+const post = async (accion, tok, payload = {}) => (await fetch(CDU + 'api/index.php', {
   method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);   // ver sembrar-cuentas.sql
 const QRS = {};
@@ -115,10 +111,9 @@ async function tableta(b, sesion, op = {}) {
   await ctx.route(/action=ACCESOS_TARJETA_REGLAS/, async rt => {          // que la misma persona pueda volver a pasar a los 2 s
     try { const resp = await rt.fetch(); const j = await resp.json(); if (j && j.reglas) j.reglas.repetirSeg = 2; await rt.fulfill({ response: resp, json: j }); } catch (e) {}
   });
-  if (sesion) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [op.clave || 'ca_cdu_sesion', sesion]);
+  if (sesion) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, ['ca_cdu_sesion', sesion]);
   // (la medición no se manda durante la prueba salvo en la parte c, que pone sus propios tiempos)
   await ctx.addInitScript(m => { window.CA_QR_MEDICION = m; }, op.medicion || { libreMs: 3600000 });
-  if (op.app) await ctx.addInitScript(op.app[0], op.app[1]);
   await ctx.addInitScript(camara);
   await ctx.addInitScript(instrumento);
   const p = await ctx.newPage();
@@ -534,36 +529,6 @@ async function subirFoto(codigo) {
        '«Medición del lector de QR»: sólo las mediciones, cada una resumida en renglones (la cámara, cada imagen, la consulta)');
     const anchos = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     ok(anchos[0] <= anchos[1], 'en el teléfono, sin scroll de lado (' + anchos.join(' ≤ ') + ')');
-    await ctx.close();
-
-    // ════ d) ATC sin cambios: su app (el lector nativo, simulado) ════
-    await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES DEL GOLFO' }, ATC);
-    const fotoApp = caraJpg.toString('base64');
-    const app = [f => {
-      window.__opciones = [];
-      window.Capacitor = { isNativePlatform: () => true, Plugins: { LectorTarjeta: {
-        leer: o => { window.__opciones.push(Object.keys(o)); return new Promise(r => setTimeout(() => r({ codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', nombreConId: true, foto: f }), 150)); },
-        abrir: () => Promise.resolve({})
-      } } };
-    }, fotoApp];
-    ({ ctx, p } = await tableta(b, SES.punto1, { clave: 'ca_sesion', app, medicion: { cadaMs: 0, libreMs: 300 } }));
-    await p.goto(ATC + 'accesos.html');
-    await p.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || '{}').total === 1; } catch (e) { return false; } }, null, { timeout: 15000 });
-    await p.waitForTimeout(800);
-    await p.evaluate(() => { window.__T.length = 0; window.__mark('toque'); });
-    await p.click('.cap.ent');
-    await p.waitForSelector('#hecho:not([hidden])', { timeout: 8000 });
-    await p.waitForTimeout(1500);
-    T = await p.evaluate(() => window.__T.slice());
-    const opc = await p.evaluate(() => window.__opciones[0] || []);
-    const primerHecho = (T.find(e => e.k === 'hecho' && e.x) || {}).x || '';
-    ok(/ENTRADA REGISTRADA/.test(primerHecho) && /Foto de la credencial/.test(primerHecho), 'ATC con su app: la confirmación sale ya con la foto de la credencial (r.foto, como siempre)');
-    ok(!opc.includes('quiereCara') && !T.some(e => e.k === 'osc' && +e.x === 520) && !T.some(e => e.k === 'consultando' && e.x) && !T.some(e => e.k === 'fetch>PERSONA_EN_LINEA'),
-       '…sin la opción quiereCara (' + opc.join(',') + '), sin el clic, sin «Consultando…/Leído…» y sin consulta en línea');
-    ok(await hasta(async () => sqlA("SELECT COUNT(*) FROM accesos_registros WHERE codigo = '00287' AND tipo = 'entrada'") === '1', 8000) &&
-       (await idb(p, 'fotos')).some(y => y.codigo === '00287' && y.bytes > 3000), '…su entrada llega a la base de ATC y la foto se queda en el equipo');
-    ok(!T.some(e => e.k === 'fetch>APP_DIAGNOSTICO') && !p.diags.length, '…y ATC no manda ninguna medición del lector de QR');
-    ok(!p.errores.length, 'sin errores en ATC' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
     await ctx.close();
   } catch (err) {
     fallas++; console.log('FALLA ' + (err && err.stack || err));

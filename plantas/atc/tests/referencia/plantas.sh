@@ -46,6 +46,11 @@ for p in $PLANTAS; do
   [ -f "$P/api/index.php" ] || { echo "No está el proyecto de la planta $p ($P)"; exit 1; }
   mysql -uprueba -pprueba -h127.0.0.1 $B < "$P/sql/esquema-inicial.sql" || exit 1
   mysql -uprueba -pprueba -h127.0.0.1 $B < $T/sembrar-cuentas.sql || exit 1
+  # «admin» (Administración AVBA) ve todas las plantas, como en el sitio: su cuenta vive en ATC y en las demás es su copia (api/CuentasPlantas.php).
+  # Sin ATC entre las que se levantan, es sólo de esa planta
+  SIN_ATC=1; case " $PLANTAS " in *" atc "*) SIN_ATC= ;; esac
+  [ -n "$SIN_ATC" ] || mysql -uprueba -pprueba -h127.0.0.1 $B -e "INSERT INTO cuentas_plantas (usuario_id, plantas, origen, origen_id, revisado, actualizado)
+    SELECT id, 'todas', '$([ $p = atc ] || echo atc)', $([ $p = atc ] && echo NULL || echo id), NOW(), NOW() FROM usuarios WHERE usuario = 'admin'" || exit 1
   mkdir -p $C
   rsync -a --delete --exclude /tests --exclude /docs --exclude /sql --exclude /CLAUDE.md --exclude /.gitignore --exclude /composer.json --exclude /composer.lock --exclude /config/config.example.php \
         --exclude node_modules --exclude /vendor --exclude /config/config.php --exclude '/uploads/accesos/*/' "$P/" $C/ || exit 1

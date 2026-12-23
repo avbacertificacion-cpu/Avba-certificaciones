@@ -5,14 +5,12 @@
 //   · La caseta tiene su foto: al leer su credencial la enseña (no pide otra).
 //   · Administración busca a la persona en «Personal y permisos», la abre, ve su fotografía y «Quitar la fotografía».
 //   · La siguiente lectura en la caseta pide la foto desde cero («Primera vez…»), y la nueva queda como su fotografía.
-//   · El administrador de la planta también puede; ATC no enseña la sección.
-// Contra las dos plantas (tests/referencia/plantas.sh), con la cámara simulada. Personas e IDs inventados.
+//   · El administrador de la planta también puede.
+// Contra la planta CDU (tests/referencia/plantas.sh), con la cámara simulada. Personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
-const BASE = 'http://localhost:8796/';
-const CDU = BASE + 'controlaccesos-cdu/';
-const ATC = BASE + 'controlaccesos/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const A = CDU + 'api/index.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -20,7 +18,7 @@ const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest
 const ROL = { admin: 'ADMIN', planta: 'PLANTA' };
 const ses = (u, extra) => Object.assign({ token: 'tok-' + u, rol: ROL[u] || 'ACCESOS', usuario: u, nombre: u.toUpperCase(), llave_envio: llave(u) }, extra || {});
 const svgQR = t => 'data:image/svg+xml;base64,' + Buffer.from(execSync('php tests/referencia/php/qr_svg.php ' + JSON.stringify(t))).toString('base64');
-const sql = (q, base = 'ca_prueba_cdu') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const hasta = async (f, ms = 8000) => { for (let t = 0; t < ms; t += 250) { if (await f()) return true; await espera(250); } return false; };
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
@@ -51,10 +49,10 @@ function camara() {
   });
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => lienzo.captureStream(15);
 }
-async function equipo(b, s, clave, op = {}) {
+async function equipo(b, s, op = {}) {
   const ctx = await b.newContext(op.escritorio ? { viewport: { width: 1200, height: 900 }, timezoneId: 'America/Mexico_City' }
     : { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave || 'ca_cdu_sesion', s]);
+  await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   await ctx.addInitScript(camara);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
@@ -98,7 +96,7 @@ async function abrirEnPersonal(p, texto) {
     ok(/ENTRADA REGISTRADA/.test(h) && /Verifica que sea la persona/.test(h) && !/Primera vez/.test(h), 'la caseta enseña la foto de RAMIRO y no pide otra');
 
     // ── 2) «Personal y permisos»: buscar a RAMIRO, abrirlo, ver su fotografía y quitarla ──
-    const adm = await equipo(b, ses('admin'), 'ca_cdu_sesion', { escritorio: true });
+    const adm = await equipo(b, ses('admin'), { escritorio: true });
     await adm.goto(CDU + 'personal.html');
     await abrirEnPersonal(adm, 'RAMIRO ESTEBAN');
     await adm.waitForSelector('#sec-foto:not([hidden]) .foto-per img', { timeout: 8000 });
@@ -141,24 +139,13 @@ async function abrirEnPersonal(p, texto) {
     await adm.context().close();
 
     // ── 4) El administrador de la planta también la quita ──
-    const pl = await equipo(b, ses('planta'), 'ca_cdu_sesion', { escritorio: true });
+    const pl = await equipo(b, ses('planta'), { escritorio: true });
     await pl.goto(CDU + 'personal.html');
     await abrirEnPersonal(pl, 'LUCIA FERNANDA');
     await pl.waitForSelector('#b-quitar-foto', { timeout: 8000 });
     await pl.click('#b-quitar-foto');
     ok(await hasta(() => pl.isVisible('#per-sin-foto')) && sql("SELECT COUNT(*) FROM personal_fotos WHERE clave='412' AND vigente=1") === '0', 'el administrador de la planta también la quita');
     await pl.context().close();
-
-    // ── 5) ATC: «Personal y permisos» no tiene la sección (allá no hay fotografía de la persona) ──
-    await post(ATC + 'api/index.php', 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'CONSTRUCTORA DEL NORTE' });
-    const atc = await equipo(b, ses('admin'), 'ca_sesion', { escritorio: true });
-    await atc.goto(ATC + 'personal.html');
-    await abrirEnPersonal(atc, 'RAMIRO ESTEBAN');
-    await atc.waitForFunction(() => !/Cargando permisos/.test(document.getElementById('permisos').textContent), null, { timeout: 8000 });
-    ok(await atc.isHidden('#sec-foto'), 'ATC: la ficha de la persona no tiene la sección de la fotografía (como siempre)');
-    const fa = await post(ATC + 'api/index.php', 'PADRON_FICHA', 'tok-admin', { codigo: '00287' });
-    ok(fa.status === 'success' && fa.con_ficha === undefined && fa.foto_persona === undefined, 'ATC: PADRON_FICHA no manda nada de la fotografía');
-    await atc.context().close();
     await c.context().close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));

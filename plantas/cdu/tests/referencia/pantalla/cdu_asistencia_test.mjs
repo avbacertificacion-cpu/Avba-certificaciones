@@ -1,18 +1,16 @@
 // El QR PROPIO del personal de AVBA en CDU (regla ids.propios de api/plantas/cdu.json; pedido del usuario: «que se pueda dar de
 // alta al personal únicamente de AVBA. Se le asigne un QR automáticamente y funcione para ingresos y egresos, que sea independiente
 // a lo de la base»), de punta a punta: al dar de alta a un colaborador en Control de asistencia recibe su QR (90001…), entra a la
-// base con ese ID y su QR ligado (origen «propia»); «Darles su QR de AVBA» a los de antes; su entrada por la caseta es su asistencia;
+// base con ese ID y su QR ligado (origen «propia»); «Darles su QR de AVBA» a quien no lo tiene; su entrada por la caseta es su asistencia;
 // cambiarle el nombre o el puesto lo cambia en la base; darlo de baja lo saca de la base y reactivarlo lo regresa con el MISMO QR;
 // la carga del Excel del cliente no los toca; Personal y permisos no los cambia ni los quita; los IDs del sistema (10001…) no
 // saltan a los suyos; los carnets del cliente siguen sirviendo hasta que se apagan (PADRON_CAJA: sustituidos); Nómina imprime sólo
-// los QR de AVBA. ATC no cambia. Contra las dos plantas (tests/referencia/plantas.sh). Personas inventadas.
+// los QR de AVBA. Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
 import { execSync } from 'node:child_process';
-const B = 'http://localhost:8796/';
-const CDU = B + 'controlaccesos-cdu/api/index.php', ATC = B + 'controlaccesos/api/index.php';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/api/index.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const pide = async (api, accion, tok, payload = {}, metodo = 'POST') => {
   const r = metodo === 'GET'
@@ -28,8 +26,8 @@ const cargar = async (csv, modo) => {
   return (await fetch(CDU, { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
 };
 const base = (nombre, empresa, cargo) => pide(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre, empresa, cargo });
-const nuevas = (payload, tok = 'tok-nomina', api = CDU) => pide(api, 'ASIS_CREDENCIAL_NUEVA', tok, payload);
-const colabs = (api = CDU) => pide(api, 'ASIS_COLABORADORES', 'tok-nomina', {}, 'GET');
+const nuevas = (payload, tok = 'tok-nomina') => pide(CDU, 'ASIS_CREDENCIAL_NUEVA', tok, payload);
+const colabs = () => pide(CDU, 'ASIS_COLABORADORES', 'tok-nomina', {}, 'GET');
 const de = (r, nombre) => (r.colaboradores || []).filter(c => c.nombre === nombre)[0] || {};
 const version = () => +cdu("SELECT valor FROM ca_ajustes WHERE clave = 'padron_version'");
 const caja = async () => pide(CDU, 'PADRON_CAJA', 'tok-punto1', {}, 'GET');
@@ -177,16 +175,6 @@ const caja = async () => pide(CDU, 'PADRON_CAJA', 'tok-punto1', {}, 'GET');
        'Nómina: sólo los QR de AVBA, «QR AVBA 90001»…: ' + (r.etiquetas || []).map(e => e.titulo).join());
     r = await pide(CDU, 'QR_ETIQUETAS', 'tok-nomina', { quien: 'empresas' });
     ok(r.propios === true && r.asistencia === 4, 'qr.html sabe que son QR de AVBA (4)');
-
-    // ── ATC no cambia ──
-    r = await colabs(ATC);
-    ok(r.status === 'success' && r.propios === undefined && r.qr_propio === undefined, 'ATC: sin QR propio');
-    r = await pide(ATC, 'ASIS_CARNETS_APAGAR', 'tok-nomina', { apagar: 1 });
-    ok(r.status === 'error', 'ATC: no hay carnets que apagar');
-    r = await pide(ATC, 'PADRON_CAJA', 'tok-punto1', {}, 'GET');
-    ok(r.status === 'success' && r.sustituidos === undefined, 'ATC: la copia de la tableta no cambia');
-    await pide(ATC, 'PADRON_GUARDAR', 'tok-admin', { codigo: '90001', nombre: 'PERSONA DE ATC', empresa: '', cargo: '' });
-    ok(sql('ca_prueba', "SELECT nombre FROM personal WHERE clave = '90001'") === 'PERSONA DE ATC', 'ATC: el 90001 es un ID cualquiera');
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   }

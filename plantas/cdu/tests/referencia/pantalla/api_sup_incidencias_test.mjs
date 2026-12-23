@@ -1,31 +1,32 @@
 // API de las INCIDENCIAS DEL SUPERVISOR (api/IncidenciasSupervisor.php; cuidado 24). Pedido del usuario: «desde la aplicación de
 // los supervisores, el link que se habilita, ellos puedan levantar incidencias, escanear el QR de una persona y que haya opciones
 // predeterminadas… un cuadro de texto… tomar una fotografía… pero prefiero que primero sea la lista y la fotografía sea opcional».
-// Contra las dos plantas (tests/referencia/plantas.sh): CDU tiene supervisores y ATC no. Personas inventadas.
+// Con el enlace (sin cuenta) y con la cuenta del supervisor: qué se acepta y qué no, cómo queda guardada, dónde se ve y quién ve su foto,
+// qué perfiles no pueden y quitar la que se levantó por error.
+// Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
 import { execSync } from 'node:child_process';
 const BASE = 'http://localhost:8796/controlaccesos-cdu/';
 const A = BASE + 'api/index.php', D = BASE + 'descargar.php';
-const AT = 'http://localhost:8796/controlaccesos/api/index.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sql = (q, base = 'ca_prueba_cdu') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const get = async (accion, tok, q = {}, api = A, h = {}) => {
-  const r = await fetch(api + '?' + new URLSearchParams({ ...q, action: accion }), { headers: Object.assign(tok ? { Authorization: 'Bearer ' + tok } : {}, h) });
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
+const get = async (accion, tok, q = {}, h = {}) => {
+  const r = await fetch(A + '?' + new URLSearchParams({ ...q, action: accion }), { headers: Object.assign(tok ? { Authorization: 'Bearer ' + tok } : {}, h) });
   return Object.assign(await r.json(), { http: r.status });
 };
-const post = async (accion, tok, payload = {}, api = A, h = {}) => {
-  const r = await fetch(api, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { Authorization: 'Bearer ' + tok } : {}, h),
+const post = async (accion, tok, payload = {}, h = {}) => {
+  const r = await fetch(A, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { Authorization: 'Bearer ' + tok } : {}, h),
                                body: JSON.stringify({ action: accion, payload }) });
   return Object.assign(await r.json(), { http: r.status });
 };
 // Una foto JPEG inventada (la de la incidencia: un cuadro de color)
 const JPG = Buffer.from(execSync(`php -r '$i=imagecreatetruecolor(640,480); imagefill($i,0,0,imagecolorallocate($i,200,120,40)); imagefilledrectangle($i,200,120,440,360,imagecolorallocate($i,30,60,90)); ob_start(); imagejpeg($i,null,85); echo base64_encode(ob_get_clean());'`).toString(), 'base64');
 /** Con el enlace (sin cuenta): multipart, la clave en el encabezado X-Enlace, la foto si se pide */
-async function conEnlace(k, campos, foto, api = A) {
+async function conEnlace(k, campos, foto) {
   const fd = new FormData();
   for (const [c, v] of Object.entries(campos)) fd.append(c, v);
   if (foto) fd.append('foto', new Blob([foto], { type: 'image/jpeg' }), 'incidencia.jpg');
-  const r = await fetch(api, { method: 'POST', headers: { 'X-Enlace': k }, body: fd });
+  const r = await fetch(A, { method: 'POST', headers: { 'X-Enlace': k }, body: fd });
   return Object.assign(await r.json(), { http: r.status });
 }
 let n = 0;
@@ -42,7 +43,7 @@ for (const [codigo, nombre, empresa] of [['00287', 'RAMIRO ESTEBAN VILLARREAL DU
 let r = await post('SUP_ENLACE_NUEVO', 'tok-admin', { base: BASE });
 const K = String(r.url || '').split('#k=')[1] || '';
 ok(r.status === 'success' && K.length >= 20, 'Administración crea el enlace de los supervisores');
-r = await get('ACCESOS_TARJETA_REGLAS', '', {}, A, { 'X-Enlace': K });
+r = await get('ACCESOS_TARJETA_REGLAS', '', {}, { 'X-Enlace': K });
 const ops = (((r.reglas || {}).supervisor || {}).incidencias || []).map(x => x.clave);
 ok(ops.join(',') === 'EPP,TRABAJO,EQUIPO,INSEGURO,PERMISO,SENAL,OTRO', 'la regla supervisor.incidencias llega con las reglas del lector (con el enlace): ' + ops.join(', '));
 ok((r.reglas.supervisor.incidencias[0] || {}).texto === 'Mal uso del EPP' && (r.reglas.supervisor.incidencias[0] || {}).icono, '…cada una con su texto e icono («Mal uso del EPP» 🦺)');
@@ -150,7 +151,7 @@ r = await post('SUP_INCIDENCIA', 'tok-cliente', { uid: uid(), codigo: '287', tip
 ok(r.http === 403, 'el cliente no (403)');
 r = await post('ACCESO_INCIDENCIA', 'tok-punto1', { uid: uid(), codigo: '287', incidencia: 'S_EPP' });
 ok(r.status === 'error' && /tipo de incidencia/.test(r.message), 'la caseta no puede mandar un tipo del supervisor');
-r = await post('SUP_INCIDENCIA', 'tok-admin', { uid: uid(), codigo: '287', tipo: 'EPP' }, A, { 'X-Vista-Previa': 'rol:SUPERVISOR' });
+r = await post('SUP_INCIDENCIA', 'tok-admin', { uid: uid(), codigo: '287', tipo: 'EPP' }, { 'X-Vista-Previa': 'rol:SUPERVISOR' });
 ok(r.http === 403 && r.codigo === 'VISTA_PREVIA', 'en la vista previa de los perfiles no se guarda (403 VISTA_PREVIA)');
 r = await get('CURSOS_CAJA', tokSup);
 ok(r.status === 'success', 'el supervisor sigue consultando sus cursos');
@@ -172,13 +173,6 @@ r = await conEnlace(K, { action: 'SUP_INCIDENCIA_QUITAR', uid: u1 });
 ok(r.status === 'success' && r.ya_no_estaba === true, 'quitarla otra vez: «ya no estaba»');
 r = await post('INCIDENCIA_ELIMINAR', 'tok-admin', { id: +sql(`SELECT id FROM accesos_incidencias WHERE uid = '${u2}'`) });
 ok(r.status === 'success', 'Administración elimina cualquiera (como las de la caseta)');
-
-// ── 9) ATC no tiene supervisores ──
-r = await post('SUP_INCIDENCIA', 'tok-admin', { uid: uid(), codigo: '287', tipo: 'EPP' }, AT);
-ok(r.status === 'error' && /En la planta ATC no hay supervisores/.test(r.message), 'ATC: «' + r.message + '»');
-r = await conEnlace(K, { ...base, uid: uid(), tipo: 'EPP' }, null, AT);
-ok(r.http === 401 && r.codigo === 'ENLACE', 'ATC: el enlace de CDU no sirve ahí (401)');
-ok(sql('SELECT COUNT(*) FROM accesos_incidencias', 'ca_prueba') === '0', 'ATC: nada guardado');
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');
 process.exit(fallas ? 1 : 0);

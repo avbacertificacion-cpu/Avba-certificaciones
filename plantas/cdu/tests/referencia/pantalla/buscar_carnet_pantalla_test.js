@@ -1,24 +1,22 @@
 // «BUSCAR POR NOMBRE» en la impresión individual de los carnets y los QR (js/buscar-carnet.js; Personal::coincidencias). Pedido
 // del usuario (15/12/2026): «En la impresión de los QRs necesito que la impresión individual también haga una búsqueda por nombre,
-// que cuando se esté escribiendo un nombre aparezcan las coincidencias». Contra las dos plantas (plantas.sh), con personas
+// que cuando se esté escribiendo un nombre aparezcan las coincidencias». Contra la planta CDU (plantas.sh), con personas
 // inventadas:
 //  · El servidor (buscar en CARNETS_INGRESO, QR_ETIQUETAS y CARNETS_AVBA): todas las palabras, a medias y en cualquier orden, sin
 //    acentos ni Ñ; el número del carnet («347», «0347», «AVBA-0347»); hasta 20 con el total; cada perfil sólo entre quienes puede
-//    imprimir (los carnets de ingreso sin el QR propio de AVBA; Nómina, sólo su personal; el guardia, nada); ATC con sus IDs; la
-//    vista previa (como el auxiliar) también busca.
-//  · La pantalla: carnets.html (la planta), qr.html (Administración y Nómina; CDU y ATC) y carnet-avba.html (Nómina): mientras se
-//    escribe salen las coincidencias; tocar una (o ↓ y Enter) agrega su número a la lista y su nombre queda abajo con «×»; Enter
-//    nunca manda el formulario; «Ya está en la lista»; sin coincidencias lo dice; con muchas, «Y N más»; «Preparar» imprime a los
-//    elegidos; en un teléfono de 390 px nada se sale de lado.
+//    imprimir (los carnets de ingreso sin el QR propio de AVBA; Nómina, sólo su personal; el guardia, nada); la vista previa (como
+//    el auxiliar) también busca.
+//  · La pantalla: carnets.html (la planta), qr.html (Administración y Nómina) y carnet-avba.html (Nómina): mientras se escribe salen
+//    las coincidencias; tocar una (o ↓ y Enter) agrega su número a la lista y su nombre queda abajo con «×»; Enter nunca manda el
+//    formulario; «Ya está en la lista»; sin coincidencias lo dice; con muchas, «Y N más»; «Preparar» imprime a los elegidos; en un
+//    teléfono de 390 px nada se sale de lado.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const path = require('path');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (bd, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${bd} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q), atc = q => sql('ca_prueba', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 const post = async (raiz, accion, tok, payload = {}, h = {}) => {
   const r = await fetch(raiz + 'api/index.php', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { Authorization: 'Bearer ' + tok } : {}, h), body: JSON.stringify({ action: accion, payload }) });
@@ -28,10 +26,9 @@ const ADMIN = { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADM
 const PLANTA = { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' };
 const NOMINA = { token: 'tok-nomina', rol: 'NOMINA', usuario: 'nomina', nombre: 'NOMINA DE PRUEBA' };
 const lista = r => (r.personas || []).map(x => x.codigo + ' ' + x.nombre).join(' | ');
-async function pagina(b, raiz, s, ancho = 1200, alto = 900) {
+async function pagina(b, s, ancho = 1200, alto = 900) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: alto }, timezoneId: 'America/Mexico_City', deviceScaleFactor: 1 });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => d.accept());
@@ -64,9 +61,8 @@ async function buscar(p, t, n) {                     // escribe y espera las coi
     const teo = await post(CDU, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { nombre: 'TEODORO ISAIAS VALDEZ ROJAS', puesto: 'Control de acceso', planta_id: PL });
     ok(teo.status === 'success' && cdu(`SELECT clave FROM asis_credenciales WHERE colaborador_id = ${+teo.id} AND vigente = 1 AND origen = 'propia'`) === '90001',
        'preparado: 29 personas en la base de CDU y TEODORO, colaborador de AVBA con su QR propio (90001)');
-    atc("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('287', '00287', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'CONSTRUCTORA DEL NORTE', 'AYUDANTE', NOW(), NOW(), 'PRUEBA')");
 
-    // ── El servidor: los carnets de ingreso (CDU) ──
+    // ── El servidor: los carnets de ingreso ──
     let r = await post(CDU, 'CARNETS_INGRESO', 'tok-planta', { buscar: 'villa' });
     ok(r.status === 'success' && lista(r) === 'AVBA-0001 RAMIRO ESTEBAN VILLARREAL DUARTE | AVBA-1002 RAMIRO VILLA DUARTE' && r.total === 2 && r.personas[0].empresa === 'GE VERNOVA',
        'carnets de ingreso: «villa» → los 2 RAMIRO, con el número de su carnet y su empresa: ' + lista(r));
@@ -97,8 +93,6 @@ async function buscar(p, t, n) {                     // escribe y espera las coi
     ok(r.status === 'success' && r.total === 2, 'el auxiliar sí (imprime los carnets de ingreso)');
     r = await post(CDU, 'CARNETS_INGRESO', 'tok-admin', { buscar: 'villa' }, { 'X-Vista-Previa': 'rol:AUXILIAR' });
     ok(r.status === 'success' && r.total === 2, 'la vista previa (como el auxiliar) también busca');
-    r = await post(ATC, 'CARNETS_INGRESO', 'tok-admin', { buscar: 'villa' });
-    ok(r.status === 'error' && /ATC/.test(r.message), 'ATC: no hay carnets de ingreso — ' + r.message);
 
     // ── El servidor: las etiquetas QR (qr.html) y el carnet del personal de AVBA (carnet-avba.html) ──
     r = await post(CDU, 'QR_ETIQUETAS', 'tok-admin', { buscar: 'villa' });
@@ -111,18 +105,14 @@ async function buscar(p, t, n) {                     // escribe y espera las coi
     ok(lista(r) === '90001 TEODORO ISAIAS VALDEZ ROJAS', 'QR (Nómina): sólo su personal (TEODORO, 90001)');
     r = await post(CDU, 'QR_ETIQUETAS', 'tok-punto1', { buscar: 'villa' });
     ok(r.status === 'error' && !r.personas, 'QR: el guardia no');
-    r = await post(ATC, 'QR_ETIQUETAS', 'tok-admin', { buscar: 'villarreal' });
-    ok(lista(r) === '00287 RAMIRO ESTEBAN VILLARREAL DUARTE', 'QR en ATC: con su ID como está en la base (00287)');
     r = await post(CDU, 'CARNETS_AVBA', 'tok-nomina', { buscar: 'valdez' });
     ok(lista(r) === '90001 TEODORO ISAIAS VALDEZ ROJAS' && /CONTROL DE ACCESO/i.test(r.personas[0].empresa) && /CDU/.test(r.personas[0].empresa),
        'carnet de AVBA (Nómina): su QR, su nombre y su puesto con su planta — ' + (r.personas[0] || {}).empresa);
     r = await post(CDU, 'CARNETS_AVBA', 'tok-nomina', { buscar: 'villa' });
     ok(r.status === 'success' && r.total === 0, 'carnet de AVBA: nadie de la base del cliente');
-    r = await post(ATC, 'CARNETS_AVBA', 'tok-nomina', { buscar: 'villa' });
-    ok(r.status === 'error', 'carnet de AVBA en ATC: no hay (su personal usa la credencial del cliente)');
 
     // ── La pantalla: «Uno o unos carnets» de carnets.html (la planta) ──
-    let p = await pagina(b, CDU, PLANTA);
+    let p = await pagina(b, PLANTA);
     await p.goto(CDU + 'carnets.html');
     await p.waitForSelector('#controles:not([hidden])');
     ok(await p.isHidden('.bc-q'), 'el buscador sale sólo con «Uno o unos carnets»');
@@ -176,7 +166,7 @@ async function buscar(p, t, n) {                     // escribe y espera las coi
     await p.context().close();
 
     // En un teléfono de 390 px: el buscador y sus coincidencias caben (nada se sale de lado)
-    p = await pagina(b, CDU, PLANTA, 390, 844);
+    p = await pagina(b, PLANTA, 390, 844);
     await p.goto(CDU + 'carnets.html');
     await p.waitForSelector('#controles:not([hidden])');
     await p.check('#opciones input[value=ids]');
@@ -190,8 +180,8 @@ async function buscar(p, t, n) {                     // escribe y espera las coi
     await p.screenshot({ path: path.join(__dirname, 'buscar_carnet_telefono.png') });
     await p.context().close();
 
-    // ── qr.html: Administración (CDU) y Nómina (sólo su personal) ──
-    p = await pagina(b, CDU, ADMIN);
+    // ── qr.html: Administración y Nómina (sólo su personal) ──
+    p = await pagina(b, ADMIN);
     await p.goto(CDU + 'qr.html');
     await p.check('#opciones input[value=ids]');
     await buscar(p, 'teo', 1);
@@ -205,7 +195,7 @@ async function buscar(p, t, n) {                     // escribe y espera las coi
     const etq = await p.$$eval('#hoja .etq', l => l.map(e => e.dataset.qr).join(','));
     ok(etq === 'AVBA-1001,90001', 'qr.html: la hoja con sus 2 etiquetas — ' + etq);
     await p.context().close();
-    p = await pagina(b, CDU, NOMINA);
+    p = await pagina(b, NOMINA);
     await p.goto(CDU + 'qr.html');
     await p.check('#opciones input[value=ids]');
     await buscar(p, 'villa');
@@ -216,7 +206,7 @@ async function buscar(p, t, n) {                     // escribe y espera las coi
     await p.context().close();
 
     // ── carnet-avba.html (Nómina) ──
-    p = await pagina(b, CDU, NOMINA);
+    p = await pagina(b, NOMINA);
     await p.goto(CDU + 'carnet-avba.html');
     await p.waitForSelector('#controles:not([hidden])');
     await p.check('#opciones input[value=ids]');
@@ -227,15 +217,6 @@ async function buscar(p, t, n) {                     // escribe y espera las coi
     await p.click('#b-preparar');
     await p.waitForFunction(() => /listos?/.test(document.getElementById('estado').textContent) && !document.getElementById('b-preparar').disabled);
     ok(await p.inputValue('#ids') === '90001' && /1 carnet listo/.test(await texto(p, '#estado')), 'carnet-avba.html: «Preparar» arma el suyo');
-    await p.context().close();
-
-    // ── qr.html en ATC: con su ID como está en la base ──
-    p = await pagina(b, ATC, ADMIN);
-    await p.goto(ATC + 'qr.html');
-    await p.check('#opciones input[value=ids]');
-    await buscar(p, 'villarreal', 1);
-    await p.click('.bc-op[data-i="0"]');
-    ok(await p.inputValue('#ids') === '00287', 'ATC (qr.html): «villarreal» → 00287');
     await p.context().close();
   } catch (e) {
     fallas++; console.log('FALLA (excepción) ' + (e && e.stack || e));

@@ -2,17 +2,16 @@
 // ahora, con el color de la caseta), qué color se queda en un renglón que no se carga, «Ya no vienen en este Excel» con «Es la misma persona
 // que el renglón…» (marcarla liga el carnet viejo y se vuelve a revisar), la misma persona con dos carnets, el renglón sin carnet que se
 // descarta y la confirmación de «Cargar a la base». En un teléfono de 390 px, sin mover la pantalla de lado. Pedido del usuario: «al subir un
-// archivo de ese estilo se actualicen cada una de las celdas con la última información». ATC: la revisión no cambia. Contra las dos plantas
-// (tests/referencia/plantas.sh). Personas y carnets inventados.
+// archivo de ese estilo se actualicen cada una de las celdas con la última información». Al terminar, «Últimas cargas de la base» dice quién
+// cambió de color en la caseta. Contra la planta CDU (tests/referencia/plantas.sh). Personas y carnets inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
-const D = '/tmp/ca_carga_ultima_pantalla/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
+const D = require('os').tmpdir() + '/ca-cdu-carga-ultima/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 const [Y, M, DD] = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Mexico_City' }).format(new Date()).split('-').map(Number);
 const dia = n => new Date(Date.UTC(Y, M - 1, DD + n)).toISOString().slice(0, 10);
@@ -33,11 +32,11 @@ for r in filas:
 wb.save(ruta)
 EOF`);
 }
-const cargar = async (raiz, archivo, modo) => {
+const cargar = async (archivo, modo) => {
   const fd = new FormData();
   fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', modo);
   fd.append('archivo', new Blob([fs.readFileSync(archivo)]), 'BASE_DE_INGRESO.xlsx');
-  return (await fetch(raiz + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
+  return (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
 };
 const IMSS = '12-34-56-7890-1';
 const v1 = [
@@ -60,11 +59,10 @@ const v2 = [
   ['AVBA-0297', '', '', 'GERARDO MONTALVO TREJO', 'MONTAJES DEL GOLFO']
 ];
 
-async function pagina(b, raiz) {
+async function pagina(b) {
   // Un teléfono de 390 px: la revisión no debe obligar a mover la pantalla de lado
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  await ctx.addInitScript(([k]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify({ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION AVBA' })); sessionStorage.setItem('ya', '1'); } }, [clave]);
+  await ctx.addInitScript(() => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify({ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION AVBA' })); sessionStorage.setItem('ya', '1'); } });
   const p = await ctx.newPage();
   p.on('pageerror', e => console.log('  [error de la página] ' + e.message));
   p.dialogos = [];
@@ -84,10 +82,10 @@ const sinLado = p => p.evaluate(() => {
   const b = await chromium.launch();
   try {
     excel(D + 'v1.xlsx', v1); excel(D + 'v2.xlsx', v2);
-    let r = await cargar(CDU, D + 'v1.xlsx', 'aplicar');
+    const r = await cargar(D + 'v1.xlsx', 'aplicar');
     ok(r.status === 'success', 'CDU: la primera base de ingreso cargada: ' + r.message);
 
-    const p = await pagina(b, CDU);
+    const p = await pagina(b);
     await p.goto(CDU + 'personal.html');
     await p.waitForFunction(() => /en la base/.test(document.getElementById('sub').textContent));
     await p.click('#b-importar');
@@ -122,7 +120,8 @@ const sinLado = p => p.evaluate(() => {
     await p.screenshot({ path: 'tests/referencia/pantalla/carga_ultima_revision.png', fullPage: false });
 
     // «Es la misma persona que el renglón…»: se revisa otra vez y pasa a «Carnets ligados a su renglón»
-    await p.check('#imp-no-vienen-l input[data-misma-que*="\\"c\\":\\"10001\\""]');
+    // (click y no check: al contestar la revisión la casilla se vuelve a dibujar y check se quedaría esperando la de antes)
+    await p.click('#imp-no-vienen-l input[data-misma-que*="\\"c\\":\\"10001\\""]');
     await p.waitForSelector('#imp-ligados');
     const lg = await texto(p, '#imp-ligados');
     ok(/10001 · MARTA ELENA QUIROZ SALAS/.test(lg) && /toma los datos del renglón 6 \(carnet AVBA-4001/.test(lg) && /1\s*carnet ligado a su renglón/.test(await texto(p, '#imp-cuenta')),
@@ -139,7 +138,7 @@ const sinLado = p => p.evaluate(() => {
        /1 persona que ya no viene se marca «no viene en la última base»/.test(conf), 'la confirmación de «Cargar a la base» lo dice: «…' + conf.slice(-230) + '»');
     const msg = await texto(p, '#imp-msg');
     ok(/1 carnet ligado tomó los datos de su renglón \(1 liga nueva\)/.test(msg) && /1 persona ya no viene en la base de ingreso/.test(msg), 'y el mensaje al cargar: «' + msg + '»');
-    ok(sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', clave, de_clave) FROM personal_alias WHERE vigente = 1") === '10001|4001', '…con la liga guardada');
+    ok(sql("SELECT CONCAT_WS('|', clave, de_clave) FROM personal_alias WHERE vigente = 1") === '10001|4001', '…con la liga guardada');
 
     // (revisión) «Últimas cargas de la base» dice quién cambió de color en la caseta con esa carga
     await p.goto(CDU + 'personal.html');
@@ -147,19 +146,6 @@ const sinLado = p => p.evaluate(() => {
     const dc = await texto(p, '#cargas details[data-colores]').catch(() => '');
     ok(/2 personas cambiaron de color en la caseta/.test(dc) && /AVBA-0287 · RAMIRO ESTEBAN VILLARREAL DUARTE: rojo → verde/.test(dc),
        '«Últimas cargas de la base»: quién cambió de color en la caseta: «' + dc.replace(/\s+/g, ' ').slice(0, 160) + '»');
-
-    // ATC: la revisión de siempre
-    const pa = await pagina(b, ATC);
-    excel(D + 'a2.xlsx', v2.filter(x => x[0] !== 'NO' && x[3] !== '').map(x => [x[0].replace('AVBA-', '0'), ...x.slice(1)]));
-    await pa.goto(ATC + 'personal.html');
-    await pa.waitForFunction(() => /en la base/.test(document.getElementById('sub').textContent));
-    await pa.click('#b-importar');
-    await pa.setInputFiles('#imp-archivo', { name: 'BASE.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: fs.readFileSync(D + 'a2.xlsx') });
-    await pa.waitForSelector('#imp-aplicar:not([hidden])');
-    ok(!(await pa.$('#imp-req-cambios')) && !(await pa.$('#imp-no-vienen')) && !(await pa.$('#imp-dos-carnets')) && !/requisitos de ingreso<|ya no vienen/.test(await texto(pa, '#imp-cuenta')),
-       'ATC: la revisión no enseña nada de lo nuevo');
-    const preqA = await texto(pa, '#imp-req');
-    ok(!/Requisitos al día de/.test(preqA) && /(personas? con cambios en sus requisitos|Sin cambios en los requisitos)\./.test(preqA), 'ATC: el párrafo de los requisitos, como siempre: «' + (preqA.match(/(\d+ personas? con cambios[^.]*|Sin cambios[^.]*)\./) || [''])[0] + '»');
   } catch (e) { fallas++; console.log('FALLA ' + e.stack); }
   await b.close();
   console.log(fallas ? `\n${fallas} falla(s)` : '\nTodo bien');

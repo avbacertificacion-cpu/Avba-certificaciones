@@ -1,5 +1,5 @@
 // EL REPORTE DEL TURNO DEL SERVICIO MÉDICO en pantalla (medico.html «📋 Reporte del turno», js/reporte-medico.js, y
-// reportes-medico.html; api/ReportesMedico.php; cuidado 44). Contra las dos plantas (plantas.sh). Hojas inventadas (rayas y recuadros).
+// reportes-medico.html; api/ReportesMedico.php; cuidado 44). Contra la planta CDU (plantas.sh). Hojas inventadas (rayas y recuadros).
 // Pedido del usuario: «necesito que el personal médico pueda subir un reporte muy sencillo que diga cantidad de TA tomadas en el
 // turno, anote la cantidad y adjunte evidencia. La evidencia serán los reportes que ellos llenan a diario. Pueden ser varias hojas o
 // varias fotografías. Y ese reporte lo tiene que ver el administrador de planta.»
@@ -7,21 +7,20 @@
 // se achica a 2000 px; quitar una hoja; la cámara), el turno, mandarlo y verlo «Recibido»; sin internet se queda en el equipo y se
 // manda solo al volver la señal; si se corta a la mitad sigue con lo que falta (sin repetir hojas); el que no se acepta se corrige y
 // se vuelve a mandar; «Quitar»; el aviso al salir. El administrador de la planta: el mosaico del menú, la lista con sus cifras, las
-// hojas en grande y los turnos sin reporte; Administración quita uno. El guardia no lo ve. ATC igual, con su base.
+// hojas en grande y los turnos sin reporte; Administración quita uno; un turno sin tomas (0 TA) se manda sin evidencia y la planta lo ve
+// así. El guardia no lo ve.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const { mkdirSync, writeFileSync } = require('fs');
 const crypto = require('crypto');
 const path = require('path');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const UP = '/tmp/ca-plantas/controlaccesos-cdu/uploads/accesos/';
-const TMP = '/tmp/ca-med-reporte-pant';
+const TMP = require('os').tmpdir() + '/ca-cdu-medico-reporte-pant';
 const DIR = __dirname;
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q), atc = q => sql('ca_prueba', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const dia = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
@@ -46,10 +45,9 @@ writeFileSync(TMP + '/notas.txt', 'esto no es evidencia');
 const medida = archivo => php(`$s = getimagesize("${archivo}"); echo $s[0], "x", $s[1];`).trim();
 
 let RESPONDER = true; const DIALOGOS = [];
-async function pagina(b, raiz, s, ancho = 390) {
+async function pagina(b, s, ancho = 390) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 844 }, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => { DIALOGOS.push(d.message()); if (d.type() === 'confirm' && !RESPONDER) d.dismiss(); else d.accept(); });
@@ -67,8 +65,8 @@ const reportes = q => cdu(`SELECT COUNT(*) FROM medico_reportes ${q || ''}`);
 (async () => {
   const b = await chromium.launch();
   try {
-    // ═══ El servicio médico (CDU), en un teléfono de 390 px ═══
-    const p = await pagina(b, CDU, MEDICO);
+    // ═══ El servicio médico, en un teléfono de 390 px ═══
+    const p = await pagina(b, MEDICO);
     await p.goto(CDU + 'medico.html');
     await p.waitForSelector('#b-rep');
     ok(/cuántas TA tomaste y la foto de tus hojas/.test(await texto(p, '#b-rep-sub')), 'medico.html: el botón «Reporte del turno» arriba, con lo que pide');
@@ -202,8 +200,8 @@ const reportes = q => cdu(`SELECT COUNT(*) FROM medico_reportes ${q || ''}`);
     ok(+reportes() === antes - 1 && +reportes('WHERE cantidad = 20') === 0, 'en el servidor ya no está (sus hojas tampoco)');
     ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390, 'en 390 px nada se sale de lado (con la lista)');
 
-    // ═══ El administrador de la planta (CDU) ═══
-    const pl = await pagina(b, CDU, PLANTA, 1200);
+    // ═══ El administrador de la planta ═══
+    const pl = await pagina(b, PLANTA, 1200);
     await pl.goto(CDU + 'index.html');
     await pl.waitForSelector('#m-rep-medico:not([hidden])');
     ok(/Reportes del servicio médico/.test(await texto(pl, '#m-rep-medico')), 'el menú del administrador de la planta: «Reportes del servicio médico»');
@@ -232,44 +230,51 @@ const reportes = q => cdu(`SELECT COUNT(*) FROM medico_reportes ${q || ''}`);
     await pl.selectOption('#f-turno', '');
     await pl.waitForFunction(() => document.querySelectorAll('#lista .rep').length === 3);
     await pl.screenshot({ path: path.join(DIR, 'reportes_medico_planta.png'), fullPage: true });
-    const pl390 = await pagina(b, CDU, PLANTA, 390);
+    const pl390 = await pagina(b, PLANTA, 390);
     await pl390.goto(CDU + 'reportes-medico.html');
     await pl390.waitForSelector('#lista .rep');
     ok(await pl390.evaluate(() => document.documentElement.scrollWidth) <= 390, 'en un teléfono de 390 px nada se sale de lado');
     await pl390.screenshot({ path: path.join(DIR, 'reportes_medico_telefono.png'), fullPage: true });
 
     // ═══ Administración AVBA: quita uno ═══
-    const ad = await pagina(b, CDU, ADMIN, 1200);
+    const ad = await pagina(b, ADMIN, 1200);
     await ad.goto(CDU + 'reportes-medico.html');
     await ad.waitForSelector('#lista [data-quitar]');
     await ad.click('#lista .rep:has(.ta b:text-is("12")) [data-quitar]');
     ok(/Se quitó el reporte/.test(await toast(ad, /Se quitó/)) && +reportes('WHERE cantidad = 12') === 0, 'Administración AVBA quita un reporte');
     await ad.waitForFunction(() => document.querySelectorAll('#lista .rep').length === 2);
 
+    // ═══ Un turno sin tomas: 0 TA, sin evidencia (el día de ayer, que se quedó sin reporte) ═══
+    const sinReporte = () => pl.$$eval('#sin-l > div > span', l => l.map(x => x.textContent.trim()));
+    await pl.reload();
+    await pl.waitForFunction(() => document.querySelectorAll('#lista .rep').length === 2);
+    const faltaban = await sinReporte();
+    await p.click('#rep-otro');
+    await ponerFecha(p, AYER);
+    await p.click('#rep-turnos [data-turno=D]');
+    await p.fill('#rep-cant', '0');
+    await p.click('#rep-enviar');
+    await recibido(p, /0 TA · sin evidencia/);
+    ok(+reportes(`WHERE fecha = '${AYER}' AND turno = 'D' AND cantidad = 0 AND esperados = 0`) === 1 && await p.evaluate(() => CA_REP_MED.pendientes()) === 0,
+       'un turno sin tomas: con 0 TA no pide la evidencia y se manda («0 TA · sin evidencia», «✔ Recibido»)');
+    await pl.reload();
+    await pl.waitForFunction(() => document.querySelectorAll('#lista .rep').length === 3);
+    const r0 = '#lista .rep:has(.ta b:text-is("0"))', t0 = await texto(pl, r0);
+    ok(/Sin evidencia \(no hubo tomas\)\./.test(t0) && /Reportó ENF\. LAURA MEDINA/.test(t0) && !(await pl.$(r0 + ' .hoja')) && !/Faltan/.test(t0), 'la planta lo ve con «Sin evidencia (no hubo tomas)», sin hojas pendientes');
+    ok(await texto(pl, '#r-reportes') === '3' && await texto(pl, '#r-ta') === '44', 'cuenta como reporte y no suma tomas: 3 reportes, 44 TA (35 + 9 + 0)');
+    const faltan = await sinReporte(), salio = faltaban.filter(x => faltan.indexOf(x) < 0);
+    ok(salio.length === 1 && /Turno de día/.test(salio[0]) && (await texto(pl, r0 + ' .t')).startsWith(salio[0]), 'y ese turno sale de «Turnos sin reporte»: ' + salio.join(' / '));
+    await (await pl.$(r0)).screenshot({ path: path.join(DIR, 'reportes_medico_sin_tomas.png') });
+
     // ═══ El guardia no lo ve; el médico que abre la página de la planta va a la suya ═══
-    const g = await pagina(b, CDU, GUARDIA, 390);
+    const g = await pagina(b, GUARDIA, 390);
     await g.goto(CDU + 'reportes-medico.html');
     await g.waitForSelector('#sin-permiso:not([hidden])');
     ok(await g.isHidden('#todo'), 'el guardia no ve los reportes del servicio médico');
-    const pm = await pagina(b, CDU, MEDICO, 390);
+    const pm = await pagina(b, MEDICO, 390);
     await pm.goto(CDU + 'reportes-medico.html');
     await pm.waitForURL(/medico\.html$/);
     ok(true, 'el servicio médico que abre la página de la planta va a la suya (medico.html)');
-
-    // ═══ ATC: lo mismo, con su base (un turno sin tomas: sin evidencia) ═══
-    const pa = await pagina(b, ATC, MEDICO, 390);
-    await pa.goto(ATC + 'medico.html');
-    await pa.click('#b-rep');
-    await ponerFecha(pa, AYER);
-    await pa.click('#rep-turnos [data-turno=D]');
-    await pa.fill('#rep-cant', '0');
-    await pa.click('#rep-enviar');
-    await recibido(pa, /0 TA/);
-    ok(atc('SELECT COUNT(*) FROM medico_reportes WHERE cantidad = 0 AND esperados = 0') === '1', 'ATC: el servicio médico manda su reporte (0 TA, sin evidencia)');
-    const pla = await pagina(b, ATC, PLANTA, 1200);
-    await pla.goto(ATC + 'reportes-medico.html');
-    await pla.waitForSelector('#lista .rep');
-    ok((await pla.$$('#lista .rep')).length === 1 && /Sin evidencia \(no hubo tomas\)/.test(await texto(pla, '#lista .rep')), 'la planta de ATC lo ve (sólo el suyo: cada planta con su base)');
   } catch (e) { fallas++; console.log('FALLA', e.stack || e); }
   await b.close();
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODAS LAS PRUEBAS PASARON');

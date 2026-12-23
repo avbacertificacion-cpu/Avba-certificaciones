@@ -2,11 +2,11 @@
 // usuario (22/12/2026): «crees un apartado donde yo pueda ingresar los datos de Gemini a mi API… sin tener que entrar en el servidor de
 // Hostinger y editar el config… que ese apartado esté actualizado, ya que Gemini normalmente cambia los nombres de sus modelos». Con un Gemini
 // de PRUEBA: se llega desde el menú, se pega la clave en un teléfono, se elige el modelo de la lista de Google, se prueba, el aviso cuando
-// Google cambia uno, el límite, apagarla y quitarla; en rojo en el menú si dejó de leer. Con las TRES plantas (PLANTAS_TMZ=1). Todo inventado.
+// Google cambia uno, el límite, apagarla y quitarla; en rojo en el menú si dejó de leer. Contra la planta TMZ (plantas.sh). Todo inventado.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const { execSync } = require('child_process');
-const B = 'http://localhost:8796/', TMZ = B + 'controlaccesos-tmz/', ATC = B + 'controlaccesos/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 const PUERTO_G = 8796 + 5, CONFIG = '/tmp/ca-plantas/controlaccesos-tmz/config/config.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -16,9 +16,9 @@ const CAP = process.env.CA_CAPTURAS;
 const foto = async (p, n) => { if (CAP) { await p.waitForTimeout(250); await p.screenshot({ path: CAP + '/' + n + '.png', fullPage: true }); } };
 const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const ADMIN = { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }, PLANTA = { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' };
-async function pagina(b, s, ancho = 390, clave = 'ca_tmz_sesion') {
+async function pagina(b, s, ancho = 390) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: ancho > 600 ? 900 : 844 }, timezoneId: 'America/Mexico_City', deviceScaleFactor: CAP ? 2 : 1 });
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, ['ca_tmz_sesion', s]);
   ctx.setDefaultTimeout(9000);
   const p = await ctx.newPage(); p.preguntas = []; p.decirNo = false;
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
@@ -105,8 +105,6 @@ const espera = (p, sel, re) => p.waitForFunction(([s, r]) => { const e = documen
     // ── 7) Los demás ──
     const q = await pagina(b, PLANTA); await q.goto(TMZ + 'index.html'); await q.waitForSelector('#m-documental:not([hidden])'); ok(await q.isHidden('#m-gemini'), 'el administrador de la planta no lo tiene en su menú');
     await q.goto(TMZ + 'gemini.html'); ok(await q.isVisible('#sin-permiso') && await q.isHidden('#todo'), 'ni con la dirección');
-    const t = await pagina(b, ADMIN, 390, 'ca_sesion'); await t.goto(ATC + 'index.html'); await t.waitForSelector('#m-diagnostico:not([hidden])'); ok(await t.isHidden('#m-gemini'), 'en ATC el menú no cambia');
-    await t.goto(ATC + 'gemini.html'); await t.waitForSelector('#sin-permiso:not([hidden])'); ok(/ATC/.test(await texto(t, '#sp-tx')), 'ATC: «' + await texto(t, '#sp-tx') + '»');
   } catch (e) { fallas++; console.log('FALLA ' + (e.stack || e)); }
   finally { fs.writeFileSync(CONFIG, orig); await g.cerrar(); await b.close(); }
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN');

@@ -5,17 +5,16 @@
 //  2) Su pasaporte también. 3) Los QR del reverso no estorban. 4) A quien no puede entrar, en rojo. 5) Quien no está en la base: amarillo.
 //  6) Un nombre parecido: el guardia lo confirma y entra. 7) La licencia (su código): se liga una vez. 8) Otra tableta ya lo sabe.
 //  9) Sin internet. 10) Con los botones, «VALIDAR PERSONA» y «Buscar persona» («Con qué entra», ligar y quitar). 11) El QR sigue sirviendo.
-//  12) Ni el número ni los datos del documento quedan en la tableta o en el servidor. 13) CDU no lee documentos.
-// Con las TRES plantas (plantas.sh); la cámara se simula. Personas y documentos inventados.
+//  12) Ni el número ni los datos del documento quedan en la tableta o en el servidor.
+// Contra la planta TMZ (plantas.sh); la cámara se simula. Personas y documentos inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
 const M = require('../documentos_muestra.js');
-const B = 'http://localhost:8796/';
-const TMZ = B + 'controlaccesos-tmz/', CDU = B + 'controlaccesos-cdu/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (q, base = 'ca_prueba_tmz') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz -e "${q}"`).toString().trim();
 const post = async (planta, accion, tok, payload = {}) => (await fetch(planta + 'api/index.php', {
   method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);
@@ -48,17 +47,17 @@ function camara() {
   });
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => lienzo.captureStream(15);
 }
-async function tableta(b, planta, pref, sesion, { ancho = 800, alto = 1280, min = 0.03 } = {}) {
+async function tableta(b, sesion, { ancho = 800, alto = 1280, min = 0.03 } = {}) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: alto }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
   await ctx.route(/action=ACCESOS_TARJETA_REGLAS/, async rt => {
     try { const resp = await rt.fetch(); const j = await resp.json(); if (j && j.reglas && j.reglas.entradaSalidaMin) j.reglas.entradaSalidaMin = min; await rt.fulfill({ response: resp, json: j }); } catch (e) { rt.abort().catch(() => {}); }
   });
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } window.CA_FIJO_VUELVE_MS = 3000; window.CA_QR_FOTO_CUENTA_S = 1; }, [pref + 'sesion', sesion]);
+  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } window.CA_FIJO_VUELVE_MS = 3000; window.CA_QR_FOTO_CUENTA_S = 1; }, ['ca_tmz_sesion', sesion]);
   await ctx.addInitScript(camara);
   const p = await ctx.newPage();
   p.errores = []; p.on('pageerror', e => p.errores.push(e.message)); p.dialogos = []; p.on('dialog', d => { p.dialogos.push(d.message()); d.accept(); });
   p.envios = []; p.on('request', r => { if (r.method() === 'POST') p.envios.push(r.postData() || ''); else p.envios.push(r.url()); });
-  await p.goto(planta + 'accesos.html');
+  await p.goto(TMZ + 'accesos.html');
   await p.waitForFunction(() => { try { return !!JSON.parse(localStorage.getItem('ca_tarjeta_reglas') || 'null'); } catch (e) { return false; } }, null, { timeout: 10000 });
   return { ctx, p };
 }
@@ -96,7 +95,7 @@ const buscar = async (p, id) => { await p.fill('#buscar-q', id); await p.click('
     const S1 = { token: 'tok-punto1', rol: 'ACCESOS', usuario: 'punto1', nombre: 'CASETA PUNTO 1', turno: 'D', modo: '', llave_envio: llave('punto1') };
     const S2 = { token: 'tok-punto2', rol: 'ACCESOS', usuario: 'punto2', nombre: 'CASETA PUNTO 2', turno: 'N', modo: '', llave_envio: llave('punto2') };
 
-    const T = await tableta(b, TMZ, 'ca_tmz_', S1), p = T.p;
+    const T = await tableta(b, S1), p = T.p;
     await lista(p);
     ok(true, 'el lector de documentos se prepara al abrir la caseta (así después sirve sin señal)');
     await p.waitForFunction(() => { const d = JSON.parse(localStorage.getItem('ca_accesos_docof') || 'null'); return d && d.sal; }, null, { timeout: 8000 });
@@ -174,7 +173,7 @@ const buscar = async (p, id) => { await p.fill('#buscar-q', id); await p.click('
     await T.ctx.close();
 
     // ══ 8) Otra tableta (y con los botones) ══
-    const T2 = await tableta(b, TMZ, 'ca_tmz_', S2, { ancho: 390, alto: 800 }), q = T2.p;
+    const T2 = await tableta(b, S2, { ancho: 390, alto: 800 }), q = T2.p;
     await lista(q);
     await q.waitForFunction(() => { const d = JSON.parse(localStorage.getItem('ca_accesos_docof') || 'null'); return d && Object.keys(d.ligas).length >= 5; }, null, { timeout: 8000 });
     const conBoton = async (sel, url, ancho) => { await q.click(sel); await q.waitForSelector('#lqr:not([hidden])'); await q.evaluate(([u, a]) => window.__ver(u, a, 1150), [url, ancho]); await q.waitForSelector('#lqr', { state: 'hidden', timeout: 15000 }); await q.evaluate(() => window.__ver(null)); };
@@ -230,17 +229,6 @@ const buscar = async (p, id) => { await p.fill('#buscar-q', id); await p.click('
     ok(await hasta(() => regs(P4).endsWith('E') && sql(`SELECT COUNT(*) FROM personal_documentos WHERE codigo='${P4}' AND vigente=1`) === '2', 70000), 'al volver la señal llegan las dos');
     ok(!q.errores.length, 'sin errores en la página' + (q.errores.length ? ': ' + q.errores.join(' | ') : ''));
     await T2.ctx.close();
-
-    // ══ 13) CDU ══
-    await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES DEL GOLFO', cargo: 'AYUDANTE' });
-    const T3 = await tableta(b, CDU, 'ca_cdu_', S1), c = T3.p;
-    await c.waitForFunction(() => window.CA_LECTOR_QR.disponible().then(d => d.motor === 'zxing'), null, { timeout: 15000 });
-    await c.click('.cap.ent'); await c.waitForSelector('#lqr:not([hidden])');
-    await c.evaluate(([u, a]) => window.__ver(u, a), [M.ine(INE.ramiro, { qr: LIC }), 560]);
-    await espera(4000);
-    ok(await c.isVisible('#lqr') && !/INE/.test(await txt(c, '#lqr .lqr-sub')) && !(await c.evaluate(() => window.CA_LECTOR_QR.disponible().then(d => d.documento || d.documentoFallo))) && sql('SELECT COUNT(*) FROM accesos_registros', 'ca_prueba_cdu') === '0', 'CDU: la INE no se lee (ni se baja su lector); todo sigue con el QR');
-    ok(!c.envios.some(u => /documento-worker|traineddata|docof_v/.test(u)), 'ni pide nada de esto');
-    await T3.ctx.close();
   } catch (e) { fallas++; console.log('FALLA ' + (e.stack || e)); }
   await b.close();
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN');

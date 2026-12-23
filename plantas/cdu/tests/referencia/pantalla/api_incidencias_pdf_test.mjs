@@ -1,20 +1,21 @@
 // API del PDF DE INCIDENCIAS del tablero (TABLERO_INC_PDF, Tablero::pdfIncidencias). Pedido del usuario: «Necesito poder descargar un
-// pdf con las incidencias». Contra las dos plantas (tests/referencia/plantas.sh): CDU con una incidencia del supervisor con su foto de
-// evidencia y ATC sin supervisores. Personas inventadas.
+// pdf con las incidencias». Contra la planta CDU (tests/referencia/plantas.sh), con incidencias de la caseta y una del supervisor con su
+// foto de evidencia: las cifras, por tipo y por empresa, quién tiene más de una, los ingresos de teléfono sin permiso y la lista. Las del
+// personal de AVBA sólo salen en su propio PDF y el cliente lo baja sin la foto. También, quién no puede generarlo y con qué periodos no.
+// Personas inventadas.
 import { execSync } from 'node:child_process';
 const BASE = 'http://localhost:8796/controlaccesos-cdu/';
 const A = BASE + 'api/index.php', D = BASE + 'descargar.php';
-const AT = 'http://localhost:8796/controlaccesos/api/index.php', DT = 'http://localhost:8796/controlaccesos/descargar.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sql = (q, base = 'ca_prueba_cdu') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const get = async (accion, tok, q = {}, api = A, h = {}) => {
-  const r = await fetch(api + '?' + new URLSearchParams({ ...q, action: accion }), { headers: Object.assign(tok ? { Authorization: 'Bearer ' + tok } : {}, h) });
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
+const get = async (accion, tok, q = {}) => {
+  const r = await fetch(A + '?' + new URLSearchParams({ ...q, action: accion }), { headers: { Authorization: 'Bearer ' + tok } });
   return Object.assign(await r.json(), { http: r.status });
 };
-const post = async (accion, tok, payload = {}, api = A, h = {}) => {
-  const r = await fetch(api, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { Authorization: 'Bearer ' + tok } : {}, h),
-                               body: JSON.stringify({ action: accion, payload }) });
+const post = async (accion, tok, payload = {}, h = {}) => {
+  const r = await fetch(A, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { Authorization: 'Bearer ' + tok } : {}, h),
+                             body: JSON.stringify({ action: accion, payload }) });
   return Object.assign(await r.json(), { http: r.status });
 };
 const JPG = Buffer.from(execSync(`php -r '$i=imagecreatetruecolor(640,480); imagefill($i,0,0,imagecolorallocate($i,200,120,40)); imagefilledrectangle($i,200,120,440,360,imagecolorallocate($i,30,60,90)); ob_start(); imagejpeg($i,null,85); echo base64_encode(ob_get_clean());'`).toString(), 'base64');
@@ -24,8 +25,8 @@ const AYER = fecha(new Date(Date.now() - 86400000)).slice(0, 10);
 const HACE5 = fecha(new Date(Date.now() - 5 * 86400000)).slice(0, 10);
 const periodo = { desde: AYER, hasta: AYER };
 /** Baja el PDF y regresa su texto (pdftotext) y cuántas imágenes trae (pdfimages) */
-async function pdfDe(url, tok, dl = D) {
-  const f = await fetch(dl + '?' + url.split('?')[1] + '&token=' + tok);
+async function pdfDe(url, tok) {
+  const f = await fetch(D + '?' + url.split('?')[1] + '&token=' + tok);
   const buf = Buffer.from(await f.arrayBuffer());
   const txt = f.status === 200 ? execSync('pdftotext -layout - -', { input: buf }).toString().replace(/ﬁ/g, 'fi') : '';
   const imgs = f.status === 200 ? execSync('pdfimages -list - 2>/dev/null || true', { input: buf }).toString().split('\n').filter(l => /^\s*\d+\s+\d+\s+image/.test(l)).length : 0;
@@ -147,18 +148,9 @@ ok(r.http === 405, 'por GET no (405): sólo POST');
 r = await post('TABLERO_INC_PDF', 'tok-admin', { desde: '2026-01-01', hasta: '2026-12-01' });
 ok(r.status === 'error' && /hasta 93 días/.test(r.message), 'más de 93 días: «' + r.message + '»');
 
-// ── 6) La vista previa de los perfiles (CDU): como el cliente, se genera ──
-r = await post('TABLERO_INC_PDF', 'tok-admin', periodo, A, { 'X-Vista-Previa': 'rol:CLIENTE' });
+// ── 6) La vista previa de los perfiles: como el cliente, se genera ──
+r = await post('TABLERO_INC_PDF', 'tok-admin', periodo, { 'X-Vista-Previa': 'rol:CLIENTE' });
 ok(r.status === 'success' && r.fotos === 0, 'en la vista previa «como el cliente» se genera, sin la foto (como lo vería el cliente)');
-
-// ── 7) ATC: sin supervisores, el mismo PDF ──
-sql(`INSERT INTO accesos_incidencias (uid,tipo,detalle,fecha,capturado,recibido,turno_fecha,turno,lugar,codigo,nombre,usuario,usuario_nombre)
-     VALUES ('atc-pdf-1','ALCOHOLIMETRO','Prueba positiva en ATC','${AYER}','${AYER} 07:10:00',NOW(),'${AYER}','D','ACCESO','00287','RAMIRO ESTEBAN VILLARREAL DUARTE','punto1','CASETA PUNTO 1')`, 'ca_prueba');
-r = await post('TABLERO_INC_PDF', 'tok-admin', periodo, AT);
-p = await pdfDe(r.url || '?', 'tok-admin', DT);
-ok(r.status === 'success' && r.incidencias === 1 && r.fotos === 0 && p.status === 200 && /INCIDENCIAS/.test(p.plano)
-   && !/PLANTA CDU/.test(p.plano) && /Prueba positiva en ATC/.test(p.plano) && !/Del supervisor/.test(p.plano) && !/Evidencia/.test(p.plano),
-   'ATC: su PDF con su incidencia, sin «Planta CDU», sin supervisor ni evidencia');
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODAS LAS PRUEBAS PASARON');
 process.exit(fallas ? 1 : 0);

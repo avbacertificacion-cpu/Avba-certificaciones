@@ -1,11 +1,10 @@
-// CDU pone sus propios IDs (regla ids de api/plantas/cdu.json: automáticos desde el 10001). Contra las dos plantas en el mismo
-// dominio (tests/referencia/plantas.sh). El Excel del cliente sin ID (nombres y apellidos en columnas, puesto, NSS): a quien
-// viene sin ID se le pone el siguiente en el orden del archivo, quien ya está en la base por su nombre conserva el suyo, un
-// ID nunca se repite (aunque se quite a la persona) y dos cargas a la vez no ponen el mismo. ATC sigue pidiendo el ID.
-// Personas, puestos y NSS inventados.
+// CDU pone sus propios IDs (regla ids de api/plantas/cdu.json: automáticos desde el 10001). El Excel del cliente sin ID (nombres y
+// apellidos en columnas, puesto, NSS): a quien viene sin ID se le pone el siguiente en el orden del archivo, quien ya está en la
+// base por su nombre conserva el suyo, un ID nunca se repite (aunque se quite a la persona) y dos cargas a la vez no ponen el
+// mismo. También al agregar a alguien a mano sin ID, y sus QR se imprimen de corrido («10001-10003»). Contra la planta CDU
+// (tests/referencia/plantas.sh). Personas, puestos y NSS inventados.
 import { execSync } from 'child_process';
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
@@ -99,16 +98,6 @@ try {
   r = await post(CDU, 'QR_ETIQUETAS', { quien: 'ids', ids: '10001-10003' }, 'tok-planta');
   ok(r.status === 'success' && r.etiquetas.map(e => e.texto).join(',') === '10001,10002,10003' && r.etiquetas.every(e => e.n === 21),
      'Imprimir QR acepta «10001-10003» y cada QR es el más chico (21×21: el ID de 5 números)');
-
-  // ── ATC no cambia: el ID es el de la credencial del cliente ──
-  r = await cargar(ATC, EXCEL, 'revisar');
-  ok(r.status === 'error' && r.necesita_columnas && !r.ids_automaticos, 'ATC: un Excel sin ID sigue pidiendo la columna del ID');
-  r = await cargar(ATC, ['ID,NOMBRE', ',SIN ID PRUEBA', '287,RAMIRO ESTEBAN VILLARREAL DUARTE'].join('\n'), 'revisar');
-  ok(r.status === 'success' && r.total_problemas === 1 && r.problemas[0].motivo === 'Sin ID' && !r.asignados, 'ATC: un renglón sin ID sigue sin cargarse');
-  r = await post(ATC, 'PADRON_GUARDAR', { codigo: '', nombre: 'SIN ID PRUEBA' });
-  ok(r.status === 'error' && /Escribe el ID/.test(r.message), 'ATC: agregar a alguien sigue pidiendo su ID');
-  r = await get(ATC, 'PADRON_LISTAR', { limite: 1 });
-  ok(r.ids && r.ids.automaticos === false, 'ATC: la lista dice que los IDs no son automáticos');
 } catch (e) {
   fallas++; console.log('FALLA ' + (e && e.stack || e));
 }

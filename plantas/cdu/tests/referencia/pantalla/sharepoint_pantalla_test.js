@@ -1,14 +1,14 @@
-// «Actualizar la base desde SharePoint» en Personal y permisos (CDU, regla sharepoint; api/SharePoint.php; cuidado 27), como en un
+// «Actualizar la base desde SharePoint» en Personal y permisos (regla sharepoint; api/SharePoint.php; cuidado 27), como en un
 // iPhone. Pedido del usuario: un botón para actualizar la base desde el SharePoint del cliente con su teléfono, pegando el enlace
 // cada vez que cambie y escribiendo él el código en la página de Microsoft, y ver la revisión antes de cargar. La tarjeta guarda el
 // enlace, «1. Abrir en SharePoint» lo abre en otra pestaña y «2. Cargar el archivo descargado» abre «Cargar Excel» con el selector de
 // archivos; la revisión dice cuándo se guardó el Excel y avisa (también al confirmar) si es más viejo que el último que se cargó.
-// En ATC la tarjeta no sale. Contra las dos plantas (tests/referencia/plantas.sh). Personas y enlaces inventados.
+// La tienen Administración y el administrador de la planta. Contra la planta CDU (tests/referencia/plantas.sh). Personas y enlaces
+// inventados.
 const { chromium, devices } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const CDU = 'http://localhost:8796/controlaccesos-cdu/';
-const ATC = 'http://localhost:8796/controlaccesos/';
 const D = '/tmp/ca_sharepoint_pantalla/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -36,14 +36,14 @@ with zipfile.ZipFile(ruta + '.tmp') as a, zipfile.ZipFile(ruta, 'w', zipfile.ZIP
 EOF`);
   fs.rmSync(ruta + '.tmp', { force: true });
 }
-async function equipo(b, url, clave, s) {
+async function equipo(b, s) {
   const ctx = await b.newContext({ ...devices['iPhone 13'], timezoneId: 'America/Mexico_City' });
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.__dialogos = [];
   p.on('dialog', d => { p.__dialogos.push(d.message()); if (p.__cancelar) d.dismiss(); else d.accept(); });
-  await p.goto(url + 'personal.html');
+  await p.goto(CDU + 'personal.html');
   return p;
 }
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
@@ -65,8 +65,8 @@ async function cargarDescargado(p, archivo) {
     excel(D + 'nuevo.xlsx', '2026-12-05T16:00:00Z', GENTE);                                // 05/12/2026 10:00 en la planta
     excel(D + 'viejo.xlsx', '2026-12-01T16:00:00Z', [...GENTE, ['AVBA-0003', 'NORMA ISELA TREVIÑO GARZA', 'MONTAJES DEL GOLFO', 'AYUDANTE']]);
 
-    // ══ CDU, Administración en un iPhone ══
-    let p = await equipo(b, CDU, 'ca_cdu_sesion', ses('admin', 'ADMIN'));
+    // ══ Administración en un iPhone ══
+    let p = await equipo(b, ses('admin', 'ADMIN'));
     await p.waitForSelector('#c-sp:not([hidden])', { timeout: 8000 }).catch(() => {});
     ok(await visible(p, '#c-sp'), 'CDU: sale la tarjeta «Actualizar la base desde SharePoint»');
     ok(!(await visible(p, '#sp-abrir')) && /Pega el enlace/.test(await texto(p, '#sp-info')), 'CDU: sin enlace todavía, no hay «Abrir» y pide pegarlo');
@@ -123,17 +123,10 @@ async function cargarDescargado(p, archivo) {
     p.__cancelar = false;
     await p.context().close();
 
-    // ══ CDU, el administrador de la planta: también la tiene ══
-    p = await equipo(b, CDU, 'ca_cdu_sesion', ses('planta', 'PLANTA'));
+    // ══ El administrador de la planta: también la tiene ══
+    p = await equipo(b, ses('planta', 'PLANTA'));
     await p.waitForSelector('#c-sp:not([hidden])', { timeout: 8000 }).catch(() => {});
     ok(await visible(p, '#c-sp') && await p.getAttribute('#sp-abrir', 'href') === ENLACE, 'CDU: el administrador de la planta ve la tarjeta con el enlace guardado');
-    await p.context().close();
-
-    // ══ ATC: no existe ══
-    p = await equipo(b, ATC, 'ca_sesion', ses('admin', 'ADMIN'));
-    await p.waitForSelector('#b-importar', { timeout: 8000 });
-    await p.waitForTimeout(800);
-    ok(!(await visible(p, '#c-sp')), 'ATC: la tarjeta no sale (todo como siempre)');
     await p.context().close();
   } catch (e) { fallas++; console.log('FALLA ' + e.stack); }
   await b.close();

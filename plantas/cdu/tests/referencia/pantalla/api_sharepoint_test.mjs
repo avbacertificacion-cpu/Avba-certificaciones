@@ -2,11 +2,10 @@
 // Pedido del usuario: un botón para actualizar la base desde el SharePoint del cliente con su iPhone, pegando el enlace cada vez que
 // cambie y escribiendo él los códigos (en la página de Microsoft). La plataforma guarda el enlace y, al cargar el Excel descargado,
 // la revisión dice cuándo se guardó el archivo y avisa si es más viejo que el último que se cargó; la copia de Drive no carga sola
-// uno más viejo. Contra las dos plantas (tests/referencia/plantas.sh): CDU lo tiene y ATC no. Personas y enlaces inventados.
+// uno más viejo. Contra la planta CDU (tests/referencia/plantas.sh). Personas y enlaces inventados.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 const CDU = 'http://localhost:8796/controlaccesos-cdu/api/index.php';
-const ATC = 'http://localhost:8796/controlaccesos/api/index.php';
 const D = '/tmp/ca_sharepoint_prueba/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
@@ -55,17 +54,8 @@ const GENTE = [['AVBA-0001', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL G
                ['AVBA-0002', 'LUCIA FERNANDA OCHOA MIRELES', 'MONTAJES DEL GOLFO', 'AYUDANTE']];
 const ENLACE = 'https://contoso.sharepoint.com/:x:/s/Ingreso/EaBcDeFgHiJkLmNoPqRsTuVw?e=Xy12Ab';
 
-// ══ ATC: no existe ════════════════════════════════════════════════════════════════════════════════════════════════════════
-let r = await get(ATC, 'SP_ENLACE', 'tok-admin');
-ok(r.status === 'success' && r.disponible === false && r.enlace === undefined, 'ATC: no hay actualización desde SharePoint (disponible: false)');
-r = await post(ATC, 'SP_ENLACE_GUARDAR', 'tok-admin', { enlace: ENLACE });
-ok(r.status === 'error', 'ATC: no se guarda un enlace: ' + r.message);
-excel(D + 'atc.xlsx', '2026-12-05T16:00:00Z', [['00001', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO', 'SOLDADOR']]);
-r = await cargar(ATC, D + 'atc.xlsx', 'revisar');
-ok(r.status === 'success' && !('excel_guardado' in r) && !('excel_mas_viejo' in r), 'ATC: la revisión de «Cargar Excel» no cambia (sin la fecha del Excel)');
-
-// ══ CDU ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-r = await get(CDU, 'SP_ENLACE', 'tok-admin');
+// El enlace: quién lo guarda y quién lo ve, qué direcciones no se aceptan, la vista previa y uno muy largo
+let r = await get(CDU, 'SP_ENLACE', 'tok-admin');
 ok(r.status === 'success' && r.disponible === true && r.enlace === '' && r.ultimo_guardado === '', 'CDU: disponible, todavía sin enlace');
 r = await get(CDU, 'SP_ENLACE_GUARDAR', 'tok-admin', { enlace: ENLACE });
 ok(r.http === 405, 'CDU: el enlace no se guarda por GET');
@@ -138,13 +128,10 @@ r = await cargar(CDU, D + 'lista.xlsx', 'revisar');
 ok(r.status === 'success' && !('excel_guardado' in r) && !r.excel_mas_viejo, 'CDU: una lista sin requisitos no dice la fecha ni avisa');
 r = await cargar(CDU, D + 'lista.xlsx', 'aplicar');
 ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT valor FROM ca_ajustes WHERE clave='excel_guardado_cargado'") === '2026-12-05 10:00:00', 'CDU: y al cargarla no cambia la fecha de la última base');
-// docProps/core.xml que no se puede abrir: el libro se lee igual (también en ATC), sin la fecha
+// docProps/core.xml que no se puede abrir: el libro se lee igual, sin la fecha
 excel(D + 'bz.xlsx', '2026-12-05T16:00:00Z', GENTE, { bzip2: true });
 r = await cargar(CDU, D + 'bz.xlsx', 'revisar');
 ok(r.status === 'success' && r.excel_guardado === null && r.renglones === 2, 'CDU: con la fecha ilegible, el Excel se lee igual (sin fecha): ' + r.renglones + ' renglones');
-excel(D + 'atc_bz.xlsx', '2026-12-05T16:00:00Z', [['00001', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO', 'SOLDADOR']], { bzip2: true });
-r = await cargar(ATC, D + 'atc_bz.xlsx', 'revisar');
-ok(r.status === 'success' && r.renglones === 1, 'ATC: también se lee igual: ' + (r.renglones || r.message));
 
 // La copia automática de Drive no carga sola un archivo más viejo que el último que se cargó
 r = await post(CDU, 'DRIVE_CLAVE', 'tok-admin', {});

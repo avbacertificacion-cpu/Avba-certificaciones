@@ -4,17 +4,14 @@
 // QR»; «Darle su QR de AVBA» al de antes (con su carnet del cliente); «Apagar los carnets del cliente» (con aviso) y qr.html con los
 // QR de AVBA. En la caseta (CDU, QR con la cámara simulada): con los carnets apagados, la ENTRADA con el carnet del cliente sale en
 // ROJO «ESTE CARNET YA NO SIRVE» y no se registra; con su QR de AVBA, entra; su SALIDA con el carnet sí se registra. Personal y
-// permisos no deja cambiar a quien tiene QR propio. ATC no cambia. Contra las dos plantas (tests/referencia/plantas.sh). Personas
-// inventadas.
+// permisos no deja cambiar a quien tiene QR propio. Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
@@ -26,10 +23,9 @@ const get = async (raiz, accion, tok) => (await fetch(raiz + 'api/index.php?acti
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);
 const svgQR = t => 'data:image/svg+xml;base64,' + Buffer.from(execSync('php tests/referencia/php/qr_svg.php ' + JSON.stringify(t))).toString('base64');
 
-async function pagina(b, raiz, s, ancho = 1200) {
+async function pagina(b, s, ancho = 1200) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 900 }, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => d.accept());
@@ -68,7 +64,7 @@ const registros = (c, tipo) => cdu(`SELECT COUNT(*) FROM accesos_registros WHERE
 (async () => {
   const b = await chromium.launch();
   try {
-    // ── CDU: la base del cliente y un colaborador de antes de la regla, con su carnet del cliente (10001) ──
+    // ── La base del cliente y un colaborador de antes de la regla, con su carnet del cliente (10001) ──
     await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'AVBA INSPECTIONS', cargo: 'SUPERVISOR' });   // 10001
     await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre: 'GERARDO IVAN SOLIS MEZA', empresa: 'MONTAJES DEL GOLFO', cargo: 'AYUDANTE' });          // 10002
     await post(CDU, 'ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'CDU' });
@@ -77,7 +73,7 @@ const registros = (c, tipo) => cdu(`SELECT COUNT(*) FROM accesos_registros WHERE
     const RAMIRO = +cdu("SELECT id FROM asis_colaboradores WHERE nombre = 'RAMIRO ESTEBAN VILLARREAL DUARTE'");
     cdu(`INSERT INTO asis_credenciales (clave, colaborador_id, desde, vigente, nombre_base, empresa_base, origen, creado, usuario) VALUES ('10001', ${RAMIRO}, '${hoy} 00:00:00', 1, 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'AVBA INSPECTIONS', 'auto', NOW(), 'automatica')`);
 
-    const p = await pagina(b, CDU, NOMINA);
+    const p = await pagina(b, NOMINA);
     await p.goto(CDU + 'asistencia.html');
     await p.click('#pestanas button[data-v=colab]');
     await p.waitForFunction(() => /1 colaborador activo/.test(document.getElementById('c-n').textContent));
@@ -157,25 +153,12 @@ const registros = (c, tipo) => cdu(`SELECT COUNT(*) FROM accesos_registros WHERE
     await ctx.close();
 
     // ── Personal y permisos: quien tiene QR propio se cambia en la asistencia ──
-    const ad = await pagina(b, CDU, { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMIN' });
+    const ad = await pagina(b, { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMIN' });
     await ad.goto(CDU + 'personal.html?id=90001');
     await ad.waitForSelector('#per-propio:not([hidden])', { timeout: 8000 });
     ok(await ad.isHidden('#p-guardar') && await ad.isHidden('#p-eliminar') && await ad.isDisabled('#p-nombre') && /Control de asistencia → Colaboradores/.test(await texto(ad, '#per-propio')),
        'Personal y permisos: «Es personal de AVBA con su QR propio…», sin Guardar ni Quitar');
     await ad.context().close();
-
-    // ── ATC: nada de esto ──
-    await post(ATC, 'ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'ATC III Y IV' });
-    const pa = (await get(ATC, 'ASIS_PLANTAS', 'tok-nomina')).plantas[0].id;
-    await post(ATC, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { nombre: 'LUCIA FERNANDA OCHOA MIRELES', planta_id: pa });
-    const a = await pagina(b, ATC, NOMINA);
-    await a.goto(ATC + 'asistencia.html');
-    await a.click('#pestanas button[data-v=colab]');
-    await a.waitForFunction(() => /1 colaborador activo/.test(document.getElementById('c-n').textContent));
-    ok(await a.isHidden('#c-dar') && await a.isHidden('#c-qr') && await a.isHidden('#c-propios') && !/QR de AVBA/.test(await texto(a, '#c-lista')), 'ATC: sin QR de AVBA ni «Darles credencial»');
-    await a.click('#c-nuevo');
-    ok(await a.isHidden('#fc-qr') && await texto(a, '#fc-l-cred') === 'Número de su credencial de acceso', 'ATC: la ficha como siempre');
-    await a.context().close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

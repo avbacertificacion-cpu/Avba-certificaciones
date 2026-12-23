@@ -1,5 +1,5 @@
-// EL REPORTE DE LAS INDUCCIONES en pantalla (inducciones.html con js/reporte-induccion.js, y reportes-induccion.html;
-// api/ReportesInduccion.php; perfil INDUCCION; cuidado 49). Contra las dos plantas (plantas.sh). Listas inventadas (rayas y recuadros).
+// EL REPORTE DE LAS INDUCCIONES en las pantallas de ATC (inducciones.html con js/reporte-induccion.js, y reportes-induccion.html;
+// api/ReportesInduccion.php; perfil INDUCCION; cuidado 49).
 // Pedido del usuario (19/12/2026): «Vamos a habilitar un perfil para inducciones. En este perfil, la persona, el encargado de dar los
 // cursos de inducción, va a anotar el número de inducciones y va a tomar la evidencia fotográfica de las listas. Es algo similar a lo
 // que se hace en servicio médico.»
@@ -7,24 +7,27 @@
 // pantalla; lo que se revisa antes de mandar, la evidencia (varias fotos y un PDF; la foto grande se achica a 2000 px; quitar una; la
 // cámara), el día, mandarlo y verlo «Recibido»; otro reporte del mismo día (otro grupo) con su aviso; sin internet se queda en el
 // equipo y se manda solo al volver la señal; si se corta a la mitad sigue con lo que falta; el que no se acepta se corrige; «Quitar»;
-// el aviso al salir. El administrador de la planta: el mosaico del menú, la lista con sus cifras, las listas en grande y la base de
-// ingreso de cada día; Administración quita uno. El guardia no lo ve; el encargado que abre otra página va a la suya. ATC igual.
+// el aviso al salir. El administrador de la planta: el mosaico del menú, la lista con sus cifras y las listas en grande; Administración
+// quita uno. El guardia no lo ve; el encargado que abre otra página va a la suya. Un día sin inducciones, sin evidencia. La base del
+// personal de ATC no trae inducciones y no se compara con ella (si un día las trae, junto a cada día dice cuántas tiene).
+// Con ATC en su carpeta, como en el hosting (tests/referencia/plantas.sh). Hora fija: hoy a las 12:00, en la pantalla y en el servidor.
+// Personas y listas inventadas (rayas y recuadros).
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const { mkdirSync, writeFileSync } = require('fs');
+const os = require('os');
 const path = require('path');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
-const UP = '/tmp/ca-plantas/controlaccesos-cdu/uploads/accesos/';
-const TMP = '/tmp/ca-ind-reporte-pant';
+const ATC = 'http://localhost:8796/controlaccesos/';
+const UP = '/tmp/ca-plantas/controlaccesos/uploads/accesos/';
+const TMP = os.tmpdir() + '/ca-atc-induccion-reporte';
 const DIR = __dirname;
 const PASS = 'clave-induccion-1';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q), atc = q => sql('ca_prueba', q);
+const atc = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
+const AHORA = `${hoy} 12:00:00`;
 const dia = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
 const AYER = dia(hoy, -1), ANTIER = dia(hoy, -2), HACE3 = dia(hoy, -3);
 const PLANTA = { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' };
@@ -45,18 +48,19 @@ writeFileSync(TMP + '/notas.txt', 'esto no es evidencia');
 const medida = archivo => php(`$s = getimagesize("${archivo}"); echo $s[0], "x", $s[1];`).trim();
 
 let RESPONDER = true; const DIALOGOS = [];
-async function pagina(b, raiz, s, ancho = 390) {
+async function pagina(b, s, ancho = 390) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 844 }, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
+  await ctx.setExtraHTTPHeaders({ 'X-Prueba-Ahora': AHORA });
   const p = await ctx.newPage();
+  await p.clock.setFixedTime(new Date(`${hoy}T12:00:00-06:00`));
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => { DIALOGOS.push(d.message()); if (d.type() === 'confirm' && !RESPONDER) d.dismiss(); else d.accept(); });
   return p;
 }
-async function entrar(b, raiz, usuario) {
-  const p = await pagina(b, raiz, null);
-  await p.goto(raiz + 'login.html');
+async function entrar(b, usuario) {
+  const p = await pagina(b, null);
+  await p.goto(ATC + 'login.html');
   await p.waitForSelector('#f-login:not([hidden])');
   await p.fill('#usuario', usuario); await p.fill('#password', PASS);
   await Promise.all([p.waitForURL(/inducciones\.html/, { timeout: 10000 }), p.click('#b-login')]);
@@ -70,14 +74,14 @@ async function toast(p, re) {
 async function ponerFecha(p, f) { await p.$eval('#rep-fecha', (e, v) => { e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, f); }
 const hojasListas = (p, n) => p.waitForFunction(n => document.querySelectorAll('#rep-hojas .rep-h').length === n && !document.querySelector('#rep-hojas .rep-h.prep'), n, { timeout: 15000 });
 const recibido = (p, re) => p.waitForFunction(r => [].some.call(document.querySelectorAll('#rep-lista [data-rep]'), x => new RegExp(r).test(x.textContent) && x.querySelector('.rep-est.ok')), re.source, { timeout: 20000 });
-const reportes = q => cdu(`SELECT COUNT(*) FROM induccion_reportes ${q || ''}`);
+const reportes = q => atc(`SELECT COUNT(*) FROM induccion_reportes ${q || ''}`);
 
 (async () => {
   const b = await chromium.launch();
   try {
-    // ═══ Administración crea la cuenta en Cuentas (CDU) ═══
-    const ad0 = await pagina(b, CDU, ADMIN, 1200);
-    await ad0.goto(CDU + 'cuentas.html');
+    // ═══ Administración crea la cuenta en Cuentas ═══
+    const ad0 = await pagina(b, ADMIN, 1200);
+    await ad0.goto(ATC + 'cuentas.html');
     await ad0.waitForSelector('#c-rol option[value="INDUCCION"]', { state: 'attached', timeout: 8000 }).catch(() => {});
     ok(await ad0.$('#c-rol option[value="INDUCCION"]') !== null, 'Cuentas ofrece el perfil «Inducciones»');
     await ad0.click('#b-nueva');
@@ -89,8 +93,8 @@ const reportes = q => cdu(`SELECT COUNT(*) FROM induccion_reportes ${q || ''}`);
     ok(/Inducciones · reporte de los cursos/.test(await texto(ad0, '#lista')), 'la lista dice su perfil');
     await ad0.context().close();
 
-    // ═══ El encargado (CDU), en un teléfono de 390 px ═══
-    const p = await entrar(b, CDU, 'induccion');
+    // ═══ El encargado, en un teléfono de 390 px ═══
+    const p = await entrar(b, 'induccion');
     ok(true, 'entra con su usuario y llega directo a su pantalla (inducciones.html)');
     ok(/ING\. SOFIA RANGEL DE PRUEBA/.test(await texto(p, '#hola')), 'arriba dice quién es: ' + await texto(p, '#hola'));
     ok(await p.isHidden('#b-menu'), 'sin flecha al menú (no tiene otra pantalla)');
@@ -129,9 +133,9 @@ const reportes = q => cdu(`SELECT COUNT(*) FROM induccion_reportes ${q || ''}`);
     ok(/✔ Recibido el /.test(await texto(p, '#rep-lista [data-rep]')), 'en «Reportes que mandaste»: «✔ Recibido»');
     ok(await p.evaluate(() => CA_REP_IND.pendientes()) === 0, 'ya no queda nada en el equipo');
     ok(/El último: .* 24 personas/.test(await texto(p, '#rep-estado')), 'arriba dice el último: ' + await texto(p, '#rep-estado'));
-    let f = cdu(`SELECT fecha, cantidad, esperados, nota, usuario_nombre FROM induccion_reportes`).split('\t');
+    let f = atc(`SELECT fecha, cantidad, esperados, nota, usuario_nombre FROM induccion_reportes`).split('\t');
     ok(f[0] === AYER && f[1] === '24' && f[2] === '3' && /montaje/.test(f[3]) && f[4] === 'ING. SOFIA RANGEL DE PRUEBA', 'en el servidor: ayer, 24 personas, 3 fotos, la nota y quién');
-    const hs = cdu('SELECT n, tipo, ruta FROM induccion_reportes_archivos ORDER BY n').split('\n').map(l => l.split('\t'));
+    const hs = atc('SELECT n, tipo, ruta FROM induccion_reportes_archivos ORDER BY n').split('\n').map(l => l.split('\t'));
     ok(hs.length === 3 && hs[0][1] === 'jpg' && hs[1][1] === 'pdf' && hs[2][1] === 'jpg', 'sus tres listas, en orden: foto, PDF, foto');
     ok(medida(UP + hs[0][2]) === '2000x1500', 'la foto grande la achicó el teléfono a 2000 px antes de mandarla (' + medida(UP + hs[0][2]) + ')');
     ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390, 'en 390 px nada se sale de lado');
@@ -190,8 +194,8 @@ const reportes = q => cdu(`SELECT COUNT(*) FROM induccion_reportes ${q || ''}`);
     await p.unroute('**/api/index.php');
     await p.evaluate(() => CA_REP_IND.enviar());
     await recibido(p, /20 personas/);
-    const id20 = cdu(`SELECT id FROM induccion_reportes WHERE cantidad = 20`);
-    ok(cdu(`SELECT GROUP_CONCAT(n ORDER BY n) FROM induccion_reportes_archivos WHERE reporte_id = ${id20}`) === '1,2,3', 'después siguió con las que faltaban: las 3, una sola vez cada una');
+    const id20 = atc(`SELECT id FROM induccion_reportes WHERE cantidad = 20`);
+    ok(atc(`SELECT GROUP_CONCAT(n ORDER BY n) FROM induccion_reportes_archivos WHERE reporte_id = ${id20}`) === '1,2,3', 'después siguió con las que faltaban: las 3, una sola vez cada una');
 
     // ── El servidor no lo acepta: «Corregir» lo regresa al formulario con sus fotos ──
     let rechazos = 0;
@@ -229,17 +233,14 @@ const reportes = q => cdu(`SELECT COUNT(*) FROM induccion_reportes ${q || ''}`);
 
     // ── El encargado que abre otra página va a la suya ──
     for (const pg of ['index.html', 'accesos.html', 'personal.html', 'reportes-induccion.html', 'tablero.html']) {
-      await p.goto(CDU + pg);
+      await p.goto(ATC + pg);
       await p.waitForURL(/inducciones\.html$/, { timeout: 8000 }).catch(() => {});
       ok(/inducciones\.html$/.test(p.url()), `abre ${pg} y lo manda a inducciones.html`);
     }
 
-    // ═══ El administrador de la planta (CDU) ═══
-    cdu("CREATE TABLE IF NOT EXISTS personal_requisitos (clave VARCHAR(40) NOT NULL PRIMARY KEY, codigo VARCHAR(40) NOT NULL DEFAULT '', datos MEDIUMTEXT NOT NULL, huella CHAR(40) NOT NULL DEFAULT '', actualizado DATETIME NOT NULL, actualizado_por VARCHAR(150) NOT NULL DEFAULT '') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-    const req = (clave, f) => `('${clave}', '${clave}', '{\\"k\\":[\\"in\\"],\\"in\\":{\\"f\\":\\"${f}\\",\\"c\\":\\"APROBADO\\"}}', '', NOW())`;
-    cdu(`INSERT INTO personal_requisitos (clave, codigo, datos, huella, actualizado) VALUES ${req('91001', AYER)}, ${req('91002', AYER)}, ${req('91003', hoy)}`);
-    const pl = await pagina(b, CDU, PLANTA, 1200);
-    await pl.goto(CDU + 'index.html');
+    // ═══ El administrador de la planta ═══
+    const pl = await pagina(b, PLANTA, 1200);
+    await pl.goto(ATC + 'index.html');
     await pl.waitForSelector('#m-rep-induccion:not([hidden])');
     ok(/Reportes de inducción/.test(await texto(pl, '#m-rep-induccion')), 'el menú del administrador de la planta: «Reportes de inducción»');
     await pl.click('#m-rep-induccion');
@@ -251,9 +252,6 @@ const reportes = q => cdu(`SELECT COUNT(*) FROM induccion_reportes ${q || ''}`);
     ok((await pl.$$(r24 + ' .hoja')).length === 3 && (await pl.$$(r24 + ' a.hoja[href*="tipo=ind_reporte"]')).length === 1, 'sus tres listas (el PDF se abre aparte)');
     const dias = await pl.$$eval('#lista .dia-tit', l => l.map(x => x.textContent));
     ok(dias.length === 3 && /· 12 personas/.test(dias[0]) && /· 30 personas/.test(dias[1]), 'por día, con la suma: ' + dias.join(' | '));
-    const bases = await pl.$$eval('#lista .base-dia', l => l.map(x => x.textContent.replace(/\s+/g, ' ')));
-    ok(bases.length === 3 && /En la base de ingreso: 1 persona con su inducción de ese día/.test(bases[0]) && /2 personas/.test(bases[1]) && /el cliente puede tardar/.test(bases[1]),
-       'para comparar, la base de ingreso de cada día: ' + bases[1]);
     await pl.waitForFunction(() => [].every.call(document.querySelectorAll('#lista img'), i => i.complete && i.naturalWidth > 0), null, { timeout: 10000 });
     ok(!(await pl.$('#lista [data-quitar]')), 'el administrador de la planta no los quita');
     await pl.click(r24 + ' [data-ver]');
@@ -271,52 +269,56 @@ const reportes = q => cdu(`SELECT COUNT(*) FROM induccion_reportes ${q || ''}`);
     await pl.click('[data-rapido="7"]');
     await pl.waitForFunction(() => document.querySelectorAll('#lista .rep').length === 4);
     await pl.screenshot({ path: path.join(DIR, 'reportes_induccion_planta.png'), fullPage: true });
-    const pl390 = await pagina(b, CDU, PLANTA, 390);
-    await pl390.goto(CDU + 'reportes-induccion.html');
+    const pl390 = await pagina(b, PLANTA, 390);
+    await pl390.goto(ATC + 'reportes-induccion.html');
     await pl390.waitForSelector('#lista .rep');
     ok(await pl390.evaluate(() => document.documentElement.scrollWidth) <= 390, 'en un teléfono de 390 px nada se sale de lado');
     await pl390.screenshot({ path: path.join(DIR, 'reportes_induccion_telefono.png'), fullPage: true });
-    const plIn = await pagina(b, CDU, PLANTA, 390);
-    await plIn.goto(CDU + 'inducciones.html');
+    const plIn = await pagina(b, PLANTA, 390);
+    await plIn.goto(ATC + 'inducciones.html');
     await plIn.waitForURL(/reportes-induccion\.html$/, { timeout: 8000 });
     ok(true, 'el administrador de la planta que abre inducciones.html va a los reportes');
 
     // ═══ Administración AVBA: quita uno; su menú y su pantalla para mandar ═══
-    const ad = await pagina(b, CDU, ADMIN, 1200);
-    await ad.goto(CDU + 'reportes-induccion.html');
+    const ad = await pagina(b, ADMIN, 1200);
+    await ad.goto(ATC + 'reportes-induccion.html');
     await ad.waitForSelector('#lista [data-quitar]');
     await ad.click('#lista .rep:has(.ta b:text-is("12")) [data-quitar]');
     ok(/Se quitó el reporte/.test(await toast(ad, /Se quitó/)) && +reportes('WHERE cantidad = 12') === 0, 'Administración AVBA quita un reporte');
     await ad.waitForFunction(() => document.querySelectorAll('#lista .rep').length === 3);
-    await ad.goto(CDU + 'inducciones.html');
+    await ad.goto(ATC + 'inducciones.html');
     await ad.waitForSelector('#c-rep');
     ok(await ad.isVisible('#b-menu'), 'Administración también abre la pantalla del encargado, con su flecha al menú');
 
-    // ═══ El guardia no lo ve; la vista previa ofrece el perfil ═══
-    const g = await pagina(b, CDU, GUARDIA, 390);
-    await g.goto(CDU + 'reportes-induccion.html');
+    // ═══ El guardia no lo ve ═══
+    const g = await pagina(b, GUARDIA, 390);
+    await g.goto(ATC + 'reportes-induccion.html');
     await g.waitForURL(/accesos\.html/, { timeout: 8000 }).catch(() => {});
     ok(/accesos\.html/.test(g.url()), 'el guardia que abre los reportes de inducción va a su caseta');
-    const vp = await pagina(b, CDU, ADMIN, 1200);
-    await vp.goto(CDU + 'perfiles.html');
-    await vp.waitForSelector('text=Ver como el encargado de inducciones', { timeout: 8000 }).catch(() => {});
-    ok(/Ver como el encargado de inducciones/.test(await texto(vp, 'body')), 'la vista previa de los perfiles ofrece «Ver como el encargado de inducciones»');
 
-    // ═══ ATC: lo mismo, con su base (un día sin inducciones: sin evidencia) ═══
-    const cr = await (await fetch(ATC + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin' },
+    // ═══ Un día sin inducciones (sin evidencia), con la lista de reportes vacía ═══
+    atc('DELETE FROM induccion_reportes_archivos; DELETE FROM induccion_reportes');
+    const cr = await (await fetch(ATC + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Prueba-Ahora': AHORA, Authorization: 'Bearer tok-admin' },
       body: JSON.stringify({ action: 'CUENTA_CREAR', payload: { usuario: 'induccion.atc', nombre: 'ING. RAUL CEPEDA DE PRUEBA', rol: 'INDUCCION', password: PASS } }) })).json();
     ok(cr && cr.status === 'success', 'ATC: Administración crea la cuenta de inducciones');
-    const pa = await entrar(b, ATC, 'induccion.atc');
+    const pa = await entrar(b, 'induccion.atc');
     await pa.click('#rep-dias [data-dia="1"]');
     await pa.fill('#rep-cant', '0');
     await pa.click('#rep-enviar');
     await recibido(pa, /0 personas/);
     ok(atc('SELECT COUNT(*) FROM induccion_reportes WHERE cantidad = 0 AND esperados = 0') === '1', 'ATC: el encargado manda su reporte (0 personas, sin evidencia)');
-    const pla = await pagina(b, ATC, PLANTA, 1200);
+    const pla = await pagina(b, PLANTA, 1200);
     await pla.goto(ATC + 'reportes-induccion.html');
     await pla.waitForSelector('#lista .rep');
     ok((await pla.$$('#lista .rep')).length === 1 && /Sin evidencia \(no hubo inducciones\)/.test(await texto(pla, '#lista .rep')) && !(await pla.$('#lista .base-dia')),
        'la planta de ATC lo ve (sólo el suyo) y, sin inducciones en su base, no compara');
+    // Con una base que sí las trae (un Excel con la fecha de la inducción): cuántas tiene de ese día, sólo para comparar
+    const req = (clave, f) => `('${clave}', '${clave}', '{\\"k\\":[\\"in\\"],\\"in\\":{\\"f\\":\\"${f}\\",\\"c\\":\\"APROBADO\\"}}', '', NOW())`;
+    atc(`INSERT INTO personal_requisitos (clave, codigo, datos, huella, actualizado) VALUES ${req('91001', AYER)}, ${req('91002', AYER)}, ${req('91003', hoy)}`);
+    await pla.reload();
+    await pla.waitForSelector('#lista .base-dia');
+    const base = await texto(pla, '#lista .base-dia');
+    ok((await pla.$$('#lista .base-dia')).length === 1 && /En la base de ingreso: 2 personas con su inducción de ese día \(el cliente puede tardar/.test(base), 'con inducciones en la base, junto al día: «' + base + '»');
   } catch (e) { fallas++; console.log('FALLA', e.stack || e); }
   await b.close();
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODAS LAS PRUEBAS PASARON');

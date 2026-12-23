@@ -1,11 +1,10 @@
-// El perfil SUPERVISOR (supervisor.html; sólo en la planta que lo tiene: CDU). Pedido del usuario: «un perfil para supervisor, una
-// pantalla muy básica solo con un botón muy grande que pida escanear qr y muestre todos los cursos Dc3 que tiene activos».
-// Contra las dos plantas (tests/referencia/plantas.sh): en CDU el perfil existe y en ATC no (ATC no cambia). Con la cámara simulada.
+// El perfil SUPERVISOR (supervisor.html). Pedido del usuario: «un perfil para supervisor, una pantalla muy básica solo con un botón
+// muy grande que pida escanear qr y muestre todos los cursos Dc3 que tiene activos». Con su cuenta y con el enlace especial (sin
+// contraseña), también sin internet, y el código de prueba. Contra la planta CDU (tests/referencia/plantas.sh), con la cámara simulada.
 // Personas, NSS y empresas inventados; las fechas se arman a partir de hoy.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
-const ATC = 'http://localhost:8796/controlaccesos/';
 const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const D = '/tmp/ca_supervisor_pantalla/';
 const PASS = 'prueba-local-9';
@@ -67,15 +66,8 @@ const cursosEnPantalla = p => p.evaluate(() => [...document.querySelectorAll('#r
 (async () => {
   const b = await chromium.launch();
   try {
-    // ── 1) El perfil sólo existe en CDU: en ATC no se puede crear ni poner (ATC no cambia) ──
-    let r = await api(ATC, 'tok-admin', 'CUENTA_CREAR', { usuario: 'sup.atc', nombre: 'SUPERVISOR ATC', rol: 'SUPERVISOR', password: PASS });
-    ok(r.j.status === 'error' && /no existe en la planta ATC/.test(r.j.message), 'ATC: no se puede crear una cuenta de supervisor: ' + r.j.message);
-    r = await api(ATC, 'tok-admin', 'CUENTAS_LISTAR', null, 'GET');
-    ok(r.j.status === 'success' && Array.isArray(r.j.perfiles_planta) && r.j.perfiles_planta.length === 0, 'ATC: Cuentas no ofrece perfiles de otra planta (perfiles_planta vacío)');
-    const cliente = (r.j.cuentas || []).find(c => c.usuario === 'cliente');
-    r = await api(ATC, 'tok-admin', 'CUENTA_EDITAR', { id: cliente && cliente.id, rol: 'SUPERVISOR' });
-    ok(r.j.status === 'error' && /no existe en la planta ATC/.test(r.j.message), 'ATC: tampoco se le puede cambiar el perfil a supervisor a una cuenta');
-    r = await api(CDU, 'tok-admin', 'CUENTAS_LISTAR', null, 'GET');
+    // ── 1) El perfil existe en la planta: Cuentas lo ofrece y Administración crea su cuenta ──
+    let r = await api(CDU, 'tok-admin', 'CUENTAS_LISTAR', null, 'GET');
     ok(r.j.status === 'success' && (r.j.perfiles_planta || []).includes('SUPERVISOR'), 'CDU: Cuentas ofrece el perfil de supervisor');
     r = await api(CDU, 'tok-admin', 'CUENTA_CREAR', { usuario: 'sup.izajes', nombre: 'SUPERVISOR DE IZAJES', rol: 'SUPERVISOR', password: PASS });
     ok(r.j.status === 'success', 'CDU: se crea la cuenta del supervisor: ' + r.j.message);
@@ -250,12 +242,11 @@ EOF`);
     ok(!(await p.evaluate(() => localStorage.getItem('ca_cdu_sesion'))), '«Salir» cierra la sesión y regresa al inicio de sesión');
     await ctx.close();
 
-    // ── 13) Cuentas: la opción sólo en CDU (en ATC la lista no cambia) ──
+    // ── 13) Cuentas: la opción del supervisor ──
     const adm = await b.newContext({ viewport: { width: 1100, height: 900 } });
     await adm.addInitScript(() => {
       if (sessionStorage.getItem('ya')) return; sessionStorage.setItem('ya', '1');
-      const s = JSON.stringify({ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' });
-      localStorage.setItem('ca_sesion', s); localStorage.setItem('ca_cdu_sesion', s);
+      localStorage.setItem('ca_cdu_sesion', JSON.stringify({ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }));
     });
     const pa = await adm.newPage();
     pa.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
@@ -265,15 +256,10 @@ EOF`);
     ok(/Supervisor · cursos DC-3/.test(await pa.textContent('#lista')), 'la cuenta del supervisor sale como «Supervisor · cursos DC-3»');
     await pa.click('#b-nueva'); await pa.selectOption('#c-rol', 'SUPERVISOR');
     ok(await pa.isVisible('#nota-sup'), 'al elegirlo, explica qué hace (cursos vigentes, incidencias, sin registrar entradas ni salidas)');
-    await pa.goto(ATC + 'cuentas.html');
-    await pa.waitForFunction(() => /punto1/.test(document.getElementById('lista').textContent), null, { timeout: 8000 });
-    ok(await pa.$('#c-rol option[value=SUPERVISOR]') === null, 'Cuentas de ATC no tiene el perfil (ATC no cambia)');
     await adm.close();
 
     // ── 14) El ENLACE especial de los supervisores, sin usuario ni contraseña. Pedido del usuario: «Para los supervisores no será
-    //        necesario iniciar sesión, solo debe ser una URL especial». Sólo Administración AVBA lo maneja; en ATC no existe ──
-    r = await api(ATC, 'tok-admin', 'SUP_ENLACE', null, 'GET');
-    ok(r.j.status === 'error' && /no hay supervisores/.test(r.j.message), 'ATC: el enlace de supervisores no existe: ' + r.j.message);
+    //        necesario iniciar sesión, solo debe ser una URL especial». Sólo Administración AVBA lo maneja ──
     r = await api(CDU, 'tok-planta', 'SUP_ENLACE', null, 'GET');
     ok(r.http === 403, 'CDU: sólo Administración AVBA maneja el enlace (el administrador de la planta: 403)');
     r = await api(CDU, '', 'CURSOS_CAJA', { version: '' }, 'GET');
@@ -281,8 +267,7 @@ EOF`);
     const adm2 = await b.newContext({ viewport: { width: 1100, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] });
     await adm2.addInitScript(() => {
       if (sessionStorage.getItem('ya')) return; sessionStorage.setItem('ya', '1');
-      const s = JSON.stringify({ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' });
-      localStorage.setItem('ca_sesion', s); localStorage.setItem('ca_cdu_sesion', s);
+      localStorage.setItem('ca_cdu_sesion', JSON.stringify({ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }));
     });
     const pc = await adm2.newPage();
     pc.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
@@ -330,8 +315,6 @@ EOF`);
     }
     r = await conEnlace(CDU, K.slice(0, -1) + (K.endsWith('A') ? 'B' : 'A'), 'CURSOS_CAJA');
     ok(r.http === 401 && r.j.codigo === 'ENLACE', 'una clave que no es la del enlace: «Este enlace ya no sirve…» (401)');
-    r = await conEnlace(ATC, K, 'CURSOS_CAJA');
-    ok(r.http === 401 && r.j.codigo === 'ENLACE', 'el enlace de CDU no sirve en ATC');
 
     // ── 15) La pantalla con el enlace, en un teléfono sin ninguna cuenta: entra directo, baja los cursos y lee el QR ──
     const sup = await b.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
@@ -436,11 +419,6 @@ EOF`);
     ok(/enlace para supervisores/.test(await pn.textContent('#sin-enlace')) && await pn.isHidden('#todo') && /login\.html/.test(await pn.getAttribute('#sin-enlace a', 'href')),
        'sin enlace ni cuenta: «Esta pantalla se abre con el enlace para supervisores…» (y Administración puede iniciar sesión)');
     await nada.close();
-
-    // ── 20) ATC no cambia: Cuentas no tiene la tarjeta del enlace ──
-    await pc.goto(ATC + 'cuentas.html');
-    await pc.waitForFunction(() => /punto1/.test(document.getElementById('lista').textContent), null, { timeout: 8000 });
-    ok(await pc.isHidden('#c-enlace'), 'Cuentas de ATC no tiene la tarjeta del enlace');
     await adm2.close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));

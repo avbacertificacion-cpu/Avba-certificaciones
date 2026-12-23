@@ -2,12 +2,12 @@
 // usuario: «La validación de la plataforma debe tomar como ruta crítica el IMSS y el SUA que vienen en las bases… Si no los tienen,
 // ya debe marcar en rojo porque es la ruta crítica». Se leen al cargar el Excel (del IMSS sólo si lo tiene, nunca el número), viajan
 // a las tabletas con la copia de la base (y en la consulta en línea), «Buscar persona» los enseña, el servidor avisa si entró alguien
-// sin ellos desde un teléfono que no lo sabía y el intento de entrar queda como incidencia (que no lo pone en amarillo después). Contra
-// las dos plantas (tests/referencia/plantas.sh): CDU la tiene y ATC no. Personas, NSS y fechas inventados.
+// sin ellos desde un teléfono que no lo sabía y el intento de entrar queda como incidencia (que no lo pone en amarillo después). La
+// póliza ACE de un extranjero cuenta por los dos y al personal de AVBA se le deja pasar aunque le falten (regla ingreso.exentas).
+// Contra la planta CDU (tests/referencia/plantas.sh). Personas, NSS y fechas inventados.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 const CDU = 'http://localhost:8796/controlaccesos-cdu/api/index.php';
-const ATC = 'http://localhost:8796/controlaccesos/api/index.php';
 const D = '/tmp/ca_ruta_critica_prueba/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
@@ -28,9 +28,9 @@ const dmyCorto = f => f.slice(8, 10) + '-' + f.slice(5, 7) + '-' + f.slice(2, 4)
 let n = 0;
 const uid = p => `${p}-${String(++n).padStart(10, '0')}`;
 
-/** La base de ingreso como la del cliente: el carnet (o el ID), el N° IMSS y una columna del SUA por mes, junto al nombre */
-function excel(ruta, conCarnet) {
-  const id = k => conCarnet ? 'AVBA-' + String(k).padStart(4, '0') : String(k).padStart(5, '0');
+/** La base de ingreso como la del cliente: el carnet, el N° IMSS y una columna del SUA por mes, junto al nombre */
+function excel(ruta) {
+  const id = k => 'AVBA-' + String(k).padStart(4, '0');
   const filas = [
     [id(1), '12-34-56-7890-1', '', 'OK', 'RAMIRO ESTEBAN VILLARREAL DUARTE'],            // lo tiene todo: entra
     [id(2), '', '', '', 'LUCIA FERNANDA OCHOA MIRELES'],                                   // sin IMSS ni SUA: NO ENTRA
@@ -51,13 +51,13 @@ function excel(ruta, conCarnet) {
   ];
   fs.mkdirSync(D, { recursive: true });
   fs.writeFileSync(D + 'filas.json', JSON.stringify(filas));
-  execSync(`python3 - "${ruta}" "${D}filas.json" "${conCarnet ? 'CARNET' : 'ID'}" "${dia(-20)}" "${dia(170)}" <<'EOF'
+  execSync(`python3 - "${ruta}" "${D}filas.json" "${dia(-20)}" "${dia(170)}" <<'EOF'
 import sys, json, datetime, openpyxl
-ruta, filas, colId, fecha, vig = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3], sys.argv[4], sys.argv[5]
+ruta, filas, fecha, vig = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3], sys.argv[4]
 f = lambda x: datetime.datetime.strptime(x, '%Y-%m-%d')
 wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'GE Y SUS CONTRATISTAS'
 for col, t in ((1, 'DATOS GENERALES'), (7, 'SALUD (EXAMENES MEDICOS)'), (9, 'INDUCCION INGRESO')): ws.cell(1, col, t)
-ws.append([colId, 'N° IMSS', 'SUA SEPTIEMBRE 2026', 'SUA OCTUBRE 2026', 'NOMBRE COMPLETO', 'EMPRESA', 'CERTIFICADO APROBADO', 'Antidoping', 'FECHA INDUCCION ', 'CALIFICACIÓN INDUCCIÓN', 'VIGENCIA DE INDUCCION'])
+ws.append(['CARNET', 'N° IMSS', 'SUA SEPTIEMBRE 2026', 'SUA OCTUBRE 2026', 'NOMBRE COMPLETO', 'EMPRESA', 'CERTIFICADO APROBADO', 'Antidoping', 'FECHA INDUCCION ', 'CALIFICACIÓN INDUCCIÓN', 'VIGENCIA DE INDUCCION'])
 for r in filas: ws.append(r[:5] + [r[5] if len(r) > 5 else 'MONTAJES DEL GOLFO', f(fecha), None if len(r) > 6 and r[6] else f(fecha), f(fecha), 'APROBADO', f(vig)])
 wb.save(ruta)
 EOF`);
@@ -69,14 +69,12 @@ const cargar = async (api, archivo, modo) => {
   return (await fetch(api, { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
 };
 
-// ══ CDU ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-let reg = await get(CDU, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
+// ══ Las reglas y la carga de la base ═══════════════════════════════════════════════════════════════════════════════════════
+const reg = await get(CDU, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
 const ing = (reg.reglas || reg).ingreso || {};
 ok(ing.rutaCritica === true && ing.induccion && ing.induccion.meses === 6, 'CDU: las reglas de la caseta traen la ruta crítica (ingreso.rutaCritica) con las demás del ingreso');
 ok(JSON.stringify(ing.exentas) === '["AVBA"]', 'CDU: …y las empresas exentas (ingreso.exentas: AVBA entra en verde aunque le falte algo)');
-reg = await get(ATC, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
-ok(((reg.reglas || reg).ingreso || {}).rutaCritica === undefined && ((reg.reglas || reg).ingreso || {}).exentas === undefined, 'ATC: sus reglas no traen ni la ruta crítica ni las empresas exentas');
-excel(D + 'cdu.xlsx', true);
+excel(D + 'cdu.xlsx');
 let r = await cargar(CDU, D + 'cdu.xlsx', 'revisar');
 const q = r.requisitos || {};
 ok(r.status === 'success' && q.imss === true && q.sua === true, 'CDU: la revisión de la carga reconoce el N° IMSS y el SUA');
@@ -166,23 +164,6 @@ ok((r.incidencias || []).some(x => x.tipo === 'RUTA_CRITICA' && /Intentó entrar
 r = await get(CDU, 'TABLERO', 'tok-admin', { periodo: 'hoy' });
 const tr = (r.incidencias_tipo || []).find(x => x.tipo === 'RUTA_CRITICA');
 ok(tr && tr.n === 1 && tr.nombre === 'Intentó entrar sin IMSS o SUA (ruta crítica)', 'CDU: el tablero cuenta los intentos con su nombre');
-
-// ══ ATC: no la tiene ══════════════════════════════════════════════════════════════════════════════════════════════════════
-excel(D + 'atc.xlsx', false);
-r = await cargar(ATC, D + 'atc.xlsx', 'aplicar');
-ok(r.status === 'success' && r.requisitos && !r.requisitos.imss && !r.requisitos.sua && r.requisitos.con_ruta === 0, 'ATC: la carga no lee el IMSS ni el SUA (como siempre)');
-r = await get(ATC, 'PADRON_CAJA', 'tok-punto1');
-ok(r.personas && r.personas['2'] && r.personas['2'][3] && !r.personas['2'][3].k.includes('im') && !('im' in r.personas['2'][3]) && !('su' in r.personas['2'][3]), 'ATC: la copia de la base no trae la ruta crítica');
-r = await get(ATC, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00002' });
-ok(!((r.requisitos || {}).estado || []).some(x => x[1] === 'critico'), 'ATC: «Buscar persona» no dice nada del IMSS ni del SUA');
-r = await get(ATC, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00009' });
-ok((r.requisitos || {}).exenta === '' && ((r.requisitos || {}).estado || []).some(x => x.join('|') === 'ad|mal|SIN ANTIDOPING'), 'ATC: el personal de AVBA no es exento (sigue como siempre)');
-r = await post(ATC, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: `${hoy} 08:00:00`, lugar: 'ACCESO', codigo: '00002', origen: 'tarjeta' });
-ok(r.status === 'success' && !r.ruta_critica, 'ATC: la entrada se registra sin aviso');
-r = await post(ATC, 'ACCESO_INCIDENCIA', 'tok-punto1', { uid: uid('i'), incidencia: 'RUTA_CRITICA', capturado: `${hoy} 09:00:00`, lugar: 'ACCESO', codigo: '00002', origen: 'tarjeta' });
-ok(r.status === 'error', 'ATC: el tipo de incidencia de la ruta crítica no existe');
-r = await get(ATC, 'TABLERO', 'tok-admin', { periodo: 'hoy' });
-ok(!(r.incidencias_tipo || []).some(x => x.tipo === 'RUTA_CRITICA') && (r.incidencias_tipo || []).some(x => x.tipo === 'VETADO'), 'ATC: el tablero sigue con sus mismos tipos de incidencia');
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');
 process.exit(fallas ? 1 : 0);

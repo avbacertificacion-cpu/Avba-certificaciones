@@ -8,15 +8,13 @@
 //   · Sólo la observación (no es una incidencia): como siempre, no morado (su recuadro ámbar; la tableta sola, amarillo). Sin nada: verde.
 //   · El rojo gana: vetada o sin IMSS ni SUA (la ruta crítica) no entra, aunque tenga una incidencia.
 //   · Con una incidencia y un requisito vencido: morado (gana al amarillo) y la caja de requisitos sigue a la vista.
-//   · ATC no tiene la regla.
-// Contra las dos plantas (tests/referencia/plantas.sh), con la cámara simulada. Personas, NSS y fechas inventados; las fechas se arman
-// a partir de hoy.
+// Contra la planta CDU (tests/referencia/plantas.sh), con la cámara simulada. Personas, NSS y fechas inventados; las fechas se arman a
+// partir de hoy.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const crypto = require('crypto');
-const BASE = 'http://localhost:8796/';
-const CDU = BASE + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const A = CDU + 'api/index.php';
 const D = '/tmp/ca_incidencia_morado/';
 let fallas = 0;
@@ -216,11 +214,6 @@ EOF`);
     await espera(1500);
     ok(registros('00005') === '1', 'la entrada de JULIAN (tableta sola) se registró');
     await p.context().close();
-
-    // ── ATC no tiene la regla ──
-    const reglas = await (await fetch(BASE + 'controlaccesos/api/index.php?action=ACCESOS_TARJETA_REGLAS', { headers: { Authorization: 'Bearer tok-punto1' } })).json();
-    const rg = reglas.data || reglas.reglas || reglas;
-    ok(reglas.status === 'success' && !JSON.stringify(rg).includes('incidenciaMorado'), 'ATC no tiene la regla incidenciaMorado (su caseta sigue como siempre)');
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

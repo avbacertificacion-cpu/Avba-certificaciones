@@ -3,14 +3,13 @@
 // no se suba». Da de alta a la empresa (con o sin su cuenta), registra a su personal, sube los documentos por ella (los revisa AVBA) y marca que
 // un documento «sí cumple» sin archivo —uno, todo lo de una persona, lo de la empresa o todo—: la caseta lo cuenta como aprobado; la marca se
 // quita, vence y desaparece sola cuando AVBA aprueba el archivo. No revisa ni cambia la lista. Y el acceso de una empresa que ya se dio de alta
-// sólo le crea su cuenta. Con las TRES plantas (plantas.sh). Empresas, personas y CURP inventadas.
+// sólo le crea su cuenta. Contra la planta TMZ (plantas.sh). Empresas, personas y CURP inventadas.
 import { execSync } from 'node:child_process';
 
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/', TMZ = B + 'controlaccesos-tmz/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sql = (q, base = 'ca_prueba_tmz') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz -e "${q}"`).toString().trim();
 const pedir = async (raiz, accion, tok, payload = {}, metodo = 'POST', extra = {}) => {
   const h = Object.assign({}, tok ? { Authorization: 'Bearer ' + tok } : {}, extra);
   const r = metodo === 'GET'
@@ -54,10 +53,6 @@ try {
   }
   r = await get('DOC_TIPOS');
   ok(r.status === 'success' && r.administra === false && r.tipos.length === 16, 'pero ve la lista de lo que se pide (sin cambiarla)');
-  r = await pedir(CDU, 'DOC_EMPRESAS', 'tok-planta', {}, 'GET');
-  ok(r.status === 'error' && /no está el control documental/.test(r.message), 'en CDU sigue sin existir');
-  r = await pedir(ATC, 'DOC_CUMPLE', 'tok-planta', { empresa_id: 1, todo: 'todos' });
-  ok(r.status === 'error' && /no está el control documental/.test(r.message), 'en ATC tampoco');
 
   // ── Da de alta a una empresa, sin cuenta ──
   r = await post('DOC_EMPRESA_GUARDAR', { nombre: 'Montajes Industriales Demo', correos: 'contacto@montajes-demo.com' });

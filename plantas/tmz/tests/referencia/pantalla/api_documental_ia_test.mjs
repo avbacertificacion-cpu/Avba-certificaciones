@@ -2,20 +2,20 @@
 // usuario (21/12/2026): «Debemos conectar la API de Gemini para que analice los documentos de manera automática». Con un Gemini de PRUEBA
 // (gemini_falso.mjs): la clave la pone Administración y nunca regresa; Gemini dice qué dice el documento y el servidor lo compara con lo
 // registrado (bien | duda | mal); los tres modos (avisa, regresa lo que está mal, aprueba lo que está bien); «Pedir que lo revise AVBA»; los
-// errores de Google; y qué se manda y qué no. Con las TRES plantas (plantas.sh). Todo inventado.
+// errores de Google; y qué se manda y qué no. Contra la planta TMZ (plantas.sh). Todo inventado.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import { geminiFalso, bien } from './gemini_falso.mjs';
 
-const B = 'http://localhost:8796/', TMZ = B + 'controlaccesos-tmz/', CDU = B + 'controlaccesos-cdu/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 const PUERTO_G = 8796 + 5, CONFIG = '/tmp/ca-plantas/controlaccesos-tmz/config/config.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
 const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz -e "${q}"`).toString().trim();
-const pedir = async (accion, tok, payload = {}, metodo = 'POST', raiz = TMZ, extra = {}) => {
+const pedir = async (accion, tok, payload = {}, metodo = 'POST', extra = {}) => {
   const h = Object.assign({}, tok ? { Authorization: 'Bearer ' + tok } : {}, extra);
-  const r = metodo === 'GET' ? await fetch(raiz + 'api/index.php?' + new URLSearchParams({ ...payload, action: accion }), { headers: h })
-    : await fetch(raiz + 'api/index.php', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload }) });
+  const r = metodo === 'GET' ? await fetch(TMZ + 'api/index.php?' + new URLSearchParams({ ...payload, action: accion }), { headers: h })
+    : await fetch(TMZ + 'api/index.php', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload }) });
   const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (e) {}
   return Object.assign(j, { http: r.status, crudo: t });
 };
@@ -71,7 +71,6 @@ try {
   r = await pedir('DOC_IA_GUARDAR', 'tok-admin', { clave: g.clave });
   ok(r.status === 'success' && r.ia.conectada && r.ia.fin === '0001' && r.ia.modelo === 'gemini-3.5-flash-lite' && !r.crudo.includes(g.clave), 'la buena se prueba y se guarda; sin elegir nada, el básico («' + r.message + '»)');
   ok(!execSync('mysqldump -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz').toString().includes(g.clave) && g.peticiones.every(p => !p.url.includes(g.clave)), 'la clave queda cifrada en la base y nunca va en la dirección');
-  ok((await pedir('DOC_IA', 'tok-admin', {}, 'GET', CDU)).status === 'error', 'en CDU no existe');
 
   // ── Lee un documento y lo compara con lo registrado ──
   g.peticiones.length = 0;
@@ -202,7 +201,7 @@ try {
   ok(g.peticiones.length === n0, 'la empresa no (no se gasta de más)');
 
   // ── Apagarla, quitarla y la vista previa ──
-  r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u }, 'POST', TMZ, { 'X-Vista-Previa': 'rol:PLANTA' });
+  r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u }, 'POST', { 'X-Vista-Previa': 'rol:PLANTA' });
   ok(r.http === 403, 'en la vista previa no se lee nada (403)');
   await pedir('DOC_IA_GUARDAR', 'tok-admin', { activa: 0 });
   g.peticiones.length = 0; r = await leer(await subir(ACTA));

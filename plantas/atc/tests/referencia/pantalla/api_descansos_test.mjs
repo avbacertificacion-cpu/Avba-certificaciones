@@ -1,11 +1,11 @@
-// ATC: los descansos programados (api/Descansos.php). Pedido del usuario: «Para ATC, en el perfil de cliente, necesito poder
+// ATC: los descansos programados (api/Descansos.php; cuidado 39). Pedido del usuario: «Para ATC, en el perfil de cliente, necesito poder
 // activar un check desde administrador… que ese cliente registre IDs para descanso… cuando el usuario pase su ID en el ingreso,
 // mande la leyenda en rojo que diga persona no puede ingresar porque tiene descanso programado. Y ese descanso programado dura
-// 24 horas, desde la hora 0 hasta el final del día». Contra las dos plantas (tests/referencia/plantas.sh): en CDU no existe.
+// 24 horas, desde la hora 0 hasta el final del día». Se revisa: la casilla de la cuenta del cliente, programar y quitar, la lista, lo que
+// reciben los teléfonos de la caseta, «Buscar persona», la entrada que llega sin saberlo, la incidencia del intento y quién puede.
 // El servidor «a las 10:00 del 14/12/2026» (X-Prueba-Ahora). Personas inventadas.
 import { execSync } from 'child_process';
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const ATC = 'http://localhost:8796/controlaccesos/';
 const AHORA = '2026-12-14 10:00:00';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -144,20 +144,6 @@ try {
   const rh = (await get(ATC, 'CUENTAS_LISTAR', 'tok-admin')).cuentas.find(x => x.usuario === 'cliente.rh');
   r = await post(ATC, 'CUENTA_EDITAR', 'tok-admin', { id: rh.id, rol: 'AVBA' });
   ok(r.status === 'success' && /Ya no programa descansos/.test(r.message), 'una cuenta que deja de ser cliente pierde la casilla: «' + r.message + '»');
-
-  // 11) CDU: no existe
-  c = await get(CDU, 'CUENTAS_LISTAR', 'tok-admin');
-  ok(c.descansos_disponible === false && c.cuentas.every(x => x.descansos === false), 'CDU: Cuentas no ofrece la casilla');
-  const cliCdu = c.cuentas.find(x => x.usuario === 'cliente');
-  await post(CDU, 'CUENTA_EDITAR', 'tok-admin', { id: cliCdu.id, descansos: 1 });
-  s = await get(CDU, 'SESION', 'tok-cliente');
-  ok(!s.descansos, 'CDU: aunque llegue la casilla, el cliente no programa');
-  r = await post(CDU, 'DESCANSO_AGREGAR', 'tok-admin', { ids: '287', desde: '2026-12-15' });
-  ok(r.status === 'error' && /no se programan descansos/.test(r.message), 'CDU: «' + r.message + '»');
-  a = await get(CDU, 'ACCESOS_ALERTAS_16H', 'tok-punto1', { desc_v: '' });
-  ok(a.descansos === undefined, 'CDU: la caseta no recibe descansos');
-  r = await post(CDU, 'ACCESO_INCIDENCIA', 'tok-punto1', { uid: uid(), incidencia: 'DESCANSO', detalle: 'x', codigo: '00287', capturado: '2026-12-14 06:11:00', origen: 'tarjeta' });
-  ok(r.status === 'error', 'CDU: la incidencia «DESCANSO» no se acepta');
 } catch (e) {
   fallas++;
   console.log('FALLA ' + (e && e.stack || e));

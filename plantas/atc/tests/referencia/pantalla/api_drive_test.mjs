@@ -4,14 +4,11 @@
 // la carga sola de lo seguro (personas nuevas y cambios de empresa o cargo) y lo que queda por revisar (cambio de nombre, un ID
 // que no parece de credencial o muy arriba de los de la base), la misma copia otra vez, una carga de golpe, un archivo que no
 // se lee, la pausa, «Revisar y cargar» sólo de la copia más nueva, las descargas, quién puede qué, el aviso de «sin noticias»
-// y el borrado de las copias viejas. En CDU (IDs automáticos): un nombre parecido al de alguien de la base y el mismo nombre
-// con otro puesto no reciben ID solos, y los que sí, seguidos.
-// Contra las dos plantas en el mismo dominio (tests/referencia/plantas.sh). Personas, empresas e IDs inventados.
+// y el borrado de las copias viejas. En su carpeta del sitio, como en el hosting (tests/referencia/plantas.sh). Personas, empresas
+// e IDs inventados.
 import { execSync } from 'node:child_process';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const ATC = 'http://localhost:8796/controlaccesos/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
 const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
@@ -54,8 +51,8 @@ import sys, json, io, openpyxl
 wb = openpyxl.Workbook(); ws = wb.active; ws.title = sys.argv[1]
 for f in json.load(sys.stdin): ws.append(f)
 b = io.BytesIO(); wb.save(b); sys.stdout.buffer.write(b.getvalue())" "${hoja}"`, { input: JSON.stringify(filas) });
-const base = (bd = 'ca_prueba') => sql(bd, "SELECT CONCAT_WS('|', codigo, nombre, empresa, cargo) FROM personal ORDER BY CAST(clave AS UNSIGNED)").split('\n').filter(Boolean);
-const version = (bd = 'ca_prueba') => sql(bd, "SELECT valor FROM ca_ajustes WHERE clave = 'padron_version'");
+const base = () => sql('ca_prueba', "SELECT CONCAT_WS('|', codigo, nombre, empresa, cargo) FROM personal ORDER BY CAST(clave AS UNSIGNED)").split('\n').filter(Boolean);
+const version = () => sql('ca_prueba', "SELECT valor FROM ca_ajustes WHERE clave = 'padron_version'");
 // La hora del servidor (X-Prueba-Ahora) va en la zona de la planta, como config.php
 const ahoraMas = h => new Date(Date.now() + h * 3600e3).toLocaleString('sv-SE', { timeZone: 'America/Mexico_City' });
 
@@ -82,7 +79,7 @@ const V2 = [T,
 
 try {
   // Las copias de una corrida anterior (plantas.sh no borra lo que hay en uploads/accesos)
-  execSync('rm -rf /tmp/ca-plantas/controlaccesos/uploads/accesos/drive /tmp/ca-plantas/controlaccesos-cdu/uploads/accesos/drive');
+  execSync('rm -rf /tmp/ca-plantas/controlaccesos/uploads/accesos/drive');
   // ── 1) Quién puede qué; sin clave no se recibe nada ──
   let r = await get(ATC, 'DRIVE_ESTADO', 'tok-admin');
   ok(r.status === 'success' && r.activa === false && r.copias.length === 0 && r.puede_configurar === true, 'Administración: todavía no está activa');
@@ -230,55 +227,7 @@ try {
   d = await bajar(ATC, c1.id, 'tok-admin');
   ok(d.http === 404, 'una copia borrada ya no se descarga');
   ok(execSync('ls /tmp/ca-plantas/controlaccesos/uploads/accesos/drive/').toString().trim().split('\n').length === 1, 'en el servidor sólo queda un archivo');
-
-  // ── 12) CDU (IDs automáticos): su propia clave y su base; lo dudoso no recibe ID solo ──
-  r = await drive(CDU, clave2, null);
-  ok(r.http === 403, 'la clave de ATC no sirve en CDU (cada planta tiene la suya)');
-  r = await post(CDU, 'DRIVE_CLAVE', 'tok-admin', {});
-  const claveCdu = r.clave;
-  ok(r.status === 'success' && r.planta === 'CDU', 'CDU: clave propia');
-  const C = ['NOMBRE', 'EMPRESA', 'PUESTO'];
-  r = await drive(CDU, claveCdu, xlsx([C,
-    ['RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO', 'SOLDADOR'],
-    ['LUCIA FERNANDA OCHOA MIRELES', 'AVBA INSPECTIONS', 'SUPERVISORA'],
-    ['NORMA ISELA TREVIÑO GARZA', 'AVBA INSPECTIONS', 'INSPECTORA']]));
-  ok(r.resultado === 'retenida', 'CDU con la base vacía: se revisa a mano');
-  const cc1 = (await get(CDU, 'DRIVE_ESTADO', 'tok-admin')).copias[0];
-  r = await importar(CDU, 'tok-admin', { modo: 'aplicar', copia_drive: String(cc1.id) });
-  ok(r.status === 'success' && (r.ids_asignados || []).join(',') === '10001,10002,10003', 'Revisar y cargar en CDU: IDs del 10001 al 10003');
-  r = await drive(CDU, claveCdu, xlsx([C,
-    ['RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO', 'SOLDADOR ESPECIALISTA'],   // ya está: conserva su ID, cambia el puesto
-    ['LUCIA FERNANDA OCHOA MIRELES', 'AVBA INSPECTIONS', 'SUPERVISORA'],
-    ['NORMA ISELA TREVIÑO GARZA', 'AVBA INSPECTIONS', 'INSPECTORA'],
-    ['SERGIO ADRIAN CAVAZOS TOVAR', 'MONTAJES DEL GOLFO', 'AYUDANTE'],                    // nuevo
-    ['RAMIRO ESTEBAN VILLAREAL DUARTE', 'MONTAJES DEL GOLFO', 'SOLDADOR'],               // ¿el mismo de la base escrito distinto?
-    ['DIANA LAURA ZAMORA ITURBE', 'AVBA INSPECTIONS', 'INSPECTORA'],                     // nueva
-    ['HUGO ALBERTO MEDINA LEAL', 'TRANSPORTES RIO BRAVO', 'CHOFER'],                     // el mismo nombre con otro puesto:
-    ['HUGO ALBERTO MEDINA LEAL', 'TRANSPORTES RIO BRAVO', 'MECANICO']]));                // ¿dos personas?
-  ok(r.resultado === 'revisar' && /IDs nuevos: del 10004 al 10005/.test(r.message), 'CDU: los nuevos seguros reciben IDs seguidos (' + r.message + ')');
-  const bc = base('ca_prueba_cdu');
-  ok(bc.join(' / ') === '10001|RAMIRO ESTEBAN VILLARREAL DUARTE|MONTAJES DEL GOLFO|SOLDADOR ESPECIALISTA / 10002|LUCIA FERNANDA OCHOA MIRELES|AVBA INSPECTIONS|SUPERVISORA / '
-     + '10003|NORMA ISELA TREVIÑO GARZA|AVBA INSPECTIONS|INSPECTORA / 10004|SERGIO ADRIAN CAVAZOS TOVAR|MONTAJES DEL GOLFO|AYUDANTE / 10005|DIANA LAURA ZAMORA ITURBE|AVBA INSPECTIONS|INSPECTORA',
-     'la base de CDU: el puesto cambió y entraron sólo los dos seguros');
-  const rc = (await get(CDU, 'DRIVE_ESTADO', 'tok-admin')).copias[0].retenidos;
-  ok(rc.length === 3 && rc.some(x => x.tipo === 'parecido' && /VILLARREAL DUARTE \(10001\)/.test(x.motivo)) && rc.filter(x => x.tipo === 'mismo').length === 2,
-     'por revisar en CDU: el nombre parecido al de la base y los dos renglones del mismo nombre con otro puesto');
-  ok(base().length === 7, 'ATC no cambió con lo de CDU');
-
-  // ── 13) CDU: la hoja ORDENADA (el número del carnet es una fórmula en el Excel del cliente: al ordenar, cambia de persona;
-  //    pasó el 14/12/2026 con la hoja PARO). La copia automática no carga nada: queda «retenida» con el aviso ──
-  const K = ['CARNET', 'NOMBRE', 'EMPRESA', 'PUESTO'];
-  const GENTE = ['TERESA ISABEL ROJAS MUÑOZ', 'BRUNO ALEJANDRO SEPULVEDA RICO', 'FABIOLA ESTHER CANTU VELA', 'MAURICIO ELIAS DOMINGUEZ PAZ',
-                 'CINTHIA MARLENE OROZCO LARA', 'EDGAR IVAN NAVARRO SOLIS'];
-  fs.writeFileSync('/tmp/ca_drive_carnets.xlsx', xlsx([K, ...GENTE.map((n, i) => ['AVBA-' + String(201 + i).padStart(4, '0'), n, 'MONTAJES DEL GOLFO', 'AYUDANTE'])]));
-  r = await importar(CDU, 'tok-admin', { modo: 'aplicar', archivo: new Blob([fs.readFileSync('/tmp/ca_drive_carnets.xlsx')]) });
-  ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE clave BETWEEN 201 AND 206") === '6', 'CDU: 6 personas con su carnet (AVBA-0201 a 0206)');
-  const antesOrd = base('ca_prueba_cdu').join('/');
-  const ordenada = [...GENTE].sort();                                    // ordenada de la A a la Z: los números ya no son de quien eran
-  r = await drive(CDU, claveCdu, xlsx([K, ...ordenada.map((n, i) => ['AVBA-' + String(201 + i).padStart(4, '0'), n, 'MONTAJES DEL GOLFO', 'AYUDANTE'])]));
-  ok(r.resultado === 'retenida' && /parece ordenada o con renglones movidos/.test(r.message) && /No se cargó nada/.test(r.message) &&
-     base('ca_prueba_cdu').join('/') === antesOrd,
-     'CDU: la copia de Drive con la hoja ordenada queda retenida y la base no cambia: ' + r.message.slice(0, 120));
+  ok(base().length === 7, 'la base sigue igual, con sus 7 personas');
 } catch (e) {
   fallas++;
   console.log('FALLA (error) ' + (e.stack || e));

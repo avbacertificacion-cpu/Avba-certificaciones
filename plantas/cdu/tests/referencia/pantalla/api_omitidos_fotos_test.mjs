@@ -1,32 +1,31 @@
 // Días omitidos y las FOTOGRAFÍAS DE PERSONAS (pedido del usuario: «al omitir el día también se omitan todas las fotografías que
 // se tomaron debido a que se hicieron pruebas y personas que no corresponden con el ID ingresaron y se tomaron fotos… omitir toda
 // la información del día de hoy tanto el turno de la noche como el turno de día, para retomar en el turno de mañana con todo
-// limpio»). Contra la planta CDU (tests/referencia/plantas.sh: la ficha de la persona es sólo suya). Personas inventadas.
-//  · «Todo el día y su turno de noche» (noche): de las 00:00 de hoy a las 05:29:59 de mañana, aunque esa hora no haya llegado.
+// limpio»). Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
+//  · «Todo el día y su turno de noche» (noche; regla omitirTurnoNoche de api/plantas/cdu.json): de las 00:00 de hoy a las 05:29:59
+//    de mañana, aunque esa hora no haya llegado.
 //  · Las fotos tomadas en ese periodo no cuentan: no viajan a las tabletas, no se ven en «Buscar persona» ni se descargan; la
 //    caseta las vuelve a pedir y la nueva reemplaza a la omitida (queda en el historial). Una tomada esta noche (dentro del
 //    periodo) llega «omitida». Lo que se registre esta noche tampoco cuenta; lo de mañana desde las 05:30, sí.
 //  · La revisión dice cuántas fotos y, sólo para avisar, los permisos y vetos que se dieron (ésos no se omiten).
-//  · «Volver a contar» las vuelve a enseñar (salvo a quien ya se le tomó otra). ATC es otro sistema: no cuenta fotos ni tiene
-//    el turno de noche (regla omitirTurnoNoche de api/plantas/cdu.json).
+//  · «Volver a contar» las vuelve a enseñar (salvo a quien ya se le tomó otra).
 import { execSync } from 'node:child_process';
-const BASE = 'http://localhost:8796/';
-const A = BASE + 'controlaccesos-cdu/api/index.php', D = BASE + 'controlaccesos-cdu/descargar.php';
-const AT = BASE + 'controlaccesos/api/index.php';
+const BASE = 'http://localhost:8796/controlaccesos-cdu/';
+const A = BASE + 'api/index.php', D = BASE + 'descargar.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sql = (q, base = 'ca_prueba_cdu') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const dia = n => new Date(new Date(hoy + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
 const ayer = dia(-1), manana = dia(1);
 let AHORA = `${hoy} 20:00:00`;                                  // el servidor «a las 20:00 de hoy» (sólo en pruebas)
 const H = () => ({ 'X-Prueba-Ahora': AHORA });
-const get = async (accion, tok, q = {}, api = A) => {
-  const r = await fetch(api + '?' + new URLSearchParams({ ...q, action: accion }), { headers: { ...H(), Authorization: 'Bearer ' + tok } });
+const get = async (accion, tok, q = {}) => {
+  const r = await fetch(A + '?' + new URLSearchParams({ ...q, action: accion }), { headers: { ...H(), Authorization: 'Bearer ' + tok } });
   return Object.assign(await r.json(), { http: r.status });
 };
-const post = async (accion, tok, payload = {}, api = A) => {
-  const r = await fetch(api, { method: 'POST', headers: { ...H(), 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) });
+const post = async (accion, tok, payload = {}) => {
+  const r = await fetch(A, { method: 'POST', headers: { ...H(), 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) });
   return Object.assign(await r.json(), { http: r.status });
 };
 const JPG = Buffer.from(execSync(`php -r '$i=imagecreatetruecolor(240,320); imagefill($i,0,0,imagecolorallocate($i,120,90,60)); ob_start(); imagejpeg($i,null,85); echo base64_encode(ob_get_clean());'`).toString(), 'base64');
@@ -39,9 +38,9 @@ const subirFoto = async (codigo, capturado, tok = 'tok-punto1') => {
   const r = await fetch(A, { method: 'POST', headers: { ...H(), Authorization: 'Bearer ' + tok }, body: fd });
   return Object.assign(await r.json(), { http: r.status });
 };
-const reg = (u, tipo, cap, codigo, base = 'ca_prueba_cdu') => sql(
+const reg = (u, tipo, cap, codigo) => sql(
   `INSERT INTO accesos_registros (uid,tipo,fecha,capturado,recibido,lugar,usuario,usuario_nombre,turno_fecha,turno,nombre,codigo,origen)
-   VALUES ('${u}','${tipo}','${cap.slice(0, 10)}','${cap}',NOW(),'ACCESO','punto1','CASETA PUNTO 1','${cap.slice(0, 10)}','D','','${codigo}','tarjeta')`, base);
+   VALUES ('${u}','${tipo}','${cap.slice(0, 10)}','${cap}',NOW(),'ACCESO','punto1','CASETA PUNTO 1','${cap.slice(0, 10)}','D','','${codigo}','tarjeta')`);
 const lista = async (q = { fotos_v: '' }) => {                 // lo que recibe una tableta en su consulta de cada minuto
   const r = await get('ACCESOS_ALERTAS_16H', 'tok-punto1', q);
   return { r, fotos: Object.fromEntries(r.fotos || r.fotos_nuevas || []) };
@@ -171,19 +170,7 @@ r = await get('ACCESOS_COPIA', 'tok-punto1', { desde_cap: `${hoy} 06:00:00` });
 ok(Array.isArray(r.omitidos) && !r.omitidos.length && r.filas.some(f => f[1] === 'of-reg-0004'),
    'al volver a contar, la copia vuelve a traer lo de hoy y ya no trae el periodo omitido');
 
-// ── ATC (sin la ficha de la persona): no cuenta fotos ──
-reg('of-atc-0001', 'entrada', `${manana} 06:00:00`, '00287', 'ca_prueba');
-AHORA = `${manana} 07:00:00`;
-r = await post('OMITIR', 'tok-admin', { fecha: manana, noche: true }, AT);
-ok(r.status === 'error' && /planta ATC/.test(r.message), 'ATC (otro sistema): no tiene «Todo el día y su turno de noche»: ' + r.message);
-r = await post('OMITIR', 'tok-admin', { fecha: manana }, AT);
-ok(r.status === 'success' && r.fotos === undefined && r.permisos === undefined && r.hasta === `${manana} 07:00:00` && r.hasta_ahora,
-   'ATC: como siempre, el día de hoy hasta ahora y sin contar fotografías');
-r = await post('OMITIR', 'tok-admin', { fecha: manana, aplicar: true }, AT);
-r = await get('ACCESOS_COPIA', 'tok-punto1', {}, AT);
-ok(r.status === 'success' && !('omitidos' in r), 'ATC: con un día omitido, su copia sigue igual (no manda los periodos omitidos)');
-r = await get('OMITIDOS_LISTAR', 'tok-admin', {}, AT);
-ok(r.con_fotos === false && r.turno_noche === false, 'ATC: la pantalla no habla de fotografías ni del turno de noche');
+// ── La pantalla ofrece el turno de noche ──
 r = await get('OMITIDOS_LISTAR', 'tok-admin');
 ok(r.turno_noche === true, 'CDU sí tiene el turno de noche (regla omitirTurnoNoche)');
 

@@ -5,14 +5,14 @@
 //  1) El guardia con los botones (ENTRADA): la confirmación enseña un cuadro grande por clase de equipo (CELULAR, COMPUTADORA,
 //     PANTALLA ×2) sin serie ni modelo; quien no tiene permisos, «SIN PERMISOS DE EQUIPOS»; «Última credencial leída», igual.
 //  2) La tableta sola (lectura continua, pantalla completa): los mismos cuadros grandes, sin serie ni modelo, con su foto.
-//  3) «Buscar persona» sigue con los detalles (serie, modelo). 4) ATC no tiene la regla.
-// El permiso de MOCHILA (regla tarjeta.permisosExtra, sólo CDU; pedido del usuario: «Hay que agregar permiso de mochila»): el guardia
-// lo da (no es electrónico), sale con su cuadro grande «MOCHILA» y en Personal y permisos; ATC no lo conoce.
-// Contra las dos plantas (tests/referencia/plantas.sh). Personas, equipos y series inventados.
+//  3) «Buscar persona» sigue con los detalles (serie, modelo).
+// El permiso de MOCHILA (regla tarjeta.permisosExtra; pedido del usuario: «Hay que agregar permiso de mochila»): el guardia lo da (no
+// es electrónico), sale con su cuadro grande «MOCHILA» y en Personal y permisos.
+// Contra la planta CDU (tests/referencia/plantas.sh). Personas, equipos y series inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
-const B = 'http://localhost:8796/', CDU = B + 'controlaccesos-cdu/', ATC = B + 'controlaccesos/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const post = async (raiz, accion, tok, payload = {}) => (await fetch(raiz + 'api/index.php', {
@@ -59,22 +59,17 @@ const cuadros = (p, sel) => p.evaluate(sel => [...document.querySelectorAll(sel)
     for (const [tipos, detalle] of [['CELULAR', 'Celular Samsung Galaxy A56 · Serie ZX81'], ['COMPUTADORA', 'Laptop Dell Latitude 5530 · Serie LT9P'],
                                     ['OTRO', 'Monitor portátil ASUS ZenScreen · Serie MN4K'], ['OTRO', 'Monitor Acer 24 pulg. · Serie MN5Q']])
       ok((await post(CDU, 'PERMISO_AGREGAR', 'tok-admin', { uid: uid(), codigo: '00311', tipos, detalle })).status === 'success', '00311: permiso ' + detalle.split(' · ')[0]);
-    // La mochila: el guardia la da en CDU (no es un dispositivo electrónico); en ATC el tipo no existe
+    // La mochila: el guardia la da (no es un dispositivo electrónico)
     const jpg = execSync(`php -r '$i=imagecreatetruecolor(120,90); imagefill($i,0,0,imagecolorallocate($i,200,200,200)); ob_start(); imagejpeg($i,null,80); echo base64_encode(ob_get_clean());'`).toString();
     const fd = new FormData(); fd.append('action', 'PERMISO_AGREGAR'); fd.append('uid', uid()); fd.append('codigo', '00311'); fd.append('tipos', 'MOCHILA');
     fd.append('detalle', 'Mochila negra'); fd.append('foto', new Blob([Buffer.from(jpg, 'base64')], { type: 'image/jpeg' }), 'pase.jpg');
-    let r = await (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-punto1' }, body: fd })).json();
+    const r = await (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-punto1' }, body: fd })).json();
     ok(r.status === 'success' && /mochila/i.test(r.message || ''), 'CDU: el guardia da el permiso de mochila → ' + (r.message || JSON.stringify(r)));
-    ok((await post(ATC, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00311', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE' })).status === 'success', 'en la base de ATC: RAMIRO');
-    r = await post(ATC, 'PERMISO_AGREGAR', 'tok-admin', { uid: uid(), codigo: '00311', tipos: 'MOCHILA', detalle: 'Mochila negra' });
-    ok(r.status === 'error', 'ATC: el tipo «mochila» no existe → ' + (r.message || ''));
     const listaCdu = await (await fetch(CDU + 'api/index.php?action=PADRON_LISTAR&q=311', { headers: { Authorization: 'Bearer tok-admin' } })).json();
-    const listaAtc = await (await fetch(ATC + 'api/index.php?action=PADRON_LISTAR&q=311', { headers: { Authorization: 'Bearer tok-admin' } })).json();
-    ok(listaCdu.tipos && listaCdu.tipos.MOCHILA && Object.keys(listaCdu.tipos).slice(-2).join() === 'MOCHILA,OTRO' && !(listaAtc.tipos || {}).MOCHILA,
-       'los tipos de CDU traen MOCHILA (antes de «Otro»); los de ATC no: ' + Object.keys(listaAtc.tipos || {}).join(','));
+    ok(listaCdu.tipos && listaCdu.tipos.MOCHILA && Object.keys(listaCdu.tipos).slice(-2).join() === 'MOCHILA,OTRO',
+       'los tipos de CDU traen MOCHILA (antes de «Otro»)');
     const reglas = await (await fetch(CDU + 'api/index.php?action=ACCESOS_TARJETA_REGLAS', { headers: { Authorization: 'Bearer tok-punto1' } })).json();
-    const reglasAtc = await (await fetch(ATC + 'api/index.php?action=ACCESOS_TARJETA_REGLAS', { headers: { Authorization: 'Bearer tok-punto1' } })).json();
-    ok(reglas.reglas && reglas.reglas.permisosVisual === true && !(reglasAtc.reglas || {}).permisosVisual, 'la regla permisosVisual es de CDU (ATC no la tiene)');
+    ok(reglas.reglas && reglas.reglas.permisosVisual === true, 'la regla permisosVisual es de CDU');
 
     // ── 1) El guardia con los botones ──
     const g = await equipo(b, { token: 'tok-punto1', rol: 'ACCESOS', usuario: 'punto1', nombre: 'PUNTO1', turno: 'D', llave_envio: llave('punto1') });
@@ -112,19 +107,13 @@ const cuadros = (p, sel) => p.evaluate(sel => [...document.querySelectorAll(sel)
     await g.waitForSelector('#v-persona:not([hidden])'); await espera(1200);
     ok(/Serie ZX81/.test(await g.textContent('#v-persona')), '«Buscar persona» sigue enseñando los detalles (serie, modelo)');
 
-    // Personal y permisos: la casilla «Mochila» en CDU (y en ATC no) y el permiso con su icono
-    const adm = async (raiz, clave) => {
-      const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
-      await ctx.addInitScript(([s, k]) => { localStorage.setItem(k, JSON.stringify(s)); }, [{ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMIN' }, clave]);
-      const pg = await ctx.newPage(); pg.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
-      await pg.goto(raiz + 'personal.html'); await pg.waitForFunction(() => /RAMIRO/.test(document.body.textContent), null, { timeout: 10000 });
-      return pg;
-    };
-    const pc = await adm(CDU, 'ca_cdu_sesion');
+    // Personal y permisos: la casilla «Mochila» y el permiso con su icono
+    const ctxA = await b.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctxA.addInitScript(s => { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); }, { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMIN' });
+    const pc = await ctxA.newPage(); pc.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
+    await pc.goto(CDU + 'personal.html'); await pc.waitForFunction(() => /RAMIRO/.test(document.body.textContent), null, { timeout: 10000 });
     ok(!(await pc.$eval('#pm-tipos [data-extra=MOCHILA]', x => x.hidden)) && /🎒 Permiso de mochila/.test(await pc.textContent('body')),
        'Personal y permisos (CDU): la casilla «Mochila» y el permiso «🎒 Permiso de mochila»');
-    const pa = await adm(ATC, 'ca_sesion');
-    ok(await pa.$eval('#pm-tipos [data-extra=MOCHILA]', x => x.hidden), 'Personal y permisos (ATC): sin la casilla «Mochila»');
 
     // ── 2) La tableta sola: la pantalla completa ──
     const ctxS = { token: 'tok-fijo.entrada', rol: 'ACCESOS', usuario: 'fijo.entrada', nombre: 'EQUIPO FIJO ENTRADA', turno: '', modo: 'E', llave_envio: llave('fijo.entrada') };

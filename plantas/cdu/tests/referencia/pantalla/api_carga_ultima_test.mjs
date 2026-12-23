@@ -1,16 +1,15 @@
-// API: «Cargar Excel» deja CADA CELDA con la última información de la base de ingreso (CDU; api/Personal.php importar, api/Requisitos.php).
+// API: «Cargar Excel» deja CADA CELDA con la última información de la base de ingreso (api/Personal.php importar, api/Requisitos.php).
 // Pedido del usuario: «ajusta lo necesario para que al subir un archivo de ese estilo se actualicen cada una de las celdas con la última
 // información, porque me parece que hay algunas inconsistencias». La revisión dice qué cambia de los requisitos de cada persona (antes →
 // ahora, con el color de la caseta), qué color se queda en un renglón que no se carga, quién YA NO VIENE en el Excel (con su renglón
 // sugerido: «Es la misma persona que…» liga su carnet viejo a ese renglón, tabla personal_alias) y la marca «no viene en la última base»
 // (amarillo en la caseta), la misma persona con dos carnets dentro del Excel y el renglón sin carnet que se descarta aunque trae otros
-// datos. Una empresa vacía en el Excel deja vacía la de antes; un nombre con los acentos descompuestos (NFD) se junta; cambiar el ID a
-// mano se lleva sus requisitos y quitar a alguien los borra. Contra las dos plantas (tests/referencia/plantas.sh): ATC no cambia.
-// Personas, carnets y fechas inventados.
+// datos. Una empresa vacía en el Excel deja vacía la de antes; un nombre con los acentos descompuestos (NFD) se junta; un Excel al que le
+// falta una hoja de la última base no marca a nadie; cambiar el ID a mano se lleva sus requisitos y quitar a alguien los borra. Contra la
+// planta CDU (tests/referencia/plantas.sh). Personas, carnets y fechas inventados.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 const CDU = 'http://localhost:8796/controlaccesos-cdu/api/index.php';
-const ATC = 'http://localhost:8796/controlaccesos/api/index.php';
 const D = '/tmp/ca_carga_ultima_prueba/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
@@ -20,7 +19,6 @@ const post = async (api, accion, payload = {}) => (await fetch(api, { method: 'P
   body: JSON.stringify({ action: accion, payload }) })).json();
 const [Y, M, DD] = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Mexico_City' }).format(new Date()).split('-').map(Number);
 const dia = n => new Date(Date.UTC(Y, M - 1, DD + n)).toISOString().slice(0, 10);
-const dmy = f => f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4);
 fs.mkdirSync(D, { recursive: true });
 
 /** La base de ingreso como la del cliente (una hoja «GE Y SUS CONTRATISTAS»): [carnet, imss, sua, nombre, empresa, conInduccion] */
@@ -79,7 +77,7 @@ const v2 = [
   ['AVBA-0297', '', '', 'GERARDO MONTALVO TREJO', 'MONTAJES DEL GOLFO']                  // …y con otros datos
 ];
 
-// ══ CDU ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// ══ La primera base y la que le sigue ═══════════════════════════════════════════════════════════════════════════════════════
 excel(D + 'v1.xlsx', v1);
 let r = await cargar(CDU, D + 'v1.xlsx', 'aplicar');
 ok(r.status === 'success' && r.aplicado, 'CDU: la primera base de ingreso se carga: ' + r.message);
@@ -210,19 +208,6 @@ ok(r.status === 'success' && !req('ca_prueba_cdu', '291') && JSON.stringify(req(
    'cambiar el ID a mano (00291 → 00299) se lleva sus requisitos (antes se quedaban en el ID de antes y la caseta ya no le revisaba nada)');
 r = await post(CDU, 'PADRON_ELIMINAR', { id: +id291 });
 ok(r.status === 'success' && !req('ca_prueba_cdu', '299'), 'quitar a la persona de la base borra sus requisitos');
-
-// ══ ATC: como siempre ═══════════════════════════════════════════════════════════════════════════════════════════════════════
-const atc = f => f.map(x => [x[0] === 'NO' ? '' : x[0].replace('AVBA-', '0'), ...x.slice(1)]);
-excel(D + 'a1.xlsx', atc(v1.filter(x => x[0] !== 'NO')));
-r = await cargar(ATC, D + 'a1.xlsx', 'aplicar');
-ok(r.status === 'success', 'ATC: se carga: ' + r.message);
-excel(D + 'a2.xlsx', atc(v2.filter(x => x[0] !== 'NO' && x[3] !== '')));
-r = await cargar(ATC, D + 'a2.xlsx', 'revisar');
-ok(r.status === 'success' && !('req_cambios' in r) && !('ya_no_vienen' in r) && !('no_vienen' in r) && !('dos_carnets' in r) && r.cuenta.requisitos === undefined,
-   'ATC: la revisión no trae nada de lo nuevo (ni requisitos que cambian, ni «ya no vienen», ni dos carnets)');
-r = await cargar(ATC, D + 'a2.xlsx', 'aplicar');
-ok(sql('ca_prueba', "SELECT empresa FROM personal WHERE clave='290'") === 'SERVICIOS DEL BAJIO', 'ATC: una empresa vacía en el Excel no borra la de antes (como siempre)');
-ok(sql('ca_prueba', "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='ca_prueba' AND table_name='personal_alias'") === '0', 'ATC: no se crea la tabla de las ligas');
 
 console.log(fallas ? `\n${fallas} falla(s)` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

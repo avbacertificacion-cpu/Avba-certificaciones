@@ -1,4 +1,4 @@
-// Los PAGOS DE NÓMINA (api/Pagos.php; cuidado 36) contra las dos plantas (plantas.sh). Personas inventadas.
+// Los PAGOS DE NÓMINA (api/Pagos.php; cuidado 36) contra la planta CDU (plantas.sh). Personas inventadas.
 // Pedido del usuario: «un apartado de pagos de nómina en donde me muestre la cantidad total que debo pagar por persona, así como los
 // datos de pago que subió cada uno. Adicional, adjuntar el comprobante de pago». Sus respuestas: sueldo POR DÍA LABORADO, POR PUESTO
 // (y a quien gane distinto, el suyo) y el Infonavit y el otro descuento de su ficha se restan CADA SEMANA.
@@ -6,17 +6,17 @@
 // descuentos − Infonavit − otro), los datos de pago del registro por enlace (sólo los últimos 4 números en la lista), registrar el pago
 // con su comprobante (PDF o foto; sin él no; uno por persona y semana), bajarlo (sólo Nómina y ADMIN), el aviso si la semana cambia
 // después del pago, quitarlo (queda en el historial), los datos de pago que captura Nómina (tarjeta con su dígito de Luhn, CLABE o cuenta;
-// el más reciente gana; quitarlos regresa a los del registro), las vistas previas (sólo ver) y ATC (sus datos, sólo los que captura Nómina).
+// el más reciente gana; quitarlos regresa a los del registro), el reporte semanal en Excel (una hoja por turno, o de un solo puesto) y
+// las vistas previas (sólo ver).
 import { execSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 const B = 'http://localhost:8796/';
-const CDU = B + 'controlaccesos-cdu/api/index.php', ATC = B + 'controlaccesos/api/index.php';
+const CDU = B + 'controlaccesos-cdu/api/index.php';
 const DESC = B + 'controlaccesos-cdu/descargar.php';
 const UP = '/tmp/ca-plantas/controlaccesos-cdu/uploads/accesos/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const dia = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
 const domingoDe = f => dia(f, -new Date(f + 'T12:00:00Z').getUTCDay());
@@ -39,12 +39,12 @@ const T1 = luhn('411111000012345'), T2 = luhn('411111000099887');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 // Registrar un pago (multipart, con o sin comprobante)
-const pagar = async (datos, archivo, { api = CDU, tok = 'tok-nomina', extra = {} } = {}) => {
+const pagar = async (datos, archivo, { tok = 'tok-nomina', extra = {} } = {}) => {
   const fd = new FormData();
   fd.append('action', 'ASIS_PAGO_REGISTRAR');
   for (const [a, b] of Object.entries(datos)) fd.append(a, b);
   if (archivo) fd.append('comprobante', new Blob([archivo.datos], { type: archivo.tipo }), archivo.nombre);
-  const r = await fetch(api, { method: 'POST', headers: Object.assign({}, H, { Authorization: 'Bearer ' + tok }, extra), body: fd });
+  const r = await fetch(CDU, { method: 'POST', headers: Object.assign({}, H, { Authorization: 'Bearer ' + tok }, extra), body: fd });
   const t = await r.text();
   try { return Object.assign(JSON.parse(t), { _http: r.status }); } catch (e) { return { _http: r.status, _texto: t.slice(0, 300) }; }
 };
@@ -313,7 +313,7 @@ print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r 
     ok(r.status === 'error' && /Nadie de ese puesto/.test(r.message), '«-» (sin puesto): aquí todos tienen');
 
     // ── Los datos de pago que captura Nómina (tarjeta, CLABE o número de cuenta; pedido del usuario: no todos tienen CLABE) ──
-    const guardaCta = (datos, tok = 'tok-nomina', api = CDU, extra = {}) => pide(api, 'ASIS_CUENTA_PAGO_GUARDAR', tok, datos, 'POST', extra);
+    const guardaCta = (datos, tok = 'tok-nomina', extra = {}) => pide(CDU, 'ASIS_CUENTA_PAGO_GUARDAR', tok, datos, 'POST', extra);
     r = await pide(CDU, 'ASIS_CUENTA_PAGO_GUARDAR', 'tok-nomina', { colaborador_id: ERNESTO, tipo: 'T', numero: T1, banco: 'BANCOPPEL', titular: 'ERNESTO FABIAN QUINTERO LUGO' }, 'GET');
     ok(r._http === 405, 'los datos de pago sólo se guardan por POST');
     r = await guardaCta({ colaborador_id: ERNESTO, tipo: 'T', numero: T1, banco: 'BANCOPPEL', titular: 'ERNESTO FABIAN QUINTERO LUGO' }, 'tok-lista1');
@@ -380,7 +380,7 @@ print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r 
     // ── Las vistas previas: sólo ver ──
     r = await pide(CDU, 'ASIS_CUENTA_PAGO', 'tok-admin', { colaborador_id: ERNESTO }, 'GET', { 'X-Vista-Previa': 'rol:NOMINA' });
     ok(r.status === 'success' && r.cuenta.numero === T2, 'la vista previa (como Nómina) ve el número completo');
-    r = await guardaCta({ colaborador_id: ERNESTO, quitar: 1 }, 'tok-admin', CDU, { 'X-Vista-Previa': 'rol:NOMINA' });
+    r = await guardaCta({ colaborador_id: ERNESTO, quitar: 1 }, 'tok-admin', { 'X-Vista-Previa': 'rol:NOMINA' });
     ok(r._http === 403 && r.codigo === 'VISTA_PREVIA', '…pero no cambia datos de pago');
     const idNomina = cdu("SELECT id FROM usuarios WHERE usuario = 'nomina'");
     r = await pide(CDU, 'ASIS_PAGOS', 'tok-admin', { desde: D0, como: idNomina }, 'GET');
@@ -393,24 +393,6 @@ print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r 
     ok(r._http === 403 && r.codigo === 'VISTA_PREVIA', '…pero no registra un pago');
     r = await pide(CDU, 'ASIS_PAGO_QUITAR', 'tok-admin', { id: P2 }, 'POST', { 'X-Vista-Previa': 'rol:NOMINA' });
     ok(r._http === 403 && r.codigo === 'VISTA_PREVIA', '…ni lo quita');
-
-    // ── ATC: los pagos sin datos de pago (el registro por enlace es de CDU) ──
-    await pide(ATC, 'ASIS_PLANTAS', 'tok-nomina', {}, 'GET');
-    const PA = (await pide(ATC, 'ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'ATC III Y IV' })).id;
-    const X = (await pide(ATC, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { nombre: 'ERNESTO FABIAN QUINTERO LUGO', puesto: 'GUARDIA', planta_id: PA })).id;
-    await pide(ATC, 'ASIS_MARCAR', 'tok-nomina', { marcas: [{ uid: 'atc-pago-1', colaborador_id: X, estado: 'A', fecha: dia(D0, 2), capturado: `${hoy} 09:00:00` }] });
-    await pide(ATC, 'ASIS_SUELDO_GUARDAR', 'tok-nomina', { puesto: 'GUARDIA', monto: 400, desde: D0 });
-    r = await pide(ATC, 'ASIS_PAGOS', 'tok-nomina', { desde: D0 }, 'GET');
-    ok(r.status === 'success' && r.con_registro === false && de(r, X).cuenta === null && cerca(de(r, X).total, 400) && r.puestos.every(p => p.clave === 'GUARDIA'),
-       'ATC: $400 por su día, sin datos de pago y sin los puestos de CDU');
-    r = await pagar({ semana: D0, colaborador_id: X }, { datos: PNG, tipo: 'image/png', nombre: 'c.png' }, { api: ATC });
-    ok(r.status === 'success', 'ATC: el pago con su comprobante también');
-    r = await pide(ATC, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0 });
-    ok(r.status === 'success' && JSON.stringify(r.hojas) === '["Semana"]', 'ATC (sin turnos): el reporte con una sola hoja «Semana»: ' + JSON.stringify(r.hojas));
-    r = await guardaCta({ colaborador_id: X, tipo: 'T', numero: T1, banco: 'BANCOPPEL', titular: 'ERNESTO FABIAN QUINTERO LUGO' }, 'tok-nomina', ATC);
-    ok(r.status === 'success', 'ATC: Nómina también captura sus datos de pago');
-    r = await pide(ATC, 'ASIS_PAGOS', 'tok-nomina', { desde: D0 }, 'GET');
-    ok(de(r, X).cuenta && de(r, X).cuenta.origen === 'manual' && de(r, X).cuenta.fin === T1.slice(-4), 'ATC: la lista los trae');
   } catch (e) {
     fallas++; console.log('FALLA ' + (e.stack || e));
   }

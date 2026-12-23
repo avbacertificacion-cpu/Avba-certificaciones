@@ -2,7 +2,7 @@
 // electrónico. Que el cliente nos proporcione un correo y nosotros enviemos lo que se generó. Vamos a utilizar el correo que ya está
 // funcionando, el de certificaciones@avba.com.mx. Lo mismo para el perfil de guardia. Ellos también deben poder enviar el reporte de
 // incidencias al terminar su turno… Ellos puedan seleccionar las incidencias que desean reportar y enviarla a un correo que nos
-// proporcionen». Contra las dos plantas (tests/referencia/plantas.sh), con un servidor de correo de PRUEBA (smtp_falso.mjs) y la
+// proporcionen». Contra la planta CDU (tests/referencia/plantas.sh), con un servidor de correo de PRUEBA (smtp_falso.mjs) y la
 // configuración del correo del «Sistema de Gestión» armada aquí igual que en el hosting: su config.php en la raíz del sitio
 // (/tmp/ca-plantas/config/config.php) y su tabla avba_smtp_config (sólo se lee). Personas y correos inventados.
 import { execSync, execFileSync } from 'node:child_process';
@@ -11,8 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { smtpFalso } from './smtp_falso.mjs';
 
-const B = 'http://localhost:8796/';
-const CDU = B + 'controlaccesos-cdu/', ATC = B + 'controlaccesos/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const PUERTO_SMTP = 2526, CLAVE_SMTP = 'clave-smtp-de-prueba-9183', DE = 'certificaciones@avba.com.mx';
 const CONFIG_GESTION = '/tmp/ca-plantas/config/config.php';
 let fallas = 0;
@@ -64,8 +63,6 @@ define('MAIL_FROM', 'respaldo@ejemplo.com');
   r = await get(CDU, 'CORREO_ESTADO', 'tok-admin');
   ok(r.configurado === true && r.de === DE && r.origen === 'sistema_gestion' && r.host === '127.0.0.1' && !r.crudo.includes(CLAVE_SMTP),
      `el correo de salida es el del Sistema de Gestión (${r.de}, de su tabla avba_smtp_config) y la contraseña nunca sale del servidor`);
-  r = await get(ATC, 'CORREO_ESTADO', 'tok-admin');
-  ok(r.configurado === true && r.de === DE, 'ATC usa el mismo correo (la misma configuración del Sistema de Gestión)');
   r = await get(CDU, 'CORREO_ESTADO', 'tok-planta');
   ok(r.status === 'error', 'la configuración del correo sólo la ve Administración AVBA');
 
@@ -88,8 +85,6 @@ define('MAIL_FROM', 'respaldo@ejemplo.com');
   ok(r.puede_otros === true, 'el administrador de la planta sí puede escribir otro correo');
   r = await get(CDU, 'CORREO_DESTINOS', 'tok-cliente');
   ok(r.http === 403, 'el cliente no (' + r.http + ')');
-  r = await get(ATC, 'CORREO_DESTINOS', 'tok-punto1');
-  ok(r.status === 'success' && r.destinos.length === 0, 'cada planta tiene sus correos del cliente (ATC: ninguno todavía)');
 
   // ── El correo de prueba ──
   smtp.vaciar();
@@ -180,8 +175,6 @@ define('MAIL_FROM', 'respaldo@ejemplo.com');
   ok(d.status === 404, 'un nombre de archivo raro no baja nada (' + d.status + ')');
   r = await post(CDU, 'CARNETS_PDF', 'tok-punto1', { quien: 'todos' });
   ok(r.http === 403 || r.status === 'error', 'el guardia no arma carnets (' + r.http + ')');
-  r = await post(ATC, 'CARNETS_PDF', 'tok-admin', { quien: 'todos' });
-  ok(r.status === 'error', 'ATC: no hay carnets de ingreso: «' + r.message + '»');
   // El auxiliar (CDU): arma el PDF, lo baja y lo manda
   await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'aux.correo', nombre: 'AUXILIAR DE PRUEBA DEL CORREO', rol: 'AUXILIAR', password: 'clave-auxiliar-9' });
   const AUX = (await post(CDU, 'LOGIN', '', { usuario: 'aux.correo', password: 'clave-auxiliar-9' })).token;

@@ -3,12 +3,11 @@
 // podríamos hacer para que, aunque él siga trabajando en su misma base, intente subir y sí le deje… pero no borre las actualizaciones que
 // ya tenemos?». Dos cuentas (Administración y la planta) con copias distintas del mismo Excel: cada carga suma lo de cada quien. Un valor
 // que ya se había tenido (el SUA que vuelve a estar al corriente) sí se carga; Administración puede pedir que una persona tome lo del
-// Excel («regresar»); «Sustituir toda la base» sólo lo avisa; ATC no cambia; y el historial se puede sembrar con una copia vieja
-// (api/sembrar_historial.php). Contra las dos plantas (tests/referencia/plantas.sh). Personas, carnets y fechas inventados.
+// Excel («regresar»); «Sustituir toda la base» sólo lo avisa; y el historial se puede sembrar con una copia vieja
+// (api/sembrar_historial.php). Contra la planta CDU (tests/referencia/plantas.sh). Personas, carnets y fechas inventados.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 const CDU = 'http://localhost:8796/controlaccesos-cdu/api/index.php';
-const ATC = 'http://localhost:8796/controlaccesos/api/index.php';
 const D = '/tmp/ca_copia_atrasada_prueba/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
@@ -69,7 +68,6 @@ const vA = [
   ['AVBA-0290', 'OK', 'NORMA ISELA TREVIÑO GARZA', 'SERVICIOS INTEGRALES DEL BAJIO', '']
 ];
 
-// ══ CDU ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 excel(D + 'v0.xlsx', v0); excel(D + 'vP.xlsx', vP); excel(D + 'vA.xlsx', vA);
 let r = await cargar(CDU, A, D + 'v0.xlsx', 'aplicar');
 ok(r.aplicado, 'CDU: Administración carga la base de la mañana: ' + r.message);
@@ -143,14 +141,6 @@ r = await cargar(CDU, A, D + 'vA.xlsx', 'revisar');
 ok(r.atrasado && r.atrasado.personas >= 1, '…después, esa copia sí sale atrasada: ' + JSON.stringify(r.atrasado?.lista?.map(x => x.carnet)));
 let web = await fetch('http://localhost:8796/controlaccesos-cdu/api/sembrar_historial.php');
 ok(web.status === 404, 'sembrar_historial.php no se abre desde internet (404)');
-
-// ══ ATC: sin historial ══════════════════════════════════════════════════════════════════════════════════════════════════
-fs.writeFileSync(D + 'atc.csv', 'ID,NOMBRE,EMPRESA\n00287,RAMIRO ESTEBAN VILLARREAL DUARTE,MONTAJES DEL GOLFO\n');
-const fd = new FormData(); fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', 'aplicar');
-fd.append('archivo', new Blob([fs.readFileSync(D + 'atc.csv')]), 'base.csv');
-r = await (await fetch(ATC, { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
-ok(r.aplicado && !r.atrasado, 'ATC: carga como siempre, sin «atrasado»');
-ok(sql('ca_prueba', "SHOW TABLES LIKE 'personal_celdas'") === '', 'ATC: no crea la tabla del historial');
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

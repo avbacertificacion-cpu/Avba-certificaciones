@@ -2,25 +2,23 @@
 // necesito poder activar un check desde administrador… que ese check permita que ese cliente registre IDs para descanso… cuando el
 // usuario pase su ID en el ingreso, mande la leyenda en rojo que diga persona no puede ingresar porque tiene descanso programado. Y
 // ese descanso programado dura 24 horas, desde la hora 0 hasta el final del día».
-//  1) Cuentas (Administración): la casilla «Puede programar descansos», sólo para el cliente (en CDU no existe).
+//  1) Cuentas (Administración): la casilla «Puede programar descansos», sólo para el cliente.
 //  2) El cliente: su menú y su tablero ofrecen «Descansos programados»; descansos.html programa (uno o varios IDs, uno o varios días)
 //     y quita; sin la casilla, la página lo dice.
 //  3) La caseta (la app de ATC simulada): la ENTRADA de quien descansa hoy, en rojo «PERSONA NO PUEDE INGRESAR PORQUE TIENE DESCANSO
 //     PROGRAMADO», sin registrarla (el intento queda en las incidencias), también sin señal; su SALIDA sí; la de otro día, normal;
 //     «Última credencial leída» y «Buscar persona» lo dicen; el equipo fijo (lectura continua) pinta el panel de la app en rojo.
-// Contra las dos plantas (tests/referencia/plantas.sh). Personas inventadas.
+// Con ATC en su carpeta, como en el hosting (tests/referencia/plantas.sh). Personas inventadas.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const ATC = 'http://localhost:8796/controlaccesos/';
 const D = __dirname + '/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
 const post = async (raiz, accion, tok, payload = {}) => (await fetch(raiz + 'api/index.php', {
   method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
-const get = async (raiz, accion, tok, q = {}) => (await fetch(raiz + 'api/index.php?' + new URLSearchParams(Object.assign({ action: accion }, q)), { headers: { Authorization: 'Bearer ' + tok } })).json();
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);   // ver sembrar-cuentas.sql
 const ses = (u, rol, modo = '') => ({ token: 'tok-' + u, rol, usuario: u, nombre: u.toUpperCase(), turno: rol === 'ACCESOS' && !modo ? 'D' : '', modo, llave_envio: llave(u) });
 const espera = ms => new Promise(r => setTimeout(r, ms));
@@ -48,8 +46,7 @@ function app() {
 }
 async function pagina(b, raiz, s, ruta, conApp) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   if (conApp) await ctx.addInitScript(app);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
@@ -183,7 +180,7 @@ const cuenta = (cod, tipo) => sql('ca_prueba', `SELECT COUNT(*) FROM accesos_reg
     ok(cuenta('287', 'entrada') === antes, '…y no registra su entrada');
     await f.close();
 
-    // ── 5) Sin la casilla y en CDU ──
+    // ── 5) Sin la casilla ──
     await post(ATC, 'CUENTA_EDITAR', 'tok-admin', { id: +idCli, descansos: 0 });
     p = await pagina(b, ATC, ses('cliente', 'CLIENTE'), 'descansos.html');
     await p.waitForSelector('#sin-permiso:not([hidden])', { timeout: 8000 });
@@ -191,17 +188,6 @@ const cuenta = (cod, tipo) => sql('ca_prueba', `SELECT COUNT(*) FROM accesos_reg
     await p.goto(ATC + 'index.html');
     await espera(1500);
     ok(!(await visible(p, '#m-descansos')), '…y su menú ya no lo ofrece');
-    await p.close();
-    p = await pagina(b, CDU, ses('admin', 'ADMIN'), 'cuentas.html');
-    await p.waitForSelector('.cuenta[data-id]');
-    const idCliCdu = sql('ca_prueba_cdu', "SELECT id FROM usuarios WHERE usuario='cliente'");
-    await p.click(`button[data-editar="${idCliCdu}"]`);
-    await p.waitForSelector('#f-cuenta:not([hidden])');
-    ok(!(await visible(p, '#campo-descansos')), 'CDU: Cuentas no ofrece la casilla');
-    await p.close();
-    p = await pagina(b, CDU, ses('admin', 'ADMIN'), 'index.html');
-    await espera(1500);
-    ok(!(await visible(p, '#m-descansos')), 'CDU: el menú de Administración no ofrece «Descansos programados»');
     await p.close();
   } catch (e) {
     fallas++;

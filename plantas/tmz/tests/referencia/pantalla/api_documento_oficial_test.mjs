@@ -3,17 +3,17 @@
 // evitamos generar qr».
 //  1) js/documento/mrz.js: los renglones con sus números de control y las confusiones de la cámara, la huella, qué código sirve y a quién
 //     reconoce la base por su nombre.  2) api/DocumentoOficial.php: quién liga, un documento de una persona, pasarlo, quitarlo, lo que viaja
-//     a las tabletas, cambiar el ID, borrar, la baja y el registro nuevo.  3) ATC y CDU no lo tienen.
-// Con las TRES plantas (plantas.sh). Personas y documentos inventados.
+//     a las tabletas, cambiar el ID, borrar, la baja y el registro nuevo.
+// Contra la planta TMZ (plantas.sh). Personas y documentos inventados.
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 const require = createRequire(import.meta.url);
 const D = require('../../../js/documento/mrz.js'), M = require('../documentos_muestra.js');
-const B = 'http://localhost:8796/', TMZ = B + 'controlaccesos-tmz/', CDU = B + 'controlaccesos-cdu/', ATC = B + 'controlaccesos/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (q, base = 'ca_prueba_tmz') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz -e "${q}"`).toString().trim();
 const pide = async (planta, accion, tok, payload = {}, get = false) => {
   const r = get ? await fetch(planta + 'api/index.php?' + new URLSearchParams({ action: accion, ...payload }), { headers: { Authorization: 'Bearer ' + tok } })
     : await fetch(planta + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) });
@@ -159,10 +159,5 @@ ok((await pide(TMZ, 'DOCOF_BUSCAR', 'tok-punto1', { h: hJ })).libre === true, 's
 x = await pide(TMZ, 'DOCOF_LIGAR', 'tok-punto1', { h: hJ, tipo: 'INE', codigo: '2', via: 'nombre' });
 ok(x.status === 'success' && sql(`SELECT codigo FROM personal_documentos WHERE huella='${hJ}' AND vigente=1`).endsWith('2'), 'y pasa sola a su registro nuevo');
 
-// ══ 3) ATC y CDU ══
-for (const [pl, que, bd] of [[ATC, 'ATC', 'ca_prueba'], [CDU, 'CDU', 'ca_prueba_cdu']]) {
-  const z = await pide(pl, 'DOCOF_LIGAR', 'tok-punto1', { h: hJ, codigo: '1' }), y = await pide(pl, 'ACCESOS_ALERTAS_16H', 'tok-punto1', { docof_v: '' }, true), g = await pide(pl, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1', {}, true);
-  ok(z.status === 'error' && /no se entra con documentos/.test(z.message) && !('docof_v' in y) && !g.reglas.documentoOficial && sql("SHOW TABLES LIKE 'personal_documentos'", bd) === '', que + ' no lo tiene (ni su tabla)');
-}
 console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN');
 process.exit(fallas ? 1 : 0);

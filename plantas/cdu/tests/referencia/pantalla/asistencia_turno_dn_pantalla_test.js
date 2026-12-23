@@ -2,16 +2,14 @@
 // turno de día y turno de noche. Solo aplica para control de acceso y para médicos. Para hidratación es solo un turno». Nómina ve las
 // etiquetas en Colaboradores y filtra por turno; en la ficha el campo «Turno» sólo sale con Control de acceso o Paramédicos (también al
 // escribir el puesto) y se guarda; la semana, el pase de lista y los pagos vienen separados por turno (con sus cifras y lo que suma cada
-// uno) y se filtran por turno («Todos · ☀ Día · 🌙 Noche · Un solo turno»); al aprobar un registro de Control de acceso hay que elegir el turno (de Hidratación, no). En un teléfono de 390 px nada se sale
-// de lado. ATC sin nada de esto. Contra las dos plantas (plantas.sh). Personas inventadas.
+// uno) y se filtran por turno («Todos · ☀ Día · 🌙 Noche · Un solo turno»); al aprobar un registro de Control de acceso hay que elegir el
+// turno (de Hidratación, no). En un teléfono de 390 px nada se sale de lado. Contra la planta CDU (plantas.sh). Personas inventadas.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 const post = async (raiz, accion, tok, payload = {}) => (await fetch(raiz + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
@@ -20,10 +18,9 @@ const D0 = dia(dia(hoy, -new Date(hoy + 'T12:00:00Z').getUTCDay()), -7);    // e
 const dma = f => f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4);
 const NOMINA = { token: 'tok-nomina', rol: 'NOMINA', usuario: 'nomina', nombre: 'NOMINA DE PRUEBA' };
 
-async function pagina(b, raiz, s, ancho = 1200) {
+async function pagina(b, s, ancho = 1200) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 900 }, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, ['ca_cdu_sesion', s]);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => d.accept());
@@ -57,7 +54,7 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
     ok(mr.guardadas === 28, 'preparado: cuatro colaboradores con sus días de la semana pasada y sus sueldos');
 
     // ── Colaboradores: las etiquetas y el filtro ──
-    const n = await pagina(b, CDU, NOMINA);
+    const n = await pagina(b, NOMINA);
     await n.goto(CDU + 'asistencia.html');
     await n.click('#pestanas button[data-v=colab]');
     await n.waitForSelector('#c-lista .reng');
@@ -174,7 +171,7 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
     ok(!/turno/.test(await toast(n, /Aprobado: NORA/)), 'Hidratación se aprueba sin turno');
 
     // ── En un teléfono: nada se sale de lado ──
-    const t = await pagina(b, CDU, NOMINA, 390);
+    const t = await pagina(b, NOMINA, 390);
     await t.goto(CDU + 'asistencia.html');
     await t.click('#pestanas button[data-v=pagos]');
     await t.waitForFunction(() => document.getElementById('p-sem').textContent && !/Cargando/.test(document.getElementById('pg-lista').textContent));
@@ -185,25 +182,6 @@ const colab = (p, nombre) => p.locator('#c-lista .reng', { hasText: nombre });
     await t.click('#pestanas button[data-v=lista]');
     await t.waitForSelector('#lista .gturno');
     ok(await sinScroll(t), 'teléfono: el pase de lista tampoco');
-
-    // ── ATC: sin turnos ──
-    await post(ATC, 'ASIS_PLANTAS', 'tok-nomina');
-    const PA = (await post(ATC, 'ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'ATC III Y IV' })).id;
-    await post(ATC, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', puesto: 'Control de acceso', planta_id: PA });
-    const a = await pagina(b, ATC, NOMINA);
-    await a.goto(ATC + 'asistencia.html');
-    await a.click('#pestanas button[data-v=colab]');
-    await a.waitForSelector('#c-lista .reng');
-    ok(await a.isHidden('#c-turno') && await a.locator('[data-etq-turno]').count() === 0, 'ATC: Colaboradores sin filtro ni etiquetas de turno');
-    ok(await a.isHidden('#ft-lista'), 'ATC: el pase de lista sin el filtro por turno');
-    await a.click('#c-lista .reng button[data-c]');
-    ok(await a.isHidden('#fc-campo-turno'), 'ATC: la ficha sin «Turno» (aunque sea Control de acceso)');
-    await a.click('#pestanas button[data-v=semana]');
-    await a.waitForSelector('#s-tabla table');
-    ok(await a.locator('#s-tabla tr.turno').count() === 0 && await a.locator('[data-cifra-turno]').count() === 0 && await a.isHidden('#ft-semana'), 'ATC: la semana como antes (sin el filtro)');
-    await a.click('#pestanas button[data-v=lista]');
-    await a.waitForSelector('#lista .col');
-    ok(await a.locator('#lista .gturno').count() === 0, 'ATC: el pase de lista como antes');
   } catch (e) { fallas++; console.log('FALLA ' + (e.stack || e)); }
   await b.close();
   console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');

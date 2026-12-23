@@ -1,36 +1,35 @@
-// API: el perfil «Permisos de dispositivos electrónicos» (DISPOSITIVOS, en las dos plantas; cuidado 47 de CLAUDE.md). Pedido del
-// usuario (17/12/2026): «Necesito crear otro tipo de usuario para ATC. Esta persona solo podrá dar de alta o de baja dispositivos
-// electrónicos. Realizar una búsqueda. Y de ahí asignar los permisos o quitarlos… CDU verifica y si no hay que implementarlo».
-// Contra las dos plantas (tests/referencia/plantas.sh): busca a la persona, da y quita permisos de celular, computadora o tablet, radio
-// u otro dispositivo electrónico (cualquiera, no sólo los suyos), ve sus fotos y, en ATC, también a un ID que no está en la base; ni
-// herramientas ni mochilas, ni vigencias, ni la lista de Excel, ni nada más (403). Personas y equipos inventados.
+// API: el perfil «Permisos de dispositivos electrónicos» (DISPOSITIVOS; cuidado 47). Pedido del usuario (17/12/2026): «Necesito crear otro
+// tipo de usuario para ATC. Esta persona solo podrá dar de alta o de baja dispositivos electrónicos. Realizar una búsqueda. Y de ahí asignar
+// los permisos o quitarlos…». Se revisa: su cuenta; busca a la persona, da y quita permisos de celular, computadora o tablet, radio u otro
+// dispositivo electrónico (cualquiera, no sólo los suyos) y ve sus fotos, también a un ID que no está en la base; ni herramientas, ni
+// vigencias, ni la lista de Excel, ni nada más (403). En su carpeta del sitio, como en el hosting (tests/referencia/plantas.sh). Personas y
+// equipos inventados.
 import { execSync } from 'node:child_process';
 const RAIZ = 'http://localhost:8796/';
-const ATC = RAIZ + 'controlaccesos/api/index.php', CDU = RAIZ + 'controlaccesos-cdu/api/index.php';
+const ATC = RAIZ + 'controlaccesos/api/index.php';
 const PASS = 'clave-dispositivos-1';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const get = async (api, accion, tok, q = {}, h = {}) => {
-  const r = await fetch(api + '?' + new URLSearchParams({ ...q, action: accion }), { headers: { Authorization: 'Bearer ' + tok, ...h } });
+const get = async (api, accion, tok, q = {}) => {
+  const r = await fetch(api + '?' + new URLSearchParams({ ...q, action: accion }), { headers: { Authorization: 'Bearer ' + tok } });
   return Object.assign(await r.json().catch(() => ({})), { http: r.status });
 };
-const post = async (api, accion, tok, payload = {}, h = {}) => {
-  const r = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}), ...h }, body: JSON.stringify({ action: accion, payload }) });
+const post = async (api, accion, tok, payload = {}) => {
+  const r = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify({ action: accion, payload }) });
   return Object.assign(await r.json().catch(() => ({})), { http: r.status });
 };
 const sql = (base, q) => execSync(`mysql --default-character-set=utf8mb4 -N -B ${base} -e ${JSON.stringify(q)}`).toString().trim();
 const JPG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z', 'base64');
-const permiso = async (api, tok, campos, fotos = {}, h = {}) => {
+const permiso = async (api, tok, campos, fotos = {}) => {
   const f = new FormData();
   f.append('action', 'PERMISO_AGREGAR');
   for (const [k, v] of Object.entries(campos)) f.append(k, v);
   for (const k of Object.keys(fotos)) f.append(k, new Blob([JPG], { type: 'image/jpeg' }), k + '.jpg');
-  const x = await fetch(api, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, ...h }, body: f });
+  const x = await fetch(api, { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: f });
   return Object.assign(await x.json().catch(() => ({})), { http: x.status });
 };
 const MSG403 = 'Esta cuenta sólo da y quita permisos de dispositivos electrónicos.';
 
-// ══ ATC ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 let r = await get(ATC, 'CUENTAS_LISTAR', 'tok-admin');
 ok(r.status === 'success' && !(r.perfiles_planta || []).includes('DISPOSITIVOS'), 'ATC: el perfil no es «de planta» (existe en las dos: la lista fija de Cuentas)');
 r = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'disp.atc', nombre: 'DANIELA PERMISOS DE PRUEBA', rol: 'DISPOSITIVOS', password: PASS });
@@ -174,67 +173,6 @@ r = await post(ATC, 'CUENTA_EDITAR', 'tok-admin', { id: cta.id, activo: 0 });
 r = await get(ATC, 'PERMISOS_PERSONA', TOK, { q: 'villarreal' });
 ok(r.http === 401, 'ATC: desactivada, su sesión ya no sirve (401)');
 await post(ATC, 'CUENTA_EDITAR', 'tok-admin', { id: cta.id, activo: 1 });
-
-// ══ CDU ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'disp.cdu', nombre: 'DIEGO PERMISOS DE PRUEBA', rol: 'DISPOSITIVOS', password: PASS });
-ok(r.status === 'success', 'CDU: también existe: Administración crea la cuenta: ' + r.message);
-r = await post(CDU, 'LOGIN', '', { usuario: 'disp.cdu', password: PASS });
-ok(r.status === 'success' && r.rol === 'DISPOSITIVOS' && !r.llave_envio, 'CDU: inicia sesión, sin llave de subida');
-const TC = r.token;
-await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00001', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES DEL GOLFO', cargo: 'SOLDADOR' });
-await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00002', nombre: 'JOEL ARMANDO CASTRO PEÑA', empresa: 'MONTAJES DEL GOLFO', cargo: 'AYUDANTE' });
-r = await get(CDU, 'PERMISOS_PERSONA', TC);
-ok(r.status === 'success' && Object.keys(r.tipos || {}).join() === 'CELULAR,COMPUTADORA,RADIO,OTRO' && r.carnet === true && r.quita_todos === true && r.ve_fotos === true && r.fuera_base_ok === false,
-   'CDU: sólo los tipos electrónicos (la mochila no), con carnet, quita cualquiera, ve las fotos y NO da a quien no está en la base (los IDs los pone AVBA)');
-r = await get(CDU, 'PERMISOS_PERSONA', TC, { q: 'castro' });
-ok(r.status === 'success' && (r.personas || [])[0] && r.personas[0].codigo === 'AVBA-0002', 'CDU: busca por el nombre: ' + JSON.stringify(r.personas));
-r = await get(CDU, 'PERMISOS_PERSONA', TC, { codigo: 'AVBA-0999' });
-ok(r.status === 'error' && r.codigo === 'NO_BASE' && /El carnet AVBA-0999 no está en la base del personal/.test(r.message || ''), 'CDU: un carnet que no está en la base: ' + r.message);
-r = await permiso(CDU, TC, { codigo: 'AVBA-0999', tipos: 'CELULAR', detalle: 'IPHONE 15', uid: 'dsp-cdu-0999' });
-ok(r.status === 'error' && /no está en la base del personal: búscalo por su carnet o su nombre/.test(r.message || ''), 'CDU: …y no le da un permiso: ' + r.message);
-r = await permiso(CDU, TC, { codigo: 'AVBA-0002', tipos: 'MOCHILA', detalle: 'MOCHILA NEGRA', uid: 'dsp-cdu-moch' });
-ok(r.status === 'error' && r.codigo === 'SOLO_ELECTRONICOS' && /y los de mochila/.test(r.message || ''), 'CDU: la mochila no: ' + r.message);
-r = await permiso(CDU, TC, { codigo: 'AVBA-0002', tipos: 'CELULAR', detalle: 'MOTOROLA G84 IMEI 351111222233334', uid: 'dsp-cdu-cel' }, { foto_equipo: 1 });
-ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', clave, origen, usuario) FROM personal_permisos WHERE uid='dsp-cdu-cel'") === '2|dispositivos|disp.cdu',
-   'CDU: da un permiso de celular por el carnet (AVBA-0002): ' + r.message);
-const guaC = (await permiso(CDU, 'tok-punto1', { codigo: '00001', tipos: 'RADIO', detalle: 'RADIO KENWOOD', uid: 'gua-cdu-radio' }, { foto: 1 })).id;
-const mochC = (await permiso(CDU, 'tok-punto1', { codigo: '00001', tipos: 'MOCHILA', detalle: 'MOCHILA ROJA', uid: 'gua-cdu-moch' }, { foto: 1 })).id;
-ok(guaC && mochC, 'CDU: el guardia da un radio y una mochila');
-r = await get(CDU, 'PERMISOS_PERSONA', TC, { codigo: 'AVBA-0001' });
-const pc = Object.fromEntries((r.permisos || []).map(x => [x.id, x]));
-ok(pc[guaC] && pc[guaC].puede_quitar === true && pc[mochC] && pc[mochC].puede_quitar === false, 'CDU: puede quitar el radio que dio el guardia; la mochila, no');
-r = await post(CDU, 'PERMISO_QUITAR', TC, { id: guaC });
-ok(r.status === 'success' && sql('ca_prueba_cdu', `SELECT CONCAT_WS('|', activo, quitado_por) FROM personal_permisos WHERE id=${guaC}`) === '0|DIEGO PERMISOS DE PRUEBA', 'CDU: quita el radio del guardia');
-r = await post(CDU, 'PERMISO_QUITAR', TC, { id: mochC });
-ok(r.status === 'error' && /y los de mochila los quita la caseta/.test(r.message || ''), 'CDU: la mochila no: ' + r.message);
-r = await get(CDU, 'PADRON_CAJA', TC);
-ok(r.http === 403 && r.message === MSG403, 'CDU: lo demás, 403 (p. ej. la copia de la base de la caseta)');
-
-// El auxiliar de CDU sigue igual: sólo quita los suyos de sus primeras horas y no ve las fotos
-await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'aux.disp', nombre: 'MARIELA AUXILIAR DE PRUEBA', rol: 'AUXILIAR', password: PASS });
-const TA = (await post(CDU, 'LOGIN', '', { usuario: 'aux.disp', password: PASS })).token;
-r = await get(CDU, 'PERMISOS_PERSONA', TA, { codigo: 'AVBA-0002' });
-const deDisp = (r.permisos || []).find(x => /MOTOROLA/.test(x.detalle));
-ok(r.status === 'success' && r.quita_todos === false && r.ve_fotos === false && r.fuera_base_ok === false && deDisp && deDisp.puede_quitar === false && deDisp.origen === 'dispositivos',
-   'CDU: el auxiliar sigue igual: no quita el permiso que dio la cuenta de dispositivos ni ve las fotos');
-r = await permiso(CDU, TA, { codigo: 'AVBA-0002', tipos: 'HERRAMIENTA', detalle: 'TALADRO', uid: 'aux-no-herr' });
-ok(/^El auxiliar sólo da permisos de dispositivos electrónicos/.test(r.message || ''), 'CDU: el aviso del auxiliar sigue diciendo «El auxiliar…»: ' + r.message);
-
-// La vista previa de los perfiles (CDU): el 10.º perfil (antes del de inducciones, cuidado 49), sólo para ver
-r = await get(CDU, 'VISTA_PERFILES', 'tok-admin');
-const pd = (r.perfiles || []).find(q => q.rol === 'DISPOSITIVOS');
-ok(r.status === 'success' && r.perfiles.at(-2).rol === 'DISPOSITIVOS' && pd.nombre === 'Permisos de dispositivos electrónicos' && pd.cuentas.some(c => c.usuario === 'disp.cdu') &&
-   /le da o le quita permisos de dispositivos electrónicos/.test(pd.ve || ''), 'CDU vista previa: el perfil sale con su cuenta y qué ve');
-const VP = { 'X-Vista-Previa': 'rol:DISPOSITIVOS' };
-r = await get(CDU, 'SESION', 'tok-admin', {}, VP);
-ok(r.status === 'success' && r.rol === 'DISPOSITIVOS' && r.vista_previa, 'CDU vista previa: SESION como la cuenta de dispositivos');
-r = await get(CDU, 'PERMISOS_PERSONA', 'tok-admin', { q: 'castro' }, VP);
-ok(r.status === 'success' && r.personas.length === 1 && r.quita_todos === true, 'CDU vista previa: busca como ella');
-const antes = sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM personal_permisos');
-r = await permiso(CDU, 'tok-admin', { codigo: 'AVBA-0002', tipos: 'RADIO', detalle: 'RADIO DE PRUEBA', uid: 'vp-radio-1' }, {}, VP);
-ok(r.http === 403 && r.codigo === 'VISTA_PREVIA' && sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM personal_permisos') === antes, 'CDU vista previa: dar un permiso, no (403 VISTA_PREVIA)');
-r = await post(CDU, 'PERMISO_QUITAR', 'tok-admin', { id: mochC }, VP);
-ok(r.http === 403 && r.codigo === 'VISTA_PREVIA', 'CDU vista previa: quitar, no');
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

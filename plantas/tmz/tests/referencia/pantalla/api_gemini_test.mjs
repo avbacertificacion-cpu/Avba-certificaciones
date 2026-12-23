@@ -3,20 +3,20 @@
 // esté actualizado, ya que Gemini normalmente cambia los nombres de sus modelos… Vamos a utilizar algún modelo básico». Con un Gemini de PRUEBA:
 // la lista viene de Google, el básico por omisión, cada modelo se prueba antes de usarse, el cambio diario al más nuevo, el que Google retira
 // (automático y elegido a mano), la versión de paga, el límite por día, la alerta del menú y la clave que ya no se puede leer.
-// Con las TRES plantas (plantas.sh). Todo inventado.
+// Contra la planta TMZ (plantas.sh). Todo inventado.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import { geminiFalso, bien } from './gemini_falso.mjs';
 
-const B = 'http://localhost:8796/', TMZ = B + 'controlaccesos-tmz/', ATC = B + 'controlaccesos/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 const PUERTO_G = 8796 + 5, CONFIG = '/tmp/ca-plantas/controlaccesos-tmz/config/config.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
 const sql = q => execSync('mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz', { input: q }).toString().trim();
-const pedir = async (accion, tok, payload = {}, metodo = 'POST', raiz = TMZ) => {
+const pedir = async (accion, tok, payload = {}, metodo = 'POST') => {
   const h = tok ? { Authorization: 'Bearer ' + tok } : {};
-  const r = metodo === 'GET' ? await fetch(raiz + 'api/index.php?' + new URLSearchParams({ ...payload, action: accion }), { headers: h })
-    : await fetch(raiz + 'api/index.php', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload }) });
+  const r = metodo === 'GET' ? await fetch(TMZ + 'api/index.php?' + new URLSearchParams({ ...payload, action: accion }), { headers: h })
+    : await fetch(TMZ + 'api/index.php', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload }) });
   const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (e) {}
   return Object.assign(j, { http: r.status, crudo: t });
 };
@@ -53,7 +53,6 @@ try {
   for (const t of ['tok-planta', 'tok-punto1'])
     for (const a of ['DOC_IA_MODELOS', 'DOC_IA_PROBAR', 'DOC_IA_GUARDAR']) ok((await pedir(a, t, {})).http === 403, `${t}: ${a} responde 403`);
   ok((await pedir('DOC_IA_PROBAR', 'tok-admin', {}, 'GET')).http === 405, 'probar sólo por POST');
-  ok((await pedir('DOC_IA', 'tok-admin', {}, 'GET', ATC)).status === 'error' && !('gemini_alerta' in await pedir('SESION', 'tok-admin', {}, 'GET', ATC)), 'en ATC no existe');
 
   // ── Sin clave ──
   r = await ia();

@@ -1,14 +1,14 @@
 // El REGISTRO del personal de AVBA por enlace (api/RegistroAvba.php; cuidado 32; pedido del usuario: «un apartado donde yo le pueda
 // compartir este link al personal de AVBA y ellos llenen sus datos. Y ahí mismo al guardar, el sistema los asocie con un QR»;
-// respuestas: el QR sirve «hasta que Nómina apruebe» y sólo en CDU). De punta a punta contra las dos plantas (plantas.sh):
+// respuestas: el QR sirve «hasta que Nómina apruebe» y sólo en CDU). De punta a punta contra la planta CDU (tests/referencia/plantas.sh):
 // el enlace (crear, cambiar, sólo con su clave), mandar un registro (lo que se revisa, las fotos, la CLABE con su dígito, el QR
 // apartado que no sirve en la caseta hasta aprobarlo, el mismo envío dos veces), cómo va (REG_ESTADO), quién lo revisa (Nómina y
 // Administración; nadie más ve las fotos), aprobar (nuevo con el QR apartado; alguien que ya está conserva el suyo; el cambio de
-// cuenta se avisa), no aprobar (se borran fotos y datos), el tope por hora, la vista previa y ATC sin nada. Personas inventadas.
+// cuenta se avisa), no aprobar (se borran fotos y datos), la vista previa, el tope por hora y desactivar el enlace. Personas inventadas.
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 const B = 'http://localhost:8796/';
-const CDU = B + 'controlaccesos-cdu/api/index.php', ATC = B + 'controlaccesos/api/index.php';
+const CDU = B + 'controlaccesos-cdu/api/index.php';
 const DESC = B + 'controlaccesos-cdu/descargar.php';
 const UP = '/tmp/ca-plantas/controlaccesos-cdu/uploads/accesos/';
 let fallas = 0;
@@ -31,7 +31,7 @@ const MALA = C1.slice(0, 17) + ((+C1[17] + 1) % 10);
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 let K = '';
 const azar = n => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[Math.floor(Math.random() * 56)]).join('');
-const envio = async (datos, { k = K, api = CDU, frente = true, reverso = true } = {}) => {
+const envio = async (datos, { k = K, frente = true, reverso = true } = {}) => {
   const fd = new FormData();
   const d = Object.assign({ uid: 'reg-' + azar(16), token: azar(40), nombre: 'DIANA PAOLA ROBLES ACUÑA', qr_pedido: '', sangre: 'O+', altura: '1.65', peso: '61.5',
                             ident_tipo: 'INE', ident_otra: '', clabe: C1, titular: 'DIANA PAOLA ROBLES ACUÑA', consentimiento: '1' }, datos);
@@ -39,7 +39,7 @@ const envio = async (datos, { k = K, api = CDU, frente = true, reverso = true } 
   for (const [a, b] of Object.entries(d)) fd.append(a, b);
   if (frente) fd.append('frente', new Blob([PNG], { type: 'image/png' }), 'frente.png');
   if (reverso) fd.append('reverso', new Blob([PNG], { type: 'image/png' }), 'reverso.png');
-  const r = await fetch(api, { method: 'POST', headers: k ? { 'X-Registro': k } : {}, body: fd });
+  const r = await fetch(CDU, { method: 'POST', headers: k ? { 'X-Registro': k } : {}, body: fd });
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch (e) { j = { _texto: t.slice(0, 300) }; }
   return Object.assign(j, { _http: r.status, _d: d });
@@ -49,16 +49,8 @@ const baja = async (url, tok) => { const r = await fetch(url + '&token=' + tok);
 
 (async () => {
   try {
-    // ── ATC: no existe ──
-    let r = await pide(ATC, 'REG_LISTAR', 'tok-nomina', {}, 'GET');
-    ok(r.status === 'error' && /ATC no está el registro/.test(r.message), 'ATC: no hay registro por enlace (' + r.message + ')');
-    r = await pide(ATC, 'REG_FORM', '', {}, 'GET', { 'X-Registro': 'x'.repeat(32) });
-    ok(r.status === 'error' && /ATC/.test(r.message), 'ATC: el formulario tampoco');
-    r = await pide(ATC, 'REG_ESTADO', '', { tokens: ['x'.repeat(40)] });
-    ok(r.status === 'error', 'ATC: ni preguntar cómo va');
-
-    // ── Quién maneja el registro en CDU ──
-    r = await pide(CDU, 'REG_LISTAR', 'tok-lista1', {}, 'GET');
+    // ── Quién maneja el registro ──
+    let r = await pide(CDU, 'REG_LISTAR', 'tok-lista1', {}, 'GET');
     ok(r._http === 403, 'quien pasa lista no ve los registros');
     for (const t of ['tok-cliente', 'tok-punto1', 'tok-planta', 'tok-medico']) {
       r = await pide(CDU, 'REG_LISTAR', t, {}, 'GET');

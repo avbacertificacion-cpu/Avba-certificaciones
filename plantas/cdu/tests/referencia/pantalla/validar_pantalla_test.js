@@ -1,19 +1,21 @@
-// «VALIDAR PERSONA» en la caseta (accesos.html): el guardia busca o lee la credencial de una persona y la pantalla le dice si TIENE TODO
-// para entrar o QUÉ LE FALTA, sin registrar nada. Pedido del usuario: «necesito que desde perfil de guardia puedan hacer una búsqueda de
-// personas y que les muestre qué les falta o si tienen todo. Que esta búsqueda y esta validación no cuente como entrada».
-//  CDU (el lector de QR de la página, con la cámara simulada): el botón «VALIDAR PERSONA» y «Buscar persona» con el ID escrito;
-//   el veredicto con las mismas reglas de una ENTRADA: TIENE TODO (verde), LE FALTA (amarillo), NO PUEDE ENTRAR (rojo: la ruta
-//   crítica, el veto), el personal de AVBA (verde aunque le falte algo), NO ESTÁ EN LA BASE; también sin internet (la copia del equipo).
-//   Nada queda registrado: ni entradas ni salidas ni el intento de entrar en las incidencias.
-//  ATC (la app simulada): el mismo botón; sin requisitos en la base, «SIN IMPEDIMENTOS»; el descanso programado de hoy, en rojo.
-// Contra las dos plantas (tests/referencia/plantas.sh). Personas, NSS y fechas inventados; las fechas se arman a partir de hoy.
+// «VALIDAR PERSONA» en la caseta (accesos.html; cuidado 40): el guardia busca o lee la credencial de una persona y la pantalla le dice si
+// TIENE TODO para entrar o QUÉ LE FALTA, sin registrar nada. Pedido del usuario: «necesito que desde perfil de guardia puedan hacer una
+// búsqueda de personas y que les muestre qué les falta o si tienen todo. Que esta búsqueda y esta validación no cuente como entrada».
+//  · El botón «VALIDAR PERSONA» (el lector de QR de la página, con la cámara simulada) y «Buscar persona» con el ID escrito; el
+//    veredicto con las mismas reglas de una ENTRADA: TIENE TODO (verde), LE FALTA (amarillo), NO PUEDE ENTRAR (rojo: la ruta crítica,
+//    el veto), el personal de AVBA (verde aunque le falte algo), NO ESTÁ EN LA BASE y SIN IMPEDIMENTOS (gris: la base no trae sus
+//    requisitos, como los de quien se agregó a mano); también sin internet (la copia del equipo).
+//  · El guardia veta desde esa misma ventana («El guardia también debe poder vetar a una persona en esa misma pantalla de búsqueda»)
+//    y quita el veto que él puso.
+//  · Nada queda registrado: ni entradas ni salidas ni el intento de entrar en las incidencias.
+//  · El administrador de la planta, que no registra entradas, también valida.
+// Contra la planta CDU (tests/referencia/plantas.sh). Personas, NSS y fechas inventados; las fechas se arman a partir de hoy.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const crypto = require('crypto');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
-const D = '/tmp/ca_validar_pantalla/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
+const D = require('os').tmpdir() + '/ca-cdu-validar/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);   // ver sembrar-cuentas.sql
@@ -26,7 +28,6 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 const txt = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 const [Y, M, DD] = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Mexico_City' }).format(new Date()).split('-').map(Number);
 const dia = n => new Date(Date.UTC(Y, M - 1, DD + n)).toISOString().slice(0, 10);
-const HOY = dia(0);
 
 function camara() {
   const lienzo = document.createElement('canvas'); lienzo.width = 1280; lienzo.height = 720;
@@ -44,25 +45,14 @@ function camara() {
   });
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => lienzo.captureStream(15);
 }
-// La app de ATC simulada: leer() entrega lo que haya en __lecturas
-function app() {
-  window.__lecturas = []; window.__ev = {};
-  window.Capacitor = { isNativePlatform: () => true, Plugins: { LectorTarjeta: {
-    disponible: () => Promise.resolve({ disponible: true, local: true, rayas: true, nombres: true, base: true, grande: true, continuo: true, observaciones: true, pitido: true, version: 999 }),
-    leer: () => new Promise(r => setTimeout(() => r(window.__lecturas.shift() || { cancelado: true }), 150)),
-    continuo: () => Promise.resolve({ iniciado: true }), mostrar: () => Promise.resolve({ mostrado: true }), detener: () => Promise.resolve(),
-    base: () => Promise.resolve({ cambiada: true }), abrir: () => Promise.resolve({}),
-    addListener: (ev, fn) => { (window.__ev[ev] = window.__ev[ev] || []).push(fn); return Promise.resolve({ remove() {} }); } } } };
-}
-async function equipo(b, raiz, s, conApp) {
+async function equipo(b, s) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
-  await ctx.addInitScript(conApp ? app : camara);
+  await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
+  await ctx.addInitScript(camara);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => d.accept());
-  await p.goto(raiz + 'accesos.html');
+  await p.goto(CDU + 'accesos.html');
   return p;
 }
 /** El veredicto ya con lo que dijo el servidor (o, sin internet, con la copia del equipo) */
@@ -93,7 +83,7 @@ async function buscar(p, q) {
 (async () => {
   const b = await chromium.launch();
   try {
-    // ── CDU: la base de ingreso con su ruta crítica, salud, inducción y condiciones de trabajo ──
+    // ── La base de ingreso con su ruta crítica, salud, inducción y condiciones de trabajo ──
     fs.mkdirSync(D, { recursive: true });
     const OK = dia(-20), VIG = dia(170);
     fs.writeFileSync(D + 'filas.json', JSON.stringify([
@@ -120,7 +110,7 @@ EOF`);
     const carga = await (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
     ok(carga.status === 'success', 'CDU: la base de ingreso se carga: ' + carga.message);
 
-    const p = await equipo(b, CDU, ses('punto1', 'ACCESOS'));
+    const p = await equipo(b, ses('punto1', 'ACCESOS'));
     await p.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.total === 5; } catch (e) { return false; } }, null, { timeout: 15000 });
     ok(await p.isVisible('#btn-validar') && /VALIDAR PERSONA/.test(await txt(p, '#btn-validar')) && /No registra entrada ni salida/.test(await txt(p, '#btn-validar')),
        'el guardia tiene el botón «VALIDAR PERSONA» («No registra entrada ni salida») junto a ENTRADA y SALIDA');
@@ -194,6 +184,16 @@ EOF`);
     ok(v.color === 'amarillo' && /NO ESTÁ EN LA BASE DEL PERSONAL/.test(v.texto), 'el 00777: amarillo «⚠ NO ESTÁ EN LA BASE DEL PERSONAL»');
     await cerrar(p);
 
+    // 6b) Alguien de la base sin requisitos de ingreso (agregado a mano, no viene en la base de ingreso): gris, no hay qué revisar
+    const rm = await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: 'AVBA-0006', nombre: 'GRISELDA PAOLA RENTERIA ACUÑA', empresa: 'MONTAJES DEL GOLFO', cargo: 'SOLDADOR' });
+    ok(rm.status === 'success', 'Administración agrega a mano a GRISELDA (la base de ingreso no trae sus requisitos)');
+    v = await validarQR(p, 'AVBA-0006');
+    ok(v.color === 'gris' && /✔ SIN IMPEDIMENTOS PARA ENTRAR/.test(v.texto) && !/TIENE TODO/.test(v.texto) && !v.hecho, 'GRISELDA: gris «✔ SIN IMPEDIMENTOS PARA ENTRAR» (no dice que tiene todo), sin registrar');
+    ok(/La base del personal no trae sus requisitos de ingreso \(salud, inducción, cursos\): no hay qué revisar/.test(v.texto) && /Sólo consulta: no se registró ninguna entrada ni salida/.test(v.texto),
+       '…y dice por qué: ' + v.texto.slice(0, 160));
+    await p.screenshot({ path: D + 'gris.png' });
+    await cerrar(p);
+
     // 7) Sin internet: con la copia del equipo
     await p.context().setOffline(true);
     v = await buscar(p, '3');
@@ -204,39 +204,14 @@ EOF`);
     await espera(2500);
     ok(sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM accesos_registros') === '0', 'CDU: ninguna entrada ni salida registrada');
     ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_incidencias WHERE tipo IN ('RUTA_CRITICA','VETADO')") === '0', 'CDU: tampoco se anotó ningún intento de entrar (ruta crítica ni veto)');
+    ok(sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM accesos_incidencias') === '0', 'CDU: …ni ninguna otra incidencia');
     await p.context().close();
 
-    // El administrador de la planta (en CDU no registra entradas): también valida
-    const pl = await equipo(b, CDU, ses('planta', 'PLANTA'));
+    // El administrador de la planta (no registra entradas): también valida
+    const pl = await equipo(b, ses('planta', 'PLANTA'));
     await pl.waitForSelector('#btn-validar');
     ok(await pl.isVisible('#btn-validar') && !(await pl.isVisible('.cap.ent')), 'CDU, el administrador de la planta: sin ENTRADA, con «VALIDAR PERSONA»');
     await pl.context().close();
-
-    // ── ATC (la app simulada): sin requisitos en su base; el descanso programado de hoy ──
-    for (const [codigo, nombre] of [['00287', 'RAMIRO ESTEBAN VILLARREAL DUARTE'], ['00412', 'GRISELDA PAOLA RENTERIA ACUÑA']]) {
-      const r = await post(ATC, 'PADRON_GUARDAR', 'tok-admin', { codigo, nombre, empresa: 'MONTAJES DEL GOLFO', cargo: 'SOLDADOR' });
-      ok(r.status === 'success', 'ATC: ' + nombre + ' en la base');
-    }
-    const rd = await post(ATC, 'DESCANSO_AGREGAR', 'tok-admin', { ids: '412', desde: HOY });
-    ok(rd.status === 'success', 'ATC: Administración le programa a 00412 un descanso hoy: ' + rd.message);
-    const a = await equipo(b, ATC, ses('punto1', 'ACCESOS'), true);
-    await a.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.total === 2; } catch (e) { return false; } }, null, { timeout: 15000 });
-    ok(await a.isVisible('#btn-validar'), 'ATC: el guardia también tiene «VALIDAR PERSONA»');
-    await a.evaluate(() => window.__lecturas.push({ codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE' }));
-    await a.click('#btn-validar');
-    v = await veredicto(a);
-    ok(v.color === 'gris' && /SIN IMPEDIMENTOS PARA ENTRAR/.test(v.texto) && /no trae sus requisitos de ingreso/.test(v.texto) && !v.hecho,
-       'ATC, 00287 (la base no trae requisitos): «✔ SIN IMPEDIMENTOS PARA ENTRAR», sin registrar');
-    await cerrar(a);
-    await a.evaluate(() => window.__lecturas.push({ codigo: '00412', nombre: 'GRISELDA PAOLA RENTERIA ACUÑA' }));
-    await a.click('#btn-validar');
-    v = await veredicto(a);
-    ok(v.color === 'rojo' && /NO PUEDE ENTRAR/.test(v.texto) && /DESCANSO PROGRAMADO hoy/.test(v.texto), 'ATC, 00412: rojo «NO PUEDE ENTRAR · Tiene DESCANSO PROGRAMADO hoy»');
-    await cerrar(a);
-    await espera(2000);
-    ok(sql('ca_prueba', 'SELECT COUNT(*) FROM accesos_registros') === '0' && sql('ca_prueba', 'SELECT COUNT(*) FROM accesos_incidencias') === '0',
-       'ATC: ninguna entrada, salida ni intento anotado');
-    await a.context().close();
   } catch (e) { fallas++; console.log('FALLA (excepción) ' + (e && e.stack || e)); }
   await b.close();
   console.log(fallas ? '\n' + fallas + ' FALLA(S)' : '\nTodo bien');

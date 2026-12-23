@@ -2,13 +2,11 @@
 // ordenada: «se me ocurre hacer una sustitución completa de la información por esta nueva base, sin perder registros y todo, solo la
 // información». Quien está en la base y no viene en el Excel sale de la base (su renglón y sus requisitos); sus entradas y salidas, su
 // fotografía, sus permisos y su veto se quedan. Quien no venía en la base de ingreso (agregado a mano) se queda salvo que se marque. Quien
-// está con un carnet que el Excel no trae y viene con otro, pasa a ese carnet con lo suyo. Contra las dos plantas (tests/referencia/
-// plantas.sh): en ATC, la planta y el auxiliar no existe. Personas inventadas.
+// está con un carnet que el Excel no trae y viene con otro, pasa a ese carnet con lo suyo. Al administrador de la planta y al auxiliar no se
+// les ofrece. Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
-const RAIZ = 'http://localhost:8796/';
-const CDU = RAIZ + 'controlaccesos-cdu/api/index.php';
-const ATC = RAIZ + 'controlaccesos/api/index.php';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/api/index.php';
 const D = '/tmp/ca_reemplazar_prueba/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
@@ -89,9 +87,6 @@ r = await post(CDU, 'LOGIN', '', { usuario: 'aux.repl', password: 'clave-aux-rep
 const AUX = r.token;
 r = await cargar(CDU, AUX, D + 'b2.xlsx', 'revisar', { reemplazar: '1' });
 ok(r.status === 'success' && !r.reemplazo_disponible && !r.reemplazo, 'CDU: al auxiliar tampoco');
-excel(D + 'atc.xlsx', '2026-12-10T16:00:00Z', [['00011', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO', 'SOLDADOR', IND]]);
-r = await cargar(ATC, 'tok-admin', D + 'atc.xlsx', 'revisar', { reemplazar: '1' });
-ok(r.status === 'success' && !r.reemplazo_disponible && !r.reemplazo, 'ATC: no existe');
 
 // ══ La revisión ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
 r = await cargar(CDU, 'tok-admin', D + 'b2.xlsx', 'revisar');

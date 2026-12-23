@@ -4,12 +4,11 @@
 // resumen (cuántas quedan, nuevas, salen, carnets que toman otro nombre —primero el que pasa a OTRA persona—, los colores de la caseta y
 // los avisos, que no detienen), sin columnas ni listas de aprobar; «Sustituir toda la base» pregunta una vez y la base queda como el
 // Excel; el historial dice «Base sustituida». También la casilla dentro de la revisión normal y «Volver a la revisión normal». El
-// administrador de la planta no tiene el botón; ATC tampoco. Contra las dos plantas (tests/referencia/plantas.sh). Personas inventadas.
+// administrador de la planta no tiene el botón. Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
 const { chromium, devices } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const CDU = 'http://localhost:8796/controlaccesos-cdu/';
-const ATC = 'http://localhost:8796/controlaccesos/';
 const D = '/tmp/ca_sustituir_pantalla/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -44,14 +43,14 @@ async function cargarComoAdmin(archivo) {
   fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', 'aplicar'); fd.append('archivo', new Blob([fs.readFileSync(archivo)]), 'base.xlsx');
   return (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
 }
-async function pagina(b, url, clave, sesion) {
+async function pagina(b, sesion) {
   const ctx = await b.newContext({ ...devices['iPhone 13'], timezoneId: 'America/Mexico_City' });
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, sesion]);
+  await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, sesion);
   const p = await ctx.newPage();
   p.__dialogos = [];
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => { p.__dialogos.push(d.message()); d.accept(); });
-  await p.goto(url + 'personal.html');
+  await p.goto(CDU + 'personal.html');
   await p.waitForSelector('#b-importar');
   return p;
 }
@@ -76,16 +75,13 @@ const ADMIN = { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADM
     r = await api('tok-admin', 'PADRON_GUARDAR', { nombre: 'ERNESTO JAVIER VISITANTE DE PRUEBA', empresa: 'VISITA' });
     ok(r.status === 'success', '…y una persona agregada a mano (10001)');
 
-    // ══ El administrador de la planta y ATC: sin el botón ══
-    let p = await pagina(b, CDU, 'ca_cdu_sesion', { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'PLANTA' });
+    // ══ El administrador de la planta: sin el botón ══
+    let p = await pagina(b, { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'PLANTA' });
     ok(!(await visible(p, '#b-sustituir')), 'El administrador de la planta no tiene «Sustituir toda la base»');
     await p.context().close();
-    p = await pagina(b, ATC, 'ca_sesion', ADMIN);
-    ok(!(await visible(p, '#b-sustituir')), 'ATC: Administración no tiene el botón (sólo CDU)');
-    await p.context().close();
 
-    // ══ Administración AVBA en CDU: el botón, el resumen y sustituir ══
-    p = await pagina(b, CDU, 'ca_cdu_sesion', ADMIN);
+    // ══ Administración AVBA: el botón, el resumen y sustituir ══
+    p = await pagina(b, ADMIN);
     ok(await visible(p, '#b-sustituir') && /Sustituir toda la base/.test(await texto(p, '#b-sustituir')), 'Administración ve «♻ Sustituir toda la base» junto a «Cargar Excel»');
     await p.click('#b-sustituir');
     await p.waitForSelector('#v-imp:not([hidden])');
@@ -133,7 +129,7 @@ const ADMIN = { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADM
     await p.waitForSelector('#imp-sustituir', { timeout: 10000 });
     await listo(p);
     ok(/Cargar Excel del personal/.test(await texto(p, '#imp-tit')) && await p.$('#imp-otra-persona') !== null, 'La revisión normal detiene el carnet 3 (otra persona) y ofrece la casilla');
-    await p.check('#imp-sustituir');
+    await p.click('#imp-sustituir');          // (con check() Playwright la vuelve a mirar, y la casilla ya no está cuando contesta el servidor)
     await p.waitForSelector('#imp-sust', { timeout: 10000 });
     await listo(p);
     ok(/Sustituir toda la base con un Excel/.test(await texto(p, '#imp-tit')) && await texto(p, '#imp-aplicar') === 'Sustituir toda la base',

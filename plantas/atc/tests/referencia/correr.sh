@@ -213,15 +213,17 @@ correr sigue pantalla/medico_reporte  "con_plantas node $T/pantalla/medico_repor
 # de Personal y permisos con el script generado corriendo en un Google simulado
 correr sigue api/drive                "con_plantas node $T/pantalla/api_drive_test.mjs"
 correr sigue pantalla/drive           "con_plantas node $T/pantalla/drive_pantalla_test.js"
-# ATC: el guardia quita cualquier permiso y cambia su vigencia (regla permisosEditables); CDU como siempre
+# El guardia quita cualquier permiso y cambia su vigencia (regla permisosEditables)
 correr sigue api/permisos_editar      "con_plantas node $T/pantalla/api_permisos_editar_test.mjs"
 correr sigue pantalla/permisos_editar "con_plantas node $T/pantalla/permisos_editar_pantalla_test.js"
+# En ATC el guardia da todos los permisos y Administración y la planta también registran entradas y salidas
+correr sigue pantalla/permisos_guardia "con_plantas node $T/pantalla/permisos_guardia_pantalla_test.js"
 # ATC: los descansos programados por el cliente (api/Descansos.php): la casilla de Cuentas, descansos.html y la caseta en rojo
 correr sigue api/descansos            "con_plantas node $T/pantalla/api_descansos_test.mjs"
 correr sigue pantalla/descansos       "con_plantas node $T/pantalla/descansos_pantalla_test.js"
 # ATC: la fecha límite del IMSS (la columna P del Excel; Requisitos::limiteImss): la carga, la caseta en rojo desde ese día y cambiarla a mano
-correr sigue api/imss_atc             "PLANTAS='atc cdu tmz' con_plantas node $T/pantalla/api_imss_atc_test.mjs"
-correr sigue api/carga_cuenta         "PLANTAS='atc cdu tmz' con_plantas node $T/pantalla/api_carga_cuenta_test.mjs"
+correr sigue api/imss_atc             "con_plantas node $T/pantalla/api_imss_atc_test.mjs"
+correr sigue api/carga_cuenta         "con_plantas node $T/pantalla/api_carga_cuenta_test.mjs"
 correr sigue pantalla/carga_cuenta    "con_plantas node $T/pantalla/carga_cuenta_pantalla_test.js"
 correr sigue pantalla/imss_atc        "con_plantas node $T/pantalla/imss_atc_pantalla_test.js"
 # ATC como antes: la ficha de la persona y la base local son sólo de CDU (reglas fichaPersona y baseLocal); en ATC, ni la foto de la persona,

@@ -1,20 +1,21 @@
-// El TURNO DE DÍA Y DE NOCHE del personal de AVBA (cuidado 37) contra las dos plantas (plantas.sh). Personas inventadas.
-// Pedido del usuario: «vamos a hacer la separación entre turno de día y turno de noche. Solo aplica para control de acceso y para
-// médicos. Para hidratación es solo un turno». Respuesta: el sueldo por día es el mismo en los dos turnos.
-// Se revisa: la regla de CDU (qué puestos tienen turno, también escritos distinto), el turno en la ficha (y que el primero vale desde
-// siempre y un cambio sólo desde esta semana), Colaboradores, el pase de lista, la semana (separada y con sus cifras) y su Excel, la
-// plantilla (la columna Turno, separada, y cargarla: cambia desde esa semana; de un solo turno no se carga), los pagos (por turno, el
-// mismo sueldo), la aprobación de un registro (el turno obligatorio en Control de acceso y Paramédicos) y ATC (sin nada de esto).
+// API: el TURNO DE DÍA Y DE NOCHE del personal de AVBA (cuidado 37). Pedido del usuario: «vamos a hacer la separación entre turno de día y
+// turno de noche. Solo aplica para control de acceso y para médicos. Para hidratación es solo un turno». Respuesta: el sueldo por día es
+// el mismo en los dos turnos.
+// Se revisa: la regla puestosConTurno de api/plantas/cdu.json (Control de acceso, Paramédicos, Médicos y Supervisores de seguridad;
+// también escritos distinto), el turno en la ficha (y que el primero vale desde siempre y un cambio sólo desde esta semana),
+// Colaboradores, el pase de lista, la semana (separada y con sus cifras) y su Excel, la plantilla (la columna Turno, separada, y
+// cargarla: cambia desde esa semana; de un solo turno no se carga), los pagos (por turno, el mismo sueldo), la aprobación de un registro
+// (el turno, obligatorio en esos puestos) y la vista previa (no lo cambia).
+// Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
 import { execSync } from 'node:child_process';
 import { writeFileSync, readFileSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 const B = 'http://localhost:8796/';
-const CDU = B + 'controlaccesos-cdu/api/index.php', ATC = B + 'controlaccesos/api/index.php';
+const CDU = B + 'controlaccesos-cdu/api/index.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const dia = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
 const domingoDe = f => dia(f, -new Date(f + 'T12:00:00Z').getUTCDay());
@@ -208,22 +209,6 @@ const de = (l, id) => (l || []).find(x => x.id === id);
     // ── La vista previa sólo ve ──
     r = await pide(CDU, 'ASIS_COLABORADOR_GUARDAR', 'tok-admin', { id: PEDRO, turno: 'N' }, 'POST', { 'X-Vista-Previa': 'rol:NOMINA' });
     ok(r._http === 403 && de((await pide(CDU, 'ASIS_COLABORADORES', 'tok-nomina', {}, 'GET')).colaboradores, PEDRO).turno === 'D', 'en la vista previa no se cambia el turno (403)');
-
-    // ── ATC: sin turnos ──
-    await pide(ATC, 'ASIS_PLANTAS', 'tok-nomina', {}, 'GET');
-    const PA = (await pide(ATC, 'ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'ATC III Y IV' })).id;
-    const ra = await pide(ATC, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', puesto: 'Control de acceso', planta_id: PA, turno: 'N' });
-    ok(ra.status === 'success' && sql('ca_prueba', 'SELECT COUNT(*) FROM asis_turnos') === '0', 'ATC: el turno no se guarda (la planta no los separa)');
-    r = await pide(ATC, 'ASIS_COLABORADORES', 'tok-nomina', {}, 'GET');
-    ok(r.turnos === null && !('turno' in de(r.colaboradores, ra.id)) && !('con_turno' in de(r.colaboradores, ra.id)), 'ATC: Colaboradores sin turno');
-    r = await pide(ATC, 'ASIS_SEMANA', 'tok-nomina', { desde: D1, planta_id: PA }, 'GET');
-    ok(r.status === 'success' && r.turnos === null && !('turno_dia' in r.totales) && !('turno' in r.colaboradores[0]), 'ATC: la semana sin turno');
-    r = await pide(ATC, 'ASIS_PLANTILLA', 'tok-nomina', { desde: D0, planta_id: PA });
-    ok(r.status === 'success' && await bajar('controlaccesos/', r.url, 'tok-nomina', join(DIR, 'atc.xlsx')) === 200, 'ATC: la plantilla');
-    h = hoja(join(DIR, 'atc.xlsx'));
-    ok(!h.titulos.includes('Turno') && h.titulos[6].startsWith('DOM '), 'ATC: la plantilla como antes (sin Turno, el domingo en G)');
-    r = await pide(ATC, 'ASIS_PAGOS', 'tok-nomina', { desde: D1, planta_id: PA }, 'GET');
-    ok(r.status === 'success' && r.turnos === null && !r.totales.por_turno, 'ATC: los pagos sin turno');
   } catch (e) { fallas++; console.log('FALLA ' + (e.stack || e)); }
   console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');
   process.exit(fallas ? 1 : 0);

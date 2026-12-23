@@ -9,16 +9,15 @@
 //  6) Corregir con un toque: «Sigo ADENTRO», «Voy ENTRANDO», «Voy de SALIDA»; el que no puede entrar no entra por ahí.
 //  7) Sin internet, con la copia del equipo; al volver la señal llega todo en orden.
 //  8) Los demás botones siguen a la mano y la cámara vuelve sola sólo cuando nadie usa el equipo. Quitarlo pide la contraseña.
-//  9) Lo que se borra de la lista ya no cuenta. 10) El servidor. 11) CDU y ATC sin cambios.
-// Con las TRES plantas (plantas.sh); la cámara se simula. Personas e IDs inventados.
+//  9) Lo que se borra de la lista ya no cuenta. 10) El servidor.
+// Contra la planta TMZ (plantas.sh); la cámara se simula. Personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
-const B = 'http://localhost:8796/';
-const TMZ = B + 'controlaccesos-tmz/', CDU = B + 'controlaccesos-cdu/', ATC = B + 'controlaccesos/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (q, base = 'ca_prueba_tmz') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz -e "${q}"`).toString().trim();
 const post = async (planta, accion, tok, payload = {}) => (await fetch(planta + 'api/index.php', {
   method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);
@@ -57,7 +56,7 @@ function camara() {
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => lienzo.captureStream(15);
 }
 /** Una tableta con la sesión de esa cuenta. min: los minutos de la regla entradaSalidaMin (sin él, la del servidor: 5) */
-async function tableta(b, planta, pref, sesion, { min, ancho = 800, alto = 1280 } = {}) {
+async function tableta(b, sesion, { min, ancho = 800, alto = 1280 } = {}) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: alto }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
   if (min) await ctx.route(/action=ACCESOS_TARJETA_REGLAS/, async rt => {
     try { const resp = await rt.fetch(); const j = await resp.json(); if (j && j.reglas) j.reglas.entradaSalidaMin = min; await rt.fulfill({ response: resp, json: j }); } catch (e) { rt.abort().catch(() => {}); }
@@ -65,12 +64,11 @@ async function tableta(b, planta, pref, sesion, { min, ancho = 800, alto = 1280 
   await ctx.addInitScript(([k, s]) => {
     if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); }
     window.CA_FIJO_VUELVE_MS = 3000;
-  }, [pref + 'sesion', sesion]);
+  }, ['ca_tmz_sesion', sesion]);
   await ctx.addInitScript(camara);
   const p = await ctx.newPage();
   p.errores = []; p.on('pageerror', e => p.errores.push(e.message)); p.on('dialog', d => d.accept());
-  await p.goto(planta + 'accesos.html');
-  if (planta === ATC) { await p.waitForSelector('.cap.ent'); await espera(1500); return { ctx, p }; }     // (sin la app, no hay lector)
+  await p.goto(TMZ + 'accesos.html');
   await p.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_tarjeta_reglas') || 'null'); return !!x; } catch (e) { return false; } }, null, { timeout: 10000 });
   await p.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
   return { ctx, p };
@@ -129,7 +127,7 @@ async function salirDeLaCamara(p) {
     const S1 = { token: 'tok-punto1', rol: 'ACCESOS', usuario: 'punto1', nombre: 'CASETA PUNTO 1', turno: T_GUARDIA, modo: '', llave_envio: llave('punto1') };
 
     // ══ 1) Elegirlo ══
-    const T = await tableta(b, TMZ, 'ca_tmz_', S1, { min: 0.03 });          // (para probar rápido: 2 s en lugar de 5 minutos)
+    const T = await tableta(b, S1, { min: 0.03 });          // (para probar rápido: 2 s en lugar de 5 minutos)
     const p = T.p;
     await p.waitForSelector('#btn-carril-auto:not([hidden])', { timeout: 10000 });
     ok(/ENTRADA Y SALIDA/.test(await txt(p, '#btn-carril-auto')) && await p.isVisible('#btn-carril-ent') && await p.isVisible('#btn-carril-sal'),
@@ -275,7 +273,7 @@ async function salirDeLaCamara(p) {
     await T.ctx.close();
 
     // ══ 3) Dos veces la misma credencial (la regla de la planta: 5 minutos), en un teléfono chico ══
-    const T2 = await tableta(b, TMZ, 'ca_tmz_', S1, { ancho: 390, alto: 700 });
+    const T2 = await tableta(b, S1, { ancho: 390, alto: 700 });
     const q = T2.p;
     await q.waitForSelector('#btn-carril-auto:not([hidden])', { timeout: 10000 });
     ok(await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), '390 px: nada se sale de lado');
@@ -320,29 +318,11 @@ async function salirDeLaCamara(p) {
     await T2.ctx.close();
 
     // ══ 10) El servidor ══
-    const reg = (planta, d) => post(planta, 'ACCESO_REGISTRAR', 'tok-punto1', Object.assign({ uid: uid('srv'), capturado: hace(0), lugar: 'ACCESO', origen: 'tarjeta' }, d));
-    await reg(TMZ, { tipo: 'entrada', codigo: '30050', modo_equipo: 'A' }); await reg(TMZ, { tipo: 'salida', codigo: '30050', modo_equipo: 'A' });
+    const reg = d => post(TMZ, 'ACCESO_REGISTRAR', 'tok-punto1', Object.assign({ uid: uid('srv'), capturado: hace(0), lugar: 'ACCESO', origen: 'tarjeta' }, d));
+    await reg({ tipo: 'entrada', codigo: '30050', modo_equipo: 'A' }); await reg({ tipo: 'salida', codigo: '30050', modo_equipo: 'A' });
     ok(regs('30050') === 'entrada,salida' && ultimo('30050') === `salida|${RELOJ()}|punto1`, 'TMZ: una tableta en ENTRADA Y SALIDA registra los dos tipos, con el turno del reloj: ' + ultimo('30050'));
-    await reg(TMZ, { tipo: 'entrada', codigo: '30051', modo_equipo: '' });
+    await reg({ tipo: 'entrada', codigo: '30051', modo_equipo: '' });
     ok(ultimo('30051').split('|')[1].endsWith('-' + T_GUARDIA), '…y una Normal, con el turno del guardia: ' + ultimo('30051'));
-    sql(`UPDATE usuarios SET turno = '${T_GUARDIA}', modo = NULL WHERE usuario = 'punto1'`, 'ca_prueba_cdu');
-    await reg(CDU, { tipo: 'entrada', codigo: '00451', modo_equipo: 'A' });
-    ok(sql("SELECT turno FROM accesos_registros WHERE codigo='00451'", 'ca_prueba_cdu') === T_GUARDIA, 'CDU no tiene la regla: ese modo cuenta como Normal');
-
-    // ══ 11) CDU y ATC sin cambios ══
-    const C = await tableta(b, CDU, 'ca_cdu_', S1);
-    await C.p.waitForSelector('#fijo-modo:not([hidden])', { timeout: 8000 });
-    ok(await C.p.isHidden('#btn-carril-auto') && !/ENTRADA Y SALIDA/.test(await txt(C.p, '#fijo-estado')), 'CDU: «Lectura continua» como siempre (sin «ENTRADA Y SALIDA»)');
-    await C.p.click('#btn-modo');
-    ok(await C.p.isHidden('#modo-opc [data-modo="A"]') && (await C.p.locator('#modo-opc button:visible').count()) === 3, 'CDU: «¿Cómo registra este equipo?» con sus tres opciones de siempre');
-    await C.p.evaluate(() => localStorage.setItem('ca_accesos_modo_equipo', '"A"'));
-    await C.p.reload(); await C.p.waitForSelector('#fijo-modo:not([hidden])', { timeout: 8000 }); await espera(1500);
-    ok(/Normal/.test(await txt(C.p, '#fijo-modo')) && await C.p.isHidden('#lqr') && !C.p.errores.length, 'CDU: aunque la tableta trajera ese modo, es Normal');
-    await C.ctx.close();
-    const A = await tableta(b, ATC, 'ca_', S1);
-    await espera(800);
-    ok(await A.p.isHidden('#btn-carril-auto') && await A.p.isHidden('#fijo-modo') && !A.p.errores.length, 'ATC: sin cambios');
-    await A.ctx.close();
   } catch (e) { fallas++; console.log('FALLA ' + (e.stack || e.message).slice(0, 900)); }
   finally { await b.close(); }
   console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');

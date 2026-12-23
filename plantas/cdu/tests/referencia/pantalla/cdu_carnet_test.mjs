@@ -2,11 +2,13 @@
 // (personal de GE y sus contratistas): encabezados agrupados arriba y los títulos en el renglón 5, la columna CARNET con
 // «AVBA-0001» (los siguientes, con fórmula, como en el del cliente) y renglones con el carnet ya numerado pero todavía sin
 // persona. El ID es el número del carnet (AVBA-0001 = ID 00001); el QR y la etiqueta que imprime el sistema llevan «AVBA-0001».
-// Contra las dos plantas en el mismo dominio (tests/referencia/plantas.sh). Personas, NSS y fechas inventados.
+// También: quien tenía un ID del sistema pasa al de su carnet con lo suyo (su permiso, su veto y su fotografía), el Excel de varias
+// hojas, el que llega con «CARNET» en lugar del número, un carnet nunca cambia de persona, las correcciones del nombre y «Es la misma
+// persona», y lo que la copia automática de Drive deja «para revisar».
+// Contra la planta CDU (tests/referencia/plantas.sh). Personas, NSS y fechas inventados.
 import { execSync } from 'child_process';
 import fs from 'fs';
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const D = '/tmp/ca_carnet_prueba/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -391,28 +393,6 @@ EOF`);
   ok(r.status === 'success' && sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', clave, codigo, nombre) FROM personal WHERE clave='21'") === '21|00021|MARCOS A. LUNA PEREZ' &&
      /A 1 carnet se le corrigió el nombre \(la misma persona\)/.test(r.message),
      'al cargar con la aprobación: el carnet AVBA-0021 sigue siendo de la misma persona, con el nombre corregido: ' + r.message);
-
-  // ── ATC no cambia: no tiene carnet de ingreso (su ID es el de la credencial del cliente) ──
-  execSync(`python3 - "${D}atc1.xlsx" "${D}atc2.xlsx" <<'EOF'
-import sys, openpyxl
-for ruta, nombre in ((sys.argv[1], 'RAMIRO ESTEBAN VILLARREAL DUARTE'), (sys.argv[2], 'BEATRIZ ADRIANA FLORES CANTU')):
-    wb = openpyxl.Workbook(); ws = wb.active
-    ws.append(['ID', 'NOMBRE', 'EMPRESA']); ws.append(['00287', nombre, 'GE VERNOVA'])
-    wb.save(ruta)
-EOF`);
-  r = await cargar(ATC, D + 'atc1.xlsx', 'aplicar');
-  r = await cargar(ATC, D + 'atc2.xlsx', 'revisar');
-  ok(r.status === 'success' && !r.ids_otra_persona && r.cuenta.cambian === 1 && !r.total_problemas,
-     'en ATC, como siempre: el mismo ID con otro nombre es un cambio que se carga (allá el ID es de la credencial del cliente)');
-  r = await cargar(ATC, D + 'ingreso4.xlsx', 'revisar');
-  ok(r.status === 'success' && !r.carnet_por_renglon && (r.problemas || []).some(x => x.renglon === 6 && /no es un número/.test(x.motivo)),
-     'en ATC, como siempre: «CARNET» en la columna del ID es un renglón con problema (no se deduce nada)');
-  r = await get(ATC, 'ACCESOS_TARJETA_REGLAS', {}, 'tok-punto1');
-  ok(!((r.reglas || r).qr && (r.reglas || r).qr.carnet), 'ATC no tiene la regla del carnet');
-  r = await cargar(ATC, D + 'ingreso.xlsx', 'revisar');
-  ok(r.status === 'success' && r.muestra && r.muestra[0].codigo === 'AVBA-0001', 'en ATC, un ID con letras se queda como viene (no se le quita nada)');
-  r = await cargar(ATC, D + 'ingreso3.xlsx', 'revisar');
-  ok(r.status === 'success' && !r.hojas && r.renglones === 2 && r.muestra.every(x => !x.hoja), 'en ATC, de un Excel de varias hojas se lee sólo la primera, como siempre (' + r.renglones + ' personas)');
 } catch (e) {
   fallas++; console.log('FALLA ' + (e && e.stack || e));
 }

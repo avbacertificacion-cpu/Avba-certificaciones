@@ -1,23 +1,21 @@
-// EL REPORTE DEL TURNO DEL SERVICIO MÉDICO (api/ReportesMedico.php; cuidado 44) contra las dos plantas (plantas.sh). Datos inventados.
+// EL REPORTE DEL TURNO DEL SERVICIO MÉDICO (api/ReportesMedico.php; cuidado 44) contra la planta CDU (plantas.sh). Datos inventados.
 // Pedido del usuario: «necesito que el personal médico pueda subir un reporte muy sencillo que diga cantidad de TA tomadas en el
 // turno, anote la cantidad y adjunte evidencia. La evidencia serán los reportes que ellos llenan a diario. Pueden ser varias hojas o
 // varias fotografías. Y ese reporte lo tiene que ver el administrador de planta.»
 // Se revisa: quién manda y quién ve, el reporte en partes (los datos y después cada hoja; nada se repite), lo que se valida (cantidad,
 // turno, evidencia, el tipo y el tamaño de cada hoja), la foto grande que se achica y su miniatura, la llave de subida, lo que ve la
 // planta (todos, las tomas del sistema en el turno y los turnos sin reporte) y el servicio médico (sólo lo suyo), descargar.php,
-// quitarlo (quien lo mandó en 18 h, Administración cuando sea; se borran sus hojas), la vista previa (sólo ver) y ATC.
+// quitarlo (quien lo mandó en 18 h, Administración cuando sea; se borran sus hojas) y la vista previa (sólo ver).
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-const B = 'http://localhost:8796/';
-const CDU = B + 'controlaccesos-cdu/api/index.php', ATC = B + 'controlaccesos/api/index.php';
-const DESC_CDU = B + 'controlaccesos-cdu/descargar.php';
+const B = 'http://localhost:8796/controlaccesos-cdu/';
+const CDU = B + 'api/index.php', DESC_CDU = B + 'descargar.php';
 const UP = '/tmp/ca-plantas/controlaccesos-cdu/uploads/accesos/';
 const TMP = '/tmp/ca-med-reporte';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const dia = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
 const AYER = dia(hoy, -1);
@@ -255,16 +253,6 @@ const TXT = { datos: Buffer.from('esto no es una foto'), tipo: 'text/plain', nom
     ok(rutasLlave.every(f => !existsSync(UP + f)), 'y sus hojas se borran de la carpeta');
     r = await pide(CDU, 'MED_REPORTE_ENVIAR', 'tok-medico', base);
     ok(r.status === 'success' && !r.ya && r.esperados === 3, 'quitado, se puede volver a mandar');
-
-    // ── ATC: lo mismo, con su base ──
-    r = await pide(ATC, 'MED_REPORTE_ENVIAR', 'tok-medico', { uid: 'rep-atc-0001', fecha: hoy, turno: 'D', cantidad: '7', archivos: 1 });
-    ok(r.status === 'success' && r.esperados === 1, 'en ATC el servicio médico también manda su reporte');
-    r = await hoja(ATC, 'tok-medico', 'rep-atc-0001', 1, JPG1);
-    ok(r.status === 'success' && r.completo, 'y su hoja');
-    r = await pide(ATC, 'MED_REPORTES', 'tok-planta', {}, { metodo: 'GET' });
-    ok(r.status === 'success' && r.reportes.length === 1 && r.reportes[0].cantidad === 7, 'la planta de ATC lo ve (sólo el suyo: cada planta con su base)');
-    r = await pide(ATC, 'MED_REPORTES', 'tok-admin', {}, { metodo: 'GET', extra: { 'X-Vista-Previa': String(idMedico) } });
-    ok(r._http === 403 || r.status === 'error', 'en ATC no hay vista previa de los perfiles');
   } catch (e) { fallas++; console.log('FALLA', e.stack || e); }
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODAS LAS PRUEBAS PASARON');
   process.exit(fallas ? 1 : 0);

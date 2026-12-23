@@ -5,24 +5,22 @@
 //     registra va con el turno del reloj (como un equipo fijo), no con el suyo. La tableta lo recuerda al volver a abrir la página.
 //     Para quitarlo pide su contraseña (sin ella o con una equivocada no cambia; mientras decide, la cámara no se vuelve a abrir);
 //     en «Normal» vuelven los botones y lo que registra va con SU turno.
-//  2) Una cuenta de antes con «Siempre SALIDA» (de cuando se decidía en Cuentas): la tableta que nunca eligió se queda así y lo
+//  2) Una cuenta que todavía trae «Siempre SALIDA» (la columna modo de usuarios): la tableta que nunca eligió se queda así y lo
 //     guarda como suyo; con su contraseña pasa a «Siempre ENTRADA» y el servidor le acepta la entrada (manda la tableta).
-//  3) Otra tableta que entra con esa cuenta de antes también se queda así (cada tableta guarda el suyo).
-//  4) El servidor: sin modo_equipo, Normal (la cuenta ya no dice cómo registra); una tableta «Siempre ENTRADA» no registra salidas;
+//  3) Otra tableta que entra con esa cuenta también se queda así (cada tableta guarda el suyo).
+//  4) El servidor: sin modo_equipo, Normal (la cuenta no dice cómo registra); una tableta «Siempre ENTRADA» no registra salidas;
 //     la contraseña con el mismo límite de intentos del inicio de sesión y sólo por POST.
-//  5) Cuentas de CDU ya no pide «Cómo registra» (pedido del usuario: «que ya no pida el cómo registra, que sea decisión del guardia
-//     desde su perfil»): sólo el turno; el servidor no lo guarda aunque llegue; al editar una cuenta de antes se le quita, su inicio
-//     de sesión ya no lo trae y una tableta nueva empieza en Normal. La de ATC no cambia.
-//  6) ATC sin cambios: no existe (la cuenta lo decide), la caseta no tiene «Cómo registra este equipo».
-// Contra las dos plantas (tests/referencia/plantas.sh); la cámara de la tableta se simula. Personas e IDs inventados.
+//  5) Cuentas no pide «Cómo registra» (pedido del usuario: «que ya no pida el cómo registra, que sea decisión del guardia desde su
+//     perfil»): sólo el turno; el servidor no lo guarda aunque llegue; al editar una cuenta que lo trae se le quita, su inicio de
+//     sesión no lo dice y una tableta nueva empieza en Normal.
+// Contra la planta CDU (tests/referencia/plantas.sh); la cámara de la tableta se simula. Personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
-const B = 'http://localhost:8796/';
-const CDU = B + 'controlaccesos-cdu/', ATC = B + 'controlaccesos/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (q, base = 'ca_prueba_cdu') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const post = async (planta, accion, tok, payload = {}) => (await fetch(planta + 'api/index.php', {
   method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);   // ver sembrar-cuentas.sql
@@ -207,7 +205,7 @@ async function salirDeLaCamara(p) {
     r = await post(CDU, 'VERIFICAR_MI_CONTRASENA', 'tok-punto3', { password: 'prueba-local' });
     ok(r.status === 'success', 'pasada la espera, la buena sí');
 
-    // ══ 5) Cuentas de CDU ya no pide «Cómo registra»: sólo el turno (el servidor tampoco lo guarda); en ATC, como siempre ══
+    // ══ 5) Cuentas no pide «Cómo registra»: sólo el turno (el servidor tampoco lo guarda) ══
     r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'cdu.sinmodo', nombre: 'GUARDIA SIN MODO', rol: 'ACCESOS', password: 'contrasena-larga', modo: 'E' });
     ok(r.status === 'error' && /turno del guardia/.test(r.message), 'crear un guardia en CDU pide su turno aunque llegue «Siempre ENTRADA» (la cuenta ya no lo tiene): ' + r.message);
     r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'cdu.sinmodo', nombre: 'GUARDIA SIN MODO', rol: 'ACCESOS', password: 'contrasena-larga', modo: 'E', turno: 'D' });
@@ -227,7 +225,7 @@ async function salirDeLaCamara(p) {
     await T4.ctx.close();
     const C = await b.newContext({ viewport: { width: 1200, height: 900 } });
     await C.addInitScript(s => {
-      if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); localStorage.setItem('ca_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); }
+      if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); }
     }, { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION', llave_envio: llave('admin') });
     const c = await C.newPage();
     c.errores = []; c.on('pageerror', e => c.errores.push(e.message));
@@ -246,37 +244,8 @@ async function salirDeLaCamara(p) {
        'con su turno se crea (sin «Cómo registra»)');
     await c.click('#b-nueva'); await c.selectOption('#c-rol', 'ACCESOS');
     await c.screenshot({ path: 'tests/referencia/pantalla/cdu_modo_equipo_cuentas.png' });
-    await c.goto(ATC + 'cuentas.html'); await c.waitForSelector('#lista .cuenta', { timeout: 8000 });
-    await c.click('#b-nueva'); await c.selectOption('#c-rol', 'ACCESOS');
-    ok(await c.isVisible('#campo-modo') && await c.isHidden('#nota-modo-equipo') && /Siempre ENTRADA \(equipo fijo, no se puede cambiar\)/.test(await c.textContent('#o-modo-e')),
-       'Cuentas de ATC: como siempre («Cómo registra», «no se puede cambiar»)');
     ok(!c.errores.length, 'sin errores en Cuentas' + (c.errores.length ? ': ' + c.errores.join(' | ') : ''));
     await C.close();
-
-    // ══ 6) ATC sin cambios ══
-    r = await post(ATC, 'VERIFICAR_MI_CONTRASENA', 'tok-punto1', { password: 'prueba-local' });
-    ok(r.status === 'error' && /lo decide la cuenta/.test(r.message), 'ATC: no hay «cómo registra este equipo» (lo decide la cuenta)');
-    r = await post(ATC, 'ACCESO_REGISTRAR', 'tok-fijo.entrada', { uid: uid('atc'), tipo: 'salida', codigo: '00287', capturado: ahoraMx(), modo_equipo: '' });
-    ok(r.codigo === 'MODO_FIJO', 'ATC: lo que diga la tableta no cuenta: la cuenta de ENTRADA sigue sin registrar salidas');
-    const A = await b.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-    await A.addInitScript(s => {
-      if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_sesion', JSON.stringify(s)); localStorage.setItem('ca_accesos_modo_equipo', '"E"'); sessionStorage.setItem('ya', '1'); }
-      window.__ev = {};
-      window.Capacitor = { isNativePlatform: () => true, Plugins: { LectorTarjeta: {
-        disponible: () => Promise.resolve({ disponible: true, continuo: true, rayas: true, base: true, version: 999 }),
-        leer: () => new Promise(r => setTimeout(() => r({ cancelado: true }), 120)), continuo: () => Promise.resolve({ iniciado: true }),
-        addListener: (ev, fn) => { (window.__ev[ev] = window.__ev[ev] || []).push(fn); return Promise.resolve({ remove() {} }); },
-        detener: () => Promise.resolve(), mostrar: () => Promise.resolve({}), base: () => Promise.resolve({}), abrir: () => Promise.resolve({})
-      } } };
-    }, { token: 'tok-punto1', rol: 'ACCESOS', usuario: 'punto1', nombre: 'CASETA PUNTO 1', turno: 'D', modo: '', llave_envio: llave('punto1') });
-    const a = await A.newPage();
-    a.errores = []; a.on('pageerror', e => a.errores.push(e.message));
-    await a.goto(ATC + 'accesos.html'); await a.waitForTimeout(3000);
-    ok(await a.isVisible('#tarjeta-fijo') && await a.isHidden('#fijo-modo') && await a.isVisible('.cap.ent') && await a.isVisible('.cap.sal')
-       && (await a.evaluate(() => window.__ev.lectura ? 1 : 0)) === 0,
-       'la caseta de ATC: sin «Cómo registra este equipo» y, aunque el equipo tuviera algo guardado, como la cuenta (con sus botones)');
-    ok(!a.errores.length, 'sin errores en la caseta de ATC' + (a.errores.length ? ': ' + a.errores.join(' | ') : ''));
-    await A.close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

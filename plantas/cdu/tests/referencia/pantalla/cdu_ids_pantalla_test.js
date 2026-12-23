@@ -1,21 +1,20 @@
 // CDU pone sus propios IDs: en «Personal y permisos», el Excel del cliente sin ID se revisa diciendo qué IDs se van a poner, al
 // cargarlo ofrece imprimir los QR de las personas nuevas (qr.html con esos IDs, la hoja lista) y al agregar a alguien a mano el ID
-// se pone solo. ATC sigue igual (el ID de la credencial del cliente). Contra las dos plantas (tests/referencia/plantas.sh).
-// Personas y puestos inventados.
+// se pone solo. Un Excel de varias hojas se lee completo y el carnet que dice «CARNET» recibe el número de su renglón; un ID nunca
+// cambia de persona (salvo que se marque «Es la misma persona») y quien tenía un ID del sistema y ya trae su carnet pasa a ese número.
+// Contra la planta CDU (tests/referencia/plantas.sh). Personas y puestos inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 
-async function pagina(b, raiz) {
+async function pagina(b) {
   const ctx = await b.newContext({ viewport: { width: 1200, height: 900 }, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  await ctx.addInitScript(([k]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify({ token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' })); sessionStorage.setItem('ya', '1'); } }, [clave]);
+  await ctx.addInitScript(() => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify({ token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' })); sessionStorage.setItem('ya', '1'); } });
   const p = await ctx.newPage();
   p.on('pageerror', e => console.log('  [error de la página] ' + e.message));
   p.dialogos = [];
@@ -26,7 +25,7 @@ async function pagina(b, raiz) {
 (async () => {
   const b = await chromium.launch();
   try {
-    const p = await pagina(b, CDU);
+    const p = await pagina(b);
     await p.goto(CDU + 'personal.html');
     await p.waitForFunction(() => /en la base/.test(document.getElementById('sub').textContent));
 
@@ -143,17 +142,18 @@ EOF`);
     // carga»): la casilla en su renglón; al marcarla se revisa otra vez y pasa a «La misma persona, con el nombre corregido»
     ok(/Es la misma persona \(sólo corrigieron su nombre\): cargar AVBA-0032 con el nombre «SILVIA ROCIO MENDEZ AGUILAR»/.test(await texto(p, '#imp-problemas label.misma-ok')),
        'en su renglón, la casilla «Es la misma persona (sólo corrigieron su nombre): cargar AVBA-0032 con el nombre «SILVIA ROCIO MENDEZ AGUILAR»»');
-    await p.check('#imp-problemas input[data-misma]');
+    // (click y no check: al contestar la revisión la casilla se vuelve a dibujar y check se quedaría esperando la de antes)
+    await p.click('#imp-problemas input[data-misma]');
     await p.waitForSelector('#imp-misma');
     const filasM = await p.$$eval('#imp-misma-t tbody tr', l => l.map(tr => Array.from(tr.cells, c => c.textContent.trim()).join(' | ')));
     const cuentaM = (await texto(p, '#imp-cuenta')).replace(/\s/g, '');
     ok(filasM.length === 1 && /^2 \| AVBA-0032 \| ALMA ROSA CAMPOS IBARRA \| SILVIA ROCIO MENDEZ AGUILAR \| Es la misma persona$/.test(filasM[0]) && !(await p.$('#imp-otra-persona')) && /2concambios/.test(cuentaM),
        'al marcarla se revisa otra vez: ya no se detiene, sale en «La misma persona, con el nombre corregido» y cuenta como cambio (' + filasM[0] + ' · ' + cuentaM + ')');
     // Quitar la marca lo vuelve a detener
-    await p.uncheck('#imp-misma-t input[data-misma]');
+    await p.click('#imp-misma-t input[data-misma]');
     await p.waitForSelector('#imp-otra-persona');
     ok(!(await p.$('#imp-misma')) && !(await p.$eval('#imp-problemas input[data-misma]', x => x.checked)), 'quitar la marca lo vuelve a detener');
-    await p.check('#imp-problemas input[data-misma]');
+    await p.click('#imp-problemas input[data-misma]');
     await p.waitForSelector('#imp-misma');
     await p.screenshot({ path: 'tests/referencia/pantalla/cdu_ids_misma_persona.png', fullPage: false });
     await p.click('#imp-aplicar');
@@ -192,18 +192,6 @@ EOF`);
        sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal WHERE codigo='10006'") === '0',
        'al cargar, CESAR queda con el 04032 de su carnet (una sola vez) y el mensaje lo dice');
     await p.context().close();
-
-    // ── ATC no cambia ──
-    const a = await pagina(b, ATC);
-    await a.goto(ATC + 'personal.html');
-    await a.waitForFunction(() => /en la base/.test(document.getElementById('sub').textContent));
-    await a.click('#b-nueva');
-    ok(await a.$eval('#p-codigo', e => e.required) && await a.isHidden('#p-codigo-ayuda') && await a.getAttribute('#p-codigo', 'placeholder') === 'Ej. 00287',
-       'ATC: al agregar a alguien, el ID sigue siendo obligatorio');
-    await a.click('#v-per [data-cerrar]');
-    await a.click('#b-importar');
-    ok(await a.isVisible('#imp-ayuda') && await a.isHidden('#imp-ayuda-auto'), 'ATC: la ventana de Cargar Excel sigue pidiendo la columna del ID');
-    await a.context().close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

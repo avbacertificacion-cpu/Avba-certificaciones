@@ -1,20 +1,16 @@
-// El perfil «Permisos de dispositivos electrónicos» en sus pantallas (DISPOSITIVOS, en las dos plantas; cuidado 47 de CLAUDE.md), como en
-// un iPhone (390 px). Pedido del usuario (17/12/2026): «Necesito crear otro tipo de usuario para ATC. Esta persona solo podrá dar de alta
-// o de baja dispositivos electrónicos. Realizar una búsqueda. Y de ahí asignar los permisos o quitarlos… CDU verifica y si no hay que
-// implementarlo». Cuentas lo ofrece con su nota; al iniciar sesión llega a dispositivos.html (sin «Preparando este equipo»): busca a la
-// persona por su ID o su nombre, ve sus permisos con sus fotos, da uno (sólo electrónicos), quita cualquiera de ésos (no la herramienta)
-// y, en ATC, también a un ID que no está en la base; cada petición está en su lista blanca; las demás páginas lo regresan a la suya.
-// En CDU, por el carnet y sólo a quien está en la base, y Administración lo ve como él en la vista previa. Contra las dos plantas
-// (tests/referencia/plantas.sh). Personas y equipos inventados.
+// El perfil «Permisos de dispositivos electrónicos» en sus pantallas (DISPOSITIVOS; cuidado 47), como en un iPhone (390 px). Pedido del
+// usuario (17/12/2026): «Necesito crear otro tipo de usuario para ATC. Esta persona solo podrá dar de alta o de baja dispositivos
+// electrónicos. Realizar una búsqueda. Y de ahí asignar los permisos o quitarlos». Cuentas lo ofrece con su nota; al iniciar sesión llega a
+// dispositivos.html: busca a la persona por su ID o su nombre, ve sus permisos con sus fotos, da uno (sólo electrónicos), quita cualquiera
+// de ésos (no la herramienta) y hace lo mismo con un ID que no está en la base; cada petición está en su lista blanca; las demás páginas lo
+// regresan a la suya. Con ATC en su carpeta, como en el hosting (tests/referencia/plantas.sh). Personas y equipos inventados.
 const { chromium, devices } = require('playwright');
 const { execSync } = require('child_process');
 const ATC = 'http://localhost:8796/controlaccesos/';
-const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const PASS = 'clave-dispositivos-1';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const espera = ms => new Promise(r => setTimeout(r, ms));
 // Lo que su página puede pedir (api/index.php): nada más
 const PERMITIDAS = ['INSTALAR_ESTADO', 'LOGIN', 'SESION', 'APP_ANUNCIADA', 'APP_DIAGNOSTICO', 'CAMBIAR_MI_CONTRASENA', 'LOGOUT',
                     'PERMISOS_PERSONA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR'];
@@ -81,14 +77,14 @@ async function buscar(p, q) {
 (async () => {
   const b = await chromium.launch();
   try {
-    // ══ La base y unos permisos (ATC) ══
+    // ══ La base y unos permisos ══
     await api(ATC, 'tok-admin', 'PADRON_GUARDAR', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES DEL GOLFO', cargo: 'SOLDADOR' });
     await api(ATC, 'tok-admin', 'PADRON_GUARDAR', { codigo: '02870', nombre: 'NORMA ISELA TREVIÑO GARZA', empresa: 'MONTAJES DEL GOLFO', cargo: 'PINTORA' });
     const cel = await permiso(ATC, 'tok-admin', { codigo: '00287', tipos: 'CELULAR', detalle: 'SAMSUNG A15 NEGRO', vigencia: '2027-06-30', uid: 'adm-cel-0287x' }, { foto: 1, foto_equipo: 1 });
     const herr = await permiso(ATC, 'tok-admin', { codigo: '00287', tipos: 'HERRAMIENTA', detalle: 'MANGUERA HIDRAULICA 3 M', uid: 'adm-herr-0287' });
     ok(cel.id && herr.id, 'ATC: dos personas en la base; Administración le da a RAMIRO un celular (con las fotos del pase y del equipo) y una herramienta');
 
-    // ══ 1) Cuentas: el perfil, con su nota (ATC: por el ID y también fuera de la base; CDU: por el carnet) ══
+    // ══ 1) Cuentas: el perfil, con su nota (por el ID y también fuera de la base) ══
     let ctx = await contexto(b, ['ca_sesion', { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }]);
     let p = vigilar(await ctx.newPage());
     await p.goto(ATC + 'cuentas.html');
@@ -104,17 +100,9 @@ async function buscar(p, q) {
     await p.waitForFunction(() => /disp\.atc/.test(document.getElementById('lista').textContent), null, { timeout: 8000 });
     ok(/Permisos de dispositivos electrónicos/.test(await texto(p, '#lista')), 'ATC: Administración crea la cuenta y la lista dice su perfil');
     await ctx.close();
-    ctx = await contexto(b, ['ca_cdu_sesion', { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }]);
-    p = vigilar(await ctx.newPage());
-    await p.goto(CDU + 'cuentas.html');
-    await p.waitForSelector('#c-rol option[value="DISPOSITIVOS"]', { state: 'attached', timeout: 8000 }).catch(() => {});
-    await p.click('#b-nueva');
-    await p.selectOption('#c-rol', 'DISPOSITIVOS');
-    ok(/por su carnet/.test(await texto(p, '#nota-disp')) && !(await visible(p, '#nota-disp-fuera')), 'CDU: también existe; la nota dice «por su carnet» y no lo de fuera de la base');
-    await ctx.close();
 
-    // ══ 2) ATC: inicia sesión y llega a su página (aunque pida volver a Personal y permisos) ══
-    let e = await entrar(b, ATC, 'disp.atc'); ctx = e.ctx; p = e.p;
+    // ══ 2) Inicia sesión y llega a su página (aunque pida volver a Personal y permisos) ══
+    ({ ctx, p } = await entrar(b, ATC, 'disp.atc'));
     ok(/dispositivos\.html$/.test(new URL(p.url()).pathname), 'ATC: al entrar llega a dispositivos.html');
     ok(/DANIELA PERMISOS DE PRUEBA · Permisos de dispositivos electrónicos/.test(await texto(p, '#hola')), 'ATC: arriba, su nombre y su perfil');
     await p.waitForFunction(() => /ID de la credencial/.test(document.getElementById('pa-q').placeholder), null, { timeout: 8000 });
@@ -228,54 +216,6 @@ async function buscar(p, q) {
     ok(/Contraseña cambiada/.test(await texto(p, '#msg-pass')), 'ATC: cambia su contraseña: ' + await texto(p, '#msg-pass'));
     await Promise.all([p.waitForURL(/login\.html/, { timeout: 8000 }), p.click('#b-salir')]);
     ok(await p.evaluate(() => localStorage.getItem('ca_sesion')) === null, 'ATC: «Salir» cierra su sesión');
-    await ctx.close();
-
-    // ══ 3) CDU: por el carnet, sólo a quien está en la base, sin «Preparando este equipo» ══
-    await api(CDU, 'tok-admin', 'PADRON_GUARDAR', { codigo: '00001', nombre: 'JOEL ARMANDO CASTRO PEÑA', empresa: 'MONTAJES DEL GOLFO', cargo: 'AYUDANTE' });
-    let r = await api(CDU, 'tok-admin', 'CUENTA_CREAR', { usuario: 'disp.cdu', nombre: 'DIEGO PERMISOS DE PRUEBA', rol: 'DISPOSITIVOS', password: PASS });
-    ok(r.status === 'success', 'CDU: Administración crea su cuenta');
-    e = await entrar(b, CDU, 'disp.cdu'); ctx = e.ctx; p = e.p;
-    ok(await p.$('#ca-base') === null || !(await visible(p, '#ca-base')), 'CDU: entra sin «Preparando este equipo» (consulta al servidor)');
-    await p.waitForFunction(() => /Número del carnet/.test(document.getElementById('pa-q').placeholder), null, { timeout: 8000 });
-    ok(/leer el carnet/.test(await texto(p, '#pa-intro')), 'CDU: busca por «Número del carnet o nombre» y la caseta los ve «al leer el carnet»');
-    await buscar(p, 'castro');
-    ok(/AVBA-0001/.test(await texto(p, '#pa-lista')), 'CDU: por el nombre, AVBA-0001');
-    await buscar(p, '0999');
-    ok(await p.$('#pa-lista .pa-op.fuera') === null && /Revisa el número del carnet/.test(await texto(p, '#pa-lista')), 'CDU: un carnet que no está en la base, no (no ofrece darle permisos)');
-    await buscar(p, 'castro');
-    await p.click('#pa-lista .pa-op');
-    await p.waitForSelector('#pa-persona:not([hidden]):not(.cargando)');
-    await p.click('#pa-nuevo');
-    ok((await p.$$eval('#pa-tipos input', l => l.map(i => i.value))).join() === 'CELULAR,COMPUTADORA,RADIO,OTRO', 'CDU: sólo los tipos electrónicos (ni la mochila)');
-    await p.click('#pa-tipos label:has(input[value="RADIO"])');
-    await p.fill('#pa-detalle', 'RADIO MOTOROLA DEP450 SERIE 481TRK1234');
-    await p.click('#pa-guardar');
-    await p.waitForSelector('#pa-permisos .pa-pm', { timeout: 10000 });
-    ok(sql('ca_prueba_cdu', "SELECT CONCAT_WS('|', clave, origen, usuario) FROM personal_permisos WHERE detalle LIKE 'RADIO MOTOROLA%'") === '1|dispositivos|disp.cdu', 'CDU: le da un radio a AVBA-0001');
-    ok(await sinScrollLateral(p), 'CDU: a 390 px, sin moverse de lado');
-    await ctx.close();
-
-    // ══ 4) CDU: la vista previa de Administración («Ver como el de permisos de dispositivos») sólo ve ══
-    ctx = await contexto(b, ['ca_cdu_sesion', { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }]);
-    p = vigilar(await ctx.newPage());
-    await p.goto(CDU + 'perfiles.html');
-    await p.waitForSelector('.perfil[data-rol="DISPOSITIVOS"]', { timeout: 8000 });
-    ok(/📱/.test(await texto(p, '.perfil[data-rol="DISPOSITIVOS"]')) && /Ver como el de permisos de dispositivos/.test(await texto(p, 'button[data-ver="DISPOSITIVOS"]')),
-       'CDU perfiles.html: el perfil con 📱 y «Ver como el de permisos de dispositivos»');
-    await Promise.all([p.waitForNavigation(), p.click('button[data-ver="DISPOSITIVOS"]')]);
-    await p.waitForSelector('#todo:not([hidden])');
-    ok(/dispositivos\.html$/.test(new URL(p.url()).pathname) && /VISTA PREVIA/.test(await texto(p, '#vp-etiqueta')) && await p.isHidden('#b-pass'), 'CDU: la vista previa abre su página (sin «Cambiar mi contraseña»)');
-    const antes = sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM personal_permisos');
-    await buscar(p, 'castro');
-    await p.click('#pa-lista .pa-op');
-    await p.waitForSelector('#pa-persona:not([hidden]):not(.cargando)');
-    await p.click('#pa-nuevo');
-    await p.click('#pa-tipos label:has(input[value="CELULAR"])');
-    await p.fill('#pa-detalle', 'CELULAR DE LA VISTA PREVIA');
-    await p.click('#pa-guardar');
-    await p.waitForSelector('#pa-err:not([hidden])', { timeout: 8000 });
-    ok(/Vista previa/.test(await texto(p, '#pa-err')) && sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM personal_permisos') === antes,
-       'CDU vista previa: busca y ve el formulario, pero «Guardar permiso» dice «Vista previa…» y no guarda nada');
     await ctx.close();
   } finally {
     await b.close();

@@ -1,11 +1,10 @@
-// La vista previa de los perfiles (perfiles.html, js/vista-previa.js, api/VistaPrevia.php; sólo CDU). Pedido del usuario: «en planta
-// CDU, en el perfil de Marcos, se pueda visualizar cómo queda el perfil del guardia, cómo queda el perfil del encargado de planta, y
+// La vista previa de los perfiles (perfiles.html, js/vista-previa.js, api/VistaPrevia.php; cuidado 23). Pedido del usuario: «en planta
+// CDU, en el perfil de [Administración AVBA], se pueda visualizar cómo queda el perfil del guardia, cómo queda el perfil del encargado de planta, y
 // así con todos los perfiles que existen… desde ese mismo perfil poder acceder a todos».
-// Contra las dos plantas (tests/referencia/plantas.sh): Administración AVBA abre «Ver como otro perfil» y cada perfil se ve como el
-// suyo (sus pantallas y botones), sin guardar nada y sin tocar su propia sesión; en ATC no existe. Personas inventadas.
+// Contra la planta CDU (tests/referencia/plantas.sh): Administración AVBA abre «Ver como otro perfil» y cada perfil se ve como el
+// suyo (sus pantallas y botones), sin guardar nada y sin tocar su propia sesión. Personas inventadas.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
-const ATC = 'http://localhost:8796/controlaccesos/';
 const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const FOTOS = 'tests/referencia/pantalla/';
 let fallas = 0;
@@ -36,15 +35,13 @@ function camara() {
   });
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => lienzo.captureStream(15);
 }
-/** Administración AVBA en una planta (la sesión como la deja login.html: en CDU, con su prefijo) */
-async function administracion(b, raiz, op = {}) {
-  const ctx = await b.newContext(op.movil ? { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' }
-                                          : { viewport: { width: 1100, height: 900 }, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  await ctx.addInitScript(([k]) => {
+/** Administración AVBA (la sesión como la deja login.html, con el prefijo de la planta) */
+async function administracion(b) {
+  const ctx = await b.newContext({ viewport: { width: 1100, height: 900 }, timezoneId: 'America/Mexico_City' });
+  await ctx.addInitScript(k => {
     if (sessionStorage.getItem('ya')) return; sessionStorage.setItem('ya', '1');
     if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }));
-  }, [clave]);
+  }, 'ca_cdu_sesion');
   await ctx.addInitScript(camara);
   return ctx;
 }
@@ -82,8 +79,8 @@ async function aPerfiles(p) {
     const lista1 = sql('ca_prueba_cdu', "SELECT id FROM usuarios WHERE usuario='lista1'");
     const medico = sql('ca_prueba_cdu', "SELECT id FROM usuarios WHERE usuario='medico'");
 
-    // ── 1) El menú de Administración en CDU: «Ver como otro perfil» ──
-    const ctx = await administracion(b, CDU);
+    // ── 1) El menú de Administración: «Ver como otro perfil» ──
+    const ctx = await administracion(b);
     const p = await pagina(ctx);
     await p.goto(CDU + 'index.html');
     await p.waitForSelector('#m-perfiles:not([hidden])', { timeout: 8000 });
@@ -192,18 +189,6 @@ async function aPerfiles(p) {
     ok(r.status === 'success' && JSON.parse(await real(p, 'ca_cdu_sesion') || '{}').rol === 'ADMIN',
        '«Salir» del guardia sólo termina la vista previa: Administración sigue con su sesión, en su menú');
     await ctx.close();
-
-    // ── 7) ATC: no existe ──
-    const atc = await administracion(b, ATC);
-    const pa = await pagina(atc);
-    await pa.goto(ATC + 'index.html');
-    await pa.waitForSelector('#m-cuentas:not([hidden])', { timeout: 8000 });
-    await espera(600);
-    ok(await pa.isHidden('#m-perfiles'), 'ATC: el menú de Administración no tiene «Ver como otro perfil»');
-    await pa.goto(ATC + 'perfiles.html');
-    await pa.waitForSelector('#sin-permiso:not([hidden])', { timeout: 8000 });
-    ok(/ATC/.test(await pa.textContent('#sin-permiso-tx')), 'ATC: perfiles.html dice que ahí no está la vista previa');
-    await atc.close();
   } finally {
     await b.close();
   }

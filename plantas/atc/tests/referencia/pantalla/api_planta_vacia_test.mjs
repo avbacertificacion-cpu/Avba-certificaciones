@@ -1,16 +1,13 @@
 // UNA PLANTA RECIÉN INSTALADA (cuidado 18): instalar.php no carga sql/esquema-inicial.sql; cada tabla nace la primera vez que se usa.
-// Las demás pruebas empiezan con el esquema completo, así que no veían una acción que lee una tabla que en la planta nueva todavía no
-// existe (pasó en TMZ el 22/12/2026: «Por revisar» del control documental leía ca_ajustes antes de que nadie la creara). Aquí cada acción
-// de la API se pide en una base donde sólo está lo que crea el inicio de sesión: ninguna puede responder un error del servidor ni dejar en
-// el registro de PHP que le falta una tabla. Uso: node api_planta_vacia_test.mjs ATC
-// (sin nada, las tres plantas). Todo inventado.
+// Las demás pruebas empiezan con el esquema completo, así que no ven una acción que lee una tabla que en la planta nueva todavía no existe.
+// Aquí cada acción de la API de ATC se pide en una base donde sólo está lo que crea el inicio de sesión: ninguna puede responder un error
+// del servidor ni dejar en el registro de PHP que le falta una tabla. Todo inventado.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 
-const B = 'http://localhost:8796/', LOG = '/tmp/ca-php-8796.log';
+const B = 'http://localhost:8796/', API = B + 'controlaccesos/api/index.php', LOG = '/tmp/ca-php-8796.log';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const PLANTAS = [['ATC', 'controlaccesos', 'ca_prueba'], ['CDU', 'controlaccesos-cdu', 'ca_prueba_cdu'], ['TMZ', 'controlaccesos-tmz', 'ca_prueba_tmz']].filter(x => !process.argv[2] || x[0] === process.argv[2]);
 const hoy = new Date().toLocaleString('sv-SE', { timeZone: 'America/Mexico_City' }).slice(0, 10);
 // Lo que cada acción necesita para llegar a su consulta (sin esto sólo dirían «falta…»)
 const DATOS = {
@@ -37,34 +34,32 @@ const FUERA = ['LOGIN', 'LOGOUT', 'INSTALAR', 'INSTALAR_ESTADO', 'CAMBIAR_MI_CON
 const ACCIONES = [...new Set([...fs.readFileSync('api/index.php', 'utf8').matchAll(/case '([A-Z0-9_]+)'/g)].map(m => m[1]))].filter(a => !FUERA.includes(a));
 ok(ACCIONES.length > 140, `Las acciones de la API: ${ACCIONES.length}`);
 
-for (const [nombre, carpeta, base] of PLANTAS) {
-  const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base}`, { input: q }).toString().trim();
-  const pedir = async (accion, tok, payload = {}, metodo = 'POST') => {
-    const h = tok ? { Authorization: 'Bearer ' + tok } : {};
-    const r = metodo === 'GET' ? await fetch(B + carpeta + '/api/index.php?' + new URLSearchParams({ ...payload, action: accion }), { headers: h })
-      : await fetch(B + carpeta + '/api/index.php', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload }) });
-    const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
-    return { http: r.status, j, crudo: t };
-  };
-  sql(`DROP DATABASE ${base}; CREATE DATABASE ${base} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
-  let r = await pedir('INSTALAR', '', { clave: 'clave-local-prueba', usuario: 'admin', nombre: 'Administración', password: 'Admin2026xx' });
-  r = await pedir('LOGIN', '', { usuario: 'admin', password: 'Admin2026xx' });
-  const tok = r.j?.token;
-  ok(!!tok, `${nombre}: la planta recién instalada, con su primera cuenta (${r.j?.message || ''})`);
-  const deBase = sql('SHOW TABLES').split('\n');
-  const limpiar = () => { const t = sql('SHOW TABLES').split('\n').filter(x => x && !deBase.includes(x)); if (t.length) sql('SET FOREIGN_KEY_CHECKS=0;' + t.map(x => `DROP TABLE \`${x}\`;`).join('')); };
-  const errores = [], avisos = [];
-  for (const a of ACCIONES) for (const metodo of ['GET', 'POST']) {
-    limpiar();
-    const ini = fs.statSync(LOG).size;
-    r = await pedir(a, tok, DATOS[a] || {}, metodo);
-    const fd = fs.openSync(LOG, 'r'), n = fs.fstatSync(fd).size - ini, buf = Buffer.alloc(Math.max(0, n)); if (n > 0) fs.readSync(fd, buf, 0, n, ini); fs.closeSync(fd);
-    const falta = [...buf.toString().matchAll(/Table '[^']+\.([^'.]+)' doesn't exist/g)].map(m => m[1]);
-    if (!r.j || r.http >= 500 || r.j.codigo === 'SERVIDOR') errores.push(`${a} (${metodo}): ${r.j ? r.j.message : r.crudo.slice(0, 200)}`);
-    else if (falta.length) avisos.push(`${a} (${metodo}): falta ${[...new Set(falta)].join(', ')}`);
-  }
-  ok(!errores.length, `${nombre}: ninguna acción responde un error del servidor en una base recién nacida${errores.length ? '\n        ' + errores.join('\n        ') : ''}`);
-  ok(!avisos.length, `${nombre}: ninguna se topa con una tabla que todavía no existe${avisos.length ? '\n        ' + avisos.join('\n        ') : ''}`);
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba`, { input: q }).toString().trim();
+const pedir = async (accion, tok, payload = {}, metodo = 'POST') => {
+  const h = tok ? { Authorization: 'Bearer ' + tok } : {};
+  const r = metodo === 'GET' ? await fetch(API + '?' + new URLSearchParams({ ...payload, action: accion }), { headers: h })
+    : await fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload }) });
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
+  return { http: r.status, j, crudo: t };
+};
+sql('DROP DATABASE ca_prueba; CREATE DATABASE ca_prueba CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;');
+let r = await pedir('INSTALAR', '', { clave: 'clave-local-prueba', usuario: 'admin', nombre: 'Administración', password: 'Admin2026xx' });
+r = await pedir('LOGIN', '', { usuario: 'admin', password: 'Admin2026xx' });
+const tok = r.j?.token;
+ok(!!tok, `ATC: la planta recién instalada, con su primera cuenta (${r.j?.message || ''})`);
+const deBase = sql('SHOW TABLES').split('\n');
+const limpiar = () => { const t = sql('SHOW TABLES').split('\n').filter(x => x && !deBase.includes(x)); if (t.length) sql('SET FOREIGN_KEY_CHECKS=0;' + t.map(x => `DROP TABLE \`${x}\`;`).join('')); };
+const errores = [], avisos = [];
+for (const a of ACCIONES) for (const metodo of ['GET', 'POST']) {
+  limpiar();
+  const ini = fs.statSync(LOG).size;
+  r = await pedir(a, tok, DATOS[a] || {}, metodo);
+  const fd = fs.openSync(LOG, 'r'), n = fs.fstatSync(fd).size - ini, buf = Buffer.alloc(Math.max(0, n)); if (n > 0) fs.readSync(fd, buf, 0, n, ini); fs.closeSync(fd);
+  const falta = [...buf.toString().matchAll(/Table '[^']+\.([^'.]+)' doesn't exist/g)].map(m => m[1]);
+  if (!r.j || r.http >= 500 || r.j.codigo === 'SERVIDOR') errores.push(`${a} (${metodo}): ${r.j ? r.j.message : r.crudo.slice(0, 200)}`);
+  else if (falta.length) avisos.push(`${a} (${metodo}): falta ${[...new Set(falta)].join(', ')}`);
 }
+ok(!errores.length, `ATC: ninguna acción responde un error del servidor en una base recién nacida${errores.length ? '\n        ' + errores.join('\n        ') : ''}`);
+ok(!avisos.length, `ATC: ninguna se topa con una tabla que todavía no existe${avisos.length ? '\n        ' + avisos.join('\n        ') : ''}`);
 console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN');
 process.exit(fallas ? 1 : 0);

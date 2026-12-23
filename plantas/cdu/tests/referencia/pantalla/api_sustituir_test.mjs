@@ -3,13 +3,11 @@
 // la base queda con exactamente las personas del archivo, un carnet con otro nombre toma el del Excel (sin «Es la misma persona»), quien no
 // viene sale (también quien se agregó a mano; nunca el QR propio de AVBA), los carnets ligados se sueltan y nada lo detiene (un archivo más
 // viejo, la hoja ordenada…): se avisa. Las entradas y salidas, fotografías, permisos y vetos se quedan con su carnet. También: una hoja con
-// títulos y sin nadie (la hoja TEMPORAL que el cliente preparó) no se anota como parte de la base. Contra las dos plantas (tests/referencia/
-// plantas.sh): en ATC, la planta y el auxiliar no existe. Personas inventadas.
+// títulos y sin nadie (la hoja TEMPORAL que el cliente preparó) no se anota como parte de la base. Contra la planta CDU (tests/referencia/
+// plantas.sh): el administrador de la planta y el auxiliar no pueden. Personas inventadas.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
-const RAIZ = 'http://localhost:8796/';
-const CDU = RAIZ + 'controlaccesos-cdu/api/index.php';
-const ATC = RAIZ + 'controlaccesos/api/index.php';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/api/index.php';
 const D = '/tmp/ca_sustituir_prueba/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
@@ -100,9 +98,6 @@ r = await post(CDU, 'LOGIN', '', { usuario: 'aux.sust', password: 'clave-aux-sus
 const AUX = r.token;
 r = await cargar(CDU, AUX, D + 'b2.xlsx', 'aplicar', { sustituir: '1' });
 ok(r.status === 'error' && r.codigo === 'SUSTITUIR' && nombres() === '1,2,3,4,5,6,8,10001,90001', 'CDU: el auxiliar tampoco');
-excel(D + 'atc.xlsx', '2026-12-10T16:00:00Z', [['00011', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO', 'SOLDADOR', IND]]);
-r = await cargar(ATC, 'tok-admin', D + 'atc.xlsx', 'revisar', { sustituir: '1' });
-ok(r.status === 'error' && r.codigo === 'SUSTITUIR', 'ATC: no existe');
 
 // ══ La revisión normal sigue igual (detiene el carnet 3) y el resumen de «Sustituir» ═════════════════════════════════════════
 r = await cargar(CDU, 'tok-admin', D + 'b2.xlsx', 'revisar');

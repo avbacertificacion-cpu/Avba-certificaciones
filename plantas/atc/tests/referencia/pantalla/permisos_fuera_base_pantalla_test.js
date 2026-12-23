@@ -1,20 +1,16 @@
 // ATC: un permiso (un dispositivo o una herramienta) a un ID que NO está en la base del personal. Pedido del usuario: «En control de
 // acceso para ATC necesito poder ingresar un ID aunque no exista en la base de datos y agregarle un permiso de algún dispositivo o
-// herramienta». El servidor ya lo guardaba con el ID; faltaba el camino en las pantallas:
+// herramienta». Se guarda con ese ID, sin agregarlo a la base, desde las dos pantallas:
 //  1) La caseta (accesos.html): «Buscar persona» → el ID → «+ Agregar permiso» (también el guardia), sin leer la credencial; la ventana
 //     dice que no está en la base y que la caseta lo verá; al leer esa credencial, la confirmación enseña el permiso.
 //  2) Personal y permisos (personal.html): «Permisos de IDs que no están en la base» (verlos y quitarlos), buscar un ID que no está →
 //     «Ver o agregar permisos del ID …» (sin pedir su nombre), personal.html?id=… de un ID que no está, «Permisos» en «Leídos en la
 //     caseta y no están en la base» y «Agregarlo a la base»: el permiso se queda con la persona.
-//  3) CDU sin cambios en Personal y permisos (sus IDs los pone AVBA): ni el botón ni la tarjeta y ?id= abre «Agregar persona» como
-//     siempre. En «Buscar persona» de la caseta el guardia de CDU sí tiene «+ Agregar permiso» (pedido del usuario: «El perfil de
-//     guardia deberá también poder agregar permisos»; cdu_permisos_pantalla_test.js).
-// Contra las dos plantas (tests/referencia/plantas.sh); la app de ATC se simula. Personas, IDs y equipos inventados.
+// Con ATC en su carpeta, como en el hosting (tests/referencia/plantas.sh); la app de ATC se simula. Personas, IDs y equipos inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const ATC = 'http://localhost:8796/controlaccesos/';
 const D = __dirname + '/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -40,8 +36,7 @@ function app() {
 }
 async function pagina(b, raiz, s, ruta, conApp) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   if (conApp) await ctx.addInitScript(app);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
@@ -73,10 +68,8 @@ for n, c in (('fb_pase', (230, 200, 60)), ('fb_equipo', (200, 40, 40))):
 EOF`);
   const b = await chromium.launch();
   try {
-    for (const raiz of [ATC, CDU]) {
-      const r = await post(raiz, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES DEL GOLFO', cargo: 'SOLDADOR' });
-      ok(r.status === 'success', (raiz === CDU ? 'CDU' : 'ATC') + ': una persona en la base');
-    }
+    let r = await post(ATC, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES DEL GOLFO', cargo: 'SOLDADOR' });
+    ok(r.status === 'success', 'ATC: una persona en la base');
 
     // ── 1) La caseta de ATC: el guardia, desde «Buscar persona», a un ID que no está en la base ──
     const g = await caseta(b, ATC, ses('punto1', 'ACCESOS'), true);
@@ -140,7 +133,7 @@ EOF`);
     await ac.close();
 
     // ── 2) Personal y permisos (ATC, Administración) ──
-    let r = await get(ATC, 'PADRON_LISTAR', 'tok-admin');
+    r = await get(ATC, 'PADRON_LISTAR', 'tok-admin');
     ok(Array.isArray(r.fuera_base) && r.fuera_base.length === 1 && r.fuera_base[0].codigo === '54321' && r.fuera_base[0].permisos.length === 1,
        'PADRON_LISTAR (ATC) responde los permisos de IDs que no están en la base');
     const p = await pagina(b, ATC, ses('admin', 'ADMIN'), 'personal.html', false);
@@ -206,24 +199,6 @@ EOF`);
     await p3.waitForSelector('#v-per:not([hidden])');
     ok(await txt(p3, '#per-tit') === 'ID 61234' && await p3.isHidden('#f-per'), '…abre los permisos del ID 61234');
     await p3.close();
-
-    // ── 3) CDU sin cambios ──
-    r = await get(CDU, 'PADRON_LISTAR', 'tok-admin');
-    ok(r.status === 'success' && !('fuera_base' in r), 'CDU: PADRON_LISTAR no cambia (sin fuera_base)');
-    const c = await pagina(b, CDU, ses('admin', 'ADMIN'), 'personal.html', false);
-    await c.waitForSelector('#lista .per', { timeout: 8000 });
-    await c.fill('#q', '77777'); await espera(900);
-    ok(/Nadie coincide/.test(await txt(c, '#lista')) && !(await c.$('[data-perm-id]')) && await c.isHidden('#c-fuera'), 'CDU: buscar un ID que no está queda como siempre');
-    await c.close();
-    const c2 = await pagina(b, CDU, ses('admin', 'ADMIN'), 'personal.html?id=88888', false);
-    await c2.waitForSelector('#v-per:not([hidden])', { timeout: 8000 });
-    await espera(400);
-    ok(await c2.isVisible('#f-per') && await c2.isHidden('#per-fuera') && await c2.isHidden('#sec-permisos'), 'CDU: ?id= de un ID que no está abre «Agregar persona» como siempre');
-    await c2.close();
-    const cg = await caseta(b, CDU, ses('punto2', 'ACCESOS'), false);
-    await buscar(cg, '00287');
-    ok(await cg.isVisible('#per-permiso') && (await txt(cg, '#per-permiso')).trim() === '+ Agregar permiso', 'CDU: el guardia tiene «+ Agregar permiso» en «Buscar persona» (ya da todos los permisos)');
-    await cg.close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

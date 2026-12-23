@@ -10,14 +10,12 @@
 //     seleccionar algún ingreso pueda eliminar la fotografía para que al volver a escanear el QR pida nuevamente la fotografía»): tocar
 //     un registro abre «Este registro» con su fotografía registrada y la de esa lectura; «🗑 Quitar su fotografía» la quita y la
 //     siguiente lectura la pide desde cero.
-//   · El guardia no veta (sigue siendo de Administración y la planta); ATC: «Buscar persona» y la lista sin la ficha, como siempre.
-// Contra las dos plantas (tests/referencia/plantas.sh), con la cámara simulada. Personas e IDs inventados.
+//   · Junto a la fotografía, «Buscar persona» también le ofrece «⛔ Vetar» (el guardia veta: cuidado 20).
+// Contra la planta CDU (tests/referencia/plantas.sh), con la cámara simulada. Personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
-const BASE = 'http://localhost:8796/';
-const CDU = BASE + 'controlaccesos-cdu/';
-const ATC = BASE + 'controlaccesos/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const A = CDU + 'api/index.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -25,7 +23,7 @@ const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest
 const ROL = { admin: 'ADMIN', planta: 'PLANTA' };
 const ses = (u, extra) => Object.assign({ token: 'tok-' + u, rol: ROL[u] || 'ACCESOS', usuario: u, nombre: u.toUpperCase(), llave_envio: llave(u) }, extra || {});
 const svgQR = t => 'data:image/svg+xml;base64,' + Buffer.from(execSync('php tests/referencia/php/qr_svg.php ' + JSON.stringify(t))).toString('base64');
-const sql = (q, base = 'ca_prueba_cdu') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const hasta = async (f, ms = 8000) => { for (let t = 0; t < ms; t += 250) { if (await f()) return true; await espera(250); } return false; };
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
@@ -57,9 +55,9 @@ function camara() {
   });
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => lienzo.captureStream(15);
 }
-async function equipo(b, s, clave) {
+async function equipo(b, s) {
   const ctx = await b.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave || 'ca_cdu_sesion', s]);
+  await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   await ctx.addInitScript(camara);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
@@ -187,21 +185,6 @@ async function leerEntrada(p, id) {
       await g.click('#ing-cerrar');
     }
     await g.context().close();
-
-    // ── 4) ATC: «Buscar persona» sin la ficha (allá no hay fotografía de la persona), como siempre ──
-    await post(ATC + 'api/index.php', 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'CONSTRUCTORA DEL NORTE' });
-    const ahora = execSync("php -r 'date_default_timezone_set(\"America/Mexico_City\"); echo date(\"Y-m-d H:i:s\");'").toString().trim();
-    const ra = await post(ATC + 'api/index.php', 'ACCESO_REGISTRAR', 'tok-punto1', { uid: 'rg-' + crypto.randomBytes(6).toString('hex'), tipo: 'entrada', codigo: '00287', capturado: ahora, lugar: 'ACCESO', origen: 'manual' });
-    ok(ra.status === 'success', 'ATC: una entrada en la lista');
-    const ga = await equipo(b, ses('punto1', { turno: 'D' }), 'ca_sesion');
-    await ga.goto(ATC + 'accesos.html');
-    await ga.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || 'null').total >= 1; } catch (e) { return false; } }, null, { timeout: 10000 });
-    await hasta(async () => /00287/.test(await ga.textContent('#lista')), 10000);
-    ok(/00287/.test(await ga.textContent('#lista')) && (await ga.$$('#lista li[data-ingreso]')).length === 0 && await ga.isHidden('#nota-ingreso-foto'),
-       'ATC: la lista como siempre (sus registros no abren «Este registro»)');
-    await buscar(ga, '00287');
-    ok(await ga.isHidden('#per-ficha') && (await ga.$$('[data-per-cambiar-foto]')).length === 0, 'ATC: «Buscar persona» sin la ficha ni «Cambiar la fotografía» (como siempre)');
-    await ga.context().close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

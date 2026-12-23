@@ -6,21 +6,19 @@
 //     de AVBA; sin motivo, lo dice; su SALIDA sí se registra (en rojo, con el motivo a la vista); quien no lo trae, en verde.
 //  3) «Última credencial leída», «Buscar persona» y «VALIDAR PERSONA»: «⛔ NO PUEDE ENTRAR» con el motivo (también al de AVBA).
 //  4) La tableta sola (lectura continua): el panel en rojo, sin registrar. 5) Sin internet: con la copia del equipo, igual.
-//  6) ATC (la app simulada): la misma base no niega a nadie.
-// Contra las dos plantas (tests/referencia/plantas.sh), con la cámara simulada. Personas, NSS y fechas inventados.
+// Contra la planta CDU (tests/referencia/plantas.sh), con la cámara simulada. Personas, NSS y fechas inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const crypto = require('crypto');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const D = '/tmp/ca_denegado_pantalla/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);
 const ses = (u, extra) => Object.assign({ token: 'tok-' + u, rol: u === 'admin' ? 'ADMIN' : 'ACCESOS', usuario: u, nombre: u.toUpperCase(), llave_envio: llave(u) }, extra || {});
 const svgQR = t => 'data:image/svg+xml;base64,' + Buffer.from(execSync('php tests/referencia/php/qr_svg.php ' + JSON.stringify(t))).toString('base64');
-const sql = (q, base = 'ca_prueba_cdu') => execSync(`mariadb -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const txt = async (p, s) => ((await p.textContent(s)) || '').replace(/\s+/g, ' ').trim();
 const [Y, M, DD] = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Mexico_City' }).format(new Date()).split('-').map(Number);
@@ -42,20 +40,10 @@ function camara() {
   });
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => lienzo.captureStream(15);
 }
-// La app de ATC simulada: leer() entrega lo que haya en __lecturas
-function app() {
-  window.__lecturas = []; window.__ev = {};
-  window.Capacitor = { isNativePlatform: () => true, Plugins: { LectorTarjeta: {
-    disponible: () => Promise.resolve({ disponible: true, local: true, rayas: true, nombres: true, base: true, grande: true, continuo: true, observaciones: true, pitido: true, version: 999 }),
-    leer: () => new Promise(r => setTimeout(() => r(window.__lecturas.shift() || { cancelado: true }), 150)),
-    continuo: () => Promise.resolve({ iniciado: true }), mostrar: () => Promise.resolve({ mostrado: true }), detener: () => Promise.resolve(),
-    base: () => Promise.resolve({ cambiada: true }), abrir: () => Promise.resolve({}),
-    addListener: (ev, fn) => { (window.__ev[ev] = window.__ev[ev] || []).push(fn); return Promise.resolve({ remove() {} }); } } } };
-}
-async function equipo(b, raiz, s, conApp, ancho = 412) {
-  const ctx = await b.newContext({ viewport: { width: ancho, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-  await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion', s]);
-  await ctx.addInitScript(conApp ? app : camara);
+async function equipo(b, s) {
+  const ctx = await b.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
+  await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
+  await ctx.addInitScript(camara);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => d.accept());
@@ -93,32 +81,27 @@ async function cerrar(p) { await p.click('#per-cerrar'); await p.waitForSelector
       ['AVBA-0003', 'NORMA ISELA TREVIÑO GARZA', 'MONTAJES DEL GOLFO', ''],
       ['AVBA-0005', 'GERARDO MONTALVO TREJO', 'AVBA INSPECTIONS', 'ACCESO DENEGADO: SUSPENDIDO POR SEGURIDAD']
     ]));
-    const hacer = (ruta, colId) => execSync(`python3 - "${ruta}" "${D}filas.json" "${dia(-20)}" "${dia(170)}" "${colId}" <<'EOF'
+    execSync(`python3 - "${D}cdu.xlsx" "${D}filas.json" "${dia(-20)}" "${dia(170)}" <<'EOF'
 import sys, json, datetime, openpyxl
-ruta, filas, fecha, vig, colId = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3], sys.argv[4], sys.argv[5]
+ruta, filas, fecha, vig = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3], sys.argv[4]
 f = lambda x: datetime.datetime.strptime(x, '%Y-%m-%d')
 wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'GE Y SUS CONTRATISTAS'
 for col, t in ((1, 'DATOS GENERALES'), (6, 'SALUD (EXAMENES MEDICOS)'), (8, 'INDUCCION INGRESO')): ws.cell(1, col, t)
-for j, t in enumerate([colId, 'N° IMSS', 'SUA OCTUBRE 2026', 'NOMBRE COMPLETO', 'EMPRESA', 'CERTIFICADO APROBADO', 'Antidoping', 'FECHA INDUCCION ',
+for j, t in enumerate(['CARNET', 'N° IMSS', 'SUA OCTUBRE 2026', 'NOMBRE COMPLETO', 'EMPRESA', 'CERTIFICADO APROBADO', 'Antidoping', 'FECHA INDUCCION ',
                        'CALIFICACIÓN INDUCCIÓN', 'VIGENCIA DE INDUCCION', 'SANCIONES APLICADAS', 'TIEMPO DE SUSPENSIÓN']): ws.cell(2, j + 1, t)
 for i, r in enumerate(filas):
-    c = r[0] if colId == 'CARNET' else r[0].replace('AVBA-', '0')
-    for j, v in enumerate([c, '12345678901', 'OK', r[1], r[2], f(fecha), f(fecha), f(fecha), 'APROBADO', f(vig)]): ws.cell(3 + i, j + 1, v)
+    for j, v in enumerate([r[0], '12345678901', 'OK', r[1], r[2], f(fecha), f(fecha), f(fecha), 'APROBADO', f(vig)]): ws.cell(3 + i, j + 1, v)
     if r[3]: ws.cell(3 + i, 92, r[3])                                   # la columna CN
 wb.save(ruta)
 EOF`);
-    hacer(D + 'cdu.xlsx', 'CARNET');
-    const cargar = async (raiz, archivo) => {
-      const fd = new FormData();
-      fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', 'aplicar');
-      fd.append('archivo', new Blob([fs.readFileSync(archivo)]), 'base_ingreso.xlsx');
-      return (await fetch(raiz + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
-    };
-    const carga = await cargar(CDU, D + 'cdu.xlsx');
+    const fd = new FormData();
+    fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', 'aplicar');
+    fd.append('archivo', new Blob([fs.readFileSync(D + 'cdu.xlsx')]), 'base_ingreso.xlsx');
+    const carga = await (await fetch(CDU + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
     ok(carga.status === 'success' && carga.requisitos && carga.requisitos.denegados === 3, 'CDU: la base se carga; 3 personas traen «ACCESO DENEGADO»: ' + carga.message);
 
     // ── 1) La revisión de la carga en «Personal y permisos» ──
-    const adm = await equipo(b, CDU, ses('admin'));
+    const adm = await equipo(b, ses('admin'));
     await adm.goto(CDU + 'personal.html');
     await adm.waitForSelector('#b-importar', { timeout: 10000 });
     await adm.click('#b-importar');
@@ -133,7 +116,7 @@ EOF`);
     await adm.context().close();
 
     // ── 2) La caseta de CDU con los botones ──
-    const p = await equipo(b, CDU, ses('punto1', { turno: 'D' }));
+    const p = await equipo(b, ses('punto1', { turno: 'D' }));
     await p.goto(CDU + 'accesos.html');
     await p.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.personas['1'] && x.personas['1'][3] && x.personas['1'][3].dn; } catch (e) { return false; } }, null, { timeout: 15000 });
     ok(true, 'la copia de la base del equipo trae el ACCESO DENEGADO de cada persona');
@@ -193,7 +176,7 @@ EOF`);
     await p.close();
 
     // ── 5) Sin internet: con la copia del equipo, igual ──
-    const s = await equipo(b, CDU, ses('punto1', { turno: 'D' }));
+    const s = await equipo(b, ses('punto1', { turno: 'D' }));
     await s.goto(CDU + 'accesos.html');
     await s.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.personas['5'] && x.personas['5'][3] && x.personas['5'][3].dn; } catch (e) { return false; } }, null, { timeout: 15000 });
     await s.context().setOffline(true);
@@ -201,22 +184,6 @@ EOF`);
     ok(/vetado/.test(h.clase) && /ACCESO NEGADO/.test(h.texto) && /«SUSPENDIDO POR SEGURIDAD»/.test(h.texto) && /Sin internet/.test(h.texto), 'sin internet: GERARDO, en rojo con el motivo (de la copia del equipo, y lo dice)');
     await s.context().setOffline(false);
     await s.context().close();
-
-    // ── 6) ATC (la app simulada): la misma leyenda no niega a nadie ──
-    hacer(D + 'atc.xlsx', 'ID');
-    const ca = await cargar(ATC, D + 'atc.xlsx');
-    ok(ca.status === 'success' && !(ca.requisitos || {}).denegados, 'ATC: la base se carga sin «ACCESO DENEGADO»');
-    const a = await equipo(b, ATC, ses('punto1', { turno: 'D' }), true);
-    await a.goto(ATC + 'accesos.html');
-    await a.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.personas['1']; } catch (e) { return false; } }, null, { timeout: 15000 });
-    await a.evaluate(() => window.__lecturas.push({ codigo: '00001', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE' }));
-    await a.click('.cap.ent');
-    await a.waitForSelector('#hecho:not([hidden])', { timeout: 8000 });
-    const ha = await txt(a, '#hecho');
-    ok(/ENTRADA REGISTRADA/.test(ha) && !/ACCESO DENEGADO|ACCESO NEGADO/.test(ha), 'ATC: RAMIRO entra como siempre (ATC no tiene la regla)');
-    await espera(2000);
-    ok(sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo IN ('00001','1') AND tipo = 'entrada'", 'ca_prueba') === '1', 'ATC: su entrada se registró');
-    await a.context().close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

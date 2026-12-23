@@ -2,21 +2,20 @@
 // pagos de nómina en donde me muestre la cantidad total que debo pagar por persona, así como los datos de pago que subió cada uno.
 // Adicional, adjuntar el comprobante de pago». Nómina abre la semana pasada: sin sueldos, la caja «Sueldo por día de cada puesto» se
 // abre sola con el aviso; pone el sueldo de cada puesto y a una persona el suyo; cada tarjeta dice su desglose y su total, sus datos de
-// pago (el banco y los últimos 4 números; «Ver la CLABE completa» con «Copiar») o «Sin datos de pago»; registra un pago con su
-// comprobante (sin él no) y la tarjeta dice «Pagado» con «Ver comprobante»; los filtros; quitar el pago. En un teléfono de 390 px nada
-// se sale de lado. Los datos de pago que captura Nómina (tarjeta con su dígito de control, CLABE o cuenta; «Ver el número completo»).
-// La vista previa sólo ve. ATC: los pagos, con los datos de pago que captura Nómina. Contra las dos plantas (plantas.sh). Personas inventadas.
+// pago (el banco y los últimos 4 números; «Ver la CLABE completa» con «Copiar») o «Sin datos de pago», y Nómina los captura (tarjeta con
+// su dígito de control, CLABE o cuenta; «Ver el número completo»); registra un pago con su comprobante (sin él no) y la tarjeta pasa a
+// la pestaña «Pagados» con «Ver comprobante»; quitar el pago; una pestaña por puesto, con su turno; el Excel de la semana y el de un
+// puesto. En un teléfono de 390 px nada se sale de lado. La vista previa sólo ve. Contra la planta CDU (tests/referencia/plantas.sh).
+// Personas inventadas.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const path = require('path');
 const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = B + 'controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
-const espera = ms => new Promise(r => setTimeout(r, ms));
 const post = async (raiz, accion, tok, payload = {}) => (await fetch(raiz + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const dia = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
@@ -31,18 +30,17 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer 
 const NOMINA = { token: 'tok-nomina', rol: 'NOMINA', usuario: 'nomina', nombre: 'NOMINA DE PRUEBA' };
 const ADMIN = { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' };
 
-async function pagina(b, raiz, s, ancho = 1200) {
+async function pagina(b, s, ancho = 1200) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 900 }, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => d.accept(d.type() === 'prompt' ? 'Comprobante equivocado' : undefined));
   return p;
 }
 const tarjeta = nombre => `.pago:has(b:text-is("${nombre}"))`;
-async function abrirPagos(p, raiz) {
-  await p.goto(raiz + 'asistencia.html');
+async function abrirPagos(p) {
+  await p.goto(CDU + 'asistencia.html');
   await p.click('#pestanas button[data-v=pagos]');
   await p.waitForSelector('#pg-lista .pago, #pg-lista .nota, #pg-lista .aviso');
   await p.click('#p-ant');                                    // la semana pasada
@@ -82,8 +80,8 @@ async function toast(p, re) {
     ok(ap.status === 'success' && mr.guardadas === 13, 'preparado: dos colaboradores, sus días de la semana pasada y el registro aprobado de RAMIRO');
 
     // ── Nómina abre «Pagos» en la semana pasada: todavía sin sueldos ──
-    const n = await pagina(b, CDU, NOMINA);
-    await abrirPagos(n, CDU);
+    const n = await pagina(b, NOMINA);
+    await abrirPagos(n);
     ok(/domingo/.test(await texto(n, '#p-sem')) && (await texto(n, '#p-sem')).includes(dma(dia(D0, 6))), 'la semana de la nómina, de domingo a sábado: ' + await texto(n, '#p-sem'));
     ok(await n.$eval('#p-puestos-caja', d => d.open), 'sin sueldos, «Sueldo por día de cada puesto» se abre sola');
     ok(/2 personas no tienen sueldo por día/.test(await texto(n, '#p-aviso')), 'y el aviso lo dice: ' + await texto(n, '#p-aviso'));
@@ -276,15 +274,15 @@ print(json.dumps({'hojas': wb.sheetnames, 'titulo': wb['Resumen']['A1'].value, '
     // La pestaña se recuerda en el equipo
     await n.click('#p-ptos [data-pto-tab="CONTROL DE ACCESO"]');
     ok(await n.$eval('#p-filtro [aria-selected=true]', x => x.dataset.f) === 'pend', 'al cambiar de puesto, «Nada que pagar» (que ahí no hay) regresa a «Por pagar»');
-    await abrirPagos(n, CDU);
+    await abrirPagos(n);
     ok(await n.$eval('#p-ptos [aria-selected=true]', x => x.dataset.ptoTab) === 'CONTROL DE ACCESO' && await n.locator('#pg-lista .pago').count() === 1, 'al volver a abrir, sigue en «Control de acceso»');
     await n.click('#p-ptos [data-pto-tab=""]');
     ok(await n.locator('#pg-lista .pago').count() === 2 && await n.isHidden('#p-pto-res'), '«Todos los puestos»: los dos que faltan por pagar');
     await n.context().close();
 
     // ── En un teléfono de 390 px: pagarles a los dos deja «Por pagar» vacía ──
-    const t = await pagina(b, CDU, NOMINA, 390);
-    await abrirPagos(t, CDU);
+    const t = await pagina(b, NOMINA, 390);
+    await abrirPagos(t);
     await t.click(tarjeta('LUCIA MENDEZ RIOS') + ' [data-cuenta-editar]');
     await t.waitForSelector('form[data-form-cuenta]');
     ok(await t.evaluate(() => document.documentElement.scrollWidth) <= 390, 'los datos de pago en el teléfono: nada se sale de lado');
@@ -313,7 +311,7 @@ print(json.dumps({'hojas': wb.sheetnames, 'titulo': wb['Resumen']['A1'].value, '
 
     // ── La vista previa (Administración, como Nómina): sólo ver ──
     const idNomina = cdu("SELECT id FROM usuarios WHERE usuario = 'nomina'");
-    const v = await pagina(b, CDU, ADMIN);
+    const v = await pagina(b, ADMIN);
     await v.goto(CDU + 'asistencia.html?como=' + idNomina);
     await v.waitForSelector('#previa:not([hidden])');
     await v.click('#pestanas button[data-v=pagos]');
@@ -324,21 +322,6 @@ print(json.dumps({'hojas': wb.sheetnames, 'titulo': wb['Resumen']['A1'].value, '
     ok(await v.locator('#pg-lista .pago').count() === 2 && await v.locator('[data-registrar-pago], [data-pto-cambiar], [data-cambiar-sueldo], [data-quitar-pago], [data-cuenta-editar]').count() === 0,
        'en la vista previa se ven los pagos (en «Pagados») sin botones para cambiar nada');
     await v.context().close();
-
-    // ── ATC: los pagos sin datos de pago ──
-    await post(ATC, 'ASIS_PLANTAS', 'tok-nomina');
-    const PA = (await post(ATC, 'ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'ATC III Y IV' })).id;
-    const X = (await post(ATC, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { nombre: 'ERNESTO FABIAN QUINTERO LUGO', puesto: 'GUARDIA', planta_id: PA })).id;
-    await post(ATC, 'ASIS_MARCAR', 'tok-nomina', { marcas: [{ uid: 'pagos-pant-atc-1', colaborador_id: X, estado: 'A', fecha: dia(D0, 2), capturado: `${hoy} 08:00:00` }] });
-    const a = await pagina(b, ATC, NOMINA);
-    await abrirPagos(a, ATC);
-    ok(/Sin datos de pago en el sistema/.test(await texto(a, tarjeta('ERNESTO FABIAN QUINTERO LUGO'))), 'ATC: la pestaña «Pagos» también, sin datos de pago');
-    await a.click(tarjeta('ERNESTO FABIAN QUINTERO LUGO') + ' [data-cuenta-editar]');
-    await a.fill('#pc-num', T1); await a.fill('#pc-banco', 'bancoppel'); await a.click('[data-pc-mio]');
-    await a.click('form[data-form-cuenta] button[type=submit]');
-    await a.waitForSelector(tarjeta('ERNESTO FABIAN QUINTERO LUGO') + ' .pcta:has-text("Tarjeta ····")');
-    ok(/BANCOPPEL · Tarjeta ···· /.test(await texto(a, tarjeta('ERNESTO FABIAN QUINTERO LUGO'))), 'ATC: Nómina también le pone sus datos de pago');
-    await a.context().close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e.stack || e));
   }

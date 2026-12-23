@@ -4,22 +4,20 @@
 // mientras, en el servidor cambian cosas (un permiso, un veto, una persona nueva, una observación). Con internet, al leer el QR la
 // caseta enseña lo del servidor; sin internet, lo de la copia; si el servidor tarda, la copia (y lo que llega tarde, en «Última
 // credencial leída»). También la tableta sola, «Buscar persona» (por ID y por nombre), el supervisor (con su enlace) y el servicio
-// médico. Al final, que ATC no la tiene. Contra las dos plantas (tests/referencia/plantas.sh), con la cámara simulada.
-// Personas e IDs inventados.
+// médico. Contra la planta CDU (tests/referencia/plantas.sh), con la cámara simulada. Personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
 const B = 'http://localhost:8796/controlaccesos-cdu/';
-const BA = 'http://localhost:8796/controlaccesos/';
-const A = B + 'api/index.php', AT = BA + 'api/index.php';
+const A = B + 'api/index.php';
 const svgQR = t => 'data:image/svg+xml;base64,' + Buffer.from(execSync('php tests/referencia/php/qr_svg.php ' + JSON.stringify(t))).toString('base64');
 const D = __dirname + '/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu`, { input: q }).toString().trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
-const post = async (accion, tok, payload = {}, api = A) => (await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
-                                                                               body: JSON.stringify({ action: accion, payload }) })).json();
+const post = async (accion, tok, payload = {}) => (await fetch(A, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+                                                                    body: JSON.stringify({ action: accion, payload }) })).json();
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);   // ver sembrar-cuentas.sql
 let n = 0;
 const uid = p => `${p}-${String(++n).padStart(10, '0')}`;
@@ -270,18 +268,6 @@ const cerrarHecho = p => p.evaluate(() => { const x = document.getElementById('h
        'servicio médico sin internet: la copia del equipo (no la tiene), y lo dice');
     await ctx.setOffline(false);
     ok(!p.errores.length, 'sin errores en el servicio médico' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
-    await ctx.close();
-
-    // ════ 5) ATC no la tiene: sus consultas siguen con la copia del equipo ════
-    await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES DEL GOLFO' }, AT);
-    ({ ctx, p } = await equipo(b, { clave: 'ca_sesion', ses: { token: 'tok-punto1', rol: 'ACCESOS', usuario: 'punto1', nombre: 'CASETA PUNTO 1', turno: 'D', llave_envio: llave('punto1') } }));
-    await p.goto(BA + 'accesos.html');
-    await p.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || '{}').total === 1; } catch (e) { return false; } }, null, { timeout: 10000 });
-    await p.fill('#buscar-q', '287'); await p.click('#buscar-form button[type=submit]');
-    ok(await hasta(async () => (await p.textContent('#per-nombre')) === 'RAMIRO ESTEBAN VILLARREAL DUARTE', 6000), 'ATC: «Buscar persona» como siempre (con la copia del equipo)');
-    await p.waitForTimeout(800);
-    ok(!p.enLinea.length && !/Consultado|copia de este equipo/.test(await p.textContent('#per-sub')), 'ATC: no le pregunta al servidor por la persona ni dice de dónde salió');
-    ok(!p.errores.length, 'sin errores en ATC' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
     await ctx.close();
   } catch (err) {
     fallas++; console.log('FALLA ' + (err && err.stack || err));

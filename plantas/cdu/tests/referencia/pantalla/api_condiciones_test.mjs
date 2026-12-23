@@ -4,12 +4,11 @@
 // alturas. O en su defecto cualquier otra observación que se tenga». La columna se reconoce por su título («CONDICIONES DE TRABAJO»,
 // «RESTRICCIONES», «OBSERVACIONES»…) en cualquier hoja y, si una hoja no trae ninguna, la columna BS sin título; con título de otra
 // cosa (en GE la BS es el curso «DC3 SGA») no se toma. Viaja con los requisitos (q.ct) a la caseta (PADRON_CAJA, la consulta en línea,
-// «Buscar persona») y al supervisor (5.º dato de CURSOS_CAJA y CURSOS_PERSONA). Contra las dos plantas (tests/referencia/plantas.sh):
-// CDU la tiene y ATC no. Personas, NSS y fechas inventados.
+// «Buscar persona») y al supervisor (5.º dato de CURSOS_CAJA y CURSOS_PERSONA); al servicio médico, no. Contra la planta CDU
+// (tests/referencia/plantas.sh). Personas, NSS y fechas inventados.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 const CDU = 'http://localhost:8796/controlaccesos-cdu/api/index.php';
-const ATC = 'http://localhost:8796/controlaccesos/api/index.php';
 const BASE = 'http://localhost:8796/controlaccesos-cdu/';
 const D = '/tmp/ca_condiciones_prueba/';
 let fallas = 0;
@@ -31,14 +30,14 @@ const dia = n => new Date(Date.UTC(Y, M - 1, DD + n)).toISOString().slice(0, 10)
  * leyenda en la columna BS, sin título; EMERSON con el curso «DC3 SGA» en la columna BS (con título: es un curso, no una leyenda).
  * Cada renglón: [carnet, nombre, empresa, condición (GE: su columna; PARO: la BS; EMERSON: la fecha del curso en la BS)]
  */
-function excel(ruta, hojas, carnet = true) {
+function excel(ruta, hojas) {
   fs.mkdirSync(D, { recursive: true });
   fs.writeFileSync(D + 'hojas.json', JSON.stringify(hojas));
-  execSync(`python3 - "${ruta}" "${D}hojas.json" "${carnet ? 'CARNET' : 'ID'}" "${dia(-20)}" "${dia(170)}" "${dia(-40)}" "${dia(325)}" <<'EOF'
+  execSync(`python3 - "${ruta}" "${D}hojas.json" "${dia(-20)}" "${dia(170)}" "${dia(-40)}" "${dia(325)}" <<'EOF'
 import sys, json, datetime, openpyxl
-ruta, hojas, colId, fecha, vig, fcur, vcur = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6], sys.argv[7]
+ruta, hojas, fecha, vig, fcur, vcur = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6]
 f = lambda x: datetime.datetime.strptime(x, '%Y-%m-%d')
-TIT = [colId, 'N° IMSS', 'SUA OCTUBRE 2026', 'NOMBRE COMPLETO', 'EMPRESA', 'CERTIFICADO APROBADO', 'Antidoping', 'FECHA INDUCCION ',
+TIT = ['CARNET', 'N° IMSS', 'SUA OCTUBRE 2026', 'NOMBRE COMPLETO', 'EMPRESA', 'CERTIFICADO APROBADO', 'Antidoping', 'FECHA INDUCCION ',
        'CALIFICACIÓN INDUCCIÓN', 'VIGENCIA DE INDUCCION', 'DC3 TRABAJOS EN ALTURAS', 'VIGENCIA', 'TIEMPO DE SUSPENSIÓN']
 wb = openpyxl.Workbook(); primera = True
 for nombre, filas in hojas:
@@ -82,11 +81,9 @@ const EMERSON = [
   ['AVBA-1002', 'ISAURA BEATRIZ CANTU LOZANO', 'INSTRUMENTOS DEL BAJIO', '']
 ];
 
-// ══ CDU ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-let reg = await get(CDU, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
+// ══ La regla y la carga de la base ═════════════════════════════════════════════════════════════════════════════════════════
+const reg = await get(CDU, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
 ok(((reg.reglas || reg).ingreso || {}).condiciones === true, 'CDU: las reglas de la caseta traen la de las condiciones de trabajo (ingreso.condiciones)');
-reg = await get(ATC, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
-ok(((reg.reglas || reg).ingreso || {}).condiciones === undefined, 'ATC: sus reglas no la traen');
 
 excel(D + 'cdu.xlsx', [['GE Y SUS CONTRATISTAS', GE], ['EMERSON', EMERSON], ['PARO', PARO]]);
 let r = await cargar(CDU, D + 'cdu.xlsx', 'revisar');
@@ -149,16 +146,6 @@ ok(r.personas['1'][3].ct === undefined && r.personas['2'][3].ct === 'NO APTO PAR
 // La misma carga otra vez: nadie cambia (la leyenda no mueve la huella de quien no la trae)
 r = await cargar(CDU, D + 'cdu2.xlsx', 'revisar');
 ok((r.requisitos || {}).cambian === 0, 'CDU: el mismo Excel otra vez: nadie cambia');
-
-// ══ ATC: no la tiene ══════════════════════════════════════════════════════════════════════════════════════════════════════
-excel(D + 'atc.xlsx', [['GE Y SUS CONTRATISTAS', GE.map(x => [x[0].replace('AVBA-', '0'), ...x.slice(1)])]], false);
-r = await cargar(ATC, D + 'atc.xlsx', 'aplicar');
-ok(r.status === 'success' && r.requisitos && !r.requisitos.condiciones, 'ATC: la carga no cuenta condiciones de trabajo: ' + JSON.stringify(r.requisitos && r.requisitos.condiciones));
-r = await get(ATC, 'PADRON_CAJA', 'tok-punto1');
-ok(r.personas && r.personas['1'] && r.personas['1'][3] && !('ct' in r.personas['1'][3]) && !r.texto.includes('NO APTO'), 'ATC: la copia de la base no trae la leyenda');
-ok(!(r.personas['1'][3].cu || []).some(c => /CONDICION/.test(c[0])), 'ATC: …ni la toma como un curso: ' + JSON.stringify((r.personas['1'][3].cu || []).map(c => c[0])));
-r = await get(ATC, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00001' });
-ok(r.requisitos && r.requisitos.q && !('ct' in r.requisitos.q), 'ATC: «Buscar persona» tampoco');
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');
 process.exit(fallas ? 1 : 0);

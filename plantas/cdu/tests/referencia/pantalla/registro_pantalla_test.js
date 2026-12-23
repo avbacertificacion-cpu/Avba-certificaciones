@@ -3,18 +3,16 @@
 // enlace en Control de asistencia → Registros (con su QR); en un teléfono (390 px, sin sesión) se abre registro.html#k=…, se llena
 // (nombre, «No tengo» QR, tipo de sangre, altura, peso, INE con sus dos fotos, la CLABE —que se revisa al escribirla— y el titular),
 // el aviso de privacidad es obligatorio y al guardar sale su QR (90001) «todavía no sirve»; el teléfono recuerda cómo va (sin guardar la
-// CLABE). Nómina lo aprueba como nuevo y en el teléfono sale «Aprobado»; en Colaboradores, «Con registro» y sus datos en la ficha.
-// Cambiar el enlace deja el anterior sin servir. ATC no tiene la pestaña. Contra las dos plantas (plantas.sh). Personas inventadas.
+// CLABE). Nómina lo aprueba como nuevo (con su puesto de la lista, su turno y si es foráneo) y en el teléfono sale «Aprobado»; en
+// Colaboradores, «Con registro» y sus datos en la ficha. El que no se aprueba lo dice en el teléfono con el motivo. Cambiar el enlace
+// deja el anterior sin servir. Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
-const espera = ms => new Promise(r => setTimeout(r, ms));
 const post = async (raiz, accion, tok, payload = {}) => (await fetch(raiz + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
 const clabe = base17 => { const w = [3, 7, 1]; let s = 0; for (let i = 0; i < 17; i++) s += (+base17[i] * w[i % 3]) % 10; return base17 + ((10 - s % 10) % 10); };
 const C1 = clabe('01218000123456789');
@@ -22,10 +20,9 @@ const C1 = clabe('01218000123456789');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const NOMINA = { token: 'tok-nomina', rol: 'NOMINA', usuario: 'nomina', nombre: 'NOMINA DE PRUEBA' };
 
-async function pagina(b, raiz, s, ancho = 1200) {
+async function pagina(b, s, ancho = 1200) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 900 }, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => d.accept(d.type() === 'prompt' ? 'No es personal de AVBA.' : undefined));
@@ -41,16 +38,8 @@ async function foto(p, boton) {
   try {
     await post(CDU, 'ASIS_PLANTA_GUARDAR', 'tok-nomina', { nombre: 'CDU' });
 
-    // ── ATC: sin la pestaña ──
-    let atc = await pagina(b, ATC, NOMINA);
-    await atc.goto(ATC + 'asistencia.html');
-    await atc.waitForSelector('#v-turnos:not([hidden])');
-    await espera(800);
-    ok(await atc.isHidden('#tab-registros'), 'ATC: Control de asistencia no tiene la pestaña «Registros»');
-    await atc.context().close();
-
     // ── Nómina crea el enlace ──
-    const n = await pagina(b, CDU, NOMINA);
+    const n = await pagina(b, NOMINA);
     await n.goto(CDU + 'asistencia.html');
     await n.waitForSelector('#tab-registros:not([hidden])');
     ok(true, 'CDU: la pestaña «Registros» aparece');
@@ -64,7 +53,7 @@ async function foto(p, boton) {
     await n.screenshot({ path: '/tmp/registro_enlace.png', fullPage: true });
 
     // ── El teléfono de alguien de AVBA (sin sesión) ──
-    const t = await pagina(b, CDU, null, 390);
+    const t = await pagina(b, null, 390);
     await t.goto(url);
     await t.waitForSelector('#f:not([hidden])');
     ok(/Planta CDU/.test(await texto(t, 'header')), 'el registro dice la planta');
@@ -192,7 +181,7 @@ async function foto(p, boton) {
     // ── Cambiar el enlace: el anterior ya no sirve ──
     await n.click('#rg-cambiar');
     await n.waitForFunction(u => document.getElementById('rg-url') && document.getElementById('rg-url').value !== u, url);
-    const t2 = await pagina(b, CDU, null, 390);
+    const t2 = await pagina(b, null, 390);
     await t2.goto(url);
     await t2.waitForSelector('#sin-enlace:not([hidden])');
     ok(/ya no sirve/.test(await texto(t2, '#sin-enlace')) && await t2.isHidden('#f'), 'con el enlace anterior: «Este enlace ya no sirve»');

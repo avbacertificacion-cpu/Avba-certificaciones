@@ -1,7 +1,7 @@
-// EL CONTROL DOCUMENTAL en pantalla (fase 1; documental.html, proveedor.html, js/documental.js; api/Documental.php; cuidado 51). Contra las
-// TRES plantas (plantas.sh): sólo TMZ lo tiene. Empresas, personas, CURP y documentos inventados.
+// EL CONTROL DOCUMENTAL en pantalla (fase 1; documental.html, proveedor.html, js/documental.js; api/Documental.php; cuidado 51). Contra la
+// planta TMZ (plantas.sh). Empresas, personas, CURP y documentos inventados.
 // Pedido del usuario (21/12/2026): «todo lo que ya tenemos inclusive el control documental»; la revisión la hace AVBA.
-// Administración (en una computadora): el mosaico del menú (sólo en TMZ), la lista típica de documentos, un documento nuevo sólo para una
+// Administración (en una computadora): el mosaico del menú, la lista típica de documentos, un documento nuevo sólo para una
 // actividad, una empresa nueva con su cuenta y su ficha. El proveedor (en un teléfono de 390 px): entra con su usuario y llega a su portal;
 // registra a una persona (la CURP se revisa al escribirla), sube su INE (dos fotos) y un documento de la empresa (PDF); quitar uno que no se
 // revisa. La revisión documental (su cuenta, en una computadora): la fila, las hojas en grande, observar con un motivo de la lista y aprobar
@@ -10,8 +10,7 @@
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const { mkdirSync, writeFileSync } = require('fs');
-const B = 'http://localhost:8796/';
-const CDU = B + 'controlaccesos-cdu/', TMZ = B + 'controlaccesos-tmz/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 const TMP = '/tmp/ca-documental-pant';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -32,17 +31,16 @@ imagen(TMP + '/ine-frente.jpg', 2600, 1700);
 imagen(TMP + '/ine-reverso.jpg', 1600, 1050);
 writeFileSync(TMP + '/opinion.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 
-async function pagina(b, raiz, s, ancho = 390) {
+async function pagina(b, s, ancho = 390) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: ancho > 600 ? 900 : 844 }, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === TMZ ? 'ca_tmz_sesion' : raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, ['ca_tmz_sesion', s]);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => d.accept());
   return p;
 }
 async function entrar(b, usuario, pass, re, ancho) {
-  const p = await pagina(b, TMZ, null, ancho);
+  const p = await pagina(b, null, ancho);
   await p.goto(TMZ + 'login.html');
   await p.waitForSelector('#f-login:not([hidden])');
   for (let i = 0; i < 5; i++) {
@@ -65,11 +63,7 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
   const b = await chromium.launch();
   try {
     // ── 1) Administración: el menú y la lista de documentos ──
-    let a = await pagina(b, CDU, ADMIN, 1200);
-    await a.goto(CDU + 'index.html');
-    await a.waitForTimeout(800);
-    ok(await a.isHidden('#m-documental'), 'en CDU el menú no tiene «Control documental»');
-    a = await pagina(b, TMZ, ADMIN, 1200);
+    const a = await pagina(b, ADMIN, 1200);
     await a.goto(TMZ + 'index.html');
     await a.waitForSelector('#m-documental:not([hidden])');
     ok(true, 'en TMZ el menú de Administración tiene «Control documental»');

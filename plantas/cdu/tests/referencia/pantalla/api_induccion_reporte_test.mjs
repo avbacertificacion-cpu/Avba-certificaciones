@@ -1,15 +1,15 @@
-// EL REPORTE DE LAS INDUCCIONES (api/ReportesInduccion.php; perfil INDUCCION; cuidado 49) contra las dos plantas (plantas.sh). Datos inventados.
+// EL REPORTE DE LAS INDUCCIONES (api/ReportesInduccion.php; perfil INDUCCION; cuidado 49) contra la planta CDU (tests/referencia/plantas.sh).
 // Pedido del usuario (19/12/2026): «Vamos a habilitar un perfil para inducciones. En este perfil, la persona, el encargado de dar los
 // cursos de inducción, va a anotar el número de inducciones y va a tomar la evidencia fotográfica de las listas. Es algo similar a lo
 // que se hace en servicio médico.»
 // Se revisa: crear la cuenta e iniciar sesión (con llave de subida), lo que el perfil puede y no puede (403), quién manda y quién ve,
 // el reporte en partes (los datos y después cada lista; nada se repite), lo que se valida (cantidad, día, evidencia, el tipo y el tamaño
 // de cada lista), varios reportes del mismo día, la llave de subida, lo que ve la planta (todos y, para comparar, la base de ingreso de
-// cada día) y el encargado (sólo lo suyo), descargar.php, quitar, la vista previa (sólo ver) y ATC.
+// cada día) y el encargado (sólo lo suyo), descargar.php, la vista previa (sólo ver), quitar y la cuenta desactivada. Datos inventados.
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 const B = 'http://localhost:8796/';
-const CDU = B + 'controlaccesos-cdu/api/index.php', ATC = B + 'controlaccesos/api/index.php';
+const CDU = B + 'controlaccesos-cdu/api/index.php';
 const DESC_CDU = B + 'controlaccesos-cdu/descargar.php';
 const UP = '/tmp/ca-plantas/controlaccesos-cdu/uploads/accesos/';
 const TMP = '/tmp/ca-ind-reporte';
@@ -277,21 +277,6 @@ const TXT = { datos: Buffer.from('esto no es una foto'), tipo: 'text/plain', nom
     r = await pide(CDU, 'CUENTA_EDITAR', 'tok-admin', { id: idInd2, activo: 0 });
     r = await pide(CDU, 'IND_REPORTES', TOK2, {}, { metodo: 'GET' });
     ok(r._http === 401 || r.codigo === 'SIN_SESION', 'desactivada, su sesión ya no sirve');
-
-    // ── ATC: lo mismo, con su base ──
-    r = await pide(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'induccion.atc', nombre: 'ING. RAUL CEPEDA DE PRUEBA', rol: 'INDUCCION', password: PASS });
-    ok(r.status === 'success', 'en ATC también existe el perfil de inducciones: ' + r.message);
-    r = await pide(ATC, 'LOGIN', '', { usuario: 'induccion.atc', password: PASS });
-    const TOKA = r.token;
-    r = await pide(ATC, 'IND_REPORTE_ENVIAR', TOKA, { uid: 'ind-atc-0001', fecha: hoy, cantidad: '7', archivos: 1 });
-    ok(r.status === 'success' && r.esperados === 1, 'en ATC el encargado manda su reporte');
-    r = await hoja(ATC, TOKA, 'ind-atc-0001', 1, JPG1);
-    ok(r.status === 'success' && r.completo, 'y su lista');
-    r = await pide(ATC, 'IND_REPORTES', 'tok-planta', {}, { metodo: 'GET' });
-    ok(r.status === 'success' && r.reportes.length === 1 && r.reportes[0].cantidad === 7, 'la planta de ATC lo ve (sólo el suyo: cada planta con su base)');
-    ok(r.base_ingreso === false, 'ATC: su base no trae inducciones, no se compara');
-    r = await pide(ATC, 'IND_REPORTES', 'tok-admin', {}, { metodo: 'GET', extra: { 'X-Vista-Previa': String(idInd) } });
-    ok(r._http === 403 || r.status === 'error', 'en ATC no hay vista previa de los perfiles');
   } catch (e) { fallas++; console.log('FALLA', e.stack || e); }
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODAS LAS PRUEBAS PASARON');
   process.exit(fallas ? 1 : 0);

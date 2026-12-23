@@ -1,10 +1,10 @@
-// QR MÁS RÁPIDO, entrega 1: lo que encontró la revisión y su corrección (CDU con el lector de QR de la página, js/lector-qr.js; ATC
-// con su app no cambia). Además de lo que prueban lector_qr_rapido_pantalla_test.js y qr_rapido_pantalla_test.js:
+// QR MÁS RÁPIDO (el lector de QR de la página, js/lector-qr.js, y la caseta): los casos que encontró su revisión. Además de lo que prueban
+// lector_qr_rapido_pantalla_test.js y qr_rapido_pantalla_test.js:
 //  A) El hilo de ZXing: de dos QR entrega el más cercano al RECUADRO (ref) y no al centro de la imagen; con poca luz (lo blanco por
 //     debajo de la mitad del gris) el cuadro que pidió FixedThreshold se lee con LocalAverage (con umbral fijo no leería nada).
 //  B) El lector solo:
 //     · La tableta sola con dos QR a la vista (el de una vetada en el recuadro y el de otra persona fuera de él): sólo cuenta el del
-//       recuadro y no se turnan; el de fuera, solo, se sigue leyendo (como antes).
+//       recuadro y no se turnan; el de fuera, cuando se queda solo, sí se lee.
 //     · El ROJO se queda su tiempo: el resultado de otra credencial que no es rojo sale al terminar; el «LEÍDA» provisional de otra, no.
 //     · Al leer OTRA credencial con un resultado que no es rojo a la vista, ése se quita y se ve el letrero gris «LEÍDO…».
 //     · La medición con dos lecturas encimadas: cada resultado contra SU lectura.
@@ -14,25 +14,24 @@
 //  C) La caseta (accesos.html):
 //     · Tableta sola: la vetada con su QR en el recuadro y otra persona con el suyo a la vista: rojo, sin verde, y la otra no se registra.
 //     · Tableta sola con la cámara abierta: si la misma cuenta ya registró a la persona en otra tableta (llega con la copia), «YA
-//       REGISTRADA» (antes, con la lista sin dibujar detrás de la cámara, se registraba otra vez).
+//       REGISTRADA» y un solo registro.
 //     · Tableta sola: el verde de la persona anterior se quita en cuanto la vetada pasa su QR (no espera a su rojo).
 //     · Botones: la copia cree que tiene foto pero el servidor dice que se la quitaron: su foto sale de la MISMA lectura; y la consulta al
 //       servidor sale antes de dibujar la foto de la credencial.
 //     · OBSERVACIÓN no pide la foto de la credencial al lector de la página.
 //     · INCIDENCIA: mientras llega la foto, «Guardando…» y sin «Cancelar».
-//  D) diagnostico.html: una medición mal armada no tumba la pestaña; en ATC, sin pestañas (como antes).
-// Contra las dos plantas (tests/referencia/plantas.sh). La cámara se simula (un lienzo). Personas e IDs inventados.
+//  D) diagnostico.html: una medición mal armada no tumba la pestaña.
+// Contra la planta CDU (tests/referencia/plantas.sh). La cámara se simula (un lienzo). Personas e IDs inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const CDU = 'http://localhost:8796/controlaccesos-cdu/';
-const ATC = 'http://localhost:8796/controlaccesos/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const sql = q => { try { return execSync('mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu', { input: q, stdio: ['pipe', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { return ''; } };
-const post = async (accion, tok, payload = {}, base = CDU) => (await fetch(base + 'api/index.php', {
+const post = async (accion, tok, payload = {}) => (await fetch(CDU + 'api/index.php', {
   method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);   // ver sembrar-cuentas.sql
 const QRS = {};
@@ -118,7 +117,7 @@ async function tableta(b, sesion, op = {}) {
   await ctx.route(u => /^(PERSONA_EN_LINEA|CURSOS_PERSONA)$/.test(new URL(u).searchParams.get('action') || ''), async rt => {
     try { if (+srv.modo) await espera(+srv.modo); await rt.continue(); } catch (e) {}
   });
-  if (sesion) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [op.clave || 'ca_cdu_sesion', sesion]);
+  if (sesion) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, sesion);
   await ctx.addInitScript(() => { window.CA_QR_MEDICION = { libreMs: 3600000 }; });
   await ctx.addInitScript(camara);
   await ctx.addInitScript(instrumento);
@@ -458,13 +457,6 @@ async function subirFoto(codigo, uid) {
        (d1.lista.match(/zona 640×640/g) || []).length === 1 && (d1.lista.match(/Lecturas:/g) || []).length === 2,
        'diagnostico.html (CDU): una medición con otro formato (fechas en número, la zona como texto) se resume con lo que se entiende, una que no se puede leer dice «No se pudo leer el informe» y la buena se sigue viendo (' + d1.reps + ' mediciones, sin error)');
     ok(!p.errores.length, 'sin errores en diagnostico.html' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
-    await ctx.close();
-    ({ ctx, p } = await tableta(b, SES.admin, { clave: 'ca_sesion' }));
-    await p.goto(ATC + 'diagnostico.html');
-    await p.waitForFunction(() => document.getElementById('resumen').textContent !== 'Buscando…', null, { timeout: 8000 }).catch(() => {});
-    const dA = await p.evaluate(() => ({ pestanas: !document.getElementById('pestanas').hidden, med: !document.getElementById('txt-med').hidden, resumen: document.getElementById('resumen').textContent }));
-    ok(!dA.pestanas && !dA.med && /Ninguna tableta ha reportado nada|reporte/.test(dA.resumen),
-       'diagnostico.html en ATC: como antes, sin pestañas ni el texto de la medición (' + dA.resumen.slice(0, 60) + '…)');
     await ctx.close();
   } catch (err) {
     fallas++; console.log('FALLA ' + (err && err.stack || err));

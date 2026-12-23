@@ -1,18 +1,17 @@
 // EL CONTROL DOCUMENTAL, FASE 2 (api/Documental.php, cuidado 51): cada persona que registra su empresa recibe su carnet «TMZ-0001» y queda
 // en la base del personal con sus documentos (los suyos y los de su empresa) como requisitos (q.dc): la caseta le niega la ENTRADA mientras
 // le falte algo, esté en revisión, por corregir o vencido; cuando AVBA aprueba lo que falta, su mismo carnet entra. «Cargar Excel» y
-// Personal y permisos no tocan esos carnets. El proveedor imprime los carnets de su empresa (CARNETS_INGRESO, sólo los suyos). Con las TRES
-// plantas (plantas.sh). Empresas, personas y CURP inventadas.
+// Personal y permisos no tocan esos carnets. El proveedor imprime los carnets de su empresa (CARNETS_INGRESO, sólo los suyos). Contra la
+// planta TMZ (plantas.sh). Empresas, personas y CURP inventadas.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/', TMZ = B + 'controlaccesos-tmz/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sql = (q, base = 'ca_prueba_tmz') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz -e "${q}"`).toString().trim();
 const pedir = async (raiz, accion, tok, payload = {}, metodo = 'POST') => {
   const r = metodo === 'GET'
     ? await fetch(raiz + 'api/index.php?' + new URLSearchParams({ ...payload, action: accion }), { headers: tok ? { Authorization: 'Bearer ' + tok } : {} })
@@ -190,14 +189,6 @@ r = await post(TMZ, 'CARNETS_INGRESO', REV, { quien: 'todos' });
 ok(r.status === 'success' && r.carnets.length === 3, 'la revisión documental imprime todos');
 r = await post(TMZ, 'CARNETS_PDF', P1, { quien: 'todos' });
 ok(r.http === 403, 'el proveedor no manda los carnets por correo ni en PDF del servidor (403)');
-
-// ── 9) Las otras plantas, sin cambios ──
-r = await get(CDU, 'PADRON_CAJA', 'tok-punto1');
-ok(r.status === 'success' && !Object.values(r.personas || {}).some(p => p[3] && p[3].dc), 'CDU: nadie con documentos del control documental');
-r = await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00007', nombre: 'PERSONA DE CDU', empresa: 'X' });
-ok(r.status === 'success', 'CDU: Personal y permisos sigue dando el ID 00007 a mano');
-r = await post(ATC, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00007', nombre: 'PERSONA DE ATC', empresa: 'X' });
-ok(r.status === 'success', 'ATC: también');
 
 console.log(fallas ? `\n${fallas} FALLAS` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

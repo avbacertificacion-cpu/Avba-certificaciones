@@ -1,24 +1,24 @@
-// La planta TMZ (Quantum Tamazunchale, 21/12/2026): la tercera copia del sistema, en su carpeta controlaccesos-tmz con su base
-// de datos y sus cuentas. Pedido del usuario: «Necesito que prepares todo para una nueva planta, quantum tamazunchale, todo lo
-// que ya tenemos». Es lo de CDU (lee el QR del carnet, la ficha de cada persona, la base local…) más los descansos de ATC, con
-// sus propios números para que una credencial de otra planta nunca se tome por la de otra persona: el carnet «TMZ-0001», los IDs
-// del sistema desde el 30001, el QR propio del personal de AVBA desde el 70001 y las credenciales temporales «VIS-0100».
-// Corre con las TRES plantas en el mismo dominio (plantas.sh). La cámara se simula como en
-// cdu_qr_pantalla_test.js. Personas, IDs y credenciales inventados.
+// La planta TMZ (Quantum Tamazunchale), en su carpeta controlaccesos-tmz con su base de datos y sus cuentas (plantas.sh). Pedido del
+// usuario: «Necesito que prepares todo para una nueva planta, quantum tamazunchale, todo lo que ya tenemos». Lee el QR del carnet, con la
+// ficha de cada persona, la base local, la consulta en línea y los descansos programados, y tiene sus propios números para que una
+// credencial de otra planta nunca se tome por la de una persona de aquí: el carnet «TMZ-0001», los IDs del sistema desde el 30001, el QR
+// propio del personal de AVBA desde el 70001 y las credenciales temporales «VIS-0100». La cámara se simula: getUserMedia entrega un lienzo
+// con el QR que «enseña» la persona.
+// (Lo que pasa de una planta a otra: conexion/pruebas/pantalla/app_tmz_pantalla_test.js.) Personas, IDs y credenciales inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
 const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/', TMZ = B + 'controlaccesos-tmz/';
+const TMZ = B + 'controlaccesos-tmz/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz -e "${q}"`).toString().trim();
 const post = async (raiz, accion, tok, payload = {}) => (await fetch(raiz + 'api/index.php', {
   method: 'POST', headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify({ action: accion, payload })
 })).json();
 const get = async (raiz, accion, tok, q = '') => (await fetch(raiz + 'api/index.php?action=' + accion + q, { headers: tok ? { Authorization: 'Bearer ' + tok } : {} })).json();
 const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest('hex').slice(0, 48);   // ver sembrar-cuentas.sql
-const ses = (u, extra) => Object.assign({ token: 'tok-' + u, rol: u === 'admin' ? 'ADMIN' : 'ACCESOS', usuario: u, nombre: u.toUpperCase(), llave_envio: llave(u) }, extra || {});
+const ses = (u, extra) => Object.assign({ token: 'tok-' + u, rol: 'ACCESOS', usuario: u, nombre: u.toUpperCase(), llave_envio: llave(u) }, extra || {});
 const svgQR = t => 'data:image/svg+xml;base64,' + Buffer.from(execSync('php tests/referencia/php/qr_svg.php ' + JSON.stringify(t))).toString('base64');
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const hoyMx = () => new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
@@ -42,11 +42,9 @@ function camara() {
   if (!navigator.mediaDevices) return;
   navigator.mediaDevices.getUserMedia = async () => lienzo.captureStream(15);
 }
-async function equipo(b, raiz, s, op = {}) {
-  const ctx = await b.newContext(op.escritorio ? { viewport: { width: 1200, height: 900 }, timezoneId: 'America/Mexico_City' }
-    : { viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-  const clave = raiz === TMZ ? 'ca_tmz_sesion' : raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+async function equipo(b, s, op = {}) {
+  const ctx = await b.newContext({ viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
+  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, ['ca_tmz_sesion', s]);
   await ctx.addInitScript(camara);
   if (op.agente) await ctx.addInitScript(a => { Object.defineProperty(navigator, 'userAgent', { get: () => a }); }, op.agente);
   const p = await ctx.newPage();
@@ -69,47 +67,30 @@ async function equipo(b, raiz, s, op = {}) {
        'lo de CDU (ficha, base local, consulta en línea, sólo el guardia registra) y los descansos de ATC');
     ok(R.ingreso && R.ingreso.rutaCritica === true && R.ingreso.accesoDenegado === true && R.ingreso.condiciones === true,
        'la base de ingreso con su ruta crítica, el acceso denegado y las condiciones de trabajo');
-    r = await post(CDU, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
-    ok(r.reglas.planta.nombre === 'CDU' && r.reglas.qr.carnet.prefijo === 'AVBA' && JSON.stringify(r.reglas.temporal.prefijos) === '["CDU"]' && r.reglas.descansos === false,
-       'CDU no cambia: carnet «AVBA-0001», temporales «CDU-…», sin descansos');
-    r = await post(ATC, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
-    ok(r.reglas.planta.clave === '' && !r.reglas.qr && r.reglas.descansos === true, 'ATC no cambia');
 
-    // ── 2) La versión anunciada de cada app, aparte ──
+    // ── 2) La versión anunciada de su app ──
     r = await get(TMZ, 'APP_ANUNCIADA', '', '&app=tmz');
     ok(r.status === 'success' && r.app === 'tmz' && r.version === 0, 'la app «AVBA TMZ» pregunta su propia versión anunciada (appMinimaTmz: 0 todavía)');
-    r = await get(TMZ, 'APP_ANUNCIADA', '', '&app=cdu');
-    ok(r.app === 'cdu', 'la de CDU sigue con la suya');
-    r = await get(TMZ, 'APP_ANUNCIADA', '', '&app=../../etc');
-    ok(r.app === 'atc' && r.version === 129, 'una app que no existe cuenta como la de ATC');
+    for (const app of ['otra', '../../etc']) {
+      r = await get(TMZ, 'APP_ANUNCIADA', '', '&app=' + app);
+      ok(r.status === 'success' && r.version === 0, 'por una app que no es la suya no contesta un número (' + app + ')');
+    }
 
     // ── 3) La base de TMZ: el carnet «TMZ-0007» es el ID 00007; sin carnet, el sistema pone desde el 30001 ──
     // (desde la fase 2 del control documental, cuidado 51, los carnets «TMZ-…» los da el control documental: Personal y permisos no
     //  los da de alta a mano; aquí la persona se pone directo en la base, como si ya viniera de ahí)
     r = await post(TMZ, 'PADRON_GUARDAR', 'tok-admin', { codigo: 'TMZ-0007', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES HUASTECA', cargo: 'SOLDADOR' });
     ok(r.status !== 'success' && /control documental/.test(r.message || ''), 'TMZ: «TMZ-0007» es del control documental: Personal y permisos no lo da de alta a mano');
-    sql('ca_prueba_tmz', "INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('7', '00007', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES HUASTECA', 'SOLDADOR', NOW(), NOW(), 'PRUEBA')");
-    ok(sql('ca_prueba_tmz', "SELECT codigo FROM personal WHERE nombre LIKE 'RAMIRO%'") === '00007', 'TMZ: «TMZ-0007» es el ID 00007');
+    sql("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('7', '00007', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES HUASTECA', 'SOLDADOR', NOW(), NOW(), 'PRUEBA')");
+    ok(sql("SELECT codigo FROM personal WHERE nombre LIKE 'RAMIRO%'") === '00007', 'TMZ: «TMZ-0007» es el ID 00007');
     r = await post(TMZ, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre: 'LUCIA FERNANDA OCHOA MIRELES', empresa: 'MONTAJES HUASTECA', cargo: 'AYUDANTE' });
-    ok(r.status === 'success' && sql('ca_prueba_tmz', "SELECT codigo FROM personal WHERE nombre LIKE 'LUCIA%'") === '30001', 'sin carnet, el sistema le pone el 30001 (en CDU empieza en el 10001)');
-    r = await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00007', nombre: 'NORMA ISELA TREVIÑO GARZA', empresa: 'SERVICIOS CDU', cargo: 'ELECTRICISTA' });
-    ok(sql('ca_prueba_cdu', "SELECT nombre FROM personal WHERE codigo = '00007'") === 'NORMA ISELA TREVIÑO GARZA' &&
-       sql('ca_prueba_tmz', "SELECT COUNT(*) FROM personal") === '2', 'cada planta con su base: el 00007 de CDU es otra persona');
+    ok(r.status === 'success' && sql("SELECT codigo FROM personal WHERE nombre LIKE 'LUCIA%'") === '30001', 'sin carnet, el sistema le pone el 30001 (en CDU empieza en el 10001)');
+    ok(sql("SELECT COUNT(*) FROM personal") === '2', 'TMZ guarda su base en su propia base de datos');
     r = await post(TMZ, 'QR_ETIQUETAS', 'tok-admin', { quien: 'ids', ids: '7, 30001' });
     const textos = (r.etiquetas || []).map(e => e.texto).join(',');
     ok(r.status === 'success' && textos === 'TMZ-0007,30001', 'las etiquetas QR de TMZ dicen «TMZ-0007» y «30001» (' + textos + ')');
 
-    // ── 4) Las cuentas: la cuenta dice la planta (cuidado 18), también la de TMZ ──
-    r = await post(TMZ, 'CUENTA_CREAR', 'tok-admin', { usuario: 'tmz.caseta', nombre: 'Caseta TMZ', rol: 'ACCESOS', turno: 'D', password: 'clave-tmz-123' });
-    ok(r.status === 'success', 'una cuenta de guardia de TMZ');
-    r = await post(ATC, 'LOGIN', '', { usuario: 'tmz.caseta', password: 'clave-tmz-123', equipo: { id: 'eq-prueba', desc: 'prueba' } });
-    ok(r.codigo === 'OTRA_PLANTA' && r.planta === 'tmz' && r.planta_nombre === 'TMZ', 'entrando desde ATC, el inicio de sesión sabe que la cuenta es de TMZ');
-    r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'tmz.caseta', nombre: 'Otra', rol: 'ACCESOS', turno: 'D', password: 'clave-otra-123' });
-    ok(r.status !== 'success' && /TMZ/.test(r.message || ''), 'el usuario no se repite en otra planta: «' + (r.message || '') + '»');
-    r = await post(ATC, 'CUENTAS_LISTAR', 'tok-admin');
-    ok((r.plantas_otras || []).some(x => x.clave === 'tmz' && x.nombre === 'TMZ'), 'en Cuentas de ATC, TMZ es una de las «Plantas que puede ver»');
-
-    // ── 5) El QR propio del personal de AVBA de TMZ empieza en el 70001 ──
+    // ── 4) El QR propio del personal de AVBA de TMZ empieza en el 70001 ──
     await post(TMZ, 'ASIS_PLANTA_GUARDAR', 'tok-admin', { nombre: 'TMZ' });
     const PL = (await get(TMZ, 'ASIS_PLANTAS', 'tok-admin')).plantas[0].id;
     r = await post(TMZ, 'ASIS_COLABORADOR_GUARDAR', 'tok-admin', { nombre: 'GERARDO IVAN SOLIS MEZA', puesto: 'CONTROL DE ACCESO', planta_id: PL });
@@ -119,15 +100,13 @@ async function equipo(b, raiz, s, op = {}) {
     r = await post(TMZ, 'CARNETS_AVBA', 'tok-admin', { cuantos: 1 });
     ok(r.status === 'success' && r.qr_desde === 70001, 'el carnet del personal de AVBA también');
 
-    // ── 6) Los descansos programados (de ATC) también en TMZ; en CDU, no ──
+    // ── 5) Los descansos programados ──
     const manana = masDias(hoyMx(), 1);
     r = await post(TMZ, 'DESCANSO_AGREGAR', 'tok-admin', { ids: '7', desde: manana });
     ok(r.status === 'success', 'TMZ: Administración programa un descanso (' + (r.message || '') + ')');
-    r = await post(CDU, 'DESCANSO_AGREGAR', 'tok-admin', { ids: '7', desde: manana });
-    ok(r.status !== 'success', 'CDU sigue sin descansos');
 
-    // ── 7) La caseta de TMZ: el QR «TMZ-0007» registra; el carnet de CDU («AVBA-0007») no es de aquí ──
-    const p = await equipo(b, TMZ, ses('punto1', { turno: 'D' }));
+    // ── 6) La caseta de TMZ: el QR «TMZ-0007» registra; el carnet de CDU («AVBA-0007») no es de aquí ──
+    const p = await equipo(b, ses('punto1', { turno: 'D' }));
     await p.goto(TMZ + 'accesos.html');
     await p.waitForFunction(() => window.CA_PLANTA && document.querySelector('.planta-nombre') && !document.querySelector('.planta-nombre').hidden);
     ok((await p.textContent('h1')).includes('Planta TMZ'), 'la caseta dice «Planta TMZ» en su título');
@@ -145,13 +124,12 @@ async function equipo(b, raiz, s, op = {}) {
     const hecho = await p.textContent('#hecho');
     ok(/ENTRADA REGISTRADA/.test(hecho) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(hecho), 'el carnet «TMZ-0007» registra la ENTRADA de RAMIRO (la base de TMZ)');
     await p.evaluate(() => window.__qr(null));
-    for (let i = 0; i < 40 && sql('ca_prueba_tmz', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00007' AND tipo='entrada'") !== '1'; i++) await espera(250);
-    ok(sql('ca_prueba_tmz', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00007' AND tipo='entrada'") === '1', 'la entrada llega a la base de TMZ');
-    ok(sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM accesos_registros') === '0' && sql('ca_prueba', 'SELECT COUNT(*) FROM accesos_registros') === '0', '…y nada a CDU ni a ATC');
+    for (let i = 0; i < 40 && sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo='00007' AND tipo='entrada'") !== '1'; i++) await espera(250);
+    ok(sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo='00007' AND tipo='entrada'") === '1', 'la entrada llega a la base de TMZ');
 
-    // ── 8) La credencial temporal «VIS-0100»: con ENTRADA se rechaza; con INGRESO TEMPORAL abre su ventana ──
+    // ── 7) La credencial temporal «VIS-0100»: con ENTRADA se rechaza; con INGRESO TEMPORAL abre su ventana ──
     await p.waitForSelector('#hecho', { state: 'hidden', timeout: 9000 }).catch(() => {});
-    const antes = sql('ca_prueba_tmz', 'SELECT COUNT(*) FROM accesos_registros');
+    const antes = sql('SELECT COUNT(*) FROM accesos_registros');
     await p.click('.cap.ent');
     await p.waitForSelector('#lqr:not([hidden])');
     await p.evaluate(u => window.__qr(u), svgQR('VIS-0100'));
@@ -159,7 +137,7 @@ async function equipo(b, raiz, s, op = {}) {
     await p.waitForFunction(() => /CREDENCIAL TEMPORAL/.test(document.getElementById('toast').textContent), null, { timeout: 4000 }).catch(() => {});
     ok(/CREDENCIAL TEMPORAL/.test(await p.textContent('#toast')), '«VIS-0100» con ENTRADA: «usa INGRESO TEMPORAL»');
     await espera(800);
-    ok(sql('ca_prueba_tmz', 'SELECT COUNT(*) FROM accesos_registros') === antes, '…y no se registra nada');
+    ok(sql('SELECT COUNT(*) FROM accesos_registros') === antes, '…y no se registra nada');
     await p.evaluate(() => window.__qr(null));
     await p.click('.cap.tmpe');
     await p.waitForSelector('#lqr:not([hidden])');
@@ -170,26 +148,15 @@ async function equipo(b, raiz, s, op = {}) {
     await p.screenshot({ path: 'tests/referencia/pantalla/tmz_caseta.png' });
     await p.context().close();
 
-    // ── 9) La app «AVBA TMZ» (su agente): es sólo de TMZ; una página de otra planta se cambia sola a la de TMZ ──
-    const a = await equipo(b, null, null, { agente: 'Mozilla/5.0 (Linux; Android 14; Tableta) AppleWebKit/537.36 Chrome/120 Mobile AVBAPlanta/tmz' });
-    await a.goto(ATC + 'login.html');
-    await a.waitForURL(/controlaccesos-tmz\/login\.html/, { timeout: 8000 }).catch(() => {});
-    ok(/controlaccesos-tmz\/login\.html/.test(a.url()), 'la app de TMZ abre una página de ATC y se cambia sola a la de TMZ');
-    ok(await a.evaluate(() => CA_PLANTA.app === 'tmz' && CA_PLANTA.appNombre === 'AVBA TMZ' && CA_PLANTA.apk === 'avba-control-accesos-tmz'),
-       'sabe que es «AVBA TMZ», con su propia APK');
-    await a.fill('#usuario', 'admin').catch(() => {});
-    await a.context().close();
-
-    // ── 10) El menú de Administración de ATC ofrece ir a CDU y a TMZ; Cuentas dice que los correos de cada planta van aparte ──
-    const m = await equipo(b, ATC, ses('admin'), { escritorio: true });
-    await m.goto(ATC + 'index.html');
-    await m.waitForSelector('#otra-planta:not([hidden])', { timeout: 8000 });
-    const otra = await m.textContent('#otra-planta');
-    ok(/Ir a la planta CDU/.test(otra) && /Ir a la planta TMZ/.test(otra), 'el menú de Administración en ATC: «Ir a la planta CDU · Ir a la planta TMZ»');
-    await m.goto(ATC + 'cuentas.html');
-    await m.waitForSelector('#co-planta a', { timeout: 8000 });
-    ok(await m.isVisible('#co-ir-cdu') && await m.isVisible('#co-ir-tmz'), 'Cuentas: «Ir a Cuentas de la planta CDU» y «…de la planta TMZ»');
-    await m.context().close();
+    // ── 8) Su app, «AVBA TMZ» (se reconoce por su agente) ── (una planta que todavía usa la de ATC no pasa por aquí)
+    if (!/apk: 'avba-control-accesos-tmz'/.test(await (await fetch(TMZ + 'js/planta.js')).text())) console.log('  (todavía sin app propia)');
+    else {
+      const a = await equipo(b, null, { agente: 'Mozilla/5.0 (Linux; Android 14; Tableta) AppleWebKit/537.36 Chrome/120 Mobile AVBAPlanta/tmz' });
+      await a.goto(TMZ + 'login.html');
+      ok(await a.evaluate(() => CA_PLANTA.app === 'tmz' && CA_PLANTA.appNombre === 'AVBA TMZ' && CA_PLANTA.apk === 'avba-control-accesos-tmz'),
+         'su app sabe que es «AVBA TMZ», con su propia APK');
+      await a.context().close();
+    }
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

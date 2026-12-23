@@ -1,21 +1,20 @@
-// El perfil «Auxiliar» en sus pantallas (sólo CDU; cuidado 30), como en un iPhone (390 px). Pedido del usuario: «necesito poder
-// crear un usuario que sea auxiliar, es decir, ese usuario solo podrá entrar a la pestaña para subir el Excel». Cuentas lo ofrece
-// con su nota (en ATC no); al iniciar sesión llega a cargar-base.html (sin «Preparando este equipo»), que sólo tiene la tarjeta de
-// SharePoint, «Cargar Excel» con su revisión completa («Es la misma persona» incluida), «Cambiar mi contraseña» y «Salir»; cada
-// petición de la página está en su lista blanca; las demás páginas lo regresan a la suya; un Excel más viejo no le deja «Cargar a la
-// base»; Administración ve su carga en «Últimas cargas de la base» con «(auxiliar)» y lo ve como él en la vista previa. Contra las
-// dos plantas (tests/referencia/plantas.sh). Personas inventadas.
+// El perfil «Auxiliar» en sus pantallas (cuidado 30), como en un iPhone (390 px). Pedido del usuario: «necesito poder crear un usuario
+// que sea auxiliar, es decir, ese usuario solo podrá entrar a la pestaña para subir el Excel». Cuentas lo ofrece con su nota; al
+// iniciar sesión llega a cargar-base.html (sin «Preparando este equipo»), que sólo tiene la tarjeta de SharePoint, «Cargar Excel» con
+// su revisión completa («Es la misma persona» incluida), los permisos de dispositivos electrónicos («el perfil de auxiliar deberá
+// poder asignar permisos de dispositivos electrónicos»), «Cambiar mi contraseña» y «Salir»; cada petición de la página está en su
+// lista blanca; las demás páginas lo regresan a la suya; un Excel más viejo o con la hoja ordenada no le deja «Cargar a la base»;
+// Administración ve su carga en «Últimas cargas de la base» con «(auxiliar)» y lo ve como él en la vista previa, sólo para ver.
+// Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
 const { chromium, devices } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const CDU = 'http://localhost:8796/controlaccesos-cdu/';
-const ATC = 'http://localhost:8796/controlaccesos/';
-const D = '/tmp/ca_auxiliar_pantalla/';
+const D = require('os').tmpdir() + '/ca-cdu-auxiliar/';
 const PASS = 'clave-auxiliar-1';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
-const espera = ms => new Promise(r => setTimeout(r, ms));
 // Lo que la página del auxiliar puede pedir (api/index.php): nada más
 const PERMITIDAS = ['INSTALAR_ESTADO', 'SESION', 'SP_ENLACE', 'SP_ENLACE_GUARDAR', 'PADRON_IMPORTAR', 'CAMBIAR_MI_CONTRASENA', 'LOGOUT', 'LOGIN', 'APP_ANUNCIADA', 'APP_DIAGNOSTICO',
                     'PERMISOS_PERSONA', 'PERMISO_AGREGAR', 'PERMISO_QUITAR', 'PERMISOS_IMPORTAR'];   // los permisos de dispositivos electrónicos (16/12/2026)
@@ -119,7 +118,7 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
     let r = await cargarComoAdmin(D + 'b1.xlsx');
     ok(r.status === 'success' && r.aplicado, 'CDU: Administración carga la primera base (4 personas inventadas)');
 
-    // ══ 1) Cuentas: CDU ofrece «Auxiliar» con su nota; ATC no ══
+    // ══ 1) Cuentas ofrece «Auxiliar» con su nota ══
     let ctx = await contexto(b, ['ca_cdu_sesion', { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }]);
     let p = vigilar(await ctx.newPage());
     await p.goto(CDU + 'cuentas.html');
@@ -128,17 +127,6 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
     await p.click('#b-nueva');
     await p.selectOption('#c-rol', 'AUXILIAR');
     ok(await visible(p, '#nota-aux') && /sube el Excel/.test(await texto(p, '#nota-aux')) && !(await visible(p, '#campos-guardia')), '…con su nota (sólo sube el Excel de la base) y sin turno');
-    await ctx.close();
-    ctx = await contexto(b, ['ca_sesion', { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }]);
-    p = vigilar(await ctx.newPage());
-    await p.goto(ATC + 'cuentas.html');
-    await p.waitForSelector('#lista .cuenta, #lista p, #lista table', { timeout: 8000 }).catch(() => {});
-    await espera(500);
-    ok(await p.$('#c-rol option[value="AUXILIAR"]') === null, 'ATC: Cuentas no ofrece el perfil «Auxiliar»');
-    await p.goto(ATC + 'cargar-base.html');
-    await p.waitForURL(/personal\.html$/, { timeout: 8000 }).catch(() => {});
-    ok(/personal\.html$/.test(p.url()), 'ATC: Administración que abre cargar-base.html va a Personal y permisos');
-    ok(!(await visible(p, '#c-sp')) && !(await visible(p, '#c-cargas')), 'ATC: Personal y permisos sin la tarjeta de SharePoint ni «Últimas cargas de la base»');
     await ctx.close();
     r = await api(CDU, 'tok-admin', 'CUENTA_CREAR', { usuario: 'aux.base', nombre: 'MARIELA AUXILIAR DE PRUEBA', rol: 'AUXILIAR', password: PASS });
     ok(r.status === 'success', 'CDU: Administración crea la cuenta del auxiliar');
@@ -182,7 +170,8 @@ const sinScrollLateral = p => p.evaluate(() => document.documentElement.scrollWi
        'Un carnet con el nombre de otra persona se detiene y le dice que lo marque si es la misma persona');
     ok(await p.$('#imp-problemas input[data-misma]') !== null, '…con la casilla «Es la misma persona» en su renglón');
     ok(/la misma persona.*márcalo ahí antes de cargar/i.test(await texto(p, '#imp-problemas-aux')), '…y la nota de arriba lo explica');
-    await p.check('#imp-problemas input[data-misma]');
+    // (click y no check: al contestar la revisión la casilla se vuelve a dibujar y check se quedaría esperando la de antes)
+    await p.click('#imp-problemas input[data-misma]');
     await p.waitForSelector('#imp-misma', { timeout: 10000 });
     await p.waitForFunction(() => !document.getElementById('imp-revisar').disabled, null, { timeout: 10000 });
     const filasM = await p.$$eval('#imp-misma-t tbody tr', l => l.map(tr => tr.textContent));

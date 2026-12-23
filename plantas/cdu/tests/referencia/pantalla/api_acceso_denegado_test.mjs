@@ -5,11 +5,10 @@
 // PARO, la BS sin título; en EMERSON, otra): viaja con los requisitos (q.dn: el motivo, '' si no trae) a la caseta (PADRON_CAJA, la
 // consulta en línea, «Buscar persona»), el estado la pone primero como critico (también al personal de AVBA), una ENTRADA que llega de
 // un teléfono que no lo sabía responde `denegado`, el intento es la incidencia DENEGADO (no pinta a la persona después) y la revisión de
-// la carga la cuenta. Contra las dos plantas (tests/referencia/plantas.sh): CDU la tiene y ATC no. Personas, NSS y fechas inventados.
+// la carga la cuenta. Contra la planta CDU (tests/referencia/plantas.sh). Personas, NSS y fechas inventados.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 const CDU = 'http://localhost:8796/controlaccesos-cdu/api/index.php';
-const ATC = 'http://localhost:8796/controlaccesos/api/index.php';
 const D = '/tmp/ca_denegado_prueba/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
@@ -34,14 +33,14 @@ let n = 0; const uid = p => p + '-den-' + Date.now().toString(36) + '-' + (++n);
  * «TIEMPO DE SUSPENSIÓN»); PARO con la leyenda en la BS (sin título: ahí también van las condiciones de trabajo); EMERSON en otra.
  * Cada renglón: [carnet, nombre, empresa, la celda de la leyenda (o de la condición), la celda de las sanciones]
  */
-function excel(ruta, hojas, carnet = true) {
+function excel(ruta, hojas) {
   fs.mkdirSync(D, { recursive: true });
   fs.writeFileSync(D + 'hojas.json', JSON.stringify(hojas));
-  execSync(`python3 - "${ruta}" "${D}hojas.json" "${carnet ? 'CARNET' : 'ID'}" "${dia(-20)}" "${dia(170)}" <<'EOF'
+  execSync(`python3 - "${ruta}" "${D}hojas.json" "${dia(-20)}" "${dia(170)}" <<'EOF'
 import sys, json, datetime, openpyxl
-ruta, hojas, colId, fecha, vig = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3], sys.argv[4], sys.argv[5]
+ruta, hojas, fecha, vig = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3], sys.argv[4]
 f = lambda x: datetime.datetime.strptime(x, '%Y-%m-%d')
-TIT = [colId, 'N° IMSS', 'SUA OCTUBRE 2026', 'NOMBRE COMPLETO', 'EMPRESA', 'CERTIFICADO APROBADO', 'Antidoping', 'FECHA INDUCCION ',
+TIT = ['CARNET', 'N° IMSS', 'SUA OCTUBRE 2026', 'NOMBRE COMPLETO', 'EMPRESA', 'CERTIFICADO APROBADO', 'Antidoping', 'FECHA INDUCCION ',
        'CALIFICACIÓN INDUCCIÓN', 'VIGENCIA DE INDUCCION', 'SANCIONES APLICADAS', 'TIEMPO DE SUSPENSIÓN']
 COL = {'GE Y SUS CONTRATISTAS': 92, 'PARO': 71, 'EMERSON': 75}         # CN, BS y BW (1 = A)
 wb = openpyxl.Workbook(); primera = True
@@ -81,11 +80,9 @@ const EMERSON = [
   ['AVBA-1002', 'ISAURA BEATRIZ CANTU LOZANO', 'INSTRUMENTOS DEL BAJIO', '', '']
 ];
 
-// ══ CDU ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-let reg = await get(CDU, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
+// ══ La regla y la carga de la base ═════════════════════════════════════════════════════════════════════════════════════════
+const reg = await get(CDU, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
 ok(((reg.reglas || reg).ingreso || {}).accesoDenegado === true, 'CDU: las reglas de la caseta traen la del ACCESO DENEGADO (ingreso.accesoDenegado)');
-reg = await get(ATC, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1');
-ok(((reg.reglas || reg).ingreso || {}).accesoDenegado === undefined, 'ATC: sus reglas no la traen');
 
 excel(D + 'cdu.xlsx', [['GE Y SUS CONTRATISTAS', GE], ['EMERSON', EMERSON], ['PARO', PARO]]);
 let r = await cargar(CDU, D + 'cdu.xlsx', 'revisar');
@@ -171,23 +168,6 @@ r = await cargar(CDU, D + 'cdu2.xlsx', 'revisar');
 ok((r.requisitos || {}).cambian === 0, 'CDU: el mismo Excel otra vez: nadie cambia');
 r = await post(CDU, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: hace(5), lugar: 'ACCESO', codigo: 'AVBA-0001', origen: 'tarjeta' });
 ok(r.status === 'success' && !('denegado' in r), 'CDU: sin la leyenda, la entrada de RAMIRO ya no avisa');
-
-// ══ ATC: no la tiene ══════════════════════════════════════════════════════════════════════════════════════════════════════
-excel(D + 'atc.xlsx', [['GE Y SUS CONTRATISTAS', GE.map(x => [x[0].replace('AVBA-', '0'), ...x.slice(1)])]], false);
-r = await cargar(ATC, D + 'atc.xlsx', 'aplicar');
-ok(r.status === 'success' && r.requisitos && !r.requisitos.denegados, 'ATC: la carga no cuenta ACCESO DENEGADO: ' + JSON.stringify(r.requisitos && r.requisitos.denegados));
-r = await get(ATC, 'PADRON_CAJA', 'tok-punto1');
-const pa = r.personas || {};
-ok(pa['1'] && pa['1'][3] && !('dn' in pa['1'][3]) && !('dn' in ((pa['5'] || [])[3] || {})), 'ATC: la copia de la base no trae «dn»');
-ok(pa['6'] && pa['6'][3] && pa['6'][3].sa === 'ACCESO DENEGADO: REINCIDENCIA', 'ATC: lo de la columna de sanciones sigue siendo una sanción (como siempre)');
-r = await get(ATC, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00001' });
-ok(!((r.requisitos || {}).estado || []).some(x => x[0] === 'dn' || x[1] === 'critico'), 'ATC: «Buscar persona» no dice nada del ACCESO DENEGADO');
-r = await post(ATC, 'ACCESO_REGISTRAR', 'tok-punto1', { uid: uid('r'), tipo: 'entrada', capturado: hace(10), lugar: 'ACCESO', codigo: '00001', origen: 'tarjeta' });
-ok(r.status === 'success' && !('denegado' in r), 'ATC: la entrada se registra sin aviso');
-r = await post(ATC, 'ACCESO_INCIDENCIA', 'tok-punto1', { uid: uid('i'), incidencia: 'DENEGADO', capturado: hace(9), lugar: 'ACCESO', codigo: '00001', origen: 'tarjeta' });
-ok(r.status === 'error', 'ATC: el tipo de incidencia DENEGADO no existe');
-r = await get(ATC, 'TABLERO', 'tok-admin', { periodo: 'hoy' });
-ok(!(r.incidencias_tipo || []).some(x => x.tipo === 'DENEGADO') && (r.incidencias_tipo || []).some(x => x.tipo === 'VETADO'), 'ATC: el tablero sigue con sus mismos tipos de incidencia');
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTODO BIEN');
 process.exit(fallas ? 1 : 0);

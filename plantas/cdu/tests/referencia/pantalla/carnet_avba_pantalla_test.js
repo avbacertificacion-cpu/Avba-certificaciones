@@ -1,7 +1,7 @@
 // EL CARNET DEL PERSONAL DE AVBA para enmicar (carnet-avba.html, CARNETS_AVBA → Asistencia::carnets; cuidado 38). Pedido del usuario,
 // con el PDF de los carnets de ingreso: «Este es el diseño que manejamos para los QRs. Necesito que me lo mejores para el personal de
-// AVBA y que se pueda generar desde la propia plataforma». Contra las dos plantas (plantas.sh), con personas inventadas:
-//  · ATC (sin QR propio): la página dice que ahí no hay carnet de AVBA; en CDU, la planta (PLANTA) no entra.
+// AVBA y que se pueda generar desde la propia plataforma». Contra la planta CDU (plantas.sh), con personas inventadas:
+//  · Los imprimen Nómina y Administración AVBA: al administrador de la planta no se los da el servidor ni lo deja entrar la página.
 //  · El servidor: cuántos hay (cuantos), cada carnet con su QR de AVBA dibujado, nombre, puesto, sangre (de su registro aprobado) y
 //    turno, SIN FOTO (pedido del usuario, 14/12/2026: «El carnet de AVBA sin foto»: aunque la caseta ya le tomó su fotografía, no se
 //    manda); quien no es colaborador activo con su QR va en no_son; la vista previa la arma.
@@ -13,13 +13,11 @@
 const { chromium } = require('playwright');
 const { execSync, execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path'), os = require('os');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const JSQR = fs.readFileSync(path.join(__dirname, '../../../js/qr/jsQR.min.js'), 'utf8');
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
-const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
-const cdu = q => sql('ca_prueba_cdu', q);
+const cdu = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu -e "${q}"`).toString().trim();
 const texto = async (p, sel) => ((await p.textContent(sel)) || '').replace(/\s+/g, ' ').trim();
 const post = async (raiz, accion, tok, payload = {}, h = {}) => (await fetch(raiz + 'api/index.php', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, h), body: JSON.stringify({ action: accion, payload }) })).json();
 const clabe = base17 => { const w = [3, 7, 1]; let s = 0; for (let i = 0; i < 17; i++) s += (+base17[i] * w[i % 3]) % 10; return base17 + ((10 - s % 10) % 10); };
@@ -29,10 +27,9 @@ const JPG = Buffer.from(execSync(`php -r '$i=imagecreatetruecolor(960,720); imag
 const NOMINA = { token: 'tok-nomina', rol: 'NOMINA', usuario: 'nomina', nombre: 'NOMINA DE PRUEBA' };
 const PLANTA = { token: 'tok-planta', rol: 'PLANTA', usuario: 'planta', nombre: 'ADMINISTRADOR DE PLANTA' };
 
-async function pagina(b, raiz, s, ancho = 1200) {
+async function pagina(b, s, ancho = 1200) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 900 }, timezoneId: 'America/Mexico_City', deviceScaleFactor: 1 });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   return p;
@@ -86,9 +83,7 @@ async function leerQrDePantalla(p) {
     ok(ap.status === 'success' && fo.status === 'success', 'RAMIRO: su registro aprobado (sangre O+) y su fotografía de la caseta');
 
     // ── El servidor ──
-    let r = await post(ATC, 'CARNETS_AVBA', 'tok-nomina', { cuantos: 1 });
-    ok(r.status === 'error' && /ATC/.test(r.message) && /credencial del cliente/.test(r.message), 'ATC (sin QR propio): no hay carnet de AVBA — ' + r.message);
-    r = await post(CDU, 'CARNETS_AVBA', 'tok-planta', { cuantos: 1 });
+    let r = await post(CDU, 'CARNETS_AVBA', 'tok-planta', { cuantos: 1 });
     ok(r.status === 'error', 'CDU: el administrador de la planta no los imprime (sólo Nómina y Administración)');
     r = await post(CDU, 'CARNETS_AVBA', 'tok-nomina', { cuantos: 1 });
     ok(r.status === 'success' && r.total === 3 && r.plantas.length === 1 && r.plantas[0].n === 3 && r.turnos === true && !r.carnets, 'cuantos: 3 en la planta CDU, sin armar nada');
@@ -106,20 +101,15 @@ async function leerQrDePantalla(p) {
     r = await post(CDU, 'CARNETS_AVBA', 'tok-admin', { cuantos: 1 }, { 'X-Vista-Previa': 'rol:NOMINA' });
     ok(r.status === 'success' && r.total === 3, 'la vista previa de los perfiles (como Nómina) también los arma');
 
-    // ── ATC y la planta en la página ──
-    let p = await pagina(b, ATC, NOMINA);
-    await p.goto(ATC + 'carnet-avba.html');
-    await p.waitForSelector('#sin-permiso:not([hidden])');
-    ok(/ATC/.test(await texto(p, '#sin-permiso-tx')) && await p.isHidden('#controles'), 'ATC: la página dice que ahí no hay carnet de AVBA');
-    await p.context().close();
-    p = await pagina(b, CDU, PLANTA);
+    // ── El administrador de la planta en la página ──
+    const p = await pagina(b, PLANTA);
     await p.goto(CDU + 'carnet-avba.html');
     await p.waitForSelector('#sin-permiso:not([hidden])');
     ok(await p.isHidden('#controles'), 'CDU: el administrador de la planta no entra');
     await p.context().close();
 
     // ── Nómina: Colaboradores → «🪪 Imprimir carnets» ──
-    const n = await pagina(b, CDU, NOMINA);
+    const n = await pagina(b, NOMINA);
     await n.goto(CDU + 'asistencia.html');
     await n.click('#pestanas button[data-v=colab]');
     await n.waitForSelector('#c-lista .reng');
@@ -207,7 +197,7 @@ async function leerQrDePantalla(p) {
     await n.context().close();
 
     // ── En un teléfono (390 px): nada se sale de lado y la hoja se ve reducida ──
-    const t = await pagina(b, CDU, NOMINA, 390);
+    const t = await pagina(b, NOMINA, 390);
     await t.goto(CDU + 'carnet-avba.html');
     await t.waitForSelector('#controles:not([hidden])');
     await t.click('#b-preparar');

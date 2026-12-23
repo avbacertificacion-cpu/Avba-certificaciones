@@ -4,14 +4,13 @@
 // automáticamente, preferentemente utilizando para el usuario alguna parte de la empresa… La contraseña puede ser aleatoria». El administrador
 // de la planta (PLANTA) y Administración AVBA escriben el nombre y el correo; la empresa queda dada de alta con su cuenta y le llegan (desde el
 // correo del Sistema de Gestión: un servidor de correo de PRUEBA, smtp_falso.mjs) la dirección del portal, su usuario y su contraseña.
-// Con las TRES plantas (plantas.sh). Empresas, RFC y correos inventados.
+// Contra la planta TMZ (plantas.sh). Empresas, RFC y correos inventados.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { smtpFalso } from './smtp_falso.mjs';
 
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/', TMZ = B + 'controlaccesos-tmz/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 const PUERTO_SMTP = 2528, DE = 'certificaciones@avba.com.mx';
 const CONFIG_GESTION = '/tmp/ca-plantas/config/config.php';
 let fallas = 0;
@@ -33,7 +32,8 @@ const esperar = ms => new Promise(r => setTimeout(r, ms));
 
 const smtp = await smtpFalso({ puerto: PUERTO_SMTP });
 try {
-  // El correo de salida: el del «Sistema de Gestión» de prueba (como api_correo_test.mjs)
+  // El correo de salida: el del «Sistema de Gestión», armado aquí igual que en el hosting (su config.php en la raíz del sitio y su tabla
+  // avba_smtp_config)
   root(`DROP DATABASE IF EXISTS ca_prueba_gestion; CREATE DATABASE ca_prueba_gestion CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
         GRANT ALL ON ca_prueba_gestion.* TO 'prueba'@'127.0.0.1'; FLUSH PRIVILEGES;`);
   sql(`CREATE TABLE avba_smtp_config (id INT PRIMARY KEY, host VARCHAR(190), port INT, encryption VARCHAR(10), username VARCHAR(190), password VARCHAR(190),
@@ -48,11 +48,8 @@ define('DB_PASS', 'prueba');
 `);
 
   const entrar = (u, p) => post(TMZ, 'LOGIN', '', { usuario: u, password: p });
-  // ── Sólo donde está el control documental (TMZ) ──
-  let r = await post(ATC, 'DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com', empresa: 'Montajes Demo' });
-  ok(r.status === 'error' && /no está el control documental/.test(r.message), 'ATC: no hay invitaciones («' + r.message + '»)');
-  r = await get(CDU, 'DOC_INVITACIONES', 'tok-planta');
-  ok(r.status === 'error' && /no está el control documental/.test(r.message), 'CDU: tampoco');
+  // ── Un enlace sin cuenta no existe; el menú del administrador de la planta ofrece invitar ──
+  let r;
   for (const a of ['DOC_INV_VER', 'DOC_INV_ACEPTAR']) {
     r = await post(TMZ, a, '', {}, { 'X-Invitacion': 'x'.repeat(32) });
     ok(r.http === 401, a + ' (el enlace sin cuenta de antes) ya no existe: pide sesión');
@@ -95,15 +92,12 @@ define('DB_PASS', 'prueba');
   const volcado = execSync('mysqldump --skip-extended-insert -uprueba -pprueba -h127.0.0.1 ca_prueba_tmz').toString();
   ok(!volcado.includes(A.clave), 'la contraseña no queda escrita en ninguna tabla de la base');
 
-  // ── El usuario sale del nombre, sin repetirse (tampoco con las otras plantas) ──
+  // ── El usuario sale del nombre, sin repetirse ──
   const nombres = [['Montajes del Golfo SA de CV', 'montajes.golfo'], ['Grupo Andamios y Estructuras S. de R.L.', 'andamios'], ['La Peña Ñandú', 'pena'], ['Soluciones 3M Demo', 'soluciones'], ['R y S', 'rys'], ['Planta Demo', 'planta.demo']];
   for (const [n, u] of nombres) {
     r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'c' + Math.random().toString(36).slice(2, 8) + '@demo.com', empresa: n });
     ok(r.status === 'success' && r.usuario === u, '«' + n + '» → «' + r.usuario + '»');
   }
-  r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'electrica', nombre: 'GUARDIA DE CDU', rol: 'ACCESOS', turno: 'D', password: 'Guardia2026' });
-  r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'e@demo.com', empresa: 'Eléctrica Demo' });
-  ok(r.usuario === 'electrica.demo', 'si ese usuario ya existe en otra planta, toma el siguiente («' + r.usuario + '»)');
 
   // ── Una que ya está ──
   r = await post(TMZ, 'DOC_INVITAR', 'tok-planta', { correo: 'otro@demo.com', empresa: 'MONTAJES INDUSTRIALES DEL NORTE SA DE CV' });

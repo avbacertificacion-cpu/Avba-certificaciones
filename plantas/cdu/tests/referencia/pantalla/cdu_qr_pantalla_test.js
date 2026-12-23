@@ -1,13 +1,15 @@
-// Planta CDU: la copia del sistema en su propia carpeta (controlaccesos-cdu), con su base de datos y sus cuentas, que lee el
-// QR de la credencial con la cámara del equipo (js/lector-qr.js + jsQR). Corre contra las DOS plantas en el mismo dominio,
-// como en el hosting (tests/referencia/plantas.sh): http://localhost:8796/controlaccesos/ (ATC) y …/controlaccesos-cdu/ (CDU).
+// La planta CDU en su carpeta (controlaccesos-cdu; tests/referencia/plantas.sh), con su base de datos y sus cuentas: lee el QR de la
+// credencial con la cámara del equipo (js/lector-qr.js + jsQR) en la caseta —ENTRADA, SALIDA, el carnet «AVBA-0287», escribir el ID,
+// INGRESO TEMPORAL y la lectura continua, que se sale manteniendo el botón también en un iPhone— y en el servicio médico, e imprime
+// las etiquetas, que se leen igual. Lo que guarda en el navegador lleva su prefijo («ca_cdu_») y cerrar su sesión no toca las demás.
+// (Entrar con la cuenta de otra planta y la app de ATC en CDU: conexion/pruebas/pantalla/plantas_login_pantalla_test.js.)
 // La cámara se simula: getUserMedia entrega un lienzo en el que la prueba dibuja el QR que «enseña» la persona.
 // Personas, IDs y credenciales inventados.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
 const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = B + 'controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
 const sql = (base, q) => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base} -e "${q}"`).toString().trim();
@@ -48,12 +50,11 @@ function camara() {
   if (!navigator.mediaDevices) return;
   navigator.mediaDevices.getUserMedia = async c => { window.__cam.abiertas++; window.__cam.pedidas.push(c); return lienzo.captureStream(15); };
 }
-async function equipo(b, raiz, s, op = {}) {
+async function equipo(b, s, op = {}) {
   const ctx = await b.newContext(op.escritorio ? { viewport: { width: 1200, height: 900 }, timezoneId: 'America/Mexico_City' }
     : { viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City' });
-  // La sesión como la deja login.html: en CDU, con el prefijo de su planta (js/planta.js)
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  // La sesión como la deja login.html, con el prefijo de su planta (js/planta.js)
+  if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   await ctx.addInitScript(camara);
   if (op.app) await ctx.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, Plugins: {} }; });
   const p = await ctx.newPage();
@@ -65,28 +66,21 @@ async function equipo(b, raiz, s, op = {}) {
 (async () => {
   const b = await chromium.launch();
   try {
-    // Una cuenta de guardia propia de cada planta (para la tableta del paso 8: la cuenta dice la planta)
-    let c1 = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'cdu.caseta', nombre: 'Caseta CDU', rol: 'ACCESOS', turno: 'D', password: 'clave-cdu-123' });
-    let c2 = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'atc.caseta', nombre: 'Caseta ATC', rol: 'ACCESOS', turno: 'D', password: 'clave-atc-123' });
-    ok(c1.status === 'success' && c2.status === 'success', 'una cuenta de guardia propia de cada planta');
-    // ── Las bases: el mismo ID, una persona distinta en cada planta (cada una tiene la suya) ──
-    let r = await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'CONSTRUCTORA DEL NORTE', cargo: 'SOLDADOR' });
+    // ── La base de CDU: dos personas ──
+    const r = await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'CONSTRUCTORA DEL NORTE', cargo: 'SOLDADOR' });
     ok(r.status === 'success', 'CDU: se agrega una persona a su base (' + (r.message || '') + ')');
     await post(CDU, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00412', nombre: 'LUCIA FERNANDA OCHOA MIRELES', empresa: 'MONTAJES DEL BAJIO', cargo: 'AYUDANTE' });
-    r = await post(ATC, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'NORMA ISELA TREVIÑO GARZA', empresa: 'SERVICIOS ATC', cargo: 'ELECTRICISTA' });
-    ok(r.status === 'success', 'ATC: su base tiene a otra persona con el ID 00287');
-    ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal") === '2' && sql('ca_prueba', "SELECT COUNT(*) FROM personal WHERE clave='287'") === '1',
-       'cada planta guarda su base en su propia base de datos');
+    ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM personal") === '2', 'CDU guarda su base en su propia base de datos');
 
     // ── 1) La caseta de CDU: ENTRADA lee el QR de la credencial ──
-    const p = await equipo(b, CDU, ses('punto1', { turno: 'D' }));
+    const p = await equipo(b, ses('punto1', { turno: 'D' }));
     await p.goto(CDU + 'accesos.html');
     await p.waitForFunction(() => window.CA_PLANTA && document.querySelector('.planta-nombre') && !document.querySelector('.planta-nombre').hidden);
     ok((await p.textContent('h1')).includes('Planta CDU'), 'la caseta dice «Planta CDU» en su título');
     ok(await p.evaluate(() => CA_PLANTA.lector === 'qr' && !!window.CA_LECTOR_QR), 'la planta CDU usa el lector de QR de la página');
     await p.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
     ok(true, 'el lector de QR (jsQR) se bajó al abrir la página');
-    // La base de CDU en el teléfono (no la de ATC)
+    // La base de CDU en el teléfono
     await p.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.total === 2; } catch (e) { return false; } }, null, { timeout: 10000 });
     ok(await p.evaluate(() => localStorage.getItem.call(localStorage, 'ca_cdu_padron') !== null), 'la copia de la base se guarda como «ca_cdu_padron»');
 
@@ -109,7 +103,6 @@ async function equipo(b, raiz, s, op = {}) {
     await p.evaluate(() => window.__qr(null));
     for (let i = 0; i < 40 && sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00287' AND tipo='entrada'") !== '1'; i++) await espera(250);
     ok(sql('ca_prueba_cdu', "SELECT COUNT(*) FROM accesos_registros WHERE codigo='00287' AND tipo='entrada'") === '1', 'la entrada llega a la base de CDU');
-    ok(sql('ca_prueba', "SELECT COUNT(*) FROM accesos_registros") === '0', '…y nada a la de ATC');
     ok(sql('ca_prueba_cdu', "SELECT origen FROM accesos_registros WHERE codigo='00287' LIMIT 1") === 'tarjeta', 'el registro dice que se leyó (no escrito a mano)');
 
     // ── 2) Un QR que no es de una credencial: lo dice y sigue buscando; una credencial temporal con ENTRADA se rechaza ──
@@ -264,7 +257,31 @@ async function equipo(b, raiz, s, op = {}) {
     ok(await p.isVisible('#fijo-elegir'), 'mantener 2 s: sale de la cámara y se vuelve a elegir entrada o salida');
     ok(await p.evaluate(() => window.__cam.abiertas) >= 5, 'la cámara se abrió para cada lectura (' + await p.evaluate(() => window.__cam.abiertas) + ' veces)');
 
-    // ── 6) Los datos de cada planta en el navegador: CDU con su prefijo, ATC como siempre ──
+    // ── 5b) En otra pestaña de ese navegador entró Administración: lo que se registra en esta caseta sigue siendo del guardia que dice arriba ──
+    const suya = await p.evaluate(s => { const a = localStorage.getItem('ca_sesion'); localStorage.setItem('ca_sesion', JSON.stringify(s)); return a; }, ses('admin', { rol: 'ADMIN' }));
+    await p.waitForSelector('#hecho', { state: 'hidden', timeout: 9000 }).catch(() => {});
+    const salidas = () => sql('ca_prueba_cdu', "SELECT CONCAT(COUNT(*), '|', IFNULL(MAX(usuario), '')) FROM accesos_registros WHERE codigo='00287' AND tipo='salida' AND capturado > '" + desde5b + "'");
+    const desde5b = sql('ca_prueba_cdu', "SELECT IFNULL(MAX(capturado), '2000-01-01') FROM accesos_registros");
+    await espera(1100);
+    await p.click('.cap.sal');
+    await p.waitForSelector('#lqr:not([hidden])');
+    await p.evaluate(u => window.__qr(u), svgQR('AVBA-0287'));
+    await p.waitForFunction(() => /SALIDA REGISTRADA/.test(document.getElementById('hecho').textContent) && !document.getElementById('hecho').hidden, null, { timeout: 8000 });
+    for (let i = 0; i < 40 && salidas()[0] === '0'; i++) await espera(250);
+    ok(salidas() === '1|punto1', 'con la sesión de Administración puesta desde otra pestaña, la salida llega a la base a nombre del guardia de esta caseta (' + salidas() + ')');
+    // …y si en la otra pestaña cerraron la sesión, tampoco queda sin dueño (saldría a nombre de quien entrara después)
+    await p.evaluate(() => { window.__qr(null); localStorage.removeItem('ca_sesion'); });
+    await p.waitForSelector('#hecho', { state: 'hidden', timeout: 9000 }).catch(() => {});
+    await p.click('.cap.sal');
+    await p.waitForSelector('#lqr:not([hidden])');
+    await p.evaluate(u => window.__qr(u), svgQR('AVBA-0412'));
+    await p.waitForFunction(() => /SALIDA REGISTRADA/.test(document.getElementById('hecho').textContent) && !document.getElementById('hecho').hidden, null, { timeout: 8000 });
+    const de412 = () => sql('ca_prueba_cdu', "SELECT CONCAT(COUNT(*), '|', IFNULL(MAX(usuario), '')) FROM accesos_registros WHERE codigo='00412' AND tipo='salida' AND capturado > '" + desde5b + "'");
+    for (let i = 0; i < 40 && de412()[0] === '0'; i++) await espera(250);
+    ok(de412() === '1|punto1', 'sin sesión en el navegador (la cerraron en otra pestaña), también llega a nombre del guardia (' + de412() + ')');
+    await p.evaluate(([k, a]) => { window.__qr(null); localStorage.setItem(k, a); }, ['ca_sesion', suya]);
+
+    // ── 6) Los datos de CDU en el navegador, con su prefijo (el almacén es el mismo para todo el dominio) ──
     const datos = await p.evaluate(async () => {
       const ks = []; for (let i = 0; i < localStorage.length; i++) ks.push(localStorage.key(i));
       const dbs = indexedDB.databases ? (await indexedDB.databases()).map(d => d.name) : [];
@@ -275,9 +292,10 @@ async function equipo(b, raiz, s, op = {}) {
     ok(datos.dbs.includes('ca_cdu_accesos') && !datos.dbs.includes('ca_accesos'), 'la cola y las fotos de CDU van en su propia base del navegador («ca_cdu_accesos»)');
     await p.context().close();
 
-    // ── 7) Un mismo navegador con las dos plantas: cada una con su sesión ──
+    // ── 7) Cerrar la sesión de CDU no toca la que otra persona tenga abierta en otra planta en el mismo navegador ──
     const ctx2 = await b.newContext({ viewport: { width: 1200, height: 900 }, timezoneId: 'America/Mexico_City' });
-    await ctx2.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_sesion', JSON.stringify(s)); localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, ses('admin', { rol: 'ADMIN' }));
+    await ctx2.addInitScript(([s, otra]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_sesion', JSON.stringify(otra)); localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } },
+                             [ses('admin', { rol: 'ADMIN' }), ses('punto4', { turno: 'D' })]);
     const q = await ctx2.newPage();
     q.on('pageerror', e => console.log('  [error de la página] ' + e.message));
     await q.goto(CDU + 'index.html');
@@ -288,46 +306,10 @@ async function equipo(b, raiz, s, op = {}) {
     const ks2 = await q.evaluate(() => { const ks = []; for (let i = 0; i < localStorage.length; i++) ks.push(localStorage.key(i)); return ks; });
     ok(!ks2.includes('ca_cdu_sesion') && ks2.includes('ca_sesion'), 'cerrar sesión en CDU no cierra la de ATC');
     ok(await q.$('#otras-plantas') === null && /Planta CDU/.test(await q.textContent('h1')), 'el inicio de sesión de CDU dice «Planta CDU» y no pregunta de qué planta eres (la cuenta lo dice)');
-    await q.goto(ATC + 'index.html');
-    await q.waitForFunction(() => !document.getElementById('dentro').hidden);
-    ok((await q.textContent('h1')).includes('Planta ATC'), 'la sesión de ATC sigue y su menú dice «Planta ATC»');
-    ok(await q.evaluate(() => CA_PLANTA.lector === 'ocr' && !window.jsQR), 'ATC no carga el lector de QR');
     await ctx2.close();
 
-    // ── 8) La app abre ATC; la cuenta dice la planta: una de CDU entra directo a CDU y la tableta se queda en CDU ──
-    const t = await equipo(b, ATC, null, { app: true });
-    await t.goto(ATC + 'login.html');
-    ok(t.url().includes('/controlaccesos/login.html'), 'una tableta nueva abre ATC (como siempre)');
-    await t.waitForSelector('#f-login:not([hidden])');
-    await t.fill('#usuario', 'cdu.caseta'); await t.fill('#password', 'clave-cdu-123');
-    await t.click('#b-login');
-    await t.waitForURL(/controlaccesos-cdu\/accesos\.html/);
-    ok(await t.evaluate(() => localStorage.getItem('caeq_planta')) === 'cdu', 'con una cuenta de CDU entra directo a CDU (sin elegir) y la tableta queda de CDU');
-    await t.goto(ATC + 'accesos.html');                 // la app siempre abre ATC…
-    await t.waitForURL(/controlaccesos-cdu\/accesos\.html/);
-    ok(true, '…y la página de ATC se cambia sola a la de CDU');
-    await t.waitForFunction(() => window.CA_PLANTA && CA_PLANTA.clave === 'cdu' && document.getElementById('sub-usuario').textContent.length > 0);
-    ok(/CASETA CDU/i.test(await t.textContent('#sub-usuario')), 'con la sesión de CDU');
-    // Una cuenta de ATC en esa tableta: entra a ATC y la tableta vuelve a ser de ATC
-    await t.evaluate(() => localStorage.removeItem('ca_sesion'));
-    await t.goto(CDU + 'login.html');
-    await t.waitForSelector('#f-login:not([hidden])');
-    await t.fill('#usuario', 'atc.caseta'); await t.fill('#password', 'clave-atc-123');
-    await t.click('#b-login');
-    await t.waitForURL(/\/controlaccesos\/accesos\.html/);
-    ok(await t.evaluate(() => localStorage.getItem('caeq_planta')) === 'atc', '…y al entrar con una cuenta de ATC la tableta vuelve a ser de ATC');
-    await t.goto(ATC + 'accesos.html'); await espera(800);
-    ok(t.url().includes('/controlaccesos/accesos.html'), '…y la app ya abre ATC sin cambiarse');
-    await t.context().close();
-    const n = await equipo(b, ATC, null);             // en una computadora no se cambia sola
-    await n.addInitScript(() => localStorage.setItem('caeq_planta', 'cdu'));
-    await n.goto(ATC + 'login.html');
-    await espera(600);
-    ok(n.url().includes('/controlaccesos/login.html'), 'fuera de la app (una computadora) cada planta se abre por su dirección');
-    await n.context().close();
-
-    // ── 9) Servicio médico de CDU: escanear el QR ──
-    const m = await equipo(b, CDU, ses('medico', { rol: 'MEDICO' }));
+    // ── 8) Servicio médico de CDU: escanear el QR ──
+    const m = await equipo(b, ses('medico', { rol: 'MEDICO' }));
     await m.goto(CDU + 'medico.html');
     await m.waitForSelector('#b-escanear:not([hidden])');
     await m.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
@@ -341,7 +323,7 @@ async function equipo(b, raiz, s, op = {}) {
     ok(true, 'el servicio médico de CDU identifica a la persona por el QR de su credencial');
     await m.context().close();
 
-    // ── 10) Imprimir los QR (Personal y permisos → Imprimir QR): lo que se imprime se lee igual ──
+    // ── 9) Imprimir los QR (Personal y permisos → Imprimir QR): lo que se imprime se lee igual ──
     const leerEtiquetas = pg => pg.evaluate(async () => {
       const salida = [];
       for (const e of document.querySelectorAll('#hoja .etq')) {
@@ -354,7 +336,7 @@ async function equipo(b, raiz, s, op = {}) {
       return salida;
     });
     // (la sesión de admin de CDU se cerró en el paso 7: aquí, el administrador de la planta)
-    const a = await equipo(b, CDU, ses('planta', { rol: 'PLANTA' }), { escritorio: true });
+    const a = await equipo(b, ses('planta', { rol: 'PLANTA' }), { escritorio: true });
     await a.goto(CDU + 'personal.html');
     await a.waitForSelector('#b-qr:not([hidden])');
     ok(true, 'en CDU, «Personal y permisos» tiene el botón «Imprimir QR»');
@@ -390,7 +372,7 @@ async function equipo(b, raiz, s, op = {}) {
     // Y el QR impreso de una credencial temporal sirve en la caseta: INGRESO TEMPORAL lo toma
     const qrTmp = await a.evaluate(() => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(document.querySelector('#hoja .etq svg')).replace('<svg ', '<svg width="300" height="300" ')));
     await a.context().close();
-    const g2 = await equipo(b, CDU, ses('punto3', { turno: 'D' }));
+    const g2 = await equipo(b, ses('punto3', { turno: 'D' }));
     await g2.goto(CDU + 'accesos.html');
     await g2.waitForFunction(() => !!window.jsQR, null, { timeout: 8000 });
     await g2.click('.cap.tmpe');
@@ -399,11 +381,6 @@ async function equipo(b, raiz, s, op = {}) {
     await g2.waitForSelector('#v-tmp:not([hidden])', { timeout: 6000 });
     ok(await g2.inputValue('#tmp-cred') === 'CDU-001', 'la etiqueta impresa de la credencial temporal se lee en la caseta (CDU-001)');
     await g2.context().close();
-    const a2 = await equipo(b, ATC, ses('admin', { rol: 'ADMIN' }), { escritorio: true });
-    await a2.goto(ATC + 'personal.html');
-    await a2.waitForSelector('#todo:not([hidden])');
-    ok(await a2.isHidden('#b-qr'), 'en ATC (lee la credencial con la app) no aparece «Imprimir QR»');
-    await a2.context().close();
   } catch (e) {
     fallas++; console.log('FALLA ' + (e && e.stack || e));
   } finally {

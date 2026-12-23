@@ -1,14 +1,13 @@
-// API: el perfil «Auxiliar» (AUXILIAR; sólo CDU, como el supervisor; cuidado 30). Pedido del usuario: «necesito poder crear un
-// usuario que sea auxiliar, es decir, ese usuario solo podrá entrar a la pestaña para subir el Excel». Contra las dos plantas
-// (tests/referencia/plantas.sh): en CDU existe y sólo sube el Excel (SharePoint y «Cargar Excel» con su revisión, también «Es la
-// misma persona»), con sus guardas (un Excel más viejo, sin fecha, que no es la base de ingreso o con demasiadas personas nuevas no
-// lo carga él), no baja NADA por descargar.php y cada carga queda en el historial (PADRON_CARGAS); en ATC el perfil no existe.
-// Personas inventadas.
+// API: el perfil «Auxiliar» (AUXILIAR; cuidado 30). Pedido del usuario: «necesito poder crear un usuario que sea auxiliar, es decir,
+// ese usuario solo podrá entrar a la pestaña para subir el Excel». Sube el Excel de la base (SharePoint y «Cargar Excel» con su
+// revisión, también «Es la misma persona»), con sus guardas (la primera base, un Excel más viejo, sin fecha, que no es la base de
+// ingreso, con demasiadas personas nuevas o con la hoja ordenada no lo carga él); da permisos de dispositivos electrónicos y quita los
+// suyos; todo lo demás responde 403, no baja NADA por descargar.php y cada carga queda en el historial (PADRON_CARGAS). La vista
+// previa de Administración como el auxiliar, sólo para ver. Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 const RAIZ = 'http://localhost:8796/';
 const CDU = RAIZ + 'controlaccesos-cdu/api/index.php';
-const ATC = RAIZ + 'controlaccesos/api/index.php';
 const D = '/tmp/ca_auxiliar_prueba/';
 const PASS = 'clave-auxiliar-1';
 let fallas = 0;
@@ -62,32 +61,14 @@ const p = (n, nombre, emp = 'MONTAJES DEL GOLFO', puesto = 'SOLDADOR') => ['AVBA
 const BASE = [p(1, 'RAMIRO ESTEBAN VILLARREAL DUARTE'), p(2, 'LUCIA FERNANDA OCHOA MIRELES', 'MONTAJES DEL GOLFO', 'AYUDANTE'),
               p(3, 'NORMA ISELA TREVIÑO GARZA'), p(4, 'JOEL ARMANDO CASTRO PEÑA')];
 
-// ══ ATC: el perfil no existe ════════════════════════════════════════════════════════════════════════════════════════════
-let r = await post(ATC, 'CUENTA_CREAR', 'tok-admin', { usuario: 'aux.atc', nombre: 'AUXILIAR ATC', rol: 'AUXILIAR', password: PASS });
-ok(r.status === 'error' && /no existe en la planta ATC/.test(r.message || ''), 'ATC: no se crea una cuenta de auxiliar: ' + r.message);
-r = await get(ATC, 'CUENTAS_LISTAR', 'tok-admin');
-ok(r.status === 'success' && !(r.perfiles_planta || []).includes('AUXILIAR') && !(r.perfiles_planta || []).includes('SUPERVISOR'), 'ATC: «perfiles_planta» no trae al auxiliar');
-const idPlantaAtc = +sql('ca_prueba', "SELECT id FROM usuarios WHERE usuario='planta'");
-r = await post(ATC, 'CUENTA_EDITAR', 'tok-admin', { id: idPlantaAtc, rol: 'AUXILIAR' });
-ok(r.status === 'error' && sql('ca_prueba', `SELECT rol FROM usuarios WHERE id=${idPlantaAtc}`) === 'PLANTA', 'ATC: tampoco se le pone a una cuenta');
-// ATC: desde que una cuenta puede subir el Excel (la casilla de Cuentas, cuidado 55) sus cargas también quedan en el historial
-excel(D + 'atc.xlsx', '2026-11-20T15:00:00Z', [['00011', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO', 'SOLDADOR', IND]]);
-r = await cargar(ATC, 'tok-admin', D + 'atc.xlsx', 'aplicar');
-ok(r.status === 'success', 'ATC: Administración carga su Excel como siempre: ' + r.message);
-r = await get(ATC, 'PADRON_CARGAS', 'tok-admin');
-ok(r.status === 'success' && r.cargas.length === 1 && r.cargas[0].usuario === 'admin' && r.cargas[0].rol === 'ADMIN' && r.cargas[0].resumen.nuevos === 1,
-   'ATC: la carga queda en el historial (PADRON_CARGAS), con quién la hizo');
-
-// ══ CDU: la cuenta ═══════════════════════════════════════════════════════════════════════════════════════════════════════
-r = await get(CDU, 'CUENTAS_LISTAR', 'tok-admin');
+// ══ La cuenta ════════════════════════════════════════════════════════════════════════════════════════════════════════════
+let r = await get(CDU, 'CUENTAS_LISTAR', 'tok-admin');
 ok(r.status === 'success' && (r.perfiles_planta || []).join() === 'SUPERVISOR,AUXILIAR', 'CDU: «perfiles_planta» trae al supervisor y al auxiliar');
 r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'aux.base', nombre: 'MARIELA AUXILIAR DE PRUEBA', rol: 'AUXILIAR', password: PASS });
 ok(r.status === 'success', 'CDU: Administración crea la cuenta del auxiliar: ' + r.message);
 r = await post(CDU, 'LOGIN', '', { usuario: 'aux.base', password: PASS });
 ok(r.status === 'success' && r.rol === 'AUXILIAR' && !r.llave_envio, 'CDU: inicia sesión como auxiliar, sin llave de subida');
 const TOK = r.token;
-r = await post(ATC, 'LOGIN', '', { usuario: 'aux.base', password: PASS });
-ok(r.status === 'error' && r.codigo === 'OTRA_PLANTA' && r.planta === 'cdu', 'Desde ATC: la cuenta es de CDU (OTRA_PLANTA)');
 r = await get(CDU, 'SESION', TOK);
 ok(r.status === 'success' && r.rol === 'AUXILIAR' && r.nombre_rol === 'Auxiliar · carga de la base del personal' && !('base_personal' in r) &&
    r.carga && r.carga.ids_automaticos === true && r.carga.sharepoint === true, 'CDU: SESION trae «carga» (IDs automáticos, SharePoint) y no cuántas personas hay');
@@ -408,7 +389,7 @@ ok(x.status === 200, 'descargar.php: el guardia también, como siempre');
 x = await fetch(DESC + `?tipo=permiso_foto&id=${idPerm}&token=tok-cliente`);
 ok(x.status === 403, 'descargar.php: el cliente no, como siempre');
 
-// ══ La vista previa (Administración, CDU) ═══════════════════════════════════════════════════════════════════════════════
+// ══ La vista previa (Administración) ════════════════════════════════════════════════════════════════════════════════════
 r = await get(CDU, 'VISTA_PERFILES', 'tok-admin');
 const pAux = (r.perfiles || []).find(q => q.rol === 'AUXILIAR');
 ok(r.status === 'success' && r.perfiles.map(q => q.rol).join() === 'ACCESOS,PLANTA,CLIENTE,AVBA,MEDICO,ASISTENCIA,NOMINA,SUPERVISOR,AUXILIAR,DISPOSITIVOS,INDUCCION' &&
@@ -436,8 +417,6 @@ r = await importar('tok-admin', D + 'permisos2.xlsx', 'revisar', VP);
 ok(r.status === 'success' && r.permisos === 1, 'Vista previa: «Cargar permisos» enseña la revisión');
 r = await importar('tok-admin', D + 'permisos2.xlsx', 'aplicar', VP);
 ok(r.http === 403 && r.codigo === 'VISTA_PREVIA' && sql('ca_prueba_cdu', 'SELECT COUNT(*) FROM personal_permisos') === nPm, 'Vista previa: …y no los guarda (403 VISTA_PREVIA)');
-r = await get(ATC, 'SESION', 'tok-admin', {}, VP);
-ok(r.status === 'error', 'ATC: no hay vista previa del auxiliar');
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

@@ -2,22 +2,21 @@
 // está conectado al internet, las consultas deben de ser a la base de datos. Si el equipo no tiene internet, las consultas deben de
 // ser locales». PERSONA_EN_LINEA: lo de UNA persona, al momento, con el mismo formato de la copia del equipo (la base, los permisos,
 // las observaciones, la foto, el veto, las incidencias y lo último que registró); CURSOS_PERSONA: los cursos para el supervisor
-// (también con su enlace especial). Contra las dos plantas (tests/referencia/plantas.sh): CDU la tiene y ATC no. Personas inventadas.
+// (también con su enlace especial). Contra la planta CDU (tests/referencia/plantas.sh). Personas inventadas.
 import { execSync } from 'node:child_process';
 const BASE = 'http://localhost:8796/controlaccesos-cdu/';
 const A = BASE + 'api/index.php';
-const AT = 'http://localhost:8796/controlaccesos/api/index.php';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
-const sqlIn = (q, base = 'ca_prueba_cdu') => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ${base}`, { input: q }).toString().trim();
+const sqlIn = q => execSync('mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_cdu', { input: q }).toString().trim();
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
 const AHORA = `${hoy} 10:00:00`;
-const get = async (accion, tok, q = {}, api = A, h = {}) => {
-  const r = await fetch(api + '?' + new URLSearchParams({ ...q, action: accion }), { headers: Object.assign({ 'X-Prueba-Ahora': AHORA }, tok ? { Authorization: 'Bearer ' + tok } : {}, h) });
+const get = async (accion, tok, q = {}, h = {}) => {
+  const r = await fetch(A + '?' + new URLSearchParams({ ...q, action: accion }), { headers: Object.assign({ 'X-Prueba-Ahora': AHORA }, tok ? { Authorization: 'Bearer ' + tok } : {}, h) });
   return Object.assign(await r.json(), { http: r.status });
 };
-const post = async (accion, tok, payload = {}, api = A) => {
-  const r = await fetch(api, { method: 'POST', headers: { 'X-Prueba-Ahora': AHORA, 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+const post = async (accion, tok, payload = {}) => {
+  const r = await fetch(A, { method: 'POST', headers: { 'X-Prueba-Ahora': AHORA, 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
                                body: JSON.stringify({ action: accion, payload }) });
   return Object.assign(await r.json(), { http: r.status });
 };
@@ -32,7 +31,7 @@ const subirFoto = async (campos, tok) => {
 };
 let n = 0;
 const uid = p => `${p}-${String(++n).padStart(10, '0')}`;
-const enLinea = (id, tok = 'tok-punto1', api = A, h = {}) => get('PERSONA_EN_LINEA', tok, { id }, api, h);
+const enLinea = (id, tok = 'tok-punto1', h = {}) => get('PERSONA_EN_LINEA', tok, { id }, h);
 
 // ── La base de CDU (inventada) y los requisitos de una persona (su inducción y un curso) ──
 for (const [codigo, nombre, empresa] of [['00287', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES DEL GOLFO'], ['00412', 'LUCIA FERNANDA OCHOA MIRELES', 'SERVICIOS DEL BAJIO']]) {
@@ -107,7 +106,7 @@ r = await enLinea('00287', 'tok-cliente');
 ok(r.http === 403, 'el cliente no (' + r.http + ')');
 r = await enLinea('00287', 'tok-nomina');
 ok(r.http === 403, 'Nómina no (' + r.http + ')');
-r = await enLinea('00287', 'tok-admin', A, { 'X-Vista-Previa': 'rol:ACCESOS' });
+r = await enLinea('00287', 'tok-admin', { 'X-Vista-Previa': 'rol:ACCESOS' });
 ok(r.status === 'success' && r.persona && r.veto, 'en la vista previa de los perfiles (como el guardia) también se puede: es una consulta');
 
 // ── 4) «Buscar persona» por el nombre, con internet ──
@@ -129,18 +128,18 @@ ok(r.status === 'error', 'el servicio médico no busca por nombre en la base');
 r = await post('SUP_ENLACE_NUEVO', 'tok-admin', { base: BASE });
 const K = String(r.url || '').split('#k=')[1] || '';
 ok(r.status === 'success' && K.length >= 20, 'Administración crea el enlace de los supervisores');
-r = await get('CURSOS_PERSONA', '', { id: 'AVBA-0287' }, A, { 'X-Enlace': K });
+r = await get('CURSOS_PERSONA', '', { id: 'AVBA-0287' }, { 'X-Enlace': K });
 ok(r.status === 'success' && r.persona && r.persona[0] === '00287' && r.persona[1] === 'RAMIRO ESTEBAN VILLARREAL DUARTE' && r.persona[3][0][0] === 'TRABAJOS EN ALTURAS' && r.persona.length === 4,
    'con el enlace (sin cuenta): [ID, nombre, empresa, cursos] de esa persona, como su copia');
 ok(!('permisos' in r) && !('q' in r) && !JSON.stringify(r).includes('APROBADO'), '…sin permisos ni la salud ni la inducción (como la copia del supervisor)');
 ok(typeof r.ms === 'number' && r.ms >= 0, '…y «ms», lo que tardó el PHP: ' + r.ms + ' ms');
-const vC = (await get('CURSOS_CAJA', '', {}, A, { 'X-Enlace': K })).version;
+const vC = (await get('CURSOS_CAJA', '', {}, { 'X-Enlace': K })).version;
 ok(r.version === vC, 'trae la versión de la base, la misma de su copia (CURSOS_CAJA): ' + r.version);
-r = await get('CURSOS_PERSONA', '', { id: '00412' }, A, { 'X-Enlace': K });
+r = await get('CURSOS_PERSONA', '', { id: '00412' }, { 'X-Enlace': K });
 ok(r.status === 'success' && r.persona && r.persona.length === 3, 'sin cursos: el renglón sin el 4.º dato');
-r = await get('CURSOS_PERSONA', '', { id: '00999' }, A, { 'X-Enlace': K });
+r = await get('CURSOS_PERSONA', '', { id: '00999' }, { 'X-Enlace': K });
 ok(r.status === 'success' && r.persona === null, 'quien no está en la base: null');
-r = await get('CURSOS_PERSONA', '', { id: '00287' }, A, { 'X-Enlace': 'x'.repeat(32) });
+r = await get('CURSOS_PERSONA', '', { id: '00287' }, { 'X-Enlace': 'x'.repeat(32) });
 ok(r.http === 401 && r.codigo === 'ENLACE', 'con un enlace que no sirve: 401 ENLACE');
 r = await get('CURSOS_PERSONA', 'tok-admin', { id: '00287' });
 ok(r.status === 'success' && r.persona && r.persona[0] === '00287', 'Administración AVBA también (para revisar la pantalla)');
@@ -154,12 +153,7 @@ ok(r.status === 'success' && r.persona && r.persona[3], 'con la cuenta del super
 r = await get('PERSONA_EN_LINEA', tokSup, { id: '287' });
 ok(r.http === 403, 'el supervisor no pide lo de la caseta (permisos, salud, vetos): ' + r.http);
 
-// ── 6) ATC no la tiene: sus consultas siguen con la copia del equipo ──
-await post('PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'MONTAJES DEL GOLFO' }, AT);
-r = await enLinea('00287', 'tok-punto1', AT);
-ok(r.status === 'error' && /ATC/.test(r.message), 'en ATC PERSONA_EN_LINEA no existe: «' + r.message + '»');
-r = await get('ACCESOS_TARJETA_REGLAS', 'tok-punto1', {}, AT);
-ok(r.status === 'success' && r.reglas && r.reglas.consultaEnLinea === undefined, 'las reglas de ATC no traen consultaEnLinea');
+// ── 6) La regla con la que la caseta sabe que debe preguntarle al servidor ──
 r = await get('ACCESOS_TARJETA_REGLAS', 'tok-punto1');
 ok(r.status === 'success' && r.reglas && r.reglas.consultaEnLinea === true, 'las de CDU sí (consultaEnLinea: true)');
 

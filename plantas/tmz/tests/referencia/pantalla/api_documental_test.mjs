@@ -1,17 +1,15 @@
 // EL CONTROL DOCUMENTAL (fase 1; api/Documental.php, cuidado 51). Pedido del usuario (21/12/2026): «Necesito que prepares todo para una
-// nueva planta, quantum tamazunchale, todo lo que ya tenemos inclusive el control documental»; la revisión la hace AVBA. Sólo en la planta
-// con la regla documental (TMZ): Administración AVBA da de alta a cada empresa con su cuenta (PROVEEDOR) y la lista de documentos que se
-// piden; la empresa registra a su personal y sube sus documentos en partes; la revisión documental (REVISOR) los aprueba, observa o rechaza y
-// a la empresa le llega un aviso por correo (un servidor de correo de PRUEBA: smtp_falso.mjs). Con las TRES plantas
-// (plantas.sh). Empresas, personas, CURP y correos inventados.
+// nueva planta, quantum tamazunchale, todo lo que ya tenemos inclusive el control documental»; la revisión la hace AVBA. Administración AVBA
+// da de alta a cada empresa con su cuenta (PROVEEDOR) y la lista de documentos que se piden; la empresa registra a su personal y sube sus
+// documentos en partes; la revisión documental (REVISOR) los aprueba, observa o rechaza y a la empresa le llega un aviso por correo (un
+// servidor de correo de PRUEBA: smtp_falso.mjs). Contra la planta TMZ (plantas.sh). Empresas, personas, CURP y correos inventados.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { smtpFalso } from './smtp_falso.mjs';
 
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/', TMZ = B + 'controlaccesos-tmz/';
+const TMZ = 'http://localhost:8796/controlaccesos-tmz/';
 const PUERTO_SMTP = 2527, DE = 'certificaciones@avba.com.mx';
 const CONFIG_GESTION = '/tmp/ca-plantas/config/config.php';
 let fallas = 0;
@@ -51,7 +49,8 @@ const C1_MAL = C1.slice(0, 17) + ((+C1[17] + 1) % 10);
 
 const smtp = await smtpFalso({ puerto: PUERTO_SMTP });
 try {
-  // El correo de salida: el del «Sistema de Gestión» de prueba (como api_correo_test.mjs)
+  // El correo de salida: el del «Sistema de Gestión», armado aquí igual que en el hosting (su config.php en la raíz del sitio y su tabla
+  // avba_smtp_config)
   root(`DROP DATABASE IF EXISTS ca_prueba_gestion; CREATE DATABASE ca_prueba_gestion CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
         GRANT ALL ON ca_prueba_gestion.* TO 'prueba'@'127.0.0.1'; FLUSH PRIVILEGES;`);
   sql(`CREATE TABLE avba_smtp_config (id INT PRIMARY KEY, host VARCHAR(190), port INT, encryption VARCHAR(10), username VARCHAR(190), password VARCHAR(190),
@@ -60,14 +59,8 @@ try {
   fs.mkdirSync(path.dirname(CONFIG_GESTION), { recursive: true });
   fs.writeFileSync(CONFIG_GESTION, `<?php\ndefine('DB_HOST', '127.0.0.1');\ndefine('DB_NAME', 'ca_prueba_gestion');\ndefine('DB_USER', 'prueba');\ndefine('DB_PASS', 'prueba');\n`);
 
-  // ── 1) Sólo en TMZ ──
-  let r = await get(ATC, 'DOC_TIPOS', 'tok-admin');
-  ok(r.status === 'error' && /ATC no está el control documental/.test(r.message), 'ATC no tiene el control documental: «' + r.message + '»');
-  r = await get(CDU, 'DOC_MIO', 'tok-admin');
-  ok(r.status === 'error' && /CDU no está/.test(r.message), 'CDU tampoco');
-  r = await post(CDU, 'CUENTA_CREAR', 'tok-admin', { usuario: 'cdu.revision', nombre: 'Revisión', rol: 'REVISOR', password: 'revision-123' });
-  ok(r.status === 'error' && /no existe en la planta CDU/.test(r.message), 'el perfil de la revisión documental no existe en CDU');
-  r = await get(TMZ, 'CUENTAS_LISTAR', 'tok-admin');
+  // ── 1) Sus perfiles ──
+  let r = await get(TMZ, 'CUENTAS_LISTAR', 'tok-admin');
   ok(r.perfiles_planta.includes('REVISOR') && r.perfiles_planta.includes('PROVEEDOR'), 'en TMZ existen la revisión documental y el proveedor');
 
   // ── 2) Las cuentas: la revisión se crea en Cuentas; el proveedor, en el control documental ──
@@ -124,8 +117,6 @@ try {
   const P1 = r.token;
   ok(r.status === 'success' && r.rol === 'PROVEEDOR' && r.llave_envio === '', 'el proveedor entra (sin llave de subida)');
   const P2 = (await login(TMZ, 'andamios.golfo', 'proveedor-456')).token;
-  r = await post(ATC, 'LOGIN', '', { usuario: 'montajes.prueba', password: 'proveedor-123' });
-  ok(r.status === 'error' && r.codigo === 'OTRA_PLANTA' && r.planta === 'tmz', 'desde otra planta, el inicio de sesión lo lleva a TMZ');
 
   // ── 5) Lo que no puede pedir cada perfil ──
   for (const a of ['DOC_EMPRESAS', 'DOC_COLA', 'DOC_TIPOS', 'PADRON_CAJA', 'ACCESOS_PERSONA', 'TABLERO', 'LLAVE_ENVIO'])
@@ -337,8 +328,6 @@ try {
   ok(r.documental === true && r.nombre_rol === 'Revisión documental (AVBA)', 'la sesión de la revisión dice que hay control documental');
   r = await get(TMZ, 'SESION', 'tok-admin');
   ok(r.documental === true, 'y la de Administración (su menú)');
-  r = await get(CDU, 'SESION', 'tok-admin');
-  ok(!r.documental, 'en CDU no');
 } finally {
   await smtp.cerrar();
   try { fs.unlinkSync(CONFIG_GESTION); } catch (e) {}

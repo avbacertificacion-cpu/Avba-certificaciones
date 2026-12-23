@@ -1,11 +1,11 @@
-// La vista previa de los perfiles (api/VistaPrevia.php; sólo la planta con la regla vistaPerfiles: CDU). Pedido del usuario: «en
-// planta CDU, en el perfil de Marcos, se pueda visualizar cómo queda el perfil del guardia, cómo queda el perfil del encargado de
-// planta, y así con todos los perfiles que existen… desde ese mismo perfil poder acceder a todos».
-// Contra las dos plantas (tests/referencia/plantas.sh): en CDU, Administración AVBA ve como cualquier cuenta (o la de ejemplo de un
-// perfil) sólo consultas; en ATC no existe y la vista previa del control de asistencia sigue como siempre. Cuentas de prueba.
+// API: la vista previa de los perfiles (api/VistaPrevia.php; regla vistaPerfiles de api/plantas/cdu.json; cuidado 23). Pedido del
+// usuario: «en planta CDU, en el perfil de [Administración AVBA], se pueda visualizar cómo queda el perfil del guardia, cómo queda el perfil del
+// encargado de planta, y así con todos los perfiles que existen… desde ese mismo perfil poder acceder a todos».
+// Administración AVBA ve como cualquier cuenta (o la de ejemplo de un perfil), con las reglas de ese perfil y sólo consultas: nada se
+// registra y su sesión sigue abierta; a quien no es Administración se le rechaza. Contra la planta CDU (tests/referencia/plantas.sh).
+// Cuentas de prueba.
 import { execSync } from 'child_process';
 import crypto from 'crypto';
-const ATC = 'http://localhost:8796/controlaccesos/';
 const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -110,20 +110,6 @@ const llave = u => 'L' + crypto.createHash('sha256').update('llave-' + u).digest
   ok(r.http === 403, 'quien no es Administración AVBA no puede ver como otra cuenta');
   r = await api(CDU, 'tok-admin', 'VISTA_PERFILES', null, { como: punto1 });
   ok(r.http === 403, 'dentro de la vista previa no se pide la lista de perfiles');
-
-  // ── 5) ATC: no existe; la vista previa del control de asistencia, como siempre ──
-  r = await api(ATC, 'tok-admin', 'VISTA_PERFILES');
-  ok(r.status === 'error' && /ATC/.test(r.message || ''), 'ATC: no hay vista previa de los perfiles (' + (r.message || '') + ')');
-  r = await api(ATC, 'tok-admin', 'SESION');
-  ok(r.status === 'success' && !r.vista_perfiles, 'ATC: SESION de Administración no dice vista_perfiles (su menú no cambia)');
-  r = await api(ATC, 'tok-admin', 'SESION', null, { como: id('ca_prueba', 'punto1') });
-  ok(r.http === 403, 'ATC: Administración no puede ver como el guardia');
-  r = await api(ATC, 'tok-nomina', 'SESION', { como: id('ca_prueba', 'lista1') });
-  ok(r.status === 'success' && r.rol === 'ASISTENCIA', 'ATC: Nómina sigue viendo como quien pasa lista (la vista previa de asistencia, como siempre)');
-  r = await api(ATC, 'tok-admin', 'ASIS_LISTA', { como: id('ca_prueba', 'lista1') });
-  ok(r.status === 'success' || r.http === 200, 'ATC: Administración también, con sus consultas de asistencia');
-  r = await api(ATC, 'tok-admin', 'LISTAR_ACCESOS', { como: id('ca_prueba', 'lista1') });
-  ok(r.http === 403, 'ATC: …y nada fuera de la asistencia');
 
   console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo bien');
   process.exit(fallas ? 1 : 0);

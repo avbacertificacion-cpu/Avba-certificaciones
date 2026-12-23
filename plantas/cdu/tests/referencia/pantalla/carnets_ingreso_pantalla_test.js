@@ -1,21 +1,20 @@
 // LOS CARNETS DE INGRESO para enmicar desde la plataforma (carnets.html, CARNETS_INGRESO → Personal::carnetsIngreso; cuidado 41).
 // Pedido del usuario: «Necesito que desde la plataforma se puedan generar los carnets con el diseño que ya manejamos de manera
 // individual, por rango de fechas, por empresa o todos. Esto desde el perfil de administrador o el administrador de […] plantas.
-// También desde el perfil auxiliar». Contra las dos plantas (plantas.sh), con personas inventadas:
-//  · El servidor: ATC no tiene carnet de ingreso; en CDU, Administración, la planta y el auxiliar (también en la vista previa), y
-//    nadie más (guardia, cliente, Nómina). Todos (sin el personal de AVBA con su QR propio), por fechas (los que entraron a la base
-//    esos días y quien cambió de carnet: moverDatosDeId), por empresa, unos carnets (sueltos y de corrido, con o sin «AVBA-»; los
-//    que no están y los del QR propio, aparte) y por empresa en orden.
-//  · La pantalla: el mosaico del menú (CDU) y «🪪 Imprimir carnets» / «🪪 Imprimir su carnet» en Personal y permisos; el diseño
+// También desde el perfil auxiliar». Contra la planta CDU (tests/referencia/plantas.sh), con personas inventadas:
+//  · El servidor: los arman Administración, la planta y el auxiliar (también en la vista previa), y nadie más (guardia, cliente,
+//    Nómina). Todos (sin el personal de AVBA con su QR propio), por fechas (los que entraron a la base esos días y quien cambió de
+//    carnet: moverDatosDeId), por empresa, unos carnets (sueltos y de corrido, con o sin «AVBA-»; los que no están y los del QR
+//    propio, aparte) y por empresa en orden.
+//  · La pantalla: el mosaico del menú y «🪪 Imprimir carnets» / «🪪 Imprimir su carnet» en Personal y permisos; el diseño
 //    de siempre (banda azul «CARNET DE INGRESO · PLANTA CDU», nombre, empresa, QR de 3.3 cm y el número; el reverso con sus reglas);
 //    cada QR se lee con su número; cada reverso detrás de su frente; por empresa, cada empresa en hojas aparte; el PDF impreso (carta,
-//    letras dentro, QR legibles a 300 ppp); el auxiliar desde su página; «Imprimir los carnets de hoy» al cargar el Excel; ATC
-//    no la tiene; en un teléfono de 390 px nada se sale de lado.
+//    letras dentro, QR legibles a 300 ppp); el auxiliar desde su página; «Imprimir los carnets de hoy» al cargar el Excel; en un
+//    teléfono de 390 px nada se sale de lado.
 const { chromium } = require('playwright');
 const { execSync, execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path'), os = require('os');
-const B = 'http://localhost:8796/';
-const ATC = B + 'controlaccesos/', CDU = B + 'controlaccesos-cdu/';
+const CDU = 'http://localhost:8796/controlaccesos-cdu/';
 const JSQR = fs.readFileSync(path.join(__dirname, '../../../js/qr/jsQR.min.js'), 'utf8');
 let fallas = 0;
 const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
@@ -42,10 +41,9 @@ for r in filas: ws.append(r)
 wb.save(ruta)
 EOF`);
 }
-async function pagina(b, raiz, s, ancho = 1200) {
+async function pagina(b, s, ancho = 1200) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 900 }, timezoneId: 'America/Mexico_City', deviceScaleFactor: 1 });
-  const clave = raiz === CDU ? 'ca_cdu_sesion' : 'ca_sesion';
-  if (s) await ctx.addInitScript(([k, s]) => { if (!sessionStorage.getItem('ya')) { localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, [clave, s]);
+  if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
   p.on('dialog', d => d.accept());
@@ -91,8 +89,6 @@ const listo = p => p.waitForFunction(() => !document.getElementById('b-preparar'
         gente.map(g => `('${g[0]}', '${g[1]}', '${g[2]}', '${g[3]}', 'AYUDANTE', '${g[4]} 09:00:00', NOW(), 'PRUEBA')`).join(', '));
 
     // ── El servidor: quién ──
-    r = await post(ATC, 'CARNETS_INGRESO', 'tok-admin', { cuantos: 1 });
-    ok(r.status === 'error' && /ATC/.test(r.message) && /credencial de acceso del cliente/.test(r.message), 'ATC: no hay carnet de ingreso — ' + r.message);
     for (const [tok, quien] of [['tok-punto1', 'el guardia'], ['tok-cliente', 'el cliente'], ['tok-nomina', 'Nómina']]) {
       r = await post(CDU, 'CARNETS_INGRESO', tok, { cuantos: 1 });
       ok(r.status === 'error' && !r.carnets, `CDU: ${quien} no los imprime (${r.http})`);
@@ -138,7 +134,7 @@ const listo = p => p.waitForFunction(() => !document.getElementById('b-preparar'
     ok(r.carnets.map(c => c.texto).join(',') === 'AVBA-0001,AVBA-4001,10001', 'y hoy ya sale con los que entraron hoy (cambió de carnet)');
 
     // ── La pantalla: el menú y Personal y permisos ──
-    let p = await pagina(b, CDU, ADMIN);
+    const p = await pagina(b, ADMIN);
     await p.goto(CDU + 'index.html');
     await p.waitForSelector('#dentro:not([hidden])');
     ok(await p.isVisible('#m-carnets'), 'CDU: el menú de Administración trae «Carnets de ingreso»');
@@ -151,17 +147,9 @@ const listo = p => p.waitForFunction(() => !document.getElementById('b-preparar'
     await p.waitForSelector('#p-carnet-fila:not([hidden])');
     ok(await p.getAttribute('#p-carnet', 'href') === 'carnets.html?ids=01001', 'su ventana: «🪪 Imprimir su carnet» (carnets.html?ids=01001)');
     await p.context().close();
-    p = await pagina(b, ATC, ADMIN);
-    await p.goto(ATC + 'index.html');
-    await p.waitForSelector('#dentro:not([hidden])');
-    ok(await p.isHidden('#m-carnets'), 'ATC: el menú no la trae');
-    await p.goto(ATC + 'carnets.html');
-    await p.waitForSelector('#sin-permiso:not([hidden])');
-    ok(/ATC/.test(await texto(p, '#sin-permiso-tx')) && await p.isHidden('#controles'), 'ATC: la página dice que ahí no hay carnet de ingreso');
-    await p.context().close();
 
     // ── La planta: los de hoy (la opción con la que abre) ──
-    const n = await pagina(b, CDU, PLANTA);
+    const n = await pagina(b, PLANTA);
     await n.goto(CDU + 'carnets.html');
     await n.waitForSelector('#controles:not([hidden])');
     ok(await n.inputValue('#f-desde') === HOY && await n.inputValue('#f-hasta') === HOY && /Hoy \(3\)/.test(await texto(n, '#at-hoy')) && /6 personas/.test(await texto(n, '#c-todos')),
@@ -250,7 +238,7 @@ const listo = p => p.waitForFunction(() => !document.getElementById('b-preparar'
     await n.context().close();
 
     // ── El auxiliar: desde su página; al cargar el Excel, «Imprimir los carnets de hoy» ──
-    const a = await pagina(b, CDU, { token: AUX, rol: 'AUXILIAR', usuario: 'aux.carnets', nombre: 'MARIELA AUXILIAR DE PRUEBA' }, 390);
+    const a = await pagina(b, { token: AUX, rol: 'AUXILIAR', usuario: 'aux.carnets', nombre: 'MARIELA AUXILIAR DE PRUEBA' }, 390);
     await a.goto(CDU + 'cargar-base.html');
     await a.waitForSelector('#c-carnets:not([hidden])');
     await a.click('#b-carnets');
