@@ -85,8 +85,8 @@ final class Requisitos {
             foreach ($r as $k => $v) foreach ($v as $kk => $_)
                 if (isset($capa[$k][$kk]) && is_numeric($capa[$k][$kk])) $r[$k][$kk] = max(0, min(120, (int)$capa[$k][$kk]));
         }
-        $r['rutaCritica'] = false; $r['calificacionEstricta'] = false; $r['condiciones'] = false; $r['accesoDenegado'] = false;
-        foreach ($capas as $capa) if (is_array($capa)) foreach (['rutaCritica', 'calificacionEstricta', 'condiciones', 'accesoDenegado'] as $b)
+        $r['rutaCritica'] = false; $r['calificacionEstricta'] = false; $r['condiciones'] = false; $r['accesoDenegado'] = false; $r['soloBase'] = false;
+        foreach ($capas as $capa) if (is_array($capa)) foreach (['rutaCritica', 'calificacionEstricta', 'condiciones', 'accesoDenegado', 'soloBase'] as $b)
             if (array_key_exists($b, $capa)) $r[$b] = $capa[$b] === true;
         $r['exentas'] = [];
         foreach ($capas as $capa) if (is_array($capa) && array_key_exists('exentas', $capa)) {
@@ -860,6 +860,8 @@ final class Requisitos {
         // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso (ver accesoDenegado): primero de todo, critico (no entra; también el
         // personal de una empresa exenta). La caseta usa la MISMA regla (estadoRequisitos de accesos.html)
         $out = !empty($R['accesoDenegado']) && isset($q['dn']) ? [['dn', 'critico', self::textoDenegado((string)$q['dn'])]] : [];
+        // (TMZ, cuidado 54) la planta la marcó apta en su base por empresa
+        if (!empty($q['ap'])) $out[] = ['ap', 'bien', 'Apta para entrar (base de la planta)'];
         // (TMZ) los documentos del control documental (Documental::sincronizar): lo que falta, se revisa, se corrige o venció, critico
         if (isset($q['dc']) || isset($q['db'])) $out = array_merge($out, self::estadoDocumentos($q, $hoy));
         if (!empty($R['rutaCritica'])) $out = array_merge($out, self::estadoRuta($q, $hoy, $R));
@@ -1035,7 +1037,12 @@ final class Requisitos {
     public static function denegadoDe(PDO $pdo, string $clave): ?string {
         if (!self::accesoDenegado() || $clave === '') return null;
         $q = self::de($pdo, [$clave])[$clave] ?? null;
-        return is_array($q) && isset($q['dn']) ? (string)$q['dn'] : null;
+        if (is_array($q) && isset($q['dn'])) return (string)$q['dn'];
+        // (TMZ, regla ingreso.soloBase) quien no está en la base no entra; con la base vacía no se niega a nadie. La caseta: denegadoDe
+        if (self::reglas()['soloBase'] !== true || !Personal::hayBase($pdo)) return null;
+        $st = $pdo->prepare("SELECT 1 FROM personal WHERE clave = ?");
+        $st->execute([$clave]);
+        return $st->fetchColumn() ? null : BaseEmpresas::NO_ESTA;
     }
     /** Lo mismo de una persona por su clave (para el servidor: una ENTRADA que llegó de un teléfono que no lo sabía). */
     public static function criticosDe(PDO $pdo, string $clave, ?string $hoy = null): array {

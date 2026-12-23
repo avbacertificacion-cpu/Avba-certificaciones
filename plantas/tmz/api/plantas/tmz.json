@@ -11,6 +11,8 @@
   ],
   "_documental": "documental: el control documental de contratistas (pedido del usuario, 21/12/2026: «todo lo que ya tenemos inclusive el control documental»; un módulo real, por fases; la revisión la hace AVBA). Fase 1: Administración AVBA da de alta a cada empresa con su cuenta (perfil PROVEEDOR) y la lista de documentos que se piden (de la empresa y de cada persona, con su vigencia); cada empresa registra a su personal y sube sus documentos (proveedor.html) y la revisión documental de AVBA (perfil REVISOR) los aprueba, observa o rechaza con su motivo (documental.html); al observar o rechazar, a la empresa le llega un aviso por correo. api/Documental.php, cuidado 51. Las demás plantas no lo tienen.",
   "documental": true,
+  "_basePorEmpresa": "La base de personal por empresa (cuidado 54; api/BaseEmpresas.php): la hoja de Google que revisa la persona de la planta. Cada empresa con su correo y abajo su gente con ¿APTO? SÍ o NO. Lo que dice la hoja es lo que hace la caseta, y al enviar los QR de una empresa se usa su correo.",
+  "basePorEmpresa": true,
   "_puestos": "puestosAvba: los puestos del personal de AVBA en esta planta. Al aprobar un registro por enlace (Control de asistencia → Registros) se elige uno de esta lista desplegable, obligatorio, también si ya era colaborador: queda como su puesto en Colaboradores (pedido del usuario: «En la lista desplegable para el personal de AVBA debe aparecer control de acceso, supervisores de seguridad, paramédicos y punto de hidratación. Antes de aprobar, me debe aparecer esa lista desplegable y poder seleccionar»). En Colaboradores el campo «Puesto» los sugiere. Se agregan o se quitan aquí, sin tocar código (api/RegistroAvba.php, asistencia.html).",
   "puestosAvba": [
     "Control de acceso",
@@ -73,7 +75,9 @@
         "maxMeses": 6
       },
       "condiciones": true,
-      "accesoDenegado": true
+      "accesoDenegado": true,
+      "_soloBase": "Quien no está en la base de personal no entra (pedido del usuario: «si no aparece en la base de datos, obviamente no va a entrar»). Con la base vacía no se niega a nadie.",
+      "soloBase": true
     },
     "temporal": {
       "prefijos": [

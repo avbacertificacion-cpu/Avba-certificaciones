@@ -10,6 +10,7 @@ La base empieza limpia en cada prueba, con `sql/esquema-inicial.sql` y `sembrar-
 | Archivo | Qué comprueba |
 |---|---|
 | `php/prueba.php` | Migración de la tabla, registro con tarjeta sin foto, reenvío sin duplicar, lista, emparejar entrada/salida por ID, PDF de datos y PDF con fotos. |
+| `pantalla/api_base_empresas_test.mjs`, `base_empresas_pantalla_test.js` | **La base de personal por empresa** (cuidado 54): leer la hoja, quién entra y quién no (también sin internet), que cada persona conserve su QR, la mitad de la gente que desaparece, la copia de Google y los QR de cada empresa a su correo (correo de prueba). |
 | `php/limitada.php` | Base sin permiso de ALTER: el módulo sigue funcionando con fotos. |
 | `php/en_planta.php` | ID como llave (00316 = 316), «En planta» (quien ya salió por cualquier punto no aparece; más de 13 h se marca), movimientos de un ID, dar salida, reglas del lector. |
 | `php/turnos.php` | El turno de cada lectura: la salida va al turno de la entrada abierta de esa persona (17:57 → 17:58, día que sale tarde, llega muy temprano, sin ceros), y sin entrada decide el reloj. |

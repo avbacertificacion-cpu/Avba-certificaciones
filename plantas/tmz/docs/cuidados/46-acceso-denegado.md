@@ -1,5 +1,8 @@
 # Cuidado 46 · «ACCESO DENEGADO: <motivo>» en la base de ingreso
 
+**En TMZ** el motivo lo pone la base por empresa (cuidado 54: no apto, sin revisar, ya no viene) y, con `ingreso.soloBase`, también se niega a quien no
+está en la base (`Requisitos::denegadoDe` y `denegadoDe` de `accesos.html`, la misma regla).
+
 **«ACCESO DENEGADO: <motivo>» en la base de ingreso: no entra y la caseta dice por qué** (pedido del usuario, 17/12/2026: «Si en la
 columna CN aparece una leyenda "acceso denegado: después de los dos puntos debe existir una justificación" se debe negar el acceso a
 esa persona y mostrar el por qué, la leyenda de acceso denegado siempre va al inicio y puede ser en mayúsculas o minúsculas»;

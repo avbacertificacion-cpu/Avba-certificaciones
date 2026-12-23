@@ -255,7 +255,7 @@
     <button class="cerrar" type="button" data-cerrar aria-label="Cerrar">×</button>
     <h2 id="dr-tit">Copia automática desde Drive</h2>
     <div id="dr-paso1">
-      <p class="dr-ayuda">Cada hora, un script de Google de la cuenta que tiene acceso al archivo del cliente lo revisa y, si cambió, manda aquí una copia. <b>Sólo lo lee</b>: no puede cambiarlo ni borrarlo. Aquí se carga solo lo seguro (personas nuevas y cambios de empresa o puesto); lo demás (un nombre distinto en un ID, un ID raro…) te lo deja para revisar. Nunca se quita a nadie de la base.</p>
+      <p class="dr-ayuda">Cada 5 minutos, un script de Google de la cuenta que tiene acceso al archivo del cliente lo revisa y, si cambió, manda aquí una copia. <b>Sólo lo lee</b>: no puede cambiarlo ni borrarlo. La <b>base por empresa</b> de la planta (la que trae ¿APTO?) manda completa: lo que dice la hoja es lo que hace la caseta. De cualquier otro archivo se carga solo lo seguro y lo demás te lo deja para revisar.</p>
       <p class="aviso info" id="dr-cambiar" hidden>Al generar otra clave, la anterior deja de servir: pega el script nuevo en el mismo proyecto de Google y vuelve a ejecutar «instalar».</p>
       <div class="campo"><label for="dr-enlace">Enlace del archivo en Drive (si no lo tienes a la mano, lo pegas después en el script)</label>
         <input id="dr-enlace" maxlength="240" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off"></div>
@@ -274,8 +274,8 @@
           <textarea class="codigo" id="dr-script" readonly rows="12" aria-label="Script de Google"></textarea>
           <button class="btn sec chico" type="button" data-copiar="dr-script">Copiar</button></li>
         <li>Arriba del código, elige la función <b>instalar</b> y toca <b>Ejecutar</b>.</li>
-        <li>Google pide permiso: <b>Revisar permisos</b> → elige la cuenta → <b>Configuración avanzada</b> → <b>Ir a AVBA copia de la base (no seguro)</b> → <b>Permitir</b>. Dice «no seguro» porque Google no revisa los scripts que hace cada quien: éste sólo pide <b>ver</b> los archivos de Drive, conectarse a la plataforma y correr cada hora.</li>
-        <li>Listo: en unos segundos esta tarjeta dice «Última revisión: hace un momento» y llega la primera copia. Después revisa él solo cada hora.</li>
+        <li>Google pide permiso: <b>Revisar permisos</b> → elige la cuenta → <b>Configuración avanzada</b> → <b>Ir a AVBA copia de la base (no seguro)</b> → <b>Permitir</b>. Dice «no seguro» porque Google no revisa los scripts que hace cada quien: éste sólo pide <b>ver</b> los archivos de Drive, conectarse a la plataforma y correr cada 5 minutos.</li>
+        <li>Listo: en unos segundos esta tarjeta dice «Última revisión: hace un momento» y llega la primera copia. Después revisa él solo cada 5 minutos.</li>
       </ol>
       <p class="aviso info">La clave va dentro del script y <b>sólo se ve ahora</b>: si cierras sin copiarlo, genera otra. No la compartas. Si Google dice que la app está bloqueada (cuentas de empresa), el administrador de Google de la cuenta debe permitirla.</p>
     </div>
@@ -904,7 +904,7 @@
   }
 
   /* ══ Copia automática desde Drive (api/Drive.php) ══
-     Un script de Google de la cuenta que tiene el archivo del cliente lo revisa cada hora y, si cambió, manda aquí una copia;
+     Un script de Google de la cuenta que tiene el archivo del cliente lo revisa cada 5 minutos y, si cambió, manda aquí una copia;
      el servidor carga solo lo seguro y deja lo demás para «Revisar y cargar». Administración AVBA la activa (la clave y el
      script se ven una sola vez) y la pausa; la planta ve las copias, las revisa y las descarga. */
   var drive = null, ultimaCopia = -1;
@@ -946,10 +946,10 @@
     var chip = !r.activa ? ['Sin activar', 'gris'] : r.pausa ? ['En pausa', ''] : r.sin_noticias ? ['Sin noticias', 'roja'] : r.revisado ? ['Activa', 'verde'] : ['Esperando al script', 'azul'];
     $('dr-chip').textContent = chip[0]; $('dr-chip').className = 'etq ' + chip[1];
     var t;
-    if (!r.activa) t = admin ? 'Todavía no está activa. Al activarla, un script de Google de la cuenta que tiene el archivo del cliente lo revisa cada hora y, si cambió, ' +
+    if (!r.activa) t = admin ? 'Todavía no está activa. Al activarla, un script de Google de la cuenta que tiene el archivo del cliente lo revisa cada 5 minutos y, si cambió, ' +
                                'manda aquí una copia: lo seguro se carga solo y lo demás te lo deja para revisar. Sólo lee el archivo.' : 'Administración AVBA no la ha activado.';
     else if (!r.revisado) t = 'Se activó ' + cuando(r.clave_fecha) + '. Falta pegar el script en Google y ejecutar «instalar»: en cuanto revise el archivo, aquí lo dice.';
-    else t = 'Revisa ' + (r.nombre ? '«' + r.nombre + '»' : 'el archivo del cliente') + ' cada hora. Última revisión: ' + cuando(r.revisado) + ' (' + hace(r.revisado) + ')' +
+    else t = 'Revisa ' + (r.nombre ? '«' + r.nombre + '»' : 'el archivo del cliente') + ' cada 5 minutos. Última revisión: ' + cuando(r.revisado) + ' (' + hace(r.revisado) + ')' +
              (r.modificado ? '. El cliente lo cambió por última vez el ' + fechaIso(r.modificado) : '') + '.';
     if (r.activa && r.pausa) t += ' En pausa: lo que manda Drive no se carga hasta que se reanude.';
     $('dr-texto').textContent = t;
@@ -977,7 +977,8 @@
         '</tbody></table></div>' + (c.total_retenidos > c.retenidos.length ? '<p class="cifras">Y ' + (c.total_retenidos - c.retenidos.length) + ' más.</p>' : '');
     }
     var botones = '';
-    if (ultima && c.hay_archivo && c.resultado !== 'cargada') botones += '<button class="btn chico" type="button" data-revisar="' + c.id + '">Revisar y cargar</button>';
+    if (ultima && c.por_empresa) botones += '<a class="btn chico" href="base-empresas.html">Personal por empresa</a>';
+    else if (ultima && c.hay_archivo && c.resultado !== 'cargada') botones += '<button class="btn chico" type="button" data-revisar="' + c.id + '">Revisar y cargar</button>';
     if (c.hay_archivo) botones += '<a class="btn sec chico" href="' + esc('descargar.php?tipo=drive&id=' + c.id + '&token=' + encodeURIComponent(ses.token)) + '" download>Descargar</a>';
     return h + (botones ? '<div class="acciones" style="margin-top:8px">' + botones + '</div>' : '') + '</div>';
   }
@@ -1036,7 +1037,7 @@
       '/**',
       ' * AVBA · Control de Accesos — copia automática de la base del personal (Planta ' + planta + ')',
       ' *',
-      ' * Cada hora revisa el archivo del cliente en Drive y, si cambió, manda una copia a la plataforma',
+      ' * Cada 5 minutos revisa el archivo del cliente en Drive y, si cambió, manda una copia a la plataforma',
       ' * (Personal y permisos → Copia automática desde Drive). SÓLO LEE el archivo: el permiso que pide es',
       ' * «ver tus archivos de Google Drive»; no puede cambiarlo ni borrarlo.',
       ' *',
@@ -1075,13 +1076,13 @@
       '  console.log(j.message);',
       '}',
       '',
-      '/** Revisar cada hora (y ahora mismo). */',
+      '/** Revisar cada 5 minutos (y ahora mismo). */',
       'function instalar() {',
       '  desinstalar();',
       '  PropertiesService.getScriptProperties().deleteProperty(\'enviada\');',
-      '  ScriptApp.newTrigger(\'revisar\').timeBased().everyHours(1).create();',
+      '  ScriptApp.newTrigger(\'revisar\').timeBased().everyMinutes(5).create();',
       '  revisar();',
-      '  console.log(\'Listo: revisa el archivo cada hora.\');',
+      '  console.log(\'Listo: revisa el archivo cada 5 minutos.\');',
       '}',
       '',
       '/** Dejar de revisar. */',
@@ -1128,7 +1129,7 @@
   cargarCargas();
   // Actualizar la base desde SharePoint (sólo con la regla sharepoint: CDU; en ATC el servidor responde disponible: false)
   cargarSp();
-  // La copia automática desde Drive: su estado y sus copias (cada minuto, para ver la revisión de cada hora y lo que llegue)
+  // La copia automática desde Drive: su estado y sus copias (cada minuto, para ver cada revisión y lo que llegue)
   cargarDrive();
   setInterval(function () { if (!document.hidden && !$('c-drive').hidden) cargarDrive(); }, 60000);
 })();

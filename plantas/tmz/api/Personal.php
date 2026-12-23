@@ -1962,6 +1962,8 @@ class Personal {
         }
         if (empty($archivo['tmp_name']) || (int)($archivo['error'] ?? 1) !== UPLOAD_ERR_OK) return ['status' => 'error', 'message' => 'Elige el archivo de Excel.'];
         if (function_exists('set_time_limit')) @set_time_limit(180);
+        if (BaseEmpresas::disponible() && BaseEmpresas::filasDe((string)$archivo['tmp_name'], (string)($archivo['name'] ?? '')) !== null)     // (TMZ, cuidado 54)
+            return ['status' => 'error', 'message' => 'Ése es el archivo de la base por empresa: se carga en el menú → «Personal por empresa».'];
         // La planta que pone sus IDs (CDU): el Excel puede no traer ID; a quien venga sin él se le pone el siguiente
         $auto = Planta::ids()['automaticos'];
         // CDU: el Excel de ingreso trae una hoja por grupo («GE Y SUS CONTRATISTAS», «EMERSON», «PARO»…, cada uno con sus
@@ -3466,6 +3468,8 @@ class Personal {
             if ($suyas === null) return ['status' => 'error', 'message' => 'Tu cuenta no tiene una empresa: comunícate con AVBA.'];
             $filas = array_values(array_filter($filas, fn($f) => isset($suyas[(string)$f['clave']])));
         }
+        $fuera = BaseEmpresas::clavesFuera($this->pdo);          // (TMZ) quien ya no viene en la base por empresa no lleva carnet
+        if ($fuera) $filas = array_values(array_filter($filas, fn($f) => !isset($fuera[(string)$f['clave']])));
         $propios = 0; $base = [];
         foreach ($filas as $f) { if (Planta::idPropio((string)$f['clave'])) $propios++; else $base[] = $f; }
         if (isset($p['buscar'])) {                      // «Uno o unos carnets»: buscar por nombre mientras se escribe (sin el QR propio)
@@ -3574,3 +3578,6 @@ class Personal {
         return ['status' => 'error', 'message' => 'Sólo Administración y el administrador de la planta manejan la base del personal.'];
     }
 }
+
+// (TMZ) La base de personal por empresa (cuidado 54): donde haya Personal hace falta (Requisitos::denegadoDe, carnetsIngreso)
+require_once __DIR__ . '/BaseEmpresas.php';

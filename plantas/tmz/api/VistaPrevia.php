@@ -33,6 +33,7 @@ class VistaPrevia {
         'MED_REPORTES',                                      // los reportes del turno del servicio médico: sólo verlos (mandarlos, no)
         'IND_REPORTES',                                      // los reportes de las inducciones: también, sólo verlos (cuidado 49)
         'DOC_MIO', 'DOC_COLA', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_PERSONA', 'DOC_TIPOS',   // (TMZ) el control documental: sólo verlo (cuidado 51)
+        'BASE_EMPRESAS',                                     // (TMZ) la base de personal por empresa: sólo verla (cuidado 54)
         'DOC_INVITACIONES', 'DOC_QR',                                                      // (TMZ) las invitaciones a las empresas (sólo la lista) y el QR de una persona
         'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_PLANTAS', 'ASIS_COLABORADORES',
         'ASIS_CREDENCIALES', 'ASIS_CUENTAS', 'ASIS_PLANTILLA',  // la plantilla de la semana sólo se genera (cargarla, no)

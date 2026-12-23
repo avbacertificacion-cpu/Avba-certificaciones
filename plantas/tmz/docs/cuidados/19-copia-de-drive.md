@@ -1,5 +1,8 @@
 # Cuidado 19 · Copia automática de la base desde Drive
 
+**En TMZ el archivo es la base por empresa** (cuidado 54): el script la revisa **cada 5 minutos** (`everyMinutes(5)`) y la copia se aplica completa
+(también la primera, y también quién ya no viene), con `BaseEmpresas::cargar`; lo que sigue es para el Excel de siempre.
+
 **Copia automática de la base desde Drive** (pedido del usuario: «Tengo una base de datos que está en Drive. Esa la actualiza
 el cliente todos los días. Necesito que se verifique cada hora, se descargue una copia y se actualice lo de nosotros… Nosotros
 sólo vamos a consultar»; `api/Drive.php`, tarjeta en `personal.html`).

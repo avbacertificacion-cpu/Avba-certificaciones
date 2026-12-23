@@ -19,6 +19,7 @@
      - Administración o la planta revisan lo que quedó con «Revisar y cargar» (la revisión de siempre de «Cargar Excel»,
        con esa copia) y pueden bajar cada copia.
    Como «Cargar Excel», no se quita a nadie de la base.
+   (TMZ, cuidado 54) Si el archivo es la base por empresa, el script lo revisa cada 5 minutos y se aplica completo (BaseEmpresas::cargar).
    ══════════════════════════════════════════════════════════════ */
 
 require_once __DIR__ . '/Personal.php';
@@ -143,6 +144,11 @@ final class CopiaDrive {
         $usr = ['id' => 0, 'rol' => 'ADMIN', 'usuario' => 'drive', 'nombre' => self::QUIEN];
         $arch = ['tmp_name' => $c['ruta'], 'name' => $c['archivo'], 'error' => UPLOAD_ERR_OK, 'size' => (int)@filesize($c['ruta'])];
         try {
+            // (TMZ, cuidado 54) la base por empresa de la planta: manda completa (también quién ya no viene y quién no es apto)
+            if (BaseEmpresas::disponible() && ($filas = BaseEmpresas::filasDe($c['ruta'], $c['archivo'])) !== null) {
+                $b = (new BaseEmpresas($this->pdo))->cargar($filas, BaseEmpresas::QUIEN);
+                return $this->resultado($id, $b['resultado'], $b['cifras'] + ['mensaje' => $b['mensaje'], 'avisos' => array_slice($b['avisos'], 0, 60), 'por_empresa' => true]);
+            }
             $rev = $per->importar(['modo' => 'revisar'], $arch, $usr);
             if (($rev['status'] ?? '') !== 'success') return $this->resultado($id, 'error', ['mensaje' => !empty($rev['necesita_columnas'])
                 ? 'No se pudo leer: no encontré las columnas del ID y del nombre. Elígelas con «Revisar y cargar».'
@@ -283,7 +289,7 @@ final class CopiaDrive {
                     'bytes' => (int)$f['bytes'], 'resultado' => (string)$f['resultado'], 'mensaje' => (string)($r['mensaje'] ?? ''),
                     'mensaje_mano' => (string)($r['mensaje_mano'] ?? ''), 'cargada' => (string)($f['cargada'] ?? ''), 'cargada_por' => (string)$f['cargada_por'],
                     'retenidos' => $r['retenidos'] ?? [], 'total_retenidos' => (int)($r['total_retenidos'] ?? 0), 'ids_asignados' => $r['ids_asignados'] ?? [],
-                    'hay_archivo' => (string)$f['archivo'] !== ''];
+                    'hay_archivo' => (string)$f['archivo'] !== '', 'por_empresa' => !empty($r['por_empresa']), 'avisos' => $i === 0 ? ($r['avisos'] ?? []) : []];
         }, $filas, array_keys($filas));
         $horas = $revisado !== '' ? (ControlAccesos::ahora() - strtotime($revisado)) / 3600 : null;
         return ['status' => 'success', 'activa' => $this->ajuste('drive_clave') !== '', 'pausa' => $this->ajuste('drive_pausa') === '1',

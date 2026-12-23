@@ -48,9 +48,9 @@
 
   <!-- Con sesión -->
   <div id="dentro" hidden>
-    <a class="aviso mal" id="aviso-base" href="personal.html" style="display:none;text-decoration:none;font-weight:600">
+    <a class="aviso mal" id="aviso-base" href="base-empresas.html" style="display:none;text-decoration:none;font-weight:600">
       La base del personal está vacía. Sin ella el sistema no puede poner el nombre correcto de nadie: los registros salen sin nombre o sólo con lo que leyó la cámara.
-      <u>Toca aquí para cargarla</u> (Personal y permisos → Cargar Excel).</a>
+      <u>Toca aquí para cargarla</u> (Personal por empresa).</a>
     <!-- La cuenta que ve varias plantas («Plantas que puede ver» en Cuentas): ir al menú de la otra planta -->
     <nav class="plantas-sel" id="plantas-sel" aria-label="Planta" hidden></nav>
     <div class="mosaicos">
@@ -69,6 +69,10 @@
       <a class="mosaico" href="personal.html" id="m-personal" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2.5"/><path d="M5.5 16.5c.6-1.8 1.9-2.8 3.5-2.8s2.9 1 3.5 2.8M14 9h4M14 13h4"/></svg>
         <b>Personal y permisos</b><span>Base de IDs y nombres (desde Excel), y permisos de herramienta, celular o computadora.</span></a>
+      <!-- (TMZ) La base de personal por empresa que revisa la planta, y mandar los QR de cada una a su correo (cuidado 54): base-empresas.html -->
+      <a class="mosaico" href="base-empresas.html" id="m-base-empresas" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V6l8-3v18M11 9h8a2 2 0 012 2v10M3 21h18"/><path d="M6.5 9h1M6.5 13h1M6.5 17h1M15 13h2M15 17h2"/></svg>
+        <b>Personal por empresa</b><span>La base que revisa la planta: quién es apto, y enviar los QR de cada empresa a su correo.</span></a>
       <!-- (CDU, con carnet de ingreso) los carnets para enmicar con el diseño de siempre: carnets.html (cuidado 41) -->
       <a class="mosaico" href="carnets.html" id="m-carnets" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M9 6.5h6M9 9.5h6"/><rect x="9.5" y="12.5" width="5" height="5" rx=".6"/></svg>
@@ -183,6 +187,7 @@
     $('m-rep-induccion').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';   // el reporte de las inducciones (cuidado 49)
     $('m-asistencia').hidden = s.rol !== 'ADMIN';     // control de asistencia (sus cuentas entran directo)
     $('m-personal').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';
+    $('m-base-empresas').hidden = !((s.rol === 'ADMIN' || s.rol === 'PLANTA') && s.base_empresas);   // (TMZ) la base por empresa
     $('m-carnets').hidden = (s.rol !== 'ADMIN' && s.rol !== 'PLANTA') || !(window.CA_PLANTA && CA_PLANTA.lector === 'qr');   // la planta con carnet de ingreso (CDU)
     $('m-accesos').hidden = s.rol === 'CLIENTE' || s.rol === 'AVBA';   // el cliente y el personal de AVBA: tablero y su contraseña
     var tab = $('m-tablero').querySelector('span');
@@ -237,7 +242,7 @@
     mostrar(ses);                                  // al instante con lo guardado; el servidor lo confirma
     fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); }).then(function (r) {
       if (r && r.status === 'success') {
-        ses.rol = r.rol; ses.nombre = r.nombre; ses.vista_perfiles = !!r.vista_perfiles; ses.descansos = !!r.descansos; ses.documental = !!r.documental; ses.gemini_alerta = r.gemini_alerta || '';
+        ses.rol = r.rol; ses.nombre = r.nombre; ses.vista_perfiles = !!r.vista_perfiles; ses.descansos = !!r.descansos; ses.documental = !!r.documental; ses.base_empresas = !!r.base_empresas; ses.gemini_alerta = r.gemini_alerta || '';
         if (Array.isArray(r.plantas)) ses.plantas = r.plantas;        // las plantas que ve (el cliente): las de ahora
         ses.cuenta_de = r.cuenta_de || null; ses.plantas_instaladas = r.plantas_instaladas || [];
         try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {} mostrar(ses);

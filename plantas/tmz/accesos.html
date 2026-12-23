@@ -1377,11 +1377,13 @@
                          rutaCritica: false,        // la RUTA CRÍTICA: el IMSS y el SUA (sólo CDU; Requisitos::rutaCritica)
                          exentas: [],               // las empresas cuyo personal entra en verde aunque le falte algo (CDU: AVBA)
                          accesoDenegado: false,     // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso: no entra (Requisitos::accesoDenegado)
+                         soloBase: false,           // (TMZ, cuidado 54) quien no está en la base de personal no entra (Requisitos::denegadoDe)
                          calificacionEstricta: false };   // (CDU) la calificación de la inducción que dice que no pasó es ✖ (Requisitos::estado)
   function mezclarIngreso(g) {
     if (!g || typeof g !== 'object') return;
     if (typeof g.rutaCritica === 'boolean') REGLAS_INGRESO.rutaCritica = g.rutaCritica;
     if (typeof g.accesoDenegado === 'boolean') REGLAS_INGRESO.accesoDenegado = g.accesoDenegado;
+    if (typeof g.soloBase === 'boolean') REGLAS_INGRESO.soloBase = g.soloBase;
     if (typeof g.calificacionEstricta === 'boolean') REGLAS_INGRESO.calificacionEstricta = g.calificacionEstricta;
     if (Array.isArray(g.exentas)) REGLAS_INGRESO.exentas = g.exentas.filter(function (w) { return typeof w === 'string' && !!w.trim(); }).slice(0, 10);
     Object.keys(REGLAS_INGRESO).forEach(function (k) {
@@ -4458,6 +4460,8 @@
     var R = REGLAS_INGRESO, k = (q && q.k) || [];
     // (CDU) «ACCESO DENEGADO: <motivo>» en la base de ingreso: primero de todo (Requisitos::estado)
     var out = R.accesoDenegado && q && q.dn !== undefined && q.dn !== null ? [['dn', 'critico', textoDenegado(q.dn)]] : [];
+    // (TMZ, cuidado 54) la planta la marcó apta en su base por empresa (Requisitos::estado)
+    if (q && q.ap) out.push(['ap', 'bien', 'Apta para entrar (base de la planta)']);
     // (TMZ) los documentos del control documental: lo que falta, se revisa, se corrige o venció, NO ENTRA (Requisitos::estadoDocumentos)
     if (q && (q.dc || q.db)) out = out.concat(estadoDocumentos(q, hoy));
     if (R.rutaCritica) out = out.concat(estadoRuta(q || {}, hoy));
@@ -4619,11 +4623,15 @@
      con la copia de la base (q.dn: el motivo; '' si la base no lo trae), así que sirve sin señal. Su ENTRADA no se registra: la pantalla
      en rojo «ACCESO NEGADO» con el motivo y el intento queda en las incidencias; su salida sí. También al personal de AVBA (no es algo
      que le falte: es una decisión del cliente). */
+  var NO_ESTA = 'NO ESTÁ EN LA BASE DE PERSONAL DE LA PLANTA';     // BaseEmpresas::NO_ESTA
   /** El motivo de su «ACCESO DENEGADO» ('' si la base no lo trae), o null si no lo tiene */
   function denegadoDe(codigo) {
     if (!REGLAS_INGRESO.accesoDenegado || !codigo) return null;
     var q = requisitosDe(codigo);
-    return q && q.dn !== undefined && q.dn !== null ? String(q.dn) : null;
+    if (q && q.dn !== undefined && q.dn !== null) return String(q.dn);
+    // (TMZ, regla soloBase; pedido del usuario: «si no aparece en la base de datos, obviamente no va a entrar») Con la base vacía o un
+    // equipo que todavía no la tiene no se niega a nadie
+    return REGLAS_INGRESO.soloBase && PADRON.total && !enPadron(codigo) ? NO_ESTA : null;
   }
   /** «ACCESO DENEGADO: <motivo>» o «ACCESO DENEGADO (la base no trae el motivo)» (la MISMA regla de Requisitos::textoDenegado) */
   function textoDenegado(motivo) { motivo = String(motivo || ''); return motivo ? 'ACCESO DENEGADO: ' + motivo : 'ACCESO DENEGADO (la base no trae el motivo)'; }
@@ -4634,7 +4642,7 @@
     var mot = motivoDeTexto(texto);
     return '<div class="veto-caja den-caja" role="alert" data-denegado><div class="cab">⛔ ACCESO DENEGADO EN LA BASE: NO PUEDE ENTRAR</div>' +
       (mot ? '<div class="mot">«' + esc(mot) + '»</div>' : '<div class="mot">La base no trae el motivo (después de los dos puntos)</div>') +
-      '<small>Así viene en la base de ingreso del cliente (la leyenda «ACCESO DENEGADO»).</small></div>';
+      '<small>Así está en la base de personal de la planta. Si ya puede entrar, la planta lo cambia ahí.</small></div>';
   }
   /** Un curso hoy: [nombre, grupo, fecha, vigencia (la suya o la calculada), vigente | por_vencer | vencido, calculada] */
   function estadoCurso(c, hoy) {
@@ -4722,6 +4730,7 @@
     l = l.filter(function (x) { return x[0] !== 'dn'; });
     if (veto) no.push(['critico', 'Está VETADA: «' + (veto.motivo || '') + '»' + (veto.hasta ? ' (hasta el ' + fechaCorta(veto.hasta) + ')' : '')]);
     if (dnV) no.push(['critico', dnV[2]]);
+    else if (!pb && denegadoDe(codigo) === NO_ESTA) no.push(['critico', textoDenegado(NO_ESTA)]);   // (TMZ, soloBase)
     if (desc) no.push(['critico', 'Tiene DESCANSO PROGRAMADO hoy' + (desc.motivo ? ': «' + desc.motivo + '»' : '')]);
     if (sust) no.push(['critico', 'Su carnet del cliente ya no sirve: debe pasar su QR de AVBA (' + sust + ')']);
     if (!exenta) l.forEach(function (x) { if (x[1] === 'critico') no.push(['critico', x[2]]); });

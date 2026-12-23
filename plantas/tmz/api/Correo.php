@@ -25,6 +25,8 @@ final class Correo {
     /** Cuántos envíos por hora por cuenta (la caseta, menos) */
     public const POR_HORA = 20;
     public const POR_HORA_CASETA = 8;
+    /** (TMZ) Los QR de cada empresa: caben todas las empresas de la planta en una hora */
+    public const POR_HORA_EMPRESAS = 80;
     /** Lo más que pesa lo que se adjunta */
     public const MAX_BYTES = 15 * 1024 * 1024;
     /** De cuántas incidencias a la vez */
@@ -218,8 +220,8 @@ final class Correo {
     }
 
     /** Cuántos envíos lleva la cuenta en la última hora; '' si puede mandar otro */
-    private function topeHora(array $usr): string {
-        $tope = ControlAccesos::esCaseta($usr) ? self::POR_HORA_CASETA : self::POR_HORA;
+    private function topeHora(array $usr, int $tope = 0): string {
+        $tope = $tope ?: (ControlAccesos::esCaseta($usr) ? self::POR_HORA_CASETA : self::POR_HORA);
         $st = $this->pdo->prepare("SELECT COUNT(*) FROM correos_envios WHERE usuario = ? AND cuando >= ?");
         $st->execute([(string)($usr['usuario'] ?? ''), date('Y-m-d H:i:s', ControlAccesos::ahora() - 3600)]);
         return (int)$st->fetchColumn() >= $tope ? 'Ya se mandaron ' . $tope . ' correos desde esta cuenta en la última hora: espera un poco.' : '';
@@ -537,6 +539,40 @@ final class Correo {
         if (isset($pdf['error'])) return ['status' => 'error', 'message' => $pdf['error']];
         return ['status' => 'success', 'archivo' => $pdf['archivo'], 'url' => 'descargar.php?tipo=carnets&f=' . rawurlencode($pdf['archivo']),
                 'carnets' => count($c['gente']), 'hojas' => $pdf['hojas'], 'paginas' => $pdf['paginas'], 'bytes' => $pdf['bytes']];
+    }
+
+    /**
+     * (TMZ, cuidado 54) BASE_EMPRESAS_ENVIAR {empresa, solo_nuevos}: los QR de toda la gente de una empresa, en un PDF, al correo que está
+     * frente a esa empresa en la base de la planta (nadie lo escribe aquí: así no se manda a otro lado). solo_nuevos: a quien todavía no
+     * se le ha mandado el suyo.
+     */
+    public function enviarQrEmpresa(array $p, array $usr): array {
+        if (!BaseEmpresas::puede($usr)) return ['status' => 'error', 'message' => 'Sólo Administración AVBA y el administrador de la planta mandan los QR.'];
+        if (($t = $this->topeHora($usr, self::POR_HORA_EMPRESAS)) !== '') return ['status' => 'error', 'message' => $t];
+        $be = new BaseEmpresas($this->pdo);
+        $clave = (string)($p['empresa'] ?? '');
+        $e = $be->gente($clave, !empty($p['solo_nuevos']));
+        if (!$e) return ['status' => 'error', 'message' => 'Esa empresa ya no está en la base.'];
+        if (!$e['correos']) return ['status' => 'error', 'message' => $e['nombre'] . ' no tiene correo: escríbelo en la hoja, frente a su nombre.'];
+        if (!$e['gente']) return ['status' => 'error', 'message' => $e['nombre'] . (!empty($p['solo_nuevos']) ? ' no tiene a nadie nuevo: ya se mandaron todos sus QR.' : ' no tiene a nadie en la base.')];
+        $gente = $e['gente']; $n = count($gente);
+        $pdf = CarnetsPdf::generar($gente, false);
+        if (isset($pdf['error'])) return ['status' => 'error', 'message' => $pdf['error']];
+        $hoy = date('Y-m-d', ControlAccesos::ahora());
+        $asunto = 'QR de ingreso · ' . $e['nombre'] . Planta::enTitulo() . ' (' . $n . ')';
+        $lista = '<table cellspacing="0" cellpadding="5" style="border-collapse:collapse;font-size:13px;margin-top:6px"><tr style="background:#06407C;color:#ffffff;text-align:left"><th>QR</th><th>Nombre</th></tr>';
+        foreach ($gente as $g) $lista .= '<tr style="border-bottom:1px solid #dfe5ef"><td><b>' . self::h($g['texto']) . '</b></td><td>' . self::h($g['nombre']) . '</td></tr>';
+        $dentro = '<p style="margin:0 0 8px">' . ($n === 1 ? 'Va adjunto el QR de ingreso de 1 persona' : 'Van adjuntos los QR de ingreso de ' . $n . ' personas') . ' de <b>' . self::h($e['nombre']) . '</b>. '
+                . 'El QR es personal: cada quien enseña el suyo en la caseta, impreso o en su teléfono. Sólo entra quien la planta tenga como apto.</p>' . $lista . '</table>'
+                . '<p style="margin:14px 0 0">Para imprimirlos: papel Carta, al 100 % («Tamaño real»), a doble cara volteando por el borde largo. Se recortan por las líneas punteadas.</p>';
+        $texto = $asunto . "\n\nVan adjuntos los QR de ingreso. Cada quien enseña el suyo en la caseta, impreso o en su teléfono. Sólo entra quien la planta tenga como apto.\n\n"
+               . implode("\n", array_map(fn($g) => $g['texto'] . ' · ' . $g['nombre'], $gente));
+        $adj = 'QR_' . trim((string)preg_replace('/[^A-Z0-9]+/', '_', $clave), '_') . '_' . $hoy . '.pdf';
+        $r = $this->enviar($usr, 'qr_empresa', $e['correos'], $asunto, self::cuerpo('QR de ingreso' . Planta::enTitulo(), $dentro, $usr, ''), $texto, [[$pdf['ruta'], $adj]],
+                           array_column($gente, 'codigo'), ['n' => $n, 'hojas' => $pdf['hojas']]);
+        if (!$r['ok']) return ['status' => 'error', 'message' => $r['message']];
+        $be->anotarEnvio($clave, array_column($gente, 'codigo'), $e['correos'], $usr);
+        return ['status' => 'success', 'n' => $n, 'para' => $e['correos'], 'message' => ($n === 1 ? 'Se envió 1 QR' : 'Se enviaron ' . $n . ' QR') . ' de ' . $e['nombre'] . ' a ' . implode(', ', $e['correos']) . '.'];
     }
 
     /** CARNETS_CORREO: el PDF de los carnets, adjunto, a los correos elegidos */

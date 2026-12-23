@@ -38,3 +38,6 @@ no llegue a «Spam»): después de publicar, Administración agrega un correo en
 **Pendiente** (decidir
 con el usuario): si el reporte de incidencias debe salir solo al cerrar cada turno y si el cliente debe recibir otros reportes por
 correo (el tablero).
+
+**(TMZ) Los QR por empresa** (cuidado 54): «Personal por empresa» manda a cada empresa los QR de su gente, al correo que está frente a ella en la hoja
+(`enviarQrEmpresa`; tipo `qr_empresa` en la bitácora; tope de 80 por hora y por cuenta).

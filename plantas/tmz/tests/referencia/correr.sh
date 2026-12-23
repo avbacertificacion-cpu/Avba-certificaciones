@@ -151,6 +151,10 @@ correr sigue pantalla/documental_ia   "con_plantas node $T/pantalla/documental_i
 # El apartado de Gemini (gemini.html): la clave, el modelo de la lista de Google (el básico por omisión), probar, el límite y la alerta
 correr sigue api/gemini               "con_plantas node $T/pantalla/api_gemini_test.mjs"
 correr sigue pantalla/gemini          "con_plantas node $T/pantalla/gemini_pantalla_test.js"
+# La base de personal por empresa (TMZ, cuidado 54): la hoja que revisa la persona de la planta (apto SÍ o NO, por empresa, con su correo), quién
+# entra y quién no, y los QR de cada empresa a su correo (con un servidor de correo de prueba)
+correr sigue api/base_empresas        "con_plantas node $T/pantalla/api_base_empresas_test.mjs"
+correr sigue pantalla/base_empresas   "con_plantas node $T/pantalla/base_empresas_pantalla_test.js"
 # Una planta recién instalada, sin tablas: cada acción de la API, en las tres plantas
 correr sigue api/planta_vacia         "PLANTAS=tmz con_plantas node $T/pantalla/api_planta_vacia_test.mjs TMZ"
 

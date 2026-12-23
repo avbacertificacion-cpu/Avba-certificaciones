@@ -11,6 +11,8 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 ## Qué la distingue
 
 - **Se entra enseñando un documento oficial** —la INE por atrás, la licencia o el pasaporte— y el QR queda de respaldo (cuidado 53).
+- **La hoja de Google que revisa la planta decide quién entra** (cuidado 54): por empresa, con su correo y ¿APTO? SÍ o NO; quien no está en ella no
+  entra, y los QR de cada empresa se mandan a su correo con un botón.
 - **La misma tableta registra la entrada y la salida** (cuidado 52).
 - **El control documental de contratistas** (cuidado 51): cada empresa registra a su personal y sube sus documentos, AVBA los revisa (con ayuda de
   Gemini) y la caseta no deja entrar a quien le falte uno. La base del personal sale de ahí.
@@ -82,6 +84,7 @@ que se mencione y no esté en `tests/referencia` es de otra planta o de la conex
 - [51](docs/cuidados/51-control-documental.md) El control documental de contratistas (Gemini, invitaciones, QR de cada persona)
 - [52](docs/cuidados/52-entrada-y-salida-sola.md) La misma tableta registra la entrada y la salida
 - [53](docs/cuidados/53-documento-oficial.md) Se entra con la INE, la licencia o el pasaporte
+- [54](docs/cuidados/54-base-por-empresa.md) La base de personal por empresa: apto SÍ o NO y los QR al correo de cada empresa
 
 ### Archivos
 
@@ -122,6 +125,8 @@ que se mencione y no esté en `tests/referencia` es de otra planta o de la conex
 - `api/Personal.php` — La base del personal: cargar el Excel, permisos, carnets, QR · [detalle](docs/archivos/api-Personal.md)
 - `api/HistorialCeldas.php`, `api/sembrar_historial.php` — El historial de cada celda: una copia atrasada no regresa lo nuevo · [detalle](docs/archivos/api-HistorialCeldas.md)
 - `api/Drive.php` — La copia automática de la base desde Drive · [detalle](docs/archivos/api-Drive.md)
+- `base-empresas.html` — Personal por empresa: quién puede entrar y mandar los QR a cada empresa · [detalle](docs/archivos/base-empresas.md)
+- `api/BaseEmpresas.php` — La base por empresa (servidor): leer la hoja, quién es quién y qué hace la caseta · [detalle](docs/archivos/api-BaseEmpresas.md)
 - `api/SharePoint.php` — El enlace del archivo en el SharePoint del cliente · [detalle](docs/archivos/api-SharePoint.md)
 - `medico.html` — El servicio médico: la toma de tensión arterial · [detalle](docs/archivos/medico.md)
 - `supervisor.html` — El supervisor: los cursos DC-3 de quien escanea y levantar incidencias · [detalle](docs/archivos/supervisor.md)
