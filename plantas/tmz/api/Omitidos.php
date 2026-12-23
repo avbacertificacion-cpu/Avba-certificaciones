@@ -17,7 +17,7 @@
  * a contar el periodo la vuelve a enseñar (si no se le tomó otra).
  *
  * «Todo el día y su turno de noche» (noche; sólo en la planta con la regla omitirTurnoNoche: CDU): hasta las
- * 05:30 del día siguiente, también de hoy hacia adelante (pedido del usuario: «omitir toda la información del
+ * 06:30 del día siguiente, también de hoy hacia adelante (pedido del usuario: «omitir toda la información del
  * día de hoy tanto el turno de la noche como el turno de día, para retomar en el turno de mañana con todo
  * limpio»): lo que se registre hasta esa hora tampoco cuenta. Sin esa opción (y en ATC, que es otro sistema y
  * sigue como siempre), de hoy sólo se omite hasta ahora.
@@ -110,9 +110,9 @@ final class Omitidos {
     private static function conTurnoNoche(): bool {
         return class_exists('Planta') && Planta::omitirTurnoNoche();
     }
-    /** El fin del turno de noche que empieza el día $fecha: las 05:29:59 del día siguiente (a las 05:30 empieza el de día). */
+    /** El fin del turno de noche que empieza el día $fecha: las 06:29:59 del día siguiente (a las 06:30 empieza a entrar el de día). */
     private static function finDeSuNoche(string $fecha): string {
-        return date('Y-m-d', strtotime($fecha . ' 12:00:00 +1 day')) . ' ' . ControlAccesos::hora(ControlAccesos::CAMBIO_DIA - 1) . ':59';
+        return date('Y-m-d', strtotime($fecha . ' 12:00:00 +1 day')) . ' ' . ControlAccesos::hora(ControlAccesos::CAMBIO_DIA - ControlAccesos::MARGEN_ENTRADA - 1) . ':59';
     }
 
     private static function soloAdmin(array $usr): ?array {
@@ -211,7 +211,7 @@ final class Omitidos {
             $this->pdo->query("SELECT * FROM accesos_omitidos WHERE activo = 0 ORDER BY quitado DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC));
         return ['status' => 'success', 'dias' => array_values($dias), 'omitidos' => $omitidos, 'historial' => $historial,
                 'hoy' => date('Y-m-d', ControlAccesos::ahora()), 'ahora' => date('H:i', ControlAccesos::ahora()),
-                'fin_noche' => ControlAccesos::hora(ControlAccesos::CAMBIO_DIA), 'con_fotos' => self::conFotos(), 'turno_noche' => self::conTurnoNoche()];
+                'fin_noche' => ControlAccesos::hora(ControlAccesos::CAMBIO_DIA - ControlAccesos::MARGEN_ENTRADA), 'con_fotos' => self::conFotos(), 'turno_noche' => self::conTurnoNoche()];
     }
 
     private static function fila(array $o): array {
@@ -220,7 +220,7 @@ final class Omitidos {
         return ['id' => (int)$o['id'], 'desde' => $desde, 'hasta' => $hasta,
                 'dia_completo' => substr($desde, 11) === '00:00:00' && substr($hasta, 11) === '23:59:59'
                                   && substr($desde, 0, 10) === substr($hasta, 0, 10),
-                // «Todo el día y su turno de noche»: de las 00:00 a las 05:29:59 del día siguiente
+                // «Todo el día y su turno de noche»: de las 00:00 a las 06:29:59 del día siguiente
                 'noche' => substr($desde, 11) === '00:00:00' && $hasta === self::finDeSuNoche(substr($desde, 0, 10)),
                 // todavía no termina: lo que se registre hasta «hasta» tampoco cuenta
                 'en_curso' => $hasta > date('Y-m-d H:i:s', ControlAccesos::ahora()),
@@ -232,7 +232,7 @@ final class Omitidos {
      * Omitir un día (o unas horas de ese día). Con «aplicar» falso sólo dice cuánto se dejaría de
      * contar. Hoy se omite hasta ahora: lo que se registre después sí cuenta. Días que no han
      * pasado no se omiten. Con «noche» (sólo el día completo y sólo en la planta con la regla
-     * omitirTurnoNoche: CDU) se omite hasta que termina su turno de noche, las 05:29:59 del día siguiente,
+     * omitirTurnoNoche: CDU) se omite hasta que termina su turno de noche, las 06:29:59 del día siguiente,
      * aunque esa hora no haya llegado: lo que se registre hasta entonces tampoco cuenta (así el turno del
      * día siguiente empieza limpio).
      */
@@ -288,7 +288,7 @@ final class Omitidos {
         return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(), 'message' => $msg] + $base;
     }
 
-    /** «2026-12-06 05:29:59» → «06/12 a las 05:30» (el fin de un periodo, para los mensajes) */
+    /** «2026-12-06 06:29:59» → «06/12 a las 06:30» (el fin de un periodo, para los mensajes) */
     private static function cuandoTxt(string $t): string {
         $x = strtotime($t) + (substr($t, 17, 2) === '59' ? 1 : 0);
         return date('d/m', $x) . ' a las ' . date('H:i', $x);

@@ -30,7 +30,7 @@ const uid = p => `${p}-${Date.now().toString(36)}-${String(++nUid).padStart(5, '
 /** La hora de la planta, hace tantos minutos */
 const hace = min => new Date(Date.now() - min * 60000).toLocaleString('sv-SE', { timeZone: 'America/Mexico_City' });
 const sumarDias = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const turnoReloj = cap => { const f = cap.slice(0, 10), m = +cap.slice(11, 13) * 60 + +cap.slice(14, 16); return m >= 330 && m < 1050 ? f + '-D' : m >= 1050 ? f + '-N' : sumarDias(f, -1) + '-N'; };
+const turnoReloj = cap => { const f = cap.slice(0, 10), m = +cap.slice(11, 13) * 60 + +cap.slice(14, 16); return m >= 390 && m < 1110 ? f + '-D' : m >= 1110 ? f + '-N' : sumarDias(f, -1) + '-N'; };   // el de una ENTRADA: desde las 06:30 y las 18:30 (cuidado 4)
 const regs = codigo => sql(`SELECT GROUP_CONCAT(tipo ORDER BY capturado, id SEPARATOR ',') FROM accesos_registros WHERE codigo='${codigo}'`).replace('NULL', '');
 const ultimo = codigo => sql(`SELECT CONCAT(tipo, '|', turno_fecha, '-', turno, '|', usuario) FROM accesos_registros WHERE codigo='${codigo}' ORDER BY capturado DESC, id DESC LIMIT 1`);
 /** Otra cuenta ya le registró su entrada hace tantos minutos */

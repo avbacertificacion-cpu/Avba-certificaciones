@@ -18,7 +18,7 @@
      · Cada registro lleva un identificador del dispositivo (uid): si la app
        reenvía uno que el servidor ya tenía (se cortó la señal a medio
        envío), no se duplica.
-     · El control por TURNO (día 05:30–17:30, noche 17:30–05:30): lista con
+     · El control por TURNO (día 07:00–19:00, noche 19:00–07:00): lista con
        hora, foto y quién registró, y los totales de entradas y salidas.
      · El PDF del turno: las fotos de ENTRADAS y de SALIDAS, cada una con su
        etiqueta (ENTRADA 001 · 24/11 06:15:32), pensado para subirlo a Claude y
@@ -304,30 +304,31 @@ class ControlAccesos {
     }
 
     /* ── Turnos ─────────────────────────────────────────────────────────────
-       Día: 05:30 a 17:30. Noche: 17:30 a 05:30 del día siguiente (la fecha de
-       un turno de noche es la del día en que empieza). Jornadas continuas: se
-       recorrieron media hora (antes 06:00 y 18:00) porque hay quien entra unos
-       minutos antes.
+       Día: 07:00 a 19:00. Noche: 19:00 a 07:00 del día siguiente (la fecha de
+       un turno de noche es la del día en que empieza). Son los de TMZ (pedido del
+       usuario, 23/12/2026: «aquí el corte es a las 7 pero las personas ingresan
+       desde las 6:30»); en las otras plantas, 05:30 y 17:30.
 
        En el cambio de turno salen unos y entran otros por la misma caseta, a
        la misma hora. Por eso el turno no se decide sólo por el reloj:
-         · una ENTRADA cuenta para el turno que empieza a partir de su inicio
-           (de 05:30 a 17:30 es el de día);
+         · una ENTRADA cuenta para el turno que empieza desde media hora antes
+           (MARGEN_ENTRADA: de 06:30 a 18:30 es el de día);
          · una SALIDA cuenta para el turno que termina: hasta 2 horas después
-           de su fin (de 07:30 a 19:30 es el de día).
+           de su fin (de 09:00 a 21:00 es el de día).
        Además, la SALIDA de quien tiene su ENTRADA abierta (últimas 16 h) va al
        turno de esa entrada (turnoDeEntradaAbierta): el reloj sólo decide cuando
        no hay entrada con qué juntarla. Así quien entró en la noche y sale a las
-       05:45 cuenta en su noche.
+       07:15 cuenta en su noche.
 
-       Reinicio diario a las 05:30 (REINICIO): quien no registró su salida deja de
+       Reinicio diario a las 06:30 (REINICIO, cuando empieza a llegar el turno de día: a
+       las 07:00 sacaría de «En planta» a quien ya llegó): quien no registró su salida deja de
        contar como dentro de la planta (En planta, el cuadre del tablero, el aviso de
        16 h). Su salida después del reinicio sigue contando en su turno. */
-    public const CAMBIO_DIA     = 330;    // 05:30, en minutos (cambio de turno de la planta)
-    public const CAMBIO_NOCHE   = 1050;   // 17:30
-    public const MARGEN_ENTRADA = 0;      // la entrada cuenta para el turno desde su inicio
+    public const CAMBIO_DIA     = 420;    // 07:00, en minutos (cambio de turno de la planta)
+    public const CAMBIO_NOCHE   = 1140;   // 19:00
+    public const MARGEN_ENTRADA = 30;     // la entrada cuenta para el turno que empieza desde media hora antes (06:30 y 18:30)
     public const MARGEN         = 120;    // la salida, hasta 2 horas después del fin
-    public const REINICIO       = 330;    // 05:30: se reinicia quién está dentro
+    public const REINICIO       = 390;    // 06:30: se reinicia quién está dentro (CAMBIO_DIA - MARGEN_ENTRADA)
 
     /**
      * La hora del servidor. Sólo en la configuración de pruebas (MODO_PRUEBAS, nunca en el servidor real) se puede
@@ -346,7 +347,7 @@ class ControlAccesos {
         return $t;
     }
 
-    /** El último reinicio (05:30) hasta el momento $t (timestamp). */
+    /** El último reinicio (06:30) hasta el momento $t (timestamp). */
     public static function reinicioAntes(int $t): int {
         $r = strtotime(date('Y-m-d', $t) . ' ' . self::hora(self::REINICIO) . ':00');
         return $r <= $t ? $r : strtotime(date('Y-m-d', $t - 86400) . ' ' . self::hora(self::REINICIO) . ':00');
@@ -356,7 +357,7 @@ class ControlAccesos {
         $r = strtotime(date('Y-m-d', $t) . ' ' . self::hora(self::REINICIO) . ':00');
         return $r > $t ? $r : strtotime(date('Y-m-d', $t + 86400) . ' ' . self::hora(self::REINICIO) . ':00');
     }
-    /** 330 → «05:30» */
+    /** 420 → «07:00» */
     public static function hora(int $min): string { return sprintf('%02d:%02d', intdiv($min, 60), $min % 60); }
 
     /** @return array{0:string,1:string} [fecha del turno, 'D' | 'N'] */
@@ -822,11 +823,11 @@ class ControlAccesos {
         usort($l, fn($a, $b) => strcmp($a[0] . $a[1], $b[0] . $b[1]));
         return $l;
     }
-    /** Cuándo empieza un turno (timestamp): el de día a las 05:30 y el de noche a las 17:30 de su fecha. */
+    /** Cuándo empieza un turno (timestamp): con quien llega media hora antes: el de día a las 06:30 y el de noche a las 18:30 de su fecha. */
     public static function inicioTurno(string $fecha, string $t): int {
         return strtotime($fecha . ' ' . self::hora(($t === 'D' ? self::CAMBIO_DIA : self::CAMBIO_NOCHE) - self::MARGEN_ENTRADA) . ':00');
     }
-    /** Hasta cuándo recibe registros un turno (sus últimas salidas, 2 h después): el de día a las 19:30, el de noche a las 07:30. */
+    /** Hasta cuándo recibe registros un turno (sus últimas salidas, 2 h después): el de día a las 21:00, el de noche a las 09:00. */
     public static function cierreTurno(string $fecha, string $t): int {
         return $t === 'D' ? strtotime($fecha . ' ' . self::hora(self::CAMBIO_NOCHE + self::MARGEN) . ':00')
                           : strtotime(date('Y-m-d', strtotime($fecha . ' 12:00:00 +1 day')) . ' ' . self::hora(self::CAMBIO_DIA + self::MARGEN) . ':00');
@@ -1148,7 +1149,7 @@ class ControlAccesos {
         $hecho[$k] = true;
     }
 
-    /** El turno del reloj (día 05:30–17:30, noche 17:30–05:30), sin margen: el de una incidencia de quien no tiene turno en su cuenta. */
+    /** El turno del reloj (día 07:00–19:00, noche 19:00–07:00), sin margen: el de una incidencia de quien no tiene turno en su cuenta. */
     public static function turnoReloj(string $capturado): array {
         $d = substr($capturado, 0, 10);
         $m = (int)substr($capturado, 11, 2) * 60 + (int)substr($capturado, 14, 2);
@@ -1505,7 +1506,7 @@ class ControlAccesos {
      * Qué lecturas cuentan (la misma regla en la lista del turno, el tablero y sus reportes), por ID y en
      * orden de hora, con las lecturas de todas las casetas:
      *  - Varias ENTRADAS seguidas sin salida (lo regresaron sin pasar su salida): sólo cuenta la última;
-     *    las anteriores son «repetida». Si entre una y otra pasó el reinicio de las 05:30, las dos cuentan.
+     *    las anteriores son «repetida». Si entre una y otra pasó el reinicio de las 06:30, las dos cuentan.
      *  - Una SALIDA cuenta si su lectura anterior es una entrada de las últimas HORAS_JORNADA_MAX horas;
      *    si no, es «sin_entrada» y va aparte (no descuadra las cifras).
      * Las lecturas sin ID (sólo foto) cuentan como están. @return array<int,string> id → '' (cuenta) | motivo
@@ -1560,7 +1561,7 @@ class ControlAccesos {
             foreach ($regs as $r) {
                 if ($r['tipo'] === 'entrada') {
                     // Entró otra vez sin salida: queda la última entrada; la anterior sólo queda (sin salida)
-                    // si entre las dos pasó el reinicio de las 05:30
+                    // si entre las dos pasó el reinicio de las 06:30
                     if ($abierta && strtotime((string)$r['capturado']) >= self::reinicioDespues(strtotime((string)$abierta['capturado']))) $out[] = $renglon($abierta, null);
                     $abierta = $r;
                 } else {
@@ -1631,8 +1632,8 @@ class ControlAccesos {
     }
 
     /**
-     * Quiénes están en planta: cada ID cuya última lectura desde el reinicio de las 05:30 (en cualquier
-     * punto) es una ENTRADA. Quien no registró su salida antes de las 05:30 ya no cuenta. Si ya registró su salida, aunque sea por otro punto, no aparece.
+     * Quiénes están en planta: cada ID cuya última lectura desde el reinicio de las 06:30 (en cualquier
+     * punto) es una ENTRADA. Quien no registró su salida antes de las 06:30 ya no cuenta. Si ya registró su salida, aunque sea por otro punto, no aparece.
      * Con «lugar», sólo los que entraron por ese punto.
      */
     public function enPlanta(array $p, array $usr): array {
@@ -1685,7 +1686,7 @@ class ControlAccesos {
     private function dentroAhora(string $lugar): array {
         $ahora = self::ahora();
         if (!self::conTarjeta($this->pdo)) return [];
-        $desde = date('Y-m-d H:i:s', self::reinicioAntes($ahora));     // desde el reinicio de las 05:30
+        $desde = date('Y-m-d H:i:s', self::reinicioAntes($ahora));     // desde el reinicio de las 06:30
         $st = $this->pdo->prepare(
             "SELECT id, tipo, capturado, lugar, nombre, codigo, origen, usuario_nombre, (foto <> '') AS con_foto
                FROM accesos_registros
@@ -1766,7 +1767,7 @@ class ControlAccesos {
         usort($movs, fn($a, $b) => strcmp(($b['entrada'] ?: $b['salida']), ($a['entrada'] ?: $a['salida'])));   // lo más reciente primero
         $ult = $filas[count($filas) - 1];
         // Cómo está ahora y desde cuándo (la regla de «En planta»): dentro, si su última lectura es una entrada de después del
-        // reinicio de las 05:30 (con varias entradas seguidas cuenta la última); fuera, si es una salida; sin salida, si entró
+        // reinicio de las 06:30 (con varias entradas seguidas cuenta la última); fuera, si es una salida; sin salida, si entró
         // antes del último reinicio y no registró su salida (ya no cuenta como dentro y no se sabe a qué hora salió)
         $t = strtotime((string)$ult['capturado']);
         $dentro = $ult['tipo'] === 'entrada' && $t >= self::reinicioAntes($ahora);

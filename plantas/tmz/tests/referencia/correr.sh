@@ -156,6 +156,9 @@ correr sigue pantalla/documental_ia   "con_plantas node $T/pantalla/documental_i
 # El apartado de Gemini (gemini.html): la clave, el modelo de la lista de Google (el básico por omisión), probar, el límite y la alerta
 correr sigue api/gemini               "con_plantas node $T/pantalla/api_gemini_test.mjs"
 correr sigue pantalla/gemini          "con_plantas node $T/pantalla/gemini_pantalla_test.js"
+# El corte de TMZ (cuidado 4): día de 07:00 a 19:00 y noche de 19:00 a 07:00, con quien entra desde media hora antes, y la cuenta única del guardia
+correr nueva php/turnos              "php $T/php/turnos.php"
+correr sigue api/turno_por_hora       "con_plantas node $T/pantalla/api_turno_por_hora_test.mjs"
 # La base de personal por empresa (TMZ, cuidado 54): la hoja que revisa la persona de la planta (apto SÍ o NO, por empresa, con su correo), quién
 # entra y quién no, y los QR de cada empresa a su correo (con un servidor de correo de prueba)
 correr sigue api/base_empresas        "con_plantas node $T/pantalla/api_base_empresas_test.mjs"

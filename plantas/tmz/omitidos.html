@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="css/ca.css">
 <!--
   Días omitidos (sólo Administración AVBA): lo que se registró en pruebas no se mezcla con lo
-  real. Se omite un día completo, el día con su turno de noche (hasta las 05:30 del día siguiente,
+  real. Se omite un día completo, el día con su turno de noche (hasta las 06:30 del día siguiente,
   también de hoy hacia adelante: el turno de mañana empieza limpio; sólo en la planta con la regla
   omitirTurnoNoche, CDU: ATC es otro sistema y sigue como siempre) o unas horas de ese día; lo
   omitido no cuenta en el tablero ni sus descargas, en los turnos y su PDF, en «En planta», en los
@@ -66,7 +66,7 @@
       <h2 id="f-tit">Omitir</h2>
       <div class="rango" id="f-rango" role="radiogroup" aria-label="Qué se omite">
         <label><input type="radio" name="rango" value="dia" checked> Todo el día</label>
-        <label id="op-noche" hidden><input type="radio" name="rango" value="noche"> <span id="txt-noche">Todo el día y su turno de noche (hasta las 05:30 del día siguiente)</span></label>
+        <label id="op-noche" hidden><input type="radio" name="rango" value="noche"> <span id="txt-noche">Todo el día y su turno de noche (hasta las 06:30 del día siguiente)</span></label>
         <label><input type="radio" name="rango" value="horas"> Sólo unas horas</label>
       </div>
       <div class="horas" id="f-horas" hidden>
@@ -124,7 +124,7 @@
     return DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()] + (f.slice(0, 4) !== String(new Date().getFullYear()) ? ' ' + f.slice(0, 4) : '');
   }
   function cuando(t) { return t ? diaTxt(t.slice(0, 10)) + ' ' + t.slice(11, 16) : ''; }
-  /** El fin de un periodo para leerlo: «… 05:29:59» es «hasta las 05:30» (con su día) */
+  /** El fin de un periodo para leerlo: «… 06:29:59» es «hasta las 06:30» (con su día) */
   function finTxt(t) {
     if (!t) return '';
     if (t.slice(17, 19) !== '59') return cuando(t);
@@ -212,10 +212,10 @@
     document.querySelector('input[name=rango][value=dia]').checked = true;
     $('f-horas').hidden = true;
     $('f-motivo').value = 'Pruebas';
-    // «Todo el día y su turno de noche»: hasta las 05:30 del día siguiente (de hoy: lo que se registre esta noche tampoco cuenta)
+    // «Todo el día y su turno de noche»: hasta las 06:30 del día siguiente (de hoy: lo que se registre esta noche tampoco cuenta)
     $('txt-noche').textContent = f === datos.hoy
-      ? 'Todo el día y el turno de noche de hoy (hasta mañana a las ' + (datos.fin_noche || '05:30') + ')'
-      : 'Todo el día y su turno de noche (hasta las ' + (datos.fin_noche || '05:30') + ' del ' + diaTxt(siguiente(f)) + ')';
+      ? 'Todo el día y el turno de noche de hoy (hasta mañana a las ' + (datos.fin_noche || '06:30') + ')'
+      : 'Todo el día y su turno de noche (hasta las ' + (datos.fin_noche || '06:30') + ' del ' + diaTxt(siguiente(f)) + ')';
     pintarAviso();
     $('f-omitir').hidden = false;
     $('f-omitir').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -224,7 +224,7 @@
   function opcion() { return document.querySelector('input[name=rango]:checked').value; }
   /** El aviso de lo que pasa con lo que se registre después (hoy, o el turno de noche) */
   function pintarAviso() {
-    var o = opcion(), hoy = fecha === datos.hoy, fin = datos.fin_noche || '05:30', t = '';
+    var o = opcion(), hoy = fecha === datos.hoy, fin = datos.fin_noche || '06:30', t = '';
     if (o === 'noche') t = hoy
       ? 'También lo que se registre de ahora (' + datos.ahora + ') a mañana a las ' + fin + ': el turno de noche de hoy. Así el turno de mañana empieza limpio.'
       : 'Hasta las ' + fin + ' del ' + diaTxt(siguiente(fecha)) + ': incluye todo su turno de noche.';

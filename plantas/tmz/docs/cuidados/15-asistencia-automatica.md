@@ -87,7 +87,7 @@ seguía siendo de esa persona; una `forzada` sigue `forzada`).
 día de calendario: sin lecturas antes, `JORNADA_H` (16) horas o más desde la última entrada que contó, o tras una salida
 de hace `SALIO_Y_VOLVIO_H` (3) horas o más. El personal trabaja turnos de 12 h de día (entra ~05:40) o de noche (~17:40):
 así la noche cuenta el día en que empieza y no gana el siguiente por reentrar de madrugada o porque su salida se leyó en
-el carril de entrada, y quien llega antes de las 05:30 a su turno de día sí cuenta ese día. Una **SALIDA sin entrada**
+el carril de entrada, y quien llega antes de las 06:30 a su turno de día sí cuenta ese día. Una **SALIDA sin entrada**
 cuenta si es de `SALIDA_SOLA_DESDE` (12:00) en adelante («sin entrada registrada»). Una por día (la primera). No cuentan:
 las lecturas `OTRO_NOMBRE` (cuidado 13), la salida que da Administración, ni una hora no creíble frente a `recibido`
 (más de 15 min adelantada o de 7 días atrasada). Cada día se calcula siempre con las lecturas de su semana y de la

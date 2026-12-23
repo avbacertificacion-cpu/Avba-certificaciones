@@ -53,4 +53,4 @@ en Cuentas; en ATC el perfil no existe: `Auth::perfilDisponible`): una pantalla 
 cursos DC-3 vigentes de la persona (`supervisor.html`), también sin internet; sólo `SESION`, `CAMBIAR_MI_CONTRASENA`, `ACCESOS_TARJETA_REGLAS`,
 `CURSOS_CAJA` (su copia: nombre, empresa y cursos, sin permisos ni la salud), `CURSOS_PERSONA` (con internet, los de la persona leída: cuidado 25), `APP_DIAGNOSTICO` y **sus incidencias** (`SUP_INCIDENCIA`, `SUP_INCIDENCIA_QUITAR`: cuidado 24); no registra entradas ni salidas, no recibe llave de subida, el
 enrutador le rechaza todo lo demás (`ControlAccesos::esSupervisor`) y `descargar.php` no le da nada. Cada guardia tiene su **turno**
-(`usuarios.turno`: D día | N noche), que se elige en Cuentas.
+(`usuarios.turno`: D día | N noche | vacío, día y noche según la hora: la cuenta única de TMZ, cuidado 4), que se elige en Cuentas.

@@ -21,7 +21,7 @@
 <style>
   :root{
     --s1:#257de0; --s2:#f47230;                /* entradas · salidas (y una sola serie: azul) */
-    --s2c:#f9b896;                             /* salidas que cerró el reinicio de las 05:30 (sin salida registrada): el naranja, más claro */
+    --s2c:#f9b896;                             /* salidas que cerró el reinicio de las 06:30 (sin salida registrada): el naranja, más claro */
     --o1:#84b9f3; --o2:#519ced; --o3:#257de0; --o4:#1b64be; --o5:#0f4a96;   /* tiempo dentro: de menos a más */
     --rejilla:#e7e7e7; --eje:#c2c2c2;
   }
@@ -161,7 +161,7 @@
   </div>
   <section class="card filtros" aria-label="Periodo, horario y descargas">
     <div class="periodos" id="periodos" role="group" aria-label="Periodo">
-      <button type="button" data-p="turno">Turno de hoy (desde 05:30)</button>
+      <button type="button" data-p="turno">Turno de hoy (desde 06:30)</button>
       <button type="button" data-p="hoy">Hoy</button>
       <button type="button" data-p="ayer">Ayer</button>
       <button type="button" data-p="7">7 días</button>
@@ -195,8 +195,8 @@
       <span class="h-tit" id="h-tit">Horario</span>
       <div class="periodos" id="horarios" role="group" aria-labelledby="h-tit">
         <button type="button" data-h="">Todo el día</button>
-        <button type="button" data-h="dia">Turno de día <small data-hh="dia">05:30 a 17:30</small></button>
-        <button type="button" data-h="noche">Turno de noche <small data-hh="noche">17:30 a 05:30</small></button>
+        <button type="button" data-h="dia">Turno de día <small data-hh="dia">07:00 a 19:00</small></button>
+        <button type="button" data-h="noche">Turno de noche <small data-hh="noche">19:00 a 07:00</small></button>
         <button type="button" data-h="otro">Otro horario</button>
       </div>
       <form class="fechas" id="f-horas" hidden>
@@ -225,7 +225,7 @@
     <section class="card graf ancha" data-g="ocupacion">
       <div class="g-tit"><h2>Personas dentro de la planta</h2><span data-sub></span></div>
       <div class="lienzo"><canvas role="img" aria-label="Personas dentro de la planta a lo largo del periodo"></canvas><div class="vacio" hidden></div></div>
-      <p class="nota-g">Cuenta a cada persona desde su entrada hasta su salida. En las 05:30 y las 17:30 se juntan los que salen y los que entran; a las 05:30 deja de contar quien no registró su salida.</p>
+      <p class="nota-g">Cuenta a cada persona desde su entrada hasta su salida. A las 07:00 y a las 19:00 se juntan los que salen y los que entran; a las 06:30, cuando empieza a llegar el turno de día, deja de contar quien no registró su salida.</p>
       <button class="ver" type="button">Ver datos</button><div class="tabla-env" hidden></div>
     </section>
     <section class="card graf" data-g="dia">
@@ -375,9 +375,9 @@
   function aviso(html, tipo) { var m = $('msg'); m.innerHTML = html; m.className = 'aviso ' + (tipo || 'info'); m.hidden = !html; }
 
   /* ══ Periodo y horario ══
-     El periodo dice qué días; el horario, qué horas de cada día: todo el día, el turno de día (05:30 a 17:30), el
-     de noche (17:30 a 05:30 del día siguiente: cuenta en el día en que empieza) u otro. «Turno de hoy» ya trae sus
-     horas (desde las 05:30 hasta ahora) y el servicio médico cuenta días completos: ahí no hay horario. */
+     El periodo dice qué días; el horario, qué horas de cada día: todo el día, el turno de día (07:00 a 19:00), el
+     de noche (19:00 a 07:00 del día siguiente: cuenta en el día en que empieza) u otro. Cada turno cuenta a quien entró
+     desde media hora antes (entra_de y entra_a: 06:30 y 18:30). «Turno de hoy» ya trae sus horas (desde las 06:30 hasta ahora) y el servicio médico cuenta días completos: ahí no hay horario. */
   var P = { p: '7', desde: '', hasta: '', h: '', hde: '22:00', ha: '06:00' };
   try { var g = JSON.parse(localStorage.getItem(CLAVE_PERIODO) || 'null'); if (g && g.p) P = g; } catch (e) {}
   if ('hdesde' in P || 'hhasta' in P) {                       // de antes: las horas de «Otras fechas» pasan a «Otro horario»
@@ -386,15 +386,17 @@
   }
   if (['', 'dia', 'noche', 'otro'].indexOf(P.h || '') < 0) P.h = '';
   P.h = P.h || ''; P.hde = P.hde || '22:00'; P.ha = P.ha || '06:00';
-  // La sesión (inicio y fin con fecha y hora): por omisión, la noche pasada (ayer 17:30 a hoy 05:30)
+  // La sesión (inicio y fin con fecha y hora): por omisión, la noche pasada (quien entró de ayer 18:30 a hoy 06:30)
   var FH = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
-  if (!FH.test(P.s1 || '') || !FH.test(P.s2 || '')) { var hoyS = iso(new Date()); P.s1 = otroDia(hoyS, -1) + ' 17:30'; P.s2 = hoyS + ' 05:30'; }
-  var TURNOS = { dia: { de: '05:30', a: '17:30' }, noche: { de: '17:30', a: '05:30' } };   // los manda el servidor
+  if (!FH.test(P.s1 || '') || !FH.test(P.s2 || '')) { var hoyS = iso(new Date()); P.s1 = otroDia(hoyS, -1) + ' 18:30'; P.s2 = hoyS + ' 06:30'; }
+  var TURNOS = { dia: { de: '07:00', a: '19:00', entra_de: '06:30', entra_a: '18:30' }, noche: { de: '19:00', a: '07:00', entra_de: '18:30', entra_a: '06:30' } };   // los manda el servidor
+  /** De qué hora a qué hora entra la gente de un horario: [de, a] (en los turnos de la planta, media hora antes) */
+  function entran(h) { return [h.entra_de || h.de, h.entra_a || h.a]; }
   function rango(p) {
     var h = new Date(), hoy = iso(h), menos = function (n) { var d = new Date(h); d.setDate(d.getDate() - n); return iso(d); };
     if (p === 'hoy') return [hoy, hoy];
     if (p === 'ayer') return [menos(1), menos(1)];
-    if (p === 'turno') return [h.getHours() * 60 + h.getMinutes() < 330 ? menos(1) : hoy, hoy];   // antes de las 05:30, el turno empezó ayer
+    if (p === 'turno') return [h.getHours() * 60 + h.getMinutes() < 390 ? menos(1) : hoy, hoy];   // antes de las 06:30, el turno empezó ayer
     if (p === '30') return [menos(29), hoy];
     if (p === 'mes') return [iso(new Date(h.getFullYear(), h.getMonth(), 1)), hoy];
     if (p === 'mesant') return [iso(new Date(h.getFullYear(), h.getMonth() - 1, 1)), iso(new Date(h.getFullYear(), h.getMonth(), 0))];
@@ -402,18 +404,18 @@
     if (p === 'sesion') return [P.s1.slice(0, 10), P.s2.slice(0, 10)];      // (el servicio médico cuenta esos días completos)
     return [menos(6), hoy];
   }
-  /** Lo que se pide además de las fechas: las horas del turno de hoy (desde las 05:30), la sesión o el horario elegido. */
+  /** Lo que se pide además de las fechas: las horas del turno de hoy (desde las 06:30), la sesión o el horario elegido. */
   function extra(p) {
     if (VISTA === 'medico') return {};
-    var e = p === 'turno' ? { hora_desde: '05:30' } : p === 'sesion' ? { sesion_desde: P.s1, sesion_hasta: P.s2 }
+    var e = p === 'turno' ? { hora_desde: '06:30' } : p === 'sesion' ? { sesion_desde: P.s1, sesion_hasta: P.s2 }
           : P.h === 'otro' ? { horario: 'otro', horario_de: P.hde, horario_a: P.ha } : P.h ? { horario: P.h } : {};
     if (ses.rol === 'ADMIN' && P.personal === 'avba') e.personal = 'avba';    // Administración: como lo ve el personal de AVBA
     return e;
   }
   function qExtra(p) { var e = extra(p), s = ''; for (var k in e) s += '&' + k + '=' + encodeURIComponent(e[k]); return s; }
   function hayHorario() { return P.p !== 'turno' && P.p !== 'sesion' && VISTA !== 'medico'; }
-  /** Las horas de un horario: [de, a] */
-  function horasDe(h) { return h === 'otro' ? [P.hde, P.ha] : h ? [TURNOS[h].de, TURNOS[h].a] : null; }
+  /** Las horas en que entra la gente de un horario: [de, a] */
+  function horasDe(h) { return h === 'otro' ? [P.hde, P.ha] : h ? entran(TURNOS[h]) : null; }
   function notaHorario() {
     var hh = horasDe(P.h), n = $('h-nota');
     n.hidden = !hh || !hayHorario();
@@ -561,7 +563,7 @@
       if (d.dias < 2) return null;                                   // un solo día: lo cuenta la gráfica por hora
       var p = d.por_dia, hz = d.horario, pe = porEntrada(d);
       if (!p.some(function (x) { return x.entradas || x.salidas; })) return { vacio: 'Sin entradas ni salidas en este periodo.' };
-      // Por entrada, la barra de las salidas lleva encima, más clara, las que cerró el reinicio de las 05:30 (sin salida
+      // Por entrada, la barra de las salidas lleva encima, más clara, las que cerró el reinicio de las 06:30 (sin salida
       // registrada): así cada turno cerrado tiene sus dos barras del mismo alto, como sus números (entraron = salieron + siguen dentro)
       var reinicio = function (x) { return x.cuadre ? x.cuadre.sin_salida : 0; };
       var conReinicio = pe && p.some(function (x) { return reinicio(x) > 0; });
@@ -573,9 +575,9 @@
       if (conReinicio) { esc0.x.stacked = true; esc0.y.stacked = true; }
       return {
         // Con horario, cada barra es un turno (el que empieza ese día)
-        sub: hz ? d.dias + ' turnos · de las ' + hz.de + ' a las ' + hz.a : d.dias + ' días',
+        sub: hz ? d.dias + ' turnos · entraron de las ' + entran(hz).join(' a las ') : d.dias + ' días',
         cfg: { type: 'bar', data: { labels: p.map(function (x) { return x.fecha; }), datasets: sets },
-               options: opciones({ plugins: { legend: LEYENDA, tooltip: { callbacks: { title: function (it) { return fechaLarga(it[0].label) + (hz ? ' · ' + hz.de + ' a ' + hz.a : ''); } } } },
+               options: opciones({ plugins: { legend: LEYENDA, tooltip: { callbacks: { title: function (it) { return fechaLarga(it[0].label) + (hz ? ' · entraron de ' + entran(hz).join(' a ') : ''); } } } },
                  scales: esc0 }) },
         tabla: pe ? { cols: ['Turno del', 'Entraron', 'Salieron', 'Siguen dentro', 'Personas', 'Máx. dentro', 'Horas hombre'], num: [1, 2, 3, 4, 5, 6],
                       filas: p.map(function (x) { var q = x.cuadre || {}; return [fechaLarga(x.fecha), num(q.entradas_validas), num((q.salieron || 0) + (q.sin_salida || 0)), num(q.siguen),
@@ -589,7 +591,7 @@
       if (!h.some(function (x) { return x.entradas || x.salidas; })) return { vacio: 'Sin entradas ni salidas en este periodo.' };
       return {
         // Con horario, sólo sus horas y desde la de inicio (la noche: de las 17 a las 05). Por entrada, las salidas son las
-        // registradas: las que cerró el reinicio de las 05:30 no tienen hora (se dice)
+        // registradas: las que cerró el reinicio de las 06:30 no tienen hora (se dice)
         sub: (d.horario ? (d.dias > 1 ? 'Las horas del horario, todos los turnos juntos' : 'En las horas del turno') : d.dias > 1 ? 'Todo el periodo junto' : 'En el día') +
              (porEntrada(d) && d.cuadre.sin_salida ? ' · salidas registradas (' + num(d.cuadre.sin_salida) + ' sin salida: las cerró el reinicio de las ' + d.cuadre.reinicio + ')' : ''),
         cfg: { type: 'bar', data: { labels: h.map(function (x) { return dos(x.hora) + 'h'; }), datasets: [
@@ -745,7 +747,7 @@
            : k.dentro_revisar ? '<span class="estado">' + ICO_AVISO + num(k.dentro_revisar) + ' con más de 13 h dentro</span>'
            : pe ? 'De quienes entraron · al ' + fechaHora(d.generado) : 'Al ' + fechaHora(d.corte), true) +
       // Por entrada (turno, horario o sesión) las tarjetas cuadran: entraron = salieron + siguen dentro, y «Salieron» son los que
-      // registraron su salida más los que no y cerró el reinicio de las 05:30; las personas, sólo las que entraron (pedido del
+      // registraron su salida más los que no y cerró el reinicio de las 06:30; las personas, sólo las que entraron (pedido del
       // usuario: «si me dice que hay 0 personas en planta, me dice que entraron 10, pero las salidas no son 10»). El PDF dice lo mismo.
       (pe ? caja('Entraron', num(d.cuadre.entradas_validas), esc(subEntraron(d))) +
             caja('Salieron', num(d.cuadre.salieron + d.cuadre.sin_salida), esc(subSalieron(d.cuadre)))
@@ -759,14 +761,14 @@
     pintarCuadre(d);
   }
   /* Horas hombre: el tiempo dentro de cada quien en el periodo, hasta el corte (quien sigue dentro suma hasta ahora;
-     sin salida registrada, hasta el reinicio de las 05:30). Debajo, de dónde salen (lo mismo dice el PDF). */
+     sin salida registrada, hasta el reinicio de las 06:30). Debajo, de dónde salen (lo mismo dice el PDF). */
   function horasTexto(min) { min = min || 0; return min < 6000 ? NUM1.format(min / 60) : NUM.format(Math.round(min / 60)); }   // menos de 100 h, con un decimal
   /** ¿El reporte cuenta por entrada? (con horario o sesión: la gente que entró, con su salida aunque sea después) */
   function porEntrada(d) { return !!(d && d.cuadre && d.cuadre.modo === 'entrada'); }
   /* Por entrada, lo que dicen las tarjetas debajo de su número (lo mismo que Tablero::textoEntraron, textoSalieron y textoPersonas del PDF) */
   function subEntraron(d) {
     var c = d.cuadre, hz = d.horario || {}, r = c.entradas_repetidas || 0;
-    return (hz.tipo === 'sesion' ? 'En la sesión' : 'De las ' + hz.de + ' a las ' + hz.a + (c.por_turno ? ', en cada turno' : '')) +
+    return (hz.tipo === 'sesion' ? 'En la sesión' : 'De las ' + entran(hz).join(' a las ') + (c.por_turno ? ', en cada turno' : '')) +
       (r ? ' · ' + num(r) + (r === 1 ? ' entrada repetida no cuenta' : ' entradas repetidas no cuentan') : '');
   }
   function subSalieron(c) {
@@ -786,13 +788,13 @@
             de.length ? esc(de.join(' · ')) : '', k.visitas ? esc('Promedio por visita: ' + hm(k.promedio_min)) : ''].filter(Boolean).join('<br>');
   }
   function ayudaHorasHombre(d) {
-    var k = d.kpis, r = (d.cuadre && d.cuadre.reinicio) || '05:30', ahora = d.corte.slice(0, 16) >= d.generado.slice(0, 16);
+    var k = d.kpis, r = (d.cuadre && d.cuadre.reinicio) || '06:30', ahora = d.corte.slice(0, 16) >= d.generado.slice(0, 16);
     return 'El tiempo dentro de la planta de cada persona en el periodo, sumado: con su salida; quien ' + (ahora ? 'sigue dentro, hasta ahora' : 'estaba dentro al corte, hasta el corte') +
       (k.hh_dentro_n ? ' (' + num(k.hh_dentro_n) + ': ' + horasTexto(k.hh_dentro_min) + ' h)' : '') +
       '; quien no registró su salida, hasta el reinicio de las ' + r + ' o su siguiente entrada' +
       (k.hh_sin_salida_n ? ' (' + num(k.hh_sin_salida_n) + ': ' + horasTexto(k.hh_sin_salida_min) + ' h)' : '') + '.';
   }
-  /* El cuadre: dentro al inicio + entradas − salidas − sin salida al reinicio de las 05:30 = dentro al corte */
+  /* El cuadre: dentro al inicio + entradas − salidas − sin salida al reinicio de las 06:30 = dentro al corte */
   function pintarCuadre(d) {
     var c = d.cuadre; if (!c) { $('cuadre').hidden = true; return; }
     var h = function (s) { return s.slice(0, 10) === d.desde && d.desde === d.hasta ? s.slice(11, 16) : fechaHora(s); };
@@ -829,7 +831,7 @@
   }
   /* Por entrada (turno, horario o sesión): la gente que entró entre el inicio y el fin, con su salida aunque sea después.
      entraron = salieron + siguen dentro, y salieron = con su salida registrada + sin salida registrada (las cerró el reinicio de
-     las 05:30). Lo demás va aparte, para revisar. */
+     las 06:30). Lo demás va aparte, para revisar. */
   function pintarCuadreEntrada(d, h, p) {
     var c = d.cuadre, k = d.kpis, ses = d.horario && d.horario.tipo === 'sesion', notas = [];
     // entraron = salieron + siguen dentro; salieron = con su salida registrada + sin salida registrada (las cerró el reinicio)
@@ -1023,13 +1025,13 @@
       var conHoras = !medico && (d.hora_desde !== '00:00' || d.hora_hasta !== '23:59' || P.p === 'turno');
       var hz = !medico && d.horario, unDia = d.desde === d.hasta;
       $('periodo-txt').innerHTML = hz && hz.tipo === 'sesion'
-        // Sesión: «Sesión · del sáb 29/11/2026 17:30 al dom 30/11/2026 05:30 · por entrada»
+        // Sesión: «Sesión · del sáb 29/11/2026 18:30 al dom 30/11/2026 06:30 · por entrada»
         ? '<b>Sesión · del ' + esc(fechaLarga(hz.inicio.slice(0, 10)) + ' ' + hz.inicio.slice(11, 16) + ' al ' + fechaLarga(hz.fin.slice(0, 10)) + ' ' + hz.fin.slice(11, 16)) + '</b>' +
           '<span>Cuenta a quien entró en la sesión, con su salida aunque sea después</span>' +
           (d.en_curso ? '<span>En curso: hasta las ' + d.corte.slice(11, 16) + '</span>' : '') +
           '<span>Actualizado ' + d.generado.slice(11, 16) + '</span>'
         : hz
-        // Con horario: «Turno de noche · vie 28/11/2026 · de las 17:30 a las 05:30 del sáb 29/11/2026»
+        // Con horario: «Turno de noche · vie 28/11/2026 · de las 19:00 a las 07:00 del sáb 29/11/2026»
         ? '<b>' + esc(hz.tipo === 'otro' ? 'Horario de ' + hz.de + ' a ' + hz.a : hz.nombre) + ' · ' + (unDia ? fechaLarga(d.desde) : 'del ' + fechaLarga(d.desde) + ' al ' + fechaLarga(d.hasta)) + '</b>' +
           '<span>' + esc(unDia ? (hz.cruza ? hz.horas.replace('del día siguiente', 'del ' + fechaLarga(otroDia(d.desde, 1))) : hz.horas)
                                : num(d.tramos) + (d.tramos === 1 ? ' turno' : ' turnos') + ', cada uno ' + hz.horas) + '</span>' +

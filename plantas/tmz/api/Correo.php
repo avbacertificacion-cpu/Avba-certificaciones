@@ -467,7 +467,7 @@ final class Correo {
         $html .= '</tbody></table>'
                . ($fotos ? '<p class="nota">Evidencia: la foto que tomó el supervisor al levantar la incidencia.</p>' : '')
                . '<p class="nota">Las fotos de la caseta se quedan en el teléfono que registró la incidencia. Nombre y empresa, los de la base del personal; '
-               . 'de quien no está en ella, lo que leyó la cámara. Turno: el de la cuenta de quien la registró; si no tiene turno, el del reloj (día 05:30 a 17:30, noche 17:30 a 05:30).</p>';
+               . 'de quien no está en ella, lo que leyó la cámara. Turno: el de la cuenta de quien la registró; si no tiene turno, el del reloj (día 07:00 a 19:00, noche 19:00 a 07:00).</p>';
         try {
             $mpdf = new \Mpdf\Mpdf(['mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'L', 'margin_top' => 10, 'margin_bottom' => 14,
                                     'margin_left' => 10, 'margin_right' => 10, 'margin_header' => 0, 'margin_footer' => 6, 'tempDir' => self::tmpMpdf()]);

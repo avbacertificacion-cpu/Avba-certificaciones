@@ -7,7 +7,7 @@ varias fotografías. Y ese reporte lo tiene que ver el administrador de planta»
 `reportes-medico.html`). En todas las plantas (es el mismo servicio médico; cada una con su base).
 
 **El servicio médico** (su pantalla,
-`medico.html`; también Administración AVBA): arriba, «📋 Reporte del turno» → el turno (☀ día 05:30–17:30 o 🌙 noche 17:30–05:30, y el
+`medico.html`; también Administración AVBA): arriba, «📋 Reporte del turno» → el turno (☀ día 07:00–19:00 o 🌙 noche 19:00–07:00, y el
 día en que empezó; por omisión el que acaba de terminar —si no han pasado 3 horas— o el que está en curso), **cuántas TA tomó**, la
 **evidencia** —«📷 Tomar foto» (la cámara de atrás; una foto por hoja: se toca otra vez para la siguiente) o «🖼 Elegir fotos o PDF» (la
 galería o un PDF escaneado), hasta 20; con 0 TA no hace falta— y una nota opcional → «Enviar reporte».

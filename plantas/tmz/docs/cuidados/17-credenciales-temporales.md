@@ -45,7 +45,7 @@ y pide escribir su nombre (o pone el de su ingreso, si lo tiene); la lectura con
 
 **Van
 aparte**: no entran en `accesos_registros`, ni en los totales, el cuadre, la base del personal o la asistencia. Tarjeta
-«Credenciales temporales» (quién está dentro —la regla de En planta: su última lectura desde las 05:30 es un ingreso— y los
+«Credenciales temporales» (quién está dentro —la regla de En planta: su última lectura desde las 06:30 es un ingreso— y los
 movimientos del turno, armada con la copia de cada tableta: `movsTmp`, `emparejarTmp`, `dentroTmp`), «En planta» de
 Administración («y N con credencial temporal», aparte, también en su Excel) y el PDF de datos del turno (tabla aparte). El
 equipo fijo de modo E/S no tiene los botones. Pruebas: `api_temporales_test.mjs` y `temporales_pantalla_test.js`.

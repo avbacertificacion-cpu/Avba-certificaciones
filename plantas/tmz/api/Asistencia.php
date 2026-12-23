@@ -404,7 +404,7 @@ final class Asistencia {
            Cada día se calcula siempre con las lecturas de su semana y de la anterior (porSemanas): la lista de un
            día, la semana y el Excel dicen lo mismo de ese día.
            Así el turno de noche que vuelve a entrar de madrugada, o cuya salida se leyó en el carril de entrada, no
-           gana el día siguiente; y quien llega antes de las 05:30 a su turno de día sí cuenta ese día.
+           gana el día siguiente; y quien llega antes de las 06:30 a su turno de día sí cuenta ese día.
          · Una SALIDA sin entrada (no se leyó su credencial al entrar, o dobló turno sin salir) cuenta para su día si
            es de SALIDA_SOLA_DESDE en adelante (antes puede ser la del turno de noche de ayer) y ese día no tiene nada.
          · A lo más una asistencia por día: la primera. Las demás lecturas del día no la mueven.
@@ -2887,14 +2887,14 @@ final class Asistencia {
        semana y el Excel (asistenciasDe): la entrada que empieza su jornada— va en el turno al que llegó, con la hora de
        su llegada y la de su salida (la de esa jornada, aunque sea al día siguiente).
          · El turno sale de la hora de la entrada (turnoDeLlegada): quien llega hasta LLEGA_ANTES_MIN (2 h) antes del
-           cambio de turno de la planta (05:30 y 17:30) llega a ese turno: de 03:30 a 15:29 es el de día y lo demás, el
-           de noche (lo de 00:00 a 03:29 cuenta en el día de calendario de la entrada, como la asistencia: «entró de
+           cambio de turno de la planta (07:00 y 19:00) llega a ese turno: de 05:00 a 16:59 es el de día y lo demás, el
+           de noche (lo de 00:00 a 04:59 cuenta en el día de calendario de la entrada, como la asistencia: «entró de
            madrugada»). La asistencia que salió de una salida sin entrada va en el turno de esa salida (turnoDe).
          · La jornada (jornadaDe): desde esa lectura, las suyas que siguen hasta que se va y vuelve a otro turno (una
            entrada SALIO_Y_VOLVIO_H horas o más después de su última salida), hasta su siguiente asistencia o 24 h.
            «Salió» es su última salida si después no volvió a entrar; si no salió, «sigue dentro» hasta el reinicio de
-           las 05:30 que sigue al inicio de su turno (la regla de En planta, salvo que a quien llega temprano a su turno
-           de día, de 03:30 a 05:29, el reinicio de esa mañana no lo saca) y después, «sin salida registrada».
+           las 06:30 que sigue al inicio de su turno (la regla de En planta, salvo que a quien llega temprano a su turno
+           de día, de 05:00 a 06:29, el reinicio de esa mañana no lo saca) y después, «sin salida registrada».
          · Aparte: quien tenía su credencial ligada ese día y no la pasó («sin entrada»: descanso, falta o, hoy, que
            todavía no llega; con su última llegada de las dos semanas anteriores) y quien no tiene credencial (se le
            pasa lista a mano). De cada quien, lo marcado a mano ese día y el aviso si contradice a la caseta.
@@ -2937,8 +2937,8 @@ final class Asistencia {
                 $movs[] = ($l['origen'] ?? '') === 'admin' ? ['S', $cap, 'admin'] : ['S', $cap];
             }
         }
-        // Sigue dentro: su última lectura es una entrada y no ha pasado el reinicio de las 05:30 que sigue al inicio de su
-        // turno (la regla de En planta; a quien llegó temprano a su turno de día, antes de las 05:30, ese reinicio no lo saca)
+        // Sigue dentro: su última lectura es una entrada y no ha pasado el reinicio de las 06:30 que sigue al inicio de su
+        // turno (la regla de En planta; a quien llegó temprano a su turno de día, antes de las 06:30, ese reinicio no lo saca)
         $dentro = $salio === null && !$siguio && $ultEntrada !== null && $ahora < ControlAccesos::reinicioDespues(strtotime($ini) + self::LLEGA_ANTES_MIN * 60);
         return ['salio' => $salio, 'movs' => $movs, 'dentro' => $dentro];
     }

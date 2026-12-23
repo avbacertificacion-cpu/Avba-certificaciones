@@ -4,7 +4,7 @@
   anote la cantidad y adjunte evidencia. La evidencia serán los reportes que ellos llenan a diario. Pueden ser varias hojas o varias
   fotografías. Y ese reporte lo tiene que ver el administrador de planta.»
 
-  - El turno (día 05:30–17:30, noche 17:30–05:30: la noche lleva el día en que empezó), cuántas TA, la evidencia —la foto de cada hoja
+  - El turno (día 07:00–19:00, noche 19:00–07:00: la noche lleva el día en que empezó), cuántas TA, la evidencia —la foto de cada hoja
     (la cámara o la galería; aquí se achica a 2000 px) o su PDF, hasta 20— y una nota opcional. Por omisión, el turno que acaba de
     terminar (si no han pasado 3 horas) o el que está en curso.
   - Se guarda primero en el equipo (IndexedDB «ca_medico_rep»; en CDU, js/planta.js le pone el prefijo de la planta) y se manda en
@@ -23,7 +23,7 @@
   var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion', CLAVE_MIOS = 'ca_medico_reportes';
   var BD_NOMBRE = 'ca_medico_rep', ALMACEN = 'rep';
   var MAX_HOJAS = 20, MAX_CANTIDAD = 2000, LADO = 2000, CALIDAD = 0.8, DIAS_ATRAS = 7, ESPERA_MS = 120000, VER = 8;
-  var DIA_MIN = 5 * 60 + 30, NOCHE_MIN = 17 * 60 + 30;           // los turnos de la planta (ControlAccesos::CAMBIO_DIA / CAMBIO_NOCHE)
+  var DIA_MIN = 7 * 60, NOCHE_MIN = 19 * 60;           // los turnos de la planta (ControlAccesos::CAMBIO_DIA / CAMBIO_NOCHE)
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   var PDF = 'application/pdf';
 
@@ -55,19 +55,19 @@
     return 'rep-' + Date.now().toString(36) + '-' + s;
   }
 
-  /* ── El turno: día 05:30–17:30, noche 17:30–05:30 (lleva el día en que empezó) ── */
+  /* ── El turno: día 07:00–19:00, noche 19:00–07:00 (lleva el día en que empezó) ── */
   function turnoDe(d) {
     var m = d.getHours() * 60 + d.getMinutes();
     if (m >= DIA_MIN && m < NOCHE_MIN) return { fecha: fechaDe(d), turno: 'D' };
     if (m >= NOCHE_MIN) return { fecha: fechaDe(d), turno: 'N' };
     return { fecha: sumar(fechaDe(d), -1), turno: 'N' };
   }
-  function inicio(t) { var d = aFecha(t.fecha); d.setHours(t.turno === 'D' ? 5 : 17, 30, 0, 0); return d; }
+  function inicio(t) { var d = aFecha(t.fecha); d.setHours(0, t.turno === 'D' ? DIA_MIN : NOCHE_MIN, 0, 0); return d; }
   function anterior(t) { return t.turno === 'N' ? { fecha: t.fecha, turno: 'D' } : { fecha: sumar(t.fecha, -1), turno: 'N' }; }
   /** El turno que acaba de terminar (si no han pasado 3 horas) o el que está en curso */
   function porOmision() { var ya = new Date(), a = turnoDe(ya); return ya - inicio(a) < 3 * 3600000 ? anterior(a) : a; }
   function textoTurno(f, t) { return (t === 'D' ? 'Turno de día' : 'Turno de noche') + ' del ' + larga(f); }
-  function horasTurno(f, t) { return t === 'D' ? 'de las 05:30 a las 17:30' : 'de las 17:30 a las 05:30 del ' + corta(sumar(f, 1)); }
+  function horasTurno(f, t) { return t === 'D' ? 'de las 07:00 a las 19:00' : 'de las 19:00 a las 07:00 del ' + corta(sumar(f, 1)); }
   function icono(t) { return t === 'D' ? '☀' : '🌙'; }
 
   /* ── Lo guardado en el equipo: IndexedDB «ca_medico_rep» (con las fotos); sin IndexedDB, en la memoria de la página ── */

@@ -14,7 +14,8 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 - **La base por empresa decide quién entra** (cuidado 54): cada empresa con su correo y su gente apta o no apta; quien no está en ella no entra. Se cambia
   en la plataforma o en una hoja de Google, y cada una recibe lo de la otra. Los QR de cada empresa se mandan a su correo con un botón.
 - **El administrador de la planta y el guardia ven sólo lo indispensable** (cuidado 55).
-- **La misma tableta registra la entrada y la salida** (cuidado 52).
+- **La misma tableta registra la entrada y la salida** (cuidado 52) y **una sola cuenta de guardia** sirve de día y de noche; el corte es a las
+  07:00 y a las 19:00, y quien llega desde media hora antes ya es del turno que empieza (cuidado 4).
 - **El control documental de contratistas** (cuidado 51): cada empresa registra a su personal y sube sus documentos, AVBA los revisa (con ayuda de
   Gemini) y la caseta no deja entrar a quien le falte uno. La base del personal sale de ahí.
 - Nació el 21/12/2026 con todo lo de CDU (la ruta crítica, la ficha de la persona, el supervisor, el auxiliar, los carnets…) **más los descansos
@@ -36,7 +37,7 @@ que se mencione y no esté en `tests/referencia` es de otra planta o de la conex
 
 - [1](docs/cuidados/01-mismo-dominio.md) Mismo dominio que el Sistema de Gestión y entre plantas: todo lo del navegador lleva el prefijo de la planta (ca_, ca_cdu_…)
 - [2](docs/cuidados/02-apps.md) Las apps de Android: una por planta, distintas de «AVBA Caseta»
-- [4](docs/cuidados/04-turnos.md) Turnos por cuenta: día 05:30–17:30, noche 17:30–05:30, y el reinicio de las 05:30
+- [4](docs/cuidados/04-turnos.md) Turnos: día 07:00–19:00 y noche 19:00–07:00 (se entra desde las 06:30 y las 18:30), una sola cuenta de guardia y el reinicio de las 06:30
 - [5](docs/cuidados/05-un-acceso.md) Un solo acceso, varios equipos a la vez; todos ven la lista de todos
 - [6](docs/cuidados/06-incidencias.md) Botón INCIDENCIA: tipos, varias personas a la vez, turnos anteriores, quitarlas
 - [7](docs/cuidados/07-fotos-credenciales.md) Las fotos de las credenciales se quedan SÓLO en los teléfonos

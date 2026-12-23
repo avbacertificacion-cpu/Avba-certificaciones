@@ -157,7 +157,7 @@ final class Planta {
     public static function vistaPerfiles(): bool { return (self::datos()['vistaPerfiles'] ?? false) === true; }
 
     /**
-     * «Días omitidos» con la opción «Todo el día y su turno de noche» (omitirTurnoNoche: CDU): hasta las 05:30 del día siguiente,
+     * «Días omitidos» con la opción «Todo el día y su turno de noche» (omitirTurnoNoche): hasta las 06:30 del día siguiente,
      * también de hoy hacia adelante (api/Omitidos.php, omitidos.html). ATC no la tiene: es otro sistema y sigue como siempre.
      */
     public static function omitirTurnoNoche(): bool { return (self::datos()['omitirTurnoNoche'] ?? false) === true; }

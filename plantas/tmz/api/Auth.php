@@ -79,6 +79,9 @@ class Auth {
         return !in_array($rol, self::ROLES_DE_PLANTA, true) || (class_exists('Planta') && in_array($rol, Planta::perfiles(), true));
     }
     private const MIN_CONTRASENA = 8;
+    /** El turno de la cuenta del guardia que trabaja de día y de noche (pedido del usuario, 23/12/2026: «Con un mismo usuario se
+        gestionará todo»): se guarda vacío y lo que registra va al turno del reloj (ControlAccesos::turnoDe). */
+    private const POR_HORA = 'R';
     private const MAX_INTENTOS = 5;
     private const OLVIDO_MIN = 15;          // minutos sin fallos y la cuenta vuelve a empezar
 
@@ -467,8 +470,9 @@ class Auth {
         $modo = $rol === 'ACCESOS' && !self::modoPorTableta() ? strtoupper(trim((string)($p['modo'] ?? ''))) : '';
         if ($modo !== '' && !isset(ControlAccesos::MODOS[$modo])) return ['status' => 'error', 'message' => 'Elige cómo registra la cuenta.'];
         $turno = strtoupper(trim((string)($p['turno'] ?? '')));
-        if ($rol === 'ACCESOS' && $modo === '' && !in_array($turno, ['D', 'N'], true)) return ['status' => 'error', 'message' => 'Elige el turno del guardia: día o noche.'];
-        if ($rol !== 'ACCESOS' || $modo !== '') $turno = '';
+        if ($rol === 'ACCESOS' && $modo === '' && !in_array($turno, ['D', 'N', self::POR_HORA], true)) return ['status' => 'error', 'message' => 'Elige el turno del guardia: día y noche (según la hora), sólo día o sólo noche.'];
+        $porHora = $rol === 'ACCESOS' && $turno === self::POR_HORA;
+        if ($rol !== 'ACCESOS' || $modo !== '' || $porHora) $turno = '';
         $st = $this->pdo->prepare("SELECT id FROM usuarios WHERE usuario = ?");
         $st->execute([$usuario]);
         if ($st->fetchColumn()) return ['status' => 'error', 'message' => "Ya existe la cuenta «{$usuario}»."];
@@ -502,6 +506,7 @@ class Auth {
             $this->pdo->prepare("UPDATE usuarios SET turno = ? WHERE id = ?")->execute([$turno, $id]);
             $msg .= ' ' . ucfirst(ControlAccesos::TURNOS[$turno]) . '.';
         }
+        if ($porHora) $msg .= ' Día y noche: el turno va por la hora.';
         if ($modo !== '') {
             if (!ControlAccesos::asegurarModoCuentas($this->pdo)) return ['status' => 'success', 'id' => $id, 'message' => $msg . ' El servidor no pudo guardar su modo: avisa a AVBA.'];
             $this->pdo->prepare("UPDATE usuarios SET modo = ? WHERE id = ?")->execute([$modo, $id]);
@@ -568,7 +573,8 @@ class Auth {
         $turno = $rol === 'ACCESOS' ? $turnoAntes : '';
         if ($rol === 'ACCESOS' && $modo === '' && array_key_exists('turno', $p)) {
             $turno = strtoupper(trim((string)$p['turno']));
-            if (!in_array($turno, ['D', 'N'], true)) return ['status' => 'error', 'message' => 'Elige el turno del guardia: día o noche.'];
+            if (!in_array($turno, ['D', 'N', self::POR_HORA], true)) return ['status' => 'error', 'message' => 'Elige el turno del guardia: día y noche (según la hora), sólo día o sólo noche.'];
+            if ($turno === self::POR_HORA) $turno = '';
         }
         if ($modo !== '') $turno = '';                                   // equipo fijo: turno del reloj
         if ($turno !== $turnoAntes) {
@@ -619,7 +625,7 @@ class Auth {
         return ['status' => 'success', 'message' => "Cuenta «{$c['usuario']}» actualizada."
                 . ($modo !== $modoAntes ? ($modo !== '' ? ' Ahora es un equipo fijo de ' . ControlAccesos::MODOS[$modo] . 's.'
                                          : ($porTableta ? ' Cómo registra cada tableta lo decide el guardia en la caseta.' : ' Ahora registra con botones.')) : '')
-                . ($turno !== $turnoAntes && $turno !== '' ? ' Ahora es del ' . ControlAccesos::TURNOS[$turno] . '.' : '')
+                . ($turno !== $turnoAntes && $rol === 'ACCESOS' && $modo === '' ? ($turno !== '' ? ' Ahora es del ' . ControlAccesos::TURNOS[$turno] . '.' : ' Ahora es de día y de noche: el turno va por la hora.') : '')
                 . ($cambianPlantas ? ($plantas ? ' Ve también ' . CuentasPlantas::textoPlantas($plantas) . ': con el mismo usuario y contraseña entra a todas.'
                                                : ' Ya sólo ve esta planta.') : '')
                 . ($cambiaDesc ? ($desc ? ' Ya puede programar descansos.' : ' Ya no programa descansos.') : '')];

@@ -286,7 +286,7 @@ final class Temporales {
 
     /**
      * Quiénes están dentro con credencial temporal (la regla de «En planta»): la última lectura de esa credencial desde el
-     * reinicio de las 05:30 es un ingreso. Los más recientes primero.
+     * reinicio de las 06:30 es un ingreso. Los más recientes primero.
      */
     public function dentro(): array {
         $ahora = ControlAccesos::ahora();

@@ -152,7 +152,7 @@
   function fechaLarga(f) { var p = String(f).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2], 12); return DIAS[d.getDay()] + ' ' + p[2] + '/' + p[1] + '/' + p[0]; }
   function cuando(t) { t = String(t || ''); return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + ' a las ' + t.slice(11, 16) : ''; }
   function url(a, mini) { return 'descargar.php?tipo=med_reporte&id=' + a.id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(ses.token); }
-  function horas(r) { return r.turno === 'D' ? 'de las 05:30 a las 17:30' : 'de las 17:30 a las 05:30 del ' + fechaLarga(sumar(r.fecha, 1)).replace(/\/\d{4}$/, ''); }
+  function horas(r) { return r.turno === 'D' ? 'de las 07:00 a las 19:00' : 'de las 19:00 a las 07:00 del ' + fechaLarga(sumar(r.fecha, 1)).replace(/\/\d{4}$/, ''); }
 
   /* ── El periodo: por omisión los últimos 7 días (se recuerda en el equipo) ── */
   function rango(n) { var h = fechaDe(new Date()); return { desde: sumar(h, -(n - 1)), hasta: h }; }

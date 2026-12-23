@@ -14,7 +14,7 @@ cuenta) y quitarlo pide la contraseña del guardia.
 **Cómo decide:** lo último de esa persona en las últimas 16 h (la regla de «¿tiene entrada?» y
 del cuadre) —con internet, lo que contesta el servidor en ese momento; sin él, la copia del equipo; siempre más lo que este equipo no ha
 enviado—: si es una ENTRADA, ahora es su **SALIDA** (azul, con la hora a la que entró y cuánto estuvo; también el turno de noche que sale después
-de las 05:30); si es una salida, no hay nada o su entrada es de hace más de 16 h (olvidó pasar su credencial al salir), es su **ENTRADA**, con
+de las 06:30); si es una salida, no hay nada o su entrada es de hace más de 16 h (olvidó pasar su credencial al salir), es su **ENTRADA**, con
 TODAS las revisiones de siempre (veto, acceso denegado, documentos, ruta crítica, morado, la foto de la primera vez): a quien se le niega nunca se
 le marca salida; a quien está adentro, su salida sí se le registra aunque ya no pueda entrar.
 

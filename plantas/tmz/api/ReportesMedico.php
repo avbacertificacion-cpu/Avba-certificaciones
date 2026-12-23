@@ -83,7 +83,7 @@ final class ReportesMedico {
     private static function error(string $m): array { return ['status' => 'error', 'message' => $m]; }
     private static function sinPermiso(): array { return self::error('Los reportes del turno del servicio médico los ven el administrador de la planta y Administración AVBA.'); }
 
-    /* ── Turnos (los de la planta: día 05:30–17:30, noche 17:30–05:30) ──── */
+    /* ── Turnos (los de la planta: día 07:00–19:00, noche 19:00–07:00) ──── */
 
     /** [desde, hasta) del turno, como texto «AAAA-MM-DD HH:MM:SS». */
     public static function ventana(string $fecha, string $turno): array {
