@@ -699,6 +699,14 @@
   .fijo-modo{margin-top:12px;font-size:14px;color:var(--texto-sub);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
   .fijo-modo b{color:var(--texto)}
   .fijo-modo .btn{min-height:38px;padding:6px 16px;font-size:14px}
+  /* (TMZ, regla guardiaSencillo; cuidado 55) El guardia: un botón para escanear, incidencia, observación, buscar y sus entradas y salidas */
+  .guardia-sencillo .cap.ent,.guardia-sencillo .cap.sal,.guardia-sencillo .cap.tmpe,.guardia-sencillo .cap.tmps,.guardia-sencillo #btn-validar,
+  .guardia-sencillo #btn-carril-ent,.guardia-sencillo #btn-carril-sal,.guardia-sencillo #fijo-modo,.guardia-sencillo #fijo-tit,.guardia-sencillo #btn-permiso,
+  .guardia-sencillo #btn-obs-ultima,.guardia-sencillo #tarjeta-tmp,.guardia-sencillo #inc-correo-fila,.guardia-sencillo #campo-cuenta,
+  .guardia-sencillo #tarjeta-buscar .ayuda:not(.base-local),.guardia-sencillo #nota-ingreso-foto,.guardia-sencillo #tarjeta-fijo.neutro #fijo-estado{display:none!important}
+  .guardia-sencillo #tarjeta-fijo{padding:14px}
+  .guardia-sencillo #btn-carril-auto,.guardia-sencillo #btn-fijo{min-height:132px;font-size:27px;font-weight:800;letter-spacing:.3px}
+  .guardia-sencillo #btn-carril-auto b{font-size:29px}
   .modo-opc{display:grid;gap:8px;margin:12px 0}
   .modo-opc button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:2px solid #d3dae5;background:var(--blanco);border-radius:12px;padding:10px 12px;font:inherit;color:var(--texto);cursor:pointer}
   .modo-opc button b{font-size:16px}
@@ -1358,7 +1366,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'entradaSalidaAuto', 'entradaSalidaMin', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos', 'documentoOficial'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'entradaSalidaAuto', 'entradaSalidaMin', 'guardiaSencillo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos', 'documentoOficial'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
@@ -7135,6 +7143,15 @@
     $('btn-obs-ultima').hidden = fijoSolo();
     $('captura').style.gridTemplateColumns = fijoSolo() ? '1fr' : '';
     $('btn-carril-auto').hidden = !conEntradaSalida();
+    // (TMZ, regla guardiaSencillo; cuidado 55) Pedido del usuario: «un perfil también de guardia de seguridad que pueda iniciar el escaneo y revisar
+    // entradas y salidas. Este no es tan complejo… pero sí deja habilitado lo de incidencias y observaciones». Sin lector, los botones de siempre
+    var sencillo = CASETA && conEntradaSalida() && REGLAS_TARJETA.guardiaSencillo === true && !!LECTOR && CONTINUO.soportado !== false && !fijoSolo();
+    document.documentElement.classList.toggle('guardia-sencillo', sencillo);
+    if (sencillo) {
+      $('btn-carril-auto').innerHTML = '<small>INE, licencia, pasaporte o QR</small><b>INICIAR ESCANEO</b><small>La entrada y la salida se registran solas</small>';
+      $('btn-fijo').textContent = 'INICIAR ESCANEO';
+      document.querySelector('#tarjeta-buscar h2').textContent = 'Buscar persona';
+    }
     t.hidden = !(MODO_FIJO || (CASETA && LECTOR));   // el guardia con la app puede dejar el equipo leyendo
     if (t.hidden) return;
     var activo = CONTINUO.activo && !!c, e = $('fijo-estado'), b = $('btn-fijo'), el = $('fijo-elegir');

@@ -83,6 +83,8 @@
   textarea.codigo{width:100%;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border:1.5px solid var(--borde);border-radius:10px;
     padding:10px;margin:8px 0 6px;background:#f7f9fc;color:var(--texto);resize:vertical;white-space:pre}
   .dr-ayuda{font-size:13.5px;color:var(--sub);line-height:1.5;margin-bottom:12px}
+  /* (TMZ, cuidado 54) la gente se agrega y se revisa en «Personal por empresa»: aquí, sólo buscarla y sus permisos */
+  .por-empresa #b-nueva,.por-empresa #b-importar,.por-empresa #b-sustituir,.por-empresa #c-drive,.por-empresa [data-carga=sp],.por-empresa #c-cargas{display:none!important}
 </style>
 </head>
 <body>
@@ -103,6 +105,7 @@
         <button type="button" data-f="permisos" aria-pressed="false">Con permisos</button>
       </div>
       <p class="cifras" id="cifras"></p>
+      <p class="dr-texto" id="en-empresas" hidden>Para agregar a alguien o decir si puede entrar: <a href="base-empresas.html"><b>Personal por empresa</b></a>.</p>
       <div class="acciones">
         <button class="btn chico" type="button" id="b-nueva">+ Agregar persona</button>
         <button class="btn sec chico" type="button" id="b-importar">Cargar Excel</button>
@@ -934,6 +937,7 @@
     return get('DRIVE_ESTADO').then(function (r) {
       if (!r || r.status !== 'success') return;
       drive = r;
+      document.documentElement.classList.toggle('por-empresa', !!r.por_empresa); $('en-empresas').hidden = !r.por_empresa;
       var u = r.copias.length ? r.copias[0].id : 0;
       if (ultimaCopia >= 0 && u !== ultimaCopia) { cargar(); cargarFaltan(); cargarCargas(); }   // llegó otra copia: la base pudo cambiar
       ultimaCopia = u;

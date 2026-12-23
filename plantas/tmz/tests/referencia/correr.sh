@@ -93,6 +93,11 @@ correr() {   # base (nueva | sigue), nombre, comando
 }
 # Las que levantan varias plantas, cada una desde su proyecto (plantas.sh)
 con_plantas() { bash $T/plantas.sh > /tmp/ca-plantas.log 2>&1 || { cat /tmp/ca-plantas.log; return 1; }; "$@"; local r=$?; bash $T/plantas.sh parar; return $r; }
+# La caseta con todos sus botones: la pantalla sencilla del guardia (regla guardiaSencillo, cuidado 55) apagada en las reglas del laboratorio
+con_botones() {
+  local r f=api/plantas/$CLAVE.json; cp $f /tmp/ca-reglas-b-$$.json; sed -i 's/"guardiaSencillo": true/"guardiaSencillo": false/' $f
+  "$@"; r=$?; mv /tmp/ca-reglas-b-$$.json $f; return $r
+}
 # (TMZ) Las pruebas de lo que TMZ hace igual que CDU usan IDs como el 00287, que aquí serían carnets del control documental: corren con los
 # módulos que sólo tiene TMZ apagados en las reglas de su laboratorio (nunca en las del proyecto)
 como_cdu() {
@@ -122,10 +127,10 @@ correr sigue php/requisitos_lectura   "php $T/php/requisitos_lectura.php tmz && 
 # supervisor.html contra Requisitos::estado/curso, en CDU y en ATC
 correr sigue php/requisitos_paridad   "node $T/pantalla/requisitos_paridad_test.mjs tmz"
 # La planta TMZ (Quantum Tamazunchale): la tercera copia, lo de CDU con sus propios números (carnet TMZ-0001, IDs 30001, QR de AVBA 70001, VIS-0100)
-correr sigue pantalla/tmz_planta      "con_plantas node $T/pantalla/tmz_planta_test.js"
+correr sigue pantalla/tmz_planta      "con_botones con_plantas node $T/pantalla/tmz_planta_test.js"
 correr sigue api/documento_oficial    "con_plantas node $T/pantalla/api_documento_oficial_test.mjs"
-correr sigue pantalla/documento_oficial "con_plantas node $T/pantalla/documento_oficial_pantalla_test.js"
-correr sigue pantalla/entrada_salida_auto "con_plantas node $T/pantalla/entrada_salida_auto_pantalla_test.js"
+correr sigue pantalla/documento_oficial "con_botones con_plantas node $T/pantalla/documento_oficial_pantalla_test.js"
+correr sigue pantalla/entrada_salida_auto "con_botones con_plantas node $T/pantalla/entrada_salida_auto_pantalla_test.js"
 # El control documental (fase 1, sólo TMZ, cuidado 51): Administración da de alta a cada empresa con su cuenta y define los documentos
 # que se piden; el proveedor registra a su personal y sube cada documento (foto o PDF); la revisión documental de AVBA lo aprueba,
 # lo observa o lo rechaza con el motivo y la empresa recibe el aviso por correo (documental.html, proveedor.html)
@@ -135,7 +140,7 @@ correr sigue pantalla/documental      "con_plantas node $T/pantalla/documental_p
 # la ENTRADA mientras le falte algo (en rojo, «DOCUMENTOS: NO PUEDE ENTRAR») y, aprobado todo, su mismo carnet entra; el proveedor
 # imprime los carnets de su empresa
 correr sigue api/documental_carnets   "con_plantas node $T/pantalla/api_documental_carnets_test.mjs"
-correr sigue pantalla/documental_carnets "con_plantas node $T/pantalla/documental_carnets_pantalla_test.js"
+correr sigue pantalla/documental_carnets "con_botones con_plantas node $T/pantalla/documental_carnets_pantalla_test.js"
 # Las invitaciones (TMZ, cuidado 51): quien invita escribe el correo y el nombre de la empresa; se crean su empresa y su cuenta y le llegan
 # por correo su usuario y su contraseña (documental.html → «Invitaciones»), con un servidor de correo de prueba
 correr sigue api/documental_invitacion "con_plantas node $T/pantalla/api_documental_invitacion_test.mjs"
@@ -155,6 +160,8 @@ correr sigue pantalla/gemini          "con_plantas node $T/pantalla/gemini_panta
 # entra y quién no, y los QR de cada empresa a su correo (con un servidor de correo de prueba)
 correr sigue api/base_empresas        "con_plantas node $T/pantalla/api_base_empresas_test.mjs"
 correr sigue pantalla/base_empresas   "con_plantas node $T/pantalla/base_empresas_pantalla_test.js"
+# La hoja de Google y la plataforma, cada una con lo de la otra (el script de base-empresas.html sobre una hoja simulada)
+correr sigue api/base_hoja            "con_plantas node $T/pantalla/api_base_hoja_test.mjs"
 # Una planta recién instalada, sin tablas: cada acción de la API, en las tres plantas
 correr sigue api/planta_vacia         "PLANTAS=tmz con_plantas node $T/pantalla/api_planta_vacia_test.mjs TMZ"
 

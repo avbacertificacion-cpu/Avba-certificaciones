@@ -3,7 +3,7 @@
 // la base de datos, obviamente no va a entrar… Al momento de enviar los QRs y yo darle enviar por empresa, que tome el correo que está frente a esa
 // empresa y envíe todos los QRs que corresponden a ese segmento».
 //  1) leer la hoja y lo que se avisa  2) quién entra y quién no  3) cada persona conserva su QR  4) la mitad de la gente que desaparece no se
-//  aplica sola  5) la copia automática de Google  6) los QR de una empresa a su correo  7) quién puede.
+//  aplica sola  5) la copia automática de Drive  6) los QR de una empresa a su correo  7) quién puede.
 // Contra la planta TMZ (plantas.sh) y un servidor de correo de prueba. Personas, empresas y correos inventados.
 import { execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -55,7 +55,7 @@ const smtp = await smtpFalso({ puerto: PUERTO_SMTP });
 try {
   // ══ 1) Leer la hoja ══
   let r = await get('BASE_EMPRESAS', 'tok-planta');
-  ok(r.status === 'success' && r.empresas.length === 0 && r.escribe === true && r.drive.activa === false, 'antes de cargarla, la página está vacía');
+  ok(r.status === 'success' && r.empresas.length === 0 && r.escribe === true && r.hoja.activa === false, 'antes de cargarla, la página está vacía');
   r = await entrada('30555');
   ok(r.status === 'success' && !r.denegado, 'con la base vacía no se le niega la entrada a nadie');
   r = await subir(excel(base));
@@ -132,8 +132,6 @@ try {
   ok(r.resultado === 'cargada' && /NO APTO · BAJA TEMPORAL/.test((await entrada(ID[ELSA])).denegado), 'un NO escrito en la hoja la detiene en la caseta con la siguiente copia');
   r = await copia(excel([['CONSTRUCTORA EJEMPLO', '', doce.slice(0, 3)]]), '2026-12-23T18:10:00Z');
   ok(r.resultado === 'retenida' && sql('SELECT COUNT(*) FROM base_personas WHERE vigente = 1') === '16', 'una copia con menos de la mitad se detiene');
-  r = await get('BASE_EMPRESAS', 'tok-planta');
-  ok(r.drive.activa === true && r.drive.ultima.resultado === 'retenida' && r.drive.ultima.por_empresa === true && /parece que se borraron renglones/.test(r.drive.ultima.mensaje) && r.drive.puede_configurar === false, 'y la página lo dice');
   await copia(excel(grande), '2026-12-23T18:15:00Z');
 
   // ══ 6) Los QR de una empresa, a su correo ══

@@ -3,7 +3,9 @@
 «Personal por empresa» (Administración AVBA y el administrador de la planta; cuidado 54). Se llega desde el menú (`#m-base-empresas`, con `base_empresas` de
 la sesión).
 
-Arriba, cómo va la hoja de Google (`#h-chip`, `#h-texto`: sin conectar, conectada y su última revisión, en pausa, sin noticias), las cifras, lo que hay que
-corregir en la hoja (`#h-avisos`), «Abrir la hoja», «Subir el archivo a mano» (si trae menos de la mitad de la gente, pregunta antes de cargarla) y, sólo
-Administración, «Conectar la hoja de Google» (`personal.html`, la tarjeta de siempre). Abajo, cada empresa (`.emp`) con su correo, sus aptas y no aptas, su
-gente con su QR y el botón que le manda sus QR (`[data-enviar]`; `nuevos`: sólo los que faltan), que confirma con el correo a la vista.
+Arriba, las cifras, que también filtran (`[data-filtro]`: todos, sin revisar, aptas, no aptas), y cómo va la hoja (`#h-chip`, `#h-texto`, `#h-mal`,
+`#h-avisos`). Después, «+ Agregar empresa» y buscar. Cada empresa (`.emp`): su correo, «+ Agregar persona», «Enviar sus QR» y su gente (`.per`) con «Apta» /
+«No apta» de un toque (`[data-apto]`; el NO pregunta el motivo, `#v-no`); tocar el nombre abre su ventana (`#v-persona`).
+
+«Conectar la hoja» (`#v-conectar`, sólo Administración) da el script que vive en la hoja (`scriptHoja`, `CODIGO_HOJA`) con los pasos, y se cierra sola cuando
+la hoja contesta. Las pruebas corren ese mismo código (`hoja_falsa.mjs` lo saca de esta página).

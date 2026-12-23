@@ -103,7 +103,7 @@ const espera = (p, sel, re) => p.waitForFunction(([s, r]) => { const e = documen
     await a.click('#b-quitar'); await espera(a, '#e-tit', /Sin conectar/); ok(await a.isVisible('#f-clave') && await a.isHidden('#conectada'), 'al quitarla vuelve a pedirla');
 
     // ── 7) Los demás ──
-    const q = await pagina(b, PLANTA); await q.goto(TMZ + 'index.html'); await q.waitForSelector('#m-documental:not([hidden])'); ok(await q.isHidden('#m-gemini'), 'el administrador de la planta no lo tiene en su menú');
+    const q = await pagina(b, PLANTA); await q.goto(TMZ + 'index.html'); await q.click('#m-mas summary'); await q.waitForSelector('#m-documental:not([hidden])'); ok(await q.isHidden('#m-gemini'), 'el administrador de la planta no lo tiene en su menú');
     await q.goto(TMZ + 'gemini.html'); ok(await q.isVisible('#sin-permiso') && await q.isHidden('#todo'), 'ni con la dirección');
   } catch (e) { fallas++; console.log('FALLA ' + (e.stack || e)); }
   finally { fs.writeFileSync(CONFIG, orig); await g.cerrar(); await b.close(); }

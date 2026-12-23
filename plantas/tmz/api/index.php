@@ -107,6 +107,12 @@ try {
             if ($metodo !== 'POST') respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
             $r = (new CopiaDrive($pdo))->recibir($datos, $_FILES['archivo'] ?? []);
             respuesta($r, ($r['codigo'] ?? '') === 'CLAVE' ? 403 : 200);
+        case 'BASE_HOJA':
+            // (TMZ, cuidado 54) La hoja de la base por empresa, que manda el script que vive en ella: sin sesión, con su clave
+            if ($metodo !== 'POST') respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
+            if (!BaseEmpresas::disponible()) respuesta(['status' => 'error', 'message' => 'Esta planta no tiene la base por empresa.'], 404);
+            $r = (new BaseEmpresas($pdo))->hoja($datos);
+            respuesta($r, ($r['codigo'] ?? '') === 'CLAVE' ? 403 : 200);
     }
 
     // ── El enlace especial de los supervisores (sólo la planta con supervisores: CDU; api/EnlaceSupervisor.php) ──
@@ -177,7 +183,7 @@ try {
     $usr['token'] = $token;
     // Crear o cambiar cuentas, invitar, dar un enlace o una clave (sirven sin cuenta) o agregar un correo: si la cuenta es de otra planta,
     // se confirma con ella en ese momento
-    if (preg_match('/^(CUENTA_(CREAR|EDITAR)|ASIS_CUENTA_(CREAR|EDITAR)|DOC_(CUENTA_(CREAR|EDITAR)|EMPRESA_GUARDAR|INVITAR|INVITACION_REENVIAR|IA_GUARDAR)|(SUP|REG)_ENLACE(_NUEVO)?|DRIVE_CLAVE|SP_ENLACE_GUARDAR|CORREO_DESTINO_GUARDAR)$/', $accion)
+    if (preg_match('/^(CUENTA_(CREAR|EDITAR)|ASIS_CUENTA_(CREAR|EDITAR)|DOC_(CUENTA_(CREAR|EDITAR)|EMPRESA_GUARDAR|INVITAR|INVITACION_REENVIAR|IA_GUARDAR)|(SUP|REG)_ENLACE(_NUEVO)?|DRIVE_CLAVE|BASE_HOJA_CLAVE|SP_ENLACE_GUARDAR|CORREO_DESTINO_GUARDAR)$/', $accion)
         && ($vale = CuentasPlantas::confirmaAhora($pdo, $usr)) !== true) {
         if ($vale === false) respuesta(['status' => 'error', 'codigo' => 'SIN_SESION', 'message' => 'Tu sesión venció. Vuelve a iniciar sesión.'], 401);
         respuesta(['status' => 'error', 'message' => 'No se pudo confirmar tu cuenta con la planta ' . CuentasPlantas::nombreDe(CuentasPlantas::suPlanta($pdo, $usr)['clave'] ?? 'atc') . ' (su base no respondió): inténtalo en un momento.'], 503);
@@ -337,7 +343,8 @@ try {
                  'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'ASIS_PAGOS_EXCEL', 'ASIS_CUENTA_PAGO_GUARDAR', 'APP_DIAGNOSTICO',
                  'DESCANSO_AGREGAR', 'DESCANSO_QUITAR', 'DOCOF_LIGAR', 'DOCOF_BUSCAR', 'DOCOF_QUITAR',
                  'CORREO_DESTINO_GUARDAR', 'CORREO_DESTINO_QUITAR', 'CORREO_PRUEBA', 'INC_CORREO', 'CARNETS_CORREO', 'CARNETS_PDF',
-                 'BASE_EMPRESAS_CARGAR', 'BASE_EMPRESAS_ENVIAR'];
+                 'BASE_EMPRESAS_CARGAR', 'BASE_EMPRESAS_ENVIAR', 'BASE_EMPRESA_GUARDAR', 'BASE_EMPRESA_QUITAR', 'BASE_PERSONA_GUARDAR', 'BASE_PERSONA_APTO', 'BASE_PERSONA_QUITAR',
+                 'BASE_HOJA_CLAVE', 'BASE_HOJA_FORZAR'];
     $soloPost = array_merge($soloPost, Documental::SOLO_POST);
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
@@ -531,6 +538,13 @@ try {
         case 'BASE_EMPRESAS':          respuesta((new BaseEmpresas($pdo))->lista($usr));
         case 'BASE_EMPRESAS_CARGAR':   respuesta((new BaseEmpresas($pdo))->subir($datos, $_FILES['archivo'] ?? [], $usr));
         case 'BASE_EMPRESAS_ENVIAR':   respuesta((new Correo($pdo))->enviarQrEmpresa($datos, $usr));
+        case 'BASE_EMPRESA_GUARDAR':   respuesta((new BaseEmpresas($pdo))->guardarEmpresa($datos, $usr));
+        case 'BASE_EMPRESA_QUITAR':    respuesta((new BaseEmpresas($pdo))->quitarEmpresa($datos, $usr));
+        case 'BASE_PERSONA_GUARDAR':   respuesta((new BaseEmpresas($pdo))->guardarPersona($datos, $usr));
+        case 'BASE_PERSONA_APTO':      respuesta((new BaseEmpresas($pdo))->revisar($datos, $usr));
+        case 'BASE_PERSONA_QUITAR':    respuesta((new BaseEmpresas($pdo))->quitarPersona($datos, $usr));
+        case 'BASE_HOJA_CLAVE':        respuesta((new BaseEmpresas($pdo))->claveHoja($usr));
+        case 'BASE_HOJA_FORZAR':       respuesta((new BaseEmpresas($pdo))->forzarHoja($usr));
         case 'CARNETS_PDF':            respuesta((new Correo($pdo))->pdfCarnets($datos, $usr));
         case 'CARNETS_CORREO':         respuesta((new Correo($pdo))->enviarCarnets($datos, $usr));
         case 'CARNETS_INGRESO':   respuesta((new Personal($pdo))->carnetsIngreso($datos, $usr));      // (CDU) los carnets de ingreso para enmicar (carnets.html)

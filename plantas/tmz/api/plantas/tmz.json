@@ -59,6 +59,8 @@
     "modoEquipo": true,
     "entradaSalidaAuto": true,
     "entradaSalidaMin": 5,
+    "_guardiaSencillo": "La pantalla del guardia con lo indispensable (cuidado 55; pedido del usuario, 23/12/2026: «un perfil también de guardia de seguridad que pueda iniciar el escaneo y revisar entradas y salidas. Este no es tan complejo como el que teníamos, pero sí deja habilitado lo de incidencias y observaciones»): INICIAR ESCANEO, INCIDENCIA, OBSERVACIÓN, buscar persona y las entradas y salidas del turno. En false, los botones de siempre.",
+    "guardiaSencillo": true,
     "documentoOficial": true,
     "registraSoloGuardia": true,
     "permisosVisual": true,

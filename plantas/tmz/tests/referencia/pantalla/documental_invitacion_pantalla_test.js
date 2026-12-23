@@ -64,7 +64,7 @@ const leerQr = async (p, src) => {
     // ── 1) El administrador de la planta invita, desde su teléfono ──
     const a = await pagina(b, PLANTA);
     await a.goto(TMZ + 'index.html');
-    await a.waitForSelector('#m-documental:not([hidden])');
+    await a.click('#m-mas summary'); await a.waitForSelector('#m-documental:not([hidden])');      // (en «Más opciones», cuidado 55)
     ok(/Contratistas/.test(await texto(a, '#m-documental')), 'su menú: «' + (await texto(a, '#m-documental')).slice(0, 60) + '»');
     await Promise.all([a.waitForURL(/documental\.html/), a.click('#m-documental')]);
     await a.waitForSelector('#t-emp[aria-selected=true]');

@@ -10,82 +10,140 @@
 <meta name="theme-color" content="#0B2545">
 <link rel="stylesheet" href="css/ca.css">
 <!--
-  La base de personal por empresa (TMZ; api/BaseEmpresas.php, cuidado 54). Pedido del usuario: «Al momento de enviar los QRs y yo darle
-  enviar por empresa, que tome el correo que está frente a esa empresa y envíe todos los QRs que corresponden a ese segmento». La base se
-  revisa y se edita en la hoja de Google (la comparte Administración con la persona de la planta); aquí se ve cómo quedó en el sistema y se
-  mandan los QR. Administración AVBA y el administrador de la planta.
+  La base de personal por empresa (TMZ; api/BaseEmpresas.php, cuidado 54): agregar empresas con su correo y a su gente, decir quién es apto y
+  quién no, y mandarle a cada empresa sus QR. Convive con la hoja de Google: lo que se cambia aquí se escribe allá y al revés (el script que
+  vive en la hoja: scriptHoja). Administración AVBA y el administrador de la planta.
 -->
 <style>
-  .cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
-  .cifra{border:1px solid var(--borde);border-radius:12px;padding:10px 12px}
-  .cifra b{display:block;font-size:22px;color:var(--azul-dark);line-height:1.15}
-  .cifra span{font-size:12.5px;color:var(--sub)}
+  main.ancho{padding-bottom:40px}
+  .cifras{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  @media(min-width:640px){.cifras{grid-template-columns:repeat(4,1fr)}}
+  .cifra{border:1.5px solid var(--borde);border-radius:12px;padding:10px 12px;background:#fff;text-align:left;font-family:inherit;color:var(--texto);cursor:pointer}
+  .cifra b{display:block;font-size:24px;color:var(--azul-dark);line-height:1.15}
+  .cifra span{font-size:13px;color:var(--sub)}
   .cifra.verde b{color:var(--verde)}.cifra.rojo b{color:var(--rojo)}.cifra.ambar b{color:var(--ambar)}
-  .cab-hoja{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-  .acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-  .emp{border-top:1px solid var(--borde);padding:14px 0}
-  .emp:first-child{border-top:0;padding-top:4px}
-  .emp .arriba{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
-  .emp .quien{flex:1 1 260px;min-width:0}
-  .emp .quien b{font-size:16px;color:var(--azul-dark);overflow-wrap:anywhere}
-  .emp .correo{font-size:14px;margin-top:2px;overflow-wrap:anywhere}
-  .emp .correo.falta{color:var(--ambar);font-weight:700}
-  .emp .m{font-size:12.5px;color:var(--sub);margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
-  .emp .etqs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-  .emp .btns{display:flex;gap:6px;flex-wrap:wrap}
+  .cifra[aria-pressed=true]{border-color:var(--azul);background:#F3F8FD;box-shadow:0 0 0 1px var(--azul)}
+  .hoja{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--borde);font-size:13.5px;color:var(--sub);line-height:1.45}
+  .hoja .tx{flex:1 1 240px;min-width:0}
+  .hoja .btns{display:flex;gap:6px;flex-wrap:wrap}
   .etq.roja{background:var(--rojo-claro);color:var(--rojo)}
-  .emp details{margin-top:8px}
-  .emp summary{cursor:pointer;font-size:13.5px;font-weight:700;color:var(--azul);padding:4px 0}
-  .per{display:flex;gap:10px;align-items:baseline;border-top:1px solid #eef2f7;padding:7px 0;font-size:14px}
-  .per .n{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
-  .per .n small{display:block;font-size:12.5px;color:var(--sub)}
-  .per .q{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--sub);flex:none}
-  .avisos{margin:8px 0 0 18px;font-size:13.5px;line-height:1.5}
-  .buscar{margin-bottom:8px}
-  .vacio{color:var(--sub);font-size:14px;padding:6px 0}
+  .arriba{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .arriba .btn{flex:1 1 200px;min-height:48px}
+  .arriba input{flex:2 1 240px;min-width:0;padding:11px 14px;border:1.5px solid var(--borde);border-radius:10px;font-size:15px;font-family:inherit;background:#fff}
+  .emp{padding:0;overflow:hidden}
+  .emp>.cab{display:flex;gap:10px 14px;align-items:flex-start;flex-wrap:wrap;padding:14px 16px}
+  .emp .quien{flex:1 1 260px;min-width:0}
+  .emp .quien h3{font-size:16px;color:var(--azul-dark);overflow-wrap:anywhere;line-height:1.3}
+  .emp .correo{font-size:13.5px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+  .emp .correo.falta{color:var(--ambar);font-weight:700}
+  .emp .etqs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .emp .btns{display:flex;gap:6px;flex-wrap:wrap}
+  .liga{background:none;border:0;color:var(--azul);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:4px 2px;text-decoration:underline;text-underline-offset:2px}
+  .emp summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--azul);padding:11px 16px;border-top:1px solid var(--borde);background:#FAFBFD}
+  .emp .todas{padding:10px 16px 0}
+  .per{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;border-top:1px solid #eef2f7;padding:10px 16px}
+  .per:first-of-type{border-top:0}
+  .per .n{flex:1 1 220px;min-width:0;background:none;border:0;text-align:left;font:inherit;font-size:14.5px;color:var(--texto);cursor:pointer;overflow-wrap:anywhere;padding:2px 0}
+  .per .n small{display:block;font-size:12.5px;color:var(--sub);margin-top:2px;line-height:1.4}
+  .per .n small.mot{color:var(--rojo)}
+  .dec{display:flex;gap:6px;flex:none}
+  .dec button{min-width:92px;min-height:42px;border:1.5px solid var(--borde);border-radius:10px;background:#fff;color:var(--sub);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  .dec .si[aria-pressed=true]{background:var(--verde);border-color:var(--verde);color:#fff}
+  .dec .no[aria-pressed=true]{background:var(--rojo);border-color:var(--rojo);color:#fff}
+  .dec button:disabled{opacity:.6;cursor:default}
+  .avisos{margin:6px 0 0 18px;font-size:13.5px;line-height:1.5}
+  .vacio{color:var(--sub);font-size:14.5px;padding:8px 2px;line-height:1.5}
+  .fondo{position:fixed;inset:0;background:rgba(11,37,69,.55);z-index:15;display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto}
+  .ventana{background:#fff;border-radius:16px;padding:20px;width:100%;max-width:480px;margin:auto 0;position:relative}
+  .ventana h2{font-size:18px;color:var(--azul-dark);margin:0 34px 14px 0}
+  .ventana .x{position:absolute;right:10px;top:10px;width:38px;height:38px;border:0;background:none;font-size:24px;line-height:1;color:var(--sub);cursor:pointer;border-radius:10px}
+  .ventana .dec{margin-bottom:14px}.ventana .dec button{flex:1;min-height:46px}
+  .ventana .pie{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-top:4px}
+  .ventana .campo label{font-size:13px}
+  .pasos{margin:0 0 0 20px;font-size:14px;line-height:1.55}.pasos li{margin-bottom:10px}
+  textarea.codigo{width:100%;font-family:ui-monospace,Consolas,monospace;font-size:12px;border:1.5px solid var(--borde);border-radius:10px;padding:10px;margin:6px 0;background:#FAFBFD}
 </style>
 </head>
 <body>
 <header class="barra">
   <a class="atras" href="index.html" aria-label="Regresar al menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
-  <div><h1>Personal por empresa <span data-planta hidden></span></h1><div class="sub">Quién puede entrar, y los QR de cada empresa a su correo</div></div>
+  <div><h1>Personal por empresa</h1><div class="sub">Quién puede entrar · <span data-planta hidden></span></div></div>
 </header>
 <main class="ancho">
   <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx"></p><a class="btn sec" href="index.html">Regresar</a></div>
   <div id="todo" hidden>
-    <section class="card" aria-labelledby="t-hoja">
-      <div class="cab-hoja"><h2 id="t-hoja">La base de la planta</h2><span class="etq gris" id="h-chip"></span></div>
-      <p id="h-texto"></p>
+    <section class="card" aria-label="Cómo va la revisión">
       <div class="cifras" id="cifras"></div>
-      <div class="aviso mal" id="h-mal" hidden role="alert" style="margin:12px 0 0"></div>
+      <div class="hoja"><span class="etq gris" id="h-chip"></span><div class="tx" id="h-texto"></div>
+        <div class="btns"><a class="btn sec chico" id="b-hoja" target="_blank" rel="noopener" hidden>Abrir la hoja</a>
+          <button class="btn sec chico" type="button" id="b-conectar" hidden>Conectar la hoja</button>
+          <button class="btn sec chico" type="button" id="b-subir" hidden>Subir el Excel</button></div></div>
+      <div class="aviso mal" id="h-mal" hidden role="alert" style="margin:12px 0 0"><span id="h-mal-tx"></span> <button class="liga" type="button" id="b-forzar" hidden style="color:inherit">Sí está bien así, aplícala</button></div>
       <details id="h-avisos" hidden style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:var(--ambar);font-size:14px" id="h-avisos-t"></summary><ul class="avisos" id="h-avisos-l"></ul></details>
-      <div class="acciones">
-        <a class="btn sec chico" id="b-hoja" target="_blank" rel="noopener" hidden>Abrir la hoja</a>
-        <button class="btn sec chico" type="button" id="b-subir">Subir el archivo a mano</button>
-        <a class="btn sec chico" id="b-conectar" href="personal.html" hidden>Conectar la hoja de Google</a>
-        <input type="file" id="archivo" accept=".xlsx,.csv" hidden>
-      </div>
+      <input type="file" id="archivo" accept=".xlsx,.csv" hidden>
     </section>
-    <section class="card" aria-labelledby="t-emp">
-      <h2 id="t-emp">Empresas</h2>
-      <div class="campo buscar" id="c-buscar" hidden><label for="q">Buscar</label><input id="q" type="search" placeholder="Empresa, persona o número de QR"></div>
-      <div id="lista"><p class="vacio">Cargando…</p></div>
-    </section>
+    <div class="arriba"><button class="btn" type="button" id="b-empresa" hidden>+ Agregar empresa</button>
+      <input id="q" type="search" placeholder="Buscar empresa, persona o QR" aria-label="Buscar empresa, persona o QR"></div>
+    <div id="lista"><p class="vacio">Cargando…</p></div>
   </div>
 </main>
+
+<div class="fondo" id="v-empresa" hidden><form class="ventana" role="dialog" aria-modal="true" aria-labelledby="ve-t" autocomplete="off">
+  <button class="x" type="button" data-cerrar aria-label="Cerrar">×</button><h2 id="ve-t"></h2>
+  <div class="campo"><label for="ve-nombre">Nombre de la empresa</label><input id="ve-nombre" maxlength="150" required></div>
+  <div class="campo"><label for="ve-correos">Correo electrónico</label><input id="ve-correos" maxlength="500" inputmode="email" autocapitalize="off" required><small>Aquí se mandan los QR de su gente. Si son varios, sepáralos con coma.</small></div>
+  <div class="aviso mal" data-err hidden role="alert"></div>
+  <div class="pie"><button class="btn" type="submit">Guardar</button><button class="btn peligro" type="button" id="ve-quitar" hidden>Quitar empresa</button></div>
+</form></div>
+
+<div class="fondo" id="v-persona" hidden><form class="ventana" role="dialog" aria-modal="true" aria-labelledby="vp-t" autocomplete="off">
+  <button class="x" type="button" data-cerrar aria-label="Cerrar">×</button><h2 id="vp-t"></h2>
+  <div class="campo"><label for="vp-nombre">Nombre completo</label><input id="vp-nombre" maxlength="150" autocapitalize="characters" required></div>
+  <div class="campo"><label for="vp-empresa">Empresa</label><select id="vp-empresa"></select></div>
+  <div class="campo"><label for="vp-area">Área donde trabaja (opcional)</label><input id="vp-area" maxlength="150" list="areas"><datalist id="areas"></datalist></div>
+  <div class="campo" style="margin-bottom:6px"><label>¿Puede entrar?</label></div>
+  <div class="dec" id="vp-dec"><button class="si" type="button" data-v="SI">✔ Apta</button><button class="no" type="button" data-v="NO">✖ No apta</button></div>
+  <div class="campo"><label for="vp-nota" id="vp-nota-l"></label><input id="vp-nota" maxlength="300"></div>
+  <p class="aviso info" id="vp-sin" hidden>Mientras no elijas, no puede entrar.</p>
+  <div class="aviso mal" data-err hidden role="alert"></div>
+  <div class="pie"><button class="btn" type="submit">Guardar</button><button class="btn peligro" type="button" id="vp-quitar" hidden>Quitar persona</button></div>
+</form></div>
+
+<div class="fondo" id="v-no" hidden><form class="ventana" role="dialog" aria-modal="true" aria-labelledby="vn-t" autocomplete="off">
+  <button class="x" type="button" data-cerrar aria-label="Cerrar">×</button><h2 id="vn-t">No puede entrar</h2>
+  <p id="vn-quien" style="font-size:14.5px;margin-bottom:12px;font-weight:700"></p>
+  <div class="campo"><label for="vn-nota">¿Por qué? (opcional)</label><input id="vn-nota" maxlength="300" placeholder="Ej. Falta su examen médico"><small>Es lo que verá el guardia en la pantalla roja.</small></div>
+  <div class="aviso mal" data-err hidden role="alert"></div>
+  <div class="pie"><button class="btn peligro" type="submit">Marcar como no apta</button></div>
+</form></div>
+
+<div class="fondo" id="v-conectar" hidden><div class="ventana" role="dialog" aria-modal="true" aria-labelledby="vc-t" style="max-width:640px">
+  <button class="x" type="button" data-cerrar aria-label="Cerrar">×</button><h2 id="vc-t">Conectar la hoja de Google</h2>
+  <p style="font-size:14px;line-height:1.5;margin-bottom:12px">Se hace una sola vez. Después, lo que se cambie en la hoja llega aquí en segundos, y lo que se cambie aquí se escribe en la hoja cada 5 minutos o al abrirla.</p>
+  <div id="vc-1"><p class="aviso info" id="vc-otra" hidden>Ya está conectada. Si generas otro código, el de antes deja de servir y hay que pegar el nuevo.</p>
+    <div class="aviso mal" data-err hidden role="alert"></div><button class="btn" type="button" id="vc-generar">Empezar</button></div>
+  <div id="vc-2" hidden><ol class="pasos">
+    <li>Abre <a id="vc-hoja" target="_blank" rel="noopener"><b>la hoja</b></a> en una computadora, con la cuenta de Google dueña de la hoja.</li>
+    <li>En el menú de la hoja: <b>Extensiones → Apps Script</b>.</li>
+    <li>Borra lo que trae, pega este código y guarda (💾).
+      <textarea class="codigo" id="vc-codigo" readonly rows="6" aria-label="Código para la hoja"></textarea><button class="btn sec chico" type="button" id="vc-copiar">Copiar el código</button></li>
+    <li>Arriba, junto a «Ejecutar», elige <b>instalar</b> y toca <b>Ejecutar</b>.</li>
+    <li>Google pide permiso: <b>Revisar permisos</b> → tu cuenta → <b>Configuración avanzada</b> → <b>Ir a … (no seguro)</b> → <b>Permitir</b>. Sólo pide usar esa hoja y hablar con esta plataforma.</li>
+  </ol><p class="aviso info" id="vc-espera" style="margin:0">Esperando a la hoja… Esta ventana avisa cuando quede conectada.</p></div>
+</div></div>
 <div class="toast" id="toast" hidden role="status"></div>
 <script src="js/destinos.js"></script>
 <script>
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion', ses = null, D = null;
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion', ses = null, D = null, filtro = '', abiertas = {};
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   if (!ses || !ses.token) { location.replace('login.html?volver=base-empresas.html'); return; }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var tToast;
-  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 7000); }
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, err ? 7000 : 4000); }
   function api(accion, cuerpo) {                  // cuerpo: null (consulta), un objeto o un FormData (el archivo)
     var h = { Authorization: 'Bearer ' + ses.token }, o = { headers: h };
     if (cuerpo instanceof FormData) { cuerpo.append('action', accion); o.method = 'POST'; o.body = cuerpo; }
@@ -93,42 +151,44 @@
     return fetch(API + (cuerpo ? '' : '?action=' + accion), o).then(function (r) {
       if (r.status === 401) { location.replace('login.html?volver=base-empresas.html'); throw new Error('Tu sesión venció.'); }
       return r.json();
-    });
+    }, function () { throw new Error('No hay conexión con el servidor: no se guardó.'); });
   }
   function cuando(t) {
     if (!t) return '';
-    var hoy = D && D.drive.ahora.slice(0, 10) === t.slice(0, 10);
-    return (hoy ? 'hoy' : 'el ' + t.slice(8, 10) + '/' + t.slice(5, 7)) + ' a las ' + t.slice(11, 16);
+    return (D && D.ahora.slice(0, 10) === t.slice(0, 10) ? 'hoy' : 'el ' + t.slice(8, 10) + '/' + t.slice(5, 7)) + ' a las ' + t.slice(11, 16);
   }
-  var plural = function (n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); };
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+  function plano(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); }
+  function coincide(t, q) { t = plano(t); return plano(q).split(/\s+/).every(function (p) { return t.indexOf(p) >= 0; }); }
+  function deEmpresa(clave) { return D.empresas.filter(function (e) { return e.clave === clave; })[0]; }
+  function dePersona(id) { var r = null; D.empresas.forEach(function (e) { e.personas.forEach(function (p) { if (p.id === id) r = { p: p, e: e }; }); }); return r; }
 
   function cargar() {
     return api('BASE_EMPRESAS').then(function (r) {
       if (!r || r.status !== 'success') { $('todo').hidden = true; $('sin-permiso').hidden = false; $('sin-permiso-tx').textContent = (r && r.message) || 'No se pudo leer la base.'; return; }
       $('sin-permiso').hidden = true; $('todo').hidden = false;
-      D = r; pintarHoja(); pintar();
-    }).catch(function (e) { $('todo').hidden = false; $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message || 'No se pudo conectar con el servidor.') + '</p>'; });
+      D = r; pintarArriba(); pintar();
+    }).catch(function (e) { $('todo').hidden = false; if (!D) $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
   }
-  function pintarHoja() {
-    var d = D.drive, s = { p: 0, aptas: 0, no_aptas: 0, sin_revisar: 0 };
-    D.empresas.forEach(function (e) { s.p += e.personas.length; s.aptas += e.aptas; s.no_aptas += e.no_aptas; s.sin_revisar += e.sin_revisar; });
-    var chip = !d.activa ? ['Sin conectar', ''] : d.pausa ? ['En pausa', ''] : !d.revisado ? ['Esperando a Google', 'azul'] : d.sin_noticias ? ['Sin noticias', 'roja'] : ['Conectada', 'verde'];
+  function pintarArriba() {
+    var h = D.hoja, s = { p: 0, SI: 0, NO: 0, SR: 0 };
+    D.empresas.forEach(function (e) { s.p += e.personas.length; s.SI += e.aptas; s.NO += e.no_aptas; s.SR += e.sin_revisar; });
+    $('cifras').innerHTML = [['', s.p, (s.p === 1 ? 'persona' : 'personas') + ' de ' + plural(D.empresas.length, 'empresa', 'empresas'), ''], ['SR', s.SR, 'sin revisar: no entran', s.SR ? 'ambar' : ''],
+      ['SI', s.SI, s.SI === 1 ? 'apta: entra' : 'aptas: entran', 'verde'], ['NO', s.NO, s.NO === 1 ? 'no apta' : 'no aptas', s.NO ? 'rojo' : '']]
+      .map(function (x) { return '<button class="cifra ' + x[3] + '" type="button" data-filtro="' + x[0] + '" aria-pressed="' + (filtro === x[0]) + '"><b>' + x[1] + '</b><span>' + esc(x[2]) + '</span></button>'; }).join('');
+    var chip = !h.activa ? ['Hoja sin conectar', ''] : !h.revisado ? ['Esperando a la hoja', 'azul'] : h.sin_noticias ? ['Hoja sin noticias', 'roja'] : ['Hoja conectada', 'verde'];
     $('h-chip').textContent = chip[0]; $('h-chip').className = 'etq ' + chip[1];
-    $('h-texto').textContent = !d.activa ? 'Lo que se cambia en la hoja todavía no llega solo: conéctala una vez o sube el archivo.'
-      : d.pausa ? 'La conexión con la hoja está en pausa: lo que se cambie allá no llega.'
-      : !d.revisado ? 'Falta ejecutar «instalar» en Google. En cuanto lo hagas, la hoja llega sola.'
-      : d.sin_noticias ? 'Google no la revisa desde ' + cuando(d.revisado) + ': lo que se cambió después no ha llegado.'
-      : 'Lo que se cambia en la hoja llega solo en unos 5 minutos. Última revisión: ' + cuando(d.revisado) + '.';
-    $('cifras').innerHTML = [[s.p, plural(s.p, 'persona', 'personas').replace(/^\d+ /, '') + ' de ' + plural(D.empresas.length, 'empresa', 'empresas'), ''],
-      [s.aptas, 'aptas: entran', 'verde'], [s.no_aptas, 'no aptas', s.no_aptas ? 'rojo' : ''], [s.sin_revisar, 'sin revisar: no entran', s.sin_revisar ? 'ambar' : '']]
-      .map(function (x) { return '<div class="cifra ' + x[2] + '"><b>' + x[0] + '</b><span>' + esc(x[1]) + '</span></div>'; }).join('');
-    var u = d.ultima && d.ultima.por_empresa ? d.ultima : null;
-    var mal = u && (u.resultado === 'retenida' || u.resultado === 'error');
-    $('h-mal').hidden = !mal; if (mal) $('h-mal').textContent = u.mensaje;
-    avisos(u ? u.avisos : []);
-    $('b-hoja').hidden = !d.enlace; if (/^https:\/\//.test(d.enlace)) $('b-hoja').href = d.enlace; else $('b-hoja').hidden = true;
-    $('b-conectar').hidden = d.activa || !d.puede_configurar;
-    $('b-subir').hidden = !D.escribe;
+    $('h-texto').textContent = (!h.activa ? 'Lo que cambias aquí ya vale en la caseta, pero todavía no se escribe en la hoja de Google, ni lo de la hoja llega aquí.'
+      : !h.revisado ? 'Falta ejecutar «instalar» en la hoja.'
+      : h.sin_noticias ? 'La hoja no contesta desde ' + cuando(h.revisado) + ': ábrela para que se ponga al día.'
+      : 'Al día ' + cuando(h.revisado) + '.') + (h.activa && h.faltan ? ' ' + plural(h.faltan, 'cambio tuyo se escribe', 'cambios tuyos se escriben') + ' en la hoja en unos minutos.' : '');
+    var mal = h.resultado === 'retenida' || h.resultado === 'error';
+    $('h-mal').hidden = !mal; $('h-mal-tx').textContent = mal ? h.mensaje : ''; $('b-forzar').hidden = !(h.resultado === 'retenida' && D.escribe);
+    avisos(h.avisos);
+    $('b-hoja').hidden = !/^https:\/\//.test(h.enlace); if (!$('b-hoja').hidden) $('b-hoja').href = $('vc-hoja').href = h.enlace;
+    $('b-conectar').hidden = !h.puede_conectar; $('b-conectar').textContent = h.activa ? 'Conexión' : 'Conectar la hoja';
+    $('b-subir').hidden = !D.escribe || h.activa; $('b-empresa').hidden = !D.escribe;
+    if (!$('v-conectar').hidden && !$('vc-2').hidden && h.revisado) { cerrar(); toast('La hoja quedó conectada.'); }
   }
   function avisos(l) {
     $('h-avisos').hidden = !l || !l.length;
@@ -136,51 +196,127 @@
     $('h-avisos-t').textContent = plural(l.length, 'cosa que revisar en la hoja', 'cosas que revisar en la hoja');
     $('h-avisos-l').innerHTML = l.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('');
   }
-  var AP = { SI: ['Apta', 'verde'], NO: ['No apta', 'roja'], '': ['Sin revisar', ''] };
-  function htmlEmp(e, q) {
-    var ps = e.personas, abierto = !!q;
-    if (q && !coincide(e.nombre, q)) ps = ps.filter(function (p) { return coincide(p.nombre + ' ' + p.qr, q); });
-    var btn = !D.escribe ? '' : !e.correos ? '<button class="btn chico" type="button" disabled title="Escribe su correo en la hoja">Enviar sus QR</button>'
-      : !e.enviado ? '<button class="btn chico" type="button" data-enviar>' + (e.personas.length === 1 ? 'Enviar su QR' : 'Enviar sus ' + e.personas.length + ' QR') + '</button>'
-      : (e.sin_enviar ? '<button class="btn chico" type="button" data-enviar="nuevos">Enviar ' + plural(e.sin_enviar, 'QR nuevo', 'QR nuevos') + '</button>' : '') +
-        '<button class="btn sec chico" type="button" data-enviar>Enviar todos otra vez</button>';
-    return '<div class="emp" data-emp="' + esc(e.clave) + '"><div class="arriba"><div class="quien"><b>' + esc(e.nombre) + '</b>' +
-      (e.correos ? '<div class="correo">✉ ' + esc(e.correos) + '</div>' : '<div class="correo falta">Le falta el correo: escríbelo en la hoja, frente a su nombre</div>') +
-      (e.enviado ? '<div class="m">Se le enviaron ' + plural(e.enviado_n, 'QR', 'QR') + ' ' + esc(cuando(e.enviado)) + (e.enviado_a !== e.correos ? ' a ' + esc(e.enviado_a) : '') + '</div>' : '') +
-      '<div class="etqs"><span class="etq gris">' + plural(e.personas.length, 'persona', 'personas') + '</span>' +
-      (e.aptas ? '<span class="etq verde">' + plural(e.aptas, 'apta', 'aptas') + '</span>' : '') + (e.no_aptas ? '<span class="etq roja">' + plural(e.no_aptas, 'no apta', 'no aptas') + '</span>' : '') +
-      (e.sin_revisar ? '<span class="etq">' + e.sin_revisar + ' sin revisar</span>' : '') + '</div></div><div class="btns">' + btn + '</div></div>' +
-      '<details' + (abierto ? ' open' : '') + '><summary>Ver a su gente</summary>' + ps.map(function (p) {
-        var a = AP[p.apto] || AP[''];
-        return '<div class="per"><div class="n">' + esc(p.nombre) + (p.apto === 'NO' && p.nota ? '<small>' + esc(p.nota) + '</small>' : p.area ? '<small>' + esc(p.area) + '</small>' : '') +
-          '</div><span class="q">' + esc(p.qr) + '</span><span class="etq ' + a[1] + '">' + a[0] + '</span></div>';
-      }).join('') + '</details></div>';
+  function htmlPersona(p) {
+    var dice = p.apto === 'NO' ? '<small class="mot">' + esc(p.nota || 'Sin motivo escrito') + '</small>' : p.nota ? '<small>' + esc(p.nota) + '</small>' : '';
+    var quien = p.apto && p.reviso ? ' · ' + (p.reviso === 'LA HOJA' ? 'desde la hoja' : 'la revisó ' + p.reviso) + (p.revisado ? ' ' + cuando(p.revisado) : '') : '';
+    var b = function (v, cl, tx) { return '<button class="' + cl + '" type="button" data-apto="' + v + '" aria-pressed="' + (p.apto === v) + '"' + (D.escribe ? '' : ' disabled') + '>' + tx + '</button>'; };
+    return '<div class="per" data-id="' + esc(p.id) + '"><button class="n" type="button" data-persona>' + esc(p.nombre) + '<small>' + esc((p.area ? p.area + ' · ' : '') + 'QR ' + p.qr + quien) + '</small>' + dice + '</button>' +
+      '<div class="dec">' + b('SI', 'si', '✔ Apta') + b('NO', 'no', '✖ No apta') + '</div></div>';
   }
-  function plano(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); }
-  function coincide(t, q) { t = plano(t); return plano(q).split(/\s+/).every(function (p) { return t.indexOf(p) >= 0; }); }
+  function htmlEmpresa(e, q) {
+    var ps = e.personas.filter(function (p) { return !filtro || (filtro === 'SR' ? p.apto === '' : p.apto === filtro); });
+    if (q && !coincide(e.nombre, q)) ps = ps.filter(function (p) { return coincide(p.nombre + ' ' + p.qr, q); });
+    var n = e.personas.length, enviar = !D.escribe || !n ? '' : !e.correos ? '<button class="btn sec chico" type="button" disabled>Enviar sus QR</button>'
+      : !e.enviado ? '<button class="btn sec chico" type="button" data-enviar>' + (n === 1 ? 'Enviar su QR' : 'Enviar sus ' + n + ' QR') + '</button>'
+      : (e.sin_enviar ? '<button class="btn sec chico" type="button" data-enviar="nuevos">Enviar ' + plural(e.sin_enviar, 'QR nuevo', 'QR nuevos') + '</button>' : '') + '<button class="btn sec chico" type="button" data-enviar>Enviar QR otra vez</button>';
+    return '<section class="card emp" data-emp="' + esc(e.clave) + '"><div class="cab"><div class="quien"><h3>' + esc(e.nombre) + '</h3>' +
+      '<div class="correo' + (e.correos ? '' : ' falta') + '">' + (e.correos ? '✉ ' + esc(e.correos) : 'Le falta su correo') + (D.escribe ? ' <button class="liga" type="button" data-editar>' + (e.correos ? 'Cambiar' : 'Agregarlo') + '</button>' : '') + '</div>' +
+      (e.enviado ? '<div class="correo">Se le enviaron ' + e.enviado_n + ' QR ' + esc(cuando(e.enviado)) + (e.enviado_a !== e.correos ? ' a ' + esc(e.enviado_a) : '') + '</div>' : '') +
+      '<div class="etqs">' + (n ? '' : '<span class="etq gris">Sin personas</span>') + (e.sin_revisar ? '<span class="etq">' + e.sin_revisar + ' sin revisar</span>' : '') + (e.aptas ? '<span class="etq verde">' + plural(e.aptas, 'apta', 'aptas') + '</span>' : '') +
+      (e.no_aptas ? '<span class="etq roja">' + plural(e.no_aptas, 'no apta', 'no aptas') + '</span>' : '') + '</div></div>' +
+      '<div class="btns">' + (D.escribe ? '<button class="btn chico" type="button" data-agregar>+ Agregar persona</button>' : '') + enviar + '</div></div>' +
+      (n ? '<details' + (q || filtro || abiertas[e.clave] ? ' open' : '') + '><summary>' + (q || filtro ? plural(ps.length, 'persona', 'personas') : 'Ver a su gente (' + n + ')') + '</summary>' +
+        (D.escribe && e.sin_revisar > 1 && !q ? '<div class="todas"><button class="liga" type="button" data-todas>Marcar como aptas a las ' + e.sin_revisar + ' sin revisar</button></div>' : '') +
+        ps.map(htmlPersona).join('') + '</details>' : '') + '</section>';
+  }
   function pintar() {
     var q = $('q').value.trim(), l = D.empresas;
-    $('c-buscar').hidden = l.length < 4;
-    if (q) l = l.filter(function (e) { return coincide(e.nombre + ' ' + e.personas.map(function (p) { return p.nombre + ' ' + p.qr; }).join(' '), q); });
-    var abiertas = {}; document.querySelectorAll('.emp details[open]').forEach(function (d) { abiertas[d.closest('.emp').dataset.emp] = 1; });
-    $('lista').innerHTML = !D.empresas.length ? '<p class="vacio">Todavía no hay nadie. Conecta la hoja de Google o sube el archivo.</p>'
-      : !l.length ? '<p class="vacio">Nada coincide con «' + esc(q) + '».</p>' : l.map(function (e) { return htmlEmp(e, q); }).join('');
-    if (!q) document.querySelectorAll('.emp').forEach(function (el) { if (abiertas[el.dataset.emp]) el.querySelector('details').open = true; });
+    if (filtro) l = l.filter(function (e) { return filtro === 'SR' ? e.sin_revisar : filtro === 'SI' ? e.aptas : e.no_aptas; });
+    if (q) l = l.filter(function (e) { return coincide(e.nombre, q) || e.personas.some(function (p) { return coincide(p.nombre + ' ' + p.qr, q); }); });
+    $('lista').innerHTML = l.length ? l.map(function (e) { return htmlEmpresa(e, q); }).join('')
+      : '<p class="vacio">' + (!D.empresas.length ? 'Todavía no hay empresas. Agrega la primera con su correo y después a su gente.' : q ? 'Nada coincide con «' + esc(q) + '».' : filtro === 'SR' ? 'Ya se revisó a todos.' : 'No hay nadie así.') + '</p>';
   }
   $('q').addEventListener('input', pintar);
+  $('cifras').addEventListener('click', function (ev) { var b = ev.target.closest('[data-filtro]'); if (b) { filtro = filtro === b.dataset.filtro ? '' : b.dataset.filtro; pintarArriba(); pintar(); } });
+  $('lista').addEventListener('toggle', function (ev) { var s = ev.target.closest('.emp'); if (s && !filtro && !$('q').value.trim()) abiertas[s.dataset.emp] = ev.target.open; }, true);
 
+  /* ── Las ventanas ── */
+  function abrir(id) { $(id).hidden = false; var e = $(id).querySelector('[data-err]'); if (e) e.hidden = true; var f = $(id).querySelector('input'); if (f && matchMedia('(hover:hover)').matches) f.focus(); }
+  function cerrar() { document.querySelectorAll('.fondo').forEach(function (f) { f.hidden = true; }); }
+  document.addEventListener('click', function (ev) { if (ev.target.closest('[data-cerrar]')) cerrar(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') cerrar(); });
+  /** Guarda lo de una ventana: el botón espera, el error se dice ahí mismo y al terminar se cierra */
+  function guardar(ventana, accion, cuerpo, alFallar) {
+    var v = $(ventana), err = v.querySelector('[data-err]'), bs = v.querySelectorAll('.pie button');
+    err.hidden = true; bs.forEach(function (b) { b.disabled = true; });
+    return api(accion, cuerpo).then(function (r) {
+      bs.forEach(function (b) { b.disabled = false; });
+      if (!r || r.status !== 'success') { if (alFallar && alFallar(r)) return; err.textContent = (r && r.message) || 'No se pudo guardar.'; err.hidden = false; return; }
+      cerrar(); toast(r.message); return cargar();
+    }).catch(function (e) { bs.forEach(function (b) { b.disabled = false; }); err.textContent = e.message; err.hidden = false; });
+  }
+  var editando = null;                             // la empresa o la persona de la ventana abierta (null: nueva)
+  function ventanaEmpresa(e) {
+    editando = e; $('ve-t').textContent = e ? 'Cambiar empresa' : 'Agregar empresa';
+    $('ve-nombre').value = e ? e.nombre : ''; $('ve-correos').value = e ? e.correos : ''; $('ve-quitar').hidden = !e || e.personas.length > 0;
+    abrir('v-empresa');
+  }
+  $('b-empresa').onclick = function () { ventanaEmpresa(null); };
+  $('v-empresa').querySelector('form').onsubmit = function (ev) {
+    ev.preventDefault(); if (!editando) { $('q').value = ''; filtro = ''; }
+    guardar('v-empresa', 'BASE_EMPRESA_GUARDAR', { clave: editando ? editando.clave : '', nombre: $('ve-nombre').value, correos: $('ve-correos').value });
+  };
+  $('ve-quitar').onclick = function () { if (confirm('¿Quitar a ' + editando.nombre + ' de la lista?')) guardar('v-empresa', 'BASE_EMPRESA_QUITAR', { clave: editando.clave }); };
+
+  var apto = '';
+  function pintarApto() {
+    $('vp-dec').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === apto); });
+    $('vp-nota-l').textContent = apto === 'NO' ? 'Motivo (lo ve el guardia)' : 'Observaciones (opcional)'; $('vp-sin').hidden = apto !== '';
+  }
+  $('vp-dec').onclick = function (ev) { var b = ev.target.closest('button'); if (b) { apto = apto === b.dataset.v ? '' : b.dataset.v; pintarApto(); } };
+  function ventanaPersona(p, e) {
+    editando = p; apto = p ? p.apto : ''; $('vp-t').textContent = p ? 'QR ' + p.qr : 'Agregar persona';
+    $('vp-nombre').value = p ? p.nombre : ''; $('vp-area').value = p ? p.area : ''; $('vp-nota').value = p ? p.nota : ''; $('vp-quitar').hidden = !p;
+    $('vp-empresa').innerHTML = D.empresas.map(function (x) { return '<option value="' + esc(x.clave) + '"' + (x === e ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('');
+    var a = {}; D.empresas.forEach(function (x) { x.personas.forEach(function (y) { if (y.area) a[y.area] = 1; }); });
+    $('areas').innerHTML = Object.keys(a).sort().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    pintarApto(); abrir('v-persona');
+  }
+  function mandarPersona(aunque) {
+    var d = { id: editando ? editando.id : '', empresa: $('vp-empresa').value, nombre: $('vp-nombre').value, area: $('vp-area').value, apto: apto, nota: $('vp-nota').value };
+    if (aunque) d.aunque = 1;
+    abiertas[d.empresa] = true;
+    guardar('v-persona', 'BASE_PERSONA_GUARDAR', d, function (r) {
+      if (r && r.codigo === 'YA_ESTA' && confirm(r.message + '\n\n¿Es otra persona que se llama igual?')) { mandarPersona(true); return true; }
+    });
+  }
+  $('v-persona').querySelector('form').onsubmit = function (ev) { ev.preventDefault(); mandarPersona(false); };
+  $('vp-quitar').onclick = function () { if (confirm('¿Quitar a ' + editando.nombre + '? Ya no podrá entrar.')) guardar('v-persona', 'BASE_PERSONA_QUITAR', { id: editando.id }); };
+  $('v-no').querySelector('form').onsubmit = function (ev) { ev.preventDefault(); guardar('v-no', 'BASE_PERSONA_APTO', { ids: [editando.id], apto: 'NO', nota: $('vn-nota').value }); };
+
+  /* ── En la lista ── */
+  function revisar(ids, v, alGuardar) {
+    return api('BASE_PERSONA_APTO', { ids: ids, apto: v }).then(function (r) {
+      toast((r && r.message) || 'No se pudo guardar.', !r || r.status !== 'success'); return cargar();
+    }).catch(function (e) { toast(e.message, true); return cargar(); });
+  }
   $('lista').addEventListener('click', function (ev) {
-    var b = ev.target.closest('button[data-enviar]'); if (!b) return;
-    var clave = b.closest('.emp').dataset.emp, e = D.empresas.filter(function (x) { return x.clave === clave; })[0], nuevos = b.dataset.enviar === 'nuevos';
-    var n = nuevos ? e.sin_enviar : e.personas.length, tx = b.textContent;
-    if (!confirm('¿Enviar ' + plural(n, 'QR', 'QR') + ' de ' + e.nombre + ' a ' + e.correos + '?')) return;
-    b.disabled = true; b.textContent = 'Enviando…';
-    api('BASE_EMPRESAS_ENVIAR', { empresa: clave, solo_nuevos: nuevos ? 1 : 0 }).then(function (r) {
-      toast((r && r.message) || 'No se pudo enviar.', !r || r.status !== 'success');
-      return cargar();
-    }).catch(function (x) { toast(x.message || 'No se pudo conectar con el servidor.', true); b.disabled = false; b.textContent = tx; });
+    var b = ev.target.closest('button'); if (!b || b.disabled) return;
+    var e = deEmpresa(b.closest('.emp').dataset.emp), per = b.closest('.per'), x = per && dePersona(per.dataset.id);
+    if (b.hasAttribute('data-editar')) return ventanaEmpresa(e);
+    if (b.hasAttribute('data-agregar')) return ventanaPersona(null, e);
+    if (b.hasAttribute('data-persona')) { if (D.escribe && x) ventanaPersona(x.p, x.e); return; }
+    if (b.hasAttribute('data-todas')) {
+      if (!confirm('¿Marcar como aptas a las ' + e.sin_revisar + ' personas sin revisar de ' + e.nombre + '? Todas podrán entrar.')) return;
+      b.disabled = true; abiertas[e.clave] = true;
+      return revisar(e.personas.filter(function (p) { return p.apto === ''; }).map(function (p) { return p.id; }), 'SI');
+    }
+    if (b.dataset.apto && x) {
+      if (b.dataset.apto === 'NO') { editando = x.p; $('vn-quien').textContent = x.p.nombre; $('vn-nota').value = x.p.nota; return abrir('v-no'); }
+      if (x.p.apto === 'SI') return;
+      per.querySelectorAll('.dec button').forEach(function (y) { y.disabled = true; y.setAttribute('aria-pressed', y === b); });
+      return revisar([x.p.id], 'SI');
+    }
+    if (b.hasAttribute('data-enviar')) {
+      var nuevos = b.dataset.enviar === 'nuevos', n = nuevos ? e.sin_enviar : e.personas.length, tx = b.textContent;
+      if (!confirm('¿Enviar ' + n + ' QR de ' + e.nombre + ' a ' + e.correos + '?')) return;
+      b.disabled = true; b.textContent = 'Enviando…';
+      api('BASE_EMPRESAS_ENVIAR', { empresa: e.clave, solo_nuevos: nuevos ? 1 : 0 }).then(function (r) { toast((r && r.message) || 'No se pudo enviar.', !r || r.status !== 'success'); return cargar(); })
+        .catch(function (er) { toast(er.message, true); b.disabled = false; b.textContent = tx; });
+    }
   });
 
+  /* ── El Excel a mano (mientras la hoja no esté conectada) ── */
   $('b-subir').onclick = function () { $('archivo').value = ''; $('archivo').click(); };
   $('archivo').onchange = function () { if (this.files[0]) subir(this.files[0], false); };
   function subir(f, forzar) {
@@ -188,17 +324,120 @@
     fd.append('archivo', f); if (forzar) fd.append('forzar', '1');
     b.disabled = true; b.textContent = 'Subiendo…';
     api('BASE_EMPRESAS_CARGAR', fd).then(function (r) {
-      b.disabled = false; b.textContent = 'Subir el archivo a mano';
+      b.disabled = false; b.textContent = 'Subir el Excel';
       if (r && r.resultado === 'retenida') {
         if (confirm(r.message.replace(/; si está bien así.*$/, '.') + '\n\n¿Cargarla de todos modos? Quien ya no viene deja de poder entrar.')) subir(f, true);
         return;
       }
       toast((r && r.message) || 'No se pudo cargar.', !r || r.status !== 'success');
       return cargar().then(function () { if (r && r.avisos) avisos(r.avisos); });
-    }).catch(function (x) { b.disabled = false; b.textContent = 'Subir el archivo a mano'; toast(x.message || 'No se pudo conectar con el servidor.', true); });
+    }).catch(function (x) { b.disabled = false; b.textContent = 'Subir el Excel'; toast(x.message, true); });
   }
+
+  /* ── Conectar la hoja ── */
+  $('b-conectar').onclick = function () { $('vc-1').hidden = false; $('vc-2').hidden = true; $('vc-otra').hidden = !D.hoja.activa; $('vc-codigo').value = ''; abrir('v-conectar'); };
+  $('vc-generar').onclick = function () {
+    var b = this, err = $('v-conectar').querySelector('[data-err]'); b.disabled = true; err.hidden = true;
+    api('BASE_HOJA_CLAVE', {}).then(function (r) {
+      b.disabled = false;
+      if (!r || r.status !== 'success') { err.textContent = (r && r.message) || 'No se pudo generar el código.'; err.hidden = false; return; }
+      $('vc-codigo').value = scriptHoja(r.clave, r.planta); $('vc-1').hidden = true; $('vc-2').hidden = false; cargar();
+    }).catch(function (e) { b.disabled = false; err.textContent = e.message; err.hidden = false; });
+  };
+  $('vc-copiar').onclick = function () {
+    var ta = $('vc-codigo'), aMano = function () { ta.focus(); ta.select(); try { document.execCommand('copy'); toast('Copiado: ahora pégalo en Apps Script.'); } catch (e) { toast('Selecciónalo y cópialo a mano.', true); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(function () { toast('Copiado: ahora pégalo en Apps Script.'); }, aMano); else aMano();
+  };
+  $('b-forzar').onclick = function () { if (confirm('Quien ya no está en la hoja deja de poder entrar. ¿Aplicarla?')) api('BASE_HOJA_FORZAR', {}).then(function (r) { toast(r.message, r.status !== 'success'); }).catch(function (e) { toast(e.message, true); }); };
+  /**
+   * El script que vive en la hoja (Extensiones → Apps Script): le manda a la plataforma la hoja tal como está y escribe en ella lo que se cambió
+   * en la plataforma. Corre al cambiar la hoja, al abrirla y cada 5 minutos. «OnlyCurrentDoc»: sólo puede tocar esa hoja. Antes de escribir en un
+   * renglón comprueba que siga siendo el de esa persona; si no, lo deja para la siguiente vuelta.
+   */
+  function scriptHoja(clave, planta) {
+    var base = location.origin + location.pathname.replace(/[^\/]*$/, '') + 'api/index.php';
+    return ['/**', ' * AVBA · Control de Accesos — une esta hoja con la plataforma (Planta ' + planta + ').', ' * Para instalarlo: elige arriba «instalar» y toca «Ejecutar». Para apagarlo: «desinstalar».', ' * @OnlyCurrentDoc', ' */',
+      'var PLATAFORMA = ' + JSON.stringify(base) + ';', 'var CLAVE = ' + JSON.stringify(clave) + ';   // no la compartas', ''].join('\n') + CODIGO_HOJA;
+  }
+  var CODIGO_HOJA = [
+    'function instalar() {',
+    '  desinstalar();',
+    '  var libro = SpreadsheetApp.getActiveSpreadsheet();',
+    '  ScriptApp.newTrigger(\'sincronizar\').forSpreadsheet(libro).onChange().create();',
+    '  ScriptApp.newTrigger(\'sincronizar\').forSpreadsheet(libro).onOpen().create();',
+    '  ScriptApp.newTrigger(\'sincronizar\').timeBased().everyMinutes(5).create();',
+    '  sincronizar();',
+    '}',
+    'function desinstalar() {',
+    '  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });',
+    '}',
+    '',
+    '/** Manda la hoja, escribe lo que se cambió en la plataforma y la vuelve a mandar para confirmarlo. */',
+    'function sincronizar() {',
+    '  var candado = LockService.getDocumentLock();',
+    '  if (!candado.tryLock(20000)) return;',
+    '  try {',
+    '    for (var vuelta = 0; vuelta < 3; vuelta++) {',
+    '      var hoja = hoja_(), r = enviar_(hoja);',
+    '      console.log(r.message);',
+    '      if (!r.cambios || !r.cambios.length) return;',
+    '      escribir_(hoja, r.cambios, r.col);',
+    '      SpreadsheetApp.flush();',
+    '    }',
+    '  } finally { candado.releaseLock(); }',
+    '}',
+    '',
+    '/** La pestaña que trae los títulos TIPO y ¿APTO? */',
+    'function hoja_() {',
+    '  var hojas = SpreadsheetApp.getActiveSpreadsheet().getSheets();',
+    '  for (var i = 0; i < hojas.length; i++) {',
+    '    if (!hojas[i].getLastRow()) continue;',
+    '    var t = hojas[i].getRange(1, 1, Math.min(15, hojas[i].getLastRow()), hojas[i].getLastColumn()).getDisplayValues();',
+    '    for (var f = 0; f < t.length; f++) {',
+    '      var r = t[f].join(\'|\').toUpperCase();',
+    '      if (/(^|\\|)\\s*TIPO\\s*(\\||$)/.test(r) && /APT[OA]/.test(r)) return hojas[i];',
+    '    }',
+    '  }',
+    '  return hojas[0];',
+    '}',
+    '',
+    'function enviar_(hoja) {',
+    '  var datos = { clave: CLAVE, enlace: SpreadsheetApp.getActiveSpreadsheet().getUrl(), filas: hoja.getDataRange().getDisplayValues() };',
+    '  var r = UrlFetchApp.fetch(PLATAFORMA, { method: \'post\', contentType: \'application/json\', payload: JSON.stringify({ action: \'BASE_HOJA\', payload: datos }), muteHttpExceptions: true });',
+    '  var j = null;',
+    '  try { j = JSON.parse(r.getContentText()); } catch (e) {}',
+    '  if (r.getResponseCode() !== 200 || !j || j.status !== \'success\') throw new Error(\'La plataforma respondió \' + r.getResponseCode() + \': \' + (j && j.message ? j.message : r.getContentText().slice(0, 200)));',
+    '  return j;',
+    '}',
+    '',
+    '/** Escribe los cambios. Sólo en renglones que siguen siendo los mismos (c.es); de abajo hacia arriba, para que no se recorran. */',
+    'function escribir_(hoja, cambios, col) {',
+    '  var limpio = function (v) { return String(v).replace(/\\s+/g, \' \').trim(); };',
+    '  cambios = cambios.filter(function (c) { return !c.es || limpio(hoja.getRange(c.fila, col.nombre).getDisplayValue()) === c.es; });',
+    '  cambios.forEach(function (c) { if (c.op === \'celda\') hoja.getRange(c.fila, c.col).setValue(c.valor); });',
+    '  cambios.filter(function (c) { return c.op === \'personas\' || c.op === \'quitar\'; })',
+    '    .sort(function (a, b) { return b.fila - a.fila || (a.op === \'personas\' ? -1 : 1); })',
+    '    .forEach(function (c) {',
+    '      if (c.op === \'quitar\') { hoja.deleteRow(c.fila); return; }',
+    '      hoja.insertRowsAfter(c.fila, c.gente.length);',
+    '      c.gente.forEach(function (g, i) { renglon_(hoja, c.fila + 1 + i, g, col); });',
+    '    });',
+    '  cambios.forEach(function (c) {',
+    '    if (c.op !== \'empresa\') return;',
+    '    var f = hoja.getLastRow() + 4, faltan = f + c.gente.length + 3 - hoja.getMaxRows();',
+    '    if (faltan > 0) hoja.insertRowsAfter(hoja.getMaxRows(), faltan);',
+    '    [c.empresa].concat(c.gente).forEach(function (g, i) { renglon_(hoja, f + i, g, col); });',
+    '  });',
+    '}',
+    'function renglon_(hoja, fila, g, col) {',
+    '  [\'tipo\', \'nombre\', \'correo\', \'apto\', \'nota\'].forEach(function (k, i) { if (col[k] && g[i] !== \'\') hoja.getRange(fila, col[k]).setValue(g[i]); });',
+    '}',
+    ''
+  ].join('\n');
+
   cargar();
-  setInterval(function () { if (!document.hidden && D && !document.querySelector('[data-enviar]:disabled')) cargar(); }, 60000);
+  setInterval(function () { if (!document.hidden && D && !document.querySelector('.fondo:not([hidden]), .emp [data-enviar]:disabled')) cargar(); }, 30000);
+  setInterval(function () { if (!$('v-conectar').hidden && !$('vc-2').hidden) cargar(); }, 5000);
 })();
 </script>
 </body>

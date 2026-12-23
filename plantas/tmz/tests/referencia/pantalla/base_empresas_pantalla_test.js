@@ -1,5 +1,5 @@
-// LA BASE DE PERSONAL POR EMPRESA en pantalla (TMZ, cuidado 54): base-empresas.html (subir la hoja, ver a cada empresa con su gente y mandarle sus
-// QR a su correo) y lo que hace la caseta con ella: verde quien es apto; rojo «ACCESO NEGADO», con el motivo, quien no lo es, a quien no han
+// LA BASE DE PERSONAL POR EMPRESA en pantalla (TMZ, cuidados 54 y 55): el menú del administrador de la planta, base-empresas.html (agregar empresas
+// con su correo y a su gente, decir quién es apto, conectar la hoja de Google, mandar los QR), la pantalla sencilla del guardia y lo que hace la caseta: verde quien es apto; rojo «ACCESO NEGADO», con el motivo, quien no lo es, a quien no han
 // revisado y quien no está en la base; también sin internet. Contra la planta TMZ (plantas.sh). Personas, empresas y correos inventados.
 const { chromium } = require('playwright');
 const { execSync, execFileSync } = require('child_process');
@@ -78,37 +78,63 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
   const F1 = excel(base, `/tmp/ca-be-1-${process.pid}.xlsx`), F2 = excel([base[0]], `/tmp/ca-be-2-${process.pid}.xlsx`);
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   try {
-    // ── El menú y la página vacía ──
+    // ── El menú del administrador de la planta (cuidado 55) y la página vacía ──
     let { ctx, p } = await pagina(b, sesion('planta', 'PLANTA', 'ADMINISTRADOR DE PLANTA'), { url: 'index.html' });
     ok(await hasta(() => p.locator('#m-base-empresas').isVisible()), 'el administrador de la planta ve «Personal por empresa» en su menú');
-    await p.locator('#m-base-empresas').click();
-    ok(await hasta(() => p.locator('#lista').getByText('Todavía no hay nadie').isVisible()) && /base-empresas/.test(p.url()), 'se abre y todavía no hay nadie');
-    ok(await p.locator('#h-chip').textContent() === 'Sin conectar' && !(await p.locator('#b-conectar').isVisible()), 'dice que la hoja no está conectada (conectarla es de Administración)');
+    ok((await p.locator('main .mosaicos').first().locator('.mosaico:visible b').allInnerTexts()).join('|') === 'Personal por empresa|Entradas y salidas|Tablero|Mi contraseña', 'a la vista, sólo lo de todos los días: ' + (await p.locator('main .mosaicos').first().locator('.mosaico:visible b').allInnerTexts()).join(', '));
+    await p.locator('#m-mas summary').click(); ok(await p.locator('#m-personal').isVisible() && await p.locator('#m-documental').isVisible(), 'lo demás sigue en «Más opciones»');
+    await p.locator('#m-personal').click();
+    ok(await hasta(() => p.locator('#en-empresas a').isVisible()) && !(await p.locator('#b-nueva').isVisible()) && !(await p.locator('#b-importar').isVisible()) && !(await p.locator('#c-drive').isVisible()), 'en «Personal y permisos» no se agrega gente por otro lado: manda a «Personal por empresa»');
+    await p.goto(TMZ + 'index.html'); await p.locator('#m-base-empresas').click();
+    ok(await hasta(() => p.locator('#lista').getByText('Todavía no hay empresas').isVisible()) && /base-empresas/.test(p.url()), 'se abre y todavía no hay empresas');
+    ok(await p.locator('#h-chip').textContent() === 'Hoja sin conectar' && !(await p.locator('#b-conectar').isVisible()), 'dice que la hoja no está conectada (conectarla es de Administración)');
+    const emp = t => p.locator('.emp').filter({ hasText: t }), per = t => p.locator('.per').filter({ hasText: t }), toast = re => hasta(async () => re.test(await p.locator('#toast').textContent()));
 
-    // ── Subir la hoja ──
-    await p.locator('#archivo').setInputFiles(F1);
+    // ── Agregar una empresa con su correo ──
+    await p.click('#b-empresa'); await p.fill('#ve-nombre', 'Grúas Ejemplo <b>'); await p.fill('#ve-correos', 'ventas-gruas'); await p.click('#v-empresa [type=submit]');
+    ok(await hasta(() => p.locator('#v-empresa [data-err]').getByText('no es un correo válido').isVisible()), 'una empresa pide un correo de verdad, y lo dice ahí mismo');
+    await p.fill('#ve-correos', 'ventas@gruas-demo.com'); await p.click('#v-empresa [type=submit]');
+    ok(await hasta(async () => await p.locator('.emp').count() === 1 && await p.locator('#v-empresa').isHidden()) && /ventas@gruas-demo\.com/.test(await emp('Grúas Ejemplo <b>').innerText()), 'se agrega con su correo (un nombre con signos raros sale tal cual)');
+
+    // ── Agregar a su gente y decir quién es apto ──
+    await emp('Grúas').locator('[data-agregar]').click(); await p.fill('#vp-nombre', 'TOBIAS JAVIER QUEZADA RIOS'); await p.fill('#vp-area', 'OBRA');
+    ok(await p.locator('#vp-sin').isVisible(), 'sin elegir si es apta, avisa que no va a poder entrar');
+    await p.click('#vp-dec .si'); ok(await p.locator('#vp-sin').isHidden(), 'se elige con un toque'); await p.click('#v-persona [type=submit]');
+    ok(await hasta(() => per('TOBIAS').isVisible()) && await per('TOBIAS').locator('.si').getAttribute('aria-pressed') === 'true' && /QR 30001 · la revisó ADMINISTRADOR DE PLANTA hoy/.test(await per('TOBIAS').innerText()), 'queda en su empresa, apta, con su QR y quién la aceptó');
+    await per('TOBIAS').locator('.no').click(); ok(await p.locator('#vn-quien').textContent() === 'TOBIAS JAVIER QUEZADA RIOS', '«No apta» pregunta por qué');
+    await p.fill('#vn-nota', 'Falta su examen médico'); await foto(p, 'base_no_apta'); await p.click('#v-no [type=submit]');
+    ok(await hasta(async () => await per('TOBIAS').locator('.no').getAttribute('aria-pressed') === 'true') && /Falta su examen médico/.test(await per('TOBIAS').innerText()), 'y el motivo queda a la vista');
+    await per('TOBIAS').locator('.si').click(); ok(await hasta(() => sql("SELECT apto, nota FROM base_personas WHERE codigo = '30001'") === 'SI'), 'un toque en «Apta» la acepta y borra el motivo');
+    await hasta(async () => await per('TOBIAS').locator('.si').getAttribute('aria-pressed') === 'true');
+    await per('TOBIAS').locator('[data-persona]').click(); await p.fill('#vp-nombre', 'ELSA MARINA OCHOA TREJO'); await p.click('#v-persona [type=submit]');
+    ok(await hasta(() => p.locator('#v-persona [data-err]').getByText('Si es otra persona, agrégala como nueva').isVisible()), 'no se le puede poner el nombre de otra persona a su QR');
+    await p.keyboard.press('Escape'); ok(await p.locator('#v-persona').isHidden(), 'se cierra con Escape');
+    await per('TOBIAS').locator('[data-persona]').click(); await p.click('#vp-quitar');
+    ok(await hasta(async () => await p.locator('.per').count() === 0) && /¿Quitar a TOBIAS/.test(p.dialogos.pop()), 'quitarla pregunta antes');
+    await emp('Grúas').locator('[data-editar]').click(); await p.click('#ve-quitar'); ok(await hasta(async () => await p.locator('.emp').count() === 0), 'y una empresa sin gente se puede quitar');
+
+    // ── Subir la hoja a mano (mientras no esté conectada) ──
+    p.dialogos = []; await p.locator('#archivo').setInputFiles(F1);
     ok(await hasta(async () => await p.locator('.emp').count() === 4), 'se sube la hoja descargada y salen sus 4 empresas');
-    ok(/13 personas de 4 empresas · aptas: 11/.test(await p.locator('#toast').textContent()), 'dice cómo quedó: «' + (await p.locator('#toast').textContent()) + '»');
-    ok((await p.locator('#cifras').innerText()).replace(/\s+/g, ' ').trim() === '13 personas de 4 empresas 11 aptas: entran 1 no aptas 1 sin revisar: no entran', 'las cifras');
-    const emp = t => p.locator('.emp').filter({ hasText: t });
+    ok((await p.locator('#cifras').innerText()).replace(/\s+/g, ' ').trim() === '13 personas de 4 empresas 1 sin revisar: no entran 11 aptas: entran 1 no apta', 'las cifras: ' + (await p.locator('#cifras').innerText()).replace(/\s+/g, ' '));
     ok(/obra@montajes-demo\.com/.test(await emp('Montajes').innerText()) && await emp('Montajes').locator('[data-enviar]').textContent() === 'Enviar sus 2 QR', 'cada empresa con su correo y su botón');
-    ok(await emp('TORTILLERIA').locator('.falta').isVisible() && await emp('TORTILLERIA').locator('button').isDisabled(), 'a la que no tiene correo no se le puede mandar, y dice qué falta');
-    ok(await p.locator('.emp b').filter({ hasText: 'CONSTRUCTORA EJEMPLO <b>' }).count() === 1, 'un nombre con signos raros sale tal cual');
+    ok(await emp('TORTILLERIA').locator('.falta').isVisible() && await emp('TORTILLERIA').getByText('Enviar sus QR').isDisabled(), 'a la que no tiene correo no se le puede mandar, y dice qué falta');
     await emp('Montajes').locator('summary').click();
-    ok(/LUCIA FERNANDA MOTA ARIZPE\s+Falta su examen médico\s+3000\d\s+No apta/.test(await emp('Montajes').innerText()), 'al abrirla, su gente con su QR y por qué no es apta');
+    ok(await per('LUCIA').isVisible() && /MANTENIMIENTO · QR 300\d\d · desde la hoja/.test(await per('LUCIA').innerText()), 'al abrirla, su gente con su QR; dice que lo marcó la hoja');
     await foto(p, 'base_empresas_telefono');
-    await p.fill('#q', 'mota lucia');
-    ok(await p.locator('.emp').count() === 1 && await p.locator('.per').count() === 1, 'se busca por persona');
+    await p.click('[data-filtro="SR"]'); ok(await p.locator('.per').count() === 1 && await per('BRUNO').isVisible(), 'tocar «sin revisar» enseña sólo a quien falta por revisar');
+    await per('BRUNO').locator('.si').click(); ok(await hasta(() => p.getByText('Ya se revisó a todos.').isVisible()), 'al aceptarla sale de la lista');
+    await p.click('[data-filtro=""]'); sql("UPDATE base_personas SET apto = '', reviso = '' WHERE nombre LIKE 'BRUNO%'"); await p.reload(); await hasta(async () => await p.locator('.emp').count() === 4);
+    await p.fill('#q', 'mota lucia'); ok(await p.locator('.emp').count() === 1 && await p.locator('.per').count() === 1, 'se busca por persona');
     await p.fill('#q', ''); ok(await p.locator('.emp').count() === 4, 'y al borrar regresan todas');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'en el teléfono nada se sale de la pantalla');
 
     // ── Mandar los QR de una empresa ──
-    p.acepta = false; await emp('Montajes').locator('[data-enviar]').click(); await espera(300);
+    p.dialogos = []; p.acepta = false; await emp('Montajes').locator('[data-enviar]').click(); await espera(300);
     ok(p.dialogos.pop() === '¿Enviar 2 QR de Montajes Demo, S.A. de C.V. a obra@montajes-demo.com?' && smtp.mensajes.length === 0, 'antes pregunta, con el correo a la vista; si dices que no, no manda nada');
     p.acepta = true; await emp('Montajes').locator('[data-enviar]').click();
     ok(await hasta(() => smtp.mensajes.length === 1) && smtp.mensajes[0].para.join() === 'obra@montajes-demo.com' && smtp.mensajes[0].adjuntos.length === 1, 'al aceptar, el PDF sale al correo de esa empresa');
-    ok(await hasta(async () => /Se le enviaron 2 QR hoy a las \d\d:\d\d/.test(await emp('Montajes').innerText())) && await emp('Montajes').locator('[data-enviar]').textContent() === 'Enviar todos otra vez', 'y queda escrito cuándo');
-    ok(await emp('Montajes').locator('details').evaluate(d => d.open), 'la que estaba abierta sigue abierta');
+    ok(await hasta(async () => /Se le enviaron 2 QR hoy a las \d\d:\d\d/.test(await emp('Montajes').innerText())) && await emp('Montajes').locator('[data-enviar]').textContent() === 'Enviar QR otra vez', 'y queda escrito cuándo');
 
     // ── Una hoja con menos de la mitad ──
     p.acepta = false; p.dialogos = []; await p.locator('#archivo').setInputFiles(F2);
@@ -116,9 +142,26 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
     await espera(300); ok(sql('SELECT COUNT(*) FROM base_personas WHERE vigente = 1') === '13', 'y si dices que no, no cambia nada');
     ok(p.errores.length === 0, 'sin errores en la página' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
     await ctx.close();
+
+    // ── Conectar la hoja (Administración): el código que da la página corre en la hoja y la une ──
     ({ ctx, p } = await pagina(b, sesion('admin', 'ADMIN', 'ADMINISTRACION'), { ancho: 1280, alto: 900 }));
-    ok(await hasta(() => p.locator('#b-conectar').isVisible()), 'Administración sí ve «Conectar la hoja de Google»');
-    await foto(p, 'base_empresas_computadora'); await ctx.close();
+    ok(await hasta(() => p.locator('#b-conectar').isVisible()), 'Administración sí ve «Conectar la hoja»');
+    await foto(p, 'base_empresas_computadora');
+    await p.click('#b-conectar'); await p.click('#vc-generar'); await p.waitForSelector('#vc-2:not([hidden])');
+    const codigo = await p.inputValue('#vc-codigo'); await foto(p, 'base_conectar');
+    ok(/@OnlyCurrentDoc/.test(codigo) && !/DriveApp|GmailApp|openBy/.test(codigo) && codigo.includes(TMZ + 'api/index.php'), 'el código sólo toca esa hoja y habla con esta planta');
+    const { hojaFalsa } = await import('./hoja_falsa.mjs');
+    const h = hojaFalsa({ codigo, filas: [['TIPO', 'EMPRESA / NOMBRE', 'CORREO DE LA EMPRESA / ÁREA', '¿APTO?', 'OBSERVACIONES / MOTIVO'],
+      ...base.flatMap(([e, c, g]) => [['EMPRESA', e, c, '', ''], ...g.map(x => ['CONTRATISTA', ...x]), ['', '', '', '', '']])] });
+    h.correr('instalar');
+    ok(await hasta(() => p.locator('#v-conectar').isHidden(), 12000) && /quedó conectada/.test(await p.locator('#toast').textContent()) && await p.locator('#h-chip').textContent() === 'Hoja conectada', 'al ejecutarlo, la ventana se cierra sola: «La hoja quedó conectada»');
+    ok(await p.locator('#b-subir').isHidden() && await p.locator('#b-hoja').isVisible(), 'ya no hace falta subir el Excel; la hoja se abre desde aquí');
+    const E = p.locator('.emp').filter({ hasText: 'TORTILLERIA' }); await E.locator('[data-agregar]').click(); await p.fill('#vp-nombre', 'HILDA MARIA ROBLES SOTO'); await p.click('#vp-dec .si'); await p.click('#v-persona [type=submit]');
+    ok(await hasta(async () => /1 cambio tuyo se escribe en la hoja/.test(await p.locator('#h-texto').textContent())), 'dice que su cambio va en camino a la hoja');
+    h.correr(); ok(h.gente('TORTILLERIA LA MUESTRA').map(x => x[1] + ':' + x[3]).join() === BRUNO + ':,HILDA MARIA ROBLES SOTO:SÍ', 'y ahí queda, en su empresa');
+    h.filas[h.buscar('TORTILLERIA LA MUESTRA')][2] = 'pedidos@tortilleria-demo.com'; h.correr(); await p.reload();
+    ok(await hasta(async () => /pedidos@tortilleria-demo\.com/.test(await E.innerText())), 'lo que se escribe en la hoja se ve en la plataforma');
+    ok(p.errores.length === 0, 'sin errores en la página' + (p.errores.length ? ': ' + p.errores.join(' | ') : '')); await ctx.close();
     ({ ctx, p } = await pagina(b, sesion('punto1', 'ACCESOS', 'CASETA PUNTO 1')));
     ok(await hasta(() => p.locator('#sin-permiso').isVisible()) && !(await p.locator('#todo').isVisible()), 'el guardia no la ve'); await ctx.close();
     ({ ctx, p } = await pagina(b, null));
@@ -131,7 +174,11 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
     const ID = { ok: id(RAMIRO), no: id(LUCIA), vacio: id(BRUNO), fuera: '30777' };
     sql("UPDATE usuarios SET modo = NULL WHERE usuario = 'punto1'");
     ({ ctx, p } = await pagina(b, sesion('punto1', 'ACCESOS', 'CASETA PUNTO 1'), { ancho: 800, alto: 1280, url: 'accesos.html', antes: camara }));
-    await p.waitForSelector('#btn-carril-auto:not([hidden])', { timeout: 10000 });
+    await p.waitForSelector('.guardia-sencillo #btn-carril-auto', { timeout: 10000 });
+    const ve = async s => (await p.locator(s).count()) > 0 && await p.locator(s).first().isVisible();
+    ok(/INICIAR ESCANEO/.test(await p.locator('#btn-carril-auto').innerText()) && await ve('.cap.inc') && await ve('.cap.obs') && await ve('#buscar-q') && await ve('#tarjeta-lista'), 'el guardia (cuidado 55): INICIAR ESCANEO, INCIDENCIA, OBSERVACIÓN, buscar y sus entradas y salidas');
+    const sobra = []; for (const s of ['.cap.ent', '.cap.sal', '.cap.tmpe', '.cap.tmps', '#btn-validar', '#btn-carril-ent', '#btn-carril-sal', '#fijo-modo']) if (await ve(s)) sobra.push(s);
+    ok(!sobra.length, 'y nada más' + (sobra.length ? ': sobra ' + sobra.join(', ') : '')); await foto(p, 'guardia_sencillo');
     await p.click('#btn-carril-auto'); await p.waitForSelector('#lqr:not([hidden])', { timeout: 10000 });
     await p.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || 'null').total >= 13; } catch (e) { return false; } }, null, { timeout: 12000 });
     const n = c => sql(`SELECT COUNT(*) FROM accesos_registros WHERE codigo = '${c}'`);

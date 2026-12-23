@@ -296,7 +296,7 @@ final class CopiaDrive {
                 'clave_fecha' => $this->ajuste('drive_clave_fecha'), 'enlace' => $this->ajuste('drive_enlace'),
                 'revisado' => $revisado, 'modificado' => $this->ajuste('drive_modificado'), 'nombre' => $this->ajuste('drive_nombre'),
                 'sin_noticias' => $horas !== null && $horas >= self::HORAS_SIN_NOTICIAS, 'ahora' => self::ahoraTexto(),
-                'copias' => $copias, 'dias_copias' => self::DIAS_COPIAS, 'puede_configurar' => ($usr['rol'] ?? '') === 'ADMIN'];
+                'por_empresa' => BaseEmpresas::disponible(), 'copias' => $copias, 'dias_copias' => self::DIAS_COPIAS, 'puede_configurar' => ($usr['rol'] ?? '') === 'ADMIN'];
     }
 
     /**
