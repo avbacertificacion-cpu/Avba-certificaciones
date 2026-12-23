@@ -11,6 +11,7 @@
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import regla from './regla_imss.js';
 const B = 'http://localhost:8796/controlaccesos/';
 const ATC = B + 'api/index.php', DESC = B + 'descargar.php';
 const UP = '/tmp/ca-plantas/controlaccesos/uploads/accesos/';
@@ -208,10 +209,14 @@ const PDF = { datos: Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\
     ok(r.status === 'success' && r.reportes.length === 4 && r.reportes.every(x => x.puede_quitar), 'Administración AVBA los ve todos y los puede quitar');
 
     // ── La base de ingreso: en ATC trae la fecha límite del IMSS de cada persona, no las inducciones: no se compara ──
+    regla(true);                                    // (la fecha límite está en pausa en ATC: aquí se enciende sólo en el laboratorio)
     r = await pide(ATC, 'PADRON_GUARDAR', 'tok-admin', { codigo: '00287', nombre: 'RAMIRO ESTEBAN VILLARREAL DUARTE', empresa: 'CONSTRUCTORA DEMO', limite_imss: dia(hoy, 30) });
     const conLimite = r.status === 'success' && sql("SELECT datos FROM personal_requisitos WHERE clave = '287'").includes(dia(hoy, 30));
     r = await pide(ATC, 'IND_REPORTES', 'tok-planta', {}, { metodo: 'GET' });
     ok(conLimite && r.base_ingreso === false && Object.keys(r.base_dia).length === 0, 'la base de ATC no trae inducciones (sólo la fecha límite del IMSS): no se compara');
+    regla(false);
+    r = await pide(ATC, 'IND_REPORTES', 'tok-planta', {}, { metodo: 'GET' });
+    ok(r.base_ingreso === false && Object.keys(r.base_dia).length === 0, '…y con la fecha límite en pausa, tampoco');
     // Si el Excel del cliente trae la columna (Requisitos la lee: api_requisitos_test.mjs), cuántas personas la tomaron cada día
     // (las comillas del JSON van escapadas: la consulta viaja entre comillas dobles en la línea de mariadb)
     const req = (clave, f) => `('${clave}', '${clave}', '{\\"k\\":[\\"in\\"],\\"in\\":{\\"f\\":\\"${f}\\",\\"c\\":\\"APROBADO\\"}}', '', NOW())`;

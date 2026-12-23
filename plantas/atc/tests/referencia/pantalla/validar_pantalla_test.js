@@ -9,6 +9,7 @@
 //  · Si el Excel de la planta trae la salud y la inducción de alguien: «TIENE TODO» (verde) o «LE FALTA 1 REQUISITO» (amarillo).
 // También sin señal (con la copia del equipo), en la caseta del administrador de la planta, en el equipo fijo y en una computadora sin la app.
 // Nada queda registrado: ni entradas ni salidas ni el intento de entrar en las incidencias.
+// La fecha límite del IMSS está EN PAUSA: aquí se enciende sólo en el laboratorio (regla_imss.js) y al final se revisa cómo se ve en pausa.
 // Con ATC en su carpeta, como en el hosting (tests/referencia/plantas.sh), y la app simulada. Hora fija: hoy a las 12:00, en la pantalla y en
 // el servidor. Personas y fechas inventadas.
 const { chromium } = require('playwright');
@@ -16,6 +17,7 @@ const { execSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
+const regla = require('./regla_imss.js');
 const ATC = 'http://localhost:8796/controlaccesos/';
 const D = os.tmpdir() + '/ca-atc-validar/';
 let fallas = 0;
@@ -83,6 +85,7 @@ async function buscar(p, q) {
 const nada = () => sql('SELECT (SELECT COUNT(*) FROM accesos_registros) + (SELECT COUNT(*) FROM accesos_incidencias)') === '0';
 
 (async () => {
+  regla(true);                                     // (como si ya se hubiera reactivado; en pausa, al final)
   const b = await chromium.launch();
   try {
     // ── La base del cliente: quien no trae nada, con su IMSS vigente, vencido (hoy es su fecha límite), de AVBA y vencido desde ayer ──
@@ -209,6 +212,19 @@ EOF`);
     await c.context().close();
     await espera(1000);
     ok(nada(), 'ninguna de las consultas dejó una entrada, una salida ni un intento anotado');
+
+    // ── EN PAUSA (como está hoy en ATC): su fecha límite no cuenta ni se enseña, aunque esté guardada ──
+    regla(false);
+    const z = await equipo(b, ses('punto1', 'ACCESOS'));
+    for (const [codigo, nombre] of [['01105', NORMA], ['00950', TEODORO], ['00690', LUIS]]) {
+      v = await validar(z, codigo, nombre);
+      ok(v.color === 'gris' && /SIN IMPEDIMENTOS PARA ENTRAR/.test(v.texto) && !/IMSS/.test(v.texto) && !v.hecho, 'EN PAUSA, ' + codigo + ': «SIN IMPEDIMENTOS PARA ENTRAR», sin mencionar el IMSS');
+      await cerrar(z);
+    }
+    v = await validar(z, '00412', GRISELDA);
+    ok(v.color === 'rojo' && /DESCANSO PROGRAMADO hoy/.test(v.texto), '…y lo demás sigue igual: el descanso programado de hoy, en rojo');
+    await z.context().close();
+    ok(nada(), '…tampoco se registra nada');
   } catch (e) { fallas++; console.log('FALLA (excepción) ' + (e && e.stack || e)); }
   await b.close();
   console.log(fallas ? '\n' + fallas + ' FALLA(S)' : '\nTodo bien');
