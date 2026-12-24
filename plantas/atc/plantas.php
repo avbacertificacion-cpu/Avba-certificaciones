@@ -11,8 +11,8 @@
    las tabletas, las ligas entre páginas y los correos nunca usan la dirección corta (la app abre accesos.html).
 
    · LAS PLANTAS SALEN SOLAS: cada una es una carpeta del sitio (controlaccesos = ATC, controlaccesos-<clave> = las demás). Aquí aparece
-     la que ya está instalada (tiene su config/config.php): al agregar una planta no se toca esta página. Su nombre es el de sus reglas
-     (api/plantas/<clave>.json: «nombreCompleto» o, si no lo trae, «nombre»). De config.php sólo se mira si existe, no se lee; y de cada
+     la que ya está instalada (tiene su config/config.php): al agregar una planta no se toca esta página. En grande, sus siglas («nombre» en
+     sus reglas, api/plantas/<clave>.json: ATC, CDU, TMZ); debajo, su nombre («nombreCompleto»), si lo tiene. De config.php sólo se mira si existe, no se lee; y de cada
      planta no se enseña nada más que su nombre.
    · CADA QUIEN A SU PLANTA (pedido del usuario: «Ellos no tienen por qué seleccionar una»): si en este navegador hay una sesión abierta
      de alguien que sólo ve una planta —el guardia, el médico—, pasa directo a la suya. El menú es para quien ve varias (Administración,
@@ -22,10 +22,10 @@ declare(strict_types=1);
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-cache, must-revalidate');
 
-/** El nombre con que se conoce a una planta, si sus reglas no lo dicen (nombreCompleto). */
+/** El nombre que va debajo de las siglas, si las reglas de la planta no lo dicen (nombreCompleto). */
 const NOMBRES = ['tmz' => 'Tamazunchale'];
 
-/** Las plantas instaladas, ATC primero: [clave, carpeta, corto («TMZ»), nombre («Tamazunchale»)]. */
+/** Las plantas instaladas, ATC primero: [clave, carpeta, siglas («TMZ»), nombre («Tamazunchale»; vacío si no se sabe)]. */
 function plantas(string $sitio): array
 {
     $l = [];
@@ -36,8 +36,8 @@ function plantas(string $sitio): array
         $clave = $m[1] ?? 'atc';
         $r = $clave === 'atc' ? [] : json_decode((string)@file_get_contents($d . '/api/plantas/' . $clave . '.json'), true);
         $texto = fn($k) => is_array($r) && is_string($r[$k] ?? null) ? trim($r[$k]) : '';
-        $corto = $texto('nombre') ?: strtoupper($clave);
-        $l[] = ['clave' => $clave, 'carpeta' => $carpeta, 'corto' => $corto, 'nombre' => $texto('nombreCompleto') ?: (NOMBRES[$clave] ?? $corto)];
+        $siglas = $texto('nombre') ?: strtoupper($clave); $nombre = $texto('nombreCompleto') ?: (NOMBRES[$clave] ?? '');
+        $l[] = ['clave' => $clave, 'carpeta' => $carpeta, 'siglas' => $siglas, 'nombre' => $nombre === $siglas ? '' : $nombre];
     }
     usort($l, fn($a, $b) => [$a['carpeta'] !== 'controlaccesos', $a['carpeta']] <=> [$b['carpeta'] !== 'controlaccesos', $b['carpeta']]);
     return $l;
@@ -105,14 +105,14 @@ body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--
 .ico{width:50px;height:50px;border-radius:14px;flex:none;background:var(--azul-light);color:var(--azul-dark);display:flex;align-items:center;justify-content:center}
 .ico svg{width:27px;height:27px}
 .planta b{display:block;font-size:21px;line-height:1.2;overflow-wrap:anywhere}
-.planta small{display:block;font-size:13px;color:var(--texto-sub);margin-top:4px}
+.planta small{display:block;font-size:14px;overflow-wrap:anywhere;color:var(--texto-sub);margin-top:4px}
 .ir i{font-style:normal}
 .ir{margin-left:auto;font-size:14px;font-weight:700;color:var(--azul);white-space:nowrap}
 .nota{margin-top:22px;font-size:13.5px;color:var(--texto-sub);text-align:center;line-height:1.5}
 .vacio{background:#fff;border-radius:16px;padding:26px;text-align:center;color:var(--texto-sub)}
 .pie{text-align:center;padding:20px 18px 26px;font-size:12px;color:var(--texto-sub);border-top:1px solid var(--borde);background:#fff}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.hero h1{font-size:24px}.planta{min-height:92px;padding:16px 18px}}
-@media(max-width:400px){.ir i{display:none}.ir{font-size:20px}}   /* que «Tamazunchale» quepa en un renglón */
+@media(max-width:400px){.ir i{display:none}.ir{font-size:20px}}   /* en un teléfono angosto, que el nombre quepa en un renglón */
 </style>
 </head>
 <body>
@@ -128,7 +128,7 @@ body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--
 <?php foreach ($plantas as $p): ?>
     <li><a class="planta" href="../<?= h($p['carpeta']) ?>/index.html" data-clave="<?= h($p['clave']) ?>">
       <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l6 4V9l6 4V4h5v17z"/><path d="M7.5 17h1M12 17h1M16.5 17h1"/></svg></span>
-      <span><b><?= h($p['nombre']) ?></b><?php if ($p['corto'] !== $p['nombre']): ?><small>Planta <?= h($p['corto']) ?></small><?php endif; ?></span>
+      <span><b><?= h($p['siglas']) ?></b><?php if ($p['nombre'] !== ''): ?><small><?= h($p['nombre']) ?></small><?php endif; ?></span>
       <span class="ir"><i>Entrar </i>→</span>
     </a></li>
 <?php endforeach; ?>

@@ -8,8 +8,9 @@ Vive en la carpeta de ATC porque ésa es la dirección, pero **no es parte del p
 - **Cómo se abre**: `.htaccess` dice `DirectoryIndex plantas.php index.html`. La entrada de ATC sigue en `index.html`. Nadie más usa la dirección corta: las
   aplicaciones abren `accesos.html`, las ligas entre plantas llevan `index.html` (`js/planta.js`, `baseDe`) y las de los correos, su archivo. Una liga nueva a la
   entrada de ATC debe decir `index.html`.
-- **Las plantas salen solas**: las carpetas `controlaccesos` y `controlaccesos-<clave>` del sitio que ya tienen su `config/config.php` (sólo se mira si existe). El
-  nombre es el de `api/plantas/<clave>.json`: `nombreCompleto` (lo pone `herramientas/planta-nueva.mjs`) o `nombre`; el de Tamazunchale está en `NOMBRES`.
+- **Las plantas salen solas**: las carpetas `controlaccesos` y `controlaccesos-<clave>` del sitio que ya tienen su `config/config.php` (sólo se mira si existe). En
+  grande van sus siglas (`nombre` en `api/plantas/<clave>.json`: ATC, CDU, TMZ; el usuario: «también tiene un acrónimo igual que ATC y CDU») y, debajo, su
+  nombre: `nombreCompleto` (lo pone `herramientas/planta-nueva.mjs`); el de Tamazunchale está en `NOMBRES`.
   Para una planta nueva no se toca nada aquí.
 - **Quien sólo ve una planta no elige**: si en ese navegador hay una sola sesión vigente (`ca_sesion`, `ca_<clave>_sesion`) de una cuenta de una planta, pasa directo
   a la suya. Administración, el cliente que ve varias y quien no ha entrado ven el menú. En la app no hay menú.

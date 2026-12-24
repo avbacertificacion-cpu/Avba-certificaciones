@@ -27,7 +27,7 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
     planta('controlaccesos-zzz', { 'api/index.php': '<?php', 'api/plantas/zzz.json': '{"nombre":"ZZZ"}' });           // publicada, sin instalar
     planta('controlaccesos_viejo', { 'config/config.php': '<?php', 'api/index.php': '<?php' });                         // no es una planta
     let p = await pagina(); await p.goto(MENU); let l = await lista(p);
-    ok(l.join() === ['ATC||../controlaccesos/index.html', 'CDU||../controlaccesos-cdu/index.html', 'Querétaro <b>x</b>|Planta QRO|../controlaccesos-qro/index.html', 'Tamazunchale|Planta TMZ|../controlaccesos-tmz/index.html'].join(), 'salen las instaladas, ATC primero, también una nueva: ' + l.map(x => x.split('|')[0]).join(', '));
+    ok(l.join() === ['ATC||../controlaccesos/index.html', 'CDU||../controlaccesos-cdu/index.html', 'QRO|Querétaro <b>x</b>|../controlaccesos-qro/index.html', 'TMZ|Tamazunchale|../controlaccesos-tmz/index.html'].join(), 'salen las instaladas con sus siglas, ATC primero, también una nueva: ' + l.map(x => x.split('|')[0]).join(', '));
     INVENTADAS.forEach(x => fs.rmSync(DIR + x, { recursive: true, force: true }));
     await p.reload(); ok((await lista(p)).length === 3, 'y hoy son tres');
     ok(!/config|DB_|u218/.test(await p.content()), 'la página no enseña nada de la configuración');
@@ -57,7 +57,7 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
     // ── 4) Lo de siempre ──
     p = await pagina(); await p.goto(B + 'controlaccesos/index.html'); ok(await p.locator('#fuera').isVisible(), 'la entrada de ATC sigue en index.html');
     await p.goto(MENU); const t = await pagina({}, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }); await t.goto(MENU);
-    ok(await t.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.planta b')].every(x => x.getClientRects().length === 1 && x.offsetHeight < 32)), 'en un teléfono cabe, cada nombre en un renglón');
+    ok(await t.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.planta b, .planta small')].every(x => x.offsetHeight < 32)), 'en un teléfono cabe, cada nombre en un renglón');
     if (CAP) await t.screenshot({ path: CAP + '/menu_plantas_telefono.png' });
     // ── 5) La dirección corta ──
     ok(/^DirectoryIndex plantas\.php index\.html$/m.test(fs.readFileSync(DIR + 'controlaccesos/.htaccess', 'utf8')), 'la dirección corta abre el menú (.htaccess de ATC)');
