@@ -15,4 +15,6 @@ entradas y salidas del turno. No se ven los botones de una sola lectura (ENTRADA
 registra ni los permisos. Si el equipo no puede leer con la cámara regresan los botones de siempre, para no dejar la puerta sin registro. Con la regla en
 false, la pantalla completa.
 
+Desde el 24/12/2026 también **autoriza o niega la entrada** de una persona (cuidado 57).
+
 Prueba: `base_empresas_pantalla_test.js`.

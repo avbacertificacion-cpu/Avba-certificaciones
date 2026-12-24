@@ -1131,6 +1131,23 @@
   </div>
 </div>
 
+<!-- (TMZ, regla guardiaAutoriza; cuidado 57) La caseta autoriza o niega la entrada de alguien -->
+<div class="fondo" id="v-aut" hidden style="z-index:126">   <!-- encima de «Buscar persona» -->
+  <form class="ventana" id="aut-form" role="dialog" aria-modal="true" aria-labelledby="aut-tit" novalidate>
+    <b id="aut-tit" style="display:block;font-size:20px;line-height:1.2"></b>
+    <div id="aut-quien" style="margin:8px 0 2px;font-size:17px;font-weight:700"></div>
+    <p class="ayuda" id="aut-tx" style="margin-top:0"></p>
+    <div class="campo"><label for="aut-motivo" id="aut-motivo-l"></label><textarea id="aut-motivo" maxlength="200"></textarea></div>
+    <div class="campo" id="aut-pass-c"><label for="aut-pass">Contraseña de esta cuenta (así sólo tú autorizas)</label><input type="password" id="aut-pass" autocomplete="current-password"></div>
+    <label id="aut-quitar-c" style="display:flex;gap:10px;align-items:center;margin:10px 0;font-size:15.5px;font-weight:700"><input type="checkbox" id="aut-quitar" style="width:22px;height:22px;flex:none"> <span id="aut-quitar-t"></span></label>
+    <p class="nota mal" id="aut-err" role="alert" hidden></p>
+    <div class="botones">
+      <button class="btn sec" type="button" id="aut-cancelar">Cancelar</button>
+      <button class="btn" type="submit" id="aut-ok"></button>
+    </div>
+  </form>
+</div>
+
 <!-- ✉ Enviar las incidencias por correo (api/Correo.php, cuidado 43): el guardia elige cuáles y a quién, al terminar su turno -->
 <div class="fondo" id="v-inc-correo" hidden style="z-index:105">
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="ic-tit">
@@ -1372,7 +1389,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'entradaSalidaAuto', 'entradaSalidaMin', 'guardiaSencillo', 'registraSoloGuardia', 'registraAdministracion', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos', 'documentoOficial'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'entradaSalidaAuto', 'entradaSalidaMin', 'guardiaSencillo', 'guardiaAutoriza', 'registraSoloGuardia', 'registraAdministracion', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos', 'documentoOficial'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
@@ -2657,7 +2674,7 @@
     if (denR !== null) {                           // (CDU) «ACCESO DENEGADO» en la base: no se registra su entrada; en rojo con el motivo
       ponerUltima(codigo, r.__leido !== undefined ? r.__leido : r.nombre, r.__val || {});
       anotarIntentoDenegado(codigo, denR, r);
-      mostrarDenegado(codigo, denR);
+      mostrarDenegado(codigo, denR, r);
       return;
     }
     var descR = tipo === 'entrada' ? descansoDe(codigo) : null;
@@ -2813,8 +2830,9 @@
     clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, dura);
   }
   $('hecho').onclick = function (ev) {
-    var t = ev.target.closest && ev.target.closest('[data-foto-per]');
+    var t = ev.target.closest && ev.target.closest('[data-foto-per]'), a = ev.target.closest && ev.target.closest('[data-aut-hecho]') && AUT_HECHO;
     clearTimeout(tHecho); $('hecho').hidden = true;
+    if (a) { abrirAutoriza(a.codigo, 'SI', a.r ? otraVezLectura(a.r) : null); return; }      // (TMZ) «Autorizar su entrada»
     if (t) tomarFotoPersona(t.dataset.fotoPer);         // «Tomar su fotografía» (la primera vez)
   };
 
@@ -3943,8 +3961,8 @@
   }
   /** (CDU) ENTRADA de quien trae «ACCESO DENEGADO» en la base: la pantalla en rojo, «ACCESO NEGADO», con el motivo. No se registra su
       entrada (se anota el intento). */
-  function mostrarDenegado(codigo, motivo) {
-    var el = $('hecho'), pb = enPadron(codigo), org = textoOrigen(codigo);
+  function mostrarDenegado(codigo, motivo, r) {
+    var el = $('hecho'), pb = enPadron(codigo), org = textoOrigen(codigo), aut = aptoDe(codigo) === 'NO';
     if (!detrasDeLaCamara()) {                      // (la tableta sola: el rojo sale en el panel de la cámara; ésta no se ve)
       el.dataset.uid = '';
       el.className = 'hecho vetado';
@@ -3953,13 +3971,15 @@
         '<div class="c">ID ' + esc(pb ? pb.codigo : codigo) + (pb && pb.empresa ? ' · ' + esc(pb.empresa) : '') + ' · ' + esc(ahoraLocal().slice(11, 16)) + '</div>' +
         htmlDenegado(textoDenegado(motivo)) +
         '<div class="prev">No se registró su entrada: el intento quedó en las incidencias.</div>' +
+        (aut ? '<button class="btn verde" type="button" data-aut-hecho style="margin:12px auto 0;min-height:54px;font-size:18px">✔ Autorizar su entrada</button>' : '') +
         (org ? '<div class="origen">' + esc(org) + '</div>' : '') + '<div class="ev">Toca para cerrar</div>';
-      el.hidden = false;
+      el.hidden = false; AUT_HECHO = aut ? { codigo: codigo, r: r } : null;
       clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
     }
     if (navigator.vibrate) try { navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) {}
     pitido(true); setTimeout(function () { pitido(true); }, 520);
   }
+  var AUT_HECHO = null;                             // (TMZ) la lectura de la pantalla roja, para «Autorizar su entrada»
   /** (CDU, el QR propio del personal de AVBA) Su carnet del cliente, cuando Administración ya los apagó (Colaboradores → «Apagar los
       carnets del cliente»): el QR de AVBA que debe usar, o ''. Viene con la copia de la base (PADRON_CAJA: sustituidos), sin internet. */
   function sustitutoDe(codigo) {
@@ -4110,7 +4130,8 @@
       (!src && pb ? '<button class="btn sec" type="button" data-per-tomar="' + esc(pb.codigo) + '">📷 Tomar su fotografía</button>' : '') +
       (src && fotoId && QUITA_FOTO && pb ? '<button class="btn sec" type="button" data-per-cambiar-foto="' + fotoId + '" data-codigo="' + esc(pb.codigo) + '">📷 Cambiar la fotografía</button>' : '') +
       (src && fotoId && QUITA_FOTO ? '<button class="btn sec" type="button" data-per-quitar-foto="' + fotoId + '" data-codigo="' + esc(pb ? pb.codigo : codigo) + '">Quitar la fotografía</button>' : '') +
-      (vetaAqui() && !v ? '<button class="btn rojo" type="button" data-per-vetar="' + esc(pb ? pb.codigo : codigo) + '">⛔ Vetar: negarle el acceso</button>' : '') +
+      htmlAutoriza(codigo) +
+      (vetaAqui() && !v && !(CASETA && htmlAutoriza(codigo)) ? '<button class="btn rojo" type="button" data-per-vetar="' + esc(pb ? pb.codigo : codigo) + '">⛔ Vetar: negarle el acceso</button>' : '') +
       '</div></div>' +
       (v ? htmlVeto(v) + (v.id && (GESTOR_INC || (vetaAqui() && v.puede_quitar)) ? '<button class="btn sec" type="button" data-per-quitar-veto="' + v.id + '" style="margin-top:8px;width:100%">Quitar el veto</button>' : '') : '');
     el.innerHTML = h; el.hidden = false;
@@ -4120,6 +4141,7 @@
     if ((t = ev.target.closest('[data-per-tomar]'))) { tomarFotoPersona(t.dataset.perTomar); return; }
     if ((t = ev.target.closest('[data-per-cambiar-foto]'))) { cambiarFotoPersona(t.dataset.codigo, +t.dataset.perCambiarFoto); return; }
     if ((t = ev.target.closest('[data-per-vetar]'))) { abrirVeto(t.dataset.perVetar); return; }
+    if ((t = ev.target.closest('[data-aut]'))) { abrirAutoriza(t.dataset.codigo, t.dataset.aut); return; }
     if ((t = ev.target.closest('[data-foto-per-grande]')) && +t.dataset.fotoPerGrande) {
       verFotoGrande(urlFotoPersona(t.dataset.fotoPerGrande, false), 'p:' + t.dataset.fotoPerGrande, 'Fotografía de la persona'); return;
     }
@@ -4142,6 +4164,93 @@
         .then(hecho).catch(falla);
     }
   });
+  /* ══ LA CASETA AUTORIZA O NIEGA LA ENTRADA (sólo TMZ: regla guardiaAutoriza; cuidado 57; api/BaseEmpresas.php, deCaseta) ═══════════════
+     Pedido del usuario: «Necesito que caseta en Tamazunchale también pueda autorizar o denegar entradas». Es el mismo ¿APTO? que marca el
+     administrador de la planta: vale desde ese momento y hasta que alguien lo cambie. Tres lugares: el resultado de la cámara, la pantalla
+     roja y «Buscar persona». Autorizar pide la contraseña (la tableta está a la mano de quien pasa); negar, el motivo. Con señal: la
+     decisión es de la base. Quien no está en la base no se autoriza aquí: lo agrega la planta. */
+  var AUT = null;                                   // {codigo, apto, r: la lectura que se quedó en rojo, it: su entrada recién registrada}
+  /** 'SI' si es apta (se le puede negar), 'NO' si la base no la deja entrar (se le puede autorizar), '' si aquí no se decide */
+  function aptoDe(codigo) {
+    if (REGLAS_TARJETA.guardiaAutoriza !== true || !operaCaseta() || fijoSolo() || !enPadron(codigo)) return '';
+    var q = requisitosDe(codigo);
+    return !q ? '' : q.ap ? 'SI' : typeof q.dn === 'string' && q.dn !== 'YA NO ESTÁ EN LA BASE DE PERSONAL DE LA PLANTA' ? 'NO' : '';     // BaseEmpresas::YA_NO_VIENE
+  }
+  function htmlAutoriza(codigo) {
+    var a = aptoDe(codigo);
+    return !a ? '' : '<button class="btn ' + (a === 'NO' ? 'verde' : 'rojo') + '" type="button" data-aut="' + (a === 'NO' ? 'SI' : 'NO') + '" data-codigo="' + esc(codigo) + '">' +
+      (a === 'NO' ? '✔ Autorizar su entrada' : '⛔ Denegar su entrada') + '</button>';
+  }
+  /** Su entrada, si se acaba de registrar en este equipo y es lo último que hizo (al negarla se ofrece quitarla: no pasó) */
+  function entradaReciente(codigo) {
+    var k = claveId(codigo), u = ultimaAuto(codigo), desde = horaTxt(new Date(Date.now() - 15 * 60000)), it = null;
+    if (!u || u.tipo !== 'entrada') return null;
+    cola.concat(recienEnviados).forEach(function (x) { if (x.tipo === 'entrada' && x.codigo && claveId(x.codigo) === k && x.capturado >= desde && (!it || x.capturado > it.capturado)) it = x; });
+    return it;
+  }
+  function abrirAutoriza(codigo, apto, r) {
+    var pb = enPadron(codigo), si = apto === 'SI', q = requisitosDe(codigo) || {}, veto = vetoDe(codigo);
+    if (!pb) return;
+    if (!enLinea()) { toast('Para autorizar o negar una entrada se necesita señal.', true); volverALeer(); return; }
+    AUT = { codigo: pb.codigo, apto: apto, r: r || null, it: si ? null : entradaReciente(codigo) };
+    $('aut-tit').textContent = si ? 'Autorizar su entrada' : 'Denegar su entrada'; $('aut-tit').style.color = si ? 'var(--verde)' : 'var(--rojo)';
+    $('aut-quien').textContent = pb.nombre + (pb.empresa ? ' · ' + pb.empresa : '');
+    $('aut-tx').textContent = (si ? 'La base dice: «' + (q.dn || '') + '». Si la autorizas, puede entrar desde ahora, hoy y los demás días.' + (veto ? ' OJO: también está vetada; hay que quitar el veto.' : '')
+      : 'Desde ahora la caseta no la deja entrar, hoy ni los demás días, hasta que alguien la autorice.') + ' Queda a nombre de esta cuenta y lo ve el administrador de la planta.';
+    $('aut-motivo-l').textContent = si ? 'Motivo o quién lo autorizó (opcional)' : '¿Por qué no puede entrar?';
+    $('aut-motivo').placeholder = si ? 'Ej. Lo autorizó por teléfono el administrador de la planta' : 'Ej. Aliento alcohólico'; $('aut-motivo').value = '';
+    $('aut-pass-c').hidden = !si; $('aut-pass').value = '';
+    $('aut-quitar-c').style.display = AUT.it ? 'flex' : 'none'; $('aut-quitar').checked = !!AUT.it;
+    $('aut-quitar-t').textContent = AUT.it ? 'No pasó: quitar la entrada que se registró a las ' + AUT.it.capturado.slice(11, 16) : '';
+    $('aut-err').hidden = true; $('aut-ok').disabled = false;
+    $('aut-ok').className = 'btn ' + (si ? 'verde' : 'rojo'); $('aut-ok').textContent = si ? (r ? 'Autorizar y registrar su entrada' : 'Autorizar') : 'Denegar';
+    $('hecho').hidden = true; $('v-aut').hidden = false;
+    setTimeout(function () { try { $(si ? 'aut-pass' : 'aut-motivo').focus(); } catch (e) {} }, 50);
+  }
+  function volverALeer() { if (MODO_FIJO && LECTOR && LECTOR.web && !CONTINUO.activo) programarVuelta(); }
+  $('aut-cancelar').onclick = function () { $('v-aut').hidden = true; AUT = null; volverALeer(); };
+  /** Lo que se acaba de decidir, ya en este equipo: sin esperar a la siguiente copia de la base */
+  function ponerApto(codigo, dn) {
+    var k = clavePersona(codigo), pon = function (x) {
+      if (!x) return;
+      var q = Object.assign({ k: [] }, x[3] && typeof x[3] === 'object' ? x[3] : {}); delete q.ap; delete q.dn;
+      if (dn === null || dn === undefined) q.ap = 1; else q.dn = String(dn);
+      x[3] = q;
+    };
+    pon(PADRON.personas && PADRON.personas[k]); if (EN_LINEA && EN_LINEA[k]) pon(EN_LINEA[k].persona);
+    actualizarPadron();
+  }
+  $('aut-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var a = AUT, si = a && a.apto === 'SI', err = $('aut-err'), motivo = $('aut-motivo').value.replace(/\s+/g, ' ').trim();
+    var mal = function (t, campo) { err.textContent = t; err.hidden = false; $('aut-ok').disabled = false; if (campo) $(campo).focus(); };
+    if (!a || $('aut-ok').disabled) return;
+    if (si && !$('aut-pass').value) { mal('Escribe la contraseña de esta cuenta para autorizar.', 'aut-pass'); return; }
+    if (!si && motivo.length < 3) { mal('Escribe por qué no puede entrar (lo verán la caseta y la planta).', 'aut-motivo'); return; }
+    err.hidden = true; $('aut-ok').disabled = true;
+    api('CASETA_APTO', { codigo: a.codigo, apto: a.apto, motivo: motivo, password: si ? $('aut-pass').value : '' }).then(function (r) {
+      if (AUT !== a) return;
+      if (!r || r.status !== 'success') { mal((r && r.message) || 'No se pudo guardar.', si ? 'aut-pass' : 'aut-motivo'); if (si) $('aut-pass').value = ''; return; }
+      $('v-aut').hidden = true; AUT = null; $('aut-pass').value = '';
+      ponerApto(a.codigo, r.dn); toast(r.message);
+      if (!si && a.it && $('aut-quitar').checked) deshacerUno(a.it, 'mudo').then(function (ok) { toast(ok ? r.message + ' Se quitó su entrada.' : 'Quedó denegada, pero su entrada no se pudo quitar: quítala en la lista.', !ok); if (personaAbierta) abrirPersona(personaAbierta); });
+      if (si && a.r) {                             // se quedó en la puerta con su lectura: entra con todas las demás revisiones
+        a.r.codigo = a.codigo;
+        Promise.resolve().then(function () { return seguirLectura('entrada', a.r); }).catch(function (e) { toast('Quedó autorizada, pero no se registró su entrada: que pase su QR otra vez.', true); });
+      } else if (personaAbierta) abrirPersona(personaAbierta);
+      volverALeer();
+    }).catch(function (e) { if (AUT === a) mal((e && e.message) || 'Sin conexión.'); });
+  });
+  /** La misma lectura, para registrarla ahora */
+  function otraVezLectura(r) { return Object.assign({}, r, { capturado: undefined, continuo: undefined, __it: null, __previo: undefined, __val: undefined }); }
+  var AUT_CONTINUO = null;                          // {codigo, r}: el rojo que se enseña ahora en la cámara, con su botón
+  function accionAutoriza(e) {
+    var a = AUT_CONTINUO, u = ULT_AUTO, negar = e && e.id === 'denegar', de = negar ? u : a;
+    if (!e || (e.id !== 'autorizar' && !negar) || !CONTINUO.activo || !de || claveId(de.codigo) !== claveId(e.codigo)) return;
+    AUT_CONTINUO = null; ULT_AUTO = null;
+    Promise.resolve(LECTOR.detener()).then(function () { cancelarVuelta(); abrirAutoriza(de.codigo, negar ? 'NO' : 'SI', negar ? null : otraVezLectura(a.r)); });
+  }
+
   /* ── Ventana «Negarle el acceso» (Administración, la planta y el guardia, con señal) ── */
   var vetoCodigo = '';
   function abrirVeto(codigo) {
@@ -7259,6 +7368,7 @@
         LECTOR.addListener('lectura', alLeerContinuo);
         if (LECTOR.web) LECTOR.addListener('accion', corregirAuto);     // (TMZ) los botones del resultado: «Voy de SALIDA»…
         if (LECTOR.web) LECTOR.addListener('accion', accionDocumento);  // (TMZ) «Buscar a la persona» de un documento que no se conoce
+        if (LECTOR.web) LECTOR.addListener('accion', accionAutoriza);   // (TMZ) «Autorizar su entrada» y «Guardia: DENEGAR» (cuidado 57)
         LECTOR.addListener('cerrado', function () {
           CONTINUO.activo = false;
           pintarPendiente();                                            // (lo que no se dibujó detrás de la cámara)
@@ -7431,15 +7541,15 @@
   var SEG_AUTO = 5;                                 // el resultado con botones: un poco más (la siguiente credencial lo reemplaza igual)
   var ULT_AUTO = null;                              // {codigo, r, it}: lo que se enseña ahora con sus botones
   /** Los botones del resultado: tipo, lo que se registró (o, si no se registró, reciente: lo último que tiene) */
-  function accionesAuto(tipo, u, reciente) {
+  function accionesAuto(tipo, u, reciente, codigo) {
     if (reciente) return tipo === 'entrada' ? { accionesTit: '¿Ya vas de salida?', acciones: [{ id: 'salida', texto: 'Registrar mi SALIDA' }] }
                                             : { accionesTit: '¿Vas a entrar otra vez?', acciones: [{ id: 'entrada', texto: 'Registrar mi ENTRADA' }] };
-    if (tipo === 'entrada') return { accionesTit: '¿No vas entrando?', acciones: [{ id: 'salida', texto: 'Voy de SALIDA' }] };
+    if (tipo === 'entrada') return { accionesTit: '¿No vas entrando?', acciones: [{ id: 'salida', texto: 'Voy de SALIDA' }].concat(aptoDe(codigo) === 'SI' ? [{ id: 'denegar', texto: 'Guardia: DENEGAR' }] : []) };   // (cuidado 57)
     return { accionesTit: '¿No vas de salida?', acciones: [{ id: 'entrada', texto: 'Voy ENTRANDO' }].concat(u && u.tipo === 'entrada' ? [{ id: 'quitar', texto: 'Sigo ADENTRO' }] : []) };
   }
   function corregirAuto(e) {
     var u = ULT_AUTO, id = e && e.id;
-    if (!u || !CONTINUO.activo || claveId(u.codigo) !== claveId(e.codigo)) return;
+    if (!u || id === 'denegar' || !CONTINUO.activo || claveId(u.codigo) !== claveId(e.codigo)) return;      // (denegar: accionAutoriza)
     ULT_AUTO = null;
     var r = Object.assign({}, u.r, { capturado: undefined, __it: null, __previo: undefined });   // la misma lectura, a la hora de ahora
     var seguir = function (tipo) { procesarContinuo(r, tipo, u.codigo, true); };
@@ -7489,9 +7599,12 @@
       ponerUltima(codigo, leidoC, v);
       anotarIntentoDenegado(codigo, denC, r);
       mostrarDenegado(codigo, denC);
-      mostrarEnApp({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '',
+      var autC = aptoDe(codigo) === 'NO' && LECTOR.web;       // (TMZ, cuidado 57) el guardia la puede autorizar ahí mismo
+      AUT_CONTINUO = autC ? { codigo: codigo, r: r } : null;
+      mostrarEnApp(Object.assign({ titulo: '⛔ ACCESO NEGADO', nombre: nombre, empresa: pb ? pb.empresa : '',
                      lineas: ['ACCESO DENEGADO EN LA BASE: NO PUEDE ENTRAR', denC ? '«' + denC + '»' : 'La base no trae el motivo', 'No se registró su entrada'],
-                     color: 'rojo', segundos: 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) });
+                     color: 'rojo', segundos: autC ? 12 : 8, sonido: 'aviso', codigo: codigo, foto: fotoUrl, fotoGrande: fotoGrandeDe(fotoP) },
+                     autC ? { accionesTit: 'Guardia: ¿lo dejas pasar?', acciones: [{ id: 'autorizar', texto: '✔ Autorizar su entrada' }] } : {}));
       return;
     }
     var descC = tipo === 'entrada' ? descansoDe(codigo) : null;
@@ -7617,7 +7730,7 @@
                    grande: visual ? '' : iconos, grandeTexto: visual ? '' : letreros,
                    permisos: visual ? permisosParaPanel(codigo) : undefined, sinPermisos: visual && !!pb && !clases.length,
                    color: veto || denC !== null ? 'rojo' : morado ? 'morado' : amarillo ? 'amarillo' : (tipo === 'entrada' ? 'verde' : 'azul'),
-                   segundos: segs, sonido: morado ? 'incidencia' : aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp, incApp, auto ? accionesAuto(tipo, ultA) : {}));
+                   segundos: segs, sonido: morado ? 'incidencia' : aviso ? 'aviso' : 'ok', codigo: codigo }, obsApp, incApp, auto ? accionesAuto(tipo, ultA, false, codigo) : {}));
     // La primera vez (no tiene fotografía): con la cámara de la página se le toma ahí mismo, en cuanto se ve el panel
     if (falta && conFotoAqui) setTimeout(function () { if (CONTINUO.activo && faltaFoto(codigo)) tomarFotoPersona(codigo); }, 1800);
   }

@@ -42,6 +42,11 @@ final class BaseEmpresas {
     /** Sólo la planta con la regla `basePorEmpresa` (TMZ) */
     public static function disponible(): bool { return (Planta::datos()['basePorEmpresa'] ?? false) === true; }
     public static function puede(?array $usr): bool { return self::disponible() && in_array((string)($usr['rol'] ?? ''), ['ADMIN', 'PLANTA'], true); }
+    /** ¿Autoriza o niega entradas desde la caseta? El guardia y quien registra como él (regla tarjeta.guardiaAutoriza; cuidado 57). Sólo eso: no cambia
+        nada más de la base */
+    public static function puedeCaseta(?array $usr): bool {
+        return self::disponible() && empty($usr['vista_previa']) && ControlAccesos::operaCaseta($usr) && (ControlAccesos::reglasTarjeta()['reglas']['guardiaAutoriza'] ?? false) === true;
+    }
 
     public static function asegurar(PDO $pdo): void {
         static $hecho = [];
@@ -493,8 +498,8 @@ final class BaseEmpresas {
     /** Lo que se escribió en un campo: en la hoja nunca queda como una fórmula */
     private static function campo($v, int $max): string { return ltrim(self::limpio(is_scalar($v) ? $v : '', $max), "=+-@ \t"); }
     /** Con permiso y de uno en uno. $f recibe las empresas y las personas de ahora y responde el mensaje (o un error) */
-    private function cambiar(array $usr, callable $f): array {
-        if (!self::puede($usr)) return self::error('Sólo Administración AVBA y el administrador de la planta cambian la base.');
+    private function cambiar(array $usr, callable $f, bool $caseta = false): array {
+        if (!($caseta ? self::puedeCaseta($usr) : self::puede($usr))) return self::error('Sólo Administración AVBA y el administrador de la planta cambian la base.');
         $r = $this->conCandado(function () use ($usr, $f) {
             $E = $E0 = $this->todas('base_empresas'); $P = $P0 = $this->todas('base_personas');
             $r = $f($E, $P, mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 150));
@@ -608,6 +613,35 @@ final class BaseEmpresas {
             $q = ['SI' => ['puede entrar', 'pueden entrar'], 'NO' => ['no puede entrar', 'no pueden entrar'], '' => ['queda sin revisar: no entra', 'quedan sin revisar: no entran']][$apto];
             return ['status' => 'success', 'n' => $n, 'message' => $n === 1 ? "$ult {$q[0]}." : "$n personas {$q[1]}."];
         });
+    }
+    /**
+     * CASETA_APTO {codigo, apto: SI | NO, motivo, password}: la caseta autoriza la entrada de alguien o se la niega (cuidado 57). Es el mismo ¿APTO? que
+     * marca el administrador de la planta, así que vale desde ese momento, en todas las tabletas, hasta que alguien lo cambie; queda a nombre de la
+     * cuenta. Para AUTORIZAR se confirma la contraseña: la tableta está a la mano de quien pasa. Para NEGAR se dice por qué. Sólo a quien ya está en la
+     * base: agregar gente es de la planta. No quita un veto ni lo que le falte de otra cosa.
+     */
+    public function deCaseta(array $p, array $usr): array {
+        if (!self::puedeCaseta($usr)) return self::error('Esta cuenta no autoriza entradas.');
+        $c = ControlAccesos::claveId(is_scalar($p['codigo'] ?? null) ? (string)$p['codigo'] : '');
+        $apto = (string)($p['apto'] ?? ''); $motivo = self::campo($p['motivo'] ?? '', 200);
+        if ($c === '' || !in_array($apto, ['SI', 'NO'], true)) return self::error('No se entendió a quién ni qué: vuelve a intentarlo.');
+        if ($apto === 'NO' && mb_strlen($motivo) < 3) return self::error('Escribe por qué no puede entrar (lo verán la caseta y la planta).');
+        if ($apto === 'SI') {
+            $v = (new Auth($this->pdo))->verificarMiContrasena(['password' => is_scalar($p['password'] ?? null) ? (string)$p['password'] : ''], $usr);
+            if ($v['status'] !== 'success') return $v + ['codigo' => 'CONTRASENA'];
+        }
+        return $this->cambiar($usr, function (array &$E, array &$P, string $quien) use ($c, $apto, $motivo) {
+            if (empty($P[$c]['vigente'])) return self::error('No está en la base de personal de la planta: la agrega el administrador de la planta en «Personal por empresa».', 'NO_ESTA');
+            $x = $P[$c]; $nota = $motivo;
+            if ($apto === 'SI') {                                  // que la planta vea qué decía antes; una nota por confirmar no se pierde
+                $antes = $x['apto'] === 'NO' ? ' (estaba NO APTO' . ($x['nota'] !== '' ? ': ' . $x['nota'] : '') . ')' : '';
+                $nota = $x['apto'] === 'SI' || ($motivo === '' && $antes === '') ? null
+                    : mb_substr(($antes === '' && $x['nota'] !== '' ? $x['nota'] . ' · ' : '') . 'Autorizó la caseta' . ($motivo !== '' ? ': ' . $motivo : '') . $antes, 0, 300);
+            }
+            $P[$c] = self::marcar($x, $apto, $nota, $quien);
+            $q = self::q($P[$c]['apto'], $P[$c]['nota']);
+            return ['status' => 'success', 'apto' => $apto, 'dn' => $q['dn'] ?? null, 'message' => $x['nombre'] . ($apto === 'SI' ? ' ya puede entrar.' : ' ya no puede entrar.')];
+        }, true);
     }
     /** BASE_PERSONA_QUITAR {id}: deja de poder entrar; conserva su QR por si regresa */
     public function quitarPersona(array $p, array $usr): array {

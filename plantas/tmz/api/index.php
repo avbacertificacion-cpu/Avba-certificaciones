@@ -234,6 +234,7 @@ try {
             'ACCESOS_PERSONA',                                     // «Buscar persona»: sus entradas y salidas, cuánto lleva dentro o fuera
             'PERSONA_EN_LINEA',                                    // CDU, con internet: lo de la persona que se leyó, de la base de datos
             'DOCOF_LIGAR', 'DOCOF_BUSCAR', 'DOCOF_QUITAR',         // TMZ: entrar con la INE, la licencia o el pasaporte
+            'CASETA_APTO',                                         // TMZ (regla guardiaAutoriza, cuidado 57): autorizar o negar la entrada de alguien
             'APP_DIAGNOSTICO',                                     // lo que la app anotó cuando la pantalla se trabó
             'CORREO_DESTINOS', 'INC_CORREO', 'INC_CORREO_ESTADO',  // mandar por correo las incidencias del turno (api/Correo.php)
         ], true)) {
@@ -344,7 +345,7 @@ try {
                  'DESCANSO_AGREGAR', 'DESCANSO_QUITAR', 'DOCOF_LIGAR', 'DOCOF_BUSCAR', 'DOCOF_QUITAR',
                  'CORREO_DESTINO_GUARDAR', 'CORREO_DESTINO_QUITAR', 'CORREO_PRUEBA', 'INC_CORREO', 'CARNETS_CORREO', 'CARNETS_PDF',
                  'BASE_EMPRESAS_CARGAR', 'BASE_EMPRESAS_ENVIAR', 'BASE_EMPRESA_GUARDAR', 'BASE_EMPRESA_QUITAR', 'BASE_PERSONA_GUARDAR', 'BASE_PERSONA_APTO', 'BASE_PERSONA_QUITAR',
-                 'BASE_HOJA_CLAVE', 'BASE_HOJA_FORZAR'];
+                 'BASE_HOJA_CLAVE', 'BASE_HOJA_FORZAR', 'CASETA_APTO'];
     $soloPost = array_merge($soloPost, Documental::SOLO_POST);
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
@@ -542,6 +543,7 @@ try {
         case 'BASE_EMPRESA_QUITAR':    respuesta((new BaseEmpresas($pdo))->quitarEmpresa($datos, $usr));
         case 'BASE_PERSONA_GUARDAR':   respuesta((new BaseEmpresas($pdo))->guardarPersona($datos, $usr));
         case 'BASE_PERSONA_APTO':      respuesta((new BaseEmpresas($pdo))->revisar($datos, $usr));
+        case 'CASETA_APTO':            respuesta((new BaseEmpresas($pdo))->deCaseta($datos, $usr));
         case 'BASE_PERSONA_QUITAR':    respuesta((new BaseEmpresas($pdo))->quitarPersona($datos, $usr));
         case 'BASE_HOJA_CLAVE':        respuesta((new BaseEmpresas($pdo))->claveHoja($usr));
         case 'BASE_HOJA_FORZAR':       respuesta((new BaseEmpresas($pdo))->forzarHoja($usr));

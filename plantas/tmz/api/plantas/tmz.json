@@ -62,6 +62,8 @@
     "entradaSalidaMin": 5,
     "_guardiaSencillo": "La pantalla del guardia con lo indispensable (cuidado 55; pedido del usuario, 23/12/2026: «un perfil también de guardia de seguridad que pueda iniciar el escaneo y revisar entradas y salidas. Este no es tan complejo como el que teníamos, pero sí deja habilitado lo de incidencias y observaciones»): INICIAR ESCANEO, INCIDENCIA, OBSERVACIÓN, buscar persona y las entradas y salidas del turno. En false, los botones de siempre.",
     "guardiaSencillo": true,
+    "_guardiaAutoriza": "La caseta autoriza o niega la entrada de una persona (cuidado 57; pedido del usuario, 24/12/2026: «Necesito que caseta en Tamazunchale también pueda autorizar o denegar entradas»): el mismo ¿APTO? SÍ o NO de la base por empresa, desde la pantalla roja y desde «Buscar persona». Autorizar pide la contraseña; negar, el motivo. En false, sólo el administrador de la planta y Administración AVBA.",
+    "guardiaAutoriza": true,
     "documentoOficial": false,
     "registraSoloGuardia": true,
     "registraAdministracion": true,
