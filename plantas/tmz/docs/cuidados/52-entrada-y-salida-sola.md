@@ -1,5 +1,8 @@
 # Cuidado 52 · La misma tableta registra la entrada y la salida
 
+> **Desde el 24/12/2026** el resultado ya no trae botones, no se toman fotografías y la pausa del mismo QR es de 10 segundos, no de 5 minutos: [cuidado
+> 59](59-resultado-sin-tocar.md). Cómo decide si es entrada o salida sigue igual; lo de los botones, abajo, vale sólo con `resultadoSimple` en `false`.
+
 **TMZ: la misma tableta registra la entrada y la salida** (pedido del usuario, 22/12/2026: «Necesito que en TMZ la misma tablet funcione para
 entradas y salidas, ya que va a haber menos personal. Si alguien ya checó entrada, se debe marcar como salida la próxima vez que escanee, y así
 en la misma hacemos la doble gestión»; `accesos.html` —`ultimaAuto`, `tipoAuto`, `recienteAuto`, `corregirAuto`, `procesarContinuo` con tipo

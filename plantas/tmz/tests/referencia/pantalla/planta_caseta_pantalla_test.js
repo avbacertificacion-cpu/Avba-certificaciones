@@ -39,7 +39,7 @@ function camara() {
 async function equipo(b, sesion, { ancho = 800, alto = 1280, modo, sinCamara, pagina = 'accesos.html' } = {}) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: alto }, isMobile: ancho < 900, hasTouch: ancho < 900, timezoneId: 'America/Mexico_City' });
   await ctx.route(/action=ACCESOS_TARJETA_REGLAS/, async rt => {               // la credencial vista dos veces: 2 s en lugar de 5 minutos
-    try { const resp = await rt.fetch(); const j = await resp.json(); if (j && j.reglas) j.reglas.entradaSalidaMin = 0.03; await rt.fulfill({ response: resp, json: j }); } catch (e) { rt.abort().catch(() => {}); } });
+    try { const resp = await rt.fetch(); const j = await resp.json(); if (j && j.reglas) j.reglas.entradaSalidaSeg = 2; await rt.fulfill({ response: resp, json: j }); } catch (e) { rt.abort().catch(() => {}); } });
   await ctx.addInitScript(([s, modo, sin]) => {
     if (sin) sessionStorage.setItem('sin-camara', '1');
     if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_tmz_sesion', JSON.stringify(s)); if (modo !== undefined && modo !== null) localStorage.setItem('ca_tmz_accesos_modo_equipo', JSON.stringify(modo)); sessionStorage.setItem('ya', '1'); }
@@ -56,7 +56,7 @@ const txt = async (p, s) => ((await p.textContent(s)) || '').replace(/\s+/g, ' '
 const panel = p => p.evaluate(() => { const x = document.querySelector('#lqr .lqr-panel'); return !x || x.hidden ? null : { clase: x.className.replace('lqr-panel ', '').replace('con-acc', '').trim(), texto: x.textContent.replace(/\s+/g, ' '), botones: [...x.querySelectorAll('[data-accion]')].map(b => b.textContent) }; });
 const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && new RegExp(re).test(x.textContent); }, re, { timeout: ms });
 const sinPanel = p => p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return !x || x.hidden; }, null, { timeout: 12000 });
-async function pasar(p, qr, re = 'REGISTRAD|NEGADO|ADENTRO') {
+async function pasar(p, qr, re = 'REGISTRADA|NO AUTORIZADO') {
   await sinPanel(p); await p.evaluate(u => window.__qr(u), svgQR(qr));
   try { await esperaPanel(p, re); } finally { await p.evaluate(() => window.__qr(null)); }
   return panel(p);
@@ -111,10 +111,11 @@ const seVen = (p, l) => p.evaluate(l => l.filter(s => { const e = document.query
     q = await equipo(b, s); p = q.p; await p.waitForSelector('#btn-carril-auto:visible', { timeout: 12000 }); await espera(2500);
     ok(await p.isHidden('#lqr'), 'en un equipo nuevo la cámara no se abre sola'); if (CAP) await p.screenshot({ path: CAP + '/planta_caseta.png' });
     await p.click('#btn-carril-auto'); await p.waitForSelector('#lqr:not([hidden])', { timeout: 10000 });
-    let x = await pasar(p, id.ramiro); ok(x.clase === 'verde' && x.botones.join() === 'Voy de SALIDA,Guardia: DENEGAR' && await hasta(() => ultimo(id.ramiro) === 'entrada|ACCESO|porton|tarjeta'), 'INICIAR ESCANEO: pasa su QR y queda su entrada: ' + ultimo(id.ramiro));
-    x = await pasar(p, id.lucia); ok(x.clase === 'rojo' && x.botones.join() === '✔ Autorizar su entrada', 'no apta: rojo, con «Autorizar su entrada»');
-    await p.click('#lqr .lqr-panel [data-accion="autorizar"]'); await p.waitForSelector('#v-aut:not([hidden])'); await p.fill('#aut-pass', CLAVE); await p.click('#aut-ok');
-    ok(await hasta(() => regs(id.lucia) === 'entrada'), 'autorizada y registrada'); await p.waitForSelector('#lqr:not([hidden])', { timeout: 20000 }); ok(true, '…y la cámara vuelve sola, como la del guardia');
+    let x = await pasar(p, id.ramiro); ok(x.clase === 'verde' && !x.botones.length && await hasta(() => ultimo(id.ramiro) === 'entrada|ACCESO|porton|tarjeta'), 'INICIAR ESCANEO: pasa su QR y queda su entrada: ' + ultimo(id.ramiro));
+    x = await pasar(p, id.lucia); ok(x.clase === 'rojo' && /NO AUTORIZADO PARA ENTRAR/.test(x.texto) && !x.botones.length && regs(id.lucia) === '', 'no apta: rojo, sin botones (cuidado 59)');
+    await salir(p); await p.fill('#buscar-q', id.lucia); await p.press('#buscar-q', 'Enter'); await p.click('#per-ficha [data-aut=SI]', { timeout: 9000 }); await p.fill('#aut-pass', CLAVE); await p.click('#aut-ok');
+    await p.waitForSelector('#per-ficha [data-aut=NO]', { timeout: 9000 }); await p.click('#per-cerrar'); ok(regs(id.lucia) === '', 'la autoriza en «Buscar persona», con su contraseña'); await p.waitForSelector('#lqr:not([hidden])', { timeout: 20000 }); ok(true, '…la cámara vuelve sola, como la del guardia');
+    x = await pasar(p, id.lucia); ok(x.clase === 'verde' && await hasta(() => regs(id.lucia) === 'entrada'), '…y ahora sí entra');
     await q.ctx.setOffline(true); x = await pasar(p, id.pedro); ok(/ENTRADA REGISTRADA/.test(x.texto), 'sin internet registra con la copia…'); await q.ctx.setOffline(false); ok(await hasta(() => regs(id.pedro) === 'entrada', 40000), '…y llega sola');
     await p.reload(); await p.waitForSelector('#lqr:not([hidden])', { timeout: 15000 }); ok(true, 'al recargar la página la cámara se abre sola: la tableta recuerda');
     await salir(p); ok((await seVen(p, ['.cap.ent', '.cap.sal', '.cap.inc', '.cap.obs', '#t-ant'])).length === 5, 'al salir están los botones y puede ver turnos anteriores');

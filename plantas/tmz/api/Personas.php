@@ -112,6 +112,13 @@ class Personas {
         $nombre = Personal::nombreDe($this->pdo, $codigo);
         if ($nombre !== '') $codigo = $this->codigoDeBase($codigo);
         if ($nombre === '') return ['status' => 'error', 'codigo' => 'NO_BASE', 'message' => 'El ID ' . Personal::idMostrado($codigo) . ' no está en la base del personal: la fotografía sólo se guarda de las personas de la base.'];
+        // (TMZ, cuidado 59) Sin fotografías: la que manda un equipo con la página de antes no se guarda; sólo su aviso, para que la saque de su cola
+        if (!Planta::fotografias()) {
+            $this->pdo->prepare("INSERT INTO personal_fotos (uid, clave, codigo, foto, foto_mini, tomada, recibido, usuario, usuario_nombre, vigente, quitada, quitada_por)
+                                 VALUES (?, ?, ?, '', '', ?, ?, ?, ?, NULL, ?, ?)")
+                ->execute([$uid, $clave, $codigo, self::ahoraTxt(), self::ahoraTxt(), mb_substr((string)($usr['usuario'] ?? ''), 0, 50), self::quien($usr), self::ahoraTxt(), 'SIN FOTOGRAFÍAS']);
+            return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(), 'ya_tenia' => true, 'message' => 'En esta planta ya no se toman fotografías: no se guardó.'];
+        }
         if ($f = $this->fotoVigente($clave)) {
             return ['status' => 'success', 'id' => (int)$f['id'], 'ya_tenia' => true, 'message' => $nombre . ' ya tenía fotografía: se queda la primera.'];
         }
@@ -172,6 +179,7 @@ class Personas {
 
     /** «No se tomó en un día omitido» (SQL), sólo en la planta con la ficha de la persona (CDU); en ATC, como siempre: «1=1» */
     private function sinOmitidas(): string {
+        if (!Planta::fotografias()) return '1=0';                         // (TMZ, cuidado 59) sin fotografías: ninguna cuenta ni se entrega
         return Planta::fichaPersona() ? Omitidos::fuera($this->pdo, 'tomada') : '1=1';
     }
 

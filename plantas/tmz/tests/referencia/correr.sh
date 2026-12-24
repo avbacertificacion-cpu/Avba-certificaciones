@@ -98,6 +98,13 @@ con_botones() {
   local r f=api/plantas/$CLAVE.json; cp $f /tmp/ca-reglas-b-$$.json; sed -i 's/"guardiaSencillo": true/"guardiaSencillo": false/' $f
   "$@"; r=$?; mv /tmp/ca-reglas-b-$$.json $f; return $r
 }
+# Los botones para corregir en el resultado, sus colores (amarillo, morado) y las fotografías (regla resultadoSimple y las suyas, cuidado 59): apagados
+# en TMZ desde el 24/12/2026. Las pruebas de esa forma la prenden en las reglas del laboratorio, para que siga sirviendo si se vuelve a pedir
+con_correccion() {
+  local r f=api/plantas/$CLAVE.json; cp $f /tmp/ca-reglas-c-$$.json
+  sed -i -E 's/"resultadoSimple": true/"resultadoSimple": false/; s/"(fotoPersona|foto)": false/"\1": true/; s/"entradaSalidaSeg": [0-9]+/"entradaSalidaMin": 5/' $f
+  "$@"; r=$?; mv /tmp/ca-reglas-c-$$.json $f; return $r
+}
 # Entrar con la INE, la licencia o el pasaporte (regla documentoOficial, cuidado 53): apagado en TMZ desde el 23/12/2026 (se entra sólo con el QR).
 # Sus pruebas lo prenden en las reglas del laboratorio, para que siga sirviendo si se vuelve a pedir
 con_documento() {
@@ -135,13 +142,15 @@ correr sigue php/requisitos_paridad   "node $T/pantalla/requisitos_paridad_test.
 # La planta TMZ (Quantum Tamazunchale): la tercera copia, lo de CDU con sus propios números (carnet TMZ-0001, IDs 30001, QR de AVBA 70001, VIS-0100)
 correr sigue pantalla/tmz_planta      "con_botones con_plantas node $T/pantalla/tmz_planta_test.js"
 correr sigue api/documento_oficial    "con_documento con_plantas node $T/pantalla/api_documento_oficial_test.mjs"
-correr sigue pantalla/documento_oficial "con_documento con_botones con_plantas node $T/pantalla/documento_oficial_pantalla_test.js"
-correr sigue pantalla/entrada_salida_auto "con_botones con_plantas node $T/pantalla/entrada_salida_auto_pantalla_test.js"
+correr sigue pantalla/documento_oficial "con_documento con_correccion con_botones con_plantas node $T/pantalla/documento_oficial_pantalla_test.js"
+correr sigue pantalla/entrada_salida_auto "con_correccion con_botones con_plantas node $T/pantalla/entrada_salida_auto_pantalla_test.js"
 # El control documental (fase 1, sólo TMZ, cuidado 51): Administración da de alta a cada empresa con su cuenta y define los documentos
 # que se piden; el proveedor registra a su personal y sube cada documento (foto o PDF); la revisión documental de AVBA lo aprueba,
 # lo observa o lo rechaza con el motivo y la empresa recibe el aviso por correo (documental.html, proveedor.html)
 correr sigue pantalla/admin_registra "con_plantas node $T/pantalla/admin_registra_pantalla_test.js"
-correr sigue pantalla/caseta_autoriza "con_plantas node $T/pantalla/caseta_autoriza_pantalla_test.js"
+# El resultado de cada lectura con las reglas de la planta: verde o rojo, sin botones, sin fotografías y con la pausa del mismo QR (cuidado 59)
+correr sigue pantalla/caseta_simple "con_plantas node $T/pantalla/caseta_simple_pantalla_test.js"
+correr sigue pantalla/caseta_autoriza "con_correccion con_plantas node $T/pantalla/caseta_autoriza_pantalla_test.js"
 correr sigue pantalla/planta_caseta "con_plantas node $T/pantalla/planta_caseta_pantalla_test.js"
 correr sigue api/documental           "con_plantas node $T/pantalla/api_documental_test.mjs"
 correr sigue pantalla/documental      "con_plantas node $T/pantalla/documental_pantalla_test.js"

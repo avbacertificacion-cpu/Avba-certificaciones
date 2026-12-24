@@ -1,5 +1,5 @@
 // LA BASE DE PERSONAL POR EMPRESA en pantalla (TMZ, cuidados 54 y 55): el menú del administrador de la planta, base-empresas.html (agregar empresas
-// con su correo y a su gente, decir quién es apto, conectar la hoja de Google, mandar los QR), la pantalla sencilla del guardia y lo que hace la caseta: verde quien es apto; rojo «ACCESO NEGADO», con el motivo, quien no lo es, a quien no han
+// con su correo y a su gente, decir quién es apto, conectar la hoja de Google, mandar los QR), la pantalla sencilla del guardia y lo que hace la caseta: verde quien es apto; rojo «PERSONAL NO AUTORIZADO PARA ENTRAR», con el motivo, quien no lo es, a quien no han
 // revisado y quien no está en la base; también sin internet. Contra la planta TMZ (plantas.sh). Personas, empresas y correos inventados.
 const { chromium } = require('playwright');
 const { execSync, execFileSync } = require('child_process');
@@ -50,7 +50,7 @@ const panel = p => p.evaluate(() => { const x = document.querySelector('#lqr .lq
 const sinPanel = p => p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return !x || x.hidden; }, null, { timeout: 14000 });
 async function pasar(p, qr) {
   await sinPanel(p); await p.evaluate(u => window.__qr(u), svgQR(qr));
-  try { await p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && /REGISTRAD|NEGADO|ADENTRO/.test(x.textContent); }, null, { timeout: 12000 }); } finally { await p.evaluate(() => window.__qr(null)); }
+  try { await p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && /REGISTRADA|NO AUTORIZADO/.test(x.textContent); }, null, { timeout: 12000 }); } finally { await p.evaluate(() => window.__qr(null)); }
   return panel(p);
 }
 const sesion = (u, rol, nombre) => ({ token: 'tok-' + u, usuario: u, rol, nombre });
@@ -195,8 +195,8 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
     ok(/Acerca el QR de tu credencial/.test(camaraDice) && !/INE|licencia|pasaporte/i.test(camaraDice), 'la cámara pide sólo el QR: «' + camaraDice.slice(0, 120) + '»');
     await p.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('ca_padron') || 'null').total >= 13; } catch (e) { return false; } }, null, { timeout: 12000 });
     const n = c => sql(`SELECT COUNT(*) FROM accesos_registros WHERE codigo = '${c}'`);
-    const casos = [[ID.ok, 'verde', /ENTRADA REGISTRADA[\s\S]*RAMIRO/, 'apta', '1'], [ID.no, 'rojo', /ACCESO NEGADO[\s\S]*NO APTO · FALTA SU EXAMEN MÉDICO/, 'no apta', '0'],
-      [ID.vacio, 'rojo', /ACCESO NEGADO[\s\S]*TODAVÍA NO LA REVISA/, 'sin revisar', '0'], [ID.fuera, 'rojo', /ACCESO NEGADO[\s\S]*NO ESTÁ EN LA BASE DE PERSONAL DE LA PLANTA/, 'fuera de la base', '0']];
+    const casos = [[ID.ok, 'verde', /ENTRADA REGISTRADA[\s\S]*RAMIRO/, 'apta', '1'], [ID.no, 'rojo', /NO AUTORIZADO PARA ENTRAR[\s\S]*NO APTO · FALTA SU EXAMEN MÉDICO/, 'no apta', '0'],
+      [ID.vacio, 'rojo', /NO AUTORIZADO PARA ENTRAR[\s\S]*TODAVÍA NO LA REVISA/, 'sin revisar', '0'], [ID.fuera, 'rojo', /NO AUTORIZADO PARA ENTRAR[\s\S]*NO ESTÁ EN LA BASE DE PERSONAL DE LA PLANTA/, 'fuera de la base', '0']];
     for (const [c, color, re, dice, veces] of casos) {
       const x = await pasar(p, c);
       ok(x.clase === color && re.test(x.texto), `${dice}: ${color} · «${x.texto.slice(0, 150)}»`);

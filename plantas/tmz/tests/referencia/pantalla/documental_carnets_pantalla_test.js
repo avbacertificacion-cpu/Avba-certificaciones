@@ -170,7 +170,7 @@ const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: CAP + '/
     await g.waitForFunction(() => { try { const x = JSON.parse(localStorage.getItem('ca_padron') || 'null'); return x && x.personas['1'] && x.personas['1'][3] && x.personas['1'][3].dc; } catch (e) { return false; } }, null, { timeout: 15000 });
     ok(true, 'la copia de la base del equipo trae los documentos de cada persona');
     let h = await leerCon(g, '.cap.ent', 'TMZ-0001');
-    ok(/vetado/.test(h.clase) && /ACCESO NEGADO/.test(h.texto) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(h.texto), 'RAMIRO: la ENTRADA en ROJO «ACCESO NEGADO»');
+    ok(/vetado/.test(h.clase) && /NO AUTORIZADO PARA ENTRAR/.test(h.texto) && /RAMIRO ESTEBAN VILLARREAL DUARTE/.test(h.texto), 'RAMIRO: la ENTRADA en ROJO «PERSONAL NO AUTORIZADO PARA ENTRAR»');
     ok(/DOCUMENTOS: NO PUEDE ENTRAR/.test(h.texto) && /FALTA: IDENTIFICACIÓN OFICIAL \(INE\)/.test(h.texto) && /SU EMPRESA: 8 DOCUMENTOS PENDIENTES/.test(h.texto) && !/ENTRADA REGISTRADA/.test(h.texto),
        '«⛔ DOCUMENTOS: NO PUEDE ENTRAR» con lo suyo (5) y lo de su empresa en un renglón («SU EMPRESA: 8 DOCUMENTOS PENDIENTES»), sin registrar');
     ok(await g.evaluate(() => { const c = document.querySelector('#hecho .veto-caja'); const r = c.getBoundingClientRect(); return c.querySelectorAll('.mot').length === 6 && r.bottom <= innerHeight; }),
@@ -178,7 +178,7 @@ const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: CAP + '/
     ok(!/RUTA CRÍTICA/.test(h.texto), 'no dice «RUTA CRÍTICA»: son sus documentos');
     await foto(g, 'doc2_caseta_rojo');
     h = await leerCon(g, '.cap.ent', 'TMZ-0001');
-    ok(/ACCESO NEGADO/.test(h.texto), 'otra vez: sigue en rojo');
+    ok(/NO AUTORIZADO PARA ENTRAR/.test(h.texto), 'otra vez: sigue en rojo');
     await espera(2500);
     ok(sql("SELECT COUNT(*) FROM accesos_registros WHERE codigo IN ('00001','1')") === '0', 'su entrada NO se registró en el servidor');
     ok(sql("SELECT COUNT(*) FROM accesos_incidencias WHERE codigo = '00001' AND tipo = 'RUTA_CRITICA'") === '1', 'el intento quedó UNA vez en las incidencias');
@@ -189,7 +189,7 @@ const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: CAP + '/
     await g.click('#btn-carril-ent');
     await g.waitForSelector('#lqr:not([hidden])');
     await g.evaluate(u => window.__qr(u), svgQR('TMZ-0002'));
-    await g.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && /ACCESO NEGADO/.test(x.textContent); }, null, { timeout: 8000 });
+    await g.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && /NO AUTORIZADO PARA ENTRAR/.test(x.textContent); }, null, { timeout: 8000 });
     const panel = await txt(g, '#lqr .lqr-panel');
     ok(/MARÍA GÓMEZ PÉREZ|MARIA GOMEZ PEREZ/.test(panel) && /DOCUMENTOS/.test(panel) && /FALTA:/.test(panel) && /SU EMPRESA: 8 DOCUMENTOS PENDIENTES/.test(panel) && /No se registró su entrada/.test(panel) && (await g.getAttribute('#lqr .lqr-panel', 'class')).includes('rojo'),
        'la tableta sola: MARÍA, el panel en rojo con sus documentos, sin registrar');
@@ -217,7 +217,7 @@ const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: CAP + '/
     // ── 4) Sin internet: la copia del equipo decide igual ──
     await g2.context().setOffline(true);
     h = await leerCon(g2, '.cap.ent', 'TMZ-0002');
-    ok(/ACCESO NEGADO/.test(h.texto) && /DOCUMENTOS: NO PUEDE ENTRAR/.test(h.texto), 'sin internet: MARÍA sigue en rojo (la copia del equipo)');
+    ok(/NO AUTORIZADO PARA ENTRAR/.test(h.texto) && /DOCUMENTOS: NO PUEDE ENTRAR/.test(h.texto), 'sin internet: MARÍA sigue en rojo (la copia del equipo)');
     await g2.context().setOffline(false);
     await g2.context().close();
 

@@ -1166,7 +1166,7 @@
     // credenciales a la vista no se turnan)
     var vistos = s.vistos || (s.vistos = {});
     for (var k in vistos) if (ahora - vistos[k] >= MISMA_MS) delete vistos[k];
-    if (vistos[texto]) { vistos[texto] = ahora; return; }
+    if (vistos[texto]) { vistos[texto] = ahora; avisarRepetido(s); return; }
     vistos[texto] = ahora;
     if (c.clase === 'otro' || c.clase === 'prueba') { s.leido = texto; estado(noEs(texto, c), true); return; }
     s.pausaHasta = ahora + 900;
@@ -1186,6 +1186,14 @@
     lecturaMedida(s, tLeido, c.codigo);
     emitir('lectura', rc);
     if (pf || pc) setTimeout(function () { fotosDeLectura(s, pf, pc, regC, c.codigo, respC); }, 0);
+  }
+  /** (TMZ, cuidado 59) El mismo QR sigue frente a la cámara y ya no se ve su resultado: abajo se dice que ya se leyó y qué hacer (o.avisoRepetido);
+      se quita solo cuando la cámara deja de verlo */
+  function avisarRepetido(s) {
+    if (!s.o.avisoRepetido || !el.panel || !el.panel.hidden || Date.now() < s.pausaHasta) return;
+    estado(s.o.avisoRepetido);
+    clearTimeout(s.tRepetido);
+    s.tRepetido = setTimeout(function () { if (st === s && !s.cerrado && !s.foto) estado(textoEspera(s)); }, 1800);
   }
   /** Lectura continua: se lee OTRA credencial mientras se ve el resultado de la anterior (hasta 3 s): ese resultado ya no es de
       quien está frente a la tableta. Se quita para que se vea el letrero gris «LEÍDO · consultando…» (si no, el verde de la persona

@@ -43,7 +43,7 @@ function camara() {
 async function equipo(b, rol, usuario, nombre, { ancho = 800, alto = 1280, modo, sinCamara } = {}) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: alto }, isMobile: ancho < 900, hasTouch: ancho < 900, timezoneId: 'America/Mexico_City' });
   await ctx.route(/action=ACCESOS_TARJETA_REGLAS/, async rt => {               // la credencial vista dos veces: 2 s en lugar de 5 minutos
-    try { const resp = await rt.fetch(); const j = await resp.json(); if (j && j.reglas) j.reglas.entradaSalidaMin = 0.03; await rt.fulfill({ response: resp, json: j }); } catch (e) { rt.abort().catch(() => {}); } });
+    try { const resp = await rt.fetch(); const j = await resp.json(); if (j && j.reglas) j.reglas.entradaSalidaSeg = 2; await rt.fulfill({ response: resp, json: j }); } catch (e) { rt.abort().catch(() => {}); } });
   await ctx.addInitScript(([s, modo, sin]) => {
     if (sin) sessionStorage.setItem('sin-camara', '1');
     if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_tmz_sesion', JSON.stringify(s)); if (modo !== undefined && modo !== null) localStorage.setItem('ca_tmz_accesos_modo_equipo', JSON.stringify(modo)); sessionStorage.setItem('ya', '1'); }
@@ -60,7 +60,7 @@ const txt = async (p, s) => ((await p.textContent(s)) || '').replace(/\s+/g, ' '
 const panel = p => p.evaluate(() => { const x = document.querySelector('#lqr .lqr-panel'); return !x || x.hidden ? null : { clase: x.className.replace('lqr-panel ', '').replace('con-acc', '').trim(), texto: x.textContent.replace(/\s+/g, ' '), botones: [...x.querySelectorAll('[data-accion]')].map(b => b.textContent) }; });
 const esperaPanel = (p, re, ms = 9000) => p.waitForFunction(re => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden && new RegExp(re).test(x.textContent); }, re, { timeout: ms });
 const sinPanel = p => p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return !x || x.hidden; }, null, { timeout: 12000 });
-async function pasar(p, qr, re = 'REGISTRAD|NEGADO|ADENTRO') {
+async function pasar(p, qr, re = 'REGISTRADA|NO AUTORIZADO') {
   await sinPanel(p); await p.evaluate(u => window.__qr(u), svgQR(qr));
   try { await esperaPanel(p, re); } finally { await p.evaluate(() => window.__qr(null)); }
   return panel(p);
@@ -115,16 +115,16 @@ const seVen = (p, l) => p.evaluate(l => l.filter(s => { const e = document.query
     await p.click('#btn-carril-auto'); await p.waitForSelector('#lqr:not([hidden])', { timeout: 10000 });
     ok(/^ENTRADA Y SALIDA/.test(await txt(p, '#lqr .lqr-tit')), 'un toque y se abre la cámara: ENTRADA Y SALIDA');
     let x = await pasar(p, P1);
-    ok(x.clase === 'verde' && /ENTRADA REGISTRADA/.test(x.texto) && /RAMIRO/.test(x.texto) && x.botones.join() === 'Voy de SALIDA', 'pasa su QR: ENTRADA en verde, con el botón para corregir');
+    ok(x.clase === 'verde' && /ENTRADA REGISTRADA/.test(x.texto) && /RAMIRO/.test(x.texto) && !x.botones.length, 'pasa su QR: ENTRADA en verde, sin nada que tocar (cuidado 59)');
     if (CAP) await p.screenshot({ path: CAP + '/admin_registra_entrada.png' });
     ok(await hasta(() => ultimo(P1) === 'entrada|ACCESO|admin|tarjeta'), 'queda a nombre de Administración: ' + ultimo(P1));
-    x = await pasar(p, 'TMZ-0001'); ok(x.clase === 'rojo' && /NEGADO/.test(x.texto) && regs('00001') === '', 'sin sus documentos: rojo, no se registra');
-    x = await pasar(p, P6); ok(x.clase === 'rojo' && /VETADA/.test(x.texto) && regs(P6) === '', 'vetada: rojo, no se registra');
-    x = await pasar(p, '39999'); ok(x.clase === 'rojo' && /NEGADO/.test(x.texto) && regs('39999') === '', 'no está en la base: rojo, no se registra');
+    x = await pasar(p, 'TMZ-0001'); ok(x.clase === 'rojo' && /NO AUTORIZADO PARA ENTRAR/.test(x.texto) && regs('00001') === '', 'sin sus documentos: rojo, no se registra');
+    x = await pasar(p, P6); ok(x.clase === 'rojo' && /NO AUTORIZADO PARA ENTRAR/.test(x.texto) && regs(P6) === '', 'vetada: rojo, no se registra');
+    x = await pasar(p, '39999'); ok(x.clase === 'rojo' && /NO AUTORIZADO PARA ENTRAR/.test(x.texto) && regs('39999') === '', 'no está en la base: rojo, no se registra');
     x = await pasar(p, P1); ok(x.clase === 'azul' && /SALIDA REGISTRADA/.test(x.texto) && await hasta(() => regs(P1) === 'entrada,salida'), 'vuelve a pasar: SALIDA en azul');
     x = await pasar(p, P2); ok(/ENTRADA REGISTRADA/.test(x.texto), 'otra persona: ENTRADA…');
-    await hasta(() => regs(P2) === 'entrada'); await espera(400); await p.click('#lqr .lqr-panel [data-accion="salida"]'); await esperaPanel(p, 'SALIDA REGISTRADA');
-    ok(await hasta(() => regs(P2) === 'salida'), '…«Voy de SALIDA» la cambia por su salida');
+    await hasta(() => regs(P2) === 'entrada'); await espera(6600); x = await pasar(p, P2);
+    ok(x.clase === 'azul' && await hasta(() => regs(P2) === 'entrada,salida'), '…y al volver a pasar su QR, su SALIDA');
     // Sin internet
     await A.ctx.setOffline(true); x = await pasar(p, P3); ok(/ENTRADA REGISTRADA/.test(x.texto) && /Sin internet/.test(x.texto), 'sin internet: ENTRADA, con la copia del equipo');
     await A.ctx.setOffline(false); ok(await hasta(() => ultimo(P3) === 'entrada|ACCESO|admin|tarjeta', 40000), '…y llega sola al volver la señal: ' + ultimo(P3));

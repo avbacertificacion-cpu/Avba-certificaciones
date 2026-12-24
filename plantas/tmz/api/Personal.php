@@ -1075,7 +1075,7 @@ class Personal {
         // La planta con la ficha de la persona (CDU): su fotografía, para quitarla si salió mal (pedido del usuario: «al buscar a una
         // persona y seleccionarla, permita eliminar la fotografía que tiene, y la próxima vez que vuelva a escanear, iniciar el proceso
         // desde cero para tener una fotografía mejor»). En ATC no llega nada: la página queda como siempre.
-        if (Planta::fichaPersona() && $f) {
+        if (Planta::fichaPersona() && Planta::fotografias() && $f) {       // (TMZ, cuidado 59: sin fotografías no hay sección)
             $r['con_ficha'] = true;
             $r['foto_persona'] = (new Personas($this->pdo))->dePersona($clave, $usr)['foto'];
         }

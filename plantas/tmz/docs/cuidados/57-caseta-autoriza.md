@@ -8,6 +8,9 @@ del guardia y quien registra como él (Administración AVBA, cuidado 56).
 días, hasta que alguien lo cambie. Una sola respuesta a «¿puede entrar?», y lo último que se dijo es lo que vale: la caseta puede autorizar a quien la planta
 marcó no apto, y la planta lo ve y lo puede regresar. En la hoja de Google se escribe como cualquier cambio de la plataforma.
 
+> **Desde el 24/12/2026** la pantalla de la cámara ya no trae botones ([cuidado 59](59-resultado-sin-tocar.md)): se autoriza o se niega en «Buscar persona», y las
+> cuentas con nivel de administrador de la planta también en «Personal por empresa». El primer punto de abajo vale sólo con `resultadoSimple` en `false`.
+
 **Dónde** (`accesos.html`: `aptoDe`, `abrirAutoriza`, `#v-aut`):
 - En la cámara, el rojo de quien no es apto (o que la planta no ha revisado) trae **«✔ Autorizar su entrada»**; al autorizarla se registra su entrada con esa
   misma lectura, pasando por todas las demás revisiones. El verde trae **«Guardia: DENEGAR»**, y ofrece quitar la entrada que se acaba de registrar.

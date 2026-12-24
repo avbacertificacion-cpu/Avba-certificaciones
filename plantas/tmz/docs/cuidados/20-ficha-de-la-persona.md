@@ -1,5 +1,7 @@
 # Cuidado 20 · La fotografía, las incidencias y los vetos de cada persona
 
+> **En TMZ no hay fotografías** desde el 24/12/2026 ([cuidado 59](59-resultado-sin-tocar.md)): ni se toman ni se enseñan. Los vetos y las incidencias siguen.
+
 **La ficha de cada persona: su fotografía, sus incidencias y si está vetada** (pedido del usuario: «Todas las personas deberán de
 tener una fotografía. En el primer acceso se les tomará la fotografía para que en los consiguientes se muestre el ingreso y su
 fotografía para validar que sí sea esa persona… solo la pide la primera vez cuando el usuario no tiene foto»; «al ingreso muestre

@@ -100,6 +100,11 @@ final class Planta {
      * usuario: «en ATC esos cambios no debieron suceder, por eso separamos las plantas»).
      */
     public static function fichaPersona(): bool { return (self::datos()['tarjeta']['fichaPersona'] ?? false) === true; }
+    /**
+     * ¿La caseta toma y enseña la fotografía de las personas? (TMZ, cuidado 59; pedido del usuario, 24/12/2026: «vamos a quitar el tema de las
+     * fotografías. No va a tomar fotografías»: tarjeta.fotoPersona en false.)
+     */
+    public static function fotografias(): bool { return (self::datos()['tarjeta']['fotoPersona'] ?? true) !== false; }
 
     /**
      * La BASE LOCAL del equipo (cuidado 22: «Preparando este equipo» al iniciar sesión, que baja la base, los avisos y las

@@ -1,5 +1,7 @@
 # Cuidado 7 · Las fotos de las credenciales se quedan SÓLO en los teléfonos
 
+> **En TMZ no se toman** desde el 24/12/2026 ([cuidado 59](59-resultado-sin-tocar.md)).
+
 **Las fotos de las credenciales se guardan SÓLO en los teléfonos, nunca en el servidor** (decisión del cliente). Cada
 lectura toma la foto de la credencial (de la misma imagen en la que se leyó el ID) y se queda en el equipo (IndexedDB
 `ca_accesos`, almacén `fotos`, `diasFotosLocales` días, luego se borra sola); el guardia la ve en su lista

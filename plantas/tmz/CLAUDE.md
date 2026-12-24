@@ -20,6 +20,8 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 - **El administrador de la planta y el guardia ven sólo lo indispensable** (cuidado 55).
 - **La misma tableta registra la entrada y la salida** (cuidado 52) y **una sola cuenta de guardia** sirve de día y de noche; el corte es a las
   07:00 y a las 19:00, y quien llega desde media hora antes ya es del turno que empieza (cuidado 4).
+- **El resultado de cada lectura es verde o rojo, sin nada que tocar y sin fotografías** (cuidado 59): entrada en verde, salida en azul, y «PERSONAL NO AUTORIZADO
+  PARA ENTRAR» en toda la pantalla roja; el mismo QR no se registra dos veces seguidas (10 segundos).
 - **La caseta autoriza o niega entradas** (cuidado 57): el mismo «apto» que marca el administrador de la planta; autorizar pide la contraseña y negar, el motivo.
 - **Las cuentas de la caseta pueden tener el nivel del administrador de la planta** (cuidado 58): la casilla «También es la caseta» de Cuentas.
 - **Administración AVBA también registra entradas y salidas**, por el mismo camino que el guardia (cuidado 56); el administrador de la planta, no.
@@ -98,6 +100,7 @@ que se mencione y no esté en `tests/referencia` es de otra planta o de la conex
 - [56](docs/cuidados/56-administracion-registra.md) Administración AVBA también registra entradas y salidas, como el guardia
 - [57](docs/cuidados/57-caseta-autoriza.md) La caseta autoriza o niega la entrada de una persona
 - [58](docs/cuidados/58-planta-que-es-caseta.md) El administrador de la planta que también es la caseta (la casilla de Cuentas)
+- [59](docs/cuidados/59-resultado-sin-tocar.md) El resultado de cada lectura: verde o rojo, sin fotografías, sin botones y con la pausa del mismo QR
 
 ### Archivos
 

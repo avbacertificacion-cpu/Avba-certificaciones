@@ -358,7 +358,7 @@
     function pintarFotos(e) {
       var li = $('cab-fotos'); if (!li) return;
       var b = li.querySelector('.barra'), t = e.fotosTotal;
-      if (!t) { paso('cab-fotos', 'hecho', 'Todavía nadie tiene fotografía'); b.hidden = true; return; }
+      if (!t) { li.hidden = true; return; }          // (TMZ, cuidado 59: sin fotografías; las de los equipos con permiso, si hay)
       b.hidden = false; b.firstChild.style.width = Math.round(100 * Math.min(e.fotos, t) / t) + '%';
       if (e.fotos >= t) paso('cab-fotos', 'hecho', miles(t) + (t === 1 ? ' fotografía en el equipo' : ' fotografías en el equipo'));
       else paso('cab-fotos', e.bajando ? 'esperando' : 'mal', miles(e.fotos) + ' de ' + miles(t) + (e.bajando ? '…' : ' (las demás se bajan después)'));
