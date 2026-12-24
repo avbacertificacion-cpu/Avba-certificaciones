@@ -3,7 +3,22 @@
 El menú de las plantas: lo que abre la dirección corta, **gestion.avba.com.mx/controlaccesos** (24/12/2026; el usuario: «lo que no me gusta es que tengo que poner la
 URL completa de CDU, de Tamazunchale, de ATC, pero quisiera que al entrar sea solo gestion.avba.com.mx/controlaccesos y ahí me aparezca el menú de las plantas»).
 
-Vive en la carpeta de ATC porque ésa es la dirección, pero **no es parte del programa de ATC**: no lee su base ni sus archivos, y ATC no lo usa.
+Vive en la carpeta de ATC porque ésa es la dirección, pero **no es parte del programa de ATC**: ATC no lo usa, y el menú no lee su base (sólo la consulta el inicio de
+sesión de una planta que todavía no se instala, abajo).
+
+- **Cómo se ve** (24/12/2026; el usuario: «necesito que ese menú donde aparecen las plantas sea extremadamente atractivo. Visualmente se vea muy impresionante»):
+  - Arriba, **México de noche en perspectiva con un haz de luz en cada central** (`js/plantas-mapa.js`): dorado las que ya están en servicio, azul las demás. Va
+    recorriendo las plantas; al pasar por una tarjeta (o llegar con el teclado), se enciende la suya. Es adorno: el menú son las tarjetas, ligas normales.
+  - **Cada tarjeta lleva el paisaje de su tierra** (`plantas-escenas.php`): el puerto de Altamira, el Cerro de la Silla, la Huasteca, el desierto de La Laguna, la bahía de
+    Topolobampo, el Pacífico, los aerogeneradores de La Venta. Son dibujos (SVG), sin fotografías; las centrales, de ciclo combinado, y La Venta III, eólica.
+  - «En servicio» sale sola en las instaladas. En las demás no se dice nada: no hay que prometer fechas.
+  - **Una planta nueva en el menú**: agregar su lugar en `LUGARES` (`js/plantas-mapa.js`) y su paisaje en `PAISAJES` (`plantas-escenas.php`). Sin eso también sale: sin luz en el
+    mapa y con el paisaje «otra».
+  - **Ligero a propósito** (hay tabletas sencillas): lo fijo se dibuja una vez y sólo se repinta lo que se mueve (dos `<canvas>`; dos SVG por tarjeta, el de lo que se mueve es
+    `.vivo`). Con todo junto, una tableta cuatro veces más lenta que la computadora de pruebas daba 11 cuadros por segundo; así, 38. No juntar otra vez el vapor con los
+    edificios. Se detiene lo que no está a la vista y, con «reducir movimiento», todo queda quieto. Sin JavaScript también funciona.
+  - Nada se pide a otro sitio (la política de seguridad del dominio no lo deja): la letra es la de los carnets (`css/fuentes`) y el contorno de México, de Natural Earth
+    (dominio público), va en el mismo archivo.
 
 - **Cómo se abre**: `.htaccess` dice `DirectoryIndex plantas.php index.html`. La entrada de ATC sigue en `index.html`. Nadie más usa la dirección corta: las
   aplicaciones abren `accesos.html`, las ligas entre plantas llevan `index.html` (`js/planta.js`, `baseDe`) y las de los correos, su archivo. Una liga nueva a la
@@ -16,8 +31,13 @@ Vive en la carpeta de ATC porque ésa es la dirección, pero **no es parte del p
   - **`tmz` es la que el cliente llama CLR (El Clérigo)**: se instaló antes de conocer sus siglas; la lista del personal que mandó su caseta dice CLR. En Tamazunchale el
     cliente tiene dos: El Clérigo (CLR) y Tamazunchale I (TMH), que no está instalada.
 - **La que todavía no se instala** abre `plantas.php?planta=atv`: sólo su inicio de sesión («que cuando alguien ingrese lo mande al inicio de sesión nada más, aunque no
-  haya usuarios registrados ni nada»). Al querer entrar dice que esa planta todavía no tiene cuentas. **Lo que se escribe no se manda ni se guarda**: los campos no llevan
-  `name` y no hay petición. Cuando se instale, esa misma liga lleva a su `login.html`.
+  haya usuarios registrados ni nada»). Cuando se instale, esa misma liga lleva a su `login.html`.
+  - **A quien ya la tiene marcada le dice «Tu cuenta ya está habilitada»** (24/12/2026; el usuario, de una cuenta de administrador de la planta: «también habilítale todas las
+    plantas, aun cuando todavía no estén operativas»). Las cuentas que ven varias viven en ATC: el usuario y la contraseña van a su inicio de sesión de siempre
+    (`api/index.php`, `LOGIN`, con su límite de intentos), con esa sesión se pregunta si la tiene marcada (`habilitada()`: un POST a esta misma página, que sólo contesta sí o
+    no de esa cuenta) y se cierra (`LOGOUT`). En el navegador no se guarda nada. A todos los demás, también con la contraseña mal, les dice que la planta aún no tiene cuentas.
+  - Esas claves se ponen por ahora en la base (`cuentas_plantas`, con `CuentasPlantas::guardar`): «Cuentas» no deja marcar una planta sin instalar, pero **sí conserva las que ya
+    tiene** («aún no opera»; `cuentas.html`, `pintarPlantasForm`). El día que se instale, esa cuenta entra sin hacer nada más.
 - **Quien sólo ve una planta no elige**: si en ese navegador hay una sola sesión vigente (`ca_sesion`, `ca_<clave>_sesion`) de una cuenta de una planta, pasa directo
   a la suya. Administración, el cliente que ve varias y quien no ha entrado ven el menú. En la app no hay menú.
 - **La primera vez, siempre se pasa por aquí** (24/12/2026; el usuario: «si es la primera vez que alguien abre el link, aun cuando tengan la URL completa como CDU, TMZ y

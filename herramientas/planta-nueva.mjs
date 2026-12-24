@@ -94,7 +94,7 @@ const enPruebas = (t) => {
 let n = 0;
 for (const f of archivos(de)) {
   const rel = f.slice(`plantas/${de}/`.length);
-  if (/^(demo\/|CLAUDE\.md$|api\/plantas\/|plantas\.php$|docs\/archivos\/plantas\.php\.md$)/.test(rel)) continue;   // la demostración y el menú de plantas viven en ATC; sus documentos y reglas, abajo
+  if (/^(demo\/|CLAUDE\.md$|api\/plantas\/|plantas(-escenas)?\.php$|js\/plantas-mapa\.js$|css\/plantas\.css$|docs\/archivos\/plantas\.php\.md$)/.test(rel)) continue;   // la demostración y el menú de plantas viven en ATC; sus documentos y reglas, abajo
   const prueba = rel.startsWith('tests/'), a = `${mio}/${prueba && de !== 'atc' ? rel.replace(new RegExp(`(^|/)${de}_`), `$1${clave}_`) : rel}`;
   if (prueba && /\.(m?js|php|sh|env|sql|py|md)$/.test(rel)) pon(a, enPruebas(lee(f)));
   mkdirSync(dirname(join(RAIZ, a)), { recursive: true });

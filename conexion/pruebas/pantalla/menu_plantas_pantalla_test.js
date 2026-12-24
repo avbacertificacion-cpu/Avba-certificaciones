@@ -1,11 +1,14 @@
 // EL MENÚ DE LAS PLANTAS (plantas/atc/plantas.php): lo que abre la dirección corta, gestion.avba.com.mx/controlaccesos/. Pedido del usuario
 // (24/12/2026): «quisiera que al entrar sea solo gestion.avba.com.mx/controlaccesos y ahí me aparezca el menú de las plantas».
 //  1) las plantas instaladas salen solas  2) cada una lleva a la suya y Administración entra una vez  3) quien sólo ve una planta pasa directo
-//  6) las que todavía no se instalan abren su inicio de sesión, que no manda nada; el día que se instalen, la misma liga lleva al suyo.
+//  6) las que todavía no se instalan abren su inicio de sesión: reconoce a quien ya la tiene marcada en Cuentas y a los demás les dice que aún no hay
+//     cuentas; el día que se instalen, la misma liga lleva al suyo. En Cuentas, esas plantas no se pierden al guardar otra cosa.
+//  7) «extremadamente atractivo»: el mapa y los paisajes, sin nada de otro sitio, en cualquier pantalla, sin JavaScript y con «reducir movimiento».
 //  4) la entrada de ATC (index.html) y lo que abre la app (accesos.html) siguen igual  5) la dirección corta abre el menú (.htaccess).
 // Con las plantas de verdad en localhost:8796 (plantas.sh). El servidor de PHP no lee .htaccess: aquí se abre plantas.php.
 const { chromium } = require('playwright');
-const fs = require('fs');
+const fs = require('fs'), { execSync } = require('child_process');
+const sql = q => execSync(`mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba -e "${q}"`).toString().trim();
 const B = 'http://localhost:8796/', DIR = '/tmp/ca-plantas/', CAP = process.env.CAPTURAS || '';
 let mal = 0;
 const ok = (c, m) => { if (!c) mal++; console.log((c ? 'OK    ' : 'FALLA ') + m); };
@@ -62,9 +65,32 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
     p = await pagina(); await p.goto(MENU); await p.click('.planta[data-clave=atv]'); await p.waitForURL('**/plantas.php?planta=atv');
     ok(await p.locator('h1').innerText().then(t => /Planta ATV/.test(t)) && await p.getByText('Altamira V · Altamira, Tamaulipas').isVisible() && await p.locator('#f-login').isVisible() && !await p.locator('#aviso').isVisible(), 'ATV abre su inicio de sesión');
     if (CAP) await p.screenshot({ path: CAP + '/menu_plantas_entrada.png' });
-    const pide = []; p.on('request', r => pide.push(r.url())); await p.fill('#usuario', 'admin'); await p.fill('#password', 'prueba-local'); await p.click('#b-login'); await p.waitForTimeout(300);
-    ok(await p.locator('#aviso').isVisible() && /ATV todavía no tiene cuentas/.test(await p.locator('#aviso').innerText()), 'al querer entrar dice que aún no tiene cuentas');
-    ok(!pide.length && p.url().endsWith('?planta=atv') && await p.inputValue('#password') === '' && await p.locator('form [name]').count() === 0, 'y la contraseña no sale de la página');
+    const pide = []; p.on('request', r => pide.push(r.url()));
+    const prueba = async (planta, usuario, clave) => {
+      if (!p.url().endsWith('?planta=' + planta)) await p.goto(MENU + '?planta=' + planta);
+      await p.fill('#usuario', usuario); await p.fill('#password', clave); await p.click('#b-login'); await p.locator('#aviso').waitFor(); await p.locator('#b-login:enabled').waitFor(); await p.waitForLoadState('networkidle');
+      return p.locator('#aviso').innerText();
+    };
+    const abiertas = () => sql('SELECT COUNT(*) FROM sesiones_usuario'), antes = abiertas();
+    ok(/ATV todavía no tiene cuentas/.test(await prueba('atv', 'medico', 'prueba-local')), 'quien no la tiene marcada: dice que aún no tiene cuentas');
+    ok(/ATV todavía no tiene cuentas/.test(await prueba('atv', 'admin', 'otra-clave')), '…y con la contraseña mal, lo mismo (no dice que esa cuenta existe)');
+    ok(/ya está habilitada en ATV/.test(await prueba('atv', 'admin', 'prueba-local')), 'Administración, que ve todas: su cuenta ya está habilitada');
+    if (CAP) await p.screenshot({ path: CAP + '/menu_plantas_habilitada.png' });
+    ok(pide.length && pide.every(u => u.startsWith(B + 'controlaccesos/')) && await p.inputValue('#password') === '' && await p.locator('form [name]').count() === 0, 'la contraseña sólo va al inicio de sesión de ATC');
+    ok(abiertas() === antes && await p.evaluate(() => localStorage.getItem('ca_sesion')) === null, 'y no deja ninguna sesión abierta');
+    // La administradora de la planta, con plantas que todavía no operan (en la base, como se le marcaron en el sitio)
+    const api = async (accion, payload) => (await fetch(B + 'controlaccesos/api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin' }, body: JSON.stringify({ action: accion, payload }) })).json();
+    const r = await api('CUENTA_CREAR', { usuario: 'jefa.accesos', nombre: 'Jefa de accesos de prueba', rol: 'PLANTA', password: 'clave-de-prueba-1', plantas: ['cdu', 'tmz'] });
+    const id = +sql("SELECT id FROM usuarios WHERE usuario = 'jefa.accesos'"), suyas = () => sql('SELECT plantas FROM cuentas_plantas WHERE usuario_id = ' + id);
+    sql("UPDATE cuentas_plantas SET plantas = 'atv,cdu,lvt,tmz' WHERE usuario_id = " + id);
+    ok(r.status === 'success' && /ya está habilitada en LVT/.test(await prueba('lvt', 'jefa.accesos', 'clave-de-prueba-1')), 'la administradora de la planta con LVT marcada: habilitada');
+    ok(/ETK todavía no tiene cuentas/.test(await prueba('etk', 'jefa.accesos', 'clave-de-prueba-1')), '…y en ETK, que no se le marcó, no');
+    for (const h of [{}, { Authorization: 'Bearer nada' }]) ok(await (await fetch(MENU + '?planta=atv', { method: 'POST', headers: h })).text() === '{"habilitada":false}', 'sin una sesión buena no contesta nada: ' + JSON.stringify(h));
+    const q = await pagina({ ca_sesion: { token: 'tok-admin', usuario: 'admin', nombre: 'Administración', rol: 'ADMIN', expira: '2099-01-01 00:00:00', plantas: [] } }); await q.goto(B + 'controlaccesos/cuentas.html');
+    await q.locator(`.cuenta[data-id="${id}"] [data-editar]`).click();
+    ok(await q.locator('#c-plantas input[data-planta=lvt]').isChecked() && /LVT\s+\(aún no opera\)/.test(await q.locator('#c-plantas').innerText()), 'en Cuentas, LVT sale marcada: «aún no opera»');
+    await q.fill('#c-nombre', 'Jefa de accesos, otra vez'); await q.click('#b-guardar'); await q.waitForFunction(() => /otra vez/i.test(document.querySelector('#lista, main').innerText));
+    ok(suyas() === 'atv,cdu,lvt,tmz' && /otra vez/i.test(sql('SELECT nombre FROM usuarios WHERE id = ' + id)), 'y al cambiarle el nombre no pierde ninguna: ' + suyas()); await q.context().close();
     await p.getByText('Elegir otra planta').click(); await p.waitForURL(u => !u.search); ok((await lista(p)).length === TODAS, '«Elegir otra planta» regresa al menú');
     planta('controlaccesos-atv', { 'config/config.php': '<?php', 'api/index.php': '<?php', 'login.html': 'el de ATV', 'index.html': 'la de ATV' });
     await p.reload(); ok((await lista(p))[3] === 'ATV|Altamira V|Altamira, Tamaulipas|../controlaccesos-atv/index.html?planta=atv', 'el día que se instale, el menú abre la suya');
@@ -76,8 +102,20 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
     p = await pagina(); await p.goto(MENU); ok(await p.evaluate(() => { const r = [...document.querySelectorAll('.planta')].map(x => x.offsetHeight); return Math.max(...r) === Math.min(...r) && [...document.querySelectorAll('.planta small')].every(x => x.offsetHeight < 24); }), 'en la computadora todas las tarjetas miden lo mismo');
     await p.goto(B + 'controlaccesos/index.html?planta=atc'); ok(await p.locator('#fuera').isVisible(), 'la entrada de ATC sigue en index.html');
     await p.goto(MENU); const t = await pagina({}, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }); await t.goto(MENU);
-    ok(await t.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.planta b, .planta strong, .planta small')].every(x => x.offsetHeight < 32)), 'en un teléfono cabe, cada nombre en un renglón');
+    ok(await t.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.planta b, .planta strong, .planta small')].every(x => x.offsetHeight < (x.tagName === 'B' ? 40 : 32))), 'en un teléfono cabe, cada nombre en un renglón');
     if (CAP) await t.screenshot({ path: CAP + '/menu_plantas_telefono.png', fullPage: true });
+    // ── 7) Que impresione, y que siempre funcione ──
+    const pinta = z => z.evaluate(() => ['suelo', 'luces'].map(i => { const c = document.getElementById(i), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k]) n++; return Math.round(n / (d.length / 4) * 100); }));
+    for (const [w, h] of [[360, 740], [800, 1280], [1024, 768], [1920, 1080]]) {
+      const z = await pagina({}, { viewport: { width: w, height: h } }), fuera = []; z.on('request', x => { if (!x.url().startsWith(B)) fuera.push(x.url()); }); await z.goto(MENU); await z.waitForTimeout(1700); const v = await pinta(z);
+      ok(v[0] > 8 && v[1] > 0 && !fuera.length && await z.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `a ${w} × ${h}: se dibuja el mapa (${v.join(' y ')} %), cabe y no pide nada de otro sitio`);
+      if (CAP) await z.screenshot({ path: `${CAP}/menu_plantas_${w}.png` }); await z.context().close();
+    }
+    let z = await pagina({}, { reducedMotion: 'reduce' }); await z.goto(MENU); await z.waitForTimeout(300); const foto = () => z.evaluate(() => document.getElementById('luces').toDataURL()), f1 = await foto(); await z.waitForTimeout(400);
+    ok((await pinta(z))[1] > 0 && f1 === await foto() && await z.evaluate(() => document.getAnimations().length) === 0, 'con «reducir movimiento» se ve completo y quieto');
+    await z.focus('.planta[data-clave=lvt]'); ok(f1 !== await foto(), '…y al llegar con el teclado a una planta, su luz se enciende'); await z.context().close();
+    const c = await b.newContext({ javaScriptEnabled: false }); z = await c.newPage(); await z.goto(MENU); ok(await z.locator('.planta').count() === TODAS && await z.locator('.planta .escena svg').count() === TODAS * 2, 'sin JavaScript, las doce con su paisaje');
+    await z.click('.planta[data-clave=cdu]'); ok(z.url() === B + 'controlaccesos-cdu/index.html?planta=cdu', '…y llevan a su planta'); await c.close();
     // ── 5) La dirección corta ──
     ok(/^DirectoryIndex plantas\.php index\.html$/m.test(fs.readFileSync(DIR + 'controlaccesos/.htaccess', 'utf8')), 'la dirección corta abre el menú (.htaccess de ATC)');
     ok(['cdu', 'tmz'].every(x => /^DirectoryIndex index\.html$/m.test(fs.readFileSync(DIR + `controlaccesos-${x}/.htaccess`, 'utf8'))), 'la de CDU y la de TMZ siguen abriendo su entrada');

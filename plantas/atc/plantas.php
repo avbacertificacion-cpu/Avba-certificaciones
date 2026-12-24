@@ -15,8 +15,11 @@
      controlaccesos-<clave> con su config/config.php) van primero y abren la suya; una planta nueva que no esté en MENU sale sola, con el
      «nombre» y el «nombreCompleto» de sus reglas (api/plantas/<clave>.json). De config.php sólo se mira si existe, no se lee.
    · LA QUE TODAVÍA NO SE INSTALA (?planta=atv): «Que cuando alguien ingrese lo mande al inicio de sesión nada más, aunque no haya usuarios
-     registrados ni nada». Se ve su inicio de sesión; al querer entrar dice que esa planta aún no tiene cuentas. Lo que se escribe NO se
-     manda a ningún lado (los campos no llevan name y no hay petición). El día que se instale, la misma liga lleva a su inicio de sesión.
+     registrados ni nada». Se ve su inicio de sesión. Si la cuenta (de ATC, donde viven las que ven varias) ya la tiene marcada, le dice que ya
+     está habilitada («también habilítale todas las plantas, aun cuando todavía no estén operativas»); a los demás, que la planta aún no tiene
+     cuentas. No deja sesión abierta. El día que se instale, la misma liga lleva a su inicio de sesión.
+   · CÓMO SE VE: «extremadamente atractivo. Visualmente se vea muy impresionante». El mapa, js/plantas-mapa.js; los paisajes, plantas-escenas.php;
+     el estilo, css/plantas.css. El detalle y por qué va en capas: docs/archivos/plantas.php.md.
    · CADA QUIEN A SU PLANTA (pedido del usuario: «Ellos no tienen por qué seleccionar una»): si en este navegador hay una sesión abierta
      de alguien que sólo ve una planta —el guardia, el médico—, pasa directo a la suya. El menú es para quien ve varias (Administración,
      el cliente) y para quien todavía no entra. Quién entra lo decide cada planta, con su usuario y su contraseña.
@@ -24,6 +27,7 @@
 declare(strict_types=1);
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-cache, must-revalidate');
+require __DIR__ . '/plantas-escenas.php';
 
 /** Las plantas del cliente: clave => [siglas, nombre, lugar]. «tmz» es la que el cliente llama CLR: se instaló antes de conocer sus siglas. */
 const MENU = [
@@ -62,8 +66,8 @@ function plantas(string $sitio): array
 }
 function h(string $t): string { return htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); }
 
-/** El inicio de sesión de una planta que todavía no se instala (con el aspecto de login.html). No manda nada: sólo dice que no tiene cuentas. */
-function entrada(array $p): void
+/** Lo que va en la cabeza de las dos páginas. La hoja lleva la fecha del archivo: al cambiarla, ningún equipo se queda con la de antes. */
+function cabeza(string $titulo): void
 {
     ?>
 <!DOCTYPE html>
@@ -72,39 +76,81 @@ function entrada(array $p): void
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Iniciar sesión · Planta <?= h($p['siglas']) ?> · Control de Accesos · AVBA</title>
+<title><?= h($titulo) ?></title>
 <link rel="icon" href="assets/logos/avba.png">
-<meta name="theme-color" content="#0B2545">
-<link rel="stylesheet" href="css/ca.css">
-<style>.planta-nombre{display:inline-block;vertical-align:middle;font-size:.56em;font-weight:800;letter-spacing:.02em;line-height:1.2;padding:3px 10px;margin-left:6px;border-radius:999px;background:#fff3cd;color:#6b4e00;border:1px solid #e6c65c}</style>
+<meta name="theme-color" content="#050b22">
+<link rel="preload" href="css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/plantas.css?v=<?= (int)@filemtime(__DIR__ . '/css/plantas.css') ?>">
+<?php
+}
+
+/** El inicio de sesión de una planta que todavía no se instala, en su paisaje. Ver «LA QUE TODAVÍA NO SE INSTALA», arriba. */
+function entrada(array $p): void
+{
+    cabeza('Iniciar sesión · Planta ' . $p['siglas'] . ' · Control de Accesos · AVBA');
+    ?>
 </head>
-<body>
-<header class="cab">
-  <img src="assets/logos/avba.png" alt="AVBA">
-  <h1>Control de Accesos <span class="planta-nombre">Planta <?= h($p['siglas']) ?></span></h1>
-  <p><?= h($p['nombre'] . ' · ' . $p['lugar']) ?></p>
+<body class="entrada" style="<?= h(colores($p['clave'])) ?>">
+<?= piezas() ?>
+
+<div class="escena" aria-hidden="true"><?= escena($p['clave']) ?></div>
+<header class="barra">
+  <span class="marca"><img src="assets/logos/avba.png" alt="AVBA" width="440" height="321"></span>
+  <a class="regresa" href="plantas.php">← Elegir otra planta</a>
 </header>
-<main>
-  <form class="card" id="f-login">
+<main class="caja"><div>
+  <h1>Planta <?= h($p['siglas']) ?></h1>
+  <p class="donde"><?= h($p['nombre'] . ' · ' . $p['lugar']) ?></p>
+  <form class="vidrio" id="f-login">
     <h2>Iniciar sesión</h2>
-    <p style="margin-bottom:14px">Con tu cuenta de Control de Accesos de esta planta.</p>
-    <div class="aviso info" id="aviso" hidden role="alert">La planta <?= h($p['siglas']) ?> todavía no tiene cuentas registradas. Cuando esté lista, aquí vas a entrar con tu usuario y tu contraseña.</div>
-    <div class="campo"><label for="usuario">Usuario</label>
-      <input id="usuario" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="50"></div>
-    <div class="campo"><label for="password">Contraseña</label>
-      <input id="password" type="password" autocomplete="off" required></div>
-    <button class="btn ancho" id="b-login" type="submit">Entrar</button>
+    <div class="aviso" id="aviso" hidden role="alert"></div>
+    <label for="usuario">Usuario</label>
+    <input id="usuario" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="50">
+    <label for="password">Contraseña</label>
+    <input id="password" type="password" autocomplete="off" required>
+    <button id="b-login" type="submit">Entrar</button>
   </form>
-  <p style="text-align:center;font-size:14px;margin-top:6px"><a href="plantas.php" style="color:var(--sub);display:inline-block;padding:12px">← Elegir otra planta</a></p>
-</main>
+</div></main>
 <script>
-document.getElementById('f-login').addEventListener('submit', function (e) {
-  e.preventDefault(); document.getElementById('password').value = ''; document.getElementById('aviso').hidden = false;
-});
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, PLANTA = <?= json_encode($p['siglas'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+  function decir(titulo, texto) {
+    $('aviso').className = 'aviso' + (titulo ? ' bien' : ''); $('aviso').textContent = '';
+    if (titulo) { var b = document.createElement('b'); b.textContent = titulo; $('aviso').appendChild(b); }
+    $('aviso').appendChild(document.createTextNode(texto)); $('aviso').hidden = false;
+  }
+  function pedir(url, datos, token) {
+    return fetch(url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: JSON.stringify(datos) }).then(function (r) { return r.json(); });
+  }
+  $('f-login').addEventListener('submit', function (e) {
+    e.preventDefault(); var b = $('b-login'), clave = $('password').value, token = '';
+    if (b.disabled) return; b.disabled = true; b.textContent = 'Entrando…'; $('password').value = ''; $('aviso').hidden = true;
+    pedir('api/index.php', { action: 'LOGIN', payload: { usuario: $('usuario').value.trim(), password: clave } }).then(function (r) {
+      token = r && r.status === 'success' && r.token || ''; return token ? pedir(location.href, {}, token) : null;
+    }).then(function (r) {
+      if (r && r.habilitada) decir('Tu cuenta ya está habilitada en ' + PLANTA, 'La planta todavía no entra en operación. El día que empiece, aquí mismo vas a entrar con este usuario y esta contraseña.');
+      else decir('', 'La planta ' + PLANTA + ' todavía no tiene cuentas registradas. Cuando esté lista, aquí vas a entrar con tu usuario y tu contraseña.');
+    }).catch(function () { decir('', navigator.onLine === false ? 'Sin conexión a internet.' : 'No se pudo conectar con el servidor. Inténtalo en un momento.'); })
+      .then(function () { b.disabled = false; b.textContent = 'Entrar'; if (token) pedir('api/index.php', { action: 'LOGOUT' }, token).catch(function () {}); });
+  });
+})();
 </script>
 </body>
 </html>
 <?php
+}
+
+/** ¿La cuenta de esa sesión (de ATC, donde viven las que ven varias) ya tiene marcada esta planta? Sólo consulta, y sólo lo de esa cuenta. */
+function habilitada(string $clave): bool
+{
+    require_once __DIR__ . '/config/config.php';
+    foreach (['helpers', 'ControlAccesos', 'Auth'] as $c) require_once __DIR__ . '/api/' . $c . '.php';
+    $token = preg_match('/^Bearer\s+(\S+)$/i', (string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''), $m) ? $m[1] : '';
+    $pdo = Database::conexion();
+    $yo = $token !== '' ? validarToken($pdo, $token) : null;
+    if (!$yo || !in_array((string)$yo['rol'], CuentasPlantas::ROLES, true)) return false;
+    $ve = CuentasPlantas::plantasDe($pdo, (int)$yo['id']);
+    return in_array($clave, $ve, true) || ($yo['rol'] === 'ADMIN' && in_array(CuentasPlantas::TODAS, $ve, true));
 }
 
 $plantas = plantas(dirname(__DIR__));
@@ -113,17 +159,16 @@ $plantas = plantas(dirname(__DIR__));
 if (isset($_GET['planta'])) {
     $una = array_values(array_filter($plantas, fn($p) => $p['clave'] === $_GET['planta']))[0] ?? null;
     if (!$una || $una['carpeta'] !== '') { header('Location: ' . ($una ? '../' . $una['carpeta'] . '/login.html' : 'plantas.php'), true, 302); exit; }
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+        header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+        try { $si = habilitada($una['clave']); } catch (\Throwable $e) { error_log('[plantas.php] ' . $e->getMessage()); $si = false; }
+        echo json_encode(['habilitada' => $si]); exit;
+    }
     entrada($una); exit;
 }
+
+cabeza('Control de Accesos — elige la planta');
 ?>
-<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="robots" content="noindex, nofollow">
-<link rel="icon" href="assets/logos/avba.png">
-<title>Control de Accesos — elige la planta</title>
 <script>
 /* Quien ya entró y sólo ve una planta pasa directo a la suya. Cada planta guarda su sesión con su prefijo: «ca_sesion» (ATC),
    «ca_cdu_sesion»… (conexion/LEEME.md). En la app no hay menú: es de una planta. */
@@ -142,68 +187,36 @@ if (isset($_GET['planta'])) {
   } catch (e) {}                                   // sin poder saberlo, el menú
 })();
 </script>
-<style>
-:root{
-  --azul:#185FA5; --azul-dark:#0C447C; --azul-light:#E6F1FB; --oro:#C49A28;
-  --texto:#1a1a2e; --texto-sub:#5a6072; --borde:#dfe5ef; --gris-bg:#f0f4f9;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--gris-bg);color:var(--texto);min-height:100vh;display:flex;flex-direction:column}
-.hero{
-  background:radial-gradient(1100px 380px at 15% -10%, rgba(24,95,165,.55), transparent 60%),
-             radial-gradient(900px 340px at 90% 0%, rgba(196,154,40,.20), transparent 55%),
-             linear-gradient(160deg,#0B2545 0%,#0C447C 100%);
-  color:#fff;padding:18px 18px 66px;text-align:center;
-}
-.regresa{display:inline-flex;align-items:center;min-height:44px;color:#fff;font-size:14px;font-weight:600;text-decoration:none;padding:0 6px;border-radius:8px}
-.regresa:hover{text-decoration:underline}
-.regresa:focus-visible{outline:3px solid #F2D68A;outline-offset:2px}
-.barra{max-width:1080px;margin:0 auto;text-align:left}
-.marca{display:inline-block;margin:6px auto 16px;padding:12px 24px;border-radius:18px;background:#fff;box-shadow:0 14px 38px rgba(0,0,0,.32)}
-.marca img{display:block;width:140px;max-width:46vw;height:auto}
-.hero h1{font-size:27px;line-height:1.2}
-.hero p{font-size:15.5px;color:rgba(255,255,255,.85);margin-top:6px}
-.wrap{max-width:1080px;margin:-36px auto 0;padding:0 18px 40px;width:100%;flex:1}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px;list-style:none}
-.planta{
-  display:flex;align-items:center;gap:14px;width:100%;min-height:104px;text-decoration:none;color:inherit;background:#fff;
-  border:1px solid rgba(0,0,0,.06);border-left:5px solid var(--azul);border-radius:16px;padding:16px 18px;
-  box-shadow:0 3px 14px rgba(12,68,124,.09);transition:box-shadow .18s ease,border-color .18s ease;
-}
-.planta:hover{box-shadow:0 14px 34px rgba(12,68,124,.18);border-left-color:var(--oro)}
-.planta:focus-visible{outline:3px solid var(--azul);outline-offset:3px}
-.ico{width:50px;height:50px;border-radius:14px;flex:none;background:var(--azul-light);color:var(--azul-dark);display:flex;align-items:center;justify-content:center}
-.ico svg{width:27px;height:27px}
-.planta b{display:block;font-size:21px;line-height:1.2;overflow-wrap:anywhere}
-.planta strong{display:block;font-size:15px;line-height:1.3;margin-top:3px}
-.planta small{display:block;font-size:13px;line-height:1.35;color:var(--texto-sub);margin-top:1px}
-.grid li{display:flex}
-.ir{margin-left:auto;font-size:20px;font-weight:700;color:var(--azul);white-space:nowrap}
-.nota{margin-top:22px;font-size:13.5px;color:var(--texto-sub);text-align:center;line-height:1.5}
-.pie{text-align:center;padding:20px 18px 26px;font-size:12px;color:var(--texto-sub);border-top:1px solid var(--borde);background:#fff}
-@media(max-width:560px){.grid{grid-template-columns:1fr}.hero h1{font-size:24px}.grid{gap:12px}.planta{min-height:88px;padding:13px 18px}}
-@media(max-width:400px){.planta{gap:12px;padding:13px 14px}.ico{width:44px;height:44px}}   /* en un teléfono angosto, que el nombre quepa en un renglón */
-</style>
 </head>
 <body>
+<?= piezas() ?>
+
 <header class="hero">
-  <div class="barra"><a class="regresa" href="../">← Todas las plataformas</a></div>
-  <div class="marca"><img src="assets/logos/avba.png" alt="AVBA"></div>
-  <h1>Control de Accesos</h1>
-  <p>¿A qué planta quieres entrar?</p>
+  <div class="mapa" id="mapa" aria-hidden="true"><canvas id="suelo"></canvas><canvas id="luces"></canvas></div>
+  <div class="barra">
+    <span class="marca"><img src="assets/logos/avba.png" alt="AVBA" width="440" height="321"></span>
+    <a class="regresa" href="../">← Todas las plataformas</a>
+  </div>
+  <div class="titulo">
+    <h1>Control de Accesos</h1>
+    <p>¿A qué planta quieres entrar?</p>
+  </div>
 </header>
 <main class="wrap">
   <ul class="grid">
-<?php foreach ($plantas as $p): ?>
-    <li><a class="planta" href="<?= h($p['carpeta'] !== '' ? '../' . $p['carpeta'] . '/index.html?planta=' . $p['clave'] : 'plantas.php?planta=' . $p['clave']) ?>" data-clave="<?= h($p['clave']) ?>">
-      <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l6 4V9l6 4V4h5v17z"/><path d="M7.5 17h1M12 17h1M16.5 17h1"/></svg></span>
-      <span><b><?= h($p['siglas']) ?></b><?php if ($p['nombre'] !== ''): ?><strong><?= h($p['nombre']) ?></strong><?php endif; ?><?php if ($p['lugar'] !== ''): ?><small><?= h($p['lugar']) ?></small><?php endif; ?></span>
-      <span class="ir" aria-hidden="true">→</span>
+<?php foreach ($plantas as $i => $p): $ya = $p['carpeta'] !== ''; ?>
+    <li style="--i:<?= $i ?>"><a class="planta<?= $ya ? ' viva' : '' ?>" href="<?= h($ya ? '../' . $p['carpeta'] . '/index.html?planta=' . $p['clave'] : 'plantas.php?planta=' . $p['clave']) ?>" data-clave="<?= h($p['clave']) ?>" style="<?= h(colores($p['clave'])) ?>">
+      <span class="escena" aria-hidden="true"><?= escena($p['clave']) ?></span>
+      <span class="datos"><b><?= h($p['siglas']) ?></b><?php if ($p['nombre'] !== ''): ?><strong><?= h($p['nombre']) ?></strong><?php endif; ?><?php if ($p['lugar'] !== ''): ?><small><?= h($p['lugar']) ?></small><?php endif; ?></span>
+      <?php if ($ya): ?><span class="servicio"><i></i>En servicio</span><?php endif; ?>
+
+      <span class="ir" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
     </a></li>
 <?php endforeach; ?>
   </ul>
   <p class="nota">Cada planta pide su usuario y su contraseña. Si tu cuenta ve varias, entras una vez y te sirve en todas.</p>
 </main>
 <footer class="pie">AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.</footer>
+<script src="js/plantas-mapa.js"></script>
 </body>
 </html>

@@ -465,6 +465,11 @@
         var si = todas || marcadas.indexOf(x.clave) >= 0;
         return casilla(x.clave, 'Planta ' + esc(x.nombre), si, !mia && (si || MIS_PLANTAS.indexOf(x.clave) >= 0));
       }).join('') +
+      // Las que ya se le dieron y todavía no operan (el menú de las plantas las tiene; plantas.php): salen marcadas, para que guardar otra cosa
+      // de la cuenta no se las quite. El día que se instalen, entra a ellas con el mismo usuario
+      marcadas.filter(function (x) { return x !== 'todas' && !PLANTAS_OTRAS.some(function (o) { return o.clave === x; }); }).map(function (x) {
+        return casilla(x, 'Planta ' + esc(nombrePlanta(x)) + ' <span style="font-weight:500;color:var(--sub)">(aún no opera)</span>', true, !mia);
+      }).join('') +
       casilla('todas', '<b>Todas las plantas</b> <span style="font-weight:500;color:var(--sub)">(también las que se agreguen después)</span>', todas, !mia && (todas || VEO_TODAS));
     var noPuedo = PLANTAS_OTRAS.filter(function (x) { return MIS_PLANTAS.indexOf(x.clave) < 0; });
     $('s-plantas-no').hidden = !mia && !noPuedo.length;

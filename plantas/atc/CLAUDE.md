@@ -73,7 +73,7 @@ El detalle de cada tema está en `docs/`: léelo antes de cambiar algo. Se escri
 ### Archivos
 
 - `index.html` — La entrada: sin sesión, «Iniciar sesión»; con sesión, el menú de cada perfil · [detalle](docs/archivos/index.md)
-- `plantas.php` — El menú de las plantas: lo que abre la dirección corta (`.htaccess`); no es parte del programa de ATC · [detalle](docs/archivos/plantas.php.md)
+- `plantas.php`, `plantas-escenas.php`, `js/plantas-mapa.js`, `css/plantas.css` — El menú de las plantas (el mapa y los paisajes): lo que abre la dirección corta (`.htaccess`); no es parte del programa de ATC · [detalle](docs/archivos/plantas.php.md)
 - `login.html` — Inicio de sesión; la cuenta dice de qué planta es; crea la primera cuenta · [detalle](docs/archivos/login.md)
 - `cuentas.html` — Cuentas (Administración): alta, perfil, plantas que puede ver, correos del cliente · [detalle](docs/archivos/cuentas.md)
 - `descargar.php` — Fotos, PDF, Excel y comprobantes, sólo con sesión y con una lista blanca por perfil · [detalle](docs/archivos/descargar.php.md)
