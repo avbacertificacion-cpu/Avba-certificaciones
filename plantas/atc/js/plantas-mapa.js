@@ -3,7 +3,7 @@
 
    Pedido del usuario (24/12/2026): «necesito que ese menú donde aparecen las plantas sea extremadamente atractivo. Visualmente se vea muy
    impresionante». Es adorno: el menú son las tarjetas (ligas normales), y sin este archivo funciona igual.
-     · Las que ya están en servicio, en dorado; las demás, en azul. Al pasar por una tarjeta (o llegar con el teclado) su haz crece y sale su
+     · Todas las plantas, en dorado (CA_MAPA(claves) deja en azul las que se le digan). Al pasar por una tarjeta (o llegar con el teclado) su haz crece y sale su
        nombre; si nadie toca nada, va recorriendo las plantas.
      · Ligero para las tabletas: lo dibuja en un <canvas>, a 30 cuadros por segundo, y se detiene si el mapa no se ve o la pestaña está
        atrás. Con «reducir movimiento», queda quieto.
@@ -49,16 +49,15 @@
   Array.prototype.forEach.call(document.querySelectorAll('.planta[data-clave]'), function (a) {
     var c = a.getAttribute('data-clave'), l = LUGARES[c], t = function (q) { var e = a.querySelector(q); return e ? e.textContent : ''; };
     tarjetas[c] = a;
-    if (l) PLANTAS.push({ clave: c, x: l[0], y: l[1], alto: l[2], siglas: t('b'), nombre: t('strong'), viva: a.classList.contains('viva'), corre: 0, fuerza: 0 });
+    if (l) PLANTAS.push({ clave: c, x: l[0], y: l[1], alto: l[2], siglas: t('b'), nombre: t('strong'), viva: true, corre: 0, fuerza: 0 });
   });
   var de = {}; PLANTAS.forEach(function (p) { de[p.clave] = p; });
 
   var PUNTOS = [], S = 0.40;
   RENGLONES.forEach(function (r) {
     for (var i = 1; i < r.length; i += 2) for (var c = r[i]; c < r[i] + r[i + 1]; c++) {
-      var x = (c + (r[0] & 1 ? 0.5 : 0)) * S, y = r[0] * S * 0.866, cerca = 0;
-      PLANTAS.forEach(function (p) { var d = Math.hypot(x - p.x, y - p.y); cerca = Math.max(cerca, Math.exp(-d * d / 1.6) * (p.viva ? 1 : 0.75)); });
-      PUNTOS.push([x, y, cerca]);
+      var x = (c + (r[0] & 1 ? 0.5 : 0)) * S, y = r[0] * S * 0.866;
+      PUNTOS.push([x, y, 0]);
     }
   });
 
@@ -70,7 +69,10 @@
     var tope = Math.min(an, 1500);
     U = chico ? Math.min(an / 29.5, (al - 225) / 13.4) : Math.min(tope * 0.64 / 28.5, al / 17);
     cx = chico ? an / 2 - U * 0.4 : an / 2 + tope * 0.5 - U * 15.4 - 14; cy = chico ? al - U * 7.4 - 24 : al * 0.545;
-    PUNTOS.forEach(function (d) { var p = pro(d[0], d[1], 0); d[3] = p[0]; d[4] = p[1]; d[5] = p[2]; });
+    PUNTOS.forEach(function (d) {                                      // d[2]: qué tan cerca está de una central (de 0 a 1)
+      d[2] = 0; PLANTAS.forEach(function (p) { var r = Math.hypot(d[0] - p.x, d[1] - p.y); d[2] = Math.max(d[2], Math.exp(-r * r / 1.6) * (p.viva ? 1 : 0.5)); });
+      var p = pro(d[0], d[1], 0); d[3] = p[0]; d[4] = p[1]; d[5] = p[2];
+    });
     pintarSuelo();
   }
   function pro(x, y, z) { var k = F / (F + y * CA - z * SA); return [cx + x * k * U, cy - (y * SA + z * CA) * k * U, k]; }        // del mapa a la pantalla
@@ -210,5 +212,6 @@
   // Las tarjetas que no se ven, quietas (en un teléfono sólo se ven cuatro)
   if (window.IntersectionObserver) { var mira = new IntersectionObserver(function (l) { l.forEach(function (x) { x.target.classList.toggle('lejos', !x.isIntersecting); }); }, { rootMargin: '60px' }); Object.keys(tarjetas).forEach(function (c) { mira.observe(tarjetas[c]); }); }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (quieto) todo(); });
+  window.CA_MAPA = function (azules) { PLANTAS.forEach(function (p) { p.viva = azules.indexOf(p.clave) < 0; }); todo(); };
   todo(); anda();
 })();

@@ -14,10 +14,13 @@
      agregando al menú, aunque aún no tengamos nada adicional»): las 12 de MENU, con las siglas que usa el cliente. Las instaladas (carpeta
      controlaccesos-<clave> con su config/config.php) van primero y abren la suya; una planta nueva que no esté en MENU sale sola, con el
      «nombre» y el «nombreCompleto» de sus reglas (api/plantas/<clave>.json). De config.php sólo se mira si existe, no se lee.
+   · A TODOS LES PARECE QUE LAS DOCE ESTÁN HABILITADAS (pedido del usuario, 24/12/2026: «a los demás que visiten les debe parecer que todo está
+     habilitado»): las tarjetas y el mapa son iguales para todas. Cuáles aún no operan sólo lo sabe la cuenta que ya las tiene marcadas
+     (cuentas_plantas), con su sesión abierta: lo contesta el servidor (contestar) y el código de la página no lo dice.
    · LA QUE TODAVÍA NO SE INSTALA (?planta=atv): «Que cuando alguien ingrese lo mande al inicio de sesión nada más, aunque no haya usuarios
-     registrados ni nada». Se ve su inicio de sesión. Si la cuenta (de ATC, donde viven las que ven varias) ya la tiene marcada, le dice que ya
-     está habilitada («también habilítale todas las plantas, aun cuando todavía no estén operativas»); a los demás, que la planta aún no tiene
-     cuentas. No deja sesión abierta. El día que se instale, la misma liga lleva a su inicio de sesión.
+     registrados ni nada». Su inicio de sesión contesta como el de cualquiera: «Usuario o contraseña incorrectos» o, si la cuenta es buena,
+     que no tiene acceso a esa planta. A la que ya la tiene marcada, que está habilitada y todavía no opera. No deja sesión abierta. El día que
+     se instale, la misma liga lleva a su inicio de sesión.
    · CÓMO SE VE: «extremadamente atractivo. Visualmente se vea muy impresionante». El mapa, js/plantas-mapa.js; los paisajes, plantas-escenas.php;
      el estilo, css/plantas.css. El detalle y por qué va en capas: docs/archivos/plantas.php.md.
    · CADA QUIEN A SU PLANTA (pedido del usuario: «Ellos no tienen por qué seleccionar una»): si en este navegador hay una sesión abierta
@@ -114,10 +117,10 @@ function entrada(array $p): void
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); }, PLANTA = <?= json_encode($p['siglas'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
-  function decir(titulo, texto) {
-    $('aviso').className = 'aviso' + (titulo ? ' bien' : ''); $('aviso').textContent = '';
-    if (titulo) { var b = document.createElement('b'); b.textContent = titulo; $('aviso').appendChild(b); }
-    $('aviso').appendChild(document.createTextNode(texto)); $('aviso').hidden = false;
+  function decir(r) {
+    $('aviso').className = 'aviso ' + (r.titulo ? 'bien' : 'mal'); $('aviso').textContent = '';
+    if (r.titulo) { var b = document.createElement('b'); b.textContent = r.titulo; $('aviso').appendChild(b); }
+    $('aviso').appendChild(document.createTextNode(r.texto)); $('aviso').hidden = false;
   }
   function pedir(url, datos, token) {
     return fetch(url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: JSON.stringify(datos) }).then(function (r) { return r.json(); });
@@ -126,11 +129,10 @@ function entrada(array $p): void
     e.preventDefault(); var b = $('b-login'), clave = $('password').value, token = '';
     if (b.disabled) return; b.disabled = true; b.textContent = 'Entrando…'; $('password').value = ''; $('aviso').hidden = true;
     pedir('api/index.php', { action: 'LOGIN', payload: { usuario: $('usuario').value.trim(), password: clave } }).then(function (r) {
-      token = r && r.status === 'success' && r.token || ''; return token ? pedir(location.href, {}, token) : null;
-    }).then(function (r) {
-      if (r && r.habilitada) decir('Tu cuenta ya está habilitada en ' + PLANTA, 'La planta todavía no entra en operación. El día que empiece, aquí mismo vas a entrar con este usuario y esta contraseña.');
-      else decir('', 'La planta ' + PLANTA + ' todavía no tiene cuentas registradas. Cuando esté lista, aquí vas a entrar con tu usuario y tu contraseña.');
-    }).catch(function () { decir('', navigator.onLine === false ? 'Sin conexión a internet.' : 'No se pudo conectar con el servidor. Inténtalo en un momento.'); })
+      token = r && r.status === 'success' && r.token || '';
+      if (token) return pedir(location.href, {}, token);
+      return { texto: r && r.codigo !== 'OTRA_PLANTA' && r.message || 'Tu cuenta no tiene acceso a la planta ' + PLANTA + '.' };
+    }).then(decir).catch(function () { decir({ texto: navigator.onLine === false ? 'Sin conexión a internet.' : 'No se pudo conectar con el servidor. Inténtalo en un momento.' }); })
       .then(function () { b.disabled = false; b.textContent = 'Entrar'; if (token) pedir('api/index.php', { action: 'LOGOUT' }, token).catch(function () {}); });
   });
 })();
@@ -140,8 +142,9 @@ function entrada(array $p): void
 <?php
 }
 
-/** ¿La cuenta de esa sesión (de ATC, donde viven las que ven varias) ya tiene marcada esta planta? Sólo consulta, y sólo lo de esa cuenta. */
-function habilitada(string $clave): bool
+/** De las plantas que todavía no se instalan, las que tiene marcadas la cuenta de esa sesión (de ATC, donde viven las que ven varias): sólo a ella
+    se le dice que aún no operan. Para cualquier otra, o sin sesión, ninguna. Sólo consulta. */
+function porOperar(array $plantas): array
 {
     ob_start();                                                        // el config.php del servidor empieza con una marca invisible (BOM): que no salga en la respuesta
     require_once __DIR__ . '/config/config.php';
@@ -150,24 +153,33 @@ function habilitada(string $clave): bool
     $token = preg_match('/^Bearer\s+(\S+)$/i', (string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''), $m) ? $m[1] : '';
     $pdo = Database::conexion();
     $yo = $token !== '' ? validarToken($pdo, $token) : null;
-    if (!$yo || !in_array((string)$yo['rol'], CuentasPlantas::ROLES, true)) return false;
+    if (!$yo || !in_array((string)$yo['rol'], CuentasPlantas::ROLES, true)) return [];
     $ve = CuentasPlantas::plantasDe($pdo, (int)$yo['id']);
-    return in_array($clave, $ve, true) || ($yo['rol'] === 'ADMIN' && in_array(CuentasPlantas::TODAS, $ve, true));
+    $todas = $yo['rol'] === 'ADMIN' && in_array(CuentasPlantas::TODAS, $ve, true);
+    return array_values(array_filter(array_column(array_filter($plantas, fn($p) => $p['carpeta'] === ''), 'clave'), fn($c) => $todas || in_array($c, $ve, true)));
+}
+/** Lo que se le contesta a una sesión (POST): en el menú, qué dice cada tarjeta; en el inicio de sesión de una planta, si ya la tiene. */
+function contestar(array $plantas, ?array $una): void
+{
+    header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+    try { $faltan = porOperar($plantas); } catch (\Throwable $e) { error_log('[plantas.php] ' . $e->getMessage()); $faltan = []; }
+    if (!$una) $r = $faltan ? ['faltan' => $faltan, 'si' => 'En servicio', 'no' => 'Aún no opera'] : ['faltan' => []];
+    elseif (in_array($una['clave'], $faltan, true)) $r = ['titulo' => 'Tu cuenta ya está habilitada en ' . $una['siglas'], 'texto' => 'La planta todavía no entra en operación. El día que empiece, aquí mismo vas a entrar con este usuario y esta contraseña.'];
+    else $r = ['texto' => 'Tu cuenta no tiene acceso a la planta ' . $una['siglas'] . '.'];
+    echo json_encode($r, JSON_UNESCAPED_UNICODE);
 }
 
 $plantas = plantas(dirname(__DIR__));
+$pregunta = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 
 // ── El inicio de sesión de una planta: el suyo si ya está instalada; si no, el de aquí ──
 if (isset($_GET['planta'])) {
     $una = array_values(array_filter($plantas, fn($p) => $p['clave'] === $_GET['planta']))[0] ?? null;
     if (!$una || $una['carpeta'] !== '') { header('Location: ' . ($una ? '../' . $una['carpeta'] . '/login.html' : 'plantas.php'), true, 302); exit; }
-    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-        header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
-        try { $si = habilitada($una['clave']); } catch (\Throwable $e) { error_log('[plantas.php] ' . $e->getMessage()); $si = false; }
-        echo json_encode(['habilitada' => $si]); exit;
-    }
+    if ($pregunta) { contestar($plantas, $una); exit; }
     entrada($una); exit;
 }
+if ($pregunta) { contestar($plantas, null); exit; }
 
 cabeza('Control de Accesos — elige la planta');
 ?>
@@ -207,11 +219,9 @@ cabeza('Control de Accesos — elige la planta');
 <main class="wrap">
   <ul class="grid">
 <?php foreach ($plantas as $i => $p): $ya = $p['carpeta'] !== ''; ?>
-    <li style="--i:<?= $i ?>"><a class="planta<?= $ya ? ' viva' : '' ?>" href="<?= h($ya ? '../' . $p['carpeta'] . '/index.html?planta=' . $p['clave'] : 'plantas.php?planta=' . $p['clave']) ?>" data-clave="<?= h($p['clave']) ?>" style="<?= h(colores($p['clave'])) ?>">
+    <li style="--i:<?= $i ?>"><a class="planta" href="<?= h($ya ? '../' . $p['carpeta'] . '/index.html?planta=' . $p['clave'] : 'plantas.php?planta=' . $p['clave']) ?>" data-clave="<?= h($p['clave']) ?>" style="<?= h(colores($p['clave'])) ?>">
       <span class="escena" aria-hidden="true"><?= escena($p['clave']) ?></span>
       <span class="datos"><b><?= h($p['siglas']) ?></b><?php if ($p['nombre'] !== ''): ?><strong><?= h($p['nombre']) ?></strong><?php endif; ?><?php if ($p['lugar'] !== ''): ?><small><?= h($p['lugar']) ?></small><?php endif; ?></span>
-      <?php if ($ya): ?><span class="servicio"><i></i>En servicio</span><?php endif; ?>
-
       <span class="ir" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
     </a></li>
 <?php endforeach; ?>
@@ -220,5 +230,22 @@ cabeza('Control de Accesos — elige la planta');
 </main>
 <footer class="pie">AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.</footer>
 <script src="js/plantas-mapa.js"></script>
+<?php /* A la cuenta que tiene marcadas plantas que aún no operan (y sólo a ella, con su sesión abierta) se le dice cuáles son: lo contesta el servidor.
+         A todos los demás las doce les salen iguales. Estas letras no llegan al navegador. */ ?>
+<script>
+(function () {
+  try {
+    var s = JSON.parse(localStorage.getItem('ca_sesion') || 'null'); if (!s || !s.token) return;
+    fetch('plantas.php', { method: 'POST', headers: { Authorization: 'Bearer ' + s.token } }).then(function (r) { return r.json(); }).then(function (r) {
+      if (!r.faltan || !r.faltan.length) return;
+      Array.prototype.forEach.call(document.querySelectorAll('.planta'), function (a) {
+        var falta = r.faltan.indexOf(a.getAttribute('data-clave')) >= 0, e = document.createElement('span');
+        a.classList.add(falta ? 'falta' : 'viva'); e.className = 'rotulo'; e.appendChild(document.createElement('i')); e.appendChild(document.createTextNode(falta ? r.no : r.si)); a.appendChild(e);
+      });
+      if (window.CA_MAPA) CA_MAPA(r.faltan);
+    }).catch(function () {});
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>

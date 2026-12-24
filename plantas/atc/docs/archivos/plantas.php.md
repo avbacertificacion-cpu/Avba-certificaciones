@@ -7,11 +7,10 @@ Vive en la carpeta de ATC porque ésa es la dirección, pero **no es parte del p
 sesión de una planta que todavía no se instala, abajo).
 
 - **Cómo se ve** (24/12/2026; el usuario: «necesito que ese menú donde aparecen las plantas sea extremadamente atractivo. Visualmente se vea muy impresionante»):
-  - Arriba, **México de noche en perspectiva con un haz de luz en cada central** (`js/plantas-mapa.js`): dorado las que ya están en servicio, azul las demás. Va
-    recorriendo las plantas; al pasar por una tarjeta (o llegar con el teclado), se enciende la suya. Es adorno: el menú son las tarjetas, ligas normales.
+  - Arriba, **México de noche en perspectiva con un haz de luz en cada central** (`js/plantas-mapa.js`). Va recorriendo las plantas; al pasar por una tarjeta (o llegar con
+    el teclado), se enciende la suya. Es adorno: el menú son las tarjetas, ligas normales.
   - **Cada tarjeta lleva el paisaje de su tierra** (`plantas-escenas.php`): el puerto de Altamira, el Cerro de la Silla, la Huasteca, el desierto de La Laguna, la bahía de
     Topolobampo, el Pacífico, los aerogeneradores de La Venta. Son dibujos (SVG), sin fotografías; las centrales, de ciclo combinado, y La Venta III, eólica.
-  - «En servicio» sale sola en las instaladas. En las demás no se dice nada: no hay que prometer fechas.
   - **Una planta nueva en el menú**: agregar su lugar en `LUGARES` (`js/plantas-mapa.js`) y su paisaje en `PAISAJES` (`plantas-escenas.php`). Sin eso también sale: sin luz en el
     mapa y con el paisaje «otra».
   - **Ligero a propósito** (hay tabletas sencillas): lo fijo se dibuja una vez y sólo se repinta lo que se mueve (dos `<canvas>`; dos SVG por tarjeta, el de lo que se mueve es
@@ -32,12 +31,17 @@ sesión de una planta que todavía no se instala, abajo).
     cliente tiene dos: El Clérigo (CLR) y Tamazunchale I (TMH), que no está instalada.
 - **La que todavía no se instala** abre `plantas.php?planta=atv`: sólo su inicio de sesión («que cuando alguien ingrese lo mande al inicio de sesión nada más, aunque no
   haya usuarios registrados ni nada»). Cuando se instale, esa misma liga lleva a su `login.html`.
-  - **A quien ya la tiene marcada le dice «Tu cuenta ya está habilitada»** (24/12/2026; el usuario, de una cuenta de administrador de la planta: «también habilítale todas las
-    plantas, aun cuando todavía no estén operativas»). Las cuentas que ven varias viven en ATC: el usuario y la contraseña van a su inicio de sesión de siempre
-    (`api/index.php`, `LOGIN`, con su límite de intentos), con esa sesión se pregunta si la tiene marcada (`habilitada()`: un POST a esta misma página, que sólo contesta sí o
-    no de esa cuenta) y se cierra (`LOGOUT`). En el navegador no se guarda nada. A todos los demás, también con la contraseña mal, les dice que la planta aún no tiene cuentas.
+  - **Contesta como el de cualquier planta**: el usuario y la contraseña van al inicio de sesión de ATC, donde viven las cuentas que ven varias (`api/index.php`, `LOGIN`, con
+    su límite de intentos). «Usuario o contraseña incorrectos» o, si la cuenta es buena, «Tu cuenta no tiene acceso a la planta ATV». No deja sesión abierta (`LOGOUT`) ni
+    guarda nada en el navegador.
   - Esas claves se ponen por ahora en la base (`cuentas_plantas`, con `CuentasPlantas::guardar`): «Cuentas» no deja marcar una planta sin instalar, pero **sí conserva las que ya
     tiene** («aún no opera»; `cuentas.html`, `pintarPlantasForm`). El día que se instale, esa cuenta entra sin hacer nada más.
+- **A todos les parece que las doce están habilitadas** (24/12/2026; el usuario: «a los demás que visiten les debe parecer que todo está habilitado»; sólo dos cuentas deben
+  ver que no). Las tarjetas y el mapa salen iguales para todas, y ni los textos ni el código de la página dicen cuáles faltan. Tampoco se afirma nada que no sea («En servicio»
+  no sale para las visitas). **Cuáles aún no operan sólo lo sabe la cuenta que ya las tiene marcadas** (`cuentas_plantas`: Administración con «todas», o a la que se le dieron esas
+  claves), con su sesión de ATC abierta: la página se lo pregunta al servidor (un POST con su sesión, `porOperar` y `contestar`) y entonces las tarjetas dicen «En servicio» o
+  «Aún no opera» y el mapa deja en azul las que faltan (`CA_MAPA`). En el inicio de sesión de esa planta le dice «Tu cuenta ya está habilitada». A cualquier otra sesión, o sin
+  sesión, no se le dice nada. Darle a otra cuenta una planta sin instalar es también dejarle ver esto.
 - **Quien sólo ve una planta no elige**: si en ese navegador hay una sola sesión vigente (`ca_sesion`, `ca_<clave>_sesion`) de una cuenta de una planta, pasa directo
   a la suya. Administración, el cliente que ve varias y quien no ha entrado ven el menú. En la app no hay menú.
 - **La primera vez, siempre se pasa por aquí** (24/12/2026; el usuario: «si es la primera vez que alguien abre el link, aun cuando tengan la URL completa como CDU, TMZ y

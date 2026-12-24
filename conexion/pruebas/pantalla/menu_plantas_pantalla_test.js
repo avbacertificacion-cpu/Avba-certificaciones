@@ -1,8 +1,8 @@
 // EL MENÚ DE LAS PLANTAS (plantas/atc/plantas.php): lo que abre la dirección corta, gestion.avba.com.mx/controlaccesos/. Pedido del usuario
 // (24/12/2026): «quisiera que al entrar sea solo gestion.avba.com.mx/controlaccesos y ahí me aparezca el menú de las plantas».
 //  1) las plantas instaladas salen solas  2) cada una lleva a la suya y Administración entra una vez  3) quien sólo ve una planta pasa directo
-//  6) las que todavía no se instalan abren su inicio de sesión: reconoce a quien ya la tiene marcada en Cuentas y a los demás les dice que aún no hay
-//     cuentas; el día que se instalen, la misma liga lleva al suyo. En Cuentas, esas plantas no se pierden al guardar otra cosa.
+//  6) las que todavía no se instalan abren su inicio de sesión, que contesta como el de cualquiera; a quien ya la tiene marcada en Cuentas le dice que
+//     aún no opera. «A los demás que visiten les debe parecer que todo está habilitado»: las doce salen iguales. El día que se instalen, la misma liga lleva al suyo. En Cuentas, esas plantas no se pierden al guardar otra cosa.
 //  7) «extremadamente atractivo»: el mapa y los paisajes, sin nada de otro sitio, en cualquier pantalla, sin JavaScript y con «reducir movimiento».
 //  4) la entrada de ATC (index.html) y lo que abre la app (accesos.html) siguen igual  5) la dirección corta abre el menú (.htaccess).
 // Con las plantas de verdad en localhost:8796 (plantas.sh). El servidor de PHP no lee .htaccess: aquí se abre plantas.php.
@@ -38,6 +38,8 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
     INVENTADAS.forEach(x => fs.rmSync(DIR + x, { recursive: true, force: true }));
     await p.reload(); l = await lista(p); ok(l.length === TODAS && l.slice(0, 3).join() === YA.join(), 'hoy son doce: tres instaladas y nueve por instalar');
     ok(!/config|DB_|u218/.test(await p.content()), 'la página no enseña nada de la configuración');
+    const iguales = async z => { const v = await z.locator('.planta').evaluateAll(l => l.map(x => x.className.replace(' lejos', '') + '|' + x.innerText.split('\n').length + '|' + getComputedStyle(x).boxShadow)); return new Set(v).size === 1; };
+    ok(await iguales(p) && !/opera|servicio|habilitad|instalad/i.test((await (await fetch(MENU)).text()) + (await (await fetch(MENU + '?planta=atv')).text())), 'quien visita ve las doce iguales, y ni el código de la página dice cuáles faltan');
     if (CAP) await p.screenshot({ path: CAP + '/menu_plantas.png', fullPage: true });
 
     // ── 2) Administración: elige Tamazunchale, entra una vez y le sirve en todas ──
@@ -72,8 +74,8 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
       return p.locator('#aviso').innerText();
     };
     const abiertas = () => sql('SELECT COUNT(*) FROM sesiones_usuario'), antes = abiertas();
-    ok(/ATV todavía no tiene cuentas/.test(await prueba('atv', 'medico', 'prueba-local')), 'quien no la tiene marcada: dice que aún no tiene cuentas');
-    ok(/ATV todavía no tiene cuentas/.test(await prueba('atv', 'admin', 'otra-clave')), '…y con la contraseña mal, lo mismo (no dice que esa cuenta existe)');
+    ok(/^Tu cuenta no tiene acceso a la planta ATV\.$/.test(await prueba('atv', 'medico', 'prueba-local')), 'una cuenta buena que no la tiene marcada: no tiene acceso a esa planta (y nada más)');
+    ok(await prueba('atv', 'admin', 'otra-clave') === 'Usuario o contraseña incorrectos.' && await prueba('atv', 'nadie', 'otra-clave') === 'Usuario o contraseña incorrectos.', 'con la contraseña o el usuario mal, lo mismo que en cualquier planta');
     ok(/ya está habilitada en ATV/.test(await prueba('atv', 'admin', 'prueba-local')), 'Administración, que ve todas: su cuenta ya está habilitada');
     if (CAP) await p.screenshot({ path: CAP + '/menu_plantas_habilitada.png' });
     ok(pide.length && pide.every(u => u.startsWith(B + 'controlaccesos/')) && await p.inputValue('#password') === '' && await p.locator('form [name]').count() === 0, 'la contraseña sólo va al inicio de sesión de ATC');
@@ -84,12 +86,18 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
     const id = +sql("SELECT id FROM usuarios WHERE usuario = 'jefa.accesos'"), suyas = () => sql('SELECT plantas FROM cuentas_plantas WHERE usuario_id = ' + id);
     sql("UPDATE cuentas_plantas SET plantas = 'atv,cdu,lvt,tmz' WHERE usuario_id = " + id);
     ok(r.status === 'success' && /ya está habilitada en LVT/.test(await prueba('lvt', 'jefa.accesos', 'clave-de-prueba-1')), 'la administradora de la planta con LVT marcada: habilitada');
-    ok(/ETK todavía no tiene cuentas/.test(await prueba('etk', 'jefa.accesos', 'clave-de-prueba-1')), '…y en ETK, que no se le marcó, no');
-    for (const h of [{}, { Authorization: 'Bearer nada' }]) ok(await (await fetch(MENU + '?planta=atv', { method: 'POST', headers: h })).text() === '{"habilitada":false}', 'sin una sesión buena no contesta nada: ' + JSON.stringify(h));
+    ok(/^Tu cuenta no tiene acceso a la planta ETK\.$/.test(await prueba('etk', 'jefa.accesos', 'clave-de-prueba-1')), '…y en ETK, que no se le marcó, no');
+    for (const h of [{}, { Authorization: 'Bearer nada' }]) ok(await (await fetch(MENU + '?planta=atv', { method: 'POST', headers: h })).text() === '{"texto":"Tu cuenta no tiene acceso a la planta ATV."}' && await (await fetch(MENU, { method: 'POST', headers: h })).text() === '{"faltan":[]}', 'sin una sesión buena no se dice cuáles faltan: ' + JSON.stringify(h));
     const q = await pagina({ ca_sesion: { token: 'tok-admin', usuario: 'admin', nombre: 'Administración', rol: 'ADMIN', expira: '2099-01-01 00:00:00', plantas: [] } }); await q.goto(B + 'controlaccesos/cuentas.html');
     await q.locator(`.cuenta[data-id="${id}"] [data-editar]`).click();
     ok(await q.locator('#c-plantas input[data-planta=lvt]').isChecked() && /LVT\s+\(aún no opera\)/.test(await q.locator('#c-plantas').innerText()), 'en Cuentas, LVT sale marcada: «aún no opera»');
     await q.fill('#c-nombre', 'Jefa de accesos, otra vez'); await q.click('#b-guardar'); await q.waitForFunction(() => /otra vez/i.test(document.querySelector('#lista, main').innerText));
+    const tarjetas = async z => { await z.waitForTimeout(900); return z.locator('.planta').evaluateAll(l => l.map(x => x.dataset.clave + ':' + ((x.querySelector('.rotulo') || {}).textContent || '')).join()); };
+    await q.goto(MENU); let v = await tarjetas(q); ok(v.startsWith('atc:En servicio,cdu:En servicio,tmz:En servicio,tmh:Aún no opera,') && v.split('Aún no opera').length === 10, 'Administración, que ve todas, sí ve cuáles aún no operan (nueve)');
+    if (CAP) await q.screenshot({ path: CAP + '/menu_plantas_quien_sabe.png', fullPage: true });
+    const suya = (await (await fetch(B + 'controlaccesos/api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'LOGIN', payload: { usuario: 'jefa.accesos', password: 'clave-de-prueba-1' } }) })).json());
+    const w = await pagina({ ca_sesion: suya }); await w.goto(MENU); v = await tarjetas(w); ok(/lvt:Aún no opera$/.test(v) && v.split('Aún no opera').length === 3, 'la que tiene marcadas ATV y LVT, esas dos'); await w.context().close();
+    const m = await pagina({ ca_sesion: ses('CLIENTE', { token: 'tok-cliente', plantas: [{ clave: 'cdu', nombre: 'CDU' }] }) }); await m.goto(MENU); await m.waitForTimeout(900); ok(await iguales(m), 'el cliente, con su sesión abierta, ve las doce iguales'); await m.context().close();
     ok(suyas() === 'atv,cdu,lvt,tmz' && /otra vez/i.test(sql('SELECT nombre FROM usuarios WHERE id = ' + id)), 'y al cambiarle el nombre no pierde ninguna: ' + suyas()); await q.context().close();
     await p.getByText('Elegir otra planta').click(); await p.waitForURL(u => !u.search); ok((await lista(p)).length === TODAS, '«Elegir otra planta» regresa al menú');
     planta('controlaccesos-atv', { 'config/config.php': '<?php', 'api/index.php': '<?php', 'login.html': 'el de ATV', 'index.html': 'la de ATV' });

@@ -56,8 +56,9 @@ a{color:inherit}
 .planta small{display:block;font-size:13px;line-height:1.35;color:#d2ddf0;margin-top:1px;text-shadow:0 1px 8px rgba(0,0,0,.7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ir{position:absolute;right:16px;bottom:16px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);transition:background .25s,color .25s,transform .25s}
 .ir svg{width:17px;height:17px}
-.servicio{position:absolute;left:16px;top:14px;display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 9px;border-radius:999px;font-size:12px;font-weight:600;color:#fff3da;background:rgba(9,10,30,.62);border:1px solid rgba(255,198,92,.55)}
-.servicio i{width:8px;height:8px;border-radius:50%;background:var(--oro);box-shadow:0 0 0 0 rgba(255,198,92,.7);animation:late 2.2s infinite}
+.rotulo{position:absolute;left:16px;top:14px;display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 9px;border-radius:999px;font-size:12px;font-weight:600;color:#fff3da;background:rgba(9,10,30,.62);border:1px solid rgba(255,198,92,.55)}
+.rotulo i{width:8px;height:8px;border-radius:50%;background:var(--oro);box-shadow:0 0 0 0 rgba(255,198,92,.7);animation:late 2.2s infinite}
+.falta .escena{filter:saturate(.35) brightness(.72)}.falta .rotulo{color:#d3e2fa;border-color:rgba(150,190,255,.4)}.falta .rotulo i{background:#7fb2ff;animation:none}
 .viva{box-shadow:0 0 0 1.5px rgba(255,198,92,.6),0 14px 44px rgba(255,170,60,.18),0 14px 34px rgba(0,0,0,.42)}
 .planta:hover,.planta:focus-visible,.planta.foco{box-shadow:0 0 0 2px var(--filo),0 22px 60px rgba(0,0,0,.5),0 0 60px color-mix(in srgb,var(--filo) 34%,transparent)}
 .planta:hover::after,.planta:focus-visible::after{opacity:1}
@@ -101,6 +102,7 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #fff;
 .vidrio button{width:100%;min-height:52px;border:0;border-radius:13px;font:800 17px 'Inter Menu',system-ui,sans-serif;color:#101335;background:linear-gradient(180deg,#fff,var(--filo));cursor:pointer}
 .vidrio button:disabled{opacity:.6;cursor:default}
 .aviso{border-radius:14px;padding:13px 15px;margin-bottom:16px;font-size:15px;line-height:1.45;background:rgba(120,180,255,.16);border:1px solid rgba(150,200,255,.4)}
+.aviso.mal{background:rgba(255,95,95,.16);border-color:rgba(255,140,140,.55)}
 .aviso.bien{background:rgba(70,210,150,.16);border-color:rgba(110,235,180,.55)}
 .aviso b{display:block;font-size:17px;margin-bottom:4px}
 
@@ -112,7 +114,7 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #fff;
 }
 @media(max-width:600px){
   .hero{height:416px}.marca img{height:36px}.marca{padding:7px 12px}.regresa{font-size:13px;padding:0 13px}
-  .barra,.wrap,.caja{padding-left:14px;padding-right:14px}.titulo{padding-top:14px}.titulo h1{font-size:min(8.8vw,42px)}.servicio{left:auto;right:12px;top:12px}
+  .barra,.wrap,.caja{padding-left:14px;padding-right:14px}.titulo{padding-top:14px}.titulo h1{font-size:min(8.8vw,42px)}.rotulo{left:auto;right:12px;top:12px}
   .grid{grid-template-columns:1fr;gap:12px}.planta{height:132px;border-radius:20px}
   .planta::before{background:linear-gradient(90deg,rgba(3,6,20,.92) 0,rgba(3,6,20,.66) 38%,rgba(3,6,20,.06) 74%)}
   .datos{bottom:16px;left:16px}.planta b{font-size:34px}
