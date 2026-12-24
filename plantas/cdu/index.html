@@ -38,6 +38,7 @@
       <h2>Entrar a la plataforma</h2>
       <p>Guardias de caseta, administrador de accesos de la planta, cliente y Administración AVBA, cada quien con su cuenta.</p>
       <a class="btn" href="login.html" style="margin-top:12px">Iniciar sesión</a>
+      <a id="otra-elegir" href="#" hidden style="display:inline-block;margin:12px 0 0 14px;font-size:14px;color:var(--sub)">Elegir otra planta</a>
     </div>
     <div class="card">
       <h2>App para la caseta</h2>
@@ -143,6 +144,20 @@
   var NOMBRES = { ADMIN: 'Administración AVBA', PLANTA: 'Administrador de accesos de la planta', ACCESOS: 'Guardia de caseta', CLIENTE: 'Cliente', MEDICO: 'Servicio médico', NOMINA: 'Control de asistencia AVBA', ASISTENCIA: 'Control de asistencia AVBA', AVBA: 'Personal de AVBA' };
   var ses = null;
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  /* Quien nunca ha entrado a esta planta en este navegador y abre su dirección elige primero en el menú de las plantas (en la carpeta de ATC). Pedido
+     del usuario (24/12/2026): «si es la primera vez que alguien abre el link, aun cuando tengan la URL completa como CDU, TMZ y demás, si no han
+     iniciado sesión por primera vez, lo regresa a la pantalla de selección de plantas». NO se va al menú: quien viene de él (?planta=) o de otra
+     página de la plataforma, quien ya entró alguna vez (ca_ya_entro, o lo que deja la caseta) aunque su sesión haya vencido, ni la app */
+  var MENU = window.CA_PLANTA && !CA_PLANTA.app && CA_PLANTA.baseDe('atc') ? CA_PLANTA.baseDe('atc') + 'plantas.php' : '';
+  function nuncaHaEntrado() {
+    try {
+      if (ses && ses.token) { localStorage.setItem('ca_ya_entro', '1'); return false; }
+      if (/[?&]planta=/.test(location.search) || document.referrer.indexOf(location.origin + '/controlaccesos') === 0) return false;
+      return !['ca_ya_entro', 'ca_accesos_lugar', 'ca_padron', 'ca_base_estado'].some(function (k) { return localStorage.getItem(k) !== null; });
+    } catch (e) { return false; }                  // un navegador que no deja guardar: se queda aquí, para que siempre se pueda entrar
+  }
+  if (MENU && nuncaHaEntrado()) { location.replace(MENU); return; }
+  if (MENU) { $('otra-elegir').href = MENU; $('otra-elegir').hidden = false; }
   // La planta que lee QR tiene su propia app («AVBA CDU») o, si todavía no, usa la de ATC; «Descargar la app» ya baja la suya (js/planta.js)
   if (window.CA_PLANTA && CA_PLANTA.lector === 'qr') $('app-txt').textContent = 'El guardia usa la app «' + CA_PLANTA.appNombre +
     '» en el teléfono o la tableta: lee el código QR de la credencial con la cámara. ' + (CA_PLANTA.apk === 'avba-control-accesos'

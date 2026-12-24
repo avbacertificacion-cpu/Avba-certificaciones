@@ -173,7 +173,7 @@ const contesto = p => p.waitForFunction(() => !/Entrando/.test(document.getEleme
 
   // ── 7) Sesión vencida en el inicio: se ofrece entrar ──
   ({ ctx, p } = await navegador(b));
-  await p.goto(B + 'index.html');
+  await p.goto(B + 'index.html?planta=cdu');                                                   // (como llega del menú de las plantas)
   await p.evaluate(() => localStorage.setItem('ca_cdu_sesion', JSON.stringify({ token: 'vencido', rol: 'ADMIN', usuario: 'x', nombre: 'X' })));
   await p.reload(); await p.waitForFunction(() => !localStorage.getItem('ca_cdu_sesion'), null, { timeout: 8000 }).catch(() => {});
   ok(await p.isVisible('#fuera') && await p.isHidden('#dentro') && !('ca_cdu_sesion' in (await guardado(p))), 'sesión vencida: el inicio vuelve a «Iniciar sesión»');
