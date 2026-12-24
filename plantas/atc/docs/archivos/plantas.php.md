@@ -8,10 +8,16 @@ Vive en la carpeta de ATC porque ésa es la dirección, pero **no es parte del p
 - **Cómo se abre**: `.htaccess` dice `DirectoryIndex plantas.php index.html`. La entrada de ATC sigue en `index.html`. Nadie más usa la dirección corta: las
   aplicaciones abren `accesos.html`, las ligas entre plantas llevan `index.html` (`js/planta.js`, `baseDe`) y las de los correos, su archivo. Una liga nueva a la
   entrada de ATC debe decir `index.html`.
-- **Las plantas salen solas**: las carpetas `controlaccesos` y `controlaccesos-<clave>` del sitio que ya tienen su `config/config.php` (sólo se mira si existe). En
-  grande van sus siglas y, debajo, dónde está (el usuario: «CDU está en Dulces Nombres. ATC está en Altamira, Tamaulipas. Y ATC es la 3 y 4»): las tres de hoy, en
-  `MENU`; una nueva, con `nombre` y `nombreCompleto` de su `api/plantas/<clave>.json` (los pone `herramientas/planta-nueva.mjs`).
-  Para una planta nueva no se toca nada aquí.
+- **Las 12 plantas del cliente** (24/12/2026; el usuario: «Revisa si tienes el listado completo de las plantas de Quantum, y si es así, velas agregando al menú, aunque
+  aún no tengamos nada adicional»): están en `MENU`, con las siglas, el nombre y el lugar que usa el cliente (su listado, en el Drive del usuario). Primero salen las
+  instaladas: las carpetas `controlaccesos` y `controlaccesos-<clave>` que ya tienen su `config/config.php` (sólo se mira si existe).
+  - Al instalar una de ellas, **su clave son sus siglas en minúsculas** (`atv`, `etk`, `tmh`, `nrs`, `lal`, `tpd`, `tbt`, `bjt`, `lvt`): el menú abre la suya sin tocar nada.
+  - Una planta que no esté en `MENU` sale sola, con `nombre` y `nombreCompleto` de su `api/plantas/<clave>.json` (los pone `herramientas/planta-nueva.mjs`).
+  - **`tmz` es la que el cliente llama CLR (El Clérigo)**: se instaló antes de conocer sus siglas; la lista del personal que mandó su caseta dice CLR. En Tamazunchale el
+    cliente tiene dos: El Clérigo (CLR) y Tamazunchale I (TMH), que no está instalada.
+- **La que todavía no se instala** abre `plantas.php?planta=atv`: sólo su inicio de sesión («que cuando alguien ingrese lo mande al inicio de sesión nada más, aunque no
+  haya usuarios registrados ni nada»). Al querer entrar dice que esa planta todavía no tiene cuentas. **Lo que se escribe no se manda ni se guarda**: los campos no llevan
+  `name` y no hay petición. Cuando se instale, esa misma liga lleva a su `login.html`.
 - **Quien sólo ve una planta no elige**: si en ese navegador hay una sola sesión vigente (`ca_sesion`, `ca_<clave>_sesion`) de una cuenta de una planta, pasa directo
   a la suya. Administración, el cliente que ve varias y quien no ha entrado ven el menú. En la app no hay menú.
 - **No da acceso a nada**: es pública, sólo enseña los nombres; cada planta pide su usuario y su contraseña (la cuenta que ve varias entra una vez, cuidado 33).

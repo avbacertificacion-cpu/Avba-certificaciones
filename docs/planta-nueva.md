@@ -10,7 +10,8 @@ que pone el sistema desde 20001 y el QR propio de AVBA desde 25001): así una cr
 queden libres, la herramienta lo dice y pide escogerlos. Deja lista `plantas/qro` con sus reglas, sus pruebas y su `CLAUDE.md`, y la agrega al índice de la raíz. A las
 otras plantas no les cambia nada.
 
-**Antes, preguntarle al usuario**: cómo se llama (corto y completo), a cuál se parece más, con qué se entra (INE, QR o la credencial del cliente) y qué
+**Antes, preguntarle al usuario**: cuál de las 12 del cliente es (su clave son sus siglas en minúsculas: `atv`, `etk`, `tmh`…; la lista, en
+[`plantas.php`](../plantas/atc/docs/archivos/plantas.php.md)) o cómo se llama (corto y completo), a cuál se parece más, con qué se entra (INE, QR o la credencial del cliente) y qué
 perfiles va a usar.
 
 **Después:**

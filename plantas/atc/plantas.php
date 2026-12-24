@@ -10,11 +10,13 @@
    Vive en la carpeta de ATC porque ésa es la dirección, pero no es parte de su programa: la entrada de ATC sigue siendo index.html, y
    las tabletas, las ligas entre páginas y los correos nunca usan la dirección corta (la app abre accesos.html).
 
-   · LAS PLANTAS SALEN SOLAS: cada una es una carpeta del sitio (controlaccesos = ATC, controlaccesos-<clave> = las demás). Aquí aparece
-     la que ya está instalada (tiene su config/config.php): al agregar una planta no se toca esta página. En grande, sus siglas y, debajo,
-     dónde está: los de MENU (los dijo el usuario) o, en una planta nueva, los de sus reglas (api/plantas/<clave>.json: «nombre» y
-     «nombreCompleto», que pone herramientas/planta-nueva.mjs). De config.php sólo se mira si existe, no se lee; y de cada
-     planta no se enseña nada más que su nombre.
+   · TODAS LAS PLANTAS DEL CLIENTE (pedido del usuario: «Revisa si tienes el listado completo de las plantas de Quantum, y si es así, velas
+     agregando al menú, aunque aún no tengamos nada adicional»): las 12 de MENU, con las siglas que usa el cliente. Las instaladas (carpeta
+     controlaccesos-<clave> con su config/config.php) van primero y abren la suya; una planta nueva que no esté en MENU sale sola, con el
+     «nombre» y el «nombreCompleto» de sus reglas (api/plantas/<clave>.json). De config.php sólo se mira si existe, no se lee.
+   · LA QUE TODAVÍA NO SE INSTALA (?planta=atv): «Que cuando alguien ingrese lo mande al inicio de sesión nada más, aunque no haya usuarios
+     registrados ni nada». Se ve su inicio de sesión; al querer entrar dice que esa planta aún no tiene cuentas. Lo que se escribe NO se
+     manda a ningún lado (los campos no llevan name y no hay petición). El día que se instale, la misma liga lleva a su inicio de sesión.
    · CADA QUIEN A SU PLANTA (pedido del usuario: «Ellos no tienen por qué seleccionar una»): si en este navegador hay una sesión abierta
      de alguien que sólo ve una planta —el guardia, el médico—, pasa directo a la suya. El menú es para quien ve varias (Administración,
      el cliente) y para quien todavía no entra. Quién entra lo decide cada planta, con su usuario y su contraseña.
@@ -23,29 +25,96 @@ declare(strict_types=1);
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-cache, must-revalidate');
 
-/** Cómo sale cada planta: [en grande, debajo]. «CDU está en Dulces Nombres. ATC está en Altamira, Tamaulipas. Y ATC es la 3 y 4» (24/12/2026). */
-const MENU = ['atc' => ['ATC III y IV', 'Altamira, Tamaulipas'], 'cdu' => ['CDU', 'Dulces Nombres'], 'tmz' => ['TMZ', 'Tamazunchale']];
+/** Las plantas del cliente: clave => [siglas, nombre, lugar]. «tmz» es la que el cliente llama CLR: se instaló antes de conocer sus siglas. */
+const MENU = [
+    'atc' => ['ATC', 'Altamira III y IV', 'Altamira, Tamaulipas'],
+    'cdu' => ['CDU', 'Dulces Nombres', 'Pesquería, Nuevo León'],
+    'tmz' => ['CLR', 'El Clérigo', 'Tamazunchale, San Luis Potosí'],
+    'tmh' => ['TMH', 'Tamazunchale I', 'Tamazunchale, San Luis Potosí'],
+    'atv' => ['ATV', 'Altamira V', 'Altamira, Tamaulipas'],
+    'etk' => ['ETK', 'Enertek', 'Altamira, Tamaulipas'],
+    'nrs' => ['NRS', 'Noreste (Escobedo)', 'El Carmen, Nuevo León'],
+    'lal' => ['LAL', 'La Laguna', 'Gómez Palacio, Durango'],
+    'tpd' => ['TPD', 'Topolobampo II', 'Ahome, Sinaloa'],
+    'tbt' => ['TBT', 'Topolobampo III', 'Ahome, Sinaloa'],
+    'bjt' => ['BJT', 'Baja California III', 'Ensenada, Baja California'],
+    'lvt' => ['LVT', 'La Venta III', 'Juchitán, Oaxaca'],
+];
 
-/** Las plantas instaladas, ATC primero: [clave, carpeta, siglas («TMZ»), lugar («Tamazunchale»; vacío si no se sabe)]. */
+/** Las plantas del menú, primero las instaladas: [clave, carpeta («» si todavía no se instala), siglas, nombre, lugar]. */
 function plantas(string $sitio): array
 {
     $l = [];
+    foreach (MENU as $clave => [$siglas, $nombre, $lugar]) $l[$clave] = ['clave' => $clave, 'carpeta' => '', 'siglas' => $siglas, 'nombre' => $nombre, 'lugar' => $lugar];
     foreach (glob($sitio . '/controlaccesos*', GLOB_ONLYDIR) ?: [] as $d) {
-        $carpeta = basename($d);
-        if (!preg_match('/^controlaccesos(?:-([a-z0-9]{1,20}))?$/', $carpeta, $m)) continue;
+        if (!preg_match('/^controlaccesos(?:-([a-z0-9]{1,20}))?$/', basename($d), $m)) continue;
         if (!is_file($d . '/config/config.php') || !is_file($d . '/api/index.php')) continue;       // publicada, pero sin instalar
         $clave = $m[1] ?? 'atc';
-        $r = $clave === 'atc' ? [] : json_decode((string)@file_get_contents($d . '/api/plantas/' . $clave . '.json'), true);
-        $texto = fn($k) => is_array($r) && is_string($r[$k] ?? null) ? trim($r[$k]) : '';
-        [$siglas, $lugar] = MENU[$clave] ?? [$texto('nombre') ?: strtoupper($clave), $texto('nombreCompleto')];
-        $l[] = ['clave' => $clave, 'carpeta' => $carpeta, 'siglas' => $siglas, 'lugar' => $lugar === $siglas ? '' : $lugar];
+        if (!isset($l[$clave])) {
+            $r = json_decode((string)@file_get_contents($d . '/api/plantas/' . $clave . '.json'), true);
+            $texto = fn($k) => is_array($r) && is_string($r[$k] ?? null) ? trim($r[$k]) : '';
+            $siglas = $texto('nombre') ?: strtoupper($clave); $nombre = $texto('nombreCompleto');
+            $l[$clave] = ['clave' => $clave, 'siglas' => $siglas, 'nombre' => $nombre === $siglas ? '' : $nombre, 'lugar' => ''];
+        }
+        $l[$clave]['carpeta'] = basename($d);
     }
-    usort($l, fn($a, $b) => [$a['carpeta'] !== 'controlaccesos', $a['carpeta']] <=> [$b['carpeta'] !== 'controlaccesos', $b['carpeta']]);
-    return $l;
+    return array_merge(array_values(array_filter($l, fn($p) => $p['carpeta'] !== '')), array_values(array_filter($l, fn($p) => $p['carpeta'] === '')));
 }
 function h(string $t): string { return htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); }
 
+/** El inicio de sesión de una planta que todavía no se instala (con el aspecto de login.html). No manda nada: sólo dice que no tiene cuentas. */
+function entrada(array $p): void
+{
+    ?>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Iniciar sesión · Planta <?= h($p['siglas']) ?> · Control de Accesos · AVBA</title>
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<style>.planta-nombre{display:inline-block;vertical-align:middle;font-size:.56em;font-weight:800;letter-spacing:.02em;line-height:1.2;padding:3px 10px;margin-left:6px;border-radius:999px;background:#fff3cd;color:#6b4e00;border:1px solid #e6c65c}</style>
+</head>
+<body>
+<header class="cab">
+  <img src="assets/logos/avba.png" alt="AVBA">
+  <h1>Control de Accesos <span class="planta-nombre">Planta <?= h($p['siglas']) ?></span></h1>
+  <p><?= h($p['nombre'] . ' · ' . $p['lugar']) ?></p>
+</header>
+<main>
+  <form class="card" id="f-login">
+    <h2>Iniciar sesión</h2>
+    <p style="margin-bottom:14px">Con tu cuenta de Control de Accesos de esta planta.</p>
+    <div class="aviso info" id="aviso" hidden role="alert">La planta <?= h($p['siglas']) ?> todavía no tiene cuentas registradas. Cuando esté lista, aquí vas a entrar con tu usuario y tu contraseña.</div>
+    <div class="campo"><label for="usuario">Usuario</label>
+      <input id="usuario" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="50"></div>
+    <div class="campo"><label for="password">Contraseña</label>
+      <input id="password" type="password" autocomplete="off" required></div>
+    <button class="btn ancho" id="b-login" type="submit">Entrar</button>
+  </form>
+  <p style="text-align:center;font-size:14px;margin-top:6px"><a href="plantas.php" style="color:var(--sub);display:inline-block;padding:12px">← Elegir otra planta</a></p>
+</main>
+<script>
+document.getElementById('f-login').addEventListener('submit', function (e) {
+  e.preventDefault(); document.getElementById('password').value = ''; document.getElementById('aviso').hidden = false;
+});
+</script>
+</body>
+</html>
+<?php
+}
+
 $plantas = plantas(dirname(__DIR__));
+
+// ── El inicio de sesión de una planta: el suyo si ya está instalada; si no, el de aquí ──
+if (isset($_GET['planta'])) {
+    $una = array_values(array_filter($plantas, fn($p) => $p['clave'] === $_GET['planta']))[0] ?? null;
+    if (!$una || $una['carpeta'] !== '') { header('Location: ' . ($una ? '../' . $una['carpeta'] . '/login.html' : 'plantas.php'), true, 302); exit; }
+    entrada($una); exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -59,7 +128,7 @@ $plantas = plantas(dirname(__DIR__));
 /* Quien ya entró y sólo ve una planta pasa directo a la suya. Cada planta guarda su sesión con su prefijo: «ca_sesion» (ATC),
    «ca_cdu_sesion»… (conexion/LEEME.md). En la app no hay menú: es de una planta. */
 (function () {
-  var PLANTAS = <?= json_encode(array_column($plantas, 'carpeta', 'clave'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_FORCE_OBJECT) ?>;
+  var PLANTAS = <?= json_encode(array_filter(array_column($plantas, 'carpeta', 'clave')), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_FORCE_OBJECT) ?>;
   try {
     var C = window.Capacitor;
     if (C && C.isNativePlatform && C.isNativePlatform()) { location.replace('index.html'); return; }
@@ -97,8 +166,8 @@ body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--
 .wrap{max-width:1080px;margin:-36px auto 0;padding:0 18px 40px;width:100%;flex:1}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px;list-style:none}
 .planta{
-  display:flex;align-items:center;gap:16px;min-height:116px;text-decoration:none;color:inherit;background:#fff;
-  border:1px solid rgba(0,0,0,.06);border-left:5px solid var(--azul);border-radius:16px;padding:20px;
+  display:flex;align-items:center;gap:14px;width:100%;min-height:104px;text-decoration:none;color:inherit;background:#fff;
+  border:1px solid rgba(0,0,0,.06);border-left:5px solid var(--azul);border-radius:16px;padding:16px 18px;
   box-shadow:0 3px 14px rgba(12,68,124,.09);transition:box-shadow .18s ease,border-color .18s ease;
 }
 .planta:hover{box-shadow:0 14px 34px rgba(12,68,124,.18);border-left-color:var(--oro)}
@@ -106,14 +175,14 @@ body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--
 .ico{width:50px;height:50px;border-radius:14px;flex:none;background:var(--azul-light);color:var(--azul-dark);display:flex;align-items:center;justify-content:center}
 .ico svg{width:27px;height:27px}
 .planta b{display:block;font-size:21px;line-height:1.2;overflow-wrap:anywhere}
-.planta small{display:block;font-size:14px;overflow-wrap:anywhere;color:var(--texto-sub);margin-top:4px}
-.ir i{font-style:normal}
-.ir{margin-left:auto;font-size:14px;font-weight:700;color:var(--azul);white-space:nowrap}
+.planta strong{display:block;font-size:15px;line-height:1.3;margin-top:3px}
+.planta small{display:block;font-size:13px;line-height:1.35;color:var(--texto-sub);margin-top:1px}
+.grid li{display:flex}
+.ir{margin-left:auto;font-size:20px;font-weight:700;color:var(--azul);white-space:nowrap}
 .nota{margin-top:22px;font-size:13.5px;color:var(--texto-sub);text-align:center;line-height:1.5}
-.vacio{background:#fff;border-radius:16px;padding:26px;text-align:center;color:var(--texto-sub)}
 .pie{text-align:center;padding:20px 18px 26px;font-size:12px;color:var(--texto-sub);border-top:1px solid var(--borde);background:#fff}
-@media(max-width:560px){.grid{grid-template-columns:1fr}.hero h1{font-size:24px}.planta{min-height:92px;padding:16px 18px}}
-@media(max-width:400px){.ir i{display:none}.ir{font-size:20px}}   /* en un teléfono angosto, que el nombre quepa en un renglón */
+@media(max-width:560px){.grid{grid-template-columns:1fr}.hero h1{font-size:24px}.grid{gap:12px}.planta{min-height:88px;padding:13px 18px}}
+@media(max-width:400px){.planta{gap:12px;padding:13px 14px}.ico{width:44px;height:44px}}   /* en un teléfono angosto, que el nombre quepa en un renglón */
 </style>
 </head>
 <body>
@@ -124,20 +193,16 @@ body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--
   <p>¿A qué planta quieres entrar?</p>
 </header>
 <main class="wrap">
-<?php if ($plantas): ?>
   <ul class="grid">
 <?php foreach ($plantas as $p): ?>
-    <li><a class="planta" href="../<?= h($p['carpeta']) ?>/index.html" data-clave="<?= h($p['clave']) ?>">
+    <li><a class="planta" href="<?= h($p['carpeta'] !== '' ? '../' . $p['carpeta'] . '/index.html' : 'plantas.php?planta=' . $p['clave']) ?>" data-clave="<?= h($p['clave']) ?>">
       <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l6 4V9l6 4V4h5v17z"/><path d="M7.5 17h1M12 17h1M16.5 17h1"/></svg></span>
-      <span><b><?= h($p['siglas']) ?></b><?php if ($p['lugar'] !== ''): ?><small><?= h($p['lugar']) ?></small><?php endif; ?></span>
-      <span class="ir"><i>Entrar </i>→</span>
+      <span><b><?= h($p['siglas']) ?></b><?php if ($p['nombre'] !== ''): ?><strong><?= h($p['nombre']) ?></strong><?php endif; ?><?php if ($p['lugar'] !== ''): ?><small><?= h($p['lugar']) ?></small><?php endif; ?></span>
+      <span class="ir" aria-hidden="true">→</span>
     </a></li>
 <?php endforeach; ?>
   </ul>
   <p class="nota">Cada planta pide su usuario y su contraseña. Si tu cuenta ve varias, entras una vez y te sirve en todas.</p>
-<?php else: ?>
-  <p class="vacio">No se encontró ninguna planta. Avísale a AVBA.</p>
-<?php endif; ?>
 </main>
 <footer class="pie">AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.</footer>
 </body>
