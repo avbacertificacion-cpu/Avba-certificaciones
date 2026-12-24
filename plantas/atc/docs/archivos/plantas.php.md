@@ -9,8 +9,8 @@ Vive en la carpeta de ATC porque ésa es la dirección, pero **no es parte del p
   aplicaciones abren `accesos.html`, las ligas entre plantas llevan `index.html` (`js/planta.js`, `baseDe`) y las de los correos, su archivo. Una liga nueva a la
   entrada de ATC debe decir `index.html`.
 - **Las plantas salen solas**: las carpetas `controlaccesos` y `controlaccesos-<clave>` del sitio que ya tienen su `config/config.php` (sólo se mira si existe). En
-  grande van sus siglas (`nombre` en `api/plantas/<clave>.json`: ATC, CDU, TMZ; el usuario: «también tiene un acrónimo igual que ATC y CDU») y, debajo, su
-  nombre: `nombreCompleto` (lo pone `herramientas/planta-nueva.mjs`); el de Tamazunchale está en `NOMBRES`.
+  grande van sus siglas y, debajo, dónde está (el usuario: «CDU está en Dulces Nombres. ATC está en Altamira, Tamaulipas. Y ATC es la 3 y 4»): las tres de hoy, en
+  `MENU`; una nueva, con `nombre` y `nombreCompleto` de su `api/plantas/<clave>.json` (los pone `herramientas/planta-nueva.mjs`).
   Para una planta nueva no se toca nada aquí.
 - **Quien sólo ve una planta no elige**: si en ese navegador hay una sola sesión vigente (`ca_sesion`, `ca_<clave>_sesion`) de una cuenta de una planta, pasa directo
   a la suya. Administración, el cliente que ve varias y quien no ha entrado ven el menú. En la app no hay menú.

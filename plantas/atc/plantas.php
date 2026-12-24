@@ -11,8 +11,9 @@
    las tabletas, las ligas entre páginas y los correos nunca usan la dirección corta (la app abre accesos.html).
 
    · LAS PLANTAS SALEN SOLAS: cada una es una carpeta del sitio (controlaccesos = ATC, controlaccesos-<clave> = las demás). Aquí aparece
-     la que ya está instalada (tiene su config/config.php): al agregar una planta no se toca esta página. En grande, sus siglas («nombre» en
-     sus reglas, api/plantas/<clave>.json: ATC, CDU, TMZ); debajo, su nombre («nombreCompleto»), si lo tiene. De config.php sólo se mira si existe, no se lee; y de cada
+     la que ya está instalada (tiene su config/config.php): al agregar una planta no se toca esta página. En grande, sus siglas y, debajo,
+     dónde está: los de MENU (los dijo el usuario) o, en una planta nueva, los de sus reglas (api/plantas/<clave>.json: «nombre» y
+     «nombreCompleto», que pone herramientas/planta-nueva.mjs). De config.php sólo se mira si existe, no se lee; y de cada
      planta no se enseña nada más que su nombre.
    · CADA QUIEN A SU PLANTA (pedido del usuario: «Ellos no tienen por qué seleccionar una»): si en este navegador hay una sesión abierta
      de alguien que sólo ve una planta —el guardia, el médico—, pasa directo a la suya. El menú es para quien ve varias (Administración,
@@ -22,10 +23,10 @@ declare(strict_types=1);
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-cache, must-revalidate');
 
-/** El nombre que va debajo de las siglas, si las reglas de la planta no lo dicen (nombreCompleto). */
-const NOMBRES = ['tmz' => 'Tamazunchale'];
+/** Cómo sale cada planta: [en grande, debajo]. «CDU está en Dulces Nombres. ATC está en Altamira, Tamaulipas. Y ATC es la 3 y 4» (24/12/2026). */
+const MENU = ['atc' => ['ATC III y IV', 'Altamira, Tamaulipas'], 'cdu' => ['CDU', 'Dulces Nombres'], 'tmz' => ['TMZ', 'Tamazunchale']];
 
-/** Las plantas instaladas, ATC primero: [clave, carpeta, siglas («TMZ»), nombre («Tamazunchale»; vacío si no se sabe)]. */
+/** Las plantas instaladas, ATC primero: [clave, carpeta, siglas («TMZ»), lugar («Tamazunchale»; vacío si no se sabe)]. */
 function plantas(string $sitio): array
 {
     $l = [];
@@ -36,8 +37,8 @@ function plantas(string $sitio): array
         $clave = $m[1] ?? 'atc';
         $r = $clave === 'atc' ? [] : json_decode((string)@file_get_contents($d . '/api/plantas/' . $clave . '.json'), true);
         $texto = fn($k) => is_array($r) && is_string($r[$k] ?? null) ? trim($r[$k]) : '';
-        $siglas = $texto('nombre') ?: strtoupper($clave); $nombre = $texto('nombreCompleto') ?: (NOMBRES[$clave] ?? '');
-        $l[] = ['clave' => $clave, 'carpeta' => $carpeta, 'siglas' => $siglas, 'nombre' => $nombre === $siglas ? '' : $nombre];
+        [$siglas, $lugar] = MENU[$clave] ?? [$texto('nombre') ?: strtoupper($clave), $texto('nombreCompleto')];
+        $l[] = ['clave' => $clave, 'carpeta' => $carpeta, 'siglas' => $siglas, 'lugar' => $lugar === $siglas ? '' : $lugar];
     }
     usort($l, fn($a, $b) => [$a['carpeta'] !== 'controlaccesos', $a['carpeta']] <=> [$b['carpeta'] !== 'controlaccesos', $b['carpeta']]);
     return $l;
@@ -128,7 +129,7 @@ body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--
 <?php foreach ($plantas as $p): ?>
     <li><a class="planta" href="../<?= h($p['carpeta']) ?>/index.html" data-clave="<?= h($p['clave']) ?>">
       <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l6 4V9l6 4V4h5v17z"/><path d="M7.5 17h1M12 17h1M16.5 17h1"/></svg></span>
-      <span><b><?= h($p['siglas']) ?></b><?php if ($p['nombre'] !== ''): ?><small><?= h($p['nombre']) ?></small><?php endif; ?></span>
+      <span><b><?= h($p['siglas']) ?></b><?php if ($p['lugar'] !== ''): ?><small><?= h($p['lugar']) ?></small><?php endif; ?></span>
       <span class="ir"><i>Entrar </i>→</span>
     </a></li>
 <?php endforeach; ?>

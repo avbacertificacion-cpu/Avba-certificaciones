@@ -27,7 +27,7 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
     planta('controlaccesos-zzz', { 'api/index.php': '<?php', 'api/plantas/zzz.json': '{"nombre":"ZZZ"}' });           // publicada, sin instalar
     planta('controlaccesos_viejo', { 'config/config.php': '<?php', 'api/index.php': '<?php' });                         // no es una planta
     let p = await pagina(); await p.goto(MENU); let l = await lista(p);
-    ok(l.join() === ['ATC||../controlaccesos/index.html', 'CDU||../controlaccesos-cdu/index.html', 'QRO|Querétaro <b>x</b>|../controlaccesos-qro/index.html', 'TMZ|Tamazunchale|../controlaccesos-tmz/index.html'].join(), 'salen las instaladas con sus siglas, ATC primero, también una nueva: ' + l.map(x => x.split('|')[0]).join(', '));
+    ok(l.join() === ['ATC III y IV|Altamira, Tamaulipas|../controlaccesos/index.html', 'CDU|Dulces Nombres|../controlaccesos-cdu/index.html', 'QRO|Querétaro <b>x</b>|../controlaccesos-qro/index.html', 'TMZ|Tamazunchale|../controlaccesos-tmz/index.html'].join(), 'salen las instaladas con sus siglas y dónde están, ATC primero, también una nueva: ' + l.map(x => x.split('|')[0]).join(', '));
     INVENTADAS.forEach(x => fs.rmSync(DIR + x, { recursive: true, force: true }));
     await p.reload(); ok((await lista(p)).length === 3, 'y hoy son tres');
     ok(!/config|DB_|u218/.test(await p.content()), 'la página no enseña nada de la configuración');
