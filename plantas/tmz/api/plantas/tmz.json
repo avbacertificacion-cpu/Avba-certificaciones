@@ -13,6 +13,8 @@
   "documental": true,
   "_basePorEmpresa": "La base de personal por empresa (cuidado 54; api/BaseEmpresas.php): la hoja de Google que revisa la persona de la planta. Cada empresa con su correo y abajo su gente con ¿APTO? SÍ o NO. Lo que dice la hoja es lo que hace la caseta, y al enviar los QR de una empresa se usa su correo.",
   "basePorEmpresa": true,
+  "_cuentaCaseta": "En Cuentas, al administrador de la planta se le puede marcar «También es la caseta» (cuidado 58; api/CuentasCaseta.php; pedido del usuario, 24/12/2026: «ellos podrán autorizar accesos o negarlos así como ver las estadísticas, algo como administrador de planta»): además de lo suyo, escanea y registra como el guardia.",
+  "cuentaCaseta": true,
   "_puestos": "puestosAvba: los puestos del personal de AVBA en esta planta. Al aprobar un registro por enlace (Control de asistencia → Registros) se elige uno de esta lista desplegable, obligatorio, también si ya era colaborador: queda como su puesto en Colaboradores (pedido del usuario: «En la lista desplegable para el personal de AVBA debe aparecer control de acceso, supervisores de seguridad, paramédicos y punto de hidratación. Antes de aprobar, me debe aparecer esa lista desplegable y poder seleccionar»). En Colaboradores el campo «Puesto» los sugiere. Se agregan o se quitan aquí, sin tocar código (api/RegistroAvba.php, asistencia.html).",
   "puestosAvba": [
     "Control de acceso",

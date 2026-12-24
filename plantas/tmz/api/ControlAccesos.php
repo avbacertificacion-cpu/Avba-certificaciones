@@ -107,6 +107,7 @@ class ControlAccesos {
     /** ¿Esta cuenta registra como la caseta? El guardia y, con la regla registraAdministracion (TMZ, cuidado 56), Administración AVBA. Pedido del
         usuario: «Desde la cuenta de administrador de AVBA también debo poder registrar entradas y salidas, tal cual como lo haría un control de accesos». */
     public static function operaCaseta(?array $usr): bool {
+        if (($usr['rol'] ?? '') === 'PLANTA') return ($usr['caseta'] ?? false) === true;       // (TMZ, cuidado 58) la que también es la caseta (api/index.php lo pone)
         return self::esCaseta($usr) || (($usr['rol'] ?? '') === 'ADMIN' && (self::reglasTarjeta()['reglas']['registraAdministracion'] ?? false) === true);
     }
     /** Los tipos de permiso que el guardia no da (permisosAdministracion: sólo Administración AVBA y el administrador de la planta). */

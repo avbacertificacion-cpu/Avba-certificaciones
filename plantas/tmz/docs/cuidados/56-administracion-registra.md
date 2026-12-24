@@ -18,6 +18,6 @@ computadora sin cámara se escribe el ID), INCIDENCIA, OBSERVACIÓN y VALIDAR. L
 - Lo que registra queda **a su nombre**, en el `ACCESO`, con el turno del reloj. «Dar salida» sigue aparte (lugar `ADMINISTRACION`, origen `admin`).
 - Una tableta no se deja sola con esta cuenta: al cerrar la cámara queda abierta Administración. Para la caseta están las cuentas de guardia.
 
-**El administrador de la planta (PLANTA) no registra**: `SOLO_GUARDIA`, como antes.
+**El administrador de la planta (PLANTA) no registra**: `SOLO_GUARDIA`, como antes. La excepción es la cuenta que también es la caseta (cuidado 58).
 
 Prueba: `admin_registra_pantalla_test.js` (con las reglas de verdad de la planta). **No se pudo probar aquí:** la cámara real.

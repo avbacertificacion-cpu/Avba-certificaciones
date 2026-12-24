@@ -213,7 +213,7 @@
     if (!tab.dataset.txt) tab.dataset.txt = tab.textContent;
     tab.textContent = s.rol === 'AVBA' ? 'Entradas y salidas del personal de AVBA: quién está dentro, días y horas de cada quien. Excel y PDF.' : tab.dataset.txt;
     $('m-maqueta').hidden = s.rol !== 'ADMIN' || !!(window.CA_PLANTA && CA_PLANTA.clave);   // la maqueta, sólo Administración AVBA (y vive en ATC)
-    if (s.rol === 'PLANTA' && s.base_empresas) menuPlanta();
+    if (s.rol === 'PLANTA' && s.base_empresas) menuPlanta(s.caseta);
     pintarPlantas(s);
     // En la app de ATC, Administración AVBA puede dejar la tableta en otra planta («Pasarla a la planta CDU»). El personal nunca elige: su
     // cuenta es de su planta y entra directo a ella (login.html). En una computadora se cambia de planta arriba (pintarPlantas)
@@ -226,13 +226,17 @@
   }
   /* (TMZ, cuidado 55) El administrador de la planta. Pedido del usuario: «necesito un perfil de administrador de planta que pueda hacer esas revisiones
      y aceptaciones»: primero su gente por empresa, luego las entradas y salidas, el tablero y su contraseña; lo demás, en «Más opciones» */
-  function menuPlanta() {
+  function menuPlanta(caseta) {
     var arriba = $('m-tablero').parentNode, mas = $('mosaicos-mas');
     if (!$('m-mas').hidden) return;
     $('m-mas').hidden = false;
     $('m-accesos').querySelector('b').textContent = 'Entradas y salidas';
     ['m-personal', 'm-carnets', 'm-rep-medico', 'm-rep-induccion', 'm-documental'].forEach(function (id) { mas.appendChild($(id)); });
     arriba.insertBefore($('m-accesos'), arriba.firstChild); arriba.insertBefore($('m-base-empresas'), arriba.firstChild);
+    if (!caseta) return;                             // (cuidado 58) la que también es la caseta: primero, escanear
+    arriba.insertBefore($('m-accesos'), arriba.firstChild);
+    $('m-accesos').querySelector('b').textContent = 'Caseta: entradas y salidas';
+    $('m-accesos').querySelector('span').textContent = 'Escanear el QR de cada persona, autorizar o denegar su entrada, incidencias y quién está en planta.';
   }
   /* La cuenta que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php). Pedido del usuario: «que con una
      misma cuenta pueda revisar ATC y CDU, que le aparezcan ambas plantas en su perfil». Un mosaico por planta: el de ésta dice su
@@ -272,7 +276,7 @@
     mostrar(ses);                                  // al instante con lo guardado; el servidor lo confirma
     fetch(API + '?action=SESION', { headers: { Authorization: 'Bearer ' + ses.token } }).then(function (r) { return r.json(); }).then(function (r) {
       if (r && r.status === 'success') {
-        ses.rol = r.rol; ses.nombre = r.nombre; ses.vista_perfiles = !!r.vista_perfiles; ses.descansos = !!r.descansos; ses.documental = !!r.documental; ses.base_empresas = !!r.base_empresas; ses.gemini_alerta = r.gemini_alerta || '';
+        ses.rol = r.rol; ses.nombre = r.nombre; ses.vista_perfiles = !!r.vista_perfiles; ses.descansos = !!r.descansos; ses.documental = !!r.documental; ses.base_empresas = !!r.base_empresas; ses.caseta = !!r.caseta; ses.gemini_alerta = r.gemini_alerta || '';
         if (Array.isArray(r.plantas)) ses.plantas = r.plantas;        // las plantas que ve (el cliente): las de ahora
         ses.cuenta_de = r.cuenta_de || null; ses.plantas_instaladas = r.plantas_instaladas || [];
         try { localStorage.setItem(CLAVE, JSON.stringify(ses)); } catch (e) {} mostrar(ses);

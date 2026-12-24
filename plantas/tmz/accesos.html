@@ -1564,7 +1564,11 @@
   /* (TMZ, regla registraAdministracion; cuidado 56) Administración AVBA también registra. Pedido del usuario: «Desde la cuenta de administrador de
      AVBA también debo poder registrar entradas y salidas, tal cual como lo haría un control de accesos»: el mismo lector, las mismas revisiones y la
      misma cola que el guardia. operaCaseta: quién registra entradas y salidas en esta planta */
-  function operaCaseta() { return CASETA || (ses.rol === 'ADMIN' && REGLAS_TARJETA.registraAdministracion === true); }
+  function operaCaseta() { return CASETA || PLANTA_CASETA || (ses.rol === 'ADMIN' && REGLAS_TARJETA.registraAdministracion === true); }
+  /* (TMZ, cuidado 58) El administrador de la planta que también es la caseta (la casilla de Cuentas; pedido del usuario: «ellos podrán autorizar
+     accesos o negarlos así como ver las estadísticas»): la pantalla de quien administra y, para escanear, la tableta se porta como la del guardia
+     (recuerda cómo registra; la cámara se abre y vuelve sola). DE_CASETA: las dos cuentas que viven en la caseta */
+  var PLANTA_CASETA = ses.rol === 'PLANTA' && ses.caseta === true, DE_CASETA = CASETA || PLANTA_CASETA;
   var MODO_ADMIN = '';                             // su escaneo ('A') vive sólo mientras tiene la cámara abierta: no cambia cómo registra la tableta del guardia
   if (CASETA) {
     ['tarjeta-pdf', 'campo-solo-punto', 't-ant', 't-sig'].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = true; });
@@ -1677,7 +1681,7 @@
       y desde ahí lo decide el guardia (se guarda como de la tableta). */
   function modoDelEquipo() {
     if (!conModoEquipo()) return null;
-    if (!CASETA) return MODO_ADMIN;
+    if (!DE_CASETA) return MODO_ADMIN;
     var m = leer(CLAVE_MODO_EQUIPO, null);
     if (m === 'E' || m === 'S' || m === '') return m;
     if (m === 'A') return conEntradaSalida() ? 'A' : '';
@@ -1687,7 +1691,7 @@
   /** Cómo registra este equipo: en CDU, lo de la tableta (sin elegir, Normal); en ATC, lo de la cuenta */
   function modoEfectivo() { var d = modoDelEquipo(); return d !== null ? d : conModoEquipo() ? '' : MODO_CUENTA; }
   var MODOS_EQUIPO = { E: 'entrada', S: 'salida', A: 'auto' };
-  var MODO_FIJO = CASETA ? MODOS_EQUIPO[modoEfectivo()] || '' : '';
+  var MODO_FIJO = DE_CASETA ? MODOS_EQUIPO[modoEfectivo()] || '' : '';
   function letraModo() { return MODO_FIJO === 'entrada' ? 'E' : MODO_FIJO === 'salida' ? 'S' : MODO_FIJO === 'auto' ? 'A' : ''; }
   function nombreModo(l) { return l === 'E' ? 'Siempre ENTRADA' : l === 'S' ? 'Siempre SALIDA' : l === 'A' ? 'ENTRADA Y SALIDA' : 'Normal'; }
   /** ¿Es la tableta que sólo lee (Siempre ENTRADA o Siempre SALIDA)? En ésa no van los demás botones. La de ENTRADA Y SALIDA (TMZ:
@@ -7189,7 +7193,7 @@
       if (CASETA && $('lugar').value) fijarPunto($('lugar').value);
     }
     pintarFijo();
-    if (!CASETA) {                                 // Administración: la cámara se abre cuando toca el botón, nunca sola
+    if (!DE_CASETA) {                              // Administración: la cámara se abre cuando toca el botón, nunca sola
       if (operaCaseta() && LECTOR && CONTINUO.soportado === null) soportaContinuo().then(pintarFijo);
       return;
     }
@@ -7280,7 +7284,7 @@
       $('btn-fijo').textContent = 'INICIAR ESCANEO';
       if (sencillo) document.querySelector('#tarjeta-buscar h2').textContent = 'Buscar persona';
     }
-    t.hidden = !(MODO_FIJO || (LECTOR && (CASETA || escaneo)));   // el guardia con la app puede dejar el equipo leyendo; Administración, escanear
+    t.hidden = !(MODO_FIJO || (LECTOR && (DE_CASETA || escaneo)));   // el guardia con la app puede dejar el equipo leyendo; Administración, escanear
     if (t.hidden) return;
     var activo = CONTINUO.activo && !!c, e = $('fijo-estado'), b = $('btn-fijo'), el = $('fijo-elegir');
     t.className = 'tarjeta fijo ' + (MODO_FIJO || activo ? c : 'neutro');
@@ -7356,7 +7360,7 @@
   function iniciarContinuo() {
     cancelarVuelta();
     if (!carril() || !LECTOR || CONTINUO.activo) return;
-    var noAbrio = function () { if (!CASETA) { MODO_ADMIN = ''; fijarModo(); } };      // (Administración: sin cámara abierta no queda nada en marcha)
+    var noAbrio = function () { if (!DE_CASETA) { MODO_ADMIN = ''; fijarModo(); } };      // (Administración: sin cámara abierta no queda nada en marcha)
     // Con la base del personal a la mano (hasta 3 s), el lector sólo necesita el ID
     var base = Promise.race([actualizarPadron(), new Promise(function (ok) { setTimeout(ok, 3000); })]);
     base.then(soportaContinuo).then(function (si) {
@@ -7372,7 +7376,7 @@
         LECTOR.addListener('cerrado', function () {
           CONTINUO.activo = false;
           pintarPendiente();                                            // (lo que no se dibujó detrás de la cámara)
-          if (!CASETA) { noAbrio(); return; }                           // Administración: cerró la cámara y ya; no vuelve sola
+          if (!DE_CASETA) { noAbrio(); return; }                           // Administración: cerró la cámara y ya; no vuelve sola
           if (!MODO_FIJO) { CARRIL = ''; guardar(CLAVE_CARRIL, ''); }   // salió a propósito: se vuelve a elegir
           else if (LECTOR.web) programarVuelta();                       // CDU (lector de QR de la página): la tableta sola vuelve a leer sola; ATC, como siempre
           pintarFijo();
@@ -7418,8 +7422,8 @@
   });
   $('modo-cancelar').onclick = cerrarModo;
   function aplicarModo(l) {
-    if (!CASETA) {                                 // Administración: escanear es de ahora, aunque estuviera viendo un turno anterior
-      if (vista) $('btn-curso').click();
+    if (!CASETA && vista) $('btn-curso').click();  // quien también administra: escanear es de ahora, aunque estuviera viendo un turno anterior
+    if (!DE_CASETA) {
       MODO_ADMIN = l === 'A' ? 'A' : ''; fijarModo(); iniciarContinuo(); return;
     }
     guardar(CLAVE_MODO_EQUIPO, l);

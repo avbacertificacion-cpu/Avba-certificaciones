@@ -181,6 +181,7 @@ try {
     }
     if (!$usr) respuesta(['status' => 'error', 'codigo' => 'SIN_SESION', 'message' => 'Tu sesión venció. Vuelve a iniciar sesión.'], 401);
     $usr['token'] = $token;
+    if (CuentasCaseta::es($pdo, $usr)) $usr['caseta'] = true;             // (TMZ, cuidado 58) el administrador de la planta que también es la caseta
     // Crear o cambiar cuentas, invitar, dar un enlace o una clave (sirven sin cuenta) o agregar un correo: si la cuenta es de otra planta,
     // se confirma con ella en ese momento
     if (preg_match('/^(CUENTA_(CREAR|EDITAR)|ASIS_CUENTA_(CREAR|EDITAR)|DOC_(CUENTA_(CREAR|EDITAR)|EMPRESA_GUARDAR|INVITAR|INVITACION_REENVIAR|IA_GUARDAR)|(SUP|REG)_ENLACE(_NUEVO)?|DRIVE_CLAVE|BASE_HOJA_CLAVE|SP_ENLACE_GUARDAR|CORREO_DESTINO_GUARDAR)$/', $accion)
@@ -375,6 +376,7 @@ try {
                       + (Documental::disponible() && (string)$usr['rol'] === 'PLANTA' ? ['documental' => true, 'documental_invita' => true] : [])
                       // (TMZ) la base de personal por empresa (cuidado 54): Administración AVBA y el administrador de la planta
                       + (BaseEmpresas::puede($usr) ? ['base_empresas' => true] : [])
+                      + (!empty($usr['caseta']) ? ['caseta' => true] : [])                       // (TMZ, cuidado 58) también registra: su menú empieza por la caseta
                       + (!empty($usr['vista_previa']) ? ['vista_previa' => true, 'ejemplo' => !empty($usr['ejemplo'])] : [])
                       // La cuenta que ve varias plantas: las otras (sus botones en el menú y el tablero) y, si su cuenta es de otra
                       // planta, cuál (ahí se cambia su contraseña). Administración, además, las instaladas: a cuál pasar una tableta

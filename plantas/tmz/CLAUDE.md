@@ -21,6 +21,7 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 - **La misma tableta registra la entrada y la salida** (cuidado 52) y **una sola cuenta de guardia** sirve de día y de noche; el corte es a las
   07:00 y a las 19:00, y quien llega desde media hora antes ya es del turno que empieza (cuidado 4).
 - **La caseta autoriza o niega entradas** (cuidado 57): el mismo «apto» que marca el administrador de la planta; autorizar pide la contraseña y negar, el motivo.
+- **Las cuentas de la caseta pueden tener el nivel del administrador de la planta** (cuidado 58): la casilla «También es la caseta» de Cuentas.
 - **Administración AVBA también registra entradas y salidas**, por el mismo camino que el guardia (cuidado 56); el administrador de la planta, no.
 - **El control documental de contratistas** (cuidado 51): cada empresa registra a su personal y sube sus documentos, AVBA los revisa (con ayuda de
   Gemini) y la caseta no deja entrar a quien le falte uno. La base del personal sale de ahí.
@@ -96,6 +97,7 @@ que se mencione y no esté en `tests/referencia` es de otra planta o de la conex
 - [55](docs/cuidados/55-perfiles-sencillos.md) El administrador de la planta y el guardia, con lo indispensable
 - [56](docs/cuidados/56-administracion-registra.md) Administración AVBA también registra entradas y salidas, como el guardia
 - [57](docs/cuidados/57-caseta-autoriza.md) La caseta autoriza o niega la entrada de una persona
+- [58](docs/cuidados/58-planta-que-es-caseta.md) El administrador de la planta que también es la caseta (la casilla de Cuentas)
 
 ### Archivos
 
@@ -112,6 +114,7 @@ que se mencione y no esté en `tests/referencia` es de otra planta o de la conex
 - `api/EnlaceSupervisor.php` — El enlace especial de los supervisores, sin contraseña · [detalle](docs/archivos/api-EnlaceSupervisor.md)
 - `api/IncidenciasSupervisor.php` — Las incidencias que levanta el supervisor · [detalle](docs/archivos/api-IncidenciasSupervisor.md)
 - `api/Auth.php`, `api/helpers.php` — Cuentas, sesiones, límite de intentos, conexión a la base y utilidades · [detalle](docs/archivos/api-Auth-helpers.md)
+- `api/CuentasCaseta.php` — La casilla «También es la caseta» del administrador de la planta · [detalle](docs/cuidados/58-planta-que-es-caseta.md)
 - `api/CuentasPlantas.php`, `js/conexion.js` — Lo que une a las plantas: una misma cuenta que ve varias (iguales en todas) · [servidor](docs/archivos/api-CuentasPlantas.md), [inicio de sesión](docs/archivos/js-conexion.md)
 - `js/destinos.js` — La pantalla de inicio de cada perfil · [detalle](docs/archivos/js-destinos.md)
 - `cargar-base.html` — La página del que sube el Excel de la base (y del auxiliar) · [detalle](docs/archivos/cargar-base.md)
