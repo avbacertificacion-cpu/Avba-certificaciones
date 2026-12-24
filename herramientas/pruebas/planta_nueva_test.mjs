@@ -50,6 +50,9 @@ try {
   r = nodo('herramientas/planta-nueva.mjs', 'gdl', 'GDL', '--de', 'atc');
   const g = JSON.parse(lee('plantas/gdl/api/plantas/gdl.json'));
   ok(r.codigo === 0 && g.lector === 'ocr' && g.tarjeta.temporal.prefijos.join() === 'VGDL' && !g.ids && !existsSync(join(D, 'plantas/gdl/demo')), 'y una de credencial impresa, copiada de ATC (el ID lo pone el cliente)');
+  const suya = (f) => readFileSync(join(D, 'plantas/gdl', f), 'utf8');
+  ok(!existsSync(join(D, 'plantas/gdl/plantas.php')) && !existsSync(join(D, 'plantas/gdl/docs/archivos/plantas.php.md')) && /^DirectoryIndex index\.html$/m.test(suya('.htaccess')) && !/plantas\.php/.test(suya('.htaccess') + suya('CLAUDE.md')) && g.nombreCompleto,
+    'el menú de las plantas se queda en ATC: la nueva abre su entrada y lleva su nombreCompleto');
 
   // Los números: los de otra planta, sólo a propósito y avisando; cuando se acaben, lo dice
   r = nodo('herramientas/planta-nueva.mjs', 'mva', 'MVA', '--ids', '30001', '--propios', '35001');

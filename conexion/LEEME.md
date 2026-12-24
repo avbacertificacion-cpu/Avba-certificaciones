@@ -49,7 +49,8 @@ Una planta puede cambiar todo lo demás a su gusto. Esto, no sin cambiarlo en **
 - **En el navegador**: su sesión en `ca_sesion` con el prefijo de su planta (`ca_cdu_sesion`), con `usuario`, `nombre`, `token` y `expira`; `caeq_planta` (de qué
   planta es una tableta con la app de ATC).
 - **De ATC**, además: `descargas/` con las APK de todas y su `.json`, y en su `config.php` la `CLAVE_INSTALACION` (con ella se instala cada planta nueva; no se
-  borra), `TOKEN_TTL` y `SITE_URL` (`instalar.php`).
+  borra), `TOKEN_TTL` y `SITE_URL` (`instalar.php`). Y `plantas.php`, el menú que abre la dirección corta ([detalle](../plantas/atc/docs/archivos/plantas.php.md)): lee el
+  nombre de cada planta y, en el navegador, si hay sesión de alguna.
 
 ## Cambiar algo de esto
 

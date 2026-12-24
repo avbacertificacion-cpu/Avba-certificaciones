@@ -2,7 +2,8 @@
 #  AVBA Control de Accesos — gestion.avba.com.mx/controlaccesos/
 #  (hereda las cabeceras de seguridad del .htaccess de la raíz del sitio)
 # ──────────────────────────────────────────────────────────
-DirectoryIndex index.html
+# La dirección corta (gestion.avba.com.mx/controlaccesos/) abre el menú de las plantas; la entrada de ATC es index.html
+DirectoryIndex plantas.php index.html
 Options -Indexes
 
 # Pasar el encabezado Authorization (Bearer) a PHP

@@ -94,18 +94,20 @@ const enPruebas = (t) => {
 let n = 0;
 for (const f of archivos(de)) {
   const rel = f.slice(`plantas/${de}/`.length);
-  if (/^(demo\/|CLAUDE\.md$|api\/plantas\/)/.test(rel)) continue;                                      // la demostración vive en ATC; sus documentos y reglas, abajo
+  if (/^(demo\/|CLAUDE\.md$|api\/plantas\/|plantas\.php$|docs\/archivos\/plantas\.php\.md$)/.test(rel)) continue;   // la demostración y el menú de plantas viven en ATC; sus documentos y reglas, abajo
   const prueba = rel.startsWith('tests/'), a = `${mio}/${prueba && de !== 'atc' ? rel.replace(new RegExp(`(^|/)${de}_`), `$1${clave}_`) : rel}`;
   if (prueba && /\.(m?js|php|sh|env|sql|py|md)$/.test(rel)) pon(a, enPruebas(lee(f)));
   mkdirSync(dirname(join(RAIZ, a)), { recursive: true });
   if (!prueba || !/\.(m?js|php|sh|env|sql|py|md)$/.test(rel)) cpSync(join(RAIZ, f), join(RAIZ, a), { preserveTimestamps: true });
   n++;
 }
+const ht = `${mio}/.htaccess`;                                                      // la dirección de la nueva abre su entrada, no el menú de plantas
+if (existsSync(join(RAIZ, ht))) pon(ht, lee(ht).replace(/^# La dirección corta .*\n(DirectoryIndex) plantas\.php index\.html$/m, '$1 index.html'));
 
 // ── Sus reglas ──
 const r = structuredClone(origen);
 r._nota = `Reglas propias de la planta ${nombre}${largo !== nombre ? ` (${largo})` : ''}: van encima de api/accesos-tarjeta.json. Nació el ${hoy} copiada de ${DE} (${hecho}), con sus propias letras y números; las notas que mencionan a ${DE} o a CDU explican por qué existe cada regla. Lo que se cambie aquí sólo cambia esta planta.`;
-r.nombre = nombre; r.lector = r.lector || 'ocr';
+r.nombre = nombre; r.nombreCompleto = largo; r.lector = r.lector || 'ocr';       // nombreCompleto: el del menú de plantas (plantas/atc/plantas.php)
 if (r.plantaDelPersonal) r.plantaDelPersonal = nombre;
 r.tarjeta = r.tarjeta || {};
 if (r.tarjeta.qr?.carnet) {
@@ -115,7 +117,7 @@ if (r.tarjeta.qr?.carnet) {
 r.tarjeta.temporal = { ...(r.tarjeta.temporal || { digitos: [3, 4] }), prefijos: [temporal] };
 if (ids) { r.ids.desde = ids; r.ids._nota = `El ID es el número del carnet de ingreso («${carnet}-0001» es el ID 00001); a quien viene sin carnet el sistema le pone el siguiente desde el ${ids}; un ID nunca cambia de persona (fijos).${propios ? ` El QR propio del personal de AVBA, desde el ${propios}.` : ''} Números y letras que ninguna otra planta usa.`; }
 if (propios) r.ids.propios.desde = propios;
-pon(`${mio}/api/plantas/${clave}.json`, JSON.stringify({ _nota: r._nota, nombre: r.nombre, lector: r.lector, ...r }, null, 2) + '\n');
+pon(`${mio}/api/plantas/${clave}.json`, JSON.stringify({ _nota: r._nota, nombre: r.nombre, nombreCompleto: r.nombreCompleto, lector: r.lector, ...r }, null, 2) + '\n');
 
 // ── js/planta.js: su renglón (y el de ATC). Sin app propia todavía: su tableta usa la de ATC o el navegador ──
 const js = lee(`plantas/${de}/js/planta.js`), deAtc = js.split('\n').find((l) => /^ {4}\{ clave: '',/.test(l));
@@ -125,7 +127,7 @@ pon(`${mio}/js/planta.js`, conSuTabla(js, `  var PLANTAS = [\n${deAtc.replace(/,
   ];   // fin de la tabla`));
 
 // ── Su CLAUDE.md: quién es y cómo leer los documentos que trae copiados ──
-const suyo = lee(`plantas/${de}/CLAUDE.md`), indice = suyo.slice(suyo.indexOf('- [Los perfiles: qué ve'));
+const suyo = lee(`plantas/${de}/CLAUDE.md`), indice = suyo.slice(suyo.indexOf('- [Los perfiles: qué ve')).replace(/^- `plantas\.php`.*\n/m, '');
 const entra = r.tarjeta.documentoOficial ? `INE, licencia o pasaporte; carnet «${carnet}-0001» de respaldo` : r.lector === 'qr' ? `carnet con QR «${carnet}-0001»` : 'la credencial del cliente (la app lee su ID)';
 pon(`${mio}/CLAUDE.md`, `# Planta ${nombre}${largo !== nombre ? ` (${largo})` : ''} · Control de Accesos
 

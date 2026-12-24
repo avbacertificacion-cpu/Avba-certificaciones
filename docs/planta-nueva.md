@@ -25,7 +25,7 @@ perfiles va a usar.
    planta, si está en otra zona. Escribe `config/config.php` en el servidor; las tablas se crean solas.
 6. Entrar en `controlaccesos-qro/login.html` con la cuenta de Administración AVBA de ATC que ve **todas** las plantas: ya la ve, no hay que crear otra. En
    «Cuentas» se da de alta a su personal; a un cliente que ya tiene cuenta en otra planta se le marca la nueva allá («Plantas que puede ver»).
-7. Las demás plantas la descubren solas (`../conexion/LEEME.md`): el botón «Planta QRO», las casillas de Cuentas y el inicio de sesión que lleva a cada quien a
+7. Las demás plantas la descubren solas (`../conexion/LEEME.md`): sale en el menú de gestion.avba.com.mx/controlaccesos con su `nombreCompleto`, el botón «Planta QRO», las casillas de Cuentas y el inicio de sesión que lleva a cada quien a
    la suya.
 
 Una app propia es aparte y opcional ([app-android.md](app-android.md)): sin ella, su tableta usa el navegador o la app de ATC (al entrar con una cuenta de QRO, la
