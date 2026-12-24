@@ -106,7 +106,7 @@
   var CX = window.CA_CONEXION;
   function avisar(texto) { $('b-login').textContent = texto; }
   function entrar(r, datos) {
-    try { localStorage.setItem(CLAVE, CX.sesionDe(r)); } catch (e) {}
+    try { localStorage.setItem(CLAVE, CX.sesionDe(r)); localStorage.setItem('ca_ya_entro', '1'); } catch (e) {}   // ca_ya_entro: aquí ya se ha entrado (index.html)
     if (datos) datos.usuario = r.usuario || datos.usuario;          // como está escrito en su cuenta
     // En la app, esta tableta queda de la planta de esta cuenta: al abrir la app (que abre ATC) se cambia sola a la suya
     if (window.CA_PLANTA) CA_PLANTA.recordarEquipo();

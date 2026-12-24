@@ -45,6 +45,8 @@ correr sigue api/admin_plantas        "PLANTAS='atc cdu tmz' con_plantas node $T
 correr sigue pantalla/admin_plantas   "PLANTAS='atc cdu tmz' con_plantas node $T/pantalla/admin_plantas_pantalla_test.js"
 # El menú de las plantas: lo que abre la dirección corta, gestion.avba.com.mx/controlaccesos/ (plantas/atc/plantas.php)
 correr sigue pantalla/menu_plantas    "PLANTAS='atc cdu tmz' con_plantas node $T/pantalla/menu_plantas_pantalla_test.js"
+# Quien nunca ha entrado y abre la dirección de una planta llega al menú de las plantas; quien ya entró, a la suya
+correr sigue pantalla/primera_vez     "PLANTAS='atc cdu tmz' con_plantas node $T/pantalla/primera_vez_pantalla_test.js"
 # La app propia de CDU («AVBA CDU»): sólo CDU, lee el QR con la página y sus actualizaciones van aparte de las de ATC
 correr sigue pantalla/app_cdu         "con_plantas node $T/pantalla/app_cdu_pantalla_test.js"
 # Las cuentas de TMZ desde ATC (el guardia, el proveedor, la empresa invitada) y su app («AVBA TMZ»)

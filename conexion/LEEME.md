@@ -10,7 +10,7 @@ pueden ir brincando de una planta a otra, tal vez utilizando el mismo usuario y 
 | Quién | Dónde vive su cuenta | Qué se le marca en **Cuentas** → «Plantas que puede ver» |
 |---|---|---|
 | Administración AVBA | siempre en **ATC** (la que se crea en otra planta es sólo de ésa) | «Todas las plantas» (también las que se agreguen después) o una por una |
-| Cliente, personal de AVBA, administrador de accesos de la planta | en la planta donde se creó | cada planta, una por una |
+| Cliente, personal de AVBA, administrador de accesos de la planta | en la planta donde se creó | cada planta, una por una (una planta nueva no se les agrega sola) |
 
 Los demás perfiles (guardias, médico, nómina…) son de su planta. La cuenta entra desde el inicio de sesión de cualquiera de sus plantas; en su menú y en
 su tablero tiene arriba un botón por planta, y «Salir» sale de todas. En las apps no: cada tableta es de una planta. Si en ese navegador otra planta está
@@ -46,6 +46,7 @@ Una planta puede cambiar todo lo demás a su gusto. Esto, no sin cambiarlo en **
 - **La API** (`api/index.php`): `LOGIN` {usuario, password, dispositivo_desc} → {status, token, usuario, nombre, rol, expira, plantas, base_local…}, o `codigo`
   `OTRA_PLANTA` con `planta` y `planta_nombre`, o `espera`; `LOGOUT` con el token; y `APP_ANUNCIADA` {app} → {app, version}.
 - **Las páginas** `login.html`, `index.html`, `tablero.html` y `cuentas.html`, y `js/destinos.js` (`CA_DESTINOS`: a qué página va cada perfil de esa planta).
+  `index.html` manda al menú de las plantas a quien nunca ha entrado y no viene de él (`?planta=`), y `login.html` deja `ca_ya_entro`.
 - **En el navegador**: su sesión en `ca_sesion` con el prefijo de su planta (`ca_cdu_sesion`), con `usuario`, `nombre`, `token` y `expira`; `caeq_planta` (de qué
   planta es una tableta con la app de ATC).
 - **De ATC**, además: `descargas/` con las APK de todas y su `.json`, y en su `config.php` la `CLAVE_INSTALACION` (con ella se instala cada planta nueva; no se

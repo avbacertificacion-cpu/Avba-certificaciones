@@ -28,9 +28,9 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
     planta('controlaccesos-zzz', { 'api/index.php': '<?php', 'api/plantas/zzz.json': '{"nombre":"ZZZ"}' });           // publicada, sin instalar
     planta('controlaccesos_viejo', { 'config/config.php': '<?php', 'api/index.php': '<?php' });                         // no es una planta
     let p = await pagina(); await p.goto(MENU); let l = await lista(p);
-    const YA = ['ATC|Altamira III y IV|Altamira, Tamaulipas|../controlaccesos/index.html', 'CDU|Dulces Nombres|Pesquería, Nuevo León|../controlaccesos-cdu/index.html',
-      'CLR|El Clérigo|Tamazunchale, San Luis Potosí|../controlaccesos-tmz/index.html'], POR = ['tmh', 'atv', 'etk', 'nrs', 'lal', 'tpd', 'tbt', 'bjt', 'lvt'];
-    ok(l.slice(0, 4).join() === [...YA, 'QRO|Querétaro <b>x</b>||../controlaccesos-qro/index.html'].join(), 'primero las instaladas, también una nueva que no está en la lista: ' + l.slice(0, 4).map(x => x.split('|')[0]).join(', '));
+    const YA = ['ATC|Altamira III y IV|Altamira, Tamaulipas|../controlaccesos/index.html?planta=atc', 'CDU|Dulces Nombres|Pesquería, Nuevo León|../controlaccesos-cdu/index.html?planta=cdu',
+      'CLR|El Clérigo|Tamazunchale, San Luis Potosí|../controlaccesos-tmz/index.html?planta=tmz'], POR = ['tmh', 'atv', 'etk', 'nrs', 'lal', 'tpd', 'tbt', 'bjt', 'lvt'];
+    ok(l.slice(0, 4).join() === [...YA, 'QRO|Querétaro <b>x</b>||../controlaccesos-qro/index.html?planta=qro'].join(), 'primero las instaladas, también una nueva que no está en la lista: ' + l.slice(0, 4).map(x => x.split('|')[0]).join(', '));
     ok(l.length === 13 && l.slice(4).every((x, i) => x.startsWith(POR[i].toUpperCase() + '|') && x.endsWith('|plantas.php?planta=' + POR[i]) && x.split('|').every(Boolean)), 'y luego las que faltan, con su nombre y su lugar: ' + l.slice(4).map(x => x.split('|')[0]).join(', '));
     INVENTADAS.forEach(x => fs.rmSync(DIR + x, { recursive: true, force: true }));
     await p.reload(); l = await lista(p); ok(l.length === TODAS && l.slice(0, 3).join() === YA.join(), 'hoy son doce: tres instaladas y nueve por instalar');
@@ -38,14 +38,14 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
     if (CAP) await p.screenshot({ path: CAP + '/menu_plantas.png', fullPage: true });
 
     // ── 2) Administración: elige Tamazunchale, entra una vez y le sirve en todas ──
-    await p.click('.planta[data-clave=tmz]'); await p.waitForURL('**/controlaccesos-tmz/index.html'); await p.locator('a[href*=login]:visible').first().click();
+    await p.click('.planta[data-clave=tmz]'); await p.waitForURL('**/controlaccesos-tmz/index.html?planta=tmz'); await p.locator('a[href*=login]:visible').first().click();
     await p.waitForURL('**/login.html'); await p.locator('#password').waitFor();
     await p.fill('#usuario', 'admin'); await p.fill('#password', 'prueba-local'); await p.click('#b-login');
     await p.waitForFunction(() => !/login/.test(location.href), null, { timeout: 15000 }); await p.waitForLoadState();
     ok(/controlaccesos-tmz\//.test(p.url()), 'entra en la que eligió');
     for (const [k, car] of [['atc', 'controlaccesos'], ['cdu', 'controlaccesos-cdu']]) {
       await p.goto(MENU); ok((await lista(p)).length === TODAS, 'con su sesión abierta también ve el menú');
-      await p.click(`.planta[data-clave=${k}]`); await p.waitForURL(`**/${car}/index.html`);
+      await p.click(`.planta[data-clave=${k}]`); await p.waitForURL(`**/${car}/index.html?planta=${k}`);
       ok(await p.locator('#dentro').isVisible(), `y en ${k.toUpperCase()} ya está dentro, sin escribir otra vez su contraseña`);
     }
 
@@ -67,14 +67,14 @@ const INVENTADAS = ['controlaccesos-qro', 'controlaccesos-zzz', 'controlaccesos_
     ok(!pide.length && p.url().endsWith('?planta=atv') && await p.inputValue('#password') === '' && await p.locator('form [name]').count() === 0, 'y la contraseña no sale de la página');
     await p.getByText('Elegir otra planta').click(); await p.waitForURL(u => !u.search); ok((await lista(p)).length === TODAS, '«Elegir otra planta» regresa al menú');
     planta('controlaccesos-atv', { 'config/config.php': '<?php', 'api/index.php': '<?php', 'login.html': 'el de ATV', 'index.html': 'la de ATV' });
-    await p.reload(); ok((await lista(p))[3] === 'ATV|Altamira V|Altamira, Tamaulipas|../controlaccesos-atv/index.html', 'el día que se instale, el menú abre la suya');
+    await p.reload(); ok((await lista(p))[3] === 'ATV|Altamira V|Altamira, Tamaulipas|../controlaccesos-atv/index.html?planta=atv', 'el día que se instale, el menú abre la suya');
     await p.goto(MENU + '?planta=atv'); ok(/controlaccesos-atv\/login\.html$/.test(p.url()), 'y la liga de antes lleva a su inicio de sesión');
     fs.rmSync(DIR + 'controlaccesos-atv', { recursive: true, force: true });
     for (const x of ['?planta=nada', '?planta[]=atv', '?planta=../config']) { await p.goto(MENU + x); ok(p.url() === MENU && (await lista(p)).length === TODAS, x + ' regresa al menú'); }
 
     // ── 4) Lo de siempre ──
     p = await pagina(); await p.goto(MENU); ok(await p.evaluate(() => { const r = [...document.querySelectorAll('.planta')].map(x => x.offsetHeight); return Math.max(...r) === Math.min(...r) && [...document.querySelectorAll('.planta small')].every(x => x.offsetHeight < 24); }), 'en la computadora todas las tarjetas miden lo mismo');
-    await p.goto(B + 'controlaccesos/index.html'); ok(await p.locator('#fuera').isVisible(), 'la entrada de ATC sigue en index.html');
+    await p.goto(B + 'controlaccesos/index.html?planta=atc'); ok(await p.locator('#fuera').isVisible(), 'la entrada de ATC sigue en index.html');
     await p.goto(MENU); const t = await pagina({}, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }); await t.goto(MENU);
     ok(await t.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.planta b, .planta strong, .planta small')].every(x => x.offsetHeight < 32)), 'en un teléfono cabe, cada nombre en un renglón');
     if (CAP) await t.screenshot({ path: CAP + '/menu_plantas_telefono.png', fullPage: true });

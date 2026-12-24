@@ -20,6 +20,11 @@ Vive en la carpeta de ATC porque ésa es la dirección, pero **no es parte del p
   `name` y no hay petición. Cuando se instale, esa misma liga lleva a su `login.html`.
 - **Quien sólo ve una planta no elige**: si en ese navegador hay una sola sesión vigente (`ca_sesion`, `ca_<clave>_sesion`) de una cuenta de una planta, pasa directo
   a la suya. Administración, el cliente que ve varias y quien no ha entrado ven el menú. En la app no hay menú.
+- **La primera vez, siempre se pasa por aquí** (24/12/2026; el usuario: «si es la primera vez que alguien abre el link, aun cuando tengan la URL completa como CDU, TMZ y
+  demás, si no han iniciado sesión por primera vez, lo regresa a la pantalla de selección de plantas»): el `index.html` de cada planta (`nuncaHaEntrado`) manda al menú a
+  quien abre su dirección sin haber entrado nunca en ese navegador. El menú abre `index.html?planta=<clave>`, que ya no regresa. No se van al menú: quien ya entró alguna
+  vez (`ca_ya_entro`, que pone `login.html`; o lo que deja la caseta) aunque cierre su sesión o se le venza, quien viene de otra página de la plataforma, la app, ni quien
+  abre `login.html` o una página de dentro (las ligas de los correos con `volver`). Prueba: `bash herramientas/probar.sh conexion primera_vez`.
 - **No da acceso a nada**: es pública, sólo enseña los nombres; cada planta pide su usuario y su contraseña (la cuenta que ve varias entra una vez, cuidado 33).
 
 La prueba: `bash herramientas/probar.sh conexion menu_plantas`. El servidor de las pruebas no lee `.htaccess`: que la dirección corta abre el menú se revisa en el

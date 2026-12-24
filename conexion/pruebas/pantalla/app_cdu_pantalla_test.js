@@ -221,13 +221,13 @@ const PUB = (v, extra) => Object.assign({ version: v, bytes: 23068672, sha256: '
 
     // ── 7) En un navegador: cada planta ofrece descargar su app ──
     const nav = await tableta(b, {});
-    await nav.goto(CDU + 'index.html');
+    await nav.goto(CDU + 'index.html?planta=cdu');            // (como llega del menú de las plantas)
     await nav.waitForSelector('#fuera:not([hidden])');
     let enlace = await nav.evaluate(() => document.querySelector('#fuera a[href*="descargas/"]').href);
     ok(enlace === APK_CDU, 'la página de CDU: «Descargar la app» baja la de CDU');
     ok(/«AVBA CDU»/.test(await txt(nav, '#app-txt')) && /QR/.test(await txt(nav, '#app-txt')), '…y dice que es la app «AVBA CDU», que lee el QR');
     ok(await nav.evaluate(() => CA_PLANTA.app === ''), 'en un navegador la página no se cree app');
-    await nav.goto(ATC + 'index.html');
+    await nav.goto(ATC + 'index.html?planta=atc');
     await nav.waitForSelector('#fuera:not([hidden])');
     enlace = await nav.evaluate(() => document.querySelector('#fuera a[href*="descargas/"]').href);
     ok(enlace === APK_ATC && /«AVBA Control de Accesos»/.test(await txt(nav, '#app-txt')), 'la de ATC sigue con la suya («AVBA Control de Accesos»)');

@@ -122,7 +122,7 @@ const casillas = p => p.$$eval('#c-plantas label', ls => ls.filter(l => l.offset
 
     // ── 3 bis) En ese navegador está abierta la caseta de CDU con la cuenta del guardia (otra pestaña): Administración no se la quita ──
     const caseta = await equipo(b);
-    await caseta.goto(CDU + 'index.html');
+    await caseta.goto(CDU + 'index.html?planta=cdu');        // (como llega del menú de las plantas)
     await caseta.evaluate(() => localStorage.setItem('ca_sesion', JSON.stringify({ token: 'tok-punto1', usuario: 'punto1', nombre: 'CASETA PUNTO 1', rol: 'ACCESOS', expira: new Date(Date.now() + 6 * 3600e3).toLocaleString('sv-SE') })));
     p = await caseta.context().newPage(); p.avisos = [];
     p.on('dialog', d => { p.avisos.push(d.message()); p.rechaza ? d.dismiss() : d.accept(); });

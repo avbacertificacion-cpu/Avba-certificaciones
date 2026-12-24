@@ -8,7 +8,7 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 - **Sus reglas** están en `api/plantas/tmz.json` (cada una explicada en su nota), encima de `api/accesos-tarjeta.json`.
 - **App:** «AVBA TMZ» (`mx.com.avba.controlaccesos.tmz`): abre esta página, que lee el **QR** con la cámara (`js/lector-qr.js`).
 
-- **El cliente la llama CLR, El Clérigo** (así sale en el menú de las plantas; la lista del personal de su caseta dice CLR). «TMZ» son las letras que se le pusieron aquí
+- **El cliente la llama CLR, El Clérigo** (así sale en el menú de las plantas; el usuario: «CCC CLR es la central en donde estamos»). «TMZ» son las letras que se le pusieron aquí
   antes de saberlo: siguen en la dirección, la app, los carnets y el código. Tamazunchale I (TMH) es otra planta.
 
 ## Qué la distingue

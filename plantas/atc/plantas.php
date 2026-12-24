@@ -195,7 +195,7 @@ body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--
 <main class="wrap">
   <ul class="grid">
 <?php foreach ($plantas as $p): ?>
-    <li><a class="planta" href="<?= h($p['carpeta'] !== '' ? '../' . $p['carpeta'] . '/index.html' : 'plantas.php?planta=' . $p['clave']) ?>" data-clave="<?= h($p['clave']) ?>">
+    <li><a class="planta" href="<?= h($p['carpeta'] !== '' ? '../' . $p['carpeta'] . '/index.html?planta=' . $p['clave'] : 'plantas.php?planta=' . $p['clave']) ?>" data-clave="<?= h($p['clave']) ?>">
       <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l6 4V9l6 4V4h5v17z"/><path d="M7.5 17h1M12 17h1M16.5 17h1"/></svg></span>
       <span><b><?= h($p['siglas']) ?></b><?php if ($p['nombre'] !== ''): ?><strong><?= h($p['nombre']) ?></strong><?php endif; ?><?php if ($p['lugar'] !== ''): ?><small><?= h($p['lugar']) ?></small><?php endif; ?></span>
       <span class="ir" aria-hidden="true">→</span>

@@ -26,6 +26,8 @@ perfiles va a usar.
    planta, si está en otra zona. Escribe `config/config.php` en el servidor; las tablas se crean solas.
 6. Entrar en `controlaccesos-qro/login.html` con la cuenta de Administración AVBA de ATC que ve **todas** las plantas: ya la ve, no hay que crear otra. En
    «Cuentas» se da de alta a su personal; a un cliente que ya tiene cuenta en otra planta se le marca la nueva allá («Plantas que puede ver»).
+   También a quien no es Administración y ya ve **todas** las demás (el usuario, 24/12/2026: hay una administradora de la planta que «con el mismo usuario debe poder
+   entrar a todas las plantas»): sólo Administración tiene la marca «todas».
 7. Las demás plantas la descubren solas (`../conexion/LEEME.md`): sale en el menú de gestion.avba.com.mx/controlaccesos con su `nombreCompleto`, el botón «Planta QRO», las casillas de Cuentas y el inicio de sesión que lleva a cada quien a
    la suya.
 
