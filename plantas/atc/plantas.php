@@ -143,8 +143,10 @@ function entrada(array $p): void
 /** ¿La cuenta de esa sesión (de ATC, donde viven las que ven varias) ya tiene marcada esta planta? Sólo consulta, y sólo lo de esa cuenta. */
 function habilitada(string $clave): bool
 {
+    ob_start();                                                        // el config.php del servidor empieza con una marca invisible (BOM): que no salga en la respuesta
     require_once __DIR__ . '/config/config.php';
     foreach (['helpers', 'ControlAccesos', 'Auth'] as $c) require_once __DIR__ . '/api/' . $c . '.php';
+    ob_end_clean();
     $token = preg_match('/^Bearer\s+(\S+)$/i', (string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''), $m) ? $m[1] : '';
     $pdo = Database::conexion();
     $yo = $token !== '' ? validarToken($pdo, $token) : null;
