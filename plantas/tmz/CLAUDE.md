@@ -20,6 +20,7 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 - **El administrador de la planta y el guardia ven sólo lo indispensable** (cuidado 55).
 - **La misma tableta registra la entrada y la salida** (cuidado 52) y **una sola cuenta de guardia** sirve de día y de noche; el corte es a las
   07:00 y a las 19:00, y quien llega desde media hora antes ya es del turno que empieza (cuidado 4).
+- **Administración AVBA también registra entradas y salidas**, por el mismo camino que el guardia (cuidado 56); el administrador de la planta, no.
 - **El control documental de contratistas** (cuidado 51): cada empresa registra a su personal y sube sus documentos, AVBA los revisa (con ayuda de
   Gemini) y la caseta no deja entrar a quien le falte uno. La base del personal sale de ahí.
 - Nació el 21/12/2026 con todo lo de CDU (la ruta crítica, la ficha de la persona, el supervisor, el auxiliar, los carnets…) **más los descansos
@@ -92,6 +93,7 @@ que se mencione y no esté en `tests/referencia` es de otra planta o de la conex
 - [53](docs/cuidados/53-documento-oficial.md) Entrar con la INE, la licencia o el pasaporte (apagado: se entra sólo con el QR)
 - [54](docs/cuidados/54-base-por-empresa.md) La base de personal por empresa: la plataforma y la hoja de Google, apto SÍ o NO, y los QR al correo de cada empresa
 - [55](docs/cuidados/55-perfiles-sencillos.md) El administrador de la planta y el guardia, con lo indispensable
+- [56](docs/cuidados/56-administracion-registra.md) Administración AVBA también registra entradas y salidas, como el guardia
 
 ### Archivos
 

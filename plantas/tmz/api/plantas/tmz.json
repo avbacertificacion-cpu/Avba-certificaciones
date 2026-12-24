@@ -28,6 +28,7 @@
     "Supervisores de seguridad"
   ],
   "_entradaSalida": "tarjeta.entradaSalidaAuto: la misma tableta registra las entradas y las salidas (pedido del usuario, 22/12/2026: «Necesito que en TMZ la misma tablet funcione para entradas y salidas, ya que va a haber menos personal. Si alguien ya checó entrada, se debe marcar como salida la próxima vez que escanee, y así en la misma hacemos la doble gestión»). En la caseta, «Lectura continua» → «ENTRADA Y SALIDA» (o «Cómo registra este equipo»): cada credencial se registra sola y el sistema decide —si lo último de esa persona en las últimas 16 h es una entrada, es su SALIDA; si no, su ENTRADA (con todas las revisiones de siempre: veto, documentos…)—. tarjeta.entradaSalidaMin: a quien se registró hace menos de esos minutos no se le registra otra vez solo (la credencial vista dos veces no lo saca): la pantalla lo dice en amarillo con un botón para registrar la otra. Cuidado 52. Las demás plantas no la tienen.",
+  "_registraAdministracion": "tarjeta.registraAdministracion: Administración AVBA también registra entradas y salidas, igual que la cuenta del guardia (pedido del usuario, 24/12/2026: «Desde la cuenta de administrador de AVBA también debo poder registrar entradas y salidas, tal cual como lo haría un control de accesos»; cuidado 56). Va con registraSoloGuardia: con ésta en false, sólo el guardia. El administrador de la planta no registra.",
   "_documentoOficial": "APAGADA desde el 23/12/2026 (pedido del usuario: «Recuerda que la lectura será solo de qr»): en la caseta se entra sólo con el QR de cada persona y la cámara no lee documentos. Lo que hace si se vuelve a prender (true): tarjeta.documentoOficial: se entra con un documento oficial y el QR queda de respaldo (pedido del usuario, 22/12/2026: «Y si en TMZ validamos la entrada con documentos oficiales el principal es ine o licencia, de ahí pasaporte, con eso evitamos generar qr»; respondió que sí a la INE como principal, la licencia y el pasaporte como alternativas y el QR sólo de respaldo). La cámara de la caseta lee los renglones de abajo del reverso de la INE o de la hoja del pasaporte (js/documento/), o el código de la licencia; la primera vez reconoce a la persona por su nombre (si en la base hay una sola con ese nombre) y lo liga solo; si no, el guardia dice de quién es. Sólo se guarda la huella del número: ni el número, ni los datos, ni la imagen. api/DocumentoOficial.php, cuidado 53. Las demás plantas no la tienen.",
   "vistaPerfiles": true,
   "omitirTurnoNoche": true,
@@ -63,6 +64,7 @@
     "guardiaSencillo": true,
     "documentoOficial": false,
     "registraSoloGuardia": true,
+    "registraAdministracion": true,
     "permisosVisual": true,
     "permisosExtra": [
       "MOCHILA"

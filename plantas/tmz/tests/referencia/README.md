@@ -10,6 +10,7 @@ La base empieza limpia en cada prueba, con `sql/esquema-inicial.sql` y `sembrar-
 | Archivo | Qué comprueba |
 |---|---|
 | `php/prueba.php` | Migración de la tabla, registro con tarjeta sin foto, reenvío sin duplicar, lista, emparejar entrada/salida por ID, PDF de datos y PDF con fotos. |
+| `pantalla/admin_registra_pantalla_test.js` | **Administración AVBA registra como el guardia** (cuidado 56): el servidor (ella sí, PLANTA no, «Dar salida» igual, la regla apagada), INICIAR ESCANEO, ENTRADA y SALIDA de una en una, las mismas condiciones, sin internet, sin cámara, y el guardia en la misma tableta como siempre |
 | `pantalla/api_base_empresas_test.mjs`, `base_empresas_pantalla_test.js` | **La base de personal por empresa** (cuidados 54 y 55): leer la hoja, quién entra y quién no (también sin internet), que cada persona conserve su QR, la mitad de la gente que desaparece, los QR de cada empresa a su correo (correo de prueba); en pantalla, agregar y revisar, conectar la hoja, el menú de la planta y el guardia sencillo. |
 | `pantalla/api_base_hoja_test.mjs` (+ `hoja_falsa.mjs`) | **La hoja de Google y la plataforma conviven** (cuidado 54): el script que da la página corre sobre una hoja simulada; lo que se cambia en un lado aparece en el otro, los dos a la vez, borrar, mover y lo que protege. |
 | `php/limitada.php` | Base sin permiso de ALTER: el módulo sigue funcionando con fotos. |

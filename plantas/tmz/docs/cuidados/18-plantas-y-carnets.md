@@ -170,7 +170,7 @@ también si lo que dice el permiso es uno de ésos escrito como herramienta u «
 cuentan pantalla, monitor, dispositivo ni memoria solas, que también son de equipo de seguridad: «pantalla facial», «monitor de gases»,
 «dispositivo de bloqueo»); las herramientas, también las eléctricas («taladro», «multímetro»), y lo que no es electrónico, como siempre
 (`Personal::soloDeAdministracion`); `ACCESO_REGISTRAR` y `ACCESO_TEMPORAL` de quien no es de la caseta
-(PLANTA y ADMIN) responden `SOLO_GUARDIA` (se revisa después del uid repetido, así lo que ya llegó no se rechaza). «Dar salida» de En
+(PLANTA y ADMIN; **aquí ADMIN sí registra: cuidado 56**) responden `SOLO_GUARDIA` (se revisa después del uid repetido, así lo que ya llegó no se rechaza). «Dar salida» de En
 planta sigue: es una corrección de Administración (`registrar(..., $darSalida = true)`), no una lectura.
 
 **En la caseta** (`accesos.html`):

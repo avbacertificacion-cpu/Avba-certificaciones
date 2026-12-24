@@ -193,6 +193,7 @@
     $('m-base-empresas').hidden = !((s.rol === 'ADMIN' || s.rol === 'PLANTA') && s.base_empresas);   // (TMZ) la base por empresa
     $('m-carnets').hidden = (s.rol !== 'ADMIN' && s.rol !== 'PLANTA') || !(window.CA_PLANTA && CA_PLANTA.lector === 'qr');   // la planta con carnet de ingreso (CDU)
     $('m-accesos').hidden = s.rol === 'CLIENTE' || s.rol === 'AVBA';   // el cliente y el personal de AVBA: tablero y su contraseña
+    if (s.rol === 'ADMIN') $('m-accesos').querySelector('span').textContent = 'Registrar entradas y salidas con el QR, quién está en planta, movimientos por ID, incidencias y PDF.';   // (cuidado 56)
     var tab = $('m-tablero').querySelector('span');
     if (!tab.dataset.txt) tab.dataset.txt = tab.textContent;
     tab.textContent = s.rol === 'AVBA' ? 'Entradas y salidas del personal de AVBA: quién está dentro, días y horas de cada quien. Excel y PDF.' : tab.dataset.txt;

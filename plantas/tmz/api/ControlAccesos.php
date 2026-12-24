@@ -98,11 +98,16 @@ class ControlAccesos {
     /* Reglas de la planta sobre quién hace qué (api/plantas/<clave>.json → tarjeta; ATC no las tiene: todo como siempre). Pedido
        del usuario (CDU): «los guardias no podrán asignar permisos de celular. Eso lo podrá asignar solo el administrador de
        planta… Solo las entradas y salidas las registra el perfil del guardia». */
-    public const SOLO_GUARDIA = 'En esta planta, las entradas y salidas sólo las registra la cuenta del guardia (la caseta).';
+    public const SOLO_GUARDIA = 'En esta planta, las entradas y salidas las registran la cuenta del guardia (la caseta) y Administración AVBA.';
     /** ¿Esta cuenta NO puede registrar entradas ni salidas? (registraSoloGuardia: sólo la cuenta del guardia las registra) */
     public static function soloGuardiaRegistra(?array $usr): bool {
         $r = self::reglasTarjeta()['reglas'] ?? [];
-        return !empty($r['registraSoloGuardia']) && !self::esCaseta($usr);
+        return !empty($r['registraSoloGuardia']) && !self::operaCaseta($usr);
+    }
+    /** ¿Esta cuenta registra como la caseta? El guardia y, con la regla registraAdministracion (TMZ, cuidado 56), Administración AVBA. Pedido del
+        usuario: «Desde la cuenta de administrador de AVBA también debo poder registrar entradas y salidas, tal cual como lo haría un control de accesos». */
+    public static function operaCaseta(?array $usr): bool {
+        return self::esCaseta($usr) || (($usr['rol'] ?? '') === 'ADMIN' && (self::reglasTarjeta()['reglas']['registraAdministracion'] ?? false) === true);
     }
     /** Los tipos de permiso que el guardia no da (permisosAdministracion: sólo Administración AVBA y el administrador de la planta). */
     public static function permisosDeAdministracion(): array {
@@ -423,7 +428,7 @@ class ControlAccesos {
         $ya = $this->pdo->prepare("SELECT id FROM accesos_registros WHERE uid = ?");
         $ya->execute([$uid]);
         if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
-        // En la planta donde sólo el guardia registra (CDU), Administración no registra entradas ni salidas («Dar salida» es aparte)
+        // En la planta donde sólo el guardia registra (aquí, también Administración AVBA), el administrador de la planta no registra entradas ni salidas («Dar salida» es aparte)
         if (!$darSalida && self::soloGuardiaRegistra($usr)) return ['status' => 'error', 'codigo' => 'SOLO_GUARDIA', 'message' => self::SOLO_GUARDIA];
 
         // Tarjeta leída en el teléfono: el ID (la llave) y, sólo como evidencia, el nombre que leyó la cámara
@@ -475,7 +480,8 @@ class ControlAccesos {
             if ($val && ($aviso = self::notaDeLectura($val)) !== '') $nota = mb_substr(trim($nota . ' ' . $aviso), 0, 255);
             $valores = [
                 $uid, $tipo, $fecha, $cap, date('Y-m-d H:i:s'),
-                mb_substr($eq['punto'] ?: (textoEstandar($p['lugar'] ?? '') ?: 'SIN PUNTO DE CONTROL'), 0, 120),
+                // (Administración, donde registra como la caseta: el acceso; «Dar salida» conserva el suyo, ADMINISTRACION)
+                mb_substr($eq['punto'] ?: (!$darSalida && self::operaCaseta($usr) ? self::ACCESO : (textoEstandar($p['lugar'] ?? '') ?: 'SIN PUNTO DE CONTROL')), 0, 120),
                 $nota,
                 $foto, $mini,
                 mb_substr((string)($usr['usuario'] ?? ''), 0, 50), mb_substr((string)($usr['nombre'] ?? ''), 0, 150),

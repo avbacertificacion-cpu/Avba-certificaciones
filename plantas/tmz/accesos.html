@@ -707,6 +707,12 @@
   .guardia-sencillo #tarjeta-fijo{padding:14px}
   .guardia-sencillo #btn-carril-auto,.guardia-sencillo #btn-fijo{min-height:132px;font-size:27px;font-weight:800;letter-spacing:.3px}
   .guardia-sencillo #btn-carril-auto b{font-size:29px}
+  /* (TMZ, cuidado 56) Administración AVBA registra: el mismo botón de escanear, arriba de los suyos; sin lo que la planta no usa */
+  .admin-registra #btn-carril-ent,.admin-registra #btn-carril-sal,.admin-registra #fijo-modo,.admin-registra #fijo-tit,.admin-registra #tarjeta-fijo.neutro #fijo-estado,
+  .admin-registra .cap.tmpe,.admin-registra .cap.tmps{display:none!important}
+  .admin-registra #tarjeta-fijo{padding:14px}
+  .admin-registra #btn-carril-auto{min-height:112px}
+  .admin-registra #btn-carril-auto b{font-size:26px}
   .modo-opc{display:grid;gap:8px;margin:12px 0}
   .modo-opc button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:2px solid #d3dae5;background:var(--blanco);border-radius:12px;padding:10px 12px;font:inherit;color:var(--texto);cursor:pointer}
   .modo-opc button b{font-size:16px}
@@ -1366,7 +1372,7 @@
   }
   function mezclarReglas(g) {
     if (!g || typeof g !== 'object') return;
-    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'entradaSalidaAuto', 'entradaSalidaMin', 'guardiaSencillo', 'registraSoloGuardia', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos', 'documentoOficial'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
+    ['minDigitos', 'maxDigitos', 'longitud', 'digitosId', 'patron', 'claves', 'noNombre', 'noCodigo', 'confirmar', 'orientacion', 'foto', 'camara', 'zoomFijo', 'repetirSeg', 'esperaNombre', 'appMinima', 'diasFotosLocales', 'sincSeg', 'nombresDesde', 'qr', 'fotoPersona', 'fichaPersona', 'baseLocal', 'modoEquipo', 'entradaSalidaAuto', 'entradaSalidaMin', 'guardiaSencillo', 'registraSoloGuardia', 'registraAdministracion', 'permisosAdministracion', 'permisosVisual', 'permisosExtra', 'consultaEnLinea', 'incidenciaMorado', 'permisosEditables', 'incidenciasEliminables', 'descansos', 'documentoOficial'].forEach(function (k) { if (g[k] !== undefined && g[k] !== null) REGLAS_TARJETA[k] = g[k]; });
     document.documentElement.classList.toggle('con-ficha', conFicha());      // (la salida en azul sólo con la ficha de la persona)
     mezclarObs(g.observaciones);
     mezclarTmp(g.temporal);
@@ -1538,6 +1544,11 @@
      corregir un error. (El servidor aplica lo mismo: esto sólo ordena la
      pantalla.) */
   var CASETA = ses.rol === 'ACCESOS';
+  /* (TMZ, regla registraAdministracion; cuidado 56) Administración AVBA también registra. Pedido del usuario: «Desde la cuenta de administrador de
+     AVBA también debo poder registrar entradas y salidas, tal cual como lo haría un control de accesos»: el mismo lector, las mismas revisiones y la
+     misma cola que el guardia. operaCaseta: quién registra entradas y salidas en esta planta */
+  function operaCaseta() { return CASETA || (ses.rol === 'ADMIN' && REGLAS_TARJETA.registraAdministracion === true); }
+  var MODO_ADMIN = '';                             // su escaneo ('A') vive sólo mientras tiene la cámara abierta: no cambia cómo registra la tableta del guardia
   if (CASETA) {
     ['tarjeta-pdf', 'campo-solo-punto', 't-ant', 't-sig'].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = true; });
     $('solo-punto').checked = false;                 // todos sus registros del turno, de cualquier punto
@@ -1640,7 +1651,7 @@
   var MODO_CUENTA = CASETA && /^[ES]$/.test(ses.modo || '') ? ses.modo : '';
   var MODO_AL_ENTRAR = MODO_CUENTA;               // el de la cuenta como lo dijo su inicio de sesión (CDU: sólo las cuentas de antes)
   var CLAVE_MODO_EQUIPO = 'ca_accesos_modo_equipo';
-  function conModoEquipo() { return CASETA && REGLAS_TARJETA.modoEquipo === true; }
+  function conModoEquipo() { return operaCaseta() && REGLAS_TARJETA.modoEquipo === true; }
   /* TMZ (regla entradaSalidaAuto): la misma tableta para las entradas y las salidas (modo 'A'; ver ultimaAuto) */
   function conEntradaSalida() { return conModoEquipo() && REGLAS_TARJETA.entradaSalidaAuto === true; }
   /** Lo que eligió el guardia en esta tableta: 'E' | 'S' | '' (Normal), o null si no ha elegido (o la planta no tiene la regla).
@@ -1649,6 +1660,7 @@
       y desde ahí lo decide el guardia (se guarda como de la tableta). */
   function modoDelEquipo() {
     if (!conModoEquipo()) return null;
+    if (!CASETA) return MODO_ADMIN;
     var m = leer(CLAVE_MODO_EQUIPO, null);
     if (m === 'E' || m === 'S' || m === '') return m;
     if (m === 'A') return conEntradaSalida() ? 'A' : '';
@@ -2211,8 +2223,8 @@
   var colaTodo = [];
   /** De quién es lo que se registra aquí: la cuenta del navegador en ese momento (un guardia releva a otro en la misma computadora). Pero si en
       otra pestaña entró alguien que no es guardia (Administración, en las plantas que ve) o cerraron la sesión, lo de esta caseta sigue siendo del
-      guardia que dice arriba: sin cuenta, saldría a nombre de quien entrara después */
-  function quienRegistra() { var s = sesion(); return ses.rol === 'ACCESOS' && (!s.token || (s.usuario !== ses.usuario && s.rol !== 'ACCESOS')) ? ses : s; }
+      guardia que dice arriba: sin cuenta, saldría a nombre de quien entrara después (y lo mismo Administración, donde registra) */
+  function quienRegistra() { var s = sesion(); return operaCaseta() && (!s.token || (s.usuario !== ses.usuario && s.rol !== 'ACCESOS')) ? ses : s; }
   function cuentaActual() { return String(quienRegistra().usuario || '').trim().toUpperCase(); }
   function esDeEstaCuenta(x) { var c = cuentaActual(); return !x.cuenta || !c || x.cuenta === c; }
   function sePuedeSubir(x) { return !!x.llave || esDeEstaCuenta(x); }
@@ -7062,13 +7074,17 @@
       MODO_CUENTA = CASETA && /^[ES]$/.test(m || '') ? m : '';
       try { var sv = sesion(); if ((sv.modo || '') !== MODO_CUENTA) { sv.modo = MODO_CUENTA; localStorage.setItem('ca_sesion', JSON.stringify(sv)); } } catch (e) {}
     }
-    var nuevo = CASETA ? MODOS_EQUIPO[modoEfectivo()] || '' : '';
+    var nuevo = operaCaseta() ? MODOS_EQUIPO[modoEfectivo()] || '' : '';
     if (nuevo !== MODO_FIJO) {
       MODO_FIJO = nuevo;
-      if ($('lugar').value) fijarPunto($('lugar').value);
+      if (CASETA && $('lugar').value) fijarPunto($('lugar').value);
     }
     pintarFijo();
-    if (!CONTINUO.auto || !CASETA) return;
+    if (!CASETA) {                                 // Administración: la cámara se abre cuando toca el botón, nunca sola
+      if (operaCaseta() && LECTOR && CONTINUO.soportado === null) soportaContinuo().then(pintarFijo);
+      return;
+    }
+    if (!CONTINUO.auto) return;
     // Al entrar: la cuenta de modo fijo empieza sola; si el guardia había dejado el equipo leyendo, sigue
     var antes = !MODO_FIJO && LECTOR ? leer(CLAVE_CARRIL, '') : '';
     if (MODO_FIJO || antes === 'entrada' || antes === 'salida') {
@@ -7095,9 +7111,9 @@
   /* Reglas de la planta (CDU; pedido del usuario: «los guardias no podrán asignar permisos de celular. Eso lo podrá asignar solo
      el administrador de planta… Solo las entradas y salidas las registra el perfil del guardia»): registraSoloGuardia y
      permisosAdministracion. El servidor también las revisa. */
-  function soloGuardiaRegistra() { return !CASETA && !!REGLAS_TARJETA.registraSoloGuardia; }
+  function soloGuardiaRegistra() { return !operaCaseta() && !!REGLAS_TARJETA.registraSoloGuardia; }
   function textoBotonPermiso() { return permisosDePlanta().length ? '📱 Dar permiso' : '+ Agregar permiso'; }
-  function soloGuardiaTx() { return 'En esta planta, las entradas y salidas sólo las registra la cuenta del guardia. Para dar un permiso: «Buscar persona» → «' + textoBotonPermiso() + '».'; }
+  function soloGuardiaTx() { return 'En esta planta, las entradas y salidas las registran la cuenta del guardia y Administración AVBA. Para dar un permiso: «Buscar persona» → «' + textoBotonPermiso() + '».'; }
   /** Los permisos que en esta planta sólo autoriza el administrador (CDU: los dispositivos electrónicos); en ATC, ninguno */
   function permisosDePlanta() {
     return Array.isArray(REGLAS_TARJETA.permisosAdministracion) ? REGLAS_TARJETA.permisosAdministracion.map(function (x) { return String(x).toUpperCase(); }) : [];
@@ -7138,7 +7154,7 @@
     $('btn-validar').hidden = fijoSolo();                               // (la tableta sola sólo lee: se valida en «Buscar persona»)
     document.querySelectorAll('.cap.tmpe, .cap.tmps').forEach(function (b) { b.hidden = fijoSolo() || sinReg; });
     $('nota-solo-guardia').hidden = !sinReg;
-    if (sinReg) $('nota-solo-guardia').innerHTML = 'En esta planta, <b>las entradas y salidas las registra la cuenta del guardia</b>. ' +
+    if (sinReg) $('nota-solo-guardia').innerHTML = 'En esta planta, <b>las entradas y salidas las registran la cuenta del guardia y Administración AVBA</b>. ' +
       'Para dar un permiso (por ejemplo, de celular): <b>«Buscar persona»</b> → escribe su ID o toca «📷 Leer credencial» → <b>«' + textoBotonPermiso() + '»</b>. Así no se registra nada.';
     $('btn-permiso').hidden = fijoSolo();
     $('btn-obs-ultima').hidden = fijoSolo();
@@ -7146,14 +7162,16 @@
     $('btn-carril-auto').hidden = !conEntradaSalida();
     // (TMZ, regla guardiaSencillo; cuidado 55) Pedido del usuario: «un perfil también de guardia de seguridad que pueda iniciar el escaneo y revisar
     // entradas y salidas. Este no es tan complejo… pero sí deja habilitado lo de incidencias y observaciones». Sin lector, los botones de siempre
-    var sencillo = CASETA && conEntradaSalida() && REGLAS_TARJETA.guardiaSencillo === true && !!LECTOR && CONTINUO.soportado !== false && !fijoSolo();
+    var escaneo = conEntradaSalida() && REGLAS_TARJETA.guardiaSencillo === true && !!LECTOR && CONTINUO.soportado !== false && !fijoSolo(), sencillo = CASETA && escaneo;
     document.documentElement.classList.toggle('guardia-sencillo', sencillo);
-    if (sencillo) {
+    // Administración: el mismo INICIAR ESCANEO y, además, sus botones de siempre (ENTRADA y SALIDA de una en una: en una computadora se escribe el ID)
+    document.documentElement.classList.toggle('admin-registra', !CASETA && escaneo);
+    if (escaneo) {
       $('btn-carril-auto').innerHTML = '<small>' + (conDocumento() ? 'INE, licencia, pasaporte o QR' : 'Con el QR de cada persona') + '</small><b>INICIAR ESCANEO</b><small>La entrada y la salida se registran solas</small>';
       $('btn-fijo').textContent = 'INICIAR ESCANEO';
-      document.querySelector('#tarjeta-buscar h2').textContent = 'Buscar persona';
+      if (sencillo) document.querySelector('#tarjeta-buscar h2').textContent = 'Buscar persona';
     }
-    t.hidden = !(MODO_FIJO || (CASETA && LECTOR));   // el guardia con la app puede dejar el equipo leyendo
+    t.hidden = !(MODO_FIJO || (LECTOR && (CASETA || escaneo)));   // el guardia con la app puede dejar el equipo leyendo; Administración, escanear
     if (t.hidden) return;
     var activo = CONTINUO.activo && !!c, e = $('fijo-estado'), b = $('btn-fijo'), el = $('fijo-elegir');
     t.className = 'tarjeta fijo ' + (MODO_FIJO || activo ? c : 'neutro');
@@ -7229,10 +7247,12 @@
   function iniciarContinuo() {
     cancelarVuelta();
     if (!carril() || !LECTOR || CONTINUO.activo) return;
+    var noAbrio = function () { if (!CASETA) { MODO_ADMIN = ''; fijarModo(); } };      // (Administración: sin cámara abierta no queda nada en marcha)
     // Con la base del personal a la mano (hasta 3 s), el lector sólo necesita el ID
     var base = Promise.race([actualizarPadron(), new Promise(function (ok) { setTimeout(ok, 3000); })]);
     base.then(soportaContinuo).then(function (si) {
       pintarFijo();
+      if (!si) noAbrio();
       if (!si || CONTINUO.activo) return;
       if (!CONTINUO.escuchando) {
         CONTINUO.escuchando = true;
@@ -7242,6 +7262,7 @@
         LECTOR.addListener('cerrado', function () {
           CONTINUO.activo = false;
           pintarPendiente();                                            // (lo que no se dibujó detrás de la cámara)
+          if (!CASETA) { noAbrio(); return; }                           // Administración: cerró la cámara y ya; no vuelve sola
           if (!MODO_FIJO) { CARRIL = ''; guardar(CLAVE_CARRIL, ''); }   // salió a propósito: se vuelve a elegir
           else if (LECTOR.web) programarVuelta();                       // CDU (lector de QR de la página): la tableta sola vuelve a leer sola; ATC, como siempre
           pintarFijo();
@@ -7255,7 +7276,7 @@
       o.subtitulo = o.documento ? 'Enseña tu INE por atrás (los renglones de abajo), tu licencia o tu pasaporte. También sirve tu QR'
         : LECTOR.qr ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca tu credencial al recuadro';
       return Promise.resolve(LECTOR.continuo(o)).then(function () { CONTINUO.activo = true; pintarFijo(); });
-    }).catch(function (e) { toast((e && e.message) || 'No se pudo abrir la cámara.', true); pintarFijo(); });
+    }).catch(function (e) { toast((e && e.message) || 'No se pudo abrir la cámara.', true); noAbrio(); pintarFijo(); });
   }
   $('btn-fijo').onclick = function () { iniciarContinuo(); };
   /* CDU (regla modoEquipo): el guardia elige cómo registra esta tableta (Normal, Siempre ENTRADA o Siempre SALIDA) y lo cambia
@@ -7287,6 +7308,10 @@
   });
   $('modo-cancelar').onclick = cerrarModo;
   function aplicarModo(l) {
+    if (!CASETA) {                                 // Administración: escanear es de ahora, aunque estuviera viendo un turno anterior
+      if (vista) $('btn-curso').click();
+      MODO_ADMIN = l === 'A' ? 'A' : ''; fijarModo(); iniciarContinuo(); return;
+    }
     guardar(CLAVE_MODO_EQUIPO, l);
     $('v-modo').hidden = true;
     CARRIL = ''; guardar(CLAVE_CARRIL, '');        // lo de «Normal» se vuelve a elegir

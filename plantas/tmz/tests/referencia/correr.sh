@@ -140,6 +140,7 @@ correr sigue pantalla/entrada_salida_auto "con_botones con_plantas node $T/panta
 # El control documental (fase 1, sólo TMZ, cuidado 51): Administración da de alta a cada empresa con su cuenta y define los documentos
 # que se piden; el proveedor registra a su personal y sube cada documento (foto o PDF); la revisión documental de AVBA lo aprueba,
 # lo observa o lo rechaza con el motivo y la empresa recibe el aviso por correo (documental.html, proveedor.html)
+correr sigue pantalla/admin_registra "con_plantas node $T/pantalla/admin_registra_pantalla_test.js"
 correr sigue api/documental           "con_plantas node $T/pantalla/api_documental_test.mjs"
 correr sigue pantalla/documental      "con_plantas node $T/pantalla/documental_pantalla_test.js"
 # La fase 2: cada persona registrada recibe su carnet «TMZ-0001» y entra a la base del personal con sus documentos; la caseta le niega
