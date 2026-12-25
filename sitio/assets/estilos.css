@@ -409,6 +409,14 @@
   /* ── Divisiones ───────────────────────────── */
   .divisiones{background:var(--superficie-2);}
   .div-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(258px,1fr));gap:22px;}
+  /* Con cinco divisiones, la quinta se quedaba sola en una segunda fila. A partir
+     de 1120 px caben las cinco en una sola línea y la rejilla vuelve a leerse. */
+  @media (min-width:1120px){
+    .div-grid{grid-template-columns:repeat(5,1fr);gap:16px;}
+    .division{padding:22px 18px;}
+    .division h3{font-size:16.5px;}
+    .division p{font-size:13.2px;}
+  }
   .division{
     position:relative;display:flex;flex-direction:column;overflow:hidden;
     background:var(--superficie);border:1px solid var(--borde);border-radius:var(--radio);
