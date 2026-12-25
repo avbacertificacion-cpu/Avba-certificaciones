@@ -398,11 +398,10 @@
   .div-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(258px,1fr));gap:22px;}
   /* Con cinco divisiones, la quinta se quedaba sola en una segunda fila. A partir
      de 1120 px caben las cinco en una sola línea y la rejilla vuelve a leerse. */
-  @media (min-width:1120px){
-    .div-grid{grid-template-columns:repeat(5,1fr);gap:16px;}
-    .division{padding:22px 18px;}
-    .division h3{font-size:16.5px;}
-    .division p{font-size:13.2px;}
+  /* Con seis divisiones, 3x2 se lee mejor que cinco apretadas o cuatro y dos
+     huérfanas: las tarjetas conservan ancho para respirar. */
+  @media (min-width:900px){
+    .div-grid{grid-template-columns:repeat(3,1fr);}
   }
   .division{
     position:relative;display:flex;flex-direction:column;overflow:hidden;
@@ -2094,3 +2093,7 @@
     .fx-malla,.fx-malla::before,.fx-malla::after{animation:none;}
     .fx-luz{display:none;}
   }
+
+  /* Servicios en planta: fondo propio para que no se funda con Servicios,
+     que está justo encima y es blanco. */
+  .section.planta{background:var(--gris-bg);}
