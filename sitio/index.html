@@ -281,6 +281,10 @@
 </head>
 <body>
 
+<!-- Región viva: aquí escriben las herramientas lo que un lector de
+     pantalla debe oír cuando el resultado cambia sin recargar. -->
+<span id="avba-aria" class="sr-only" aria-live="polite"></span>
+
 <a href="#contenido" class="skip">Saltar al contenido</a>
 
 <header class="site-header" id="header">
@@ -292,6 +296,7 @@
 
     <nav class="main-nav" id="nav" aria-label="Navegación principal">
       <a href="#servicios">Servicios</a>
+      <a class="vig-nav" href="#vigencia">Vigencia</a>
       <a href="#mantenimiento">Mantenimiento</a>
       <a href="#divisiones">Divisiones</a>
       <a href="#nosotros">Nosotros</a>
@@ -306,7 +311,7 @@
         <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
         <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
       </button>
-      <a class="btn btn-primary btn-sm header-cta" href="https://gestion.avba.com.mx/validar.html" target="_blank" rel="noopener">
+      <a class="btn btn-primary btn-sm header-cta" href="#validar">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><path d="M12 3 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6Z"/></svg>
         Validar certificado
       </a>
@@ -315,40 +320,116 @@
       </button>
     </div>
   </div>
+  <span class="bacc-prog" aria-hidden="true"></span>
 </header>
 
 <main id="contenido">
 
   <!-- ═══ HERO ═══════════════════════════════ -->
   <section class="hero" id="inicio">
+    <!-- Tres capas de fondo: luz que deriva, trama de plano y foco de cursor. -->
+    <div class="hero-fx" aria-hidden="true">
+      <div class="fx-malla"></div>
+      <div class="fx-trama"></div>
+      <div class="fx-luz"></div>
+      <span class="fx-rotulo">UVNMX 057 · Unidad de Inspección Tipo A · Acreditada ante la ema</span>
+    </div>
     <div class="container hero-grid">
       <div>
         <span class="eyebrow"><span class="dot"></span> Unidad de Inspección acreditada ante la ema</span>
         <h1>Inspección y certificación de <span class="hl">grúas</span> y equipos de izaje</h1>
-        <p class="hero-lema">En cada carga hay una decisión. Asegúrate de que sea la correcta.</p>
+        <p class="hero-lema">En cada carga hay una decisión. Dinos cuál es la tuya y te decimos qué aplica.</p>
         <p class="lead">Somos una Unidad de Inspección acreditada. Inspeccionamos, certificamos y damos mantenimiento a grúas viajeras, de torre y móviles, polipastos, eslingas y aparejos bajo normas ASME, OSHA y DIN. Una grúa sin certificar no es solo un riesgo operativo: es un riesgo humano y legal.</p>
         <div class="hero-ctas">
           <a href="#contacto" class="btn btn-light">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><path d="M12 3 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6Z"/></svg>
             Solicitar inspección
           </a>
-          <a href="https://gestion.avba.com.mx/validar.html" target="_blank" rel="noopener" class="btn btn-ghost-light">Validar un certificado</a>
+          <a href="#validar" class="btn btn-ghost-light">Validar un certificado</a>
         </div>
         <div class="hero-stats">
-          <div><strong>Acreditación UVNMX 057</strong><span>NOM-STPS · ASME · OSHA</span></div>
+          <div><strong>Acreditación UVNMX 057</strong><span>NOM-STPS · ASME · OSHA · DIN</span></div>
           <div><strong>Folio y código QR</strong><span>Certificados verificables</span></div>
           <div><strong>Norte · Centro · Sur</strong><span>Atención por zonas</span></div>
         </div>
       </div>
 
-      <div class="hero-brand-card">
-        <img src="assets/avba-logo.png" alt="AVBA Inspections, Certifications and Maintenance" width="438" height="320">
-        <span class="tag">Inspections · Certifications · Maintenance</span>
-        <ul>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg> Personal técnico especializado</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg> Certificados trazables y verificables</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg> Atención en sitio en toda México</li>
-        </ul>
+      <!-- El logotipo no se pierde: sigue en el header, en .about-visual y en
+           el pie. Este espacio es el más caro de la página y lo ocupa una
+           herramienta: quien llega con una auditoría encima no necesita ver
+           la marca otra vez, necesita saber qué le aplica. -->
+      <div class="asis-caja">
+        <button class="asis-abrir" id="asis-abrir" type="button" aria-expanded="false" aria-controls="asistente" hidden>
+          <span>¿Qué necesitas resolver? Tres toques</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+
+        <div class="asis-card herr-card" id="asistente">
+          <h3>¿Qué necesitas resolver?</h3>
+          <p class="herr-sub">Tres toques. Te decimos qué aplica, bajo qué norma y con quién.</p>
+          <div class="asis-pasos" aria-hidden="true"><span class="asis-paso hecho" id="asis-p1"></span><span class="asis-paso" id="asis-p2"></span><span class="asis-paso" id="asis-p3"></span></div>
+
+          <fieldset class="asis-grupo" id="asis-g1">
+            <legend class="herr-paso">1. ¿Qué equipo tienes?</legend>
+            <div class="herr-grupo">
+              <input class="sr-only" type="radio" name="asis-eq" id="asis-eq-viajera" value="viajera"><label class="herr-chip" for="asis-eq-viajera"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Grúa viajera o puente</label>
+              <input class="sr-only" type="radio" name="asis-eq" id="asis-eq-torre" value="torre"><label class="herr-chip" for="asis-eq-torre"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Grúa torre</label>
+              <input class="sr-only" type="radio" name="asis-eq" id="asis-eq-movil" value="movil"><label class="herr-chip" for="asis-eq-movil"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Grúa móvil o hidráulica</label>
+              <input class="sr-only" type="radio" name="asis-eq" id="asis-eq-polipasto" value="polipasto"><label class="herr-chip" for="asis-eq-polipasto"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Polipasto o malacate</label>
+              <input class="sr-only" type="radio" name="asis-eq" id="asis-eq-aparejos" value="aparejos"><label class="herr-chip" for="asis-eq-aparejos"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Eslingas, cadenas y aparejos</label>
+              <input class="sr-only" type="radio" name="asis-eq" id="asis-eq-montacargas" value="montacargas"><label class="herr-chip" for="asis-eq-montacargas"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Montacargas o telehandler</label>
+              <input class="sr-only" type="radio" name="asis-eq" id="asis-eq-arnes" value="arnes"><label class="herr-chip" for="asis-eq-arnes"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Arnés y línea de vida</label>
+              <input class="sr-only" type="radio" name="asis-eq" id="asis-eq-otro" value="otro"><label class="herr-chip" for="asis-eq-otro"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Otro equipo</label>
+            </div>
+          </fieldset>
+
+          <fieldset class="asis-grupo" id="asis-g2" hidden>
+            <legend class="herr-paso">2. ¿Qué necesitas?</legend>
+            <div class="herr-grupo">
+              <input class="sr-only" type="radio" name="asis-nec" id="asis-nec-certificar" value="certificar"><label class="herr-chip" for="asis-nec-certificar"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Certificar o inspeccionar</label>
+              <input class="sr-only" type="radio" name="asis-nec" id="asis-nec-carga" value="carga"><label class="herr-chip" for="asis-nec-carga"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Prueba de carga</label>
+              <input class="sr-only" type="radio" name="asis-nec" id="asis-nec-mantenimiento" value="mantenimiento"><label class="herr-chip" for="asis-nec-mantenimiento"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Mantenimiento</label>
+              <input class="sr-only" type="radio" name="asis-nec" id="asis-nec-capacitar" value="capacitar"><label class="herr-chip" for="asis-nec-capacitar"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Capacitar operadores (DC-3)</label>
+              <input class="sr-only" type="radio" name="asis-nec" id="asis-nec-memoria" value="memoria"><label class="herr-chip" for="asis-nec-memoria"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Memoria de cálculo</label>
+              <input class="sr-only" type="radio" name="asis-nec" id="asis-nec-auditoria" value="auditoria"><label class="herr-chip" for="asis-nec-auditoria"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Tengo una auditoría encima</label>
+            </div>
+          </fieldset>
+
+          <fieldset class="asis-grupo" id="asis-g3" hidden>
+            <legend class="herr-paso">3. ¿Dónde está el equipo?</legend>
+            <div class="herr-grupo">
+              <input class="sr-only" type="radio" name="asis-zona" id="asis-zona-norte" value="norte"><label class="herr-chip" for="asis-zona-norte"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Norte</label>
+              <input class="sr-only" type="radio" name="asis-zona" id="asis-zona-centro" value="centro"><label class="herr-chip" for="asis-zona-centro"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Centro</label>
+              <input class="sr-only" type="radio" name="asis-zona" id="asis-zona-sur" value="sur"><label class="herr-chip" for="asis-zona-sur"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Sur</label>
+              <input class="sr-only" type="radio" name="asis-zona" id="asis-zona-noc" value="noc"><label class="herr-chip" for="asis-zona-noc"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>No sé cuál me toca</label>
+            </div>
+          </fieldset>
+
+          <p class="asis-error" id="asis-error" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4.5M12 17h.01"/><path d="M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20.2h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+            Falta la zona. ¿A qué número te marcamos?
+          </p>
+
+          <div class="asis-res herr-veredicto ok" id="asis-res" aria-live="polite" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6Z"/><path d="M9 12l2 2 4-4"/></svg>
+            <div class="asis-res-cuerpo">
+              <p><strong>Lo que aplica</strong><span id="asis-aplica"></span></p>
+              <p><strong>Bajo qué</strong><span id="asis-norma"></span></p>
+              <p><strong>Te atiende</strong><span id="asis-atiende"></span></p>
+            </div>
+          </div>
+
+          <div class="herr-acciones" id="asis-acciones" hidden>
+            <button class="btn btn-wa" id="asis-wa" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21l1.6-4.5A8.4 8.4 0 1 1 7.9 19.7Z"/><path d="M8.6 9c.3 2.4 2.1 4.2 4.5 4.5l1-1.4 2 .8v1.8c-3.6.3-7-3.1-7.3-6.7h1.8l.8 2Z"/></svg>
+              Mandar este mensaje por WhatsApp
+            </button>
+            <button class="btn btn-outline" id="asis-sol" type="button">Pasarlo a mi solicitud</button>
+            <button class="asis-link" id="asis-reset" type="button">Empezar de nuevo</button>
+          </div>
+
+          <p class="herr-nota">Esto no es una cotización: es para que llegues al área correcta con el dato correcto. <a class="asis-link" id="asis-escribir" href="#solicitud">Prefiero escribirles</a></p>
+        </div>
       </div>
     </div>
   </section>
@@ -414,18 +495,118 @@
     </div>
   </section>
 
+  <!-- ═══ VALIDACIÓN ═════════════════════════ -->
+  <section class="section val" id="validar">
+    <div class="container val-grid">
+
+      <div class="val-col reveal">
+        <span class="tag">Validación</span>
+        <h2>¿Te entregaron un certificado? Compruébalo en 10 segundos.</h2>
+        <p class="val-bajada">Cualquiera puede verificar un certificado AVBA: tu auditor, tu cliente o tú. Sin registro y sin cuenta.</p>
+
+        <div class="val-caja">
+          <label for="val-folio">Folio del certificado</label>
+          <input id="val-folio" class="val-folio" type="text" maxlength="40"
+                 autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text"
+                 aria-describedby="val-pista val-honesto">
+          <!-- Es un enlace real al validador oficial: sin JavaScript sigue
+               sirviendo, solo que sin el folio ya copiado. -->
+          <a class="btn btn-primary val-ir" id="val-ir"
+             href="https://gestion.avba.com.mx/validar.html" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><path d="M12 3 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6Z"/></svg>
+            Verificar folio
+          </a>
+          <p class="val-pista" id="val-pista">Escribe el folio impreso en el certificado.</p>
+          <p class="val-pista" id="val-honesto">Esta banda no consulta nada: copia tu folio y abre el validador oficial de AVBA en una pestaña nueva, donde se hace la comprobación.</p>
+        </div>
+
+        <p class="val-nota">¿El certificado es de otro proveedor? Pregúntale quién lo acreditó y con qué número ante la ema. Si no hay número de acreditación, no hay respaldo que sostenga ese papel en una auditoría.</p>
+      </div>
+
+      <figure class="val-fig reveal">
+        <span class="val-sello">Ejemplo ilustrativo.</span>
+        <svg viewBox="0 0 440 340" role="img" aria-labelledby="val-svg-t val-svg-d" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <title id="val-svg-t">Esquema de un certificado AVBA</title>
+          <desc id="val-svg-d">Dibujo esquemático, sin datos reales, que señala las cuatro partes que debe traer un certificado: el folio único, el código QR, el alcance con la norma aplicada, y la vigencia con la firma técnica.</desc>
+
+          <rect x="28" y="16" width="300" height="308" rx="12" fill="var(--superficie-2)"/>
+          <path d="M28 70h300"/>
+          <rect x="50" y="34" width="150" height="9" rx="4.5" fill="var(--borde)" stroke="none"/>
+          <rect x="50" y="51" width="96" height="7" rx="3.5" fill="var(--borde)" stroke="none"/>
+
+          <rect x="50" y="82" width="190" height="36" rx="9" fill="var(--superficie)"/>
+          <text x="64" y="106" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" font-weight="700" letter-spacing="1" fill="currentColor" stroke="none">AVBA-••••-••••</text>
+          <path d="M328 100h30"/>
+          <circle cx="374" cy="100" r="15" fill="var(--azul)" stroke="none"/>
+          <text x="374" y="105" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">1</text>
+
+          <rect x="234" y="136" width="74" height="74" rx="6" fill="var(--superficie)"/>
+          <g stroke="none" fill="currentColor">
+            <path d="M238 140h30v30h-30z M248 150h10v10h-10z" fill-rule="evenodd"/>
+            <path d="M274 140h30v30h-30z M284 150h10v10h-10z" fill-rule="evenodd"/>
+            <path d="M238 176h30v30h-30z M248 186h10v10h-10z" fill-rule="evenodd"/>
+            <rect x="268" y="150" width="10" height="10"/>
+            <rect x="268" y="170" width="10" height="10"/>
+            <rect x="238" y="170" width="10" height="10"/>
+            <rect x="288" y="170" width="10" height="10"/>
+            <rect x="278" y="180" width="10" height="10"/>
+            <rect x="298" y="180" width="10" height="10"/>
+            <rect x="268" y="190" width="10" height="10"/>
+            <rect x="288" y="196" width="10" height="10"/>
+          </g>
+          <path d="M328 173h30"/>
+          <circle cx="374" cy="173" r="15" fill="var(--azul)" stroke="none"/>
+          <text x="374" y="178" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">2</text>
+
+          <g fill="var(--borde)" stroke="none">
+            <rect x="50" y="140" width="150" height="8" rx="4"/>
+            <rect x="50" y="158" width="168" height="7" rx="3.5"/>
+            <rect x="50" y="174" width="120" height="7" rx="3.5"/>
+          </g>
+          <rect x="50" y="196" width="132" height="26" rx="7" stroke="var(--cian)"/>
+          <text x="62" y="214" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="currentColor" stroke="none">NOM-006-STPS-2014</text>
+          <path d="M328 240h30"/>
+          <circle cx="374" cy="240" r="15" fill="var(--azul)" stroke="none"/>
+          <text x="374" y="245" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">3</text>
+
+          <path d="M50 248h258"/>
+          <g fill="var(--borde)" stroke="none">
+            <rect x="50" y="266" width="104" height="8" rx="4"/>
+            <rect x="50" y="284" width="72" height="7" rx="3.5"/>
+          </g>
+          <path d="M196 292h112"/>
+          <path d="M212 284c10-14 18-6 26-14s14 10 24 2 18 2 26-4"/>
+          <path d="M328 300h30"/>
+          <circle cx="374" cy="300" r="15" fill="var(--azul)" stroke="none"/>
+          <text x="374" y="305" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">4</text>
+
+          <rect x="28" y="16" width="300" height="308" rx="12"/>
+        </svg>
+        <figcaption>
+          <ol class="val-leyenda">
+            <li><span class="val-num" aria-hidden="true">1</span><span>Folio único</span></li>
+            <li><span class="val-num" aria-hidden="true">2</span><span>Código QR</span></li>
+            <li><span class="val-num" aria-hidden="true">3</span><span>Alcance y norma aplicada</span></li>
+            <li><span class="val-num" aria-hidden="true">4</span><span>Vigencia y firma técnica</span></li>
+          </ol>
+        </figcaption>
+      </figure>
+
+    </div>
+  </section>
+
   <!-- ═══ SERVICIOS (prioridad) ══════════════ -->
   <section class="section section-alt" id="servicios">
     <div class="container">
       <div class="section-head reveal">
-        <span class="tag">Nuestros servicios</span>
+        <span class="tag"><b>03</b> Nuestros servicios</span>
         <h2>Inspecciones de grúas que evitan paros y sanciones</h2>
         <p>Inspección, pruebas de carga y cinemáticas, ensayos no destructivos, memorias de cálculo, mantenimiento y capacitación con un solo proveedor, respaldados por nuestra acreditación ante la ema. Un hallazgo no se queda en el reporte: se cierra.</p>
       </div>
 
       <div class="servicios-grid">
 
-        <article class="servicio destacado reveal" style="--c1:var(--brand-ink);--c2:var(--cian);--bg:var(--azul-light);">
+        <article class="servicio destacado reveal" style="--c1:var(--brand-ink);--c1-rgb:0,60,120;--c2:var(--cian);--bg:var(--azul-light);">
           <div class="s-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h8"/><path d="M11 21V7l9-4v13"/><path d="M11 7 4 10v11"/><path d="M20 16h1.5"/><circle cx="16" cy="16" r="1"/></svg>
           </div>
@@ -440,7 +621,7 @@
           </ul>
         </article>
 
-        <article class="servicio reveal" style="--c1:var(--cian);--c2:var(--acento);--bg:var(--cian-light);">
+        <article class="servicio reveal" style="--c1:var(--cian);--c1-rgb:0,132,192;--c2:var(--acento);--bg:var(--cian-light);">
           <div class="s-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v5"/><path d="M5 7h14l-1.6 5.4a5.8 5.8 0 0 1-10.8 0Z"/><path d="M12 17v5"/><path d="M8.5 22h7"/></svg>
           </div>
@@ -465,7 +646,7 @@
           </a>
         </article>
 
-        <article class="servicio reveal" style="--c1:var(--ambar);--c2:#FBBF24;--bg:var(--ambar-light);">
+        <article class="servicio reveal" style="--c1:var(--ambar);--c1-rgb:245,158,11;--c2:#FBBF24;--bg:var(--ambar-light);">
           <div class="s-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10 12 4.5 2 10l10 5.5Z"/><path d="M6 12v4.5c0 1.4 2.7 2.8 6 2.8s6-1.4 6-2.8V12"/><path d="M22 10v5"/></svg>
           </div>
@@ -476,7 +657,7 @@
           </ul>
         </article>
 
-        <article class="servicio reveal" style="--c1:var(--cian);--c2:var(--acento);--bg:var(--cian-light);">
+        <article class="servicio reveal" style="--c1:var(--cian);--c1-rgb:0,132,192;--c2:var(--acento);--bg:var(--cian-light);">
           <div class="s-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/><path d="M8.5 11h5M11 8.5v5"/></svg>
           </div>
@@ -487,7 +668,7 @@
           </ul>
         </article>
 
-        <article class="servicio reveal" style="--c1:var(--verde);--c2:var(--verde-claro);--bg:var(--verde-light);">
+        <article class="servicio reveal" style="--c1:var(--verde);--c1-rgb:0,144,96;--c2:var(--verde-claro);--bg:var(--verde-light);">
           <div class="s-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/><path d="M12 3v2M21 12h-2M12 21v-2M3 12h2"/></svg>
           </div>
@@ -498,7 +679,7 @@
           </ul>
         </article>
 
-        <article class="servicio reveal" style="--c1:var(--brand-ink);--c2:var(--cian);--bg:var(--azul-light);">
+        <article class="servicio reveal" style="--c1:var(--brand-ink);--c1-rgb:0,60,120;--c2:var(--cian);--bg:var(--azul-light);">
           <div class="s-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>
           </div>
@@ -509,7 +690,7 @@
           </ul>
         </article>
 
-        <article class="servicio reveal" style="--c1:var(--ambar);--c2:#FBBF24;--bg:var(--ambar-light);">
+        <article class="servicio reveal" style="--c1:var(--ambar);--c1-rgb:245,158,11;--c2:#FBBF24;--bg:var(--ambar-light);">
           <div class="s-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.4"/><path d="M12 7.4V13m0 0-3.5 7M12 13l3.5 7"/><path d="M7 10h10"/></svg>
           </div>
@@ -520,7 +701,7 @@
           </ul>
         </article>
 
-        <article class="servicio reveal" style="--c1:var(--rojo);--c2:#F87171;--bg:var(--rojo-light);">
+        <article class="servicio reveal" style="--c1:var(--rojo);--c1-rgb:225,72,60;--c2:#F87171;--bg:var(--rojo-light);">
           <div class="s-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2c1 2-1 3-1 5a3 3 0 0 0 6 0c0-1-.5-2-1-3 2 1 4 4 4 7a8 8 0 1 1-16 0c0-3 2-5 4-6 0 0-.5 2 1 3 1-2-1-4 3-6Z"/></svg>
           </div>
@@ -535,11 +716,104 @@
     </div>
   </section>
 
+  <!-- ═══ VIGENCIA ═══════════════════════════ -->
+  <!-- Es la pregunta con la que entra el visitante, así que se contesta con
+       un número y no con un párrafo. Todo el cálculo y toda la lista viven
+       en el navegador: aquí no se recibe ni un dato del visitante. -->
+  <section class="section section-alt" id="vigencia">
+    <div class="container">
+      <div class="section-head reveal">
+        <span class="tag">Vigencia</span>
+        <h2>¿Sabes cuál de tus equipos se vence primero?</h2>
+        <p>Pon la fecha del último dictamen. Te digo cuántos días llevas y qué sigue. Si tienes varios, júntalos en una lista.</p>
+      </div>
+
+      <div class="vig-wrap">
+
+        <form class="herr-card vig-form reveal" id="vig-form" novalidate>
+          <h3>Cuenta los días de un equipo</h3>
+          <p class="herr-sub">Cuatro datos y listo. La tecla Enter también calcula.</p>
+
+          <div class="vig-campo">
+            <label class="herr-paso" for="vig-equipo">Equipo</label>
+            <select class="vig-ctrl" id="vig-equipo">
+              <option>Grúa viajera o puente</option>
+              <option>Grúa torre</option>
+              <option>Grúa móvil o hidráulica</option>
+              <option>Polipasto o malacate</option>
+              <option>Eslingas y aparejos</option>
+              <option>Arnés o línea de vida</option>
+            </select>
+          </div>
+
+          <div class="vig-campo">
+            <label class="herr-paso" for="vig-fecha">Fecha de la última inspección</label>
+            <input class="vig-ctrl" type="date" id="vig-fecha">
+          </div>
+
+          <fieldset class="vig-campo">
+            <legend class="herr-paso">Régimen de uso</legend>
+            <div class="herr-grupo">
+              <input type="radio" class="sr-only" name="vig-reg" id="vig-reg-1" value="12" checked>
+              <label class="herr-chip" for="vig-reg-1"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Normal</label>
+              <input type="radio" class="sr-only" name="vig-reg" id="vig-reg-2" value="6">
+              <label class="herr-chip" for="vig-reg-2"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Pesado</label>
+              <input type="radio" class="sr-only" name="vig-reg" id="vig-reg-3" value="3">
+              <label class="herr-chip" for="vig-reg-3"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Severo</label>
+            </div>
+            <p class="vig-ayuda">El régimen precarga la periodicidad. Si la tuya es otra, cámbiala abajo.</p>
+          </fieldset>
+
+          <div class="vig-campo">
+            <label class="herr-paso" for="vig-periodo">Periodicidad que manejas</label>
+            <select class="vig-ctrl" id="vig-periodo">
+              <option value="3">Cada 3 meses</option>
+              <option value="6">Cada 6 meses</option>
+              <option value="12" selected>Cada 12 meses</option>
+            </select>
+            <p class="vig-ayuda">Es el periodo con el que tú programas ese equipo. Lo ponemos a la vista porque es tu dato, no una afirmación nuestra.</p>
+          </div>
+
+          <p class="vig-error" id="vig-error" aria-live="assertive"></p>
+
+          <div class="herr-acciones">
+            <button type="submit" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/><path d="M9.3 16.1l1.8 1.8 3.6-3.8"/></svg>Calcular</button>
+            <button type="button" class="btn btn-outline" id="vig-agregar" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8.5v7M8.5 12h7"/></svg>Agregar a mi lista</button>
+          </div>
+
+          <div class="vig-res" id="vig-res" aria-live="polite"></div>
+
+          <p class="vig-alcance">Esto es una cuenta de días, no un dictamen. El periodo que aplica a tu equipo lo fijan su programa de mantenimiento y la norma de su tipo: los criterios <code>ASME B30</code> distinguen inspecciones frecuentes y periódicas según el régimen de servicio, y la <code>NOM-006-STPS-2014</code> pide evidencia de ese programa. Si no sabes cuál te toca, dinos cómo lo operas y lo revisamos.</p>
+        </form>
+
+        <div class="herr-card vig-lista reveal" id="vig-lista">
+          <h3>Mi lista de equipos</h3>
+          <p class="herr-sub">Junta aquí los que llevas. Lo vencido sube solo, para que se vea primero.</p>
+          <p class="vig-resumen" id="vig-resumen"></p>
+
+          <div class="vig-filas" id="vig-filas"></div>
+          <p class="vig-vacio" id="vig-vacio">Agrega tu primer equipo. Con la fecha de su última inspección basta.</p>
+          <div class="vig-deshacer" id="vig-deshacer" aria-live="polite"></div>
+
+          <div class="herr-acciones">
+            <button type="button" class="btn btn-primary" id="vig-ics" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7.5 11 12 15.5 16.5 11"/><path d="M4 20h16"/></svg>Descargar recordatorios (.ics)</button>
+            <button type="button" class="btn btn-outline" id="vig-programa" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg><span id="vig-prog-txt">Pedir programa de inspección</span></button>
+            <button type="button" class="btn btn-outline" id="vig-borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V5h5v2"/><path d="M6.6 7l.8 13h9.2l.8-13"/></svg>Borrar mi lista</button>
+          </div>
+
+          <p class="herr-nota" id="vig-tope"></p>
+          <p class="vig-alcance">Esto se guarda solo en este navegador. No lo recibimos, no lo almacenamos y no sale de tu equipo.</p>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
   <!-- ═══ MANTENIMIENTO ══════════════════════ -->
   <section class="section mant" id="mantenimiento">
     <div class="container">
       <div class="section-head reveal">
-        <span class="tag">Mantenimiento</span>
+        <span class="tag"><b>05</b> Mantenimiento</span>
         <h2>Mantenemos grúas y equipo industrial de todo tipo</h2>
         <p>Grúas torre, hidráulicas, móviles e industriales, montacargas, telehandlers, plataformas de elevación y maquinaria de movimiento de tierra. Preventivo programado, correctivo y cierre de hallazgos, con el mismo equipo técnico que inspecciona bajo nuestra acreditación ante la ema.</p>
       </div>
@@ -765,9 +1039,9 @@
   <section class="section divisiones" id="divisiones">
     <div class="container">
       <div class="section-head reveal">
-        <span class="tag">Nuestras divisiones</span>
+        <span class="tag"><b>06</b> Nuestras divisiones</span>
         <h2>Accede a la división que necesitas</h2>
-        <p>Cada división opera con su propia plataforma digital. Entra directo a la que necesitas.</p>
+        <p>Cada división opera con su propia plataforma. Entra directo a la que necesitas: tus certificaciones, la validación pública, el directorio de socios o el control de extintores.</p>
       </div>
 
       <div class="div-grid">
@@ -836,7 +1110,7 @@
   <section class="section section-alt" id="nosotros">
     <div class="container about-grid">
       <div class="about-copy reveal">
-        <span class="tag">Sobre AVBA</span>
+        <span class="tag"><b>07</b> Sobre AVBA</span>
         <h2>Seguridad y cumplimiento con respaldo técnico real</h2>
         <p>AVBA Inspections, Certifications and Maintenance S.A.S. de C.V. es una empresa mexicana dedicada a la inspección, certificación y mantenimiento de equipos de izaje, así como a la capacitación y certificación de personal técnico y operativo. Operamos como Unidad de Inspección acreditada ante la Entidad Mexicana de Acreditación (ema).</p>
         <p>Trabajamos bajo estándares de seguridad industrial para que tus equipos, tu personal y tu operación cumplan con la normatividad vigente, con procesos de certificación trazables y verificables en línea. La seguridad es nuestro compromiso; tu bienestar, nuestra prioridad.</p>
@@ -889,7 +1163,7 @@
   <!-- ═══ COBERTURA ══════════════════════════ -->
   <section class="section cobertura" id="cobertura">
     <div class="container">
-      <span class="tag">Cobertura</span>
+      <span class="tag"><b>08</b> Cobertura</span>
       <h2>Donde opera tu equipo, llegamos.</h2>
       <p class="lead">Damos servicio en toda la República Mexicana, organizados por zonas Norte, Centro y Sur, con sedes en Altamira, Tamaulipas; Cd. Obregón, Sonora; y Coatzacoalcos, Veracruz. Coordinamos la visita en sitio para que tu planta no detenga la operación más de lo necesario.</p>
 
@@ -916,9 +1190,50 @@
         </svg>
       </div>
 
-      <div class="regiones">
-        <span>Norte</span><span>Bajío</span><span>Centro</span>
-        <span>Golfo</span><span>Pacífico</span><span>Sureste</span>
+      <div class="cob-sel">
+        <p class="cob-pregunta" id="cob-pregunta">¿Dónde está tu equipo?</p>
+        <p class="cob-bajada">Elige tu zona y dejamos listo el contacto correcto en toda la página.</p>
+
+        <div class="cob-rejilla" role="group" aria-labelledby="cob-pregunta">
+          <div class="cob-tarjeta">
+            <button class="cob-zona" type="button" data-cob="norte" aria-pressed="false">
+              <span class="cob-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>
+              <span class="cob-nombre">Zona Norte</span>
+              <span class="cob-tel">+52 899 137 3127</span>
+            </button>
+            <a class="cob-llamar" href="tel:+528991373127">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.7a2 2 0 0 1-.4 2.1L8 9.9a16 16 0 0 0 6 6l1.4-1.4a2 2 0 0 1 2.1-.4c.9.3 1.8.5 2.7.6a2 2 0 0 1 1.8 2Z"/></svg>
+              Llamar<span class="sr-only"> a la Zona Norte</span>
+            </a>
+          </div>
+          <div class="cob-tarjeta">
+            <button class="cob-zona" type="button" data-cob="centro" aria-pressed="false">
+              <span class="cob-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>
+              <span class="cob-nombre">Zona Centro</span>
+              <span class="cob-tel">+52 771 518 1523</span>
+            </button>
+            <a class="cob-llamar" href="tel:+527715181523">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.7a2 2 0 0 1-.4 2.1L8 9.9a16 16 0 0 0 6 6l1.4-1.4a2 2 0 0 1 2.1-.4c.9.3 1.8.5 2.7.6a2 2 0 0 1 1.8 2Z"/></svg>
+              Llamar<span class="sr-only"> a la Zona Centro</span>
+            </a>
+          </div>
+          <div class="cob-tarjeta">
+            <button class="cob-zona" type="button" data-cob="sur" aria-pressed="false">
+              <span class="cob-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>
+              <span class="cob-nombre">Zona Sur</span>
+              <span class="cob-tel">+52 951 608 6188</span>
+            </button>
+            <a class="cob-llamar" href="tel:+529516086188">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.7a2 2 0 0 1-.4 2.1L8 9.9a16 16 0 0 0 6 6l1.4-1.4a2 2 0 0 1 2.1-.4c.9.3 1.8.5 2.7.6a2 2 0 0 1 1.8 2Z"/></svg>
+              Llamar<span class="sr-only"> a la Zona Sur</span>
+            </a>
+          </div>
+        </div>
+
+        <p class="cob-ok" id="cob-ok" aria-live="polite"><span id="cob-ok-txt"></span><button class="cob-cambiar" id="cob-cambiar" type="button" hidden>Cambiar zona</button></p>
+
+        <p class="cob-sedes">Sedes · Altamira, Tamps. · Cd. Obregón, Son. · Coatzacoalcos, Ver.</p>
+        <p class="cob-nota">Damos servicio en toda la República Mexicana: la zona define quién te atiende, no hasta dónde llegamos. ¿Tienes plantas en más de una zona? Escríbenos a <a href="mailto:Operaciones@avba.com.mx">Operaciones@avba.com.mx</a> y lo coordinamos en una sola visita.</p>
       </div>
     </div>
   </section>
@@ -927,27 +1242,24 @@
   <section class="section muro-seccion" id="muro">
     <div class="container">
       <div class="section-head reveal">
-        <span class="tag">Orgullo AVBA</span>
-        <h2>Siéntete orgulloso de ser operador</h2>
-        <p>Detrás de cada maniobra segura hay alguien que la hizo bien. Comparte tu izaje en foto o video, presume tu trabajo y forma parte del equipo de AVBA Inspections.</p>
+        <span class="tag"><b>09</b> Orgullo AVBA</span>
+        <h2>Así se ve el trabajo que certificamos</h2>
+        <span class="muro-cuenta" id="muro-cuenta" hidden></span>
+        <p>Maniobras reales, subidas por operadores que las ejecutaron. Detrás de cada una hay un equipo con dictamen vigente.</p>
       </div>
 
       <div class="muro-cta reveal">
-        <button class="btn btn-primary" id="abrir-muro" type="button">
+        <button class="btn btn-outline btn-sm" id="abrir-muro" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2.5"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/></svg>
           Compartir mi izaje
         </button>
-        <span class="muro-nota">Tu publicación la revisa nuestro equipo antes de aparecer.</span>
+        <span class="muro-nota">¿Eres operador? Comparte tu izaje y preséntate en el muro. Lo revisamos antes de publicarlo.</span>
       </div>
 
       <div class="muro-galeria" id="muro-galeria" aria-live="polite">
         <div class="muro-cargando">Cargando publicaciones…</div>
       </div>
 
-      <div class="muro-vacio" id="muro-vacio" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2.5"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/></svg>
-        <p><strong>Este muro apenas comienza.</strong><br>Sé el primero en compartir una maniobra de la que te sientas orgulloso.</p>
-      </div>
     </div>
   </section>
 
@@ -1054,7 +1366,7 @@
   <section class="section" id="preguntas">
     <div class="container">
       <div class="section-head reveal">
-        <span class="tag">Preguntas frecuentes</span>
+        <span class="tag"><b>10</b> Preguntas frecuentes</span>
         <h2>Dudas sobre inspecciones de grúas</h2>
         <p>Lo que más nos preguntan sobre inspecciones de grúas y certificación de equipos de izaje en México.</p>
       </div>
@@ -1130,10 +1442,132 @@
   <section class="section section-alt" id="contacto">
     <div class="container">
       <div class="section-head reveal">
-        <span class="tag">Contacto</span>
+        <span class="tag"><b>11</b> Contacto</span>
         <h2>Hablemos de tus equipos.</h2>
         <p>Cuéntanos qué equipos tienes y en qué estado están sus certificaciones. Te respondemos con un alcance y una propuesta clara, sin rodeos.</p>
       </div>
+
+      <!-- ── Arma tu solicitud ───────────────────────────────────────
+           El sitio no tenía un solo formulario: quien entra fuera de
+           horario, o desde una sala de junta, no podía dejar su caso.
+           Aquí desembocan además las otras herramientas, para que AVBA
+           reciba un hilo con alcance y no tres sueltos del mismo cliente. -->
+      <div class="herr-card sol-card reveal" id="solicitud">
+        <h3>Arma tu solicitud en un minuto.</h3>
+        <p class="herr-sub">Contéstanos esto y te lo dejamos listo para enviar por WhatsApp o por correo. Lo revisas antes de mandarlo.</p>
+
+        <p class="sol-aviso" id="sol-borrador" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 3.5V9h5.5"/><path d="M12 7.5V12l3 1.8"/></svg>
+          <span class="sol-aviso-txt">Retomamos tu solicitud de la vez pasada.</span>
+          <button class="sol-link" type="button" id="sol-borrar">Borrar</button>
+        </p>
+
+        <form class="sol-form" id="sol-form" novalidate>
+          <div class="sol-campo">
+            <label class="herr-paso" for="sol-equipos">¿Qué equipos?</label>
+            <textarea class="sol-input" id="sol-equipos" rows="3" autocomplete="off" aria-describedby="sol-error" placeholder="Ej. 2 grúas viajeras de 10 t, 1 polipasto de 3 t, 6 eslingas de 4 ramales."></textarea>
+            <p class="sol-error" id="sol-error" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16.2h.01"/></svg>
+              <span>Dinos al menos qué equipo es.</span>
+            </p>
+          </div>
+
+          <div class="sol-campo">
+            <label class="herr-paso" for="sol-planta">¿Dónde está la planta?</label>
+            <input class="sol-input" id="sol-planta" type="text" autocomplete="off" placeholder="Ej. Planta 2, Altamira, Tamaulipas.">
+          </div>
+
+          <fieldset class="sol-campo sol-fs">
+            <legend class="herr-paso">¿Qué necesitas?</legend>
+            <div class="herr-grupo" id="sol-necesidades">
+              <button class="herr-chip" type="button" aria-pressed="false" data-nec="inspeccion" data-txt="Inspección y certificación"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Inspección y certificación</button>
+              <button class="herr-chip" type="button" aria-pressed="false" data-nec="carga" data-txt="Prueba de carga"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Prueba de carga</button>
+              <button class="herr-chip" type="button" aria-pressed="false" data-nec="mantenimiento" data-txt="Mantenimiento"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Mantenimiento</button>
+              <button class="herr-chip" type="button" aria-pressed="false" data-nec="dc3" data-txt="Capacitación y DC-3"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Capacitación y DC-3</button>
+              <button class="herr-chip" type="button" aria-pressed="false" data-nec="memoria" data-txt="Memoria de cálculo"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Memoria de cálculo</button>
+              <button class="herr-chip" type="button" aria-pressed="false" data-nec="pnd" data-txt="Pruebas no destructivas"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Pruebas no destructivas</button>
+              <button class="herr-chip" type="button" aria-pressed="false" data-nec="extintores" data-txt="Extintores"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Extintores</button>
+            </div>
+          </fieldset>
+
+          <!-- Opción única con radios nativos: las flechas del teclado salen gratis. -->
+          <fieldset class="sol-campo sol-fs">
+            <legend class="herr-paso">¿Para cuándo?</legend>
+            <div class="herr-grupo">
+              <input class="sr-only" type="radio" name="sol-cuando" id="sol-cuando-1" value="Esta semana">
+              <label class="herr-chip" for="sol-cuando-1"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Esta semana</label>
+              <input class="sr-only" type="radio" name="sol-cuando" id="sol-cuando-2" value="Este mes">
+              <label class="herr-chip" for="sol-cuando-2"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Este mes</label>
+              <input class="sr-only" type="radio" name="sol-cuando" id="sol-cuando-3" value="Tengo fecha de auditoría">
+              <label class="herr-chip" for="sol-cuando-3"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Tengo fecha de auditoría</label>
+              <input class="sr-only" type="radio" name="sol-cuando" id="sol-cuando-4" value="Estoy cotizando">
+              <label class="herr-chip" for="sol-cuando-4"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Estoy cotizando</label>
+            </div>
+          </fieldset>
+
+          <fieldset class="sol-campo sol-fs">
+            <legend class="herr-paso">¿A qué zona le toca atenderte?</legend>
+            <div class="herr-grupo" id="sol-zonas">
+              <input class="sr-only" type="radio" name="sol-zona" id="sol-zona-norte" value="norte">
+              <label class="herr-chip" for="sol-zona-norte"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Norte</label>
+              <input class="sr-only" type="radio" name="sol-zona" id="sol-zona-centro" value="centro">
+              <label class="herr-chip" for="sol-zona-centro"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Centro</label>
+              <input class="sr-only" type="radio" name="sol-zona" id="sol-zona-sur" value="sur">
+              <label class="herr-chip" for="sol-zona-sur"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Sur</label>
+            </div>
+          </fieldset>
+
+          <fieldset class="sol-campo sol-fs">
+            <legend class="herr-paso">¿Quién eres?</legend>
+            <div class="sol-par">
+              <div class="sol-sub">
+                <label class="sol-etq" for="sol-nombre">Nombre <span class="sol-opc">(opcional)</span></label>
+                <input class="sol-input" id="sol-nombre" type="text" autocomplete="name" placeholder="Tu nombre">
+              </div>
+              <div class="sol-sub">
+                <label class="sol-etq" for="sol-contacto">Teléfono o correo <span class="sol-opc">(opcional)</span></label>
+                <input class="sol-input" id="sol-contacto" type="text" inputmode="tel" autocomplete="tel" placeholder="Para responderte">
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="sol-campo">
+            <span class="herr-paso" id="sol-prev-tit">Esto es lo que se manda</span>
+            <pre class="sol-prev" id="sol-prev" tabindex="0" role="group" aria-labelledby="sol-prev-tit"></pre>
+            <p class="herr-nota sol-vacio" id="sol-vacio">Así se va a ver.</p>
+            <p class="sr-only" id="sol-vivo" aria-live="polite"></p>
+          </div>
+
+          <div class="herr-acciones">
+            <button class="btn btn-wa" type="button" id="sol-wa" data-sol-env>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 20l1-5.4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8.6 10.4c.3 2.4 2.1 4.2 4.5 4.5"/></svg>
+              Enviar por WhatsApp
+            </button>
+            <button class="btn btn-primary" type="button" id="sol-mail" data-sol-env>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
+              Enviar por correo
+            </button>
+            <button class="btn btn-outline" type="button" id="sol-copiar" data-sol-env>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+              <span id="sol-copiar-txt">Copiar</span>
+            </button>
+          </div>
+
+          <p class="sol-pista" id="sol-pista">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8h.01"/></svg>
+            <span>Dinos al menos qué equipo es.</span>
+          </p>
+
+          <p class="herr-nota">No guardamos nada aquí. El mensaje se arma en tu navegador y lo mandas tú: los botones abren WhatsApp o tu correo con el texto ya escrito. No hay envío a ningún servidor.</p>
+
+          <p class="sol-aviso sol-aviso-ls" id="sol-sin-ls" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16.2h.01"/></svg>
+            <span>No pudimos guardar tu borrador en este navegador.</span>
+          </p>
+        </form>
+      </div>
+
+      <p class="sol-alterna reveal">¿Prefieres escribir directo? Aquí están los correos y los teléfonos por zona.</p>
 
       <div class="correos-grid">
         <a class="correo-bloque reveal t-marino" style="--c1:var(--brand-ink);--bg:var(--azul-light);" href="mailto:Certificaciones@avba.com.mx">
@@ -1255,6 +1689,23 @@
     </div>
   </section>
 
+  <!-- Hoja de zonas: se pregunta una vez y se recuerda el resto de la visita.
+       La abre cualquier herramienta que necesite el teléfono correcto. -->
+  <div class="avba-hoja" id="avba-zonas" hidden role="dialog" aria-modal="true" aria-labelledby="avba-zonas-tit">
+    <div class="avba-hoja-velo" data-cerrar-zonas></div>
+    <div class="avba-hoja-caja">
+      <button class="avba-hoja-x" type="button" data-cerrar-zonas aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <h2 id="avba-zonas-tit">¿Dónde está tu equipo?</h2>
+      <p class="avba-hoja-sub">Para pasarte el número correcto.</p>
+      <button class="avba-hoja-op" type="button" data-zona="norte">Zona Norte <span>+52 899 137 3127</span></button>
+      <button class="avba-hoja-op" type="button" data-zona="centro">Zona Centro <span>+52 771 518 1523</span></button>
+      <button class="avba-hoja-op" type="button" data-zona="sur">Zona Sur <span>+52 951 608 6188</span></button>
+      <p class="avba-hoja-pie">Lo recordamos el resto de tu visita. Lo cambias cuando quieras.</p>
+    </div>
+  </div>
+
 </main>
 
 <!-- ═══ FOOTER ═══════════════════════════════ -->
@@ -1303,6 +1754,8 @@
       </div>
     </div>
 
+    <p class="pie-operador"><button class="pie-operador-btn" id="pie-muro" type="button">¿Eres operador de grúa? Presume tu izaje <span aria-hidden="true">→</span></button></p>
+
     <div class="footer-bottom">
       <span>© <span id="year">2026</span> AVBA Inspections, Certifications and Maintenance S.A.S. de C.V. Todos los derechos reservados.</span>
       <span>avba.com.mx</span>
@@ -1310,9 +1763,164 @@
   </div>
 </footer>
 
+<!-- Acciones fijas: en móvil una barra inferior, en escritorio un riel
+     de dos botones. La monta y la enseña el módulo de JS. -->
+<div class="bacc" id="bacc" role="region" aria-label="Acciones rápidas" hidden>
+  <a class="bacc-b bacc-wa" id="bacc-wa" href="#contacto" aria-label="WhatsApp">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.6a8.4 8.4 0 0 1-12.4 7.4L3.5 20.5l1.6-4.5A8.4 8.4 0 1 1 20.5 11.6Z"/><path d="M9.2 9.1c.3 2.4 2.6 4.6 5 4.9l.9-1.4 2 .9-.3 1.6c-2.9.6-6.7-2.4-7.9-5.4l1.6-.5Z"/></svg>
+    <span class="bacc-et" id="bacc-wa-et">WhatsApp</span>
+    <span class="bacc-tip" aria-hidden="true">Escríbenos por WhatsApp</span>
+  </a>
+  <a class="bacc-b bacc-tel" id="bacc-tel" href="#contacto" aria-label="Llamar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16.4v2.6a2 2 0 0 1-2.2 2 19.4 19.4 0 0 1-8.4-3 19 19 0 0 1-5.8-5.8 19.4 19.4 0 0 1-3-8.5A2 2 0 0 1 3.6 1.5h2.6a2 2 0 0 1 2 1.7c.1 1 .3 1.9.6 2.8a2 2 0 0 1-.4 2.1L7.3 9.2a15.5 15.5 0 0 0 5.8 5.8l1.1-1.1a2 2 0 0 1 2.1-.5c.9.3 1.8.5 2.8.6a2 2 0 0 1 1.7 2Z"/></svg>
+    <span class="bacc-et" id="bacc-tel-et">Llamar</span>
+  </a>
+  <a class="bacc-b bacc-sol" id="bacc-sol" href="#solicitud" aria-label="Solicitar inspección">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+    <span class="bacc-et">Solicitar</span>
+  </a>
+  <a class="bacc-b bacc-val" id="bacc-val" href="#validar" aria-label="Validar un certificado">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><path d="M12 3 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6Z"/></svg>
+    <span class="bacc-et">Validar certificado</span>
+    <span class="bacc-tip" aria-hidden="true">Validar un certificado</span>
+  </a>
+</div>
+
 <script>
 (function(){
   "use strict";
+
+  /* ══════════════════════════════════════════════════════════════
+     API compartida de las herramientas del sitio.
+     Seis módulos distintos piden la zona, anuncian un resultado,
+     guardan algo y arman un WhatsApp. Si cada uno lo resolviera a su
+     manera habría seis formas distintas de fallar. Aquí hay una.
+     ══════════════════════════════════════════════════════════════ */
+  var AVBA = window.AVBA = {};
+
+  /* Movimiento reducido: se consulta en vivo, no una sola vez al cargar,
+     porque el visitante puede cambiarlo sin recargar la página. */
+  var mqReduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  AVBA.reduce = !!(mqReduce && mqReduce.matches);
+  if (mqReduce && mqReduce.addEventListener) {
+    mqReduce.addEventListener('change', function(e){ AVBA.reduce = e.matches; });
+  }
+
+  /* localStorage puede estar bloqueado (modo privado, cookies de terceros).
+     Nada del sitio puede romperse por eso: aquí se absorbe. */
+  AVBA.ls = {
+    get: function(k){ try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function(k, v){ try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+    del: function(k){ try { localStorage.removeItem(k); } catch (e) {} }
+  };
+
+  /* Un resultado que cambia sin recargar es invisible para un lector de
+     pantalla si nadie lo anuncia. Si el texto se repite se le antepone un
+     espacio, porque un aria-live no vuelve a leer un texto idéntico. */
+  var vivo = document.getElementById('avba-aria');
+  var ultimoAviso = '';
+  AVBA.anunciar = function(txt){
+    if (!vivo || !txt) return;
+    var t = (txt === ultimoAviso) ? ' ' + txt : txt;
+    ultimoAviso = t;
+    vivo.textContent = t;
+  };
+
+  /* Los datos no asignan ninguna sede a ninguna zona: las tres ciudades se
+     nombran siempre juntas, nunca pareadas a una zona. */
+  AVBA.zonas = {
+    norte:  {id:'norte',  nombre:'Zona Norte',  tel:'+528991373127', telTxt:'+52 899 137 3127'},
+    centro: {id:'centro', nombre:'Zona Centro', tel:'+527715181523', telTxt:'+52 771 518 1523'},
+    sur:    {id:'sur',    nombre:'Zona Sur',    tel:'+529516086188', telTxt:'+52 951 608 6188'}
+  };
+
+  var suscritos = [];
+  AVBA.zona = {
+    get: function(){ return AVBA.zonas[AVBA.ls.get('avba-zona')] || null; },
+    set: function(id){
+      if (!AVBA.zonas[id]) return null;
+      AVBA.ls.set('avba-zona', id);
+      var z = AVBA.zonas[id];
+      suscritos.forEach(function(fn){ try { fn(z); } catch (e) {} });
+      return z;
+    },
+    al: function(fn){ if (typeof fn === 'function') suscritos.push(fn); }
+  };
+
+  /* Hoja de zonas. Devuelve el foco a donde estaba y atrapa el tabulador
+     mientras está abierta: si no, se tabula a ciegas por detrás del velo. */
+  var hoja = document.getElementById('avba-zonas');
+  var hojaFoco = null, hojaCb = null;
+
+  function cerrarHoja(){
+    if (!hoja || hoja.hidden) return;
+    hoja.classList.remove('abierta');
+    hoja.hidden = true;
+    document.body.style.overflow = '';
+    if (hojaFoco && hojaFoco.focus) hojaFoco.focus();
+    hojaFoco = null; hojaCb = null;
+  }
+
+  AVBA.pedirZona = function(cb){
+    var ya = AVBA.zona.get();
+    if (ya) { if (cb) cb(ya); return; }
+    if (!hoja) { if (cb) cb(null); return; }
+    hojaFoco = document.activeElement;
+    hojaCb = cb || null;
+    hoja.hidden = false;
+    document.body.style.overflow = 'hidden';
+    var pintar = function(){ hoja.classList.add('abierta'); };
+    AVBA.reduce ? pintar() : requestAnimationFrame(pintar);
+    var primero = hoja.querySelector('[data-zona]');
+    if (primero) primero.focus();
+  };
+
+  if (hoja) {
+    hoja.addEventListener('click', function(ev){
+      var op = ev.target.closest('[data-zona]');
+      if (op) {
+        var z = AVBA.zona.set(op.getAttribute('data-zona'));
+        var cb = hojaCb;
+        cerrarHoja();
+        if (cb && z) cb(z);
+        return;
+      }
+      if (ev.target.closest('[data-cerrar-zonas]')) cerrarHoja();
+    });
+    hoja.addEventListener('keydown', function(ev){
+      if (ev.key === 'Escape') { ev.preventDefault(); cerrarHoja(); return; }
+      if (ev.key !== 'Tab') return;
+      var f = hoja.querySelectorAll('button:not([disabled])');
+      if (!f.length) return;
+      var ini = f[0], fin = f[f.length - 1];
+      if (ev.shiftKey && document.activeElement === ini) { ev.preventDefault(); fin.focus(); }
+      else if (!ev.shiftKey && document.activeElement === fin) { ev.preventDefault(); ini.focus(); }
+    });
+  }
+
+  /* Enlace de WhatsApp al número de la zona. Sin zona devuelve null: quien
+     llama debe abrir la hoja primero, no adivinar un teléfono. */
+  AVBA.wa = function(texto, zonaId){
+    var z = (zonaId && AVBA.zonas[zonaId]) || AVBA.zona.get();
+    if (!z) return null;
+    return 'https://wa.me/' + z.tel.replace(/\D/g, '') + '?text=' + encodeURIComponent(texto);
+  };
+
+  /* La define el formulario de solicitud. Hasta entonces no hace nada, para
+     que ninguna herramienta se rompa si ese módulo no está en la página. */
+  AVBA.solicitud = {cargar: function(){}};
+
+  /* Un solo cuadro pendiente por listener: sin esto, un pointermove dispara
+     cientos de recálculos de layout por segundo. */
+  AVBA.raf = function(fn){
+    var pendiente = false, args = null;
+    return function(){
+      args = arguments;
+      if (pendiente) return;
+      pendiente = true;
+      requestAnimationFrame(function(){ pendiente = false; fn.apply(null, args); });
+    };
+  };
 
   /* Menú móvil */
   var menuToggle = document.getElementById('menu-toggle');
@@ -1332,13 +1940,21 @@
     });
   }
 
-  /* Sombra del header al hacer scroll */
+  /* Sombra del header al hacer scroll y progreso de lectura.
+     Un solo listener para las dos cosas: el progreso es estado, no adorno,
+     y tiene que ir al día con el dedo sin duplicar el trabajo por cuadro. */
   var header = document.getElementById('header');
   if (header) {
-    var onScroll = function(){
+    var progreso = header.querySelector('.bacc-prog');
+    var onScroll = AVBA.raf(function(){
       header.classList.toggle('scrolled', window.scrollY > 8);
-    };
+      if (!progreso) return;
+      var corrida = document.documentElement.scrollHeight - window.innerHeight;
+      var p = corrida > 0 ? window.scrollY / corrida : 0;
+      progreso.style.setProperty('--p', Math.max(0, Math.min(1, p)));
+    });
     window.addEventListener('scroll', onScroll, {passive:true});
+    window.addEventListener('resize', onScroll, {passive:true});
     onScroll();
   }
 
@@ -1370,9 +1986,16 @@
           io.unobserve(entry.target);
         }
       });
-    }, {rootMargin: '0px 0px -60px 0px', threshold: 0.08});
-    Array.prototype.forEach.call(reveals, function(el, i){
-      el.style.transitionDelay = Math.min(i % 5, 4) * 70 + 'ms';
+    }, {rootMargin: '0px 0px -80px 0px', threshold: 0.12});
+    /* El escalonado se cuenta DENTRO de cada rejilla y no sobre toda la
+       página: contado en global, la novena tarjeta espera por culpa de
+       secciones que el visitante ya dejó atrás. El encabezado de sección es
+       el primer .reveal de su contenedor, así que entra sin retardo. */
+    var mrGrupos = [], mrIndices = [];
+    Array.prototype.forEach.call(reveals, function(el){
+      var g = mrGrupos.indexOf(el.parentNode);
+      if (g < 0) { g = mrGrupos.length; mrGrupos.push(el.parentNode); mrIndices.push(0); }
+      el.style.transitionDelay = Math.min(mrIndices[g]++, 5) * 55 + 'ms';
       io.observe(el);
     });
   } else {
@@ -1385,7 +2008,6 @@
 
   /* ── Muro de operadores ─────────────────── */
   var galeria = document.getElementById('muro-galeria');
-  var vacio   = document.getElementById('muro-vacio');
   var tira    = document.getElementById('tira');
   var pista   = document.getElementById('tira-pista');
 
@@ -1406,10 +2028,9 @@
   function pintar(lista){
     if (!lista.length) {
       galeria.innerHTML = '';
-      if (vacio) vacio.hidden = false;
+      ocultarMuro();
       return;
     }
-    if (vacio) vacio.hidden = true;
     galeria.innerHTML = lista.map(function(p){
       var rol = [p.puesto, p.empresa].filter(Boolean).join(' · ');
       var alt = 'Izaje compartido por ' + escapar(p.nombre);
@@ -1512,8 +2133,10 @@
   function pintarTira(lista){
     if (!tira || !pista) return;
     var conFoto = lista.filter(function(p){ return p.imagen; });
-    // Con menos de tres fotografías el desfile no se sostiene: mejor no mostrarlo.
-    if (conFoto.length < 3) return;
+    if (!conFoto.length) return;
+    // Con una o dos fotografías el carrete duplicado se nota falso: el corte
+    // canta y la misma maniobra pasa dos veces. Mejor una rejilla quieta.
+    var pocas = conFoto.length < 3;
 
     function tarjeta(p, duplicada){
       var rol = [p.puesto, p.empresa].filter(Boolean).join(' · ');
@@ -1532,13 +2155,14 @@
 
     // La secuencia va dos veces seguidas para que el bucle no tenga corte.
     var html = conFoto.map(function(p){ return tarjeta(p, false); }).join('')
-             + conFoto.map(function(p){ return tarjeta(p, true);  }).join('');
+             + (pocas ? '' : conFoto.map(function(p){ return tarjeta(p, true); }).join(''));
     pista.innerHTML = html;
+    pista.classList.toggle('tira-estatica', pocas);
     tira.hidden = false;
 
     // Más fotografías, recorrido más largo: se ajusta el ritmo para que
     // la velocidad aparente sea siempre la misma.
-    pista.style.animationDuration = Math.max(24, conFoto.length * 7) + 's';
+    pista.style.animationDuration = pocas ? '' : Math.max(24, conFoto.length * 7) + 's';
   }
 
   if (galeria) {
@@ -1556,12 +2180,13 @@
         }
         pintar(lista);
         pintarTira(lista);
+        contarMuro(typeof d.total === 'number' ? d.total : lista.length);
       })
       .catch(function(){
-        // Si el backend aún no está configurado, el muro se muestra vacío
-        // en lugar de dejar un mensaje de carga permanente.
+        // Si el backend aún no está configurado no hay nada que enseñar, y
+        // una galería vacía le dice al comprador «nadie usa esto».
         galeria.innerHTML = '';
-        if (vacio) vacio.hidden = false;
+        ocultarMuro();
       });
   }
 
@@ -1592,8 +2217,8 @@
     });
   }
 
-  // Se muestra en cada visita y en cada recarga, con una publicación
-  // distinta cada vez.
+  // Se muestra solo a quien ya se quedó, y como mucho una vez por semana:
+  // las tres condiciones están en programarSaludo, al final del archivo.
   if (saludo) {
     saludo.addEventListener('click', function(ev){
       if (ev.target.closest('[data-cerrar-saludo]')) cerrarSaludo();
@@ -1601,17 +2226,7 @@
     document.addEventListener('keydown', function(ev){
       if (ev.key === 'Escape' && !saludo.hidden) cerrarSaludo();
     });
-    // Se deja respirar la portada antes de aparecer.
-    setTimeout(function(){
-      fetch('api/muro.php?aleatorio=1&limite=1')
-        .then(function(r){ return r.ok ? r.json() : Promise.reject(); })
-        .then(function(d){
-          var p = d && d.publicaciones && d.publicaciones[0];
-          // Sin publicaciones aprobadas con foto, no se muestra nada.
-          if (p && p.imagen) mostrarSaludo(p);
-        })
-        .catch(function(){});
-    }, 3500);
+    programarSaludo();
   }
 
   /* Ventana del formulario */
@@ -2057,6 +2672,1011 @@
           boton.disabled = false;
           boton.textContent = 'Enviar publicación';
         });
+    });
+  }
+  /* ══════════════════════════════════════════════════════════════
+     Arma tu solicitud · el desagüe de todas las herramientas.
+     No hay backend: el mensaje se compone a la vista y lo manda el propio
+     visitante, así que la vista previa no es un adorno, es lo que va a salir.
+     Aquí se SOBRESCRIBE el AVBA.solicitud.cargar vacío de los cimientos:
+     cada herramienta suma a una solicitud, y AVBA recibe un hilo, no tres.
+     ══════════════════════════════════════════════════════════════ */
+  var solCard = document.getElementById('solicitud');
+  var solForm = document.getElementById('sol-form');
+  if (solCard && solForm) {
+    var solQ = function(id){ return document.getElementById(id); };
+    var solCada = function(l, fn){ Array.prototype.forEach.call(l, fn); };
+    var solEq = solQ('sol-equipos'), solPl = solQ('sol-planta'), solNom = solQ('sol-nombre');
+    var solCto = solQ('sol-contacto'), solNecBox = solQ('sol-necesidades'), solZonBox = solQ('sol-zonas');
+    var solPrev = solQ('sol-prev'), solVivo = solQ('sol-vivo'), solVacio = solQ('sol-vacio');
+    var solErr = solQ('sol-error'), solPista = solQ('sol-pista'), solBorr = solQ('sol-borrador');
+    var solSinLs = solQ('sol-sin-ls'), solCopTxt = solQ('sol-copiar-txt');
+    var solBtns = solForm.querySelectorAll('[data-sol-env]');
+    var solBloques = {}, solOrden = [], solPrimera = true, solTmr = 0, solTmrLs = 0;
+    /* Encabezado del bloque y nombre hablado de cada herramienta que llega aquí. */
+    var solOrig = {asistente: ['Lo que salió del asistente:', 'lo del asistente'],
+      vigencias: ['Lo que marcó el calendario de vigencias:', 'lo de vigencias'],
+      cobertura: ['Lo que salió de la cobertura:', 'lo de cobertura'],
+      validar:   ['Lo que salió del validador de certificados:', 'lo del validador']};
+    var solHueco = {Equipos:'qué equipos', Planta:'dónde está la planta', Necesito:'qué necesitas',
+      Urgencia:'para cuándo', Zona:'tu zona', Contacto:'tu nombre · tu teléfono'};
+    function solVal(n){ return n && n.value ? n.value.trim() : ''; }
+    function solMarcado(n){ return solForm.querySelector('input[name="' + n + '"]:checked'); }
+    function solNecSel(){ return solNecBox.querySelectorAll('[aria-pressed="true"]'); }
+    function solMarcarNec(id, on){
+      var b = solNecBox.querySelector('[data-nec="' + id + '"]');
+      if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    /* Un origen de verdad para los dos renderizados: el texto que se envía y el HTML de la previa. */
+    function solCampos(){
+      var cu = solMarcado('sol-cuando'), z = AVBA.zona.get(), nec = [];
+      var n = solVal(solNom), t = solVal(solCto);
+      solCada(solNecSel(), function(b){ nec.push(b.getAttribute('data-txt')); });
+      return [['Equipos', solVal(solEq)], ['Planta', solVal(solPl)],
+        ['Necesito', nec.join(', ')], ['Urgencia', cu ? cu.value : ''],
+        ['Zona', z ? z.nombre : ''], ['Contacto', n && t ? n + ' · ' + t : (n || t)]];
+    }
+    function solTexto(){
+      var f = solCampos(), out = ['Solicitud AVBA'], i, j, b;
+      for (i = 0; i < f.length; i++) if (f[i][1]) out.push(f[i][0] + ': ' + f[i][1]);
+      for (i = 0; i < solOrden.length; i++) {
+        b = solBloques[solOrden[i]]; out.push('', b.titulo);
+        for (j = 0; j < b.lineas.length; j++) out.push('- ' + b.lineas[j]);
+      }
+      out.push('', '(Armado en avba.com.mx)');
+      return out.join('\n');
+    }
+    /* Sin equipos no hay mensaje: se pinta el esqueleto con los huecos en gris. */
+    function solPintar(){
+      var falta = solVal(solEq).length < 3, i, f, h;
+      if (falta) {
+        f = solCampos(); h = ['Solicitud AVBA'];
+        for (i = 0; i < f.length; i++) h.push(f[i][0] + ': ' + (f[i][1]
+          ? String(f[i][1]).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          : '<span class="sol-hueco">' + solHueco[f[i][0]] + '</span>'));
+        solPrev.innerHTML = h.join('\n') + '\n\n(Armado en avba.com.mx)';
+      } else {
+        solPrev.textContent = solTexto();
+        solEq.removeAttribute('aria-invalid'); solErr.hidden = true;
+      }
+      solVacio.hidden = solPista.hidden = !falta;
+      for (i = 0; i < solBtns.length; i++) {
+        solBtns[i].setAttribute('aria-disabled', falta ? 'true' : 'false');
+        solBtns[i].classList.toggle('is-off', falta);
+      }
+      /* El aria-live va aparte: dentro del <pre> el lector releería todo en cada tecla. */
+      if (solPrimera) { solPrimera = false; return; }
+      if (solVivo) solVivo.textContent = solVivo.textContent === 'Mensaje actualizado'
+        ? 'Mensaje actualizado ' : 'Mensaje actualizado';
+    }
+    function solRepintar(){
+      clearTimeout(solTmr); solTmr = setTimeout(solPintar, 150);
+      clearTimeout(solTmrLs); solTmrLs = setTimeout(solGuardar, 400); }
+    /* ── Borrador: la solicitud sobrevive a cerrar la pestaña ── */
+    function solGuardar(){
+      var cu = solMarcado('sol-cuando'), nec = [];
+      solCada(solNecSel(), function(b){ nec.push(b.getAttribute('data-nec')); });
+      var d = {e: solEq.value, p: solPl.value, n: nec, c: cu ? cu.value : '', nm: solNom.value, ct: solCto.value};
+      if (!AVBA.ls.set('avba-solicitud', JSON.stringify(d)) && solSinLs) solSinLs.hidden = false;
+    }
+    function solRecuperar(){
+      var raw = AVBA.ls.get('avba-solicitud'), d, i;
+      if (!raw) return;
+      try { d = JSON.parse(raw); } catch (e) { return; }
+      if (!d || (!d.e && !d.p && !(d.n && d.n.length) && !d.c && !d.nm && !d.ct)) return;
+      solEq.value = d.e || ''; solPl.value = d.p || ''; solNom.value = d.nm || ''; solCto.value = d.ct || '';
+      for (i = 0; d.n && i < d.n.length; i++) solMarcarNec(d.n[i], true);
+      if (d.c) solCada(solForm.querySelectorAll('input[name="sol-cuando"]'),
+        function(x){ if (x.value === d.c) x.checked = true; });
+      if (solBorr) solBorr.hidden = false;
+    }
+    /* ── Zona: el chip y AVBA.zona son la misma cosa en dos sitios ── */
+    function solPintarZona(z){
+      solCada(solZonBox.querySelectorAll('input[name="sol-zona"]'),
+        function(x){ x.checked = !!(z && x.value === z.id); });
+    }
+    solPintarZona(AVBA.zona.get());
+    AVBA.zona.al(function(z){ solPintarZona(z); solPintar(); });
+    solZonBox.addEventListener('change', function(ev){
+      if (ev.target.name === 'sol-zona') AVBA.zona.set(ev.target.value);
+    });
+    /* ── Entrada de datos ──────────────────────── */
+    solNecBox.addEventListener('click', function(ev){
+      var b = ev.target.closest('[data-nec]');
+      if (!b) return;
+      b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+      solRepintar();
+    });
+    solForm.addEventListener('input', solRepintar);
+    solForm.addEventListener('change', solRepintar);
+    solForm.addEventListener('submit', function(ev){ ev.preventDefault(); });
+    /* No hay submit a servidor: Enter avanza al siguiente campo en vez de
+       recargar la página con el formulario a medias. */
+    solForm.addEventListener('keydown', function(ev){
+      if (ev.key !== 'Enter' || ev.target.tagName !== 'INPUT' || ev.target.type === 'radio') return;
+      ev.preventDefault();
+      var f = solForm.querySelectorAll('textarea,input:not(.sr-only),button');
+      for (var i = 0; i < f.length - 1; i++) if (f[i] === ev.target) { f[i + 1].focus(); return; }
+    });
+    if (solBorr) solBorr.addEventListener('click', function(ev){
+      if (!ev.target.closest('#sol-borrar')) return;
+      AVBA.ls.del('avba-solicitud'); solForm.reset();
+      solCada(solNecBox.querySelectorAll('[data-nec]'), function(b){ b.setAttribute('aria-pressed', 'false'); });
+      solBloques = {}; solOrden = []; solBorr.hidden = true;
+      solPintarZona(AVBA.zona.get()); solPintar();
+      AVBA.anunciar('Borramos tu borrador.'); solEq.focus();
+    });
+    /* ── Envío: nada sale de aquí, se abre la app del visitante ── */
+    function solFalta(){
+      if (solVal(solEq).length >= 3) return false;
+      solEq.setAttribute('aria-invalid', 'true');
+      solErr.hidden = false; solEq.focus();
+      AVBA.anunciar('Dinos al menos qué equipo es.');
+      return true;
+    }
+    function solCopiarViejo(t){   // respaldo para navegadores sin Clipboard API
+      var ta = document.createElement('textarea'), r = false;
+      ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:-200px;left:0;opacity:0;';
+      document.body.appendChild(ta);
+      try { ta.select(); r = document.execCommand('copy'); } catch (e) { r = false; }
+      document.body.removeChild(ta);
+      return r;
+    }
+    solQ('sol-wa').addEventListener('click', function(){
+      if (solFalta()) return;
+      AVBA.pedirZona(function(z){
+        var u = z ? AVBA.wa(solTexto(), z.id) : null;
+        if (u) window.open(u, '_blank', 'noopener');
+      });
+    });
+    solQ('sol-mail').addEventListener('click', function(){
+      if (solFalta()) return;
+      /* mailto se corta en varios clientes: se recorta y se avisa, para que nadie crea que mandó lo que no viajó. */
+      var t = solTexto();
+      if (t.length > 1500) t = t.slice(0, 1500) + '\n…(el detalle completo va en el mensaje que copié)';
+      window.location.href = 'mailto:Certificaciones@avba.com.mx?subject=' +
+        encodeURIComponent('Solicitud AVBA') + '&body=' + encodeURIComponent(t);
+    });
+    solQ('sol-copiar').addEventListener('click', function(){
+      if (solFalta()) return;
+      var t = solTexto();
+      function ok(){
+        solCopTxt.textContent = 'Copiado';
+        AVBA.anunciar('Copiado. Pégalo donde lo necesites.');
+        setTimeout(function(){ solCopTxt.textContent = 'Copiar'; }, 2000);
+      }
+      function resp(){
+        if (solCopiarViejo(t)) ok();
+        else AVBA.anunciar('Tu navegador no me dejó copiar. Selecciona el texto y cópialo tú.');
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, resp);
+      else resp();
+    });
+    /* ── La puerta de entrada de las demás herramientas ── */
+    AVBA.solicitud.cargar = function(d){
+      if (!d) return;
+      var o = solOrig[d.origen] ? d.origen : null, i;
+      if (o && d.lineas && d.lineas.length) {
+        if (solOrden.indexOf(o) < 0) solOrden.push(o);   // un origen, un bloque: nunca se duplica
+        solBloques[o] = {titulo: solOrig[o][0], lineas: d.lineas.slice()};
+      }
+      // Nunca se sobrescribe lo que el visitante ya escribió: se añade abajo.
+      if (d.equipos) solEq.value = solVal(solEq) ? solEq.value + '\n' + d.equipos : d.equipos;
+      for (i = 0; d.necesidades && i < d.necesidades.length; i++) solMarcarNec(d.necesidades[i], true);
+      if (d.zona && AVBA.zonas[d.zona]) AVBA.zona.set(d.zona);
+      solPintar(); solGuardar();
+      solCard.scrollIntoView({behavior: AVBA.reduce ? 'auto' : 'smooth', block: 'start'});
+      if (!AVBA.reduce) {
+        solCard.classList.add('sol-llega');
+        setTimeout(function(){ solCard.classList.remove('sol-llega'); }, 1200);
+      }
+      AVBA.anunciar('Agregamos ' + (o ? solOrig[o][1] : 'lo anterior') + ' a tu solicitud.');
+    };
+    solRecuperar(); solPintar();
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Barra de acción fija, enlace activo del menú y validador de folio.
+     ══════════════════════════════════════════════════════════════ */
+
+  /* ── Barra de acción ───────────────────── */
+  /* Ocho bandas separan el hero de Contacto. Sin una acción fija, cada
+     scroll de regreso al pie es una oportunidad de cerrar la pestaña. */
+  var barra = document.getElementById('bacc');
+  if (barra && 'IntersectionObserver' in window) {
+    var bWa  = document.getElementById('bacc-wa');
+    var bTel = document.getElementById('bacc-tel');
+    var bSol = document.getElementById('bacc-sol');
+    var etWa = document.getElementById('bacc-wa-et');
+    var etTel = document.getElementById('bacc-tel-et');
+    var TEXTO_WA = 'Hola AVBA, quiero información sobre inspección y certificación de equipos de izaje.';
+
+    /* El formulario de solicitud lo monta otro módulo. Si no está en la
+       página, el botón lleva a Contacto en vez de a un ancla muerta. */
+    if (bSol && !document.getElementById('solicitud')) bSol.setAttribute('href', '#contacto');
+
+    /* Con zona elegida los dos botones de contacto dejan de ser genéricos:
+       llevan el teléfono que corresponde y lo dicen en la etiqueta. */
+    var aplicarZona = function(z){
+      if (!z) return;
+      var corto = z.nombre.replace('Zona ', '');
+      var url = AVBA.wa(TEXTO_WA, z.id);
+      if (bWa && url) { bWa.href = url; bWa.target = '_blank'; bWa.rel = 'noopener'; }
+      if (bTel) bTel.href = 'tel:' + z.tel;
+      if (etWa)  { etWa.textContent  = 'WhatsApp · ' + corto; if (bWa)  bWa.setAttribute('aria-label', etWa.textContent); }
+      if (etTel) { etTel.textContent = 'Llamar · ' + corto;   if (bTel) bTel.setAttribute('aria-label', etTel.textContent); }
+      barra.classList.add('bacc-zona');
+    };
+    aplicarZona(AVBA.zona.get());
+    AVBA.zona.al(aplicarZona);
+
+    /* Sin zona no se adivina un teléfono: el primer toque pregunta y, en el
+       mismo gesto del visitante, ejecuta la acción que pidió. */
+    var accionar = function(ev, tipo){
+      if (AVBA.zona.get()) return;            // el href ya apunta a donde debe
+      ev.preventDefault();
+      AVBA.pedirZona(function(z){
+        if (!z) return;
+        aplicarZona(z);
+        if (tipo === 'wa') {
+          var url = AVBA.wa(TEXTO_WA, z.id);
+          if (url) window.open(url, '_blank', 'noopener');
+        } else {
+          window.location.href = 'tel:' + z.tel;
+        }
+      });
+    };
+    if (bWa)  bWa.addEventListener('click',  function(ev){ accionar(ev, 'wa'); });
+    if (bTel) bTel.addEventListener('click', function(ev){ accionar(ev, 'tel'); });
+
+    /* Aparece cuando el hero sale de pantalla y se retira al llegar a
+       Contacto, donde los mismos botones ya están a tamaño completo. */
+    var heroFuera = false, contactoCerca = false;
+    var pintarBarra = function(){
+      var ver = heroFuera && !contactoCerca;
+      barra.classList.toggle('visible', ver);
+      document.body.classList.toggle('con-barra', ver);
+    };
+    var mirar = function(sel, margen, fn){
+      var nodo = document.querySelector(sel);
+      if (!nodo) return;
+      new IntersectionObserver(function(es){
+        fn(es[0].isIntersecting);
+        pintarBarra();
+      }, {threshold:0, rootMargin:margen}).observe(nodo);
+    };
+    barra.hidden = false;                     // [hidden] era el estado sin JS
+    mirar('#inicio',   '0px',             function(v){ heroFuera = !v; });
+    mirar('#contacto', '0px 0px -25% 0px', function(v){ contactoCerca = v; });
+  }
+
+  /* ── Enlace activo del menú ────────────── */
+  /* La banda que ocupa el centro de la pantalla manda: con la franja de
+     45%/50% solo una sección puede estar activa a la vez. */
+  var navLista = document.getElementById('nav');
+  if (navLista && 'IntersectionObserver' in window) {
+    var ligas = {}, vistas = {}, orden = [];
+    Array.prototype.forEach.call(navLista.querySelectorAll('a[href^="#"]'), function(a){
+      var id = a.getAttribute('href').slice(1);
+      var sec = id && document.getElementById(id);
+      if (sec) { ligas[id] = a; orden.push(sec); }
+    });
+    var ioNav = new IntersectionObserver(function(es){
+      es.forEach(function(e){ vistas[e.target.id] = e.isIntersecting; });
+      var activo = null;
+      orden.forEach(function(s){ if (!activo && vistas[s.id]) activo = s.id; });
+      for (var k in ligas) {
+        if (!ligas.hasOwnProperty(k)) continue;
+        if (k === activo) ligas[k].setAttribute('aria-current', 'true');
+        else ligas[k].removeAttribute('aria-current');
+      }
+    }, {rootMargin:'-45% 0px -50% 0px', threshold:0});
+    orden.forEach(function(s){ ioNav.observe(s); });
+  }
+
+  /* ── Validador de folio ────────────────── */
+  /* Aquí no se verifica nada y no se finge que sí: el validador oficial no
+     lee ningún parámetro de la URL (lo comprobamos en su propio código), así
+     que lo único honesto es dejar el folio en el portapapeles y abrirlo. */
+  var vIn = document.getElementById('val-folio');
+  var vIr = document.getElementById('val-ir');
+  if (vIn && vIr) {
+    var respaldoCopia = function(txt){
+      var ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:-200px;left:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    };
+    var copiar = function(txt){
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).catch(function(){ respaldoCopia(txt); });
+      } else {
+        respaldoCopia(txt);
+      }
+    };
+    var estado = function(){
+      vIr.setAttribute('aria-disabled', vIn.value.trim() ? 'false' : 'true');
+    };
+    vIn.addEventListener('input', estado);
+    vIn.addEventListener('keydown', function(ev){
+      if (ev.key === 'Enter' || ev.keyCode === 13) { ev.preventDefault(); vIr.click(); }
+    });
+    vIr.addEventListener('click', function(ev){
+      var folio = vIn.value.trim().toUpperCase();
+      if (!folio) {
+        ev.preventDefault();
+        vIn.focus();
+        AVBA.anunciar('Escribe el folio impreso en el certificado.');
+        return;
+      }
+      copiar(folio);
+      AVBA.anunciar('Te copiamos el folio: pégalo en el validador.');
+    });
+    estado();
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Asistente de tres toques del hero.
+     Quien llega con una auditoría encima trae una necesidad que se dice en
+     tres palabras, y tendría que leer nueve tarjetas para saber si AVBA la
+     cubre. La tabla es fija a propósito: no hay nada que adivinar, solo
+     nombrar el servicio y la norma que lo rige.
+     ══════════════════════════════════════════════════════════════ */
+  var asisCard = document.getElementById('asistente');
+  if (asisCard) {
+    /* [frase para el WhatsApp, ancla de su familia en mantenimiento.html] */
+    var ASIS_EQ = {
+      viajera:     ['una grúa viajera o puente',    'gruas-industriales'],
+      torre:       ['una grúa torre',               'gruas-torre'],
+      movil:       ['una grúa móvil o hidráulica',  'gruas-moviles'],
+      polipasto:   ['un polipasto o malacate',      'polipastos'],
+      aparejos:    ['eslingas, cadenas y aparejos', ''],
+      montacargas: ['un montacargas o telehandler', 'montacargas'],
+      arnes:       ['arneses y líneas de vida',     ''],
+      otro:        ['otro equipo de izaje',         '']
+    };
+    /* [frase para el WhatsApp, lo que aplica] */
+    var ASIS_NEC = {
+      certificar:    ['inspección y certificación', 'Inspección y certificación de equipos de izaje.'],
+      carga:         ['una prueba de carga', 'Pruebas de carga estáticas y dinámicas, con memoria técnica de la prueba.'],
+      mantenimiento: ['mantenimiento', 'Mantenimiento preventivo y correctivo.'],
+      capacitar:     ['capacitación de operadores con DC-3', 'Capacitación y certificación de personal, con constancia DC-3.'],
+      memoria:       ['una memoria de cálculo', 'Memorias de cálculo.'],
+      auditoria:     ['inspección y certificación, porque tengo una auditoría encima', 'Inspección y certificación, y revisión de la evidencia que ya tienes. Si la auditoría ya tiene fecha, se empieza por el dictamen: es el documento que te van a pedir primero.']
+    };
+    var ASIS_M006 = '<span class="asis-mono">NOM-006-STPS-2014</span> y criterios <span class="asis-mono">ASME B30</span>';
+    var ASIS_M009 = '<span class="asis-mono">NOM-009-STPS-2011</span>';
+    var ASIS_EMA  = ' El dictamen lo emite nuestra unidad acreditada ante la ema, núm. <span class="asis-mono">UVNMX 057</span>.';
+
+    var asisPasos = asisCard.querySelectorAll('.asis-paso');
+    var asisG = [document.getElementById('asis-g1'), document.getElementById('asis-g2'), document.getElementById('asis-g3')];
+    var asisRes = document.getElementById('asis-res'), asisAcc = document.getElementById('asis-acciones');
+    var asisErr = document.getElementById('asis-error'), asisAbrir = document.getElementById('asis-abrir');
+    var asisSel = {eq:'', nec:'', zona:''}, asisAbierta = false;
+
+    function asisTxt(id, html){ var n = document.getElementById(id); if (n) n.innerHTML = html; }
+    function asisFoco1(){ var r = asisG[0].querySelector('input[type="radio"]'); if (r) r.focus(); }
+    /* Las salidas honestas van primero: donde AVBA no emite el dictamen del
+       equipo en sí, se dice, en vez de prometer algo que no se puede emitir. */
+    function asisAplica(eq, nec){
+      if (nec === 'certificar' && eq === 'montacargas')
+        return 'Mantenimiento y revisión técnica del equipo, y certificación de sus accesorios de izaje. Si lo que necesitas es el dictamen del montacargas en sí, dinos cómo lo operas y te decimos qué te podemos emitir.';
+      if (eq === 'arnes' && (nec === 'certificar' || nec === 'auditoria'))
+        return 'Inspección de arneses y líneas de vida.';
+      if (nec === 'mantenimiento') {
+        var a = ASIS_EQ[eq][1];
+        return 'Mantenimiento preventivo y correctivo.' +
+               (a ? ' <a href="mantenimiento.html#' + a + '">Ver lo que atendemos en tu equipo</a>' : '');
+      }
+      return ASIS_NEC[nec][1];
+    }
+    function asisNorma(eq, nec){
+      if (nec === 'capacitar')
+        return 'Certificado de capacitación y constancia <span class="asis-mono">DC-3</span> al concluir el curso.' + ASIS_EMA;
+      var n = (eq === 'arnes') ? ASIS_M009 : ASIS_M006;
+      if (eq === 'aparejos') n += ', y <span class="asis-mono">ASME B30.9</span> para eslingas, cadenas y aparejos';
+      return n + '.' + ASIS_EMA;
+    }
+    function asisTel(z){ return z.nombre + ' · <a class="asis-mono" href="tel:' + z.tel + '">' + z.telTxt + '</a>'; }
+    /* «No sé cuál me toca» no se castiga con un error: se dan los tres
+       teléfonos y que marque al que quiera. */
+    function asisAtiende(){
+      var z = AVBA.zonas[asisSel.zona], l = [], k;
+      if (z) return asisTel(z);
+      if (asisSel.zona !== 'noc') return 'Dinos dónde está el equipo y te damos el número directo.';
+      for (k in AVBA.zonas) if (AVBA.zonas.hasOwnProperty(k)) l.push(asisTel(AVBA.zonas[k]));
+      return l.join('<br>');
+    }
+    function asisMsg(z){
+      return 'Hola AVBA. Tengo ' + ASIS_EQ[asisSel.eq][0] + ' y necesito ' + ASIS_NEC[asisSel.nec][0] + '. ' +
+             (z ? 'El equipo está en la ' + z.nombre.replace('Zona ', 'zona ') + '. ' : '') +
+             '¿Me pasan alcance, requisitos y fecha disponible? (Lo armé en avba.com.mx)';
+    }
+    /* El resultado aparece con dos toques, no con tres: la zona solo cambia
+       el renglón de a quién le toca, y esperar a tenerla no aporta nada. */
+    function asisPintar(){
+      asisPasos[1].classList.toggle('hecho', !!asisSel.nec);
+      asisPasos[2].classList.toggle('hecho', !!asisSel.zona);
+      if (!asisSel.eq || !asisSel.nec) return;
+      asisTxt('asis-aplica', asisAplica(asisSel.eq, asisSel.nec));
+      asisTxt('asis-norma', asisNorma(asisSel.eq, asisSel.nec));
+      asisTxt('asis-atiende', asisAtiende());
+      asisRes.hidden = false; asisAcc.hidden = false;
+    }
+    /* El grupo siguiente aparece sin robarse el foco: el visitante sigue
+       tocando con el pulgar sin que el teclado ni el lector salten. */
+    function asisRevelar(i, aviso){
+      var g = asisG[i];
+      if (!g || !g.hidden) return;
+      var mostrar = function(){
+        g.hidden = false;
+        if (!AVBA.reduce) g.classList.add('asis-nuevo');
+        if (g.getBoundingClientRect().bottom > (window.innerHeight || document.documentElement.clientHeight))
+          g.scrollIntoView({block:'nearest', behavior: AVBA.reduce ? 'auto' : 'smooth'});
+        AVBA.anunciar(aviso);
+      };
+      if (AVBA.reduce) mostrar(); else setTimeout(mostrar, 180);
+    }
+    asisCard.addEventListener('change', function(ev){
+      var t = ev.target;
+      if (!t || t.type !== 'radio') return;
+      if (t.name === 'asis-eq')   { asisSel.eq = t.value;   asisRevelar(1, 'Paso 2 de 3: ¿qué necesitas?'); }
+      if (t.name === 'asis-nec')  { asisSel.nec = t.value;  asisRevelar(2, 'Paso 3 de 3: ¿dónde está el equipo?'); }
+      if (t.name === 'asis-zona') { asisSel.zona = t.value; asisErr.hidden = true; asisG[2].removeAttribute('aria-invalid'); }
+      asisPintar();
+    });
+    /* El único error posible: pedir WhatsApp sin zona. El botón no se
+       desactiva, porque un botón muerto no explica nada: se dice qué falta. */
+    function asisFaltaZona(){
+      asisErr.hidden = false;
+      asisG[2].setAttribute('aria-invalid', 'true');
+      var r = asisG[2].querySelector('input[type="radio"]');
+      if (r) r.focus();
+      AVBA.anunciar('Falta la zona. ¿A qué número te marcamos?');
+    }
+    function asisMandar(z){ var u = AVBA.wa(asisMsg(z), z && z.id); if (u) window.open(u, '_blank', 'noopener'); }
+    function asisReiniciar(){
+      var rs = asisCard.querySelectorAll('input[type="radio"]'), i;
+      for (i = 0; i < rs.length; i++) rs[i].checked = false;
+      asisSel = {eq:'', nec:'', zona:''};
+      for (i = 1; i < 3; i++) { asisG[i].hidden = true; asisG[i].className = 'asis-grupo'; asisPasos[i].classList.remove('hecho'); }
+      asisG[2].removeAttribute('aria-invalid');
+      asisRes.hidden = asisAcc.hidden = asisErr.hidden = true;
+      asisFoco1();
+      AVBA.anunciar('Listo, empezamos de nuevo. Paso 1 de 3: ¿qué equipo tienes?');
+    }
+    asisCard.addEventListener('click', function(ev){
+      var b = ev.target.closest('button'), z, d;
+      if (!b) return;
+      if (b.id === 'asis-wa') {
+        z = AVBA.zonas[asisSel.zona] || AVBA.zona.get();
+        if (z) asisMandar(z);
+        else if (asisSel.zona === 'noc') AVBA.pedirZona(asisMandar);
+        else asisFaltaZona();
+      } else if (b.id === 'asis-sol') {
+        AVBA.solicitud.cargar({origen:'asistente', lineas:[
+          'Equipo: ' + ASIS_EQ[asisSel.eq][0],
+          'Necesito: ' + ASIS_NEC[asisSel.nec][0],
+          'Zona: ' + ((AVBA.zonas[asisSel.zona] || {}).nombre || 'por definir')
+        ]});
+        d = document.getElementById('solicitud') || document.getElementById('contacto');
+        if (d) d.scrollIntoView({block:'start', behavior: AVBA.reduce ? 'auto' : 'smooth'});
+      } else if (b.id === 'asis-reset') asisReiniciar();
+    });
+    /* Si el módulo de solicitud no está en la página, el enlace discreto
+       manda a contacto en vez de a un ancla que no existe. */
+    var asisEsc = document.getElementById('asis-escribir');
+    if (asisEsc && !document.getElementById('solicitud')) asisEsc.href = '#contacto';
+    /* A 390 px una tarjeta abierta empuja el H1 fuera de pantalla. Plegada
+       es una barra de 56 px y el titular, que es el SEO, se sigue leyendo. */
+    var asisMq = window.matchMedia ? window.matchMedia('(max-width:820px)') : null;
+    function asisModo(){
+      var plegada = !!(asisMq && asisMq.matches) && !asisAbierta;
+      if (asisAbrir) asisAbrir.hidden = !plegada;
+      asisCard.hidden = plegada;
+    }
+    if (asisAbrir) asisAbrir.addEventListener('click', function(){
+      asisAbierta = true;
+      asisAbrir.setAttribute('aria-expanded', 'true');
+      asisModo();
+      asisFoco1();
+    });
+    if (asisMq && asisMq.addEventListener) asisMq.addEventListener('change', asisModo);
+    asisModo();
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     VIGENCIA · Cuenta de días, lista de equipos y recordatorios .ics.
+     Nada de esto sale del navegador: el visitante captura el inventario
+     de su planta y ese dato es suyo, así que vive en su localStorage y
+     se descarga como archivo. El sitio no recibe ni una fecha.
+     ══════════════════════════════════════════════════════════════ */
+  (function(){
+    var form = document.getElementById('vig-form');
+    var elFilas = document.getElementById('vig-filas');
+    if (!form || !elFilas) return;   /* sin su sección, el módulo no existe */
+
+    function $(id){ return document.getElementById(id); }
+    var elEquipo = $('vig-equipo'), elFecha = $('vig-fecha'), elPer = $('vig-periodo'),
+        elError = $('vig-error'), elRes = $('vig-res'), elResumen = $('vig-resumen'),
+        elVacio = $('vig-vacio'), elUndo = $('vig-deshacer'), elTope = $('vig-tope'),
+        bAgregar = $('vig-agregar'), bIcs = $('vig-ics'), bProg = $('vig-programa'),
+        bProgTxt = $('vig-prog-txt'), bBorrar = $('vig-borrar');
+
+    var CLAVE = 'avba-vigencias', TOPE = 12;
+    var lista = [], pendiente = null, ultimo = null, nuevo = '', tUndo = 0, tUrl = 0;
+
+    /* El estado nunca se comunica solo con color: cada veredicto trae su
+       propio icono, y el icono es distinto, no el mismo en otro tono. */
+    var ICONO = {
+      ok:     '<path d="M20 6 9 17l-5-5"/>',
+      alerta: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/>',
+      riesgo: '<path d="M10.3 3.9 1.9 18.4a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>' +
+              '<path d="M12 9.2v4.4M12 17.3h.01"/>'
+    };
+    function icono(cl, clase){
+      return '<svg class="' + clase + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
+        (cl === 'ok' ? '2.6' : '1.9') + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        ICONO[cl] + '</svg>';
+    }
+    var EQUIS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+
+    /* Lo que se guarda puede venir manipulado o de una versión vieja: todo
+       lo que entra al DOM por innerHTML se escapa primero. */
+    function esc(s){
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    /* ── Fechas ───────────────────────────────
+       Mediodía local en las dos puntas de la resta: a las 00:00 el cambio
+       de horario de verano corre la cuenta un día entero. */
+    function hoy12(){ var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0); }
+    function leer(v){
+      var m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v || '');
+      if (!m) return null;
+      var f = new Date(+m[1], +m[2] - 1, +m[3], 12, 0, 0);
+      return (f.getMonth() === +m[2] - 1 && f.getDate() === +m[3]) ? f : null;
+    }
+    /* Sumar meses, no multiplicar días: un 31 de agosto más 6 meses cae en
+       un 31 de febrero que no existe y JS lo empuja a marzo. */
+    function masMeses(f, meses){
+      var d = new Date(f.getTime()), dia = d.getDate();
+      d.setMonth(d.getMonth() + meses);
+      if (d.getDate() < dia) d.setDate(0);
+      return d;
+    }
+    function dos(n){ return (n < 10 ? '0' : '') + n; }
+    function iso(f){ return f.getFullYear() + '-' + dos(f.getMonth() + 1) + '-' + dos(f.getDate()); }
+    function ymd(f){ return iso(f).replace(/-/g, ''); }
+    function dmy(v){ var p = v.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+
+    function calcular(reg){
+      var f = leer(reg.f), hoy = hoy12(), venc = masMeses(f, reg.m);
+      var periodoDias = Math.round((venc - f) / 86400000);
+      var dias = Math.floor((hoy - f) / 86400000);
+      var restantes = periodoDias - dias;
+      var estado = dias > 730 ? 'riesgo2'
+                 : restantes <= 0 ? 'riesgo'
+                 : restantes <= 60 ? 'alerta' : 'ok';
+      return {dias: dias, restantes: restantes, estado: estado, venc: venc, reg: reg};
+    }
+    function clase(c){ return c.estado === 'riesgo2' ? 'riesgo' : c.estado; }
+
+    function titular(c){
+      if (c.estado === 'riesgo2') return 'Más de dos años sin inspección registrada.';
+      if (c.estado === 'riesgo') return c.restantes === 0 ? 'Se vence hoy.'
+        : 'Vencida por ' + (c.restantes === -1 ? '1 día' : (-c.restantes) + ' días') + '.';
+      return (c.estado === 'alerta' ? 'Entras en ventana. ' : 'Vas a tiempo. ') +
+             (c.restantes === 1 ? 'Falta 1 día.' : 'Faltan ' + c.restantes + ' días.');
+    }
+    function detalle(c){
+      if (c.estado === 'riesgo2') return 'No es un trámite atrasado: es un equipo operando sin evidencia.';
+      if (c.estado === 'riesgo') return 'Hoy no tienes con qué respaldar la operación de ese equipo frente a una auditoría. Hay que levantarlo.';
+      if (c.estado === 'alerta') return 'Este es el momento de programarla. Después ya es prisa.';
+      return 'Agenda ahora y la visita cae en calendario, no en emergencia.';
+    }
+
+    function irA(el, bloque){
+      if (!el) return;
+      try { el.scrollIntoView({behavior: AVBA.reduce ? 'instant' : 'smooth', block: bloque}); }
+      catch (e) { el.scrollIntoView(); }
+    }
+
+    /* ── Resultado y errores ──────────────────
+       Un error por caso: «revisa el dato» a secas obliga al visitante a
+       adivinar cuál de los cuatro campos está mal. */
+    function error(txt, campo){
+      elError.innerHTML = icono('riesgo', '') + '<span>' + esc(txt) + '</span>';
+      if (campo && campo.focus) campo.focus();
+    }
+    function reset(){ elError.textContent = ''; elRes.textContent = ''; pendiente = null; bAgregar.disabled = true; }
+    function pintar(c){
+      var cl = clase(c), n = Math.abs(c.restantes);
+      /* El disco queda fuera del lector de pantalla: su número ya va
+         dicho, con todas sus letras, en el titular de al lado. */
+      elRes.innerHTML = '<div class="herr-veredicto ' + cl + '">' +
+        '<span class="vig-disco' + (n > 999 ? ' larga' : '') + '" aria-hidden="true">' +
+          '<span class="vig-num">' + n + '</span>' +
+          '<span class="vig-unid">' + (c.restantes > 0 ? 'restan' : 'vencidos') + '</span></span>' +
+        icono(cl, 'vig-icono') +
+        '<span class="vig-cuerpo"><strong>' + titular(c) + '</strong>' + detalle(c) + '</span></div>';
+      irA(elRes, 'nearest');
+    }
+
+    /* ── Lista ────────────────────────────────── */
+    function tok(r){ return r.e + '|' + r.f + '|' + r.m; }
+    function guardar(){ AVBA.ls.set(CLAVE, JSON.stringify(lista)); }
+    function cargar(){
+      var arr; try { arr = JSON.parse(AVBA.ls.get(CLAVE) || '[]'); } catch (e) { arr = []; }
+      if (!(arr instanceof Array)) arr = [];
+      lista = [];
+      for (var i = 0; i < arr.length && lista.length < TOPE; i++) {
+        var r = arr[i];
+        if (r && typeof r.e === 'string' && leer(r.f) && (r.m === 3 || r.m === 6 || r.m === 12))
+          lista.push({e: r.e.slice(0, 60), f: r.f, m: r.m});
+      }
+    }
+    function resumen(vista){
+      var v = 0, p = 0, t = 0, partes = [];
+      vista.forEach(function(c){ var cl = clase(c);
+        if (cl === 'riesgo') v++; else if (cl === 'alerta') p++; else t++; });
+      if (v) partes.push(v + (v === 1 ? ' vencido' : ' vencidos'));
+      if (p) partes.push(p + ' por vencer');
+      if (t) partes.push(t + ' a tiempo');
+      return 'Tienes ' + vista.length + (vista.length === 1 ? ' equipo: ' : ' equipos: ') + partes.join(', ') + '.';
+    }
+    function render(){
+      /* Lo vencido arriba: el orden es el mensaje. */
+      var vista = lista.map(function(r, i){ var c = calcular(r); c.i = i; return c; });
+      vista.sort(function(a, b){ return a.restantes - b.restantes; });
+      var html = '';
+      vista.forEach(function(c){
+        var cl = clase(c), et = cl === 'ok' ? 'A tiempo' : (cl === 'alerta' ? 'Por vencer' : 'Vencida');
+        html += '<div class="vig-fila' + (tok(c.reg) === nuevo ? ' vig-nueva' : '') + '">' +
+          '<span class="vig-fila-cuerpo"><span class="vig-fila-eq">' + esc(c.reg.e) + '</span>' +
+          '<span class="vig-fila-meta">Última ' + dmy(c.reg.f) + ' · cada ' + c.reg.m +
+          ' meses · vence ' + dmy(iso(c.venc)) + '</span></span>' +
+          '<span class="vig-pill ' + cl + '">' + icono(cl, '') + et + '</span>' +
+          '<button type="button" class="vig-quitar" data-i="' + c.i + '" aria-label="Quitar ' +
+          esc(c.reg.e) + ', última inspección ' + dmy(c.reg.f) + ', de mi lista">' + EQUIS + '</button></div>';
+      });
+      /* El estado vacío no es un hueco: es una fila de ejemplo que enseña
+         qué se va a ver aquí en cuanto haya un equipo. */
+      if (!vista.length) {
+        html = '<div class="vig-fila vig-ejemplo"><span class="vig-fila-cuerpo">' +
+          '<span class="vig-fila-eq">Grúa viajera o puente</span>' +
+          '<span class="vig-fila-meta">Última 14/03/2025 · cada 12 meses · vence 14/03/2026</span></span>' +
+          '<span class="vig-marca">ejemplo</span></div>';
+      }
+      elFilas.innerHTML = html;
+      nuevo = '';
+
+      var n = lista.length;
+      elResumen.textContent = n ? resumen(vista) : '';
+      elVacio.hidden = n > 0;
+      elTope.textContent = n >= TOPE ? 'Doce equipos ya son un inventario: eso lo trabajamos contigo.' : '';
+      bIcs.disabled = !n; bProg.disabled = !n; bBorrar.disabled = !n;
+      if (bProgTxt) bProgTxt.textContent = !n ? 'Pedir programa de inspección'
+        : (n === 1 ? 'Pedir programa para este equipo' : 'Pedir programa para estos ' + n + ' equipos');
+      if (pendiente) bAgregar.disabled = n >= TOPE;
+    }
+
+    /* ── Deshacer: seis segundos, con botón real y anuncio ── */
+    function ofrecerDeshacer(){
+      elUndo.innerHTML = '<span>Quitaste ' + esc(ultimo.reg.e) + '.</span>' +
+        '<button type="button" class="btn btn-outline" id="vig-undo">Deshacer</button>';
+      document.getElementById('vig-undo').addEventListener('click', function(){
+        if (!ultimo) return;
+        lista.splice(Math.min(ultimo.i, lista.length), 0, ultimo.reg);
+        nuevo = tok(ultimo.reg); ultimo = null;
+        elUndo.textContent = ''; guardar(); render();
+        AVBA.anunciar('Equipo devuelto a tu lista.');
+      });
+      clearTimeout(tUndo);
+      tUndo = setTimeout(function(){ elUndo.textContent = ''; ultimo = null; }, 6000);
+    }
+
+    /* ── Recordatorios .ics ───────────────────
+       CRLF obligatorio: varios calendarios rechazan el archivo con LF solo.
+       El aviso cae 15 días antes del vencimiento, que es cuando todavía se
+       puede agendar sin que sea una emergencia. */
+    function escIcal(s){ return String(s).replace(/([\\,;])/g, '\\$1').replace(/\n/g, '\\n'); }
+    function ics(){
+      var sello = new Date(), stamp = sello.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+      var L = ['BEGIN:VCALENDAR', 'VERSION:2.0',
+               'PRODID:-//AVBA Certificaciones//Vigencias//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      lista.forEach(function(r, i){
+        var venc = masMeses(leer(r.f), r.m), aviso = new Date(venc.getTime());
+        aviso.setDate(aviso.getDate() - 15);
+        var fin = new Date(aviso.getTime()); fin.setDate(fin.getDate() + 1);
+        L.push('BEGIN:VEVENT',
+          'UID:vigencia-' + ymd(venc) + '-' + i + '-' + sello.getTime() + '@avba.com.mx',
+          'DTSTAMP:' + stamp,
+          'DTSTART;VALUE=DATE:' + ymd(aviso),
+          'DTEND;VALUE=DATE:' + ymd(fin),
+          'SUMMARY:' + escIcal('Inspección AVBA — ' + r.e),
+          'DESCRIPTION:' + escIcal('Vence el ' + dmy(iso(venc)) + '. Última inspección ' + dmy(r.f) +
+            ', periodicidad cada ' + r.m + ' meses. Faltan 15 días para la fecha de vencimiento.'),
+          'END:VEVENT');
+      });
+      L.push('END:VCALENDAR');
+      return L.join('\r\n') + '\r\n';
+    }
+
+    /* ── Cableado ─────────────────────────────── */
+    elFecha.setAttribute('max', iso(hoy12()));
+
+    form.addEventListener('submit', function(ev){
+      ev.preventDefault();
+      elError.textContent = '';
+      var f = leer(elFecha.value), hoy = hoy12();
+      if (!f) { error('Falta la fecha de la última inspección.', elFecha); return; }
+      if (f > hoy) { error('Esa fecha todavía no llega. Revisa el dato.', elFecha); return; }
+      if (Math.floor((hoy - f) / 86400000) > 7305) { error('Revisa el año: la cuenta no tendría sentido.', elFecha); return; }
+      pendiente = {e: elEquipo.value, f: iso(f), m: parseInt(elPer.value, 10)};
+      pintar(calcular(pendiente));
+      bAgregar.disabled = lista.length >= TOPE;
+    });
+
+    /* El régimen precarga la periodicidad; cambiar cualquier campo borra el
+       resultado anterior, para que nadie agregue a la lista un dato viejo. */
+    form.addEventListener('change', function(ev){
+      var t = ev.target, regimen = t && t.name === 'vig-reg';
+      reset();
+      if (regimen) {
+        elPer.value = t.value;
+        AVBA.anunciar('Periodicidad precargada: cada ' + t.value + ' meses. Puedes cambiarla.');
+      }
+    });
+
+    bAgregar.addEventListener('click', function(){
+      if (!pendiente || lista.length >= TOPE) return;
+      var reg = pendiente;
+      lista.push(reg); nuevo = tok(reg); guardar();
+      pendiente = null; bAgregar.disabled = true; render();
+      AVBA.anunciar(reg.e + ' agregado. ' + elResumen.textContent);
+    });
+
+    elFilas.addEventListener('click', function(ev){
+      var b = ev.target.closest ? ev.target.closest('.vig-quitar') : null;
+      if (!b) return;
+      var i = parseInt(b.getAttribute('data-i'), 10);
+      if (!lista[i]) return;
+      ultimo = {reg: lista[i], i: i};
+      lista.splice(i, 1); guardar(); render(); ofrecerDeshacer();
+      AVBA.anunciar('Equipo quitado. ' + (lista.length ? elResumen.textContent : 'Tu lista quedó vacía.'));
+    });
+
+    bBorrar.addEventListener('click', function(){
+      if (!lista.length) return;
+      lista = []; ultimo = null; AVBA.ls.del(CLAVE); elUndo.textContent = ''; render();
+      AVBA.anunciar('Tu lista quedó vacía.');
+    });
+
+    bIcs.addEventListener('click', function(){
+      if (!lista.length) return;
+      var url; try { url = URL.createObjectURL(new Blob([ics()], {type: 'text/calendar;charset=utf-8'})); }
+      catch (e) { AVBA.anunciar('Este navegador no pudo generar el archivo de recordatorios.'); return; }
+      var a = document.createElement('a');
+      a.href = url; a.download = 'vigencias-avba.ics';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      clearTimeout(tUrl); tUrl = setTimeout(function(){ URL.revokeObjectURL(url); }, 5000);
+      AVBA.anunciar('Descargando ' + lista.length + ' recordatorios, uno por equipo.');
+    });
+
+    /* El camino principal de la lista es el programa, no un WhatsApp suelto:
+       cuatro equipos en una sola solicitud es la conversación que sirve. */
+    bProg.addEventListener('click', function(){
+      if (!lista.length) return;
+      var lineas = lista.map(function(r){ var c = calcular(r);
+        return r.e + ' — última inspección ' + dmy(r.f) + ', cada ' + r.m + ' meses: ' +
+          (c.restantes <= 0 ? 'vencida por ' + (-c.restantes) + ' días' : 'faltan ' + c.restantes + ' días');
+      });
+      AVBA.solicitud.cargar({origen: 'vigencias', equipos: lista.map(function(r){ return r.e; }),
+                             necesidades: ['inspeccion'], lineas: lineas});
+      var destino = document.getElementById('solicitud');
+      irA(destino, 'start');
+      AVBA.anunciar('Pasamos tus ' + lista.length + ' equipos a la solicitud.');
+    });
+
+    cargar(); render();
+  })();
+
+  /* ══════════════════════════════════════════════════════════════
+     COBERTURA · El selector que configura la página
+     Una elección hecha aquí deja el teléfono correcto cargado en la barra
+     de acción, en la solicitud y en la tarjeta de #contacto. Todo lo
+     visual cuelga de AVBA.zona.al y no del clic, para que la página se
+     vea igual de configurada cuando la zona venía guardada de otra visita.
+     ══════════════════════════════════════════════════════════════ */
+  (function(){
+    var rejilla = document.querySelector('.cob-rejilla');
+    var aviso   = document.getElementById('cob-ok');
+    if (!rejilla || !aviso) return;
+    var txt     = document.getElementById('cob-ok-txt');
+    var cambiar = document.getElementById('cob-cambiar');
+    var botones = rejilla.querySelectorAll('.cob-zona');
+
+    function marcar(z){
+      Array.prototype.forEach.call(botones, function(b){
+        b.setAttribute('aria-pressed', b.getAttribute('data-cob') === z.id ? 'true' : 'false');
+      });
+      /* Los datos salen de la tabla AVBA.zonas, que está en este archivo:
+         no hay nada del visitante en este innerHTML. */
+      txt.innerHTML = 'Listo. ' + z.nombre + ': <span class="cob-ok-dato">' + z.telTxt + '</span>.';
+      aviso.classList.add('puesta');
+      if (cambiar) cambiar.hidden = false;
+    }
+
+    /* Insignia «Tu zona» en la tarjeta de #contacto. Se empareja por el
+       nombre porque esas tarjetas no tienen id: si el nombre cambiara, la
+       insignia no aparece y no se rompe nada más. */
+    function insignia(z){
+      Array.prototype.forEach.call(document.querySelectorAll('.cob-insignia'), function(n){
+        n.parentNode.removeChild(n);
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('#contacto .zona .z-head'), function(h){
+        var t = h.querySelector('h3');
+        if (!t || t.textContent.trim() !== z.nombre) return;
+        var s = document.createElement('span');
+        s.className = 'cob-insignia';
+        s.textContent = 'Tu zona';
+        h.appendChild(s);
+      });
+    }
+
+    rejilla.addEventListener('click', function(ev){
+      var b = ev.target.closest ? ev.target.closest('.cob-zona') : null;
+      if (!b) return;
+      var z = AVBA.zona.set(b.getAttribute('data-cob'));
+      if (z) AVBA.anunciar(z.nombre + ' elegida. ' + z.telTxt + '.');
+    });
+
+    AVBA.zona.al(function(z){ marcar(z); insignia(z); });
+
+    var ya = AVBA.zona.get();
+    if (ya) { marcar(ya); insignia(ya); }
+
+    /* «Cambiar zona» no borra nada: las tres tarjetas siguen visibles y
+       siguen siendo elegibles. Lo único que le falta a quien navega con
+       teclado es volver al selector, y eso es lo que hace. */
+    if (cambiar) cambiar.addEventListener('click', function(){
+      if (botones.length) botones[0].focus();
+    });
+  })();
+
+  /* ── MURO · nunca vacío, y el saludo como premio en vez de asalto ── */
+
+  /* Se oculta con hidden y no con una clase: una sección invisible pero
+     alcanzable con Tab es peor que una vacía. Su enlace del nav se va con ella. */
+  function ocultarMuro(){
+    var sec = document.getElementById('muro'), enl = document.querySelector('nav a[href="#muro"]');
+    if (sec) sec.hidden = true;
+    if (enl) enl.hidden = true;
+  }
+  function contarMuro(n){
+    var c = document.getElementById('muro-cuenta');
+    if (!c || !n) return;
+    c.textContent = n + (n === 1 ? ' maniobra compartida' : ' maniobras compartidas');
+    c.hidden = false;
+  }
+  /* El muro puede acabar oculto: el pie abre la ventana, no el ancla. */
+  var pieMuro = document.getElementById('pie-muro');
+  if (pieMuro) pieMuro.addEventListener('click', abrirModal);
+
+  /* Saludo ganado. A los 3.5 s interrumpía la lectura justo a quien estaba
+     decidiendo si contrata. Ahora entra cuando ya se quedó: 25 s en la
+     página, haber pasado #servicios y no más de una vez por semana. */
+  function programarSaludo(){
+    var marca = parseInt(AVBA.ls.get('avba-saludo-visto'), 10);
+    if (marca && (Date.now() - marca) < 7 * 864e5) return;
+    var pedido = false, intentos = 0, vueltas = 0;
+
+    function estorba(){
+      return ['visor', 'modal-muro', 'avba-zonas'].some(function(id){
+        var n = document.getElementById(id); return !!n && !n.hidden;
+      });
+    }
+    /* Haber pasado #servicios se mide con el rectángulo y no con un
+       IntersectionObserver: un salto instantáneo —un ancla del menú, o el
+       navegador restaurando el scroll— no cruza umbral y nunca avisa. */
+    function bajoServicios(){
+      var s = document.getElementById('servicios');
+      return !s || s.getBoundingClientRect().top < 0;
+    }
+    /* Asomarse encima de una ventana abierta sería el mismo pecado que
+       este cambio corrige: se espera a que el visitante la cierre. */
+    function asomar(p){
+      if (estorba()) {
+        if (++intentos < 12) setTimeout(function(){ asomar(p); }, 2500);
+        return;
+      }
+      AVBA.ls.set('avba-saludo-visto', String(Date.now()));
+      mostrarSaludo(p);
+    }
+    function intentar(){
+      if (pedido || !bajoServicios()) return false;
+      pedido = true;
+      fetch('api/muro.php?aleatorio=1&limite=1')
+        .then(function(r){ return r.ok ? r.json() : Promise.reject(); })
+        .then(function(d){
+          var p = d && d.publicaciones && d.publicaciones[0];
+          if (p && p.imagen) asomar(p);   // sin foto aprobada no hay saludo
+        })
+        .catch(function(){});
+      return true;
+    }
+    /* Nada corre durante los primeros 25 s. Pasados, si todavía va leyendo
+       arriba se vuelve a mirar cada dos segundos y se deja al minuto. */
+    setTimeout(function(){
+      if (intentar()) return;
+      var vigila = setInterval(function(){
+        if (intentar() || ++vueltas > 30) clearInterval(vigila);
+      }, 2000);
+    }, 25000);
+  }
+
+  /* ── Materia y ritmo ─────────────────────────────────────────────
+     Tres micro-interacciones con una regla común: ninguna puede costar un
+     recálculo de layout por movimiento del ratón; todo pasa por AVBA.raf.
+     Si su nodo no está en el DOM, cada una se salta sin ruido. */
+  var mrFino = !!(window.matchMedia && window.matchMedia('(hover:hover) and (pointer:fine)').matches);
+
+  /* Foco del hero, en porcentaje sobre la sección: así el radial no depende
+     del tamaño de la capa. */
+  var mrHero = document.querySelector('.hero');
+  if (mrHero && mrFino && !AVBA.reduce && mrHero.querySelector('.fx-luz')) {
+    mrHero.addEventListener('pointermove', AVBA.raf(function(ev){
+      var c = mrHero.getBoundingClientRect();
+      if (!c.width || !c.height) return;
+      mrHero.style.setProperty('--mx', ((ev.clientX - c.left) / c.width * 100).toFixed(1) + '%');
+      mrHero.style.setProperty('--my', ((ev.clientY - c.top) / c.height * 100).toFixed(1) + '%');
+      mrHero.classList.add('fx-cerca');
+    }));
+    mrHero.addEventListener('pointerleave', function(){ mrHero.classList.remove('fx-cerca'); });
+  }
+
+  /* Halo de cursor: UN listener por rejilla y closest() para saber en qué
+     tarjeta cayó. Veintiuna tarjetas con listener propio serían veintiún
+     closures escuchando el mismo gesto. */
+  if (mrFino && !AVBA.reduce) {
+    Array.prototype.forEach.call(document.querySelectorAll('.servicios-grid,.div-grid,.fam-grid'), function(rejilla){
+      rejilla.addEventListener('pointermove', AVBA.raf(function(ev){
+        var t = ev.target && ev.target.closest ? ev.target.closest('.servicio,.division,.familia') : null;
+        if (!t) return;
+        var c = t.getBoundingClientRect();
+        if (!c.width || !c.height) return;
+        t.style.setProperty('--cx', ((ev.clientX - c.left) / c.width * 100).toFixed(1) + '%');
+        t.style.setProperty('--cy', ((ev.clientY - c.top) / c.height * 100).toFixed(1) + '%');
+      }));
+    });
+  }
+
+  /* Acordeón con recorrido. El navegador quita [open] de inmediato y el cierre
+     nunca se ve: se intercepta el click, se anima y recién después se suelta el
+     atributo. .faq-anim habilita el CSS del grid: sin JS, nada cambia. */
+  var mrCuerpos = document.querySelectorAll('.faq-item > .faq-cuerpo');
+  if (mrCuerpos.length) {
+    Array.prototype.forEach.call(mrCuerpos, function(cuerpo){
+      var env = document.createElement('div');
+      env.className = 'faq-env';
+      while (cuerpo.firstChild) env.appendChild(cuerpo.firstChild);
+      cuerpo.appendChild(env);
+    });
+    document.documentElement.classList.add('faq-anim');
+    Array.prototype.forEach.call(document.querySelectorAll('.faq-item > summary'), function(res){
+      res.addEventListener('click', function(ev){
+        var det = res.parentNode;
+        if (!det.open) return;                      /* abrir ya lo anima el grid */
+        ev.preventDefault();
+        if (AVBA.reduce) { det.open = false; return; }
+        det.classList.add('cerrando');
+        setTimeout(function(){ det.classList.remove('cerrando'); det.open = false; }, 300);
+      });
     });
   }
 })();
