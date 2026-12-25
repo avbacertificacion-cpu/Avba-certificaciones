@@ -492,7 +492,7 @@
              onerror="this.closest('.acred-sello').hidden = true;">
       </div>
       <div class="acred-texto">
-        <span class="acred-tag">Acreditación</span>
+        <span class="acred-tag"><b>01</b> Acreditación</span>
         <h2>Unidad de Inspección Tipo A acreditada ante la ema</h2>
         <p>Nuestra acreditación cubre la inspección y certificación de equipos de izaje y la capacitación de personal. Un dictamen emitido por una unidad acreditada no es un reporte de servicio: es la evidencia que se te exigirá en una auditoría.</p>
         <span class="acred-folio">
@@ -508,7 +508,7 @@
     <div class="container val-grid">
 
       <div class="val-col reveal">
-        <span class="tag">Validación</span>
+        <span class="tag"><b>02</b> Validación</span>
         <h2>¿Te entregaron un certificado? Compruébalo en 10 segundos.</h2>
         <p class="val-bajada">Cualquiera puede verificar un certificado AVBA: tu auditor, tu cliente o tú. Sin registro y sin cuenta.</p>
 
@@ -533,62 +533,82 @@
 
       <figure class="val-fig reveal">
         <span class="val-sello">Ejemplo ilustrativo.</span>
-        <svg viewBox="0 0 440 340" role="img" aria-labelledby="val-svg-t val-svg-d" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <title id="val-svg-t">Esquema de un certificado AVBA</title>
-          <desc id="val-svg-d">Dibujo esquemático, sin datos reales, que señala las cuatro partes que debe traer un certificado: el folio único, el código QR, el alcance con la norma aplicada, y la vigencia con la firma técnica.</desc>
+        <svg viewBox="0 0 440 390" role="img" aria-labelledby="val-svg-t val-svg-d" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <title id="val-svg-t">Esquema de un certificado AVBA, marcado como ejemplo ilustrativo</title>
+          <desc id="val-svg-d">Dibujo esquemático, sin datos reales y atravesado por la leyenda «ejemplo ilustrativo», que señala las cuatro partes que debe traer un certificado: el folio único, el código QR, el alcance con la norma aplicada, y la vigencia con la firma técnica.</desc>
 
-          <rect x="28" y="16" width="300" height="308" rx="12" fill="var(--superficie-2)"/>
-          <path d="M28 70h300"/>
-          <rect x="50" y="34" width="150" height="9" rx="4.5" fill="var(--borde)" stroke="none"/>
-          <rect x="50" y="51" width="96" height="7" rx="3.5" fill="var(--borde)" stroke="none"/>
+          <rect x="28" y="16" width="300" height="358" rx="12" fill="var(--superficie-2)"/>
+          <path d="M28 72h300"/>
+          <g fill="var(--borde)" stroke="none">
+            <rect x="50" y="36" width="150" height="9" rx="4.5"/>
+            <rect x="50" y="54" width="96" height="7" rx="3.5"/>
+          </g>
 
-          <rect x="50" y="82" width="190" height="36" rx="9" fill="var(--superficie)"/>
-          <text x="64" y="106" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" font-weight="700" letter-spacing="1" fill="currentColor" stroke="none">AVBA-••••-••••</text>
-          <path d="M328 100h30"/>
-          <circle cx="374" cy="100" r="15" fill="var(--azul)" stroke="none"/>
-          <text x="374" y="105" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">1</text>
+          <rect x="50" y="88" width="190" height="38" rx="9" fill="var(--superficie)"/>
+          <text x="64" y="113" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" font-weight="700" letter-spacing="1" fill="currentColor" stroke="none">AVBA-••••-••••</text>
+          <path d="M328 107h30"/>
+          <circle cx="374" cy="107" r="15" fill="var(--azul)" stroke="none"/>
+          <text x="374" y="112" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">1</text>
 
-          <rect x="234" y="136" width="74" height="74" rx="6" fill="var(--superficie)"/>
+          <g fill="var(--borde)" stroke="none">
+            <rect x="50" y="150" width="140" height="8" rx="4"/>
+            <rect x="50" y="168" width="116" height="7" rx="3.5"/>
+            <rect x="50" y="186" width="150" height="7" rx="3.5"/>
+          </g>
+          <!-- Matriz de 7×7 con los tres ojos de posición: decorativa, no es
+               un QR legible y no debe serlo. -->
+          <rect x="232" y="142" width="76" height="76" rx="6" fill="var(--superficie)"/>
+          <g stroke="none" fill="currentColor" fill-rule="evenodd">
+            <path d="M235 145h30v30h-30z M245 155h10v10h-10z"/>
+            <path d="M275 145h30v30h-30z M285 155h10v10h-10z"/>
+            <path d="M235 185h30v30h-30z M245 195h10v10h-10z"/>
+          </g>
           <g stroke="none" fill="currentColor">
-            <path d="M238 140h30v30h-30z M248 150h10v10h-10z" fill-rule="evenodd"/>
-            <path d="M274 140h30v30h-30z M284 150h10v10h-10z" fill-rule="evenodd"/>
-            <path d="M238 176h30v30h-30z M248 186h10v10h-10z" fill-rule="evenodd"/>
-            <rect x="268" y="150" width="10" height="10"/>
-            <rect x="268" y="170" width="10" height="10"/>
-            <rect x="238" y="170" width="10" height="10"/>
-            <rect x="288" y="170" width="10" height="10"/>
-            <rect x="278" y="180" width="10" height="10"/>
-            <rect x="298" y="180" width="10" height="10"/>
-            <rect x="268" y="190" width="10" height="10"/>
-            <rect x="288" y="196" width="10" height="10"/>
+            <rect x="265" y="145" width="10" height="10"/>
+            <rect x="265" y="165" width="10" height="10"/>
+            <rect x="265" y="185" width="10" height="10"/>
+            <rect x="265" y="205" width="10" height="10"/>
+            <rect x="235" y="175" width="10" height="10"/>
+            <rect x="255" y="175" width="10" height="10"/>
+            <rect x="285" y="175" width="10" height="10"/>
+            <rect x="295" y="175" width="10" height="10"/>
+            <rect x="275" y="185" width="10" height="10"/>
+            <rect x="285" y="195" width="10" height="10"/>
+            <rect x="295" y="195" width="10" height="10"/>
+            <rect x="275" y="205" width="10" height="10"/>
           </g>
-          <path d="M328 173h30"/>
-          <circle cx="374" cy="173" r="15" fill="var(--azul)" stroke="none"/>
-          <text x="374" y="178" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">2</text>
+          <path d="M328 180h30"/>
+          <circle cx="374" cy="180" r="15" fill="var(--azul)" stroke="none"/>
+          <text x="374" y="185" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">2</text>
 
           <g fill="var(--borde)" stroke="none">
-            <rect x="50" y="140" width="150" height="8" rx="4"/>
-            <rect x="50" y="158" width="168" height="7" rx="3.5"/>
-            <rect x="50" y="174" width="120" height="7" rx="3.5"/>
+            <rect x="50" y="238" width="168" height="8" rx="4"/>
+            <rect x="50" y="256" width="128" height="7" rx="3.5"/>
           </g>
-          <rect x="50" y="196" width="132" height="26" rx="7" stroke="var(--cian)"/>
-          <text x="62" y="214" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="currentColor" stroke="none">NOM-006-STPS-2014</text>
-          <path d="M328 240h30"/>
-          <circle cx="374" cy="240" r="15" fill="var(--azul)" stroke="none"/>
-          <text x="374" y="245" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">3</text>
+          <rect x="50" y="274" width="160" height="28" rx="7" stroke="var(--cian)"/>
+          <text x="62" y="293" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="700" fill="currentColor" stroke="none">NOM-006-STPS-2014</text>
+          <path d="M328 282h30"/>
+          <circle cx="374" cy="282" r="15" fill="var(--azul)" stroke="none"/>
+          <text x="374" y="287" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">3</text>
 
-          <path d="M50 248h258"/>
+          <path d="M50 320h258"/>
           <g fill="var(--borde)" stroke="none">
-            <rect x="50" y="266" width="104" height="8" rx="4"/>
-            <rect x="50" y="284" width="72" height="7" rx="3.5"/>
+            <rect x="50" y="330" width="104" height="8" rx="4"/>
+            <rect x="50" y="346" width="72" height="7" rx="3.5"/>
           </g>
-          <path d="M196 292h112"/>
-          <path d="M212 284c10-14 18-6 26-14s14 10 24 2 18 2 26-4"/>
-          <path d="M328 300h30"/>
-          <circle cx="374" cy="300" r="15" fill="var(--azul)" stroke="none"/>
-          <text x="374" y="305" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">4</text>
+          <path d="M196 358h112"/>
+          <path d="M212 350c10-14 18-6 26-14s14 10 24 2 18 2 26-4"/>
+          <path d="M328 344h30"/>
+          <circle cx="374" cy="344" r="15" fill="var(--azul)" stroke="none"/>
+          <text x="374" y="349" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" font-weight="700" fill="#fff" stroke="none">4</text>
 
-          <rect x="28" y="16" width="300" height="308" rx="12"/>
+          <!-- La leyenda va dentro del dibujo y en grande: recortar el rótulo
+               de arriba no deja un documento presentable, deja esto. -->
+          <text x="178" y="212" text-anchor="middle" transform="rotate(-22 178 212)"
+                font-family="inherit" font-size="22" font-weight="800" letter-spacing="1.5"
+                fill="var(--cian)" opacity=".32" stroke="none">EJEMPLO ILUSTRATIVO</text>
+
+          <rect x="28" y="16" width="300" height="358" rx="12"/>
         </svg>
         <figcaption>
           <ol class="val-leyenda">
@@ -743,10 +763,10 @@
   <!-- Es la pregunta con la que entra el visitante, así que se contesta con
        un número y no con un párrafo. Todo el cálculo y toda la lista viven
        en el navegador: aquí no se recibe ni un dato del visitante. -->
-  <section class="section section-alt" id="vigencia">
+  <section class="section" id="vigencia">
     <div class="container">
       <div class="section-head reveal">
-        <span class="tag">Vigencia</span>
+        <span class="tag"><b>04</b> Vigencia</span>
         <h2>¿Sabes cuál de tus equipos se vence primero?</h2>
         <p>Pon la fecha del último dictamen. Te digo cuántos días llevas y qué sigue. Si tienes varios, júntalos en una lista.</p>
       </div>
@@ -1270,7 +1290,7 @@
         <p class="cob-ok" id="cob-ok" aria-live="polite"><span id="cob-ok-txt"></span><button class="cob-cambiar" id="cob-cambiar" type="button" hidden>Cambiar zona</button></p>
 
         <p class="cob-sedes">Sedes · Altamira, Tamps. · Cd. Obregón, Son. · Coatzacoalcos, Ver.</p>
-        <p class="cob-nota">Damos servicio en toda la República Mexicana: la zona define quién te atiende, no hasta dónde llegamos. ¿Tienes plantas en más de una zona? Escríbenos a <a href="mailto:Operaciones@avba.com.mx">Operaciones@avba.com.mx</a> y lo coordinamos en una sola visita.</p>
+        <p class="cob-nota">La zona define quién te atiende, no hasta dónde llegamos. ¿Tienes plantas en más de una? Escríbenos a <a href="mailto:Operaciones@avba.com.mx">Operaciones@avba.com.mx</a> y lo coordinamos en una sola visita.</p>
       </div>
     </div>
   </section>
@@ -2766,12 +2786,21 @@
     }
     /* Sin equipos no hay mensaje: se pinta el esqueleto con los huecos en gris. */
     function solPintar(){
-      var falta = solVal(solEq).length < 3, i, f, h;
+      /* Hay mensaje si el visitante escribió equipos O si otra herramienta
+         ya aportó un bloque: descartarlo dejaba la solicitud vacía después
+         de haber anunciado que se había agregado. */
+      var falta = solVal(solEq).length < 3 && !solOrden.length, i, f, h, b, j;
       if (falta) {
         f = solCampos(); h = ['Solicitud AVBA'];
         for (i = 0; i < f.length; i++) h.push(f[i][0] + ': ' + (f[i][1]
           ? String(f[i][1]).replace(/&/g, '&amp;').replace(/</g, '&lt;')
           : '<span class="sol-hueco">' + solHueco[f[i][0]] + '</span>'));
+        for (i = 0; i < solOrden.length; i++) {
+          b = solBloques[solOrden[i]]; h.push('', b.titulo);
+          for (j = 0; j < b.lineas.length; j++) {
+            h.push(String(b.lineas[j]).replace(/&/g, '&amp;').replace(/</g, '&lt;'));
+          }
+        }
         solPrev.innerHTML = h.join('\n') + '\n\n(Armado en avba.com.mx)';
       } else {
         solPrev.textContent = solTexto();
@@ -3164,7 +3193,12 @@
       if (!t || t.type !== 'radio') return;
       if (t.name === 'asis-eq')   { asisSel.eq = t.value;   asisRevelar(1, 'Paso 2 de 3: ¿qué necesitas?'); }
       if (t.name === 'asis-nec')  { asisSel.nec = t.value;  asisRevelar(2, 'Paso 3 de 3: ¿dónde está el equipo?'); }
-      if (t.name === 'asis-zona') { asisSel.zona = t.value; asisErr.hidden = true; asisG[2].removeAttribute('aria-invalid'); }
+      if (t.name === 'asis-zona') {
+        asisSel.zona = t.value; asisErr.hidden = true; asisG[2].removeAttribute('aria-invalid');
+        /* La zona se comparte con todo el sitio: si no, la solicitud y la
+           barra de acción vuelven a preguntar lo que ya contestó aquí. */
+        if (AVBA.zonas[t.value]) AVBA.zona.set(t.value);
+      }
       asisPintar();
     });
     /* El único error posible: pedir WhatsApp sin zona. El botón no se
@@ -3191,12 +3225,18 @@
       var b = ev.target.closest('button'), z, d;
       if (!b) return;
       if (b.id === 'asis-wa') {
-        z = AVBA.zonas[asisSel.zona] || AVBA.zona.get();
+        /* Solo se recurre a la zona guardada cuando el visitante dijo
+           «No sé cuál me toca». Con la zona en blanco hay que pedirla: si no,
+           el mensaje afirma una zona que la tarjeta no está mostrando. */
+        z = AVBA.zonas[asisSel.zona] || (asisSel.zona === 'noc' ? AVBA.zona.get() : null);
         if (z) asisMandar(z);
         else if (asisSel.zona === 'noc') AVBA.pedirZona(asisMandar);
         else asisFaltaZona();
       } else if (b.id === 'asis-sol') {
-        AVBA.solicitud.cargar({origen:'asistente', lineas:[
+        AVBA.solicitud.cargar({origen:'asistente',
+          equipos: ASIS_EQ[asisSel.eq][0],
+          zona: AVBA.zonas[asisSel.zona] ? asisSel.zona : undefined,
+          lineas:[
           'Equipo: ' + ASIS_EQ[asisSel.eq][0],
           'Necesito: ' + ASIS_NEC[asisSel.nec][0],
           'Zona: ' + ((AVBA.zonas[asisSel.zona] || {}).nombre || 'por definir')
@@ -3386,14 +3426,14 @@
       /* El estado vacío no es un hueco: es una fila de ejemplo que enseña
          qué se va a ver aquí en cuanto haya un equipo. */
       if (!vista.length) {
+        var ej = masMeses(hoy12(), -10);   /* fecha relativa: un ejemplo fijo envejece */
         html = '<div class="vig-fila vig-ejemplo"><span class="vig-fila-cuerpo">' +
           '<span class="vig-fila-eq">Grúa viajera o puente</span>' +
-          '<span class="vig-fila-meta">Última 14/03/2025 · cada 12 meses · vence 14/03/2026</span></span>' +
-          '<span class="vig-marca">ejemplo</span></div>';
+          '<span class="vig-fila-meta">Última ' + dmy(iso(ej)) + ' · cada 12 meses · vence ' +
+          dmy(iso(masMeses(ej, 12))) + '</span></span><span class="vig-marca">ejemplo</span></div>';
       }
       elFilas.innerHTML = html;
       nuevo = '';
-
       var n = lista.length;
       elResumen.textContent = n ? resumen(vista) : '';
       elVacio.hidden = n > 0;
@@ -3433,7 +3473,10 @@
         aviso.setDate(aviso.getDate() - 15);
         var fin = new Date(aviso.getTime()); fin.setDate(fin.getDate() + 1);
         L.push('BEGIN:VEVENT',
-          'UID:vigencia-' + ymd(venc) + '-' + i + '-' + sello.getTime() + '@avba.com.mx',
+          /* UID estable: con la marca de tiempo dentro, volver a descargar
+             duplicaba los recordatorios en el calendario en lugar de
+             actualizar los que ya estaban. */
+          'UID:vigencia-' + ymd(venc) + '-' + i + '@avba.com.mx',
           'DTSTAMP:' + stamp,
           'DTSTART;VALUE=DATE:' + ymd(aviso),
           'DTEND;VALUE=DATE:' + ymd(fin),
@@ -3515,8 +3558,10 @@
         return r.e + ' — última inspección ' + dmy(r.f) + ', cada ' + r.m + ' meses: ' +
           (c.restantes <= 0 ? 'vencida por ' + (-c.restantes) + ' días' : 'faltan ' + c.restantes + ' días');
       });
-      AVBA.solicitud.cargar({origen: 'vigencias', equipos: lista.map(function(r){ return r.e; }),
-                             necesidades: ['inspeccion'], lineas: lineas});
+      /* «Equipos» de la solicitud es un textarea: una cadena con saltos de
+         línea, no un arreglo, que se pegaría con comas en un solo renglón. */
+      AVBA.solicitud.cargar({origen: 'vigencias', necesidades: ['inspeccion'], lineas: lineas,
+        equipos: lista.map(function(r){ return r.e; }).join('\n')});
       var destino = document.getElementById('solicitud');
       irA(destino, 'start');
       AVBA.anunciar('Pasamos tus ' + lista.length + ' equipos a la solicitud.');
