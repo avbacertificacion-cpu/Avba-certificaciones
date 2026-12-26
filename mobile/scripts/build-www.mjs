@@ -31,8 +31,13 @@ const PANTALLAS = readdirSync(RAIZ)
   .sort();
 
 /* Carpetas y archivos de apoyo. Lo que no venga aquí (por ejemplo, imágenes de
-   otras carpetas de assets/) la app lo pide al servidor: ver js/app-shell.js. */
-const COPIAR = ['js', 'css', 'assets/logos', 'assets/sellos', 'icon-192.png', 'icon-512.png', 'manifest.json'];
+   otras carpetas de assets/) la app lo pide al servidor: ver js/app-shell.js.
+   La capa de diseño (css/avba-ui.css) usa los íconos de assets/iconos y dos
+   fuentes: van dentro para que la app se vea igual sin señal. De las fuentes
+   basta un archivo de cada una (son variables: todos los pesos en uno). */
+const COPIAR = ['js', 'css', 'assets/logos', 'assets/sellos', 'assets/iconos',
+                'assets/fonts/inter-400-latin.woff2', 'assets/fonts/montserrat-700-latin.woff2',
+                'icon-192.png', 'icon-512.png', 'manifest.json'];
 
 const pkg = JSON.parse(readFileSync(join(MOVIL, 'package.json'), 'utf8'));
 const armado = new Date().toISOString();

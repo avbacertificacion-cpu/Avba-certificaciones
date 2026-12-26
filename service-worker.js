@@ -37,7 +37,29 @@ const urlsToCache = [
   "js/movil.js",
   "js/destinos.js",
   "js/acceso-dispositivo.js",
-  "assets/logos/avba.png"
+  "assets/logos/avba.png",
+  // La capa de diseño común (la enlazan todas las pantallas), sus dos fuentes
+  // (un archivo variable cada una), el logo del encabezado y los íconos que
+  // usa el login. Los demás íconos se guardan solos la primera vez que una
+  // pantalla los pide. Agregar archivos aquí no cambia la lógica: no hace
+  // falta subir CACHE_NAME (al cambiar este archivo el navegador vuelve a
+  // instalarlo y guarda los nuevos en la misma copia).
+  "css/avba-ui.css",
+  "assets/fonts/inter-400-latin.woff2",
+  "assets/fonts/montserrat-700-latin.woff2",
+  "assets/logos/avba_icono.png",
+  "assets/iconos/user.svg",
+  "assets/iconos/lock.svg",
+  "assets/iconos/eye.svg",
+  "assets/iconos/eye-off.svg",
+  "assets/iconos/log-in.svg",
+  "assets/iconos/fingerprint.svg",
+  "assets/iconos/scan-face.svg",
+  "assets/iconos/circle-alert.svg",
+  "assets/iconos/wifi-off.svg",
+  "assets/iconos/wrench.svg",
+  "assets/iconos/info.svg",
+  "assets/iconos/x.svg"
 ];
 const LOGIN = new URL("login.html", self.location).href;
 

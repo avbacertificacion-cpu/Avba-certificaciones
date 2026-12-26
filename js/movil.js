@@ -16,11 +16,20 @@
    5. En teléfono, las listas como tarjetas en lugar de tablas (sección 7).
    6. Que el botón «atrás» del teléfono cierre la ventana abierta o regrese
       un paso, en lugar de sacar de la pantalla (sección 8).
+   7. Que la tecla Escape cierre la ventana de hasta arriba (sección 9).
+   8. Que el teclado del teléfono no tape los botones de una ventana
+      (sección 10).
+
+   Más abajo, en este mismo archivo: cerrar sesión en el servidor y abrir
+   descargas sin el token en la URL, y los diálogos propios (avbaDialogo,
+   avbaConfirmar, avbaAviso y avbaToast) que reemplazan a prompt(),
+   confirm() y alert().
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
 
-  const BARRAS = '.tabs-nav, .tabs-admin, .sub-nav, .tabs-sub, .sub-tabs, .modal-tabs, .avba-barra';
+  // .avba-tabs son las pestañas de la capa de diseño (css/avba-ui.css).
+  const BARRAS = '.tabs-nav, .tabs-admin, .sub-nav, .tabs-sub, .sub-tabs, .modal-tabs, .avba-barra, .avba-tabs';
 
   /* ── 1. Degradado de "hay más" ── */
   function marcar(barra) {
@@ -46,8 +55,11 @@
   }
 
   /* ── 2. La pestaña elegida, a la vista ── */
+  // La activa se marca como cada pantalla acostumbra: con una clase o con
+  // aria-selected / aria-current (las pestañas avba-tab aceptan cualquiera).
+  const ACTIVA = '.active, .activo, .on, [aria-selected="true"], [aria-current]:not([aria-current="false"])';
   function centrarActiva(barra) {
-    const activa = barra.querySelector('.active, .activo, .on');
+    const activa = barra.querySelector(ACTIVA);
     if (!activa) return;
     const b = barra.getBoundingClientRect();
     const a = activa.getBoundingClientRect();
@@ -55,6 +67,13 @@
       barra.scrollBy({ left: (a.left + a.width / 2) - (b.left + b.width / 2), behavior: 'smooth' });
     }
   }
+  // Las pestañas avba-tab las cambia cada pantalla con su propio código (no
+  // pasan por verTab ni verSeccion): al tocar una que quedó medio oculta en
+  // el borde, se trae a la vista en cuanto la pantalla la marca activa.
+  document.addEventListener('click', e => {
+    const barra = e.target && e.target.closest ? e.target.closest('.avba-tabs') : null;
+    if (barra) requestAnimationFrame(() => { marcar(barra); centrarActiva(barra); });
+  });
 
   /* ── 3. Al cambiar de sección, ir al contenido ──
      Se envuelven las funciones con que cada módulo cambia de sección. Los
@@ -152,7 +171,10 @@
       const arriba = abiertos[abiertos.length - 1];
       if (!arriba) return null;
       const pie = arriba.querySelector('.modal-footer');
-      return pie && visible(pie) && pie.querySelector('button') ? pie : null;
+      // Una ficha que ya adoptó la capa de diseño (.avba-modal) deja su pie
+      // siempre a la vista, pegado abajo: ahí el atajo sólo lo taparía.
+      if (!pie || pie.closest('.avba-modal')) return null;
+      return visible(pie) && pie.querySelector('button') ? pie : null;
     }
 
     let pendiente = false;
@@ -177,6 +199,15 @@
     window.addEventListener('resize', revisar, { passive: true });
     const obs = new MutationObserver(revisar);
     overlays.forEach(o => obs.observe(o, { attributes: true, attributeFilter: ['class'] }));
+    // Cambiar de pestaña dentro de la ficha (QR y vigencia es corta) acerca
+    // o aleja el pie sin scroll ni cambio de clase: el atajo se quedaba
+    // encima de «Habilitar en portal» y el toque caía en él. Se vuelve a
+    // mirar después de cada toque y cuando la ficha cambia de alto.
+    document.addEventListener('click', revisar, { passive: true });
+    if ('ResizeObserver' in window) {
+      const alto = new ResizeObserver(revisar);
+      overlays.forEach(o => { if (o.firstElementChild) alto.observe(o.firstElementChild); });
+    }
   }
 
   /* ── 6. Ventanas emergentes: saber cuándo hay una abierta ──
@@ -188,9 +219,20 @@
      (css/movil.css, sección 8). */
   const NOMBRE_VENTANA = /overlay|modal|backdrop|^ov-/i;
   const tacto = () => window.matchMedia('(max-width: 1024px), (pointer: coarse)').matches;
+  const VV = window.visualViewport || null;    // la parte de la página que se ve (sección 10)
 
   function ventanasAbiertas() {
     const out = [];
+    // Con el teclado del teléfono abierto, las ventanas de la capa de diseño
+    // se encogen a la parte que se ve (sección 10). Se miden contra esa parte
+    // y no contra la pantalla entera: si no, una ventana abierta pasaba por
+    // cerrada mientras se escribe y el botón «atrás» perdía la cuenta. Se
+    // descuenta justo lo que la sección 10 le quita (sus dos variables), así
+    // que acercar la página con dos dedos no cambia nada.
+    const estilo = document.documentElement.style;
+    const altoVisto = window.innerHeight
+      - (parseFloat(estilo.getPropertyValue('--avba-vv-abajo')) || 0)
+      - (parseFloat(estilo.getPropertyValue('--avba-vv-arriba')) || 0);
     document.querySelectorAll('[id*="overlay"],[id*="modal"],[id^="ov-"],[class*="overlay"],[class*="modal"]').forEach(e => {
       if (e.id && e.id.startsWith('avba-')) return;
       const nombre = (e.id || '') + ' ' + (typeof e.className === 'string' ? e.className : '');
@@ -206,7 +248,7 @@
       if (s.position !== 'fixed' || s.display === 'none' || s.visibility === 'hidden'
           || s.pointerEvents === 'none') return;
       const r = e.getBoundingClientRect();
-      if (r.width < window.innerWidth * 0.85 || r.height < window.innerHeight * 0.85) return;
+      if (r.width < window.innerWidth * 0.85 || r.height < altoVisto * 0.85) return;
       out.push(e);
     });
     return out;
@@ -236,6 +278,21 @@
     });
   }
 
+  /* Y su nombre, para quien usa lector de pantalla: una × sola se anuncia
+     como «multiplicación», o no se anuncia. Sólo a las que de verdad
+     cierran —por su clase o por lo que hace su onclick—, nunca a las × que
+     quitan una foto o un renglón. Las que ya tienen nombre se dejan. */
+  function nombrarCerrar(ventana) {
+    ventana.querySelectorAll('button').forEach(b => {
+      if (b.hasAttribute('aria-label') || b.hasAttribute('aria-labelledby') || b.getAttribute('title')) return;
+      if (!/^[×✕✖]$/.test((b.textContent || '').trim())) return;
+      const oc = b.getAttribute('onclick') || '';
+      const nombre = (typeof b.className === 'string' ? b.className : '') + ' ' + (b.id || '');
+      if (quita(oc) || quita(nombre)) return;
+      if (/(^|[-_ ])(close|cerrar)([-_ ]|$)/i.test(nombre) || cierra(oc)) b.setAttribute('aria-label', 'Cerrar');
+    });
+  }
+
   function vigilarVentanas() {
     let pendiente = false;
     const revisar = () => {
@@ -244,8 +301,14 @@
       requestAnimationFrame(() => {
         pendiente = false;
         const abiertas = ventanasAbiertas();
-        document.documentElement.classList.toggle('avba-ventana-abierta', abiertas.length > 0);
+        const html = document.documentElement;
+        html.classList.toggle('avba-ventana-abierta', abiertas.length > 0);
+        // ¿La página tiene barra de desplazamiento? Sólo entonces se le guarda
+        // el lugar (css/movil.css, sección 8). Con una ventana abierta no se
+        // vuelve a medir: ahí la barra se esconde a propósito.
+        if (!abiertas.length) poner(html, 'avba-con-barra', html.scrollHeight > html.clientHeight + 1);
         abiertas.forEach(agrandarCerrar);
+        abiertas.forEach(nombrarCerrar);
         prepararTarjetas();
         atras.sincronizar();
       });
@@ -269,7 +332,8 @@
      Se repite cada vez que la lista se vuelve a pintar, y sólo cambia lo que
      de verdad cambió, para no despertar otra vez al observador. */
   const TEL = window.matchMedia('(max-width: 640px)');
-  const CONT_TABLAS = '.tabla-wrap, .table-scroll, .table-wrap, .tbl-wrap';
+  // .avba-tabla es el contenedor de tabla de la capa de diseño (css/avba-ui.css).
+  const CONT_TABLAS = '.tabla-wrap, .table-scroll, .table-wrap, .tbl-wrap, .avba-tabla';
   const CON_CONTROL = 'img, svg, button, a, input, select, textarea, canvas';
   const CON_BLOQUE = 'div, p, ul, ol, table, textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=hidden])';
 
@@ -347,8 +411,11 @@
         // no cabe en media tarjeta: se cortaba a «CONFORM».
         const listaLarga = compacta && [...td.querySelectorAll('select')]
           .some(s => [...s.options].some(o => (o.text || '').trim().length > 10));
+        // Fechas, folios y montos (.nowrap, .num) no se parten (css/movil.css):
+        // si son largos, a todo lo ancho, o «AVBA-2026-000481» no cabe en media tarjeta.
+        const sinPartir = td.matches('.nowrap, .num, .avba-nowrap') && texto.length > 12;
         poner(td, 'avba-ancha', !titulo && !accion && !vacia
-          && (texto.length > 18 || listaLarga || (!compacta && td.querySelector(CON_BLOQUE) !== null)));
+          && (texto.length > 18 || listaLarga || sinPartir || (!compacta && td.querySelector(CON_BLOQUE) !== null)));
       });
       // Con una sola acción («Ver detalle»), tocar la tarjeta la ejecuta.
       poner(tr, 'avba-toca', acciones === 1 && typeof tr.onclick !== 'function');
@@ -398,7 +465,11 @@
 
   function prepararTarjetas() {
     if (!TEL.matches) return;
-    document.querySelectorAll(CONT_TABLAS).forEach(c => c.querySelectorAll('table').forEach(tarjetas));
+    document.querySelectorAll(CONT_TABLAS).forEach(c => {
+      c.querySelectorAll('table').forEach(tarjetas);
+      // Con la tabla hecha tarjetas, el marco de .avba-tabla sobra (avba-ui.css).
+      if (c.classList.contains('avba-tabla')) poner(c, 'avba-con-tarjetas', c.querySelector('table.avba-tarjetas') !== null);
+    });
     document.querySelectorAll('table[data-avba-tabla="tarjetas"]').forEach(tarjetas);
   }
 
@@ -427,12 +498,21 @@
      de siempre.
 
      Sólo en teléfono y tablet: con mouse nadie cierra ventanas con «atrás». */
+
+  /* Qué hace el onclick de un botón: ¿quita o borra algo?, ¿cierra la
+     ventana? Lo usan «atrás» (aquí abajo), Escape (sección 9) y el nombre
+     de los botones de cerrar (sección 6). */
+  const quita = oc => /quitar|remov|elimin|borrar|delete|descart|rechaz/i
+    .test(String(oc || '').replace(/classList\.remove\([^)]*\)/g, ''));
+  const cierra = oc => /cerrar|close|cancel|ocultar|hide|classList\.remove\(|display\s*=\s*['"]none/i.test(String(oc || ''));
+
   const atras = (function () {
     let H = 0;              // niveles que el historial cree que hay
     let ocupado = false;    // hay un retroceso nuestro en camino
     let propio = false;     // el próximo popstate lo provocamos nosotros
     let pantalla = null;    // { nivel(): número, retroceder(): void }
     let activo = false;
+    let esperan = [];       // funciones que esperan a que el historial quede en paz (alAsentar)
 
     const nivelPantalla = () => {
       try { return pantalla ? Math.max(0, pantalla.nivel() | 0) : 0; } catch (e) { return 0; }
@@ -456,20 +536,42 @@
         if (sobran > 0) {
           ocupado = true; propio = true;
           history.go(-sobran);
-          setTimeout(() => { if (ocupado) { ocupado = false; propio = false; H = marca(); sincronizar(); } }, 700);
+          setTimeout(() => {
+            if (ocupado) { ocupado = false; propio = false; H = marca(); sincronizar(); }
+            avisarAsentado();
+          }, 700);
         }
       }
+    }
+
+    /* Avisa a quien espera (alAsentar) cuando ya no hay un retroceso nuestro
+       en camino. */
+    function avisarAsentado() {
+      if (ocupado || !esperan.length) return;
+      const fs = esperan;
+      esperan = [];
+      fs.forEach(f => { try { f(); } catch (e) {} });
+    }
+
+    /* Llama a fn cuando el historial quede en paz. Lo usan los diálogos
+       (avbaDialogo): al cerrarse, aquí se quita su entrada del historial con
+       history.go(-1), que tarda un instante; si la pantalla navegara justo
+       después de la respuesta —location.href = …—, ese retroceso podía
+       cancelar la navegación. La promesa del diálogo se resuelve hasta aquí. */
+    function alAsentar(fn) {
+      if (!activo) { setTimeout(fn, 0); return; }
+      requestAnimationFrame(() => {
+        sincronizar();                    // por si el observador todavía no lo hizo
+        if (ocupado) esperan.push(fn); else fn();
+      });
     }
 
     /* Qué tocar para cerrar una ventana. Va de lo seguro a lo menos seguro, y
        nunca toca nada que quite, borre o confirme: dentro de las ventanas
        hay × que eliminan una foto, un correo o un renglón, y un «atrás» no
        puede costarle a nadie lo que ya capturó. Si no hay nada claro, no se
-       toca nada y la ventana se queda como está. */
-    const quita = oc => /quitar|remov|elimin|borrar|delete|descart|rechaz/i
-      .test(String(oc || '').replace(/classList\.remove\([^)]*\)/g, ''));
-    const cierra = oc => /cerrar|close|cancel|ocultar|hide|classList\.remove\(|display\s*=\s*['"]none/i.test(String(oc || ''));
-
+       toca nada y la ventana se queda como está. (quita y cierra están
+       arriba de esta sección.) */
     function botonDeCierre(v) {
       const cands = [...v.querySelectorAll(POSIBLE_CERRAR)].filter(b => {
         if (!visible(b)) return false;
@@ -519,7 +621,7 @@
       if (propio) {                       // lo pedimos nosotros: sólo ponerse al día
         propio = false; ocupado = false;
         H = nuevo;
-        setTimeout(sincronizar, 0);
+        setTimeout(() => { sincronizar(); avisarAsentado(); }, 0);
         return;
       }
       if (nuevo < H) {                    // la persona retrocedió: un nivel menos en pantalla
@@ -544,11 +646,162 @@
     return {
       iniciar,
       sincronizar,
+      alAsentar,
       /** La pantalla declara sus propios niveles: { nivel(), retroceder() }. */
       pantalla(p) { pantalla = p; if (activo) setTimeout(sincronizar, 0); },
     };
   }());
-  window.AVBAMovil = { atras: { pantalla: atras.pantalla, sincronizar: atras.sincronizar } };
+  window.AVBAMovil = { atras: { pantalla: atras.pantalla, sincronizar: atras.sincronizar, alAsentar: atras.alAsentar } };
+
+  /* ── 9. La tecla Escape cierra la ventana de hasta arriba ──
+     Ninguna ventana se cerraba con Escape, salvo el visor de PDF. Aquí se
+     pulsa el botón de cerrar de la ventana de hasta arriba: el mismo que
+     tocaría la persona, así que la pantalla hace lo de siempre al cerrar.
+
+     Tres cuidados:
+     · Una sola ventana por tecla, y sólo si nadie más atendió la tecla.
+       Algunas pantallas ya tienen su Escape (el visor de PDF, las
+       sugerencias de correo dentro de una ficha, el selector de rol). Para
+       saberlo se mira la página desde que empieza el recorrido de la tecla
+       hasta que termina: si algo cambió de verdad, si alguien llamó a
+       preventDefault() o detuvo la tecla, aquí no se hace nada.
+     · Sólo un botón que sea claramente de cerrar: data-cerrar; aria-label
+       o title «Cerrar»; una clase o id como modal-close, btn-close o
+       cerrar; una × cuyo onclick cierra; o un botón que dice exactamente
+       «Cerrar» y cierra. El texto tiene que ser la ×, nada o «Cerrar»: así
+       nunca se toca un «Cancelar» con clase btn-cerrar, ni un «Enviar».
+     · Nunca algo que quite, borre, descarte o rechace. Si no hay un botón
+       claro (un aviso de «Guardando…», por ejemplo), la ventana se queda. */
+  const SOLO_SIGNO = /^[×✕✖xX]?$/;                 // nada, o sólo la equis
+  const NOMBRE_CERRAR = /^(cerrar|close)(\s+(la\s+|el\s+)?(ventana|di[aá]logo|modal|visor|ficha|panel|aviso|men[uú]|vista|detalle))?\.?$/i;
+
+  // La ventana de hasta arriba: la que no tiene otra abierta adentro y, de
+  // ésas, la de mayor z-index (una ventana dentro de otra se apila con la de
+  // afuera); a igual z-index, la que va después en la página.
+  function ventanaDeArriba(abiertas) {
+    if (!abiertas.length) return null;
+    const z = e => parseInt(getComputedStyle(e).zIndex, 10) || 0;
+    const zDe = v => {
+      const fuera = abiertas.filter(w => w.contains(v));
+      const raiz = fuera.find(w => !fuera.some(o => o !== w && o.contains(w))) || v;
+      return z(raiz);
+    };
+    const hojas = abiertas.filter(v => !abiertas.some(w => w !== v && v.contains(w)));
+    return hojas.map(v => [v, zDe(v), abiertas.indexOf(v)])
+      .sort((a, b) => a[1] - b[1] || a[2] - b[2]).pop()[0];
+  }
+
+  function cerrarExplicito(v, abiertas) {
+    const adentro = abiertas.filter(w => w !== v && v.contains(w));
+    const cands = [...v.querySelectorAll('button, [role="button"], a[onclick], span[onclick], div[onclick], [data-cerrar]')].filter(b => {
+      if (adentro.some(w => w.contains(b))) return false;        // es de otra ventana, encima de ésta
+      if (!visible(b) || b.disabled || b.getAttribute('aria-disabled') === 'true') return false;
+      const s = getComputedStyle(b);
+      return s.visibility !== 'hidden' && s.pointerEvents !== 'none';
+    });
+    const oc = b => b.getAttribute('onclick') || '';
+    const texto = b => (b.textContent || '').replace(/\s+/g, ' ').trim();
+    const nombreAcc = b => (b.getAttribute('aria-label') || b.getAttribute('title') || '').trim();
+    const clases = b => (typeof b.className === 'string' ? b.className : '') + ' ' + (b.id || '');
+    const noQuita = b => !quita(oc(b)) && !quita(nombreAcc(b)) && !quita(clases(b));
+    // Lo que dice el botón: nada, la ×, o «Cerrar» (con o sin la ×).
+    const dice = b => SOLO_SIGNO.test(texto(b)) || /^(cerrar|close)$/i.test(texto(b).replace(/[×✕✖]/g, '').trim());
+    return cands.find(b => b.hasAttribute('data-cerrar') && noQuita(b))
+        || cands.find(b => NOMBRE_CERRAR.test(nombreAcc(b)) && dice(b) && noQuita(b))
+        || cands.find(b => /(^|[-_ ])(close|cerrar)([-_ ]|$)/i.test(clases(b)) && dice(b) && noQuita(b))
+        || cands.find(b => /^[×✕✖]$/.test(texto(b)) && cierra(oc(b)) && noQuita(b))
+        || cands.find(b => b.tagName === 'BUTTON' && /^cerrar$/i.test(texto(b)) && cierra(oc(b)) && noQuita(b))
+        || null;
+  }
+
+  // ¿Cambió algo de verdad? Un classList.remove() de una clase que no estaba
+  // también deja registro (el selector de rol lo hace con cada Escape): se
+  // cuenta sólo si el valor de ahora es distinto del de antes.
+  const cambioReal = r => r.type !== 'attributes' || r.oldValue !== r.target.getAttribute(r.attributeName);
+
+  let escEnCurso = null;
+  window.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+    if (escEnCurso) { escEnCurso.obs.disconnect(); escEnCurso = null; }
+    if (e.repeat || e.isComposing || e.defaultPrevented) return;
+    const t = e.target;
+    if (t && t.type === 'search' && t.value) return;        // Escape vacía la búsqueda: eso es del navegador
+    const abiertas = ventanasAbiertas();
+    const v = ventanaDeArriba(abiertas);
+    // Los diálogos de abajo (avbaDialogo) atienden su propio Escape.
+    if (!v || v.classList.contains('avba-dlg')) return;
+    const reg = { e, v, cambios: 0, llego: false };
+    reg.obs = new MutationObserver(rs => { reg.cambios += rs.filter(cambioReal).length; });
+    reg.obs.observe(document.documentElement, {
+      subtree: true, childList: true, attributes: true, attributeOldValue: true,
+      attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-hidden'],
+    });
+    escEnCurso = reg;
+    // Al terminar el recorrido de la tecla, y un instante después, para que
+    // también cuenten las pantallas que cierran con un setTimeout.
+    setTimeout(() => {
+      if (escEnCurso === reg) escEnCurso = null;
+      reg.cambios += reg.obs.takeRecords().filter(cambioReal).length;
+      reg.obs.disconnect();
+      if (!reg.llego || e.defaultPrevented || reg.cambios > 0) return;
+      const ahora = ventanasAbiertas();
+      if (ventanaDeArriba(ahora) !== reg.v) return;
+      const b = cerrarExplicito(reg.v, ahora);
+      if (b) b.click();
+    }, 0);
+  }, true);
+  // Si la tecla llega hasta aquí, nadie la detuvo en el camino.
+  window.addEventListener('keydown', e => {
+    if (escEnCurso && escEnCurso.e === e) escEnCurso.llego = true;
+  });
+
+  /* ── 10. El teclado del teléfono no tapa los botones de una ventana ──
+     En Chrome de Android (desde la versión 108), en Safari del iPhone y en
+     la app de iPhone el teclado se dibuja ENCIMA de la página, sin
+     encogerla. Una ventana pegada abajo —la hoja de css/avba-ui.css— quedaba
+     con «Guardar» y «Cancelar» debajo del teclado mientras se escribía, y
+     en un área de texto Enter hace renglón nuevo: no había cómo aceptar sin
+     cerrar antes el teclado.
+     visualViewport dice qué parte de la página se ve. Mientras el teclado
+     tapa algo, aquí se ponen en <html> dos variables, --avba-vv-arriba y
+     --avba-vv-abajo, que las ventanas de la capa usan como orilla de arriba
+     y de abajo: la ventana se acomoda en lo que queda visible y su cuerpo
+     se desliza. Sin teclado no hay variables y todo queda como siempre. En
+     la app de Android la vista ya se encoge con el teclado y la cuenta da
+     cero. Con la página ampliada con dos dedos no se toca nada: ahí lo que
+     se ve cambia por el zoom, no por el teclado. */
+  let tecladoAbierto = false;
+  function medirTeclado() {
+    if (!VV) return;
+    const html = document.documentElement;
+    const sinZoom = Math.abs((VV.scale || 1) - 1) < 0.01;
+    const tapa = sinZoom ? Math.round(window.innerHeight - VV.height - VV.offsetTop) : 0;
+    // Un teclado mide más de 80 px; diferencias menores son la barra del
+    // navegador acomodándose.
+    if (tapa > 80) {
+      html.style.setProperty('--avba-vv-abajo', tapa + 'px');
+      html.style.setProperty('--avba-vv-arriba', Math.max(0, Math.round(VV.offsetTop)) + 'px');
+      if (!tecladoAbierto) {
+        tecladoAbierto = true;
+        // El campo donde se escribe, a la vista dentro del cuerpo de la ventana
+        // ya encogida.
+        const a = document.activeElement;
+        if (a && a.closest && a.closest('.avba-modal-cuerpo')) {
+          requestAnimationFrame(() => { try { a.scrollIntoView({ block: 'nearest' }); } catch (e) {} });
+        }
+      }
+    } else if (tecladoAbierto) {
+      tecladoAbierto = false;
+      html.style.removeProperty('--avba-vv-abajo');
+      html.style.removeProperty('--avba-vv-arriba');
+    }
+  }
+  let tecladoPendiente = false;
+  function alMoverVista() {
+    if (tecladoPendiente) return;
+    tecladoPendiente = true;
+    requestAnimationFrame(() => { tecladoPendiente = false; medirTeclado(); });
+  }
 
   function arrancar() {
     prepararBarras();
@@ -557,6 +810,11 @@
     atajoAcciones();
     atras.iniciar();
     vigilarVentanas();
+    if (VV) {
+      VV.addEventListener('resize', alMoverVista);
+      VV.addEventListener('scroll', alMoverVista);
+      alMoverVista();
+    }
     if (TEL.addEventListener) TEL.addEventListener('change', prepararTarjetas);
     document.querySelectorAll(BARRAS).forEach(centrarActiva);
     // Barras que se agregan después al documento. Sólo se buscan las nuevas,
@@ -919,4 +1177,718 @@
   window.avbaMotivoSinTicket = avbaMotivoSinTicket;
   window.avbaUrlDescarga = avbaUrlDescarga;
   window.avbaAbrirDescarga = avbaAbrirDescarga;
+}());
+
+/* ══════════════════════════════════════════════════════════════════════
+   AVBA — Diálogos propios: avbaDialogo, avbaConfirmar, avbaAviso, avbaToast
+
+   Reemplazan a prompt(), confirm() y alert() del navegador: ésos no se
+   pueden diseñar, en el teléfono salen con la letra y el aspecto del
+   sistema, y en confirm() «Cancelar» a veces significaba otra cosa (al
+   editar un periodo cerrado, «Cancelar» lo guardaba reabierto). Devuelven
+   una promesa; la pantalla espera la respuesta con await:
+
+     const r = await avbaDialogo({
+       titulo: 'Nuevo periodo',
+       mensaje: 'Las fechas incluyen el primer y el último día.',
+       campos: [
+         { nombre: 'inicio', etiqueta: 'Inicio', tipo: 'date', requerido: true },
+         { nombre: 'fin',    etiqueta: 'Fin',    tipo: 'date', requerido: true },
+       ],
+       aceptar: 'Guardar',
+     });
+     if (!r) return;                 // canceló: botón, ×, Escape o «atrás»
+     guardar(r.inicio, r.fin);       // fechas siempre como aaaa-mm-dd
+
+     if (await avbaConfirmar('¿Eliminar el registro?', { peligro: true, aceptar: 'Eliminar' })) { … }
+     await avbaAviso('El correo se envió.', { estado: 'ok' });
+     avbaToast('Guardado', { estado: 'ok' });
+
+   Accesibles: role="dialog" con su título, el foco entra y no sale
+   mientras están abiertos, Escape cancela, Enter acepta (salvo en un área
+   de texto), los campos obligatorios avisan en el propio campo y al cerrar
+   el foco regresa a donde estaba. En teléfono salen desde abajo, como hoja.
+   Con css/avba-ui.css se ven con la capa de diseño; sin ella traen un
+   estilo mínimo propio que sólo los toca a ellos.
+   ══════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+
+  let serie = 0;          // para los id de cada diálogo
+  const pila = [];        // diálogos abiertos; el último es el de arriba
+
+  // ¿La pantalla enlaza css/avba-ui.css? Esa hoja define --avba-ui: 1.
+  function conHojaUi() {
+    try { return getComputedStyle(document.documentElement).getPropertyValue('--avba-ui').trim() === '1'; }
+    catch (e) { return false; }
+  }
+
+  /* Estilo mínimo para las pantallas que todavía no enlazan avba-ui.css. Todo
+     va bajo .avba-dlg y .avba-toasts, clases que sólo usan estos diálogos:
+     no cambia nada de la pantalla. */
+  const X_TRAZOS = 'linear-gradient(45deg,transparent calc(50% - 1px),currentColor calc(50% - 1px),currentColor calc(50% + 1px),transparent calc(50% + 1px)),'
+                 + 'linear-gradient(-45deg,transparent calc(50% - 1px),currentColor calc(50% - 1px),currentColor calc(50% + 1px),transparent calc(50% + 1px))';
+  const FLECHA = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")";
+  const RESPALDO = [
+    '.avba-dlg{position:fixed;top:0;right:0;bottom:0;left:0;top:var(--avba-vv-arriba,0px);bottom:var(--avba-vv-abajo,0px);z-index:100000;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:rgba(11,37,69,.5);color:#14213D;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-size:14px;line-height:1.45;text-align:left}',
+    '.avba-dlg *,.avba-dlg *::before,.avba-dlg *::after{box-sizing:border-box}',
+    '.avba-dlg .avba-modal{position:relative;display:flex;flex-direction:column;width:100%;max-width:480px;max-height:100%;margin:0;overflow:hidden;border-radius:16px;background:#fff;box-shadow:0 24px 60px rgba(11,37,69,.28),0 4px 14px rgba(11,37,69,.1)}',
+    '.avba-dlg .avba-modal-md{max-width:640px}.avba-dlg .avba-modal-lg{max-width:720px}.avba-dlg .avba-modal:focus{outline:none}',
+    '.avba-dlg .avba-modal-cabecera{flex:none;display:flex;align-items:flex-start;padding:18px 20px 14px;border-bottom:1px solid #E9EEF4}',
+    '.avba-dlg .avba-modal-encabezado{flex:1 1 auto;min-width:0;padding-top:2px}',
+    '.avba-dlg .avba-modal-titulo{margin:0;color:#0B2545;font-size:18px;font-weight:700;line-height:1.3}',
+    '.avba-dlg .avba-modal-cerrar{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:36px;margin:-6px -8px 0 12px;padding:0;border:0;border-radius:8px;background:transparent;color:#475569;font-size:0;line-height:0;cursor:pointer}',
+    '.avba-dlg .avba-modal-cerrar:hover{background:#EEF2F7;color:#14213D}',
+    '.avba-dlg .avba-modal-cerrar::before{content:"";display:block;width:16px;height:16px;background:' + X_TRAZOS + '}',
+    '.avba-dlg .avba-modal-cuerpo{flex:1 1 auto;min-height:0;padding:18px 20px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}',
+    '.avba-dlg .avba-modal-pie{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;padding:8px 16px;border-top:1px solid #E9EEF4;background:#F7F9FC}',
+    '.avba-dlg .avba-modal-pie>*{margin:4px}',
+    '.avba-dlg .avba-dlg-mensaje{margin:0 0 16px;font-size:14px;line-height:1.55;white-space:pre-line;overflow-wrap:break-word}',
+    '.avba-dlg .avba-dlg-mensaje:last-child{margin-bottom:0}',
+    '.avba-dlg.avba-dlg-simple .avba-modal-cabecera{padding-bottom:6px;border-bottom:0}',
+    '.avba-dlg.avba-dlg-simple .avba-modal-cuerpo{padding-top:6px}',
+    '.avba-dlg.avba-dlg-simple .avba-modal-pie{padding-top:0;padding-bottom:14px;border-top:0;background:transparent}',
+    '.avba-dlg .avba-btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;margin:0;padding:0 16px;border:1px solid #C5D0DD;border-radius:8px;background:#fff;color:#0C447C;font:inherit;font-size:13.5px;font-weight:600;line-height:1.2;text-align:center;white-space:nowrap;cursor:pointer}',
+    '.avba-dlg .avba-btn:hover{background:#F3F7FC}',
+    '.avba-dlg .avba-btn-primary{background:#185FA5;border-color:#185FA5;color:#fff}.avba-dlg .avba-btn-primary:hover{background:#0C447C;border-color:#0C447C}',
+    '.avba-dlg .avba-btn-danger{background:#B42318;border-color:#B42318;color:#fff}.avba-dlg .avba-btn-danger:hover{background:#912018;border-color:#912018}',
+    '.avba-dlg :focus-visible{outline:3px solid #185FA5;outline-offset:2px}',
+    '.avba-dlg .avba-campo{display:block;margin:0 0 14px}.avba-dlg .avba-campo:last-child{margin-bottom:0}',
+    '.avba-dlg .avba-campo-etq{display:block;margin:0 0 6px;color:#33415C;font-size:13px;font-weight:600;line-height:1.3}',
+    '.avba-dlg .avba-req{margin-left:2px;color:#A32D2D}',
+    '.avba-dlg .avba-input{display:block;width:100%;min-height:40px;margin:0;padding:8px 12px;border:1.5px solid #7E8CA0;border-radius:8px;background-color:#fff;color:#14213D;font:inherit;font-size:14px;line-height:1.4;-webkit-appearance:none;-moz-appearance:none;appearance:none}',
+    '.avba-dlg .avba-input:hover{border-color:#64748B}',
+    '.avba-dlg .avba-input:focus{outline:none;border-color:#185FA5;box-shadow:0 0 0 3px rgba(24,95,165,.22)}',
+    '.avba-dlg .avba-input[aria-invalid="true"]{border-color:#C93A3A}',
+    '.avba-dlg textarea.avba-input{min-height:88px;resize:vertical}',
+    '.avba-dlg select.avba-input{padding-right:36px;background-image:' + FLECHA + ';background-repeat:no-repeat;background-position:right 12px center;background-size:16px 16px}',
+    '.avba-dlg .avba-campo-ayuda{margin:5px 0 0;color:#5B6576;font-size:12.5px;line-height:1.4}',
+    '.avba-dlg .avba-campo-error{margin:5px 0 0;color:#A32D2D;font-size:12.5px;font-weight:600;line-height:1.4}',
+    '.avba-dlg .avba-campo-check{display:flex;align-items:flex-start;cursor:pointer}',
+    '.avba-dlg .avba-campo-check>input{flex:none;width:18px;height:18px;margin:1px 10px 0 0}',
+    '@media (max-width:640px){.avba-dlg{align-items:flex-end;padding:12px 0 0}.avba-dlg .avba-modal{max-width:none;border-radius:16px 16px 0 0}'
+      + '.avba-dlg .avba-modal-cabecera{padding:16px 16px 12px}.avba-dlg .avba-modal-cuerpo{padding:16px}'
+      + '.avba-dlg .avba-modal-pie{padding:6px 12px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}'
+      + '.avba-dlg .avba-modal-pie>*{flex:1 1 auto;min-width:0;padding-left:10px;padding-right:10px;white-space:normal;line-height:1.25}'
+      + '.avba-dlg.avba-dlg-simple .avba-modal-pie{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}}',
+    '@media (max-width:640px),(pointer:coarse){.avba-dlg .avba-input{min-height:44px;font-size:16px}.avba-dlg .avba-btn{min-height:44px}.avba-dlg .avba-modal-cerrar{width:44px;height:44px;margin:-10px -12px 0 8px}}',
+    '.avba-toasts{font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:100050;display:flex;flex-direction:column;align-items:center;width:calc(100% - 24px);max-width:520px;-webkit-transform:translateX(-50%);transform:translateX(-50%);pointer-events:none}',
+    '.avba-toast{display:flex;align-items:center;max-width:100%;margin:8px 0 0;padding:11px 16px;border-radius:12px;background:#0B2545;color:#fff;box-shadow:0 12px 32px rgba(11,37,69,.3);font-size:14px;font-weight:500;line-height:1.4;pointer-events:auto}',
+    '.avba-toast-sale{opacity:0;transition:opacity .2s}',
+  ].join('\n');
+
+  function asegurarEstilo() {
+    if (conHojaUi() || document.getElementById('avba-dlg-respaldo')) return;
+    const s = document.createElement('style');
+    s.id = 'avba-dlg-respaldo';
+    s.textContent = RESPALDO;
+    (document.head || document.documentElement).appendChild(s);
+  }
+
+  /* ── Fechas ──
+     <input type="date"> no existe en Safari 13 de computadora: ahí el campo
+     es de texto con dd/mm/aaaa. Lo que se escriba (dd/mm/aaaa o aaaa-mm-dd)
+     se devuelve siempre como aaaa-mm-dd, igual que el campo nativo. */
+  const FECHA_NATIVA = (function () {
+    const i = document.createElement('input');
+    try { i.setAttribute('type', 'date'); i.value = 'x'; } catch (e) { return false; }
+    return i.type === 'date' && i.value !== 'x';
+  }());
+  const ISO = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
+  const DMA = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
+  function aIso(t) {
+    t = String(t == null ? '' : t).trim();
+    let m = ISO.exec(t), a, me, d;
+    if (m) { a = +m[1]; me = +m[2]; d = +m[3]; }
+    else if ((m = DMA.exec(t))) { d = +m[1]; me = +m[2]; a = +m[3]; }
+    else return null;
+    const f = new Date(a, me - 1, d);
+    if (f.getFullYear() !== a || f.getMonth() !== me - 1 || f.getDate() !== d) return null;
+    return a + '-' + String(me).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+  const aDma = iso => { const m = ISO.exec(iso || ''); return m ? m[3].padStart(2, '0') + '/' + m[2].padStart(2, '0') + '/' + m[1] : String(iso || ''); };
+
+  // Opciones de un select: 'texto', ['valor', 'etiqueta'] o { valor, etiqueta }
+  // (también se aceptan value/label/texto).
+  function opcionesDe(lista) {
+    return (Array.isArray(lista) ? lista : []).map(o => {
+      if (Array.isArray(o)) return { valor: String(o[0]), etiqueta: String(o.length > 1 ? o[1] : o[0]) };
+      if (o && typeof o === 'object') {
+        const v = o.valor !== undefined ? o.valor : o.value;
+        const e = o.etiqueta !== undefined ? o.etiqueta : o.texto !== undefined ? o.texto : o.label !== undefined ? o.label : v;
+        return { valor: v == null ? '' : String(v), etiqueta: e == null ? '' : String(e), deshabilitada: !!o.deshabilitada };
+      }
+      return { valor: String(o), etiqueta: String(o) };
+    });
+  }
+
+  const TIPOS = ['text', 'email', 'number', 'date', 'tel', 'password', 'select', 'textarea', 'checkbox'];
+  const de = (c, ...nombres) => { for (const n of nombres) if (c[n] !== undefined && c[n] !== null) return c[n]; return undefined; };
+
+  function crearCampo(c, i, id) {
+    const tipo = TIPOS.indexOf(c.tipo) >= 0 ? c.tipo : 'text';
+    const caja = document.createElement('div');
+    caja.className = 'avba-campo';
+    const idCampo = id + '-c' + i;
+    const valor = c.valor == null ? '' : c.valor;
+    let el;
+    if (tipo === 'checkbox') {
+      const lab = document.createElement('label');
+      lab.className = 'avba-campo-check';
+      el = document.createElement('input');
+      el.type = 'checkbox';
+      el.checked = !!c.valor;
+      const s = document.createElement('span');
+      s.textContent = c.etiqueta || c.nombre;
+      lab.appendChild(el);
+      lab.appendChild(s);
+      caja.appendChild(lab);
+    } else {
+      const lab = document.createElement('label');
+      lab.className = 'avba-campo-etq';
+      lab.htmlFor = idCampo;
+      lab.textContent = c.etiqueta || c.nombre;
+      if (c.requerido) {
+        const r = document.createElement('span');
+        r.className = 'avba-req';
+        r.setAttribute('aria-hidden', 'true');
+        r.textContent = '*';
+        lab.appendChild(r);
+      }
+      caja.appendChild(lab);
+      if (tipo === 'select') {
+        el = document.createElement('select');
+        const ops = opcionesDe(c.opciones);
+        const v = String(valor);
+        if (c.placeholder || !ops.some(o => o.valor === v)) {
+          const o = document.createElement('option');
+          o.value = '';
+          o.textContent = c.placeholder || 'Selecciona…';
+          el.appendChild(o);
+        }
+        ops.forEach(op => {
+          const o = document.createElement('option');
+          o.value = op.valor;
+          o.textContent = op.etiqueta;
+          if (op.deshabilitada) o.disabled = true;
+          el.appendChild(o);
+        });
+        el.value = ops.some(o => o.valor === v) ? v : '';
+      } else if (tipo === 'textarea') {
+        el = document.createElement('textarea');
+        el.rows = +c.filas > 0 ? +c.filas : 3;
+        el.value = String(valor);
+      } else {
+        el = document.createElement('input');
+        const fecha = tipo === 'date';
+        el.type = fecha && !FECHA_NATIVA ? 'text' : tipo;
+        if (fecha && !FECHA_NATIVA) {
+          el.placeholder = 'dd/mm/aaaa';
+          el.setAttribute('inputmode', 'numeric');
+          el.value = valor ? aDma(aIso(valor) || String(valor)) : '';
+        } else if (fecha) {
+          el.value = valor ? (aIso(valor) || '') : '';
+          const min = de(c, 'min', 'minimo'), max = de(c, 'max', 'maximo');
+          if (min && aIso(min)) el.min = aIso(min);
+          if (max && aIso(max)) el.max = aIso(max);
+        } else {
+          el.value = String(valor);
+        }
+        if (tipo === 'number') {
+          el.step = c.paso || 'any';
+          el.setAttribute('inputmode', 'decimal');
+          const min = de(c, 'min', 'minimo'), max = de(c, 'max', 'maximo');
+          if (min !== undefined) el.min = String(min);
+          if (max !== undefined) el.max = String(max);
+        }
+        if (tipo === 'email') {
+          el.setAttribute('autocapitalize', 'off');
+          el.setAttribute('autocorrect', 'off');
+          el.spellcheck = false;
+        }
+      }
+      el.id = idCampo;
+      el.className = 'avba-input';
+      if (c.placeholder && tipo !== 'select' && !(tipo === 'date' && !FECHA_NATIVA)) el.placeholder = c.placeholder;
+      const largo = de(c, 'longitud', 'maxlength');
+      if (largo && tipo !== 'select') el.maxLength = +largo;
+      if (c.autocompletar) el.setAttribute('autocomplete', c.autocompletar);
+      caja.appendChild(el);
+    }
+    el.name = c.nombre;
+    if (c.requerido) el.setAttribute('aria-required', 'true');
+    let ayuda = null;
+    if (c.ayuda) {
+      ayuda = document.createElement('p');
+      ayuda.className = 'avba-campo-ayuda';
+      ayuda.id = idCampo + '-ayuda';
+      ayuda.textContent = c.ayuda;
+      caja.appendChild(ayuda);
+      el.setAttribute('aria-describedby', ayuda.id);
+    }
+    return { c, tipo, el, caja, ayuda, error: null };
+  }
+
+  // Lo que devuelve cada campo: texto sin espacios de más (la contraseña tal
+  // cual), las fechas como aaaa-mm-dd y las casillas como true/false.
+  function valorDe(f) {
+    if (f.tipo === 'checkbox') return f.el.checked;
+    if (f.tipo === 'password') return f.el.value;
+    const t = f.el.value.trim();
+    if (f.tipo === 'date') return t === '' ? '' : (aIso(t) || t);
+    return t;
+  }
+
+  function errorDe(f, valores) {
+    const c = f.c, v = valorDe(f);
+    if (f.tipo === 'checkbox') {
+      if (c.requerido && !v) return 'Marca esta casilla para continuar.';
+    } else {
+      const malo = f.el.validity && f.el.validity.badInput;
+      if (malo && f.tipo === 'number') return 'Escribe un número válido.';
+      if (malo && f.tipo === 'date') return 'Completa la fecha: día, mes y año.';
+      if (v === '' && c.requerido) return 'Este campo es obligatorio.';
+      if (v !== '') {
+        if (f.tipo === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return 'Escribe un correo válido, como nombre@empresa.com.';
+        if (f.tipo === 'number') {
+          const n = Number(v), min = de(c, 'min', 'minimo'), max = de(c, 'max', 'maximo');
+          if (!isFinite(n)) return 'Escribe un número válido.';
+          if (min !== undefined && n < Number(min)) return 'El mínimo es ' + min + '.';
+          if (max !== undefined && n > Number(max)) return 'El máximo es ' + max + '.';
+        }
+        if (f.tipo === 'date') {
+          if (!aIso(v)) return 'Escribe la fecha como dd/mm/aaaa.';
+          const min = aIso(de(c, 'min', 'minimo')), max = aIso(de(c, 'max', 'maximo'));
+          if (min && v < min) return 'La fecha no puede ser antes del ' + aDma(min) + '.';
+          if (max && v > max) return 'La fecha no puede ser después del ' + aDma(max) + '.';
+        }
+      }
+    }
+    // Validación propia de la pantalla: devuelve el mensaje de error, o nada.
+    // También se llama con el campo vacío (si no es obligatorio): así se puede
+    // pedir un dato sólo en ciertos casos («el motivo, si se rechaza»). Si el
+    // campo es opcional, la función debe aceptar el vacío.
+    if (typeof c.validar === 'function') {
+      try {
+        const r = c.validar(v, valores);
+        if (typeof r === 'string' && r) return r;
+        if (r === false) return 'Revisa este dato.';
+      } catch (e) { return 'Revisa este dato.'; }
+    }
+    return '';
+  }
+
+  // Pone o quita el mensaje de error debajo del campo, ligado a él para el
+  // lector de pantalla (aria-describedby) y con aria-invalid.
+  function marcarError(f, msg) {
+    const ids = f.ayuda ? [f.ayuda.id] : [];
+    if (msg) {
+      if (!f.error) {
+        f.error = document.createElement('p');
+        f.error.className = 'avba-campo-error';
+        f.error.id = f.el.id + '-error';
+        f.caja.appendChild(f.error);
+      }
+      f.error.textContent = msg;
+      f.el.setAttribute('aria-invalid', 'true');
+      ids.push(f.error.id);
+    } else {
+      if (f.error) { f.error.parentNode.removeChild(f.error); f.error = null; }
+      f.el.removeAttribute('aria-invalid');
+    }
+    if (ids.length) f.el.setAttribute('aria-describedby', ids.join(' '));
+    else f.el.removeAttribute('aria-describedby');
+  }
+
+  /* ── Teclado y foco: sólo para el diálogo de hasta arriba ── */
+  function enfocables(caja) {
+    return [...caja.querySelectorAll('button, [href], input, select, textarea, [tabindex]')].filter(el =>
+      !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+  }
+  function enfocar(el) {
+    try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
+  }
+  function enfocarDentro(d) { enfocar(enfocables(d.caja)[0] || d.caja); }
+
+  function alTeclado(e) {
+    const d = pila[pila.length - 1];
+    if (!d) return;
+    if (e.key === 'Escape' || e.key === 'Esc') {
+      if (e.isComposing) return;
+      // Esta tecla es del diálogo: no cierra también la ventana de abajo.
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      d.cancelar();
+    } else if (e.key === 'Tab') {
+      const l = enfocables(d.caja);
+      if (!l.length) { e.preventDefault(); enfocar(d.caja); return; }
+      const i = l.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); enfocar(l[l.length - 1]); }
+      else if (!e.shiftKey && (i < 0 || i === l.length - 1)) { e.preventDefault(); enfocar(l[0]); }
+    } else if (e.key === 'Enter' && !e.isComposing && !e.repeat && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      // Enter en un campo acepta; en un área de texto es un renglón nuevo y
+      // en un botón lo activa el propio navegador.
+      const t = e.target;
+      if (d.caja.contains(t) && (t.tagName === 'INPUT' || t.tagName === 'SELECT')) {
+        e.preventDefault();
+        d.aceptar();
+      }
+    }
+  }
+  // Si el foco se escapa (un clic en otro lado, una pantalla que enfoca su
+  // buscador), regresa al diálogo.
+  function alEnfocar(e) {
+    const d = pila[pila.length - 1];
+    if (d && e.target !== window && e.target !== document && !d.fondo.contains(e.target)) enfocarDentro(d);
+  }
+  function ponerTeclado() {
+    window.addEventListener('keydown', alTeclado, true);
+    document.addEventListener('focusin', alEnfocar, true);
+  }
+  function quitarTeclado() {
+    window.removeEventListener('keydown', alTeclado, true);
+    document.removeEventListener('focusin', alEnfocar, true);
+  }
+
+  /* La respuesta sale cuando el historial quedó en paz: en teléfono el
+     diálogo cuenta como ventana para el botón «atrás» (js/movil.js,
+     sección 8), y al cerrarse se quita su entrada con history.go(-1). Si la
+     pantalla navega justo después del await, ese retroceso ya no la estorba. */
+  function cuandoAsiente(fn) {
+    let hecho = false;
+    const una = () => { if (!hecho) { hecho = true; fn(); } };
+    const a = window.AVBAMovil && window.AVBAMovil.atras;
+    if (a && typeof a.alAsentar === 'function') {
+      try { a.alAsentar(una); } catch (e) { una(); }
+      setTimeout(una, 1200);
+    } else {
+      setTimeout(una, 0);
+    }
+  }
+
+  const ICONO_ESTADO = { ok: 'circle-check', warn: 'triangle-alert', bad: 'circle-alert', info: 'info', neutral: 'info' };
+  const ESTADOS = /^(ok|warn|bad|info|neutral)$/;
+
+  /**
+   * Abre un diálogo y espera la respuesta.
+   *   titulo     texto del encabezado
+   *   mensaje    texto (respeta los saltos de renglón) o un nodo del DOM
+   *   campos     [{ nombre, etiqueta, tipo, valor, opciones, requerido, ayuda,
+   *                placeholder, min, max, longitud, filas, autocompletar,
+   *                validar(valor, valores) → 'mensaje de error' | '' }]
+   *              (validar también recibe el vacío de un campo opcional)
+   *              tipo: text, email, number, date, tel, password, select,
+   *              textarea o checkbox
+   *   aceptar    texto del botón principal ('Aceptar')
+   *   cancelar   texto del botón de cancelar ('Cancelar'); false lo quita
+   *   peligro    true: botón principal rojo y el foco empieza en Cancelar
+   *   estado     ok | warn | bad | info | neutral: color del ícono
+   *   icono      nombre de un ícono de assets/iconos (false: sin ícono)
+   *   ancho      'sm' (480, el de siempre), 'md' (640) o 'lg' (720)
+   * Promise: { nombre: valor, … } al aceptar ({} si no hay campos), o null
+   * si se cancela con el botón, la ×, Escape, «atrás» o (sin campos) un toque
+   * en el fondo.
+   */
+  function avbaDialogo(op) {
+    op = op || {};
+    return new Promise(resolver => {
+      if (!document.body) { resolver(null); return; }
+      asegurarEstilo();
+      const hojaUi = conHojaUi();
+      const id = 'avba-dlg-' + (++serie);
+      const campos = (Array.isArray(op.campos) ? op.campos : []).filter(c => c && c.nombre);
+      const simple = campos.length === 0;
+      const estado = ESTADOS.test(op.estado || '') ? op.estado : (op.peligro ? 'bad' : '');
+      const icono = op.icono === false ? '' : (op.icono || (op.peligro ? 'triangle-alert' : ''));
+
+      // Fondo (sin id: así js/movil.js lo cuenta como ventana abierta, bloquea
+      // la página de atrás y le da su entrada para el botón «atrás»).
+      const fondo = document.createElement('div');
+      fondo.className = 'avba-modal-fondo avba-dlg' + (simple ? ' avba-dlg-simple' : '');
+      fondo.style.zIndex = String(100000 + pila.length * 2);
+      const caja = document.createElement('div');
+      caja.className = 'avba-modal ' + (op.ancho === 'md' || op.ancho === 'lg' ? 'avba-modal-' + op.ancho : 'avba-modal-sm');
+      caja.setAttribute('role', 'dialog');
+      caja.setAttribute('aria-modal', 'true');
+      caja.setAttribute('aria-labelledby', id + '-t');
+      caja.tabIndex = -1;
+
+      // Cabecera: ícono (opcional), título y la × de cerrar
+      const cab = document.createElement('div');
+      cab.className = 'avba-modal-cabecera';
+      if (icono && hojaUi) {
+        const ic = document.createElement('span');
+        ic.className = 'avba-modal-icono' + (estado ? ' avba-estado-' + estado : '');
+        ic.setAttribute('aria-hidden', 'true');
+        const i2 = document.createElement('span');
+        i2.className = 'ico ico-' + icono;
+        ic.appendChild(i2);
+        cab.appendChild(ic);
+      }
+      const enc = document.createElement('div');
+      enc.className = 'avba-modal-encabezado';
+      const tit = document.createElement('h2');
+      tit.className = 'avba-modal-titulo';
+      tit.id = id + '-t';
+      tit.textContent = op.titulo || (simple ? 'Confirmar' : 'Completa los datos');
+      enc.appendChild(tit);
+      cab.appendChild(enc);
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'avba-modal-cerrar';
+      x.setAttribute('aria-label', 'Cerrar');
+      cab.appendChild(x);
+
+      // Cuerpo: mensaje y campos
+      const cuerpo = document.createElement('div');
+      cuerpo.className = 'avba-modal-cuerpo';
+      if (op.mensaje != null && op.mensaje !== '') {
+        const m = document.createElement('div');
+        m.className = 'avba-dlg-mensaje';
+        m.id = id + '-m';
+        if (typeof Node !== 'undefined' && op.mensaje instanceof Node) m.appendChild(op.mensaje);
+        else m.textContent = String(op.mensaje);
+        cuerpo.appendChild(m);
+        caja.setAttribute('aria-describedby', m.id);
+      }
+      const filas = campos.map((c, i) => crearCampo(c, i, id));
+      filas.forEach(f => cuerpo.appendChild(f.caja));
+
+      // Pie: Cancelar a la izquierda de la acción principal
+      const pie = document.createElement('div');
+      pie.className = 'avba-modal-pie';
+      let bCancelar = null;
+      if (op.cancelar !== false) {
+        bCancelar = document.createElement('button');
+        bCancelar.type = 'button';
+        bCancelar.className = 'avba-btn avba-btn-secondary';
+        bCancelar.textContent = op.cancelar || 'Cancelar';
+        pie.appendChild(bCancelar);
+      }
+      const bAceptar = document.createElement('button');
+      bAceptar.type = 'button';
+      bAceptar.className = 'avba-btn ' + (op.peligro ? 'avba-btn-danger' : 'avba-btn-primary');
+      bAceptar.textContent = op.aceptar || 'Aceptar';
+      pie.appendChild(bAceptar);
+
+      caja.appendChild(cab);
+      if (!simple || cuerpo.firstChild) caja.appendChild(cuerpo);
+      caja.appendChild(pie);
+      fondo.appendChild(caja);
+
+      const previo = document.activeElement;
+      let cerrado = false;
+      const d = { fondo, caja, cancelar: () => cerrar(null), aceptar: enviar };
+
+      function cerrar(valor) {
+        if (cerrado) return;
+        cerrado = true;
+        const i = pila.indexOf(d);
+        if (i >= 0) pila.splice(i, 1);
+        if (!pila.length) quitarTeclado();
+        if (fondo.parentNode) fondo.parentNode.removeChild(fondo);
+        // El foco regresa a donde estaba (al diálogo de abajo, si hay otro).
+        if (pila.length) enfocarDentro(pila[pila.length - 1]);
+        else if (previo && previo !== document.body && previo.focus && document.documentElement.contains(previo)) enfocar(previo);
+        cuandoAsiente(() => resolver(valor));
+      }
+      function valores() {
+        const v = {};
+        filas.forEach(f => { v[f.c.nombre] = valorDe(f); });
+        return v;
+      }
+      function enviar() {
+        if (cerrado) return;
+        const v = valores();
+        let primero = null;
+        filas.forEach(f => {
+          const msg = errorDe(f, v);
+          marcarError(f, msg);
+          if (msg && !primero) primero = f;
+        });
+        if (primero) { enfocar(primero.el); return; }
+        cerrar(v);
+      }
+
+      x.addEventListener('click', () => cerrar(null));
+      if (bCancelar) bCancelar.addEventListener('click', () => cerrar(null));
+      bAceptar.addEventListener('click', enviar);
+      // Al corregir un campo marcado, el aviso se actualiza ahí mismo.
+      filas.forEach(f => {
+        const re = () => { if (f.error) marcarError(f, errorDe(f, valores())); };
+        f.el.addEventListener('input', re);
+        f.el.addEventListener('change', re);
+      });
+      // Un toque en el fondo oscuro cancela sólo si no hay campos: con datos
+      // escritos, un toque de más no debe costarlos.
+      let desdeFondo = false;
+      fondo.addEventListener('mousedown', e => {
+        desdeFondo = e.target === fondo;
+        // Sin esto, el clic en el fondo tiraba el foco a <body>: el siguiente
+        // Tab arrancaba desde la página de atrás y Escape ya no cerraba.
+        if (desdeFondo) e.preventDefault();
+      });
+      fondo.addEventListener('click', e => { if (simple && e.target === fondo && desdeFondo) cerrar(null); });
+      // Las teclas que se escriben aquí no llegan a los atajos de la pantalla.
+      ['keydown', 'keypress', 'keyup'].forEach(t => fondo.addEventListener(t, e => e.stopPropagation()));
+
+      pila.push(d);
+      if (pila.length === 1) ponerTeclado();
+      document.body.appendChild(fondo);
+
+      // Foco inicial: el primer campo; sin campos, la acción principal (o
+      // Cancelar si es peligrosa). En pantallas táctiles sólo se enfoca un
+      // campo de texto: una fecha o una lista abrirían su selector solas.
+      const tactil = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      const primero = filas[0];
+      if (primero && (!tactil || /^(text|email|number|tel|password|textarea)$/.test(primero.tipo))) enfocar(primero.el);
+      else if (primero) enfocar(caja);
+      else enfocar(op.peligro && bCancelar ? bCancelar : bAceptar);
+    });
+  }
+
+  /* Un mensaje corto de una línea sirve de título; si trae más renglones y
+     el primero es una pregunta («¿Eliminar…?»), ése es el título y el resto
+     el texto. */
+  function partir(mensaje) {
+    if (typeof mensaje !== 'string') return null;
+    const t = mensaje.trim();
+    const i = t.indexOf('\n');
+    const primera = (i < 0 ? t : t.slice(0, i)).trim();
+    const resto = i < 0 ? '' : t.slice(i + 1).trim();
+    if (primera && primera.length <= 90 && (resto === '' || /[?:]$/.test(primera))) return { titulo: primera, mensaje: resto };
+    return null;
+  }
+
+  /**
+   * Pregunta sí o no. Promise<boolean>: true sólo si se pulsa el botón de
+   * aceptar. Opciones: titulo, aceptar, cancelar, peligro (y las de avbaDialogo).
+   */
+  function avbaConfirmar(mensaje, op) {
+    op = Object.assign({}, op || {});
+    const p = op.titulo ? null : partir(mensaje);
+    return avbaDialogo(Object.assign(op, {
+      titulo: op.titulo || (p ? p.titulo : (op.peligro ? '¿Continuar?' : 'Confirmar')),
+      mensaje: p ? p.mensaje : mensaje,
+      campos: [],
+    })).then(r => r !== null);
+  }
+
+  /**
+   * Aviso con un solo botón, en lugar de alert(). Promise que se resuelve al
+   * cerrarlo. Opciones: titulo, aceptar ('Entendido'), estado (ok, warn, bad,
+   * info), icono.
+   */
+  function avbaAviso(mensaje, op) {
+    op = Object.assign({}, op || {});
+    const p = op.titulo ? null : partir(mensaje);
+    const estado = ESTADOS.test(op.estado || '') ? op.estado : 'info';
+    return avbaDialogo(Object.assign(op, {
+      titulo: op.titulo || (p ? p.titulo : 'Aviso'),
+      mensaje: p ? p.mensaje : mensaje,
+      campos: [],
+      cancelar: false,
+      aceptar: op.aceptar || 'Entendido',
+      estado: estado,
+      icono: op.icono === undefined ? ICONO_ESTADO[estado] : op.icono,
+    })).then(() => undefined);
+  }
+
+  /* Regiones de los avisos flotantes. Un lector de pantalla sólo anuncia lo
+     que CAMBIA dentro de una región que ya existía: si la región y el aviso
+     llegan juntos, el primer aviso se pierde. Por eso se dejan listas desde
+     que carga la página (vacías y fijas: no ocupan lugar ni reciben toques):
+       .avba-toasts       role="status", cortés: lee el aviso al terminar lo
+                          que esté diciendo.
+       #avba-toast-alerta role="alert", oculta a la vista: sólo para los
+                          errores (estado 'bad'), que se anuncian de
+                          inmediato. */
+  const SOLO_LECTOR = 'position:fixed;top:0;left:0;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+  function regionesAvisos() {
+    if (!document.body) return null;
+    asegurarEstilo();
+    let nueva = false;
+    let cont = document.querySelector('.avba-toasts');
+    if (!cont) {
+      cont = document.createElement('div');
+      cont.className = 'avba-toasts';
+      cont.setAttribute('role', 'status');
+      cont.setAttribute('aria-live', 'polite');
+      cont.setAttribute('aria-atomic', 'false');   // sólo el aviso nuevo, no los que siguen en pantalla
+      document.body.appendChild(cont);
+      nueva = true;
+    }
+    let alerta = document.getElementById('avba-toast-alerta');
+    if (!alerta) {
+      alerta = document.createElement('div');
+      alerta.id = 'avba-toast-alerta';
+      alerta.setAttribute('role', 'alert');
+      alerta.setAttribute('style', SOLO_LECTOR);
+      document.body.appendChild(alerta);
+      nueva = true;
+    }
+    return { cont: cont, alerta: alerta, nueva: nueva };
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', regionesAvisos);
+  else regionesAvisos();
+
+  /**
+   * Aviso flotante que se va solo. El lector de pantalla lo lee sin mover el
+   * foco; los de estado 'bad', de inmediato. Opciones: estado (ok, warn, bad,
+   * info, neutral), ms (cuánto dura; por omisión según el largo del texto),
+   * icono. Devuelve el elemento del aviso.
+   */
+  function avbaToast(texto, op) {
+    op = op || {};
+    const r = regionesAvisos();
+    if (!r) return null;
+    const cont = r.cont;
+    const estado = ESTADOS.test(op.estado || '') ? op.estado : 'info';
+    const t = document.createElement('div');
+    t.className = 'avba-toast avba-estado-' + estado;
+    const icono = op.icono === false ? '' : (op.icono || ICONO_ESTADO[estado]);
+    if (icono && conHojaUi()) {
+      const i = document.createElement('span');
+      i.className = 'ico ico-' + icono;
+      i.setAttribute('aria-hidden', 'true');
+      t.appendChild(i);
+    }
+    const s = document.createElement('span');
+    s.textContent = String(texto == null ? '' : texto);
+    t.appendChild(s);
+    let aviso = null;
+    if (estado === 'bad') {
+      // El error se anuncia por la región de alerta; el aviso visible se
+      // calla para no oírlo dos veces.
+      t.setAttribute('aria-hidden', 'true');
+      aviso = document.createElement('div');
+      aviso.textContent = s.textContent;
+    }
+    const mostrar = () => {
+      if (aviso) {
+        while (r.alerta.firstChild) r.alerta.removeChild(r.alerta.firstChild);
+        r.alerta.appendChild(aviso);
+      }
+      cont.appendChild(t);
+      while (cont.children.length > 3) cont.removeChild(cont.firstChild);   // tres a la vez, como máximo
+    };
+    // Si la región se acaba de crear (la pantalla rehízo la página), se da
+    // un momento para que el lector de pantalla la registre.
+    if (r.nueva) setTimeout(mostrar, 150);
+    else mostrar();
+    const ms = +op.ms > 0 ? +op.ms : Math.min(9000, 3200 + s.textContent.length * 45);
+    setTimeout(() => {
+      t.classList.add('avba-toast-sale');
+      setTimeout(() => {
+        if (t.parentNode) t.parentNode.removeChild(t);
+        if (aviso && aviso.parentNode) aviso.parentNode.removeChild(aviso);
+      }, 260);
+    }, ms + (r.nueva ? 150 : 0));
+    return t;
+  }
+
+  window.avbaDialogo = avbaDialogo;
+  window.avbaConfirmar = avbaConfirmar;
+  window.avbaAviso = avbaAviso;
+  window.avbaToast = avbaToast;
 }());

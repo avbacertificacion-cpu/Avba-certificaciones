@@ -1,0 +1,1790 @@
+/* ══════════════════════════════════════════════════════════════════════
+   AVBA — Capa de diseño común (css/avba-ui.css)
+
+   Cada pantalla la enlaza ANTES de su propio <style>:
+
+       <link rel="stylesheet" href="css/avba-ui.css">
+       <style> …reglas de la pantalla… </style>
+       …
+       <link rel="stylesheet" href="css/movil.css">   ← al final del <head>, como siempre
+
+   Así las reglas de la pantalla siguen mandando (vienen después y pesan lo
+   mismo o más). Lo único que cambia con sólo enlazarla son las reglas base
+   (sección 3): letra heredada en botones y campos que no traen tamaño
+   propio, el anillo de foco del teclado, el color de las casillas y el
+   movimiento reducido. Lo demás cambia hasta que la pantalla usa las clases
+   avba-. Lo que trae, en orden:
+
+     1. Fuentes propias: «AVBA Inter» (texto) y «AVBA Montserrat» (títulos y
+        cifras). Cada una es UN archivo variable que se baja una sola vez.
+        No chocan con assets/fonts/fuentes.css, que es de las plantillas de
+        documentos y del motor de PDF: las pantallas ya no lo enlazan.
+     2. Variables --avba-*: marca, texto, superficies, la paleta ÚNICA de
+        estados (ok, warn, bad, info, neutral), radios, sombras, espacios y
+        tamaños de letra. Todos los textos pasan AA (4.5:1) sobre blanco y
+        sobre el fondo de página.
+     3. Reglas base, pocas y de peso mínimo: caja, letra heredada en botones
+        y campos (los textarea salían en letra de máquina), anillo de foco
+        para el teclado y movimiento reducido.
+     4. Íconos: <span class="ico ico-camera" aria-hidden="true"></span>. Son
+        máscaras: toman el color del texto que los rodea.
+     5. Componentes nuevos, todos con prefijo avba-: encabezado, pestañas,
+        indicadores, botones, insignias, tarjetas, tablas, vacío, carga,
+        avisos, ventanas, campos y avisos flotantes. No cambian nada de lo
+        que ya existe hasta que una pantalla los usa. Las ventanas también
+        sirven para adaptar las que ya existían (class="overlay
+        avba-modal-fondo"): por eso sus reglas pesan dos clases.
+     6. Al final, los estados (sección 18) y el contenedor (sección 19), que
+        deben ganarle a lo de arriba.
+
+   Compatibilidad: WebView de Android viejo (Chrome ~80) y Safari 13. Por eso
+   aquí no hay :has(), color-mix(), anidación, @container, inset: ni gap en
+   flex (se usan márgenes o rejilla); las máscaras van con -webkit- y sin él.
+   Las rutas url() son RELATIVAS a esta hoja (../assets/…): así funcionan en
+   el sitio y dentro de la app, que trae estos archivos en su paquete.
+   ══════════════════════════════════════════════════════════════════════ */
+
+
+/* ── 1. Fuentes ────────────────────────────────────────────────────────
+   Los cinco inter-*.woff2 de assets/fonts son copias idénticas de un mismo
+   archivo variable (pesos 100 a 900), y los tres montserrat-*.woff2 también.
+   Con un nombre de familia propio y un rango de pesos se baja cada archivo
+   una vez y sirve para todos los gruesos. Mismo subconjunto latino que
+   fuentes.css: lo que no esté (✓, ▲, emoji) lo dibuja la fuente siguiente. */
+@font-face {
+  font-family: 'AVBA Inter';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('../assets/fonts/inter-400-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'AVBA Montserrat';
+  font-style: normal;
+  font-weight: 700 900;
+  font-display: swap;
+  src: url('../assets/fonts/montserrat-700-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+
+/* ── 2. Variables de diseño ────────────────────────────────────────────
+   Contrastes medidos (WCAG): el número va contra blanco y, donde aplica,
+   contra el fondo de página --avba-fondo. */
+:root {
+  --avba-ui: 1;                    /* marca: js/movil.js la busca para saber si esta hoja está enlazada */
+
+  /* Marca */
+  --avba-navy: #0B2545;            /* encabezados, títulos y cifras · 15.4:1 */
+  --avba-azul: #185FA5;            /* acciones y enlaces · 6.5:1 */
+  --avba-azul-osc: #0C447C;        /* al pasar el puntero / presionado · 9.8:1 */
+  --avba-azul-claro: #E8F1FB;      /* fondos suaves de selección */
+  --avba-oro: #C49A28;             /* SÓLO línea de acento o texto sobre navy (5.9:1). Sobre blanco no se lee (2.6:1) */
+  --avba-verde-marca: #0B8A62;     /* el verde del logo: 4.35:1 blanco · 3.98:1 fondo. Decorativo o texto grande, nunca texto normal */
+
+  /* Texto */
+  --avba-texto: #14213D;           /* 16:1 blanco · 14.6:1 fondo */
+  --avba-texto-sub: #475569;       /* secundario · 7.6:1 blanco · 6.9:1 fondo */
+  --avba-texto-hint: #5B6576;      /* ayudas, fechas secundarias · 5.9:1 blanco · 5.4:1 fondo */
+  --avba-texto-inv: #FFFFFF;       /* sobre navy o azul */
+
+  /* Superficies y bordes */
+  --avba-fondo: #F2F5F9;           /* fondo de página */
+  --avba-superficie: #FFFFFF;      /* tarjetas, ventanas */
+  --avba-superficie-2: #F7F9FC;    /* encabezado de tabla, pie de ventana */
+  --avba-superficie-3: #EEF2F7;    /* al pasar el puntero, chips */
+  --avba-borde: #DCE3EC;
+  --avba-borde-fuerte: #C5D0DD;    /* botones secundarios (su texto ya dice que son botones) */
+  --avba-borde-suave: #E9EEF4;     /* separadores internos */
+  /* Borde de los campos: un campo blanco sobre una tarjeta blanca sólo se
+     distingue por su borde, y ése debe pasar 3:1 (WCAG 1.4.11). */
+  --avba-borde-campo: #7E8CA0;     /* 3.4:1 blanco · 3.1:1 fondo */
+  --avba-borde-campo-hover: #64748B; /* 4.8:1 */
+
+  /* Estados: UNA sola paleta para insignias, avisos, puntos, indicadores y
+     notificaciones. txt sobre fondo pasa AA (5.7:1 a 6.7:1); txt sobre
+     blanco también (6.3:1 a 7.6:1). «solido» es para puntos y barras (≥3:1
+     como elemento gráfico); «claro» para íconos sobre navy (avisos flotantes). */
+  --avba-ok-txt: #1D6B35;      --avba-ok-fondo: #E6F4EA;      --avba-ok-borde: #B9DFC5;      --avba-ok-solido: #2E8B57;      --avba-ok-claro: #7EE2A8;
+  --avba-warn-txt: #8A5300;    --avba-warn-fondo: #FFF2D9;    --avba-warn-borde: #F2D39B;    --avba-warn-solido: #B7791F;    --avba-warn-claro: #FCD679;
+  --avba-bad-txt: #A32D2D;     --avba-bad-fondo: #FCEBEB;     --avba-bad-borde: #F1C4C4;     --avba-bad-solido: #C93A3A;     --avba-bad-claro: #FCA5A5;
+  --avba-info-txt: #185FA5;    --avba-info-fondo: #E8F1FB;    --avba-info-borde: #BCD5EF;    --avba-info-solido: #185FA5;    --avba-info-claro: #9CC8F2;
+  --avba-neutral-txt: #475569; --avba-neutral-fondo: #EEF1F5; --avba-neutral-borde: #D5DCE5; --avba-neutral-solido: #64748B; --avba-neutral-claro: #CBD5E1;
+
+  /* Radios */
+  --avba-radio-sm: 8px;            /* botones, campos */
+  --avba-radio: 12px;              /* tarjetas, indicadores */
+  --avba-radio-lg: 16px;           /* ventanas, paneles */
+  --avba-radio-pill: 999px;        /* insignias, contadores */
+
+  /* Sombras (azuladas, como la demo de flotilla) */
+  --avba-sombra-1: 0 1px 2px rgba(11, 37, 69, .06), 0 1px 3px rgba(11, 37, 69, .04);
+  --avba-sombra-2: 0 6px 18px rgba(12, 68, 124, .10), 0 1px 3px rgba(11, 37, 69, .05);
+  --avba-sombra-3: 0 24px 60px rgba(11, 37, 69, .28), 0 4px 14px rgba(11, 37, 69, .10);
+
+  /* Espacios */
+  --avba-esp-1: 4px;
+  --avba-esp-2: 8px;
+  --avba-esp-3: 12px;
+  --avba-esp-4: 16px;
+  --avba-esp-5: 20px;
+  --avba-esp-6: 24px;
+  --avba-esp-8: 32px;
+
+  /* Letra */
+  --avba-fuente: 'AVBA Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --avba-fuente-titulos: 'AVBA Montserrat', 'AVBA Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --avba-txt-xs: 12px;
+  --avba-txt-sm: 13.5px;
+  --avba-txt-md: 15px;
+  --avba-txt-lg: 18px;
+  --avba-txt-xl: 22px;
+  --avba-txt-2xl: 28px;
+
+  /* Medidas */
+  --avba-header-alto: 60px;        /* 56px en teléfono (más la franja segura del iPhone) */
+  --avba-ancho: 1200px;            /* ancho del contenido (.avba-contenedor) */
+  --avba-foco: #185FA5;            /* anillo de foco: 6.5:1 blanco · 6.0:1 fondo (con transparencia no llegaba a 3:1) */
+  /* --avba-vv-arriba y --avba-vv-abajo las pone js/movil.js en <html> sólo
+     mientras el teclado del teléfono tapa la página (sección 14). */
+}
+
+
+/* ── 3. Reglas base ────────────────────────────────────────────────────
+   Las únicas reglas de esta hoja que tocan lo que ya existe. Son de peso
+   mínimo (elemento o pseudoclase): cualquier regla de la pantalla gana. */
+html {
+  -webkit-text-size-adjust: 100%;  /* el iPhone de lado no agranda la letra por su cuenta */
+          text-size-adjust: 100%;
+}
+*, *::before, *::after { box-sizing: border-box; }
+/* La letra de la capa para las páginas que no definen la suya; las pantallas
+   que ya tienen font-family en su body la conservan hasta que la cambien a
+   var(--avba-fuente). */
+body { font-family: var(--avba-fuente); }
+
+/* Botones y campos con la letra de la pantalla. Sin esto los textarea salían
+   en letra de máquina y los botones en 13.3 px fijos. La altura de renglón
+   de botones y campos de una línea se deja como la da el navegador, para
+   que ningún botón existente cambie de alto. */
+button, input, select, textarea { font: inherit; }
+button, input, select { line-height: normal; }
+input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
+
+/* Foco visible sólo con teclado (con el mouse o el dedo no aparece). Las
+   pantallas que quitan el contorno en sus campos siguen igual: su regla pesa más. */
+:focus-visible {
+  outline: 3px solid var(--avba-foco);
+  outline-offset: 2px;
+}
+
+/* Movimiento reducido (ajuste del sistema): las transiciones duran un
+   instante (.01 ms y no 0, para que transitionend siga llegando: con él se
+   terminan de cerrar algunas ventanas), las ventanas y avisos aparecen sin
+   desplazarse y los esqueletos dejan de brillar. Los indicadores de carga
+   siguen girando, más despacio: son la única señal de que algo está pasando,
+   y por eso aquí no se detienen las animaciones de las pantallas. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: .01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  .avba-modal-fondo, .avba-modal, .avba-toast,
+  .avba-skel, .avba-kpi.avba-cargando .avba-kpi-num {
+    -webkit-animation: none !important;
+            animation: none !important;
+  }
+  .avba-spinner,
+  .avba-btn[aria-busy="true"]::before {
+    -webkit-animation-duration: 1.6s !important;
+            animation-duration: 1.6s !important;
+  }
+}
+
+
+/* ── 4. Utilidades ─────────────────────────────────────────────────────*/
+.avba-num { font-variant-numeric: tabular-nums; }          /* cifras que no bailan */
+.avba-nowrap { white-space: nowrap; }                      /* fechas, folios, montos */
+.avba-partir { word-break: break-word; overflow-wrap: anywhere; }  /* correos y nombres sin espacios */
+.avba-truncar { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.avba-sr {                                                  /* sólo para lectores de pantalla */
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.avba-txt-ok      { color: var(--avba-ok-txt); }
+.avba-txt-warn    { color: var(--avba-warn-txt); }
+.avba-txt-bad     { color: var(--avba-bad-txt); }
+.avba-txt-info    { color: var(--avba-info-txt); }
+.avba-txt-neutral { color: var(--avba-neutral-txt); }
+.avba-txt-sub     { color: var(--avba-texto-sub); }
+.avba-txt-hint    { color: var(--avba-texto-hint); }
+/* .avba-contenedor (ancho del contenido) está al final de la hoja, sección
+   19: así le gana al margen y al relleno de cualquier componente con el que
+   se combine (<nav class="avba-tabs avba-contenedor">). */
+
+
+/* ── 5. Íconos ─────────────────────────────────────────────────────────
+   <span class="ico ico-camera" aria-hidden="true"></span>
+
+   Cada ícono es un SVG de assets/iconos/ (Lucide, licencia ISC) usado como
+   máscara: el cuadro se pinta con el color del texto (currentColor) y el
+   dibujo lo recorta. Mide 1em (el tamaño de la letra de alrededor); .ico-sm,
+   .ico-lg y .ico-xl lo fijan en 14, 20 y 28 px.
+
+   Las reglas sólo actúan cuando el elemento lleva .ico Y una clase ico-…: hay
+   pantallas que ya usan class="ico" para sus emoji y no deben cambiar.
+
+   Respaldo: sin soporte de máscara el cuadro queda transparente (nunca un
+   cuadro de color), y un nombre mal escrito tampoco pinta nada, porque la
+   máscara de respaldo es transparente. */
+.ico[class*="ico-"] {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.14em;
+  background-color: transparent;
+  font-style: normal;
+}
+@supports ((-webkit-mask-image: none) or (mask-image: none)) {
+  .ico[class*="ico-"] {
+    background-color: currentColor;
+    -webkit-mask-image: var(--ico, linear-gradient(transparent, transparent));
+            mask-image: var(--ico, linear-gradient(transparent, transparent));
+    -webkit-mask-repeat: no-repeat;
+            mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+            mask-position: center;
+    -webkit-mask-size: 100% 100%;
+            mask-size: 100% 100%;
+  }
+}
+.ico.ico-sm { width: 14px; height: 14px; }
+.ico.ico-lg { width: 20px; height: 20px; }
+.ico.ico-xl { width: 28px; height: 28px; }
+
+/* Catálogo (generado de assets/iconos; el nombre es el del archivo) */
+.ico-alarm-clock { --ico: url('../assets/iconos/alarm-clock.svg'); }
+.ico-anchor { --ico: url('../assets/iconos/anchor.svg'); }
+.ico-arrow-down { --ico: url('../assets/iconos/arrow-down.svg'); }
+.ico-arrow-left { --ico: url('../assets/iconos/arrow-left.svg'); }
+.ico-arrow-right { --ico: url('../assets/iconos/arrow-right.svg'); }
+.ico-arrow-up { --ico: url('../assets/iconos/arrow-up.svg'); }
+.ico-arrow-up-down { --ico: url('../assets/iconos/arrow-up-down.svg'); }
+.ico-award { --ico: url('../assets/iconos/award.svg'); }
+.ico-badge-check { --ico: url('../assets/iconos/badge-check.svg'); }
+.ico-ban { --ico: url('../assets/iconos/ban.svg'); }
+.ico-banknote { --ico: url('../assets/iconos/banknote.svg'); }
+.ico-bell { --ico: url('../assets/iconos/bell.svg'); }
+.ico-book-open { --ico: url('../assets/iconos/book-open.svg'); }
+.ico-building-2 { --ico: url('../assets/iconos/building-2.svg'); }
+.ico-cable { --ico: url('../assets/iconos/cable.svg'); }
+.ico-calculator { --ico: url('../assets/iconos/calculator.svg'); }
+.ico-calendar { --ico: url('../assets/iconos/calendar.svg'); }
+.ico-camera { --ico: url('../assets/iconos/camera.svg'); }
+.ico-car { --ico: url('../assets/iconos/car.svg'); }
+.ico-chart-column { --ico: url('../assets/iconos/chart-column.svg'); }
+.ico-check { --ico: url('../assets/iconos/check.svg'); }
+.ico-chevron-down { --ico: url('../assets/iconos/chevron-down.svg'); }
+.ico-chevron-left { --ico: url('../assets/iconos/chevron-left.svg'); }
+.ico-chevron-right { --ico: url('../assets/iconos/chevron-right.svg'); }
+.ico-chevron-up { --ico: url('../assets/iconos/chevron-up.svg'); }
+.ico-circle-alert { --ico: url('../assets/iconos/circle-alert.svg'); }
+.ico-circle-check { --ico: url('../assets/iconos/circle-check.svg'); }
+.ico-circle-help { --ico: url('../assets/iconos/circle-help.svg'); }
+.ico-circle-x { --ico: url('../assets/iconos/circle-x.svg'); }
+.ico-clipboard-check { --ico: url('../assets/iconos/clipboard-check.svg'); }
+.ico-clipboard-list { --ico: url('../assets/iconos/clipboard-list.svg'); }
+.ico-clock { --ico: url('../assets/iconos/clock.svg'); }
+.ico-cloud-off { --ico: url('../assets/iconos/cloud-off.svg'); }
+.ico-cog { --ico: url('../assets/iconos/cog.svg'); }
+.ico-construction { --ico: url('../assets/iconos/construction.svg'); }
+.ico-container { --ico: url('../assets/iconos/container.svg'); }
+.ico-copy { --ico: url('../assets/iconos/copy.svg'); }
+.ico-credit-card { --ico: url('../assets/iconos/credit-card.svg'); }
+.ico-download { --ico: url('../assets/iconos/download.svg'); }
+.ico-droplets { --ico: url('../assets/iconos/droplets.svg'); }
+.ico-ellipsis-vertical { --ico: url('../assets/iconos/ellipsis-vertical.svg'); }
+.ico-external-link { --ico: url('../assets/iconos/external-link.svg'); }
+.ico-eye { --ico: url('../assets/iconos/eye.svg'); }
+.ico-eye-off { --ico: url('../assets/iconos/eye-off.svg'); }
+.ico-factory { --ico: url('../assets/iconos/factory.svg'); }
+.ico-file-check { --ico: url('../assets/iconos/file-check.svg'); }
+.ico-file-signature { --ico: url('../assets/iconos/file-signature.svg'); }
+.ico-file-spreadsheet { --ico: url('../assets/iconos/file-spreadsheet.svg'); }
+.ico-file-text { --ico: url('../assets/iconos/file-text.svg'); }
+.ico-files { --ico: url('../assets/iconos/files.svg'); }
+.ico-filter { --ico: url('../assets/iconos/filter.svg'); }
+.ico-fingerprint { --ico: url('../assets/iconos/fingerprint.svg'); }
+.ico-flame { --ico: url('../assets/iconos/flame.svg'); }
+.ico-flask-conical { --ico: url('../assets/iconos/flask-conical.svg'); }
+.ico-folder { --ico: url('../assets/iconos/folder.svg'); }
+.ico-folder-open { --ico: url('../assets/iconos/folder-open.svg'); }
+.ico-folders { --ico: url('../assets/iconos/folders.svg'); }
+.ico-forklift { --ico: url('../assets/iconos/forklift.svg'); }
+.ico-fuel { --ico: url('../assets/iconos/fuel.svg'); }
+.ico-gauge { --ico: url('../assets/iconos/gauge.svg'); }
+.ico-globe { --ico: url('../assets/iconos/globe.svg'); }
+.ico-graduation-cap { --ico: url('../assets/iconos/graduation-cap.svg'); }
+.ico-hammer { --ico: url('../assets/iconos/hammer.svg'); }
+.ico-handshake { --ico: url('../assets/iconos/handshake.svg'); }
+.ico-hard-hat { --ico: url('../assets/iconos/hard-hat.svg'); }
+.ico-hash { --ico: url('../assets/iconos/hash.svg'); }
+.ico-history { --ico: url('../assets/iconos/history.svg'); }
+.ico-hourglass { --ico: url('../assets/iconos/hourglass.svg'); }
+.ico-house { --ico: url('../assets/iconos/house.svg'); }
+.ico-id-card { --ico: url('../assets/iconos/id-card.svg'); }
+.ico-image { --ico: url('../assets/iconos/image.svg'); }
+.ico-inbox { --ico: url('../assets/iconos/inbox.svg'); }
+.ico-info { --ico: url('../assets/iconos/info.svg'); }
+.ico-laptop { --ico: url('../assets/iconos/laptop.svg'); }
+.ico-layout-dashboard { --ico: url('../assets/iconos/layout-dashboard.svg'); }
+.ico-lightbulb { --ico: url('../assets/iconos/lightbulb.svg'); }
+.ico-link { --ico: url('../assets/iconos/link.svg'); }
+.ico-list-checks { --ico: url('../assets/iconos/list-checks.svg'); }
+.ico-lock { --ico: url('../assets/iconos/lock.svg'); }
+.ico-lock-keyhole { --ico: url('../assets/iconos/lock-keyhole.svg'); }
+.ico-lock-open { --ico: url('../assets/iconos/lock-open.svg'); }
+.ico-log-in { --ico: url('../assets/iconos/log-in.svg'); }
+.ico-log-out { --ico: url('../assets/iconos/log-out.svg'); }
+.ico-mail { --ico: url('../assets/iconos/mail.svg'); }
+.ico-mail-open { --ico: url('../assets/iconos/mail-open.svg'); }
+.ico-map { --ico: url('../assets/iconos/map.svg'); }
+.ico-map-pin { --ico: url('../assets/iconos/map-pin.svg'); }
+.ico-megaphone { --ico: url('../assets/iconos/megaphone.svg'); }
+.ico-menu { --ico: url('../assets/iconos/menu.svg'); }
+.ico-message-square { --ico: url('../assets/iconos/message-square.svg'); }
+.ico-microscope { --ico: url('../assets/iconos/microscope.svg'); }
+.ico-minus { --ico: url('../assets/iconos/minus.svg'); }
+.ico-move-diagonal { --ico: url('../assets/iconos/move-diagonal.svg'); }
+.ico-notebook-pen { --ico: url('../assets/iconos/notebook-pen.svg'); }
+.ico-nut { --ico: url('../assets/iconos/nut.svg'); }
+.ico-package { --ico: url('../assets/iconos/package.svg'); }
+.ico-paperclip { --ico: url('../assets/iconos/paperclip.svg'); }
+.ico-pause { --ico: url('../assets/iconos/pause.svg'); }
+.ico-pencil { --ico: url('../assets/iconos/pencil.svg'); }
+.ico-phone { --ico: url('../assets/iconos/phone.svg'); }
+.ico-plus { --ico: url('../assets/iconos/plus.svg'); }
+.ico-printer { --ico: url('../assets/iconos/printer.svg'); }
+.ico-qr-code { --ico: url('../assets/iconos/qr-code.svg'); }
+.ico-receipt { --ico: url('../assets/iconos/receipt.svg'); }
+.ico-refresh-cw { --ico: url('../assets/iconos/refresh-cw.svg'); }
+.ico-ruler { --ico: url('../assets/iconos/ruler.svg'); }
+.ico-save { --ico: url('../assets/iconos/save.svg'); }
+.ico-scale { --ico: url('../assets/iconos/scale.svg'); }
+.ico-scan-face { --ico: url('../assets/iconos/scan-face.svg'); }
+.ico-scroll-text { --ico: url('../assets/iconos/scroll-text.svg'); }
+.ico-search { --ico: url('../assets/iconos/search.svg'); }
+.ico-send { --ico: url('../assets/iconos/send.svg'); }
+.ico-settings { --ico: url('../assets/iconos/settings.svg'); }
+.ico-shield { --ico: url('../assets/iconos/shield.svg'); }
+.ico-shield-check { --ico: url('../assets/iconos/shield-check.svg'); }
+.ico-signal { --ico: url('../assets/iconos/signal.svg'); }
+.ico-signature { --ico: url('../assets/iconos/signature.svg'); }
+.ico-smartphone { --ico: url('../assets/iconos/smartphone.svg'); }
+.ico-sparkles { --ico: url('../assets/iconos/sparkles.svg'); }
+.ico-stethoscope { --ico: url('../assets/iconos/stethoscope.svg'); }
+.ico-tag { --ico: url('../assets/iconos/tag.svg'); }
+.ico-timer { --ico: url('../assets/iconos/timer.svg'); }
+.ico-toolbox { --ico: url('../assets/iconos/toolbox.svg'); }
+.ico-trash-2 { --ico: url('../assets/iconos/trash-2.svg'); }
+.ico-triangle-alert { --ico: url('../assets/iconos/triangle-alert.svg'); }
+.ico-truck { --ico: url('../assets/iconos/truck.svg'); }
+.ico-undo-2 { --ico: url('../assets/iconos/undo-2.svg'); }
+.ico-upload { --ico: url('../assets/iconos/upload.svg'); }
+.ico-user { --ico: url('../assets/iconos/user.svg'); }
+.ico-user-check { --ico: url('../assets/iconos/user-check.svg'); }
+.ico-user-plus { --ico: url('../assets/iconos/user-plus.svg'); }
+.ico-users { --ico: url('../assets/iconos/users.svg'); }
+.ico-wallet { --ico: url('../assets/iconos/wallet.svg'); }
+.ico-weight { --ico: url('../assets/iconos/weight.svg'); }
+.ico-wifi-off { --ico: url('../assets/iconos/wifi-off.svg'); }
+.ico-wrench { --ico: url('../assets/iconos/wrench.svg'); }
+.ico-x { --ico: url('../assets/iconos/x.svg'); }
+
+
+/* ── 6. Encabezado (.avba-header) ──────────────────────────────────────
+   Navy con un degradado discreto, filete dorado de 3 px abajo, el ícono de
+   AVBA sobre placa blanca (sobre navy no se ve sin ella), título y subtítulo,
+   el usuario y las acciones. En teléfono se compacta: 56 px, sin el nombre de
+   usuario y con los botones sólo de ícono (el texto queda para lectores). */
+.avba-header {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  min-height: var(--avba-header-alto);
+  margin: 0;
+  padding: 10px 24px;
+  padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  background-color: var(--avba-navy);
+  background-image: linear-gradient(110deg, #0B2545 0%, #0B2B52 50%, #0C447C 100%);
+  border-bottom: 3px solid var(--avba-oro);
+  -o-border-image: linear-gradient(90deg, #B08A22, #DDB851 50%, #B08A22) 1;
+     border-image: linear-gradient(90deg, #B08A22, #DDB851 50%, #B08A22) 1;
+  box-shadow: 0 2px 12px rgba(11, 37, 69, .22);
+  color: #fff;
+  font-family: var(--avba-fuente);
+}
+.avba-header a { color: inherit; }
+.avba-header :focus-visible { outline-color: rgba(255, 255, 255, .8); }
+
+.avba-header-volver {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin: 0 10px 0 -6px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: var(--avba-radio-sm);
+  background: rgba(255, 255, 255, .08);
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .15s ease;
+}
+.avba-header-volver:hover { background: rgba(255, 255, 255, .16); }
+.avba-header-volver .ico { width: 20px; height: 20px; }
+
+.avba-header-logo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-right: 12px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .18), inset 0 0 0 1px rgba(11, 37, 69, .06);
+}
+.avba-header-logo img {
+  display: block;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.avba-header-texto { flex: 1 1 auto; min-width: 0; }
+.avba-header-titulo {
+  margin: 0;
+  overflow: hidden;
+  color: #fff;
+  font-family: var(--avba-fuente-titulos);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -.005em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.avba-header-sub {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: rgba(255, 255, 255, .78);   /* 9.8:1 sobre navy */
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.avba-header-acciones {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: 16px;
+}
+/* Separación entre usuario y botones. Con dos clases a propósito: el
+   margin: 0 de .avba-header-btn (que quita el margen que el navegador o la
+   pantalla den a los botones) pesaba lo mismo, venía después y los dejaba
+   pegados. */
+.avba-header .avba-header-acciones > * + * { margin-left: 8px; }
+
+.avba-header-usuario {
+  display: inline-flex;
+  align-items: center;
+  max-width: 280px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: var(--avba-radio-pill);
+  background: rgba(255, 255, 255, .07);
+  color: rgba(255, 255, 255, .92);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.avba-header-usuario > .ico { width: 15px; height: 15px; margin-right: 7px; opacity: .85; }
+.avba-header-usuario > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.avba-header-btn {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: center;
+  column-gap: 7px;
+  min-height: 34px;
+  min-width: 36px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: var(--avba-radio-sm);
+  background: rgba(255, 255, 255, .04);
+  color: #fff;
+  font-family: var(--avba-fuente);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.avba-header-btn:hover { background: rgba(255, 255, 255, .13); border-color: rgba(255, 255, 255, .42); }
+.avba-header-btn:active { background: rgba(255, 255, 255, .2); }
+.avba-header-btn .ico { width: 16px; height: 16px; }
+
+@media (pointer: coarse) {
+  .avba-header-btn,
+  .avba-header-volver { min-height: 44px; min-width: 44px; }
+}
+@media (max-width: 640px) {
+  .avba-header {
+    min-height: 56px;
+    padding: 8px 12px;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+  }
+  .avba-header-volver { margin-left: -2px; margin-right: 8px; }
+  .avba-header-logo { width: 34px; height: 34px; margin-right: 10px; border-radius: 9px; }
+  .avba-header-logo img { width: 27px; height: 27px; }
+  .avba-header-titulo { font-size: 15px; }
+  .avba-header-sub { font-size: 11.5px; }
+  .avba-header-acciones { margin-left: 8px; }
+  .avba-header .avba-header-acciones > * + * { margin-left: 6px; }
+  .avba-header-usuario { display: none; }
+  .avba-header-btn { padding: 0 10px; }
+  .avba-header-btn-txt {                 /* se oculta a la vista, no al lector de pantalla */
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .avba-header-btn .ico { width: 18px; height: 18px; }
+}
+@media print {
+  .avba-header {
+    position: static;
+    background: #fff !important;
+    color: #000;
+    border-bottom: 2px solid #000;
+    box-shadow: none;
+  }
+  .avba-header-titulo { color: #000; }
+  .avba-header-sub { color: #333; }
+  .avba-header-acciones, .avba-header-volver { display: none !important; }
+}
+
+
+/* ── 7. Pestañas (.avba-tabs / .avba-tab) ──────────────────────────────
+   Un solo renglón: si no caben, se deslizan de lado (con el dedo, la rueda o
+   el teclado) y el borde que tiene más pestañas se desvanece (js/movil.js
+   pone avba-mas-der / avba-mas-izq). Nunca se parten en dos renglones.
+   La activa se marca con .active, .activo, .on, aria-selected="true" o
+   aria-current: lo que ya use el código de la pantalla. */
+.avba-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--avba-borde);
+  font-family: var(--avba-fuente);
+}
+.avba-tabs::-webkit-scrollbar { display: none; }
+.avba-tabs.avba-mas-der {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+}
+.avba-tabs.avba-mas-izq {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent);
+          mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent);
+}
+.avba-tabs.avba-mas-der.avba-mas-izq {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+          mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+}
+
+/* Franja blanca a todo lo ancho; adentro, las pestañas alineadas al contenido:
+   <div class="avba-tabs-barra"><nav class="avba-tabs avba-contenedor">…</nav></div> */
+.avba-tabs-barra {
+  background: var(--avba-superficie);
+  border-bottom: 1px solid var(--avba-borde);
+}
+.avba-tabs-barra > .avba-tabs { border-bottom: 0; }
+
+.avba-tab {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: center;
+  column-gap: 8px;
+  min-height: 46px;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--avba-radio-sm) var(--avba-radio-sm) 0 0;
+  background: transparent;
+  color: var(--avba-texto-sub);
+  font-family: var(--avba-fuente);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .15s ease, background-color .15s ease;
+}
+.avba-tab::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+  transition: background-color .15s ease;
+}
+.avba-tab:hover { color: var(--avba-texto); background: rgba(24, 95, 165, .05); }
+/* El anillo de foco va por dentro: la barra recorta lo que sobresale
+   (overflow-y: hidden, para deslizarse sólo de lado) y por fuera sólo se
+   veía una astilla a la derecha. */
+.avba-tab:focus-visible { outline-offset: -3px; }
+.avba-tab .ico { width: 16px; height: 16px; }
+.avba-tab.active,
+.avba-tab.activo,
+.avba-tab.on,
+.avba-tab[aria-selected="true"],
+.avba-tab[aria-current]:not([aria-current="false"]) { color: var(--avba-azul-osc); }
+.avba-tab.active::after,
+.avba-tab.activo::after,
+.avba-tab.on::after,
+.avba-tab[aria-selected="true"]::after,
+.avba-tab[aria-current]:not([aria-current="false"])::after { background: var(--avba-azul); }
+.avba-tab:disabled,
+.avba-tab[aria-disabled="true"] { color: var(--avba-texto-hint); background: transparent; cursor: not-allowed; opacity: .75; }
+
+/* Contador dentro de la pestaña: <span class="avba-tab-cuenta">29</span>.
+   Con un estado (avba-estado-bad…) va relleno de ese color. */
+.avba-tab-cuenta {
+  display: inline-block;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--avba-radio-pill);
+  background: #E6ECF4;
+  color: #33415C;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.avba-tab.active .avba-tab-cuenta,
+.avba-tab.activo .avba-tab-cuenta,
+.avba-tab.on .avba-tab-cuenta,
+.avba-tab[aria-selected="true"] .avba-tab-cuenta,
+.avba-tab[aria-current]:not([aria-current="false"]) .avba-tab-cuenta { background: var(--avba-azul); color: #fff; }
+
+/* Variante «píldora», para sub-secciones o filtros (dos a cinco opciones) */
+.avba-tabs.avba-tabs-pildora {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--avba-borde);
+  border-radius: var(--avba-radio);
+  background: var(--avba-superficie-3);
+}
+.avba-tabs-pildora .avba-tab {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.avba-tabs-pildora .avba-tab + .avba-tab { margin-left: 2px; }
+.avba-tabs-pildora .avba-tab::after { display: none; }
+.avba-tabs-pildora .avba-tab:hover { background: rgba(255, 255, 255, .6); }
+.avba-tabs-pildora .avba-tab.active,
+.avba-tabs-pildora .avba-tab.activo,
+.avba-tabs-pildora .avba-tab.on,
+.avba-tabs-pildora .avba-tab[aria-selected="true"],
+.avba-tabs-pildora .avba-tab[aria-current]:not([aria-current="false"]) {
+  background: #fff;
+  color: var(--avba-navy);
+  box-shadow: 0 1px 2px rgba(11, 37, 69, .12), 0 1px 1px rgba(11, 37, 69, .06);
+}
+@media (pointer: coarse) {
+  .avba-tab { min-height: 48px; }
+  .avba-tabs-pildora .avba-tab { min-height: 40px; }
+}
+
+
+/* ── 8. Indicadores (.avba-kpis / .avba-kpi) ───────────────────────────
+   Arriba la etiqueta y, a su derecha, el ícono en ficha del color de su
+   estado; abajo la cifra grande en Montserrat con números tabulares, a todo
+   lo ancho de la tarjeta (la etiqueta arriba y la cifra abajo, como en la
+   demo de flotilla). El HTML no cambia de orden (ícono, cifra, etiqueta,
+   nota): la rejilla los acomoda.
+
+   La cifra NUNCA se corta con «…»: un monto cortado se lee como otro
+   número. Antes iba junto al ícono y le quedaban 84 a 135 px: «$20,900.50»
+   salía «$20,900…» en un teléfono de 360. Ahora tiene la tarjeta entera; si
+   ni así cabe, ocupa el relleno de la tarjeta en lugar de cortarse. Para
+   montos ($1,234,567.89): avba-kpi-num-sm. Medido con esa cifra, cabe
+   completa a 320, 360, 412, 768, 1024 y 1366 px; por eso las tarjetas no
+   bajan de 180 px de ancho (seis por renglón en 1366).
+
+   Mientras carga: clase avba-cargando (barra gris que brilla). Al terminar
+   se escribe la cifra, 0 si no hay nada; «—» sólo si hubo un error (con
+   title que lo explique). */
+.avba-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.avba-kpi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--avba-borde);
+  border-radius: var(--avba-radio);
+  background: var(--avba-superficie);
+  box-shadow: var(--avba-sombra-1);
+  color: var(--avba-texto);
+  font-family: var(--avba-fuente);
+  text-align: left;
+  text-decoration: none;
+  --avba-e-txt: var(--avba-info-txt);
+  --avba-e-fondo: var(--avba-info-fondo);
+}
+.avba-kpi-etq {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  display: block;
+  min-width: 0;
+  margin: 0;
+  color: var(--avba-texto-sub);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.avba-kpi-icono {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin: -2px -4px 0 10px;
+  border-radius: 10px;
+  background: var(--avba-e-fondo);
+  color: var(--avba-e-txt);
+}
+.avba-kpi-icono .ico { width: 18px; height: 18px; }
+.avba-kpi-num {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: block;
+  min-width: 0;
+  margin-top: 6px;
+  color: var(--avba-navy);
+  font-family: var(--avba-fuente-titulos);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;           /* sin partir ni cortar: overflow visible a propósito */
+}
+.avba-kpi-num-sm { font-size: 19px; }        /* montos ($1,234,567.89) */
+.avba-kpi-nota {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: block;
+  margin-top: 4px;
+  color: var(--avba-e-txt);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+/* Indicador que funciona como filtro: <button class="avba-kpi" aria-pressed="false"> */
+a.avba-kpi, button.avba-kpi { width: 100%; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+a.avba-kpi:hover, button.avba-kpi:hover { border-color: #B6C6DA; box-shadow: var(--avba-sombra-2); }
+.avba-kpi[aria-pressed="true"], .avba-kpi.activo {
+  border-color: var(--avba-azul);
+  box-shadow: 0 0 0 1px var(--avba-azul), var(--avba-sombra-2);
+}
+/* Esqueleto mientras carga */
+.avba-kpi.avba-cargando .avba-kpi-num {
+  width: 4.5ch;
+  max-width: 100%;
+  border-radius: 6px;
+  color: transparent !important;
+  background: linear-gradient(90deg, #E6ECF3 0%, #F3F6FA 45%, #E6ECF3 90%);
+  background-size: 300% 100%;
+  -webkit-animation: avba-brillo 1.3s ease-in-out infinite;
+          animation: avba-brillo 1.3s ease-in-out infinite;
+}
+.avba-kpi.avba-cargando .avba-kpi-icono { opacity: .55; }
+@media (max-width: 640px) {
+  .avba-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .avba-kpis > .avba-kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }   /* sin huecos */
+  .avba-kpi { padding: 12px; }
+  .avba-kpi-icono { width: 30px; height: 30px; margin: -2px -2px 0 8px; border-radius: 9px; }
+  .avba-kpi-icono .ico { width: 16px; height: 16px; }
+  .avba-kpi-num { margin-top: 4px; font-size: 22px; }
+  .avba-kpi-num-sm { font-size: 17px; }
+  .avba-kpi-etq { font-size: 12.5px; }
+}
+/* Teléfonos angostos: dos tarjetas por renglón dejan 137 px para la cifra
+   a 360 px de ancho y 117 a 320. */
+@media (max-width: 380px) {
+  .avba-kpi-num { font-size: 20px; }
+  .avba-kpi-num-sm { font-size: 16px; }
+}
+@media (max-width: 340px) {
+  .avba-kpi-num { font-size: 18px; }
+  .avba-kpi-num-sm { font-size: 15px; }
+}
+
+
+/* ── 9. Botones (.avba-btn) ────────────────────────────────────────────
+   Sin variante es el secundario (blanco con borde). Variantes: primary,
+   secondary, ghost, danger, danger-outline, success. Tamaños: sm, lg, block
+   e icon (sólo ícono, 36×36, SIEMPRE con aria-label). En pantallas táctiles
+   miden al menos 44 px de alto. Ícono y texto se separan con la rejilla
+   (no con gap de flex, que Safari viejo no conoce). */
+.avba-btn {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: center;
+  column-gap: 8px;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--avba-borde-fuerte);
+  border-radius: var(--avba-radio-sm);
+  background: var(--avba-superficie);
+  color: var(--avba-azul-osc);
+  box-shadow: 0 1px 1px rgba(11, 37, 69, .04);
+  font-family: var(--avba-fuente);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-align: center;
+  text-decoration: none;
+  text-transform: none;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: pointer;
+  -webkit-user-select: none;
+     -moz-user-select: none;
+          user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.avba-btn:hover { background: #F3F7FC; border-color: #A9BBD1; }
+.avba-btn:active { background: #E8EFF8; }
+.avba-btn .ico { width: 16px; height: 16px; }
+
+.avba-btn-secondary { background: var(--avba-superficie); border-color: var(--avba-borde-fuerte); color: var(--avba-azul-osc); }
+
+.avba-btn-primary {
+  background: var(--avba-azul);
+  border-color: var(--avba-azul);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(12, 68, 124, .25);
+}
+.avba-btn-primary:hover { background: var(--avba-azul-osc); border-color: var(--avba-azul-osc); }
+.avba-btn-primary:active { background: #0A3A6A; border-color: #0A3A6A; }
+
+.avba-btn-ghost { background: transparent; border-color: transparent; color: var(--avba-azul); box-shadow: none; }
+.avba-btn-ghost:hover { background: #EDF3FA; border-color: transparent; }
+.avba-btn-ghost:active { background: #E2EBF6; }
+
+.avba-btn-danger {
+  background: #B42318;
+  border-color: #B42318;
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(180, 35, 24, .25);
+}
+.avba-btn-danger:hover { background: #912018; border-color: #912018; }
+.avba-btn-danger:active { background: #7A1B14; border-color: #7A1B14; }
+
+.avba-btn-danger-outline { background: var(--avba-superficie); border-color: #EBB8B2; color: #B42318; }
+.avba-btn-danger-outline:hover { background: #FEF3F2; border-color: #DE958C; }
+.avba-btn-danger-outline:active { background: #FDE7E5; }
+
+.avba-btn-success {
+  background: var(--avba-ok-txt);
+  border-color: var(--avba-ok-txt);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(29, 107, 53, .25);
+}
+.avba-btn-success:hover { background: #175A2C; border-color: #175A2C; }
+.avba-btn-success:active { background: #124A24; border-color: #124A24; }
+
+.avba-btn-sm { min-height: 32px; padding: 0 12px; column-gap: 6px; font-size: 12.5px; }
+.avba-btn-sm .ico { width: 14px; height: 14px; }
+.avba-btn-lg { min-height: 44px; padding: 0 20px; font-size: 15px; }
+.avba-btn-lg .ico { width: 18px; height: 18px; }
+.avba-btn-block { display: grid; width: 100%; }
+.avba-btn-icon { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
+.avba-btn-icon.avba-btn-sm { width: 32px; min-width: 32px; height: 32px; min-height: 32px; }
+.avba-btn-icon .ico { width: 18px; height: 18px; }
+.avba-btn-icon.avba-btn-sm .ico { width: 16px; height: 16px; }
+
+/* Trabajando: aria-busy="true" muestra un giro antes del texto */
+.avba-btn[aria-busy="true"] { cursor: progress; }
+.avba-btn[aria-busy="true"]::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  -webkit-animation: avba-giro .7s linear infinite;
+          animation: avba-giro .7s linear infinite;
+}
+
+/* Deshabilitado: gris con texto legible (4.7:1), nunca blanco sobre gris */
+.avba-btn:disabled, .avba-btn:disabled:hover, .avba-btn:disabled:active,
+.avba-btn[aria-disabled="true"], .avba-btn[aria-disabled="true"]:hover, .avba-btn[aria-disabled="true"]:active,
+.avba-btn.is-disabled, .avba-btn.is-disabled:hover, .avba-btn.is-disabled:active {
+  background: #E6EAF0;
+  border-color: #E6EAF0;
+  color: #5B6678;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+a.avba-btn[aria-disabled="true"], a.avba-btn.is-disabled { pointer-events: none; }
+
+@media (pointer: coarse) {
+  .avba-btn, .avba-btn-sm, .avba-btn-lg { min-height: 44px; }
+  .avba-btn-icon, .avba-btn-icon.avba-btn-sm { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+}
+
+
+/* ── 10. Insignias, puntos y tarjetas ──────────────────────────────────
+   <span class="avba-badge avba-estado-ok">Aprobado</span>
+   Texto en formato oración («Por vencer», no «POR VENCER»). Con punto o
+   ícono adelante si ayuda: <span class="dot dot-warn"></span>. */
+.avba-badge {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  column-gap: 5px;
+  min-height: 22px;
+  margin: 0;
+  padding: 2px 9px;
+  border-radius: var(--avba-radio-pill);
+  background: var(--avba-e-fondo);
+  color: var(--avba-e-txt);
+  box-shadow: inset 0 0 0 1px var(--avba-e-borde);
+  font-family: var(--avba-fuente);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  vertical-align: middle;
+  --avba-e-txt: var(--avba-neutral-txt);
+  --avba-e-fondo: var(--avba-neutral-fondo);
+  --avba-e-borde: var(--avba-neutral-borde);
+  --avba-e-solido: var(--avba-neutral-solido);
+}
+.avba-badge .ico { width: 13px; height: 13px; }
+.avba-badge .dot { width: 7px; height: 7px; }
+.avba-badge-oro {                       /* distinción de la marca (p. ej. el rol ADMINISTRATIVO) */
+  --avba-e-txt: #7A5A0F;
+  --avba-e-fondo: #FBF3DC;
+  --avba-e-borde: #EAD9A6;
+}
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--avba-neutral-solido);
+  vertical-align: .06em;
+}
+.dot-ok { background: var(--avba-ok-solido); }
+.dot-warn { background: var(--avba-warn-solido); }
+.dot-bad { background: var(--avba-bad-solido); }
+.dot-info { background: var(--avba-info-solido); }
+.dot-neutral { background: var(--avba-neutral-solido); }
+
+.avba-card {
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--avba-borde);
+  border-radius: var(--avba-radio);
+  background: var(--avba-superficie);
+  box-shadow: var(--avba-sombra-1);
+  color: var(--avba-texto);
+  /* Sin overflow:hidden a propósito: una tabla adentro nunca queda recortada
+     (la tabla se desliza dentro de su propio .avba-tabla). */
+}
+.avba-card-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0 0 12px;
+}
+.avba-card-encabezado { flex: 1 1 auto; min-width: 0; margin-right: 12px; }
+.avba-card-titulo {
+  margin: 0;
+  color: var(--avba-navy);
+  font-family: var(--avba-fuente-titulos);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.avba-card-sub { margin: 2px 0 0; color: var(--avba-texto-sub); font-size: 12.5px; line-height: 1.4; }
+.avba-card-acciones { display: flex; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.avba-card-acciones > * { margin: 2px 0 2px 8px; }
+/* Tarjeta sin relleno, para una tabla de orilla a orilla */
+.avba-card-flush { padding: 0; }
+.avba-card-flush > .avba-card-cabecera { margin: 0; padding: 14px 18px; border-bottom: 1px solid var(--avba-borde-suave); }
+.avba-card-flush > .avba-card-cuerpo { padding: 16px 18px; }
+.avba-card-flush > .avba-tabla { border: 0; border-radius: 0; box-shadow: none; }
+.avba-card-flush > .avba-tabla:first-child { border-top-left-radius: var(--avba-radio); border-top-right-radius: var(--avba-radio); }
+.avba-card-flush > .avba-tabla:last-child { border-bottom-left-radius: var(--avba-radio); border-bottom-right-radius: var(--avba-radio); }
+@media (max-width: 640px) {
+  .avba-card { padding: 14px; }
+  .avba-card-flush { padding: 0; }
+  .avba-card-flush > .avba-card-cabecera { padding: 12px 14px; }
+  .avba-card-acciones { width: 100%; margin: 8px 0 0; }
+  .avba-card-acciones > * { margin: 2px 8px 2px 0; }
+}
+
+
+/* ── 11. Tablas (.avba-tabla) ──────────────────────────────────────────
+   <div class="avba-tabla"><table>…</table></div>
+   El contenedor se desliza de lado si la tabla no cabe (nunca la recorta).
+   El encabezado se queda fijo arriba cuando el contenedor tiene alto máximo:
+   clase avba-tabla-alta (70 % de la pantalla) o style="--avba-tabla-alto:420px".
+   Ayudas por celda: .nowrap (fechas, folios), .num (montos y cantidades a la
+   derecha, cifras tabulares), .centro, .fin (acciones a la derecha).
+   En teléfono, js/movil.js vuelve cada renglón una tarjeta, como con las
+   demás tablas (para dejarla como tabla: data-avba-tabla="fija"). */
+.avba-tabla {
+  position: relative;
+  max-width: 100%;
+  max-height: var(--avba-tabla-alto, none);
+  margin: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--avba-borde);
+  border-radius: var(--avba-radio);
+  background: var(--avba-superficie);
+}
+.avba-tabla.avba-tabla-alta { --avba-tabla-alto: 70vh; }
+.avba-tabla > table {
+  width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--avba-texto);
+  font-family: var(--avba-fuente);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.avba-tabla thead th {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--avba-borde);
+  background: var(--avba-superficie-2);
+  color: var(--avba-texto-sub);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.avba-tabla td,
+.avba-tabla tbody th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--avba-borde-suave);
+  vertical-align: middle;
+}
+.avba-tabla tbody th { font-weight: 600; text-align: left; }
+.avba-tabla tbody tr:last-child > td,
+.avba-tabla tbody tr:last-child > th { border-bottom: 0; }
+@media (hover: hover) {                 /* en pantallas táctiles el «hover» se queda pegado tras tocar */
+  .avba-tabla tbody tr:hover > td,
+  .avba-tabla tbody tr:hover > th { background: #F6F9FD; }
+}
+.avba-tabla tfoot td, .avba-tabla tfoot th {
+  position: static;
+  border-top: 1px solid var(--avba-borde);
+  border-bottom: 0;
+  background: var(--avba-superficie-2);
+  color: var(--avba-texto);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.avba-tabla .nowrap { white-space: nowrap; }
+.avba-tabla .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.avba-tabla .centro { text-align: center; }
+.avba-tabla .fin { text-align: right; white-space: nowrap; }
+.avba-tabla .fin > * + * { margin-left: 6px; }
+.avba-tabla .avba-txt-hint { font-size: 12.5px; }
+.avba-tabla-compacta th { padding: 8px 10px; }
+.avba-tabla-compacta td { padding: 7px 10px; font-size: 13px; }
+/* En teléfono, con la tabla convertida en tarjetas (js/movil.js marca el
+   contenedor con avba-con-tarjetas), el marco sobra: cada tarjeta trae el suyo. */
+@media (max-width: 640px) {
+  .avba-tabla.avba-con-tarjetas {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .avba-card-flush > .avba-tabla.avba-con-tarjetas { padding: 0 2px; }
+}
+
+
+/* ── 12. Vacío, carga y error ──────────────────────────────────────────
+   <div class="avba-vacio">
+     <span class="avba-vacio-icono"><span class="ico ico-inbox" aria-hidden="true"></span></span>
+     <p class="avba-vacio-titulo">Sin pendientes</p>
+     <p class="avba-vacio-texto">Cuando un inspector envíe una inspección aparecerá aquí.</p>
+     <button class="avba-btn">Recargar</button>
+   </div>
+   Error: la misma pieza con avba-estado-bad y un botón «Reintentar».
+   Cargando: <div class="avba-carga" role="status"><span class="avba-spinner"></span>Cargando…</div>
+   o líneas de esqueleto: <div class="avba-carga-lineas"><span class="avba-skel"></span>…</div> */
+.avba-vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  padding: 32px 16px;
+  color: var(--avba-texto-sub);
+  font-family: var(--avba-fuente);
+  text-align: center;
+  --avba-e-txt: #5B6B82;
+  --avba-e-fondo: #EEF2F7;
+}
+.avba-vacio-icono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  margin: 0 0 12px;
+  border-radius: 50%;
+  background: var(--avba-e-fondo);
+  color: var(--avba-e-txt);
+}
+.avba-vacio-icono .ico { width: 24px; height: 24px; }
+.avba-vacio-titulo {
+  margin: 0;
+  color: var(--avba-texto);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.avba-vacio-texto {
+  max-width: 46ch;
+  margin: 4px 0 0;
+  color: var(--avba-texto-sub);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.avba-vacio > .avba-btn { margin-top: 14px; }
+.avba-vacio-compacto { padding: 18px 12px; }
+.avba-vacio-compacto .avba-vacio-icono { width: 40px; height: 40px; margin-bottom: 8px; }
+.avba-vacio-compacto .avba-vacio-icono .ico { width: 20px; height: 20px; }
+
+.avba-carga {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 24px 16px;
+  color: var(--avba-texto-sub);
+  font-family: var(--avba-fuente);
+  font-size: 13.5px;
+}
+.avba-carga > .avba-spinner { margin-right: 10px; }
+.avba-spinner {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(24, 95, 165, .18);
+  border-top-color: var(--avba-azul);
+  border-radius: 50%;
+  vertical-align: middle;
+  -webkit-animation: avba-giro .8s linear infinite;
+          animation: avba-giro .8s linear infinite;
+}
+.avba-spinner-lg { width: 28px; height: 28px; border-width: 3px; }
+.avba-carga-lineas { padding: 14px 16px; }
+.avba-skel {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #E6ECF3 0%, #F3F6FA 45%, #E6ECF3 90%);
+  background-size: 300% 100%;
+  -webkit-animation: avba-brillo 1.3s ease-in-out infinite;
+          animation: avba-brillo 1.3s ease-in-out infinite;
+}
+.avba-skel + .avba-skel { margin-top: 10px; }
+.avba-skel-corta { width: 40%; }
+.avba-skel-media { width: 65%; }
+.avba-skel-alta { height: 32px; border-radius: 8px; }
+@-webkit-keyframes avba-giro { to { -webkit-transform: rotate(360deg); transform: rotate(360deg); } }
+@keyframes avba-giro { to { -webkit-transform: rotate(360deg); transform: rotate(360deg); } }
+@-webkit-keyframes avba-brillo { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@keyframes avba-brillo { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+
+/* ── 13. Avisos en la página (.avba-aviso) ─────────────────────────────
+   <div class="avba-aviso avba-estado-warn" role="status">
+     <span class="ico ico-triangle-alert" aria-hidden="true"></span>
+     <div><b class="avba-aviso-titulo">Documentos por vencer</b> 3 equipos vencen esta semana.</div>
+   </div> */
+.avba-aviso {
+  display: flex;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--avba-e-borde);
+  border-radius: 10px;
+  background: var(--avba-e-fondo);
+  color: var(--avba-e-txt);
+  font-family: var(--avba-fuente);
+  font-size: 13.5px;
+  line-height: 1.45;
+  --avba-e-txt: var(--avba-info-txt);
+  --avba-e-fondo: var(--avba-info-fondo);
+  --avba-e-borde: var(--avba-info-borde);
+}
+.avba-aviso > .ico:first-child { width: 18px; height: 18px; margin: 1px 10px 0 0; }
+.avba-aviso > div, .avba-aviso > p { flex: 1 1 auto; min-width: 0; margin: 0; }
+.avba-aviso-titulo { font-weight: 700; }
+.avba-aviso > .avba-btn { flex: none; margin: -4px -6px -4px 12px; }
+
+
+/* ── 14. Ventanas (.avba-modal-fondo / .avba-modal) ────────────────────
+   <div class="avba-modal-fondo" hidden>
+     <div class="avba-modal avba-modal-md" role="dialog" aria-modal="true" aria-labelledby="mi-tit">
+       <div class="avba-modal-cabecera">
+         <div class="avba-modal-encabezado">
+           <h2 class="avba-modal-titulo" id="mi-tit">Nuevo usuario</h2>
+           <p class="avba-modal-sub">Datos de acceso</p>
+         </div>
+         <button type="button" class="avba-modal-cerrar" aria-label="Cerrar"></button>
+       </div>
+       <div class="avba-modal-cuerpo">…</div>
+       <div class="avba-modal-pie">…botones…</div>
+     </div>
+   </div>
+
+   Anchos: sm 480, md 640 (el de siempre), lg 720, xl 960. Sólo el cuerpo se
+   desliza; cabecera y pie (con los botones) quedan siempre a la vista. En
+   teléfono sale desde abajo como hoja. La equis se dibuja sola: el botón
+   .avba-modal-cerrar va vacío.
+
+   Ventanas que ya existían (class="overlay avba-modal-fondo" y class="modal
+   avba-modal"): las reglas de la pantalla vienen DESPUÉS de esta hoja y
+   antes le ganaban (.overlay { align-items: center; padding: 20px },
+   .modal { padding: 28px 24px; overflow-y: auto }): la hoja no salía desde
+   abajo y se deslizaba la ventana entera. Por eso aquí lo que decide el
+   acomodo pesa dos clases: las partes se escriben .avba-modal
+   .avba-modal-cabecera, etc., y el fondo y la caja se refuerzan abajo. Le
+   ganan a cualquier regla de una sola clase de la pantalla; las de más peso
+   (.overlay .modal, #id .modal-body) hay que limitarlas en la pantalla con
+   :not(.avba-modal) (DISENO.md, sección 6.10). Abrir y cerrar (display,
+   opacity, la clase .open o hidden) y el z-index siguen siendo de la
+   pantalla. */
+.avba-modal-fondo {
+  position: fixed;
+  top: var(--avba-vv-arriba, 0px);      /* con el teclado del teléfono abierto, sólo */
+  right: 0;
+  bottom: var(--avba-vv-abajo, 0px);    /* la parte que se ve (js/movil.js, sección 10) */
+  left: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(11, 37, 69, .5);
+  -webkit-animation: avba-fondo-entra .18s ease-out;
+          animation: avba-fondo-entra .18s ease-out;
+}
+.avba-modal-fondo[hidden] { display: none !important; }
+.avba-modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: calc(100vh - 48px);
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;            /* sólo recorta las esquinas: el cuerpo se desliza adentro */
+  border-radius: var(--avba-radio-lg);
+  background: var(--avba-superficie);
+  box-shadow: var(--avba-sombra-3);
+  color: var(--avba-texto);
+  font-family: var(--avba-fuente);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+  -webkit-animation: avba-modal-entra .2s ease-out;
+          animation: avba-modal-entra .2s ease-out;
+}
+.avba-modal.avba-modal-sm { max-width: 480px; }
+.avba-modal.avba-modal-md { max-width: 640px; }
+.avba-modal.avba-modal-lg { max-width: 720px; }
+.avba-modal.avba-modal-xl { max-width: 960px; }
+.avba-modal:focus { outline: none; }
+
+/* Refuerzo para las ventanas que ya existían. El fondo va sin animación de
+   entrada: Admin, Administrativo y Presupuestos dejan su ventana en la
+   página con opacidad 0 y la animación la habría hecho aparecer un instante
+   al cargar. La caja sí conserva su entrada (la de la pantalla o la de la
+   capa), así que las que se abren con display siguen entrando con
+   movimiento. */
+.overlay.avba-modal-fondo {
+  top: var(--avba-vv-arriba, 0px);
+  right: 0;
+  bottom: var(--avba-vv-abajo, 0px);
+  left: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  overflow: hidden;
+  background: rgba(11, 37, 69, .5);
+  -webkit-animation: none;
+          animation: none;
+}
+.avba-modal-fondo > .avba-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 48px);
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--avba-radio-lg);
+  background: var(--avba-superficie);
+  box-shadow: var(--avba-sombra-3);
+}
+/* Si la pantalla envuelve las partes en un <form>, el formulario hace de
+   columna: el cuerpo se sigue deslizando solo. */
+.avba-modal > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+}
+
+.avba-modal .avba-modal-cabecera {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  margin: 0;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--avba-borde-suave);
+  background: transparent;
+}
+.avba-modal-icono {                     /* ficha de color junto al título (opcional) */
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin: -2px 12px 0 0;
+  border-radius: 50%;
+  background: var(--avba-e-fondo);
+  color: var(--avba-e-txt);
+  --avba-e-txt: var(--avba-info-txt);
+  --avba-e-fondo: var(--avba-info-fondo);
+}
+.avba-modal-icono .ico { width: 20px; height: 20px; }
+.avba-modal .avba-modal-encabezado { flex: 1 1 auto; min-width: 0; margin: 0; padding-top: 2px; }
+.avba-modal .avba-modal-titulo {
+  margin: 0;
+  color: var(--avba-navy);
+  font-family: var(--avba-fuente-titulos);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.005em;
+}
+.avba-modal .avba-modal-sub { margin: 3px 0 0; color: var(--avba-texto-sub); font-size: 13px; line-height: 1.4; }
+.avba-modal .avba-modal-cerrar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 0;
+  min-height: 0;
+  margin: -6px -8px 0 12px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--avba-radio-sm);
+  background: transparent;
+  color: var(--avba-texto-sub);
+  font-size: 0;                         /* el texto que traiga (×) no se ve: la equis es la de abajo */
+  line-height: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s ease, color .15s ease;
+}
+.avba-modal .avba-modal-cerrar:hover { background: var(--avba-superficie-3); color: var(--avba-texto); }
+/* La equis: dos trazos con degradados (sirve en cualquier navegador) y, donde
+   hay máscaras, el ícono x.svg. Va en ::before porque ::after lo usa
+   css/movil.css para agrandar el área táctil. */
+.avba-modal .avba-modal-cerrar::before {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 16px;
+  background:
+    linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(-45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px));
+}
+@supports ((-webkit-mask-image: none) or (mask-image: none)) {
+  .avba-modal .avba-modal-cerrar::before {
+    width: 20px;
+    height: 20px;
+    background: currentColor;
+    -webkit-mask: url('../assets/iconos/x.svg') center / 100% 100% no-repeat;
+            mask: url('../assets/iconos/x.svg') center / 100% 100% no-repeat;
+  }
+}
+.avba-modal .avba-modal-cuerpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  padding: 18px 20px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+/* Pie: los botones se separan con margen (no con gap de flex, que Safari
+   viejo no conoce); el relleno ya descuenta esos 4 px. Si no caben en un
+   renglón bajan al siguiente con la misma separación. gap: 0 y flex: 0 1
+   auto deshacen lo que traiga el pie de una ventana adaptada (.modal-btns
+   { gap: 8px } y botones con flex: 1): si no, la separación se duplicaba y
+   los botones se estiraban a lo ancho. */
+.avba-modal .avba-modal-pie {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  margin: 0;
+  padding: 8px 16px;
+  border-top: 1px solid var(--avba-borde-suave);
+  background: var(--avba-superficie-2);
+}
+.avba-modal .avba-modal-pie > * { flex: 0 1 auto; margin: 4px; }
+.avba-modal .avba-modal-pie > .avba-modal-pie-izq { margin-right: auto; }   /* p. ej. «Eliminar», lejos de «Guardar» */
+@-webkit-keyframes avba-fondo-entra { from { opacity: 0; } to { opacity: 1; } }
+@keyframes avba-fondo-entra { from { opacity: 0; } to { opacity: 1; } }
+@-webkit-keyframes avba-modal-entra { from { opacity: 0; -webkit-transform: translateY(10px) scale(.985); transform: translateY(10px) scale(.985); } to { opacity: 1; -webkit-transform: none; transform: none; } }
+@keyframes avba-modal-entra { from { opacity: 0; -webkit-transform: translateY(10px) scale(.985); transform: translateY(10px) scale(.985); } to { opacity: 1; -webkit-transform: none; transform: none; } }
+@-webkit-keyframes avba-hoja-entra { from { -webkit-transform: translateY(40px); transform: translateY(40px); opacity: .4; } to { -webkit-transform: none; transform: none; opacity: 1; } }
+@keyframes avba-hoja-entra { from { -webkit-transform: translateY(40px); transform: translateY(40px); opacity: .4; } to { -webkit-transform: none; transform: none; opacity: 1; } }
+@media (pointer: coarse) {
+  .avba-modal .avba-modal-cerrar { width: 44px; height: 44px; margin: -10px -12px 0 8px; }
+}
+/* Teléfono: hoja desde abajo, a todo lo ancho, con el pie sobre la franja
+   segura del iPhone. Un solo lugar que se desliza: el cuerpo. */
+@media (max-width: 640px) {
+  .avba-modal-fondo,
+  .overlay.avba-modal-fondo { align-items: flex-end; padding: 12px 0 0; }
+  .avba-modal,
+  .avba-modal.avba-modal-sm, .avba-modal.avba-modal-md, .avba-modal.avba-modal-lg, .avba-modal.avba-modal-xl,
+  .avba-modal-fondo > .avba-modal {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100vh - 12px);
+    max-height: 100%;
+    border-radius: var(--avba-radio-lg) var(--avba-radio-lg) 0 0;
+    -webkit-animation-name: avba-hoja-entra;
+            animation-name: avba-hoja-entra;
+    -webkit-animation-duration: .24s;
+            animation-duration: .24s;
+  }
+  .avba-modal .avba-modal-cabecera { padding: 16px 16px 12px; }
+  .avba-modal .avba-modal-cuerpo { padding: 16px; }
+  .avba-modal .avba-modal-pie {
+    padding: 6px 12px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Los botones se reparten el renglón. Si juntos no caben, el que sobra
+     baja a un renglón propio, y una etiqueta que ni sola cabe se parte en
+     dos líneas: antes se cortaba por los dos lados («nviar certificado y
+     notifica»). */
+  .avba-modal .avba-modal-pie > * {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-left: 10px;
+    padding-right: 10px;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .avba-modal .avba-modal-pie > .avba-modal-pie-izq { margin-right: 4px; }
+}
+
+
+/* ── 15. Campos de formulario (.avba-campo / .avba-input) ──────────────
+   <div class="avba-campo">
+     <label class="avba-campo-etq" for="x">Correo <span class="avba-req" aria-hidden="true">*</span></label>
+     <input class="avba-input" id="x" type="email">
+     <p class="avba-campo-ayuda">Le llegará el certificado.</p>
+   </div>
+   Error: aria-invalid="true" en el campo y <p class="avba-campo-error">…</p>.
+   En pantallas táctiles la letra es de 16 px y el alto de 44 (también las
+   fechas): el iPhone no acerca la página. El borde (--avba-borde-campo)
+   pasa 3:1: un campo blanco sobre tarjeta blanca no tiene otra orilla. */
+.avba-campo { display: block; min-width: 0; margin: 0 0 14px; }
+.avba-campo:last-child { margin-bottom: 0; }
+.avba-campo-etq {
+  display: block;
+  margin: 0 0 6px;
+  color: #33415C;
+  font-family: var(--avba-fuente);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.avba-req { margin-left: 2px; color: var(--avba-bad-txt); }
+.avba-input {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1.5px solid var(--avba-borde-campo);
+  border-radius: var(--avba-radio-sm);
+  background-color: var(--avba-superficie);
+  color: var(--avba-texto);
+  box-shadow: none;
+  font-family: var(--avba-fuente);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  -webkit-appearance: none;
+     -moz-appearance: none;
+          appearance: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.avba-input::-webkit-input-placeholder { color: #6B7585; opacity: 1; }
+.avba-input::placeholder { color: #6B7585; opacity: 1; }
+.avba-input:hover { border-color: var(--avba-borde-campo-hover); }
+.avba-input:focus { outline: none; border-color: var(--avba-azul); box-shadow: 0 0 0 3px rgba(24, 95, 165, .22); }
+.avba-input[aria-invalid="true"] { border-color: var(--avba-bad-solido); }
+.avba-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(201, 58, 58, .18); }
+.avba-input:disabled { background-color: #F1F4F8; border-color: var(--avba-borde-fuerte); color: #5B6678; cursor: not-allowed; }
+textarea.avba-input { min-height: 88px; resize: vertical; }
+select.avba-input {
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px 16px;
+  cursor: pointer;
+}
+select.avba-input::-ms-expand { display: none; }
+.avba-campo-ayuda { margin: 5px 0 0; color: var(--avba-texto-hint); font-size: 12.5px; line-height: 1.4; }
+.avba-campo-error {
+  margin: 5px 0 0;
+  color: var(--avba-bad-txt);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.avba-campo-check { display: flex; align-items: flex-start; cursor: pointer; }
+.avba-campo-check > input { flex: none; width: 18px; height: 18px; margin: 1px 10px 0 0; }
+.avba-campo-check > span { color: var(--avba-texto); font-size: 14px; line-height: 1.4; }
+/* Dos columnas que en teléfono pasan a una */
+.avba-campos-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+@media (max-width: 600px) {
+  .avba-campos-2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .avba-input { min-height: 44px; font-size: 16px; }
+}
+
+
+/* ── 16. Avisos flotantes (.avba-toasts / .avba-toast) ─────────────────
+   Se crean con avbaToast('Guardado', { estado: 'ok' }) (js/movil.js), que
+   ya deja el contenedor (role="status") en la página desde que carga: un
+   lector de pantalla no anuncia lo que llega junto con un contenedor nuevo.
+   Esta hoja sólo los dibuja. */
+.avba-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 100050;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: calc(100% - 24px);
+  max-width: 520px;
+  -webkit-transform: translateX(-50%);
+          transform: translateX(-50%);
+  pointer-events: none;
+}
+.avba-toast {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  margin: 8px 0 0;
+  padding: 11px 16px 11px 13px;
+  border-radius: var(--avba-radio);
+  background: var(--avba-navy);
+  color: #fff;
+  box-shadow: 0 12px 32px rgba(11, 37, 69, .3), 0 2px 6px rgba(11, 37, 69, .18);
+  font-family: var(--avba-fuente);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  pointer-events: auto;
+  -webkit-animation: avba-toast-entra .22s ease-out;
+          animation: avba-toast-entra .22s ease-out;
+  --avba-e-claro: var(--avba-info-claro);
+}
+.avba-toast > .ico:first-child { width: 18px; height: 18px; margin-right: 10px; color: var(--avba-e-claro); }
+.avba-toast-sale { opacity: 0; -webkit-transform: translateY(6px); transform: translateY(6px); transition: opacity .2s ease, transform .2s ease; }
+@-webkit-keyframes avba-toast-entra { from { opacity: 0; -webkit-transform: translateY(10px); transform: translateY(10px); } to { opacity: 1; -webkit-transform: none; transform: none; } }
+@keyframes avba-toast-entra { from { opacity: 0; -webkit-transform: translateY(10px); transform: translateY(10px); } to { opacity: 1; -webkit-transform: none; transform: none; } }
+
+
+/* ── 17. Diálogos de js/movil.js (avbaDialogo / avbaConfirmar) ─────────
+   Usan las piezas de arriba (ventana, campos, botones); aquí sólo lo
+   propio: van encima de todo y el mensaje respeta los saltos de renglón. */
+.avba-dlg { z-index: 100000; }
+.avba-dlg-mensaje {
+  margin: 0 0 16px;
+  color: var(--avba-texto);
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+.avba-dlg-mensaje:last-child { margin-bottom: 0; }
+/* Confirmación sin campos: más ligera, sin líneas de separación */
+.avba-dlg-simple .avba-modal-cabecera { padding-bottom: 6px; border-bottom: 0; }
+.avba-dlg-simple .avba-modal-cuerpo { padding-top: 6px; }
+.avba-dlg-simple .avba-modal-pie { border-top: 0; background: transparent; padding-top: 0; padding-bottom: 14px; }   /* + 4 px de margen de cada botón */
+@media (max-width: 640px) {
+  .avba-dlg-simple .avba-modal-pie { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+}
+
+
+/* ── 18. Estados ───────────────────────────────────────────────────────
+   Van al final a propósito: cada componente trae su color por omisión y la
+   clase de estado lo reemplaza. Sólo definen variables, así que combinan con
+   cualquier pieza (insignia, indicador, aviso, vacío, aviso flotante…). */
+.avba-estado-ok      { --avba-e-txt: var(--avba-ok-txt);      --avba-e-fondo: var(--avba-ok-fondo);      --avba-e-borde: var(--avba-ok-borde);      --avba-e-solido: var(--avba-ok-solido);      --avba-e-claro: var(--avba-ok-claro); }
+.avba-estado-warn    { --avba-e-txt: var(--avba-warn-txt);    --avba-e-fondo: var(--avba-warn-fondo);    --avba-e-borde: var(--avba-warn-borde);    --avba-e-solido: var(--avba-warn-solido);    --avba-e-claro: var(--avba-warn-claro); }
+.avba-estado-bad     { --avba-e-txt: var(--avba-bad-txt);     --avba-e-fondo: var(--avba-bad-fondo);     --avba-e-borde: var(--avba-bad-borde);     --avba-e-solido: var(--avba-bad-solido);     --avba-e-claro: var(--avba-bad-claro); }
+.avba-estado-info    { --avba-e-txt: var(--avba-info-txt);    --avba-e-fondo: var(--avba-info-fondo);    --avba-e-borde: var(--avba-info-borde);    --avba-e-solido: var(--avba-info-solido);    --avba-e-claro: var(--avba-info-claro); }
+.avba-estado-neutral { --avba-e-txt: var(--avba-neutral-txt); --avba-e-fondo: var(--avba-neutral-fondo); --avba-e-borde: var(--avba-neutral-borde); --avba-e-solido: var(--avba-neutral-solido); --avba-e-claro: var(--avba-neutral-claro); }
+/* Contador de pestaña con estado: relleno del color del texto (≥6.3:1 con blanco) */
+.avba-tabs .avba-tab-cuenta.avba-estado-ok,
+.avba-tabs .avba-tab-cuenta.avba-estado-warn,
+.avba-tabs .avba-tab-cuenta.avba-estado-bad,
+.avba-tabs .avba-tab-cuenta.avba-estado-info,
+.avba-tabs .avba-tab-cuenta.avba-estado-neutral { background: var(--avba-e-txt); color: #fff; }
+
+
+/* ── 19. Contenedor (.avba-contenedor) ─────────────────────────────────
+   Ancho máximo del contenido, centrado, con 24 px a los lados (12 en
+   teléfono). Va al final a propósito: se combina con componentes que traen
+   margin: 0 y padding propios (<nav class="avba-tabs avba-contenedor">) y,
+   escrito antes, ellos le ganaban: las pestañas quedaban pegadas a la
+   izquierda mientras el contenido empezaba 120 px más adentro. */
+.avba-contenedor {
+  width: 100%;
+  max-width: var(--avba-ancho);
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+@media (max-width: 640px) {
+  .avba-contenedor { padding-left: 12px; padding-right: 12px; }
+}

@@ -2,9 +2,18 @@
    AVBA — Capa común para teléfono y tablet
 
    Se carga al final del <head> de cada módulo, después de sus propios
-   estilos, y sólo actúa dentro de media queries: en computadora no cambia
-   nada. Lo que arregla son problemas que se repetían en todas las pantallas,
-   medidos en un navegador real a 390, 820 y 1366 px de ancho.
+   estilos. Casi todo vive dentro de media queries de teléfono, tablet o
+   pantalla táctil; lo que también aplica en computadora es poco y no cambia
+   cómo se ve una pantalla que ya estaba bien: los contenedores de tabla que
+   se deslizan de lado en lugar de recortar (sección 14), el bloqueo de la
+   página de atrás con una ventana abierta, el lugar de la barra de
+   desplazamiento y la ficha con el pie siempre a la vista (sección 8). Lo
+   que arregla son problemas que se repetían en todas las pantallas, medidos
+   en un navegador real a 390, 820 y 1366 px de ancho.
+
+   La capa de diseño (css/avba-ui.css: colores, componentes avba-…) va en
+   otra hoja, ANTES del <style> de cada pantalla. Ésta sigue siendo la
+   última palabra en teléfono.
    ══════════════════════════════════════════════════════════════════════ */
 
 
@@ -248,10 +257,16 @@
        navegador del iPhone usa los toques para sacar su barra. */
     padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
   }
-  .modal-body {
+  /* Las ventanas de la capa de diseño (.avba-modal-cuerpo) se quedan como
+     están: en teléfono son una hoja desde abajo con cabecera y pie fijos y
+     un solo lugar que se desliza, el cuerpo. */
+  .modal-body:not(.avba-modal-cuerpo) {
     max-height: none !important;
     overflow: visible !important;
   }
+  /* Una ventana existente que adopte el fondo común (class="overlay
+     avba-modal-fondo") ya deja su pie fuera del borde: sin el colchón. */
+  .overlay.avba-modal-fondo { padding-bottom: 24px; }
 
   /* Con una ventana abierta, la página de atrás se queda quieta.
 
@@ -271,6 +286,9 @@
      (sección 8), en todos los tamaños y para todas las ventanas, no sólo
      las que llevan la clase .overlay. */
 }
+@media (max-width: 640px) {
+  .overlay.avba-modal-fondo { padding-bottom: 0; }   /* la hoja va pegada al borde de abajo */
+}
 
 
 /* ── 8. Cualquier ventana abierta, en cualquier pantalla ───────────────
@@ -282,8 +300,11 @@
 
    En computadora, scrollbar-gutter guarda el lugar de la barra: sin él, al
    esconderla la página brincaba unos pixeles a la derecha cada vez que se
-   abre una ventana. */
-html { scrollbar-gutter: stable; }
+   abre una ventana. Sólo se guarda cuando la página de verdad tiene barra
+   (js/movil.js pone avba-con-barra): guardado siempre, en las páginas que
+   caben en la pantalla quedaba una franja vacía de 15 px a la derecha del
+   encabezado. */
+html.avba-con-barra { scrollbar-gutter: stable; }
 html.avba-ventana-abierta,
 html.avba-ventana-abierta body { overflow: hidden !important; }
 html.avba-ventana-abierta #avba-cambio-rol,
@@ -294,10 +315,15 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
    marca y calcula cuánto agrandar cada uno. */
 @media (max-width: 1024px), (pointer: coarse) {
   .avba-cerrar-rel { position: relative; }
+  /* Con top/right/bottom/left y no con inset: el WebView de Android viejo
+     (Chrome < 87) no conoce inset y el área táctil no crecía. */
   .avba-cerrar::after {
     content: '';
     position: absolute;
-    inset: calc(var(--avba-cerrar-extra, 8px) * -1);
+    top: calc(var(--avba-cerrar-extra, 8px) * -1);
+    right: calc(var(--avba-cerrar-extra, 8px) * -1);
+    bottom: calc(var(--avba-cerrar-extra, 8px) * -1);
+    left: calc(var(--avba-cerrar-extra, 8px) * -1);
   }
 }
 
@@ -314,20 +340,21 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
    Antes el cuerpo se topaba en 55vh y, si la ficha medía más que la
    pantalla, también se deslizaba el fondo oscuro: dos barras, y los botones
    de acción podían quedar abajo de la pantalla. En teléfono no se toca: ahí
-   el pie es demasiado alto para dejarlo fijo (sección 7). */
+   el pie es demasiado alto para dejarlo fijo (sección 7). Las que ya usan
+   la capa de diseño (.avba-modal) traen su propio acomodo y se dejan. */
 @media (min-width: 1025px) {
-  .overlay > .modal:has(> .modal-body) {
+  .overlay > .modal:not(.avba-modal):has(> .modal-body) {
     max-height: calc(100vh - 64px);   /* el overlay deja hasta 24 px arriba y abajo */
     display: flex;
     flex-direction: column;
   }
-  .overlay > .modal:has(> .modal-body) > .modal-body {
+  .overlay > .modal:not(.avba-modal):has(> .modal-body) > .modal-body {
     flex: 1 1 auto;
     min-height: 0;
     max-height: none;
     overflow-y: auto;
   }
-  .overlay > .modal:has(> .modal-body) > :not(.modal-body) { flex-shrink: 0; }
+  .overlay > .modal:not(.avba-modal):has(> .modal-body) > :not(.modal-body) { flex-shrink: 0; }
 }
 
 /* ══ 9. Filas fijas de tres columnas, en teléfono una debajo de otra ══
@@ -338,9 +365,11 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
    Se reconocen por su estilo en línea; las tiras de estadísticas (.stats)
    tienen su propio acomodo y se dejan. */
 @media (max-width: 600px) {
+  /* minmax(0, 1fr) y no 1fr: con 1fr la columna nunca es más angosta que
+     su contenido, y un correo largo o un campo ancho la sacaba de la pantalla. */
   [style*="grid-template-columns:1fr 1fr 1fr"]:not(.stats),
   [style*="grid-template-columns: 1fr 1fr 1fr"]:not(.stats) {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 }
 
@@ -399,18 +428,35 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
     line-height: 1.35;
   }
   /* La etiqueta de la columna, encima del dato */
+  /* Letra fija y gris de 5.4:1: con font-family: inherit la etiqueta salía en
+     letra de máquina cuando la celda la usaba (NO. CONTROL), y el gris
+     anterior (#7a8798) se quedaba en 3.6:1. */
   table.avba-tarjetas > tbody > tr > td[data-etq]:not([data-etq=""])::before {
     content: attr(data-etq);
     display: block;
     margin-bottom: 2px;
     font-size: 10.5px;
     font-weight: 700;
+    font-style: normal;
     letter-spacing: .05em;
     text-transform: uppercase;
-    color: #7a8798;
-    font-family: inherit;
+    color: #5f6b7a;
+    font-family: 'AVBA Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   }
   table.avba-tarjetas > tbody > tr > td.avba-vacia { display: none; }
+  /* Fechas, folios y montos (.nowrap, .num o .avba-nowrap en la celda, como
+     pide css/avba-ui.css) no se parten a media tarjeta: «AVBA-2026-» y
+     «000481» en dos renglones se leían como dos datos. Si son largos,
+     js/movil.js los pasa a todo lo ancho (avba-ancha). */
+  table.avba-tarjetas > tbody > tr > td.nowrap,
+  table.avba-tarjetas > tbody > tr > td.num,
+  table.avba-tarjetas > tbody > tr > td.avba-nowrap,
+  table.avba-tarjetas > tfoot > tr > td.nowrap,
+  table.avba-tarjetas > tfoot > tr > td.num,
+  table.avba-tarjetas > tfoot > tr > td.avba-nowrap {
+    white-space: nowrap !important;
+    overflow-wrap: normal;
+  }
   /* Las etiquetas de estado («Pendiente», «Aprobado») vienen de 10 px, escritas
      en línea por cada lista: en la tarjeta se leen mejor de 11. */
   table.avba-tarjetas span[style*="font-size:10px"] { font-size: 11px !important; }
@@ -506,9 +552,11 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
     margin-bottom: 2px;
     font-size: 10.5px;
     font-weight: 700;
+    font-style: normal;
     letter-spacing: .05em;
     text-transform: uppercase;
-    color: #7a8798;
+    color: #56616f;                 /* 5.4:1 sobre el fondo azulado del pie */
+    font-family: 'AVBA Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   }
   table.avba-tarjetas > tfoot > tr > td.avba-titulo { grid-column: 1 / -1; font-size: 14px; font-weight: 700; color: #0f2540; }
   table.avba-tarjetas > tfoot > tr > td.avba-titulo::before { content: none !important; }
@@ -528,7 +576,7 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
     min-width: 0;
     min-height: 40px;
     padding: 6px 10px;
-    border: 1.5px solid #d5dde7;
+    border: 1.5px solid #7e8ca0;      /* 3.4:1: un campo sólo se distingue por su borde */
     border-radius: 8px;
     background: #fff;
     color: #1a2940;
@@ -556,4 +604,84 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
     min-height: 40px;
   }
   select { min-height: 40px; }
+}
+
+
+/* ══ 12. Formularios de dos columnas: en teléfono, una ═════════════════
+   Las ventanas de Admin (Publicidad, SMTP, Nuevo servicio), Calidad y el
+   portal arman sus campos de dos en dos con una cuadrícula escrita en línea,
+   y Administrativo, Presupuestos y el portal con .fgrid2. En 412 px cada
+   campo quedaba de 160 px: los textos de ayuda salían cortados («No. de
+   servicio o cuent») y en Administrativo la cuadrícula se salía 26 px por la
+   derecha. Debajo de 600 px van uno debajo de otro.
+   Para dejar una de dos columnas (dos botones chicos, por ejemplo):
+   data-avba-rejilla="fija". */
+@media (max-width: 600px) {
+  [style*="grid-template-columns:1fr 1fr"]:not(.stats):not([data-avba-rejilla="fija"]),
+  [style*="grid-template-columns: 1fr 1fr"]:not(.stats):not([data-avba-rejilla="fija"]) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  /* Dos cuadrículas seguidas quedaban pegadas: la etiqueta de abajo tocaba
+     el campo de arriba. Sólo cuando el padre es un bloque normal (ahí, si la
+     primera ya trae margen, los dos se funden): dentro de una rejilla o un
+     flex con su propio gap el margen se SUMA al gap (22 px en lugar de 10 en
+     la ficha de PND de Calidad), así que esos padres, escritos en línea, se
+     dejan fuera. Con y sin espacio tras los dos puntos (el estilo puesto
+     desde JS lleva espacio). */
+  :not([style*="display:grid"]):not([style*="display: grid"]):not([style*="display:flex"]):not([style*="display: flex"]):not([style*="inline-grid"]):not([style*="inline-flex"]) > [style*="grid-template-columns:1fr 1fr"] + [style*="grid-template-columns:1fr 1fr"],
+  :not([style*="display:grid"]):not([style*="display: grid"]):not([style*="display:flex"]):not([style*="display: flex"]):not([style*="inline-grid"]):not([style*="inline-flex"]) > [style*="grid-template-columns:1fr 1fr"] + [style*="grid-template-columns: 1fr 1fr"],
+  :not([style*="display:grid"]):not([style*="display: grid"]):not([style*="display:flex"]):not([style*="display: flex"]):not([style*="inline-grid"]):not([style*="inline-flex"]) > [style*="grid-template-columns: 1fr 1fr"] + [style*="grid-template-columns:1fr 1fr"],
+  :not([style*="display:grid"]):not([style*="display: grid"]):not([style*="display:flex"]):not([style*="display: flex"]):not([style*="inline-grid"]):not([style*="inline-flex"]) > [style*="grid-template-columns: 1fr 1fr"] + [style*="grid-template-columns: 1fr 1fr"] { margin-top: 12px; }
+  .fgrid2:not([data-avba-rejilla="fija"]) { grid-template-columns: minmax(0, 1fr); }
+}
+
+
+/* ══ 13. Indicadores (.stats): dos columnas en teléfono ════════════════
+   Cada pantalla las acomodaba distinto: tres columnas en Admin,
+   Certificaciones y Personal (en Admin > Contabilidad la rejilla medía
+   448 px en una pantalla de 412 y la tarjeta «Utilidad» quedaba cortada),
+   dos en Calidad y Administrativo, cuatro en el portal hasta 500 px. Ahora
+   todas van en dos columnas que nunca se salen (minmax(0, 1fr)), y si
+   sobra una tarjeta, ocupa el renglón completo en lugar de dejar un hueco. */
+@media (max-width: 640px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+
+/* ══ 14. Contenedores de tabla que se deslizan, nunca recortan ═════════
+   En Personal la tabla vivía en una tarjeta con overflow: hidden: un nombre
+   o una empresa sin espacios ensanchaba la tabla y las columnas Estatus y
+   Documentos desaparecían sin barra para llegar a ellas. Los contenedores
+   conocidos de tabla se deslizan de lado; las esquinas redondeadas siguen
+   recortando igual. */
+.table-scroll,
+.tabla-wrap,
+.table-wrap,
+.tbl-wrap {
+  overflow-x: auto;
+}
+
+
+/* ══ 15. Sin gap en flex: márgenes ═════════════════════════════════════
+   gap en flex llegó en Chrome 84 y Safari 14.1. En el WebView de Android
+   viejo (Chrome ~80) y en Safari 13 los botones de las tarjetas, el
+   selector de orden y los botones flotantes quedaban pegados. No hay forma
+   de preguntar por gap en flex, así que se pregunta por inset, que llegó a
+   la par (Chrome 87, Safari 14.1): donde no existe, la separación se hace
+   con márgenes. En los navegadores actuales esto no aplica y todo queda
+   como estaba. */
+@supports not (inset: 0) {
+  @media (max-width: 640px) {
+    /* El margen derecho y el de abajo de cada botón se compensan con un
+       margen negativo de la celda: la separación queda de 8 px también
+       entre renglones, sin sobrante en la orilla. */
+    table.avba-tarjetas > tbody > tr > td.avba-acciones { margin-right: -8px; margin-bottom: -8px; }
+    table.avba-tarjetas > tbody > tr > td.avba-acciones > * { margin: 0 8px 8px 0; }
+    .avba-orden > * + * { margin-left: 8px; }
+  }
+  @media (max-width: 1024px) {
+    .avba-ir-menu > span { margin-right: 6px; }
+    .avba-ir-acciones > span { margin-left: 6px; }
+  }
 }
